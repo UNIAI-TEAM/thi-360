@@ -706,7 +706,8 @@ final class PortalSmokeUITests: XCTestCase {
 
         let deadline = Date().addingTimeInterval(gradingTimeout)
         while Date() < deadline {
-            if closedViewResult.exists && closedViewResult.isHittable {
+            if closedViewResult.exists {
+                scrollUntilHittable(closedViewResult, in: app)
                 closedViewResult.tap()
                 RunLoop.current.run(until: Date().addingTimeInterval(0.5))
                 continue
@@ -859,26 +860,6 @@ final class PortalSmokeUITests: XCTestCase {
         let base = apiBaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let accessToken = try obtainAdminAccessToken(base: base)
 
-        let encodedUsername = username.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? username
-        let usersJSON = try adminGetJSON(
-            base: base,
-            pathAndQuery: "/api/v1/admin/users?includeDeleted=true&q=\(encodedUsername)",
-            accessToken: accessToken
-        )
-        let userItems = (usersJSON["items"] as? [[String: Any]]) ?? []
-        let userSummary = userItems.first { ($0["username"] as? String)?.caseInsensitiveCompare(username) == .orderedSame }
-        let unwrappedSummary = try XCTUnwrap(userSummary, "Admin users list with includeDeleted=true must return deleted student")
-        let userId = try XCTUnwrap(unwrappedSummary["id"] as? String)
-        XCTAssertNotNil(unwrappedSummary["deletedAt"] as? String, "User summary deletedAt must be non-null")
-
-        let userDetail = try adminGetJSON(
-            base: base,
-            pathAndQuery: "/api/v1/admin/users/\(userId)",
-            accessToken: accessToken
-        )
-        XCTAssertEqual(userDetail["deleteReason"] as? String, "SELF_DELETED")
-        XCTAssertNotNil(userDetail["deletedAt"] as? String, "User detail deletedAt must be non-null")
-
         let encodedOrder = orderCode.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? orderCode
         let ordersJSON = try adminGetJSON(
             base: base,
@@ -892,8 +873,34 @@ final class PortalSmokeUITests: XCTestCase {
         }
         let unwrappedOrder = try XCTUnwrap(matchingOrder, "Admin orders must preserve fulfilled order \(orderCode)")
         XCTAssertEqual(unwrappedOrder["orderState"] as? String, "FULFILLED")
+        let userId = try XCTUnwrap(
+            unwrappedOrder["buyerUserId"] as? String,
+            "Admin order \(orderCode) missing buyerUserId"
+        )
 
         let encodedUserId = userId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? userId
+        let usersJSON = try adminGetJSON(
+            base: base,
+            pathAndQuery: "/api/v1/admin/users?includeDeleted=true&q=\(encodedUserId)",
+            accessToken: accessToken
+        )
+        let userItems = (usersJSON["items"] as? [[String: Any]]) ?? []
+        let userSummary = userItems.first { ($0["id"] as? String) == userId }
+        let unwrappedSummary = try XCTUnwrap(
+            userSummary,
+            "Admin users list with includeDeleted=true must return deleted student \(userId)"
+        )
+        XCTAssertEqual(unwrappedSummary["username"] as? String, "deleted-\(userId)")
+        XCTAssertNotNil(unwrappedSummary["deletedAt"] as? String, "User summary deletedAt must be non-null")
+
+        let userDetail = try adminGetJSON(
+            base: base,
+            pathAndQuery: "/api/v1/admin/users/\(userId)",
+            accessToken: accessToken
+        )
+        XCTAssertEqual(userDetail["deleteReason"] as? String, "SELF_DELETED")
+        XCTAssertNotNil(userDetail["deletedAt"] as? String, "User detail deletedAt must be non-null")
+
         let attemptsJSON = try adminGetJSON(
             base: base,
             pathAndQuery: "/api/v1/admin/attempts?user=\(encodedUserId)",
