@@ -73,7 +73,7 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
-import coil3.request.ImageRequest
+import coil3.request.ImageRequest.Builder as CoilImageRequestBuilder
 import java.util.concurrent.ConcurrentHashMap
 import vn.unicom.thi360.R
 import vn.unicom.thi360.Thi360Application
@@ -533,7 +533,7 @@ internal fun ProductCover(
                         ?: SingletonImageLoader.get(context)
                 }
                 val imageRequest = remember(context, resolvedUrl) {
-                    ImageRequest.Builder(context).data(resolvedUrl).build()
+                    CoilImageRequestBuilder(context).data(resolvedUrl).build()
                 }
                 val onImageState: (AsyncImagePainter.State) -> Unit = remember(resolvedUrl) {
                     { state ->
@@ -730,7 +730,7 @@ internal fun ExamDetailHeroCover(
                     ?: SingletonImageLoader.get(context)
             }
             val imageRequest = remember(context, resolvedUrl) {
-                ImageRequest.Builder(context).data(resolvedUrl).build()
+                CoilImageRequestBuilder(context).data(resolvedUrl).build()
             }
             val onImageState: (AsyncImagePainter.State) -> Unit = remember(resolvedUrl) {
                 { state ->
