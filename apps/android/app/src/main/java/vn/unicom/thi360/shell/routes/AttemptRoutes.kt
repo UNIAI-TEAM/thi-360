@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -18,6 +19,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
 import vn.unicom.thi360.Thi360Application
 import vn.unicom.thi360.core.network.ConnectivityMonitor
 import vn.unicom.thi360.core.network.MutableConnectivityMonitor
@@ -28,17 +30,27 @@ import vn.unicom.thi360.core.session.SessionState
 import vn.unicom.thi360.core.storage.AccountScopedStore
 import vn.unicom.thi360.core.ui.LoadFailureKind
 import vn.unicom.thi360.core.ui.LoadState
+import vn.unicom.thi360.feature.attachments.controller.AudioLifecycleBridge
+import vn.unicom.thi360.feature.attachments.gateway.AttemptAudioGateway
+import vn.unicom.thi360.feature.attachments.gateway.OpenApiAttemptAudioGateway
+import vn.unicom.thi360.feature.attachments.playback.AndroidMediaPlayerEngine
+import vn.unicom.thi360.feature.attachments.playback.AudioPlaybackEngine
+import vn.unicom.thi360.feature.attachments.viewer.ViewerIntentLauncher
 import vn.unicom.thi360.feature.attemptengine.AttemptApi
 import vn.unicom.thi360.feature.attemptengine.AttemptEngineViewModel
+import vn.unicom.thi360.feature.attemptengine.EditSessionState
 import vn.unicom.thi360.feature.attemptengine.EngineClock
 import vn.unicom.thi360.feature.attemptengine.EngineLifecycle
 import vn.unicom.thi360.feature.attemptengine.EngineState
 import vn.unicom.thi360.feature.attemptengine.OpenApiAttemptApi
 import vn.unicom.thi360.feature.attemptengine.SystemEngineClock
 import vn.unicom.thi360.feature.player.GENERATION_BUSY_NOTICE_DELAY_MS
+import vn.unicom.thi360.feature.player.LocalPlayerAttachmentHost
 import vn.unicom.thi360.feature.player.OpenApiPartChoiceMetadataApi
 import vn.unicom.thi360.feature.player.PartChoiceMetadataApi
 import vn.unicom.thi360.feature.player.PartChoiceOptionsLoader
+import vn.unicom.thi360.feature.player.PlayerAttachmentHost
+import vn.unicom.thi360.feature.player.PlayerAttachmentHostViewModel
 import vn.unicom.thi360.feature.player.PlayerHost
 import vn.unicom.thi360.feature.player.PlayerLocalUi
 import vn.unicom.thi360.feature.player.PlayerScreen
@@ -62,6 +74,11 @@ data class PlayerRouteOverrides(
     val waitingClockMillis: () -> Long = System::currentTimeMillis,
     val formulaEngine: FormulaEngine? = null,
     val busyNoticeDelayMs: Long = GENERATION_BUSY_NOTICE_DELAY_MS,
+    val attachmentHost: PlayerAttachmentHost? = null,
+    val audioGateway: AttemptAudioGateway? = null,
+    val audioPlaybackEngineFactory: ((CoroutineScope) -> AudioPlaybackEngine)? = null,
+    val assetSource: AttemptAssetSource? = null,
+    val viewerIntentLauncher: ViewerIntentLauncher? = null,
 )
 
 val LocalPlayerRouteOverrides = staticCompositionLocalOf<PlayerRouteOverrides?> { null }
@@ -99,13 +116,15 @@ private fun PlayerRoute(
     navigator: AppNavigator,
 ) {
     val context = LocalContext.current
+    val appContext = remember(context) { context.applicationContext }
     val activity = remember(context) { context.findAttemptComponentActivityOrNull() }
-    val app = remember(context) { context.applicationContext as? Thi360Application }
+    val app = remember(appContext) { appContext as? Thi360Application }
     val sessionStack = remember(context) { AppSessionContainer.get(context) }
     val sessionState by sessionStack.sessionManager.state.collectAsStateWithLifecycle()
     val overrides = LocalPlayerRouteOverrides.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val localFormulaEngine = LocalFormulaEngine.current
+    val existingAttachmentHost = LocalPlayerAttachmentHost.current
 
     val parsedAttemptUuid = remember(attemptId) {
         runCatching { UUID.fromString(attemptId.trim()) }.getOrNull()
@@ -179,6 +198,42 @@ private fun PlayerRoute(
     }
     val engine = viewModel.engine
 
+    val attachmentHostViewModel = remember(backStackEntry, parsedAttemptUuid, resolvedAccountId) {
+        ViewModelProvider(
+            backStackEntry,
+            PlayerAttachmentHostViewModel.Factory(
+                attemptId = parsedAttemptUuid,
+                engine = engine,
+                gatewayProvider = {
+                    overrides?.audioGateway ?: OpenApiAttemptAudioGateway(
+                        attemptId = parsedAttemptUuid,
+                        service = attemptsApi,
+                        activeSessionIdProvider = {
+                            (engine.state.value.session as? EditSessionState.Editing)?.sessionId
+                        },
+                    )
+                },
+                assetSourceProvider = {
+                    overrides?.assetSource ?: AttemptAssetSource.create(
+                        context = appContext,
+                        attemptId = parsedAttemptUuid.toString(),
+                        sessionStack = sessionStack,
+                        baseUrl = sessionStack.baseUrl,
+                    )
+                },
+                ownsAssetSource = overrides?.assetSource == null,
+                playbackEngineFactory = overrides?.audioPlaybackEngineFactory ?: { scope ->
+                    AndroidMediaPlayerEngine(context = appContext, scope = scope)
+                },
+                sessionCleanup = app?.sessionCleanup,
+                viewerIntentLauncher = overrides?.viewerIntentLauncher,
+            ),
+        )[PlayerAttachmentHostViewModel::class.java]
+    }
+    val liveAttachmentHost = attachmentHostViewModel.attachmentHost
+    val assetSource = attachmentHostViewModel.assetSource
+    val effectiveAttachmentHost = existingAttachmentHost ?: overrides?.attachmentHost ?: liveAttachmentHost
+
     DisposableEffect(engine, lifecycleOwner, app, activity) {
         val engineLifecycle = EngineLifecycle(
             engine = engine,
@@ -197,33 +252,40 @@ private fun PlayerRoute(
         }
     }
 
-    val assetSource = remember(context, attemptId, sessionStack) {
-        AttemptAssetSource.create(
-            context = context,
-            attemptId = attemptId,
-            sessionStack = sessionStack,
-        )
-    }
-    DisposableEffect(assetSource) {
-        onDispose {
-            assetSource.close()
+    if (effectiveAttachmentHost === liveAttachmentHost) {
+        DisposableEffect(liveAttachmentHost, lifecycleOwner, appContext, activity) {
+            val audioLifecycle = AudioLifecycleBridge.forContext(
+                context = appContext,
+                screenLifecycle = lifecycleOwner.lifecycle,
+                isScreenChangingConfigurations = { activity?.isChangingConfigurations == true },
+                onAppBackgrounded = { liveAttachmentHost.onAppBackgrounded() },
+                onScreenStopped = { liveAttachmentHost.onLeaveScreen() },
+            ).attach()
+            onDispose {
+                audioLifecycle.close()
+                if (activity?.isChangingConfigurations != true) {
+                    liveAttachmentHost.onLeaveScreen()
+                }
+            }
         }
     }
 
-    PlayerHost(
-        attemptId = attemptId,
-        engine = engine,
-        onCloseAttempt = { navigator.closeAttempt() },
-        onBackToMyExams = { navigator.switchTab(Destination.MyExams, reload = true) },
-        onViewResult = { navigator.openResultFromAttempt(attemptId) },
-        onReplaceAttempt = { newAttemptId -> navigator.replaceAttempt(newAttemptId) },
-        onOpenPrepare = { entitlementId -> navigator.openPrepare(entitlementId) },
-        partChoiceLoader = partChoiceLoader,
-        prepareApi = prepareApi,
-        startContextStore = startContextStore,
-        waitingClockMillis = overrides?.waitingClockMillis ?: System::currentTimeMillis,
-        assets = assetSource,
-        formulaEngine = overrides?.formulaEngine ?: localFormulaEngine,
-        busyNoticeDelayMs = overrides?.busyNoticeDelayMs ?: GENERATION_BUSY_NOTICE_DELAY_MS,
-    )
+    CompositionLocalProvider(LocalPlayerAttachmentHost provides effectiveAttachmentHost) {
+        PlayerHost(
+            attemptId = attemptId,
+            engine = engine,
+            onCloseAttempt = { navigator.closeAttempt() },
+            onBackToMyExams = { navigator.switchTab(Destination.MyExams, reload = true) },
+            onViewResult = { navigator.openResultFromAttempt(attemptId) },
+            onReplaceAttempt = { newAttemptId -> navigator.replaceAttempt(newAttemptId) },
+            onOpenPrepare = { entitlementId -> navigator.openPrepare(entitlementId) },
+            partChoiceLoader = partChoiceLoader,
+            prepareApi = prepareApi,
+            startContextStore = startContextStore,
+            waitingClockMillis = overrides?.waitingClockMillis ?: System::currentTimeMillis,
+            assets = assetSource,
+            formulaEngine = overrides?.formulaEngine ?: localFormulaEngine,
+            busyNoticeDelayMs = overrides?.busyNoticeDelayMs ?: GENERATION_BUSY_NOTICE_DELAY_MS,
+        )
+    }
 }

@@ -354,6 +354,14 @@ fun PlayerScreen(
             )
         }
 
+        val attachmentHost = LocalPlayerAttachmentHost.current
+        val activePartId = ui.activePart?.partId
+        LaunchedEffect(attachmentHost, activePartId) {
+            if (activePartId != null) {
+                attachmentHost?.onActivePartChanged(activePartId)
+            }
+        }
+
         val handleBackNavigation: () -> Unit = {
             when {
                 ui.gridSheetOpen -> onCloseGridSheet()
