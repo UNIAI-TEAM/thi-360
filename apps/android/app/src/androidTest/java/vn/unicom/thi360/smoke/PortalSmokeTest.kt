@@ -73,6 +73,7 @@ import vn.unicom.thi360.feature.account.DeleteAccountTestTags
 import vn.unicom.thi360.feature.account.ProfileTestTags
 import vn.unicom.thi360.feature.catalog.CatalogTestTags
 import vn.unicom.thi360.feature.catalog.ProductDetailTestTags
+import vn.unicom.thi360.feature.history.HistoryTestTags
 import vn.unicom.thi360.feature.lock.LockTestTags
 import vn.unicom.thi360.feature.login.LoginTestTags
 import vn.unicom.thi360.feature.myexams.MyExamsTestTags
@@ -121,16 +122,11 @@ class PortalSmokeTest {
     @Before
     fun setUp() {
         val args = InstrumentationRegistry.getArguments()
-        apiBaseUrl = args.getString("apiBaseUrl")?.trim().takeUnless { it.isNullOrEmpty() }
-            ?: AppEnvironment.apiBaseUrl
-        mailpitBaseUrl = args.getString("mailpitBaseUrl")?.trim().takeUnless { it.isNullOrEmpty() }
-            ?: DEFAULT_MAILPIT_URL
-        examCode = args.getString("examCode")?.trim().takeUnless { it.isNullOrEmpty() }
-            ?: DEFAULT_EXAM_CODE
-        adminUsername = args.getString("adminUsername")?.trim().takeUnless { it.isNullOrEmpty() }
-            ?: DEFAULT_ADMIN_USERNAME
-        adminPassword = args.getString("adminPassword")?.trim().takeUnless { it.isNullOrEmpty() }
-            ?: DEFAULT_ADMIN_PASSWORD
+        apiBaseUrl = readArg(args, "thi360.smoke.apiBaseUrl", "apiBaseUrl") ?: AppEnvironment.apiBaseUrl
+        mailpitBaseUrl = readArg(args, "thi360.smoke.mailpitBaseUrl", "mailpitBaseUrl") ?: DEFAULT_MAILPIT_URL
+        examCode = readArg(args, "thi360.smoke.examCode", "examCode") ?: DEFAULT_EXAM_CODE
+        adminUsername = readArg(args, "thi360.smoke.adminUsername", "adminUsername") ?: DEFAULT_ADMIN_USERNAME
+        adminPassword = readArg(args, "thi360.smoke.adminPassword", "adminPassword") ?: DEFAULT_ADMIN_PASSWORD
 
         paymentBridgeError.set(null)
         capturedTxnRef.set(null)
@@ -670,6 +666,14 @@ class PortalSmokeTest {
     }
 
     private fun verifyResultReviewAndHistory() {
+        composeRule.waitUntil(timeoutMillis = NETWORK_TIMEOUT_MS) {
+            isTagPresent(PlayerTestTags.CLOSED_VIEW_RESULT) || isTagPresent(ResultTestTags.SCREEN)
+        }
+        if (isTagPresent(PlayerTestTags.CLOSED_VIEW_RESULT)) {
+            runCatching { composeRule.onNodeWithTag(PlayerTestTags.CLOSED_VIEW_RESULT).performScrollTo() }
+            composeRule.onNodeWithTag(PlayerTestTags.CLOSED_VIEW_RESULT).performClick()
+        }
+
         composeRule.waitUntil(timeoutMillis = GRADING_TIMEOUT_MS) {
             isTagPresent(ResultTestTags.SCREEN) &&
                 (isTagPresent(ResultTestTags.TOTAL_SCORE_CARD) || isTagPresent(ResultTestTags.REVIEW_BUTTON))
@@ -699,16 +703,22 @@ class PortalSmokeTest {
             composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.History)).performClick()
         }
 
+        val historyRowMatcher = SemanticsMatcher("history row") { node ->
+            val tag = node.config.getOrNull(SemanticsProperties.TestTag) ?: return@SemanticsMatcher false
+            tag.startsWith("history_row_") && !tag.startsWith("history_row_title_") &&
+                !tag.startsWith("history_row_continue_") && !tag.startsWith("history_row_view_result_") &&
+                !tag.startsWith("history_row_score_") && !tag.startsWith("history_row_choices_") &&
+                !tag.startsWith("history_row_attempt_started_") && !tag.startsWith("history_row_fault_")
+        }
         composeRule.waitUntil(timeoutMillis = NETWORK_TIMEOUT_MS) {
-            composeRule.onAllNodes(
-                SemanticsMatcher("history row") { node ->
-                    val tag = node.config.getOrNull(SemanticsProperties.TestTag) ?: return@SemanticsMatcher false
-                    tag.startsWith("history_row_") && !tag.startsWith("history_row_title_") &&
-                        !tag.startsWith("history_row_continue_") && !tag.startsWith("history_row_view_result_") &&
-                        !tag.startsWith("history_row_score_") && !tag.startsWith("history_row_choices_") &&
-                        !tag.startsWith("history_row_attempt_started_") && !tag.startsWith("history_row_fault_")
-                },
-            ).fetchSemanticsNodes().isNotEmpty()
+            isTagPresent(HistoryTestTags.LIST) && !isTagPresent(HistoryTestTags.LOADING_SKELETON)
+        }
+        runCatching {
+            composeRule.onNodeWithTag(HistoryTestTags.LIST)
+                .performScrollToNode(historyRowMatcher)
+        }
+        composeRule.waitUntil(timeoutMillis = NETWORK_TIMEOUT_MS) {
+            composeRule.onAllNodes(historyRowMatcher).fetchSemanticsNodes().isNotEmpty()
         }
     }
 
@@ -722,7 +732,7 @@ class PortalSmokeTest {
             composeRule.onNodeWithTag(AccountTestTags.PROFILE_CARD).performScrollTo().performClick()
         }
 
-        waitForTag(ProfileTestTags.FULL_NAME_FIELD)
+        waitForTagPresent(ProfileTestTags.FULL_NAME_FIELD)
         composeRule.onNodeWithTag(ProfileTestTags.FULL_NAME_FIELD).performScrollTo().performTextClearance()
         composeRule.onNodeWithTag(ProfileTestTags.FULL_NAME_FIELD).performTextInput(editedFullName)
         closeKeyboardIfOpen()
@@ -750,11 +760,11 @@ class PortalSmokeTest {
     ) {
         waitForTagPresent(AccountTestTags.DELETE_ACCOUNT_ROW)
         composeRule.onNodeWithTag(AccountTestTags.DELETE_ACCOUNT_ROW).performScrollTo().performClick()
-        waitForTag(DeleteAccountTestTags.PASSWORD_FIELD)
+        waitForTagPresent(DeleteAccountTestTags.PASSWORD_FIELD)
 
         inputText(DeleteAccountTestTags.PASSWORD_FIELD, password)
         closeKeyboardIfOpen()
-        composeRule.onNodeWithTag(DeleteAccountTestTags.ACKNOWLEDGE_CHECKBOX).performScrollTo().performClick()
+        composeRule.onNodeWithTag(DeleteAccountTestTags.ACKNOWLEDGE_ROW).performScrollTo().performClick()
         composeRule.onNodeWithTag(DeleteAccountTestTags.SUBMIT_BUTTON).performScrollTo().performClick()
 
         waitForTag(DeleteAccountTestTags.CONFIRM_ACTION_BUTTON)
@@ -784,13 +794,27 @@ class PortalSmokeTest {
         val base = apiBaseUrl.trimEnd('/')
         val adminToken = obtainAdminAccessToken(base)
 
-        val encodedUsername = URLEncoder.encode(username, StandardCharsets.UTF_8.name())
-        val usersJson = adminGetJson(base, "/api/v1/admin/users?includeDeleted=true&q=$encodedUsername", adminToken)
+        val encodedOrder = URLEncoder.encode(orderCode, StandardCharsets.UTF_8.name())
+        val ordersJson = adminGetJson(base, "/api/v1/admin/orders?q=$encodedOrder", adminToken)
+        val matchingOrder = ordersJson["items"]?.jsonArray
+            ?.map { it.jsonObject }
+            ?.firstOrNull {
+                it["code"]?.jsonPrimitive?.contentOrNull == orderCode &&
+                    it["buyerUsername"]?.jsonPrimitive?.contentOrNull.equals(username, ignoreCase = true)
+            }
+        assertNotNull("Admin orders must preserve student's order $orderCode", matchingOrder)
+        assertEquals("FULFILLED", matchingOrder!!["orderState"]?.jsonPrimitive?.contentOrNull)
+        val userId = checkNotNull(matchingOrder["buyerUserId"]?.jsonPrimitive?.contentOrNull) {
+            "Admin order $orderCode missing buyerUserId"
+        }
+
+        val encodedUserId = URLEncoder.encode(userId, StandardCharsets.UTF_8.name())
+        val usersJson = adminGetJson(base, "/api/v1/admin/users?includeDeleted=true&q=$encodedUserId", adminToken)
         val userSummary = usersJson["items"]?.jsonArray
             ?.map { it.jsonObject }
-            ?.firstOrNull { it["username"]?.jsonPrimitive?.contentOrNull.equals(username, ignoreCase = true) }
-        assertNotNull("Admin users search with includeDeleted=true must return deleted user", userSummary)
-        val userId = checkNotNull(userSummary!!["id"]?.jsonPrimitive?.contentOrNull)
+            ?.firstOrNull { it["id"]?.jsonPrimitive?.contentOrNull == userId }
+        assertNotNull("Admin users search with includeDeleted=true must return deleted user $userId", userSummary)
+        assertEquals("deleted-$userId", userSummary!!["username"]?.jsonPrimitive?.contentOrNull)
         assertFalse(
             "User summary deletedAt must be non-null",
             userSummary["deletedAt"] == null || userSummary["deletedAt"] is JsonNull,
@@ -803,18 +827,6 @@ class PortalSmokeTest {
             userDetail["deletedAt"] == null || userDetail["deletedAt"] is JsonNull,
         )
 
-        val encodedOrder = URLEncoder.encode(orderCode, StandardCharsets.UTF_8.name())
-        val ordersJson = adminGetJson(base, "/api/v1/admin/orders?q=$encodedOrder", adminToken)
-        val matchingOrder = ordersJson["items"]?.jsonArray
-            ?.map { it.jsonObject }
-            ?.firstOrNull {
-                it["code"]?.jsonPrimitive?.contentOrNull == orderCode &&
-                    it["buyerUsername"]?.jsonPrimitive?.contentOrNull.equals(username, ignoreCase = true)
-            }
-        assertNotNull("Admin orders must preserve student's order $orderCode", matchingOrder)
-        assertEquals("FULFILLED", matchingOrder!!["orderState"]?.jsonPrimitive?.contentOrNull)
-
-        val encodedUserId = URLEncoder.encode(userId, StandardCharsets.UTF_8.name())
         val attemptsJson = adminGetJson(base, "/api/v1/admin/attempts?user=$encodedUserId", adminToken)
         val attempts = attemptsJson["items"]?.jsonArray.orEmpty()
         assertTrue("Admin attempts must preserve student's attempt after self-delete", attempts.isNotEmpty())
@@ -988,6 +1000,9 @@ class PortalSmokeTest {
         }
         waitForTag(CatalogTestTags.SCREEN)
     }
+
+    private fun readArg(args: android.os.Bundle, vararg keys: String): String? =
+        keys.firstNotNullOfOrNull { key -> args.getString(key)?.trim()?.takeIf { it.isNotEmpty() } }
 
     private fun inputText(tag: String, value: String) {
         composeRule.onNodeWithTag(tag).performScrollTo().performTextInput(value)
