@@ -1,8 +1,10 @@
 package vn.unicom.thi360
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -83,7 +85,7 @@ class HistoryPlaceholderScreenTest {
         composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.History))
             .assertIsDisplayed()
             .assertTextEquals("Lịch sử luyện thi")
-        composeRule.onNodeWithTag(ShellTestTags.PLACEHOLDER_EMPTY_TITLE).assertDoesNotExist()
+        composeRule.onAllNodesWithText("Chưa có nội dung").assertCountEquals(0)
         assertEquals(1, server.requestCount("GET", "/api/v1/me/attempts"))
     }
 
@@ -115,7 +117,7 @@ class HistoryPlaceholderScreenTest {
         composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.History))
             .assertIsDisplayed()
             .assertTextEquals("Practice history")
-        composeRule.onNodeWithTag(ShellTestTags.PLACEHOLDER_EMPTY_TITLE).assertDoesNotExist()
+        composeRule.onAllNodesWithText("No content yet").assertCountEquals(0)
     }
 
     private fun createActiveStack(locale: AppLocale) = Thi360ApiFactory.createSessionStack(

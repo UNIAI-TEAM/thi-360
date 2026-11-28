@@ -42,7 +42,6 @@ import vn.unicom.thi360.feature.catalog.CatalogTestFixtures
 import vn.unicom.thi360.feature.catalog.LocalCatalogDependencies
 import vn.unicom.thi360.feature.catalog.ProductDetailTestTags
 import vn.unicom.thi360.shell.routes.AppNavigator
-import vn.unicom.thi360.shell.routes.RoutePlaceholderTestTags
 import vn.unicom.thi360.testing.ContractFakeServer
 
 @RunWith(RobolectricTestRunner::class)

@@ -1,10 +1,12 @@
 package vn.unicom.thi360.feature.myexams
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -93,7 +95,7 @@ class MyExamsScreenTest {
 
         composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.MyExams))
             .assertTextEquals("Bài thi của tôi")
-        composeRule.onNodeWithTag(ShellTestTags.PLACEHOLDER_EMPTY_TITLE).assertDoesNotExist()
+        composeRule.onAllNodesWithText("Chưa có nội dung").assertCountEquals(0)
 
         val examsRequests = server.requests("GET", "/api/v1/me/exams")
         assertEquals(1, examsRequests.size)

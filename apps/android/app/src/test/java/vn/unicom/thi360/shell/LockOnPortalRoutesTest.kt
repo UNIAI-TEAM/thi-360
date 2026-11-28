@@ -42,7 +42,6 @@ import vn.unicom.thi360.core.session.SessionState
 import vn.unicom.thi360.core.storage.Tokens
 import vn.unicom.thi360.feature.lock.LockTestTags
 import vn.unicom.thi360.shell.routes.AppNavigator
-import vn.unicom.thi360.shell.routes.RoutePlaceholderTestTags
 import vn.unicom.thi360.testing.ContractFakeServer
 
 @RunWith(RobolectricTestRunner::class)

@@ -1,8 +1,10 @@
 package vn.unicom.thi360.feature.history
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -99,7 +101,7 @@ class HistoryScreenTest {
             .assertTextEquals("Lịch sử luyện thi")
         composeRule.onNodeWithTag(HistoryTestTags.COUNT_BADGE).assertTextEquals("7 lượt")
         composeRule.onNodeWithTag(HistoryTestTags.SUBTITLE).assertIsDisplayed()
-        composeRule.onNodeWithTag(ShellTestTags.PLACEHOLDER_EMPTY_TITLE).assertDoesNotExist()
+        composeRule.onAllNodesWithText("Chưa có nội dung").assertCountEquals(0)
 
         val req = server.lastRequest("GET", "/api/v1/me/attempts")!!
         val url = req.requestUrl!!

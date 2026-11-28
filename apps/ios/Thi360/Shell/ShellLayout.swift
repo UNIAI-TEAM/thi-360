@@ -27,19 +27,6 @@ enum Destination: String, CaseIterable, Identifiable, Hashable, Sendable {
         }
     }
 
-    var placeholderDescriptionKey: String? {
-        switch self {
-        case .home: "shell.placeholder.homeDescription"
-        case .myExams: "shell.placeholder.myExamsDescription"
-        case .history: "shell.placeholder.historyDescription"
-        case .account: nil
-        }
-    }
-
-    var isPlaceholder: Bool {
-        self != .account
-    }
-
     var accessibilityIdentifier: String {
         "shell.dest.\(rawValue)"
     }

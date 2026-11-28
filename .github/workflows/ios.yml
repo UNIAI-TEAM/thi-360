@@ -257,4 +257,5 @@ jobs:
             test \
             -only-testing:Thi360UITests \
             -skip-testing:Thi360UITests/SmokeAgainstBackendUITests \
+            -skip-testing:Thi360UITests/PortalSmokeUITests \
             -skip-testing:Thi360UITests/DemoHostReachabilityUITests

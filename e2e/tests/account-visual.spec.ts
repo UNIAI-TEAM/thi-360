@@ -110,17 +110,26 @@ for (const cell of matrixCells()) {
         await expectMatrixClean(page, "register-submitting", cell);
         await releaseRegister();
 
-        // Hộp thoại điều khoản.
+        // Liên kết văn bản pháp lý trên trang đăng ký và hai trang pháp lý công khai.
         await page.goto(`${WEB_URL}/register`);
-        await page.getByRole("button", { name: cell.lang === "vi" ? "Xem Điều khoản sử dụng" : "View the Terms of Use" }).click();
-        const dialog = page.getByRole("dialog");
-        await expect(dialog).toBeVisible();
-        // Chờ hiệu ứng mở xong: giữa chừng chữ còn mờ (độ đục < 1) nên kiểm tương phản đọc ra 3,3 đến 3,8 dù màu
-        // `text-muted` đạt 4,5:1.
-        await dialog.evaluate((element) =>
-          Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
-        );
-        await expectMatrixClean(page, "register-terms", cell);
+        const termsLink = page.getByRole("link", {
+          name: cell.lang === "vi" ? "Điều kiện giao dịch chung" : "General Transaction Terms",
+        });
+        const privacyLink = page.getByRole("link", {
+          name: cell.lang === "vi" ? "Chính sách bảo mật thông tin" : "Information Privacy Policy",
+        });
+        await expect(termsLink).toBeVisible();
+        await expect(termsLink).toHaveAttribute("href", "/dieu-khoan-giao-dich-chung");
+        await expect(privacyLink).toBeVisible();
+        await expect(privacyLink).toHaveAttribute("href", "/chinh-sach-bao-mat-thong-tin");
+
+        await page.goto(`${WEB_URL}/dieu-khoan-giao-dich-chung`);
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await expectMatrixClean(page, "legal-terms", cell);
+
+        await page.goto(`${WEB_URL}/chinh-sach-bao-mat-thong-tin`);
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await expectMatrixClean(page, "legal-privacy", cell);
 
         // Bước 2 của đăng ký: xác minh mã OTP 6 chữ số.
         await page.route("**/api/v1/auth/register", (route) =>

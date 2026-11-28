@@ -15,7 +15,6 @@ import org.robolectric.annotation.Config
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.shell.routes.AppNavigator
-import vn.unicom.thi360.shell.routes.RoutePlaceholderTestTags
 
 @RunWith(RobolectricTestRunner::class)
 class ChromelessAttemptRouteTest {

@@ -6,8 +6,6 @@
     <string name="nav_history">Lịch sử</string>
     <string name="nav_account">Tài khoản</string>
     <string name="nav_primary_description">Điều hướng chính</string>
-    <string name="placeholder_empty_title">Chưa có nội dung</string>
-    <string name="placeholder_empty_description">Nội dung mục này sẽ được bổ sung ở đợt sau.</string>
     <string name="account_placeholder_description">Thông tin tài khoản đầy đủ sẽ được bổ sung ở đợt sau. Bạn có thể đổi ngôn ngữ và chế độ hiển thị ngay tại đây.</string>
     <string name="account_section_display">Hiển thị</string>
     <string name="account_language_label">Ngôn ngữ</string>

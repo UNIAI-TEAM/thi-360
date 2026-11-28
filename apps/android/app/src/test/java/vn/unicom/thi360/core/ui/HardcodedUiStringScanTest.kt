@@ -15,18 +15,7 @@ class HardcodedUiStringScanTest {
             ?: error("Cannot locate src/main/java/vn/unicom/thi360")
     }
 
-    // Scans portal UI packages (core/ui, core/brand, core/legal, shell/routes) for hardcoded literals.
-    // Allowlist holds only Wave-1 RoutePlaceholderScreen and route placeholder files.
-    private val allowlist = setOf(
-        "shell/routes/RoutePlaceholderScreen.kt",
-        "shell/routes/CatalogRoutes.kt",
-        "shell/routes/PaymentRoutes.kt",
-        "shell/routes/MyExamsRoutes.kt",
-        "shell/routes/PrepareRoutes.kt",
-        "shell/routes/AttemptRoutes.kt",
-        "shell/routes/ResultRoutes.kt",
-        "shell/routes/ProfileRoutes.kt",
-    )
+    private val allowlist = emptySet<String>()
 
     private val scannedSubdirs = listOf(
         "core/ui",

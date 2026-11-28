@@ -2,6 +2,32 @@
 
 > Cập nhật mỗi lần dừng việc. Trạng thái issue sống nằm trên UniAI; file này ghi **đã làm gì, vướng gì, làm gì tiếp**.
 
+### App học viên native: port cổng thi — Sóng 1–5 xong (`32/33` task), Sóng 6 QA (`UNI-2873`) phát hiện lỗi tích hợp audio Android ở `AND-PLAYER` (2026-11-28, `UNI-2820` / `UNI-2873`)
+
+- **Tiến độ Sóng 1–5 (`32/33` task, `229/237` điểm đã merge vào `integration/app-hoc-vien-cong-thi` tại `41fe0c0e`, PR #228–#270):**
+  - Sóng 1 (`44` điểm): `BRAND-1` (`UNI-2844`), `WEB-1` (`UNI-2843`), `RT-1` (`UNI-2845`), `BE-2` (`UNI-2842`), `BE-1` (`UNI-2841`), `AND-BASE` (`UNI-2846`), `IOS-BASE` (`UNI-2847`).
+  - Sóng 2 (`87` điểm): `BE-3` (`UNI-2848`), `AND-SAVE` (`UNI-2860`), `IOS-SAVE` (`UNI-2861`), `AND-MY` (`UNI-2854`), `IOS-MY` (`UNI-2855`), `AND-RICH` (`UNI-2862`), `IOS-RICH` (`UNI-2863`), `AND-CAT` (`UNI-2850`), `IOS-CAT` (`UNI-2851`), `AND-PAY` (`UNI-2852`), `IOS-PAY` (`UNI-2853`).
+  - Sóng 3 (`49` điểm): `WEB-2` (`UNI-2849`), `AND-PROFILE` (`UNI-2856`), `IOS-PROFILE` (`UNI-2857`), `AND-Q` (`UNI-2864`), `IOS-Q` (`UNI-2865`), `AND-PREP` (`UNI-2858`), `IOS-PREP` (`UNI-2859`).
+  - Sóng 4 (`48` điểm): `AND-AUDIO` (`UNI-2868`), `IOS-AUDIO` (`UNI-2869`), `AND-RESULT` (`UNI-2870`), `IOS-RESULT` (`UNI-2871`), `AND-PLAYER` (`UNI-2866`), `IOS-PLAYER` (`UNI-2867`).
+  - Sóng 5 (`1` điểm): `DOC-1` (`UNI-2872`, `41fe0c0e`).
+- **Hạng mục Sóng 6 QA (`UNI-2873`, nhánh `feature/UNI-2873-qa-nghiem-thu-dot-chay`):**
+  - Gỡ màn giữ chỗ và chuỗi `shell.placeholder.*` chết trên Android (`RoutePlaceholderScreen.kt`, `PlaceholderTabScreen`, `placeholder_empty_*`) và iOS (`PlaceholderDestinationView.swift`, `RoutePlaceholderView`, 9 khóa chết trong `Shell.xcstrings`); tách `ShellTestTags.kt` và `BrandWordmarkHeader.swift`; xác nhận `git grep` trả 0 kết quả còn sót.
+  - Sửa `e2e/tests/account-visual.spec.ts` kiểm tra hai liên kết pháp lý công khai (`/dieu-khoan-giao-dich-chung`, `/chinh-sach-bao-mat-thong-tin`) thay cho hộp thoại điều khoản cũ.
+  - Bổ sung bộ test `AC-4` (`PortalSmokeTest.kt`, `PortalSmokeUITests.swift` + loại khỏi PR CI iOS trong `.github/workflows/ios.yml`), `AC-6` (`AccountIsolationSmokeTest.kt`, `AccountIsolationSmokeTest.swift`) và `AC-5` (`PortalPerformanceBenchmarkTest.kt`, `PortalPerformanceBenchmarkUITests.swift`).
+  - Hoàn thiện tài liệu nghiệm thu trực quan `docs/acceptance/app-hoc-vien-cong-thi.md` (`AC-8`): giữ nguyên bảng `## Miễn trừ công thức (D-8)` (`0` dòng), bổ sung ghi chú 2 công thức `inlineOnly` thuộc nhóm từ chối và đủ **668 dòng** nghiệm thu (`216` cặp mẫu `SAMPLE-001..216`, `226` tờ Android `AND-SHEET-001..226`, `226` tờ iOS `IOS-SHEET-001..226`, `0` ô trống).
+  - Cập nhật `TASK.md` cho toàn bộ 33 task của `UNI-2820`.
+- **Kết quả kiểm chứng sống trên `Pixel_7_API_34` (`emulator-5554`) & JVM Android:**
+  - Android JVM + Roborazzi + lint (R1): `:app:testDevDebugUnitTest` `1.196/1.196`, `:app:testDemoDebugUnitTest` `1.196/1.196`, `:app:verifyRoborazziDevDebug` đạt, `:app:lintDevDebug` 0 lỗi.
+  - `AccountIsolationSmokeTest` (live `emulator-5554`): **Đạt (`1/1`, `15.022s`)** — tài khoản B không thấy hồ sơ, ảnh đại diện, bài thi, lịch sử hay bản nháp ngoại tuyến của tài khoản A.
+  - `PortalPerformanceBenchmarkTest` (live `emulator-5554`): **Đạt (`4/4`, `31.202s`)** — `QA_ANDROID_OPEN50_MS runs=[532, 484, 483, 565, 466] median=484` (`<= 2000ms`), `QA_ANDROID_SLOW3S_SELECT_MS=352 putRespondedAtSelect=false` (`< 1000ms` trước khi `PUT` trễ 3s trả về), cuộn danh mục 60 thẻ và tờ đề 50 câu đạt.
+  - `SmokeAgainstBackendTest` (live `emulator-5554` + `thi360-qa`): **Đạt (`1/1`, `32.673s`)**, không hồi quy.
+  - `PortalSmokeTest` (live `emulator-5554` + `thi360-qa` `QA-SMOKE-ALL7`): **Bị chặn bởi lỗi sản phẩm Android ở `AND-PLAYER` (`UNI-2866`)** — đã vượt trọn vẹn đăng ký mới + OTP Mailpit + mua `QA-SMOKE-ALL7` qua `/mock-vnpay` thật + quay về `PaymentResult` + mở lượt + trả lời đủ 7 dạng câu hỏi trên Phần 1 & Phần 2 + lưu bài + chuyển phần, dừng ở khẳng định `Expected at least 1 audio attachment played, got 0`.
+- **Lỗi sản phẩm phát hiện (`BLOCKER` cần trả về `AND-PLAYER` / `UNI-2866`):**
+  - Câu 6 của `QA-SMOKE-ALL7` (`d2392922-1854-4bbe-b87a-b771ed0443de`) có tệp audio thật (`4ea18429-360e-4523-bc75-d6af264799f7`) và backend `AttemptStateService` trả `attachments[]` bình thường.
+  - Tuy nhiên, trên Android `apps/android/app/src/main/java/vn/unicom/thi360/shell/routes/AttemptRoutes.kt` **chưa tạo và cung cấp `LocalPlayerAttachmentHost`** (`PlayerAttachmentsSlot.kt:24` mặc định `{ null }`; không có lớp production nào cài đặt `PlayerAttachmentHost` và không có nơi gọi `AttachmentsView` / `AttemptAudioPlayer` / `AttemptAudioController` ngoài `feature/attachments/`), khiến `PlayerContent.kt:317` luôn trả `null` và không bao giờ vẽ trình phát audio hay tệp đính kèm trên màn làm bài Android (trong khi iOS đã có `LivePlayerAttachmentHost` tại `PlayerAttachmentSlot.swift` và nối ở `AttemptRoutes.swift:61,102`).
+  - Theo hợp đồng `QA` (sửa lỗi sản phẩm thuộc lane sở hữu, ngoài phạm vi QA), giữ nguyên khẳng định `audioPlayedCount >= 1` trong `PortalSmokeTest` và báo chặn về Advisor / `AND-PLAYER`.
+- **Tiếp theo:** mở lại `AND-PLAYER` (`UNI-2866`) để nối `LivePlayerAttachmentHost` vào `AttemptRoutes.kt` trên `integration/app-hoc-vien-cong-thi`, rebase nhánh QA và chạy lại `PortalSmokeTest` trên `Pixel_7_API_34` tới `100% PASS`; song song có thể đồng bộ nhánh QA lên `devin-mac` để chạy kiểm chứng iOS và chạy lại Playwright web.
+
 ### App học viên native: port cổng thi — kế hoạch bản 8 đã duyệt; bản 9 đối chiếu lại với `develop`, chờ duyệt (2026-11-26, `UNI-2820`)
 
 - **Phạm vi do người yêu cầu chốt (2026-11-26):** đưa toàn bộ cổng thi của web học viên lên hai app native trong một đợt (danh mục, mua bằng VNPAY như web, đơn hàng, bài thi của tôi, làm bài, kết quả, xem lại, lịch sử, hồ sơ); nguồn là web đang chạy trên `develop`. Nội dung câu hỏi vẽ native, bộ vẽ công thức SwaTex (iOS) và RaTeX (Android), iOS tối thiểu 18. Cùng ngày người yêu cầu thêm: tên hiển thị viết liền "Thi360" ở mọi nơi; biểu tượng và logo mới của app; hai văn bản Điều kiện giao dịch chung và Chính sách bảo mật thông tin (trang công khai trên web học viên và màn trong app); học viên tự xóa tài khoản trong hai app và trên web học viên. Sản phẩm làm cho Công ty CP Đầu tư và Phát triển Giáo dục HSA.

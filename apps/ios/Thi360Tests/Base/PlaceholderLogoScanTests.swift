@@ -12,7 +12,7 @@ final class PlaceholderLogoScanTests: XCTestCase {
         let checkedBrandFiles = [
             "Features/Login/LoginView.swift",
             "Features/Lock/LockView.swift",
-            "Shell/PlaceholderDestinationView.swift"
+            "Shell/BrandWordmarkHeader.swift"
         ]
         for relative in checkedBrandFiles {
             let content = try String(contentsOf: appRoot.appendingPathComponent(relative), encoding: .utf8)

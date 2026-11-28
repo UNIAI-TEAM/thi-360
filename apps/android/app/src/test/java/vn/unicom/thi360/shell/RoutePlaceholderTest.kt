@@ -19,7 +19,6 @@ import vn.unicom.thi360.feature.catalog.LocalCatalogDependencies
 import vn.unicom.thi360.feature.catalog.ProductDetailTestTags
 import vn.unicom.thi360.shell.routes.AppNavigator
 import vn.unicom.thi360.shell.routes.AppRoute
-import vn.unicom.thi360.shell.routes.RoutePlaceholderTestTags
 
 @RunWith(RobolectricTestRunner::class)
 class RoutePlaceholderTest {
