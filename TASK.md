@@ -1,6 +1,6 @@
 # TASK — Thi 360
 
-> Cập nhật: 2026-11-28 · Trạng thái sống nằm trên UniAI (project Thi 360). File này là bản chụp để đọc nhanh trong repo; khi lệch thì UniAI đúng.
+> Cập nhật: 2026-11-29 · Trạng thái sống nằm trên UniAI (project Thi 360). File này là bản chụp để đọc nhanh trong repo; khi lệch thì UniAI đúng.
 > Chi tiết từng task (hợp đồng, thứ tự sóng, trọng số): `docs/plans/2026-11-13-base-port-pbi-01-02.md`. Phụ thuộc trong bảng dưới theo Phần C của plan.
 
 ## Đợt 1 — Port nền + PBI-01 + PBI-02
@@ -322,7 +322,7 @@ Issue cha: **UNI-2785**. Đặc tả `docs/specs/2026-11-25-app-hoc-vien-khung-x
 
 ## App học viên native — port cổng thi (`UNI-2820`)
 
-Issue cha: **UNI-2820**. Đặc tả `docs/specs/2026-11-26-app-hoc-vien-cong-thi.md` (Bản 10, 184 yêu cầu, 787 tiêu chí), kế hoạch `docs/plans/2026-11-26-app-hoc-vien-cong-thi.md` (Version 9, 33 task, 6 sóng, 237 điểm), thiết kế `docs/design/app-hoc-vien/`. Sóng 1–5 (`32/33` task, `229/237` điểm) đã merge vào `integration/app-hoc-vien-cong-thi` (PR #228–#270, base `41fe0c0e`); Sóng 6 QA (`UNI-2873`, `8` điểm) đang hoàn tất kiểm chứng trên nhánh `feature/UNI-2873-qa-nghiem-thu-dot-chay` (nghiệm thu trực quan: `docs/acceptance/app-hoc-vien-cong-thi.md`).
+Issue cha: **UNI-2820**. Đặc tả `docs/specs/2026-11-26-app-hoc-vien-cong-thi.md` (Bản 10, 184 yêu cầu, 787 tiêu chí), kế hoạch `docs/plans/2026-11-26-app-hoc-vien-cong-thi.md` (Version 9, 33 task, 6 sóng, 237 điểm), thiết kế `docs/design/app-hoc-vien/`. Sóng 1–5 (`32/33` task, `229/237` điểm) đã merge vào `integration/app-hoc-vien-cong-thi` (PR #228–#272, base `a1b5bee9`, gồm `AND-PLAYER R2` PR #272 `P2-D-75` và `IOS-PAY R2` PR #271 `P2-D-76`); Sóng 6 QA (`UNI-2873`, `8` điểm) đang hoàn tất kiểm chứng trên nhánh `feature/UNI-2873-qa-nghiem-thu-dot-chay` (nghiệm thu trực quan: `docs/acceptance/app-hoc-vien-cong-thi.md`).
 
 | Sóng | Task | Issue | Việc | Điểm | Trạng thái |
 |---|---|---|---|---:|---|
@@ -343,7 +343,7 @@ Issue cha: **UNI-2820**. Đặc tả `docs/specs/2026-11-26-app-hoc-vien-cong-th
 | 2 | AND-CAT | UNI-2850 | Android: danh mục và chi tiết bài thi (mục Trang chủ) | 7 | in_review (merge PR #247, `e386228b`) |
 | 2 | IOS-CAT | UNI-2851 | iOS: danh mục và chi tiết bài thi (mục Trang chủ) | 7 | in_review (merge PR #255, `1855807e`) |
 | 2 | AND-PAY | UNI-2852 | Android: mua bài thi, thanh toán VNPAY và đơn hàng | 9 | in_review (merge PR #251, `8ab0b7a8`) |
-| 2 | IOS-PAY | UNI-2853 | iOS: mua bài thi, thanh toán VNPAY và đơn hàng | 9 | in_review (merge PR #260, `7b213b22`) |
+| 2 | IOS-PAY | UNI-2853 | iOS: mua bài thi, thanh toán VNPAY và đơn hàng | 9 | in_review (merge PR #260 `7b213b22`, PR #271 `a1b5bee9` R2 `P2-D-76`) |
 | 3 | WEB-2 | UNI-2849 | Web học viên: xóa tài khoản; nhãn tự xóa ở màn chi tiết người dùng web admin | 3 | in_review (merge PR #243, `dc8c3323`) |
 | 3 | AND-PROFILE | UNI-2856 | Android: Hồ sơ và tự xóa tài khoản trong mục Tài khoản | 8 | in_review (merge PR #253, `dc14c075`) |
 | 3 | IOS-PROFILE | UNI-2857 | iOS: Hồ sơ và tự xóa tài khoản trong mục Tài khoản | 8 | in_review (merge PR #264, `17acbc1e`) |
@@ -355,7 +355,7 @@ Issue cha: **UNI-2820**. Đặc tả `docs/specs/2026-11-26-app-hoc-vien-cong-th
 | 4 | IOS-AUDIO | UNI-2869 | iOS: tệp đính kèm và audio của câu | 6 | in_review (merge PR #265, `2076fbd1`) |
 | 4 | AND-RESULT | UNI-2870 | Android: kết quả và xem lại bài | 8 | in_review (merge PR #259, `4429fceb`) |
 | 4 | IOS-RESULT | UNI-2871 | iOS: kết quả và xem lại bài | 8 | in_review (merge PR #266, `24be9180`) |
-| 4 | AND-PLAYER | UNI-2866 | Android: màn làm bài (thanh trên, bảng câu hỏi, chuyển phần, chọn phần, hoàn thành phần, nộp bài) | 10 | in_review (merge PR #262, `74a3a159`) |
+| 4 | AND-PLAYER | UNI-2866 | Android: màn làm bài (thanh trên, bảng câu hỏi, chuyển phần, chọn phần, hoàn thành phần, nộp bài) | 10 | in_review (merge PR #262 `74a3a159`, PR #272 `18f10143` R2 `P2-D-75`) |
 | 4 | IOS-PLAYER | UNI-2867 | iOS: màn làm bài (thanh trên, bảng câu hỏi, chuyển phần, chọn phần, hoàn thành phần, nộp bài) | 10 | in_review (merge PR #267, `f0e4080e`) |
 | 5 | DOC-1 | UNI-2872 | Cập nhật tài liệu kiến trúc, quy ước giao diện và README cho cổng thi app | 1 | in_review (merge PR #268, `41fe0c0e`) |
 | 6 | QA | UNI-2873 | Nghiệm thu đợt chạy (gỡ giữ chỗ, E2E đầu-cuối, cách ly tài khoản, đo hiệu năng, nghiệm thu trực quan 668 dòng) | 8 | in_review (đang kiểm chứng trên nhánh `feature/UNI-2873-qa-nghiem-thu-dot-chay` → `integration/app-hoc-vien-cong-thi`; tài liệu `docs/acceptance/app-hoc-vien-cong-thi.md`) |

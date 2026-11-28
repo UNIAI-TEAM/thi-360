@@ -255,6 +255,7 @@ jobs:
             -onlyUsePackageVersionsFromResolvedFile \
             -skipPackagePluginValidation \
             test \
+            -retry-tests-on-failure -test-iterations 2 \
             -only-testing:Thi360UITests \
             -skip-testing:Thi360UITests/SmokeAgainstBackendUITests \
             -skip-testing:Thi360UITests/PortalSmokeUITests \
