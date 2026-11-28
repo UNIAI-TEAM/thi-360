@@ -1,5 +1,7 @@
 package vn.unicom.thi360.feature.catalog
 
+import androidx.compose.runtime.Immutable
+
 enum class ExamAccessStateValue {
     IN_PROGRESS,
     CAN_START,
@@ -13,6 +15,7 @@ enum class ExamAccessStateValue {
     }
 }
 
+@Immutable
 data class BundleExamAccessRow(
     val examId: String,
     val code: String,
@@ -25,6 +28,7 @@ data class BundleExamAccessRow(
     val pendingOrderCode: String?,
 )
 
+@Immutable
 data class ExamAccessRow(
     val code: String,
     val state: ExamAccessStateValue,
@@ -43,12 +47,14 @@ data class ExamAccessRow(
     }
 }
 
+@Immutable
 sealed interface AccessCell {
     data object Loading : AccessCell
     data class Ready(val row: ExamAccessRow) : AccessCell
     data object Failed : AccessCell
 }
 
+@Immutable
 sealed interface AccessButton {
     data class Continue(val attemptId: String?) : AccessButton
     data class Enter(val entitlementId: String?) : AccessButton
@@ -71,6 +77,7 @@ sealed interface AccessButton {
     data class Checking(val orderCode: String?) : AccessButton
 }
 
+@Immutable
 sealed interface AccessNote {
     data object ContinueInProgress : AccessNote
     data class AttemptsLeft(val count: Int) : AccessNote
@@ -79,6 +86,7 @@ sealed interface AccessNote {
     data class CheckingOrder(val orderCode: String) : AccessNote
 }
 
+@Immutable
 data class AccessPanelModel(
     val primary: AccessButton,
     val secondary: AccessButton? = null,

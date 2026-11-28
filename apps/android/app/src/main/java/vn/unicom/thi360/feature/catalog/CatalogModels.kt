@@ -1,5 +1,6 @@
 package vn.unicom.thi360.feature.catalog
 
+import androidx.compose.runtime.Immutable
 import java.math.BigDecimal
 import vn.unicom.thi360.core.network.generated.model.AnswerTypeGroup
 import vn.unicom.thi360.core.network.generated.model.BundleAccessExamItem
@@ -28,32 +29,38 @@ import vn.unicom.thi360.core.network.generated.model.SubjectAnswerTypes
 import vn.unicom.thi360.core.network.generated.model.SubjectFilter
 import vn.unicom.thi360.core.network.generated.model.SubjectRef
 
+@Immutable
 data class IntRangeValue(
     val min: Int,
     val max: Int,
 )
 
+@Immutable
 data class DecimalRangeValue(
     val min: BigDecimal,
     val max: BigDecimal,
 )
 
+@Immutable
 data class LocalizedNameData(
     val nameVi: String,
     val nameEn: String,
 )
 
+@Immutable
 data class ExamKindData(
     val code: String,
     val nameVi: String,
     val nameEn: String,
 )
 
+@Immutable
 data class PromotionBadgeData(
     val name: String,
     val endsAt: String,
 )
 
+@Immutable
 data class KindFilterItem(
     val code: String,
     val nameVi: String,
@@ -61,11 +68,13 @@ data class KindFilterItem(
     val count: Long? = null,
 )
 
+@Immutable
 data class FormatFilterItem(
     val code: String,
     val count: Long,
 )
 
+@Immutable
 data class PartFilterItem(
     val kindCode: String,
     val code: String,
@@ -73,6 +82,7 @@ data class PartFilterItem(
     val count: Long,
 )
 
+@Immutable
 data class SubjectFilterItem(
     val code: String,
     val nameVi: String,
@@ -80,6 +90,7 @@ data class SubjectFilterItem(
     val count: Long,
 )
 
+@Immutable
 data class StorefrontFiltersData(
     val catalogKinds: List<KindFilterItem>,
     val kinds: List<KindFilterItem>,
@@ -88,6 +99,7 @@ data class StorefrontFiltersData(
     val subjects: List<SubjectFilterItem>,
 )
 
+@Immutable
 data class ProductCardItem(
     val code: String,
     val name: String,
@@ -248,6 +260,7 @@ sealed interface ProductOutcome {
     data object BundleUnavailable : ProductOutcome
 }
 
+@Immutable
 sealed interface TailState {
     data object Idle : TailState
     data object Loading : TailState
@@ -258,6 +271,7 @@ sealed interface TailState {
     ) : TailState
 }
 
+@Immutable
 data class CatalogPage(
     val items: List<ProductCardItem>,
     val total: Long,

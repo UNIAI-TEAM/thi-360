@@ -1,5 +1,6 @@
 package vn.unicom.thi360.feature.catalog
 
+import androidx.compose.runtime.Immutable
 import vn.unicom.thi360.core.preferences.AppLocale
 
 enum class CatalogFormat(val apiValue: String) {
@@ -36,6 +37,7 @@ data class CatalogQueryParams(
     val size: Int = CatalogQuery.CATALOG_PAGE_SIZE,
 )
 
+@Immutable
 data class CatalogQuery(
     val q: String = "",
     val kind: String? = null,

@@ -142,8 +142,9 @@ class CatalogStateRetentionTest {
 
             RuntimeEnvironment.setQualifiers("w800dp-h412dp-land")
             composeRule.waitForIdle()
-            assertEquals("HSA", feedStore.getOrCreate("acc-catalog-1", 0L, deps).state.value.query.kind)
-            assertTrue(feedStore.getOrCreate("acc-catalog-1", 0L, deps).state.value.savedScrollIndex > 0)
+            val controllerAfterRotation = feedStore.getOrCreate("acc-catalog-1", 0L, deps)
+            assertEquals("HSA", controllerAfterRotation.state.value.query.kind)
+            assertTrue(controllerAfterRotation.savedScrollIndex > 0)
             assertEquals(
                 "Orientation change must not re-fetch products",
                 productsCallsBeforeTrips,
