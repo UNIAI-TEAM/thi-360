@@ -63,10 +63,15 @@ final class AccountIsolationSmokeTest: XCTestCase {
         )
 
         openTab(title: "Lịch sử", fallbackId: "shell.dest.history", in: app)
+        let historyAlphaButton = app.buttons["history.row.titleButton.\(Self.historyAlphaId)"].firstMatch
+        let historyAlphaAny = app.descendants(matching: .any)[Self.historyAlphaName].firstMatch
         XCTAssertTrue(
-            app.staticTexts[Self.historyAlphaName].firstMatch.waitForExistence(timeout: timeout),
+            historyAlphaButton.waitForExistence(timeout: timeout) || historyAlphaAny.waitForExistence(timeout: 3),
             "Account A must see its attempt history"
         )
+        if historyAlphaButton.exists {
+            XCTAssertEqual(historyAlphaButton.label, Self.historyAlphaName)
+        }
 
         openTab(title: "Tài khoản", fallbackId: "shell.dest.account", in: app)
         let fullNameA = app.staticTexts["account.profile.fullName"].firstMatch
@@ -88,6 +93,10 @@ final class AccountIsolationSmokeTest: XCTestCase {
         XCTAssertTrue(optAButton.waitForExistence(timeout: timeout))
         scrollUntilHittable(optAButton, in: app)
         optAButton.tap()
+        let selectDeadline = Date().addingTimeInterval(3)
+        while !optAButton.isSelected && Date() < selectDeadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
         XCTAssertTrue(optAButton.isSelected, "Account A option selection must apply locally")
 
         let shortField = app.textFields["question.\(Self.itemShortId).shortAnswerField"].firstMatch
@@ -119,17 +128,22 @@ final class AccountIsolationSmokeTest: XCTestCase {
         XCTAssertEqual(server.avatarRequestsByB, 0, "Account B must never fetch or see Account A's avatar")
 
         openTab(title: "Bài thi của tôi", fallbackId: "shell.dest.myExams", in: app)
+        let myExamsEmpty = app.descendants(matching: .any).matching(identifier: "myExams.emptyState").firstMatch
+        let myExamsEmptyAction = app.buttons["myExams.empty.exploreButton"].firstMatch
         XCTAssertTrue(
-            app.descendants(matching: .any).matching(identifier: "myExams.emptyState").firstMatch.waitForExistence(timeout: timeout),
+            myExamsEmpty.waitForExistence(timeout: timeout) || myExamsEmptyAction.waitForExistence(timeout: 3),
             "Account B must see empty MyExams state"
         )
         XCTAssertFalse(app.staticTexts[Self.examAlphaName].firstMatch.exists)
 
         openTab(title: "Lịch sử", fallbackId: "shell.dest.history", in: app)
+        let historyEmpty = app.descendants(matching: .any).matching(identifier: "history.emptyNoAttempts").firstMatch
+        let historyEmptyAction = app.buttons["history.empty.toMyExamsButton"].firstMatch
         XCTAssertTrue(
-            app.descendants(matching: .any).matching(identifier: "history.emptyNoAttempts").firstMatch.waitForExistence(timeout: timeout),
+            historyEmpty.waitForExistence(timeout: timeout) || historyEmptyAction.waitForExistence(timeout: 3),
             "Account B must see empty History state"
         )
+        XCTAssertFalse(app.buttons["history.row.titleButton.\(Self.historyAlphaId)"].firstMatch.exists)
         XCTAssertFalse(app.staticTexts[Self.historyAlphaName].firstMatch.exists)
 
         // Reopen with the exact same suite & keychain (persisted Account B session) directly on the attempt route.

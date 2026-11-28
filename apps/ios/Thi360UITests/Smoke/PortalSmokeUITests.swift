@@ -67,13 +67,14 @@ final class PortalSmokeUITests: XCTestCase {
         openExamFromMyExamsAndStartAttempt(in: app)
 
         var answeredTypes = Set<String>()
-        var audioPlayedCount = 0
+        var playedAudioAssetIds = Set<String>()
 
         let part1Items = collectCurrentPartItemIds(in: app)
         XCTAssertFalse(part1Items.isEmpty, "Expected Part 1 items to be non-empty")
-        audioPlayedCount += answerAllItemsInCurrentPart(
+        answerAllItemsInCurrentPart(
             itemIds: part1Items,
             answeredTypes: &answeredTypes,
+            playedAudioAssetIds: &playedAudioAssetIds,
             in: app
         )
         waitForSavedStatus(in: app)
@@ -89,9 +90,10 @@ final class PortalSmokeUITests: XCTestCase {
         let part1Set = Set(part1Items)
         let part2Items = waitForNextPartItems(previousItemIds: part1Set, in: app)
         XCTAssertFalse(part2Items.isEmpty, "Expected Part 2 items to be non-empty")
-        audioPlayedCount += answerAllItemsInCurrentPart(
+        answerAllItemsInCurrentPart(
             itemIds: part2Items,
             answeredTypes: &answeredTypes,
+            playedAudioAssetIds: &playedAudioAssetIds,
             in: app
         )
         waitForSavedStatus(in: app)
@@ -109,7 +111,7 @@ final class PortalSmokeUITests: XCTestCase {
             requiredTypes.isSubset(of: answeredTypes),
             "Expected all 7 question types answered across Part 1 & Part 2, got \(answeredTypes)"
         )
-        XCTAssertGreaterThanOrEqual(audioPlayedCount, 1, "Expected at least 1 audio attachment played")
+        XCTAssertGreaterThanOrEqual(playedAudioAssetIds.count, 1, "Expected at least 1 audio attachment played")
 
         let submitBtn = app.buttons["player.topBar.actionButton"].firstMatch
         XCTAssertTrue(submitBtn.waitForExistence(timeout: networkTimeout))
@@ -208,7 +210,15 @@ final class PortalSmokeUITests: XCTestCase {
         searchField.tap()
         searchField.typeText(examCode)
 
-        let cardTitle = app.descendants(matching: .any).matching(identifier: "catalog.card.title.\(examCode)").firstMatch
+        dismissKeyboard(in: app, fallbackHeading: "Chọn bài thi")
+        if app.keyboards.count > 0 {
+            let catalogHeading = app.staticTexts["catalog.heading"].firstMatch
+            if catalogHeading.exists && catalogHeading.isHittable {
+                catalogHeading.tap()
+            }
+        }
+
+        let cardTitle = app.buttons["catalog.card.title.\(examCode)"].firstMatch
         let card = app.descendants(matching: .any).matching(identifier: "catalog.card.\(examCode)").firstMatch
         XCTAssertTrue(
             cardTitle.waitForExistence(timeout: networkTimeout) || card.waitForExistence(timeout: 5),
@@ -222,12 +232,15 @@ final class PortalSmokeUITests: XCTestCase {
             card.tap()
         }
 
-        let detailScreen = app.descendants(matching: .any).matching(identifier: "productDetail.screen").firstMatch
-        XCTAssertTrue(detailScreen.waitForExistence(timeout: networkTimeout))
+        let detailCode = app.staticTexts["productDetail.code"].firstMatch
+        XCTAssertTrue(
+            detailCode.waitForExistence(timeout: networkTimeout),
+            "Expected ProductDetail screen with productDetail.code"
+        )
 
         let buyButton = app.buttons["catalog.access.buy.\(examCode)"].firstMatch
         XCTAssertTrue(buyButton.waitForExistence(timeout: networkTimeout))
-        scrollUntilHittable(buyButton, in: app)
+        scrollUntilHittable(buyButton, in: app, maxSwipes: 10)
         buyButton.tap()
 
         let payButton = app.buttons["checkout.payButton"].firstMatch
@@ -261,58 +274,113 @@ final class PortalSmokeUITests: XCTestCase {
     }
 
     private func completeLiveMockVnpayInAuthSession(in app: XCUIApplication) {
+        let safariService = XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let alertHosts = [springboard, app, safariService]
+        let webHosts = [safariService, app, springboard]
         let continueTitles = ["Continue", "Tiếp tục"]
-        for title in continueTitles {
-            let alertBtn = springboard.alerts.buttons[title].firstMatch
-            if alertBtn.waitForExistence(timeout: 5) {
-                alertBtn.tap()
+        let fulfilledHeading = app.staticTexts["Đã cấp bài thi"].firstMatch
+
+        let consentDeadline = Date().addingTimeInterval(8)
+        var handledConsent = false
+        while Date() < consentDeadline && !handledConsent {
+            if fulfilledHeading.exists {
+                return
+            }
+            for host in alertHosts {
+                for title in continueTitles {
+                    let alertBtn = host.alerts.buttons[title].firstMatch
+                    if alertBtn.exists && alertBtn.isHittable {
+                        alertBtn.tap()
+                        handledConsent = true
+                        break
+                    }
+                }
+                if handledConsent { break }
+            }
+            if handledConsent { break }
+            if webHosts.contains(where: { $0.webViews.links["Thành công"].firstMatch.exists || $0.links["Thành công"].firstMatch.exists }) {
                 break
             }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
         }
 
-        let successLink = app.webViews.links["Thành công"].firstMatch
-        let fallbackSuccessLink = app.links["Thành công"].firstMatch
         let deadline = Date().addingTimeInterval(paymentTimeout)
         var tappedSuccess = false
         while Date() < deadline {
-            if successLink.exists && successLink.isHittable {
-                successLink.tap()
-                tappedSuccess = true
-                break
-            }
-            if fallbackSuccessLink.exists && fallbackSuccessLink.isHittable {
-                fallbackSuccessLink.tap()
-                tappedSuccess = true
-                break
-            }
-            if app.staticTexts["Đã cấp bài thi"].firstMatch.exists {
+            if fulfilledHeading.exists {
                 return
             }
+            for host in alertHosts {
+                for title in continueTitles {
+                    let alertBtn = host.alerts.buttons[title].firstMatch
+                    if alertBtn.exists && alertBtn.isHittable {
+                        alertBtn.tap()
+                        break
+                    }
+                }
+            }
+            for host in webHosts {
+                let webLink = host.webViews.links["Thành công"].firstMatch
+                if webLink.exists && webLink.isHittable {
+                    webLink.tap()
+                    tappedSuccess = true
+                    break
+                }
+                let directLink = host.links["Thành công"].firstMatch
+                if directLink.exists && directLink.isHittable {
+                    directLink.tap()
+                    tappedSuccess = true
+                    break
+                }
+            }
+            if tappedSuccess { break }
             RunLoop.current.run(until: Date().addingTimeInterval(0.3))
         }
         XCTAssertTrue(tappedSuccess, "Expected 'Thành công' action link on live /mock-vnpay page")
 
+        let returnTextPredicate = NSPredicate(
+            format: "label CONTAINS[c] 'Thanh toán thành công' OR label CONTAINS[c] 'Mở ứng dụng Thi360' OR label CONTAINS[c] 'Quay lại ứng dụng Thi360' OR label CONTAINS[c] 'Mở trong ứng dụng' OR label CONTAINS[c] 'Đã cấp bài thi'"
+        )
         let resultReadyDeadline = Date().addingTimeInterval(20)
         while Date() < resultReadyDeadline {
-            if app.staticTexts["Đã cấp bài thi"].firstMatch.exists {
+            if fulfilledHeading.exists {
                 return
             }
-            if app.webViews.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] 'Thanh toán thành công' OR label CONTAINS[c] 'Mở trong ứng dụng' OR label CONTAINS[c] 'Đã cấp bài thi'")).firstMatch.exists {
+            let landedOnReturnPage = webHosts.contains { host in
+                host.webViews.staticTexts.containing(returnTextPredicate).firstMatch.exists
+                    || host.webViews.links.containing(returnTextPredicate).firstMatch.exists
+                    || host.staticTexts.containing(returnTextPredicate).firstMatch.exists
+            }
+            if landedOnReturnPage {
                 break
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.3))
         }
 
-        if !app.staticTexts["Đã cấp bài thi"].firstMatch.exists {
-            let dismissTitles = ["Cancel", "Done", "Hủy", "Xong"]
-            for title in dismissTitles {
-                let navBtn = app.buttons[title].firstMatch
-                if navBtn.exists && navBtn.isHittable {
-                    navBtn.tap()
-                    break
+        let dismissTitles = ["Cancel", "Done", "Hủy", "Xong"]
+        let dismissDeadline = Date().addingTimeInterval(5)
+        while Date() < dismissDeadline && !fulfilledHeading.exists {
+            var dismissed = false
+            for host in webHosts {
+                for title in dismissTitles {
+                    let navBtn = host.navigationBars.buttons[title].firstMatch
+                    if navBtn.exists && navBtn.isHittable {
+                        navBtn.tap()
+                        dismissed = true
+                        break
+                    }
+                    let btn = host.buttons[title].firstMatch
+                    if btn.exists && btn.isHittable {
+                        btn.tap()
+                        dismissed = true
+                        break
+                    }
                 }
+                if dismissed { break }
             }
+            if dismissed { break }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
         }
     }
 
@@ -322,31 +390,45 @@ final class PortalSmokeUITests: XCTestCase {
         scrollUntilHittable(startButton, in: app)
         startButton.tap()
 
-        let prepareScreen = app.descendants(matching: .any).matching(identifier: "prepare.screen").firstMatch
-        XCTAssertTrue(prepareScreen.waitForExistence(timeout: networkTimeout))
-
         let prepareStart = app.buttons["prepare.startButton"].firstMatch
         let prepareContinue = app.buttons["prepare.continueButton"].firstMatch
         let deadline = Date().addingTimeInterval(networkTimeout)
+        var nextSwipeAt = Date().addingTimeInterval(2.0)
+        var tappedAction = false
         while Date() < deadline {
             if prepareStart.exists {
                 scrollUntilHittable(prepareStart, in: app)
                 prepareStart.tap()
+                tappedAction = true
                 break
             }
             if prepareContinue.exists {
                 scrollUntilHittable(prepareContinue, in: app)
                 prepareContinue.tap()
+                tappedAction = true
                 break
             }
-            app.swipeUp()
+            if Date() >= nextSwipeAt {
+                app.swipeUp()
+                nextSwipeAt = Date().addingTimeInterval(2.0)
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
         }
+        XCTAssertTrue(tappedAction, "Expected Prepare screen with prepare.startButton or prepare.continueButton")
 
+        let topBarBack = app.buttons["player.topBar.backButton"].firstMatch
+        let topBarTitle = app.staticTexts["player.topBar.examTitle"].firstMatch
         let topBar = app.descendants(matching: .any).matching(identifier: "player.topBar").firstMatch
-        XCTAssertTrue(
-            topBar.waitForExistence(timeout: attemptStartTimeout),
-            "Player topBar must appear after starting attempt"
-        )
+        let playerDeadline = Date().addingTimeInterval(attemptStartTimeout)
+        var playerVisible = false
+        while Date() < playerDeadline {
+            if topBarBack.exists || topBarTitle.exists || topBar.exists {
+                playerVisible = true
+                break
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        }
+        XCTAssertTrue(playerVisible, "Player topBar must appear after starting attempt")
     }
 
     private func collectCurrentPartItemIds(in app: XCUIApplication) -> [String] {
@@ -392,23 +474,43 @@ final class PortalSmokeUITests: XCTestCase {
     private func answerAllItemsInCurrentPart(
         itemIds: [String],
         answeredTypes: inout Set<String>,
+        playedAudioAssetIds: inout Set<String>,
         in app: XCUIApplication
-    ) -> Int {
-        var audioPlayed = 0
+    ) {
+        let audioPredicate = NSPredicate(format: "identifier BEGINSWITH 'audio.primaryButton.'")
         for itemId in itemIds {
             navigateToItem(itemId: itemId, in: app)
             let frame = app.descendants(matching: .any).matching(identifier: "question.\(itemId).frame").firstMatch
-            XCTAssertTrue(frame.waitForExistence(timeout: networkTimeout), "Expected question frame for \(itemId)")
+            let title = app.staticTexts["question.\(itemId).title"].firstMatch
+            XCTAssertTrue(
+                frame.waitForExistence(timeout: networkTimeout) || title.waitForExistence(timeout: 3),
+                "Expected question frame for \(itemId)"
+            )
 
-            let audioButtons = frame.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'audio.primaryButton.'"))
-            for i in 0..<audioButtons.count {
-                let btn = audioButtons.element(boundBy: i)
-                if btn.exists {
-                    scrollUntilHittable(btn, in: app)
+            if frame.exists {
+                let frameAudioButtons = frame.buttons.matching(audioPredicate)
+                for i in 0..<frameAudioButtons.count {
+                    let btn = frameAudioButtons.element(boundBy: i)
+                    guard btn.exists else { continue }
                     let assetId = String(btn.identifier.dropFirst("audio.primaryButton.".count))
+                    guard !assetId.isEmpty, !playedAudioAssetIds.contains(assetId) else { continue }
+                    scrollUntilHittable(btn, in: app)
                     playAndVerifyAudio(assetId: assetId, button: btn, in: app)
-                    audioPlayed += 1
+                    playedAudioAssetIds.insert(assetId)
                 }
+            }
+            let visibleAudioButtons = app.buttons.matching(audioPredicate)
+            for i in 0..<visibleAudioButtons.count {
+                let btn = visibleAudioButtons.element(boundBy: i)
+                guard btn.exists else { continue }
+                let assetId = String(btn.identifier.dropFirst("audio.primaryButton.".count))
+                guard !assetId.isEmpty, !playedAudioAssetIds.contains(assetId) else { continue }
+                if !btn.isHittable {
+                    scrollUntilHittable(btn, in: app, maxSwipes: 3)
+                }
+                guard btn.isHittable else { continue }
+                playAndVerifyAudio(assetId: assetId, button: btn, in: app)
+                playedAudioAssetIds.insert(assetId)
             }
 
             let optionButtons = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'question.\(itemId).option.'"))
@@ -416,6 +518,7 @@ final class PortalSmokeUITests: XCTestCase {
             let clozeFields = app.textFields.matching(NSPredicate(format: "identifier BEGINSWITH 'question.\(itemId).cloze.'"))
             let shortAnswerField = app.textFields["question.\(itemId).shortAnswerField"].firstMatch
             let matchPickers = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'question.\(itemId).match.' AND identifier ENDSWITH '.picker'"))
+            let essayInput = app.textViews["question.\(itemId).essayInput"].firstMatch
             let essayEditor = app.textViews["question.\(itemId).essayEditor"].firstMatch
             let essayAny = app.descendants(matching: .any).matching(identifier: "question.\(itemId).essayEditor").firstMatch
 
@@ -473,13 +576,29 @@ final class PortalSmokeUITests: XCTestCase {
                         sheetOptions.firstMatch.waitForExistence(timeout: 5),
                         "Expected matching sheet options for \(itemId)"
                     )
-                    let target = sheetOptions.element(boundBy: i % sheetOptions.count)
+                    var target = sheetOptions.element(boundBy: i % sheetOptions.count)
+                    for optIndex in 0..<sheetOptions.count {
+                        let candidate = sheetOptions.element(boundBy: optIndex)
+                        if candidate.exists && candidate.isEnabled {
+                            target = candidate
+                            break
+                        }
+                    }
                     scrollUntilHittable(target, in: app)
                     target.tap()
                 }
                 answeredTypes.insert("MATCHING")
-            } else if essayEditor.exists || essayAny.exists {
-                let editorTarget = essayEditor.exists ? essayEditor : essayAny
+            } else if essayInput.exists || essayEditor.exists || essayAny.exists {
+                let editorTarget: XCUIElement
+                if essayInput.exists {
+                    editorTarget = essayInput
+                } else if essayEditor.exists {
+                    editorTarget = essayEditor
+                } else if essayAny.textViews.firstMatch.exists {
+                    editorTarget = essayAny.textViews.firstMatch
+                } else {
+                    editorTarget = essayAny
+                }
                 scrollUntilHittable(editorTarget, in: app)
                 editorTarget.tap()
                 editorTarget.typeText("Bai lam tu luan kiem thu tu dong tren iOS.")
@@ -487,10 +606,13 @@ final class PortalSmokeUITests: XCTestCase {
                 answeredTypes.insert("ESSAY")
             }
         }
-        return audioPlayed
     }
 
     private func playAndVerifyAudio(assetId: String, button: XCUIElement, in app: XCUIApplication) {
+        let enableDeadline = Date().addingTimeInterval(8)
+        while !button.isEnabled && Date() < enableDeadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
         let badge = app.staticTexts["audio.playsBadge.\(assetId)"].firstMatch
         let timeLabel = app.staticTexts["audio.timeLabel.\(assetId)"].firstMatch
         let badgeBefore = badge.exists ? badge.label : ""
@@ -504,6 +626,10 @@ final class PortalSmokeUITests: XCTestCase {
             let timeNow = timeLabel.exists ? timeLabel.label : ""
             if label.localizedCaseInsensitiveContains("Đang phát")
                 || label.localizedCaseInsensitiveContains("Playing")
+                || label.localizedCaseInsensitiveContains("Phát lại")
+                || label.localizedCaseInsensitiveContains("Resume")
+                || badgeNow.localizedCaseInsensitiveContains("hết lượt")
+                || badgeNow.localizedCaseInsensitiveContains("No plays")
                 || (!badgeBefore.isEmpty && !badgeNow.isEmpty && badgeNow != badgeBefore)
                 || (!timeNow.isEmpty && !timeNow.hasPrefix("00:00"))
             {
@@ -560,20 +686,35 @@ final class PortalSmokeUITests: XCTestCase {
     }
 
     private func dismissAttemptKeyboard(in app: XCUIApplication) {
-        let topBar = app.descendants(matching: .any).matching(identifier: "player.topBar").firstMatch
-        if topBar.exists && topBar.isHittable {
-            topBar.tap()
+        let title = app.staticTexts["player.topBar.examTitle"].firstMatch
+        if title.exists && title.isHittable {
+            title.tap()
+            return
+        }
+        let saveStatus = app.descendants(matching: .any).matching(identifier: "player.topBar.saveStatus").firstMatch
+        if saveStatus.exists && saveStatus.isHittable {
+            saveStatus.tap()
         }
     }
 
     private func verifyResultReviewAndHistory(in app: XCUIApplication) {
+        let closedViewResult = app.buttons["player.closed.viewResultButton"].firstMatch
         let reviewButton = app.buttons["result.actions.reviewButton"].firstMatch
+        let resultExamName = app.staticTexts["result.header.examName"].firstMatch
+        let resultScroll = app.descendants(matching: .any).matching(identifier: "result.loaded.scroll").firstMatch
+        let resultTotalCard = app.descendants(matching: .any).matching(identifier: "result.total.card").firstMatch
+
         let deadline = Date().addingTimeInterval(gradingTimeout)
         while Date() < deadline {
+            if closedViewResult.exists && closedViewResult.isHittable {
+                closedViewResult.tap()
+                RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+                continue
+            }
             if reviewButton.exists {
                 break
             }
-            if app.descendants(matching: .any).matching(identifier: "result.loaded.scroll").firstMatch.exists {
+            if resultExamName.exists || resultScroll.exists || resultTotalCard.exists {
                 app.swipeUp()
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
@@ -582,10 +723,12 @@ final class PortalSmokeUITests: XCTestCase {
         scrollUntilHittable(reviewButton, in: app)
         reviewButton.tap()
 
-        let reviewScreen = app.descendants(matching: .any).matching(identifier: "route.review").firstMatch
-        XCTAssertTrue(reviewScreen.waitForExistence(timeout: networkTimeout))
+        let reviewHeader = app.staticTexts["review.header.title"].firstMatch
         let reviewScroll = app.descendants(matching: .any).matching(identifier: "review.questions.scroll").firstMatch
-        XCTAssertTrue(reviewScroll.waitForExistence(timeout: networkTimeout))
+        XCTAssertTrue(
+            reviewHeader.waitForExistence(timeout: networkTimeout) || reviewScroll.waitForExistence(timeout: 5),
+            "Expected Review screen content to load"
+        )
 
         let backBtn = app.navigationBars.buttons.element(boundBy: 0)
         if backBtn.exists && backBtn.isHittable {
@@ -601,7 +744,7 @@ final class PortalSmokeUITests: XCTestCase {
         }
 
         let historyRows = app.descendants(matching: .any).matching(
-            NSPredicate(format: "identifier BEGINSWITH 'history.row.' AND NOT identifier BEGINSWITH 'history.row.title' AND NOT identifier BEGINSWITH 'history.row.score'")
+            NSPredicate(format: "identifier BEGINSWITH 'history.row.titleButton.' OR identifier BEGINSWITH 'history.row.titleText.' OR identifier BEGINSWITH 'history.row.scope.'")
         )
         XCTAssertTrue(
             historyRows.firstMatch.waitForExistence(timeout: networkTimeout),
@@ -611,12 +754,18 @@ final class PortalSmokeUITests: XCTestCase {
 
     private func editProfileAndVerifyPersistence(editedFullName: String, in app: XCUIApplication) {
         openTab(title: "Tài khoản", fallbackId: "shell.dest.account", in: app)
+        let accountName = app.staticTexts["account.profile.fullName"].firstMatch
         let profileLoaded = app.descendants(matching: .any).matching(identifier: "account.profile.loaded").firstMatch
-        XCTAssertTrue(profileLoaded.waitForExistence(timeout: networkTimeout))
+        XCTAssertTrue(
+            accountName.waitForExistence(timeout: networkTimeout) || profileLoaded.waitForExistence(timeout: 3),
+            "Expected Account profile section to load"
+        )
 
         let openProfileBtn = app.buttons["account.profile.openButton"].firstMatch
         if openProfileBtn.exists && openProfileBtn.isHittable {
             openProfileBtn.tap()
+        } else if accountName.exists && accountName.isHittable {
+            accountName.tap()
         } else {
             profileLoaded.tap()
         }

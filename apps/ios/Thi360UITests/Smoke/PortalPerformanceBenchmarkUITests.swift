@@ -324,11 +324,15 @@ final class PortalPerformanceBenchmarkUITests: XCTestCase {
         ]
         app.launch()
 
-        let scrollView = app.scrollViews["catalog.listScrollView"].firstMatch
-        XCTAssertTrue(scrollView.waitForExistence(timeout: timeout))
+        let firstCardTitle = app.buttons["catalog.card.title.PERF-EXAM-01"].firstMatch
+        let firstCard = app.descendants(matching: .any).matching(identifier: "catalog.card.PERF-EXAM-01").firstMatch
         XCTAssertTrue(
-            app.descendants(matching: .any).matching(identifier: "catalog.card.PERF-EXAM-01").firstMatch.waitForExistence(timeout: timeout)
+            firstCardTitle.waitForExistence(timeout: timeout) || firstCard.waitForExistence(timeout: 3),
+            "Expected catalog card PERF-EXAM-01 to appear"
         )
+        let namedScroll = app.scrollViews["catalog.listScrollView"].firstMatch
+        let scrollView = namedScroll.exists ? namedScroll : app.scrollViews.firstMatch
+        XCTAssertTrue(scrollView.waitForExistence(timeout: timeout))
 
         let options = XCTMeasureOptions()
         options.iterationCount = 3
