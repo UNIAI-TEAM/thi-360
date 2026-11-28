@@ -358,29 +358,78 @@ final class PortalSmokeUITests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.3))
         }
 
-        let dismissTitles = ["Cancel", "Done", "Hủy", "Xong"]
-        let dismissDeadline = Date().addingTimeInterval(5)
-        while Date() < dismissDeadline && !fulfilledHeading.exists {
-            var dismissed = false
-            for host in webHosts {
-                for title in dismissTitles {
-                    let navBtn = host.navigationBars.buttons[title].firstMatch
-                    if navBtn.exists && navBtn.isHittable {
-                        navBtn.tap()
-                        dismissed = true
-                        break
+        let paymentResultOrderCode = app.descendants(matching: .any).matching(identifier: "paymentResult.orderCode").firstMatch
+        let dismissTitles = ["Close", "Đóng", "Done", "Xong", "Cancel", "Hủy", "Dismiss"]
+        let dismissButtonPredicate = NSPredicate(
+            format: "identifier CONTAINS[c] 'Close' OR identifier CONTAINS[c] 'Done' OR label CONTAINS[c] 'Close' OR label CONTAINS[c] 'Đóng' OR label CONTAINS[c] 'Done'"
+        )
+        func hasVisibleWebView() -> Bool {
+            safariService.webViews.firstMatch.exists || app.webViews.firstMatch.exists
+        }
+
+        let dismissDeadline = Date().addingTimeInterval(12)
+        var attemptedDismiss = false
+        var triedButtonDismiss = false
+        while Date() < dismissDeadline {
+            if fulfilledHeading.exists || paymentResultOrderCode.exists {
+                break
+            }
+            if attemptedDismiss && !hasVisibleWebView() {
+                break
+            }
+
+            var acted = false
+            if !triedButtonDismiss {
+                for host in webHosts {
+                    let buttonQueries = [host.navigationBars.buttons, host.toolbars.buttons, host.buttons]
+                    for query in buttonQueries {
+                        guard query.firstMatch.exists else { continue }
+                        for title in dismissTitles {
+                            let button = query[title].firstMatch
+                            if button.exists && button.isHittable {
+                                button.tap()
+                                acted = true
+                                triedButtonDismiss = true
+                                break
+                            }
+                        }
+                        if acted { break }
                     }
-                    let btn = host.buttons[title].firstMatch
-                    if btn.exists && btn.isHittable {
-                        btn.tap()
-                        dismissed = true
-                        break
+                    if acted { break }
+                }
+
+                if !acted && hasVisibleWebView() {
+                    let fallbackButton = safariService.buttons.matching(dismissButtonPredicate).firstMatch
+                    if fallbackButton.exists && fallbackButton.isHittable {
+                        fallbackButton.tap()
+                        acted = true
+                        triedButtonDismiss = true
                     }
                 }
-                if dismissed { break }
             }
-            if dismissed { break }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+
+            if !acted && hasVisibleWebView() {
+                let window = app.windows.firstMatch
+                if window.exists {
+                    let dragStart = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.14))
+                    let dragEnd = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88))
+                    dragStart.press(forDuration: 0.1, thenDragTo: dragEnd)
+                    acted = true
+                }
+            }
+
+            if acted {
+                attemptedDismiss = true
+                let settleDeadline = min(dismissDeadline, Date().addingTimeInterval(0.9))
+                while Date() < settleDeadline {
+                    if fulfilledHeading.exists || paymentResultOrderCode.exists || !hasVisibleWebView() {
+                        return
+                    }
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+                }
+            } else {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+            }
         }
     }
 
