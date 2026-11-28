@@ -24,7 +24,8 @@ final class WebAuthPaymentBrowser: NSObject, PaymentBrowser, ASWebAuthentication
 
     typealias SafariFallbackPresenter = @MainActor (URL, @escaping @MainActor () -> Void) -> Bool
 
-    private let callbackHost: String
+    let callbackScheme: String
+    let callbackHost: String
     private let callbackPath: String
     private let authSessionFactory: AuthSessionFactory
     private let customSafariFallbackPresenter: SafariFallbackPresenter?
@@ -34,13 +35,25 @@ final class WebAuthPaymentBrowser: NSObject, PaymentBrowser, ASWebAuthentication
     private var activeSafariDismissCallback: (@MainActor () -> Void)?
 
     init(
-        callbackHost: String = AppEnvironment.current.webBaseURL.host ?? "",
+        callbackScheme: String? = nil,
+        callbackHost: String? = nil,
         callbackPath: String = PaymentReturnLink.returnPath,
         authSessionFactory: AuthSessionFactory? = nil,
         safariFallbackPresenter: SafariFallbackPresenter? = nil,
         onFallbackDismissed: @escaping @MainActor () -> Void = {}
     ) {
-        self.callbackHost = callbackHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedScheme: String
+        let resolvedHost: String
+        if let callbackHost {
+            resolvedScheme = callbackScheme ?? "https"
+            resolvedHost = callbackHost
+        } else {
+            let webBaseURL = AppEnvironment.current.webBaseURL
+            resolvedScheme = callbackScheme ?? (webBaseURL.scheme ?? "https")
+            resolvedHost = webBaseURL.host ?? ""
+        }
+        self.callbackScheme = resolvedScheme.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        self.callbackHost = resolvedHost.trimmingCharacters(in: .whitespacesAndNewlines)
         self.callbackPath = callbackPath
         self.onFallbackDismissed = onFallbackDismissed
         self.authSessionFactory = authSessionFactory ?? { url, host, path, completion in
@@ -54,8 +67,68 @@ final class WebAuthPaymentBrowser: NSObject, PaymentBrowser, ASWebAuthentication
         super.init()
     }
 
+    static func isEligibleForHTTPSCallback(scheme: String, host: String) -> Bool {
+        let normalizedScheme = scheme.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard normalizedScheme == "https" else {
+            return false
+        }
+        let normalizedHost = host
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        guard !normalizedHost.isEmpty else {
+            return false
+        }
+        if normalizedHost == "localhost"
+            || normalizedHost.hasSuffix(".localhost")
+            || normalizedHost.contains(":")
+            || isIPv4Literal(normalizedHost)
+        {
+            return false
+        }
+        return true
+    }
+
+    static func isAssociatedDomainsUnavailableError(_ error: (any Error)?) -> Bool {
+        guard let error else { return false }
+        let markers = [
+            "not associated",
+            "associated domains",
+            "webcredentials"
+        ]
+        var queue: [NSError] = [error as NSError]
+        var visited = Set<ObjectIdentifier>()
+        var steps = 0
+
+        while !queue.isEmpty && steps < 8 {
+            let current = queue.removeFirst()
+            guard visited.insert(ObjectIdentifier(current)).inserted else { continue }
+            steps += 1
+
+            let candidates: [String?] = [
+                current.localizedDescription,
+                current.localizedFailureReason,
+                current.userInfo[NSDebugDescriptionErrorKey] as? String
+            ]
+            for text in candidates.compactMap({ $0 }) {
+                let lowered = text.lowercased()
+                if markers.contains(where: { lowered.contains($0) }) {
+                    return true
+                }
+            }
+
+            if let underlying = current.userInfo[NSUnderlyingErrorKey] as? any Error {
+                queue.append(underlying as NSError)
+            }
+            if let multiple = current.userInfo[NSMultipleUnderlyingErrorsKey] as? [any Error] {
+                queue.append(contentsOf: multiple.map { $0 as NSError })
+            }
+        }
+        return false
+    }
+
     func open(_ url: URL) async -> PaymentBrowserOutcome {
-        guard !callbackHost.isEmpty else {
+        guard Self.isEligibleForHTTPSCallback(scheme: callbackScheme, host: callbackHost) else {
             return presentSafariFallback(url: url) ? .openedFallback : .failedToOpen
         }
 
@@ -74,8 +147,11 @@ final class WebAuthPaymentBrowser: NSObject, PaymentBrowser, ASWebAuthentication
                         finish(.callback(callbackURL))
                         return
                     }
+                    // iOS 18+ SafariViewService reports missing Associated Domains (webcredentials) as
+                    // ASWebAuthenticationSessionError.canceledLogin (Code=1); fall back to Safari instead of .dismissed.
                     if let authError = error as? ASWebAuthenticationSessionError,
-                       authError.code == .canceledLogin
+                       authError.code == .canceledLogin,
+                       !Self.isAssociatedDomainsUnavailableError(error)
                     {
                         finish(.dismissed)
                         return
@@ -120,6 +196,9 @@ final class WebAuthPaymentBrowser: NSObject, PaymentBrowser, ASWebAuthentication
         if let customSafariFallbackPresenter {
             return customSafariFallbackPresenter(url, onFallbackDismissed)
         }
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+            return false
+        }
         guard let presenter = Self.topViewController() else {
             return false
         }
@@ -129,24 +208,45 @@ final class WebAuthPaymentBrowser: NSObject, PaymentBrowser, ASWebAuthentication
         safariVC.delegate = self
         safariVC.modalPresentationStyle = .pageSheet
         activeSafariDismissCallback = onFallbackDismissed
-        presenter.present(safariVC, animated: true)
+        if let dismissing = presenter.presentedViewController, dismissing.isBeingDismissed {
+            if let coordinator = dismissing.transitionCoordinator {
+                coordinator.animate(alongsideTransition: nil) { _ in
+                    guard presenter.presentedViewController == nil else { return }
+                    presenter.present(safariVC, animated: true)
+                }
+            } else {
+                DispatchQueue.main.async {
+                    guard presenter.presentedViewController == nil else { return }
+                    presenter.present(safariVC, animated: true)
+                }
+            }
+        } else {
+            presenter.present(safariVC, animated: true)
+        }
         return true
     }
 
+    private static func isIPv4Literal(_ host: String) -> Bool {
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 4 else { return false }
+        return parts.allSatisfy { part in
+            (1...3).contains(part.count) && part.allSatisfy { $0.isASCII && $0.isNumber }
+        }
+    }
+
     private static func activeKeyWindow() -> UIWindow? {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
-            .first(where: \.isKeyWindow)
-            ?? UIApplication.shared.connectedScenes
-                .compactMap { $0 as? UIWindowScene }
-                .flatMap(\.windows)
-                .first
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let foregroundScenes = scenes.filter {
+            $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive
+        }
+        let windows = (foregroundScenes.isEmpty ? scenes : foregroundScenes).flatMap(\.windows)
+        return windows.first(where: { $0.isKeyWindow && $0.rootViewController != nil })
+            ?? windows.first(where: { $0.rootViewController != nil })
     }
 
     private static func topViewController() -> UIViewController? {
         var controller = activeKeyWindow()?.rootViewController
-        while let presented = controller?.presentedViewController {
+        while let presented = controller?.presentedViewController, !presented.isBeingDismissed {
             controller = presented
         }
         return controller
