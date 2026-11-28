@@ -132,20 +132,56 @@ final class PaymentRoutesCoordinator {
 
         let pendingStore = makePendingOrderStore(sessionStore: sessionStore)
         return WebAuthPaymentBrowser(
+            callbackScheme: environment.webBaseURL.scheme ?? "",
             callbackHost: environment.webBaseURL.host ?? "",
             callbackPath: PaymentReturnLink.returnPath,
-            onFallbackDismissed: { [weak router] in
+            onFallbackDismissed: { [weak router, weak sessionStore] in
                 Task { @MainActor in
                     guard let router else { return }
                     guard let pending = await pendingStore.readValid(now: SystemClock().now) else {
                         return
                     }
-                    if !PaymentRoutesCoordinator.shared.isAlreadyViewingPaymentResult(on: router) {
-                        router.openPaymentResult(.byOrder(orderCode: pending.orderCode))
-                    }
+                    PaymentRoutesCoordinator.shared.handleFallbackDismissed(
+                        orderCode: pending.orderCode,
+                        router: router,
+                        sessionStore: sessionStore
+                    )
                 }
             }
         )
+    }
+
+    func handleFallbackDismissed(
+        orderCode: String,
+        router: AppRouter,
+        sessionStore: SessionStore?
+    ) {
+        if isAlreadyViewingPaymentResult(on: router) {
+            if let existing = activeResultVM,
+               sessionStore.map({ matchesActiveSessionIdentity(sessionStore: $0) }) ?? false
+            {
+                if case .verifying = existing.state {
+                    return
+                }
+                activeResultTarget = .byOrder(orderCode: orderCode)
+                Task { @MainActor in
+                    await existing.acceptEntry(
+                        .byOrder(orderCode: orderCode, verifiedFromLink: false, openedFromChecking: false)
+                    )
+                }
+            } else {
+                if activeResultVM != nil {
+                    resetMemory()
+                }
+                var stack = router.paths[router.selectedDestination] ?? []
+                if !stack.isEmpty {
+                    stack[stack.count - 1] = .paymentResult(.byOrder(orderCode: orderCode))
+                    router.paths[router.selectedDestination] = stack
+                }
+            }
+            return
+        }
+        router.openPaymentResult(.byOrder(orderCode: orderCode))
     }
 
     func resultViewModel(
