@@ -219,9 +219,6 @@ internal fun PlayerContent(
                     ) {
                         when (val qItem = unit.questionItem) {
                             is QuestionItem.QuestionSet -> {
-                                val childById = remember(unit.childItems) {
-                                    unit.childItems.associateBy { it.itemId?.toString().orEmpty() }
-                                }
                                 QuestionSetView(
                                     item = qItem,
                                     answers = answerValueById,
@@ -247,22 +244,11 @@ internal fun PlayerContent(
                                     attachments = buildAttachmentSlot(
                                         host = attachmentHost,
                                         attempt = attempt,
+                                        partId = activePartId,
                                         item = unit.parentItem,
+                                        childItems = unit.childItems,
                                         isReadOnly = !ui.canUseAttachments,
                                     ),
-                                    childAttachments = { childIdStr ->
-                                        val childItem = childById[childIdStr]
-                                        if (childItem != null) {
-                                            buildAttachmentSlot(
-                                                host = attachmentHost,
-                                                attempt = attempt,
-                                                item = childItem,
-                                                isReadOnly = !ui.canUseAttachments,
-                                            )
-                                        } else {
-                                            null
-                                        }
-                                    },
                                     forceTwoColumn = ui.layout == PlayerLayout.Wide,
                                 )
                             }
@@ -290,6 +276,7 @@ internal fun PlayerContent(
                                     attachments = buildAttachmentSlot(
                                         host = attachmentHost,
                                         attempt = attempt,
+                                        partId = activePartId,
                                         item = unit.parentItem,
                                         isReadOnly = !ui.canUseAttachments,
                                     ),
@@ -311,14 +298,19 @@ internal fun PlayerContent(
 private fun buildAttachmentSlot(
     host: PlayerAttachmentHost?,
     attempt: AttemptStateResponse?,
+    partId: PartId?,
     item: AttemptItemView,
+    childItems: List<AttemptItemView> = emptyList(),
     isReadOnly: Boolean,
 ): (@Composable () -> Unit)? {
-    if (host == null || attempt == null || item.attachments.isNullOrEmpty()) return null
+    if (host == null || attempt == null) return null
+    if (!PlayerAttachmentContext.hasAttachments(item = item, childItems = childItems)) return null
     val context = PlayerAttachmentContext(
         attempt = attempt,
         item = item,
         isReadOnly = isReadOnly,
+        partId = partId,
+        childItems = childItems,
     )
     return { host.RenderAttachments(context) }
 }
