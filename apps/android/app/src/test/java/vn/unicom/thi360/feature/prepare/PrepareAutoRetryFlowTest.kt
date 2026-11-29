@@ -144,11 +144,14 @@ class PrepareAutoRetryFlowTest {
             .assertTextContains("Hệ thống đang có nhiều yêu cầu tạo đề", substring = true)
 
         composeRule.onNodeWithTag(PrepareTestTags.WAITING_RETRY_BUTTON).performClick()
+        // The server counts the start when the request arrives; the screen leaves the retrying body
+        // only once the response is processed, so wait for the body rather than the count.
         composeRule.waitUntil(timeoutMillis = 5_000) {
             ShadowLooper.idleMainLooper()
-            starts.get() == 5
+            starts.get() == 5 &&
+                composeRule.onAllNodes(hasTestTag(PrepareTestTags.WAITING_POLLING_SECTION))
+                    .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(PrepareTestTags.WAITING_POLLING_SECTION).assertIsDisplayed()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             ShadowLooper.idleMainLooper(250L, TimeUnit.MILLISECONDS)
