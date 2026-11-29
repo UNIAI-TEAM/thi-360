@@ -98,6 +98,7 @@
       "FINISHED": "Hoàn thành phần",
       "TIME_UP": "Hết giờ"
     },
+    "closeReasonUnknown": "Lý do khác",
     "detail": {
       "actions": {
         "alreadyCompensated": "Đã cấp bù 1 lượt",
@@ -1682,9 +1683,9 @@
   },
   "errorPage": {
     "description": "Đã xảy ra lỗi không mong muốn khi xử lý yêu cầu. Vui lòng thử lại sau.",
-    "eyebrow": "MÃ LỖI 500",
+    "eyebrow": "Lỗi hệ thống",
     "title": "Đã có lỗi máy chủ",
-    "traceLabel": "Mã yêu cầu: {traceId}"
+    "traceLabel": "Khi cần hỗ trợ, gửi kèm mã này: {traceId}"
   },
   "errors": {
     "forbiddenToast": "Bạn không có quyền thực hiện thao tác này.",
@@ -1698,7 +1699,7 @@
     "description": "Tài khoản <strong>{username}</strong> không có quyền mở trang hoặc chức năng này. Nếu bạn cần quyền này, hãy liên hệ quản trị viên.",
     "descriptionAnonymous": "Tài khoản của bạn không có quyền mở trang hoặc chức năng này. Nếu bạn cần quyền này, hãy liên hệ quản trị viên.",
     "descriptionOrigin": "Máy chủ từ chối yêu cầu vì địa chỉ trang quản trị không khớp với cấu hình (THI360_ADMIN_URL). Hãy liên hệ quản trị hệ thống; đăng nhập lại không giải quyết được.",
-    "eyebrow": "MÃ LỖI 403",
+    "eyebrow": "Không có quyền",
     "otherAccount": "Đăng nhập bằng tài khoản khác",
     "title": "Bạn không có quyền vào trang này"
   },
@@ -1773,7 +1774,7 @@
   },
   "notFound": {
     "description": "Trang bạn mở không tồn tại hoặc đã được chuyển đi.",
-    "eyebrow": "MÃ LỖI 404",
+    "eyebrow": "Không tìm thấy",
     "title": "Không tìm thấy trang"
   },
   "orders": {
@@ -2363,6 +2364,7 @@
         "SELF_LOCKOUT": "Không thể tự gỡ quyền gán phân quyền của chính bạn.",
         "USER_NOT_AVAILABLE": "Tài khoản không tồn tại hoặc đã bị xóa."
       },
+      "reasonUnknown": "Không áp dụng được cho người dùng này.",
       "reasonHelper": "Bắt buộc khi gán quyền trực tiếp. Lý do được lưu cho từng tài khoản và ghi vào nhật ký.",
       "reasonLabel": "Lý do",
       "reasonPlaceholder": "Ví dụ: Hỗ trợ rà soát danh mục trước kỳ thi",
@@ -2608,7 +2610,6 @@
         "status": "Trạng thái",
         "users": "Tài khoản đang giữ"
       },
-      "cardCounts": "Số quyền: {permissions} · Tài khoản đang giữ: {users}",
       "createButton": "+ Tạo vai trò",
       "deleteAria": "Xóa vai trò {name}",
       "deleteConfirmAction": "Xóa vai trò",
@@ -2646,7 +2647,31 @@
       "statusInactive": "Ngừng hoạt động",
       "totalCount": "{count} vai trò",
       "viewAria": "Xem vai trò {name}",
-      "viewTooltip": "Xem chi tiết"
+      "viewTooltip": "Xem chi tiết",
+      "cardPermissionCount": "Số quyền: {count}",
+      "userCountAria": "Xem tài khoản đang giữ vai trò {name}",
+      "userCountValue": "{count} tài khoản"
+    },
+    "roleUsers": {
+      "pickerLabel": "Chọn vai trò",
+      "pickerSearchLabel": "Tìm vai trò",
+      "pickerSearchPlaceholder": "Mã hoặc tên vai trò",
+      "pickerEmptyTitle": "Không có vai trò phù hợp",
+      "pickerEmptyDescription": "Thử từ khóa khác.",
+      "summaryCount": "{count} tài khoản đang giữ vai trò này",
+      "columns": {
+        "account": "Tài khoản",
+        "otherRoles": "Vai trò khác",
+        "lastLogin": "Đăng nhập gần nhất",
+        "status": "Trạng thái"
+      },
+      "neverLoggedIn": "Chưa đăng nhập",
+      "lastLoginInline": "Đăng nhập gần nhất: {value}",
+      "emptyTitle": "Không có tài khoản",
+      "emptyDescription": "Chưa có tài khoản nào giữ vai trò này, hoặc không khớp bộ lọc.",
+      "errorTitle": "Không tải được danh sách tài khoản",
+      "errorDescription": "Kiểm tra kết nối rồi thử lại.",
+      "footnote": "Bấm tên tài khoản để mở trang chi tiết, tab Vai trò & quyền, khi cần gán hoặc gỡ vai trò."
     },
     "sessionErrorDescription": "Không tải được thông tin phiên làm việc. Hãy thử lại.",
     "sessionErrorTitle": "Không tải được trang phân quyền",
@@ -2660,12 +2685,14 @@
       "ariaLabel": "Các tab phân quyền",
       "bulk-assign": "Gán hàng loạt",
       "permissions": "Quyền",
+      "role-users": "Người dùng theo vai trò",
       "roles": "Vai trò",
       "users": "Người dùng theo quyền"
     },
     "tabsDescription": {
       "bulk-assign": "Tab Gán hàng loạt: gán hoặc gỡ vai trò, quyền cho nhiều tài khoản trong một lần. Xem trước kết quả từng tài khoản rồi mới áp dụng.",
       "permissions": "Tab Quyền: danh sách quyền của hệ thống, chỉ để xem. Quyền được gán cho vai trò và cho từng tài khoản ở các tab khác.",
+      "role-users": "Tab Người dùng theo vai trò: chọn một vai trò để xem những tài khoản đang giữ vai trò đó.",
       "roles": "Tab Vai trò: mỗi vai trò có một phạm vi truy cập và một tập quyền. Phạm vi quyết định người giữ vai trò vào trang nào sau khi đăng nhập.",
       "users": "Tab Người dùng theo quyền: chọn một quyền để xem những tài khoản đang có quyền đó và có từ đâu."
     },
@@ -2750,12 +2777,10 @@
     },
     "skipToContent": "Chuyển tới nội dung chính",
     "userMenu": {
-      "adminPortal": "Trang quản trị",
       "changePassword": "Đổi mật khẩu",
       "logout": "Đăng xuất",
       "logoutFailed": "Không đăng xuất được. Hãy thử lại.",
       "signedInAs": "Tài khoản: {username}",
-      "studentPortal": "Trang học viên",
       "trigger": "Menu tài khoản"
     }
   },
@@ -3504,6 +3529,7 @@
         "tags": "Nhãn",
         "noTags": "Chưa gắn nhãn.",
         "addTag": "Thêm nhãn",
+        "filterTags": "Lọc nhãn",
         "removeTag": "Bỏ nhãn {name}",
         "tagAdded": "Đã thêm nhãn {name}.",
         "tagRemoved": "Đã bỏ nhãn {name}.",
@@ -5584,7 +5610,7 @@
       },
       "back": "Quay lại",
       "saveDraftAndExit": "Lưu nháp và thoát",
-      "continueToListing": "Tiếp tục → Thông tin bán",
+      "continueToListing": "Tiếp tục: Thông tin bán",
       "saveAndReturnReview": "Lưu và quay lại kiểm tra",
       "needsCompletionChip": "Cần hoàn thiện",
       "savedNeedsCompletion": "Đã lưu bản nháp · Cấu trúc cần hoàn thiện.",
@@ -5750,7 +5776,7 @@
       },
       "back": "Quay lại",
       "saveDraftAndExit": "Lưu nháp và thoát",
-      "continueToReview": "Tiếp tục → Kiểm tra và xem trước",
+      "continueToReview": "Tiếp tục: Kiểm tra và xem trước",
       "saveAndReturnReview": "Lưu và quay lại kiểm tra"
     },
     "review": {
@@ -6103,6 +6129,7 @@
         "MAPID_RULE_GROUP_MISSING": "Quy tắc {rule} trỏ tới nhóm không còn. Chọn lại phạm vi áp dụng hoặc xóa quy tắc.",
         "STATEMENT_POINTS_UNEVEN": "Khối {block}: câu {codes} có các ý Đúng/Sai không chia điểm đều, trong khi khối chấm theo từng ý cần mọi ý bằng điểm nhau. Thay câu này bằng câu khác."
       },
+      "issueUnknown": "Bài thi còn một điểm cần xem lại. Hãy kiểm tra lại cấu trúc và ma trận.",
       "issueNoCount": {
         "CELL_SHORTAGE": "Khối {block}{count, plural, =0 {} other { (môn nhận # câu)}}{hasBucket, select, yes { ({bucket})} other {}}: nguồn câu hỏi phù hợp chưa đủ cho chỉ tiêu.",
         "DIMENSION_SHORTAGE": "Khối {block}{count, plural, =0 {} other { (môn nhận # câu)}}{hasBucket, select, yes { ({bucket})} other {}}: nguồn câu hỏi phù hợp chưa đủ cho chỉ tiêu.",
@@ -6439,6 +6466,7 @@
           "SETS_INTACT": "Bộ câu hỏi lấy nguyên bộ, câu con liền nhau",
           "TOTAL_POINTS": "Tổng điểm {value, number}"
         },
+        "nameUnknown": "Kiểm tra khác",
         "status": {
           "PASS": "Đạt",
           "FAIL": "Không đạt",
@@ -6485,7 +6513,8 @@
           "MAPID": "{sentence}",
           "MAPID_COUNT": "{sentence} · số câu trong nhóm",
           "MAPID_OUTSIDE": "{sentence} · ngoài nhóm này",
-          "MAPID_UNKNOWN": "Quy tắc MAPID {id}",
+          "MAPID_UNKNOWN": "Quy tắc MAPID không còn trong bài",
+          "UNKNOWN": "Tiêu chí khác",
           "TOPIC": "Chỉ tiêu chủ đề",
           "UNCLASSIFIED": "Chưa phân loại"
         },
@@ -6737,6 +6766,7 @@
       },
       "validation": {
         "nameRequired": "Nhập tên bài thi.",
+        "kindRequired": "Chọn kỳ thi.",
         "nameMax": "Tên tối đa {max} ký tự.",
         "codeRequired": "Nhập mã bài thi.",
         "codeInvalid": "Mã chỉ gồm chữ cái không dấu, chữ số và dấu gạch ngang, bắt đầu bằng chữ hoặc số.",
@@ -6878,7 +6908,7 @@
           "pointsInvalid": "Điểm phải lớn hơn 0."
         }
       },
-      "continueToStructure": "Tiếp tục → Cấu trúc và ma trận",
+      "continueToStructure": "Tiếp tục: Cấu trúc và ma trận",
       "saveDraftAndExit": "Lưu nháp và thoát"
     },
     "matrix": {
@@ -7128,6 +7158,8 @@
         "goToRule": "Đi tới quy tắc",
         "goToRuleAria": "Đi tới quy tắc: {issue}",
         "quoted": "«{sentence}»",
+        "topicRemoved": "chủ đề không còn trong cây kiến thức",
+        "ruleUnnamed": "của môn này",
         "setShortage": "{group} cần {requiredSets, number} chùm có {setSize, number} câu con cùng chủ đề. Hiện có {availableSingles, number} câu đơn và {availableSets, number} chùm phù hợp.",
         "shortage": "Quy tắc {rule} thiếu nguồn{hasCount, select, yes {: cần {required, number} câu, hiện có {available, number} câu, còn thiếu {missing, number} câu} other {}}{hasTopics, select, yes { (MAPID {topics})} other {}}."
       },
@@ -8251,6 +8283,11 @@
           "stateSolid": "Trạng thái (s)",
           "tripleBond": "Liên kết ba"
         },
+        "conditions": {
+          "arrowLabel": "Mũi tên {index} ({arrow})",
+          "noArrow": "Gõ mũi tên trước",
+          "title": "Điều kiện của từng mũi tên"
+        },
         "description": "Gõ như viết tay, hệ thống tự đặt chỉ số và mũi tên.",
         "displayLabel": "Kiểu hiển thị",
         "errors": {
@@ -8274,7 +8311,22 @@
           "arrowOr": "hoặc",
           "arrowTail": "cho mũi tên",
           "becomes": "thành",
+          "capitalsLead": "Viết đúng chữ hoa của ký hiệu nguyên tố (C, H, O, Fe…):",
+          "capitalsNot": "không phải",
           "chargeLead": "Gõ ^ cho điện tích:",
+          "guide": {
+            "arrowBack": "Mũi tên ngược:",
+            "arrowReversible": "Phản ứng thuận nghịch:",
+            "arrowSingle": "Mũi tên một chiều:",
+            "coefficient": "Số đứng đầu là hệ số, giữ cỡ chữ thường:",
+            "conditions": "Điều kiện gõ liền sau mũi tên, dạng ->[trên][dưới]:",
+            "gas": "Khí bay lên: một dấu cách rồi gõ ^",
+            "hydrate": "Tinh thể ngậm nước: dấu * thành dấu chấm giữa:",
+            "parentheses": "Số sau dấu ngoặc là chỉ số của cả nhóm:",
+            "precipitate": "Kết tủa: một dấu cách rồi gõ v",
+            "states": "Trạng thái (s) rắn, (l) lỏng, (g) khí, (aq) dung dịch:"
+          },
+          "more": "Xem thêm cách gõ",
           "subscriptLead": "Số đứng sau ký hiệu nguyên tố thành chỉ số dưới:",
           "title": "Quy tắc gõ"
         },
@@ -8517,7 +8569,14 @@
         "update": "Cập nhật công thức",
         "visualAriaLabel": "Vùng soạn công thức",
         "visualFailed": "Không tải được ô soạn trực quan. Bạn vẫn có thể gõ mã LaTeX bên dưới.",
-        "visualHint": "Tab sang ô kế tiếp · gõ / tạo phân số · ^ tạo mũ · _ tạo chỉ số",
+        "visualHint": "Tab sang ô kế tiếp · gõ / tạo phân số · ^ tạo mũ · _ tạo chỉ số · → ra khỏi mũ hoặc chỉ số",
+        "spacing": {
+          "label": "Chèn khoảng cách",
+          "space": "Dấu cách",
+          "spaceHint": "Chèn một dấu cách",
+          "wideSpace": "Cách rộng",
+          "wideSpaceHint": "Chèn khoảng cách rộng để tách hai công thức"
+        },
         "visualLabel": "Soạn trực quan",
         "visualLoading": "Đang tải ô soạn công thức…"
       },
@@ -9126,7 +9185,7 @@
       },
       "banner": {
         "conflictDescription": "Dữ liệu trên máy chủ mới hơn bản bạn đang sửa. Bấm tải lại bản mới nhất trước khi lưu lại.",
-        "conflictTitle": "Xung đột phiên bản (412)",
+        "conflictTitle": "Khuyến mãi vừa được sửa ở nơi khác",
         "formErrorTitle": "Không thể lưu khuyến mãi",
         "inUseConflictDescription": "Hệ thống đã tự động tải lại dữ liệu mới nhất và khóa các trường không thể sửa sau khi phát sinh lượt sử dụng.",
         "inUseConflictTitle": "Khuyến mãi vừa phát sinh lượt sử dụng",

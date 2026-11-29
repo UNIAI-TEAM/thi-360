@@ -123,14 +123,14 @@
     <string name="storefront_detail_promoLine">%1$s · Kết thúc %2$s</string>
     <string name="storefront_detail_emptyValue">—</string>
 
-    <string name="storefront_gone_eyebrow">MÃ LỖI 410</string>
+    <string name="storefront_gone_eyebrow">Không còn mở bán</string>
     <string name="storefront_gone_title">Bài thi đã ngừng bán</string>
     <string name="storefront_gone_description">%1$s (%2$s) không còn mở bán. Bạn có thể chọn bài thi khác trong danh mục.</string>
     <string name="storefront_gone_owned">Nếu đã mua bài này, quyền và số lượt còn lại của bạn vẫn ở Bài thi của tôi.</string>
     <string name="storefront_gone_toCatalog">Về danh mục bài thi</string>
     <string name="storefront_gone_myExams">Bài thi của tôi</string>
 
-    <string name="storefront_notFound_eyebrow">MÃ LỖI 404</string>
+    <string name="storefront_notFound_eyebrow">Không tìm thấy</string>
     <string name="storefront_notFound_title">Không tìm thấy bài thi</string>
     <string name="storefront_notFound_description">Đường dẫn không đúng hoặc bài thi chưa được công bố.</string>
     <string name="storefront_notFound_toCatalog">Về danh mục bài thi</string>

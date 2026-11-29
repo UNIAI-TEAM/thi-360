@@ -949,8 +949,8 @@
     "storefront.gone.eyebrow" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "ERROR 410" } },
-        "vi" : { "stringUnit" : { "state" : "translated", "value" : "MÃ LỖI 410" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No longer available" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Không còn mở bán" } }
       }
     },
     "storefront.gone.myExams" : {
@@ -998,8 +998,8 @@
     "storefront.notFound.eyebrow" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "ERROR 404" } },
-        "vi" : { "stringUnit" : { "state" : "translated", "value" : "MÃ LỖI 404" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Not found" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Không tìm thấy" } }
       }
     },
     "storefront.notFound.title" : {

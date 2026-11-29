@@ -95,7 +95,7 @@ final class ResultScreenStatesTests: XCTestCase {
                 autoLoadOnAppear: false
             )
         )
-        XCTAssertEqual(sink404.nodes["result.notFound.eyebrow"]?.label, "MÃ LỖI 404")
+        XCTAssertEqual(sink404.nodes["result.notFound.eyebrow"]?.label, "Không tìm thấy")
         XCTAssertEqual(sink404.nodes["result.notFound.title"]?.label, "Không tìm thấy kết quả lượt thi")
         XCTAssertTrue(sink404.performAction(for: "result.notFound.toHistory"))
         XCTAssertEqual(historyTapped, 1)
