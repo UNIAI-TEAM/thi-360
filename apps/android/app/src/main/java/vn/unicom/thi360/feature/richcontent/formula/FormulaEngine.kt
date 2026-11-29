@@ -1,6 +1,8 @@
 package vn.unicom.thi360.feature.richcontent.formula
 
+import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ColorFilter
@@ -9,9 +11,10 @@ import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
-import android.os.Build
 import android.util.LruCache
 import androidx.compose.runtime.Stable
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withTranslation
 import io.ratex.DisplayItem
 import io.ratex.DisplayList
 import io.ratex.RaTeXEngine
@@ -22,6 +25,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.ceil
 import kotlin.math.max
@@ -108,14 +112,60 @@ class GuardedFormulaEngine(
     }
 }
 
+class FormulaBitmapCache<K : Any>(maxBytes: Int) : ComponentCallbacks2 {
+    private val bitmaps = object : LruCache<K, Bitmap>(maxBytes) {
+        override fun sizeOf(key: K, value: Bitmap): Int = value.allocationByteCount
+    }
+
+    val sizeBytes: Int get() = bitmaps.size()
+
+    fun get(key: K): Bitmap? = bitmaps.get(key)
+
+    fun put(key: K, bitmap: Bitmap) {
+        bitmaps.put(key, bitmap)
+    }
+
+    fun evictAll() = bitmaps.evictAll()
+
+    override fun onTrimMemory(level: Int) = evictAll()
+
+    override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+    @Deprecated("Deprecated in Android ComponentCallbacks")
+    override fun onLowMemory() = evictAll()
+
+    companion object {
+        const val DEFAULT_MAX_BYTES: Int = 24 * 1024 * 1024
+
+        @Volatile
+        private var processCache: FormulaBitmapCache<RaTeXDrawable>? = null
+
+        fun process(context: Context): FormulaBitmapCache<RaTeXDrawable> {
+            processCache?.let { return it }
+            return synchronized(this) {
+                processCache ?: FormulaBitmapCache<RaTeXDrawable>(DEFAULT_MAX_BYTES).also { cache ->
+                    (context.applicationContext ?: context).registerComponentCallbacks(cache)
+                    processCache = cache
+                }
+            }
+        }
+    }
+}
+
 class RaTeXDrawable(
     internal val renderer: RaTeXRenderer,
     private val intrinsicW: Int,
     private val ascentPx: Int,
     private val descentPx: Int,
+    private val bitmapCache: FormulaBitmapCache<RaTeXDrawable>?,
 ) : Drawable() {
     @Volatile
-    private var cachedBitmap: Bitmap? = null
+    internal var bitmapPadPx: Int = ceil(renderer.fontSize * BITMAP_PAD_EM).toInt()
+        private set
+
+    @Volatile
+    private var rasterizable: Boolean = bitmapCache != null && intrinsicW > 0 && ascentPx + descentPx > 0
+    private val rasterPending = AtomicBoolean(false)
 
     init {
         setBounds(0, 0, intrinsicW, ascentPx + descentPx)
@@ -125,53 +175,90 @@ class RaTeXDrawable(
 
     override fun getIntrinsicHeight(): Int = ascentPx + descentPx
 
-    internal fun warmBitmap() {
-        ensureBitmap()
+    internal fun warmBitmap(): Bitmap? {
+        val cache = bitmapCache?.takeIf { rasterizable } ?: return null
+        cache.get(this)?.let { return it }
+        synchronized(this) {
+            cache.get(this)?.let { return it }
+            var pad = bitmapPadPx
+            for (attempt in 0 until MAX_PAD_ATTEMPTS) {
+                val bmp = rasterize(pad) ?: break
+                if (!hasInkOnEdge(bmp)) {
+                    bmp.prepareToDraw()
+                    bitmapPadPx = pad
+                    cache.put(this, bmp)
+                    return bmp
+                }
+                bmp.recycle()
+                pad *= 2
+            }
+            rasterizable = false
+            return null
+        }
     }
 
-    private fun ensureBitmap(): Bitmap? {
-        cachedBitmap?.let { return it }
-        if (Build.FINGERPRINT == "robolectric") return null
-        val h = ascentPx + descentPx
-        if (intrinsicW <= 0 || h <= 0) return null
-        val bmpW = intrinsicW + BITMAP_PAD_PX * 2
-        val bmpH = h + BITMAP_PAD_PX * 2
-        if (bmpW.toLong() * bmpH.toLong() > MAX_BITMAP_PIXELS) return null
-        synchronized(this) {
-            cachedBitmap?.let { return it }
-            val bmp = try {
-                Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
-            } catch (_: OutOfMemoryError) {
-                return null
-            }
-            val bmpCanvas = Canvas(bmp)
-            val baselineDelta = ascentPx.toFloat() - renderer.heightPx
-            bmpCanvas.translate(BITMAP_PAD_PX.toFloat(), BITMAP_PAD_PX.toFloat() + baselineDelta)
-            renderer.draw(bmpCanvas)
-            bmp.prepareToDraw()
-            cachedBitmap = bmp
-            return bmp
+    private fun rasterize(pad: Int): Bitmap? {
+        val w = intrinsicW + pad * 2
+        val h = ascentPx + descentPx + pad * 2
+        if (w.toLong() * h > MAX_BITMAP_PIXELS) return null
+        val bmp = try {
+            createBitmap(w, h)
+        } catch (_: OutOfMemoryError) {
+            return null
         }
+        val bmpCanvas = Canvas(bmp)
+        bmpCanvas.translate(pad.toFloat(), pad + baselineDelta())
+        renderer.draw(bmpCanvas)
+        return bmp
+    }
+
+    // Glyphs (fallback-font fractions, stacked Vietnamese accents under \Large) can ink outside the
+    // RaTeX layout box; ink reaching the bitmap edge means the pad clipped it.
+    private fun hasInkOnEdge(bmp: Bitmap): Boolean {
+        val w = bmp.width
+        val h = bmp.height
+        val row = IntArray(w)
+        for (y in intArrayOf(0, h - 1)) {
+            bmp.getPixels(row, 0, w, 0, y, w, 1)
+            if (row.any { it ushr 24 != 0 }) return true
+        }
+        val col = IntArray(h)
+        for (x in intArrayOf(0, w - 1)) {
+            bmp.getPixels(col, 0, 1, x, 0, 1, h)
+            if (col.any { it ushr 24 != 0 }) return true
+        }
+        return false
     }
 
     override fun draw(canvas: Canvas) {
-        val bmp = ensureBitmap()
+        val bmp = bitmapCache?.get(this)
         if (bmp != null) {
             canvas.drawBitmap(
                 bmp,
-                (bounds.left - BITMAP_PAD_PX).toFloat(),
-                (bounds.top - BITMAP_PAD_PX).toFloat(),
-                null,
+                (bounds.left - bitmapPadPx).toFloat(),
+                (bounds.top - bitmapPadPx).toFloat(),
+                BLIT_PAINT,
             )
             return
         }
-        val save = canvas.save()
-        // Shift drawing by (ascentPx - renderer.heightPx) so the formula's baseline aligns exactly at y = ascentPx.
-        val baselineDelta = ascentPx.toFloat() - renderer.heightPx
-        canvas.translate(bounds.left.toFloat(), bounds.top.toFloat() + baselineDelta)
-        renderer.draw(canvas)
-        canvas.restoreToCount(save)
+        if (rasterizable && rasterPending.compareAndSet(false, true)) {
+            FormulaRenderExecutor.executor.execute {
+                try {
+                    warmBitmap()
+                } finally {
+                    rasterPending.set(false)
+                }
+            }
+        }
+        synchronized(this) {
+            canvas.withTranslation(bounds.left.toFloat(), bounds.top + baselineDelta()) {
+                renderer.draw(this)
+            }
+        }
     }
+
+    // Shifts drawing so the formula's baseline lands exactly at y = ascentPx.
+    private fun baselineDelta(): Float = ascentPx - renderer.heightPx
 
     override fun setAlpha(alpha: Int) = Unit
 
@@ -181,8 +268,10 @@ class RaTeXDrawable(
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 
     companion object {
-        private const val BITMAP_PAD_PX = 4
+        private const val BITMAP_PAD_EM = 0.2f
+        private const val MAX_PAD_ATTEMPTS = 3
         private const val MAX_BITMAP_PIXELS = 262_144L
+        private val BLIT_PAINT = Paint(Paint.FILTER_BITMAP_FLAG)
     }
 }
 
@@ -319,6 +408,7 @@ class RaTeXFormulaEngine(
     context: Context,
     private val timeoutMs: Long = FormulaRenderDefaults.RENDER_TIMEOUT_MS,
     maxCacheEntries: Int = 512,
+    private val bitmapCache: FormulaBitmapCache<RaTeXDrawable>? = FormulaBitmapCache.process(context),
 ) : FormulaEngine {
     private val appContext = context.applicationContext
 
@@ -455,6 +545,7 @@ class RaTeXFormulaEngine(
                 intrinsicW = width,
                 ascentPx = ascent,
                 descentPx = descent,
+                bitmapCache = bitmapCache,
             )
             DetailedFormulaOutcome.Rendered(
                 FormulaRenderResult.Rendered(
