@@ -128,7 +128,7 @@ describe("LoginView", () => {
     renderWithProviders(<LoginView navigate={mocks.navigate} />);
 
     const title = screen.getByRole("heading", { level: 1, name: "Đăng nhập" });
-    const headline = screen.getByRole("heading", { level: 2, name: "Luyện thi đánh giá năng lực HSA và QDA" });
+    const headline = screen.getByRole("heading", { level: 2, name: "Luyện thi đánh giá năng lực, tuyển sinh và tốt nghiệp THPT" });
     const submit = screen.getByRole("button", { name: "Đăng nhập" });
     expect(title.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(submit.compareDocumentPosition(headline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -160,6 +160,19 @@ describe("LoginView", () => {
     expect(passwordInput).toHaveAttribute("autocomplete", "current-password");
     expect(passwordInput).toHaveAttribute("enterkeyhint", "done");
     expect(passwordInput).toHaveClass("max-sm:text-title", "pointer-coarse:text-title");
+  });
+
+  it("tiêu đề giới thiệu dùng câu chung, không ghi riêng HSA và QDA, ở cả hai ngôn ngữ (UNI-2908)", () => {
+    const vi = renderWithProviders(<LoginView navigate={mocks.navigate} />);
+    const viText = vi.container.textContent ?? "";
+    vi.unmount();
+    const en = renderWithProviders(<LoginView navigate={mocks.navigate} />, { locale: "en", messages: en_messages });
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Practice for aptitude, admission and high school graduation exams" }),
+    ).toBeInTheDocument();
+    const enText = en.container.textContent ?? "";
+
+    for (const text of [viText, enText]) expect(text).not.toMatch(/HSA (và|and|·|&) QDA/);
   });
 
   it("dùng nhãn Show/Hide password theo ngôn ngữ tiếng Anh cho PasswordField", async () => {

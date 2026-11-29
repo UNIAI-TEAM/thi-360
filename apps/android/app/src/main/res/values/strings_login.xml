@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="login_title">Đăng nhập</string>
-    <string name="login_headline">Luyện thi đánh giá năng lực HSA và QDA</string>
+    <string name="login_headline">Luyện thi đánh giá năng lực, tuyển sinh và tốt nghiệp THPT</string>
     <string name="login_feature_1">Thi thử theo đúng cấu trúc đề</string>
     <string name="login_feature_2">Biết điểm ngay sau khi nộp bài</string>
     <string name="login_feature_3">Xem lời giải và phần cần luyện thêm</string>

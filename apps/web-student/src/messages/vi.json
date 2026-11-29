@@ -1126,7 +1126,7 @@
     "feature2": "Biết điểm ngay sau khi nộp bài",
     "feature3": "Xem lời giải và phần cần luyện thêm",
     "forgotLink": "Quên mật khẩu?",
-    "headline": "Luyện thi đánh giá năng lực HSA và QDA",
+    "headline": "Luyện thi đánh giá năng lực, tuyển sinh và tốt nghiệp THPT",
     "hidePassword": "Ẩn mật khẩu",
     "identifierLabel": "Tên đăng nhập hoặc email",
     "identifierPlaceholder": "Nhập tên đăng nhập hoặc email",
@@ -1143,7 +1143,7 @@
     "title": "Đăng nhập"
   },
   "metadata": {
-    "description": "Luyện thi trực tuyến theo đúng cấu trúc đề: HSA, QDA, BCA, V-ACT, SPT, SP2E, tốt nghiệp THPT",
+    "description": "Luyện thi trực tuyến theo đúng cấu trúc đề các kỳ thi đánh giá năng lực, tuyển sinh và tốt nghiệp THPT",
     "title": "Thi360 — Luyện thi trực tuyến",
     "titleTemplate": "{title} · Thi360"
   },
