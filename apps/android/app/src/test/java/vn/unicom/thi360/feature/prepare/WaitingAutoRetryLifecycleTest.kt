@@ -480,9 +480,9 @@ class WaitingAutoRetryLifecycleTest {
                 starts.get() == 1
             }
 
-            ShadowLooper.idleMainLooper(2_500L, TimeUnit.MILLISECONDS)
-            composeRule.waitUntil(timeoutMillis = 5_000) {
-                ShadowLooper.idleMainLooper()
+            // Advance in small steps: the 2 s delay only starts once response 1 has been processed.
+            composeRule.waitUntil(timeoutMillis = 10_000) {
+                ShadowLooper.idleMainLooper(250L, TimeUnit.MILLISECONDS)
                 starts.get() == 2
             }
 
