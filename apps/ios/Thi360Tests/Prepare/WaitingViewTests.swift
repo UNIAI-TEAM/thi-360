@@ -274,7 +274,8 @@ final class WaitingViewTests: XCTestCase {
             XCTAssertEqual(restartedIds, ["att-player-new"])
             XCTAssertEqual(hostModel.attemptId, "att-player-new")
 
-            try? await Task.sleep(nanoseconds: 140_000_000)
+            let rebound = await clock.waitUntil { controllers.count == 2 }
+            XCTAssertTrue(rebound)
             window.setNeedsLayout()
             window.layoutIfNeeded()
 
@@ -289,7 +290,14 @@ final class WaitingViewTests: XCTestCase {
             let (_, pollingPNG) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
             XCTAssertNotEqual(failedPNG, pollingPNG, "UI must visibly transition from failed/retrying to polling on in-place restart")
 
+            let newPollerParked = await clock.waitUntil { clock.activeSleeperCount == 2 }
+            XCTAssertTrue(newPollerParked, "New poller must park on its 1 s poll sleep and 90 s busy sleep")
             await clock.advance(by: 1.0)
+            let firstNewPollSettled = await clock.waitUntil {
+                stack.transport.requests(method: .get, path: "/api/v1/me/attempts/att-player-new").count == 1
+                    && clock.activeSleeperCount == 2
+            }
+            XCTAssertTrue(firstNewPollSettled)
             XCTAssertEqual(
                 stack.transport.requests(method: .get, path: "/api/v1/me/attempts/att-player-old").count,
                 0,
@@ -303,6 +311,8 @@ final class WaitingViewTests: XCTestCase {
             XCTAssertTrue(readyIds.isEmpty)
 
             await clock.advance(by: 1.0)
+            let becameReady = await clock.waitUntil { !readyIds.isEmpty }
+            XCTAssertTrue(becameReady)
             XCTAssertEqual(readyIds, ["att-player-new"], "Polling newAttemptId to IN_PROGRESS must invoke onReady")
         }
 
@@ -346,7 +356,14 @@ final class WaitingViewTests: XCTestCase {
             }
 
             let activeController = try XCTUnwrap(capturedController)
+            let pollerParked = await clock.waitUntil { clock.activeSleeperCount == 2 }
+            XCTAssertTrue(pollerParked)
             await clock.advance(by: 1.0)
+            let firstPollSettled = await clock.waitUntil {
+                stack.transport.requests(method: .get, path: "/api/v1/me/attempts/att-back-stop").count == 1
+                    && clock.activeSleeperCount == 2
+            }
+            XCTAssertTrue(firstPollSettled)
             let pollsBeforeBack = stack.transport.requests(method: .get, path: "/api/v1/me/attempts/att-back-stop").count
             XCTAssertEqual(pollsBeforeBack, 1)
 
