@@ -13,7 +13,6 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -66,7 +65,7 @@ import vn.unicom.thi360.exam.spi.PublishedExamPort.Part;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.PublishedVersion;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.Segment;
 import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort;
-import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort.AssetContent;
+import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort.AssetMeta;
 import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort.AssetKind;
 import vn.unicom.thi360.questionbank.spi.QuestionAttachmentPort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
@@ -355,8 +354,8 @@ class AttemptResultServiceUnitTest {
 
         JsonNode solutionSnap = MAPPER.createObjectNode()
                 .put("solution", "<p>Lời giải <img data-asset-id=\"" + assetId + "\"></p>");
-        AssetContent stubbedAsset = new AssetContent(
-                assetId, AssetKind.IMAGE, "solution.png", "image/png", "PNG-BYTES".getBytes(StandardCharsets.UTF_8));
+        AssetMeta stubbedAsset = new AssetMeta(
+                assetId, AssetKind.IMAGE, "solution.png", "image/png", 10);
 
         when(accessGate.requireLearner()).thenReturn(userId);
         when(attemptGuard.requireOwnedAttempt(attemptId, userId)).thenReturn(attempt);
@@ -366,7 +365,7 @@ class AttemptResultServiceUnitTest {
         when(attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attemptId)).thenReturn(List.of(item));
         when(questionSourcePort.loadVersions(List.of(new VersionKey(questionId, 1))))
                 .thenReturn(List.of(new Version(new VersionKey(questionId, 1), solutionSnap)));
-        when(questionAssetContentPort.loadContent(assetId)).thenReturn(Optional.of(stubbedAsset));
+        when(questionAssetContentPort.findMeta(assetId)).thenReturn(Optional.of(stubbedAsset));
         when(catalogLookup.listGroupItems("SUBJECT")).thenReturn(List.of());
 
         Locale prev = LocaleContextHolder.getLocale();
@@ -395,7 +394,7 @@ class AttemptResultServiceUnitTest {
                     .thenReturn(new EntitlementBenefits(
                             UUID.randomUUID(), attempt.getExamId(), Map.of(), grantView, List.of(), 1));
 
-            assertThatThrownBy(() -> solutionAssetService.loadSolutionAsset(attemptId, assetId))
+            assertThatThrownBy(() -> solutionAssetService.authorizeSolutionAsset(attemptId, assetId))
                     .isInstanceOf(NotFoundException.class)
                     .satisfies(ex -> assertThat(((NotFoundException) ex).getCode()).isEqualTo("NOT_FOUND"));
         }
@@ -404,8 +403,8 @@ class AttemptResultServiceUnitTest {
         when(entitlementPort.benefitsOf(attemptId))
                 .thenReturn(new EntitlementBenefits(
                         UUID.randomUUID(), attempt.getExamId(), Map.of(), "FULL_SOLUTION", List.of(), 1));
-        assertThat(solutionAssetService.loadSolutionAsset(attemptId, assetId)).isSameAs(stubbedAsset);
-        verify(questionAssetContentPort).loadContent(assetId);
+        assertThat(solutionAssetService.authorizeSolutionAsset(attemptId, assetId)).isSameAs(stubbedAsset);
+        verify(questionAssetContentPort).findMeta(assetId);
     }
 
     @Test
