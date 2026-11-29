@@ -34,11 +34,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,9 +56,15 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 import vn.unicom.thi360.R
 import vn.unicom.thi360.core.network.generated.model.AnswerValue
@@ -67,10 +76,14 @@ import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.feature.attemptengine.AttemptClosedReason
 import vn.unicom.thi360.feature.attemptengine.AttemptEngine
 import vn.unicom.thi360.feature.attemptengine.CommandState
+import vn.unicom.thi360.feature.attemptengine.Countdown
+import vn.unicom.thi360.feature.attemptengine.CountdownTarget
 import vn.unicom.thi360.feature.attemptengine.EngineEvent
+import vn.unicom.thi360.feature.attemptengine.EnginePosition
 import vn.unicom.thi360.feature.attemptengine.EngineState
 import vn.unicom.thi360.feature.attemptengine.ItemId
 import vn.unicom.thi360.feature.attemptengine.PartId
+import vn.unicom.thi360.feature.attemptengine.SaveStatus
 import vn.unicom.thi360.feature.prepare.PrepareApi
 import vn.unicom.thi360.feature.prepare.StartContext
 import vn.unicom.thi360.feature.prepare.StartContextStore
@@ -83,6 +96,7 @@ private val WIDE_LAYOUT_BREAKPOINT_DP = 840.dp
 private val TABLET_SIDEBAR_BREAKPOINT_DP = 1100.dp
 private val FOLD_SIDEBAR_WIDTH_DP = 236.dp
 private val TABLET_SIDEBAR_WIDTH_DP = 320.dp
+private const val POSITION_PERSIST_DEBOUNCE_MS = 250L
 
 @Composable
 fun PlayerHost(
@@ -102,18 +116,53 @@ fun PlayerHost(
     formulaEngine: FormulaEngine? = null,
     busyNoticeDelayMs: Long = GENERATION_BUSY_NOTICE_DELAY_MS,
 ) {
-    val engineState by engine.state.collectAsStateWithLifecycle()
+    val clockState = remember(engine) { mutableStateOf(engine.state.value.clock) }
+    val positionState = remember(engine) { mutableStateOf(engine.state.value.position) }
+    val saveState = remember(engine) { mutableStateOf(engine.state.value.save) }
+    val nonClockEngineState = remember(engine) { mutableStateOf(engine.state.value) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(engine, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            engine.state.collect { next ->
+                if (clockState.value != next.clock) {
+                    clockState.value = next.clock
+                }
+                if (positionState.value != next.position) {
+                    positionState.value = next.position
+                }
+                if (saveState.value != next.save) {
+                    saveState.value = next.save
+                }
+                val prev = nonClockEngineState.value
+                val sameCoreState = prev.load == next.load &&
+                    prev.attempt == next.attempt &&
+                    prev.answers == next.answers &&
+                    prev.position?.partId == next.position?.partId &&
+                    prev.session == next.session &&
+                    prev.network == next.network &&
+                    prev.command == next.command &&
+                    prev.closed == next.closed
+                val choiceNeedsClock = next.clock.target is CountdownTarget.Choice ||
+                    prev.clock.target is CountdownTarget.Choice
+                if (!sameCoreState || choiceNeedsClock) {
+                    nonClockEngineState.value = next
+                }
+            }
+        }
+    }
+    val engineState = nonClockEngineState.value
     val attachmentHost = LocalPlayerAttachmentHost.current
 
-    var localUi by rememberSaveable(attemptId, stateSaver = PlayerLocalUi.Saver) {
+    val localUiState = rememberSaveable(attemptId, stateSaver = PlayerLocalUi.Saver) {
         mutableStateOf(PlayerLocalUi())
     }
     var partChoiceLoad by remember(attemptId) {
         mutableStateOf<LoadState<PartChoiceMetadata>>(LoadState.Loading)
     }
-    var choiceLoadRetryNonce by remember(attemptId) { mutableLongStateOf(0L) }
-    var dismissedRefusal by remember(attemptId) { mutableStateOf<CommandState.Refused?>(null) }
-    var scrollRequest by remember(attemptId) { mutableStateOf<ScrollToItemRequest?>(null) }
+    val choiceLoadRetryNonceState = remember(attemptId) { mutableLongStateOf(0L) }
+    val dismissedRefusalState = remember(attemptId) { mutableStateOf<CommandState.Refused?>(null) }
+    val scrollRequestState = remember(attemptId) { mutableStateOf<ScrollToItemRequest?>(null) }
+    val pendingVisiblePosition = remember(engine) { MutableStateFlow<EnginePosition?>(null) }
 
     LaunchedEffect(engine, attachmentHost) {
         if (attachmentHost == null) return@LaunchedEffect
@@ -126,10 +175,11 @@ fun PlayerHost(
         }
     }
 
-    LaunchedEffect(engine) {
+    LaunchedEffect(engine, pendingVisiblePosition) {
         engine.events.collect { event ->
             if (event is EngineEvent.PartClosed || event is EngineEvent.AttemptClosed) {
-                localUi = localUi.copy(dialog = PlayerDialog.None, gridSheetOpen = false)
+                pendingVisiblePosition.value = null
+                localUiState.value = localUiState.value.copy(dialog = PlayerDialog.None, gridSheetOpen = false)
             }
         }
     }
@@ -143,6 +193,7 @@ fun PlayerHost(
         }
     }
 
+    val choiceLoadRetryNonce = choiceLoadRetryNonceState.longValue
     LaunchedEffect(attemptId, needsChoiceMetadata, partChoiceLoader, choiceLoadRetryNonce) {
         if (!needsChoiceMetadata) return@LaunchedEffect
         val loader = partChoiceLoader ?: run {
@@ -159,90 +210,126 @@ fun PlayerHost(
         startContextStore?.read(attemptId)
     }
 
-    PlayerScreen(
-        attemptId = attemptId,
-        engineState = engineState,
-        localUi = localUi,
-        partChoiceLoad = partChoiceLoad,
-        dismissedRefusal = dismissedRefusal,
-        scrollRequest = scrollRequest,
-        startContext = startContext,
-        prepareApi = prepareApi,
-        startContextStore = startContextStore,
-        waitingClockMillis = waitingClockMillis,
-        assets = assets,
-        formulaEngine = formulaEngine,
-        busyNoticeDelayMs = busyNoticeDelayMs,
-        onRetryLoad = engine::refresh,
-        onWaitingReady = engine::refresh,
-        onCloseAttempt = onCloseAttempt,
-        onBackToMyExams = onBackToMyExams,
-        onViewResult = onViewResult,
-        onReplaceAttempt = onReplaceAttempt,
-        onOpenPrepare = onOpenPrepare,
-        onToggleCollapse = { localUi = localUi.copy(headerCollapsed = !localUi.headerCollapsed) },
-        onSelectPart = { partId ->
-            if (engineState.position?.partId != partId) {
-                val targetPart = engineState.attempt?.parts.orEmpty().firstOrNull { it.partId == partId }
+    val onRetryLoad = remember(engine) { engine::refresh }
+    val onWaitingReady = remember(engine) { engine::refresh }
+    val onAnswer = remember(engine) { engine::answer }
+    val onFlag = remember(engine) { engine::flag }
+    val onReconcile = remember(engine) { engine::reconcile }
+    val onToggleCollapse = remember(localUiState) {
+        { localUiState.value = localUiState.value.copy(headerCollapsed = !localUiState.value.headerCollapsed) }
+    }
+    val onSelectPart = remember(engine, localUiState, pendingVisiblePosition) {
+        { partId: PartId ->
+            pendingVisiblePosition.value = null
+            val currentState = engine.state.value
+            if (currentState.position?.partId != partId) {
+                val targetPart = currentState.attempt?.parts.orEmpty().firstOrNull { it.partId == partId }
                 val firstLeaf = targetPart?.let {
                     vn.unicom.thi360.feature.attemptengine.PartSelection.leafItems(it).firstOrNull()?.itemId
                 }
                 engine.position(partId, firstLeaf)
-                localUi = localUi.copy(gridFilter = GridFilter.All, gridSheetOpen = false)
+                localUiState.value = localUiState.value.copy(gridFilter = GridFilter.All, gridSheetOpen = false)
             }
-        },
-        onAnswer = engine::answer,
-        onFlag = engine::flag,
-        onVisibleItemChanged = { partId, itemId ->
-            if (engineState.position?.partId != partId || engineState.position?.itemId != itemId) {
-                engine.position(partId, itemId)
+        }
+    }
+    LaunchedEffect(engine, pendingVisiblePosition) {
+        pendingVisiblePosition.collectLatest { pending ->
+            if (pending == null) return@collectLatest
+            delay(POSITION_PERSIST_DEBOUNCE_MS)
+            val currentPos = engine.state.value.position
+            val samePartOrUnset = currentPos == null || currentPos.partId == pending.partId
+            if (samePartOrUnset && (currentPos?.partId != pending.partId || currentPos.itemId != pending.itemId)) {
+                engine.position(pending.partId, pending.itemId)
             }
-        },
-        onOpenGridSheet = { localUi = localUi.copy(gridSheetOpen = true) },
-        onCloseGridSheet = { localUi = localUi.copy(gridSheetOpen = false) },
-        onSelectGridFilter = { filter -> localUi = localUi.copy(gridFilter = filter) },
-        onSelectGridItem = { itemId ->
-            val partId = engineState.position?.partId ?: engineState.attempt?.parts.orEmpty()
+            pendingVisiblePosition.compareAndSet(pending, null)
+        }
+    }
+    DisposableEffect(engine, pendingVisiblePosition) {
+        onDispose {
+            val pending = pendingVisiblePosition.value
+            if (pending != null) {
+                pendingVisiblePosition.value = null
+                val currentPos = engine.state.value.position
+                val samePartOrUnset = currentPos == null || currentPos.partId == pending.partId
+                if (samePartOrUnset && (currentPos?.partId != pending.partId || currentPos.itemId != pending.itemId)) {
+                    engine.position(pending.partId, pending.itemId)
+                }
+            }
+        }
+    }
+    val onVisibleItemChanged = remember(pendingVisiblePosition) {
+        { partId: PartId, itemId: ItemId ->
+            pendingVisiblePosition.value = EnginePosition(partId = partId, itemId = itemId)
+        }
+    }
+    val onOpenGridSheet = remember(localUiState) {
+        { localUiState.value = localUiState.value.copy(gridSheetOpen = true) }
+    }
+    val onCloseGridSheet = remember(localUiState) {
+        { localUiState.value = localUiState.value.copy(gridSheetOpen = false) }
+    }
+    val onSelectGridFilter = remember(localUiState) {
+        { filter: GridFilter -> localUiState.value = localUiState.value.copy(gridFilter = filter) }
+    }
+    val onSelectGridItem = remember(engine, scrollRequestState, pendingVisiblePosition) {
+        { itemId: ItemId ->
+            pendingVisiblePosition.value = null
+            val currentState = engine.state.value
+            val partId = currentState.position?.partId ?: currentState.attempt?.parts.orEmpty()
                 .firstOrNull { p -> p.items.orEmpty().any { it.itemId == itemId } }
                 ?.partId
             if (partId != null) {
                 engine.position(partId, itemId)
             }
-            scrollRequest = ScrollToItemRequest(
+            scrollRequestState.value = ScrollToItemRequest(
                 itemId = itemId,
-                nonce = (scrollRequest?.nonce ?: 0L) + 1L,
+                nonce = (scrollRequestState.value?.nonce ?: 0L) + 1L,
             )
-        },
-        onOpenDialog = { dialog ->
-            dismissedRefusal = engineState.command as? CommandState.Refused
-            localUi = localUi.copy(dialog = dialog)
-        },
-        onDismissDialog = {
-            dismissedRefusal = engineState.command as? CommandState.Refused
-            localUi = localUi.copy(dialog = PlayerDialog.None)
-        },
-        onConfirmFinishPart = { partId ->
-            dismissedRefusal = null
+        }
+    }
+    val onOpenDialog = remember(engine, dismissedRefusalState, localUiState) {
+        { dialog: PlayerDialog ->
+            dismissedRefusalState.value = engine.state.value.command as? CommandState.Refused
+            localUiState.value = localUiState.value.copy(dialog = dialog)
+        }
+    }
+    val onDismissDialog = remember(engine, dismissedRefusalState, localUiState) {
+        {
+            dismissedRefusalState.value = engine.state.value.command as? CommandState.Refused
+            localUiState.value = localUiState.value.copy(dialog = PlayerDialog.None)
+        }
+    }
+    val onConfirmFinishPart = remember(engine, dismissedRefusalState) {
+        { partId: PartId ->
+            dismissedRefusalState.value = null
             engine.finishPart(partId)
-        },
-        onConfirmSubmit = {
-            dismissedRefusal = null
+        }
+    }
+    val onConfirmSubmit = remember(engine, dismissedRefusalState) {
+        {
+            dismissedRefusalState.value = null
             engine.submit()
-        },
-        onReconcile = engine::reconcile,
-        onTakeover = {
-            dismissedRefusal = null
+        }
+    }
+    val onTakeover = remember(engine, dismissedRefusalState) {
+        {
+            dismissedRefusalState.value = null
             engine.takeover()
-        },
-        onSelectChoiceOption = { partId, optionCode ->
-            dismissedRefusal = engineState.command as? CommandState.Refused
-            localUi = localUi.copy(
+        }
+    }
+    val onSelectChoiceOption = remember(engine, dismissedRefusalState, localUiState) {
+        { partId: PartId, optionCode: String ->
+            dismissedRefusalState.value = engine.state.value.command as? CommandState.Refused
+            localUiState.value = localUiState.value.copy(
                 choiceDraftPartId = partId.toString(),
                 choiceDraft = PartChoiceDraft(optionCode = optionCode, subjectCodes = emptyList()),
             )
-        },
-        onToggleChoiceSubject = { partId, subjectCode, maxSelect ->
-            dismissedRefusal = engineState.command as? CommandState.Refused
+        }
+    }
+    val onToggleChoiceSubject = remember(engine, dismissedRefusalState, localUiState) {
+        { partId: PartId, subjectCode: String, maxSelect: Int ->
+            dismissedRefusalState.value = engine.state.value.command as? CommandState.Refused
+            val localUi = localUiState.value
             val current = if (localUi.choiceDraftPartId == partId.toString()) {
                 localUi.choiceDraft
             } else {
@@ -255,26 +342,76 @@ fun PlayerHost(
             } else {
                 current.subjectCodes
             }
-            localUi = localUi.copy(
+            localUiState.value = localUi.copy(
                 choiceDraftPartId = partId.toString(),
                 choiceDraft = current.copy(subjectCodes = nextSubjects),
             )
-        },
-        onConfirmPartChoice = { partId, optionCode, subjects ->
-            dismissedRefusal = null
+        }
+    }
+    val onConfirmPartChoice = remember(engine, dismissedRefusalState) {
+        { partId: PartId, optionCode: String, subjects: List<String> ->
+            dismissedRefusalState.value = null
             engine.choosePart(
                 partId = partId,
                 optionCode = optionCode,
                 subjectCodes = subjects.takeIf { it.isNotEmpty() },
             )
-        },
-        onRetryLoadChoiceOptions = {
-            choiceLoadRetryNonce += 1L
-        },
-        onRetryGeneration = { partId ->
-            dismissedRefusal = null
+        }
+    }
+    val onRetryLoadChoiceOptions = remember(choiceLoadRetryNonceState) {
+        { choiceLoadRetryNonceState.longValue += 1L }
+    }
+    val onRetryGeneration = remember(engine, dismissedRefusalState) {
+        { partId: PartId ->
+            dismissedRefusalState.value = null
             engine.retryGeneration(partId)
-        },
+        }
+    }
+
+    PlayerScreen(
+        attemptId = attemptId,
+        engineState = engineState,
+        localUi = localUiState.value,
+        partChoiceLoad = partChoiceLoad,
+        dismissedRefusal = dismissedRefusalState.value,
+        scrollRequest = scrollRequestState.value,
+        startContext = startContext,
+        prepareApi = prepareApi,
+        startContextStore = startContextStore,
+        waitingClockMillis = waitingClockMillis,
+        assets = assets,
+        formulaEngine = formulaEngine,
+        busyNoticeDelayMs = busyNoticeDelayMs,
+        onRetryLoad = onRetryLoad,
+        onWaitingReady = onWaitingReady,
+        onCloseAttempt = onCloseAttempt,
+        onBackToMyExams = onBackToMyExams,
+        onViewResult = onViewResult,
+        onReplaceAttempt = onReplaceAttempt,
+        onOpenPrepare = onOpenPrepare,
+        onToggleCollapse = onToggleCollapse,
+        onSelectPart = onSelectPart,
+        onAnswer = onAnswer,
+        onFlag = onFlag,
+        onVisibleItemChanged = onVisibleItemChanged,
+        onOpenGridSheet = onOpenGridSheet,
+        onCloseGridSheet = onCloseGridSheet,
+        onSelectGridFilter = onSelectGridFilter,
+        onSelectGridItem = onSelectGridItem,
+        onOpenDialog = onOpenDialog,
+        onDismissDialog = onDismissDialog,
+        onConfirmFinishPart = onConfirmFinishPart,
+        onConfirmSubmit = onConfirmSubmit,
+        onReconcile = onReconcile,
+        onTakeover = onTakeover,
+        onSelectChoiceOption = onSelectChoiceOption,
+        onToggleChoiceSubject = onToggleChoiceSubject,
+        onConfirmPartChoice = onConfirmPartChoice,
+        onRetryLoadChoiceOptions = onRetryLoadChoiceOptions,
+        onRetryGeneration = onRetryGeneration,
+        clockStateOverride = clockState,
+        positionStateOverride = positionState,
+        saveStateOverride = saveState,
         modifier = modifier,
     )
 }
@@ -322,6 +459,9 @@ fun PlayerScreen(
     onConfirmPartChoice: (PartId, String, List<String>) -> Unit = { _, _, _ -> },
     onRetryLoadChoiceOptions: () -> Unit = {},
     onRetryGeneration: (PartId) -> Unit = {},
+    clockStateOverride: State<Countdown>? = null,
+    positionStateOverride: State<EnginePosition?>? = null,
+    saveStateOverride: State<SaveStatus>? = null,
 ) {
     val colors = Thi360Theme.colors
     val pageTitle = stringResource(R.string.attempt_player_pageTitle)
@@ -344,15 +484,83 @@ fun PlayerScreen(
             FOLD_SIDEBAR_WIDTH_DP
         }
 
-        val ui = remember(engineState, layout, localUi, partChoiceLoad, dismissedRefusal) {
+        val activePart = remember(engineState.attempt, engineState.position?.partId) {
+            PlayerUi.resolveActivePart(engineState)
+        }
+        val unitGroups = remember(activePart) {
+            PlayerUi.buildUnitGroups(activePart)
+        }
+        val clockAffectsChoicePanel = activePart?.state == AttemptPartStateView.State.AWAITING_CHOICE
+        val clockKey: Any = if (clockAffectsChoicePanel) engineState.clock else Unit
+        val positionAffectsGrid = positionStateOverride == null && (layout == PlayerLayout.Wide || localUi.gridSheetOpen)
+        val positionKey: Any? = if (positionAffectsGrid) engineState.position else engineState.position?.partId
+        val ui = remember(
+            engineState.load,
+            engineState.attempt,
+            engineState.answers,
+            positionKey,
+            engineState.session,
+            engineState.network,
+            engineState.command,
+            engineState.closed,
+            clockKey,
+            layout,
+            localUi,
+            partChoiceLoad,
+            dismissedRefusal,
+            unitGroups,
+        ) {
             PlayerUi.of(
                 state = engineState,
                 layout = layout,
                 local = localUi,
                 partChoiceLoad = partChoiceLoad,
                 dismissedRefusal = dismissedRefusal,
+                precomputedUnitGroups = unitGroups,
             )
         }
+        val engineSaveState = rememberUpdatedState(engineState.save)
+        val saveStatusProvider = remember(saveStateOverride, engineSaveState) {
+            { saveStateOverride?.value ?: engineSaveState.value }
+        }
+        val enginePositionState = rememberUpdatedState(engineState.position)
+        val latestGridCellsState = rememberUpdatedState(ui.allGridCells)
+        val positionItemIdProvider = remember(positionStateOverride, enginePositionState) {
+            { (positionStateOverride?.value ?: enginePositionState.value)?.itemId }
+        }
+        val currentItemIdProvider = remember(positionItemIdProvider, latestGridCellsState) {
+            {
+                PlayerUi.resolveCurrentItemId(latestGridCellsState.value, positionItemIdProvider())
+            }
+        }
+        val activePartDisplayOrd = remember(engineState.attempt, ui.activePart) {
+            PlayerUi.resolvePartDisplayOrd(engineState.attempt, ui.activePart)
+        }
+        val activePartIsOpen = ui.activePart?.state == AttemptPartStateView.State.OPEN
+        val timerUi = remember(engineState.clock, activePartIsOpen, activePartDisplayOrd) {
+            PlayerUi.buildTimerUi(
+                clock = engineState.clock,
+                isActivePartOpen = activePartIsOpen,
+                partDisplayOrd = activePartDisplayOrd,
+            )
+        }
+        val timerState = rememberUpdatedState(timerUi)
+        val timerProvider = remember(clockStateOverride, timerState, activePartIsOpen, activePartDisplayOrd) {
+            if (clockStateOverride != null) {
+                {
+                    PlayerUi.buildTimerUi(
+                        clock = clockStateOverride.value,
+                        isActivePartOpen = activePartIsOpen,
+                        partDisplayOrd = activePartDisplayOrd,
+                    )
+                }
+            } else {
+                { timerState.value }
+            }
+        }
+        val topBarUi = remember(ui) { ui.toTopBarUi() }
+        val contentUi = remember(ui) { ui.toContentUi() }
+        val answersSnapshot = remember(engineState.answers) { AnswerMapSnapshot(engineState.answers) }
 
         val attachmentHost = LocalPlayerAttachmentHost.current
         val activePartId = ui.activePart?.partId
@@ -362,20 +570,44 @@ fun PlayerScreen(
             }
         }
 
-        val handleBackNavigation: () -> Unit = {
-            when {
-                ui.gridSheetOpen -> onCloseGridSheet()
-                ui.activeDialog != PlayerDialog.None -> {
-                    val isBusy = ui.commandState is CommandState.Sending
-                    if (!isBusy) onDismissDialog()
+        val latestUiState = rememberUpdatedState(ui)
+        val latestSaveStatusProvider = rememberUpdatedState(saveStatusProvider)
+        val latestAnswers = rememberUpdatedState(engineState.answers)
+        val latestOnCloseGridSheet = rememberUpdatedState(onCloseGridSheet)
+        val latestOnDismissDialog = rememberUpdatedState(onDismissDialog)
+        val latestOnBackToMyExams = rememberUpdatedState(onBackToMyExams)
+        val latestOnOpenDialog = rememberUpdatedState(onOpenDialog)
+        val latestOnCloseAttempt = rememberUpdatedState(onCloseAttempt)
+        val handleBackNavigation = remember {
+            {
+                val current = latestUiState.value
+                val hasUnsavedChanges = PlayerUi.hasUnsavedChanges(
+                    save = latestSaveStatusProvider.value(),
+                    answers = latestAnswers.value,
+                )
+                when {
+                    current.gridSheetOpen -> latestOnCloseGridSheet.value()
+                    current.activeDialog != PlayerDialog.None -> {
+                        val isBusy = current.commandState is CommandState.Sending
+                        if (!isBusy) latestOnDismissDialog.value()
+                    }
+                    current.showTakeoverDialog -> {
+                        if (!current.isTakeoverSending) latestOnBackToMyExams.value()
+                    }
+                    current.surface == PlayerPrimarySurface.Active && hasUnsavedChanges -> {
+                        latestOnOpenDialog.value(PlayerDialog.LeaveConfirm)
+                    }
+                    else -> latestOnCloseAttempt.value()
                 }
-                ui.showTakeoverDialog -> {
-                    if (!ui.isTakeoverSending) onBackToMyExams()
+            }
+        }
+        val handleTopActionClick = remember {
+            {
+                when (latestUiState.value.topAction) {
+                    is PlayerTopAction.FinishPart -> latestOnOpenDialog.value(PlayerDialog.FinishPart)
+                    PlayerTopAction.Submit -> latestOnOpenDialog.value(PlayerDialog.Submit)
+                    PlayerTopAction.None -> Unit
                 }
-                ui.surface == PlayerPrimarySurface.Active && ui.hasUnsavedChanges -> {
-                    onOpenDialog(PlayerDialog.LeaveConfirm)
-                }
-                else -> onCloseAttempt()
             }
         }
 
@@ -464,16 +696,12 @@ fun PlayerScreen(
                         .windowInsetsPadding(WindowInsets.statusBars),
                 ) {
                     PlayerTopBar(
-                        ui = ui,
+                        ui = topBarUi,
+                        timerProvider = timerProvider,
+                        saveStatusProvider = saveStatusProvider,
                         onBack = handleBackNavigation,
                         onToggleCollapse = onToggleCollapse,
-                        onActionClick = {
-                            when (ui.topAction) {
-                                is PlayerTopAction.FinishPart -> onOpenDialog(PlayerDialog.FinishPart)
-                                PlayerTopAction.Submit -> onOpenDialog(PlayerDialog.Submit)
-                                PlayerTopAction.None -> Unit
-                            }
-                        },
+                        onActionClick = handleTopActionClick,
                         onSelectPart = onSelectPart,
                     )
 
@@ -524,8 +752,9 @@ fun PlayerScreen(
                             layout == PlayerLayout.Wide -> {
                                 Row(modifier = Modifier.fillMaxSize()) {
                                     PlayerContent(
-                                        ui = ui,
-                                        answers = engineState.answers,
+                                        ui = contentUi,
+                                        answersSnapshot = answersSnapshot,
+                                        currentItemIdProvider = currentItemIdProvider,
                                         scrollRequest = scrollRequest,
                                         assets = assets,
                                         formulaEngine = formulaEngine,
@@ -534,8 +763,9 @@ fun PlayerScreen(
                                         onVisibleItemChanged = onVisibleItemChanged,
                                         modifier = Modifier.weight(1f),
                                     )
-                                    QuestionGridSidebar(
+                                    QuestionGridSidebarSlot(
                                         ui = ui,
+                                        positionItemIdProvider = positionItemIdProvider,
                                         sidebarWidth = sidebarWidth,
                                         onSelectFilter = onSelectGridFilter,
                                         onSelectItem = onSelectGridItem,
@@ -546,8 +776,9 @@ fun PlayerScreen(
                             else -> {
                                 Column(modifier = Modifier.fillMaxSize()) {
                                     PlayerContent(
-                                        ui = ui,
-                                        answers = engineState.answers,
+                                        ui = contentUi,
+                                        answersSnapshot = answersSnapshot,
+                                        currentItemIdProvider = currentItemIdProvider,
                                         scrollRequest = scrollRequest,
                                         assets = assets,
                                         formulaEngine = formulaEngine,
@@ -557,8 +788,9 @@ fun PlayerScreen(
                                         modifier = Modifier.weight(1f),
                                     )
                                     if (ui.totalInActivePart > 0) {
-                                        PlayerNarrowBottomBar(
-                                            currentIndex = ui.currentDisplayIndex,
+                                        PlayerNarrowBottomBarSlot(
+                                            allGridCells = ui.allGridCells,
+                                            positionItemIdProvider = positionItemIdProvider,
                                             answeredCount = ui.answeredInActivePart,
                                             totalCount = ui.totalInActivePart,
                                             onOpenGrid = onOpenGridSheet,
@@ -571,8 +803,9 @@ fun PlayerScreen(
                 }
 
                 if (ui.gridSheetOpen) {
-                    QuestionGridSheet(
+                    QuestionGridSheetSlot(
                         ui = ui,
+                        positionItemIdProvider = positionItemIdProvider,
                         onDismiss = onCloseGridSheet,
                         onSelectFilter = onSelectGridFilter,
                         onSelectItem = onSelectGridItem,
@@ -1015,4 +1248,61 @@ private fun PlayerEvictedScreen(
             }
         }
     }
+}
+
+@Composable
+private fun PlayerNarrowBottomBarSlot(
+    allGridCells: List<GridCellUi>,
+    positionItemIdProvider: () -> ItemId?,
+    answeredCount: Int,
+    totalCount: Int,
+    onOpenGrid: () -> Unit,
+) {
+    val currentIndex = PlayerUi.resolveDisplayIndex(allGridCells, positionItemIdProvider())
+    PlayerNarrowBottomBar(
+        currentIndex = currentIndex,
+        answeredCount = answeredCount,
+        totalCount = totalCount,
+        onOpenGrid = onOpenGrid,
+    )
+}
+
+@Composable
+private fun QuestionGridSidebarSlot(
+    ui: PlayerUi,
+    positionItemIdProvider: () -> ItemId?,
+    sidebarWidth: Dp,
+    onSelectFilter: (GridFilter) -> Unit,
+    onSelectItem: (ItemId) -> Unit,
+) {
+    val currentItemId = positionItemIdProvider()
+    val effectiveUi = remember(ui, currentItemId) {
+        PlayerUi.withCurrentItem(ui, currentItemId)
+    }
+    QuestionGridSidebar(
+        ui = effectiveUi,
+        sidebarWidth = sidebarWidth,
+        onSelectFilter = onSelectFilter,
+        onSelectItem = onSelectItem,
+    )
+}
+
+@Composable
+private fun QuestionGridSheetSlot(
+    ui: PlayerUi,
+    positionItemIdProvider: () -> ItemId?,
+    onDismiss: () -> Unit,
+    onSelectFilter: (GridFilter) -> Unit,
+    onSelectItem: (ItemId) -> Unit,
+) {
+    val currentItemId = positionItemIdProvider()
+    val effectiveUi = remember(ui, currentItemId) {
+        PlayerUi.withCurrentItem(ui, currentItemId)
+    }
+    QuestionGridSheet(
+        ui = effectiveUi,
+        onDismiss = onDismiss,
+        onSelectFilter = onSelectFilter,
+        onSelectItem = onSelectItem,
+    )
 }

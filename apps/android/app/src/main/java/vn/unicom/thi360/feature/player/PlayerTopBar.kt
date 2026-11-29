@@ -22,8 +22,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -40,10 +45,14 @@ import vn.unicom.thi360.feature.attemptengine.PartId
 import vn.unicom.thi360.feature.attemptengine.SaveStatus
 import vn.unicom.thi360.feature.attemptengine.UnsavedReason
 
+private val TimerPillShape = RoundedCornerShape(10.dp)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PlayerTopBar(
-    ui: PlayerUi,
+    ui: PlayerTopBarUi,
+    timerProvider: () -> TimerUi,
+    saveStatusProvider: () -> SaveStatus,
     onBack: () -> Unit,
     onToggleCollapse: () -> Unit,
     onActionClick: () -> Unit,
@@ -88,9 +97,7 @@ internal fun PlayerTopBar(
                                 .semantics { heading() }
                                 .testTag(PlayerTestTags.TOP_BAR_PART_NAME),
                         )
-                        if (ui.timer.visible) {
-                            TimerPill(timer = ui.timer, compact = true)
-                        }
+                        TimerPillSlot(timerProvider = timerProvider, compact = true)
                         IconButton(
                             onClick = onToggleCollapse,
                             modifier = Modifier
@@ -109,7 +116,7 @@ internal fun PlayerTopBar(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        SaveStatusChip(saveStatus = ui.saveStatus)
+                        SaveStatusChipSlot(saveStatusProvider = saveStatusProvider)
                         if (ui.topAction != PlayerTopAction.None) {
                             PrimaryActionButton(
                                 action = ui.topAction,
@@ -192,10 +199,8 @@ internal fun PlayerTopBar(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (ui.timer.visible) {
-                            TimerPill(timer = ui.timer, compact = false)
-                        }
-                        SaveStatusChip(saveStatus = ui.saveStatus)
+                        TimerPillSlot(timerProvider = timerProvider, compact = false)
+                        SaveStatusChipSlot(saveStatusProvider = saveStatusProvider)
                         if (ui.topAction != PlayerTopAction.None) {
                             PrimaryActionButton(
                                 action = ui.topAction,
@@ -278,45 +283,80 @@ internal fun PlayerTopBar(
     }
 }
 
+private data class TimerPillShell(
+    val visible: Boolean,
+    val isUrgent: Boolean,
+    val isShared: Boolean,
+    val partOrd: Int?,
+)
+
+@Composable
+private fun TimerPillSlot(
+    timerProvider: () -> TimerUi,
+    compact: Boolean,
+) {
+    val shell by remember(timerProvider) {
+        derivedStateOf {
+            val timer = timerProvider()
+            TimerPillShell(
+                visible = timer.visible,
+                isUrgent = timer.isUrgent,
+                isShared = timer.isShared,
+                partOrd = timer.partOrd,
+            )
+        }
+    }
+    if (shell.visible) {
+        TimerPill(
+            shell = shell,
+            timerProvider = timerProvider,
+            compact = compact,
+        )
+    }
+}
+
 @Composable
 private fun TimerPill(
-    timer: TimerUi,
+    shell: TimerPillShell,
+    timerProvider: () -> TimerUi,
     compact: Boolean,
 ) {
     val colors = Thi360Theme.colors
-    val label = if (timer.isShared) {
+    val resources = LocalResources.current
+    val label = if (shell.isShared) {
         stringResource(R.string.attempt_timer_sharedRemaining)
     } else {
-        stringResource(R.string.attempt_timer_partRemaining, timer.partOrd ?: 1)
-    }
-    val accessibilityText = if (timer.parts.hours > 0) {
-        stringResource(
-            R.string.attempt_timer_ariaLabel,
-            label,
-            timer.parts.hours,
-            timer.parts.minutes,
-            timer.parts.seconds,
-        )
-    } else {
-        stringResource(
-            R.string.attempt_timer_ariaLabelShort,
-            label,
-            timer.parts.minutes,
-            timer.parts.seconds,
-        )
+        stringResource(R.string.attempt_timer_partRemaining, shell.partOrd ?: 1)
     }
 
-    val bgColor = if (timer.isUrgent) colors.dangerBg else colors.bgSubtle
-    val borderColor = if (timer.isUrgent) colors.dangerText else colors.borderStrong
-    val textColor = if (timer.isUrgent) colors.dangerText else colors.text
+    val bgColor = if (shell.isUrgent) colors.dangerBg else colors.bgSubtle
+    val borderColor = if (shell.isUrgent) colors.dangerText else colors.borderStrong
+    val textColor = if (shell.isUrgent) colors.dangerText else colors.text
+    val border = remember(borderColor) { BorderStroke(1.dp, borderColor) }
 
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = TimerPillShape,
         color = bgColor,
-        border = BorderStroke(1.dp, borderColor),
+        border = border,
         modifier = Modifier
             .semantics(mergeDescendants = true) {
-                contentDescription = accessibilityText
+                val timer = timerProvider()
+                contentDescription = if (timer.parts.hours > 0) {
+                    resources.getString(
+                        R.string.attempt_timer_ariaLabel,
+                        label,
+                        timer.parts.hours,
+                        timer.parts.minutes,
+                        timer.parts.seconds,
+                    )
+                } else {
+                    resources.getString(
+                        R.string.attempt_timer_ariaLabelShort,
+                        label,
+                        timer.parts.minutes,
+                        timer.parts.seconds,
+                    )
+                }
             }
             .testTag(PlayerTestTags.TOP_BAR_TIMER),
     ) {
@@ -338,20 +378,39 @@ private fun TimerPill(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (timer.isUrgent) colors.dangerText else colors.textSecondary,
+                    color = if (shell.isUrgent) colors.dangerText else colors.textSecondary,
                 )
             }
-            Text(
-                text = timer.formatted,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontFeatureSettings = "tnum",
-                ),
-                color = textColor,
-                modifier = Modifier.testTag(PlayerTestTags.TOP_BAR_TIMER_VALUE),
+            TimerFormattedText(
+                timerProvider = timerProvider,
+                textColor = textColor,
             )
         }
     }
+}
+
+@Composable
+private fun TimerFormattedText(
+    timerProvider: () -> TimerUi,
+    textColor: Color,
+) {
+    val formatted = timerProvider().formatted
+    Text(
+        text = formatted,
+        style = MaterialTheme.typography.titleSmall.copy(
+            fontWeight = FontWeight.Bold,
+            fontFeatureSettings = "tnum",
+        ),
+        color = textColor,
+        modifier = Modifier.testTag(PlayerTestTags.TOP_BAR_TIMER_VALUE),
+    )
+}
+
+@Composable
+private fun SaveStatusChipSlot(
+    saveStatusProvider: () -> SaveStatus,
+) {
+    SaveStatusChip(saveStatus = saveStatusProvider())
 }
 
 @Composable
