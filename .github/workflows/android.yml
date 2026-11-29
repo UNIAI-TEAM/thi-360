@@ -82,12 +82,6 @@ jobs:
             set -euo pipefail
             diag="$PWD/apps/android/app/build/emulator-diagnostics"
             mkdir -p "$diag"
-            device_state() {
-              echo "=== $1 uptime: $(adb shell cat /proc/uptime)"
-              echo "=== $1 default_input_method: $(adb shell settings get secure default_input_method)"
-              adb shell dumpsys window displays | grep -E 'mCurrentFocus|mFocusedApp|mFocusedWindow' || true
-              adb shell dumpsys input_method | grep -E 'mCurMethodId|mCurId|mCurFocusedWindow|mBoundToMethod|mSystemReady|mInputShown|mCurClient' || true
-            }
             collect_diagnostics() {
               status=$?
               kill "$logcat_pid" 2>/dev/null || true
@@ -95,11 +89,7 @@ jobs:
                 adb shell dumpsys window > "$diag/dumpsys-window.txt" 2>&1 || true
                 adb shell dumpsys input > "$diag/dumpsys-input.txt" 2>&1 || true
                 adb shell dumpsys input_method > "$diag/dumpsys-input_method.txt" 2>&1 || true
-                adb shell settings get secure default_input_method > "$diag/default_input_method.txt" 2>&1 || true
                 adb exec-out screencap -p > "$diag/screen-end.png" 2>/dev/null || true
-                for f in $(adb shell ls /data/local/tmp/ 2>/dev/null | grep '^soft-keyboard-diagnostics-' || true); do
-                  adb pull "/data/local/tmp/$f" "$diag/" || true
-                done
               fi
               exit "$status"
             }
@@ -110,8 +100,10 @@ jobs:
             # launcher is the focused app but has no window yet. InputDispatcher then raises an ANR
             # against the launcher and its "Application Not Responding" dialog keeps window focus for
             # the whole session, so no test activity can get focus or show the soft keyboard.
-            # Hiding error dialogs makes the system kill the hung launcher instead (it restarts as
-            # home); a crash or ANR of the app under test still fails its test via instrumentation.
+            # Hiding error dialogs makes the system kill the launcher instead of showing the dialog
+            # (it restarts as home); a dialog already up is closed by force-stopping its owner. Any
+            # other error dialog that cannot be closed fails the job here. A crash or ANR of the app
+            # under test still fails its test via instrumentation.
             clear_boot_error_dialogs() {
               adb logcat -d -b events | grep -E ' am_anr ' || echo "no ANR since boot"
               adb shell settings put global hide_error_dialogs 1
@@ -122,15 +114,15 @@ jobs:
                   echo "closing error dialog of $blocked"
                   adb shell am force-stop "$blocked"
                 elif printf '%s' "$focus" | grep -q 'mCurrentFocus=Window{'; then
+                  echo "focus before tests:$focus"
                   return 0
                 fi
                 sleep 1
               done
-              echo "no focused window 60s after boot: $focus"
+              echo "no normal focused window after 60 polls:$focus"
               return 1
             }
             clear_boot_error_dialogs
-            device_state before-tests
             cd apps/android
             ./gradlew :app:connectedDevDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notPackage=vn.unicom.thi360.smoke -Pandroid.testInstrumentationRunnerArguments.notClass=vn.unicom.thi360.feature.richcontent.FormulaCorpusInstrumentedTest,vn.unicom.thi360.feature.richcontent.FormulaSheetInstrumentedTest,vn.unicom.thi360.feature.richcontent.RichSamplesScreenshotInstrumentedTest,vn.unicom.thi360.feature.question.QuestionSamplesScreenshotInstrumentedTest
             ./gradlew :app:connectedDevDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=vn.unicom.thi360.feature.question.QuestionSamplesScreenshotInstrumentedTest
