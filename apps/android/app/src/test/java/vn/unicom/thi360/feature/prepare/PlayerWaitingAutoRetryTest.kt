@@ -2,7 +2,9 @@ package vn.unicom.thi360.feature.prepare
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.navigation.compose.rememberNavController
@@ -37,7 +39,7 @@ import vn.unicom.thi360.shell.routes.PlayerRouteOverrides
 class PlayerWaitingAutoRetryTest {
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var server: FakeAttemptServer
     private lateinit var storeRoot: File
@@ -178,5 +180,31 @@ class PlayerWaitingAutoRetryTest {
         assertEquals("the error screen showed while the chain was still running", 0, failedFramesMidChain)
         assertEquals(4, mounted.prepareApi.startCalls)
         assertEquals(mounted.issuedAttemptIds.last().toString(), mounted.routeAttemptId())
+    }
+
+    @Test
+    fun goingToBackgroundRightAfterAHandOffStopsTheChainBeforeTheNextScreenMounts() {
+        // R2-1 (AC-19): the next route is still loading when the app goes to the background; on
+        // return its waiting screen must show the error screen instead of restarting on its own.
+        val mounted = mountStaleAttemptInPlayer()
+        composeRule.onNodeWithTag(PrepareTestTags.WAITING_RETRY_BUTTON).performClick()
+        composeRule.mainClock.autoAdvance = false
+
+        var frames = 0
+        while (mounted.prepareApi.startCalls < 2) {
+            composeRule.mainClock.advanceTimeBy(16L)
+            frames++
+            assertTrue("first automatic restart did not happen", frames < 10_000 / 16)
+        }
+        assertEquals(mounted.issuedAttemptIds[1].toString(), mounted.routeAttemptId())
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        composeRule.mainClock.advanceTimeBy(10_000L)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.mainClock.advanceTimeBy(60_000L)
+        composeRule.waitForIdle()
+
+        assertEquals("no automatic restart after the return", 2, mounted.prepareApi.startCalls)
+        assertTrue(failedSectionShown())
+        assertTrue(retryButtonShown())
     }
 }

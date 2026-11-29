@@ -3,6 +3,7 @@ package vn.unicom.thi360.shell.routes
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -57,7 +58,8 @@ import vn.unicom.thi360.feature.player.PlayerScreen
 import vn.unicom.thi360.feature.prepare.OpenApiPrepareApi
 import vn.unicom.thi360.feature.prepare.PrepareApi
 import vn.unicom.thi360.feature.prepare.StartContextStore
-import vn.unicom.thi360.feature.prepare.waiting.AutoRetryChain
+import vn.unicom.thi360.feature.prepare.waiting.handOffAutoRetry
+import vn.unicom.thi360.feature.prepare.waiting.rememberHandedOffAutoRetry
 import vn.unicom.thi360.feature.richcontent.assets.AttemptAssetSource
 import vn.unicom.thi360.feature.richcontent.formula.FormulaEngine
 import vn.unicom.thi360.feature.richcontent.ui.LocalFormulaEngine
@@ -83,9 +85,6 @@ data class PlayerRouteOverrides(
 )
 
 val LocalPlayerRouteOverrides = staticCompositionLocalOf<PlayerRouteOverrides?> { null }
-
-private const val ARG_AUTO_RETRY_USED = "autoRetryUsed"
-private const val ARG_AUTO_RETRY_WAITED_MS = "autoRetryWaitedMs"
 
 private tailrec fun Context.findAttemptComponentActivityOrNull(): ComponentActivity? = when (this) {
     is ComponentActivity -> this
@@ -234,12 +233,8 @@ private fun PlayerRoute(
             ),
         )[PlayerAttachmentHostViewModel::class.java]
     }
-    val autoRetryChain = remember(backStackEntry) {
-        val handle = backStackEntry.savedStateHandle
-        handle.get<Int>(ARG_AUTO_RETRY_USED)?.let { used ->
-            AutoRetryChain(used = used, waitedMs = handle.get<Long>(ARG_AUTO_RETRY_WAITED_MS) ?: 0L)
-        }
-    }
+    val autoRetryChain = rememberHandedOffAutoRetry(backStackEntry)
+    val hostActivity = LocalActivity.current
     val liveAttachmentHost = attachmentHostViewModel.attachmentHost
     val assetSource = attachmentHostViewModel.assetSource
     val effectiveAttachmentHost = existingAttachmentHost ?: overrides?.attachmentHost ?: liveAttachmentHost
@@ -289,12 +284,7 @@ private fun PlayerRoute(
             onViewResult = { navigator.openResultFromAttempt(attemptId) },
             onReplaceAttempt = { restart ->
                 navigator.replaceAttempt(restart.attemptId)
-                val chain = restart.chain
-                val handle = navigator.navController.currentBackStackEntry?.savedStateHandle
-                if (chain != null && handle != null) {
-                    handle[ARG_AUTO_RETRY_USED] = chain.used
-                    handle[ARG_AUTO_RETRY_WAITED_MS] = chain.waitedMs
-                }
+                navigator.navController.currentBackStackEntry?.let { handOffAutoRetry(it, restart.chain, hostActivity) }
             },
             onOpenPrepare = { entitlementId -> navigator.openPrepare(entitlementId) },
             autoRetryChain = autoRetryChain,
