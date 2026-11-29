@@ -80,7 +80,7 @@ public class S3ObjectStorage implements ObjectStorage {
                         .build())
                 .overrideConfiguration(ClientOverrideConfiguration.builder()
                         .apiCallTimeout(Duration.ofSeconds(30))
-                        .apiCallAttemptTimeout(Duration.ofSeconds(15))
+                        .apiCallAttemptTimeout(S3Properties.CALL_ATTEMPT_TIMEOUT)
                         .retryStrategy(new NoRetryOnPoolTimeout(AwsRetryStrategy.defaultRetryStrategy()))
                         .build())
                 .build();
@@ -160,11 +160,16 @@ public class S3ObjectStorage implements ObjectStorage {
                     .key(key)
                     .range(range == null ? null : "bytes=" + range.start() + "-" + range.end())
                     .build());
-            GetObjectResponse response = stream.response();
-            long length = response.contentLength();
-            long totalLength = range == null ? length : totalLengthOf(response.contentRange());
+            StoredObject object;
+            try {
+                object = storedObject(stream, range);
+            } catch (RuntimeException ex) {
+                stream.abort();
+                logExternal(operation, key, "invalid_response", startNanos);
+                throw new ExternalServiceException("INTERNAL_ERROR", null, ex);
+            }
             logExternal(operation, key, "success", startNanos);
-            return Optional.of(new StoredObject(new AbortUnlessDrained(stream, length), length, totalLength));
+            return Optional.of(object);
         } catch (NoSuchKeyException ex) {
             logExternal(operation, key, "not_found", startNanos);
             return Optional.empty();
@@ -181,9 +186,17 @@ public class S3ObjectStorage implements ObjectStorage {
         }
     }
 
-    /** {@code Content-Range: bytes <first>-<last>/<total>} of a ranged GET. */
-    private static long totalLengthOf(String contentRange) {
-        return Long.parseLong(contentRange.substring(contentRange.lastIndexOf('/') + 1));
+    /**
+     * Sizes come from {@code Content-Length} and, for a ranged GET, the total after the slash of
+     * {@code Content-Range: bytes <first>-<last>/<total>}; a store that omits them is a protocol error.
+     */
+    private static StoredObject storedObject(ResponseInputStream<GetObjectResponse> stream, ByteRange range) {
+        GetObjectResponse response = stream.response();
+        long length = response.contentLength();
+        long totalLength = range == null
+                ? length
+                : Long.parseLong(response.contentRange().substring(response.contentRange().lastIndexOf('/') + 1));
+        return new StoredObject(new AbortUnlessDrained(stream, length), length, totalLength);
     }
 
     private static RuntimeException mapStorageFailure(SdkException ex) {

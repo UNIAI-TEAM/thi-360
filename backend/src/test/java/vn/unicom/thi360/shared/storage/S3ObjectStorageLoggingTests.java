@@ -10,6 +10,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -38,7 +39,9 @@ class S3ObjectStorageLoggingTests {
                 "access",
                 "secret",
                 "us-east-1",
-                false);
+                false,
+                200,
+                Duration.ofSeconds(10));
         S3ObjectStorage storage = new S3ObjectStorage(props);
 
         Logger externalLogger = (Logger) LoggerFactory.getLogger("thi360.external");

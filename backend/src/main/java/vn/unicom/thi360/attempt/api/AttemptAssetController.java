@@ -10,6 +10,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -92,6 +94,7 @@ public class AttemptAssetController {
         if (range instanceof RangeRequest.Unsatisfiable) {
             response.setStatus(HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE);
             response.setHeader(HttpHeaders.CONTENT_RANGE, "bytes */" + asset.length());
+            setRepresentationHeaders(response, asset, dispositionType);
             response.setContentLength(0);
             return;
         }
@@ -109,13 +112,7 @@ public class AttemptAssetController {
                         HttpHeaders.CONTENT_RANGE,
                         "bytes " + byteRange.start() + "-" + last + "/" + object.totalLength());
             }
-            response.setContentType(mediaTypeOf(asset.mime()));
-            response.setHeader(
-                    HttpHeaders.CONTENT_DISPOSITION,
-                    ContentDisposition.builder(dispositionType)
-                            .filename(asset.fileName(), StandardCharsets.UTF_8)
-                            .build()
-                            .toString());
+            setRepresentationHeaders(response, asset, dispositionType);
             response.setContentLengthLong(object.length());
             object.content().transferTo(response.getOutputStream());
         } catch (IOException ex) {
@@ -123,6 +120,17 @@ public class AttemptAssetController {
                 throw ex;
             }
         }
+    }
+
+    private static void setRepresentationHeaders(
+            HttpServletResponse response, AssetMeta asset, String dispositionType) {
+        response.setContentType(mediaTypeOf(asset.mime()));
+        response.setHeader(
+                HttpHeaders.CONTENT_DISPOSITION,
+                ContentDisposition.builder(dispositionType)
+                        .filename(asset.fileName(), StandardCharsets.UTF_8)
+                        .build()
+                        .toString());
     }
 
     private static String mediaTypeOf(String mime) {
@@ -173,16 +181,22 @@ public class AttemptAssetController {
             if (!header.startsWith("bytes=")) {
                 return new Unsatisfiable();
             }
-            String[] specs = header.substring("bytes=".length()).split(",", -1);
-            Matcher first = null;
-            for (String spec : specs) {
+            List<Matcher> specs = new ArrayList<>();
+            for (String spec : header.substring("bytes=".length()).split(",")) {
+                if (spec.isBlank()) {
+                    continue;
+                }
                 Matcher m = SPEC.matcher(spec.trim());
                 if (!m.matches()) {
                     return new Unsatisfiable();
                 }
-                first = first == null ? m : first;
+                specs.add(m);
             }
-            return specs.length == 1 ? single(first, size) : new Whole();
+            return switch (specs.size()) {
+                case 0 -> new Unsatisfiable();
+                case 1 -> single(specs.getFirst(), size);
+                default -> new Whole();
+            };
         }
 
         private static RangeRequest single(Matcher spec, long size) {

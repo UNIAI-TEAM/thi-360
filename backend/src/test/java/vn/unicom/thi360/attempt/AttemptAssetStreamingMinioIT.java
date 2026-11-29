@@ -77,9 +77,13 @@ class AttemptAssetStreamingMinioIT extends AbstractAttemptAssetMinioIT {
         assertThat(beyond.statusCode()).isEqualTo(416);
         assertThat(beyond.headers().firstValue(HttpHeaders.CONTENT_RANGE)).hasValue("bytes */" + content.length);
         assertThat(beyond.body()).isEmpty();
+        assertThat(beyond.headers().firstValue(HttpHeaders.CONTENT_TYPE)).hasValue("image/png");
+        assertThat(beyond.headers().firstValue(HttpHeaders.CACHE_CONTROL)).hasValue("private, no-store");
+        assertThat(beyond.headers().firstValue(HttpHeaders.CONTENT_DISPOSITION)).hasValueSatisfying(v -> assertThat(v).startsWith("inline;"));
 
         HttpResponse<byte[]> malformed = fetch(asset, Map.of(HttpHeaders.RANGE, "bytes=abc-def"));
         assertThat(malformed.statusCode()).isEqualTo(416);
+        assertThat(malformed.headers().firstValue(HttpHeaders.CONTENT_RANGE)).hasValue("bytes */" + content.length);
         assertThat(malformed.body()).isEmpty();
         assertThat(storage.bytesRead()).isZero();
 
