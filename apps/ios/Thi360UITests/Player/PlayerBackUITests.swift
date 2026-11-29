@@ -107,7 +107,7 @@ final class PlayerBackUITests: XCTestCase {
                 json["navigationMode"] = "FREE"
             }
         )
-        mock.setSubmitDelay(2.5)
+        mock.holdSubmitResponse()
         self.server = mock
 
         let suite = "vn.unicom.thi360.uitest.playerbusy.\(UUID().uuidString)"
@@ -130,13 +130,14 @@ final class PlayerBackUITests: XCTestCase {
         XCTAssertTrue(confirmBtn.waitForExistence(timeout: 5))
         confirmBtn.tap()
 
-        Thread.sleep(forTimeInterval: 0.4)
+        XCTAssertTrue(mock.waitForSubmitRequest(timeout: 10), "Confirming submit must send POST /submit")
         performLeftEdgeSwipe(in: app)
         XCTAssertTrue(
             app.staticTexts["player.submit.title"].firstMatch.exists,
             "Back gesture must NOT dismiss Submit dialog while submission is in flight (ĐT 421)"
         )
         XCTAssertFalse(app.tabBars.firstMatch.exists)
+        mock.releaseSubmitResponse()
 
         let closedHeading = app.staticTexts["player.closed.heading"].firstMatch
         XCTAssertTrue(closedHeading.waitForExistence(timeout: 8), "In-flight submit must complete and transition to Closed screen")
