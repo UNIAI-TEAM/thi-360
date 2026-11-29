@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 struct AutoRetryPolicy: Equatable, Sendable {
     let maxAttempts: Int
@@ -60,7 +61,8 @@ final class AutoRetryChain {
 /// Carries a live chain from the waiting screen of an aborted attempt to the waiting screen of the attempt that replaced it,
 /// because the player tears its waiting view down while it loads the new attempt.
 /// An entry only lives as long as that reload: if the student leaves meanwhile, a later reopen from My Exams must not
-/// inherit the chain, and the player route that could clear it on leave is outside this feature.
+/// inherit the chain, and the player route that could clear it on leave is outside this feature. Going to the background
+/// ends every pending chain (AC-19) because no waiting screen is mounted to see the scene change.
 @MainActor
 final class AutoRetryChainHandoff {
     static let shared = AutoRetryChainHandoff()
@@ -74,8 +76,20 @@ final class AutoRetryChainHandoff {
     private var pending: [String: Entry] = [:]
     private let now: () -> ContinuousClock.Instant
 
-    init(now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now }) {
+    init(
+        now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now },
+        notificationCenter: NotificationCenter = .default
+    ) {
         self.now = now
+        _ = notificationCenter.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.pending.removeAll()
+            }
+        }
     }
 
     func hand(_ chain: AutoRetryChain, to attemptId: String) {

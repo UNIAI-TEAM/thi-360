@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 import XCTest
 @testable import Thi360
 
@@ -181,5 +182,17 @@ final class WaitingAutoRetryLifecycleTests: XCTestCase {
         handoff.hand(AutoRetryChain(), to: "att-left")
         now += AutoRetryChainHandoff.claimWindow + .seconds(1)
         XCTAssertNil(handoff.claim(attemptId: "att-left"), "Reopening the attempt later from My Exams starts no chain")
+    }
+
+    func testGoingToBackgroundDuringReplacementReloadDropsHandedOffChain() {
+        let center = NotificationCenter()
+        let handoff = AutoRetryChainHandoff(notificationCenter: center)
+
+        handoff.hand(AutoRetryChain(), to: "att-reloading")
+        center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        XCTAssertNil(handoff.claim(attemptId: "att-reloading"), "Returning from the background shows the failure screen instead of resuming the chain")
+
+        handoff.hand(AutoRetryChain(), to: "att-after")
+        XCTAssertNotNil(handoff.claim(attemptId: "att-after"), "Chains handed off after the return work as before")
     }
 }
