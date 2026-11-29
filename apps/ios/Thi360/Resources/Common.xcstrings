@@ -211,13 +211,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ERROR 500"
+            "value" : "System error"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MÃ LỖI 500"
+            "value" : "Lỗi hệ thống"
           }
         }
       }
@@ -245,13 +245,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Request ID: {traceId}"
+            "value" : "If you contact support, include this code: {traceId}"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mã yêu cầu: {traceId}"
+            "value" : "Khi cần hỗ trợ, gửi kèm mã này: {traceId}"
           }
         }
       }

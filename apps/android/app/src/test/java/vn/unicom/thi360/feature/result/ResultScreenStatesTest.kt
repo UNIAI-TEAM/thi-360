@@ -151,7 +151,7 @@ class ResultScreenStatesTest {
             composeRule.onAllNodes(hasTestTag(ResultTestTags.NOT_FOUND))
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("MÃ LỖI 404").assertIsDisplayed()
+        composeRule.onNodeWithText("Không tìm thấy").assertIsDisplayed()
         composeRule.onNodeWithText("Không tìm thấy kết quả lượt thi").assertIsDisplayed()
         composeRule.onNodeWithTag(ResultTestTags.MY_EXAMS_BUTTON).assertIsDisplayed()
         composeRule.onNodeWithTag(ResultTestTags.HISTORY_BUTTON).assertIsDisplayed()

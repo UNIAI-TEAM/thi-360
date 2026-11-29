@@ -925,13 +925,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ERROR 404"
+            "value": "Not found"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "MÃ LỖI 404"
+            "value": "Không tìm thấy"
           }
         }
       }
@@ -2693,13 +2693,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ERROR 404"
+            "value": "Not found"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "MÃ LỖI 404"
+            "value": "Không tìm thấy"
           }
         }
       }
