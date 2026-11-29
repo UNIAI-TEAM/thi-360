@@ -36,6 +36,7 @@ import vn.unicom.thi360.identity.infrastructure.UserRoleRepository;
 import vn.unicom.thi360.mobilecontract.MobileFixtureCertifier;
 import vn.unicom.thi360.shared.security.ClientIpResolver;
 import vn.unicom.thi360.shared.security.RateLimitFilter;
+import vn.unicom.thi360.shared.security.SecurityProperties;
 import vn.unicom.thi360.shared.security.SessionStore;
 import vn.unicom.thi360.shared.security.TokenPepperProperties;
 
@@ -118,6 +119,9 @@ public class MobileContractFixturesIT extends AbstractKeycloakIntegrationTest {
 
     @Autowired
     private TokenPepperProperties tokenPepperProperties;
+
+    @Autowired
+    private SecurityProperties securityProperties;
 
     private SelfRegistrationSupport support;
     private PasswordResetTestSupport resetSupport;
@@ -272,7 +276,7 @@ public class MobileContractFixturesIT extends AbstractKeycloakIntegrationTest {
         assertFixture("auth/login-403-app-student-only.json", 403, login403StudentOnly, Set.of("traceId"));
 
         // --- auth/login-429-rate-limited.json ---
-        for (int i = 0; i < 20; i++) {
+        for (int i = 0; i < securityProperties.rateLimit().loginPerIpLimit(); i++) {
             mockMvc.perform(post("/api/v1/auth/mobile/login")
                             .header(ClientIpResolver.X_FORWARDED_FOR, IP_LOGIN_RL)
                             .contentType(MediaType.APPLICATION_JSON)

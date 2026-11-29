@@ -284,7 +284,7 @@ class RateLimitPublicPolicyIT extends AbstractIntegrationTest {
         RateLimitFilter loginFilter = publicFilter(rateLimit(120, Duration.ofMinutes(1), List.of(ip)));
         RateLimitFilter uploadFilter = filter(false, rateLimit(120, Duration.ofMinutes(1), List.of(ip)));
 
-        for (int i = 1; i <= 20; i++) {
+        for (int i = 1; i <= defaults().loginPerIpLimit(); i++) {
             assertThat(request(loginFilter, "POST", "/api/v1/auth/login", ip).getStatus()).isEqualTo(200);
         }
         assertThat(request(loginFilter, "POST", "/api/v1/auth/login", ip).getStatus()).isEqualTo(429);

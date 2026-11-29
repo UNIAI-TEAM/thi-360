@@ -28,6 +28,7 @@ import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.shared.security.AuthCookieService;
 import vn.unicom.thi360.shared.security.RateLimitFilter;
+import vn.unicom.thi360.shared.security.SecurityProperties;
 
 /**
  * AC-10: Verifies public, auth, VNPAY callback, exempt IP, and CSRF-exemption behavior through the
@@ -90,6 +91,9 @@ class PublicRateLimitIT extends AbstractIntegrationTest {
 
     @Autowired
     private PromotionRepository promotionRepository;
+
+    @Autowired
+    private SecurityProperties securityProperties;
 
     private CommerceTestFixtures fixtures;
 
@@ -373,8 +377,9 @@ class PublicRateLimitIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void loginEnforces20PerMinutePerIpLimit() throws Exception {
-        for (int i = 1; i <= 20; i++) {
+    void loginEnforcesPerMinutePerIpLimit() throws Exception {
+        int loginLimit = securityProperties.rateLimit().loginPerIpLimit();
+        for (int i = 1; i <= loginLimit; i++) {
             mockMvc.perform(post("/api/v1/auth/login")
                             .with(req -> {
                                 req.setRemoteAddr(IP_LOGIN_A);
@@ -408,7 +413,7 @@ class PublicRateLimitIT extends AbstractIntegrationTest {
                 .andExpect(status().isBadRequest());
 
         // IP_EXEMPT is ONLY exempt on public GET/HEAD storefront routes, NEVER on /api/v1/auth/login
-        for (int i = 1; i <= 20; i++) {
+        for (int i = 1; i <= loginLimit; i++) {
             mockMvc.perform(post("/api/v1/auth/login")
                             .with(req -> {
                                 req.setRemoteAddr(IP_EXEMPT);
