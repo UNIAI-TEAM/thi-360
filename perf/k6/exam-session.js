@@ -113,7 +113,7 @@ function json(res) {
 
 class Student {
   constructor(vu) {
-    this.username = username(vu, CONFIG.userOffset);
+    this.username = username(vu);
     this.auth = usesBearer(vu, CONFIG.bearerShare) ? "bearer" : "cookie";
     this.jar = new http.CookieJar();
     this.accessToken = null;

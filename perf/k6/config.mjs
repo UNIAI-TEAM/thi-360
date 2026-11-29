@@ -21,7 +21,7 @@ function share(env, name, fallback) {
 }
 
 /**
- * @returns {{ baseUrl: string, allowedHosts: string[], users: number, userOffset: number,
+ * @returns {{ baseUrl: string, allowedHosts: string[], users: number,
  *   loginWindowSec: number, startWindowSec: number, examCode: string, password: string,
  *   bearerShare: number, rangeShare: number, scenario: 'standard', sha: string, summaryOut: string }}
  */
@@ -39,7 +39,6 @@ export function parseConfig(env) {
     baseUrl,
     allowedHosts,
     users: int(env, "USERS", 20, 1),
-    userOffset: int(env, "USER_OFFSET", 0, 0),
     loginWindowSec: int(env, "LOGIN_WINDOW_SEC", 600, 0),
     startWindowSec: int(env, "START_WINDOW_SEC", 120, 0),
     examCode: env.EXAM_CODE ?? DEFAULT_EXAM_CODE,
@@ -61,9 +60,9 @@ export function parseEnvFile(text) {
   return out;
 }
 
-/** Người ảo thứ `vu` (từ 1) ứng với tài khoản perf-<vu + offset>, cùng quy ước với perf/seed. */
-export function username(vu, offset) {
-  return `${USER_PREFIX}${vu + offset}`;
+/** Người ảo thứ `vu` (từ 1) ứng với tài khoản perf-<vu>, cùng quy ước với perf/seed. */
+export function username(vu) {
+  return `${USER_PREFIX}${vu}`;
 }
 
 /** Chia Bearer đều và tất định theo số thứ tự người ảo. */

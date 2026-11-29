@@ -272,7 +272,7 @@ async function ensurePublishedExam(admin, leafId) {
 }
 
 async function ensureUsers(admin) {
-  const wanted = Array.from({ length: USERS }, (_, i) => username(i + 1, 0));
+  const wanted = Array.from({ length: USERS }, (_, i) => username(i + 1));
   const existing = new Map(
     (await listAll(admin, "/admin/users", { q: "perf-" })).filter((u) => wanted.includes(u.username)).map((u) => [u.username, u.id]),
   );
@@ -320,9 +320,9 @@ const userIds = await ensureUsers(admin);
 const classId = await ensureClassAssignment(admin, examId, userIds);
 
 const student = new Session();
-await student.login(username(1, 0), secrets.PERF_USER_PASSWORD);
+await student.login(username(1), secrets.PERF_USER_PASSWORD);
 const card = (await student.must("GET", "/me/exams")).items.find((c) => c.code === EXAM_CODE);
-if (!card?.entitlementId) throw new Error(`${username(1, 0)} không thấy quyền dùng đề ${EXAM_CODE}`);
+if (!card?.entitlementId) throw new Error(`${username(1)} không thấy quyền dùng đề ${EXAM_CODE}`);
 
 console.log(JSON.stringify({
   examCode: EXAM_CODE,

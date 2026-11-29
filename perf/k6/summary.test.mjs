@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildSummary } from "./lib/report.mjs";
-import { METRIC, STEPS, statusLabel, submetricKey, summaryThresholds } from "./lib/schema.mjs";
+import { AUTH_KINDS, METRIC, OUTCOMES, STATUS_LABELS, STEPS, statusLabel, submetricKey, summaryThresholds } from "./lib/schema.mjs";
 import { usesBearer } from "./config.mjs";
 
 const run = { sha: "abc1234", host: "http://100.110.60.114:18360", users: 2, scenario: "standard", network: { rttMs: 12.5, mbps: 94.1 } };
@@ -46,6 +46,31 @@ test("mọi khóa tổng kết đọc đều được khai threshold, nên k6 c�
   assert.equal(s.auth.bearer.errors, 1);
   assert.equal(s.auth.bearer.outcomes.gave_up_busy, 1);
   assert.equal(s.auth.cookie.outcomes.completed, 1);
+});
+
+test("mọi bước, mọi nhãn mã trả về, mọi kết cục đều tới được tổng kết", () => {
+  const samples = {};
+  STEPS.forEach((step, i) => {
+    samples[submetricKey(METRIC.stepRequests, { step })] = { count: i + 1 };
+    samples[submetricKey(METRIC.stepDuration, { step })] = { med: i, "p(95)": i, "p(99)": i, count: i + 1 };
+    STATUS_LABELS.forEach((status, j) => {
+      samples[submetricKey(METRIC.stepErrors, { step, status })] = { count: j + 1 };
+    });
+  });
+  for (const auth of AUTH_KINDS) {
+    OUTCOMES.forEach((outcome, k) => {
+      samples[submetricKey(METRIC.vuOutcome, { auth, outcome })] = { count: k + 1 };
+    });
+  }
+  const s = buildSummary(k6Metrics(samples), run);
+  STEPS.forEach((step, i) => {
+    assert.equal(s.steps[step].count, i + 1, step);
+    assert.equal(s.steps[step].p95, i, step);
+    assert.deepEqual(Object.keys(s.steps[step].errorsByStatus).sort(), [...STATUS_LABELS].sort(), step);
+  });
+  for (const auth of AUTH_KINDS) {
+    OUTCOMES.forEach((outcome, k) => assert.equal(s.auth[auth].outcomes[outcome], k + 1, `${auth} ${outcome}`));
+  }
 });
 
 test("tổng kết đủ trường của AC-4 và có mọi bước, kể cả bước không có request", () => {

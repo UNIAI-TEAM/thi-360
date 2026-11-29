@@ -69,8 +69,7 @@ docker run --rm -v "<gốc repo>:/work" -w /work grafana/k6:2.4.0 run \
 | --- | --- | --- |
 | `BASE_URL` | `http://127.0.0.1:18360` | Đích; phải nằm trong danh sách cho phép |
 | `PERF_ALLOWED_HOSTS` | | Thêm host được phép, phân cách bằng dấu phẩy |
-| `USERS` | `20` | Số người ảo |
-| `USER_OFFSET` | `0` | Người ảo thứ `i` dùng tài khoản `perf-<i + USER_OFFSET>` |
+| `USERS` | `20` | Số người ảo; người ảo thứ `i` dùng tài khoản `perf-<i>` |
 | `LOGIN_WINDOW_SEC` | `600` | Đăng nhập rải đều trong khoảng này trước giờ thi |
 | `START_WINDOW_SEC` | `120` | Bấm bắt đầu rải đều trong khoảng này từ giờ thi |
 | `BEARER_SHARE` | `0.2` | Tỉ lệ người ảo đăng nhập như app và gửi `Authorization: Bearer` |
