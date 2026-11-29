@@ -15,6 +15,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import vn.unicom.thi360.core.preferences.AppLocale
+import vn.unicom.thi360.feature.attemptengine.AnswerSyncStatus
+import vn.unicom.thi360.feature.attemptengine.EngineState
+import vn.unicom.thi360.feature.attemptengine.PartSelection
 import vn.unicom.thi360.feature.attemptengine.SaveStatus
 import vn.unicom.thi360.feature.attemptengine.UnsavedReason
 
@@ -73,5 +76,74 @@ class PlayerBackTest {
         composeRule.onNodeWithTag(PlayerTestTags.TOP_BAR_BACK).performClick()
         composeRule.onNodeWithTag(PlayerTestTags.LEAVE_CONFIRM).performClick()
         assertEquals(2, closeCalls)
+    }
+
+    @Test
+    fun savedStatusWithRejectedAnswerStillPromptsLeaveDialog() {
+        val attempt = PlayerTestFixtures.withFutureDeadlines(PlayerTestFixtures.attemptState("in-progress-per-part"))
+        val base = PlayerTestFixtures.activeEngineState(attempt)
+        val rejectedId = PartSelection.leafItems(PartSelection.sortedParts(attempt).first()).first().itemId!!
+        val rejected = base.answers.getValue(rejectedId).copy(sync = AnswerSyncStatus.Rejected)
+        val closeCalls = renderAndPressBack(base.copy(save = SaveStatus.Saved, answers = base.answers + (rejectedId to rejected)))
+
+        composeRule.onNodeWithTag(PlayerTestTags.LEAVE_DIALOG).assertIsDisplayed()
+        assertEquals(0, closeCalls())
+    }
+
+    @Test
+    fun offlineStatusWithoutPendingOrRejectedAnswersClosesImmediately() {
+        val attempt = PlayerTestFixtures.withFutureDeadlines(PlayerTestFixtures.attemptState("in-progress-per-part"))
+        val closeCalls = renderAndPressBack(PlayerTestFixtures.activeEngineState(attempt).copy(save = SaveStatus.Offline))
+
+        composeRule.onNodeWithTag(PlayerTestTags.LEAVE_DIALOG).assertDoesNotExist()
+        assertEquals(1, closeCalls())
+    }
+
+    @Test
+    fun liveSaveOverrideTransitionToSavingPromptsLeaveDialog() {
+        val attempt = PlayerTestFixtures.withFutureDeadlines(PlayerTestFixtures.attemptState("in-progress-per-part"))
+        val engineState = PlayerTestFixtures.activeEngineState(attempt).copy(save = SaveStatus.Saved)
+        val liveSave = mutableStateOf<SaveStatus>(SaveStatus.Saved)
+        var localUi by mutableStateOf(PlayerLocalUi())
+        var closeCalls = 0
+
+        composeRule.setContent {
+            PlayerTestTheme {
+                PlayerScreen(
+                    attemptId = attempt.attemptId.toString(),
+                    engineState = engineState,
+                    localUi = localUi,
+                    onOpenDialog = { localUi = localUi.copy(dialog = it) },
+                    onDismissDialog = { localUi = localUi.copy(dialog = PlayerDialog.None) },
+                    onCloseAttempt = { closeCalls += 1 },
+                    saveStateOverride = liveSave,
+                )
+            }
+        }
+
+        composeRule.runOnIdle { liveSave.value = SaveStatus.Saving }
+        composeRule.onNodeWithTag(PlayerTestTags.TOP_BAR_BACK).performClick()
+
+        composeRule.onNodeWithTag(PlayerTestTags.LEAVE_DIALOG).assertIsDisplayed()
+        assertEquals(0, closeCalls)
+    }
+
+    private fun renderAndPressBack(engineState: EngineState): () -> Int {
+        var localUi by mutableStateOf(PlayerLocalUi())
+        var closeCalls = 0
+        composeRule.setContent {
+            PlayerTestTheme {
+                PlayerScreen(
+                    attemptId = engineState.attempt!!.attemptId.toString(),
+                    engineState = engineState,
+                    localUi = localUi,
+                    onOpenDialog = { localUi = localUi.copy(dialog = it) },
+                    onDismissDialog = { localUi = localUi.copy(dialog = PlayerDialog.None) },
+                    onCloseAttempt = { closeCalls += 1 },
+                )
+            }
+        }
+        composeRule.onNodeWithTag(PlayerTestTags.TOP_BAR_BACK).performClick()
+        return { closeCalls }
     }
 }

@@ -5,8 +5,11 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.Build
+import android.text.PrecomputedText
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.SpannedString
 import android.text.TextPaint
 import android.text.style.LineHeightSpan
 import android.text.style.MetricAffectingSpan
@@ -15,14 +18,20 @@ import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
 import android.text.style.UnderlineSpan
 import androidx.compose.ui.graphics.toArgb
+import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import vn.unicom.thi360.feature.richcontent.formula.FormulaEngine
 import vn.unicom.thi360.feature.richcontent.formula.FormulaRenderResult
+import vn.unicom.thi360.feature.richcontent.formula.RaTeXDrawable
+import vn.unicom.thi360.feature.richcontent.model.RichBlock
 import vn.unicom.thi360.feature.richcontent.model.RichInline
+import vn.unicom.thi360.feature.richcontent.model.RichParseOptions
 import vn.unicom.thi360.feature.richcontent.model.RichTextStyle
+import vn.unicom.thi360.feature.richcontent.parser.RichHtmlParser
 
 class RaTeXSpan(
     val rendered: FormulaRenderResult.Rendered,
@@ -396,11 +405,40 @@ internal sealed interface ParagraphSegment {
 }
 
 internal data class BuiltSpannable(
-    val spannable: SpannableStringBuilder,
+    val spannable: Spanned,
     val accessibleText: String,
     val slotRanges: List<SlotRange>,
     val hasFallback: Boolean,
-)
+) {
+    @Volatile
+    var precomputedText: PrecomputedText? = null
+}
+
+internal object ParagraphPrecomputer {
+    @Volatile
+    private var defaultParams: PrecomputedText.Params? = null
+
+    @Volatile
+    private var defaultTextSizePxBits: Int = 0
+
+    fun captureDefaultParams(params: PrecomputedText.Params, textSizePx: Float) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || Build.FINGERPRINT == "robolectric") return
+        val sizeBits = textSizePx.toRawBits()
+        if (defaultParams != null && defaultTextSizePxBits == sizeBits) return
+        defaultParams = params
+        defaultTextSizePxBits = sizeBits
+    }
+
+    fun precomputeIfReady(built: BuiltSpannable, textSizePx: Float) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || Build.FINGERPRINT == "robolectric") return
+        if (built.precomputedText != null) return
+        val params = defaultParams ?: return
+        if (defaultTextSizePxBits != textSizePx.toRawBits()) return
+        if (built.spannable.isEmpty()) return
+        val computed = runCatching { PrecomputedText.create(built.spannable, params) }.getOrNull() ?: return
+        built.precomputedText = computed
+    }
+}
 
 internal data class SlotRange(
     val slotId: String,
@@ -410,7 +448,405 @@ internal data class SlotRange(
     val heightPx: Int,
 )
 
+internal object FormulaRenderCache {
+    private const val MAX_ENTRIES_PER_ENGINE = 1024
+
+    private data class Key(
+        val formula: RichInline.Formula,
+        val textSizePxBits: Int,
+        val color: Int,
+    )
+
+    private val lock = Any()
+    private val caches = WeakHashMap<FormulaEngine, ConcurrentHashMap<Key, FormulaRenderResult>>()
+
+    private fun mapFor(engine: FormulaEngine): ConcurrentHashMap<Key, FormulaRenderResult> =
+        synchronized(lock) {
+            caches.getOrPut(engine) { ConcurrentHashMap(128) }
+        }
+
+    fun render(
+        engine: FormulaEngine,
+        formula: RichInline.Formula,
+        textSizePx: Float,
+        color: Int,
+    ): FormulaRenderResult {
+        val key = Key(formula, textSizePx.toRawBits(), color)
+        val map = mapFor(engine)
+        map[key]?.let { return it }
+        val rendered = engine.render(formula, textSizePx, color)
+        if (Thread.currentThread().isInterrupted) {
+            return rendered
+        }
+        if (map.size >= MAX_ENTRIES_PER_ENGINE) {
+            map.clear()
+        }
+        return map.putIfAbsent(key, rendered) ?: rendered
+    }
+}
+
+object RichContentPrewarmer {
+    fun prewarmHtml(
+        html: String,
+        options: RichParseOptions = RichParseOptions(),
+        formulaEngine: FormulaEngine,
+        palette: RichContentPalette,
+        density: Float,
+        textSizePx: Float,
+    ) {
+        if (html.isBlank()) return
+        val document = RichHtmlParser.parse(html, options)
+        val textColorArgb = palette.text.toArgb()
+        prewarmBlocks(
+            blocks = document.blocks,
+            formulaEngine = formulaEngine,
+            palette = palette,
+            density = density,
+            effectiveBlankStart = document.blankNumberStart,
+            textSizePx = textSizePx,
+            textColorArgb = textColorArgb,
+        )
+    }
+
+    private fun prewarmBlocks(
+        blocks: List<RichBlock>,
+        formulaEngine: FormulaEngine,
+        palette: RichContentPalette,
+        density: Float,
+        effectiveBlankStart: Int,
+        textSizePx: Float,
+        textColorArgb: Int,
+    ) {
+        for (block in blocks) {
+            when (block) {
+                is RichBlock.Paragraph -> prewarmInlines(
+                    inlines = block.inlines,
+                    formulaEngine = formulaEngine,
+                    palette = palette,
+                    density = density,
+                    effectiveBlankStart = effectiveBlankStart,
+                    textSizePx = textSizePx,
+                    textColorArgb = textColorArgb,
+                )
+
+                is RichBlock.FormulaBlock -> {
+                    val result = FormulaRenderCache.render(formulaEngine, block.formula, textSizePx, textColorArgb)
+                    if (result is FormulaRenderResult.Rendered) {
+                        (result.drawable as? RaTeXDrawable)?.warmBitmap()
+                    }
+                }
+
+                is RichBlock.BulletList -> block.items.forEach { itemBlocks ->
+                    prewarmBlocks(itemBlocks, formulaEngine, palette, density, effectiveBlankStart, textSizePx, textColorArgb)
+                }
+
+                is RichBlock.OrderedList -> block.items.forEach { itemBlocks ->
+                    prewarmBlocks(itemBlocks, formulaEngine, palette, density, effectiveBlankStart, textSizePx, textColorArgb)
+                }
+
+                is RichBlock.Table -> prewarmTable(
+                    block.table.rows,
+                    formulaEngine,
+                    palette,
+                    density,
+                    effectiveBlankStart,
+                    textSizePx,
+                    textColorArgb,
+                )
+
+                is RichBlock.DataTableFigure -> {
+                    block.caption?.let {
+                        prewarmInlines(it, formulaEngine, palette, density, effectiveBlankStart, textSizePx, textColorArgb)
+                    }
+                    prewarmTable(
+                        block.table.rows,
+                        formulaEngine,
+                        palette,
+                        density,
+                        effectiveBlankStart,
+                        textSizePx,
+                        textColorArgb,
+                    )
+                }
+
+                is RichBlock.CrossFigure -> prewarmTable(
+                    block.table.rows,
+                    formulaEngine,
+                    palette,
+                    density,
+                    effectiveBlankStart,
+                    textSizePx,
+                    textColorArgb,
+                )
+
+                is RichBlock.ImageFigure -> {
+                    block.caption?.let {
+                        prewarmInlines(it, formulaEngine, palette, density, effectiveBlankStart, textSizePx, textColorArgb)
+                    }
+                }
+
+                is RichBlock.Quote -> block.paragraphs.forEach { para ->
+                    prewarmInlines(para, formulaEngine, palette, density, effectiveBlankStart, textSizePx, textColorArgb)
+                }
+            }
+        }
+    }
+
+    private fun prewarmTable(
+        rows: List<vn.unicom.thi360.feature.richcontent.model.RichTableRow>,
+        formulaEngine: FormulaEngine,
+        palette: RichContentPalette,
+        density: Float,
+        effectiveBlankStart: Int,
+        textSizePx: Float,
+        textColorArgb: Int,
+    ) {
+        for (row in rows) {
+            for (cell in row.cells) {
+                prewarmBlocks(cell.blocks, formulaEngine, palette, density, effectiveBlankStart, textSizePx, textColorArgb)
+            }
+        }
+    }
+
+    private fun prewarmInlines(
+        inlines: List<RichInline>,
+        formulaEngine: FormulaEngine,
+        palette: RichContentPalette,
+        density: Float,
+        effectiveBlankStart: Int,
+        textSizePx: Float,
+        textColorArgb: Int,
+    ) {
+        if (inlines.isEmpty()) return
+        val plan = RichInlineLayoutPlanner.planUnboundedParagraph(
+            inlines = inlines,
+            palette = palette,
+            density = density,
+            effectiveBlankStart = effectiveBlankStart,
+            formulaEngine = formulaEngine,
+            textSizePx = textSizePx,
+            baseTextColorArgb = textColorArgb,
+        )
+        val singleFormula = plan.singleRenderedFormula
+        if (singleFormula != null) {
+            (singleFormula.second.drawable as? RaTeXDrawable)?.warmBitmap()
+        } else {
+            plan.singleTextBuilt?.let { built ->
+                val spans = built.spannable.getSpans(0, built.spannable.length, RaTeXSpan::class.java)
+                for (span in spans) {
+                    (span.rendered.drawable as? RaTeXDrawable)?.warmBitmap()
+                }
+                ParagraphPrecomputer.precomputeIfReady(built, textSizePx)
+            }
+        }
+    }
+}
+
+internal data class CachedParagraphPlan(
+    val maxFormulaWidthPx: Int,
+    val segments: List<ParagraphSegment>,
+    val singleTextBuilt: BuiltSpannable?,
+    val singleRenderedFormula: Pair<RichInline.Formula, FormulaRenderResult.Rendered>?,
+)
+
 internal object RichInlineLayoutPlanner {
+    private const val MAX_SPANNABLE_CACHE_PER_ENGINE = 1024
+
+    private data class SpannableCacheKey(
+        val inlines: List<RichInline>,
+        val palette: RichContentPalette,
+        val densityBits: Int,
+        val effectiveBlankStart: Int,
+        val textSizePxBits: Int,
+        val baseTextColorArgb: Int,
+    )
+
+    private class IdentityPlanKey(
+        val inlines: List<RichInline>,
+        val palette: RichContentPalette,
+        val densityBits: Int,
+        val effectiveBlankStart: Int,
+        val textSizePxBits: Int,
+        val baseTextColorArgb: Int,
+    ) {
+        private val hash: Int = run {
+            var h = System.identityHashCode(inlines)
+            h = 31 * h + System.identityHashCode(palette)
+            h = 31 * h + densityBits
+            h = 31 * h + effectiveBlankStart
+            h = 31 * h + textSizePxBits
+            h = 31 * h + baseTextColorArgb
+            h
+        }
+
+        override fun hashCode(): Int = hash
+
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is IdentityPlanKey) return false
+            return inlines === other.inlines &&
+                palette === other.palette &&
+                densityBits == other.densityBits &&
+                effectiveBlankStart == other.effectiveBlankStart &&
+                textSizePxBits == other.textSizePxBits &&
+                baseTextColorArgb == other.baseTextColorArgb
+        }
+    }
+
+    private val spannableCacheLock = Any()
+    private val spannableCaches = WeakHashMap<FormulaEngine, LinkedHashMap<SpannableCacheKey, BuiltSpannable>>()
+    private val planCaches = WeakHashMap<FormulaEngine, LinkedHashMap<SpannableCacheKey, CachedParagraphPlan>>()
+    private val identityPlanCaches = WeakHashMap<FormulaEngine, ConcurrentHashMap<IdentityPlanKey, CachedParagraphPlan>>()
+
+    private fun identityPlanMap(engine: FormulaEngine): ConcurrentHashMap<IdentityPlanKey, CachedParagraphPlan> =
+        synchronized(spannableCacheLock) {
+            identityPlanCaches.getOrPut(engine) { ConcurrentHashMap(128) }
+        }
+
+    fun planUnboundedParagraph(
+        inlines: List<RichInline>,
+        palette: RichContentPalette,
+        density: Float,
+        effectiveBlankStart: Int,
+        formulaEngine: FormulaEngine,
+        textSizePx: Float,
+        baseTextColorArgb: Int,
+    ): CachedParagraphPlan {
+        val densityBits = density.toRawBits()
+        val textSizePxBits = textSizePx.toRawBits()
+        val idKey = IdentityPlanKey(
+            inlines = inlines,
+            palette = palette,
+            densityBits = densityBits,
+            effectiveBlankStart = effectiveBlankStart,
+            textSizePxBits = textSizePxBits,
+            baseTextColorArgb = baseTextColorArgb,
+        )
+        val idMap = identityPlanMap(formulaEngine)
+        idMap[idKey]?.let { return it }
+
+        val key = SpannableCacheKey(
+            inlines = inlines,
+            palette = palette,
+            densityBits = densityBits,
+            effectiveBlankStart = effectiveBlankStart,
+            textSizePxBits = textSizePxBits,
+            baseTextColorArgb = baseTextColorArgb,
+        )
+        synchronized(spannableCacheLock) {
+            planCaches[formulaEngine]?.get(key)?.let { cached ->
+                if (idMap.size >= MAX_SPANNABLE_CACHE_PER_ENGINE) idMap.clear()
+                idMap.putIfAbsent(idKey, cached)
+                return cached
+            }
+        }
+
+        val singleRenderedFormula = if (inlines.size == 1 && inlines[0] is RichInline.Formula) {
+            val formula = inlines[0] as RichInline.Formula
+            val rendered = FormulaRenderCache.render(formulaEngine, formula, textSizePx, baseTextColorArgb)
+                as? FormulaRenderResult.Rendered
+            rendered?.let { formula to it }
+        } else {
+            null
+        }
+
+        val maxWidth: Int
+        val segments: List<ParagraphSegment>
+        val singleTextBuilt: BuiltSpannable?
+        if (singleRenderedFormula != null) {
+            maxWidth = singleRenderedFormula.second.width
+            segments = listOf(
+                ParagraphSegment.TextRun(
+                    inlines = inlines,
+                    preRenderedFormulas = mapOf(0 to singleRenderedFormula.second),
+                ),
+            )
+            singleTextBuilt = null
+        } else {
+            maxWidth = maxInlineFormulaWidthPx(
+                inlines = inlines,
+                textSizePx = textSizePx,
+                palette = palette,
+                density = density,
+                formulaEngine = formulaEngine,
+                textColorArgb = baseTextColorArgb,
+            )
+            segments = splitIntoSegments(
+                inlines = inlines,
+                availableWidthPx = 0,
+                textSizePx = textSizePx,
+                palette = palette,
+                density = density,
+                formulaEngine = formulaEngine,
+                textColorArgb = baseTextColorArgb,
+            )
+            singleTextBuilt = if (segments.size == 1) {
+                val only = segments[0]
+                if (only is ParagraphSegment.TextRun && only.inlines.none { it is RichInline.Slot }) {
+                    buildSpannable(
+                        inlines = only.inlines,
+                        preRenderedFormulas = only.preRenderedFormulas,
+                        palette = palette,
+                        density = density,
+                        effectiveBlankStart = effectiveBlankStart,
+                        slotSizes = emptyMap(),
+                        formulaEngine = formulaEngine,
+                        textSizePx = textSizePx,
+                        baseTextColorArgb = baseTextColorArgb,
+                    )
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+        }
+
+        val plan = CachedParagraphPlan(
+            maxFormulaWidthPx = maxWidth,
+            segments = segments,
+            singleTextBuilt = singleTextBuilt,
+            singleRenderedFormula = singleRenderedFormula,
+        )
+        if (Thread.currentThread().isInterrupted) {
+            return plan
+        }
+        val resolved = synchronized(spannableCacheLock) {
+            val map = planCaches.getOrPut(formulaEngine) {
+                object : LinkedHashMap<SpannableCacheKey, CachedParagraphPlan>(128, 0.75f, true) {
+                    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<SpannableCacheKey, CachedParagraphPlan>?): Boolean =
+                        size > MAX_SPANNABLE_CACHE_PER_ENGINE
+                }
+            }
+            map[key] ?: plan.also { map[key] = it }
+        }
+        if (idMap.size >= MAX_SPANNABLE_CACHE_PER_ENGINE) idMap.clear()
+        idMap.putIfAbsent(idKey, resolved)
+        return resolved
+    }
+
+    fun maxInlineFormulaWidthPx(
+        inlines: List<RichInline>,
+        textSizePx: Float,
+        palette: RichContentPalette,
+        density: Float,
+        formulaEngine: FormulaEngine,
+        textColorArgb: Int = palette.text.toArgb(),
+    ): Int {
+        var maxWidth = 0
+        for (inline in inlines) {
+            if (inline is RichInline.Formula) {
+                val result = FormulaRenderCache.render(formulaEngine, inline, textSizePx, textColorArgb)
+                val w = when (result) {
+                    is FormulaRenderResult.Rendered -> result.width
+                    is FormulaRenderResult.Unsupported -> estimateFallbackWidthPx(result.source, textSizePx, density)
+                }
+                if (w > maxWidth) maxWidth = w
+            }
+        }
+        return maxWidth
+    }
+
     fun splitIntoSegments(
         inlines: List<RichInline>,
         availableWidthPx: Int,
@@ -418,11 +854,11 @@ internal object RichInlineLayoutPlanner {
         palette: RichContentPalette,
         density: Float,
         formulaEngine: FormulaEngine,
+        textColorArgb: Int = palette.text.toArgb(),
     ): List<ParagraphSegment> {
         val segments = mutableListOf<ParagraphSegment>()
         val runInlines = mutableListOf<RichInline>()
         val runFormulas = mutableMapOf<Int, FormulaRenderResult>()
-        val textColorArgb = palette.text.toArgb()
 
         var afterBlockBreak = false
 
@@ -475,7 +911,7 @@ internal object RichInlineLayoutPlanner {
                     afterBlockBreak = true
                 }
                 is RichInline.Formula -> {
-                    val result = formulaEngine.render(inline, textSizePx, textColorArgb)
+                    val result = FormulaRenderCache.render(formulaEngine, inline, textSizePx, textColorArgb)
                     val itemWidthPx = when (result) {
                         is FormulaRenderResult.Rendered -> result.width
                         is FormulaRenderResult.Unsupported -> estimateFallbackWidthPx(result.source, textSizePx, density)
@@ -508,6 +944,24 @@ internal object RichInlineLayoutPlanner {
         textSizePx: Float,
         baseTextColorArgb: Int = palette.text.toArgb(),
     ): BuiltSpannable {
+        val cacheKey = if (slotSizes.isEmpty()) {
+            SpannableCacheKey(
+                inlines = inlines,
+                palette = palette,
+                densityBits = density.toRawBits(),
+                effectiveBlankStart = effectiveBlankStart,
+                textSizePxBits = textSizePx.toRawBits(),
+                baseTextColorArgb = baseTextColorArgb,
+            )
+        } else {
+            null
+        }
+        if (cacheKey != null) {
+            synchronized(spannableCacheLock) {
+                spannableCaches[formulaEngine]?.get(cacheKey)?.let { return it }
+            }
+        }
+
         val sb = SpannableStringBuilder()
         val accessible = StringBuilder()
         val slotRanges = mutableListOf<SlotRange>()
@@ -528,7 +982,7 @@ internal object RichInlineLayoutPlanner {
                 }
                 is RichInline.Formula -> {
                     val result = (indexInParent?.let { preRenderedFormulas[it] })
-                        ?: formulaEngine.render(inline, textSizePx, baseTextColorArgb)
+                        ?: FormulaRenderCache.render(formulaEngine, inline, textSizePx, baseTextColorArgb)
                     val delimited = inline.delimitedSource()
                     val start = sb.length
                     sb.append(delimited)
@@ -627,12 +1081,25 @@ internal object RichInlineLayoutPlanner {
             )
         }
 
-        return BuiltSpannable(
-            spannable = sb,
+        val built = BuiltSpannable(
+            spannable = if (cacheKey != null) SpannedString(sb) else sb,
             accessibleText = accessible.toString(),
             slotRanges = slotRanges,
             hasFallback = hasFallback,
         )
+        if (cacheKey != null && !Thread.currentThread().isInterrupted) {
+            synchronized(spannableCacheLock) {
+                val map = spannableCaches.getOrPut(formulaEngine) {
+                    object : LinkedHashMap<SpannableCacheKey, BuiltSpannable>(128, 0.75f, true) {
+                        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<SpannableCacheKey, BuiltSpannable>?): Boolean =
+                            size > MAX_SPANNABLE_CACHE_PER_ENGINE
+                    }
+                }
+                map[cacheKey]?.let { return it }
+                map[cacheKey] = built
+            }
+        }
+        return built
     }
 
     private fun applyStyles(

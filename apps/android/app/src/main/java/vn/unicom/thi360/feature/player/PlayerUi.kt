@@ -9,7 +9,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import vn.unicom.thi360.core.network.generated.model.AfterStartChoiceView
-import vn.unicom.thi360.core.network.generated.model.AttemptItemView
 import vn.unicom.thi360.core.network.generated.model.AttemptPartStateView
 import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
 import vn.unicom.thi360.core.network.generated.model.ChoiceOptionView
@@ -20,10 +19,12 @@ import vn.unicom.thi360.feature.attemptengine.AnswerSyncStatus
 import vn.unicom.thi360.feature.attemptengine.AttemptClosedReason
 import vn.unicom.thi360.feature.attemptengine.AttemptCommandKind
 import vn.unicom.thi360.feature.attemptengine.CommandState
+import vn.unicom.thi360.feature.attemptengine.Countdown
 import vn.unicom.thi360.feature.attemptengine.CountdownTarget
 import vn.unicom.thi360.feature.attemptengine.EditSessionState
 import vn.unicom.thi360.feature.attemptengine.EngineState
 import vn.unicom.thi360.feature.attemptengine.ItemId
+import vn.unicom.thi360.feature.attemptengine.LocalAnswer
 import vn.unicom.thi360.feature.attemptengine.NetworkStatus
 import vn.unicom.thi360.feature.attemptengine.PartId
 import vn.unicom.thi360.feature.attemptengine.PartSelection
@@ -244,6 +245,44 @@ data class GenerationPanelUi(
 )
 
 @Immutable
+internal data class PlayerTopBarUi(
+    val headerCollapsed: Boolean,
+    val examTitle: String,
+    val activePartDisplayName: String,
+    val topAction: PlayerTopAction,
+    val topActionEnabled: Boolean,
+    val showPartTabs: Boolean,
+    val partTabs: List<PartTabUi>,
+    val isOffline: Boolean,
+    val readOnlyBanner: ReadOnlyBannerKind,
+)
+
+@Immutable
+internal data class PlayerContentUi(
+    val attempt: AttemptStateResponse?,
+    val activePartId: PartId?,
+    val layout: PlayerLayout,
+    val questionMode: QuestionMode,
+    val canEdit: Boolean,
+    val canUseAttachments: Boolean,
+    val unitGroups: List<UnitGroup>,
+    val subjectsByCode: Map<String, ChoiceSubjectView>,
+)
+
+private data class GridSlice(
+    val allCells: List<GridCellUi>,
+    val filteredCells: List<GridCellUi>,
+    val groups: List<GridGroup>,
+    val currentItemId: ItemId?,
+    val currentDisplayIndex: Int,
+)
+
+@Immutable
+internal data class AnswerMapSnapshot(
+    val answers: Map<ItemId, LocalAnswer>,
+)
+
+@Immutable
 data class PlayerUi(
     val surface: PlayerPrimarySurface,
     val layout: PlayerLayout,
@@ -260,8 +299,6 @@ data class PlayerUi(
     val takeoverErrorCode: String?,
     val isOffline: Boolean,
     val headerCollapsed: Boolean,
-    val saveStatus: SaveStatus,
-    val hasUnsavedChanges: Boolean,
     val timer: TimerUi,
     val topAction: PlayerTopAction,
     val topActionEnabled: Boolean,
@@ -291,13 +328,136 @@ data class PlayerUi(
     val commandState: CommandState,
     val subjectsByCode: Map<String, ChoiceSubjectView>,
 ) {
+    internal fun toTopBarUi(): PlayerTopBarUi = PlayerTopBarUi(
+        headerCollapsed = headerCollapsed,
+        examTitle = examTitle,
+        activePartDisplayName = activePartDisplayName,
+        topAction = topAction,
+        topActionEnabled = topActionEnabled,
+        showPartTabs = showPartTabs,
+        partTabs = partTabs,
+        isOffline = isOffline,
+        readOnlyBanner = readOnlyBanner,
+    )
+
+    internal fun toContentUi(): PlayerContentUi = PlayerContentUi(
+        attempt = attempt,
+        activePartId = activePart?.partId,
+        layout = layout,
+        questionMode = questionMode,
+        canEdit = canEdit,
+        canUseAttachments = canUseAttachments,
+        unitGroups = unitGroups,
+        subjectsByCode = subjectsByCode,
+    )
+
     companion object {
+        internal fun resolveActivePart(state: EngineState): AttemptPartStateView? {
+            val attempt = state.attempt
+            val sortedParts = attempt?.let(PartSelection::sortedParts).orEmpty()
+            return resolveActivePart(attempt, sortedParts, state.position?.partId)
+        }
+
+        internal fun buildUnitGroups(activePart: AttemptPartStateView?): List<UnitGroup> {
+            val activePartState = activePart?.state
+            return if (activePart != null &&
+                (activePartState == AttemptPartStateView.State.OPEN ||
+                    activePartState == AttemptPartStateView.State.CLOSED)
+            ) {
+                UnitGrouping.buildGroups(activePart)
+            } else {
+                emptyList()
+            }
+        }
+
+        internal fun resolvePartDisplayOrd(
+            attempt: AttemptStateResponse?,
+            activePart: AttemptPartStateView?,
+        ): Int? {
+            if (activePart == null) return null
+            val sortedParts = attempt?.let(PartSelection::sortedParts).orEmpty()
+            val idx = sortedParts.indexOfFirst { it.partId == activePart.partId }
+            return if (idx >= 0) idx + 1 else ((activePart.ord ?: 0).takeIf { it > 0 } ?: 1)
+        }
+
+        internal fun buildTimerUi(
+            clock: Countdown,
+            isActivePartOpen: Boolean,
+            partDisplayOrd: Int?,
+        ): TimerUi {
+            val target = clock.target
+            val visible = target is CountdownTarget.Attempt ||
+                (target is CountdownTarget.Part && isActivePartOpen)
+            val remainingMs = if (visible) clock.remainingMs.coerceAtLeast(0L) else 0L
+            val displayOrd = if (target is CountdownTarget.Part) partDisplayOrd else null
+            return TimerUi(
+                visible = visible,
+                isShared = target is CountdownTarget.Attempt,
+                partOrd = displayOrd,
+                remainingMs = remainingMs,
+                formatted = TimerText.format(remainingMs),
+                parts = TimerText.parts(remainingMs),
+                isUrgent = visible && TimerText.isUrgent(remainingMs, TimerText.EXAM_URGENT_THRESHOLD_MS),
+            )
+        }
+
+        internal fun hasUnsavedChanges(save: SaveStatus, answers: Map<ItemId, LocalAnswer>): Boolean =
+            save is SaveStatus.Saving ||
+                save is SaveStatus.Unsaved ||
+                answers.values.any { it.sync == AnswerSyncStatus.Pending || it.sync == AnswerSyncStatus.Rejected }
+
+        internal fun resolveCurrentItemId(cells: List<GridCellUi>, preferredItemId: ItemId?): ItemId? =
+            cells.firstOrNull { it.itemId == preferredItemId }?.itemId ?: cells.firstOrNull()?.itemId
+
+        internal fun resolveDisplayIndex(cells: List<GridCellUi>, preferredItemId: ItemId?): Int {
+            val currentItemId = resolveCurrentItemId(cells, preferredItemId) ?: return 0
+            return cells.indexOfFirst { it.itemId == currentItemId } + 1
+        }
+
+        internal fun withCurrentItem(ui: PlayerUi, preferredItemId: ItemId?): PlayerUi {
+            if (resolveCurrentItemId(ui.allGridCells, preferredItemId) == ui.currentItemId) return ui
+            val slice = gridSlice(ui.allGridCells, ui.gridFilter, ui.activePart, preferredItemId)
+            return ui.copy(
+                allGridCells = slice.allCells,
+                filteredGridCells = slice.filteredCells,
+                gridGroups = slice.groups,
+                currentItemId = slice.currentItemId,
+                currentDisplayIndex = slice.currentDisplayIndex,
+            )
+        }
+
+        private fun gridSlice(
+            cells: List<GridCellUi>,
+            filter: GridFilter,
+            part: AttemptPartStateView?,
+            preferredItemId: ItemId?,
+        ): GridSlice {
+            val currentItemId = resolveCurrentItemId(cells, preferredItemId)
+            val allCells = cells.map { cell ->
+                val isCurrent = cell.itemId == currentItemId
+                if (cell.isCurrent == isCurrent) cell else cell.copy(isCurrent = isCurrent)
+            }
+            val filteredCells = when (filter) {
+                GridFilter.All -> allCells
+                GridFilter.Unanswered -> allCells.filter { it.completion != ItemCompletion.Answered }
+                GridFilter.Flagged -> allCells.filter { it.flagged }
+            }
+            return GridSlice(
+                allCells = allCells,
+                filteredCells = filteredCells,
+                groups = part?.let { UnitGrouping.groupGridCells(filteredCells, allCells, it) }.orEmpty(),
+                currentItemId = currentItemId,
+                currentDisplayIndex = resolveDisplayIndex(allCells, currentItemId),
+            )
+        }
+
         fun of(
             state: EngineState,
             layout: PlayerLayout,
             local: PlayerLocalUi,
             partChoiceLoad: LoadState<PartChoiceMetadata> = LoadState.Loading,
             dismissedRefusal: CommandState.Refused? = null,
+            precomputedUnitGroups: List<UnitGroup>? = null,
         ): PlayerUi {
             val attempt = state.attempt
             val surface = resolvePrimarySurface(state)
@@ -374,18 +534,10 @@ data class PlayerUi(
 
             val timer = buildExamTimerUi(state, sortedParts, activePart)
 
-            val unitGroups = if (activePart != null &&
-                (activePartState == AttemptPartStateView.State.OPEN ||
-                    activePartState == AttemptPartStateView.State.CLOSED)
-            ) {
-                UnitGrouping.buildGroups(activePart)
-            } else {
-                emptyList()
-            }
+            val unitGroups = precomputedUnitGroups ?: buildUnitGroups(activePart)
 
             val activeLeaves = activePart?.let(PartSelection::leafItems).orEmpty()
-            val currentItemId = resolveCurrentItemId(activeLeaves, state.position?.itemId)
-            val allGridCells = activeLeaves.mapNotNull { leaf ->
+            val gridCells = activeLeaves.mapNotNull { leaf ->
                 val id = leaf.itemId ?: return@mapNotNull null
                 val localAns = state.answers[id]
                 val completion = Completion.of(leaf, localAns?.value)
@@ -396,27 +548,13 @@ data class PlayerUi(
                     displayNo = leaf.displayNo ?: 0,
                     completion = completion,
                     flagged = localAns?.flagged == true,
-                    isCurrent = id == currentItemId,
+                    isCurrent = false,
                     isUnsaved = isUnsaved,
                     subjectCode = leaf.componentCode?.trim()?.takeIf(String::isNotBlank),
                 )
             }
-
-            val filteredGridCells = when (local.gridFilter) {
-                GridFilter.All -> allGridCells
-                GridFilter.Unanswered -> allGridCells.filter { it.completion != ItemCompletion.Answered }
-                GridFilter.Flagged -> allGridCells.filter { it.flagged }
-            }
-
-            val gridGroups = if (activePart != null) {
-                UnitGrouping.groupGridCells(filteredGridCells, allGridCells, activePart)
-            } else {
-                emptyList()
-            }
-
-            val currentDisplayIndex = allGridCells.indexOfFirst { it.itemId == currentItemId }
-                .let { idx -> if (idx >= 0) idx + 1 else if (allGridCells.isNotEmpty()) 1 else 0 }
-            val answeredInActivePart = allGridCells.count { it.completion == ItemCompletion.Answered }
+            val grid = gridSlice(gridCells, local.gridFilter, activePart, state.position?.itemId)
+            val answeredInActivePart = grid.allCells.count { it.completion == ItemCompletion.Answered }
 
             val subjectsByCode = loadedMetadata?.subjectsByCode.orEmpty()
 
@@ -499,12 +637,6 @@ data class PlayerUi(
                 )
             }.orEmpty()
 
-            val hasUnsavedChanges = state.save is SaveStatus.Saving ||
-                state.save is SaveStatus.Unsaved ||
-                state.answers.values.any {
-                    it.sync == AnswerSyncStatus.Pending || it.sync == AnswerSyncStatus.Rejected
-                }
-
             val isTakeoverSending = state.command is CommandState.Sending &&
                 state.command.kind == AttemptCommandKind.Takeover
 
@@ -530,8 +662,6 @@ data class PlayerUi(
                 },
                 isOffline = state.network == NetworkStatus.Offline,
                 headerCollapsed = local.headerCollapsed,
-                saveStatus = state.save,
-                hasUnsavedChanges = hasUnsavedChanges,
                 timer = timer,
                 topAction = topAction,
                 topActionEnabled = topActionEnabled,
@@ -544,15 +674,15 @@ data class PlayerUi(
                 partTabs = partTabs,
                 showPartTabs = partTabs.size > 1,
                 unitGroups = unitGroups,
-                allGridCells = allGridCells,
-                filteredGridCells = filteredGridCells,
-                gridGroups = gridGroups,
+                allGridCells = grid.allCells,
+                filteredGridCells = grid.filteredCells,
+                gridGroups = grid.groups,
                 gridFilter = local.gridFilter,
                 gridSheetOpen = layout == PlayerLayout.Compact && local.gridSheetOpen,
-                currentItemId = currentItemId,
-                currentDisplayIndex = currentDisplayIndex,
+                currentItemId = grid.currentItemId,
+                currentDisplayIndex = grid.currentDisplayIndex,
                 answeredInActivePart = answeredInActivePart,
-                totalInActivePart = allGridCells.size,
+                totalInActivePart = grid.allCells.size,
                 choicePanel = choicePanel,
                 generationPanel = generationPanel,
                 activeDialog = effectiveDialog,
@@ -593,17 +723,6 @@ data class PlayerUi(
             return PartSelection.afterClose(attempt)
         }
 
-        private fun resolveCurrentItemId(
-            leaves: List<AttemptItemView>,
-            preferredId: ItemId?,
-        ): ItemId? {
-            if (leaves.isEmpty()) return null
-            if (preferredId != null) {
-                leaves.firstOrNull { it.itemId == preferredId }?.itemId?.let { return it }
-            }
-            return leaves.firstOrNull()?.itemId
-        }
-
         private fun resolveTopAction(
             attempt: AttemptStateResponse?,
             sortedParts: List<AttemptPartStateView>,
@@ -634,24 +753,16 @@ data class PlayerUi(
             sortedParts: List<AttemptPartStateView>,
             activePart: AttemptPartStateView?,
         ): TimerUi {
-            val target = state.clock.target
-            val visible = target is CountdownTarget.Attempt ||
-                (target is CountdownTarget.Part && activePart?.state == AttemptPartStateView.State.OPEN)
-            val remainingMs = if (visible) state.clock.remainingMs.coerceAtLeast(0L) else 0L
-            val displayOrd = if (target is CountdownTarget.Part && activePart != null) {
+            val displayOrd = if (state.clock.target is CountdownTarget.Part && activePart != null) {
                 val idx = sortedParts.indexOfFirst { it.partId == activePart.partId }
                 if (idx >= 0) idx + 1 else ((activePart.ord ?: 0).takeIf { it > 0 } ?: 1)
             } else {
                 null
             }
-            return TimerUi(
-                visible = visible,
-                isShared = target is CountdownTarget.Attempt,
-                partOrd = displayOrd,
-                remainingMs = remainingMs,
-                formatted = TimerText.format(remainingMs),
-                parts = TimerText.parts(remainingMs),
-                isUrgent = visible && TimerText.isUrgent(remainingMs, TimerText.EXAM_URGENT_THRESHOLD_MS),
+            return buildTimerUi(
+                clock = state.clock,
+                isActivePartOpen = activePart?.state == AttemptPartStateView.State.OPEN,
+                partDisplayOrd = displayOrd,
             )
         }
 

@@ -33,13 +33,29 @@ data class RichContentPalette(
         val LightTableHead = Color(0xFFFAFAFB)
         val DarkTableHead = Color(0xFF1A2126)
 
+        private class CachedPalette(
+            val brand: Any,
+            val status: Any,
+            val palette: RichContentPalette,
+        )
+
+        @Volatile
+        private var cachedLight: CachedPalette? = null
+
+        @Volatile
+        private var cachedDark: CachedPalette? = null
+
         @Composable
         @ReadOnlyComposable
         fun current(): RichContentPalette {
             val brand = Thi360Theme.colors
             val status = Thi360Theme.statusColors
             val isDark = Thi360Theme.themeMode == ThemeMode.DARK
-            return RichContentPalette(
+            val cached = if (isDark) cachedDark else cachedLight
+            if (cached != null && cached.brand === brand && cached.status === status) {
+                return cached.palette
+            }
+            val created = RichContentPalette(
                 text = brand.text,
                 textSecondary = brand.textSecondary,
                 textMuted = brand.textMuted,
@@ -54,6 +70,13 @@ data class RichContentPalette(
                 warningFg = status.warning,
                 warningBg = status.warningBg,
             )
+            val entry = CachedPalette(brand = brand, status = status, palette = created)
+            if (isDark) {
+                cachedDark = entry
+            } else {
+                cachedLight = entry
+            }
+            return created
         }
     }
 }
@@ -66,7 +89,7 @@ fun rememberDefaultFormulaEngine(): FormulaEngine {
     if (override != null) return override
     val context = LocalContext.current
     return remember(context.applicationContext) {
-        RaTeXFormulaEngine(context.applicationContext)
+        RaTeXFormulaEngine.shared(context)
     }
 }
 
