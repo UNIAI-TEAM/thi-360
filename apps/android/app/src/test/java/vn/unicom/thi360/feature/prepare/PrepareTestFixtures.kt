@@ -33,8 +33,11 @@ internal object PrepareTestFixtures {
     fun encodeStart(response: StartAttemptResponse): String =
         json.encodeToString(StartAttemptResponse.serializer(), response)
 
+    // Match the whole file name: the shared lookup also accepts a file name that only contains the
+    // filter, so "aborted" would pick attempts-detail-200-aborted-generation-busy.json.
     fun readAttemptStateRaw(statusCode: Int, variant: String): String =
-        ContractFixtureIndex.find("getState", statusCode, variant).file.readText(Charsets.UTF_8)
+        ContractFixtureIndex.find("getState", statusCode, "attempts-detail-$statusCode-$variant.json")
+            .file.readText(Charsets.UTF_8)
 
     fun loadAttemptState(variant: String): AttemptStateResponse =
         json.decodeFromString(AttemptStateResponse.serializer(), readAttemptStateRaw(200, variant))

@@ -13,9 +13,10 @@ import vn.unicom.thi360.core.network.generated.model.StartAttemptResponse
 import vn.unicom.thi360.core.storage.AccountScopedStoreProvider
 
 /**
- * Plan A6 exception: until PERF-3B certifies `attempts-detail-200-aborted-generation-busy.json`,
- * the busy variants are derived from the certified `aborted` fixtures by changing only `abortReason`
- * (and `attemptId`, so each restart gets its own attempt).
+ * Busy attempt states come from the certified `attempts-detail-200-aborted-generation-busy.json`
+ * (PERF-3B), with only `attemptId` changed so each restart gets its own attempt. The contract has no
+ * busy start response, so `busyStart` stays derived from the certified `aborted` start fixture by
+ * changing only `abortReason` (plan A6 exception).
  */
 internal object AutoRetryFixtures {
     fun attemptId(n: Int): UUID = UUID.fromString("00000000-0000-7000-8000-%012d".format(900 + n))
@@ -33,10 +34,7 @@ internal object AutoRetryFixtures {
         PrepareTestFixtures.loadStart(202, "starting").copy(attemptId = attemptId)
 
     fun busyState(attemptId: UUID): AttemptStateResponse =
-        PrepareTestFixtures.loadAttemptState("aborted").copy(
-            attemptId = attemptId,
-            abortReason = AttemptStateResponse.AbortReason.GENERATION_BUSY,
-        )
+        PrepareTestFixtures.loadAttemptState("aborted-generation-busy").copy(attemptId = attemptId)
 
     fun startingState(attemptId: UUID): AttemptStateResponse =
         PrepareTestFixtures.loadAttemptState("starting").copy(attemptId = attemptId)
