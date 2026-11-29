@@ -8,6 +8,7 @@ Môi trường đo `thi360-perf`, công cụ dựng dữ liệu và kịch bản
 | `stack/backend.Dockerfile`, `stack/web-student.Dockerfile` | Ảnh của stack đo, ảnh nền ghim bản |
 | `stack/nginx.conf` | `nginx.conf` đầy đủ: cổng vào, cân bằng hai API, `stub_status`, log JSON (stdout) không chứa query, cookie hay token |
 | `stack/up.sh`, `stack/down.sh` | Dựng, gỡ; lần đầu sinh `stack/.env.perf` (bí mật ngẫu nhiên, không commit) |
+| `stack/measure/` | Lấy mẫu CPU, truy vấn kiểm sau lượt đo, gộp và phân tích số cho báo cáo đo |
 | `seed/seed.mjs` | Dựng dữ liệu của buổi thi chuẩn qua API quản trị |
 | `k6/exam-session.js` | Kịch bản buổi thi chuẩn |
 | `k6/*.test.mjs` | `node --test`, không cần k6 |
@@ -96,12 +97,12 @@ node --test perf/k6/guard.test.mjs perf/k6/summary.test.mjs
 Chỉ chạy trong cửa sổ đo của Orchestrator (giữ `mvn.lock` rồi `locks/perf-stack.lock` trên `cty`). Trước mỗi lần: `down.sh -v`, `up.sh`, `seed.mjs --users 1000` để mọi lần bắt đầu từ cùng dữ liệu sạch. k6 chạy trên `cty` (P2-D-96: đường từ máy khác không đủ băng thông) trong container giới hạn CPU, nối thẳng mạng compose tới nginx:
 
 ```bash
-docker run --rm --cpus=2 --network thi360-perf_default -v "<gốc repo>:/work" -w /work grafana/k6:2.4.0 run \
+docker run --rm --name thi360-perf-k6 --cpus=2 --network thi360-perf_default -v "<gốc repo>:/work" -w /work grafana/k6:2.4.0 run \
   -e BASE_URL=http://nginx -e PERF_ALLOWED_HOSTS=nginx -e USERS=1000 -e GIT_SHA=<sha đang đo> \
   -e SUMMARY_OUT=perf/k6/out/<nhãn>.json perf/k6/exam-session.js
 ```
 
-Ghi CPU từng container (cả k6) bằng `docker stats` trong lúc chạy. Lưu tệp tổng kết gốc cạnh báo cáo trong `perf/reports/`. `docker logs thi360-perf-nginx-1` cho log JSON của nginx; `rid` ghép dòng cổng 80 với dòng cổng 8081 của cùng request để tính phần chậm thêm do proxy. Lần đo nền: `perf/reports/2026-11-baseline.md`.
+Trong lúc chạy: `perf/stack/measure/sample-stats.sh <stats.jsonl>` ghi CPU từng container (cả k6, nên container k6 mang tên `thi360-perf-k6`). Sau lượt: lưu tổng kết gốc cạnh báo cáo trong `perf/reports/`, rồi dùng `perf/stack/measure/` (`post-run.sql` truy vấn kiểm, `cpu-csv.mjs` gộp CPU theo giây, `analyze.mjs` CPU theo pha, phần chậm thêm do proxy theo `rid` của log nginx, heartbeat trong cửa sổ hết hạn, băng thông). Lần đo nền: `perf/reports/2026-11-baseline.md`.
 
 ## Sai khác của môi trường đo so với mặc định
 
