@@ -90,7 +90,7 @@ final class AutoRetryChainTests: XCTestCase {
         opened.retry()
         let firstStart = await AutoRetryTestKit.waitForStarts(api, count: 1, clock: clock)
         XCTAssertTrue(firstStart)
-        _ = await AutoRetryTestKit.eventually(clock) { harness.restartedIds == ["att-1"] }
+        _ = await clock.waitUntil { harness.restartedIds == ["att-1"] }
         XCTAssertEqual(harness.current.attemptId, "att-1")
         XCTAssertTrue(AutoRetryTestKit.showsWaiting(harness.current.phase), "Handed-off chain keeps the new attempt on the waiting screen")
 

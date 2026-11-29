@@ -17,7 +17,7 @@ final class WaitingAutoRetryLifecycleTests: XCTestCase {
     private func startedPlayerChain(_ harness: AutoRetryTestKit.PlayerWaitingHarness) async {
         harness.mount(attemptId: "att-0", initialPhase: .failed(abortReason: AutoRetryTestKit.busy)).retry()
         _ = await AutoRetryTestKit.waitForStarts(harness.api, count: 1, clock: harness.clock)
-        _ = await AutoRetryTestKit.eventually(harness.clock) { !harness.restartedIds.isEmpty }
+        _ = await harness.clock.waitUntil { !harness.restartedIds.isEmpty }
     }
 
     func testPrepareBackgroundDuringDelayStopsChainAndReturnShowsFailureWithRetry() async throws {
@@ -76,7 +76,7 @@ final class WaitingAutoRetryLifecycleTests: XCTestCase {
         await clock.advance(by: 2.5)
         let started = await AutoRetryTestKit.waitForStarts(api, count: 2, clock: clock)
         XCTAssertTrue(started)
-        _ = await AutoRetryTestKit.eventually(clock) { vm.state.waitingAttemptId == "att-2" }
+        _ = await clock.waitUntil { vm.state.waitingAttemptId == "att-2" }
         XCTAssertEqual(vm.state.waiting, .polling(elapsed: 0))
 
         vm.setScenePhase(.background)
@@ -121,7 +121,7 @@ final class WaitingAutoRetryLifecycleTests: XCTestCase {
         await clock.advance(by: 2.5, step: 0.25)
         let started = await AutoRetryTestKit.waitForStarts(api, count: 2, clock: clock)
         XCTAssertTrue(started, "An inactive scene does not stop the pending restart")
-        _ = await AutoRetryTestKit.eventually(clock) { harness.current.attemptId == "att-2" }
+        _ = await clock.waitUntil { harness.current.attemptId == "att-2" }
         XCTAssertTrue(AutoRetryTestKit.showsWaiting(harness.current.phase))
     }
 
@@ -136,7 +136,7 @@ final class WaitingAutoRetryLifecycleTests: XCTestCase {
         harness.beforeStart = { $0.setScenePhase(.background) }
         harness.current.retry()
         _ = await AutoRetryTestKit.waitForStarts(api, count: 1, clock: clock)
-        _ = await AutoRetryTestKit.eventually(clock) { !harness.restartedIds.isEmpty }
+        _ = await clock.waitUntil { !harness.restartedIds.isEmpty }
         XCTAssertEqual(harness.current.attemptId, "att-1")
         XCTAssertEqual(harness.current.phase, .failed(abortReason: AutoRetryTestKit.busy))
         await clock.advance(by: 60, step: 0.5)
@@ -162,7 +162,7 @@ final class WaitingAutoRetryLifecycleTests: XCTestCase {
             )
             controller.startIfNeeded(isForeground: true)
             controller.retry()
-            _ = await AutoRetryTestKit.eventually(clock) { controller.lastRestartedOutcome != nil }
+            _ = await clock.waitUntil { controller.lastRestartedOutcome != nil }
             XCTAssertEqual(controller.lastRestartedOutcome?.attemptId, "att-1")
             let handedOff = AutoRetryChainHandoff.shared.claim(attemptId: "att-1") != nil
             XCTAssertEqual(handedOff, expectsHandoff, "\(opened): no waiting screen will claim a chain for an attempt that already opened or closed")

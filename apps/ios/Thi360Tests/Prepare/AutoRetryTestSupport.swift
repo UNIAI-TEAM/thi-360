@@ -178,15 +178,6 @@ enum AutoRetryTestKit {
     }
 
     static func waitForStarts(_ api: ScriptedStartAPI, count: Int, clock: VirtualPrepareClock) async -> Bool {
-        await eventually(clock) { api.startCount >= count }
-    }
-
-    /// Lets main-actor tasks run without advancing virtual time until `condition` holds.
-    static func eventually(_ clock: VirtualPrepareClock, _ condition: @MainActor () -> Bool) async -> Bool {
-        for _ in 0..<50 {
-            if condition() { return true }
-            await clock.settleAsync()
-        }
-        return condition()
+        await clock.waitUntil { api.startCount >= count }
     }
 }

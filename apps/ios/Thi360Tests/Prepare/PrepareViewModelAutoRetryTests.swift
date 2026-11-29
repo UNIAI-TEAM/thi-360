@@ -27,7 +27,7 @@ final class PrepareViewModelAutoRetryTests: XCTestCase {
         var fireAt: TimeInterval = 0
         for (index, base) in [2.0, 4.0, 8.0].enumerated() {
             let startsBefore = index + 1
-            _ = await AutoRetryTestKit.eventually(clock) { clock.sleepDurations.count == startsBefore }
+            _ = await clock.waitUntil { clock.sleepDurations.count == startsBefore }
             let delays = clock.sleepDurations
             XCTAssertEqual(delays.count, startsBefore, "Only the chain sleeps: starts return ABORTED directly")
             guard let delay = delays.last else { return }
@@ -119,7 +119,7 @@ final class PrepareViewModelAutoRetryTests: XCTestCase {
             await clock.advance(by: 2.5, step: 0.5)
             let started = await AutoRetryTestKit.waitForStarts(api, count: 2, clock: clock)
             XCTAssertTrue(started)
-            _ = await AutoRetryTestKit.eventually(clock) { vm.state.waiting == .retryRefused(refusal) }
+            _ = await clock.waitUntil { vm.state.waiting == .retryRefused(refusal) }
             XCTAssertEqual(vm.state.waiting, .retryRefused(refusal), "\(error)")
             await clock.advance(by: 60, step: 1)
             XCTAssertEqual(api.startCount, 2, "\(error) ends the chain")
@@ -160,7 +160,7 @@ final class PrepareViewModelAutoRetryTests: XCTestCase {
         vm.retryFromWaiting()
         let started = await AutoRetryTestKit.waitForStarts(api, count: 3, clock: clock)
         XCTAssertTrue(started)
-        _ = await AutoRetryTestKit.eventually(clock) { vm.state.waiting != .retrying }
+        _ = await clock.waitUntil { vm.state.waiting != .retrying }
         XCTAssertTrue(AutoRetryTestKit.showsWaiting(vm.state.waiting))
 
         // Old 4s±20% timer would fire by t≈7.2; the new chain's 2s restart fires by t≈5.9 and its next waits ≥3.2s more.

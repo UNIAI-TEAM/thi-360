@@ -7,7 +7,7 @@ final class WaitingAutoRetryTests: XCTestCase {
     private func startChain(_ harness: AutoRetryTestKit.PlayerWaitingHarness) async {
         harness.mount(attemptId: "att-0", initialPhase: .failed(abortReason: AutoRetryTestKit.busy)).retry()
         _ = await AutoRetryTestKit.waitForStarts(harness.api, count: 1, clock: harness.clock)
-        _ = await AutoRetryTestKit.eventually(harness.clock) { !harness.restartedIds.isEmpty }
+        _ = await harness.clock.waitUntil { !harness.restartedIds.isEmpty }
     }
 
     func testWaitingScreenDuringAutoRetryShowsPreparingContentNotFailure() async throws {
@@ -61,7 +61,7 @@ final class WaitingAutoRetryTests: XCTestCase {
         await clock.advance(by: 1.0)
         let restarted = await AutoRetryTestKit.waitForStarts(api, count: 2, clock: clock)
         XCTAssertTrue(restarted)
-        _ = await AutoRetryTestKit.eventually(clock) { harness.current.attemptId == "att-2" }
+        _ = await clock.waitUntil { harness.current.attemptId == "att-2" }
         XCTAssertEqual(harness.current.attemptId, "att-2")
     }
 
@@ -79,7 +79,7 @@ final class WaitingAutoRetryTests: XCTestCase {
         harness.current.retry()
         let started = await AutoRetryTestKit.waitForStarts(api, count: 5, clock: clock)
         XCTAssertTrue(started)
-        _ = await AutoRetryTestKit.eventually(clock) { harness.current.attemptId == "att-5" }
+        _ = await clock.waitUntil { harness.current.attemptId == "att-5" }
         XCTAssertEqual(harness.current.attemptId, "att-5")
         XCTAssertTrue(AutoRetryTestKit.showsWaiting(harness.current.phase))
     }
@@ -110,7 +110,7 @@ final class WaitingAutoRetryTests: XCTestCase {
         await clock.advance(by: 2.5, step: 0.5)
         let started = await AutoRetryTestKit.waitForStarts(api, count: 2, clock: clock)
         XCTAssertTrue(started)
-        _ = await AutoRetryTestKit.eventually(clock) { harness.current.phase == .retryRefused(.generic) }
+        _ = await clock.waitUntil { harness.current.phase == .retryRefused(.generic) }
         XCTAssertEqual(harness.current.phase, .retryRefused(.generic))
         await clock.advance(by: 60, step: 1)
         XCTAssertEqual(api.startCount, 2)
