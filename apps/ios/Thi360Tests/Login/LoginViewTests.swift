@@ -84,6 +84,27 @@ final class LoginViewTests: XCTestCase {
         try renderAndVerifyLoginSnapshots()
     }
 
+    func testHeadlineIsTheGenericSentenceMatchingWebInViAndEn() throws {
+        let repoRoot = ContractFixtureLoader.repoRootURL
+        let forbidden = try NSRegularExpression(pattern: "HSA (và|and|·|&) QDA")
+        let expected: [(AppLocale, String, String)] = [
+            (.vi, "vi", "Luyện thi đánh giá năng lực, tuyển sinh và tốt nghiệp THPT"),
+            (.en, "en", "Practice for aptitude, admission and high school graduation exams")
+        ]
+        for (locale, webLocale, sentence) in expected {
+            let web = try CommonStringsMatchWebTests.loadFlattenedWebMessages(
+                at: repoRoot.appendingPathComponent("apps/web-student/src/messages/\(webLocale).json")
+            )
+            let headline = AuthStrings.text("auth.login.headline", locale: locale)
+            XCTAssertEqual(headline, sentence)
+            XCTAssertEqual(headline, web["login.headline"])
+            XCTAssertNil(
+                forbidden.firstMatch(in: headline, range: NSRange(headline.startIndex..., in: headline)),
+                "auth.login.headline (\(webLocale)) must not single out HSA and QDA"
+            )
+        }
+    }
+
     func testValidation() async throws {
         let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack()
 

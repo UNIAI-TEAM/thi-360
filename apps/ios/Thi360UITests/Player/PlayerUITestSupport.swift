@@ -20,7 +20,8 @@ final class PlayerUITestFixtureServer: @unchecked Sendable {
     private var activeSessionId: String?
     private var saveAnswersStatusCode: Int = 200
     private var saveAnswersDelaySeconds: TimeInterval = 0
-    private var submitDelaySeconds: TimeInterval = 0
+    private var heldSubmitResponse: DispatchSemaphore?
+    private let submitReceived = DispatchSemaphore(value: 0)
     private var heartbeatCount: Int = 0
     private var getStateCount: Int = 0
     private var saveAnswersCount: Int = 0
@@ -99,10 +100,19 @@ final class PlayerUITestFixtureServer: @unchecked Sendable {
         lock.unlock()
     }
 
-    func setSubmitDelay(_ seconds: TimeInterval) {
-        lock.lock()
-        submitDelaySeconds = seconds
-        lock.unlock()
+    func holdSubmitResponse() {
+        lock.withLock { heldSubmitResponse = DispatchSemaphore(value: 0) }
+    }
+
+    func releaseSubmitResponse() {
+        lock.withLock {
+            heldSubmitResponse?.signal()
+            heldSubmitResponse = nil
+        }
+    }
+
+    func waitForSubmitRequest(timeout: TimeInterval) -> Bool {
+        submitReceived.wait(timeout: .now() + timeout) == .success
     }
 
     func transitionToClosedTimeUp() throws {
@@ -115,6 +125,8 @@ final class PlayerUITestFixtureServer: @unchecked Sendable {
     }
 
     func stop() {
+        // A held submit blocks the server's serial queue; release it so a failed test does not strand that thread.
+        releaseSubmitResponse()
         httpServer.stop()
     }
 
@@ -226,13 +238,12 @@ final class PlayerUITestFixtureServer: @unchecked Sendable {
 
         httpServer.register(method: "POST", path: "/api/v1/me/attempts/\(attemptId)/submit") { [weak self] _, _, _ in
             guard let self else { return ContractHTTPResponse(statusCode: 500) }
-            let delay: TimeInterval = self.lock.withLock {
+            let held: DispatchSemaphore? = self.lock.withLock {
                 self.submitCount += 1
-                return self.submitDelaySeconds
+                return self.heldSubmitResponse
             }
-            if delay > 0 {
-                Thread.sleep(forTimeInterval: delay)
-            }
+            self.submitReceived.signal()
+            held?.wait()
             let data: Data = self.lock.withLock {
                 self.stateObj["state"] = "GRADING"
                 var resp = submitTemplate

@@ -158,7 +158,11 @@ class RaTeXDrawable(
     private val ascentPx: Int,
     private val descentPx: Int,
     private val bitmapCache: FormulaBitmapCache<RaTeXDrawable>?,
+    internal val chargeSigns: List<DisplayItem.GlyphPath>,
+    private val displayDensity: Float,
 ) : Drawable() {
+    private val chargeSignPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
     @Volatile
     internal var bitmapPadPx: Int = ceil(renderer.fontSize * BITMAP_PAD_EM).toInt()
         private set
@@ -208,7 +212,7 @@ class RaTeXDrawable(
         }
         val bmpCanvas = Canvas(bmp)
         bmpCanvas.translate(pad.toFloat(), pad + baselineDelta())
-        renderer.draw(bmpCanvas)
+        drawFormula(bmpCanvas)
         return bmp
     }
 
@@ -252,7 +256,27 @@ class RaTeXDrawable(
         }
         synchronized(this) {
             canvas.withTranslation(bounds.left.toFloat(), bounds.top + baselineDelta()) {
-                renderer.draw(this)
+                drawFormula(this)
+            }
+        }
+    }
+
+    private fun drawFormula(canvas: Canvas) {
+        renderer.draw(canvas)
+        if (chargeSigns.isEmpty()) return
+        val fontSize = renderer.fontSize
+        // Same placement as RaTeXRenderer.drawGlyph: bleed offset, then em-scaled glyph origin.
+        canvas.withTranslation(0f, renderer.glyphVerticalBleedPx) {
+            for (glyph in chargeSigns) {
+                val typeface = RaTeXFontLoader.getTypeface(glyph.font) ?: continue
+                val glyphSize = fontSize * glyph.scale.toFloat()
+                chargeSignPaint.typeface = typeface
+                chargeSignPaint.textSize = glyphSize
+                chargeSignPaint.color = glyph.color.toArgb()
+                chargeSignPaint.strokeWidth = ChargeSigns.strokeWidthPx(glyphSize, displayDensity)
+                withTranslation((glyph.x * fontSize).toFloat(), (glyph.y * fontSize).toFloat()) {
+                    drawText(String(Character.toChars(glyph.charCode)), 0f, 0f, chargeSignPaint)
+                }
             }
         }
     }
@@ -459,7 +483,7 @@ class RaTeXFormulaEngine(
     )
 
     private sealed interface CachedLayout {
-        data class Ok(val displayList: DisplayList) : CachedLayout
+        data class Ok(val layout: ChargeSignLayout) : CachedLayout
         data class Fallback(val detail: String) : CachedLayout
         data class Timeout(val detail: String) : CachedLayout
         data class Crash(val detail: String) : CachedLayout
@@ -503,8 +527,8 @@ class RaTeXFormulaEngine(
 
         val key = LayoutKey(formula.source, formula.display, color)
         val cached = layoutCache.get(key)
-        val displayList = when (cached) {
-            is CachedLayout.Ok -> cached.displayList
+        val layout = when (cached) {
+            is CachedLayout.Ok -> cached.layout
             is CachedLayout.Fallback -> return DetailedFormulaOutcome.Fallback(delimited, cached.detail)
             is CachedLayout.Timeout -> return DetailedFormulaOutcome.Timeout(delimited, cached.detail)
             is CachedLayout.Crash -> return DetailedFormulaOutcome.Crash(delimited, cached.detail)
@@ -515,7 +539,7 @@ class RaTeXFormulaEngine(
                     layoutCache.put(key, parsed)
                 }
                 when (parsed) {
-                    is CachedLayout.Ok -> parsed.displayList
+                    is CachedLayout.Ok -> parsed.layout
                     is CachedLayout.Fallback -> return DetailedFormulaOutcome.Fallback(delimited, parsed.detail)
                     is CachedLayout.Timeout -> return DetailedFormulaOutcome.Timeout(delimited, parsed.detail)
                     is CachedLayout.Crash -> return DetailedFormulaOutcome.Crash(delimited, parsed.detail)
@@ -527,7 +551,7 @@ class RaTeXFormulaEngine(
         return try {
             RaTeXFontLoader.ensureLoaded(appContext)
             val renderer = RaTeXRenderer(
-                displayList = displayList,
+                displayList = layout.displayList,
                 fontSize = textSizePx,
                 typefaceLoader = { fontName -> RaTeXFontLoader.getTypeface(fontName) },
             )
@@ -546,6 +570,8 @@ class RaTeXFormulaEngine(
                 ascentPx = ascent,
                 descentPx = descent,
                 bitmapCache = bitmapCache,
+                chargeSigns = layout.chargeSigns,
+                displayDensity = appContext.resources.displayMetrics.density,
             )
             DetailedFormulaOutcome.Rendered(
                 FormulaRenderResult.Rendered(
@@ -567,13 +593,13 @@ class RaTeXFormulaEngine(
         val displayMode = formula.display == FormulaDisplay.Block
         val (shieldedLatex, wasShielded) = VietnameseGlyphShield.shield(formula.source)
         val future = try {
-            FormulaRenderExecutor.executor.submit<DisplayList> {
-                val raw = RaTeXEngine.parseBlocking(
-                    latex = shieldedLatex,
-                    displayMode = displayMode,
-                    color = color,
-                )
-                if (wasShielded) VietnameseGlyphShield.restore(raw) else raw
+            FormulaRenderExecutor.executor.submit<ChargeSignLayout> {
+                val layout = parseChargeSignLayout(shieldedLatex, displayMode, color)
+                if (wasShielded) {
+                    layout.copy(displayList = VietnameseGlyphShield.restore(layout.displayList))
+                } else {
+                    layout
+                }
             }
         } catch (t: Throwable) {
             return CachedLayout.Crash("Executor submit failed: ${t.message}")
@@ -599,6 +625,14 @@ class RaTeXFormulaEngine(
             CachedLayout.Crash("${t.javaClass.simpleName}: ${t.message}")
         }
     }
+}
+
+private fun parseChargeSignLayout(latex: String, displayMode: Boolean, color: Int): ChargeSignLayout {
+    if (!ChargeSigns.appliesTo(latex)) {
+        return ChargeSignLayout(RaTeXEngine.parseBlocking(latex, displayMode, color), emptyList())
+    }
+    val marked = RaTeXEngine.parseBlocking(ChargeSigns.markedSource(latex), displayMode, color)
+    return ChargeSigns.select(marked)
 }
 
 class SourceBoxDrawable(
