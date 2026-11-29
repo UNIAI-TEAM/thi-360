@@ -70,4 +70,32 @@ final class AttemptAudioHeaderTests: XCTestCase {
             XCTAssertEqual(playback.startCalls.map(\.byteCount), [payload.count, payload.count], "\(variant.name): plays from the whole in-memory body")
         }
     }
+
+    func testRangeResponsesAreErrorsAndNeverYieldBytes() async throws {
+        let stack = try AttachmentsTestStack.make()
+        defer { stack.cleanup() }
+        let payload = try AttachmentsTestResources.silence35sWav()
+        try stack.router.configureAsset(assetId: assetId, maxPlays: 2, durationMs: 35_000, audioData: payload)
+        let ready = await stack.clock.waitUntil { stack.engine.state.activeSessionId != nil }
+        XCTAssertTrue(ready)
+        stack.router.enqueue(.fetchAudio, [
+            .binary(statusCode: 206, data: payload.prefix(1_024), contentType: "application/octet-stream"),
+            .binary(statusCode: 416, data: Data(), contentType: "application/octet-stream")
+        ])
+        let gateway = stack.makeGateway()
+        let expected: [AudioError] = [
+            .other(statusCode: 206, code: nil, message: "Unexpected partial audio payload"),
+            .other(statusCode: 416, code: nil, message: nil)
+        ]
+
+        for expectedError in expected {
+            do {
+                let data = try await gateway.fetchAudio(assetId: assetId, playId: UUID().uuidString.lowercased())
+                XCTFail("\(expectedError) must not play, got \(data.count) bytes")
+            } catch let error as AudioError {
+                XCTAssertEqual(error, expectedError)
+            }
+        }
+        XCTAssertEqual(stack.router.callCount(for: .fetchAudio), 2)
+    }
 }

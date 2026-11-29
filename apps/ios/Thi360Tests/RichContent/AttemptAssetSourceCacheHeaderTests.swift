@@ -6,14 +6,23 @@ import XCTest
 /// Unlike `RecordingAssetURLProtocol`, reports responses as storable so a session with an HTTP cache would keep them.
 private final class CacheableAssetURLProtocol: URLProtocol {
     private static let lock = NSLock()
+    nonisolated(unsafe) private static var statusCode = 200
+    nonisolated(unsafe) private static var extraHeaders: [String: String] = [:]
     nonisolated(unsafe) private static var cacheControl = "private, max-age=1800"
     nonisolated(unsafe) private static var payload = Data()
     nonisolated(unsafe) private static var requestCount = 0
 
-    static func configure(cacheControl: String, payload: Data) {
+    static func configure(
+        cacheControl: String,
+        payload: Data,
+        statusCode: Int = 200,
+        extraHeaders: [String: String] = [:]
+    ) {
         lock.withLock {
             self.cacheControl = cacheControl
             self.payload = payload
+            self.statusCode = statusCode
+            self.extraHeaders = extraHeaders
             requestCount = 0
         }
     }
@@ -26,20 +35,20 @@ private final class CacheableAssetURLProtocol: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        let (cacheControl, payload) = Self.lock.withLock { () -> (String, Data) in
+        let (cacheControl, payload, statusCode, extraHeaders) = Self.lock.withLock { () -> (String, Data, Int, [String: String]) in
             Self.requestCount += 1
-            return (Self.cacheControl, Self.payload)
+            return (Self.cacheControl, Self.payload, Self.statusCode, Self.extraHeaders)
         }
         let response = HTTPURLResponse(
             url: request.url!,
-            statusCode: 200,
+            statusCode: statusCode,
             httpVersion: "HTTP/1.1",
             headerFields: [
-                "Content-Type": "image/png",
+                "Content-Type": statusCode == 206 ? "application/octet-stream" : "image/png",
                 "Content-Length": String(payload.count),
                 "Cache-Control": cacheControl,
                 "Accept-Ranges": "bytes"
-            ]
+            ].merging(extraHeaders) { _, new in new }
         )!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .allowed)
         client?.urlProtocol(self, didLoad: payload)
@@ -122,6 +131,36 @@ final class AttemptAssetSourceCacheHeaderTests: XCTestCase {
             try await cleanup.onAppStart()
             XCTAssertNil(source.cachedData(for: ref), "\(cacheControl): app start clears the memory cache")
             XCTAssertEqual(CacheableAssetURLProtocol.requests, 3)
+        }
+    }
+
+    func testRangeResponsesAreErrorsAndNeverYieldBytes() async throws {
+        let session = AttemptAssetSource.makeNoDiskCacheSession(protocolClasses: [CacheableAssetURLProtocol.self])
+        let png = pngData()
+        let cases: [(status: Int, payload: Data, contentRange: String)] = [
+            (206, png.prefix(8), "bytes 0-7/\(png.count)"),
+            (416, Data(), "bytes */\(png.count)")
+        ]
+        for rangeCase in cases {
+            CacheableAssetURLProtocol.configure(
+                cacheControl: "private, no-store",
+                payload: rangeCase.payload,
+                statusCode: rangeCase.status,
+                extraHeaders: ["Content-Range": rangeCase.contentRange]
+            )
+            let cachesDir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("thi360-range-\(UUID().uuidString)", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: cachesDir) }
+            let ref = AttemptAssetRef.attempt(assetId: assetId)
+            let source = makeSource(session: session, cachesDir: cachesDir)
+
+            do {
+                let data = try await source.load(ref)
+                XCTFail("\(rangeCase.status) must not load as a full asset, got \(data.count) bytes")
+            } catch let error as AttemptAssetError {
+                XCTAssertEqual(error, .httpStatus(rangeCase.status))
+            }
+            XCTAssertNil(source.cachedData(for: ref), "\(rangeCase.status): nothing kept in the memory cache")
         }
     }
 }

@@ -426,6 +426,10 @@ final class AttemptAssetSource: @unchecked Sendable {
                     let data = try await Data(collecting: body, upTo: Self.maxAssetBytes)
                     guard !data.isEmpty else { throw AttemptAssetError.emptyPayload }
                     return data
+                case .partialContent:
+                    throw AttemptAssetError.httpStatus(206)
+                case .rangeNotSatisfiable:
+                    throw AttemptAssetError.httpStatus(416)
                 case .badRequest:
                     throw AttemptAssetError.httpStatus(400)
                 case .unauthorized:
