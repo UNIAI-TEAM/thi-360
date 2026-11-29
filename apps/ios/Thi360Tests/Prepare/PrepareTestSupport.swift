@@ -307,14 +307,19 @@ final class VirtualPrepareClock: PrepareClock, @unchecked Sendable {
         await settle(iterations: 12)
     }
 
+    /// Waits on wall-clock time, not a yield count: the work under test (file-backed
+    /// `StartContextStore`, the HTTP client stack) runs off the main actor, so no fixed
+    /// number of main-actor yields guarantees it has finished.
     @MainActor
     func waitUntil(
-        maxYields: Int = 200,
+        timeoutSeconds: TimeInterval = 10.0,
         condition: @MainActor () -> Bool
     ) async -> Bool {
-        for _ in 0..<maxYields {
+        let deadline = Date().addingTimeInterval(timeoutSeconds)
+        while Date() < deadline {
             if condition() { return true }
             await Task.yield()
+            try? await Task.sleep(nanoseconds: 2_000_000)
         }
         return condition()
     }
