@@ -16,6 +16,8 @@ import vn.unicom.thi360.attempt.domain.AttemptPart;
 import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptRepository;
+import vn.unicom.thi360.shared.metrics.Thi360Metrics;
+import vn.unicom.thi360.shared.metrics.Thi360Metrics.CloseSource;
 
 /**
  * Lazy overdue closer invoked before reads and commands so overdue parts and attempts close at
@@ -31,16 +33,19 @@ public class AttemptOverdueCloser implements OverdueAttemptCloser {
     private final ObjectProvider<AttemptLifecycleService> lifecycleServiceProvider;
     private final TransactionTemplate requiredTx;
     private final TransactionTemplate requiresNewTx;
+    private final Thi360Metrics metrics;
 
     @Autowired
     public AttemptOverdueCloser(
             AttemptRepository attemptRepository,
             AttemptPartRepository attemptPartRepository,
             ObjectProvider<AttemptLifecycleService> lifecycleServiceProvider,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            Thi360Metrics metrics) {
         this.attemptRepository = Objects.requireNonNull(attemptRepository);
         this.attemptPartRepository = Objects.requireNonNull(attemptPartRepository);
         this.lifecycleServiceProvider = Objects.requireNonNull(lifecycleServiceProvider);
+        this.metrics = Objects.requireNonNull(metrics);
         PlatformTransactionManager txManager = Objects.requireNonNull(transactionManager);
         this.requiredTx = new TransactionTemplate(txManager);
         this.requiredTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
@@ -78,6 +83,9 @@ public class AttemptOverdueCloser implements OverdueAttemptCloser {
                     List<AttemptPart> parts =
                             attemptPartRepository.findByAttemptIdOrderByOrdAscForUpdate(attemptId);
                     lifecycleServiceProvider.getObject().advanceOverdueInLock(attempt, parts, now);
+                    if (attempt.getState() != AttemptState.IN_PROGRESS) {
+                        metrics.attemptClosedAfterCommit(CloseSource.REQUEST, attempt.getFinishedAt(), now);
+                    }
                 });
     }
 }

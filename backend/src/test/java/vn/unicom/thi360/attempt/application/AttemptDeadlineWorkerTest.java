@@ -9,6 +9,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -30,6 +31,7 @@ import vn.unicom.thi360.attempt.domain.AttemptTiming;
 import vn.unicom.thi360.attempt.domain.NavigationMode;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptRepository;
+import vn.unicom.thi360.shared.metrics.Thi360Metrics;
 
 /** Unit tests for {@link AttemptDeadlineWorker} multi-batch draining and tick cap (R2-6). */
 class AttemptDeadlineWorkerTest {
@@ -56,7 +58,8 @@ class AttemptDeadlineWorkerTest {
                         attemptPartRepository,
                         attemptLifecycleService,
                         transactionManager,
-                        Clock.fixed(NOW, ZoneOffset.UTC));
+                        Clock.fixed(NOW, ZoneOffset.UTC),
+                        new Thi360Metrics(new SimpleMeterRegistry()));
     }
 
     @Test

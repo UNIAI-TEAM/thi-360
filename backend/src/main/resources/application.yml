@@ -60,6 +60,9 @@ server:
   tomcat:
     # Không swallow body vượt giới hạn thay vì cắt kết nối: multipart 413 trả về đúng JSON lỗi.
     max-swallow-size: -1
+    # Số luồng Tomcat đang bận (tomcat.threads.busy) chỉ có khi bật registry MBean (R-7, AC-44).
+    mbeanregistry:
+      enabled: true
 
 # Log: bố cục và mức log nằm ở logback-spring.xml. Dòng dưới thêm tên dịch vụ vào mỗi bản ghi JSON.
 logging:
@@ -77,6 +80,10 @@ management:
     health:
       probes:
         enabled: true
+    # Số đo chỉ xuất qua cổng THI360_METRICS_PORT (D-9, AC-43): endpoint actuator không tồn tại dù ai
+    # thêm "prometheus" vào exposure.
+    prometheus:
+      access: none
   health:
     mail:
       enabled: false
@@ -86,6 +93,9 @@ springdoc:
     path: /v3/api-docs
 
 thi360:
+  # Cổng số đo Prometheus của API và worker (R-7). Để trống thì không mở cổng.
+  metrics:
+    port: ${THI360_METRICS_PORT:}
   keycloak:
     url: ${THI360_KC_URL:http://localhost:${THI360_KC_PORT:8360}}
     realm: ${THI360_KC_REALM:}

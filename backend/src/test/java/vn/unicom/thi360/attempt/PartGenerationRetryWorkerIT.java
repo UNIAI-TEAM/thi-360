@@ -1171,6 +1171,12 @@ class PartGenerationRetryWorkerIT extends AbstractAttemptDsIT {
         }
 
         @Bean
+        vn.unicom.thi360.shared.metrics.Thi360Metrics thi360Metrics() {
+            return new vn.unicom.thi360.shared.metrics.Thi360Metrics(
+                    new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
+        }
+
+        @Bean
         PartGenerationRetryWorker partGenerationRetryWorker() {
             return Mockito.mock(PartGenerationRetryWorker.class);
         }

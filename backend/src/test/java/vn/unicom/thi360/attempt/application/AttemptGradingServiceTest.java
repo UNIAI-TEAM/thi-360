@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -40,6 +41,7 @@ import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
 import vn.unicom.thi360.shared.api.ConflictException;
+import vn.unicom.thi360.shared.metrics.Thi360Metrics;
 
 /** Unit tests for {@link AttemptGradingService} and {@link Attempt#applyGradingResult} (R1-35, R1-36, R1-37, R2-1). */
 class AttemptGradingServiceTest {
@@ -73,7 +75,8 @@ class AttemptGradingServiceTest {
                 questionSourcePort,
                 publishedExamPort,
                 txManager,
-                clock);
+                clock,
+                new Thi360Metrics(new SimpleMeterRegistry()));
     }
 
     @Test
