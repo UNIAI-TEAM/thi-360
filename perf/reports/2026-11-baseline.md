@@ -2,7 +2,7 @@
 
 Đo buổi thi chuẩn (đặc tả `docs/specs/2026-11-29-chiu-tai-1000-nguoi-thi.md` mục 5) trên mã trước mọi sửa đổi của đợt, để các task sau so sánh. Báo cáo chỉ ghi điều đã đo; phần chưa đo được ghi ở mục 5 và 6.
 
-Dữ liệu đi kèm trong `2026-11-baseline/`: tổng kết k6 gốc (`n1000-run1.json`, `n1000-run2.json`, lượt kiểm `n200.json`), CPU theo giây của từng container (`cpu-per-second-*.csv`), kết quả truy vấn cơ sở dữ liệu sau lượt đo (`post-run-*.txt`). Số trong mục 4 tính bằng `perf/stack/measure/analyze.mjs` từ CSV đó và log JSON của nginx (log nginx 83 MB mỗi lượt không commit; giữ trong thư mục Run `reports/PERF-1/runs/`).
+Dữ liệu đi kèm trong `2026-11-baseline/`: tổng kết k6 gốc (`n1000-run1.json`, `n1000-run2.json`, lượt kiểm `n200.json`), CPU theo giây của từng container (`cpu-per-second-*.csv`), kết quả truy vấn cơ sở dữ liệu sau lượt đo (`post-run-*.txt`). Số trong mục 4 và băng thông ở mục 2 tính bằng `perf/stack/measure/analyze.mjs` từ CSV đó và log JSON của nginx (log nginx 83 MB mỗi lượt không commit; giữ trong thư mục Run `reports/PERF-1/runs/`).
 
 ## 1. Cấu hình
 
@@ -102,9 +102,9 @@ p95 phía client theo bước (ms); không bước nào có lỗi ngoài 401 h�
 
 Ở N = 1000 trên `cty` với cấu hình mặc định, lần đo nền **không** tái hiện `GENERATION_BUSY`, 5xx hay lỗi hết thời gian chờ: không có lượt `ABORTED`, không 502/504, mọi người ảo hoàn tất.
 
-Container dùng CPU nhiều nhất ở pha bắt đầu (1000 người bấm trong 120 giây) là hai bản API (trung bình ~87–90% một lõi mỗi bản, p95 132–165%), PostgreSQL (~50%, p95 76–81%) và `web-student` (~50–53%, p95 81–84%). Không container nào bị giới hạn CPU, và cả máy dùng trung bình ~3,3–3,4 trên 12 luồng; số liệu không cho thấy tài nguyên nào chạm giới hạn.
+Container dùng CPU nhiều nhất ở pha bắt đầu (1000 người bấm trong 120 giây) là hai bản API (trung bình ~87–90% một lõi mỗi bản, p95 132–165%), PostgreSQL (~50%, p95 76–81%) và `web-student` (~50–53%, p95 81–84%). Không container nào bị giới hạn CPU, và tổng các container (kể cả k6) dùng trung bình ~3,3–3,4 lõi trên 12 luồng của máy (tiến trình Windows ngoài container không được đo); số liệu không cho thấy tài nguyên nào chạm giới hạn.
 
-So với ngưỡng mục 9 (số phía client, nên là cận trên của thời gian phía máy chủ), trung vị hai lượt:
+So với ngưỡng mục 9 (số phía client, là cận trên của thời gian phía máy chủ, trừ dòng "Proxy thêm" lấy từ log nginx và dòng "Chấm điểm" lấy từ cơ sở dữ liệu), trung vị hai lượt:
 
 | Ngưỡng | Đo được / ngưỡng | Tỉ lệ |
 | --- | --- | --- |
@@ -139,7 +139,7 @@ Ngưỡng mục 9 lấy độ trễ phía máy chủ từ Prometheus làm số c
 
 ## 7. Cách lặp lại
 
-`perf/README.md` mục "Đo N = 1000". Mỗi lượt: `perf/stack/down.sh -v`, `perf/stack/up.sh`, `node perf/seed/seed.mjs --users 1000`, bật `perf/stack/measure/sample-stats.sh <stats.jsonl>`, chạy k6 trong container trên `cty`, rồi:
+`perf/README.md` mục "Đo N = 1000". Mỗi lượt: `perf/stack/down.sh -v`, `perf/stack/up.sh`, `node perf/seed/seed.mjs --users 1000`, bật `perf/stack/measure/sample-stats.sh <stats.jsonl> & sampler=$!` (dừng bằng `kill $sampler` khi k6 xong), chạy k6 trong container trên `cty`, rồi:
 
 ```bash
 docker logs thi360-perf-nginx-1 2>/dev/null | grep '^{' > nginx.jsonl

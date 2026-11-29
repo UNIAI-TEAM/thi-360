@@ -57,7 +57,11 @@ for (const pair of byRid.values()) {
 // Cửa sổ hết hạn: từ GET .../result đầu tiên tới cuối cùng; heartbeat trong đó là của lượt chưa hết giờ.
 const resultTimes = edge.filter((r) => r.m === "GET" && r.uri.endsWith("/result")).map((r) => Date.parse(r.t));
 const [wFrom, wTo] = [Math.min(...resultTimes), Math.max(...resultTimes)];
-const hb = (port) => nginx.filter((r) => r.port === port && r.uri.endsWith("/heartbeat") && Date.parse(r.t) >= wFrom && Date.parse(r.t) <= wTo).map((r) => r.rt * 1000);
+const hb = { 80: [], 8081: [] };
+for (const r of nginx) {
+  const t = Date.parse(r.t);
+  if (r.uri.endsWith("/heartbeat") && t >= wFrom && t <= wTo && hb[r.port]) hb[r.port].push(r.rt * 1000);
+}
 
 // Băng thông thân phản hồi ở cổng 80: trung bình 12 phút từ giờ thi và đỉnh trung bình 10 giây.
 const bytesBySecond = new Map();
@@ -67,8 +71,10 @@ for (const r of edge) {
 }
 const totalBytes = edge.reduce((n, r) => n + r.bytes, 0);
 const examFrom = Number(loginSec);
+// 12 phút từ giờ thi: 2 phút bắt đầu + phần lớn 15 phút làm bài, khi ảnh và audio được tải.
+const EXAM_WINDOW_SEC = 720;
 let windowBytes = 0;
-for (let s = examFrom; s < examFrom + 720; s++) windowBytes += bytesBySecond.get(s) ?? 0;
+for (let s = examFrom; s < examFrom + EXAM_WINDOW_SEC; s++) windowBytes += bytesBySecond.get(s) ?? 0;
 let peak10 = 0;
 const lastSecond = max([...bytesBySecond.keys()]);
 for (let s = 0; s <= lastSecond; s++) {
@@ -76,7 +82,8 @@ for (let s = 0; s <= lastSecond; s++) {
   for (let k = s; k < s + 10; k++) b += bytesBySecond.get(k) ?? 0;
   peak10 = Math.max(peak10, b);
 }
-const users = new Set(edge.filter((r) => r.uri === "/api/v1/auth/login" || r.uri === "/api/v1/auth/mobile/login").map((r) => r.rid)).size;
+// Mỗi người ảo đăng nhập đúng một lần, nên số request đăng nhập tới nginx là số người đã bắt đầu.
+const logins = edge.filter((r) => r.uri === "/api/v1/auth/login" || r.uri === "/api/v1/auth/mobile/login").length;
 
 console.log(JSON.stringify({
   t0: new Date(t0).toISOString(),
@@ -84,12 +91,12 @@ console.log(JSON.stringify({
   proxyOverheadSaveAnswerMs: { n: overhead.length, p50: r1(pct(overhead, 0.5)), p95: r1(pct(overhead, 0.95)), p99: r1(pct(overhead, 0.99)) },
   heartbeatInDeadlineWindowMs: {
     windowSec: [Math.round((wFrom - t0) / 1000), Math.round((wTo - t0) / 1000)],
-    port80: { n: hb(80).length, p95: r1(pct(hb(80), 0.95)) },
-    port8081: { n: hb(8081).length, p95: r1(pct(hb(8081), 0.95)) },
+    port80: { n: hb[80].length, p95: r1(pct(hb[80], 0.95)) },
+    port8081: { n: hb[8081].length, p95: r1(pct(hb[8081], 0.95)) },
   },
   bandwidth: {
-    mbPerUser: Math.round(totalBytes / Math.max(1, users) / 1e4) / 100,
-    examWindowAvgMbps: r1((windowBytes * 8) / 720 / 1e6),
+    mbPerUser: Math.round(totalBytes / Math.max(1, logins) / 1e4) / 100,
+    examWindowAvgMbps: r1((windowBytes * 8) / EXAM_WINDOW_SEC / 1e6),
     peak10sMbps: r1((peak10 * 8) / 10 / 1e6),
   },
   totalCpuCoresAvg: totalCores,

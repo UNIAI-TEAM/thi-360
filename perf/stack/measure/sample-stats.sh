@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Lấy mẫu CPU/RAM liên tục (luồng của `docker stats`, ~1 giây mỗi mẫu) của mọi container thi360-perf-*,
-# kể cả container k6 khởi động sau, vào tệp JSONL cho tới khi bị dừng.
-# Dùng: sample-stats.sh <tệp-ra.jsonl>
+# kể cả container k6 khởi động sau, vào tệp JSONL cho tới khi bị dừng bằng `kill <pid>`.
+# Dùng: sample-stats.sh <tệp-ra.jsonl> & sampler=$!; …; kill $sampler
 set -u
-# Dừng cả pipeline (docker stats) khi bị kill.
-trap 'trap - TERM; kill 0' TERM INT
 out="$1"
-docker stats --format '{{json .}}' 2>/dev/null \
-  | grep --line-buffered -o '{.*}' \
-  | grep --line-buffered '"Name":"thi360-perf-' \
-  | while IFS= read -r line; do
-      printf '%s' "$line" | jq -c --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-        '{ts: $ts, name: .Name, cpu: (.CPUPerc | rtrimstr("%") | tonumber), mem: .MemUsage}' >> "$out"
-    done
+# Một tiến trình jq cho cả lượt (mỗi dòng một tiến trình không theo kịp ~56 dòng/giây); `ts` là giờ jq đọc dòng.
+docker stats --format '{{json .}}' 2>/dev/null > >(
+  grep --line-buffered -o '{.*}' \
+    | jq -c --unbuffered 'select(.Name | startswith("thi360-perf-"))
+        | {ts: (now | todate), name: .Name, cpu: (.CPUPerc | rtrimstr("%") | tonumber), mem: .MemUsage}' >> "$out"
+) &
+stats=$!
+# Bash chỉ chạy trap khi lệnh tiền cảnh trả quyền, nên chờ bằng `wait` (bị tín hiệu cắt ngang) thay vì chạy pipeline ở tiền cảnh.
+# Dừng docker stats thì grep và jq nhận EOF và tự thoát.
+trap 'kill "$stats" 2>/dev/null' TERM INT EXIT
+wait "$stats"

@@ -10,6 +10,7 @@ const short = (name) => name.replace(/^thi360-perf-/, "").replace(/-1$/, "");
 const bySecond = new Map();
 for (const r of rows) {
   const name = short(r.name);
+  // nginx-exporter dùng ~0% CPU (max 0,01% ở N=1000); bỏ cột để CSV gọn.
   if (name === "nginx-exporter") continue;
   const second = bySecond.get(r.ts) ?? bySecond.set(r.ts, new Map()).get(r.ts);
   (second.get(name) ?? second.set(name, new Set()).get(name)).add(r.cpu);

@@ -102,7 +102,7 @@ docker run --rm --name thi360-perf-k6 --cpus=2 --network thi360-perf_default -v 
   -e SUMMARY_OUT=perf/k6/out/<nhãn>.json perf/k6/exam-session.js
 ```
 
-Trong lúc chạy: `perf/stack/measure/sample-stats.sh <stats.jsonl>` ghi CPU từng container (cả k6, nên container k6 mang tên `thi360-perf-k6`). Sau lượt: lưu tổng kết gốc cạnh báo cáo trong `perf/reports/`, rồi dùng `perf/stack/measure/` (`post-run.sql` truy vấn kiểm, `cpu-csv.mjs` gộp CPU theo giây, `analyze.mjs` CPU theo pha, phần chậm thêm do proxy theo `rid` của log nginx, heartbeat trong cửa sổ hết hạn, băng thông). Lần đo nền: `perf/reports/2026-11-baseline.md`.
+Trong lúc chạy: `perf/stack/measure/sample-stats.sh <stats.jsonl> & sampler=$!` (dừng bằng `kill $sampler`) ghi CPU từng container (cả k6, nên container k6 mang tên `thi360-perf-k6`). Sau lượt: lưu tổng kết gốc cạnh báo cáo trong `perf/reports/`, rồi dùng `perf/stack/measure/` (`post-run.sql` truy vấn kiểm, `cpu-csv.mjs` gộp CPU theo giây, `analyze.mjs` CPU theo pha, phần chậm thêm do proxy theo `rid` của log nginx, heartbeat trong cửa sổ hết hạn, băng thông). Lần đo nền: `perf/reports/2026-11-baseline.md`.
 
 ## Sai khác của môi trường đo so với mặc định
 
