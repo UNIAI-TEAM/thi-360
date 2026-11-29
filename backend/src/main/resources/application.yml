@@ -10,6 +10,11 @@ spring:
     username: ${THI360_DB_USER:thi360}
     password: ${THI360_DB_PASSWORD:thi360-dev-only}
     driver-class-name: org.postgresql.Driver
+    # R-2: cỡ pool mỗi tiến trình và thời gian chờ lấy kết nối (mili giây, >= 250); công thức chọn cỡ ở README.
+    # Giá trị sai làm ứng dụng dừng khởi động (shared/config/DataSourcePoolConfig).
+    hikari:
+      maximum-pool-size: ${THI360_DB_POOL_MAX:20}
+      connection-timeout: ${THI360_DB_POOL_TIMEOUT:30000}
   jpa:
     open-in-view: false
     hibernate:
@@ -207,8 +212,8 @@ thi360:
         deadline: ${THI360_EXAM_SOLVER_GENERATE_DEADLINE:30s}
   attempt:
     generation:
-      threads: ${THI360_ATTEMPT_GEN_THREADS:4}
-      queue-capacity: ${THI360_ATTEMPT_GEN_QUEUE_CAPACITY:32}
+      threads: ${THI360_ATTEMPT_GEN_THREADS:8}
+      queue-capacity: ${THI360_ATTEMPT_GEN_QUEUE_CAPACITY:256}
       max-queue-wait: ${THI360_ATTEMPT_GEN_MAX_QUEUE_WAIT:PT60S}
       stale-starting-after: ${THI360_ATTEMPT_STALE_STARTING_AFTER:PT2M}
     audio:

@@ -33,10 +33,13 @@ x-backend-env: &backend-env
 
 x-backend: &backend
   image: thi360-perf-backend
-  # api-2 và worker chờ api-1 healthy: Flyway và PermissionCatalogSync (đọc rồi insert, không khóa) chỉ an toàn
-  # khi một tiến trình chạy trước trên cơ sở dữ liệu trống.
+  # Ba tiến trình backend khởi động cùng lúc, chờ đúng những gì api-1 chờ: Flyway tự khóa bảng lịch sử, còn
+  # PermissionCatalogSync xếp hàng bằng khóa tư vấn (AC-57, UNI-2905); trước đây chỉ sync() là chưa an toàn.
   depends_on:
-    api-1: { condition: service_healthy }
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    minio: { condition: service_healthy }
+    keycloak-init: { condition: service_completed_successfully }
 
 x-api-healthcheck: &api-healthcheck
   test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]

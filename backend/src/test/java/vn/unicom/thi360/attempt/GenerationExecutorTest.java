@@ -138,8 +138,8 @@ class GenerationExecutorTest {
     void propertiesClampInvalidAndNegativeDurations() {
         AttemptGenerationProperties clamped = new AttemptGenerationProperties(
                 0, -5, Duration.ofSeconds(-1), Duration.ZERO);
-        assertThat(clamped.threads()).isEqualTo(4);
-        assertThat(clamped.queueCapacity()).isEqualTo(32);
+        assertThat(clamped.threads()).isEqualTo(8);
+        assertThat(clamped.queueCapacity()).isEqualTo(256);
         assertThat(clamped.maxQueueWait()).isEqualTo(Duration.ofSeconds(60));
         assertThat(clamped.staleStartingAfter()).isEqualTo(Duration.ofMinutes(2));
 
