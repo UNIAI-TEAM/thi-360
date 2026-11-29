@@ -28,12 +28,12 @@ public record S3Properties(
         if (poolMax < 1) {
             throw new IllegalArgumentException("thi360.s3.pool-max must be at least 1");
         }
+        // The HTTP client works in whole milliseconds and treats 0 as "wait forever".
         if (poolAcquireTimeout == null
-                || poolAcquireTimeout.isNegative()
-                || poolAcquireTimeout.isZero()
+                || poolAcquireTimeout.toMillis() < 1
                 || poolAcquireTimeout.compareTo(CALL_ATTEMPT_TIMEOUT) >= 0) {
             throw new IllegalArgumentException(
-                    "thi360.s3.pool-acquire-timeout must be greater than 0 and less than " + CALL_ATTEMPT_TIMEOUT);
+                    "thi360.s3.pool-acquire-timeout must be at least 1ms and less than " + CALL_ATTEMPT_TIMEOUT);
         }
     }
 }

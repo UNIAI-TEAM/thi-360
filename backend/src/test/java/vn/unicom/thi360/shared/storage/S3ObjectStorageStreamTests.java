@@ -61,5 +61,8 @@ class S3ObjectStorageStreamTests {
         assertThatThrownBy(() -> new S3Properties(
                         "s3", "http://localhost", "b", "a", "s", "us-east-1", false, 0, Duration.ofSeconds(1)))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new S3Properties(
+                        "s3", "http://localhost", "b", "a", "s", "us-east-1", false, 10, Duration.ofNanos(500_000)))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }
