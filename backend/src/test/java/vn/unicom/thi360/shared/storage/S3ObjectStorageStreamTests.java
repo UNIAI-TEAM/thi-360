@@ -41,7 +41,7 @@ class S3ObjectStorageStreamTests {
     void rangedReadWithoutContentRangeFailsAndReleasesTheConnection() throws Exception {
         S3ObjectStorage storage = new S3ObjectStorage(new S3Properties(
                 "s3", "http://127.0.0.1:" + store.getAddress().getPort(), "bucket", "access", "secret",
-                "us-east-1", false, 1, Duration.ofSeconds(1)));
+                "us-east-1", false, 1, Duration.ofSeconds(1)), null);
         try {
             assertThatThrownBy(() -> storage.openRange("key", 2, 4)).isInstanceOf(ExternalServiceException.class);
 

@@ -30,6 +30,7 @@ class AvatarStorageConfiguration {
                 s3.region(),
                 s3.autoCreateBucket(),
                 s3.poolMax(),
-                s3.poolAcquireTimeout()));
+                s3.poolAcquireTimeout()),
+                null);
     }
 }
