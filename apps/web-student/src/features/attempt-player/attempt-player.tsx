@@ -453,6 +453,8 @@ export function AttemptPlayer({ attemptId, userId, deps = EMPTY_DEPS }: AttemptP
   const [choiceRetrying, setChoiceRetrying] = useState(false);
   const [abortRetrying, setAbortRetrying] = useState(false);
   const [abortRetryError, setAbortRetryError] = useState<string | null>(null);
+  // Auto-retry runs only for a chain carried from a start/retry click in this tab; without one (reload, lost
+  // storage) the waiting screen falls back to the manual retry instead of opening a fresh chain.
   const [carriedRetryChain] = useState(() => readCarriedAutoRetryChain(userId, attemptId));
   useEffect(() => {
     clearCarriedAutoRetryChain(userId, attemptId);
@@ -1585,6 +1587,7 @@ export function AttemptPlayer({ attemptId, userId, deps = EMPTY_DEPS }: AttemptP
         const startCtx = await resolvedDepsRef.current.loadAttemptStartContextFn(userId, attemptId);
         if (signal?.aborted) return "replaced";
         if (!startCtx?.entitlementId) {
+          if (signal) return "failed";
           resolvedDepsRef.current.navigateFn("/home");
           return "replaced";
         }
@@ -1609,8 +1612,9 @@ export function AttemptPlayer({ attemptId, userId, deps = EMPTY_DEPS }: AttemptP
       } catch (error) {
         if (signal?.aborted) return "replaced";
         if (error instanceof ApiStatusError && error.status === 401) {
+          // The waiting screen stays mounted while the session refreshes, so it must fall back to the error view.
           void handleAttemptUnauthorized();
-          return "replaced";
+          return "failed";
         }
         if (
           error instanceof ApiStatusError &&
@@ -1619,6 +1623,7 @@ export function AttemptPlayer({ attemptId, userId, deps = EMPTY_DEPS }: AttemptP
           const ctx = await resolvedDepsRef.current
             .loadAttemptStartContextFn(userId, attemptId)
             .catch(() => null);
+          if (signal?.aborted) return "replaced";
           if (ctx?.entitlementId) {
             resolvedDepsRef.current.navigateFn(`/prepare/${encodeURIComponent(ctx.entitlementId)}`);
             return "replaced";
@@ -1642,9 +1647,6 @@ export function AttemptPlayer({ attemptId, userId, deps = EMPTY_DEPS }: AttemptP
       await restartAttempt(NEW_AUTO_RETRY_CHAIN);
     };
 
-    const waitingChain =
-      carriedRetryChain ?? (attemptState.state === "STARTING" ? NEW_AUTO_RETRY_CHAIN : null);
-
     return (
       <PreparingScreen
         attemptId={attemptId}
@@ -1658,7 +1660,7 @@ export function AttemptPlayer({ attemptId, userId, deps = EMPTY_DEPS }: AttemptP
         onRetry={handleAbortRetry}
         retrying={abortRetrying}
         retryErrorMessage={abortRetryError}
-        autoRetry={waitingChain ? { chain: waitingChain, restart: restartAttempt } : undefined}
+        autoRetry={carriedRetryChain ? { chain: carriedRetryChain, restart: restartAttempt } : undefined}
       />
     );
   }

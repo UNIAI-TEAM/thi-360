@@ -122,6 +122,15 @@ function isNotFoundError(error: unknown): boolean {
   return error instanceof ApiStatusError && error.status === 404;
 }
 
+interface WaitingAttempt {
+  attemptId: string;
+  initialState: "STARTING" | "ABORTED";
+  initialAbortReason?: AttemptStateResponse["abortReason"] | null;
+  preChoice?: StartAttemptRequest["preChoice"];
+  /** Null when the waiting screen was reopened rather than reached by a start or retry click. */
+  chain: AutoRetryChain | null;
+}
+
 export interface PrepareViewProps {
   entitlementId: string;
   loadCurrentSession?: SessionLoader;
@@ -172,13 +181,7 @@ export function PrepareView({
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<StartErrorKey | null>(null);
   const [retryError, setRetryError] = useState<StartErrorKey | null>(null);
-  const [waitingAttempt, setWaitingAttempt] = useState<{
-    attemptId: string;
-    initialState: "STARTING" | "ABORTED";
-    initialAbortReason?: AttemptStateResponse["abortReason"] | null;
-    preChoice?: StartAttemptRequest["preChoice"];
-    chain: AutoRetryChain;
-  } | null>(null);
+  const [waitingAttempt, setWaitingAttempt] = useState<WaitingAttempt | null>(null);
 
   const inFlightStartRef = useRef(false);
 
@@ -252,8 +255,6 @@ export function PrepareView({
         idempotencyKey,
       );
 
-      if (signal?.aborted) return "replaced";
-
       await saveAttemptStartContext(session.id, response.attemptId, {
         entitlementId,
         preChoice: preChoicePayload ?? null,
@@ -262,6 +263,8 @@ export function PrepareView({
         firstPartName: firstPart?.name,
         firstPartDurationMinutes: firstPartDuration,
       });
+
+      if (signal?.aborted) return "replaced";
 
       if (response.state === "IN_PROGRESS") {
         go(`/attempts/${encodeURIComponent(response.attemptId)}`);
@@ -306,11 +309,9 @@ export function PrepareView({
     !waitingAttempt && prepare?.openAttempt?.state === "STARTING" && prepare.openAttempt.attemptId
       ? prepare.openAttempt.attemptId
       : null;
-  const activeWaiting =
+  const activeWaiting: WaitingAttempt | null =
     waitingAttempt ??
-    (openStartingId
-      ? { attemptId: openStartingId, initialState: "STARTING" as const, chain: NEW_AUTO_RETRY_CHAIN }
-      : null);
+    (openStartingId ? { attemptId: openStartingId, initialState: "STARTING", chain: null } : null);
 
   if (activeWaiting && prepare && session) {
     const examKindLabel = pickName(prepare.examKind, locale) || prepare.examKind.code || "";
@@ -380,7 +381,7 @@ export function PrepareView({
         onRetry={handleWaitingRetry}
         retrying={starting}
         retryErrorMessage={retryErrorMessage}
-        autoRetry={{ chain: activeWaiting.chain, restart: autoRestart }}
+        autoRetry={activeWaiting.chain ? { chain: activeWaiting.chain, restart: autoRestart } : undefined}
       />
     );
   }

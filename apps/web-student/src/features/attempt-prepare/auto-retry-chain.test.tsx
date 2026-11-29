@@ -240,4 +240,33 @@ describe("PrepareView: tự thử lại khi sinh đề bận (R-3)", () => {
     await advance(60_000);
     expect(onStartAttempt).toHaveBeenCalledTimes(1);
   });
+
+  it("rời màn khi lời gọi bắt đầu tự động đang chạy thì không điều hướng khi nó xong (AC-18)", async () => {
+    const second = Promise.withResolvers<StartAttemptResponse>();
+    const onStartAttempt = vi
+      .fn<(body: unknown, idempotencyKey: string) => Promise<StartAttemptResponse>>()
+      .mockResolvedValueOnce({ attemptId: "att-1", state: "STARTING", resumed: false, retryable: false })
+      .mockReturnValueOnce(second.promise);
+    const navigate = vi.fn();
+    const view = renderWithProviders(
+      <PrepareView
+        entitlementId="ent-busy"
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadPrepare={async () => PREPARE}
+        onStartAttempt={onStartAttempt}
+        pollAttemptState={async (attemptId) => busyState(attemptId)}
+        navigate={navigate}
+      />,
+    );
+
+    await clickStart();
+    await advance(1000 + 2000);
+    expect(onStartAttempt).toHaveBeenCalledTimes(2);
+    view.unmount();
+
+    second.resolve({ attemptId: "att-2", state: "IN_PROGRESS", resumed: false, retryable: false });
+    await advance(60_000);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(onStartAttempt).toHaveBeenCalledTimes(2);
+  });
 });

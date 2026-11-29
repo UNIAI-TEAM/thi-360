@@ -1,10 +1,10 @@
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from "@/features/attempt-draft/session-storage";
 import type { AttemptStateResponse } from "./api";
 
-export const AUTO_RETRY_DELAYS_MS = [2000, 4000, 8000] as const;
-export const AUTO_RETRY_JITTER_RATIO = 0.2;
+const AUTO_RETRY_DELAYS_MS = [2000, 4000, 8000] as const;
+const AUTO_RETRY_JITTER_RATIO = 0.2;
 
-export type AutoRetryCount = 0 | 1 | 2 | 3;
+type AutoRetryCount = 0 | 1 | 2 | 3;
 
 export interface AutoRetryChain {
   readonly used: AutoRetryCount;
