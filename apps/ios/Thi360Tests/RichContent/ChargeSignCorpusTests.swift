@@ -99,8 +99,8 @@ final class ChargeSignCorpusTests: XCTestCase {
             layout.boldGlyphs(options: options).first?.color, CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
     }
 
-    /// Bold counts from the web rule on KaTeX 0.19.1 (reviewer r1 probe `reviewer/divergence-web-2.log`); none of these
-    /// is in the corpus.
+    /// Bold counts from the web rule on KaTeX 0.19.1 (reviewer probes `reviewer/divergence-web-2.log`,
+    /// `reviewer/r2/divergence-web-4.log`); none of these is in the corpus.
     func testChargeInsideFontCommandKeepsItsBold() throws {
         let expected: [(latex: String, bold: Int)] = [
             (#"\mathbf{\ce{Na+}}"#, 1),
@@ -114,6 +114,9 @@ final class ChargeSignCorpusTests: XCTestCase {
             (#"\ce{Na}{\vphantom{X}}^{\texttt{+}}"#, 1),
             (#"\ce{Na}{\vphantom{X}}^{\mathbf{+}}"#, 1),
             (#"\ce{Na}{\vphantom{X}}^{\boldsymbol{+}}"#, 1),
+            (#"\mathbf{\color{red}{\ce{Na+}}}"#, 1),
+            (#"\mathbf{\displaystyle\ce{Na+}}"#, 1),
+            (#"\mathbf{\ce{A ->[H+] B}}"#, 1),
         ]
         for item in expected {
             let layout = try selectChargeSigns(source: item.latex, style: .text, color: .black)

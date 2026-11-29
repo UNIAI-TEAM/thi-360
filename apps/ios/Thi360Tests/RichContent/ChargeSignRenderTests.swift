@@ -95,6 +95,15 @@ final class ChargeSignRenderTests: XCTestCase {
         others.items = layout.list.items.indices.filter { !layout.chargeSigns.contains($0) }.map { layout.list.items[$0] }
         let othersOnly = try XCTUnwrap(FormulaBitmap.image(
             others, options: options, boldGlyphs: [], canvas: canvas, displayScale: displayScale))
+        // The same outlines over the list that never had the sign glyphs: equal bytes prove CoreText no longer draws
+        // the signs (indices past the list keep `others` intact).
+        let outlinesOverOthers = boldGlyphs.enumerated().map { offset, glyph in
+            ChargeSignGlyph(
+                item: layout.list.items.count + offset, outline: glyph.outline, strokeWidth: glyph.strokeWidth,
+                color: glyph.color)
+        }
+        let boldOverOthers = try XCTUnwrap(FormulaBitmap.image(
+            others, options: options, boldGlyphs: outlinesOverOthers, canvas: canvas, displayScale: displayScale))
 
         let imageTop = canvas.maxY - CGFloat(plain.height) / displayScale
         let pixelBoxes = glyphBoxes.map { box in
@@ -111,12 +120,16 @@ final class ChargeSignRenderTests: XCTestCase {
         let plainPixels = Self.rgba(plain)
         let boldPixels = Self.rgba(bold)
         let othersPixels = Self.rgba(othersOnly)
+        XCTAssertEqual(Self.rgba(boldOverOthers), boldPixels, "CoreText still draws a bold sign: \(context)")
+        let fullInk = 0.9 * 255 * color.cgColor.alpha
         var plainInk = [Int](repeating: 0, count: boxes.count)
         var boldInk = plainInk
         var signInk = [CGFloat](repeating: 0, count: boxes.count)
         var signMomentX = signInk
         var signMomentY = signInk
         var changedOutside = 0
+        var changedOutsideTightBoxes = 0
+        var unfilled = 0
         for y in 0..<plain.height {
             for x in 0..<plain.width {
                 let offset = (y * plain.width + x) * 4
@@ -133,9 +146,21 @@ final class ChargeSignRenderTests: XCTestCase {
                 if inside.isEmpty, plainPixels[offset..<offset + 4] != boldPixels[offset..<offset + 4] {
                     changedOutside += 1
                 }
+                if !pixelBoxes.contains(where: { $0.intersects(pixel) }),
+                   othersPixels[offset..<offset + 4] != boldPixels[offset..<offset + 4]
+                {
+                    changedOutsideTightBoxes += 1
+                }
+                let centre = CGPoint(
+                    x: canvas.minX + (CGFloat(x) + 0.5) / displayScale, y: imageTop + (CGFloat(y) + 0.5) / displayScale)
+                if boldGlyphs.contains(where: { $0.outline.contains(centre) }), CGFloat(boldPixels[offset + 3]) < fullInk {
+                    unfilled += 1
+                }
             }
         }
         XCTAssertEqual(changedOutside, 0, "pixels changed outside the charge signs: \(context)")
+        XCTAssertEqual(changedOutsideTightBoxes, 0, "bold sign paints beyond glyph box + half stroke: \(context)")
+        XCTAssertEqual(unfilled, 0, "bold sign not filled inside its outline: \(context)")
         for box in boxes.indices {
             XCTAssertGreaterThan(boldInk[box], plainInk[box], "sign \(box) not bolder: \(context)")
             let centroid = CGPoint(x: signMomentX[box] / signInk[box], y: signMomentY[box] / signInk[box])

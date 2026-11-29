@@ -57,8 +57,9 @@ private func chargeSignItems(plain: DisplayList, marked: DisplayList) -> Set<Int
 }
 
 private struct ChargeSignMarker {
-    /// The innermost font command around a leaf. SwaTex applies fonts by walking the font node's subtree and a
-    /// `.color` group drops back to the default font, so a marked leaf must carry its font inside the marker.
+    /// The innermost font command over a leaf, as SwaTex's `layoutWithFont` applies it: a font reaches a leaf only
+    /// through `.ordGroup` and `.supSub`; any other node lays its subtree out in the default font. The marker's
+    /// `.color` is such a node, so a marked leaf carries its font inside the marker.
     enum FontWrapper {
         case font(String)
         case text(String?)
@@ -96,28 +97,30 @@ private struct ChargeSignMarker {
         return ParseNode(.color(color: chargeSignMarkerHex, body: [leaf]), mode: node.mode, loc: node.loc)
     }
 
-    mutating func mark(_ node: ParseNode, _ context: Context) -> ParseNode {
+    mutating func mark(_ node: ParseNode, _ outer: Context) -> ParseNode {
+        var context = outer
+        context.font = nil
         var phantom = context
         phantom.inPhantom = true
         var out = node
         switch node.kind {
         case let .atom(_, text), let .mathOrd(text), let .textOrd(text):
-            return markLeaf(node, text: text, context)
+            return markLeaf(node, text: text, outer)
         case .opToken, .accentToken, .spacing, .colorToken, .size, .delimSizing, .leftRightRight, .middle, .rule,
              .kern, .environment, .cr, .infix, .internalNode, .verb, .url, .raw, .noNumber, .includeGraphics:
             return node
         case let .supSub(base, sup, sub):
-            var supContext = context
+            var supContext = outer
             supContext.inChargeSuperscript = Self.isChargeAnchor(base)
-            var subContext = context
+            var subContext = outer
             subContext.inChargeSuperscript = false
-            out.kind = .supSub(base: mark(base, context), sup: mark(sup, supContext), sub: mark(sub, subContext))
+            out.kind = .supSub(base: mark(base, outer), sup: mark(sup, supContext), sub: mark(sub, subContext))
         case let .phantom(body):
             out.kind = .phantom(body: mark(body, phantom))
         case let .vphantom(body):
             out.kind = .vphantom(body: mark(body, phantom))
         case let .ordGroup(body, semisimple):
-            out.kind = .ordGroup(body: mark(body, context), semisimple: semisimple)
+            out.kind = .ordGroup(body: mark(body, outer), semisimple: semisimple)
         case let .genfrac(continued, numer, denom, hasBarLine, leftDelim, rightDelim, barSize):
             out.kind = .genfrac(
                 continued: continued, numer: mark(numer, context), denom: mark(denom, context),
@@ -138,19 +141,17 @@ private struct ChargeSignMarker {
                 body: mark(body, context), alwaysHandleSupSub: alwaysHandleSupSub, limits: limits,
                 parentIsSupSub: parentIsSupSub)
         case let .font(font, body):
-            var inner = context
+            var inner = outer
             inner.font = .font(font)
             out.kind = .font(font: font, body: mark(body, inner))
         case let .text(body, font):
-            var inner = context
+            var inner = outer
             inner.font = .text(font)
             out.kind = .text(body: mark(body, inner), font: font)
         case let .color(color, body):
             out.kind = .color(color: color, body: mark(body, context))
         case let .styling(style, body):
-            var inner = context
-            if case .text = context.font { inner.font = nil }
-            out.kind = .styling(style: style, body: mark(body, inner))
+            out.kind = .styling(style: style, body: mark(body, context))
         case let .sizing(size, body):
             out.kind = .sizing(size: size, body: mark(body, context))
         case let .leftRight(body, left, right, rightColor):
