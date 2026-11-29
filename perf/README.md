@@ -93,11 +93,20 @@ node --test perf/k6/guard.test.mjs perf/k6/summary.test.mjs
 
 ## Đo N = 1000
 
-Chỉ chạy trong cửa sổ đo của Orchestrator (giữ `mvn.lock` rồi `locks/perf-stack.lock` trên `cty`, máy chạy k6 yên). Trước mỗi lần: `down.sh -v`, `up.sh`, `seed.mjs --users 1000` để mọi lần bắt đầu từ cùng dữ liệu sạch; rồi `USERS=1000 GIT_SHA=<sha đang đo>`. Lưu tệp tổng kết gốc cạnh báo cáo trong `perf/reports/`. `docker logs thi360-perf-nginx-1` cho log JSON của nginx; `rid` ghép dòng cổng 80 với dòng cổng 8081 của cùng request để tính phần chậm thêm do proxy.
+Chỉ chạy trong cửa sổ đo của Orchestrator (giữ `mvn.lock` rồi `locks/perf-stack.lock` trên `cty`). Trước mỗi lần: `down.sh -v`, `up.sh`, `seed.mjs --users 1000` để mọi lần bắt đầu từ cùng dữ liệu sạch. k6 chạy trên `cty` (P2-D-96: đường từ máy khác không đủ băng thông) trong container giới hạn CPU, nối thẳng mạng compose tới nginx:
+
+```bash
+docker run --rm --cpus=2 --network thi360-perf_default -v "<gốc repo>:/work" -w /work grafana/k6:2.4.0 run \
+  -e BASE_URL=http://nginx -e PERF_ALLOWED_HOSTS=nginx -e USERS=1000 -e GIT_SHA=<sha đang đo> \
+  -e SUMMARY_OUT=perf/k6/out/<nhãn>.json perf/k6/exam-session.js
+```
+
+Ghi CPU từng container (cả k6) bằng `docker stats` trong lúc chạy. Lưu tệp tổng kết gốc cạnh báo cáo trong `perf/reports/`. `docker logs thi360-perf-nginx-1` cho log JSON của nginx; `rid` ghép dòng cổng 80 với dòng cổng 8081 của cùng request để tính phần chậm thêm do proxy. Lần đo nền: `perf/reports/2026-11-baseline.md`.
 
 ## Sai khác của môi trường đo so với mặc định
 
 - `THI360_SECURITY_RATELIMIT_LOGINPERIPLIMIT=2000`: k6 đăng nhập 1000 người từ một IP, mặc định chặn ở 20 (100 sau `PERF-2`) mỗi phút (đặc tả A-7).
+- Máy phát tải k6 chạy cùng máy `cty` với stack, container giới hạn 2 CPU, nối thẳng mạng compose (P2-D-96); CPU của k6 được ghi cùng các container khác.
 - Tiến trình `worker` chạy profile `api,worker` và không nằm trong upstream của nginx, vì profile `worker` riêng chưa khởi động được (`TestApiAbsentSecurityConfig` cần Spring MVC); sửa thuộc `PERF-4`.
 - Không nạp dữ liệu dev; hồ sơ kỳ thi HSA do `seed.mjs` khai qua API như dữ liệu dev.
 - `THI360_VNPAY_MODE=MOCK`, `THI360_COOKIE_SECURE=false` (HTTP nội bộ), kho tự tạo bucket.
