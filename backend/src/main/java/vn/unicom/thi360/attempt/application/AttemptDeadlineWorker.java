@@ -22,7 +22,6 @@ import vn.unicom.thi360.attempt.domain.AttemptPart;
 import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptRepository;
-import vn.unicom.thi360.shared.metrics.Thi360Metrics;
 import vn.unicom.thi360.shared.metrics.Thi360Metrics.CloseSource;
 
 /**
@@ -43,19 +42,16 @@ public class AttemptDeadlineWorker {
     private final AttemptLifecycleService attemptLifecycleService;
     private final TransactionTemplate requiresNewTx;
     private final Clock clock;
-    private final Thi360Metrics metrics;
 
     public AttemptDeadlineWorker(
             AttemptRepository attemptRepository,
             AttemptPartRepository attemptPartRepository,
             AttemptLifecycleService attemptLifecycleService,
             PlatformTransactionManager transactionManager,
-            Clock clock,
-            Thi360Metrics metrics) {
+            Clock clock) {
         this.attemptRepository = Objects.requireNonNull(attemptRepository);
         this.attemptPartRepository = Objects.requireNonNull(attemptPartRepository);
         this.attemptLifecycleService = Objects.requireNonNull(attemptLifecycleService);
-        this.metrics = Objects.requireNonNull(metrics);
         this.requiresNewTx = new TransactionTemplate(Objects.requireNonNull(transactionManager));
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.requiresNewTx.setTimeout(ATTEMPT_SWEEP_TX_TIMEOUT_SECONDS);
@@ -115,12 +111,8 @@ public class AttemptDeadlineWorker {
         }
         List<AttemptPart> parts =
                 attemptPartRepository.findByAttemptIdOrderByOrdAscForUpdate(attemptId);
-        Instant now = clock.instant();
-        boolean mutated = attemptLifecycleService.advanceOverdueInLock(attempt, parts, now);
-        if (attempt.getState() != AttemptState.IN_PROGRESS) {
-            metrics.attemptClosedAfterCommit(CloseSource.WORKER, attempt.getFinishedAt(), now);
-        }
-        return mutated;
+        return attemptLifecycleService.advanceOverdueInLock(
+                attempt, parts, clock.instant(), CloseSource.WORKER);
     }
 
     /** Scheduled runner active in {@code worker} profile unless disabled (plan B5, disabled in {@code test}). */

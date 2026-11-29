@@ -10,7 +10,7 @@ groups:
           severity: warning
         annotations:
           summary: "Pool cơ sở dữ liệu cạn trên {{ $labels.instance }}"
-          description: "{{ $value }} request đang chờ kết nối Hikari quá 30 giây."
+          description: "Có request chờ kết nối Hikari liên tục 30 giây (hiện {{ $value }})."
 
       - alert: Thi360StoragePoolExhausted
         expr: max by (job, instance) (thi360_s3_pool_pending) > 0
@@ -19,7 +19,7 @@ groups:
           severity: warning
         annotations:
           summary: "Pool kết nối tới kho cạn trên {{ $labels.instance }}"
-          description: "{{ $value }} request đang chờ kết nối tới kho quá 30 giây."
+          description: "Có request chờ kết nối tới kho liên tục 30 giây (hiện {{ $value }})."
 
       - alert: Thi360GenerationQueueFull
         expr: sum by (job, instance) (increase(thi360_generation_rejected_total[1m])) > 0

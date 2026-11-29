@@ -44,6 +44,8 @@ import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.idempotency.IdempotentCommand;
 import vn.unicom.thi360.shared.ids.Ids;
+import vn.unicom.thi360.shared.metrics.Thi360Metrics;
+import vn.unicom.thi360.shared.metrics.Thi360Metrics.CloseSource;
 import vn.unicom.thi360.shared.outbox.OutboxPublisher;
 
 /**
@@ -74,6 +76,7 @@ public class AttemptLifecycleService {
     private final AttemptGuard attemptGuard;
     private final TransactionTemplate txTemplate;
     private final Clock clock;
+    private final Thi360Metrics metrics;
 
     @Autowired
     public AttemptLifecycleService(
@@ -94,7 +97,8 @@ public class AttemptLifecycleService {
             AttemptNavigationPolicy navigationPolicy,
             AttemptGuard attemptGuard,
             PlatformTransactionManager transactionManager,
-            Clock clock) {
+            Clock clock,
+            Thi360Metrics metrics) {
         this(
                 accessGate,
                 attemptRepository,
@@ -117,6 +121,7 @@ public class AttemptLifecycleService {
                 Objects.requireNonNull(attemptGuard, "attemptGuard must not be null"),
                 transactionManager,
                 clock,
+                metrics,
                 true);
     }
 
@@ -137,7 +142,8 @@ public class AttemptLifecycleService {
             AttemptAudioPlayRepository attemptAudioPlayRepository,
             AttemptNavigationPolicy navigationPolicy,
             PlatformTransactionManager transactionManager,
-            Clock clock) {
+            Clock clock,
+            Thi360Metrics metrics) {
         this(
                 accessGate,
                 attemptRepository,
@@ -160,6 +166,7 @@ public class AttemptLifecycleService {
                 null,
                 transactionManager,
                 clock,
+                metrics,
                 true);
     }
 
@@ -179,7 +186,8 @@ public class AttemptLifecycleService {
             ObjectProvider<PartTransitionHook> partTransitionHookProvider,
             AttemptAudioPlayRepository attemptAudioPlayRepository,
             PlatformTransactionManager transactionManager,
-            Clock clock) {
+            Clock clock,
+            Thi360Metrics metrics) {
         this(
                 accessGate,
                 attemptRepository,
@@ -202,6 +210,7 @@ public class AttemptLifecycleService {
                 null,
                 transactionManager,
                 clock,
+                metrics,
                 true);
     }
 
@@ -220,7 +229,8 @@ public class AttemptLifecycleService {
             FinalAnswerWriter finalAnswerWriter,
             PartTransitionHook partTransitionHook,
             PlatformTransactionManager transactionManager,
-            Clock clock) {
+            Clock clock,
+            Thi360Metrics metrics) {
         this(
                 accessGate,
                 attemptRepository,
@@ -240,6 +250,7 @@ public class AttemptLifecycleService {
                 null,
                 transactionManager,
                 clock,
+                metrics,
                 false);
     }
 
@@ -259,7 +270,8 @@ public class AttemptLifecycleService {
             PartTransitionHook partTransitionHook,
             AttemptAudioPlayRepository attemptAudioPlayRepository,
             PlatformTransactionManager transactionManager,
-            Clock clock) {
+            Clock clock,
+            Thi360Metrics metrics) {
         this(
                 accessGate,
                 attemptRepository,
@@ -279,6 +291,7 @@ public class AttemptLifecycleService {
                 null,
                 transactionManager,
                 clock,
+                metrics,
                 true);
     }
 
@@ -301,6 +314,7 @@ public class AttemptLifecycleService {
             AttemptGuard attemptGuard,
             PlatformTransactionManager transactionManager,
             Clock clock,
+            Thi360Metrics metrics,
             boolean requireAudioPlayRepository) {
         this.accessGate = Objects.requireNonNull(accessGate);
         this.attemptRepository = Objects.requireNonNull(attemptRepository);
@@ -326,6 +340,7 @@ public class AttemptLifecycleService {
                 navigationPolicy == null ? AttemptNavigationPolicy.defaultPolicy() : navigationPolicy;
         this.navigationPolicy = effectivePolicy;
         this.clock = Objects.requireNonNull(clock);
+        this.metrics = Objects.requireNonNull(metrics);
         this.attemptGuard =
                 attemptGuard != null
                         ? attemptGuard
@@ -402,7 +417,7 @@ public class AttemptLifecycleService {
 
         // Re-sample clock strictly after acquiring FOR UPDATE locks to avoid stale pre-lock timestamps.
         Instant lockNow = clock.instant();
-        advanceOverdueInLock(attempt, parts, lockNow);
+        advanceOverdueInLock(attempt, parts, lockNow, CloseSource.REQUEST);
 
         if (part.getState() == PartState.CLOSED) {
             return buildFinishPartResponse(lockNow, attempt, part, nextPart, List.of());
@@ -512,7 +527,7 @@ public class AttemptLifecycleService {
             return buildSubmitResponse(lockNow, attempt, parts, List.of());
         }
 
-        advanceOverdueInLock(attempt, parts, lockNow);
+        advanceOverdueInLock(attempt, parts, lockNow, CloseSource.REQUEST);
         if (attempt.getState() != AttemptState.IN_PROGRESS) {
             return buildSubmitResponse(lockNow, attempt, parts, List.of());
         }
@@ -570,17 +585,27 @@ public class AttemptLifecycleService {
 
     /**
      * Advances any overdue open or awaiting-choice parts and closes expired attempts while holding
-     * pessimistic locks in strict {@code attempt -> attempt_part} order (LT F11).
+     * pessimistic locks in strict {@code attempt -> attempt_part} order (LT F11). An attempt closed
+     * here is counted once for {@code source} after the closing transaction commits (R-7).
      *
      * @return {@code true} if at least one part or the attempt transitioned state.
      */
-    boolean advanceOverdueInLock(Attempt attempt, List<AttemptPart> parts, Instant now) {
+    boolean advanceOverdueInLock(
+            Attempt attempt, List<AttemptPart> parts, Instant now, CloseSource source) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("advanceOverdueInLock requires an active transaction");
         }
         if (attempt.getState() != AttemptState.IN_PROGRESS) {
             return false;
         }
+        boolean mutated = advanceOverdueParts(attempt, parts, now);
+        if (attempt.getState() != AttemptState.IN_PROGRESS) {
+            metrics.attemptClosedAfterCommit(source, attempt.getFinishedAt(), now);
+        }
+        return mutated;
+    }
+
+    private boolean advanceOverdueParts(Attempt attempt, List<AttemptPart> parts, Instant now) {
         if (attempt.getTiming() == AttemptTiming.SHARED) {
             AttemptPart awaitingExpired = findOverdueAwaitingChoice(parts, now);
             boolean sharedTimeUp =
@@ -718,7 +743,7 @@ public class AttemptLifecycleService {
                             || (effectiveDeadline != null
                                     && !finishedAt.isBefore(effectiveDeadline));
             if (overdue) {
-                advanceOverdueInLock(attempt, parts, finishedAt);
+                advanceOverdueInLock(attempt, parts, finishedAt, CloseSource.REQUEST);
                 return new CloseAttemptResult(
                         attempt,
                         parts,

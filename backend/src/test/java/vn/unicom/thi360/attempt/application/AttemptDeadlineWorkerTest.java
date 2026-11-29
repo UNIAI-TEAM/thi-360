@@ -9,7 +9,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -31,7 +30,6 @@ import vn.unicom.thi360.attempt.domain.AttemptTiming;
 import vn.unicom.thi360.attempt.domain.NavigationMode;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptRepository;
-import vn.unicom.thi360.shared.metrics.Thi360Metrics;
 
 /** Unit tests for {@link AttemptDeadlineWorker} multi-batch draining and tick cap (R2-6). */
 class AttemptDeadlineWorkerTest {
@@ -58,8 +56,7 @@ class AttemptDeadlineWorkerTest {
                         attemptPartRepository,
                         attemptLifecycleService,
                         transactionManager,
-                        Clock.fixed(NOW, ZoneOffset.UTC),
-                        new Thi360Metrics(new SimpleMeterRegistry()));
+                        Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -98,7 +95,7 @@ class AttemptDeadlineWorkerTest {
                             return Optional.of(openAttempt(id));
                         });
 
-        when(attemptLifecycleService.advanceOverdueInLock(any(), any(), any()))
+        when(attemptLifecycleService.advanceOverdueInLock(any(), any(), any(), any()))
                 .thenAnswer(
                         inv -> {
                             Attempt attempt = inv.getArgument(0);
@@ -116,7 +113,7 @@ class AttemptDeadlineWorkerTest {
         assertThat(capturedExcluded.get(0)).isEmpty();
         assertThat(capturedExcluded.get(1)).containsExactlyInAnyOrderElementsOf(batch0);
         verify(attemptLifecycleService)
-                .advanceOverdueInLock(argThat(a -> remainingId.equals(a.getId())), any(), any());
+                .advanceOverdueInLock(argThat(a -> remainingId.equals(a.getId())), any(), any(), any());
     }
 
     @Test
@@ -140,7 +137,7 @@ class AttemptDeadlineWorkerTest {
 
         when(attemptRepository.lockInProgressByIdSkipLocked(any()))
                 .thenAnswer(inv -> Optional.of(openAttempt(inv.getArgument(0))));
-        when(attemptLifecycleService.advanceOverdueInLock(any(), any(), any())).thenReturn(true);
+        when(attemptLifecycleService.advanceOverdueInLock(any(), any(), any(), any())).thenReturn(true);
 
         int progressed = worker.sweepOverdue();
 

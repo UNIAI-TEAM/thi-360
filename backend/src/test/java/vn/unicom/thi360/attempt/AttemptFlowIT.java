@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -37,6 +38,7 @@ import vn.unicom.thi360.commerce.entitlement.application.GrantOrderResult;
 import vn.unicom.thi360.commerce.spi.EntitlementPort;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.idempotency.IdempotentCommand;
+import vn.unicom.thi360.shared.metrics.Thi360Metrics;
 import vn.unicom.thi360.shared.outbox.OutboxPublisher;
 import vn.unicom.thi360.shared.security.Access;
 import vn.unicom.thi360.shared.security.CurrentUser;
@@ -91,7 +93,8 @@ class AttemptFlowIT extends AbstractAttemptDsIT {
                             finalAnswerWriter,
                             recordingNoopHook,
                             transactionManager,
-                            mutableClock);
+                            mutableClock,
+                            new Thi360Metrics(new SimpleMeterRegistry()));
 
             UUID userId = createStudent("flow-" + examCode);
             GrantOrderResult.Line line = grant(userId, examCode, 2, List.of());
@@ -542,7 +545,8 @@ class AttemptFlowIT extends AbstractAttemptDsIT {
                         countingWriter,
                         PartTransitionHook.NOOP,
                         transactionManager,
-                        mutableClock);
+                        mutableClock,
+                        new Thi360Metrics(new SimpleMeterRegistry()));
         assertThatThrownBy(
                         () ->
                                 runAsStudent(

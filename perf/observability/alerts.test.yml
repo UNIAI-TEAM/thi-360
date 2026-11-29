@@ -24,7 +24,7 @@ tests:
           - exp_labels: {severity: warning, job: api, instance: "api-1:9464"}
             exp_annotations:
               summary: "Pool cơ sở dữ liệu cạn trên api-1:9464"
-              description: "3 request đang chờ kết nối Hikari quá 30 giây."
+              description: "Có request chờ kết nối Hikari liên tục 30 giây (hiện 3)."
       - eval_time: 90s
         alertname: Thi360StoragePoolExhausted
         exp_alerts: []

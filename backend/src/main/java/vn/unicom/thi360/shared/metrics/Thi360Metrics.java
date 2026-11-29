@@ -11,6 +11,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ThreadPoolExecutor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -28,6 +30,8 @@ public class Thi360Metrics {
         REQUEST,
         WORKER
     }
+
+    private static final Logger log = LoggerFactory.getLogger(Thi360Metrics.class);
 
     private final MeterRegistry registry;
     private final Counter generationRejected;
@@ -85,15 +89,25 @@ public class Thi360Metrics {
     /**
      * Ghi một lượt quá hạn vừa đóng sau khi transaction đóng lượt commit, để lần đóng bị rollback hay
      * thua khóa không được đếm. {@code deadline} là {@code finished_at} mà lượt nhận (đúng hạn hiệu lực).
+     * Không bao giờ ném lỗi ra transaction đóng bài: số đo hỏng không được làm hỏng việc đóng.
      */
     public void attemptClosedAfterCommit(CloseSource source, Instant deadline, Instant closedAt) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            log.warn("Attempt close metric skipped: no transaction synchronization to wait for commit");
+            return;
+        }
         Counter counter = attemptsClosed.get(source);
         Duration lag = Duration.between(deadline, closedAt);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                counter.increment();
-                closeLag.record(lag);
+                try {
+                    counter.increment();
+                    closeLag.record(lag);
+                } catch (RuntimeException ex) {
+                    // afterCommit chạy trong luồng của request: ngoại lệ ở đây sẽ thành lỗi trả cho client.
+                    log.warn("Attempt close metric failed", ex);
+                }
             }
         });
     }

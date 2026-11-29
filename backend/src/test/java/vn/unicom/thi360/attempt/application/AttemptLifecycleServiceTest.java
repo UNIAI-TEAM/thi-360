@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +24,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.api.SubmitAttemptResponse;
@@ -41,6 +44,8 @@ import vn.unicom.thi360.commerce.spi.EntitlementPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.idempotency.IdempotentCommand;
+import vn.unicom.thi360.shared.metrics.Thi360Metrics;
+import vn.unicom.thi360.shared.metrics.Thi360Metrics.CloseSource;
 import vn.unicom.thi360.shared.outbox.OutboxPublisher;
 
 /** Unit tests for {@link AttemptLifecycleService} transaction/invariant guards (R1-9, R1-23, R1-24). */
@@ -62,6 +67,7 @@ class AttemptLifecycleServiceTest {
     private FinalAnswerWriter finalAnswerWriter;
     private PlatformTransactionManager transactionManager;
     private AttemptLifecycleService service;
+    private SimpleMeterRegistry meterRegistry;
 
     @BeforeEach
     void setUp() {
@@ -79,6 +85,7 @@ class AttemptLifecycleServiceTest {
         finalAnswerWriter = mock(FinalAnswerWriter.class);
         transactionManager = mock(PlatformTransactionManager.class);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        meterRegistry = new SimpleMeterRegistry();
 
         service =
                 new AttemptLifecycleService(
@@ -96,13 +103,84 @@ class AttemptLifecycleServiceTest {
                         finalAnswerWriter,
                         PartTransitionHook.NOOP,
                         transactionManager,
-                        Clock.fixed(NOW, ZoneOffset.UTC));
+                        Clock.fixed(NOW, ZoneOffset.UTC),
+                        new Thi360Metrics(meterRegistry));
+    }
+
+    @Test
+    void overdueCloseInLockIsCountedForItsSourceOnlyAfterCommit() {
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            Attempt attempt = openAttempt(AttemptTiming.SHARED, NOW.minusSeconds(30));
+
+            service.advanceOverdueInLock(attempt, List.of(), NOW, CloseSource.REQUEST);
+
+            assertThat(attempt.getEndReason()).isEqualTo(EndReason.TIME_UP);
+            assertThat(closedCount("request")).as("not before commit").isZero();
+            TransactionSynchronizationManager.getSynchronizations().forEach(s -> s.afterCommit());
+            assertThat(closedCount("request")).isEqualTo(1);
+            assertThat(closedCount("worker")).isZero();
+            assertThat(meterRegistry.get("thi360.attempt.close.lag").timer().totalTime(TimeUnit.SECONDS))
+                    .isEqualTo(30);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
+    }
+
+    @Test
+    void overdueCloseRolledBackIsNotCounted() {
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            Attempt attempt = openAttempt(AttemptTiming.SHARED, NOW.minusSeconds(30));
+
+            service.advanceOverdueInLock(attempt, List.of(), NOW, CloseSource.WORKER);
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+
+            assertThat(closedCount("worker")).isZero();
+            assertThat(meterRegistry.get("thi360.attempt.close.lag").timer().count()).isZero();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
+    }
+
+    @Test
+    void partOnlyAdvanceAndAlreadyClosedAttemptAreNotCounted() {
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            Attempt attempt = openAttempt(AttemptTiming.PER_PART, NavigationMode.FREE, null);
+            AttemptPart open = openPart(attempt.getId(), "P1", 0, NOW.plusSeconds(1800));
+            AttemptPart expired = openPart(attempt.getId(), "P2", 1, NOW.minusSeconds(60));
+            assertThat(service.advanceOverdueInLock(
+                            attempt, List.of(open, expired), NOW, CloseSource.REQUEST))
+                    .isTrue();
+
+            Attempt closed = openAttempt(AttemptTiming.SHARED, NOW.minusSeconds(30));
+            service.advanceOverdueInLock(closed, List.of(), NOW, CloseSource.WORKER);
+            assertThat(service.advanceOverdueInLock(closed, List.of(), NOW, CloseSource.REQUEST)).isFalse();
+            TransactionSynchronizationManager.getSynchronizations().forEach(s -> s.afterCommit());
+
+            assertThat(closedCount("request")).isZero();
+            assertThat(closedCount("worker")).isEqualTo(1);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
+    }
+
+    private double closedCount(String source) {
+        return meterRegistry.get("thi360.attempt.closed").tag("source", source).counter().count();
     }
 
     @Test
     void advanceOverdueInLockRequiresActiveTransaction() {
         Attempt attempt = openAttempt(AttemptTiming.SHARED, NOW.minusSeconds(5));
-        assertThatThrownBy(() -> service.advanceOverdueInLock(attempt, List.of(), NOW))
+        assertThatThrownBy(() -> service.advanceOverdueInLock(attempt, List.of(), NOW, CloseSource.REQUEST))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("active transaction");
     }
@@ -159,7 +237,7 @@ class AttemptLifecycleServiceTest {
             Attempt shared1 = openAttempt(AttemptTiming.SHARED, attemptLater);
             AttemptPart awaiting1 = awaitingChoicePart(shared1.getId(), choiceEarlier);
 
-            boolean mutated1 = service.advanceOverdueInLock(shared1, List.of(awaiting1), NOW);
+            boolean mutated1 = service.advanceOverdueInLock(shared1, List.of(awaiting1), NOW, CloseSource.REQUEST);
             assertThat(mutated1).isTrue();
             assertThat(shared1.getState()).isEqualTo(AttemptState.GRADING);
             assertThat(shared1.getEndReason()).isEqualTo(EndReason.CHOICE_TIMEOUT);
@@ -172,7 +250,7 @@ class AttemptLifecycleServiceTest {
             Attempt shared2 = openAttempt(AttemptTiming.SHARED, attemptEarlier);
             AttemptPart awaiting2 = awaitingChoicePart(shared2.getId(), choiceLater);
 
-            boolean mutated2 = service.advanceOverdueInLock(shared2, List.of(awaiting2), NOW);
+            boolean mutated2 = service.advanceOverdueInLock(shared2, List.of(awaiting2), NOW, CloseSource.REQUEST);
             assertThat(mutated2).isTrue();
             assertThat(shared2.getState()).isEqualTo(AttemptState.GRADING);
             assertThat(shared2.getEndReason()).isEqualTo(EndReason.TIME_UP);
@@ -195,7 +273,7 @@ class AttemptLifecycleServiceTest {
         TransactionSynchronizationManager.setActualTransactionActive(true);
         try {
             // Last part expired while earlier part is still open -> close only last part, keep attempt IN_PROGRESS.
-            boolean firstPass = service.advanceOverdueInLock(attempt, parts, NOW);
+            boolean firstPass = service.advanceOverdueInLock(attempt, parts, NOW, CloseSource.REQUEST);
             assertThat(firstPass).isTrue();
             assertThat(p1.getState()).isEqualTo(PartState.CLOSED);
             assertThat(p1.getCloseReason()).isEqualTo(PartCloseReason.TIME_UP);
@@ -205,7 +283,7 @@ class AttemptLifecycleServiceTest {
             assertThat(attempt.getEndReason()).isNull();
 
             // Once earlier part also expires, no non-terminal part remains -> close attempt TIME_UP.
-            boolean secondPass = service.advanceOverdueInLock(attempt, parts, p0Deadline.plusSeconds(5));
+            boolean secondPass = service.advanceOverdueInLock(attempt, parts, p0Deadline.plusSeconds(5), CloseSource.REQUEST);
             assertThat(secondPass).isTrue();
             assertThat(p0.getState()).isEqualTo(PartState.CLOSED);
             assertThat(p0.getCloseReason()).isEqualTo(PartCloseReason.TIME_UP);

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Duration;
@@ -39,6 +40,7 @@ import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort;
 import vn.unicom.thi360.questionbank.spi.QuestionAttachmentPort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.shared.idempotency.IdempotentCommand;
+import vn.unicom.thi360.shared.metrics.Thi360Metrics;
 import vn.unicom.thi360.shared.outbox.OutboxPublisher;
 
 class AttemptAudioServiceTest {
@@ -155,7 +157,8 @@ class AttemptAudioServiceTest {
                                                 mock(ObjectProvider.class),
                                         (AttemptAudioPlayRepository) null,
                                         mock(PlatformTransactionManager.class),
-                                        clock))
+                                        clock,
+                                        new Thi360Metrics(new SimpleMeterRegistry())))
                 .isInstanceOf(NullPointerException.class);
     }
 }

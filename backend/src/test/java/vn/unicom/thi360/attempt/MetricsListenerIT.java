@@ -16,6 +16,9 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -64,6 +67,8 @@ class MetricsListenerIT extends AbstractAttemptDsIT {
     static void metricsPort(DynamicPropertyRegistry registry) {
         registry.add("thi360.metrics.port", () -> METRICS_PORT);
         registry.add("thi360.metrics.outbox-poll-interval", () -> "PT0.2S");
+        // Endpoint actuator vẫn phải vắng khi có người thêm "prometheus" vào exposure (access: none, AC-43).
+        registry.add("management.endpoints.web.exposure.include", () -> "health,info,prometheus");
     }
 
     @Test
@@ -130,10 +135,27 @@ class MetricsListenerIT extends AbstractAttemptDsIT {
                 .max(java.time.Instant::compareTo)
                 .orElseThrow()
                 .plus(Duration.ofSeconds(30)));
+        double requestBefore = closed("request");
+        double workerBefore = closed("worker");
+        int openBefore = countInProgress();
         assertThat(performGetState(requestUserId, byRequest.getId()).getResponse().getStatus()).isEqualTo(200);
+        assertThat(closed("request") - requestBefore).isEqualTo(1);
+        int openAfterRequest = countInProgress();
+        assertThat(openBefore - openAfterRequest).isEqualTo(1);
         assertThat(deadlineWorker.sweepOverdue()).isGreaterThanOrEqualTo(1);
+        assertThat(closed("worker") - workerBefore)
+                .as("worker đếm đúng số lượt nó đóng, gồm lượt còn sót của test khác")
+                .isEqualTo(openAfterRequest - countInProgress())
+                .isGreaterThanOrEqualTo(1);
 
         awaitSample("thi360_outbox_pending", Map.of("topic", "attempt.finished"), 3);
+        Map<String, String> finishedTopic = Map.of("topic", "attempt.finished");
+        double ageBefore = sampleValue(send("GET", METRICS_PORT, "/metrics").body(),
+                "thi360_outbox_oldest_age_seconds", finishedTopic);
+        mutableClock.setAt(mutableClock.instant().plus(Duration.ofSeconds(120)));
+        assertThat(sampleValue(send("GET", METRICS_PORT, "/metrics").body(),
+                        "thi360_outbox_oldest_age_seconds", finishedTopic))
+                .isGreaterThanOrEqualTo(ageBefore + 120);
         while (outboxRelay.relayBatch() > 0) {
             // Sự kiện còn lại của test khác trong cùng cơ sở dữ liệu đi trước theo created_at.
         }
@@ -155,10 +177,10 @@ class MetricsListenerIT extends AbstractAttemptDsIT {
                 "jvm_memory_used_bytes",
                 "jvm_threads_live_threads");
         assertThat(sampleValue(scrape, "thi360_generation_duration_seconds_count", Map.of())).isGreaterThanOrEqualTo(3);
-        assertThat(sampleValue(scrape, "thi360_attempt_closed_total", Map.of("source", "request"))).isEqualTo(1);
-        assertThat(sampleValue(scrape, "thi360_attempt_closed_total", Map.of("source", "worker")))
-                .isGreaterThanOrEqualTo(1);
         assertThat(sampleValue(scrape, "thi360_attempt_close_lag_seconds_count", Map.of())).isGreaterThanOrEqualTo(2);
+        assertThat(sampleValue(scrape, "thi360_attempt_close_lag_seconds_sum", Map.of()))
+                .as("cả hai lượt đóng 30 giây sau hạn")
+                .isGreaterThanOrEqualTo(60);
         assertThat(sampleValue(scrape, "thi360_grading_duration_seconds_count", Map.of())).isGreaterThanOrEqualTo(3);
         for (String uri : List.of(
                 "/api/v1/me/attempts",
@@ -193,6 +215,70 @@ class MetricsListenerIT extends AbstractAttemptDsIT {
                 assertThat(identifiers).as("identifier in %s", sample).doesNotContain(value);
             }
         }
+    }
+
+    @Test
+    void eachOverdueCloseIsCountedOnceAndOnTimeSubmitIsNot() throws Exception {
+        UUID onTimeUserId = createStudent("metrics-ontime");
+        Attempt onTime = startAndAwaitOpen(onTimeUserId, "metrics-ontime",
+                grant(onTimeUserId, "DS-HSA-PART-MATH-MINI", 1, List.of()).entitlementId(), null);
+        UUID onTimeSid = claimSession(onTimeUserId, onTime.getId());
+        double totalBeforeSubmit = closed("request") + closed("worker");
+        assertThat(performSubmit(onTimeUserId, onTime.getId(), "metrics-ontime-1", onTimeSid, null)
+                        .getResponse().getStatus())
+                .isEqualTo(200);
+        assertThat(closed("request") + closed("worker")).isEqualTo(totalBeforeSubmit);
+
+        UUID userId = createStudent("metrics-race");
+        Attempt raced = startAndAwaitOpen(userId, "metrics-race",
+                grant(userId, "DS-HSA-PART-MATH-MINI", 1, List.of()).entitlementId(), null);
+        UUID sid = claimSession(userId, raced.getId());
+        mutableClock.setAt(attemptPartRepository.findByAttemptIdOrderByOrdAsc(raced.getId()).getFirst()
+                .getDeadlineAt().plus(Duration.ofSeconds(30)));
+        int openBefore = countInProgress();
+        double totalBefore = closed("request") + closed("worker");
+
+        CountDownLatch go = new CountDownLatch(1);
+        CompletableFuture<Integer> heartbeat = CompletableFuture.supplyAsync(() -> {
+            await(go);
+            try {
+                return performHeartbeat(userId, raced.getId(), sid).getResponse().getStatus();
+            } catch (Exception ex) {
+                throw new IllegalStateException(ex);
+            }
+        });
+        CompletableFuture<Integer> sweep = CompletableFuture.supplyAsync(() -> {
+            await(go);
+            return deadlineWorker.sweepOverdue();
+        });
+        go.countDown();
+        heartbeat.get(30, TimeUnit.SECONDS);
+        sweep.get(30, TimeUnit.SECONDS);
+
+        assertThat(attemptRepository.findById(raced.getId()).orElseThrow().getState())
+                .isNotEqualTo(vn.unicom.thi360.attempt.domain.AttemptState.IN_PROGRESS);
+        assertThat(closed("request") + closed("worker") - totalBefore)
+                .as("mỗi lượt vừa đóng được đếm đúng một lần dù request và worker tranh nhau")
+                .isEqualTo(openBefore - countInProgress());
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    private double closed(String source) throws Exception {
+        return sampleValue(send("GET", METRICS_PORT, "/metrics").body(),
+                "thi360_attempt_closed_total", Map.of("source", source));
+    }
+
+    private int countInProgress() {
+        return jdbc.queryForObject(
+                "SELECT COUNT(*) FROM attempt.attempt WHERE state = 'IN_PROGRESS'", Integer.class);
     }
 
     @Test

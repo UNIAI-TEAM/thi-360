@@ -70,6 +70,7 @@ import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.idempotency.IdempotentCommand;
 import vn.unicom.thi360.shared.ids.Ids;
+import vn.unicom.thi360.shared.metrics.Thi360Metrics.CloseSource;
 
 /**
  * Handles after-start Part 3 choice confirmation, background generation, manual & worker retry,
@@ -418,7 +419,7 @@ public class AttemptChoiceService {
             throw new ConflictException("CHOICE_WINDOW_CLOSED");
         }
 
-        attemptLifecycleService.advanceOverdueInLock(attempt, parts, lockNow);
+        attemptLifecycleService.advanceOverdueInLock(attempt, parts, lockNow, CloseSource.REQUEST);
 
         if (part.getState() == PartState.SKIPPED
                 && part.getCloseReason() == PartCloseReason.CHOICE_TIMEOUT) {
