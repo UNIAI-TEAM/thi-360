@@ -86,8 +86,8 @@ class ChargeSignCorpusInstrumentedTest {
     /**
      * With markers removed the display list equals RaTeX's own (a data class: every item plus width, height and
      * depth), so `RaTeXRenderer.draw` paints the same pixels. Where no sign is selected the engine's drawable,
-     * strokes included, must also paint exactly what RaTeX alone paints; that catches a prefix applied to a
-     * formula without `\ce`.
+     * strokes included, must also paint exactly what RaTeX alone paints. A formula without `\ce` must have no
+     * selected sign, which catches the prefix being applied to it.
      */
     @Test
     fun markerPrefixLeavesEveryLayoutUnchanged() {
