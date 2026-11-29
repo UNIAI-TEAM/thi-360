@@ -106,6 +106,30 @@ jobs:
             adb logcat -b all -v threadtime > "$diag/logcat-all.txt" 2>&1 &
             logcat_pid=$!
             trap collect_diagnostics EXIT
+            # The action injects `input keyevent 82` right after sys.boot_completed, often while the
+            # launcher is the focused app but has no window yet. InputDispatcher then raises an ANR
+            # against the launcher and its "Application Not Responding" dialog keeps window focus for
+            # the whole session, so no test activity can get focus or show the soft keyboard.
+            # Hiding error dialogs makes the system kill the hung launcher instead (it restarts as
+            # home); a crash or ANR of the app under test still fails its test via instrumentation.
+            clear_boot_error_dialogs() {
+              adb logcat -d -b events | grep -E ' am_anr ' || echo "no ANR since boot"
+              adb shell settings put global hide_error_dialogs 1
+              for _ in $(seq 1 60); do
+                focus=$(adb shell dumpsys window displays | grep -m1 'mCurrentFocus=' || true)
+                blocked=$(printf '%s' "$focus" | grep -oE 'Application (Not Responding|Error): [^ }]+' | sed 's/.*: //' || true)
+                if [ -n "$blocked" ]; then
+                  echo "closing error dialog of $blocked"
+                  adb shell am force-stop "$blocked"
+                elif printf '%s' "$focus" | grep -q 'mCurrentFocus=Window{'; then
+                  return 0
+                fi
+                sleep 1
+              done
+              echo "no focused window 60s after boot: $focus"
+              return 1
+            }
+            clear_boot_error_dialogs
             device_state before-tests
             cd apps/android
             ./gradlew :app:connectedDevDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notPackage=vn.unicom.thi360.smoke -Pandroid.testInstrumentationRunnerArguments.notClass=vn.unicom.thi360.feature.richcontent.FormulaCorpusInstrumentedTest,vn.unicom.thi360.feature.richcontent.FormulaSheetInstrumentedTest,vn.unicom.thi360.feature.richcontent.RichSamplesScreenshotInstrumentedTest,vn.unicom.thi360.feature.question.QuestionSamplesScreenshotInstrumentedTest

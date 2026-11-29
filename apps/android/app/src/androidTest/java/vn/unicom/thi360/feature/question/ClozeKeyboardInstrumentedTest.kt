@@ -115,7 +115,7 @@ class ClozeKeyboardInstrumentedTest {
             composeRule.activity.window.decorView,
         ).first()
 
-        SoftKeyboardDiagnostics.dumpOnFailure("cloze") { awaitAndShowSoftKeyboard(blankEditText) }
+        awaitAndShowSoftKeyboard(blankEditText)
 
         composeRule.waitUntil(timeoutMillis = 15_000L) {
             val decor = composeRule.activity.window.decorView

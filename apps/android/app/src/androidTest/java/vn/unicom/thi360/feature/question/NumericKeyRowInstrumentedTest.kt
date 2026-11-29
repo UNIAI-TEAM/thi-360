@@ -113,7 +113,7 @@ class NumericKeyRowInstrumentedTest {
             composeRule.activity.window.decorView,
         ).first()
 
-        SoftKeyboardDiagnostics.dumpOnFailure("numeric") { awaitAndShowSoftKeyboard(editText) }
+        awaitAndShowSoftKeyboard(editText)
 
         composeRule.onNodeWithTag(QuestionTestTags.numericKey("minus")).performClick()
         composeRule.waitForIdle()
