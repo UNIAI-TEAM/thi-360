@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Duration;
@@ -12,7 +13,9 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import vn.unicom.thi360.attempt.application.AttemptAccessGate;
+import vn.unicom.thi360.attempt.application.AttemptAssetProperties;
 import vn.unicom.thi360.attempt.application.AttemptAssetService;
+import vn.unicom.thi360.attempt.application.AttemptAssetSets;
 import vn.unicom.thi360.attempt.application.AttemptAudioFileCheck;
 import vn.unicom.thi360.attempt.application.AttemptAudioProperties;
 import vn.unicom.thi360.attempt.application.AttemptGuard;
@@ -39,6 +42,7 @@ import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort;
 import vn.unicom.thi360.questionbank.spi.QuestionAttachmentPort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.shared.idempotency.IdempotentCommand;
+import vn.unicom.thi360.shared.metrics.Thi360Metrics;
 import vn.unicom.thi360.shared.outbox.OutboxPublisher;
 
 class AttemptAudioServiceTest {
@@ -88,11 +92,11 @@ class AttemptAudioServiceTest {
                                         mock(AttemptAccessGate.class),
                                         mock(AttemptGuard.class),
                                         mock(AttemptPartRepository.class),
-                                        mock(AttemptItemRepository.class),
                                         null,
-                                        mock(QuestionSourcePort.class),
+                                        mock(AttemptAssetSets.class),
                                         mock(QuestionAssetContentPort.class),
                                         mock(PlatformTransactionManager.class),
+                                        new AttemptAssetProperties(null, null, null),
                                         clock))
                 .isInstanceOf(NullPointerException.class);
 
@@ -155,7 +159,8 @@ class AttemptAudioServiceTest {
                                                 mock(ObjectProvider.class),
                                         (AttemptAudioPlayRepository) null,
                                         mock(PlatformTransactionManager.class),
-                                        clock))
+                                        clock,
+                                        new Thi360Metrics(new SimpleMeterRegistry())))
                 .isInstanceOf(NullPointerException.class);
     }
 }

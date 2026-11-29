@@ -12,6 +12,7 @@ import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import org.springframework.stereotype.Component;
+import vn.unicom.thi360.shared.metrics.Thi360Metrics;
 
 /**
  * Bounded background executor for paper generation on both {@code api} and {@code worker} profiles
@@ -24,10 +25,12 @@ public class GenerationExecutor {
     private final ThreadPoolExecutor executor;
     private final Duration maxQueueWait;
     private final Clock clock;
+    private final Thi360Metrics metrics;
 
-    public GenerationExecutor(AttemptGenerationProperties properties, Clock clock) {
+    public GenerationExecutor(AttemptGenerationProperties properties, Clock clock, Thi360Metrics metrics) {
         Objects.requireNonNull(properties, "properties must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.metrics = Objects.requireNonNull(metrics, "metrics must not be null");
         this.maxQueueWait = properties.maxQueueWait();
         BlockingQueue<Runnable> queue = properties.queueCapacity() == 0
                 ? new SynchronousQueue<>()
@@ -40,6 +43,7 @@ public class GenerationExecutor {
                 queue,
                 Thread.ofPlatform().name("attempt-gen-", 0).factory(),
                 new ThreadPoolExecutor.AbortPolicy());
+        metrics.bindGenerationExecutor(executor);
     }
 
     /**
@@ -54,12 +58,14 @@ public class GenerationExecutor {
             executor.execute(() -> {
                 Duration waited = Duration.between(enqueuedAt, clock.instant());
                 if (waited.compareTo(maxQueueWait) > 0) {
+                    metrics.generationRejected();
                     onBusy.run();
                 } else {
-                    task.run();
+                    metrics.timeGeneration(task);
                 }
             });
         } catch (RejectedExecutionException ex) {
+            metrics.generationRejected();
             onBusy.run();
         }
     }

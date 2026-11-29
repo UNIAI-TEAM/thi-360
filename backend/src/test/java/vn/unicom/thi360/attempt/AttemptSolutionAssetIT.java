@@ -160,7 +160,7 @@ class AttemptSolutionAssetIT extends AbstractAttemptDsIT {
             Mockito.doAnswer(inv -> {
                 txActiveDuringLoad.set(TransactionSynchronizationManager.isActualTransactionActive());
                 return inv.callRealMethod();
-            }).when(questionAssetContentPort).loadContent(any());
+            }).when(questionAssetContentPort).open(any(), any());
 
             // SCORED + FULL_SOLUTION -> 200 with Cache-Control: private, no-store
             jdbc.update(

@@ -1126,7 +1126,7 @@
     "feature2": "Instant scoring upon submission",
     "feature3": "Detailed solutions and weak-area focus",
     "forgotLink": "Forgot password?",
-    "headline": "HSA & QDA Aptitude Exam Preparation",
+    "headline": "Practice for aptitude, admission and high school graduation exams",
     "hidePassword": "Hide password",
     "identifierLabel": "Username or email",
     "identifierPlaceholder": "Enter username or email",
@@ -1143,7 +1143,7 @@
     "title": "Sign in"
   },
   "metadata": {
-    "description": "Online practice that follows the real exam structure: HSA, QDA, BCA, V-ACT, SPT, SP2E, high school graduation",
+    "description": "Online practice that follows the real exam structure of aptitude, admission and high school graduation exams",
     "title": "Thi360 — Online exam practice",
     "titleTemplate": "{title} · Thi360"
   },

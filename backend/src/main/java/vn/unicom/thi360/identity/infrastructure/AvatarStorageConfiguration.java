@@ -28,6 +28,9 @@ class AvatarStorageConfiguration {
                 s3.accessKey(),
                 s3.secretKey(),
                 s3.region(),
-                s3.autoCreateBucket()));
+                s3.autoCreateBucket(),
+                s3.poolMax(),
+                s3.poolAcquireTimeout()),
+                null);
     }
 }

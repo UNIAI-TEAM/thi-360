@@ -2,14 +2,18 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { countWords } from "../../question/count-words";
+import { collectChargeSignCases, R1_TABLE } from "./reference-set/charge-sign-cases";
 import { buildCatalogueDraftEntries, collectRepoSampleDraftEntries } from "./reference-set/extract";
 import {
   assignSheetKeys,
+  buildChargeSignFrameDocument,
   buildSheetHtmlDocument,
   evaluateAllDraftEntries,
+  evaluateFormulaWithRenderMath,
+  getFormulaStylesheetHrefs,
   getInstalledKatexVersion,
-  getKatexCssHref,
   sha256Hex,
+  type ChargeSignFrameTile,
   type SheetTile,
 } from "./reference-set/render";
 import type {
@@ -42,9 +46,12 @@ const INDEX_PATH = path.join(CONTRACTS_DIR, "index.json");
 const WORD_COUNT_PATH = path.join(CONTRACTS_DIR, "word-count.json");
 const WEB_RENDERS_DIR = path.join(CONTRACTS_DIR, "web-renders");
 const MANIFEST_PATH = path.join(WEB_RENDERS_DIR, "manifest.json");
+const CHARGE_SIGN_CASES_PATH = path.join(CONTRACTS_DIR, "charge-sign-cases.json");
 const CATALOGUE_PATH = path.join(REPO_ROOT, "docs/specs/fixtures/formula-catalogue.json");
 const ACCEPTANCE_PATH = path.join(REPO_ROOT, "docs/acceptance/app-hoc-vien-cong-thi.md");
 const SHEETS_HTML_DIR = path.join(REPO_ROOT, "e2e/test-results/formula-sheets/html");
+const CHARGE_SIGN_FRAME_PATH = path.join(REPO_ROOT, "e2e/test-results/formula-sheets/charge-sign-frame.html");
+const CHARGE_SIGN_FRAME_ROWS = [1, 2, 7, 8];
 
 const WRITE_MODE = process.env.RICH_TEXT_REFERENCE_WRITE === "1";
 const SHEETS_MODE = process.env.RICH_TEXT_REFERENCE_SHEETS === "1";
@@ -154,15 +161,26 @@ describe("rich-text reference set (RT-1)", () => {
 
       rmSync(SHEETS_HTML_DIR, { recursive: true, force: true });
       mkdirSync(SHEETS_HTML_DIR, { recursive: true });
-      const katexCssHref = getKatexCssHref();
+      const stylesheetHrefs = getFormulaStylesheetHrefs();
       for (const [sheetName, tiles] of tilesBySheet) {
-        const htmlDoc = buildSheetHtmlDocument(sheetName, tiles, katexCssHref);
+        const htmlDoc = buildSheetHtmlDocument(sheetName, tiles, stylesheetHrefs);
         writeFileSync(path.join(SHEETS_HTML_DIR, `${sheetName}.html`), htmlDoc, "utf8");
       }
+
+      writeStableJson(CHARGE_SIGN_CASES_PATH, await collectChargeSignCases(computedEntries));
+
+      const frameTiles: ChargeSignFrameTile[] = [];
+      for (const row of CHARGE_SIGN_FRAME_ROWS) {
+        for (const [n, latex] of R1_TABLE[row - 1]!.entries()) {
+          const { renderedHtml } = await evaluateFormulaWithRenderMath(latex, "inline");
+          frameTiles.push({ id: `R1-${row}-${n + 1}`, row, renderedHtml });
+        }
+      }
+      writeFileSync(CHARGE_SIGN_FRAME_PATH, buildChargeSignFrameDocument(frameTiles, stylesheetHrefs), "utf8");
     }
 
     formulasFile = readJson<FormulasFile>(FORMULAS_PATH);
-  }, 60_000);
+  }, 120_000);
 
   it("entriesCarrySource", () => {
     const groupKindById = new Map<string, "curriculum" | "syntax">();
@@ -817,5 +835,14 @@ describe("rich-text reference set (RT-1)", () => {
 
     const versionErrors = validateWebRendersManifest(manifest, computedHashBySheetKey, "0.99.0");
     expect(versionErrors.some((msg) => msg.includes("katexVersion") && msg.includes("formula-sheets.config.ts"))).toBe(true);
+  });
+
+  it("sheetPageLoadsWebFormulaCss", () => {
+    const hrefs = getFormulaStylesheetHrefs();
+    const page = buildSheetHtmlDocument("CH-01", [], hrefs);
+    const linked = [...page.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map((match) => match[1]!);
+    expect(linked).toEqual(hrefs);
+    expect(linked.map((href) => path.basename(new URL(href).pathname))).toEqual(["katex.min.css", "math-render.css"]);
+    for (const href of linked) expect(existsSync(new URL(href)), href).toBe(true);
   });
 });

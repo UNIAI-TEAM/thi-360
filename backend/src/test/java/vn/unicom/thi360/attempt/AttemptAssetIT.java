@@ -89,12 +89,12 @@ class AttemptAssetIT extends AbstractAttemptDsIT {
                     qId,
                     firstItem.getId());
 
-            // Prompt image served with inline disposition, no-store cache, nosniff, and NO X-Attempt-Session header
+            // Prompt image served with inline disposition, private max-age cache (spec R-5), nosniff, and NO X-Attempt-Session header
             MvcResult promptRes = performGetAsset(userId, attempt.getId(), promptAssetId);
             assertThat(promptRes.getResponse().getStatus()).isEqualTo(200);
             assertThat(promptRes.getResponse().getContentType()).isEqualTo("image/png");
             assertThat(promptRes.getResponse().getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
-            assertThat(promptRes.getResponse().getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("private, no-store");
+            assertThat(promptRes.getResponse().getHeader(HttpHeaders.CACHE_CONTROL)).matches("private, max-age=\\d+");
             assertThat(promptRes.getResponse().getHeader(HttpHeaders.CONTENT_DISPOSITION)).startsWith("inline;");
             assertThat(promptRes.getResponse().getContentAsByteArray()).isEqualTo(promptBytes);
 
@@ -110,7 +110,7 @@ class AttemptAssetIT extends AbstractAttemptDsIT {
             assertThat(attRes.getResponse().getStatus()).isEqualTo(200);
             assertThat(attRes.getResponse().getContentType()).isEqualTo("application/pdf");
             assertThat(attRes.getResponse().getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
-            assertThat(attRes.getResponse().getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("private, no-store");
+            assertThat(attRes.getResponse().getHeader(HttpHeaders.CACHE_CONTROL)).matches("private, max-age=\\d+");
             assertThat(attRes.getResponse().getHeader(HttpHeaders.CONTENT_DISPOSITION)).startsWith("attachment;");
             assertThat(attRes.getResponse().getContentAsByteArray()).isEqualTo(attBytes);
 
@@ -359,25 +359,52 @@ class AttemptAssetIT extends AbstractAttemptDsIT {
                                             new QuestionBody.ChoiceOption("o2", "<p>B</p>", false)),
                                     true),
                             createdQuestions);
+            UUID outAssetId =
+                    saveStoredAsset(
+                            adminId,
+                            QuestionAssetKind.IMAGE,
+                            "out.png",
+                            "image/png",
+                            "OUT-BYTES".getBytes(StandardCharsets.UTF_8),
+                            createdAssets);
+            UUID outQ =
+                    createAndReadyQuestion(
+                            adminId,
+                            QuestionType.SINGLE_CHOICE,
+                            BigDecimal.ONE,
+                            "<p>Out <img data-asset-id=\"" + outAssetId + "\"></p>",
+                            null,
+                            List.of(),
+                            new QuestionBody.SingleChoiceBody(
+                                    QuestionType.SINGLE_CHOICE,
+                                    List.of(
+                                            new QuestionBody.ChoiceOption("o1", "<p>A</p>", true),
+                                            new QuestionBody.ChoiceOption("o2", "<p>B</p>", false)),
+                                    true),
+                            createdQuestions);
 
             GrantOrderResult.Line line = grant(userId, "DS-HSA-PART-MATH-MINI", 2, List.of());
             Attempt attempt = startAndAwaitOpen(userId, "oos-asset", line.entitlementId(), null);
             AttemptPart p0 = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId()).getFirst();
-            AttemptItem item = attemptItemRepository.findByPartIdOrderByOrdAsc(p0.getId()).getFirst();
+            List<AttemptItem> p0Items = attemptItemRepository.findByPartIdOrderByOrdAsc(p0.getId());
 
+            // in_scope never changes once a part is generated (spec AC-36): both items are set up before
+            // the first asset request, one in scope and one out of scope.
             jdbc.update(
                     "UPDATE attempt.attempt_item SET question_id = ?, question_version_no = 1, question_type = 'SINGLE_CHOICE', in_scope = true WHERE id = ?",
                     oosQ,
-                    item.getId());
+                    p0Items.get(0).getId());
+            jdbc.update(
+                    "UPDATE attempt.attempt_item SET question_id = ?, question_version_no = 1, question_type = 'SINGLE_CHOICE', in_scope = false WHERE id = ?",
+                    outQ,
+                    p0Items.get(1).getId());
 
             MvcResult inScopeRes = performGetAsset(userId, attempt.getId(), oosAssetId);
             assertThat(inScopeRes.getResponse().getStatus()).isEqualTo(200);
             assertThat(inScopeRes.getResponse().getContentAsByteArray())
                     .isEqualTo("OOS-BYTES".getBytes(StandardCharsets.UTF_8));
 
-            jdbc.update("UPDATE attempt.attempt_item SET in_scope = false WHERE id = ?", item.getId());
-
-            MvcResult oosRes = performGetAsset(userId, attempt.getId(), oosAssetId);
+            MvcResult oosRes = performGetAsset(userId, attempt.getId(), outAssetId);
             assertThat(oosRes.getResponse().getStatus()).isEqualTo(404);
             assertThat(json(oosRes).path("code").asText()).isEqualTo("NOT_FOUND");
         } finally {
@@ -793,19 +820,6 @@ class AttemptAssetIT extends AbstractAttemptDsIT {
                         .isEqualTo(404);
             }
 
-            // 3. QUESTION_SET parent/child in_scope visibility
-            // Flip all children in_scope=false -> parent passage becomes 404
-            jdbc.update("UPDATE attempt.attempt_item SET in_scope = false WHERE parent_item_id = ?", setItemId);
-            assertThat(performGetAsset(userId, attempt.getId(), setPassageId).getResponse().getStatus()).isEqualTo(404);
-            assertThat(performGetAsset(userId, attempt.getId(), childStemId).getResponse().getStatus()).isEqualTo(404);
-
-            // Restore children in_scope=true and flip parent QUESTION_SET in_scope=false -> child assets become 404
-            jdbc.update("UPDATE attempt.attempt_item SET in_scope = true WHERE parent_item_id = ?", setItemId);
-            jdbc.update("UPDATE attempt.attempt_item SET in_scope = false WHERE id = ?", setItemId);
-            assertThat(performGetAsset(userId, attempt.getId(), setPassageId).getResponse().getStatus()).isEqualTo(404);
-            assertThat(performGetAsset(userId, attempt.getId(), childStemId).getResponse().getStatus()).isEqualTo(404);
-            assertThat(performGetAsset(userId, attempt.getId(), childOptId).getResponse().getStatus()).isEqualTo(404);
-
             // 5. Close SHARED attempt at deadline -> Part 1 becomes PartState.SKIPPED -> skipped asset returns 404
             mutableClock.setAt(attempt.getDeadlineAt().plusSeconds(5));
             assertThat(performGetState(userId, attempt.getId()).getResponse().getStatus()).isEqualTo(200);
@@ -813,6 +827,34 @@ class AttemptAssetIT extends AbstractAttemptDsIT {
                     .isEqualTo(PartState.SKIPPED);
             assertThat(performGetAsset(userId, attempt.getId(), skippedId).getResponse().getStatus())
                     .isEqualTo(404);
+
+            // 3. QUESTION_SET parent/child in_scope visibility. in_scope never changes once a part is
+            // generated (spec AC-36), so both shapes are built on a fresh attempt before its first asset
+            // request: one set with every child out of scope (parent passage hidden), one set with the
+            // parent out of scope (its in-scope children hidden too).
+            Attempt scoped =
+                    startAndAwaitOpen(
+                            userId,
+                            "ac16-scope",
+                            line.entitlementId(),
+                            new vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput("CA2", null));
+            AttemptPart scopedP0 = attemptPartRepository.findByAttemptIdOrderByOrdAsc(scoped.getId()).getFirst();
+            jdbc.update("DELETE FROM attempt.attempt_item WHERE part_id = ?", scopedP0.getId());
+            UUID outChildrenSetId = vn.unicom.thi360.shared.ids.Ids.newId();
+            UUID outParentSetId = vn.unicom.thi360.shared.ids.Ids.newId();
+            attemptItemRepository.saveAllAndFlush(
+                    List.of(
+                            AttemptItem.create(outChildrenSetId, scoped.getId(), scopedP0.getId(), null, "SEC", "TOAN", "B", null, 0, null, 0, setQ, 1, QuestionType.QUESTION_SET, new BigDecimal("2"), null),
+                            AttemptItem.create(vn.unicom.thi360.shared.ids.Ids.newId(), scoped.getId(), scopedP0.getId(), null, "SEC", "TOAN", "B", outChildrenSetId, 1, 1, 1, child1QId, 1, QuestionType.SINGLE_CHOICE, BigDecimal.ONE, List.of("c1a", "c1b")),
+                            AttemptItem.create(vn.unicom.thi360.shared.ids.Ids.newId(), scoped.getId(), scopedP0.getId(), null, "SEC", "TOAN", "B", outChildrenSetId, 2, 2, 1, child2QId, 1, QuestionType.SHORT_ANSWER, BigDecimal.ONE, null),
+                            AttemptItem.create(outParentSetId, scoped.getId(), scopedP0.getId(), null, "SEC", "TOAN", "B", null, 3, null, 0, setQ, 1, QuestionType.QUESTION_SET, new BigDecimal("2"), null),
+                            AttemptItem.create(vn.unicom.thi360.shared.ids.Ids.newId(), scoped.getId(), scopedP0.getId(), null, "SEC", "TOAN", "B", outParentSetId, 4, 3, 1, child1QId, 1, QuestionType.SINGLE_CHOICE, BigDecimal.ONE, List.of("c1a", "c1b")),
+                            AttemptItem.create(vn.unicom.thi360.shared.ids.Ids.newId(), scoped.getId(), scopedP0.getId(), null, "SEC", "TOAN", "B", outParentSetId, 5, 4, 1, child2QId, 1, QuestionType.SHORT_ANSWER, BigDecimal.ONE, null)));
+            jdbc.update("UPDATE attempt.attempt_item SET in_scope = false WHERE parent_item_id = ?", outChildrenSetId);
+            jdbc.update("UPDATE attempt.attempt_item SET in_scope = false WHERE id = ?", outParentSetId);
+            assertThat(performGetAsset(userId, scoped.getId(), setPassageId).getResponse().getStatus()).isEqualTo(404);
+            assertThat(performGetAsset(userId, scoped.getId(), childStemId).getResponse().getStatus()).isEqualTo(404);
+            assertThat(performGetAsset(userId, scoped.getId(), childOptId).getResponse().getStatus()).isEqualTo(404);
         } finally {
             AttemptTestFixtures.cleanupSyntheticQuestions(jdbc, createdQuestions);
             cleanupSyntheticAssets(createdAssets);

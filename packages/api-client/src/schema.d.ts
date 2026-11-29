@@ -39836,6 +39836,22 @@ export interface operations {
             /** @description Nội dung tệp tài nguyên */
             200: {
                 headers: {
+                    "Accept-Ranges"?: string;
+                    /** @description Ảnh và tệp đính kèm của lượt đang làm: private, max-age=<số giây tới hạn sớm nhất, tối đa 3600>; lượt đã kết thúc: private, max-age=300; audio hoặc hạn còn dưới 1 giây: private, no-store */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Một đoạn của tệp khi request có header Range một đoạn hợp lệ; Range nhiều đoạn trả 200 đủ thân */
+            206: {
+                headers: {
+                    /** @description Ảnh và tệp đính kèm của lượt đang làm: private, max-age=<số giây tới hạn sớm nhất, tối đa 3600>; lượt đã kết thúc: private, max-age=300; audio hoặc hạn còn dưới 1 giây: private, no-store */
+                    "Cache-Control"?: string;
+                    /** @description bytes <đầu>-<cuối>/<độ dài tệp> */
+                    "Content-Range"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -39904,6 +39920,15 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["ApiError"];
                 };
+            };
+            /** @description Header Range sai cú pháp hoặc nằm ngoài độ dài tệp; thân rỗng, Cache-Control: private, no-store */
+            416: {
+                headers: {
+                    /** @description bytes *\/<độ dài tệp> */
+                    "Content-Range"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unprocessable Entity */
             422: {
