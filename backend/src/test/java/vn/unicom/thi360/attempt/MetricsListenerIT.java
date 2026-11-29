@@ -19,7 +19,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,6 +39,7 @@ import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
 import vn.unicom.thi360.attempt.domain.AttemptPart;
 import vn.unicom.thi360.commerce.entitlement.application.GrantOrderResult;
+import vn.unicom.thi360.shared.metrics.MetricLabelAudit;
 import vn.unicom.thi360.shared.outbox.OutboxRelay;
 
 /**
@@ -52,10 +52,6 @@ class MetricsListenerIT extends AbstractAttemptDsIT {
 
     private static final int METRICS_PORT = freePort();
     private static final Pattern SAMPLE = Pattern.compile("^([a-zA-Z_:][a-zA-Z0-9_:]*)(\\{(.*)})? (\\S+)$");
-    private static final Pattern LABEL = Pattern.compile("([a-zA-Z_][a-zA-Z0-9_]*)=\"((?:[^\"\\\\]|\\\\.)*)\"");
-    private static final Pattern UUID_LIKE =
-            Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
-    private static final Pattern IPV4 = Pattern.compile("\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b");
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
@@ -201,21 +197,10 @@ class MetricsListenerIT extends AbstractAttemptDsIT {
         List<String> identifiers = List.of(
                 userId.toString(), workerUserId.toString(), requestUserId.toString(),
                 submitted.getId().toString(), byWorker.getId().toString(), byRequest.getId().toString());
-        for (String sample : scrape.lines().filter(l -> !l.startsWith("#") && !l.isBlank()).toList()) {
-            Matcher matcher = SAMPLE.matcher(sample);
-            assertThat(matcher.matches()).as("sample line %s", sample).isTrue();
-            String labels = matcher.group(3) == null ? "" : matcher.group(3);
-            Matcher label = LABEL.matcher(labels);
-            while (label.find()) {
-                String value = label.group(2);
-                assertThat(UUID_LIKE.matcher(value).find()).as("UUID in %s", sample).isFalse();
-                assertThat(IPV4.matcher(value).find()).as("IPv4 in %s", sample).isFalse();
-                assertThat(value).as("Redis host in %s", sample)
-                        .doesNotContain(REDIS.getHost() + ":")
-                        .doesNotContain(String.valueOf(REDIS.getMappedPort(6379)));
-                assertThat(identifiers).as("identifier in %s", sample).doesNotContain(value);
-            }
-        }
+        assertThat(MetricLabelAudit.violations(scrape, identifiers, List.of(
+                        REDIS.getHost() + ":", String.valueOf(REDIS.getMappedPort(6379)))))
+                .as("nhãn mang định danh, địa chỉ hay tên máy")
+                .isEmpty();
     }
 
     @Test
