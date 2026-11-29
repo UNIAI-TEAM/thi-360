@@ -2,6 +2,7 @@ package vn.unicom.thi360.identity.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -18,7 +19,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -46,6 +47,7 @@ public class PermissionCatalogSync implements SmartInitializingSingleton {
             "SELECT pg_try_advisory_xact_lock(hashtext('identity.permission_catalog'), hashtext('sync'))";
     private static final String SYNC_LOCK =
             "SELECT pg_advisory_xact_lock(hashtext('identity.permission_catalog'), hashtext('sync'))";
+    private static final String LOCK_NOT_AVAILABLE = "55P03";
 
     /**
      * Khóa một lần trong {@code shared.system_setting}: trên DB đợt 2 đã tồn tại, mọi dòng quyền
@@ -216,9 +218,13 @@ public class PermissionCatalogSync implements SmartInitializingSingleton {
         log.info("Đang chờ tiến trình khác đồng bộ mã quyền");
         try {
             jdbc.query(SYNC_LOCK, rs -> null);
-        } catch (PessimisticLockingFailureException ex) {
-            throw new IllegalStateException("Hết lock_timeout " + lockTimeout.toMillis()
-                    + " ms khi chờ khóa đồng bộ mã quyền do tiến trình khác giữ", ex);
+        } catch (DataAccessException ex) {
+            // PostgreSQL báo hết lock_timeout bằng SQLSTATE 55P03; Spring không xếp mã này vào lỗi khóa.
+            if (ex.getMostSpecificCause() instanceof SQLException sql && LOCK_NOT_AVAILABLE.equals(sql.getSQLState())) {
+                throw new IllegalStateException("Hết lock_timeout " + lockTimeout.toMillis()
+                        + " ms khi chờ khóa đồng bộ mã quyền do tiến trình khác giữ", ex);
+            }
+            throw ex;
         }
     }
 
