@@ -8,10 +8,10 @@
     <string name="common_offline_description">Kiểm tra kết nối mạng rồi thử lại.</string>
     <string name="common_retry">Thử lại</string>
 
-    <string name="errorPage_eyebrow">MÃ LỖI 500</string>
+    <string name="errorPage_eyebrow">Lỗi hệ thống</string>
     <string name="errorPage_title">Đã có lỗi máy chủ</string>
     <string name="errorPage_description">Đã xảy ra lỗi không mong muốn khi xử lý yêu cầu. Vui lòng thử lại sau.</string>
-    <string name="errorPage_traceLabel">Mã yêu cầu: %1$s</string>
+    <string name="errorPage_traceLabel">Khi cần hỗ trợ, gửi kèm mã này: %1$s</string>
 
     <string name="landing_support_pending">Thông tin liên hệ đang được cập nhật.</string>
 

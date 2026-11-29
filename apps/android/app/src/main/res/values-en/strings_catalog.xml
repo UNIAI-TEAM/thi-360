@@ -125,14 +125,14 @@
     <string name="storefront_detail_promoLine">%1$s · Ends %2$s</string>
     <string name="storefront_detail_emptyValue">—</string>
 
-    <string name="storefront_gone_eyebrow">ERROR 410</string>
+    <string name="storefront_gone_eyebrow">No longer available</string>
     <string name="storefront_gone_title">This exam is no longer on sale</string>
     <string name="storefront_gone_description">%1$s (%2$s) is no longer on sale. You can pick another exam from the catalog.</string>
     <string name="storefront_gone_owned">If you already bought this exam, your access and remaining attempts are still in My exams.</string>
     <string name="storefront_gone_toCatalog">Back to the exam catalog</string>
     <string name="storefront_gone_myExams">My exams</string>
 
-    <string name="storefront_notFound_eyebrow">ERROR 404</string>
+    <string name="storefront_notFound_eyebrow">Not found</string>
     <string name="storefront_notFound_title">Exam not found</string>
     <string name="storefront_notFound_description">The link is wrong or the exam has not been published.</string>
     <string name="storefront_notFound_toCatalog">Back to the exam catalog</string>
