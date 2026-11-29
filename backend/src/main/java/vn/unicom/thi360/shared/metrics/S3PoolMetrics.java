@@ -30,10 +30,10 @@ public class S3PoolMetrics implements MetricPublisher {
     public S3PoolMetrics(MeterRegistry registry, Clock clock) {
         this.clock = clock;
         Gauge.builder("thi360.s3.pool.leased", this, m -> m.leased.max(m.clock.millis()))
-                .description("Kết nối tới kho đang được mượn (lớn nhất trong 15 giây gần nhất)")
+                .description("Kết nối tới kho đang được mượn (lớn nhất trong 7,5-15 giây gần nhất)")
                 .register(registry);
         Gauge.builder("thi360.s3.pool.pending", this, m -> m.pending.max(m.clock.millis()))
-                .description("Request đang chờ kết nối tới kho (lớn nhất trong 15 giây gần nhất)")
+                .description("Request đang chờ kết nối tới kho (lớn nhất trong 7,5-15 giây gần nhất)")
                 .register(registry);
     }
 
@@ -75,7 +75,8 @@ public class S3PoolMetrics implements MetricPublisher {
 
         private void roll(long nowMillis) {
             long nowSlot = Math.floorDiv(nowMillis, SLOT_MILLIS);
-            if (nowSlot == slot) {
+            // Mốc giờ đọc trước khi vào khóa có thể đến sau một mốc mới hơn: coi như thuộc ô hiện tại, không lăn lùi.
+            if (nowSlot <= slot) {
                 return;
             }
             previous = nowSlot == slot + 1 ? current : 0;

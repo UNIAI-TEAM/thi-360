@@ -402,7 +402,8 @@
           "expr": "thi360_s3_pool_pending{job=~\"api|worker\"}",
           "legendFormat": "pending {{instance}}"
         }
-      ]
+      ],
+      "description": "Đỉnh trong 7,5–15 giây gần nhất. Lần lấy kết nối quá hạn không có mẫu ở đây: xem 503 (STORAGE_BUSY) theo uri tài sản ở bảng \"Request mỗi giây theo mã trả về\"."
     },
     {
       "id": 10,

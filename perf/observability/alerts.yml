@@ -19,7 +19,7 @@ groups:
           severity: warning
         annotations:
           summary: "Pool kết nối tới kho cạn trên {{ $labels.instance }}"
-          description: "Có request chờ kết nối tới kho liên tục 30 giây (hiện {{ $value }})."
+          description: "Có request chờ kết nối tới kho ở mọi lần scrape trong 30 giây (đỉnh gần nhất {{ $value }}). Lần lấy kết nối quá hạn không có mẫu: xem 503 STORAGE_BUSY."
 
       - alert: Thi360GenerationQueueFull
         expr: sum by (job, instance) (increase(thi360_generation_rejected_total[1m])) > 0

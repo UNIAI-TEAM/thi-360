@@ -66,7 +66,8 @@ class MetricsListenerIT extends AbstractAttemptDsIT {
     @DynamicPropertySource
     static void metricsPort(DynamicPropertyRegistry registry) {
         registry.add("thi360.metrics.port", () -> METRICS_PORT);
-        registry.add("thi360.metrics.outbox-poll-interval", () -> "PT0.2S");
+        // Đủ dài để khẳng định "tuổi outbox tăng giữa hai lần đếm" không bị một lần đếm chen vào làm đúng giả.
+        registry.add("thi360.metrics.outbox-poll-interval", () -> "PT5S");
         // Endpoint actuator vẫn phải vắng khi có người thêm "prometheus" vào exposure (access: none, AC-43).
         registry.add("management.endpoints.web.exposure.include", () -> "health,info,prometheus");
     }

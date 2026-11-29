@@ -61,10 +61,25 @@ class S3PoolMetricsTest {
 
         assertThat(leased()).isEqualTo(9);
         assertThat(pending()).isEqualTo(4);
+        clock.advance(S3PoolMetrics.WINDOW.dividedBy(2));
+        assertThat(leased()).as("mẫu vẫn sống ở nửa cửa sổ sau").isEqualTo(9);
+        assertThat(pending()).isEqualTo(4);
 
-        clock.advance(S3PoolMetrics.WINDOW.plusSeconds(1));
+        clock.advance(S3PoolMetrics.WINDOW.dividedBy(2));
         assertThat(leased()).isZero();
         assertThat(pending()).isZero();
+    }
+
+    @Test
+    void lateSampleFromThePreviousSlotDoesNotEraseTheCurrentPeak() {
+        metrics.publish(apiCall(new int[] {5, 1}));
+        clock.advance(S3PoolMetrics.WINDOW.dividedBy(2));
+        metrics.publish(apiCall(new int[] {8, 3}));
+
+        clock.setAt(clock.instant().minus(S3PoolMetrics.WINDOW.dividedBy(2)));
+        metrics.publish(apiCall(new int[] {2, 0}));
+        assertThat(leased()).isEqualTo(8);
+        assertThat(pending()).isEqualTo(3);
     }
 
     /**
@@ -83,9 +98,10 @@ class S3PoolMetricsTest {
             assertThat(leased()).isEqualTo(2);
             assertThat(pending()).isZero();
 
-            CompletableFuture<StoredObject> third = CompletableFuture.supplyAsync(() -> storage.open("c").orElseThrow());
-            CompletableFuture<StoredObject> fourth = CompletableFuture.supplyAsync(() -> storage.open("d").orElseThrow());
-            Thread.sleep(500);
+            CompletableFuture<StoredObject> third = new CompletableFuture<>();
+            CompletableFuture<StoredObject> fourth = new CompletableFuture<>();
+            awaitBlocked(openOnOwnThread(storage, "c", third));
+            awaitBlocked(openOnOwnThread(storage, "d", fourth));
             assertThat(third).isNotDone();
             assertThat(fourth).isNotDone();
 
@@ -104,6 +120,28 @@ class S3PoolMetricsTest {
         clock.advance(S3PoolMetrics.WINDOW.plusSeconds(1));
         assertThat(leased()).isZero();
         assertThat(pending()).isZero();
+    }
+
+    private static Thread openOnOwnThread(S3ObjectStorage storage, String key, CompletableFuture<StoredObject> result) {
+        Thread caller = new Thread(() -> {
+            try {
+                result.complete(storage.open(key).orElseThrow());
+            } catch (RuntimeException ex) {
+                result.completeExceptionally(ex);
+            }
+        }, "s3-pool-test-" + key);
+        caller.setDaemon(true);
+        caller.start();
+        return caller;
+    }
+
+    /** Lời gọi đã vào hàng chờ kết nối của pool (chờ có hạn trong {@code AbstractConnPool}). */
+    private static void awaitBlocked(Thread caller) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (caller.getState() != Thread.State.TIMED_WAITING && caller.getState() != Thread.State.WAITING) {
+            assertThat(System.nanoTime()).as("%s chưa chờ kết nối sau 10 giây", caller.getName()).isLessThan(deadline);
+            Thread.sleep(10);
+        }
     }
 
     /** Mỗi GET: gửi header và một byte rồi giữ phần còn lại tới khi test kết thúc, nên kết nối bị mượn suốt lúc đó. */
