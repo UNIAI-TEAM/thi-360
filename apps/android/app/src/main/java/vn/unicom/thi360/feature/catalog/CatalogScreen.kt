@@ -157,54 +157,99 @@ internal fun CatalogScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val onOpenDetail: (String) -> Unit = { code ->
-        if (isTwoPane) {
-            controller.selectProduct(code)
-        } else {
-            tapGuard.run { navigator.openProduct(code) }
+    val onOpenDetail: (String) -> Unit = remember(controller, navigator, tapGuard, isTwoPane) {
+        { code ->
+            if (isTwoPane) {
+                controller.selectProduct(code)
+            } else {
+                tapGuard.run { navigator.openProduct(code) }
+            }
         }
     }
 
-    val onOpenCheckout: (String, Int, Long) -> Unit = { code, versionNo, price ->
-        tapGuard.run {
-            navigator.openCheckout(
-                code = code,
-                seenVersionNo = versionNo,
-                seenPrice = price,
+    val onOpenCheckout: (String, Int, Long) -> Unit = remember(navigator, tapGuard) {
+        { code, versionNo, price ->
+            tapGuard.run {
+                navigator.openCheckout(
+                    code = code,
+                    seenVersionNo = versionNo,
+                    seenPrice = price,
+                )
+            }
+        }
+    }
+
+    val onOpenPrepare: (String) -> Unit = remember(navigator, tapGuard) {
+        { entitlementId ->
+            tapGuard.run { navigator.openPrepare(entitlementId) }
+        }
+    }
+
+    val onOpenAttempt: (String) -> Unit = remember(navigator, tapGuard) {
+        { attemptId ->
+            tapGuard.run { navigator.openAttempt(attemptId) }
+        }
+    }
+
+    val onOpenMyExams: () -> Unit = remember(navigator, tapGuard) {
+        { tapGuard.run { navigator.switchTab(Destination.MyExams) } }
+    }
+
+    val onOpenFilterSheet: () -> Unit = remember { { showFilterSheet = true } }
+    val onSearchChange: (String) -> Unit = remember(controller) { controller::onSearchInputChanged }
+    val onSearchSubmit: () -> Unit = remember(controller) { controller::submitSearchNow }
+    val onSearchClear: () -> Unit = remember(controller) { controller::clearSearchInput }
+    val onSelectKind: (String?) -> Unit = remember(controller) { controller::selectKind }
+    val onClearFilters: () -> Unit = remember(controller) { controller::clearAllFilters }
+    val onRefresh: () -> Unit = remember(controller) { controller::pullToRefresh }
+    val onRetryInitial: () -> Unit = remember(controller) { controller::retryInitial }
+    val onLoadNextPage: () -> Unit = remember(controller) { controller::loadNextPage }
+    val onRetryAccess: (String) -> Unit = remember(controller) {
+        { code -> controller.retryAccess(listOf(code)) }
+    }
+
+    val listState = rememberSaveable(controller, saver = LazyListState.Saver) {
+        LazyListState(
+            firstVisibleItemIndex = controller.savedScrollIndex,
+            firstVisibleItemScrollOffset = controller.savedScrollOffset,
+        )
+    }
+
+    // Short-circuit while scrolling so snapshotFlow does not wake up on per-pixel offset changes.
+    LaunchedEffect(listState, controller) {
+        snapshotFlow {
+            if (listState.isScrollInProgress) {
+                null
+            } else {
+                listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+            }
+        }
+            .distinctUntilChanged()
+            .collect { position ->
+                if (position != null) {
+                    controller.updateScrollPosition(position.first, position.second)
+                }
+            }
+    }
+
+    DisposableEffect(listState, controller) {
+        onDispose {
+            controller.updateScrollPosition(
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset,
             )
         }
     }
 
-    val onOpenPrepare: (String) -> Unit = { entitlementId ->
-        tapGuard.run { navigator.openPrepare(entitlementId) }
+    var lastHandledScrollResetToken by remember(controller) {
+        mutableIntStateOf(state.scrollResetToken)
     }
-
-    val onOpenAttempt: (String) -> Unit = { attemptId ->
-        tapGuard.run { navigator.openAttempt(attemptId) }
-    }
-
-    val onOpenMyExams: () -> Unit = {
-        tapGuard.run { navigator.switchTab(Destination.MyExams) }
-    }
-
-    val listState = remember(controller) {
-        LazyListState(
-            firstVisibleItemIndex = controller.state.value.savedScrollIndex,
-            firstVisibleItemScrollOffset = controller.state.value.savedScrollOffset,
-        )
-    }
-
-    LaunchedEffect(listState, controller) {
-        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
-            .distinctUntilChanged()
-            .collect { (index, offset) ->
-                controller.updateScrollPosition(index, offset)
+    LaunchedEffect(state.scrollResetToken) {
+        if (state.scrollResetToken != lastHandledScrollResetToken) {
+            lastHandledScrollResetToken = state.scrollResetToken
+            if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+                listState.scrollToItem(0, 0)
             }
-    }
-
-    LaunchedEffect(state.query) {
-        if (state.savedScrollIndex == 0 && state.savedScrollOffset == 0 && listState.firstVisibleItemIndex > 0) {
-            listState.scrollToItem(0, 0)
         }
     }
 
@@ -224,16 +269,16 @@ internal fun CatalogScreen(
                 dependencies = dependencies,
                 showCompactBrandHeader = showCompactBrandHeader,
                 isTwoPane = isTwoPane,
-                onOpenFilterSheet = { showFilterSheet = true },
-                onSearchChange = controller::onSearchInputChanged,
-                onSearchSubmit = controller::submitSearchNow,
-                onSearchClear = controller::clearSearchInput,
-                onSelectKind = controller::selectKind,
-                onClearFilters = controller::clearAllFilters,
-                onRefresh = controller::pullToRefresh,
-                onRetryInitial = controller::retryInitial,
-                onLoadNextPage = controller::loadNextPage,
-                onRetryAccess = { code -> controller.retryAccess(listOf(code)) },
+                onOpenFilterSheet = onOpenFilterSheet,
+                onSearchChange = onSearchChange,
+                onSearchSubmit = onSearchSubmit,
+                onSearchClear = onSearchClear,
+                onSelectKind = onSelectKind,
+                onClearFilters = onClearFilters,
+                onRefresh = onRefresh,
+                onRetryInitial = onRetryInitial,
+                onLoadNextPage = onLoadNextPage,
+                onRetryAccess = onRetryAccess,
                 onOpenDetail = onOpenDetail,
                 onOpenCheckout = onOpenCheckout,
                 onOpenPrepare = onOpenPrepare,
@@ -312,6 +357,7 @@ private fun CatalogListPane(
     val status = Thi360Theme.statusColors
     val hideFilterBlock = state.loadState is LoadState.Empty && !state.query.isFiltered
     val kindChips = remember(state.filters) { CatalogFilterOptions.kindChips(state.filters) }
+    val cardResources = rememberCatalogCardResources(locale)
 
     Column(
         modifier = Modifier
@@ -605,17 +651,19 @@ private fun CatalogListPane(
 
                 is LoadState.Loaded -> {
                     val page = load.value
-                    val shouldLoadMore = remember(page.items.size, page.tail, listState) {
-                        androidx.compose.runtime.derivedStateOf {
-                            if (page.tail != TailState.Idle) return@derivedStateOf false
-                            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-                            lastVisible >= (page.items.size - PAGINATION_PREFETCH_THRESHOLD).coerceAtLeast(0)
-                        }
-                    }
-
-                    LaunchedEffect(shouldLoadMore.value, page.nextPage) {
-                        if (shouldLoadMore.value) {
-                            onLoadNextPage()
+                    if (page.tail == TailState.Idle) {
+                        LaunchedEffect(listState, page.items.size, page.nextPage, onLoadNextPage) {
+                            val threshold = (page.items.size - PAGINATION_PREFETCH_THRESHOLD).coerceAtLeast(0)
+                            snapshotFlow {
+                                val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                                lastVisible >= threshold
+                            }
+                                .distinctUntilChanged()
+                                .collect { nearEnd ->
+                                    if (nearEnd) {
+                                        onLoadNextPage()
+                                    }
+                                }
                         }
                     }
 
@@ -627,7 +675,7 @@ private fun CatalogListPane(
                             .fillMaxSize()
                             .testTag(CatalogTestTags.LIST),
                     ) {
-                        item(key = "__showing__") {
+                        item(key = "__showing__", contentType = CONTENT_TYPE_SHOWING) {
                             Text(
                                 text = stringResource(
                                     R.string.storefront_catalog_showing,
@@ -647,6 +695,7 @@ private fun CatalogListPane(
                         items(
                             items = page.items,
                             key = { it.code },
+                            contentType = { if (it.isBundle) CONTENT_TYPE_BUNDLE_CARD else CONTENT_TYPE_EXAM_CARD },
                         ) { item ->
                             val cell = state.accessMap[item.code] ?: AccessCell.Loading
                             ProductCardView(
@@ -662,10 +711,11 @@ private fun CatalogListPane(
                                 onOpenPrepare = onOpenPrepare,
                                 onOpenAttempt = onOpenAttempt,
                                 onOpenMyExams = onOpenMyExams,
+                                cardResources = cardResources,
                             )
                         }
 
-                        item(key = "__tail__") {
+                        item(key = "__tail__", contentType = CONTENT_TYPE_TAIL) {
                             when (val tail = page.tail) {
                                 TailState.Loading -> {
                                     Box(
@@ -1000,3 +1050,7 @@ private fun CatalogEmptyDetailPlaceholder() {
 
 private const val PAGINATION_PREFETCH_THRESHOLD = 3
 private const val RETRY_POLL_INTERVAL_MS = 250L
+private const val CONTENT_TYPE_SHOWING = "showing"
+private const val CONTENT_TYPE_EXAM_CARD = "exam_card"
+private const val CONTENT_TYPE_BUNDLE_CARD = "bundle_card"
+private const val CONTENT_TYPE_TAIL = "tail"

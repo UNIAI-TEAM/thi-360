@@ -8,12 +8,15 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import vn.unicom.thi360.core.preferences.AppLocale
 
 object CatalogFormatting {
     val VIETNAM_ZONE_ID: ZoneId = ZoneId.of("Asia/Ho_Chi_Minh")
     private val DAY_MONTH_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM", Locale.ROOT)
+    private val viDecimalFormat = ThreadLocal.withInitial { DecimalFormat("#,##0.##", decimalSymbols(AppLocale.VI)) }
+    private val enDecimalFormat = ThreadLocal.withInitial { DecimalFormat("#,##0.##", decimalSymbols(AppLocale.EN)) }
 
     fun discountPercent(listPrice: Long, price: Long): Int? {
         if (listPrice <= 0L || price >= listPrice) return null
@@ -21,10 +24,8 @@ object CatalogFormatting {
         return maxOf(1, pct)
     }
 
-    fun formatPriceAmount(amount: Long, locale: AppLocale): String {
-        val symbols = decimalSymbols(locale)
-        return DecimalFormat("#,##0", symbols).format(amount)
-    }
+    fun formatPriceAmount(amount: Long, locale: AppLocale): String =
+        formatGroupedLong(amount, if (locale == AppLocale.EN) ',' else '.')
 
     fun formatPrice(amount: Long, locale: AppLocale): String {
         val formatted = formatPriceAmount(amount, locale)
@@ -42,17 +43,16 @@ object CatalogFormatting {
         return DAY_MONTH_FORMATTER.format(instant.atZone(VIETNAM_ZONE_ID))
     }
 
-    fun formatLocaleNumber(value: Number, locale: AppLocale): String {
-        val symbols = decimalSymbols(locale)
-        return DecimalFormat("#,##0.##", symbols).format(value)
-    }
+    fun formatLocaleNumber(value: Number, locale: AppLocale): String =
+        decimalFormatFor(locale).format(value)
 
     fun formatIntRange(range: IntRangeValue?, locale: AppLocale? = null): String? {
         if (range == null) return null
-        val fmt: (Int) -> String = { n ->
-            if (locale != null) formatLocaleNumber(n, locale) else n.toString()
-        }
-        return if (range.min == range.max) fmt(range.min) else "${fmt(range.min)}–${fmt(range.max)}"
+        val sep = if (locale == AppLocale.EN) ',' else '.'
+        val minText = if (locale != null) formatGroupedLong(range.min.toLong(), sep) else range.min.toString()
+        if (range.min == range.max) return minText
+        val maxText = if (locale != null) formatGroupedLong(range.max.toLong(), sep) else range.max.toString()
+        return "$minText–$maxText"
     }
 
     fun formatDecimalRange(range: DecimalRangeValue?, locale: AppLocale): String? {
@@ -62,9 +62,29 @@ object CatalogFormatting {
         return if (range.min.compareTo(range.max) == 0) minText else "$minText–$maxText"
     }
 
-    fun formatBigDecimal(value: BigDecimal, locale: AppLocale): String {
-        val symbols = decimalSymbols(locale)
-        return DecimalFormat("#,##0.##", symbols).format(value)
+    fun formatBigDecimal(value: BigDecimal, locale: AppLocale): String =
+        decimalFormatFor(locale).format(value)
+
+    private fun decimalFormatFor(locale: AppLocale): DecimalFormat =
+        (if (locale == AppLocale.EN) enDecimalFormat else viDecimalFormat).get()!!
+
+    private fun formatGroupedLong(value: Long, groupingSeparator: Char): String {
+        val negative = value < 0L
+        val digits = if (value == Long.MIN_VALUE) "9223372036854775808" else abs(value).toString()
+        val len = digits.length
+        if (len <= 3) return if (negative) "-$digits" else digits
+        val separators = (len - 1) / 3
+        val sb = StringBuilder(len + separators + if (negative) 1 else 0)
+        if (negative) sb.append('-')
+        val firstGroup = len - separators * 3
+        sb.append(digits, 0, firstGroup)
+        var i = firstGroup
+        while (i < len) {
+            sb.append(groupingSeparator)
+            sb.append(digits, i, i + 3)
+            i += 3
+        }
+        return sb.toString()
     }
 
     fun pickLocalizedName(nameVi: String?, nameEn: String?, locale: AppLocale): String =

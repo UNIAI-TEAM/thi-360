@@ -1,5 +1,6 @@
 package vn.unicom.thi360.feature.catalog
 
+import androidx.compose.runtime.Immutable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
@@ -24,6 +25,7 @@ import vn.unicom.thi360.core.ui.LoadFailureKind
 import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.core.ui.toLoadFailed
 
+@Immutable
 data class CatalogFeedState(
     val searchInput: String = "",
     val query: CatalogQuery = CatalogQuery(),
@@ -35,8 +37,7 @@ data class CatalogFeedState(
     val isOffline: Boolean = false,
     val accessMap: Map<String, AccessCell> = emptyMap(),
     val selectedProductCode: String? = null,
-    val savedScrollIndex: Int = 0,
-    val savedScrollOffset: Int = 0,
+    val scrollResetToken: Int = 0,
     val hasInitialLoaded: Boolean = false,
 )
 
@@ -51,6 +52,14 @@ class CatalogFeedController(
         CatalogFeedState(isOffline = connectivityMonitor?.online?.value == false),
     )
     val state: StateFlow<CatalogFeedState> = _state.asStateFlow()
+
+    @Volatile
+    var savedScrollIndex: Int = 0
+        private set
+
+    @Volatile
+    var savedScrollOffset: Int = 0
+        private set
 
     private val generation = AtomicLong(0L)
     @Volatile
@@ -88,13 +97,17 @@ class CatalogFeedController(
     }
 
     fun updateScrollPosition(index: Int, offset: Int) {
-        _state.update {
-            if (it.savedScrollIndex == index && it.savedScrollOffset == offset) {
-                it
-            } else {
-                it.copy(savedScrollIndex = index, savedScrollOffset = offset)
-            }
+        val normalizedIndex = index.coerceAtLeast(0)
+        val normalizedOffset = offset.coerceAtLeast(0)
+        if (savedScrollIndex != normalizedIndex || savedScrollOffset != normalizedOffset) {
+            savedScrollIndex = normalizedIndex
+            savedScrollOffset = normalizedOffset
         }
+    }
+
+    private fun resetSavedScrollPosition() {
+        savedScrollIndex = 0
+        savedScrollOffset = 0
     }
 
     fun selectProduct(code: String?) {
@@ -173,7 +186,14 @@ class CatalogFeedController(
         val hadSearch = _state.value.searchInput.isNotEmpty()
         val changed = cleared != _state.value.query || hadSearch
         if (!changed) return
-        _state.update { it.copy(searchInput = "", query = cleared, savedScrollIndex = 0, savedScrollOffset = 0) }
+        resetSavedScrollPosition()
+        _state.update {
+            it.copy(
+                searchInput = "",
+                query = cleared,
+                scrollResetToken = it.scrollResetToken + 1,
+            )
+        }
         loadInitial(resetFiltersNeeded = !_state.value.filtersLoaded)
     }
 
@@ -223,13 +243,13 @@ class CatalogFeedController(
                     val pageData = productsResult.data
                     val deduped = dedupeByCode(pageData.items)
                     if (deduped.isEmpty()) {
+                        resetSavedScrollPosition()
                         _state.update {
                             it.copy(
                                 loadState = LoadState.Empty,
                                 isRefreshing = false,
                                 refreshFailed = false,
-                                savedScrollIndex = 0,
-                                savedScrollOffset = 0,
+                                scrollResetToken = it.scrollResetToken + 1,
                                 hasInitialLoaded = true,
                             )
                         }
@@ -242,6 +262,7 @@ class CatalogFeedController(
                             tail = if (hasMore) TailState.Idle else TailState.End,
                         )
                         val refreshedCodes = deduped.map { it.code }
+                        resetSavedScrollPosition()
                         _state.update { state ->
                             val nextAccess = refreshedCodes.associateWith { AccessCell.Loading }
                             state.copy(
@@ -249,8 +270,7 @@ class CatalogFeedController(
                                 isRefreshing = false,
                                 refreshFailed = false,
                                 accessMap = nextAccess,
-                                savedScrollIndex = 0,
-                                savedScrollOffset = 0,
+                                scrollResetToken = state.scrollResetToken + 1,
                                 hasInitialLoaded = true,
                             )
                         }
@@ -398,15 +418,16 @@ class CatalogFeedController(
         accessJobs.values.forEach { it.cancel() }
         accessJobs.clear()
         connectivityJob?.cancel()
+        resetSavedScrollPosition()
         scope.cancel()
     }
 
     private fun applyQueryChange(nextQuery: CatalogQuery) {
+        resetSavedScrollPosition()
         _state.update {
             it.copy(
                 query = nextQuery,
-                savedScrollIndex = 0,
-                savedScrollOffset = 0,
+                scrollResetToken = it.scrollResetToken + 1,
                 refreshFailed = false,
             )
         }
