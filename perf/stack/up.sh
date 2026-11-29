@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 
 ENV_FILE=.env.perf
 if [ ! -f "$ENV_FILE" ]; then
-  node - > "$ENV_FILE" <<'EOF'
+  node - > "$ENV_FILE.tmp" <<'EOF'
 const { randomBytes } = require("node:crypto");
 const token = (n) => randomBytes(n).toString("base64url");
 // Mật khẩu qua chính sách của realm: chữ hoa, chữ thường, số, ký tự đặc biệt.
@@ -27,6 +27,7 @@ const env = {
 };
 for (const [k, v] of Object.entries(env)) console.log(`${k}=${v}`);
 EOF
+  mv "$ENV_FILE.tmp" "$ENV_FILE"
   echo "[up] đã sinh $ENV_FILE"
 fi
 

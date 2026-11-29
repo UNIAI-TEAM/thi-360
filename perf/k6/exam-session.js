@@ -45,7 +45,7 @@ export const options = {
       gracefulStop: "0s",
     },
   },
-  setupTimeout: "60s",
+  setupTimeout: "180s",
   thresholds: summaryThresholds(),
   summaryTrendStats: ["med", "p(95)", "p(99)", "max", "count"],
   discardResponseBodies: false,
@@ -58,7 +58,6 @@ const authRequests = new Counter(METRIC.authRequests);
 const authErrors = new Counter(METRIC.authErrors);
 const vuOutcome = new Counter(METRIC.vuOutcome);
 const busyServed = new Counter(METRIC.busyServed);
-const busyGaveUp = new Counter(METRIC.busyGaveUp);
 const startToInProgress = new Trend(METRIC.startToInProgress, true);
 const usesChecked = new Counter(METRIC.usesChecked);
 const usesViolations = new Counter(METRIC.usesViolations);
@@ -136,7 +135,9 @@ class Student {
     }
   }
 
-  send(step, method, path, { body, headers = {}, binary = false, timeout = "60s" } = {}) {
+  // Lớn hơn mọi timeout trên đường đi (proxy 60 s, nginx 120 s) để 502/504 của chúng tới được k6;
+  // status 0 chỉ còn là lỗi mạng phía client.
+  send(step, method, path, { body, headers = {}, binary = false } = {}) {
     const h = { ...headers };
     if (body !== undefined) h["Content-Type"] = "application/json";
     if (this.auth === "bearer" && this.accessToken) h.Authorization = `Bearer ${this.accessToken}`;
@@ -150,7 +151,7 @@ class Student {
       headers: h,
       jar: this.jar,
       responseType: binary ? "none" : "text",
-      timeout,
+      timeout: "125s",
       tags: { name: step },
     });
     this.record(step, res);
@@ -234,7 +235,6 @@ function startAttempt(student, entitlementId) {
     if (view.state === "ABORTED" && view.abortReason === "GENERATION_BUSY") {
       busyServed.add(1);
       if (retry >= BUSY_RETRY_DELAYS_MS.length) {
-        busyGaveUp.add(1);
         return { outcome: "gave_up_busy" };
       }
       sleep(jitter(BUSY_RETRY_DELAYS_MS[retry], BUSY_RETRY_JITTER) / 1000);
@@ -251,11 +251,15 @@ function assetIdsIn(html) {
   return ids;
 }
 
-/** Các mốc trong lúc làm bài chạy xen kẽ trên một luồng: heartbeat, lưu, nghe audio. */
+/** Các mốc trong lúc làm bài chạy xen kẽ trên một luồng: heartbeat, lưu, nghe audio. Trả hạn nộp theo đồng hồ máy k6. */
 function takeExam(student, attemptId, state, sessionId) {
   const session = { "X-Attempt-Session": sessionId };
   const timed = state.timing === "SHARED" ? state : state.parts.find((p) => p.state === "OPEN");
-  const deadlineAt = Date.parse(timed.deadlineAt);
+  // Như server-clock.ts của web: hạn nộp là giờ máy chủ, neo theo serverNow vì máy k6 và cty lệch đồng hồ.
+  let serverOffsetMs = Date.parse(state.serverNow) - Date.now();
+  const serverDeadline = Date.parse(timed.deadlineAt);
+  const localDeadline = () => serverDeadline - serverOffsetMs;
+  const deadlineAt = localDeadline();
   const items = [];
   for (const part of state.parts) {
     if (part.state !== "OPEN") continue;
@@ -271,8 +275,9 @@ function takeExam(student, attemptId, state, sessionId) {
 
   const heartbeat = () => {
     const res = student.call("heartbeat", "POST", `/me/attempts/${attemptId}/heartbeat`, { headers: session });
-    const s = res.status === 200 ? json(res)?.state : null;
-    if (s && s !== "IN_PROGRESS") inProgress = false;
+    const body = res.status === 200 ? json(res) : null;
+    if (body?.serverNow) serverOffsetMs = Date.parse(body.serverNow) - Date.now();
+    if (body?.state && body.state !== "IN_PROGRESS") inProgress = false;
     else at(Date.now() + HEARTBEAT_MS, heartbeat);
   };
 
@@ -292,8 +297,8 @@ function takeExam(student, attemptId, state, sessionId) {
     const play = opened.status === 200 ? json(opened) : null;
     if (!play?.playId) return;
     const url = `/me/attempts/${attemptId}/assets/${assetId}?playId=${encodeURIComponent(play.playId)}`;
-    if (useRange) student.call("audio_range", "GET", url, { headers: { Range: "bytes=0-" }, binary: true, timeout: "120s" });
-    else student.call("audio_full", "GET", url, { binary: true, timeout: "120s" });
+    if (useRange) student.call("audio_range", "GET", url, { headers: { Range: "bytes=0-" }, binary: true });
+    else student.call("audio_full", "GET", url, { binary: true });
     const playStartedAt = Date.now();
     const endAt = playStartedAt + (play.durationMs ?? 0);
     const progress = () => {
@@ -340,11 +345,30 @@ function takeExam(student, attemptId, state, sessionId) {
   while (inProgress && tasks.length > 0) {
     tasks.sort((a, b) => a.when - b.when);
     const next = tasks.shift();
-    if (next.when >= deadlineAt) break;
+    if (next.when >= localDeadline()) break;
     sleepUntil(next.when);
     next.run();
   }
-  return deadlineAt;
+  return localDeadline();
+}
+
+function checkUsesConsumed(student, entitlementId, attemptsBefore) {
+  const attemptsAfter = readAttemptsLeft(student, "uses_check", entitlementId);
+  usesChecked.add(1);
+  if (attemptsAfter === null || attemptsBefore - attemptsAfter !== 1) usesViolations.add(1);
+}
+
+/** Đọc kết quả như trang kết quả: mỗi 3 giây khi còn GRADING, tối đa 120 giây. */
+function awaitResult(student, attemptId) {
+  const until = Date.now() + GRADING_POLL_TIMEOUT_MS;
+  for (;;) {
+    const res = student.call("result", "GET", `/me/attempts/${attemptId}/result`);
+    const state = res.status === 200 ? json(res)?.state : null;
+    if (state === "SCORED" || state === "PENDING_REVIEW") return "completed";
+    if (state === "GRADING_ERROR") return "grading_error";
+    if (Date.now() + GRADING_POLL_MS > until) return "no_result";
+    sleep(GRADING_POLL_MS / 1000);
+  }
 }
 
 export default function (setupData) {
@@ -373,31 +397,17 @@ export default function (setupData) {
   const claimed = claim.status === 200 ? json(claim) : null;
   const stateRes = student.call("state_poll", "GET", `/me/attempts/${attemptId}`);
   const state = stateRes.status === 200 ? json(stateRes) : null;
-  if (!claimed?.sessionId || state?.state !== "IN_PROGRESS") return finish(student, "claim_failed");
-
-  const deadlineAt = takeExam(student, attemptId, state, claimed.sessionId);
-
-  sleepUntil(deadlineAt + STATE_AFTER_DEADLINE_MS);
-  student.call("state_after_deadline", "GET", `/me/attempts/${attemptId}`);
-
-  const gradingUntil = Date.now() + GRADING_POLL_TIMEOUT_MS;
-  let graded = false;
-  for (;;) {
-    const res = student.call("result", "GET", `/me/attempts/${attemptId}/result`);
-    const result = res.status === 200 ? json(res) : null;
-    if (result && result.state !== "GRADING") {
-      graded = true;
-      break;
-    }
-    if (Date.now() + GRADING_POLL_MS > gradingUntil) break;
-    sleep(GRADING_POLL_MS / 1000);
+  if (!claimed?.sessionId || state?.state !== "IN_PROGRESS") {
+    checkUsesConsumed(student, card.entitlementId, attemptsBefore);
+    return finish(student, "claim_failed");
   }
 
-  const attemptsAfter = readAttemptsLeft(student, "uses_check", card.entitlementId);
-  usesChecked.add(1);
-  if (attemptsAfter === null || attemptsBefore - attemptsAfter !== 1) usesViolations.add(1);
-
-  finish(student, graded ? "completed" : "no_result");
+  const deadlineAt = takeExam(student, attemptId, state, claimed.sessionId);
+  sleepUntil(deadlineAt + STATE_AFTER_DEADLINE_MS);
+  student.call("state_after_deadline", "GET", `/me/attempts/${attemptId}`);
+  const outcome = awaitResult(student, attemptId);
+  checkUsesConsumed(student, card.entitlementId, attemptsBefore);
+  finish(student, outcome);
 }
 
 export function handleSummary(data) {

@@ -13,8 +13,8 @@ test("nhận đích của stack đo", () => {
 });
 
 test("từ chối tên miền demo kể cả khi nằm trong danh sách cho phép", () => {
-  const withDemo = allowedHostsFrom("thi360.zone17.click,admin.thi360.zone17.click,zone17.click");
-  for (const url of ["https://thi360.zone17.click", "https://admin.thi360.zone17.click", "https://ZONE17.click/x", "http://a.b.zone17.click:18360"]) {
+  const withDemo = allowedHostsFrom("thi360.zone17.click,admin.thi360.zone17.click,zone17.click,thi360.zone17.click.");
+  for (const url of ["https://thi360.zone17.click", "https://admin.thi360.zone17.click", "https://ZONE17.click/x", "http://a.b.zone17.click:18360", "https://thi360.zone17.click."]) {
     const result = checkBaseUrl(url, withDemo);
     assert.equal(result.ok, false, url);
     assert.match(result.reason, /tên miền demo/);

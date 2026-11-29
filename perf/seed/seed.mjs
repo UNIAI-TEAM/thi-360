@@ -296,7 +296,7 @@ async function ensureClassAssignment(admin, examId, userIds) {
     await admin.must("POST", `/admin/classes/${cls.id}/members`, { body: { userIds: toAdd.slice(i, i + 500) } });
   }
   const assignments = await admin.must("GET", `/admin/classes/${cls.id}/exam-assignments`);
-  const assigned = (assignments.items ?? assignments).some((a) => a.examId === examId && !a.revokedAt);
+  const assigned = assignments.some((a) => a.examId === examId && a.status === "ACTIVE");
   if (!assigned) {
     await admin.must("POST", `/admin/classes/${cls.id}/exam-assignments`, {
       headers: { "idempotency-key": randomUUID() },

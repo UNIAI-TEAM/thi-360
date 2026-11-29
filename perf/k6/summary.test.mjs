@@ -31,7 +31,6 @@ test("mọi khóa tổng kết đọc đều được khai threshold, nên k6 c�
     [submetricKey(METRIC.vuOutcome, { auth: "cookie", outcome: "completed" })]: { count: 1 },
     [submetricKey(METRIC.vuOutcome, { auth: "bearer", outcome: "gave_up_busy" })]: { count: 1 },
     [METRIC.busyServed]: { count: 4 },
-    [METRIC.busyGaveUp]: { count: 1 },
     [METRIC.startToInProgress]: { med: 1500, "p(95)": 9000, "p(99)": 15000, count: 1 },
     [METRIC.usesChecked]: { count: 1 },
     [METRIC.usesViolations]: { count: 0 },

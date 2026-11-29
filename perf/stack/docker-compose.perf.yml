@@ -33,11 +33,10 @@ x-backend-env: &backend-env
 
 x-backend: &backend
   image: thi360-perf-backend
+  # api-2 và worker chờ api-1 healthy: Flyway và PermissionCatalogSync (đọc rồi insert, không khóa) chỉ an toàn
+  # khi một tiến trình chạy trước trên cơ sở dữ liệu trống.
   depends_on:
-    postgres: { condition: service_healthy }
-    redis: { condition: service_healthy }
-    minio: { condition: service_healthy }
-    keycloak-init: { condition: service_completed_successfully }
+    api-1: { condition: service_healthy }
 
 x-api-healthcheck: &api-healthcheck
   test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]
@@ -126,10 +125,15 @@ services:
     restart: "no"
 
   api-1:
-    <<: *backend
+    image: thi360-perf-backend
     build:
       context: ../..
       dockerfile: perf/stack/backend.Dockerfile
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      minio: { condition: service_healthy }
+      keycloak-init: { condition: service_completed_successfully }
     environment:
       <<: *backend-env
       SPRING_PROFILES_ACTIVE: api
@@ -169,7 +173,7 @@ services:
   nginx:
     image: nginx:1.30.8-alpine
     volumes:
-      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
       - ./.netprobe:/srv/netprobe:ro
     ports:
       - "18360:80"

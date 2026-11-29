@@ -53,7 +53,7 @@ export function buildSummary(metrics, run) {
     auth,
     generationBusy: {
       served: counter(metrics, METRIC.busyServed),
-      gaveUp: counter(metrics, METRIC.busyGaveUp),
+      gaveUp: Object.values(auth).reduce((n, a) => n + a.outcomes.gave_up_busy, 0),
     },
     startToInProgress: { count: startCount, ...percentiles(metrics, METRIC.startToInProgress, startCount) },
     usesConsumedPerUser: {

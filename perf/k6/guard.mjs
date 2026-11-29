@@ -24,7 +24,8 @@ export function checkBaseUrl(baseUrl, allowedHosts) {
   if (!match) {
     return { ok: false, reason: `BASE_URL phải là URL http(s) không kèm thông tin người dùng: ${baseUrl}` };
   }
-  const host = match[2].toLowerCase();
+  // Tên miền đầy đủ có dấu chấm cuối (`thi360.zone17.click.`) phân giải như không có.
+  const host = match[2].toLowerCase().replace(/\.+$/, "");
   if (isDemoHost(host)) {
     return { ok: false, reason: `${host} là tên miền demo` };
   }

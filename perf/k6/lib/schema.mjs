@@ -38,6 +38,7 @@ export const OUTCOMES = [
   "gave_up_busy",
   "not_in_progress",
   "claim_failed",
+  "grading_error",
   "no_result",
 ];
 
@@ -62,7 +63,6 @@ export const METRIC = {
   authErrors: "auth_errors",
   vuOutcome: "vu_outcome",
   busyServed: "generation_busy_served",
-  busyGaveUp: "generation_busy_gave_up",
   startToInProgress: "start_to_in_progress",
   usesChecked: "uses_checked",
   usesViolations: "uses_violations",

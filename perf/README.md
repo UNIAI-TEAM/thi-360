@@ -6,7 +6,7 @@ Môi trường đo `thi360-perf`, công cụ dựng dữ liệu và kịch bản
 | --- | --- |
 | `stack/docker-compose.perf.yml` | Compose project `thi360-perf`: nginx, `web-student` (`next start` trên bản build), `api-1`, `api-2`, `worker`, PostgreSQL, Redis, MinIO, Keycloak (`start`), `nginx-exporter`, cAdvisor, Prometheus, Grafana |
 | `stack/backend.Dockerfile`, `stack/web-student.Dockerfile` | Ảnh của stack đo, ảnh nền ghim bản |
-| `stack/nginx.conf` | Cổng vào, cân bằng hai API, `stub_status`, log JSON không chứa query, cookie hay token |
+| `stack/nginx.conf` | `nginx.conf` đầy đủ: cổng vào, cân bằng hai API, `stub_status`, log JSON (stdout) không chứa query, cookie hay token |
 | `stack/up.sh`, `stack/down.sh` | Dựng, gỡ; lần đầu sinh `stack/.env.perf` (bí mật ngẫu nhiên, không commit) |
 | `seed/seed.mjs` | Dựng dữ liệu của buổi thi chuẩn qua API quản trị |
 | `k6/exam-session.js` | Kịch bản buổi thi chuẩn |
@@ -39,7 +39,7 @@ Môi trường đo `thi360-perf`, công cụ dựng dữ liệu và kịch bản
 docker ps --format '{{.Names}}'            # ghi lại trước khi dựng
 perf/stack/up.sh                           # build nếu thiếu ảnh, chờ mọi dịch vụ healthy
 perf/stack/up.sh --build                   # build lại ảnh từ mã hiện tại
-perf/stack/down.sh                         # gỡ, giữ dữ liệu
+perf/stack/down.sh                         # gỡ theo tên project, giữ dữ liệu
 perf/stack/down.sh -v                      # gỡ và xóa dữ liệu
 docker ps --format '{{.Names}}'            # danh sách ngoài thi360-perf phải như trước
 ```
@@ -94,7 +94,7 @@ node --test perf/k6/guard.test.mjs perf/k6/summary.test.mjs
 
 ## Đo N = 1000
 
-Chỉ chạy trong cửa sổ đo của Orchestrator (giữ `mvn.lock` rồi `locks/perf-stack.lock` trên `cty`, máy chạy k6 yên). Mỗi lần: dựng lại dữ liệu sạch (`down.sh -v`, `up.sh`, `seed.mjs --users 2000`), lần 1 `USERS=1000`, lần 2 `USERS=1000 USER_OFFSET=1000`, `GIT_SHA=<sha đang đo>`; lưu tệp tổng kết gốc cạnh báo cáo trong `perf/reports/`.
+Chỉ chạy trong cửa sổ đo của Orchestrator (giữ `mvn.lock` rồi `locks/perf-stack.lock` trên `cty`, máy chạy k6 yên). Trước mỗi lần: `down.sh -v`, `up.sh`, `seed.mjs --users 1000` để mọi lần bắt đầu từ cùng dữ liệu sạch; rồi `USERS=1000 GIT_SHA=<sha đang đo>`. Lưu tệp tổng kết gốc cạnh báo cáo trong `perf/reports/`. `docker logs thi360-perf-nginx-1` cho log JSON của nginx; `rid` ghép dòng cổng 80 với dòng cổng 8081 của cùng request để tính phần chậm thêm do proxy.
 
 ## Sai khác của môi trường đo so với mặc định
 
@@ -103,3 +103,6 @@ Chỉ chạy trong cửa sổ đo của Orchestrator (giữ `mvn.lock` rồi `lo
 - Không nạp dữ liệu dev; hồ sơ kỳ thi HSA do `seed.mjs` khai qua API như dữ liệu dev.
 - `THI360_VNPAY_MODE=MOCK`, `THI360_COOKIE_SECURE=false` (HTTP nội bộ), kho tự tạo bucket.
 - Keycloak chạy `start` với `--http-enabled=true`, hostname `http://keycloak:8080`, chung máy PostgreSQL với ứng dụng.
+- `web-student` gọi API qua thêm một chặng nginx nội bộ (`:8081`) để cân bằng hai API; đặc tả 4.9 chỉ có một nginx trước Next.js.
+- nginx không ghi thân phản hồi lớn ra tệp tạm (`proxy_max_temp_file_size 0`), `worker_connections 8192`.
+- Mỗi người ảo là một luồng k6 tuần tự: một request chậm làm trễ các mốc khác của chính người đó (heartbeat, lưu), trong khi trình duyệt chạy các timer độc lập. Khi máy chủ quá tải, nhịp gửi thực tế thấp hơn client thật.

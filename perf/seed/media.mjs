@@ -23,7 +23,9 @@ function chunk(type, data) {
 }
 
 /** PNG RGB 320×240 nhiễu giả ngẫu nhiên, không nén được nên khoảng 230 KB (đặc tả: 100–300 KB). */
-export function makePng(seed, width = 320, height = 240) {
+export function makePng(seed) {
+  const width = 320;
+  const height = 240;
   let s = (seed * 2654435761 + 1) >>> 0;
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
