@@ -204,6 +204,12 @@ thi360:
     audio:
       lease-duration: ${THI360_ATTEMPT_AUDIO_LEASE_DURATION:PT45S}
       seek-tolerance: ${THI360_ATTEMPT_AUDIO_SEEK_TOLERANCE:PT3S}
+    assets:
+      # Spec R-5, R-6: max-age trần của ảnh lượt đang làm, hạn khóa tập tài sản theo phần khi lượt không có hạn,
+      # thời gian tối đa một lần đọc/ghi bộ đệm trước khi tính quyền từ cơ sở dữ liệu.
+      max-age: PT1H
+      set-ttl-without-deadline: PT24H
+      cache-timeout: PT0.2S
     scheduling:
       enabled: true
       stale-starting-interval-ms: 30000

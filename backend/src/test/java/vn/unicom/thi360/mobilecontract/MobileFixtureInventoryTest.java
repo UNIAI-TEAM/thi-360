@@ -428,7 +428,7 @@ class MobileFixtureInventoryTest {
                 "api/attempts-list-422-invalid-date-filter.json",
                 "api/catalog-options-200-exam.json",
                 "api/catalog-options-200-subject.json",
-                // 6.4 Prepare, Start, State, Session, Heartbeat, Answers, Finish, Submit, Choice, Retry (66; BE1-Q4/Q5 omit 2)
+                // 6.4 Prepare, Start, State, Session, Heartbeat, Answers, Finish, Submit, Choice, Retry (67; BE1-Q4/Q5 omit 2)
                 "api/entitlements-prepare-200-per-part.json",
                 "api/entitlements-prepare-200-shared.json",
                 "api/entitlements-prepare-200-free-navigation.json",
@@ -451,6 +451,7 @@ class MobileFixtureInventoryTest {
                 "api/attempts-start-422-subjects-invalid.json",
                 "api/attempts-detail-200-starting.json",
                 "api/attempts-detail-200-aborted.json",
+                "api/attempts-detail-200-aborted-generation-busy.json",
                 "api/attempts-detail-200-in-progress-shared.json",
                 "api/attempts-detail-200-in-progress-per-part.json",
                 "api/attempts-detail-200-awaiting-choice.json",

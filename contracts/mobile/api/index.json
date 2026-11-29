@@ -136,6 +136,14 @@
     "variant": "subjects-invalid"
   },
   {
+    "file": "api/attempts-detail-200-aborted-generation-busy.json",
+    "operationId": "getState",
+    "method": "GET",
+    "path": "/api/v1/me/attempts/{attemptId}",
+    "status": 200,
+    "variant": "aborted-generation-busy"
+  },
+  {
     "file": "api/attempts-detail-200-aborted.json",
     "operationId": "getState",
     "method": "GET",

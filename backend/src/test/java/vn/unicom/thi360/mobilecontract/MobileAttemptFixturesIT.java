@@ -136,6 +136,7 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
                 "api/attempts-start-422-subjects-invalid.json",
                 "api/attempts-detail-200-starting.json",
                 "api/attempts-detail-200-aborted.json",
+                "api/attempts-detail-200-aborted-generation-busy.json",
                 "api/attempts-detail-200-in-progress-shared.json",
                 "api/attempts-detail-200-in-progress-per-part.json",
                 "api/attempts-detail-200-awaiting-choice.json",
@@ -444,6 +445,10 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
 
         jdbc.update("UPDATE attempt.attempt SET abort_reason = 'STALE_STARTING' WHERE id = ?", abortedId);
         certifier.certify("api/attempts-detail-200-aborted.json", 200,
+                performGetState(uAbort, abortedId), DETAIL_DYNAMIC_FIELDS);
+
+        jdbc.update("UPDATE attempt.attempt SET abort_reason = 'GENERATION_BUSY' WHERE id = ?", abortedId);
+        certifier.certify("api/attempts-detail-200-aborted-generation-busy.json", 200,
                 performGetState(uAbort, abortedId), DETAIL_DYNAMIC_FIELDS);
 
         UUID uExhausted = createStudent("mc-start-noleft");
