@@ -81,7 +81,7 @@ final class StartCommandAutoRetryTests: XCTestCase {
         for index in 1...4 {
             let attemptId = "att-\(index)"
             startBodies[attemptId] = try PrepareTestFixtures.makeStartData(status: 202, variant: "starting", attemptId: attemptId)
-            // Plan A6 derivation until PERF-3B certifies attempts-detail-200-aborted-generation-busy.json: only `abortReason` is changed on the certified getState `aborted` fixture.
+            // Plan A6 derivation until PERF-3B certifies attempts-detail-200-aborted-generation-busy.json (UNI-2898): mutates only `attemptId` and `abortReason` (STALE_STARTING -> GENERATION_BUSY) on the certified getState `aborted` fixture.
             stateBodies[attemptId] = index < 4
                 ? try PrepareTestFixtures.makeAttemptStateData(variant: "aborted", attemptId: attemptId, abortReason: .some("GENERATION_BUSY"))
                 : try PrepareTestFixtures.makeAttemptStateData(variant: "in-progress-shared", attemptId: attemptId)

@@ -32,6 +32,7 @@ final class AttemptWaitingController {
     @ObservationIgnored private var started = false
     @ObservationIgnored private var hasAttemptedContextLoad = false
     @ObservationIgnored private var isForeground = true
+    @ObservationIgnored private var isInBackground = false
     @ObservationIgnored private(set) var lastRestartedOutcome: RestartedOutcome?
 
     init(
@@ -109,10 +110,12 @@ final class AttemptWaitingController {
         }
     }
 
-    func setForeground(_ foreground: Bool) {
-        isForeground = foreground
-        poller?.setForeground(foreground)
-        guard !foreground, let chain = autoRetryChain else { return }
+    /// `.inactive` (Control Center, system alerts) only pauses polling; the chain stops once the app is in the background.
+    func setScenePhase(_ scenePhase: ScenePhase) {
+        isForeground = scenePhase == .active
+        isInBackground = scenePhase == .background
+        poller?.setForeground(isForeground)
+        guard isInBackground, let chain = autoRetryChain else { return }
         let wasDelaying = chain.isDelaying
         endAutoRetryChain()
         if wasDelaying {
@@ -158,7 +161,7 @@ final class AttemptWaitingController {
 
     /// Returns the phase to show while the next automatic restart waits, or `nil` (chain ended) when the failure must be shown.
     private func scheduleAutoRetry(abortReason: String?) -> WaitingPhase? {
-        guard isForeground,
+        guard !isInBackground,
               let chain = autoRetryChain,
               chain.scheduleRestart(after: abortReason, clock: clock, restart: { [weak self] in
                   self?.launchRetry()
@@ -204,10 +207,15 @@ final class AttemptWaitingController {
             )
             poller?.stop()
             poller = nil
-            if let autoRetryChain {
-                AutoRetryChainHandoff.shared.hand(autoRetryChain, to: newAttemptId)
-                self.autoRetryChain = nil
+            switch openedState {
+            case .starting, .aborted:
+                if let autoRetryChain {
+                    AutoRetryChainHandoff.shared.hand(autoRetryChain, to: newAttemptId)
+                }
+            case .inProgress, .closed:
+                break
             }
+            autoRetryChain = nil
             onRestarted(newAttemptId)
 
         case let .refused(refusal):
@@ -411,6 +419,7 @@ struct AttemptWaitingView: View {
         .onAppear {
             if controlledPhase == nil {
                 ensureController()
+                controller?.setScenePhase(scenePhase)
                 controller?.startIfNeeded(isForeground: scenePhase == .active)
             }
         }
@@ -429,7 +438,7 @@ struct AttemptWaitingView: View {
             )
         }
         .onChange(of: scenePhase) { _, newPhase in
-            controller?.setForeground(newPhase == .active)
+            controller?.setScenePhase(newPhase)
         }
         .onDisappear {
             controller?.stop()
@@ -995,6 +1004,7 @@ struct AttemptWaitingView: View {
             onReady(attemptId)
             return
         }
+        controller?.setScenePhase(scenePhase)
         controller?.startIfNeeded(isForeground: scenePhase == .active)
     }
 

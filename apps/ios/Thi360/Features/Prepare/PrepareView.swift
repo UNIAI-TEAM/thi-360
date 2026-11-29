@@ -80,11 +80,11 @@ struct PrepareView: View {
         .navigationTitle(navigationTitleText)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            viewModel.setSceneActive(scenePhase == .active)
+            viewModel.setScenePhase(scenePhase)
             viewModel.triggerInitialLoadIfNeeded()
         }
         .onChange(of: scenePhase) { _, newPhase in
-            viewModel.setSceneActive(newPhase == .active)
+            viewModel.setScenePhase(newPhase)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("prepare.screen")

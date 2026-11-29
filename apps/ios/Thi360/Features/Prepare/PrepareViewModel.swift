@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 @MainActor
 @Observable
@@ -23,16 +24,25 @@ final class PrepareViewModel {
     @ObservationIgnored private var autoRetryChain: AutoRetryChain?
     @ObservationIgnored private var hasTriggeredInitialLoad = false
     @ObservationIgnored private var isSceneActive = true
+    @ObservationIgnored private var isSceneInBackground = false
     @ObservationIgnored private var hasRegisteredHost = false
     @ObservationIgnored private var visibleHosts: Set<UUID> = []
     @ObservationIgnored private var manualForegroundOverride: Bool? = nil
+
+    private var isHostVisible: Bool {
+        !hasRegisteredHost || !visibleHosts.isEmpty
+    }
 
     private var isForeground: Bool {
         if let manualForegroundOverride {
             return manualForegroundOverride
         }
-        let hostVisible = !hasRegisteredHost || !visibleHosts.isEmpty
-        return isSceneActive && hostVisible
+        return isSceneActive && isHostVisible
+    }
+
+    /// `.inactive` (Control Center, system alerts) only pauses polling; the chain stops in the background or when the flow is left.
+    private var mustStopAutoRetry: Bool {
+        isSceneInBackground || !isHostVisible
     }
 
     init(
@@ -186,9 +196,10 @@ final class PrepareViewModel {
         applyForeground()
     }
 
-    func setSceneActive(_ active: Bool) {
+    func setScenePhase(_ phase: ScenePhase) {
         manualForegroundOverride = nil
-        isSceneActive = active
+        isSceneActive = phase == .active
+        isSceneInBackground = phase == .background
         applyForeground()
     }
 
@@ -216,7 +227,7 @@ final class PrepareViewModel {
 
     private func applyForeground() {
         activePoller?.setForeground(isForeground)
-        guard !isForeground, let chain = autoRetryChain else { return }
+        guard mustStopAutoRetry, let chain = autoRetryChain else { return }
         let wasDelaying = chain.isDelaying
         endAutoRetryChain()
         if wasDelaying {
@@ -236,7 +247,7 @@ final class PrepareViewModel {
 
     /// Returns the phase to show while the next automatic restart waits, or `nil` (chain ended) when the failure must be shown.
     private func scheduleAutoRetry(abortReason: String?) -> WaitingPhase? {
-        guard isForeground,
+        guard !mustStopAutoRetry,
               let chain = autoRetryChain,
               chain.scheduleRestart(after: abortReason, clock: clock, restart: { [weak self] in
                   self?.launchRetryFromWaiting(automatic: true)

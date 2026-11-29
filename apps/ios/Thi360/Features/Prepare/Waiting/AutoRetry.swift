@@ -59,19 +59,37 @@ final class AutoRetryChain {
 
 /// Carries a live chain from the waiting screen of an aborted attempt to the waiting screen of the attempt that replaced it,
 /// because the player tears its waiting view down while it loads the new attempt.
+/// An entry only lives as long as that reload: if the student leaves meanwhile, a later reopen from My Exams must not
+/// inherit the chain, and the player route that could clear it on leave is outside this feature.
 @MainActor
 final class AutoRetryChainHandoff {
     static let shared = AutoRetryChainHandoff()
+    static let claimWindow: Duration = .seconds(30)
 
-    private var pending: [String: AutoRetryChain] = [:]
+    private struct Entry {
+        let chain: AutoRetryChain
+        let handedAt: ContinuousClock.Instant
+    }
 
-    private init() {}
+    private var pending: [String: Entry] = [:]
+    private let now: () -> ContinuousClock.Instant
+
+    init(now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now }) {
+        self.now = now
+    }
 
     func hand(_ chain: AutoRetryChain, to attemptId: String) {
-        pending[attemptId] = chain
+        let handedAt = now()
+        pending = pending.filter { handedAt - $0.value.handedAt <= Self.claimWindow }
+        pending[attemptId] = Entry(chain: chain, handedAt: handedAt)
     }
 
     func claim(attemptId: String) -> AutoRetryChain? {
-        pending.removeValue(forKey: attemptId)
+        guard let entry = pending.removeValue(forKey: attemptId),
+              now() - entry.handedAt <= Self.claimWindow
+        else {
+            return nil
+        }
+        return entry.chain
     }
 }

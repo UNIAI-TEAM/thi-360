@@ -115,6 +115,8 @@ enum AutoRetryTestKit {
         private(set) var controllers: [AttemptWaitingController] = []
         private(set) var restartedIds: [String] = []
         var isForeground = true
+        /// Runs on each freshly mounted controller before `startIfNeeded`, like the view applying the current scene phase.
+        var beforeStart: ((AttemptWaitingController) -> Void)?
 
         init(api: ScriptedStartAPI, clock: VirtualPrepareClock) {
             self.api = api
@@ -142,6 +144,7 @@ enum AutoRetryTestKit {
             )
             controllers.last?.stop()
             controllers.append(controller)
+            beforeStart?(controller)
             controller.startIfNeeded(isForeground: isForeground)
             return controller
         }
