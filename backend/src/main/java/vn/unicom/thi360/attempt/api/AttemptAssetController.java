@@ -6,25 +6,33 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import org.springframework.core.io.ByteArrayResource;
-import org.springframework.core.io.Resource;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.DisconnectedClientHelper;
 import vn.unicom.thi360.attempt.application.AttemptAssetService;
-import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort.AssetContent;
+import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort;
 import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort.AssetKind;
+import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort.AssetMeta;
 import vn.unicom.thi360.shared.api.NotFoundException;
+import vn.unicom.thi360.shared.storage.ByteRange;
+import vn.unicom.thi360.shared.storage.StoredObject;
 
 @RestController
 @RequestMapping("/api/v1/me/attempts")
@@ -32,9 +40,12 @@ import vn.unicom.thi360.shared.api.NotFoundException;
 public class AttemptAssetController {
 
     private final AttemptAssetService attemptAssetService;
+    private final QuestionAssetContentPort questionAssetContentPort;
 
-    public AttemptAssetController(AttemptAssetService attemptAssetService) {
+    public AttemptAssetController(
+            AttemptAssetService attemptAssetService, QuestionAssetContentPort questionAssetContentPort) {
         this.attemptAssetService = attemptAssetService;
+        this.questionAssetContentPort = questionAssetContentPort;
     }
 
     @GetMapping("/{attemptId}/assets/{assetId}")
@@ -46,36 +57,88 @@ public class AttemptAssetController {
                     @Content(
                             mediaType = MediaType.APPLICATION_OCTET_STREAM_VALUE,
                             schema = @Schema(type = "string", format = "binary")))
-    public ResponseEntity<Resource> downloadAttemptAsset(
+    public void downloadAttemptAsset(
             @PathVariable UUID attemptId,
             @PathVariable UUID assetId,
             @Parameter(
                             description = "Id lần nghe (bắt buộc với tệp audio)",
                             schema = @Schema(type = "string", format = "uuid"))
                     @RequestParam(value = "playId", required = false)
-                    String rawPlayId) {
+                    String rawPlayId,
+            HttpServletRequest request,
+            HttpServletResponse response)
+            throws IOException {
         UUID playId = parsePlayIdOrThrowNotFound(rawPlayId);
-        AssetContent asset = attemptAssetService.loadAttemptAsset(attemptId, assetId, playId);
-        MediaType mediaType;
-        try {
-            mediaType = MediaType.parseMediaType(asset.mime());
-        } catch (InvalidMediaTypeException ex) {
-            mediaType = MediaType.APPLICATION_OCTET_STREAM;
-        }
+        AssetMeta asset = attemptAssetService.authorizeAttemptAsset(attemptId, assetId, playId);
         String dispositionType =
-                (asset.kind() == AssetKind.IMAGE || isAudioMime(asset.mime()))
-                        ? "inline"
-                        : "attachment";
-        ContentDisposition disposition =
+                (asset.kind() == AssetKind.IMAGE || isAudioMime(asset.mime())) ? "inline" : "attachment";
+        streamAsset(questionAssetContentPort, asset, dispositionType, request, response);
+    }
+
+    /**
+     * Writes an authorized asset straight to the servlet response so only a copy buffer is held in
+     * memory. The body is deliberately not a Spring {@code Resource}: Spring would then apply
+     * {@code Range} itself on the whole content (spec D-10).
+     */
+    static void streamAsset(
+            QuestionAssetContentPort contentPort,
+            AssetMeta asset,
+            String dispositionType,
+            HttpServletRequest request,
+            HttpServletResponse response)
+            throws IOException {
+        response.setHeader(HttpHeaders.ACCEPT_RANGES, "bytes");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-store");
+        RangeRequest range = RangeRequest.parse(request.getHeader(HttpHeaders.RANGE), asset.length());
+        if (range instanceof RangeRequest.Unsatisfiable) {
+            response.setStatus(HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE);
+            response.setHeader(HttpHeaders.CONTENT_RANGE, "bytes */" + asset.length());
+            setRepresentationHeaders(response, asset, dispositionType);
+            response.setContentLength(0);
+            return;
+        }
+        ByteRange byteRange = range instanceof RangeRequest.Partial partial ? partial.range() : null;
+        try (StoredObject object =
+                contentPort
+                        .open(asset.id(), byteRange)
+                        .orElseThrow(() -> new NotFoundException("NOT_FOUND", null))) {
+            if (byteRange == null) {
+                response.setStatus(HttpServletResponse.SC_OK);
+            } else {
+                response.setStatus(HttpServletResponse.SC_PARTIAL_CONTENT);
+                long last = byteRange.start() + object.length() - 1;
+                response.setHeader(
+                        HttpHeaders.CONTENT_RANGE,
+                        "bytes " + byteRange.start() + "-" + last + "/" + object.totalLength());
+            }
+            setRepresentationHeaders(response, asset, dispositionType);
+            response.setContentLengthLong(object.length());
+            object.content().transferTo(response.getOutputStream());
+        } catch (IOException ex) {
+            if (!DisconnectedClientHelper.isClientDisconnectedException(ex)) {
+                throw ex;
+            }
+        }
+    }
+
+    private static void setRepresentationHeaders(
+            HttpServletResponse response, AssetMeta asset, String dispositionType) {
+        response.setContentType(mediaTypeOf(asset.mime()));
+        response.setHeader(
+                HttpHeaders.CONTENT_DISPOSITION,
                 ContentDisposition.builder(dispositionType)
                         .filename(asset.fileName(), StandardCharsets.UTF_8)
-                        .build();
-        return ResponseEntity.ok()
-                .contentType(mediaType)
-                .header("X-Content-Type-Options", "nosniff")
-                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
-                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
-                .body(new ByteArrayResource(asset.content()));
+                        .build()
+                        .toString());
+    }
+
+    private static String mediaTypeOf(String mime) {
+        try {
+            return MediaType.parseMediaType(mime).toString();
+        } catch (InvalidMediaTypeException ex) {
+            return MediaType.APPLICATION_OCTET_STREAM_VALUE;
+        }
     }
 
     private static UUID parsePlayIdOrThrowNotFound(String rawPlayId) {
@@ -91,5 +154,67 @@ public class AttemptAssetController {
 
     private static boolean isAudioMime(String mime) {
         return mime != null && mime.toLowerCase(Locale.ROOT).startsWith("audio/");
+    }
+
+    /**
+     * What a {@code Range} header asks for, against an object of known size. A single range follows
+     * RFC 9110 as Spring did before; several well-formed ranges get the whole body (spec AC-25,
+     * D-10) so one request never reads more than the object from storage.
+     */
+    sealed interface RangeRequest {
+
+        Pattern SPEC = Pattern.compile("(\\d+)-(\\d*)|-(\\d+)");
+
+        record Whole() implements RangeRequest {
+        }
+
+        record Partial(ByteRange range) implements RangeRequest {
+        }
+
+        record Unsatisfiable() implements RangeRequest {
+        }
+
+        static RangeRequest parse(String header, long size) {
+            if (header == null || header.isBlank()) {
+                return new Whole();
+            }
+            if (!header.startsWith("bytes=")) {
+                return new Unsatisfiable();
+            }
+            List<Matcher> specs = new ArrayList<>();
+            for (String spec : header.substring("bytes=".length()).split(",")) {
+                if (spec.isBlank()) {
+                    continue;
+                }
+                Matcher m = SPEC.matcher(spec.trim());
+                if (!m.matches()) {
+                    return new Unsatisfiable();
+                }
+                specs.add(m);
+            }
+            return switch (specs.size()) {
+                case 0 -> new Unsatisfiable();
+                case 1 -> single(specs.getFirst(), size);
+                default -> new Whole();
+            };
+        }
+
+        private static RangeRequest single(Matcher spec, long size) {
+            try {
+                if (spec.group(3) != null) {
+                    long suffix = Long.parseLong(spec.group(3));
+                    return suffix == 0 || size == 0
+                            ? new Unsatisfiable()
+                            : new Partial(new ByteRange(Math.max(0, size - suffix), size - 1));
+                }
+                long start = Long.parseLong(spec.group(1));
+                long end = spec.group(2).isEmpty() ? size - 1 : Long.parseLong(spec.group(2));
+                return start >= size || end < start
+                        ? new Unsatisfiable()
+                        : new Partial(new ByteRange(start, Math.min(end, size - 1)));
+            } catch (NumberFormatException ex) {
+                return new Unsatisfiable();
+            }
+        }
     }
 }
