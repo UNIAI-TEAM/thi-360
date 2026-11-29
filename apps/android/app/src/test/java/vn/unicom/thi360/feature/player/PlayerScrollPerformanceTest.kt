@@ -7,8 +7,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import java.io.File
 import java.nio.file.Files
@@ -200,6 +205,59 @@ class PlayerScrollPerformanceTest {
         } finally {
             collector.cancel()
         }
+    }
+
+    @Test
+    fun playerHostNarrowBarAndGridSheetFollowSettledPosition() {
+        val attempt = PlayerTestFixtures.withFutureDeadlines(PlayerTestFixtures.attempt50())
+        val leafIds = PartSelection.leafItems(PartSelection.sortedParts(attempt).first()).map { it.itemId!! }
+        server.setAttemptState(attempt)
+
+        val engine = AttemptEngine(
+            attemptId = attempt.attemptId,
+            accountId = "acc-scroll-grid",
+            api = server.virtualTimeApi(),
+            store = AccountScopedStore(storeRoot, "acc-scroll-grid"),
+            connectivity = MutableConnectivityMonitor(true),
+            scope = scope,
+        )
+
+        composeRule.setContent {
+            PlayerTestTheme {
+                PlayerHost(
+                    attemptId = attempt.attemptId.toString(),
+                    engine = engine,
+                    onCloseAttempt = {},
+                    onBackToMyExams = {},
+                    onViewResult = {},
+                    onReplaceAttempt = {},
+                    onOpenPrepare = {},
+                )
+            }
+        }
+        waitForEngineState(composeRule, engine) { it.session is EditSessionState.Editing }
+
+        composeRule.onNodeWithTag(PlayerTestTags.CONTENT_LIST).performTouchInput {
+            down(Offset(centerX, bottom * 0.85f))
+            repeat(14) {
+                moveBy(Offset(0f, -140f), delayMillis = 16L)
+            }
+            up()
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(350L)
+        composeRule.waitForIdle()
+
+        val settledId = engine.state.value.position?.itemId!!
+        val settledIndex = leafIds.indexOf(settledId) + 1
+        assertTrue("Expected the settled position to move past the first question", settledIndex > 1)
+
+        composeRule.onNodeWithTag(PlayerTestTags.NARROW_GRID_BUTTON)
+            .assertContentDescriptionEquals("Danh sách câu $settledIndex/${leafIds.size}")
+            .performClick()
+        composeRule.onNodeWithTag(PlayerTestTags.GRID_LIST)
+            .performScrollToNode(hasTestTag(PlayerTestTags.gridCell(settledId.toString())))
+        composeRule.onNodeWithTag(PlayerTestTags.gridCell(settledId.toString())).assertIsSelected()
     }
 
     @Test
