@@ -35,6 +35,7 @@ import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort.AssetMeta;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.storage.ByteRange;
 import vn.unicom.thi360.shared.storage.StoredObject;
+import vn.unicom.thi360.shared.web.TraceIdFilter;
 
 @RestController
 @RequestMapping("/api/v1/me/attempts")
@@ -170,16 +171,33 @@ public class AttemptAssetController {
             response.setHeader(HttpHeaders.CACHE_CONTROL, cachePolicy.headerValue());
             response.setContentLengthLong(object.length());
             object.content().transferTo(response.getOutputStream());
-        } catch (IOException | RuntimeException ex) {
+        } catch (IOException ex) {
             if (DisconnectedClientHelper.isClientDisconnectedException(ex)) {
                 return;
             }
-            // Drop the success headers (cache policy, length, range) so the error handler writes a clean,
-            // non-cacheable error instead of one the browser may keep until the part deadline.
-            if (!response.isCommitted()) {
-                response.reset();
-            }
+            clearSuccessHeaders(response);
             throw ex;
+        } catch (RuntimeException ex) {
+            // A storage failure can carry a "broken pipe" cause from the storage connection; it is never
+            // the learner disconnecting, so it always surfaces as an error.
+            clearSuccessHeaders(response);
+            throw ex;
+        }
+    }
+
+    /**
+     * Drops the cache policy, length and range set for a successful body so the error handler writes a
+     * clean, non-cacheable error instead of one the browser may keep until the part deadline. The
+     * request id set by {@link TraceIdFilter} survives.
+     */
+    private static void clearSuccessHeaders(HttpServletResponse response) {
+        if (response.isCommitted()) {
+            return;
+        }
+        String requestId = response.getHeader(TraceIdFilter.REQUEST_ID_HEADER);
+        response.reset();
+        if (requestId != null) {
+            response.setHeader(TraceIdFilter.REQUEST_ID_HEADER, requestId);
         }
     }
 

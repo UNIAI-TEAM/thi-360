@@ -3,15 +3,18 @@ package vn.unicom.thi360.attempt;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.SocketException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +29,7 @@ import vn.unicom.thi360.attempt.domain.PartState;
 import vn.unicom.thi360.attempt.infrastructure.AttemptAudioPlayRepository;
 import vn.unicom.thi360.commerce.entitlement.application.GrantOrderResult;
 import vn.unicom.thi360.questionbank.domain.QuestionAssetKind;
+import vn.unicom.thi360.shared.api.ExternalServiceException;
 import vn.unicom.thi360.shared.storage.StoragePoolExhaustedException;
 import vn.unicom.thi360.shared.storage.StoredObject;
 
@@ -204,20 +208,44 @@ class AttemptAssetCacheHeaderIT extends AbstractAttemptAssetCacheIT {
         assertNotCacheable(unsatisfiable);
 
         long imageLength = "PNG-errors".getBytes().length;
-        doAnswer(invocation -> new StoredObject(new FailingStream(), imageLength, imageLength))
+        doAnswer(invocation -> Optional.of(new StoredObject(new FailingStream(), imageLength, imageLength)))
                 .when(objectStorage)
                 .open(anyString());
-        MvcResult brokenRead = getAsset(userId, attempt.getId(), image);
+        MvcResult brokenRead = getAssetTraced(userId, attempt.getId(), image, "perf3b-broken-read");
         assertThat(brokenRead.getResponse().getStatus()).isEqualTo(500);
         assertNotCacheable(brokenRead);
         assertThat(brokenRead.getResponse().getHeader(HttpHeaders.CONTENT_LENGTH)).isNotEqualTo(Long.toString(imageLength));
+        assertThat(brokenRead.getResponse().getHeader("X-Request-Id")).isEqualTo("perf3b-broken-read");
+
+        doReturn(Optional.empty()).when(objectStorage).open(anyString());
+        MvcResult objectMissing = getAssetTraced(userId, attempt.getId(), image, "perf3b-object-missing");
+        assertThat(objectMissing.getResponse().getStatus()).isEqualTo(404);
+        assertNotCacheable(objectMissing);
+        assertThat(objectMissing.getResponse().getHeader("X-Request-Id")).isEqualTo("perf3b-object-missing");
+
+        doThrow(new ExternalServiceException("INTERNAL_ERROR", null, new SocketException("Broken pipe")))
+                .when(objectStorage)
+                .open(anyString());
+        MvcResult storageDown = getAssetTraced(userId, attempt.getId(), image, "perf3b-storage-down");
+        assertThat(storageDown.getResponse().getStatus()).isEqualTo(502);
+        assertNotCacheable(storageDown);
+        assertThat(storageDown.getResponse().getHeader("X-Request-Id")).isEqualTo("perf3b-storage-down");
 
         doThrow(new StoragePoolExhaustedException(new IllegalStateException("pool")))
                 .when(objectStorage)
                 .open(anyString());
-        MvcResult busy = getAsset(userId, attempt.getId(), image);
+        MvcResult busy = getAssetTraced(userId, attempt.getId(), image, "perf3b-pool-busy");
         assertThat(busy.getResponse().getStatus()).isEqualTo(503);
         assertNotCacheable(busy);
+        assertThat(busy.getResponse().getHeader("X-Request-Id")).isEqualTo("perf3b-pool-busy");
+    }
+
+    private MvcResult getAssetTraced(UUID userId, UUID attemptId, UUID assetId, String requestId) throws Exception {
+        return mockMvc.perform(
+                        get("/api/v1/me/attempts/{attemptId}/assets/{assetId}", attemptId, assetId)
+                                .header("X-Request-Id", requestId)
+                                .with(AttemptTestFixtures.asExamUser(userId, "learner")))
+                .andReturn();
     }
 
     private Attempt startShared(UUID userId) throws Exception {
