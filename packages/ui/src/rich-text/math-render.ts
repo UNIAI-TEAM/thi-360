@@ -25,19 +25,63 @@ function whenMhchemReady(latex: string): Promise<void> | null {
   return mhchemLoading;
 }
 
-/** Dấu điện tích của mhchem: `+` hoặc dấu trừ U+2212, đứng riêng một nút trong chỉ số trên. */
-const CHARGE_SIGN = /^[+\u2212]$/;
+const CE_COMMAND = /\\ce(?![A-Za-z])/;
+const SIGN = /^[+\u2212]$/;
+
+/** Nút nằm trong `\phantom`/`\vphantom`: KaTeX dựng chữ trong suốt, không thấy trên màn hình. */
+export function isInPhantom(node: Element): boolean {
+  for (let el: Element | null = node; el && !el.classList.contains("katex-html"); el = el.parentElement) {
+    if ((el as HTMLElement).style?.color === "transparent") return true;
+  }
+  return false;
+}
+
+export type ScriptRow = { row: "sup" | "sub"; msupsub: Element } | { row: "main" };
 
 /**
- * Đánh dấu dấu `+`/`−` của điện tích ion (`Fe^3-`, `Na+`, `SO4^2-`) trong một công thức `\ce`/`\pu` KaTeX vừa dựng.
+ * Hàng của `node` trong cặp chỉ số trên/dưới gần nhất bao nó. DOM của KaTeX không có lớp phân biệt hai hàng (tiền tố
+ * hạt nhân `^{0}_{-1}` đặt cả hai trong một `.msupsub`); hàng nằm trên đường cơ sở khi `-top` lớn hơn chiều cao `pstrut`.
+ */
+export function scriptRowOf(node: Element): ScriptRow {
+  let row: HTMLElement | null = null;
+  for (let el: Element | null = node; el && !el.classList.contains("katex-html"); el = el.parentElement) {
+    if (el.classList.contains("msupsub")) {
+      const top = Number.parseFloat(row?.style.top ?? "");
+      const pstrut = Number.parseFloat(row?.querySelector<HTMLElement>(":scope > .pstrut")?.style.height ?? "");
+      return { row: -top > pstrut ? "sup" : "sub", msupsub: el };
+    }
+    if (el.parentElement?.classList.contains("vlist")) row = el as HTMLElement;
+  }
+  return { row: "main" };
+}
+
+/** Điểm tựa `{\vphantom{X}}` mà mhchem gắn điện tích vào (`\ce{Na+}` → `{\mathrm{Na}{\vphantom{X}}^{+}}`). */
+function isMhchemChargeAnchor(base: Element | null): boolean {
+  const rlap = base?.matches(".mord.rlap") ? base : base?.querySelector(":scope > .mord.rlap");
+  return !!rlap && rlap.textContent === "X" && isInPhantom(rlap.querySelector(".katex-inner > *") ?? rlap);
+}
+
+/** Glyph `+`/`−` (U+2212) thấy được, đứng riêng một nút lá, theo thứ tự cây `.katex-html`. */
+export function visibleSigns(target: HTMLElement): HTMLElement[] {
+  return [...target.querySelectorAll<HTMLElement>(".katex-html *")].filter(
+    (node) => !node.firstElementChild && SIGN.test(node.textContent ?? "") && !isInPhantom(node),
+  );
+}
+
+/**
+ * Đánh dấu dấu `+`/`−` của điện tích ion (`Fe^3-`, `Na+`, `SO4^2-`) trong một công thức `\ce` KaTeX vừa dựng.
  * Glyph `+`/`−` của KaTeX_Main là nét mảnh bằng độ dày gạch phân số; ở cỡ chỉ số trên nét chỉ còn khoảng nửa điểm ảnh
  * nên trình duyệt làm mờ, trông nhạt hơn chữ số bên cạnh. Lớp `math-charge-sign` (math-render.css) tô dày nét bằng
- * chính màu chữ. Công thức toán thường không đổi.
+ * chính màu chữ. Chỉ dấu ở hàng chỉ số trên gắn vào điểm tựa điện tích của mhchem được tô; số mũ của `\pu`, toán thường
+ * và chỉ số dưới giữ nét thường (UNI-2901). Nhận biết qua DOM chứ không qua `\htmlClass`, để không phải bật `trust`.
  */
 export function markChargeSigns(latex: string, target: HTMLElement) {
-  if (!MHCHEM_COMMAND.test(latex)) return;
-  for (const node of target.querySelectorAll<HTMLElement>(".katex .msupsub .mord.mtight")) {
-    if (!node.firstElementChild && CHARGE_SIGN.test(node.textContent ?? "")) node.classList.add("math-charge-sign");
+  if (!CE_COMMAND.test(latex)) return;
+  for (const node of visibleSigns(target)) {
+    const script = scriptRowOf(node);
+    if (script.row === "sup" && isMhchemChargeAnchor(script.msupsub.previousElementSibling)) {
+      node.classList.add("math-charge-sign");
+    }
   }
 }
 
