@@ -99,6 +99,7 @@ services:
       KC_DB_PASSWORD: ${THI360_DB_PASSWORD:?chạy perf/stack/up.sh}
       KC_HEALTH_ENABLED: "true"
       KC_METRICS_ENABLED: "true"
+      KC_DB_POOL_MAX_SIZE: "30"
       THI360_KC_CLIENT_SECRET: ${THI360_KC_CLIENT_SECRET:?chạy perf/stack/up.sh}
       THI360_KC_MOBILE_CLIENT_SECRET: ${THI360_KC_MOBILE_CLIENT_SECRET:?chạy perf/stack/up.sh}
     volumes:
