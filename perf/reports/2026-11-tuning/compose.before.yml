@@ -1,0 +1,16 @@
+# Lượt "trước" của PERF-2: mã của lane nhưng cấu hình cũ (Hikari 10, chờ 30 s; sinh đề 4 luồng, hàng chờ 32),
+# để có hikaricp_connections_pending và thi360_generation_* của cấu hình cũ (lần đo nền chưa có số đo này).
+# Dùng: docker compose --env-file perf/stack/.env.perf -f perf/stack/docker-compose.perf.yml -f <tệp này> up -d --wait
+x-before-env: &before-env
+  THI360_DB_POOL_MAX: "10"
+  THI360_DB_POOL_TIMEOUT: "30000"
+  THI360_ATTEMPT_GEN_THREADS: "4"
+  THI360_ATTEMPT_GEN_QUEUE_CAPACITY: "32"
+
+services:
+  api-1:
+    environment: *before-env
+  api-2:
+    environment: *before-env
+  worker:
+    environment: *before-env
