@@ -1,6 +1,7 @@
 package vn.unicom.thi360.feature.richcontent.formula
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Paint
@@ -8,7 +9,9 @@ import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.util.LruCache
+import androidx.compose.runtime.Stable
 import io.ratex.DisplayItem
 import io.ratex.DisplayList
 import io.ratex.RaTeXEngine
@@ -26,7 +29,9 @@ import kotlin.math.roundToInt
 import vn.unicom.thi360.feature.richcontent.model.FormulaDisplay
 import vn.unicom.thi360.feature.richcontent.model.RichInline
 
+@Stable
 sealed interface FormulaRenderResult {
+    @Stable
     data class Rendered(
         val drawable: Drawable,
         val width: Int,
@@ -34,6 +39,7 @@ sealed interface FormulaRenderResult {
         val descent: Int,
     ) : FormulaRenderResult
 
+    @Stable
     data class Unsupported(val source: String) : FormulaRenderResult
 }
 
@@ -44,6 +50,7 @@ internal sealed interface DetailedFormulaOutcome {
     data class Crash(val source: String, val detail: String) : DetailedFormulaOutcome
 }
 
+@Stable
 interface FormulaEngine {
     fun render(
         formula: RichInline.Formula,
@@ -107,6 +114,9 @@ class RaTeXDrawable(
     private val ascentPx: Int,
     private val descentPx: Int,
 ) : Drawable() {
+    @Volatile
+    private var cachedBitmap: Bitmap? = null
+
     init {
         setBounds(0, 0, intrinsicW, ascentPx + descentPx)
     }
@@ -115,7 +125,46 @@ class RaTeXDrawable(
 
     override fun getIntrinsicHeight(): Int = ascentPx + descentPx
 
+    internal fun warmBitmap() {
+        ensureBitmap()
+    }
+
+    private fun ensureBitmap(): Bitmap? {
+        cachedBitmap?.let { return it }
+        if (Build.FINGERPRINT == "robolectric") return null
+        val h = ascentPx + descentPx
+        if (intrinsicW <= 0 || h <= 0) return null
+        val bmpW = intrinsicW + BITMAP_PAD_PX * 2
+        val bmpH = h + BITMAP_PAD_PX * 2
+        if (bmpW.toLong() * bmpH.toLong() > MAX_BITMAP_PIXELS) return null
+        synchronized(this) {
+            cachedBitmap?.let { return it }
+            val bmp = try {
+                Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+            } catch (_: OutOfMemoryError) {
+                return null
+            }
+            val bmpCanvas = Canvas(bmp)
+            val baselineDelta = ascentPx.toFloat() - renderer.heightPx
+            bmpCanvas.translate(BITMAP_PAD_PX.toFloat(), BITMAP_PAD_PX.toFloat() + baselineDelta)
+            renderer.draw(bmpCanvas)
+            bmp.prepareToDraw()
+            cachedBitmap = bmp
+            return bmp
+        }
+    }
+
     override fun draw(canvas: Canvas) {
+        val bmp = ensureBitmap()
+        if (bmp != null) {
+            canvas.drawBitmap(
+                bmp,
+                (bounds.left - BITMAP_PAD_PX).toFloat(),
+                (bounds.top - BITMAP_PAD_PX).toFloat(),
+                null,
+            )
+            return
+        }
         val save = canvas.save()
         // Shift drawing by (ascentPx - renderer.heightPx) so the formula's baseline aligns exactly at y = ascentPx.
         val baselineDelta = ascentPx.toFloat() - renderer.heightPx
@@ -130,6 +179,11 @@ class RaTeXDrawable(
 
     @Deprecated("Deprecated in Android Drawable")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+
+    companion object {
+        private const val BITMAP_PAD_PX = 4
+        private const val MAX_BITMAP_PIXELS = 262_144L
+    }
 }
 
 internal object KatexGrammarGuard {
@@ -281,8 +335,24 @@ class RaTeXFormulaEngine(
         }
     }
 
-    private companion object {
+    companion object {
         private val NativeInitLock = Any()
+        private const val SHARED_CACHE_ENTRIES = 1024
+
+        @Volatile
+        private var sharedInstance: RaTeXFormulaEngine? = null
+
+        fun shared(context: Context): RaTeXFormulaEngine {
+            val existing = sharedInstance
+            if (existing != null) return existing
+            val appCtx = context.applicationContext ?: context
+            return synchronized(NativeInitLock) {
+                sharedInstance ?: RaTeXFormulaEngine(
+                    context = appCtx,
+                    maxCacheEntries = SHARED_CACHE_ENTRIES,
+                ).also { sharedInstance = it }
+            }
+        }
     }
 
     private data class LayoutKey(
@@ -291,14 +361,23 @@ class RaTeXFormulaEngine(
         val color: Int,
     )
 
+    private data class RenderKey(
+        val source: String,
+        val display: FormulaDisplay,
+        val color: Int,
+        val textSizePxBits: Int,
+    )
+
     private sealed interface CachedLayout {
         data class Ok(val displayList: DisplayList) : CachedLayout
         data class Fallback(val detail: String) : CachedLayout
         data class Timeout(val detail: String) : CachedLayout
         data class Crash(val detail: String) : CachedLayout
+        data class Interrupted(val detail: String) : CachedLayout
     }
 
     private val layoutCache = LruCache<LayoutKey, CachedLayout>(maxCacheEntries)
+    private val renderedCache = LruCache<RenderKey, DetailedFormulaOutcome>(maxCacheEntries * 2)
 
     override fun render(
         formula: RichInline.Formula,
@@ -324,6 +403,14 @@ class RaTeXFormulaEngine(
             return DetailedFormulaOutcome.Fallback(delimited, reason)
         }
 
+        val renderKey = RenderKey(
+            source = formula.source,
+            display = formula.display,
+            color = color,
+            textSizePxBits = textSizePx.toRawBits(),
+        )
+        renderedCache.get(renderKey)?.let { return it }
+
         val key = LayoutKey(formula.source, formula.display, color)
         val cached = layoutCache.get(key)
         val displayList = when (cached) {
@@ -331,14 +418,18 @@ class RaTeXFormulaEngine(
             is CachedLayout.Fallback -> return DetailedFormulaOutcome.Fallback(delimited, cached.detail)
             is CachedLayout.Timeout -> return DetailedFormulaOutcome.Timeout(delimited, cached.detail)
             is CachedLayout.Crash -> return DetailedFormulaOutcome.Crash(delimited, cached.detail)
+            is CachedLayout.Interrupted -> return DetailedFormulaOutcome.Fallback(delimited, cached.detail)
             null -> {
                 val parsed = parseWithTimeout(formula, color)
-                layoutCache.put(key, parsed)
+                if (parsed !is CachedLayout.Interrupted) {
+                    layoutCache.put(key, parsed)
+                }
                 when (parsed) {
                     is CachedLayout.Ok -> parsed.displayList
                     is CachedLayout.Fallback -> return DetailedFormulaOutcome.Fallback(delimited, parsed.detail)
                     is CachedLayout.Timeout -> return DetailedFormulaOutcome.Timeout(delimited, parsed.detail)
                     is CachedLayout.Crash -> return DetailedFormulaOutcome.Crash(delimited, parsed.detail)
+                    is CachedLayout.Interrupted -> return DetailedFormulaOutcome.Fallback(delimited, parsed.detail)
                 }
             }
         }
@@ -372,7 +463,9 @@ class RaTeXFormulaEngine(
                     ascent = ascent,
                     descent = descent,
                 ),
-            )
+            ).also { outcome ->
+                renderedCache.put(renderKey, outcome)
+            }
         } catch (t: Throwable) {
             DetailedFormulaOutcome.Crash(delimited, "${t.javaClass.simpleName}: ${t.message}")
         }
@@ -409,7 +502,7 @@ class RaTeXFormulaEngine(
         } catch (interrupted: InterruptedException) {
             future.cancel(true)
             Thread.currentThread().interrupt()
-            CachedLayout.Fallback("Interrupted during formula parse")
+            CachedLayout.Interrupted("Interrupted during formula parse")
         } catch (t: Throwable) {
             future.cancel(true)
             CachedLayout.Crash("${t.javaClass.simpleName}: ${t.message}")

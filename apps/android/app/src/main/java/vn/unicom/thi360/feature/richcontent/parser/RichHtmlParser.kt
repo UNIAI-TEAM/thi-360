@@ -1,6 +1,7 @@
 package vn.unicom.thi360.feature.richcontent.parser
 
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Comment
 import org.jsoup.nodes.DataNode
@@ -59,11 +60,34 @@ object RichHtmlParser {
     private const val MAX_WALK_DEPTH = 512
     private const val MAX_TABLE_COLSPAN = 64
     private const val MAX_TABLE_ROWSPAN = 200
+    private const val MAX_PARSE_CACHE_ENTRIES = 512
+    private const val MAX_CACHEABLE_HTML_LENGTH = 32_768
+
+    private data class ParseCacheKey(
+        val html: String,
+        val options: RichParseOptions,
+    )
+
+    private val parseCache = ConcurrentHashMap<ParseCacheKey, RichDocument>(MAX_PARSE_CACHE_ENTRIES)
 
     fun parse(
         html: String,
         options: RichParseOptions = RichParseOptions(),
-    ): RichDocument = parseWithViolations(html, options).document
+    ): RichDocument {
+        if (html.isEmpty()) {
+            return RichDocument(blocks = emptyList(), blankNumberStart = options.blankNumberStart)
+        }
+        if (html.length > MAX_CACHEABLE_HTML_LENGTH) {
+            return parseWithViolations(html, options).document
+        }
+        val key = ParseCacheKey(html, options)
+        parseCache[key]?.let { return it }
+        val parsed = parseWithViolations(html, options).document
+        if (parseCache.size >= MAX_PARSE_CACHE_ENTRIES) {
+            parseCache.clear()
+        }
+        return parseCache.putIfAbsent(key, parsed) ?: parsed
+    }
 
     fun parseWithViolations(
         html: String,
