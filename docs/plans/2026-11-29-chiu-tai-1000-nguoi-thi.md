@@ -1,8 +1,7 @@
 # Kế hoạch: Sẵn sàng cho 1000 người thi cùng lúc (yêu cầu thay đổi của đợt UNI-2820)
 
-> Trạng thái: đã duyệt 2026-11-29 · Bản: 4 · Đặc tả: `docs/specs/2026-11-29-chiu-tai-1000-nguoi-thi.md` bản 4 (khi vào repo: `docs/specs/2026-11-29-chiu-tai-1000-nguoi-thi.md`)
+> Trạng thái: đã duyệt 2026-11-29 · Bản: 5 · Đặc tả: `docs/specs/2026-11-29-chiu-tai-1000-nguoi-thi.md` bản 5 (khi vào repo: `docs/specs/2026-11-29-chiu-tai-1000-nguoi-thi.md`)
 > Theo dõi: `UNI-2880`; chạy trong Run `run_f6abe361ea8c` của đợt `UNI-2820`. Kế hoạch này bổ sung cho `docs/plans/2026-11-26-app-hoc-vien-cong-thi.md` bản 9, không thay nó.
-
 
 # Phần A: Thiết lập
 
@@ -84,7 +83,7 @@ Như mục A6 của kế hoạch gốc: `worker-principles.md` sạch, Tester v�
 | Khối `server.tomcat.mbeanregistry` và `management.metrics` của `application.yml` | `PERF-4` | Không |
 | `SecurityProperties` (mặc định giới hạn đăng nhập) | `PERF-2` | Không |
 | `AttemptGenerationProperties.java` | `PERF-2` | Không |
-| `perf/k6/**`, `perf/seed/**`, `perf/stack/**`, `perf/README.md` | `PERF-1` | `PERF-2` sửa `perf/stack/*.env`; `PERF-5` thêm biến thể hết giờ dồn dưới `perf/k6/scenarios/` và `perf/seed/deadline-align.*` |
+| `perf/k6/**`, `perf/seed/**`, `perf/stack/**`, `perf/README.md` | `PERF-1` | `PERF-2`, sau khi `PERF-1` gộp, sửa trong `perf/stack/docker-compose.perf.yml` đúng hai chỗ: anchor `x-backend` (`depends_on`) và các biến `THI360_DB_POOL_*`, biến sinh đề trong `x-backend-env`; `PERF-5` thêm biến thể hết giờ dồn dưới `perf/k6/scenarios/` và `perf/seed/deadline-align.*` |
 | `perf/observability/**` | `PERF-4` | Không |
 | `perf/reports/**` | Mỗi task một tệp riêng | Không sửa tệp của task khác |
 | `packages/api-client/openapi.json`, `contracts/mobile/openapi-mobile.json` | `PERF-3B` | Không |
@@ -100,7 +99,7 @@ Không migration Flyway. Không đổi URL hay hợp đồng JSON của API. `/a
 
 ## C1. Bảng phụ thuộc
 
-Total weight: 53
+Total weight: 54
 
 | Task | Hard deps | Soft deps | Wave | Weight | Risk |
 | --- | --- | --- | --- | --- | --- |
@@ -111,11 +110,11 @@ Total weight: 53
 | AND-NET | - | PERF-3B | 1 | 4 | high |
 | IOS-NET | - | PERF-3B | 1 | 4 | high |
 | PERF-3B | PERF-3A | - | 2 | 7 | high |
-| PERF-2 | PERF-1, PERF-4 | - | 2 | 6 | high |
+| PERF-2 | PERF-1, PERF-4 | - | 2 | 7 | high |
 | PERF-5 | PERF-2 | - | 3 | 6 | high |
 | PERF-QA | PERF-1, PERF-2, PERF-3A, PERF-3B, PERF-4, PERF-5, WEB-3, AND-NET, IOS-NET | - | 4 | 3 | standard |
 
-Mọi task chờ GP-1 và GP-2; `AND-NET` chờ thêm GP-3; `PERF-2` chờ thêm GP-4. Tổng của cả Run sau thay đổi: 237 + 53 = 290 điểm (đã nghiệm thu 219, tức 75,5%).
+Mọi task chờ GP-1 và GP-2; `AND-NET` chờ thêm GP-3; `PERF-2` chờ thêm GP-4. Tổng của kế hoạch này: 54 điểm (bản 5 thêm 1 điểm cho AC-57 ở `PERF-2`). Tổng của cả Run: 237 + 54 + 13 (yêu cầu thay đổi dấu điện tích) = 304 điểm.
 
 ## C2. Sơ đồ
 
@@ -139,7 +138,7 @@ Sau đó ─ QA (UNI-2873) của kế hoạch gốc ◄─ PERF-QA, AND-PLAYER R
 | ID đặc tả | Task |
 | --- | --- |
 | R-1 / AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-7, AC-8, AC-9 | PERF-1 |
-| R-2 / AC-10, AC-11, AC-12, AC-55 | PERF-2 |
+| R-2 / AC-10, AC-11, AC-12, AC-55, AC-57 | PERF-2 |
 | R-3 / AC-13, AC-14, AC-15, AC-16, AC-17, AC-18, AC-20 | WEB-3, AND-NET, IOS-NET |
 | R-3 / AC-19 | AND-NET, IOS-NET |
 | R-3 / AC-21 | PERF-1 (qua AC-7), PERF-QA |
@@ -515,7 +514,7 @@ Sau đó ─ QA (UNI-2873) của kế hoạch gốc ◄─ PERF-QA, AND-PLAYER R
 
 ## PERF-2 · Pool kết nối và sức chứa sinh đề
 
-**Spec:** R-2, AC-10, AC-11, AC-12, AC-55; R-3 AC-22; D-11, D-12
+**Spec:** R-2, AC-10, AC-11, AC-12, AC-55, AC-57; R-3 AC-22; D-11, D-12
 
 **Lane owner:** lead
 
@@ -528,10 +527,12 @@ Sau đó ─ QA (UNI-2873) của kế hoạch gốc ◄─ PERF-QA, AND-PLAYER R
 - Cấu hình pool và kiểm lúc khởi động; mặc định sinh đề mới; mặc định giới hạn đăng nhập theo IP 100 lần mỗi phút.
 - `perf/reports/2026-11-tuning.md`: các lần đo trước và sau, `hikaricp_connections_pending` ở pha bắt đầu, công thức tổng kết nối, khuyến nghị số bản API, worker, web.
 - Mục cấu hình trong `README.md`, `.env.example`.
+- Đồng bộ mã quyền an toàn khi nhiều tiến trình khởi động cùng lúc (`UNI-2905`). Trong giao dịch hiện có của `PermissionCatalogSync.sync()`, câu lệnh đầu tiên (trước `findAll()`) đặt `lock_timeout` 60 giây cho giao dịch (`set_config('lock_timeout', '60s', true)`), rồi lấy khóa tư vấn cấp giao dịch dạng hai khóa theo quy ước repo: `pg_advisory_xact_lock(hashtext('identity.permission_catalog'), hashtext('sync'))`, gọi kiểu `jdbc.query(sql, rs -> null)` như `ClassMemberLock`. Thử `pg_try_advisory_xact_lock` trước; nếu chưa được thì ghi một dòng log INFO "đang chờ tiến trình khác đồng bộ mã quyền" rồi mới gọi bản chờ. Giữ mức cô lập READ COMMITTED; không chuyển sang `@Transactional` trên `sync()` (lời tự gọi từ `afterSingletonsInstantiated()` đi vòng qua proxy). Giá trị khóa giữ nguyên qua mọi bản phát hành, ghi chú điều này trong mã. Không đổi nội dung danh mục quyền hay gán quyền.
+- Stack đo: trong `perf/stack/docker-compose.perf.yml`, thay `depends_on: api-1 healthy` của anchor `x-backend` bằng đúng bốn điều kiện mà `api-1` đang chờ (`postgres`, `redis`, `minio` khỏe; `keycloak-init` xong), để ba tiến trình backend khởi động cùng lúc; sửa chú thích cạnh đó (Flyway tự khóa, trước đây chỉ `sync()` chưa an toàn).
 
-**Owned paths:** khối `spring.datasource` và `thi360.attempt.generation` của `application.yml`, `.env.example` (biến pool cơ sở dữ liệu), `README.md` (mục cấu hình), gói mới `backend/src/main/java/vn/unicom/thi360/shared/config/**`, `backend/src/main/java/vn/unicom/thi360/attempt/application/AttemptGenerationProperties.java`, mặc định `loginPerIpLimit` trong `SecurityProperties.java` (đường dẫn theo gói bảo mật hiện có), test tương ứng, cấu hình pool cho profile test, `perf/reports/2026-11-tuning.md`, `perf/stack/*.env`
+**Owned paths:** khối `spring.datasource` và `thi360.attempt.generation` của `application.yml`, `.env.example` (biến pool cơ sở dữ liệu), `README.md` (mục cấu hình), gói mới `backend/src/main/java/vn/unicom/thi360/shared/config/**`, `backend/src/main/java/vn/unicom/thi360/attempt/application/AttemptGenerationProperties.java`, mặc định `loginPerIpLimit` trong `SecurityProperties.java` (đường dẫn theo gói bảo mật hiện có), test tương ứng, cấu hình pool cho profile test, `perf/reports/2026-11-tuning.md`, `backend/src/main/java/vn/unicom/thi360/identity/application/PermissionCatalogSync.java`, IT mới `backend/src/test/java/vn/unicom/thi360/identity/PermissionCatalogSyncConcurrencyIT.java`, và trong `perf/stack/docker-compose.perf.yml` sau khi `PERF-1` gộp: anchor `x-backend` (`depends_on`) cùng các biến pool và sinh đề trong `x-backend-env`
 
-**Out of scope:** đổi thuật toán sinh đề; hàng chờ bền; cho worker nhận việc sinh đề.
+**Out of scope:** đổi thuật toán sinh đề; hàng chờ bền; cho worker nhận việc sinh đề; đổi danh mục quyền hay mô hình RBAC.
 
 **Acceptance:**
 
@@ -539,6 +540,7 @@ Sau đó ─ QA (UNI-2873) của kế hoạch gốc ◄─ PERF-QA, AND-PLAYER R
 - AC-11: giá trị không phải số dương thì dừng khởi động, thông báo nêu tên biến; biến sinh đề giữ hành vi cũ — evidence: `DataSourcePoolConfigTest` (ngữ cảnh khởi động lỗi), `GenerationExecutorTest` hiện có và `AttemptGenerationPropertiesTest` mới
 - AC-12: tài liệu có công thức; báo cáo có `hikaricp_connections_pending` — evidence: `README.md`, `perf/reports/2026-11-tuning.md`
 - AC-55: mặc định 100 lần mỗi phút mỗi IP; lần thứ 101 bị từ chối — evidence: `LoginRateLimitDefaultIT`
+- AC-57: nhiều tiến trình khởi động cùng lúc trên cơ sở dữ liệu thiếu mã quyền đều thành công; bảng mã quyền và gán quyền của vai trò giống hệt một lần chạy đơn — evidence: `PermissionCatalogSyncConcurrencyIT` kèm log của lần chạy đỏ trên SHA gốc; một lần `up` của `thi360-perf` trên cơ sở dữ liệu trống, log cho thấy ba tiến trình vào Flyway trong cùng vài giây và đều khỏe
 - AC-22: buổi thi chuẩn đạt ngưỡng sinh đề của mục 9 — evidence: hai tệp tổng kết k6 và số đo `thi360_generation_rejected_total` trong báo cáo
 
 **Impact outside the task:**
@@ -549,6 +551,8 @@ Sau đó ─ QA (UNI-2873) của kế hoạch gốc ◄─ PERF-QA, AND-PLAYER R
 - Bộ nhớ khi sinh đề song song nhiều hơn → heap trong lần đo ghi vào báo cáo [owner: this task]
 - Giới hạn đăng nhập trong bộ e2e (`e2e/playwright.config.ts:70-73` đang tự nâng) và các IT giới hạn tốc độ hiện có → chạy xanh; IT nào khẳng định mặc định 20 thì sửa theo AC-55 và ghi rõ trong PR [owner: this task]
 - Chống dò mật khẩu: giới hạn theo IP nới 5 lần → ghi vào `PROGRESS.md` và `ARCHITECTURE.md` rằng đây là quyết định D-11 [owner: PERF-QA]
+- Khởi động của mọi môi trường (dev, e2e, CI, demo một tiến trình `api,worker`) đi qua `PermissionCatalogSync` → thời gian khởi động không đổi đáng kể, khóa tư vấn được nhả khi giao dịch kết thúc kể cả khi lỗi; toàn bộ IT của `identity` và bộ e2e chạy không sửa assert [owner: this task]
+- Quyền của người dùng đang có → IT khẳng định chạy `sync()` hai lần liên tiếp và chạy song song cho cùng tập dòng như một lần chạy đơn [owner: this task]
 - Lượt kẹt `STARTING` khi transaction hủy lỗi vì cạn pool (đặc tả mục 4.1) → báo cáo ghi số lượt `STALE_STARTING` của lần đo; phải bằng 0 [owner: this task]
 
 **Test plan:**
@@ -557,7 +561,8 @@ Sau đó ─ QA (UNI-2873) của kế hoạch gốc ◄─ PERF-QA, AND-PLAYER R
 - AC-11: `DataSourcePoolConfigTest`, `cd backend && ./mvnw -B -ntp test -Dtest='DataSourcePoolConfigTest,AttemptGenerationPropertiesTest'`
 - AC-12: đọc `README.md`; kiểm báo cáo có số đo pending
 - AC-55: `LoginRateLimitDefaultIT`, `cd backend && ./mvnw -B -ntp verify -Dit.test=LoginRateLimitDefaultIT -Dtest=None -Dsurefire.failIfNoSpecifiedTests=false`
-- Risk tests: đăng nhập web và mobile cùng dùng một bộ đếm theo IP như hiện nay; red-first: AC-55
+- AC-57: `backend/src/test/java/vn/unicom/thi360/identity/PermissionCatalogSyncConcurrencyIT.java`, ép hai giao dịch chồng nhau một cách tất định: (1) xóa `user_permission`, `role_permission`, `permission` của vài mã chỉ vai trò hệ thống giữ, lưu tập gán trước khi xóa; (2) một kết nối "cổng" riêng (lấy thẳng từ `DataSource` hoặc `DriverManager`, tắt autocommit) chạy `LOCK TABLE identity.permission IN ACCESS EXCLUSIVE MODE`; (3) hai luồng cùng gọi `sync()`; trên kết nối cổng hỏi `pg_locks` tới khi có hai khóa chưa được cấp (hạn 10 giây) rồi commit; (4) kiểm: hai `Future` xong không lỗi trong 30 giây, mỗi mã một dòng đúng `bit_index`, tập gán của vai trò hệ thống bằng tập đã lưu, và đã thấy ít nhất một khóa `advisory` đang chờ (tự kiểm rằng chính khóa đã xếp hàng hai giao dịch). Pool test cần ít nhất 3 kết nối cho IT này. Lệnh: `cd backend && ./mvnw -B -ntp verify -Dit.test=PermissionCatalogSyncConcurrencyIT -Dtest=None -Dsurefire.failIfNoSpecifiedTests=false`; và `perf/stack` dựng lại từ cơ sở dữ liệu trống với ba tiến trình cùng lúc
+- Risk tests: đăng nhập web và mobile cùng dùng một bộ đếm theo IP như hiện nay; một kết nối khác giữ khóa tư vấn rồi bị `pg_terminate_backend` thì `sync()` vẫn xong; hết `lock_timeout` thì khởi động dừng với lỗi nêu rõ đang chờ khóa đồng bộ mã quyền (hạn chờ đặt được qua một thuộc tính để test không phải chờ 60 giây); red-first: AC-55, AC-57
 - AC-22: hai lần `k6 run -e USERS=1000 perf/k6/exam-session.js` trong cửa sổ đo
 - Regression: `cd backend && ./mvnw -B -ntp verify`
 - Test data: dữ liệu của `PERF-1`
@@ -679,3 +684,4 @@ Sau đó ─ QA (UNI-2873) của kế hoạch gốc ◄─ PERF-QA, AND-PLAYER R
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2 | 2026-11-29 | Claude Opus 5.5 xhigh (delta) | 0 | 7 | 8 | Không bác phát hiện nào (`PERF-2` nhận thêm AC-55 theo D-11, trọng số 5 → 6, rủi ro `high`) | `.thi360-dev/mobile-port/cr-perf/review-r2.md` (thư mục Run, ngoài repo) |
 | 1 | 2026-11-29 | Claude Opus 5.5 xhigh | 0 | 9 | 4 | P1-3 phần "chuyển lane WEB-3 sang local": đặt ở `cty` vì `local` dành cho lane Android và máy chạy k6. Mọi phát hiện khác được nhận (PERF-3 tách thành 3A, 3B; trọng số 38 → 51) | `.thi360-dev/mobile-port/cr-perf/review-r1.md` (thư mục Run, ngoài repo) |
+| 3 | 2026-11-29 | Claude Opus 5.5 xhigh (delta bản 5) | 0 | 4 | 5 | Không bác phát hiện nào. Thêm AC-57 (`UNI-2905`) vào `PERF-2`, trọng số 6 → 7, theo `P2-D-95`; đã sửa P3-1 (IT tất định, tự kiểm), P3-2 (`depends_on`), P3-3 (`lock_timeout`, log), P3-4, P3-5 (Owned paths, B2), S3-1, S3-2 | `.thi360-dev/mobile-port/cr-perf/review-r3.md` (thư mục Run, ngoài repo) |

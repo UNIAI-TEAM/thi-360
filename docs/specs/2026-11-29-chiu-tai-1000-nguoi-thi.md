@@ -1,8 +1,7 @@
 # Đặc tả: Sẵn sàng cho 1000 người thi cùng lúc (yêu cầu thay đổi của đợt UNI-2820)
 
-> Trạng thái: đã duyệt 2026-11-29 · Bản: 4 · Tác giả: Orchestrator (Claude Fable 5.2) · Người rà soát: Claude Opus 5.5 mức xhigh
-> Theo dõi: `UNI-2880` (con: `UNI-2881`, `UNI-2882`, `UNI-2883`, `UNI-2884`, `UNI-2885`, `UNI-2887`); chạy trong đợt `UNI-2820`, nhánh tích hợp `integration/app-hoc-vien-cong-thi`.
-
+> Trạng thái: đã duyệt 2026-11-29 · Bản: 5 (thêm AC-57 theo `P2-D-95`, `UNI-2905`) · Tác giả: Orchestrator (Claude Fable 5.2) · Người rà soát: Claude Opus 5.5 mức xhigh
+> Theo dõi: `UNI-2880` (con: `UNI-2881`, `UNI-2882`, `UNI-2883`, `UNI-2884`, `UNI-2885`, `UNI-2887`); chạy trong đợt `UNI-2820`, nhánh tích hợp `integration/app-hoc-vien-cong-thi`. Bản 5 thêm `UNI-2905`.
 > Bản 3 sửa theo rà soát vòng 2 và các quyết định D-11, D-12. Bản 2 thay toàn bộ bản 1. Mã tiêu chí (AC) được đánh số lại; bảng đối chiếu ở cuối nhật ký rà soát.
 
 ## 1. Tóm tắt
@@ -129,6 +128,7 @@ Trình duyệt → nginx → Next.js (`apps/web-student/src/app/api/[...path]/ro
   - **AC-12** Tài liệu cấu hình nêu công thức: (số bản API + số bản worker) × pool + pool của Keycloak khi chung máy + dự phòng ≤ `max_connections`; và pool mỗi bản ≥ số luồng sinh đề + 2 × số request đồng thời dự kiến giữ kết nối. Báo cáo đo ghi `hikaricp_connections_pending` ở pha bắt đầu.
 
   - **AC-55** Giới hạn đăng nhập theo IP có mặc định 100 lần mỗi phút (trước là 20), vẫn đặt được bằng biến hiện có; lần thứ 101 trong một phút từ cùng IP bị từ chối như hiện nay.
+  - **AC-57** Nhiều tiến trình backend khởi động cùng lúc trên một cơ sở dữ liệu chưa có đủ mã quyền (cơ sở dữ liệu mới, hoặc bản phát hành thêm mã quyền) đều khởi động thành công; sau đó bảng mã quyền và bảng gán quyền của vai trò giống hệt kết quả khi một tiến trình chạy một mình trên cùng trạng thái đầu. Hiện trạng và nguồn: `UNI-2905`; `PermissionCatalogSync.sync()` (`identity/application/PermissionCatalogSync.java:121-183`) đọc hết mã quyền rồi insert trong một giao dịch không khóa, nên tiến trình đến sau dừng lúc khởi động vì trùng ràng buộc `permission_code_key` (`V202611131500__create_identity_authz_tables.sql`). Phát hiện khi `PERF-1` dựng môi trường đo hai bản API cộng worker; log ở thư mục Run trên `cty`, `reports/PERF-1/logs/tester-r1/step3-api-*-fail.log`. Quyết định `P2-D-95` của người yêu cầu: "đưa 2905 vào đợt này, gắn vào PERF-2". Ảnh hưởng: khởi động của mọi môi trường đi qua một khóa tư vấn ngắn khi đồng bộ mã quyền.
 
 ### R-3 Sinh đề không bắt người thi bấm lại
 
@@ -297,3 +297,4 @@ Ngưỡng áp cho buổi thi chuẩn trên môi trường đo. Độ trễ lấy
 | 2 | 2026-11-29 | Claude Opus 5.5 xhigh (delta) | 0 | 7 | 8 | Không bác phát hiện nào. S2-1 chuyển thành Q-7 cho người yêu cầu | `.thi360-dev/mobile-port/cr-perf/review-r2.md` (thư mục Run, ngoài repo) |
 
 Đối chiếu mã tiêu chí bản 1 → bản 2: AC-1..6 → AC-1..9; AC-7, 8 → AC-10..12; AC-9..14 → AC-13..22; AC-15..19 → AC-23..29; AC-20..24 → AC-30..34; AC-25..29 → AC-35..40; AC-30..34 → AC-41..46; AC-35..38 → AC-47..51; AC-39..41 → AC-52..54.
+- Bản 5 (2026-11-29): thêm AC-57 vào R-2 theo quyết định `P2-D-95` của người yêu cầu ("đưa 2905 vào đợt này, gắn vào PERF-2"); rà soát delta ở `.thi360-dev/mobile-port/cr-perf/review-r3.md` (thư mục Run, ngoài repo).
