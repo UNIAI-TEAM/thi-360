@@ -2,9 +2,12 @@ package vn.unicom.thi360.attempt;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -24,6 +27,7 @@ import vn.unicom.thi360.attempt.infrastructure.AttemptAudioPlayRepository;
 import vn.unicom.thi360.commerce.entitlement.application.GrantOrderResult;
 import vn.unicom.thi360.questionbank.domain.QuestionAssetKind;
 import vn.unicom.thi360.shared.storage.StoragePoolExhaustedException;
+import vn.unicom.thi360.shared.storage.StoredObject;
 
 /** {@code Cache-Control} of attempt assets (spec R-5, AC-30 to AC-34). */
 class AttemptAssetCacheHeaderIT extends AbstractAttemptAssetCacheIT {
@@ -41,6 +45,14 @@ class AttemptAssetCacheHeaderIT extends AbstractAttemptAssetCacheIT {
 
         setAttemptDeadline(attempt.getId(), mutableClock.instant().plus(Duration.ofHours(2)));
         assertThat(cacheControl(getAsset(userId, attempt.getId(), image))).isEqualTo("private, max-age=3600");
+        MvcResult partial =
+                mockMvc.perform(
+                                get("/api/v1/me/attempts/{attemptId}/assets/{assetId}", attempt.getId(), image)
+                                        .header(HttpHeaders.RANGE, "bytes=0-3")
+                                        .with(AttemptTestFixtures.asExamUser(userId, "learner")))
+                        .andReturn();
+        assertThat(partial.getResponse().getStatus()).isEqualTo(206);
+        assertThat(cacheControl(partial)).isEqualTo("private, max-age=3600");
 
         setAttemptDeadline(attempt.getId(), mutableClock.instant().plusMillis(1_234_600));
         assertThat(cacheControl(getAsset(userId, attempt.getId(), image))).isEqualTo("private, max-age=1234");
@@ -191,6 +203,15 @@ class AttemptAssetCacheHeaderIT extends AbstractAttemptAssetCacheIT {
         assertThat(unsatisfiable.getResponse().getStatus()).isEqualTo(416);
         assertNotCacheable(unsatisfiable);
 
+        long imageLength = "PNG-errors".getBytes().length;
+        doAnswer(invocation -> new StoredObject(new FailingStream(), imageLength, imageLength))
+                .when(objectStorage)
+                .open(anyString());
+        MvcResult brokenRead = getAsset(userId, attempt.getId(), image);
+        assertThat(brokenRead.getResponse().getStatus()).isEqualTo(500);
+        assertNotCacheable(brokenRead);
+        assertThat(brokenRead.getResponse().getHeader(HttpHeaders.CONTENT_LENGTH)).isNotEqualTo(Long.toString(imageLength));
+
         doThrow(new StoragePoolExhaustedException(new IllegalStateException("pool")))
                 .when(objectStorage)
                 .open(anyString());
@@ -226,6 +247,13 @@ class AttemptAssetCacheHeaderIT extends AbstractAttemptAssetCacheIT {
     private static String cacheControl(MvcResult res) {
         assertThat(res.getResponse().getStatus()).isIn(200, 206);
         return res.getResponse().getHeader(HttpHeaders.CACHE_CONTROL);
+    }
+
+    private static final class FailingStream extends InputStream {
+        @Override
+        public int read() throws IOException {
+            throw new IOException("storage read failed");
+        }
     }
 
     private static void assertNotCacheable(MvcResult res) {

@@ -7,8 +7,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.data.redis.connection.StringRedisConnection;
-import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
@@ -37,24 +35,15 @@ public class AttemptAssetSetRedisStore implements AttemptAssetSetStore {
         return "attempt:" + attemptId + ":part:" + partId + ":assets";
     }
 
+    // One SMEMBERS per visible part on the shared connection: a pipeline would open a dedicated
+    // connection per request because Lettuce pooling is not configured.
     @Override
     public Map<UUID, Set<String>> read(UUID attemptId, List<UUID> partIds) {
-        List<Object> replies =
-                redis.executePipelined(
-                        (RedisCallback<Object>)
-                                connection -> {
-                                    StringRedisConnection strings = (StringRedisConnection) connection;
-                                    for (UUID partId : partIds) {
-                                        strings.sMembers(key(attemptId, partId));
-                                    }
-                                    return null;
-                                });
         Map<UUID, Set<String>> found = new HashMap<>();
-        for (int i = 0; i < partIds.size(); i++) {
-            @SuppressWarnings("unchecked")
-            Set<String> members = (Set<String>) replies.get(i);
+        for (UUID partId : partIds) {
+            Set<String> members = redis.opsForSet().members(key(attemptId, partId));
             if (members != null && !members.isEmpty()) {
-                found.put(partIds.get(i), members);
+                found.put(partId, members);
             }
         }
         return found;

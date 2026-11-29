@@ -246,6 +246,13 @@ test.describe("PERF-3B bộ đệm ảnh đề trên trình duyệt", () => {
       const attemptId = await startToInProgress(context.request, student.cookies, created.examCode);
       const assetPath = `/api/v1/me/attempts/${attemptId}/assets/${created.imageAssetId}`;
 
+      // Read before the image is served: max-age is computed later, so it can never exceed this.
+      const state = await getAttemptStateApi(context.request, attemptId);
+      const deadlineIso = resolveActiveDeadlineIso(state);
+      const secondsLeft = deadlineIso
+        ? Math.floor((Date.parse(deadlineIso) - Date.parse(state.serverNow)) / 1000)
+        : 3600;
+
       const cdp = await context.newCDPSession(page);
       const network = await watchAsset(cdp, assetPath);
       const image = page.locator(`main img[src*="${assetPath}"]`);
@@ -261,11 +268,6 @@ test.describe("PERF-3B bộ đệm ảnh đề trên trình duyệt", () => {
       await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
       expect(network.fetchedFromServer).toBe(1);
 
-      const state = await getAttemptStateApi(context.request, attemptId);
-      const deadlineIso = resolveActiveDeadlineIso(state);
-      const secondsLeft = deadlineIso
-        ? Math.floor((Date.parse(deadlineIso) - Date.parse(state.serverNow)) / 1000)
-        : 3600;
       const maxAge = Number(/^private, max-age=(\d+)$/.exec(network.cacheControls[0] ?? "")?.[1]);
       expect(maxAge, `Cache-Control: ${network.cacheControls[0]}`).toBeGreaterThanOrEqual(1);
       expect(maxAge).toBeLessThanOrEqual(Math.min(3600, secondsLeft));

@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -22,6 +23,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.core.RedisCallback;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptPart;
 import vn.unicom.thi360.attempt.domain.PartState;
@@ -45,9 +47,18 @@ class AttemptAssetAuthzCacheIT extends AbstractAttemptAssetCacheIT {
         assertThat(redis.hasKey(setKey(attempt.getId(), p0.getId()))).isTrue();
 
         clearInvocations(itemRepositorySpy, questionSourcePort);
-        assertThat(status(userId, attempt.getId(), second)).isEqualTo(200);
-        assertThat(status(userId, attempt.getId(), foreign)).isEqualTo(404);
+        long connectionsBefore = redisConnectionsReceived();
+        for (int i = 0; i < 10; i++) {
+            assertThat(status(userId, attempt.getId(), second)).isEqualTo(200);
+            assertThat(status(userId, attempt.getId(), foreign)).isEqualTo(404);
+        }
         verifyNoInteractions(itemRepositorySpy, questionSourcePort);
+        assertThat(redisConnectionsReceived()).as("cache reads reuse the shared Redis connection").isEqualTo(connectionsBefore);
+    }
+
+    private long redisConnectionsReceived() {
+        Properties stats = redis.execute((RedisCallback<Properties>) connection -> connection.serverCommands().info("stats"));
+        return Long.parseLong(stats.getProperty("total_connections_received"));
     }
 
     @Test

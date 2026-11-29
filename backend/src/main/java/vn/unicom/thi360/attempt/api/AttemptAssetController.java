@@ -130,7 +130,8 @@ public class AttemptAssetController {
      * Writes an authorized asset straight to the servlet response so only a copy buffer is held in
      * memory. The body is deliberately not a Spring {@code Resource}: Spring would then apply
      * {@code Range} itself on the whole content (spec D-10). Only a 200 or 206 carries
-     * {@code cachePolicy}; every other outcome stays {@code no-store} (spec AC-34).
+     * {@code cachePolicy}; a 416 stays {@code no-store} and a failure before the response is
+     * committed resets it, so no error is cacheable (spec AC-34).
      */
     private static void streamAsset(
             QuestionAssetContentPort contentPort,
@@ -169,10 +170,16 @@ public class AttemptAssetController {
             response.setHeader(HttpHeaders.CACHE_CONTROL, cachePolicy.headerValue());
             response.setContentLengthLong(object.length());
             object.content().transferTo(response.getOutputStream());
-        } catch (IOException ex) {
-            if (!DisconnectedClientHelper.isClientDisconnectedException(ex)) {
-                throw ex;
+        } catch (IOException | RuntimeException ex) {
+            if (DisconnectedClientHelper.isClientDisconnectedException(ex)) {
+                return;
             }
+            // Drop the success headers (cache policy, length, range) so the error handler writes a clean,
+            // non-cacheable error instead of one the browser may keep until the part deadline.
+            if (!response.isCommitted()) {
+                response.reset();
+            }
+            throw ex;
         }
     }
 
