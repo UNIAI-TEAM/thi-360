@@ -24,7 +24,6 @@ import vn.unicom.thi360.feature.richcontent.formula.ChargeSigns
 class ChargeSignSelectionTest {
 
     private val black = RaTeXColor(0f, 0f, 0f, 1f)
-    private val marker = 0x010203
     private val markerColor = RaTeXColor(1f / 255f, 2f / 255f, 3f / 255f, 1f)
 
     private fun g(char: Char, x: Double, y: Double, scale: Double) =
@@ -35,7 +34,7 @@ class ChargeSignSelectionTest {
     private fun list(vararg items: DisplayItem) = DisplayList(10.0, 1.0, 0.3, items.toList())
 
     private fun boldOf(marked: DisplayList): List<String> =
-        ChargeSigns.select(marked, marker).chargeSigns.map { "${it.charCode.toChar()}@${it.x}" }
+        ChargeSigns.select(marked).chargeSigns.map { "${it.charCode.toChar()}@${it.x}" }
 
     @Test
     fun ionChargeIsSelected() {
@@ -108,22 +107,19 @@ class ChargeSignSelectionTest {
     fun markersAreRemovedAndOtherItemsKeptInOrder() {
         val fractionBar = DisplayItem.Line(0.0, 0.5, 2.0, 0.04, black, false)
         val marked = list(g('N', 0.0, 0.845, 1.0), mark(0.75, 0.845), fractionBar, g('+', 0.75, 0.408, 0.7))
-        val layout = ChargeSigns.select(marked, marker)
+        val layout = ChargeSigns.select(marked)
         assertEquals(listOf(marked.items[0], fractionBar, marked.items[3]), layout.displayList.items)
         assertEquals(marked.width, layout.displayList.width, 0.0)
         val unmarked = list(g('x', 0.0, 0.8, 1.0))
-        assertSame(unmarked, ChargeSigns.select(unmarked, marker).displayList)
+        assertSame(unmarked, ChargeSigns.select(unmarked).displayList)
     }
 
     @Test
-    fun markerColourNeverEqualsTheTextColour() {
-        assertEquals(0x010203, ChargeSigns.markerRgb(0xFF11181C.toInt()))
-        assertEquals(0x030201, ChargeSigns.markerRgb(0xFF010203.toInt()))
+    fun zeroSizeLineInAnotherColourIsNotAMarker() {
         val other = RaTeXColor(3f / 255f, 2f / 255f, 1f / 255f, 1f)
         val marked = list(g('N', 0.0, 0.845, 1.0), DisplayItem.Line(0.75, 0.845, 0.0, 0.0, other, false), g('+', 0.75, 0.408, 0.7))
         assertEquals(emptyList<String>(), boldOf(marked))
-        assertEquals(1, ChargeSigns.select(marked, 0x030201).chargeSigns.size)
-        assertTrue(ChargeSigns.markedSource("\\ce{Na+}", 0x030201).contains("#030201"))
+        assertEquals(3, ChargeSigns.select(marked).displayList.items.size)
     }
 
     @Test

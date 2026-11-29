@@ -158,7 +158,7 @@ class RaTeXDrawable(
     private val ascentPx: Int,
     private val descentPx: Int,
     private val bitmapCache: FormulaBitmapCache<RaTeXDrawable>?,
-    private val chargeSigns: List<DisplayItem.GlyphPath>,
+    internal val chargeSigns: List<DisplayItem.GlyphPath>,
     private val displayDensity: Float,
 ) : Drawable() {
     private val chargeSignPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -631,9 +631,8 @@ private fun parseChargeSignLayout(latex: String, displayMode: Boolean, color: In
     if (!ChargeSigns.appliesTo(latex)) {
         return ChargeSignLayout(RaTeXEngine.parseBlocking(latex, displayMode, color), emptyList())
     }
-    val markerRgb = ChargeSigns.markerRgb(color)
-    val marked = RaTeXEngine.parseBlocking(ChargeSigns.markedSource(latex, markerRgb), displayMode, color)
-    return ChargeSigns.select(marked, markerRgb)
+    val marked = RaTeXEngine.parseBlocking(ChargeSigns.markedSource(latex), displayMode, color)
+    return ChargeSigns.select(marked)
 }
 
 class SourceBoxDrawable(

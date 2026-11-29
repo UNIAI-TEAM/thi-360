@@ -15,24 +15,24 @@ internal data class ChargeSignLayout(
  *
  * RaTeX exposes no parse tree, but its mhchem output (`{\vphantom{X}}^{…}` for a charge) goes through the
  * macro expander, so redefining `\vphantom` makes every mhchem anchor emit a zero-size `Line` in a marker
- * colour. A `\rule` marker (unlike a glyph marker) leaves width, height, depth and every other item unchanged.
+ * colour. Unlike a glyph marker, an empty `\rule` leaves width, height, depth and every other item unchanged.
  */
 internal object ChargeSigns {
     private val CE_COMMAND = Regex("""\\ce(?![A-Za-z])""")
     private const val MARKER_RGB = 0x010203
-    private const val ALTERNATE_MARKER_RGB = 0x030201
     private const val EPS = 1e-6
     private const val PLUS = 0x2B
     private const val MINUS = 0x2212
 
     fun appliesTo(latex: String): Boolean = CE_COMMAND.containsMatchIn(latex)
 
-    fun markerRgb(textColor: Int): Int =
-        if (textColor and 0xFFFFFF == MARKER_RGB) ALTERNATE_MARKER_RGB else MARKER_RGB
-
-    fun markedSource(latex: String, markerRgb: Int): String =
+    /**
+     * The body is one group so the redefined `\vphantom` stays one atom and a script written after it still
+     * attaches to the phantom. The colour has no `#`, which a TeX macro body reads as a parameter.
+     */
+    fun markedSource(latex: String): String =
         "\\let\\thiChargeVphantom\\vphantom" +
-            "\\renewcommand{\\vphantom}[1]{\\thiChargeVphantom{#1}\\textcolor{#%06X}{\\rule{0pt}{0pt}}}".format(markerRgb) +
+            "\\renewcommand{\\vphantom}[1]{{\\thiChargeVphantom{#1}\\textcolor{%06X}{\\rule{0pt}{0pt}}}}".format(MARKER_RGB) +
             latex
 
     /**
@@ -41,14 +41,14 @@ internal object ChargeSigns {
      * when a base glyph precedes it on the same baseline; mhchem's other `\vphantom`s (nuclear prefixes,
      * alignment copies) have none.
      */
-    fun select(marked: DisplayList, markerRgb: Int): ChargeSignLayout {
+    fun select(marked: DisplayList): ChargeSignLayout {
         val items = ArrayList<DisplayItem>(marked.items.size)
         val signs = ArrayList<DisplayItem.GlyphPath>()
         var base: DisplayItem.GlyphPath? = null
         var anchorBase: DisplayItem.GlyphPath? = null
         var anchorY = 0.0
         for (item in marked.items) {
-            if (item is DisplayItem.Line && item.isMarker(markerRgb)) {
+            if (item is DisplayItem.Line && item.isMarker()) {
                 anchorBase = base?.takeIf { abs(it.y - item.y) < EPS }
                 anchorY = item.y
                 continue
@@ -73,9 +73,9 @@ internal object ChargeSigns {
 
     fun strokeWidthPx(glyphSizePx: Float, density: Float): Float = max(0.03f * glyphSizePx, 0.5f * density)
 
-    private fun DisplayItem.Line.isMarker(markerRgb: Int): Boolean =
+    private fun DisplayItem.Line.isMarker(): Boolean =
         width == 0.0 && thickness == 0.0 &&
-            color.r.isChannel(markerRgb shr 16) && color.g.isChannel(markerRgb shr 8) && color.b.isChannel(markerRgb)
+            color.r.isChannel(MARKER_RGB shr 16) && color.g.isChannel(MARKER_RGB shr 8) && color.b.isChannel(MARKER_RGB)
 
     private fun Float.isChannel(rgb: Int): Boolean = abs(this * 255f - (rgb and 0xFF)) < 0.5f
 }
