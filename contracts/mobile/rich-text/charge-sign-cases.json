@@ -16296,6 +16296,14 @@
           "script": "main",
           "size": "text",
           "inArrowLabel": null
+        },
+        {
+          "char": "+",
+          "bold": false,
+          "glyphIndex": 35,
+          "script": "main",
+          "size": "text",
+          "inArrowLabel": null
         }
       ]
     },
@@ -16325,6 +16333,14 @@
           "char": "+",
           "bold": false,
           "glyphIndex": 20,
+          "script": "main",
+          "size": "text",
+          "inArrowLabel": null
+        },
+        {
+          "char": "+",
+          "bold": false,
+          "glyphIndex": 35,
           "script": "main",
           "size": "text",
           "inArrowLabel": null
@@ -18422,14 +18438,32 @@
       "latex": "\\ce{{(+)}_589{-}[Co(en)3]Cl3}",
       "display": true,
       "glyphs": "(+)589-[Co(en)3]Cl3",
-      "signs": []
+      "signs": [
+        {
+          "char": "+",
+          "bold": false,
+          "glyphIndex": 1,
+          "script": "main",
+          "size": "text",
+          "inArrowLabel": null
+        }
+      ]
     },
     {
       "id": "F-3673",
       "latex": "\\ce{{(+)}_589{-}[Co(en)3]Cl3}",
       "display": false,
       "glyphs": "(+)589-[Co(en)3]Cl3",
-      "signs": []
+      "signs": [
+        {
+          "char": "+",
+          "bold": false,
+          "glyphIndex": 1,
+          "script": "main",
+          "size": "text",
+          "inArrowLabel": null
+        }
+      ]
     },
     {
       "id": "F-3674",

@@ -1,4 +1,4 @@
-import { scriptRowOf, isInPhantom, visibleSigns } from "../../math-render";
+import { isInPhantom, scriptRowOf } from "../../math-render";
 import { evaluateFormulaWithRenderMath } from "./render";
 import type { FormulaEntry } from "./types";
 
@@ -40,7 +40,7 @@ export interface ChargeSignCasesFile {
 }
 
 const CE_COMMAND = /\\ce(?![A-Za-z])/;
-const INVISIBLE_CHAR = /[\s​]/u;
+const INVISIBLE_CHAR = /[\s\u200B]/;
 
 /** Cỡ chữ của mức chỉ số theo lớp `sizeN` trong cùng của KaTeX (cỡ thường là `size6`). */
 function sizeOf(node: Element): ChargeSign["size"] {
@@ -58,11 +58,13 @@ function arrowLabelOf(node: Element): ChargeSign["inArrowLabel"] {
   return -top > pstrut ? "above" : "below";
 }
 
-/** Đọc các glyph thấy được và mọi dấu `+`/`−` từ HTML do `renderMath` dựng; `bold` là lớp `math-charge-sign` của web. */
+/**
+ * Đọc các glyph thấy được và mọi dấu `+`/`−` (kể cả dấu nằm giữa chữ của `\text{…}`) từ HTML do `renderMath` dựng;
+ * `bold` là lớp `math-charge-sign` của web, `glyphIndex` tính theo code point.
+ */
 export function describeChargeSigns(renderedHtml: string): Pick<ChargeSignCase, "glyphs" | "signs"> {
   const holder = document.createElement("div");
   holder.innerHTML = renderedHtml;
-  const signNodes = new Set<Element>(visibleSigns(holder));
   const glyphs: string[] = [];
   const signs: ChargeSign[] = [];
   const walker = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT);
@@ -70,19 +72,19 @@ export function describeChargeSigns(renderedHtml: string): Pick<ChargeSignCase, 
     const text = walker.currentNode as Text;
     const parent = text.parentElement!;
     if (!parent.closest(".katex-html") || isInPhantom(parent)) continue;
-    if (signNodes.has(parent)) {
-      const script = scriptRowOf(parent);
-      signs.push({
-        char: parent.textContent === "+" ? "+" : "−",
-        bold: parent.classList.contains("math-charge-sign"),
-        glyphIndex: glyphs.length,
-        script: script.row,
-        size: sizeOf(parent),
-        inArrowLabel: arrowLabelOf(parent),
-      });
-    }
     for (const char of text.data) {
-      if (!INVISIBLE_CHAR.test(char)) glyphs.push(char);
+      if (INVISIBLE_CHAR.test(char)) continue;
+      if (char === "+" || char === "−") {
+        signs.push({
+          char,
+          bold: parent.classList.contains("math-charge-sign"),
+          glyphIndex: glyphs.length,
+          script: scriptRowOf(parent).row,
+          size: sizeOf(parent),
+          inArrowLabel: arrowLabelOf(parent),
+        });
+      }
+      glyphs.push(char);
     }
   }
   return { glyphs: glyphs.join(""), signs };

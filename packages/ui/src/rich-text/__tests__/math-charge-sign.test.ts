@@ -209,6 +209,37 @@ describe("charge signs across the formula corpus", () => {
     }
   });
 
+  it("lists every visible + and − of every case at its code-point index in glyphs (B1)", () => {
+    const mismatched = readJson<ChargeSignCasesFile>("charge-sign-cases.json").cases.filter((item) => {
+      const glyphs = [...item.glyphs];
+      const signCount = glyphs.filter((char) => char === "+" || char === "−").length;
+      return signCount !== item.signs.length || item.signs.some((sign) => glyphs[sign.glyphIndex] !== sign.char);
+    });
+    expect(mismatched.map((item) => item.id)).toEqual([]);
+  });
+
+  it("describes script row, size and arrow label of the R-1 signs (B1)", () => {
+    const byId = new Map(readJson<ChargeSignCasesFile>("charge-sign-cases.json").cases.map((item) => [item.id, item]));
+    expect(byId.get("R1-2-1")).toMatchObject({
+      glyphs: "AH+B",
+      signs: [{ char: "+", bold: true, glyphIndex: 2, script: "sup", size: "scriptscript", inArrowLabel: "above" }],
+    });
+    expect(byId.get("R1-3-1")).toMatchObject({
+      glyphs: "90227Th+",
+      signs: [{ char: "+", bold: true, glyphIndex: 7, script: "sup", size: "script", inArrowLabel: null }],
+    });
+    expect(byId.get("R1-4-1")).toMatchObject({
+      glyphs: "−10n−",
+      signs: [
+        { char: "−", bold: false, glyphIndex: 0, script: "sub", size: "script", inArrowLabel: null },
+        { char: "−", bold: true, glyphIndex: 4, script: "sup", size: "script", inArrowLabel: null },
+      ],
+    });
+    expect(byId.get("R1-9-2")?.signs).toEqual([
+      { char: "−", bold: false, glyphIndex: 4, script: "sub", size: "scriptscript", inArrowLabel: "below" },
+    ]);
+  });
+
   it("keeps charge-sign-cases.json in sync with the web implementation (AC-9)", async () => {
     const file = readJson<ChargeSignCasesFile>("charge-sign-cases.json");
     const computed = await collectChargeSignCases(formulas.entries);
