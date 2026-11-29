@@ -135,6 +135,8 @@ thi360:
     secret-key: ${THI360_S3_SECRET_KEY:}
     region: ${THI360_S3_REGION:us-east-1}
     auto-create-bucket: ${THI360_S3_AUTO_CREATE_BUCKET:false}
+    pool-max: ${THI360_S3_POOL_MAX:200}
+    pool-acquire-timeout: ${THI360_S3_POOL_ACQUIRE_TIMEOUT:10s}
   file:
     enc-key: ${THI360_FILE_ENC_KEY:}
   outbox:
