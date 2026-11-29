@@ -494,7 +494,6 @@ fun PlayerScreen(
         val clockKey: Any = if (clockAffectsChoicePanel) engineState.clock else Unit
         val positionAffectsGrid = positionStateOverride == null && (layout == PlayerLayout.Wide || localUi.gridSheetOpen)
         val positionKey: Any? = if (positionAffectsGrid) engineState.position else engineState.position?.partId
-        val saveKey: Any = if (saveStateOverride != null) Unit else engineState.save
         val ui = remember(
             engineState.load,
             engineState.attempt,
@@ -502,7 +501,6 @@ fun PlayerScreen(
             positionKey,
             engineState.session,
             engineState.network,
-            saveKey,
             engineState.command,
             engineState.closed,
             clockKey,
@@ -532,13 +530,7 @@ fun PlayerScreen(
         }
         val currentItemIdProvider = remember(positionItemIdProvider, latestGridCellsState) {
             {
-                val preferred = positionItemIdProvider()
-                val cells = latestGridCellsState.value
-                if (preferred != null && cells.any { it.itemId == preferred }) {
-                    preferred
-                } else {
-                    cells.firstOrNull()?.itemId
-                }
+                PlayerUi.resolveCurrentItemId(latestGridCellsState.value, positionItemIdProvider())
             }
         }
         val activePartDisplayOrd = remember(engineState.attempt, ui.activePart) {
@@ -580,6 +572,7 @@ fun PlayerScreen(
 
         val latestUiState = rememberUpdatedState(ui)
         val latestSaveStatusProvider = rememberUpdatedState(saveStatusProvider)
+        val latestAnswers = rememberUpdatedState(engineState.answers)
         val latestOnCloseGridSheet = rememberUpdatedState(onCloseGridSheet)
         val latestOnDismissDialog = rememberUpdatedState(onDismissDialog)
         val latestOnBackToMyExams = rememberUpdatedState(onBackToMyExams)
@@ -588,10 +581,10 @@ fun PlayerScreen(
         val handleBackNavigation = remember {
             {
                 val current = latestUiState.value
-                val liveSave = latestSaveStatusProvider.value()
-                val hasUnsavedChanges = liveSave is SaveStatus.Saving ||
-                    liveSave is SaveStatus.Unsaved ||
-                    liveSave is SaveStatus.Offline
+                val hasUnsavedChanges = PlayerUi.hasUnsavedChanges(
+                    save = latestSaveStatusProvider.value(),
+                    answers = latestAnswers.value,
+                )
                 when {
                     current.gridSheetOpen -> latestOnCloseGridSheet.value()
                     current.activeDialog != PlayerDialog.None -> {

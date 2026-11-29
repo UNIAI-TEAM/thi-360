@@ -9,7 +9,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import vn.unicom.thi360.core.network.generated.model.AfterStartChoiceView
-import vn.unicom.thi360.core.network.generated.model.AttemptItemView
 import vn.unicom.thi360.core.network.generated.model.AttemptPartStateView
 import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
 import vn.unicom.thi360.core.network.generated.model.ChoiceOptionView
@@ -250,7 +249,6 @@ internal data class PlayerTopBarUi(
     val headerCollapsed: Boolean,
     val examTitle: String,
     val activePartDisplayName: String,
-    val saveStatus: SaveStatus,
     val topAction: PlayerTopAction,
     val topActionEnabled: Boolean,
     val showPartTabs: Boolean,
@@ -269,6 +267,14 @@ internal data class PlayerContentUi(
     val canUseAttachments: Boolean,
     val unitGroups: List<UnitGroup>,
     val subjectsByCode: Map<String, ChoiceSubjectView>,
+)
+
+private data class GridSlice(
+    val allCells: List<GridCellUi>,
+    val filteredCells: List<GridCellUi>,
+    val groups: List<GridGroup>,
+    val currentItemId: ItemId?,
+    val currentDisplayIndex: Int,
 )
 
 @Immutable
@@ -293,8 +299,6 @@ data class PlayerUi(
     val takeoverErrorCode: String?,
     val isOffline: Boolean,
     val headerCollapsed: Boolean,
-    val saveStatus: SaveStatus,
-    val hasUnsavedChanges: Boolean,
     val timer: TimerUi,
     val topAction: PlayerTopAction,
     val topActionEnabled: Boolean,
@@ -328,7 +332,6 @@ data class PlayerUi(
         headerCollapsed = headerCollapsed,
         examTitle = examTitle,
         activePartDisplayName = activePartDisplayName,
-        saveStatus = saveStatus,
         topAction = topAction,
         topActionEnabled = topActionEnabled,
         showPartTabs = showPartTabs,
@@ -398,52 +401,54 @@ data class PlayerUi(
             )
         }
 
-        internal fun withCurrentItem(
-            ui: PlayerUi,
-            preferredItemId: ItemId?,
-        ): PlayerUi {
-            val cells = ui.allGridCells
-            if (cells.isEmpty()) return ui
-            val resolvedId = if (preferredItemId != null && cells.any { it.itemId == preferredItemId }) {
-                preferredItemId
-            } else {
-                cells.first().itemId
-            }
-            if (resolvedId == ui.currentItemId) return ui
-            val updatedAll = cells.map { cell ->
-                val isCurrent = cell.itemId == resolvedId
-                if (cell.isCurrent == isCurrent) cell else cell.copy(isCurrent = isCurrent)
-            }
-            val updatedFiltered = when (ui.gridFilter) {
-                GridFilter.All -> updatedAll
-                GridFilter.Unanswered -> updatedAll.filter { it.completion != ItemCompletion.Answered }
-                GridFilter.Flagged -> updatedAll.filter { it.flagged }
-            }
-            val updatedGroups = ui.activePart?.let { part ->
-                UnitGrouping.groupGridCells(updatedFiltered, updatedAll, part)
-            }.orEmpty()
-            val displayIndex = updatedAll.indexOfFirst { it.itemId == resolvedId }
-                .let { idx -> if (idx >= 0) idx + 1 else 1 }
+        internal fun hasUnsavedChanges(save: SaveStatus, answers: Map<ItemId, LocalAnswer>): Boolean =
+            save is SaveStatus.Saving ||
+                save is SaveStatus.Unsaved ||
+                answers.values.any { it.sync == AnswerSyncStatus.Pending || it.sync == AnswerSyncStatus.Rejected }
+
+        internal fun resolveCurrentItemId(cells: List<GridCellUi>, preferredItemId: ItemId?): ItemId? =
+            cells.firstOrNull { it.itemId == preferredItemId }?.itemId ?: cells.firstOrNull()?.itemId
+
+        internal fun resolveDisplayIndex(cells: List<GridCellUi>, preferredItemId: ItemId?): Int {
+            val currentItemId = resolveCurrentItemId(cells, preferredItemId) ?: return 0
+            return cells.indexOfFirst { it.itemId == currentItemId } + 1
+        }
+
+        internal fun withCurrentItem(ui: PlayerUi, preferredItemId: ItemId?): PlayerUi {
+            if (resolveCurrentItemId(ui.allGridCells, preferredItemId) == ui.currentItemId) return ui
+            val slice = gridSlice(ui.allGridCells, ui.gridFilter, ui.activePart, preferredItemId)
             return ui.copy(
-                allGridCells = updatedAll,
-                filteredGridCells = updatedFiltered,
-                gridGroups = updatedGroups,
-                currentItemId = resolvedId,
-                currentDisplayIndex = displayIndex,
+                allGridCells = slice.allCells,
+                filteredGridCells = slice.filteredCells,
+                gridGroups = slice.groups,
+                currentItemId = slice.currentItemId,
+                currentDisplayIndex = slice.currentDisplayIndex,
             )
         }
 
-        internal fun resolveDisplayIndex(
-            allGridCells: List<GridCellUi>,
+        private fun gridSlice(
+            cells: List<GridCellUi>,
+            filter: GridFilter,
+            part: AttemptPartStateView?,
             preferredItemId: ItemId?,
-        ): Int {
-            if (allGridCells.isEmpty()) return 0
-            val idx = if (preferredItemId != null) {
-                allGridCells.indexOfFirst { it.itemId == preferredItemId }
-            } else {
-                -1
+        ): GridSlice {
+            val currentItemId = resolveCurrentItemId(cells, preferredItemId)
+            val allCells = cells.map { cell ->
+                val isCurrent = cell.itemId == currentItemId
+                if (cell.isCurrent == isCurrent) cell else cell.copy(isCurrent = isCurrent)
             }
-            return if (idx >= 0) idx + 1 else 1
+            val filteredCells = when (filter) {
+                GridFilter.All -> allCells
+                GridFilter.Unanswered -> allCells.filter { it.completion != ItemCompletion.Answered }
+                GridFilter.Flagged -> allCells.filter { it.flagged }
+            }
+            return GridSlice(
+                allCells = allCells,
+                filteredCells = filteredCells,
+                groups = part?.let { UnitGrouping.groupGridCells(filteredCells, allCells, it) }.orEmpty(),
+                currentItemId = currentItemId,
+                currentDisplayIndex = resolveDisplayIndex(allCells, currentItemId),
+            )
         }
 
         fun of(
@@ -532,8 +537,7 @@ data class PlayerUi(
             val unitGroups = precomputedUnitGroups ?: buildUnitGroups(activePart)
 
             val activeLeaves = activePart?.let(PartSelection::leafItems).orEmpty()
-            val currentItemId = resolveCurrentItemId(activeLeaves, state.position?.itemId)
-            val allGridCells = activeLeaves.mapNotNull { leaf ->
+            val gridCells = activeLeaves.mapNotNull { leaf ->
                 val id = leaf.itemId ?: return@mapNotNull null
                 val localAns = state.answers[id]
                 val completion = Completion.of(leaf, localAns?.value)
@@ -544,27 +548,13 @@ data class PlayerUi(
                     displayNo = leaf.displayNo ?: 0,
                     completion = completion,
                     flagged = localAns?.flagged == true,
-                    isCurrent = id == currentItemId,
+                    isCurrent = false,
                     isUnsaved = isUnsaved,
                     subjectCode = leaf.componentCode?.trim()?.takeIf(String::isNotBlank),
                 )
             }
-
-            val filteredGridCells = when (local.gridFilter) {
-                GridFilter.All -> allGridCells
-                GridFilter.Unanswered -> allGridCells.filter { it.completion != ItemCompletion.Answered }
-                GridFilter.Flagged -> allGridCells.filter { it.flagged }
-            }
-
-            val gridGroups = if (activePart != null) {
-                UnitGrouping.groupGridCells(filteredGridCells, allGridCells, activePart)
-            } else {
-                emptyList()
-            }
-
-            val currentDisplayIndex = allGridCells.indexOfFirst { it.itemId == currentItemId }
-                .let { idx -> if (idx >= 0) idx + 1 else if (allGridCells.isNotEmpty()) 1 else 0 }
-            val answeredInActivePart = allGridCells.count { it.completion == ItemCompletion.Answered }
+            val grid = gridSlice(gridCells, local.gridFilter, activePart, state.position?.itemId)
+            val answeredInActivePart = grid.allCells.count { it.completion == ItemCompletion.Answered }
 
             val subjectsByCode = loadedMetadata?.subjectsByCode.orEmpty()
 
@@ -647,12 +637,6 @@ data class PlayerUi(
                 )
             }.orEmpty()
 
-            val hasUnsavedChanges = state.save is SaveStatus.Saving ||
-                state.save is SaveStatus.Unsaved ||
-                state.answers.values.any {
-                    it.sync == AnswerSyncStatus.Pending || it.sync == AnswerSyncStatus.Rejected
-                }
-
             val isTakeoverSending = state.command is CommandState.Sending &&
                 state.command.kind == AttemptCommandKind.Takeover
 
@@ -678,8 +662,6 @@ data class PlayerUi(
                 },
                 isOffline = state.network == NetworkStatus.Offline,
                 headerCollapsed = local.headerCollapsed,
-                saveStatus = state.save,
-                hasUnsavedChanges = hasUnsavedChanges,
                 timer = timer,
                 topAction = topAction,
                 topActionEnabled = topActionEnabled,
@@ -692,15 +674,15 @@ data class PlayerUi(
                 partTabs = partTabs,
                 showPartTabs = partTabs.size > 1,
                 unitGroups = unitGroups,
-                allGridCells = allGridCells,
-                filteredGridCells = filteredGridCells,
-                gridGroups = gridGroups,
+                allGridCells = grid.allCells,
+                filteredGridCells = grid.filteredCells,
+                gridGroups = grid.groups,
                 gridFilter = local.gridFilter,
                 gridSheetOpen = layout == PlayerLayout.Compact && local.gridSheetOpen,
-                currentItemId = currentItemId,
-                currentDisplayIndex = currentDisplayIndex,
+                currentItemId = grid.currentItemId,
+                currentDisplayIndex = grid.currentDisplayIndex,
                 answeredInActivePart = answeredInActivePart,
-                totalInActivePart = allGridCells.size,
+                totalInActivePart = grid.allCells.size,
                 choicePanel = choicePanel,
                 generationPanel = generationPanel,
                 activeDialog = effectiveDialog,
@@ -739,17 +721,6 @@ data class PlayerUi(
                 sortedParts.firstOrNull { it.partId == positionPartId }?.let { return it }
             }
             return PartSelection.afterClose(attempt)
-        }
-
-        private fun resolveCurrentItemId(
-            leaves: List<AttemptItemView>,
-            preferredId: ItemId?,
-        ): ItemId? {
-            if (leaves.isEmpty()) return null
-            if (preferredId != null) {
-                leaves.firstOrNull { it.itemId == preferredId }?.itemId?.let { return it }
-            }
-            return leaves.firstOrNull()?.itemId
         }
 
         private fun resolveTopAction(

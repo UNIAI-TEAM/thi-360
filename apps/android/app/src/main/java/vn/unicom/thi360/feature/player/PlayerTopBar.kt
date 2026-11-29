@@ -52,7 +52,7 @@ private val TimerPillShape = RoundedCornerShape(10.dp)
 internal fun PlayerTopBar(
     ui: PlayerTopBarUi,
     timerProvider: () -> TimerUi,
-    saveStatusProvider: () -> SaveStatus = { ui.saveStatus },
+    saveStatusProvider: () -> SaveStatus,
     onBack: () -> Unit,
     onToggleCollapse: () -> Unit,
     onActionClick: () -> Unit,
