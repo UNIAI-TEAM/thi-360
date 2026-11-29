@@ -23,7 +23,7 @@ import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.infrastructure.AttemptItemRepository;
 import vn.unicom.thi360.commerce.spi.EntitlementPort;
 import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort;
-import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort.AssetContent;
+import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort.AssetMeta;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.VersionKey;
 import vn.unicom.thi360.shared.api.NotFoundException;
@@ -72,7 +72,7 @@ public class AttemptSolutionAssetService {
         this.readOnlyTx.setReadOnly(true);
     }
 
-    public AssetContent loadSolutionAsset(UUID attemptId, UUID assetId) {
+    public AssetMeta authorizeSolutionAsset(UUID attemptId, UUID assetId) {
         UUID userId = accessGate.requireLearner();
         if (attemptId == null || assetId == null) {
             throw new NotFoundException("NOT_FOUND", null);
@@ -95,9 +95,8 @@ public class AttemptSolutionAssetService {
             throw new NotFoundException("NOT_FOUND", null);
         }
 
-        // Load binary bytes from object storage strictly outside any DB transaction.
         return questionAssetContentPort
-                .loadContent(assetId)
+                .findMeta(assetId)
                 .orElseThrow(() -> new NotFoundException("NOT_FOUND", null));
     }
 

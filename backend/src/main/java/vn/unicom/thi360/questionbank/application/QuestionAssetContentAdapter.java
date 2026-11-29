@@ -8,7 +8,9 @@ import vn.unicom.thi360.questionbank.domain.QuestionAsset;
 import vn.unicom.thi360.questionbank.domain.QuestionAssetKind;
 import vn.unicom.thi360.questionbank.infrastructure.QuestionAssetRepository;
 import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort;
+import vn.unicom.thi360.shared.storage.ByteRange;
 import vn.unicom.thi360.shared.storage.ObjectStorage;
+import vn.unicom.thi360.shared.storage.StoredObject;
 
 /**
  * Loads question asset metadata from DB and bytes from {@link ObjectStorage} without holding a DB
@@ -46,6 +48,38 @@ public class QuestionAssetContentAdapter implements QuestionAssetContentPort {
                                         asset.getFileName(),
                                         asset.getMime(),
                                         bytes));
+    }
+
+    @Override
+    public Optional<AssetMeta> findMeta(UUID assetId) {
+        if (assetId == null) {
+            return Optional.empty();
+        }
+        return assetRepository
+                .findById(assetId)
+                .map(
+                        asset ->
+                                new AssetMeta(
+                                        asset.getId(),
+                                        mapKind(asset.getKind()),
+                                        asset.getFileName(),
+                                        asset.getMime(),
+                                        asset.getSize()));
+    }
+
+    @Override
+    public Optional<StoredObject> open(UUID assetId, ByteRange range) {
+        if (assetId == null) {
+            return Optional.empty();
+        }
+        return assetRepository
+                .findById(assetId)
+                .map(QuestionAsset::getObjectKey)
+                .flatMap(
+                        key ->
+                                range == null
+                                        ? objectStorage.open(key)
+                                        : objectStorage.openRange(key, range.start(), range.end()));
     }
 
     private static AssetKind mapKind(QuestionAssetKind kind) {

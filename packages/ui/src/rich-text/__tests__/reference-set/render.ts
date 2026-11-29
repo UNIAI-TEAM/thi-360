@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
+import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { renderMath } from "../../math-render";
 import type { DraftFormulaEntry, FormulaDisplay, FormulaEntry } from "./types";
@@ -18,8 +19,12 @@ export function getInstalledKatexVersion(): string {
   return pkg.version;
 }
 
-export function getKatexCssHref(): string {
-  return pathToFileURL(require.resolve("katex/dist/katex.min.css")).href;
+/** CSS mà web nạp cùng công thức: của KaTeX và `math-render.css` (nét đậm của dấu điện tích). */
+export function getFormulaStylesheetHrefs(): string[] {
+  return [
+    pathToFileURL(require.resolve("katex/dist/katex.min.css")).href,
+    pathToFileURL(path.resolve(import.meta.dirname, "../../math-render.css")).href,
+  ];
 }
 
 export function sha256Hex(value: string): string {
@@ -110,10 +115,14 @@ function escapeHtmlAttr(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+function stylesheetLinks(hrefs: readonly string[]): string {
+  return hrefs.map((href) => `  <link rel="stylesheet" href="${escapeHtmlAttr(href)}">`).join("\n");
+}
+
 export function buildSheetHtmlDocument(
   sheetName: string,
   tiles: readonly SheetTile[],
-  katexCssHref: string,
+  stylesheetHrefs: readonly string[],
 ): string {
   const tileMarkup = tiles
     .map(
@@ -127,7 +136,7 @@ export function buildSheetHtmlDocument(
 <head>
   <meta charset="utf-8">
   <title>${escapeHtmlAttr(sheetName)}</title>
-  <link rel="stylesheet" href="${escapeHtmlAttr(katexCssHref)}">
+${stylesheetLinks(stylesheetHrefs)}
   <style>
     :root { color-scheme: light; }
     * { box-sizing: border-box; }
@@ -158,6 +167,58 @@ export function buildSheetHtmlDocument(
 </head>
 <body>
 ${tileMarkup}
+</body>
+</html>
+`;
+}
+
+export interface ChargeSignFrameTile {
+  id: string;
+  row: number;
+  renderedHtml: string;
+}
+
+/** Bộ màu sáng và tối của `DESIGN.md` (nền thẻ `bg-surface`, chữ `text`). */
+export const CHARGE_SIGN_FRAME_THEMES = {
+  light: { background: "#FFFFFF", text: "#11181C" },
+  dark: { background: "#171D22", text: "#E6EAED" },
+} as const;
+
+/**
+ * Trang khung của AC-8 (`e2e/formula-sheets/charge-sign.spec.ts`): các công thức của bảng R-1 dựng bằng `renderMath`,
+ * nạp cùng CSS với web, lặp lại ở hai bộ màu sáng và tối. Không cần backend.
+ */
+export function buildChargeSignFrameDocument(
+  tiles: readonly ChargeSignFrameTile[],
+  stylesheetHrefs: readonly string[],
+): string {
+  const sections = Object.entries(CHARGE_SIGN_FRAME_THEMES)
+    .map(([theme, colors]) => {
+      const tileMarkup = tiles
+        .map(
+          (tile) =>
+            `    <div class="formula-tile rich-text-body" data-case-id="${escapeHtmlAttr(tile.id)}" data-row="${tile.row}">${tile.renderedHtml}</div>`,
+        )
+        .join("\n");
+      return `  <section data-theme="${theme}" style="background: ${colors.background}; color: ${colors.text};">\n${tileMarkup}\n  </section>`;
+    })
+    .join("\n");
+
+  return `<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <title>charge-sign</title>
+${stylesheetLinks(stylesheetHrefs)}
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Be Vietnam Pro", system-ui, sans-serif; font-size: 16px; line-height: 1.5; }
+    section { width: 390px; padding: 8px 0; }
+    .formula-tile { padding: 8px 16px; }
+  </style>
+</head>
+<body>
+${sections}
 </body>
 </html>
 `;

@@ -36,7 +36,7 @@ import vn.unicom.thi360.attempt.infrastructure.AttemptAudioPlayRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptItemRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
 import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort;
-import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort.AssetContent;
+import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort.AssetMeta;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.Version;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.VersionKey;
@@ -143,19 +143,12 @@ public class AttemptAssetService {
     }
 
     /**
-     * Authorizes and loads the requested asset for the authenticated learner's attempt without a
-     * {@code playId} (non-audio assets succeed; audio assets return 404).
+     * Authorizes the requested asset for the authenticated learner's attempt and returns its
+     * metadata; the caller streams the bytes. Audio assets strictly require an active
+     * {@code playId} matching an in-progress play within its lease and open part deadline;
+     * non-audio assets follow student-visible field checks.
      */
-    public AssetContent loadAttemptAsset(UUID attemptId, UUID assetId) {
-        return loadAttemptAsset(attemptId, assetId, null);
-    }
-
-    /**
-     * Authorizes and loads the requested asset for the authenticated learner's attempt. Audio
-     * assets strictly require an active {@code playId} matching an in-progress play within its
-     * lease and open part deadline; non-audio assets follow student-visible field checks.
-     */
-    public AssetContent loadAttemptAsset(UUID attemptId, UUID assetId, UUID playId) {
+    public AssetMeta authorizeAttemptAsset(UUID attemptId, UUID assetId, UUID playId) {
         UUID userId = accessGate.requireLearner();
         if (attemptId == null || assetId == null) {
             throw new NotFoundException("NOT_FOUND", null);
@@ -187,15 +180,14 @@ public class AttemptAssetService {
             throw new NotFoundException("NOT_FOUND", null);
         }
 
-        // Load binary bytes from object storage outside any database transaction.
-        AssetContent content =
+        AssetMeta meta =
                 questionAssetContentPort
-                        .loadContent(assetId)
+                        .findMeta(assetId)
                         .orElseThrow(() -> new NotFoundException("NOT_FOUND", null));
-        if (!authorization.audioCandidate() && isAudioMime(content.mime())) {
+        if (!authorization.audioCandidate() && isAudioMime(meta.mime())) {
             throw new NotFoundException("NOT_FOUND", null);
         }
-        return content;
+        return meta;
     }
 
     private boolean isAudioAssetAllowed(
