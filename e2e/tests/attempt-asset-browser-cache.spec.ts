@@ -9,7 +9,8 @@ import { getExam, getStructure, publishApi, SOLVER_TIMEOUT_MS, type CheckResult 
 /**
  * PERF-3B (UNI-2898), spec R-5 / D-7: ảnh đề của lượt đang làm đi qua proxy web với
  * `Cache-Control: private, max-age=S` (S không quá hạn hiệu lực, tối đa 3600), nên trình duyệt không tải
- * lại ảnh từ mạng khi người thi chuyển sang câu khác rồi quay lại, kể cả khi mở lại trang làm bài.
+ * lại ảnh từ mạng khi người thi rời trang làm bài rồi quay lại câu có ảnh. Màn làm bài hiện mọi câu của phần
+ * cùng lúc, nên "quay lại câu" ở đây là mở lại trang làm bài trong một document mới.
  * Đếm ở tầng mạng qua CDP (chỉ Chromium): tải từ bộ đệm HTTP không tính là request tới máy chủ.
  */
 test.setTimeout(420_000);
@@ -76,7 +77,7 @@ async function createImageExam(admin: AdminApi): Promise<{ examId: string; examC
   await createReadyQuestion(
     admin,
     tree.leafId,
-    `<p>Câu có hình ${RUN_ID}.</p><figure class="image" data-width="medium"><img data-asset-id="${imageAssetId}" src="/api/v1/admin/question-assets/${imageAssetId}" alt="Hình minh họa đề" /></figure>`,
+    `<p>Câu có hình ${RUN_ID}.</p><figure class="image" data-width="medium" data-zoom="true"><img data-asset-id="${imageAssetId}" src="/api/v1/admin/question-assets/${imageAssetId}" alt="Hình minh họa đề" /></figure>`,
     "IMG",
   );
   await createReadyQuestion(admin, tree.leafId, `<p>Câu không có hình ${RUN_ID}.</p>`, "TXT");
@@ -226,7 +227,7 @@ test.describe("PERF-3B bộ đệm ảnh đề trên trình duyệt", () => {
     }
   });
 
-  test("ảnh đề không tải lại từ mạng khi chuyển câu rồi quay lại, hạn cache không quá hạn hiệu lực", async ({
+  test("ảnh đề không tải lại từ mạng khi rời trang làm bài rồi quay lại, hạn cache không quá hạn hiệu lực", async ({
     browser,
     browserName,
     context,
@@ -256,33 +257,22 @@ test.describe("PERF-3B bộ đệm ảnh đề trên trình duyệt", () => {
       const cdp = await context.newCDPSession(page);
       const network = await watchAsset(cdp, assetPath);
       const image = page.locator(`main img[src*="${assetPath}"]`);
-      const questionButtons = page.locator('aside[aria-label="Danh sách câu hỏi"] button');
+      const imageLoaded = () => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0);
 
       await page.goto(`${WEB_URL}/attempts/${attemptId}`);
-      await expect(questionButtons).toHaveCount(2, { timeout: 45_000 });
-      let imageIndex = 0;
-      if ((await image.count()) === 0) {
-        imageIndex = 1;
-        await questionButtons.nth(1).click();
-      }
-      await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+      await expect(image).toBeVisible({ timeout: 45_000 });
+      await expect.poll(imageLoaded).toBe(true);
       expect(network.fetchedFromServer).toBe(1);
 
       const maxAge = Number(/^private, max-age=(\d+)$/.exec(network.cacheControls[0] ?? "")?.[1]);
       expect(maxAge, `Cache-Control: ${network.cacheControls[0]}`).toBeGreaterThanOrEqual(1);
       expect(maxAge).toBeLessThanOrEqual(Math.min(3600, secondsLeft));
 
-      await questionButtons.nth(1 - imageIndex).click();
+      await page.goto(`${WEB_URL}/history`);
       await expect(image).toHaveCount(0);
-      await questionButtons.nth(imageIndex).click();
-      await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
-
       await page.goto(`${WEB_URL}/attempts/${attemptId}`);
-      await expect(questionButtons).toHaveCount(2, { timeout: 45_000 });
-      if ((await image.count()) === 0) {
-        await questionButtons.nth(imageIndex).click();
-      }
-      await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+      await expect(image).toBeVisible({ timeout: 45_000 });
+      await expect.poll(imageLoaded).toBe(true);
 
       expect(network.fetchedFromServer, "ảnh chỉ được tải từ máy chủ một lần").toBe(1);
     } finally {
