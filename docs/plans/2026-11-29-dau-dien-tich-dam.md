@@ -35,7 +35,7 @@ Nhánh tích hợp `integration/app-hoc-vien-cong-thi`; mỗi task một nhánh 
 - `Sign = { "char": "+" | "−", "bold": boolean, "glyphIndex": number, "script": "sup" | "sub" | "main", "size": "text" | "script" | "scriptscript", "inArrowLabel": "above" | "below" | null }`. `signs` liệt kê **mọi** glyph `+` và `−` (U+2212) thấy được, kể cả dấu cộng của phương trình và dấu liên kết; `glyphIndex` là vị trí của dấu trong `glyphs`.
 - Tệp được ghi bằng cùng lệnh sinh manifest (`RICH_TEXT_REFERENCE_SHEETS=1 … reference-set.test.ts`); lần chạy thường chỉ so, không ghi.
 
-Hai app coi tệp này là chuẩn. Nếu thứ tự glyph của trình dựng app khác thứ tự trên, app căn dãy `charCode` của mình với `glyphs` (ví dụ bằng dãy con chung dài nhất) rồi tra `glyphIndex`; quy tắc ghi trong báo cáo thăm dò của task và có test. Nếu thăm dò cho thấy cần thêm trường, hai lane app báo trước khi `RT-3W` gộp.
+Hai app coi tệp này là chuẩn. Nếu thứ tự glyph của trình dựng app khác thứ tự trên, app căn dãy `charCode` của mình với `glyphs` (ví dụ ghép theo khối chuỗi, greedy string tiling; dãy con chung dài nhất chỉ đạt 852/868 ca trên SwaTex) rồi tra `glyphIndex`; quy tắc ghi trong báo cáo thăm dò của task và có test. Nếu thăm dò cho thấy cần thêm trường, hai lane app báo trước khi `RT-3W` gộp.
 
 ## B2. Tệp dùng chung
 
@@ -196,7 +196,7 @@ Tổng của cả Run sau thay đổi: 290 + 13 = 303 điểm. Task `QA` (`UNI-2
 
 **Test plan:**
 
-- AC-13, AC-14, AC-15: `export DEVELOPER_DIR=/Applications/Xcode-27.1.0.app/Contents/Developer && cd apps/ios && xcodegen generate && xcodebuild -project Thi360.xcodeproj -scheme Thi360Dev -destination 'platform=iOS Simulator,name=iPhone 17 RT-3I' test -only-testing:Thi360Tests/ChargeSignCorpusTests -only-testing:Thi360Tests/ChargeSignRenderTests -only-testing:Thi360Tests/FormulaSheetTests -only-testing:Thi360Tests/FormulaCorpusTests`
+- AC-13, AC-14, AC-15: `export DEVELOPER_DIR=/Applications/Xcode-27.1.0.app/Contents/Developer && cd apps/ios && xcodegen generate && xcodebuild -project Thi360.xcodeproj -scheme Thi360Dev -destination 'platform=iOS Simulator,name=iPhone 17 RT-3I' -skipPackagePluginValidation -skipMacroValidation test -only-testing:Thi360Tests/ChargeSignCorpusTests -only-testing:Thi360Tests/ChargeSignRenderTests -only-testing:Thi360Tests/FormulaSheetTests -only-testing:Thi360Tests/FormulaCorpusTests`
 - Regression: cùng lệnh không có `-only-testing` (toàn bộ `Thi360Tests`)
 - Risk tests: giao diện tối; Dynamic Type lớn; công thức có bản ẩn; red-first: AC-13
 - Test data: `charge-sign-cases.json` (có sẵn trong bundle test qua `project.yml`), kho công thức hiện có
