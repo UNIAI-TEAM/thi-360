@@ -1,4 +1,5 @@
 import SwaTex
+import SwaTexRender
 import XCTest
 @testable import Thi360
 
@@ -93,11 +94,40 @@ final class ChargeSignCorpusTests: XCTestCase {
             return XCTFail("charge sign must be a glyph")
         }
         XCTAssertEqual(color, red)
-        XCTAssertEqual(layout.strokes(fontSize: 17).first?.color, CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+        let options = RenderOptions(fontSize: 17, padding: 0, backgroundColor: nil)
+        XCTAssertEqual(
+            layout.boldGlyphs(options: options).first?.color, CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+    }
+
+    /// Bold counts from the web rule on KaTeX 0.19.1 (reviewer r1 probe `reviewer/divergence-web-2.log`); none of these
+    /// is in the corpus.
+    func testChargeInsideFontCommandKeepsItsBold() throws {
+        let expected: [(latex: String, bold: Int)] = [
+            (#"\mathbf{\ce{Na+}}"#, 1),
+            (#"\boldsymbol{\ce{Na+}}"#, 1),
+            (#"\mathsf{\ce{SO4^2-}}"#, 1),
+            (#"\mathbf{\ce{Fe^3+}} + \ce{Cl-}"#, 2),
+            (#"\textbf{$\ce{Na+}$}"#, 1),
+            (#"\text{\textbf{$\ce{Na+}$}}"#, 1),
+            (#"\ce{\mathbf{Na+}}"#, 0),
+            (#"\ce{Na}{\vphantom{X}}^{\textbf{+}}"#, 1),
+            (#"\ce{Na}{\vphantom{X}}^{\texttt{+}}"#, 1),
+            (#"\ce{Na}{\vphantom{X}}^{\mathbf{+}}"#, 1),
+            (#"\ce{Na}{\vphantom{X}}^{\boldsymbol{+}}"#, 1),
+        ]
+        for item in expected {
+            let layout = try selectChargeSigns(source: item.latex, style: .text, color: .black)
+            XCTAssertEqual(layout.chargeSigns.count, item.bold, item.latex)
+        }
+    }
+
+    func testTilingFlagsOverlappingTie() {
+        let tiling = Self.tile(app: Array("a++b"), web: Array("a+b"))
+        XCTAssertTrue(tiling.ambiguous.contains(1))
     }
 
     /// Maps web glyph indices to app glyph indices; `ambiguous` holds web indices of a chosen run that had an equally
-    /// long rival competing for the same app or web position.
+    /// long rival overlapping it on the app or the web side.
     static func tile(app: [Character], web: [Character]) -> (map: [Int: Int], ambiguous: Set<Int>) {
         var appUsed = [Bool](repeating: false, count: app.count)
         var webUsed = [Bool](repeating: false, count: web.count)
@@ -124,7 +154,9 @@ final class ChargeSignCorpusTests: XCTestCase {
             }
             guard longest > 0 else { return (map, ambiguous) }
             let chosen = runs[0]
-            let contested = runs.dropFirst().contains { $0.app == chosen.app || $0.web == chosen.web }
+            let contested = runs.dropFirst().contains {
+                abs($0.app - chosen.app) < longest || abs($0.web - chosen.web) < longest
+            }
             for offset in 0..<longest {
                 appUsed[chosen.app + offset] = true
                 webUsed[chosen.web + offset] = true

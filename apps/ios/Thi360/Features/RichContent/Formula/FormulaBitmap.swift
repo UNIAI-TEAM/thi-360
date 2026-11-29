@@ -2,12 +2,13 @@ import CoreGraphics
 import SwaTex
 import SwaTexRender
 
-/// Rasterises a display list like `SwaTexRender.ImageRenderer.image`, then strokes the bold charge signs on top.
+/// Rasterises a display list like `SwaTexRender.ImageRenderer.image`, with the bold charge signs drawn from their
+/// outlines instead of by CoreText.
 enum FormulaBitmap {
     /// Canvas in formula points (origin at the top-left of the formula box, y down): the formula box, grown by whole
-    /// pixels wherever a stroke overhangs it so the stroke is not clipped and the glyphs keep their pixel phase.
-    static func canvas(metrics: RenderMetrics, strokes: [ChargeSignStroke], displayScale: CGFloat) -> CGRect {
-        let ink = strokes.reduce(CGRect(x: 0, y: 0, width: metrics.width, height: metrics.height)) {
+    /// pixels wherever a bold sign overhangs it so it is not clipped and the other glyphs keep their pixel phase.
+    static func canvas(metrics: RenderMetrics, boldGlyphs: [ChargeSignGlyph], displayScale: CGFloat) -> CGRect {
+        let ink = boldGlyphs.reduce(CGRect(x: 0, y: 0, width: metrics.width, height: metrics.height)) {
             $0.union($1.inkBounds)
         }
         let minX = min(0, (ink.minX * displayScale).rounded(.down) / displayScale)
@@ -19,7 +20,7 @@ enum FormulaBitmap {
     static func image(
         _ list: DisplayList,
         options: RenderOptions,
-        strokes: [ChargeSignStroke],
+        boldGlyphs: [ChargeSignGlyph],
         canvas: CGRect,
         displayScale: CGFloat
     ) -> CGImage? {
@@ -42,15 +43,21 @@ enum FormulaBitmap {
         // The renderer flips around metrics.height and bottom-aligns the formula; shift so formula point
         // (x, canvas.maxY) lands on the bottom edge and canvas.minX on the left edge.
         ctx.translateBy(x: -canvas.minX, y: canvas.maxY - metrics.height)
-        DisplayListRenderer.draw(list, in: ctx, options: options)
+        var unbolded = list
+        if !boldGlyphs.isEmpty {
+            let replaced = Set(boldGlyphs.map(\.item))
+            unbolded.items = list.items.indices.filter { !replaced.contains($0) }.map { list.items[$0] }
+        }
+        DisplayListRenderer.draw(unbolded, in: ctx, options: options)
 
         ctx.translateBy(x: 0, y: metrics.height)
         ctx.scaleBy(x: 1, y: -1)
-        for stroke in strokes {
-            ctx.addPath(stroke.outline)
-            ctx.setStrokeColor(stroke.color)
-            ctx.setLineWidth(stroke.lineWidth)
-            ctx.strokePath()
+        for glyph in boldGlyphs {
+            ctx.addPath(glyph.outline)
+            ctx.setFillColor(glyph.color)
+            ctx.setStrokeColor(glyph.color)
+            ctx.setLineWidth(glyph.strokeWidth)
+            ctx.drawPath(using: .fillStroke)
         }
         return ctx.makeImage()
     }

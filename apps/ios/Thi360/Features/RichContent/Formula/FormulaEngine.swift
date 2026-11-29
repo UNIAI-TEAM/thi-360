@@ -173,12 +173,12 @@ final class SwaTexFormulaEngine: FormulaEngine, @unchecked Sendable {
             }
             let options = RenderOptions(fontSize: pointSize, padding: 0, backgroundColor: nil)
             let metrics = DisplayListRenderer.metrics(for: list, options: options)
-            let strokes = chargeLayout.strokes(fontSize: pointSize)
-            let canvas = FormulaBitmap.canvas(metrics: metrics, strokes: strokes, displayScale: displayScale)
+            let boldGlyphs = chargeLayout.boldGlyphs(options: options)
+            let canvas = FormulaBitmap.canvas(metrics: metrics, boldGlyphs: boldGlyphs, displayScale: displayScale)
             guard let cgImage = FormulaBitmap.image(
                 list,
                 options: options,
-                strokes: strokes,
+                boldGlyphs: boldGlyphs,
                 canvas: canvas,
                 displayScale: displayScale
             ) else {

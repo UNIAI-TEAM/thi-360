@@ -57,15 +57,17 @@ private func chargeSignItems(plain: DisplayList, marked: DisplayList) -> Set<Int
 }
 
 private struct ChargeSignMarker {
-    enum Row {
-        case main
-        case sup(onChargeAnchor: Bool)
-        case sub
+    /// The innermost font command around a leaf. SwaTex applies fonts by walking the font node's subtree and a
+    /// `.color` group drops back to the default font, so a marked leaf must carry its font inside the marker.
+    enum FontWrapper {
+        case font(String)
+        case text(String?)
     }
 
     struct Context {
         var inPhantom = false
-        var row = Row.main
+        var inChargeSuperscript = false
+        var font: FontWrapper?
     }
 
     private(set) var markedLeaves = 0
@@ -79,11 +81,19 @@ private struct ChargeSignMarker {
     }
 
     private mutating func markLeaf(_ node: ParseNode, text: String, _ context: Context) -> ParseNode {
-        guard text == "+" || text == "-" || text == "\u{2212}", !context.inPhantom,
-              case .sup(onChargeAnchor: true) = context.row
+        guard text == "+" || text == "-" || text == "\u{2212}", !context.inPhantom, context.inChargeSuperscript
         else { return node }
         markedLeaves += 1
-        return ParseNode(.color(color: chargeSignMarkerHex, body: [node]), mode: node.mode, loc: node.loc)
+        let leaf: ParseNode
+        switch context.font {
+        case nil:
+            leaf = node
+        case let .font(font):
+            leaf = ParseNode(.font(font: font, body: node), mode: node.mode, loc: node.loc)
+        case let .text(font):
+            leaf = ParseNode(.text(body: [node], font: font), mode: node.mode, loc: node.loc)
+        }
+        return ParseNode(.color(color: chargeSignMarkerHex, body: [leaf]), mode: node.mode, loc: node.loc)
     }
 
     mutating func mark(_ node: ParseNode, _ context: Context) -> ParseNode {
@@ -98,9 +108,9 @@ private struct ChargeSignMarker {
             return node
         case let .supSub(base, sup, sub):
             var supContext = context
-            supContext.row = .sup(onChargeAnchor: Self.isChargeAnchor(base))
+            supContext.inChargeSuperscript = Self.isChargeAnchor(base)
             var subContext = context
-            subContext.row = .sub
+            subContext.inChargeSuperscript = false
             out.kind = .supSub(base: mark(base, context), sup: mark(sup, supContext), sub: mark(sub, subContext))
         case let .phantom(body):
             out.kind = .phantom(body: mark(body, phantom))
@@ -128,13 +138,19 @@ private struct ChargeSignMarker {
                 body: mark(body, context), alwaysHandleSupSub: alwaysHandleSupSub, limits: limits,
                 parentIsSupSub: parentIsSupSub)
         case let .font(font, body):
-            out.kind = .font(font: font, body: mark(body, context))
+            var inner = context
+            inner.font = .font(font)
+            out.kind = .font(font: font, body: mark(body, inner))
         case let .text(body, font):
-            out.kind = .text(body: mark(body, context), font: font)
+            var inner = context
+            inner.font = .text(font)
+            out.kind = .text(body: mark(body, inner), font: font)
         case let .color(color, body):
             out.kind = .color(color: color, body: mark(body, context))
         case let .styling(style, body):
-            out.kind = .styling(style: style, body: mark(body, context))
+            var inner = context
+            if case .text = context.font { inner.font = nil }
+            out.kind = .styling(style: style, body: mark(body, inner))
         case let .sizing(size, body):
             out.kind = .sizing(size: size, body: mark(body, context))
         case let .leftRight(body, left, right, rightColor):
@@ -227,38 +243,45 @@ private struct ChargeSignMarker {
     }
 }
 
-/// The extra stroke of one bold charge sign: centred on the glyph outline, in the text colour, `max(0.03 em, 0.5 pt)`
-/// thick where em is the sign's own font size (`-webkit-text-stroke: max(0.03em, 0.5px) currentColor` on the web).
-struct ChargeSignStroke {
-    /// Glyph outline in formula points, origin at the top-left of the formula box, y down.
+/// One bold charge sign, drawn from its outline instead of by CoreText: filled and stroked along the same path so the
+/// stroke is centred on the glyph as drawn (CoreText snaps glyph origins to the pixel grid, the outline does not),
+/// in the glyph's colour, `max(0.03 em, 0.5 pt)` thick where em is the sign's own font size
+/// (`-webkit-text-stroke: max(0.03em, 0.5px) currentColor` on the web).
+struct ChargeSignGlyph {
+    /// Index of the `.glyphPath` item in the display list that this glyph replaces.
+    let item: Int
+    /// Glyph outline in formula points, origin at the top-left of the rendered box, y down.
     let outline: CGPath
-    let lineWidth: CGFloat
+    let strokeWidth: CGFloat
     let color: CGColor
 
-    /// Geometric glyph box grown by half the stroke on each side: everything the stroke can paint (P2-D-97).
+    /// Geometric glyph box grown by half the stroke on each side: everything the sign can paint (P2-D-97).
     var inkBounds: CGRect {
-        outline.boundingBoxOfPath.insetBy(dx: -lineWidth / 2, dy: -lineWidth / 2)
+        outline.boundingBoxOfPath.insetBy(dx: -strokeWidth / 2, dy: -strokeWidth / 2)
     }
 }
 
 extension ChargeSignLayout {
-    func strokes(fontSize: CGFloat) -> [ChargeSignStroke] {
+    func boldGlyphs(options: RenderOptions) -> [ChargeSignGlyph] {
         chargeSigns.sorted().compactMap { index in
             guard case let .glyphPath(x, y, scale, font, charCode, color) = list.items[index] else { return nil }
             let fontId = FontId(rawValue: font) ?? .mainRegular
-            let glyphSize = CGFloat(scale) * fontSize
+            let glyphSize = CGFloat(scale) * options.fontSize
             let ctFont = KaTeXFontProvider.shared.font(for: fontId, size: glyphSize)
             var units = Array(String(Character(fontId.ttfGlyphScalar(forDisplayCharCode: charCode))).utf16)
             var glyphs = [CGGlyph](repeating: 0, count: units.count)
             guard CTFontGetGlyphsForCharacters(ctFont, &units, &glyphs, units.count),
                   let glyphOutline = CTFontCreatePathForGlyph(ctFont, glyphs[0], nil)
             else { return nil }
-            var placement = CGAffineTransform(translationX: CGFloat(x) * fontSize, y: CGFloat(y) * fontSize)
-                .scaledBy(x: 1, y: -1)
+            var placement = CGAffineTransform(
+                translationX: CGFloat(x) * options.fontSize + options.padding,
+                y: CGFloat(y) * options.fontSize + options.padding
+            ).scaledBy(x: 1, y: -1)
             guard let outline = glyphOutline.copy(using: &placement) else { return nil }
-            return ChargeSignStroke(
+            return ChargeSignGlyph(
+                item: index,
                 outline: outline,
-                lineWidth: max(0.03 * glyphSize, 0.5),
+                strokeWidth: max(0.03 * glyphSize, 0.5),
                 color: CGColor(
                     srgbRed: CGFloat(color.r), green: CGFloat(color.g), blue: CGFloat(color.b),
                     alpha: CGFloat(color.a)))
