@@ -66,7 +66,7 @@
     <string name="result_notFinished_toHistory">Practice history</string>
 
     <string name="result_notFound_description">This attempt does not exist or does not belong to the signed-in account.</string>
-    <string name="result_notFound_eyebrow">ERROR 404</string>
+    <string name="result_notFound_eyebrow">Not found</string>
     <string name="result_notFound_title">Attempt result not found</string>
     <string name="result_notFound_toHistory">Practice history</string>
     <string name="result_notFound_toHome">My exams</string>
@@ -182,7 +182,7 @@
     <string name="review_notAvailable_title">Attempt review is not available yet</string>
 
     <string name="review_notFound_description">This attempt does not exist or does not belong to the signed-in account.</string>
-    <string name="review_notFound_eyebrow">ERROR 404</string>
+    <string name="review_notFound_eyebrow">Not found</string>
     <string name="review_notFound_title">Attempt review not found</string>
     <string name="review_notFound_toHistory">Practice history</string>
     <string name="review_notFound_toHome">My exams</string>
