@@ -245,7 +245,7 @@ class WaitingScreenTest {
                         context = null,
                         origin = WaitingOrigin.Player,
                         onReady = {},
-                        onRestarted = { restartedAttemptId = it },
+                        onRestarted = { restartedAttemptId = it.attemptId },
                         onOpenPrepare = { openedPrepareEntId = it },
                         onMyExams = { myExamsCalls++ },
                         initialState = AttemptStateResponse.State.ABORTED,

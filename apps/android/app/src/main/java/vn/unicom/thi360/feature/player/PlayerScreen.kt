@@ -88,7 +88,9 @@ import vn.unicom.thi360.feature.prepare.PrepareApi
 import vn.unicom.thi360.feature.prepare.StartContext
 import vn.unicom.thi360.feature.prepare.StartContextStore
 import vn.unicom.thi360.feature.prepare.WaitingOrigin
+import vn.unicom.thi360.feature.prepare.waiting.AttemptRestart
 import vn.unicom.thi360.feature.prepare.waiting.AttemptWaitingScreen
+import vn.unicom.thi360.feature.prepare.waiting.AutoRetryChain
 import vn.unicom.thi360.feature.richcontent.assets.AttemptAssetSource
 import vn.unicom.thi360.feature.richcontent.formula.FormulaEngine
 
@@ -105,9 +107,10 @@ fun PlayerHost(
     onCloseAttempt: () -> Unit,
     onBackToMyExams: () -> Unit,
     onViewResult: () -> Unit,
-    onReplaceAttempt: (String) -> Unit,
+    onReplaceAttempt: (AttemptRestart) -> Unit,
     onOpenPrepare: (String) -> Unit,
     modifier: Modifier = Modifier,
+    autoRetryChain: AutoRetryChain? = null,
     partChoiceLoader: PartChoiceOptionsLoader? = null,
     prepareApi: PrepareApi? = null,
     startContextStore: StartContextStore? = null,
@@ -389,6 +392,7 @@ fun PlayerHost(
         onViewResult = onViewResult,
         onReplaceAttempt = onReplaceAttempt,
         onOpenPrepare = onOpenPrepare,
+        autoRetryChain = autoRetryChain,
         onToggleCollapse = onToggleCollapse,
         onSelectPart = onSelectPart,
         onAnswer = onAnswer,
@@ -437,8 +441,9 @@ fun PlayerScreen(
     onCloseAttempt: () -> Unit = {},
     onBackToMyExams: () -> Unit = {},
     onViewResult: () -> Unit = {},
-    onReplaceAttempt: (String) -> Unit = {},
+    onReplaceAttempt: (AttemptRestart) -> Unit = {},
     onOpenPrepare: (String) -> Unit = {},
+    autoRetryChain: AutoRetryChain? = null,
     onToggleCollapse: () -> Unit = {},
     onSelectPart: (PartId) -> Unit = {},
     onAnswer: (ItemId, AnswerValue) -> Unit = { _, _ -> },
@@ -662,6 +667,7 @@ fun PlayerScreen(
                     onMyExams = onBackToMyExams,
                     initialState = ui.waitingInitialState ?: AttemptStateResponse.State.STARTING,
                     initialAbortReason = ui.waitingAbortReason,
+                    autoRetryChain = autoRetryChain,
                     prepareApi = prepareApi,
                     startContextStore = startContextStore,
                     clockMillis = waitingClockMillis,
