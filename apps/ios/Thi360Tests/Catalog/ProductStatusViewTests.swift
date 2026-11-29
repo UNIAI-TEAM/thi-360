@@ -38,7 +38,7 @@ final class ProductStatusViewTests: XCTestCase {
         )
 
         let joined = goneView.renderedStrings.joined(separator: "\n")
-        XCTAssertTrue(joined.contains("MÃ LỖI 410"))
+        XCTAssertTrue(goneView.renderedStrings.contains("Không còn mở bán"))
         XCTAssertTrue(joined.contains("Bài thi đã ngừng bán"))
         XCTAssertTrue(joined.contains("Đề X (X) không còn mở bán. Bạn có thể chọn bài thi khác trong danh mục."))
         XCTAssertTrue(joined.contains("Nếu đã mua bài này, quyền và số lượt còn lại của bạn vẫn ở Bài thi của tôi."))
@@ -99,7 +99,7 @@ final class ProductStatusViewTests: XCTestCase {
 
         let view = ExamNotFoundView(locale: .vi, onReturnToCatalog: {})
         let joined = view.renderedStrings.joined(separator: "\n")
-        XCTAssertTrue(joined.contains("MÃ LỖI 404"))
+        XCTAssertTrue(view.renderedStrings.contains("Không tìm thấy"))
         XCTAssertTrue(joined.contains("Không tìm thấy bài thi"))
         XCTAssertTrue(joined.contains("Đường dẫn không đúng hoặc bài thi chưa được công bố."))
         XCTAssertTrue(joined.contains("Về danh mục bài thi"))
