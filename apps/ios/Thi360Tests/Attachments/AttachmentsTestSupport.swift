@@ -323,6 +323,7 @@ final class AudioServerFixtureRouter: @unchecked Sendable {
     private var queues: [Endpoint: [QueuedResponse]] = [:]
     private var calls: [RecordedAudioCall] = []
     private var leaseTimeoutSeconds: Double?
+    private var audioResponseHeaders: HTTPFields = [.cacheControl: "private, no-store"]
 
     init(server: FakeAttemptServer, clock: TestEngineClock? = nil) {
         self.attemptId = server.attemptId
@@ -334,6 +335,10 @@ final class AudioServerFixtureRouter: @unchecked Sendable {
         lock.lock()
         leaseTimeoutSeconds = seconds
         lock.unlock()
+    }
+
+    func setAudioResponseHeaders(_ headers: HTTPFields) {
+        lock.withLock { audioResponseHeaders = headers }
     }
 
     func configureAsset(
@@ -748,9 +753,8 @@ final class AudioServerFixtureRouter: @unchecked Sendable {
             )
             return ContractFakeTransport.jsonResponse(statusCode: 404, data: data)
         }
-        var fields = HTTPFields()
+        var fields = lock.withLock { audioResponseHeaders }
         fields[.contentType] = "audio/wav"
-        fields[.cacheControl] = "private, no-store"
         let response = HTTPResponse(status: .ok, headerFields: fields)
         return (response, HTTPBody(payload))
     }

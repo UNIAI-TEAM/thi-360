@@ -27,6 +27,7 @@ final class AttemptWaitingController {
     @ObservationIgnored private var onMyExams: () -> Void
     @ObservationIgnored private var poller: WaitingPoller?
     @ObservationIgnored private var retryTask: Task<Void, Never>?
+    @ObservationIgnored private var autoRetryChain: AutoRetryChain?
     @ObservationIgnored private var contextLoadTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
     @ObservationIgnored private var hasAttemptedContextLoad = false
@@ -65,6 +66,7 @@ final class AttemptWaitingController {
         self.onRestarted = onRestarted
         self.onOpenPrepare = onOpenPrepare
         self.onMyExams = onMyExams
+        self.autoRetryChain = AutoRetryChainHandoff.shared.claim(attemptId: attemptId)
     }
 
     func updateBindings(
@@ -98,7 +100,11 @@ final class AttemptWaitingController {
             startPoller(initialElapsed: elapsed)
         case .busy:
             startPoller(initialElapsed: WaitingPoller.busyThresholdSeconds)
-        case .failed, .retrying, .retryRefused:
+        case let .failed(reason):
+            if let next = scheduleAutoRetry(abortReason: reason) {
+                phase = next
+            }
+        case .autoRetrying, .retrying, .retryRefused:
             break
         }
     }
@@ -106,6 +112,12 @@ final class AttemptWaitingController {
     func setForeground(_ foreground: Bool) {
         isForeground = foreground
         poller?.setForeground(foreground)
+        guard !foreground, let chain = autoRetryChain else { return }
+        let wasDelaying = chain.isDelaying
+        endAutoRetryChain()
+        if wasDelaying {
+            phase = .failed(abortReason: lastAbortReason)
+        }
     }
 
     func stop() {
@@ -115,6 +127,7 @@ final class AttemptWaitingController {
         retryTask = nil
         contextLoadTask?.cancel()
         contextLoadTask = nil
+        endAutoRetryChain()
     }
 
     func handleBack(_ action: () -> Void) {
@@ -124,11 +137,37 @@ final class AttemptWaitingController {
 
     func retry() {
         guard retryTask == nil, phase != .retrying else { return }
+        endAutoRetryChain()
+        autoRetryChain = AutoRetryChain()
         phase = .retrying
+        launchRetry()
+    }
+
+    private func launchRetry() {
+        guard retryTask == nil else { return }
         retryTask = Task { [weak self] in
             await self?.executeRetry()
             self?.retryTask = nil
         }
+    }
+
+    private func endAutoRetryChain() {
+        autoRetryChain?.cancel()
+        autoRetryChain = nil
+    }
+
+    /// Returns the phase to show while the next automatic restart waits, or `nil` (chain ended) when the failure must be shown.
+    private func scheduleAutoRetry(abortReason: String?) -> WaitingPhase? {
+        guard isForeground,
+              let chain = autoRetryChain,
+              chain.scheduleRestart(after: abortReason, clock: clock, restart: { [weak self] in
+                  self?.launchRetry()
+              })
+        else {
+            endAutoRetryChain()
+            return nil
+        }
+        return .autoRetrying(used: chain.used)
     }
 
     private func loadPersistedContextIfNeeded() {
@@ -165,9 +204,14 @@ final class AttemptWaitingController {
             )
             poller?.stop()
             poller = nil
+            if let autoRetryChain {
+                AutoRetryChainHandoff.shared.hand(autoRetryChain, to: newAttemptId)
+                self.autoRetryChain = nil
+            }
             onRestarted(newAttemptId)
 
         case let .refused(refusal):
+            endAutoRetryChain()
             phase = .retryRefused(refusal)
 
         case let .openPrepare(entitlementId):
@@ -200,8 +244,9 @@ final class AttemptWaitingController {
                 self?.onReady(readyId)
             },
             onAborted: { [weak self] reason in
-                self?.lastAbortReason = reason
-                self?.phase = .failed(abortReason: reason)
+                guard let self else { return }
+                self.lastAbortReason = reason
+                self.phase = self.scheduleAutoRetry(abortReason: reason) ?? .failed(abortReason: reason)
             },
             onPhaseChanged: { [weak self] next in
                 guard let self else { return }
@@ -345,7 +390,7 @@ struct AttemptWaitingView: View {
                     }
 
                     switch effectivePhase {
-                    case .polling:
+                    case .polling, .autoRetrying:
                         pollingContent
                     case .busy:
                         busyContent
@@ -889,7 +934,7 @@ struct AttemptWaitingView: View {
         var retryError: StartErrorDisplay?
 
         switch phase {
-        case .polling:
+        case .polling, .autoRetrying:
             break
         case .busy:
             busyNotice = PrepareStrings.text("attempt.waiting.busyNoticeLabel", locale: activeLocale)
