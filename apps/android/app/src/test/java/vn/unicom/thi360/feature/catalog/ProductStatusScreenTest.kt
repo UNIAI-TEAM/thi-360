@@ -101,7 +101,7 @@ class ProductStatusScreenTest {
             composeRule.waitForIdle()
 
             composeRule.onNodeWithTag(ProductDetailTestTags.STATUS_GONE).assertIsDisplayed()
-            composeRule.onNodeWithText("MÃ LỖI 410").assertIsDisplayed()
+            composeRule.onNodeWithText("Không còn mở bán").assertIsDisplayed()
             composeRule.onNodeWithText("Đề thi HSA đã ngừng bán DEMO (EXAM-DEMO-01)", substring = true)
                 .assertIsDisplayed()
             assertEquals(
@@ -144,7 +144,7 @@ class ProductStatusScreenTest {
             }
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(ProductDetailTestTags.STATUS_NOT_FOUND).assertIsDisplayed()
-            composeRule.onNodeWithText("MÃ LỖI 404").assertIsDisplayed()
+            composeRule.onNodeWithText("Không tìm thấy").assertIsDisplayed()
             assertEquals(
                 "404 NotFound must NOT call exam-access/query",
                 accessBefore404,

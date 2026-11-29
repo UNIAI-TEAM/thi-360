@@ -66,7 +66,7 @@
     <string name="result_notFinished_toHistory">Lịch sử luyện thi</string>
 
     <string name="result_notFound_description">Lượt thi không tồn tại hoặc không thuộc tài khoản đang đăng nhập.</string>
-    <string name="result_notFound_eyebrow">MÃ LỖI 404</string>
+    <string name="result_notFound_eyebrow">Không tìm thấy</string>
     <string name="result_notFound_title">Không tìm thấy kết quả lượt thi</string>
     <string name="result_notFound_toHistory">Lịch sử luyện thi</string>
     <string name="result_notFound_toHome">Bài thi của tôi</string>
@@ -181,7 +181,7 @@
     <string name="review_notAvailable_title">Chưa thể xem lại bài làm</string>
 
     <string name="review_notFound_description">Lượt thi không tồn tại hoặc không thuộc tài khoản đang đăng nhập.</string>
-    <string name="review_notFound_eyebrow">MÃ LỖI 404</string>
+    <string name="review_notFound_eyebrow">Không tìm thấy</string>
     <string name="review_notFound_title">Không tìm thấy bài làm</string>
     <string name="review_notFound_toHistory">Lịch sử luyện thi</string>
     <string name="review_notFound_toHome">Bài thi của tôi</string>
