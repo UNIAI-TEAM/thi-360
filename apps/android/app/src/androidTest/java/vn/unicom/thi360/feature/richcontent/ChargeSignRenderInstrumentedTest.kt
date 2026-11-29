@@ -1,8 +1,6 @@
 package vn.unicom.thi360.feature.richcontent
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
 import android.util.Log
 import android.util.TypedValue
 import androidx.compose.ui.graphics.toArgb
@@ -13,13 +11,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import vn.unicom.thi360.core.theme.BrandPalette
-import vn.unicom.thi360.feature.richcontent.formula.FormulaRenderResult
-import vn.unicom.thi360.feature.richcontent.formula.RaTeXDrawable
 
 /**
- * AC-11 (UNI-2902): every selected sign gets more ink than the unthickened render, and every pixel outside the
- * selected signs' frames (P2-D-97) is identical, in the light and dark palettes, at body size and at 2× font
- * scale, on the vector path and on the cached-bitmap path the app actually blits.
+ * AC-11 (UNI-2902): on every case with a bold sign, every selected sign gets more ink than the unthickened render
+ * and every pixel outside the selected signs' frames (P2-D-97) is identical, in the light and dark palettes, at
+ * body size and at 2× font scale. FormulaBitmapEquivalenceInstrumentedTest proves the cached bitmap paints the
+ * same strokes.
  */
 @RunWith(AndroidJUnit4::class)
 class ChargeSignRenderInstrumentedTest {
@@ -36,7 +33,7 @@ class ChargeSignRenderInstrumentedTest {
 
     @Test
     fun selectedSignsGainInkAndNothingElseChanges() {
-        val cases = ChargeSignTestSupport.loadCases().cases.filter { it.id.startsWith("R1-") || it.id in EXTRA_CASES }
+        val cases = ChargeSignTestSupport.loadCases().cases.filter { case -> case.signs.any { it.bold } }
         assertTrue("R-1 table rows must be in the case file", cases.count { it.id.startsWith("R1-") } >= 11)
         val failures = mutableListOf<String>()
         var checkedSigns = 0
@@ -70,40 +67,6 @@ class ChargeSignRenderInstrumentedTest {
         assertTrue("${failures.size} failures\n" + failures.take(30).joinToString("\n"), failures.isEmpty())
     }
 
-    @Test
-    fun cachedBitmapCarriesTheSameStrokesAsTheVectorDraw() {
-        val cases = ChargeSignTestSupport.loadCases().cases.filter { case -> case.signs.any { it.bold } }
-        val engine = ChargeSignTestSupport.rasterEngine()
-        val textSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, BODY_TEXT_SP, context.resources.displayMetrics)
-        val failures = mutableListOf<String>()
-        var compared = 0
-        for (case in cases) {
-            val rendered = engine.render(ChargeSignTestSupport.formula(case.latex, case.display), textSizePx, Color.BLACK)
-            if (rendered !is FormulaRenderResult.Rendered) {
-                failures += "${case.id}: not rendered"
-                continue
-            }
-            val drawable = rendered.drawable as RaTeXDrawable
-            val raster = drawable.warmBitmap() ?: continue
-            compared++
-            val pad = drawable.bitmapPadPx
-            val viaBitmap = Bitmap.createBitmap(raster.width, raster.height, Bitmap.Config.ARGB_8888)
-            drawable.setBounds(pad, pad, pad + drawable.intrinsicWidth, pad + drawable.intrinsicHeight)
-            drawable.draw(Canvas(viaBitmap))
-            val vectorEngine = ChargeSignTestSupport.vectorEngine()
-            val vector = vectorEngine.render(ChargeSignTestSupport.formula(case.latex, case.display), textSizePx, Color.BLACK)
-                as FormulaRenderResult.Rendered
-            val viaVector = Bitmap.createBitmap(raster.width, raster.height, Bitmap.Config.ARGB_8888)
-            vector.drawable.setBounds(pad, pad, pad + vector.width, pad + vector.ascent + vector.descent)
-            vector.drawable.draw(Canvas(viaVector))
-            val differing = ChargeSignTestSupport.differingPixelsOutside(viaBitmap, viaVector, emptyList())
-            if (differing > 0) failures += "${case.id}: cached bitmap differs from vector draw in $differing pixels"
-        }
-        Log.i(TAG, "bitmap compared=$compared failures=${failures.size}")
-        assertTrue("expected the raster path to be exercised", compared > 0)
-        assertTrue("${failures.size} failures\n" + failures.take(30).joinToString("\n"), failures.isEmpty())
-    }
-
     private fun save(bitmap: Bitmap, name: String) {
         val file = File(RichContentAndroidTestSupport.outputDir("charge-sign"), "$name.png")
         RichContentAndroidTestSupport.savePng(bitmap, file)
@@ -113,7 +76,6 @@ class ChargeSignRenderInstrumentedTest {
     private companion object {
         const val TAG = "ChargeSignRender"
         const val BODY_TEXT_SP = 16f
-        val EXTRA_CASES = setOf("F-2678", "F-3386", "F-3740", "F-2688")
         val SAVED_CASES = setOf("R1-1-1", "R1-1-3", "R1-2-1", "R1-4-1", "R1-6-3", "R1-8-1")
     }
 }

@@ -13,15 +13,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import vn.unicom.thi360.feature.richcontent.formula.ChargeSigns
 import vn.unicom.thi360.feature.richcontent.formula.DetailedFormulaOutcome
+import vn.unicom.thi360.feature.richcontent.formula.FormulaRenderResult
 import vn.unicom.thi360.feature.richcontent.formula.KatexGrammarGuard
 import vn.unicom.thi360.feature.richcontent.formula.RaTeXDrawable
 
 /**
  * AC-10 (UNI-2902): on every case of contracts/mobile/rich-text/charge-sign-cases.json the engine thickens exactly
  * the signs the web marks bold, observed on drawn pixels. Also proves the `\vphantom` marker prefix changes nothing
- * else: with markers removed, the layout equals RaTeX's own layout without the prefix, for the case file and for
- * every formula of formulas.json.
+ * else: with markers removed, the layout equals RaTeX's own layout without the prefix, for the case file, every
+ * formula of formulas.json and author-written `\vphantom`s.
  */
 @RunWith(AndroidJUnit4::class)
 class ChargeSignCorpusInstrumentedTest {
@@ -81,16 +83,24 @@ class ChargeSignCorpusInstrumentedTest {
         assertTrue("${failures.size} failures\n" + failures.take(30).joinToString("\n"), failures.isEmpty())
     }
 
+    /**
+     * With markers removed the display list equals RaTeX's own (a data class: every item plus width, height and
+     * depth), so `RaTeXRenderer.draw` paints the same pixels. Where no sign is selected the engine's drawable,
+     * strokes included, must also paint exactly what RaTeX alone paints; that catches a prefix applied to a
+     * formula without `\ce`.
+     */
     @Test
     fun markerPrefixLeavesEveryLayoutUnchanged() {
         val engine = ChargeSignTestSupport.vectorEngine()
         val inputs = ChargeSignTestSupport.loadCases().cases.map { Triple(it.id, it.latex, it.display) } +
             RichContentAndroidTestSupport.loadFormulaCorpus().entries.mapIndexed { index, entry ->
                 Triple("formulas[$index]", entry.latex, entry.display == "block")
-            }
+            } +
+            AUTHOR_VPHANTOM.mapIndexed { index, latex -> Triple("vphantom[$index]", latex, false) }
         val failures = mutableListOf<String>()
         var rendered = 0
         var notRendered = 0
+        var drawableCompared = 0
         for ((id, latex, display) in inputs) {
             val formula = ChargeSignTestSupport.formula(latex, display)
             val outcome = engine.renderDetailed(formula, TEXT_SIZE_PX, Color.BLACK)
@@ -98,6 +108,7 @@ class ChargeSignCorpusInstrumentedTest {
             if (outcome !is DetailedFormulaOutcome.Rendered) {
                 notRendered++
                 if (plain != null) failures += "$id: engine ${outcome.javaClass.simpleName}, RaTeX alone renders $latex"
+                if (latex in AUTHOR_VPHANTOM) failures += "$id: expected to render: $latex"
                 continue
             }
             rendered++
@@ -105,15 +116,25 @@ class ChargeSignCorpusInstrumentedTest {
                 failures += "$id: engine renders, RaTeX alone does not: $latex"
                 continue
             }
-            val renderer = (outcome.value.drawable as RaTeXDrawable).renderer
-            if (renderer.displayList != plain) {
+            val drawable = outcome.value.drawable as RaTeXDrawable
+            if (drawable.renderer.displayList != plain) {
                 failures += "$id: layout with markers removed differs from RaTeX alone: $latex"
                 continue
             }
-            val differing = differingRendererPixels(renderer, RaTeXRenderer(plain, TEXT_SIZE_PX) { RaTeXFontLoader.getTypeface(it) })
-            if (differing > 0) failures += "$id: $differing pixels differ from RaTeX alone: $latex"
+            if (!ChargeSigns.appliesTo(latex) && drawable.chargeSigns.isNotEmpty()) {
+                failures += "$id: signs selected in a formula without \\ce: $latex"
+            }
+            if (drawable.chargeSigns.isEmpty()) {
+                drawableCompared++
+                val differing = differingFromPlain(outcome.value, plain)
+                if (differing > 0) failures += "$id: engine drawable differs from RaTeX alone in $differing pixels: $latex"
+            }
         }
-        Log.i(TAG, "layout inputs=${inputs.size} rendered=$rendered notRendered=$notRendered failures=${failures.size}")
+        Log.i(
+            TAG,
+            "layout inputs=${inputs.size} rendered=$rendered notRendered=$notRendered " +
+                "drawableCompared=$drawableCompared failures=${failures.size}",
+        )
         assertTrue("${failures.size} failures\n" + failures.take(30).joinToString("\n"), failures.isEmpty())
     }
 
@@ -123,23 +144,32 @@ class ChargeSignCorpusInstrumentedTest {
         return runCatching { ChargeSignTestSupport.parsePlain(latex, display, Color.BLACK) }.getOrNull()
     }
 
-    private fun differingRendererPixels(a: RaTeXRenderer, b: RaTeXRenderer): Int {
-        val w = kotlin.math.ceil(a.widthPx).toInt() + 2 * EDGE
-        val h = kotlin.math.ceil(a.totalHeightPx).toInt() + 2 * EDGE
-        fun draw(renderer: RaTeXRenderer) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
-            Canvas(it).apply {
-                translate(EDGE.toFloat(), EDGE.toFloat())
-                renderer.draw(this)
-            }
+    private fun differingFromPlain(rendered: FormulaRenderResult.Rendered, plain: DisplayList): Int {
+        val plainRenderer = RaTeXRenderer(plain, TEXT_SIZE_PX) { RaTeXFontLoader.getTypeface(it) }
+        val w = rendered.width + 2 * EDGE
+        val h = rendered.ascent + rendered.descent + 2 * EDGE
+        val viaEngine = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        rendered.drawable.setBounds(EDGE, EDGE, EDGE + rendered.width, EDGE + rendered.ascent + rendered.descent)
+        rendered.drawable.draw(Canvas(viaEngine))
+        val viaPlain = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        Canvas(viaPlain).apply {
+            translate(EDGE.toFloat(), EDGE + rendered.ascent - plainRenderer.heightPx)
+            plainRenderer.draw(this)
         }
-        val pa = IntArray(w * h).also { draw(a).getPixels(it, 0, w, 0, 0, w, h) }
-        val pb = IntArray(w * h).also { draw(b).getPixels(it, 0, w, 0, 0, w, h) }
-        return pa.indices.count { pa[it] != pb[it] }
+        return ChargeSignTestSupport.differingPixelsOutside(viaEngine, viaPlain, emptyList())
     }
 
     private companion object {
         const val TAG = "ChargeSignCorpus"
         const val TEXT_SIZE_PX = 44f
         const val EDGE = 16
+
+        /** Author-written `\vphantom` with a script attached, next to `\ce` and without it (review R1-2, R1-5). */
+        val AUTHOR_VPHANTOM = listOf(
+            "\\ce{H+} + x\\vphantom{X}^{2}",
+            "\\ce{H+} + \\vphantom{\\dfrac12}^{-1}",
+            "x\\vphantom{X}^{-}",
+            "\\vphantom{\\dfrac{1}{2}}^{+} y",
+        )
     }
 }

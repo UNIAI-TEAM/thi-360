@@ -3,6 +3,7 @@ package vn.unicom.thi360.feature.richcontent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import androidx.test.platform.app.InstrumentationRegistry
@@ -16,7 +17,6 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import vn.unicom.thi360.feature.richcontent.formula.FormulaBitmapCache
 import vn.unicom.thi360.feature.richcontent.formula.FormulaRenderResult
 import vn.unicom.thi360.feature.richcontent.formula.RaTeXDrawable
 import vn.unicom.thi360.feature.richcontent.formula.RaTeXFormulaEngine
@@ -53,8 +53,6 @@ internal data class GlyphTiling(val appIndexOfWeb: IntArray, val ambiguousWeb: S
 /** A formula drawn twice at the same place: by the engine under test, and by RaTeX alone without any prefix. */
 internal class ChargeSignRendering(
     val case: ChargeSignCase,
-    val plain: DisplayList,
-    val engineDrawable: RaTeXDrawable,
     val engineBitmap: Bitmap,
     val plainBitmap: Bitmap,
     val plainGlyphs: List<DisplayItem.GlyphPath>,
@@ -79,12 +77,6 @@ internal object ChargeSignTestSupport {
         context = InstrumentationRegistry.getInstrumentation().targetContext,
         maxCacheEntries = 64,
         bitmapCache = null,
-    )
-
-    fun rasterEngine(): RaTeXFormulaEngine = RaTeXFormulaEngine(
-        context = InstrumentationRegistry.getInstrumentation().targetContext,
-        maxCacheEntries = 64,
-        bitmapCache = FormulaBitmapCache(maxBytes = 64 * 1024 * 1024),
     )
 
     fun formula(latex: String, display: Boolean) = RichInline.Formula(
@@ -178,8 +170,6 @@ internal object ChargeSignTestSupport {
         val originY = PAD + baselineDelta + plainRenderer.glyphVerticalBleedPx
         return ChargeSignRendering(
             case = case,
-            plain = plain,
-            engineDrawable = drawable,
             engineBitmap = engineBitmap,
             plainBitmap = plainBitmap,
             plainGlyphs = plain.items.filterIsInstance<DisplayItem.GlyphPath>(),
@@ -189,7 +179,9 @@ internal object ChargeSignTestSupport {
 
     /**
      * P2-D-97: the frame of a sign is its geometric glyph box (from the font's glyph bounds, not from the drawn
-     * image), grown by half the stroke width `max(0.03 × glyph size, 0.5 dp)` on each side, then by 1 px.
+     * image), grown by half the stroke width `max(0.03 × glyph size, 0.5 dp)` on each side, then by 1 px. The box
+     * comes from the glyph outline in floating point (`getTextBounds` would round it outwards to whole pixels);
+     * the frame covers every pixel the grown box touches.
      */
     fun signFrame(glyph: DisplayItem.GlyphPath, origin: Pair<Float, Float>, textSizePx: Float, density: Float): Rect {
         val glyphSize = textSizePx * glyph.scale.toFloat()
@@ -198,10 +190,11 @@ internal object ChargeSignTestSupport {
             textSize = glyphSize
         }
         val text = String(Character.toChars(glyph.charCode))
-        val bounds = Rect()
-        paint.getTextBounds(text, 0, text.length, bounds)
+        val outline = Path()
+        paint.getTextPath(text, 0, text.length, 0f, 0f, outline)
+        val box = RectF()
+        outline.computeBounds(box, true)
         val halfStroke = max(0.03f * glyphSize, 0.5f * density) / 2f
-        val box = RectF(bounds)
         box.offset(origin.first, origin.second)
         box.inset(-halfStroke - 1f, -halfStroke - 1f)
         return Rect(floor(box.left).toInt(), floor(box.top).toInt(), ceil(box.right).toInt(), ceil(box.bottom).toInt())
