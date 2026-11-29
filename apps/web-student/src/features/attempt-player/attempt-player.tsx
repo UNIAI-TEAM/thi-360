@@ -10,7 +10,15 @@ import {
   saveAttemptStartContext,
   saveItemDraft,
 } from "@/features/attempt-draft";
-import { PreparingScreen } from "@/features/attempt-prepare";
+import {
+  type AutoRestartOutcome,
+  type AutoRetryChain,
+  carryAutoRetryChain,
+  clearCarriedAutoRetryChain,
+  NEW_AUTO_RETRY_CHAIN,
+  PreparingScreen,
+  readCarriedAutoRetryChain,
+} from "@/features/attempt-prepare";
 import { startAttempt } from "@/features/attempt-prepare/api";
 import { SESSION_QUERY_KEY, loadSession, refreshSession, type SessionLoader } from "@/features/session/api";
 import { ApiStatusError } from "@/lib/api/client";
@@ -445,6 +453,10 @@ export function AttemptPlayer({ attemptId, userId, deps = EMPTY_DEPS }: AttemptP
   const [choiceRetrying, setChoiceRetrying] = useState(false);
   const [abortRetrying, setAbortRetrying] = useState(false);
   const [abortRetryError, setAbortRetryError] = useState<string | null>(null);
+  const [carriedRetryChain] = useState(() => readCarriedAutoRetryChain(userId, attemptId));
+  useEffect(() => {
+    clearCarriedAutoRetryChain(userId, attemptId);
+  }, [userId, attemptId]);
 
   const [finishDialogOpen, setFinishDialogOpen] = useState(false);
   const [finishDialogStatus, setFinishDialogStatus] = useState<
@@ -1566,15 +1578,15 @@ export function AttemptPlayer({ attemptId, userId, deps = EMPTY_DEPS }: AttemptP
   }
 
   if (attemptState.state === "STARTING" || attemptState.state === "ABORTED") {
-    const handleAbortRetry = async () => {
-      if (abortRetrying) return;
+    const restartAttempt = async (chain: AutoRetryChain, signal?: AbortSignal): Promise<AutoRestartOutcome> => {
       setAbortRetrying(true);
       setAbortRetryError(null);
       try {
         const startCtx = await resolvedDepsRef.current.loadAttemptStartContextFn(userId, attemptId);
+        if (signal?.aborted) return "replaced";
         if (!startCtx?.entitlementId) {
           resolvedDepsRef.current.navigateFn("/home");
-          return;
+          return "replaced";
         }
         const started = await resolvedDepsRef.current.startAttemptFn(
           {
@@ -1586,15 +1598,19 @@ export function AttemptPlayer({ attemptId, userId, deps = EMPTY_DEPS }: AttemptP
         await resolvedDepsRef.current
           .saveAttemptStartContextFn(userId, started.attemptId, startCtx)
           .catch(() => undefined);
+        if (signal?.aborted) return "replaced";
         if (started.attemptId === attemptId) {
           setReloadNonce((n) => n + 1);
         } else {
+          carryAutoRetryChain(userId, started.attemptId, chain);
           resolvedDepsRef.current.navigateFn(`/attempts/${encodeURIComponent(started.attemptId)}`);
         }
+        return "replaced";
       } catch (error) {
+        if (signal?.aborted) return "replaced";
         if (error instanceof ApiStatusError && error.status === 401) {
           void handleAttemptUnauthorized();
-          return;
+          return "replaced";
         }
         if (
           error instanceof ApiStatusError &&
@@ -1605,7 +1621,7 @@ export function AttemptPlayer({ attemptId, userId, deps = EMPTY_DEPS }: AttemptP
             .catch(() => null);
           if (ctx?.entitlementId) {
             resolvedDepsRef.current.navigateFn(`/prepare/${encodeURIComponent(ctx.entitlementId)}`);
-            return;
+            return "replaced";
           }
         }
         const code =
@@ -1615,10 +1631,19 @@ export function AttemptPlayer({ attemptId, userId, deps = EMPTY_DEPS }: AttemptP
               ? error.code
               : "generic";
         setAbortRetryError(tPrepare(`startErrors.${code as "generic"}`));
+        return "failed";
       } finally {
         setAbortRetrying(false);
       }
     };
+
+    const handleAbortRetry = async () => {
+      if (abortRetrying) return;
+      await restartAttempt(NEW_AUTO_RETRY_CHAIN);
+    };
+
+    const waitingChain =
+      carriedRetryChain ?? (attemptState.state === "STARTING" ? NEW_AUTO_RETRY_CHAIN : null);
 
     return (
       <PreparingScreen
@@ -1633,6 +1658,7 @@ export function AttemptPlayer({ attemptId, userId, deps = EMPTY_DEPS }: AttemptP
         onRetry={handleAbortRetry}
         retrying={abortRetrying}
         retryErrorMessage={abortRetryError}
+        autoRetry={waitingChain ? { chain: waitingChain, restart: restartAttempt } : undefined}
       />
     );
   }

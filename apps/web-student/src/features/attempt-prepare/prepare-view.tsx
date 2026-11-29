@@ -38,6 +38,11 @@ import {
   startAttempt,
   type StartAttemptRequest,
 } from "./api";
+import {
+  type AutoRestartOutcome,
+  type AutoRetryChain,
+  NEW_AUTO_RETRY_CHAIN,
+} from "./auto-retry";
 import { resolveSelectedPathMetrics } from "./metrics";
 import { PreparingScreen } from "./preparing-screen";
 
@@ -172,6 +177,7 @@ export function PrepareView({
     initialState: "STARTING" | "ABORTED";
     initialAbortReason?: AttemptStateResponse["abortReason"] | null;
     preChoice?: StartAttemptRequest["preChoice"];
+    chain: AutoRetryChain;
   } | null>(null);
 
   const inFlightStartRef = useRef(false);
@@ -216,8 +222,10 @@ export function PrepareView({
     data: AttemptPrepareResponse,
     preChoicePayload: StartAttemptRequest["preChoice"] | undefined,
     fromRetry: boolean,
-  ) {
-    if (!session || inFlightStartRef.current) return;
+    chain: AutoRetryChain,
+    signal?: AbortSignal,
+  ): Promise<AutoRestartOutcome> {
+    if (!session || inFlightStartRef.current) return "replaced";
     inFlightStartRef.current = true;
     setStarting(true);
     if (fromRetry) {
@@ -244,6 +252,8 @@ export function PrepareView({
         idempotencyKey,
       );
 
+      if (signal?.aborted) return "replaced";
+
       await saveAttemptStartContext(session.id, response.attemptId, {
         entitlementId,
         preChoice: preChoicePayload ?? null,
@@ -255,7 +265,7 @@ export function PrepareView({
 
       if (response.state === "IN_PROGRESS") {
         go(`/attempts/${encodeURIComponent(response.attemptId)}`);
-        return;
+        return "replaced";
       }
 
       if (response.state === "ABORTED") {
@@ -264,22 +274,27 @@ export function PrepareView({
           initialState: "ABORTED",
           initialAbortReason: response.abortReason ?? null,
           preChoice: preChoicePayload,
+          chain,
         });
-        return;
+        return "replaced";
       }
 
       setWaitingAttempt({
         attemptId: response.attemptId,
         initialState: "STARTING",
         preChoice: preChoicePayload,
+        chain,
       });
+      return "replaced";
     } catch (err) {
+      if (signal?.aborted) return "replaced";
       const code = mapStartError(err);
       if (fromRetry) {
         setRetryError(code);
       } else {
         setStartError(code);
       }
+      return "failed";
     } finally {
       inFlightStartRef.current = false;
       setStarting(false);
@@ -291,7 +306,11 @@ export function PrepareView({
     !waitingAttempt && prepare?.openAttempt?.state === "STARTING" && prepare.openAttempt.attemptId
       ? prepare.openAttempt.attemptId
       : null;
-  const activeWaiting = waitingAttempt ?? (openStartingId ? { attemptId: openStartingId, initialState: "STARTING" as const } : null);
+  const activeWaiting =
+    waitingAttempt ??
+    (openStartingId
+      ? { attemptId: openStartingId, initialState: "STARTING" as const, chain: NEW_AUTO_RETRY_CHAIN }
+      : null);
 
   if (activeWaiting && prepare && session) {
     const examKindLabel = pickName(prepare.examKind, locale) || prepare.examKind.code || "";
@@ -333,7 +352,13 @@ export function PrepareView({
         await prepareQuery.refetch();
         return;
       }
-      await executeStart(prepare, resolved.payload, true);
+      await executeStart(prepare, resolved.payload, true, NEW_AUTO_RETRY_CHAIN);
+    };
+
+    const autoRestart = async (chain: AutoRetryChain, signal: AbortSignal): Promise<AutoRestartOutcome> => {
+      const resolved = await resolveRetryPreChoice();
+      if (!resolved.canRetryDirectly || signal.aborted) return "failed";
+      return executeStart(prepare, resolved.payload, true, chain, signal);
     };
 
     const retryErrorMessage = retryError ? t(`startErrors.${retryError}`) : null;
@@ -355,6 +380,7 @@ export function PrepareView({
         onRetry={handleWaitingRetry}
         retrying={starting}
         retryErrorMessage={retryErrorMessage}
+        autoRetry={{ chain: activeWaiting.chain, restart: autoRestart }}
       />
     );
   }
@@ -490,7 +516,7 @@ export function PrepareView({
                 });
               }
             }}
-            onClickStart={(payload) => void executeStart(prepare, payload, false)}
+            onClickStart={(payload) => void executeStart(prepare, payload, false, NEW_AUTO_RETRY_CHAIN)}
             resolveScopeLabel={resolveScopeLabel}
           />
         )}
