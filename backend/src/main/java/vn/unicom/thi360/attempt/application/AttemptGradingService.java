@@ -3,6 +3,7 @@ package vn.unicom.thi360.attempt.application;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -50,6 +51,7 @@ import vn.unicom.thi360.questionbank.spi.QuestionType;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.ids.Ids;
+import vn.unicom.thi360.shared.metrics.Thi360Metrics;
 
 /**
  * Orchestrates idempotent auto-grading and score aggregation for finished attempts (LT §9.1).
@@ -68,6 +70,7 @@ public class AttemptGradingService {
     private final PublishedExamPort publishedExamPort;
     private final TransactionTemplate requiresNewTx;
     private final Clock clock;
+    private final Thi360Metrics metrics;
 
     public AttemptGradingService(
             AttemptRepository attemptRepository,
@@ -77,7 +80,8 @@ public class AttemptGradingService {
             QuestionSourcePort questionSourcePort,
             PublishedExamPort publishedExamPort,
             PlatformTransactionManager transactionManager,
-            Clock clock) {
+            Clock clock,
+            Thi360Metrics metrics) {
         this.attemptRepository = Objects.requireNonNull(attemptRepository);
         this.attemptPartRepository = Objects.requireNonNull(attemptPartRepository);
         this.attemptItemRepository = Objects.requireNonNull(attemptItemRepository);
@@ -85,6 +89,7 @@ public class AttemptGradingService {
         this.questionSourcePort = Objects.requireNonNull(questionSourcePort);
         this.publishedExamPort = Objects.requireNonNull(publishedExamPort);
         this.clock = Objects.requireNonNull(clock);
+        this.metrics = Objects.requireNonNull(metrics);
         TransactionTemplate tx = new TransactionTemplate(Objects.requireNonNull(transactionManager));
         tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.requiresNewTx = tx;
@@ -92,21 +97,26 @@ public class AttemptGradingService {
 
     /** Grades a finished attempt idempotently inside a dedicated {@code REQUIRES_NEW} transaction. */
     public void gradeFinishedAttempt(UUID attemptId) {
-        requiresNewTx.executeWithoutResult(status -> {
+        long startNanos = System.nanoTime();
+        Boolean graded = requiresNewTx.execute(status -> {
             Attempt attempt = attemptRepository.findByIdForUpdate(attemptId).orElse(null);
             if (attempt == null) {
-                return;
+                return false;
             }
             if (attempt.getState() == AttemptState.SCORED
                     || attempt.getState() == AttemptState.PENDING_REVIEW) {
-                return;
+                return false;
             }
             if (attempt.getState() != AttemptState.GRADING
                     && attempt.getState() != AttemptState.GRADING_ERROR) {
-                return;
+                return false;
             }
             gradeAndAggregateLocked(attempt, false);
+            return true;
         });
+        if (Boolean.TRUE.equals(graded)) {
+            metrics.gradingCompleted(Duration.ofNanos(System.nanoTime() - startNanos));
+        }
     }
 
     /** Re-grades an attempt from its stored immutable question versions while keeping FINAL essays (AC-16, AC-18). */

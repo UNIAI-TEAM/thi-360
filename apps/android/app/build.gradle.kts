@@ -192,6 +192,7 @@ val copyRichTextAndroidTestAssets = tasks.register<Sync>("copyRichTextAndroidTes
     from(richTextContractsDir) {
         include("formulas.json")
         include("formula-exemptions.json")
+        include("charge-sign-cases.json")
         include("web-renders/**")
     }
     from(richTextSamplesFile)

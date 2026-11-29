@@ -1,0 +1,68 @@
+# promtool test rules perf/observability/alerts.test.yml
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 15s
+
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'hikaricp_connections_pending{job="api", instance="api-1:9464", pool="HikariPool-1"}'
+        values: "0 0 3 3 3 3 3"
+      - series: 'thi360_s3_pool_pending{job="api", instance="api-2:9464"}'
+        values: "0 0 0 0 0 0 0"
+      - series: 'thi360_generation_rejected_total{job="api", instance="api-1:9464"}'
+        values: "0 0 0 2 2 2 2"
+      - series: 'thi360_outbox_oldest_age_seconds{job="worker", instance="worker:9464", topic="attempt.finished"}'
+        values: "10 30 61 75 90 105 120"
+      - series: 'up{job="worker", instance="worker:9464"}'
+        values: "1 1 0 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 90s
+        alertname: Thi360DbPoolExhausted
+        exp_alerts:
+          - exp_labels: {severity: warning, job: api, instance: "api-1:9464"}
+            exp_annotations:
+              summary: "Pool cơ sở dữ liệu cạn trên api-1:9464"
+              description: "Có request chờ kết nối Hikari liên tục 30 giây (hiện 3)."
+      - eval_time: 90s
+        alertname: Thi360StoragePoolExhausted
+        exp_alerts: []
+      - eval_time: 60s
+        alertname: Thi360GenerationQueueFull
+        exp_alerts:
+          - exp_labels: {severity: warning, job: api, instance: "api-1:9464"}
+            exp_annotations:
+              summary: "Hàng chờ sinh đề đầy trên api-1:9464"
+              description: "2 lần sinh đề bị trả GENERATION_BUSY trong 1 phút."
+      - eval_time: 90s
+        alertname: Thi360OutboxBacklog
+        exp_alerts:
+          - exp_labels: {severity: warning, topic: attempt.finished}
+            exp_annotations:
+              summary: "Outbox ứ ở chủ đề attempt.finished"
+              description: "Sự kiện chờ lâu nhất đã 120 giây (ngưỡng có điểm: 120 giây sau hạn)."
+      - eval_time: 75s
+        alertname: Thi360TargetDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: worker, instance: "worker:9464"}
+            exp_annotations:
+              summary: "Đích scrape worker worker:9464 không lên"
+              description: "Prometheus không đọc được số đo của worker:9464 quá 30 giây."
+
+  - interval: 15s
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="api", instance="api-1:9464", status="200", uri="/api/v1/me/attempts/{attemptId}/answers"}'
+        values: "0+1000x10"
+      - series: 'http_server_requests_seconds_count{job="api", instance="api-1:9464", status="502", uri="/api/v1/me/attempts/{attemptId}/answers"}'
+        values: "0+2x10"
+      - series: 'http_server_requests_seconds_count{job="api", instance="api-2:9464", status="500", uri="/api/v1/me/attempts/{attemptId}/answers"}'
+        values: "0+0x10"
+    alert_rule_test:
+      - eval_time: 150s
+        alertname: Thi360Http5xxRate
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Tỉ lệ 5xx của API vượt 0,1%"
+              description: "Tỉ lệ 5xx trong 1 phút là 0.1996%."

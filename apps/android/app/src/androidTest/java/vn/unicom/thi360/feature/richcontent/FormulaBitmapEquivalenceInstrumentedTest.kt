@@ -34,6 +34,7 @@ class FormulaBitmapEquivalenceInstrumentedTest {
             maxCacheEntries = 64,
             bitmapCache = FormulaBitmapCache(maxBytes = 64 * 1024 * 1024),
         )
+        val uncachedEngine = RaTeXFormulaEngine(context = context, maxCacheEntries = 64, bitmapCache = null)
         val textSizePx = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP,
             BODY_TEXT_SP * fontScale,
@@ -42,6 +43,7 @@ class FormulaBitmapEquivalenceInstrumentedTest {
         val failures = mutableListOf<String>()
         var compared = 0
         var vectorOnly = 0
+        var withoutSigns = 0
 
         for (entry in RichContentAndroidTestSupport.loadFormulaCorpus().entries) {
             val formula = RichInline.Formula(
@@ -69,20 +71,40 @@ class FormulaBitmapEquivalenceInstrumentedTest {
             drawable.setBounds(pad, pad, pad + drawable.intrinsicWidth, pad + drawable.intrinsicHeight)
             drawable.draw(Canvas(viaBitmap))
 
-            val viaVector = Bitmap.createBitmap(raster.width, raster.height, Bitmap.Config.ARGB_8888)
-            Canvas(viaVector).apply {
-                translate(pad.toFloat(), pad + outcome.value.ascent - drawable.renderer.heightPx)
-                drawable.renderer.draw(this)
+            val uncached = uncachedEngine.renderDetailed(formula, textSizePx, Color.BLACK)
+            if (uncached !is DetailedFormulaOutcome.Rendered) {
+                failures += "${entry.latex}: renders with the bitmap cache, not without it"
+                continue
+            }
+            val viaUncachedDraw = Bitmap.createBitmap(raster.width, raster.height, Bitmap.Config.ARGB_8888)
+            val reference = uncached.value
+            reference.drawable.setBounds(pad, pad, pad + reference.width, pad + reference.ascent + reference.descent)
+            reference.drawable.draw(Canvas(viaUncachedDraw))
+            val differing = differingPixels(viaBitmap, viaUncachedDraw)
+            if (differing > 0) {
+                failures += "${entry.latex}: bitmap path differs from the uncached draw in $differing pixels"
             }
 
-            val differing = differingPixels(viaBitmap, viaVector)
-            if (differing > 0) {
-                failures += "${entry.latex}: bitmap path differs from renderer.draw in $differing pixels"
+            if (drawable.chargeSigns.isEmpty()) {
+                withoutSigns += 1
+                val viaVector = Bitmap.createBitmap(raster.width, raster.height, Bitmap.Config.ARGB_8888)
+                Canvas(viaVector).apply {
+                    translate(pad.toFloat(), pad + outcome.value.ascent - drawable.renderer.heightPx)
+                    drawable.renderer.draw(this)
+                }
+                val differingFromRenderer = differingPixels(viaBitmap, viaVector)
+                if (differingFromRenderer > 0) {
+                    failures += "${entry.latex}: bitmap path differs from renderer.draw in $differingFromRenderer pixels"
+                }
             }
         }
 
-        Log.i(TAG, "fontScale=$fontScale textSizePx=$textSizePx compared=$compared vectorOnly=$vectorOnly")
+        Log.i(
+            TAG,
+            "fontScale=$fontScale textSizePx=$textSizePx compared=$compared withoutSigns=$withoutSigns vectorOnly=$vectorOnly",
+        )
         assertTrue("Expected the corpus to exercise the raster path", compared > 0)
+        assertTrue("Expected formulas with and without charge signs", withoutSigns in 1 until compared)
         assertTrue(
             "fontScale=$fontScale: ${failures.size} formulas differ\n" + failures.take(20).joinToString("\n"),
             failures.isEmpty(),

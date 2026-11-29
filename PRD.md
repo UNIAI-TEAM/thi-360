@@ -4,10 +4,7 @@
 
 ## 1. Thi 360 là gì
 
-Thi 360 là cổng luyện thi trực tuyến cho hai kỳ thi đánh giá năng lực:
-
-- **HSA** — Đánh giá năng lực ĐHQG Hà Nội.
-- **QDA** — Đánh giá năng lực Bộ Quốc phòng.
+Thi 360 là cổng luyện thi trực tuyến cho các kỳ thi đánh giá năng lực, tuyển sinh và tốt nghiệp THPT. Danh sách kỳ thi là dữ liệu trong danh mục dùng chung, do đội vận hành thêm bớt; sản phẩm không cố định kỳ thi nào.
 
 Học viên mua bài thi, làm bài trên web hoặc app, nhận điểm ngay, xem lời giải và nhận xét của AI, rồi luyện tiếp theo phần còn yếu. Đội vận hành quản lý ngân hàng câu hỏi, dựng đề theo ma trận, bán bài thi, hỗ trợ học viên và theo dõi số liệu.
 

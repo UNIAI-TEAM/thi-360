@@ -48,6 +48,7 @@ import vn.unicom.thi360.questionbank.spi.QuestionType;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.ids.Ids;
+import vn.unicom.thi360.shared.metrics.Thi360Metrics.CloseSource;
 
 /**
  * Handles draft answer saving ({@code PUT /answers}), flags, position persistence, and implements
@@ -148,7 +149,8 @@ public class AnswerService implements FinalAnswerWriter {
                 attemptPartRepository.findByAttemptIdOrderByOrdAscForUpdate(attemptId);
         Instant lockNow = clock.instant();
         if (attempt.getState() == AttemptState.IN_PROGRESS) {
-            lifecycleServiceProvider.getObject().advanceOverdueInLock(attempt, parts, lockNow);
+            lifecycleServiceProvider.getObject()
+                    .advanceOverdueInLock(attempt, parts, lockNow, CloseSource.REQUEST);
         }
 
         Set<UUID> itemIdsToLock = new LinkedHashSet<>();

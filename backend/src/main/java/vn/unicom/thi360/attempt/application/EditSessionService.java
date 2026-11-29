@@ -24,6 +24,7 @@ import vn.unicom.thi360.attempt.infrastructure.AttemptRepository;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.ids.Ids;
+import vn.unicom.thi360.shared.metrics.Thi360Metrics.CloseSource;
 
 /**
  * Manages single-device edit sessions, device takeovers, and session heartbeats for in-progress
@@ -95,7 +96,8 @@ public class EditSessionService implements AttemptSessionChecker {
         if (attempt.getState() == AttemptState.IN_PROGRESS) {
             List<AttemptPart> parts =
                     attemptPartRepository.findByAttemptIdOrderByOrdAscForUpdate(attemptId);
-            lifecycleServiceProvider.getObject().advanceOverdueInLock(attempt, parts, lockNow);
+            lifecycleServiceProvider.getObject()
+                    .advanceOverdueInLock(attempt, parts, lockNow, CloseSource.REQUEST);
         }
         if (attempt.getState() != AttemptState.IN_PROGRESS) {
             if (attempt.getEndReason() == EndReason.TIME_UP) {
@@ -184,7 +186,7 @@ public class EditSessionService implements AttemptSessionChecker {
                                             attemptId);
                             lifecycleServiceProvider
                                     .getObject()
-                                    .advanceOverdueInLock(attempt, parts, lockNow);
+                                    .advanceOverdueInLock(attempt, parts, lockNow, CloseSource.REQUEST);
                             if (attempt.getState() == AttemptState.IN_PROGRESS) {
                                 attempt.touchSession(lockNow);
                                 attemptRepository.saveAndFlush(attempt);

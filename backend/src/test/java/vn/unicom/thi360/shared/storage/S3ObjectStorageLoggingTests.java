@@ -42,7 +42,7 @@ class S3ObjectStorageLoggingTests {
                 false,
                 200,
                 Duration.ofSeconds(10));
-        S3ObjectStorage storage = new S3ObjectStorage(props);
+        S3ObjectStorage storage = new S3ObjectStorage(props, null);
 
         Logger externalLogger = (Logger) LoggerFactory.getLogger("thi360.external");
         Logger handlerLogger = (Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);

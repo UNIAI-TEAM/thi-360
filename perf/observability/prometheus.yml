@@ -1,7 +1,44 @@
+# Prometheus của stack đo thi360-perf. Mọi đích nằm trong mạng compose, không publish ra ngoài.
+# Tên dịch vụ và cổng theo perf/README.md của PERF-1.
 global:
-  scrape_interval: 15s
+  scrape_interval: 5s
+  evaluation_interval: 5s
 
 rule_files:
   - /etc/prometheus/alerts.yml
 
-scrape_configs: []
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # Cổng số đo THI360_METRICS_PORT của backend (chỉ GET /metrics).
+  - job_name: api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["api-1:9464", "api-2:9464"]
+
+  - job_name: worker
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["worker:9464"]
+
+  # Cổng quản trị của Keycloak (KC_METRICS_ENABLED=true).
+  - job_name: keycloak
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["keycloak:9000"]
+
+  # nginx-prometheus-exporter đọc stub_status của nginx.
+  - job_name: nginx
+    static_configs:
+      - targets: ["nginx-exporter:9113"]
+
+  # CPU từng container; chỉ giữ container của project thi360-perf.
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["cadvisor:8080"]
+    metric_relabel_configs:
+      - source_labels: [container_label_com_docker_compose_project]
+        regex: thi360-perf
+        action: keep

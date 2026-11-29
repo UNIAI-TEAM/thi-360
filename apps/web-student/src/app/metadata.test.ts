@@ -21,7 +21,8 @@ describe("web-student tiêu đề trang", () => {
   it("layout gốc đặt mẫu '<tên trang> · Thi360'; các trang con chỉ trả tên trang, not-found tự ghép theo cùng mẫu", async () => {
     const layout = await (await import("./layout")).generateMetadata();
     expect(layout.title).toEqual({ default: "Thi360 — Luyện thi trực tuyến", template: "%s · Thi360" });
-    expect(layout.description).not.toMatch(/HSA và QDA/);
+    expect(layout.description).toBe(viMessages.metadata.description);
+    expect(layout.description).not.toMatch(/HSA ?(và|and|·|&|,) ?QDA/);
 
     expect((await (await import("./login/page")).generateMetadata()).title).toBe("Đăng nhập");
     expect((await (await import("./change-password/page")).generateMetadata()).title).toBe("Đặt mật khẩu mới");
@@ -48,6 +49,8 @@ describe("web-student tiêu đề trang", () => {
     try {
       const layout = await (await import("./layout")).generateMetadata();
       expect(layout.title).toMatchObject({ template: "%s · Thi360" });
+      expect(layout.description).toBe(enMessages.metadata.description);
+      expect(layout.description).not.toMatch(/HSA ?(và|and|·|&|,) ?QDA/);
       expect((await (await import("./home/page")).generateMetadata()).title).toBe("My exams");
       expect((await (await import("./account/orders/page")).generateMetadata()).title).toBe("My orders");
       expect((await (await import("./account/orders/[code]/page")).generateMetadata()).title).toBe("Order details");

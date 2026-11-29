@@ -5,6 +5,7 @@ import java.io.FilterInputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -22,6 +23,7 @@ import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.apache.ApacheHttpClient;
+import software.amazon.awssdk.metrics.MetricPublisher;
 import software.amazon.awssdk.retries.api.AcquireInitialTokenRequest;
 import software.amazon.awssdk.retries.api.AcquireInitialTokenResponse;
 import software.amazon.awssdk.retries.api.RecordSuccessRequest;
@@ -57,7 +59,11 @@ public class S3ObjectStorage implements ObjectStorage {
     private final String bucket;
     private final AtomicBoolean bucketEnsured = new AtomicBoolean(false);
 
-    public S3ObjectStorage(S3Properties properties) {
+    /**
+     * {@code poolMetrics} nhận số đo pool HTTP của client này (R-7); {@code null} cho kho không thuộc phòng thi
+     * (ảnh đại diện) để pool của nó không ghi đè số đo pool của bucket đề.
+     */
+    public S3ObjectStorage(S3Properties properties, MetricPublisher poolMetrics) {
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         if (isBlank(properties.endpoint())
                 || isBlank(properties.bucket())
@@ -82,6 +88,7 @@ public class S3ObjectStorage implements ObjectStorage {
                         .apiCallTimeout(Duration.ofSeconds(30))
                         .apiCallAttemptTimeout(S3Properties.CALL_ATTEMPT_TIMEOUT)
                         .retryStrategy(new NoRetryOnPoolTimeout(AwsRetryStrategy.defaultRetryStrategy()))
+                        .metricPublishers(poolMetrics == null ? List.of() : List.of(poolMetrics))
                         .build())
                 .build();
     }

@@ -16,6 +16,7 @@ import vn.unicom.thi360.attempt.domain.AttemptPart;
 import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptRepository;
+import vn.unicom.thi360.shared.metrics.Thi360Metrics.CloseSource;
 
 /**
  * Lazy overdue closer invoked before reads and commands so overdue parts and attempts close at
@@ -77,7 +78,8 @@ public class AttemptOverdueCloser implements OverdueAttemptCloser {
                     }
                     List<AttemptPart> parts =
                             attemptPartRepository.findByAttemptIdOrderByOrdAscForUpdate(attemptId);
-                    lifecycleServiceProvider.getObject().advanceOverdueInLock(attempt, parts, now);
+                    lifecycleServiceProvider.getObject()
+                            .advanceOverdueInLock(attempt, parts, now, CloseSource.REQUEST);
                 });
     }
 }
