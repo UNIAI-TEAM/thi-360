@@ -85,6 +85,7 @@ data class PlayerRouteOverrides(
 val LocalPlayerRouteOverrides = staticCompositionLocalOf<PlayerRouteOverrides?> { null }
 
 private const val ARG_AUTO_RETRY_USED = "autoRetryUsed"
+private const val ARG_AUTO_RETRY_WAITED_MS = "autoRetryWaitedMs"
 
 private tailrec fun Context.findAttemptComponentActivityOrNull(): ComponentActivity? = when (this) {
     is ComponentActivity -> this
@@ -234,7 +235,10 @@ private fun PlayerRoute(
         )[PlayerAttachmentHostViewModel::class.java]
     }
     val autoRetryChain = remember(backStackEntry) {
-        backStackEntry.savedStateHandle.get<Int>(ARG_AUTO_RETRY_USED)?.let(::AutoRetryChain)
+        val handle = backStackEntry.savedStateHandle
+        handle.get<Int>(ARG_AUTO_RETRY_USED)?.let { used ->
+            AutoRetryChain(used = used, waitedMs = handle.get<Long>(ARG_AUTO_RETRY_WAITED_MS) ?: 0L)
+        }
     }
     val liveAttachmentHost = attachmentHostViewModel.attachmentHost
     val assetSource = attachmentHostViewModel.assetSource
@@ -285,9 +289,12 @@ private fun PlayerRoute(
             onViewResult = { navigator.openResultFromAttempt(attemptId) },
             onReplaceAttempt = { restart ->
                 navigator.replaceAttempt(restart.attemptId)
-                navigator.navController.currentBackStackEntry
-                    ?.savedStateHandle
-                    ?.set(ARG_AUTO_RETRY_USED, restart.chain.used)
+                val chain = restart.chain
+                val handle = navigator.navController.currentBackStackEntry?.savedStateHandle
+                if (chain != null && handle != null) {
+                    handle[ARG_AUTO_RETRY_USED] = chain.used
+                    handle[ARG_AUTO_RETRY_WAITED_MS] = chain.waitedMs
+                }
             },
             onOpenPrepare = { entitlementId -> navigator.openPrepare(entitlementId) },
             autoRetryChain = autoRetryChain,

@@ -128,7 +128,37 @@ class WaitingAutoRetryTest {
 
         advance(200L)
         assertEquals(1, api.startKeys.size)
-        assertEquals(listOf(AttemptRestart(attemptId(2).toString(), AutoRetryChain(used = 1))), restarts)
+        val restart = restarts.single()
+        assertEquals(attemptId(2).toString(), restart.attemptId)
+        assertEquals(1, restart.chain?.used)
+        assertTrue("waited time includes the delay", (restart.chain?.waitedMs ?: 0L) >= 2_000L)
+        // R1-1: the hand-off keeps the body that was showing; the error body never appears.
+        assertTrue(!failedShown())
+        composeRule.onNodeWithTag(PrepareTestTags.WAITING_POLLING_SECTION).assertIsDisplayed()
+    }
+
+    @Test
+    fun busyBodyIsHandedToTheNextAttemptAndKeptWhileItWaits() {
+        val api = ScriptedPrepareApi()
+        api.enqueueStart(ApiResult.Success(startingStart(attemptId(2))))
+        mount(
+            api,
+            chain = AutoRetryChain(used = 1, waitedMs = 120_000L),
+            initialState = AttemptStateResponse.State.ABORTED,
+            initialAbortReason = "GENERATION_BUSY",
+        )
+        composeRule.onNodeWithTag(PrepareTestTags.WAITING_BUSY_SECTION).assertIsDisplayed()
+        advance(4_100L)
+        assertEquals(AutoRetryChain(used = 2, waitedMs = 124_000L), restarts.single().chain)
+        composeRule.onNodeWithTag(PrepareTestTags.WAITING_BUSY_SECTION).assertIsDisplayed()
+        assertTrue(!failedShown())
+    }
+
+    @Test
+    fun nextAttemptThatWaitedPastTheBusyThresholdOpensOnTheBusyBody() {
+        val api = ScriptedPrepareApi()
+        mount(api, chain = AutoRetryChain(used = 1, waitedMs = 95_000L))
+        composeRule.onNodeWithTag(PrepareTestTags.WAITING_BUSY_SECTION).assertIsDisplayed()
     }
 
     @Test
@@ -145,7 +175,7 @@ class WaitingAutoRetryTest {
         advance(7_900L)
         assertEquals(0, api.startKeys.size)
         advance(200L)
-        assertEquals(listOf(AttemptRestart(attemptId(2).toString(), AutoRetryChain(used = 3))), restarts)
+        assertEquals(listOf(AttemptRestart(attemptId(2).toString(), AutoRetryChain(used = 3, waitedMs = 8_000L))), restarts)
     }
 
     @Test
@@ -228,9 +258,10 @@ class WaitingAutoRetryTest {
     }
 
     @Test
-    fun restoringSavedStateMidChainKeepsTheCountAndTheRemainingDelay() {
+    fun stateSavedOutsideAConfigurationChangeRestoresTheErrorScreenWithoutRestarting() {
+        // R1-4: on API 26-27 the state is saved before onStop, and a process can die in the
+        // background. A save that is not a configuration change must not carry the chain.
         val api = ScriptedPrepareApi()
-        api.enqueueStart(ApiResult.Success(busyStart(attemptId(2))))
         val tester = StateRestorationTester(composeRule)
         mount(
             api,
@@ -240,12 +271,15 @@ class WaitingAutoRetryTest {
             restorationTester = tester,
         )
         advance(3_000L)
-        tester.emulateSavedInstanceStateRestore()
         composeRule.onNodeWithTag(PrepareTestTags.WAITING_POLLING_SECTION).assertIsDisplayed()
-        advance(900L)
+        // The tester disposes and re-adds the content in two idle steps; they need frames to run.
+        composeRule.mainClock.autoAdvance = true
+        tester.emulateSavedInstanceStateRestore()
+        composeRule.mainClock.autoAdvance = false
+        advance(60_000L)
         assertEquals(0, api.startKeys.size)
-        advance(200L)
-        assertEquals(1, api.startKeys.size)
-        assertEquals(AutoRetryChain(used = 2), restarts.single().chain)
+        composeRule.onNodeWithTag(PrepareTestTags.WAITING_FAILED_REASON)
+            .assertTextContains("Hệ thống đang có nhiều yêu cầu tạo đề", substring = true)
+        composeRule.onNodeWithTag(PrepareTestTags.WAITING_RETRY_BUTTON).assertIsDisplayed()
     }
 }

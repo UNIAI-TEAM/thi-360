@@ -297,11 +297,13 @@ class PrepareViewModel(
         if (current.waiting == WaitingPhase.Retrying || startCommand.isInFlight) return
         cancelAutoRetry()
 
+        autoRetryChain = AutoRetryChain()
         _state.update { it.copy(waiting = WaitingPhase.Retrying) }
-        scope.launch { restartFromWaiting(chain = AutoRetryChain(), initialElapsedMs = 0L) }
+        scope.launch { restartFromWaiting(initialElapsedMs = 0L) }
     }
 
-    private suspend fun restartFromWaiting(chain: AutoRetryChain, initialElapsedMs: Long) {
+    /** The chain is advanced before the call, so going to the background mid-call ends it for good. */
+    private suspend fun restartFromWaiting(initialElapsedMs: Long) {
         val current = _state.value
         val attemptId = current.waitingAttemptId ?: return
         val response = (current.load as? LoadState.Loaded)?.value
@@ -320,7 +322,6 @@ class PrepareViewModel(
             WaitingRetryOutcome.AlreadyInFlight -> Unit
 
             is WaitingRetryOutcome.Restarted -> {
-                autoRetryChain = chain
                 stopWaitingPoller()
                 handleOpenedAttempt(
                     attemptId = outcome.newAttemptId,
@@ -394,12 +395,10 @@ class PrepareViewModel(
                 waitingAbortReason = abortReason,
             )
         }
+        autoRetryChain = decision.chain
         autoRetryJob = scope.launch {
             delay(decision.delayMs)
-            restartFromWaiting(
-                chain = decision.chain,
-                initialElapsedMs = elapsedMs + decision.delayMs,
-            )
+            restartFromWaiting(initialElapsedMs = elapsedMs + decision.delayMs)
         }
     }
 

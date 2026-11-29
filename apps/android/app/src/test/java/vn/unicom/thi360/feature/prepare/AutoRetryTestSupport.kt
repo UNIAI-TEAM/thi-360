@@ -1,5 +1,6 @@
 package vn.unicom.thi360.feature.prepare
 
+import kotlinx.coroutines.CompletableDeferred
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
@@ -57,6 +58,8 @@ internal class ScriptedPrepareApi(
     val startKeys = mutableListOf<String>()
     val stateCalls = mutableListOf<UUID>()
     private val startResults = ArrayDeque<ApiResult<StartAttemptResponse>>()
+    /** When set, the next start call suspends here until the test completes it. */
+    var startGate: CompletableDeferred<Unit>? = null
     var stateFor: (UUID) -> ApiResult<AttemptStateResponse> = { id ->
         ApiResult.Success(AutoRetryFixtures.startingState(id))
     }
@@ -73,6 +76,10 @@ internal class ScriptedPrepareApi(
         request: StartAttemptRequest,
     ): ApiResult<StartAttemptResponse> {
         startKeys += idempotencyKey
+        startGate?.let { gate ->
+            startGate = null
+            gate.await()
+        }
         return startResults.removeFirstOrNull() ?: error("Unexpected start call #${startKeys.size}")
     }
 

@@ -129,7 +129,7 @@ class AutoRetryChainTest {
             listOf(attemptId(1), attemptId(2), attemptId(3), attemptId(4)).map { it.toString() },
             mounted.distinct(),
         )
-        assertEquals(AutoRetryChain(used = 3), currentChain)
+        assertEquals(3, currentChain?.used)
         composeRule.onNodeWithTag(PrepareTestTags.WAITING_RETRY_BUTTON).assertIsDisplayed()
         assertTrue(api.stateCalls.contains(attemptId(4)))
     }

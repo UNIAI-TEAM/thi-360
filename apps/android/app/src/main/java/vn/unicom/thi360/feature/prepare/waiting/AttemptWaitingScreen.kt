@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -99,6 +100,20 @@ private const val KIND_BUSY = "busy"
 private const val KIND_FAILED = "failed"
 private const val KIND_AUTO_RETRYING = "autoRetrying"
 
+private val AUTO_RETRY_POLICY = AutoRetryPolicy()
+
+private const val NO_CHAIN = -1
+
+private fun waitingKindSaver(keepsChain: () -> Boolean): Saver<String, String> = Saver(
+    save = { kind -> if (kind == KIND_AUTO_RETRYING && !keepsChain()) KIND_FAILED else kind },
+    restore = { it },
+)
+
+private fun chainUsedSaver(keepsChain: () -> Boolean): Saver<Int?, Int> = Saver(
+    save = { used -> used?.takeIf { keepsChain() } ?: NO_CHAIN },
+    restore = { saved -> saved.takeIf { it != NO_CHAIN } },
+)
+
 @Composable
 fun AttemptWaitingScreen(
     attemptId: String,
@@ -113,7 +128,6 @@ fun AttemptWaitingScreen(
     initialState: AttemptStateResponse.State = AttemptStateResponse.State.STARTING,
     initialAbortReason: String? = null,
     autoRetryChain: AutoRetryChain? = null,
-    autoRetryPolicy: AutoRetryPolicy = AutoRetryPolicy(),
     random: Random = Random.Default,
     supportContact: SupportContact = AppEnvironment.supportContact,
     prepareApi: PrepareApi? = null,
@@ -154,20 +168,25 @@ fun AttemptWaitingScreen(
     val initialAutoRetry = remember(attemptId) {
         autoRetryChain
             ?.takeIf { initialAbort }
-            ?.let { autoRetryPolicy.next(it, initialAbortReason, random) as? AutoRetryDecision.Retry }
+            ?.let { AUTO_RETRY_POLICY.next(it, initialAbortReason, random) as? AutoRetryDecision.Retry }
     }
-    var savedKind by rememberSaveable(attemptId) {
+    val waitedOnArrival = autoRetryChain?.waitedMs ?: 0L
+    // The chain may only survive a configuration change. A save that happens on the way to the
+    // background (before onStop on API 26-27) or before process death stores the error state instead.
+    val keepsChain: () -> Boolean = { activity?.isChangingConfigurations == true }
+    var savedKind by rememberSaveable(attemptId, stateSaver = waitingKindSaver(keepsChain)) {
         mutableStateOf(
             when {
                 initialAutoRetry != null -> KIND_AUTO_RETRYING
                 initialAbort -> KIND_FAILED
+                waitedOnArrival >= WAITING_BUSY_THRESHOLD_MS -> KIND_BUSY
                 else -> KIND_POLLING
             },
         )
     }
-    var savedElapsedMs by rememberSaveable(attemptId) { mutableLongStateOf(0L) }
+    var savedElapsedMs by rememberSaveable(attemptId) { mutableLongStateOf(waitedOnArrival) }
     var savedAbortReason by rememberSaveable(attemptId) { mutableStateOf(initialAbortReason) }
-    var chainUsed by rememberSaveable(attemptId) {
+    var chainUsed by rememberSaveable(attemptId, stateSaver = chainUsedSaver(keepsChain)) {
         mutableStateOf(
             when {
                 initialAutoRetry != null -> initialAutoRetry.chain.used
@@ -179,7 +198,12 @@ fun AttemptWaitingScreen(
     var autoRetryAtMs by rememberSaveable(attemptId) {
         mutableLongStateOf(initialAutoRetry?.let { clockMillis() + it.delayMs } ?: 0L)
     }
-    var autoRetryShowsBusy by rememberSaveable(attemptId) { mutableStateOf(false) }
+    var autoRetryWaitedMs by rememberSaveable(attemptId) {
+        mutableLongStateOf(initialAutoRetry?.let { waitedOnArrival + it.delayMs } ?: 0L)
+    }
+    var autoRetryShowsBusy by rememberSaveable(attemptId) {
+        mutableStateOf(initialAutoRetry != null && waitedOnArrival >= WAITING_BUSY_THRESHOLD_MS)
+    }
 
     var phase by remember(attemptId) {
         val initialPhase: WaitingPhase = when (savedKind) {
@@ -191,6 +215,10 @@ fun AttemptWaitingScreen(
         mutableStateOf(initialPhase)
     }
 
+    // Set once this screen has handed the chain to the next attempt. Its back stack entry then gets
+    // ON_STOP while the route transition runs; that is not the app going to the background.
+    var handedOff by remember(attemptId) { mutableStateOf(false) }
+
     val showFailed: (String?) -> Unit = { reason ->
         chainUsed = null
         savedKind = KIND_FAILED
@@ -198,12 +226,13 @@ fun AttemptWaitingScreen(
         phase = WaitingPhase.Failed(reason)
     }
 
-    val handleAborted: (String?) -> Unit = { reason ->
-        val decision = chainUsed?.let { autoRetryPolicy.next(AutoRetryChain(it), reason, random) }
+    val handleAborted: (String?, Long) -> Unit = { reason, elapsedMs ->
+        val decision = chainUsed?.let { AUTO_RETRY_POLICY.next(AutoRetryChain(it), reason, random) }
         if (decision is AutoRetryDecision.Retry) {
             chainUsed = decision.chain.used
             savedAbortReason = reason
             autoRetryShowsBusy = phase == WaitingPhase.Busy
+            autoRetryWaitedMs = elapsedMs + decision.delayMs
             autoRetryAtMs = clockMillis() + decision.delayMs
             savedKind = KIND_AUTO_RETRYING
             phase = WaitingPhase.AutoRetrying(decision.chain.used, autoRetryShowsBusy)
@@ -224,7 +253,8 @@ fun AttemptWaitingScreen(
         if (parsedAttemptUuid == null || savedKind == KIND_FAILED || savedKind == KIND_AUTO_RETRYING) {
             null
         } else {
-            WaitingPoller(
+            lateinit var created: WaitingPoller
+            created = WaitingPoller(
                 attemptId = parsedAttemptUuid,
                 clockMillis = clockMillis,
                 api = resolvedApi,
@@ -234,7 +264,7 @@ fun AttemptWaitingScreen(
                     savedElapsedMs
                 },
                 onReady = { readyUuid -> latestOnReady(readyUuid.toString()) },
-                onAborted = { reason -> handleAborted(reason) },
+                onAborted = { reason -> handleAborted(reason, created.currentElapsedMs()) },
                 onPhaseChanged = { next ->
                     when (next) {
                         is WaitingPhase.Polling -> {
@@ -261,6 +291,7 @@ fun AttemptWaitingScreen(
                     }
                 },
             )
+            created
         }
     }
 
@@ -278,7 +309,7 @@ fun AttemptWaitingScreen(
                 Lifecycle.Event.ON_STOP -> {
                     poller?.let { savedElapsedMs = it.currentElapsedMs() }
                     poller?.setForeground(false)
-                    if (activity?.isChangingConfigurations != true) {
+                    if (!handedOff && activity?.isChangingConfigurations != true) {
                         if (phase is WaitingPhase.AutoRetrying) {
                             showFailed(savedAbortReason)
                         } else {
@@ -308,7 +339,8 @@ fun AttemptWaitingScreen(
         latestOnMyExams()
     }
 
-    val restart: suspend (UUID, AutoRetryChain) -> Unit = { uuid, chain ->
+    // The chain is read when the call returns: going to the background mid-call has cleared it.
+    val restart: suspend (UUID) -> Unit = { uuid ->
         val outcome = waitingRetry.retry(
             attemptId = uuid,
             origin = origin,
@@ -318,9 +350,12 @@ fun AttemptWaitingScreen(
             WaitingRetryOutcome.AlreadyInFlight -> Unit
 
             is WaitingRetryOutcome.Restarted -> {
+                // Hand off without switching to the error body: this screen stays composed while the
+                // route transition runs, and it must keep showing what it showed (AC-13).
                 poller?.stop()
-                showFailed(savedAbortReason)
-                latestOnRestarted(AttemptRestart(outcome.newAttemptId.toString(), chain))
+                val liveChain = chainUsed?.let { AutoRetryChain(it, autoRetryWaitedMs) }
+                handedOff = true
+                latestOnRestarted(AttemptRestart(outcome.newAttemptId.toString(), liveChain))
             }
 
             is WaitingRetryOutcome.Refused -> {
@@ -358,7 +393,7 @@ fun AttemptWaitingScreen(
         val uuid = parsedAttemptUuid ?: return@LaunchedEffect
         val pending = pendingAutoRetry ?: return@LaunchedEffect
         delay((autoRetryAtMs - clockMillis()).coerceAtLeast(0L))
-        restart(uuid, AutoRetryChain(pending.used))
+        restart(uuid)
     }
 
     val handleRetry: () -> Unit = {
@@ -366,8 +401,10 @@ fun AttemptWaitingScreen(
         if (uuid == null) {
             handleMyExams()
         } else if (phase != WaitingPhase.Retrying && !startCommand.isInFlight) {
+            chainUsed = 0
+            autoRetryWaitedMs = 0L
             phase = WaitingPhase.Retrying
-            coroutineScope.launch { restart(uuid, AutoRetryChain()) }
+            coroutineScope.launch { restart(uuid) }
         }
     }
 

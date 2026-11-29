@@ -9,14 +9,18 @@ val GENERATION_BUSY_ABORT_REASON: String = AttemptStateResponse.AbortReason.GENE
 /**
  * Counts the automatic restarts issued since the student last tapped start or retry. It belongs to
  * the chain, not to an attempt: every restart produces a new attempt id and the count must follow.
+ * [waitedMs] is how long the student has already waited in this chain, so the waiting screen of the
+ * next attempt keeps the body it was showing (polling or busy).
  */
-data class AutoRetryChain(val used: Int = 0) {
+data class AutoRetryChain(val used: Int = 0, val waitedMs: Long = 0L) {
     init {
         require(used >= 0) { "Auto retry count must not be negative" }
+        require(waitedMs >= 0L) { "Waited time must not be negative" }
     }
 }
 
-data class AttemptRestart(val attemptId: String, val chain: AutoRetryChain)
+/** Hand-off to the next attempt's route. [chain] is null once the chain has stopped. */
+data class AttemptRestart(val attemptId: String, val chain: AutoRetryChain?)
 
 sealed interface AutoRetryDecision {
     data class Retry(val delayMs: Long, val chain: AutoRetryChain) : AutoRetryDecision

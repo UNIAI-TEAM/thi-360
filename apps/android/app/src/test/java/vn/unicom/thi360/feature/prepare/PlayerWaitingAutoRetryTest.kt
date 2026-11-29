@@ -11,6 +11,7 @@ import java.nio.file.Files
 import java.util.UUID
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -53,8 +54,18 @@ class PlayerWaitingAutoRetryTest {
         storeRoot.deleteRecursively()
     }
 
-    @Test
-    fun chainCarriedThroughOnReplaceAttemptAcrossRoutesStopsAtTheThirdRestart() {
+    private class Mounted(
+        val navigator: AppNavigator,
+        val prepareApi: FakePlayerPrepareApi,
+        val issuedAttemptIds: List<UUID>,
+        val staleAttemptId: UUID,
+    ) {
+        fun routeAttemptId(): String? =
+            navigator.navController.currentBackStackEntry?.arguments?.getString(AppRoute.ARG_ATTEMPT_ID)
+    }
+
+    /** Opens a stale aborted attempt in the player; every restart then aborts with `GENERATION_BUSY`. */
+    private fun mountStaleAttemptInPlayer(): Mounted {
         val stale = PlayerTestFixtures.attemptState("aborted")
         server.setAttemptState(stale)
         val store = AccountScopedStore(storeRoot, "acc-auto-retry")
@@ -102,34 +113,70 @@ class PlayerWaitingAutoRetryTest {
         }
 
         val nav = navigator!!
-        fun routeAttemptId(): String? =
-            nav.navController.currentBackStackEntry?.arguments?.getString(AppRoute.ARG_ATTEMPT_ID)
-
         composeRule.runOnIdle { nav.openAttempt(stale.attemptId.toString()) }
-        composeRule.waitUntil(10_000L) {
-            composeRule.onAllNodes(hasTestTag(PrepareTestTags.WAITING_RETRY_BUTTON))
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        composeRule.waitUntil(10_000L) { retryButtonShown() }
         assertEquals(0, prepareApi.startCalls)
+        return Mounted(nav, prepareApi, issuedAttemptIds, stale.attemptId)
+    }
+
+    private fun retryButtonShown(): Boolean =
+        composeRule.onAllNodes(hasTestTag(PrepareTestTags.WAITING_RETRY_BUTTON)).fetchSemanticsNodes().isNotEmpty()
+
+    private fun failedSectionShown(): Boolean =
+        composeRule.onAllNodes(hasTestTag(PrepareTestTags.WAITING_FAILED_SECTION)).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun chainCarriedThroughOnReplaceAttemptAcrossRoutesStopsAtTheThirdRestart() {
+        val mounted = mountStaleAttemptInPlayer()
+        val stale = mounted.staleAttemptId.toString()
         composeRule.onNodeWithTag(PrepareTestTags.WAITING_RETRY_BUTTON).performClick()
 
         val visitedRoutes = mutableListOf<String?>()
         composeRule.waitUntil(60_000L) {
-            val routeId = routeAttemptId()
+            val routeId = mounted.routeAttemptId()
             if (visitedRoutes.lastOrNull() != routeId) visitedRoutes += routeId
-            routeId != stale.attemptId.toString() &&
-                composeRule.onAllNodes(hasTestTag(PrepareTestTags.WAITING_RETRY_BUTTON))
-                    .fetchSemanticsNodes().isNotEmpty()
+            routeId != stale && retryButtonShown()
         }
         composeRule.mainClock.advanceTimeBy(60_000L)
         composeRule.waitForIdle()
 
-        assertEquals("one manual start and exactly three automatic restarts", 4, prepareApi.startCalls)
-        assertEquals(issuedAttemptIds.last().toString(), routeAttemptId())
+        assertEquals("one manual start and exactly three automatic restarts", 4, mounted.prepareApi.startCalls)
+        assertEquals(mounted.issuedAttemptIds.last().toString(), mounted.routeAttemptId())
         assertEquals(
             "each restart replaced the route with the new attempt id",
-            issuedAttemptIds.map(UUID::toString),
-            visitedRoutes.filter { it != stale.attemptId.toString() },
+            mounted.issuedAttemptIds.map(UUID::toString),
+            visitedRoutes.filter { it != stale },
         )
+    }
+
+    private companion object {
+        /** Longer than the NavHost default fade (700 ms), shorter than the first delay (2 s ± 20 %). */
+        const val STALE_EXIT_FRAMES = 1_000 / 32
+    }
+
+    @Test
+    fun errorScreenNeverShowsDuringTheRouteTransitionsOfTheChain() {
+        // R1-1 (AC-13): the popped entry stays composed while the NavHost fades it out, so it must
+        // keep its body instead of switching to the error screen. Step the clock frame by frame.
+        val mounted = mountStaleAttemptInPlayer()
+        val stale = mounted.staleAttemptId.toString()
+        composeRule.onNodeWithTag(PrepareTestTags.WAITING_RETRY_BUTTON).performClick()
+        composeRule.mainClock.autoAdvance = false
+
+        var failedFramesMidChain = 0
+        var frames = 0
+        while (!(mounted.prepareApi.startCalls == 4 && mounted.routeAttemptId() != stale && retryButtonShown())) {
+            composeRule.mainClock.advanceTimeBy(32L)
+            frames++
+            // The stale screen was the error screen before the tap; skip its own fade-out.
+            if (frames > STALE_EXIT_FRAMES && mounted.prepareApi.startCalls < 4 && failedSectionShown()) {
+                failedFramesMidChain++
+            }
+            assertTrue("chain did not finish within 60 s of virtual time", frames < 60_000 / 32)
+        }
+
+        assertEquals("the error screen showed while the chain was still running", 0, failedFramesMidChain)
+        assertEquals(4, mounted.prepareApi.startCalls)
+        assertEquals(mounted.issuedAttemptIds.last().toString(), mounted.routeAttemptId())
     }
 }
