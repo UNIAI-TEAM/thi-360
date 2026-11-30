@@ -1,16 +1,16 @@
 # Dạng đề TSA (Đánh giá tư duy ĐH Bách khoa Hà Nội)
 
-> **Ngày:** 2026-11-30 · **Issue:** UNI-2921 · **Gọi tắt:** TSA · **Phiên bản:** 1 (bản nháp trước review) · **Tác giả:** Claude (phiên `TSA-SPEC`) · **Người review:** Codex `gpt-6.2-astra`, effort high
+> **Ngày:** 2026-11-30 · **Issue:** UNI-2921 · **Gọi tắt:** TSA · **Phiên bản:** 2 (sau review vòng 1, có quyết định Q-1, Q-2) · **Tác giả:** Claude (phiên `TSA-SPEC`) · **Người review:** Codex `gpt-6.2-astra`, effort high
 >
 > **Quan hệ với tài liệu khác:** TSA là dạng đề thứ 10. Đặc tả này viết trên nền `develop` sau khi `UNI-2915` vào (phụ lục mục 13 của `docs/specs/2026-11-19-form-theo-mon.md`, gọi tắt FTM). Mô hình cấu trúc đề, bộ sinh và luật kiểm tra theo `docs/specs/2026-11-17-pbi04-dot-2b.md` (2B) và hai phần bổ sung; lượt thi theo `docs/specs/2026-11-16-luot-thi-pbi-10-13.md` (LT) và `docs/specs/2026-11-19-dot-3-bo-sung.md` (BS); quy tắc MAPID theo FTM R-5, R-18. Chỗ nào đặc tả này nói khác các tài liệu đó **cho riêng kỳ TSA** thì theo đặc tả này; các kỳ khác không đổi.
 >
-> **Trạng thái:** bản nháp. Chờ review độc lập, rồi cổng G1 do M.Trường duyệt. Chưa có G1 thì không viết kế hoạch, không viết mã.
+> **Trạng thái:** bản nháp, đang review độc lập (nhật ký ở cuối). Sau đó cổng G1 do M.Trường duyệt. Chưa có G1 thì không viết kế hoạch, không viết mã.
 
 ## 1. Tóm tắt
 
 Quản trị viên tạo được bài thi TSA từ mẫu: bài FULL ba phần bắt buộc (Tư duy Toán học 40 câu 60 phút, Tư duy Đọc hiểu 20 câu 30 phút, Tư duy Khoa học 40 câu 60 phút gồm Vật lí 14, Hóa học 13, Sinh học 13), 100 câu, 150 phút, 100 điểm; bài theo một phần; bài theo một môn hoặc một chủ đề. Mẫu nạp sẵn ma trận của tài liệu BA, quản trị viên sửa trên bài của mình, kiểm tra, xem trước rồi công bố. Học viên làm lần lượt từng phần theo đồng hồ của máy chủ; mỗi câu đánh số 1 điểm; câu Đúng/Sai và câu kéo thả phải đúng trọn câu mới có điểm.
 
-Phần lớn việc dùng lại nền đang có (mẫu đề, form theo môn, quy tắc MAPID, bộ sinh, lượt thi `PER_PART`). Phần mới: mã kỳ và bộ mẫu TSA, dòng theo vị trí của phần Toán, điều kiện theo vị trí câu con có cả độ khó, chùm có số lượng và cỡ trong khoảng, chỉ tiêu "ít nhất N" theo dạng trả lời, cách chấm trọn câu của kỳ TSA.
+Phần lớn việc dùng lại nền đang có (mẫu đề, form theo môn, quy tắc MAPID, bộ sinh, lượt thi `PER_PART`). Phần mới: mã kỳ và bộ mẫu TSA, dòng theo vị trí của phần Toán, điều kiện theo vị trí câu con có cả độ khó, chùm có số lượng và cỡ trong khoảng, chỉ tiêu "ít nhất N" theo dạng trả lời, cách chấm trọn câu của kỳ TSA. Theo quyết định D-12, đợt này còn đổi cách trả lời câu Ghép đôi sang **kéo thả thật** ở mọi dạng đề (R-14); "Kéo thả" của TSA chính là câu Ghép đôi.
 
 ## 2. Nguồn và thử nghiệm
 
@@ -32,15 +32,16 @@ Phần lớn việc dùng lại nền đang có (mẫu đề, form theo môn, qu
   - kiểm tra cấu trúc, kiểm tra toàn bài, xem trước, công bố của bài TSA;
   - học viên làm bài TSA trên web: chuẩn bị, làm ba phần lần lượt, nộp, kết quả, xem lại;
   - chấm điểm của kỳ TSA;
+  - kéo thả thật cho câu Ghép đôi ở mọi dạng đề, chỉ đổi giao diện (R-14, D-12); phần app làm sau khi `UNI-2820` vào `develop`;
   - chuỗi hiển thị vi, en; cập nhật `PRD.md`, `ARCHITECTURE.md`, `DESIGN.md`, BE spec ở chỗ ghi "9 kỳ thi" hoặc danh sách mã kỳ, mã lỗi.
 - **Ngoài phạm vi:**
-  - loại câu hỏi mới. Kéo thả của TSA dùng câu Ghép đôi đang có (R-7, câu hỏi mở Q-1);
+  - loại câu hỏi mới. Kéo thả của TSA là câu Ghép đôi đang có (D-12); không đổi dữ liệu câu, trình soạn, tệp nhập, cách chấm của loại câu này ở các kỳ khác;
   - chùm liên môn của phần Khoa học (SRS mục 6, AC10; câu hỏi mở Q-5);
   - bảng quy đổi điểm TSA chính thức, trọng số, band điểm (SRS mục 7: nguồn không cung cấp);
   - bài ôn (`buildMode = REVIEW`) của TSA: không nạp mẫu `TSA_REVIEW`;
-  - nhập theo tỷ lệ phần trăm ở form TSA: mẫu nạp số nguyên (SRS mục 3), form TSA nhập theo số câu (D-9);
+  - nhập theo tỷ lệ phần trăm ở form TSA: mẫu nạp số nguyên (SRS mục 3), form TSA nhập theo số câu (D-9, **chờ duyệt Q-6** vì SRS mục 3 có cho nhập tỷ lệ ở cấu hình tùy chỉnh);
   - soạn nội dung câu hỏi TSA, nạp ngân hàng câu hỏi thật, bảng ánh xạ MAPID cuối cùng của chuyên môn;
-  - màn làm bài của app Android, iOS: thuộc `UNI-2820` (R-12 chỉ nêu điều TSA không được làm vỡ);
+  - màn làm bài của app Android, iOS: thuộc `UNI-2820` (R-12 chỉ nêu điều TSA không được làm vỡ; phần kéo thả của app theo R-14);
   - giá, lượt làm, voucher: dùng nguyên phần thương mại đang có.
 - **Không được đổi:**
   - cấu trúc, mẫu, cách chấm, kết quả đã lưu của 9 kỳ hiện có; lượt thi đã chấm;
@@ -68,12 +69,18 @@ Trên `origin/develop` @ `7acc4cd8`, cộng phần `UNI-2915` ở chỗ có ghi.
 - **Chùm** có hai kiểu: cỡ cố định (`setCount` × `setSize`) và cỡ linh hoạt (cả hai để trống, chỉ khai tổng câu con; `SolverInputBuilder.java:529`, `GroupKind.FLEXIBLE_SET`). Chưa có kiểu "2–3 chùm, mỗi chùm 3–5 câu". `SubjectFormLimits` có giới hạn số chùm theo kỳ và môn nhưng viết cứng cho HSA, QDA và đòi cỡ chùm cố định.
 - **Điều kiện theo vị trí câu con** (`ChildCondition`: `from`, `to`, `nodeIds`, `answerType`, `itemShape`): có dạng trả lời và MAPID theo vị trí, **chưa có độ khó theo vị trí**.
 - **Chỉ tiêu dạng trả lời** (`AnswerQuotas`: mỗi dạng một giá trị) là số đúng bằng; chưa có "ít nhất N". Luật `SHORT_ANSWER_MIN` (FTM R-12) chỉ áp cho Lí, Hóa, Sinh của HSA, QDA.
-- **Quy tắc MAPID** (`MapidRule`: `PRESENT`, `COUNT`, `ONLY_IN_GROUP`, `SOURCE`; `groupId` trống là cả môn) đúng bốn lựa chọn ở SRS mục 3. Quy tắc chỉ đếm theo MAPID, **không có chiều độ khó**; khi mục có `mapidMode`, máy chủ bỏ qua `topicQuotas` (nơi duy nhất có giao điểm MAPID × lớp × độ khó; mặc định tối đa 8 dòng, `ExamStructureValidator.DEFAULT_MAX_TOPIC_QUOTAS`).
+- **Quy tắc MAPID** (`MapidRule`: `PRESENT`, `COUNT`, `ONLY_IN_GROUP`, `SOURCE`; `groupId` trống là cả môn) đúng bốn lựa chọn ở SRS mục 3. Quy tắc chỉ đếm theo MAPID, **không có chiều độ khó**; khi mục có `mapidMode`, máy chủ bỏ qua `topicQuotas` (nơi duy nhất có giao điểm MAPID × lớp × độ khó; mặc định tối đa 8 dòng, `ExamStructureValidator.DEFAULT_MAX_TOPIC_QUOTAS`). `MapidRule` lưu `nodeIds` là UUID của nút trong CSDL của môi trường đó, không lưu mã.
+- **Quy tắc nguồn với chùm:** một chùm chỉ tính là thỏa quy tắc `SOURCE` khi **mọi câu con** cùng mang một mã của quy tắc (`SolverInputBuilder.java:424`); MAPID của riêng ngữ liệu không đủ.
+- **Hình dạng câu** (`ItemShape`: `statements`, `leftItems`, `rightItems`, `options`) mỗi trường một giá trị; bộ lọc nguồn so bằng (`QuestionSourceAdapter.java:561`). Chưa diễn đạt được "3 hoặc 4 mệnh đề".
+- **Chỉ tiêu dạng trả lời** (`AnswerQuota(answerType, value)`) không có chiều `answerFormat`; danh sách chỉ tiêu của môn phải cộng đúng bằng số câu môn (`SubjectQuota.java:10`).
+- **Tạo bài không có mẫu:** máy chủ tạo cấu trúc trống từ thông tin bước 1 (`ExamService.java:508`), chỉ từ chối nhánh cắt môn từ mẫu phần; nhân bản bài không cần mẫu (`ExamService.java:1207`).
+- **Kiểm tra nhanh ở bước 2** (sau `UNI-2915`): tính trên toàn bộ dữ liệu đang soạn của mọi môn, **không lưu, không chuyển bước** (`exam-structure-view.tsx:573–575`). Tiếp tục mới gửi một `PUT /structure` có `expectedRevision`; máy chủ trả 412 khi revision lệch, màn hiện "saveConflict" và giữ bản đang soạn.
+- **Bắt đầu lượt thất bại** trả `state = ABORTED`, `abortReason` (`GENERATION_FAILED`, `GENERATION_TIMEOUT`, …), `retryable` (`StartAttemptResponse.java`); không có dữ liệu vị trí thiếu nguồn.
 
 **Câu hỏi và chấm đang có:**
 
 - 8 loại câu (`questionbank/spi/QuestionType.java:7–15`): một đáp án, nhiều đáp án, trả lời ngắn, điền khuyết, bộ câu hỏi, Đúng/Sai, ghép đôi, tự luận. Không có loại kéo thả.
-- Ghép đôi (`MatchingBody`): mục trái, lựa chọn phải (được nhiều hơn trái), `reuseRight`. Học viên chọn trong ô chọn hoặc bấm trái rồi bấm phải (`packages/ui/src/question/matching.tsx`, `matchUi`). Chấm theo từng cặp (`ItemGrader.java:453–542`).
+- Ghép đôi (`MatchingBody`): mục trái, lựa chọn phải (được nhiều hơn trái), `reuseRight`. Học viên chọn trong ô chọn; cách "bấm hai lượt" chỉ có ở trang thử thành phần (`packages/ui/src/question/matching.tsx`, `match-select.tsx`, `matchUi`). Chưa có kéo thả. Chấm theo từng cặp (`ItemGrader.java:453–542`).
 - Đúng/Sai: 2–8 mệnh đề; chấm theo từng mệnh đề hoặc theo bảng số ý đúng (`ItemGrader.java:344–436`). Cách chấm ghi ở từng câu. `expectedScoring` của nhóm không lọc nguồn, chỉ sinh cảnh báo (`SolverInputBuilder.java:528`).
 - Trả lời ngắn: so khớp chính xác với danh sách đáp án đã khai sau khi chuẩn hóa khoảng trắng và hoa thường (`ItemGrader.java:241–261, 606–615`); có `answerFormat` (`INTEGER`, `DECIMAL`, `FRACTION`) và `inputHint`. "0,25" và "0.25" là hai đáp án khác nhau nếu chỉ khai một.
 - Bộ câu hỏi: câu con có thân riêng, lớp, độ khó, MAPID riêng; không nhận chùm hay điền khuyết làm câu con. Chấm từng câu con rồi cộng (`ItemGrader.rollUpQuestionSet`).
@@ -92,7 +99,9 @@ Trên `origin/develop` @ `7acc4cd8`, cộng phần `UNI-2915` ở chỗ có ghi.
 | Dòng | Một nhóm lấy câu của môn, hiện ở form DS |
 | Dòng vị trí | Dòng lấy đúng 1 câu cho một vị trí của mẫu, có dạng trả lời, lớp, độ khó, MAPID riêng |
 | Câu đánh số | Câu đơn hoặc câu con của chùm; đơn vị đếm và đơn vị tính điểm. Ngữ liệu của chùm, mệnh đề Đúng/Sai, vị trí kéo thả không phải câu đánh số |
-| Kéo thả | Câu Ghép đôi (`MATCHING`) trong bài TSA (D-3, Q-1) |
+| Kéo thả | Tên dạng của câu Ghép đôi (`MATCHING`) trong bài TSA (D-12). Cách thao tác kéo thả của R-14 áp cho câu Ghép đôi ở mọi kỳ |
+| Mục tiêu số câu | Số câu của môn do quản trị viên nhập (hoặc mẫu nạp), lưu ở `ExamSection.questionCount`. Thêm, xóa, nhân bản dòng không đổi số này |
+| Số đã phân bổ | Tổng số câu đánh số của các dòng trong môn, tính lại sau mỗi thay đổi dòng |
 | Chấm trọn câu | Câu chỉ nhận đủ điểm khi mọi mệnh đề hoặc mọi vị trí đều đúng; còn lại 0 điểm |
 | Điền đáp án định lượng | Câu trả lời ngắn có `answerFormat` là `INTEGER`, `DECIMAL` hoặc `FRACTION` (D-6) |
 | Chùm trong khoảng | Dòng chùm khai số chùm từ a đến b và cỡ chùm từ c đến d câu con |
@@ -134,32 +143,36 @@ Chín mẫu chuẩn, đều `buildMode = STANDARD`, mặc định, công bố đ
 - Mọi nhóm của mẫu có 1 điểm mỗi câu đánh số; tổng điểm của phần bằng số câu của phần.
 - Nội dung từng môn theo R-3 (Toán), R-4 (Đọc hiểu), R-5 (Khoa học). Mẫu `PART` và mẫu `FULL` dùng cùng nội dung môn. Mẫu `SUBJECT` của Toán nạp ở cách "Theo phân bổ tùy chỉnh" (R-3); mẫu `SUBJECT` của bốn môn còn lại dùng cùng nội dung môn như trong `FULL`.
 - Mẫu `SUBJECT` không có thời lượng: quản trị viên nhập thời lượng ở bước 1 (R-8).
-- Mẫu nạp bằng migration sinh từ một tệp nguồn `tsa.templates.mjs` qua `build.mjs`; `expected-totals.json` có đủ 9 mẫu.
+- Mẫu nạp bằng migration sinh từ một tệp nguồn `tsa.templates.mjs` qua `build.mjs`; `expected-totals.json` có đủ 9 mẫu. Mẫu tham chiếu MAPID bằng **mã** nút, không bằng UUID (R-6).
+- Các con số cố định của bảng trên (100 câu, 150 phút, dải câu ở R-11) là số của bài **vừa tạo từ mẫu, chưa sửa**. Bài đã sửa hiện số tính từ chính cấu trúc của nó (R-8).
 - Nguồn: SRS mục 1, 4, 5, 6; `hqb.templates.mjs`.
 - Tiêu chí chấp nhận:
   - **AC-5** (SRS AC01) Tạo bài TSA phạm vi Đầy đủ từ mẫu: tổng quan hiện 3 phần bắt buộc theo đúng thứ tự, 100 câu, 150 phút, 100 điểm; phần Khoa học có Vật lí 14, Hóa học 13, Sinh học 13 và một thời lượng 60 phút.
   - **AC-6** Với từng mẫu trong 9 mẫu, số câu, số phút và thang của bài vừa tạo khớp bảng trên; `expected-totals.json` có 9 mục `TSA_*` khớp bảng.
   - **AC-7** (SRS AC05, vế sau) Sau khi một bài TSA theo chủ đề đã bị sửa, tạo bài FULL mới từ `TSA_FULL` vẫn ra đúng cấu trúc mặc định ở AC-5: bài độc lập với mẫu và với bài khác.
-  - **AC-8** *(Giới hạn)* Danh sách mẫu không có `TSA_REVIEW`. Ở bước 1, chọn TSA → Theo môn → Bài ôn: màn báo chưa có mẫu như mọi cặp chưa có mẫu hôm nay (`create-exam-scope-fields.tsx`, `noTemplate`) và không tạo được bài.
+  - **AC-8** *(Giới hạn)* Danh sách mẫu không có `TSA_REVIEW`. Ở bước 1, chọn TSA → Theo môn → Bài ôn: màn báo chưa có mẫu như mọi cặp chưa có mẫu hôm nay (`create-exam-scope-fields.tsx`, `noTemplate`). Gọi thẳng API tạo bài TSA khi không có mẫu (kể cả `buildMode = REVIEW`): máy chủ xử lý như mọi kỳ không có mẫu hôm nay (cấu trúc trống từ bước 1, `ExamService.java:508`); đặc tả này không thêm cổng chặn riêng cho TSA.
 
 ### R-3 Phần Tư duy Toán học: hai cách thiết lập
 
 Môn `TOAN` của TSA mở form Danh sách dòng và có **một lựa chọn cách thiết lập** ở đầu môn:
 
-- **Theo vị trí của mẫu** (mặc định ở `TSA_FULL`, `TSA_PART_MATH`). 40 dòng vị trí theo phụ lục A, đúng thứ tự. Mỗi dòng lấy 1 câu và mang: dạng trả lời, khối lớp (lớp 10, 11, 12, hoặc Tổng hợp theo D-4), độ khó, và nguồn MAPID của vị trí. Câu ở mỗi vị trí được chọn ngẫu nhiên trong các câu Sẵn sàng thỏa cả bốn điều kiện. Bảng tổng ở đầu môn (dạng 20/11/7/2, lớp 6/15/17/2, độ khó 4/17/14/5) là số **tính từ các dòng**, chỉ đọc. Thứ tự câu trong đề là thứ tự dòng; không trộn giữa các vị trí.
-- **Theo phân bổ tùy chỉnh** (mặc định ở `TSA_SUBJECT_TOAN`). Quản trị viên tạo dòng theo dạng trả lời, nhập số câu từng dòng; thêm được chỉ tiêu lớp, độ khó ở mức môn và ở dòng (FTM R-16 áp dụng), và quy tắc MAPID (R-6). Mẫu `TSA_SUBJECT_TOAN` nạp bốn dòng: Một lựa chọn 20, Điền đáp án 11, Đúng/Sai 7, Kéo thả 2, kèm lớp 6/15/17/2 và độ khó 4/17/14/5 ở mức môn, mức Bắt buộc. Mỗi dòng có công tắc trộn câu trong dòng; thứ tự các dòng giữ nguyên.
-- **Chuyển cách thiết lập.** Chuyển từ "Theo vị trí" sang "Tùy chỉnh": hộp xác nhận nêu "40 dòng vị trí và điều kiện của chúng sẽ được thay bằng 4 dòng theo dạng trả lời" (số thật của bài); đồng ý thì thay bằng bốn dòng có số câu bằng tổng theo dạng của các dòng vị trí đang có, giữ chỉ tiêu lớp và độ khó tính được ở mức môn. Chuyển ngược lại: hộp xác nhận liệt kê các dòng sẽ mất, đồng ý thì nạp lại 40 dòng của mẫu. Hủy thì không đổi gì. Không có trạng thái lẫn hai cách trong một môn.
+- **Theo vị trí của mẫu** (mặc định ở `TSA_FULL`, `TSA_PART_MATH`). 40 dòng vị trí theo phụ lục A, đúng thứ tự. Mỗi dòng lấy 1 câu và mang: dạng trả lời, khối lớp (lớp 10, 11 hoặc 12), độ khó, và nguồn MAPID của vị trí. Câu ở mỗi vị trí được chọn ngẫu nhiên trong các câu Sẵn sàng thỏa cả bốn điều kiện. Bảng tổng ở đầu môn (dạng 20/11/7/2, lớp 6/15/19/0 theo D-13, độ khó 4/17/14/5) là số **tính từ các dòng**, chỉ đọc, không phải chỉ tiêu khai ở mức môn: sửa một dòng hợp lệ không bao giờ bị tổng cũ chặn, và FTM R-16 (độ khó dòng nằm trong độ khó môn) không áp ở cách này vì mức môn không khai độ khó. Mục tiêu số câu của môn là 40; số đã phân bổ là số dòng. Thứ tự câu trong đề là thứ tự dòng; không trộn giữa các vị trí.
+- **Theo phân bổ tùy chỉnh** (mặc định ở `TSA_SUBJECT_TOAN`). Quản trị viên tạo dòng theo dạng trả lời, nhập số câu từng dòng; thêm được chỉ tiêu lớp, độ khó ở mức môn và ở dòng (FTM R-16 áp dụng), và quy tắc MAPID (R-6). Mẫu `TSA_SUBJECT_TOAN` nạp bốn dòng: Một lựa chọn 20, Điền đáp án 11, Đúng/Sai 7, Kéo thả 2, kèm lớp 6/15/19 và độ khó 4/17/14/5 ở mức môn, mức Bắt buộc. Ở cách này chỉ tiêu mức môn là số khai (trần), FTM R-16 áp đủ như các kỳ khác, kể cả khi gửi thẳng `PUT`. Mỗi dòng có công tắc trộn câu trong dòng; thứ tự các dòng giữ nguyên.
+- **Chuyển cách thiết lập.** Chuyển từ "Theo vị trí" sang "Tùy chỉnh": hộp xác nhận nêu "40 dòng vị trí và điều kiện của chúng sẽ được thay bằng 4 dòng theo dạng trả lời" (số thật của bài) và liệt kê các quy tắc MAPID riêng của dòng sẽ bị bỏ. Đồng ý thì: (1) thay bằng một dòng cho mỗi dạng có ít nhất 1 câu, số câu bằng tổng theo dạng của các dòng vị trí đang có (dạng có 0 câu không tạo dòng); (2) chỉ tiêu lớp và độ khó mức môn lấy bằng tổng tính được của các dòng vị trí, mức Bắt buộc; (3) quy tắc MAPID mức môn giữ nguyên; quy tắc riêng của dòng vị trí (nguồn, số lượng, chỉ xuất hiện ở nhóm này) bị bỏ, **không** tự nâng thành quy tắc môn; (4) mục tiêu số câu của môn giữ nguyên. Sau khi thay, FTM R-16 và luật xung đột MAPID chạy lại như mọi lần sửa. Chuyển ngược lại: hộp xác nhận liệt kê các dòng và quy tắc riêng sẽ mất; đồng ý thì nạp lại 40 dòng của mẫu cùng quy tắc riêng của chúng, quy tắc mức môn giữ nguyên, chỉ tiêu lớp và độ khó mức môn bị bỏ (cách vị trí không khai). Hủy thì không đổi gì. Không có trạng thái lẫn hai cách trong một môn; cấu trúc lưu sau khi chuyển không còn quy tắc nào trỏ tới nhóm đã bị thay (máy chủ từ chối nếu có).
 - **Sửa dòng vị trí.** Quản trị viên sửa được dạng trả lời, lớp, độ khó, MAPID của từng dòng vị trí; thêm, nhân bản, xóa, đổi thứ tự dòng (R-9). Tổng ở đầu môn tính lại ngay.
-- **Hai vị trí Tổng hợp (39, 40).** Tính vào tổng 40 và vào chỉ tiêu dạng, độ khó. Nhãn lớp của hai dòng này theo D-4. Câu để trống khối lớp không bao giờ được coi là Tổng hợp.
+- **Hai vị trí Tổng hợp (39, 40)** (D-13). "Tổng hợp" chỉ là nhóm MAPID: hai dòng lọc theo nguồn MAPID ở phụ lục A và khối lớp 12 (các nút ứng viên nằm dưới Toán lớp 12); không lọc theo khối lớp "Liên lớp". Câu giữ khối lớp của nó; người soạn không phải gắn "Liên lớp". Cột Chuyên đề của hai dòng hiện "Tổng hợp" làm nhãn. Thống kê lớp của phần Toán là 6 / 15 / 19 / 0, không có cột "Tổng hợp" (khác SRS, xem mục 6a).
 - **Giới hạn nhóm.** Phần Toán của TSA chứa được ít nhất 40 dòng; giới hạn 30 nhóm mỗi phần hiện có không được chặn việc lưu mẫu và bài TSA. Giới hạn mới của TSA: tối đa 60 dòng mỗi phần (D-8). Kỳ khác giữ 30.
 - Nguồn: SRS mục 4, phụ lục A; AC02.
 - Tiêu chí chấp nhận:
-  - **AC-9** (SRS AC02) Bài từ `TSA_PART_MATH`: môn Toán hiện 40 dòng vị trí đúng phụ lục A; bảng tổng hiện dạng 20/11/7/2, lớp 6/15/17/2, độ khó 4/17/14/5; dòng 39 và 40 mang nhãn Tổng hợp.
-  - **AC-10** (SRS AC02) Với ngân hàng có ít nhất hai câu Sẵn sàng thỏa điều kiện của vị trí 1, sinh đề hai lần với hạt giống khác nhau cho hai câu khác nhau ở vị trí 1; ở cả hai đề, câu tại mỗi vị trí thỏa đủ dạng, lớp, độ khó, MAPID của vị trí đó.
+  - **AC-9** (SRS AC02) Bài từ `TSA_PART_MATH`: môn Toán hiện 40 dòng vị trí đúng phụ lục A; bảng tổng hiện dạng 20/11/7/2, lớp 6/15/19/0 (không có cột Tổng hợp), độ khó 4/17/14/5; dòng 39 và 40 mang nhãn chuyên đề Tổng hợp, khối lớp 12.
+  - **AC-10** (SRS AC02) Trên bộ nguồn kiểm thử cố định có hai câu Sẵn sàng thỏa vị trí 1 và một danh sách hạt giống cố định ghi trong kiểm thử: (a) với mọi hạt giống, câu tại mỗi vị trí thỏa đủ dạng, lớp, độ khó, MAPID của vị trí đó; (b) cùng một hạt giống sinh hai lần cho cùng đề; (c) trong danh sách hạt giống đó có ít nhất hai hạt cho hai câu khác nhau ở vị trí 1. Khi chỉ có một đề thỏa mọi điều kiện, các lần sinh được phép trùng nhau.
   - **AC-11** *(Thiếu nguồn)* Khi không có câu Sẵn sàng nào thỏa vị trí 26, kiểm tra trả một lỗi chặn trỏ đúng dòng 26 với thông điệp có đủ dạng, lớp, độ khó, chủ đề: "Toán học · Vị trí 26 cần câu kéo thả, lớp 12, mức Thông hiểu, chủ đề Hàm số. Chưa tìm được câu phù hợp." Hệ thống không bỏ điều kiện nào để sinh đủ đề.
-  - **AC-12** Chuyển "Theo vị trí" sang "Tùy chỉnh" rồi đồng ý: môn còn 4 dòng 20/11/7/2, lớp 6/15/17/2 và độ khó 4/17/14/5 ở mức môn; bấm Hủy ở hộp xác nhận thì 40 dòng còn nguyên. Chuyển ngược lại rồi đồng ý: lại đủ 40 dòng của phụ lục A.
+  - **AC-12** Chuyển "Theo vị trí" sang "Tùy chỉnh" rồi đồng ý: môn còn 4 dòng 20/11/7/2, lớp 6/15/19 và độ khó 4/17/14/5 ở mức môn; bấm Hủy ở hộp xác nhận thì 40 dòng còn nguyên. Chuyển ngược lại rồi đồng ý: lại đủ 40 dòng của phụ lục A.
+  - **AC-77** *(Chuyển cách, quy tắc MAPID)* Môn Toán "Theo vị trí" có quy tắc môn "phải xuất hiện `2D4`", dòng 22 có quy tắc riêng "nguồn `2D1`", và đã xóa cả hai dòng Kéo thả (26, 38). Chuyển sang "Tùy chỉnh", hộp xác nhận liệt kê quy tắc của dòng 22 sẽ bỏ; đồng ý: còn 3 dòng 20/11/7 (không có dòng Kéo thả 0 câu), quy tắc môn còn nguyên, không có quy tắc nào trỏ dòng cũ; lưu, tải lại vẫn vậy. Gửi thẳng `PUT` có quy tắc trỏ `groupId` không còn trong môn: bị từ chối.
+  - **AC-78** *(Nguồn chung)* Vị trí 22 và 25 mỗi vị trí có đúng một câu Sẵn sàng thỏa riêng, và đó là cùng một câu: kiểm tra báo lỗi chặn nêu hai vị trí 22, 25 cùng cần câu từ một nguồn chỉ có 1 câu; không báo riêng vị trí nào "không có câu". Thêm một câu Sẵn sàng chỉ thỏa vị trí 25: lỗi hết, đề sinh ra có hai câu khác nhau ở 22 và 25.
   - **AC-13** (SRS mục 4, ví dụ) Bài `TSA` → Theo môn → Toán: đặt mục tiêu 10 câu, quy tắc MAPID nguồn "Hàm số", ba dòng Một lựa chọn 6, Điền đáp án 3, Đúng/Sai 1: lưu được; đề sinh ra có đúng 10 câu đánh số 1–10, mọi câu thuộc MAPID đã chọn hoặc nút con; không có điều kiện vị trí nào của bài FULL.
-  - **AC-14** Sửa độ khó của dòng vị trí 3 từ Vận dụng sang Thông hiểu: bảng tổng thành 4/18/13/5 ngay; lưu, tải lại vẫn vậy.
+  - **AC-14** Sửa độ khó của dòng vị trí 3 từ Vận dụng sang Thông hiểu: bảng tổng thành 4/18/13/5 ngay, không có lỗi "vượt độ khó môn"; lưu, tải lại vẫn vậy.
+  - **AC-79** *(R-16 ở cách tùy chỉnh)* Môn Toán "Tùy chỉnh" có độ khó mức môn Thông hiểu 17 (Bắt buộc); đặt dòng Một lựa chọn có Thông hiểu 18: lỗi tại ô, không lưu được, gửi thẳng `PUT` cũng bị từ chối. Đặt độ khó mức môn ở Chỉ đối chiếu: kết quả theo đúng FTM R-16 cho mức Chỉ đối chiếu, như ở môn cùng form của kỳ khác.
   - **AC-15** *(Giới hạn)* Lưu môn Toán TSA có 40 dòng: không có `EXAM_PATH_LIMIT_EXCEEDED`. Lưu 61 dòng: bị từ chối bằng `EXAM_PATH_LIMIT_EXCEEDED`. Bài HSA có 31 nhóm trong một phần: vẫn bị từ chối như hôm nay.
 
 ### R-4 Phần Tư duy Đọc hiểu: chùm theo vị trí câu con
@@ -182,16 +195,21 @@ Môn `VAN` của TSA mở form Danh sách dòng.
   | 10 | Hoàn thành đoạn tóm tắt | Kéo thả | Vận dụng |
 
 - **Điều kiện theo vị trí có thêm độ khó.** Điều kiện vị trí câu con nhận dạng trả lời, MAPID và độ khó. Một chùm trong ngân hàng chỉ được chọn khi câu con ở **đúng thứ tự** đã soạn thỏa điều kiện của vị trí tương ứng: chùm đủ 10 câu con nhưng câu thứ 10 không phải Ghép đôi thì bị loại.
-- **Kỹ năng.** Mẫu ghi tên kỹ năng làm nhãn của vị trí. Kỹ năng chỉ thành điều kiện lọc khi vị trí được gắn MAPID (R-6); mẫu V1 không gắn (Q-3, phương án tạm A).
-- **Tổng chỉ đọc** ở đầu môn, tính từ điều kiện vị trí: mỗi chùm 7 Một lựa chọn, 2 Đúng/Sai, 1 Kéo thả; toàn phần 14, 4, 2; độ khó 4 Nhận biết, 8 Thông hiểu, 8 Vận dụng. Không có chỉ tiêu khối lớp.
-- **Nguồn bài đọc.** Dòng chùm có điều kiện nguồn theo quy tắc MAPID của dòng (R-6): mẫu đặt nguồn là nhánh "ĐGTD Bách Khoa" của cây Văn (phụ lục B). Ngữ liệu 800–1.200 chữ là hướng dẫn cho người soạn, hệ thống không kiểm độ dài.
+- **Kỹ năng** (D-18). Mẫu ghi tên kỹ năng làm **nhãn hiển thị** của vị trí; ràng buộc lọc của vị trí chỉ là dạng trả lời và độ khó. Kỹ năng chỉ thành điều kiện lọc khi cây MAPID có nút cho kỹ năng đó và quản trị viên gắn nút vào vị trí (R-6). Thiếu nút kỹ năng không chặn công bố. Người soạn được nhắc xếp câu con đúng thứ tự kỹ năng ở ba chỗ: bảng vị trí của dòng chùm ở bước 2 (cột Kỹ năng và dòng chú thích "Câu con thứ n của bài đọc phải là câu kỹ năng ở vị trí n"), thông điệp thiếu nguồn của AC-17 (nêu vị trí và kỹ năng không khớp), và màn xem trước đề (nhãn kỹ năng cạnh từng câu con). Trình soạn câu hỏi ở ngân hàng không đổi (không biết câu sẽ dùng cho kỳ nào).
+- **Tổng chỉ đọc** ở đầu môn, tính từ điều kiện vị trí nhân số chùm: mỗi chùm 7 Một lựa chọn, 2 Đúng/Sai, 1 Kéo thả; toàn phần 14, 4, 2; độ khó 4 Nhận biết, 8 Thông hiểu, 8 Vận dụng. Đây là số dẫn xuất, không phải chỉ tiêu khai ở mức môn (như R-3): sửa điều kiện một vị trí hợp lệ không bị tổng cũ chặn; FTM R-16 không áp cho điều kiện vị trí. Không có chỉ tiêu khối lớp.
+- **Nguồn bài đọc.** Dòng chùm có quy tắc nguồn MAPID của dòng (R-6): mẫu đặt nguồn là nhánh "ĐGTD Bách Khoa" của cây Văn (phụ lục B). Quy tắc nguồn với chùm giữ nguyên nghĩa chung đang có: chùm chỉ thỏa khi **mọi câu con** mang một nút thuộc nhánh của **cùng một** nút nguồn của quy tắc (nút đó hoặc nút con của nó); MAPID gắn riêng ở ngữ liệu không đủ (`QuestionSourceAdapter.addEveryChildSameNode`; D-15). Với nguồn mẫu là một nút `VAN12-13282`, mỗi câu con phải mang `VAN12-13282` hoặc một nút con của nó (ví dụ mã loại văn bản `VAN12-13283`); câu con có thể mang thêm mã khác (ví dụ mã kỹ năng khi có, Q-3). Người soạn và bộ nguồn kiểm thử phải gắn mã cho cả mười câu con, không chỉ cho ngữ liệu. Ngữ liệu 800–1.200 chữ là hướng dẫn cho người soạn, hệ thống không kiểm độ dài.
 - **Bài tùy chỉnh.** Quản trị viên thêm, nhân bản, xóa, đổi thứ tự dòng chùm (R-9); mỗi dòng chọn số bài đọc, cỡ cố định hoặc chùm trong khoảng (R-5), tổng câu con, điều kiện nguồn; bỏ được điều kiện vị trí. Ví dụ của SRS: 2 bài đọc, tổng 12 câu, cỡ linh hoạt.
+- **Điều kiện vị trí và cỡ chùm.** Điều kiện vị trí chỉ dùng với cỡ chùm cố định và phải phủ đủ vị trí 1 đến cỡ chùm, không hở, không chồng (luật đang có, `ExamStructureValidator.java:482–495`). Đổi cỡ khi dòng đang có điều kiện: hệ thống không tự xóa điều kiện nào. Rút cỡ từ 10 xuống 7: lỗi tại ô cỡ "Điều kiện ở vị trí 8–10 không còn tồn tại với cỡ 7", chặn lưu cho tới khi quản trị viên xóa ba điều kiện đó. Đổi sang chùm trong khoảng hoặc cỡ linh hoạt: lỗi "Điều kiện vị trí cần cỡ chùm cố định"; nút "Bỏ mọi điều kiện vị trí" ở dòng xóa chúng sau một hộp xác nhận. Tăng cỡ: các vị trí mới chưa có điều kiện, lỗi "chưa phủ vị trí 11–12" cho tới khi thêm điều kiện hoặc bỏ mọi điều kiện.
+- **Hình dạng câu theo vị trí.** Vị trí Đúng/Sai nhận câu con có 3 hoặc 4 mệnh đề; vị trí Một lựa chọn nhận câu con có đúng 4 phương án (R-7).
 - **Giữ nguyên chùm.** Đề lấy nguyên ngữ liệu và toàn bộ câu con hợp lệ, đúng thứ tự soạn, đúng đáp án; một ngữ liệu chỉ xuất hiện một lần trong một đề; mọi tham chiếu vào văn bản (số dòng, chỗ trống đánh số) giữ nguyên.
 - Nguồn: SRS mục 3 ("Khi nguồn là chùm"), mục 5; AC03.
 - Tiêu chí chấp nhận:
   - **AC-16** Bài từ `TSA_PART_READING`: môn hiện một dòng "2 bài đọc × 10 câu" và bảng 10 vị trí như trên; tổng hiện 14/4/2 và 4/8/8.
   - **AC-17** (SRS AC03) Ngân hàng có ba chùm 10 câu con, trong đó chùm C có câu thứ 10 là Một lựa chọn: đề sinh ra không bao giờ có chùm C. Chuyển một trong hai chùm còn lại về trạng thái chưa Sẵn sàng: kiểm tra báo lỗi chặn tại phần Đọc hiểu: "Đọc hiểu cần 2 bài đọc khác nhau × 10 câu con. Hiện có 1 chùm đáp ứng đủ ma trận kỹ năng."
   - **AC-18** Chùm có câu thứ 2 mức Thông hiểu (vị trí 2 đòi Nhận biết): bị loại; đổi độ khó câu con đó thành Nhận biết và đưa câu về Sẵn sàng: chùm được chọn.
+  - **AC-80** *(Nguồn chùm)* Ba chùm 10 câu con đúng mọi điều kiện vị trí: chùm P có ngữ liệu và cả 10 câu con mang `VAN12-13283`: được chọn; chùm Q chỉ ngữ liệu mang `VAN12-13283`, câu con không mang mã nào trong nhánh: bị loại; chùm R có 9 câu con mang `VAN12-13283` và 1 câu không mang mã nào trong nhánh: bị loại. Quy tắc nguồn của dòng đổi thành hai nút riêng `VAN12-13283` hoặc `VAN12-13284`, chùm S có 5 câu con mang mỗi mã: bị loại (câu con phải cùng nhánh của một nút nguồn). Gắn `VAN12-13283` cho đủ 10 câu con của Q: Q được chọn. Câu con của P mang thêm một mã ngoài nhánh: P vẫn được chọn.
+  - **AC-81** *(Đổi cỡ)* Dòng 2 × 10 có 10 điều kiện vị trí: đổi cỡ thành 7 thì có lỗi tại ô cỡ nêu vị trí 8–10, không lưu được, 10 điều kiện còn nguyên; xóa điều kiện 8–10 rồi lưu được, tải lại vẫn 7 điều kiện. Đổi sang cỡ 5–7: lỗi "Điều kiện vị trí cần cỡ chùm cố định"; bấm "Bỏ mọi điều kiện vị trí", đồng ý: lưu được. Gửi thẳng `PUT` có điều kiện hở (vị trí 1–4, 6–10) hoặc chồng: bị từ chối.
+  - **AC-82** *(Hình dạng)* Ngân hàng có câu con Đúng/Sai 2, 3, 4, 5 mệnh đề cùng mọi điều kiện khác của vị trí 3: chỉ chùm có câu con 3 hoặc 4 mệnh đề được chọn; kiểm tra, xem trước và lượt thật cho cùng kết quả.
   - **AC-19** Trong đề sinh ra, hai chùm là hai ngữ liệu khác nhau; mỗi ngữ liệu hiện một lần; 10 câu con của mỗi chùm liền nhau, đúng thứ tự soạn.
   - **AC-20** (SRS AC05) Bài Đọc hiểu tùy chỉnh: 2 bài đọc, chùm trong khoảng cỡ 5–7, tổng 12 câu, không điều kiện vị trí: lưu được; đề có đúng 2 chùm, tổng 12 câu đánh số 1–12.
 
@@ -207,36 +225,58 @@ Ba môn `LY`, `HOA`, `SINH` của TSA mở form Danh sách dòng. Dưới mục 
   | Hóa học | 13 | 3 / 5 / 5 | 3 / 6 / 4 |
   | Sinh học | 13 | 3 / 3 / 7 | 3 / 6 / 4 |
 
-- **Chùm trong khoảng (mới).** Dòng chùm khai được **số chùm** cố định hoặc từ a đến b, và **cỡ chùm** cố định hoặc từ c đến d câu con, cùng **tổng câu con** của dòng. Bộ sinh chọn số chùm và từng cỡ chùm sao cho tổng đúng bằng tổng câu con. Hai kiểu đang có (cỡ cố định, cỡ linh hoạt chỉ khai tổng) giữ nguyên nghĩa và dữ liệu. Giới hạn nhập: 1 ≤ a ≤ b ≤ 20; 2 ≤ c ≤ d ≤ 20; a × c ≤ tổng câu con ≤ b × d, sai thì lỗi tại ô và chặn lưu.
-- **Mẫu của mỗi môn** (tạm theo Q-4, phương án A): một dòng chùm, số chùm 2–3, cỡ 3–5, tổng câu con bằng số câu của môn (Vật lí 14, Hóa học 13, Sinh học 13); không có dòng câu đơn. Quản trị viên thêm dòng câu đơn cho số vị trí còn lại khi giảm tổng câu con của chùm.
-- **Chỉ tiêu "ít nhất N" theo dạng trả lời (mới).** Mỗi môn khai được, theo từng dạng trả lời, "Đúng N" hoặc "Ít nhất N", đếm trên **câu đánh số** của cả môn, gồm câu con của chùm. Mẫu đặt cho mỗi môn Khoa học: Điền đáp án định lượng, ít nhất 1. Câu điền của môn khác không bù được. Chỉ tiêu "Đúng N" đang có giữ nguyên nghĩa.
+- **Chùm trong khoảng (mới).** Dòng chùm khai được **số chùm** cố định hoặc từ a đến b, và **cỡ chùm** cố định hoặc từ c đến d câu con, cùng **tổng câu con** của dòng. Bộ sinh chọn số chùm và từng cỡ chùm sao cho tổng đúng bằng tổng câu con. Hai kiểu đang có (cỡ cố định, cỡ linh hoạt chỉ khai tổng) giữ nguyên nghĩa và dữ liệu. Giới hạn nhập: 1 ≤ a ≤ b ≤ 20; 2 ≤ c ≤ d ≤ 20; phải có **một số chùm nguyên k** trong [a, b] với k × c ≤ tổng câu con ≤ k × d. Sai thì lỗi số học tại ô và chặn lưu, ở cả form và máy chủ; lỗi này tách khỏi lỗi thiếu nguồn (thêm câu vào ngân hàng không sửa được lỗi số học). Ví dụ: 2–3 chùm, cỡ 4–4, tổng 9: không có k (8 hoặc 12), lỗi "Không chia được 9 câu thành 2–3 chùm cỡ 4"; tổng 8 hoặc 12: hợp lệ. Một dòng chỉ dùng một kiểu khai: gửi cùng lúc cặp cố định cũ (`setCount`, `setSize`) và khoảng mới thì máy chủ từ chối.
+- **Mẫu của mỗi môn** (D-19): 3 chùm, không có câu đơn. Mẫu nạp một dòng chùm "3 chùm × 4–5 câu con, tổng 14" cho Vật lí (chỉ ghép được 5 + 5 + 4) và "3 chùm × 4–5, tổng 13" cho Hóa học, Sinh học (chỉ ghép được 5 + 4 + 4). Bộ sinh chọn chùm nào mang cỡ nào.
+- **Giới hạn của ba môn Khoa học TSA** (D-19, theo SRS mục 6), áp cho cả môn, cộng mọi dòng: tổng số chùm của môn từ 2 đến 3; mỗi chùm 3–5 câu con; số câu của môn bằng mục tiêu (mẫu 14/13/13); có ít nhất 1 câu điền định lượng. Trong giới hạn đó quản trị viên thêm, xóa chùm (đổi số chùm hoặc thêm, xóa dòng chùm), đổi cỡ chùm, thêm dòng câu đơn. Ví dụ hợp lệ: Vật lí 2 chùm × 5 + 4 câu đơn = 14; không hợp lệ: 4 chùm, hoặc một chùm cỡ 6, hoặc 1 chùm. Vượt giới hạn: lỗi ngay khi nhập tại ô liên quan, chặn lưu; máy chủ dùng cùng quy tắc, từ chối `PUT` trái giới hạn. Giới hạn chung 1–20 của chùm trong khoảng chỉ áp ở môn khác.
+- **Phần mới so với hai kiểu chùm đang có:** (1) khai khoảng số chùm và khoảng cỡ chùm trên cùng một dòng (đang có: cặp cố định, hoặc chỉ tổng); (2) giới hạn số chùm tính trên cả môn qua nhiều dòng; (3) giới hạn riêng của kỳ TSA cho ba môn Khoa học, khai trong hồ sơ cấu trúc của kỳ chứ không viết cứng theo mã kỳ như `SubjectFormLimits` của HSA, QDA.
+- **Chỉ tiêu "ít nhất N" theo dạng trả lời (mới).** Mỗi môn khai được một danh sách chỉ tiêu dạng; mỗi mục gồm: dạng trả lời, **tập định dạng nhập** (`answerFormat`, tùy chọn; để trống là mọi định dạng), toán tử "Đúng" hoặc "Ít nhất", và N (số nguyên ≥ 1).
+  - **Đơn vị đếm** là câu đánh số: câu đơn, và **từng câu con** của chùm xét riêng theo dạng và định dạng của chính nó. Không lọc cả chùm: chùm có một câu con điền định lượng và chín câu con khác dạng vẫn đóng góp đúng 1 vào mục "Điền định lượng".
+  - Một câu đánh số khớp mục khi cùng dạng và (tập định dạng trống hoặc định dạng của câu nằm trong tập). Câu trả lời ngắn không khai định dạng không khớp mục có tập định dạng.
+  - **Danh sách chỉ có "Đúng"** giữ nguyên nghĩa đang có: tổng các N phải bằng số câu của môn (`SubjectQuota.java:10`), dữ liệu cũ không đổi.
+  - **Danh sách có ít nhất một mục "Ít nhất":** tổng mọi N ≤ số câu của môn; phần còn lại là câu tự do, dạng nào cũng được (trong giới hạn các dòng). Tổng vượt: lỗi tại danh sách, chặn lưu.
+  - Hai mục cùng dạng và cùng tập định dạng: lỗi trùng, chặn lưu. Hai mục mà tập định dạng giao nhau: lỗi chồng, chặn lưu.
+  - Mẫu đặt cho mỗi môn Khoa học một mục: Trả lời ngắn, định dạng {`INTEGER`, `DECIMAL`, `FRACTION`}, Ít nhất 1 (gọi là "Điền đáp án định lượng"). Câu điền của môn khác không bù được.
 - **Kiểm tra khả thi đồng thời.** Kiểm tra phải trả lời câu "có tồn tại một đề thỏa cùng lúc" số chùm, cỡ chùm, tổng câu con, lớp, độ khó, chỉ tiêu dạng trả lời và quy tắc MAPID của môn, kể cả khi từng chỉ tiêu xét riêng đều đủ nguồn.
-- **Ma trận chuyên đề × độ khó** (phụ lục B): mẫu nạp cho mỗi môn một bảng phân bổ theo chuyên đề và độ khó ở mức **Chỉ đối chiếu** (tạm theo Q-4, phương án A): hiện trong khối Phân bổ đối chiếu của môn với số mục tiêu của từng ô, và số thực tế của đề ở màn xem trước; không chặn sinh đề, không chặn công bố. Quản trị viên chuyển từng dòng chuyên đề sang Bắt buộc được; khi đó dòng tham gia kiểm tra khả thi. Bảng này phải dùng được **cùng lúc** với quy tắc MAPID của môn (hiện trạng: `topicQuotas` bị bỏ qua khi mục có `mapidMode`).
+- **Ma trận chuyên đề × độ khó** (phụ lục B): mẫu nạp cho mỗi môn một bảng phân bổ theo chuyên đề và độ khó ở mức **Bắt buộc** (D-20): mọi dòng tham gia kiểm tra khả thi, sinh đề và công bố. Thiếu nguồn thì kiểm tra báo thiếu **theo từng dòng chuyên đề** (dòng, độ khó, cần bao nhiêu, có bao nhiêu); hệ thống không tự bỏ hay nới dòng nào. Quản trị viên tự nới bằng cách chuyển từng dòng sang Chỉ đối chiếu, hoặc sửa số của ô; dòng Chỉ đối chiếu vẫn hiện số mục tiêu và số thực tế của đề ở màn xem trước. Bảng này phải dùng được **cùng lúc** với quy tắc MAPID của môn (hiện trạng: `topicQuotas` bị bỏ qua khi mục có `mapidMode`). Cách đếm (D-16):
+  - Mỗi **ô có số n > 0** của dòng Bắt buộc là một mức tối thiểu: đề có ít nhất n câu đánh số mang MAPID của dòng (nút hoặc nút con) ở đúng độ khó của ô. Ô "–" (0) **không** là ràng buộc: không cấm câu của chuyên đề đó ở độ khó đó.
+  - Đơn vị đếm là câu đánh số; câu con của chùm đếm theo MAPID và độ khó của chính nó.
+  - Một câu đánh số chỉ được tính cho **một** ô trong cả bảng, kể cả khi nó khớp nhiều dòng. Ví dụ: hai dòng Sinh 11 "Trao đổi chất ở thực vật" và "ở động vật" cùng nút `SINH11-12819`, cùng mức Thông hiểu 1: khi cả hai Bắt buộc thì cần 2 câu khác nhau thuộc nút đó mức Thông hiểu; một câu không làm hai dòng cùng đạt.
+  - Dòng Chỉ đối chiếu hiện số thực tế theo cùng cách đếm.
+  - **Bảng chuyên đề và chùm.** Câu con của chùm đếm theo MAPID, khối lớp, độ khó của chính nó, nên một chùm có thể đóng góp cho nhiều dòng chuyên đề. Với mẫu (3 chùm, phụ lục B Bắt buộc), một đề Vật lí hợp lệ cần ba chùm mà câu con trải trên 11 chương: ví dụ chùm lớp 10 gồm 5 câu con Động học 2 (NB, TH), Động lực học 1 (TH), Năng lượng 1 (VD), Động lượng 1 (VD); chùm lớp 11 gồm Dao động, Sóng, Điện trường, Dòng điện 2; chùm lớp 12 gồm Nhiệt 2, Từ trường, Hạt nhân. Tức là ngân hàng phải có chùm nhiều chương trong cùng một khối lớp; chùm chỉ một chương không bao giờ thỏa được bảng Bắt buộc. Đây là hệ quả cho người soạn nội dung, nêu ở mục 6a và hỏi xác nhận ở Q-8.
+  - Bảng của TSA chứa được tới 20 dòng mỗi môn (mẫu dùng 11, 13, 11); giới hạn 8 dòng `topicQuotas` mặc định của kỳ khác không đổi. Chuyển dòng từ Bắt buộc về Chỉ đối chiếu không bao giờ chặn lưu.
+  - Dòng Bắt buộc có MAPID nằm ngoài quy tắc nguồn của môn: lỗi xung đột tại dòng đó (không thể có câu thỏa cả hai).
 - **Một đồng hồ.** Ba môn dùng chung 60 phút của phần (R-11). Bài theo một môn Khoa học có thời lượng riêng do quản trị viên nhập (R-8).
 - **Chùm liên môn:** ngoài phạm vi (Q-5). Chùm có nội dung liên môn vẫn nằm trong đúng một môn như mọi câu của ngân hàng.
 - Nguồn: SRS mục 3, 6, phụ lục B; AC04.
 - Tiêu chí chấp nhận:
-  - **AC-21** Bài từ `TSA_PART_SCIENCE`: cây bên trái hiện Khoa học với ba môn; mỗi môn hiện chỉ tiêu lớp và độ khó đúng bảng trên, một dòng chùm "2–3 chùm × 3–5 câu, tổng n câu", và chỉ tiêu "Điền đáp án định lượng: ít nhất 1".
-  - **AC-22** Vật lí 14 câu chỉ lấy chùm, ngân hàng chỉ có chùm cỡ 5, 5, 4 thỏa điều kiện: đề lấy đúng ba chùm đó, tổng 14. Ngân hàng chỉ có ba chùm cỡ 5 (không ghép ra 14 với 2–3 chùm cỡ 3–5): kiểm tra báo lỗi chặn tại Vật lí, nêu số chùm, cỡ chùm và tổng cần.
+  - **AC-21** Bài từ `TSA_PART_SCIENCE`: cây bên trái hiện Khoa học với ba môn; mỗi môn hiện chỉ tiêu lớp và độ khó đúng bảng trên, một dòng chùm "3 chùm × 4–5 câu, tổng n câu" (n = 14, 13, 13), không có dòng câu đơn, chỉ tiêu "Điền đáp án định lượng: ít nhất 1", và bảng chuyên đề của phụ lục B ở mức Bắt buộc.
+  - **AC-22** Vật lí 14 câu chỉ lấy chùm, ngân hàng chỉ có chùm cỡ 5, 5, 4 thỏa điều kiện: đề lấy đúng ba chùm đó, tổng 14. Ngân hàng chỉ có ba chùm cỡ 5 (không ghép ra 14 với 3 chùm cỡ 4–5): kiểm tra báo lỗi chặn tại Vật lí, nêu số chùm, cỡ chùm và tổng cần.
+  - **AC-91** *(Giới hạn Khoa học TSA)* Ở Vật lí: đổi thành 2 chùm × 5 và thêm dòng câu đơn 4 câu: lưu được. Đổi số chùm thành 4, hoặc cỡ thành 3–6, hoặc thêm dòng chùm thứ hai khiến tổng số chùm của môn thành 4, hoặc chỉ còn 1 chùm: lỗi ngay tại ô, không lưu được; gửi thẳng `PUT` cùng dữ liệu: máy chủ từ chối với cùng lỗi. Cùng thao tác ở môn Hóa học của bài HSA: theo giới hạn HSA như hôm nay.
   - **AC-23** (SRS AC04) Khoa học đủ 40 câu theo lớp và độ khó, Vật lí có 3 câu điền định lượng, Hóa học không có câu nào: kiểm tra báo lỗi chặn trỏ môn Hóa học: "Hóa học có đủ 13 câu theo lớp, nhưng chưa ghép được đề có ít nhất 1 câu điền định lượng cùng các điều kiện chùm hiện tại." Vật lí và Sinh học không có lỗi này.
   - **AC-24** Một câu con dạng điền định lượng nằm trong chùm của Hóa học đủ để AC-23 hết lỗi; một câu trả lời ngắn không có `answerFormat` số thì không đủ.
-  - **AC-25** *(Từ chối)* Nhập số chùm 2–3, cỡ 3–5, tổng câu con 16: lỗi tại ô tổng ("Tối đa 15 câu với 3 chùm × 5"), không gửi `PUT`. Gửi thẳng API cùng dữ liệu: máy chủ trả lỗi trường, cấu trúc đã lưu không đổi.
+  - **AC-83** *(Đếm chỉ tiêu dạng)* Hóa học 13 câu, chỉ tiêu "Điền định lượng ít nhất 1": (a) 0 câu số: lỗi; (b) 1 câu con `DECIMAL` trong chùm cùng 1 câu con trả lời ngắn không định dạng: đạt, đếm là 1; (c) 2 câu số: đạt, đếm là 2, 11 câu còn lại dạng nào cũng được. Thêm "Một lựa chọn: đúng 10": tổng 11 ≤ 13, lưu được; đổi thành "đúng 13": tổng 14 > 13, lỗi tại danh sách. Hai mục "Trả lời ngắn {`DECIMAL`}" và "Trả lời ngắn {`DECIMAL`, `INTEGER`}": lỗi chồng. Bài V-ACT có danh sách chỉ tiêu "Đúng" cũ: mở, lưu không sửa, thân `PUT` không đổi.
+  - **AC-25** *(Từ chối)* Nhập số chùm 2–3, cỡ 3–5, tổng câu con 16: lỗi tại ô tổng ("Tối đa 15 câu với 3 chùm × 5"), không gửi `PUT`. Gửi thẳng API cùng dữ liệu: máy chủ trả lỗi trường, cấu trúc đã lưu không đổi. Số chùm 2–3, cỡ 4–4: tổng 9 bị từ chối, tổng 8 và 12 lưu được. Số chùm 3–2 (cận đảo), số chùm 0, cỡ 1: lỗi tại ô. Gửi cùng lúc `setCount = 2` và khoảng số chùm 2–3: máy chủ từ chối.
   - **AC-26** Bài HSA, V-ACT có chùm cỡ cố định hoặc cỡ linh hoạt lưu trước khi có "chùm trong khoảng": mở, lưu không sửa thì thân `PUT` giống bản đã nạp; đề sinh ra với cùng hạt giống không đổi.
-  - **AC-27** Môn Vật lí của mẫu: khối Phân bổ đối chiếu hiện 11 dòng chuyên đề của phụ lục B với số Nhận biết / Thông hiểu / Vận dụng; đề thiếu câu "Động lượng" vẫn sinh và công bố được; chuyển dòng "Động lượng" sang Bắt buộc khi ngân hàng không có câu phù hợp: kiểm tra báo lỗi chặn tại dòng đó.
+  - **AC-27** Môn Vật lí của mẫu: bảng chuyên đề hiện 11 dòng của phụ lục B, mức Bắt buộc, với số Nhận biết / Thông hiểu / Vận dụng. Ngân hàng không có câu "Động lượng" mức Vận dụng: kiểm tra báo lỗi chặn tại dòng "Động lượng" ("cần 1 câu Vận dụng, có 0"), không sinh đề, không công bố được; các dòng khác không bị bỏ. Quản trị viên chuyển dòng đó sang Chỉ đối chiếu: lỗi hết, đề sinh được, màn xem trước hiện dòng đó 0/1.
+  - **AC-84** *(Đếm bảng chuyên đề)* Sinh học của mẫu (hai dòng Sinh 11 cùng `SINH11-12819` mức Thông hiểu 1, cả hai Bắt buộc). Ngân hàng chỉ có 1 câu thuộc nút đó mức Thông hiểu: kiểm tra báo lỗi chặn (cần 2, có 1); thêm một câu thứ hai: đạt. Đề có câu Vật lí "Động lượng" mức Nhận biết (ô "–") khi dòng Động lượng Bắt buộc: không lỗi. Bảng 13 dòng Bắt buộc của Hóa học khi môn ở chế độ "Theo ma trận MAPID": lưu được (không có lỗi giới hạn 8 dòng), bảng vẫn có hiệu lực. Chuyển cả 13 dòng về Chỉ đối chiếu: lưu được.
   - **AC-28** *(Giới hạn)* Bài HSA Lí vẫn chịu `SECTION_SET_COUNT_RANGE`, `SHORT_ANSWER_MIN` như hôm nay; bài TSA không bao giờ nhận hai mã đó (TSA dùng chỉ tiêu khai trong cấu trúc).
 
 ### R-6 Quy tắc MAPID cho TSA
 
 - Năm môn của TSA dùng bộ chọn MAPID kiểu HSA với luồng `ROW_RULES` (quy tắc ở mức môn và quy tắc riêng của từng dòng), hai chế độ "Không giới hạn MAPID" và "Theo ma trận MAPID", bốn loại quy tắc (phải xuất hiện, số lượng Đúng N / Ít nhất N, chỉ xuất hiện ở nhóm này, chỉ lấy nguồn từ các MAPID). Nghĩa của từng loại, quy tắc ngân sách lồng nhau, mã `MAPID_RULE_CONFLICT` và các loại xung đột giữ nguyên như FTM R-5, R-18; một dòng là một nhóm.
 - Cây chọn giới hạn trong cây kiến thức của môn. Một câu có nhiều MAPID chỉ đếm một lần trong cùng một chỉ tiêu. Câu con của chùm và câu chọn ngẫu nhiên đều tính vào số của phạm vi chứa nó.
-- **Mẫu và ánh xạ.** Mẫu nạp nguồn MAPID của dòng theo cột "MAPID ứng viên" ở phụ lục A (Toán) và nguồn của dòng chùm Đọc hiểu ở phụ lục B. Ba môn Khoa học của mẫu ở chế độ "Không giới hạn MAPID"; chuyên đề của phụ lục B đi vào bảng đối chiếu (R-5). Bảng ánh xạ là **ứng viên, chờ chuyên môn xác nhận** (Q-3).
-- **Chưa ánh xạ.** Dòng của mẫu mà tên chuyên đề chưa có MAPID hiện "Chờ mapping" ngay tại dòng. Hệ thống không tự bỏ điều kiện để sinh đủ đề: dòng vị trí "Chờ mapping" là lỗi chặn công bố tại đúng dòng đó cho tới khi quản trị viên gắn MAPID hoặc chủ động chọn "Không giới hạn MAPID" cho dòng.
-- **Mã không còn tồn tại.** Môi trường mà một mã MAPID của mẫu không có trong danh mục: dòng đó hiện "Chờ mapping" như trên; việc nạp mẫu không lỗi.
+- **Mẫu và ánh xạ.** Mẫu nạp nguồn MAPID của dòng theo cột "MAPID ứng viên" ở phụ lục A (Toán) và nguồn của dòng chùm Đọc hiểu ở phụ lục B. Ba môn Khoa học của mẫu ở chế độ "Không giới hạn MAPID"; chuyên đề của phụ lục B đi vào bảng chuyên đề Bắt buộc (R-5). Bảng ánh xạ là **ứng viên cấp chương, chờ chuyên môn xác nhận** (D-18); nút sai được sửa trong tệp mẫu, không đổi mã nút trong danh mục.
+- **Mã trong mẫu, UUID trong bài.** Mẫu lưu MAPID bằng mã nút (ví dụ `2D1`, `VAN12-13282`) kèm tên để hiện. Mã được đổi sang nút của **môi trường đang chạy** đúng một lần, lúc tạo bài từ mẫu; quy tắc của bài lưu UUID như mọi quy tắc MAPID hôm nay. Mã không tìm thấy hoặc nút đã ngừng dùng thì giữ lại trong bài dưới dạng "mã chưa giải" kèm tên, để hiện và để quản trị viên chọn lại; không bao giờ lưu UUID của môi trường khác.
+- **Bổ sung mapping về sau** (thêm nút vào danh mục) không tự đổi bài đã tạo: bản nháp vẫn hiện "Chờ mapping" cho tới khi quản trị viên chọn lại nút; bài đã công bố và phiên bản đã giao không đổi.
+- **"Chờ mapping" là trạng thái của dòng, không của môn.** Dòng có ít nhất một mã chưa giải hiện "Chờ mapping (k/n mã)" ngay tại dòng và là lỗi chặn công bố tại đúng dòng đó. Hệ thống không tự bỏ mã, không tự đổi chế độ MAPID của môn, không bỏ quy tắc nguồn của môn hay quy tắc của dòng khác. Quản trị viên hết lỗi bằng một trong hai cách: chọn nút thay cho mã chưa giải, hoặc xóa mã đó khỏi quy tắc của dòng (nếu là mã cuối cùng thì quy tắc của dòng bị bỏ, dòng chỉ còn chịu quy tắc của môn). Khác với lựa chọn chủ động "Không giới hạn MAPID" ở mức môn.
+- Việc nạp mẫu và tạo bài không lỗi khi có mã chưa giải.
 - Nguồn: SRS mục 3, mục 9 (đoạn cuối); FTM R-5, R-18; quyết định 2026-11-26.
 - Tiêu chí chấp nhận:
   - **AC-29** Môn Toán của bài TSA: màn sửa dòng vị trí 22 có bảng quy tắc MAPID riêng của dòng với nguồn `2D1`; cây chọn chỉ có nút của môn Toán.
   - **AC-30** Môn Toán "Tùy chỉnh": toàn môn "đúng 3 câu Hàm số", dòng Điền đáp án "ít nhất 2", dòng Đúng/Sai "ít nhất 2": ô số báo giới hạn ngay khi gõ theo quy tắc ngân sách lồng nhau, không lưu được; đổi toàn môn thành "ít nhất 3": lưu được, hiện "Đã đủ nhờ các nhóm".
-  - **AC-31** Xóa (ngừng dùng) nút MAPID của vị trí 5 trong danh mục thử nghiệm rồi tạo bài từ mẫu: dòng 5 hiện "Chờ mapping"; kiểm tra toàn bài có một lỗi chặn trỏ dòng 5; chọn "Không giới hạn MAPID" cho dòng 5 thì lỗi hết.
+  - **AC-31** Xóa (ngừng dùng) nút MAPID của vị trí 5 trong danh mục thử nghiệm rồi tạo bài từ mẫu: dòng 5 hiện "Chờ mapping (1/1 mã)"; kiểm tra toàn bài có một lỗi chặn trỏ dòng 5; chế độ MAPID của môn và quy tắc của các dòng khác không đổi. Chọn lại nút cho dòng 5, hoặc xóa mã đó khỏi dòng 5: lỗi hết.
+  - **AC-85** *(Mất một phần)* Ngừng dùng `2H5` nhưng giữ `2H2`, tạo bài: dòng 35 hiện "Chờ mapping (1/2 mã)", quy tắc nguồn của dòng vẫn còn `2H2`; lỗi chặn tại dòng 35 cho tới khi chọn lại hoặc xóa `2H5`.
+  - **AC-86** *(Hai môi trường)* Cùng mẫu `TSA_PART_MATH`, hai CSDL có nút `2D1` với hai UUID khác nhau: bài tạo ở mỗi nơi lưu UUID của chính nơi đó; dòng 22 ở cả hai nơi lấy đúng câu thuộc `2D1` của nơi đó. Tạo bài khi chưa có `2D1`, sau đó thêm `2D1` vào danh mục: bản nháp vẫn "Chờ mapping" ở các dòng dùng `2D1` cho tới khi chọn lại; một bài đã công bố trước đó không đổi.
   - **AC-32** Một câu gắn cả `2D1` và `2D4`, quy tắc toàn môn "đúng 1 câu thuộc `2D1` hoặc `2D4`": câu đó được đếm là 1.
 
 ### R-7 Dạng câu và chấm điểm của kỳ TSA
@@ -246,16 +286,19 @@ Ba môn `LY`, `HOA`, `SINH` của TSA mở form Danh sách dòng. Dưới mục 
 
   | Dạng của SRS | Loại câu dùng | Cách chấm trong bài TSA |
   |---|---|---|
-  | Một lựa chọn | `SINGLE_CHOICE`, mẫu đòi 4 phương án | Đúng phương án thì đủ điểm. Đảo phương án giữ ánh xạ như hôm nay |
-  | Đúng/Sai nhiều ý | `TRUE_FALSE`, mẫu đòi 3 hoặc 4 mệnh đề | **Chấm trọn câu:** mọi mệnh đề đúng mới đủ điểm; sai hoặc bỏ trống một mệnh đề thì 0 |
+  | Một lựa chọn | `SINGLE_CHOICE`, mẫu đòi đúng 4 phương án | Đúng phương án thì đủ điểm. Đảo phương án giữ ánh xạ như hôm nay |
+  | Đúng/Sai nhiều ý | `TRUE_FALSE`, mẫu đòi 3 **hoặc** 4 mệnh đề | **Chấm trọn câu:** mọi mệnh đề đúng mới đủ điểm; sai hoặc bỏ trống một mệnh đề thì 0 |
   | Điền đáp án | `SHORT_ANSWER` | So khớp chính xác với các đáp án đã khai, như hôm nay. Chỉ nhận biến thể đã khai ("0,25" và "0.25" phải cùng được khai mới cùng đúng) |
-  | Kéo thả | `MATCHING` (D-3) | **Chấm trọn câu:** mọi mục trái ghép đúng mới đủ điểm; sai hoặc bỏ trống một mục thì 0 |
+  | Kéo thả | `MATCHING` (D-12) | **Chấm trọn câu:** mọi mục trái ghép đúng mới đủ điểm; sai hoặc bỏ trống một mục thì 0 |
+
+- **Điều kiện hình dạng nhiều giá trị (mới).** Điều kiện hình dạng của nhóm và của vị trí câu con nhận được một **tập** giá trị cho mỗi trường (ví dụ số mệnh đề ∈ {3, 4}); dữ liệu một giá trị đang có giữ nguyên nghĩa. Áp như nhau cho câu đơn và câu con, và như nhau ở kiểm tra, xem trước, lượt thật. Mẫu TSA đặt {3, 4} mệnh đề cho mọi nhóm, vị trí Đúng/Sai và {4} phương án cho mọi nhóm, vị trí Một lựa chọn.
   | Câu chùm | `QUESTION_SET` | Chấm từng câu con độc lập theo dạng của nó; ngữ liệu không có điểm |
 
 - **Chấm trọn câu là quy tắc của kỳ, không phải của câu** (D-5). Trong bài TSA, mọi câu Đúng/Sai và Ghép đôi được chấm trọn câu, dù câu đó trong ngân hàng khai chấm theo từng mệnh đề, theo bảng, hay theo từng cặp. Cùng câu đó dùng ở kỳ khác vẫn chấm theo cách của kỳ đó. Kết quả của câu chấm trọn chỉ có ba trạng thái: đúng, sai, bỏ trống; không có "đúng một phần".
-- **Loại câu ngoài bảng.** Nhóm của bài TSA lấy câu Nhiều đáp án, Điền khuyết, Tự luận vẫn được phép về dữ liệu (không cấm ở cấu trúc) và chấm theo cách chung đang có; mẫu TSA không dùng ba loại này.
+- **Loại câu ngoài bảng.** Mẫu TSA không dùng Nhiều đáp án, Điền khuyết, Tự luận. Bài TSA tùy chỉnh có được dùng ba loại này không, và nếu có thì đơn vị đếm, điểm mỗi câu, trạng thái chờ chấm tay ra sao: **chờ Q-7**. Tạm theo phương án đề nghị: form TSA không có ba loại này và máy chủ từ chối nhóm của bài TSA lấy chúng, để mọi câu đánh số đều 1 điểm và chấm tự động (AC-59).
 - **Hiện cho quản trị viên và học viên.** Màn sửa dòng Đúng/Sai và Kéo thả của TSA ghi "Đúng trọn câu mới được điểm". Màn chuẩn bị và màn xem lại của học viên ghi cùng ý ở câu thuộc hai dạng này. Yêu cầu làm tròn của câu điền (`inputHint`) hiện ngay tại câu như hôm nay.
-- **Phiên bản đã giao.** Lượt đã nộp giữ đáp án, điểm và cấu hình của phiên bản đề đã giao; công bố bản sửa không đổi kết quả cũ.
+- **Câu con.** Chấm trọn câu áp cho câu Đúng/Sai và Ghép đôi ở mọi chỗ trong bài TSA, kể cả khi là câu con của chùm. Chấm thử ở xem trước và chấm lượt thật dùng cùng chính sách và cho cùng kết quả trên cùng câu trả lời.
+- **Phiên bản đã giao.** Lượt chấm theo phiên bản câu hỏi và cấu hình đã chụp lúc lượt bắt đầu (`questionId`, `questionVersionNo`, kể cả câu con), dù bản mới được công bố khi lượt còn đang làm, dù học viên tiếp tục trên thiết bị khác. Lượt bắt đầu sau khi công bố dùng bản mới. Công bố bản sửa không đổi kết quả đã có.
 - Nguồn: SRS mục 7; AC07; `ItemGrader.java`, `GradingPolicies.java`.
 - Tiêu chí chấp nhận:
   - **AC-33** (SRS AC07) Trong một lượt TSA: câu Đúng/Sai 4 mệnh đề trả lời đúng 3 nhận 0 điểm; câu kéo thả 4 vị trí sai 1 nhận 0 điểm; chùm 3 câu con đúng 2 nhận 2 điểm; mỗi câu đúng hết nhận 1 điểm.
@@ -264,6 +307,8 @@ Ba môn `LY`, `HOA`, `SINH` của TSA mở form Danh sách dòng. Dưới mục 
   - **AC-36** Câu điền có đáp án khai "0,25": học viên nhập "0,25" nhận 1 điểm; nhập "0.25" nhận 0 điểm; khai thêm "0.25" ở phiên bản câu mới thì lượt mới nhận 1 điểm, lượt cũ không đổi.
   - **AC-37** Bài FULL nộp với 30 câu Toán đúng, 12 câu Đọc hiểu đúng, 25 câu Khoa học đúng: kết quả hiện 67/100, điểm phần 30/40, 12/20, 25/40.
   - **AC-38** (SRS AC07, vế sau) Sau khi công bố bản sửa đổi đáp án một câu, mở lại kết quả của lượt đã nộp trước đó: điểm, đáp án đúng hiển thị và trạng thái từng câu không đổi.
+  - **AC-87** *(Câu con, một bộ dữ liệu cho chấm thử và chấm thật)* Chùm có ba câu con: Đúng/Sai 4 mệnh đề, Ghép đôi 3 cặp, Một lựa chọn. Bốn bộ trả lời: (a) Đúng/Sai sai 1 ý, Ghép đôi đúng hết, Một lựa chọn đúng → 2 điểm; (b) Đúng/Sai đúng hết, Ghép đôi sai 1 cặp, Một lựa chọn đúng → 2; (c) bỏ trống hết → 0, cả ba bỏ trống; (d) đúng hết → 3. Chấm thử ở xem trước và chấm lượt thật cho cùng điểm, cùng trạng thái từng câu con.
+  - **AC-88** *(Đổi phiên bản giữa lượt)* Học viên bắt đầu lượt trên phiên bản câu A; quản trị viên công bố phiên bản B đổi đáp án một câu con Ghép đôi; học viên tiếp tục trên thiết bị khác rồi nộp: lượt hiện và chấm theo A (nội dung, đáp án, điểm). Lượt mới bắt đầu sau đó dùng B.
   - **AC-39** *(Không đổi kỳ khác)* Bộ kiểm thử chấm điểm của 9 kỳ hiện có chạy lại cho cùng kết quả; câu Ghép đôi trong bài V-SAT vẫn chấm theo từng cặp.
 
 ### R-8 Phạm vi bài: đầy đủ, theo phần, theo môn hoặc chủ đề
@@ -272,7 +317,7 @@ Ba môn `LY`, `HOA`, `SINH` của TSA mở form Danh sách dòng. Dưới mục 
 - **Theo phần:** chọn Toán học, Đọc hiểu hoặc Khoa học; kế thừa cấu trúc, thời lượng và điểm của phần.
 - **Theo môn hoặc chủ đề:** chọn một trong năm môn. "Theo chủ đề" là bài theo môn có quy tắc MAPID nguồn và chỉ tiêu riêng; không có phạm vi thứ tư. Quản trị viên đặt số câu, thời lượng, thang điểm của bài luyện.
 - **Thời lượng riêng.** Bài `SUBJECT` của TSA bắt buộc có thời lượng do quản trị viên nhập ở bước 1; để trống thì lưu nháp được, công bố bị chặn với lỗi trỏ ô thời lượng.
-- **Số liệu thực tế.** Khi số câu, thời gian hoặc điểm khác mẫu, phần giới thiệu của bài (bước 1, tổng quan, thẻ bài ở cổng học viên, màn chuẩn bị) hiện số của chính bài đó, không hiện số của mẫu.
+- **Số liệu thực tế.** Khi số câu, thời gian hoặc điểm khác mẫu (kể cả bài FULL đã sửa), mọi chỗ hiện số (bước 1, tổng quan, thẻ bài ở cổng học viên, màn chuẩn bị, xem trước, bảng câu hỏi, khôi phục, kết quả) hiện số của chính bài đó, không hiện số của mẫu. Dải câu của từng phần, môn là dải cộng dồn theo số câu thật: bài FULL có Toán 39 câu thì Đọc hiểu là 40–59, Vật lí bắt đầu ở 60. Đồng hồ từng phần lấy thời lượng của phần trong phiên bản đề đã giao cho lượt.
 - **Thang điểm.** Thang của bài khai ở bước 1 như mọi kỳ; tổng điểm các câu khác thang thì bước Kiểm tra báo lỗi chặn như hôm nay. Việc tự cộng thang khi thêm, xóa dòng Ngữ văn (FTM R-17) **không áp** cho TSA (D-7).
 - **Đổi kỳ thi hoặc phạm vi của bài đã có cấu trúc.** Khi thay đổi làm mất một phần cấu hình, hộp xác nhận liệt kê các phần, môn bị thay thế; đồng ý mới thay. Đây là hành vi chung đang có ở bước 1; TSA không được bỏ qua nó.
 - Nguồn: SRS mục 1 ("Phạm vi bài được phép tạo", "Căn cứ và cách gọi"), mục 2 ("Đổi phạm vi"); AC05.
@@ -280,20 +325,29 @@ Ba môn `LY`, `HOA`, `SINH` của TSA mở form Danh sách dòng. Dưới mục 
   - **AC-40** Bài theo phần Đọc hiểu từ mẫu: 20 câu, 30 phút, 20 điểm; đề đánh số 1–20; học viên chỉ thấy một phần.
   - **AC-41** (SRS AC05) Bài theo môn Hóa học 13 câu, thời lượng nhập 20 phút, thang 13: thẻ bài và màn chuẩn bị hiện 13 câu, 20 phút, thang 13; đề chỉ có câu Hóa học, đánh số 1–13.
   - **AC-42** *(Từ chối)* Bài theo môn Sinh học chưa nhập thời lượng: công bố bị từ chối, lỗi dẫn tới ô thời lượng ở bước 1; xem trước vẫn mở được.
+  - **AC-89** *(FULL đã sửa)* Bài FULL xóa một dòng Toán và sửa mục tiêu Toán thành 39, thang 99, phần Toán 55 phút: tổng quan, thẻ bài, màn chuẩn bị hiện 99 câu, 145 phút, phần Toán 39 câu · 55 phút; xem trước và lượt thật đánh số Đọc hiểu 40–59, Vật lí 60–73, Hóa học 74–86, Sinh học 87–99; đồng hồ Toán đếm từ 55 phút. Sau đó sửa phần Toán thành 50 phút và công bố lại: lượt đang làm vẫn 55 phút, lượt mới 50 phút.
   - **AC-43** Bài FULL đang có cấu trúc đã sửa, đổi phạm vi sang Theo phần → Toán học: hộp xác nhận liệt kê "Tư duy Đọc hiểu" và "Tư duy Khoa học (Vật lí, Hóa học, Sinh học)" sẽ bị bỏ; Hủy thì bài không đổi.
 
 ### R-9 Thao tác trong bước Cấu trúc của bài TSA
 
-- **Dòng.** Ở cả năm môn, quản trị viên thêm, sửa, nhân bản, xóa và đổi thứ tự dòng. Dòng nhân bản đứng ngay sau dòng gốc, sao mọi điều kiện của dòng gốc trừ quy tắc MAPID "chỉ xuất hiện ở nhóm này", có tên "<tên gốc> (bản sao)". Không xóa được dòng cuối cùng của môn. Số câu của môn là tổng các dòng; số câu của phần và của bài tính lại theo.
+- **Dòng.** Ở cả năm môn, quản trị viên thêm, sửa, nhân bản, xóa và đổi thứ tự dòng. Dòng nhân bản đứng ngay sau dòng gốc, sao mọi điều kiện của dòng gốc trừ quy tắc MAPID "chỉ xuất hiện ở nhóm này", có tên "<tên gốc> (bản sao)". Không xóa được dòng cuối cùng của môn.
+- **Mục tiêu và số đã phân bổ** (D-14). Mỗi môn có hai số tách biệt: mục tiêu số câu (nhập ở bước 1 hoặc đầu môn, mẫu nạp sẵn) và số đã phân bổ (tổng các dòng). Thêm, xóa, nhân bản dòng, chuyển cách thiết lập chỉ đổi số đã phân bổ; mục tiêu chỉ đổi khi quản trị viên sửa chính ô mục tiêu. Hai số lệch nhau: đầu môn hiện "Đã phân bổ 28/14 · Vượt 14 câu" (hoặc "Thiếu"), trạng thái "Đủ số câu" không đạt, kiểm tra và công bố bị chặn; lưu nháp vẫn được. Mục tiêu của phần và của bài là tổng mục tiêu các môn; dải câu, thang mặc định ở bước 1, số câu hiện cho học viên dùng **mục tiêu**, và chỉ công bố được khi mọi môn đã khớp. Tải lại giữ nguyên cả hai số. TSA không tự cộng mục tiêu theo dòng như Ngữ văn ở FTM R-17 (D-7).
 - **Áp dụng.** Màn sửa dòng có nút Áp dụng: bấm thì thay đổi vào bản đang soạn của bước (chưa gửi máy chủ); đóng mà không bấm thì bỏ thay đổi của hộp. Chuyển giữa các môn và các phần giữ mọi thay đổi đang soạn của bước.
-- **Kiểm tra cấu trúc, Tiếp tục, Lưu nháp và thoát:** dùng nguyên hành vi chung của bước Cấu trúc đang có cho mọi kỳ (lưu rồi kiểm tra; một lần lưu cả bước; lỗi lưu thì giữ dữ liệu trên màn và cho thử lại). TSA không có đường lưu riêng (D-10).
+- **Kiểm tra cấu trúc** ở bước 2 dùng hành vi chung sau `UNI-2915` (D-10): kiểm trên **bản đang soạn** của mọi môn, kể cả thay đổi chưa lưu; **không lưu**, không tăng revision, không chuyển bước. Kiểm tra này chỉ gồm các luật tính được từ cấu trúc (số câu, khoảng chùm, chỉ tiêu dạng, điều kiện vị trí, xung đột MAPID, R-16); các lỗi của R-3 đến R-6 thuộc loại này phải có trong đó. Kiểm tra theo nguồn câu (đủ câu, khả thi đồng thời) chạy ở bước Kiểm tra toàn bài trên bản đã lưu (R-10).
+- **Tiếp tục:** một lần lưu cả bước (`PUT /structure` có `expectedRevision`), lưu xong mới sang bước 3. **Lưu nháp và thoát:** một lần lưu rồi thoát.
+- **Lỗi khi lưu** giữ nguyên bản đang soạn trên màn, không chuyển bước, không tự ghi đè:
+  - lỗi mạng hoặc máy chủ trước khi ghi: hiện lỗi và nút thử lại; thử lại gửi lại cùng bản với cùng `expectedRevision`;
+  - xung đột revision (412), gồm cả trường hợp lần lưu trước đã ghi nhưng phản hồi bị mất, hoặc tab khác đã lưu: hiện thông báo xung đột đang có; không ghi đè bản trên máy chủ; bản đang soạn vẫn trên màn để quản trị viên chép lại sau khi mở bản mới.
+  - Chỉ chuyển sang bước 3 khi máy chủ xác nhận đã lưu đúng bản đang soạn.
+- TSA không có đường lưu riêng.
 - **Trạng thái hiện ở bước:** Đã lưu; Đủ số câu (tổng phân bổ khớp mục tiêu của từng môn, từng phần); Cấu trúc hợp lệ (mọi ràng buộc đang bật thỏa cùng lúc); Đủ điều kiện công bố (thêm nguồn câu, đáp án, thang điểm, thông tin bán). Bốn trạng thái này dùng thành phần và tên đang có; TSA chỉ thêm các lỗi mới của R-3 đến R-6 vào đúng nhóm.
 - **Khớp form.** Mọi mẫu `TSA_*` và mọi bài tạo từ mẫu rồi sửa bằng form TSA mở đúng form của cặp, không rơi về màn mặc định (FTM R-2). Lưu không sửa thì thân `PUT /structure` giống bản đã nạp.
 - Nguồn: SRS mục 2 ("Thao tác trong bước 2", "Trạng thái cần thể hiện"); AC06; FTM R-2, R-7, R-15.
 - Tiêu chí chấp nhận:
-  - **AC-44** (SRS AC06) Sửa độ khó một dòng Toán, chuyển sang Hóa học thêm một dòng câu đơn 1 câu (giảm chùm còn 12), bấm Kiểm tra cấu trúc: kết quả phản ánh cả hai thay đổi (Toán theo số mới, Hóa học "Đã phân bổ 13/13"); bấm Tiếp tục: đúng một lần lưu thành công rồi mới sang bước 3.
-  - **AC-45** (SRS AC06) Cùng thao tác nhưng máy chủ trả lỗi khi lưu: người dùng ở lại bước 2, hai thay đổi vẫn hiện trên màn, có nút thử lại; thử lại thành công thì sang bước 3.
-  - **AC-46** Nhân bản dòng chùm Vật lí: dòng mới đứng ngay sau, cùng số chùm, cỡ, điều kiện; môn hiện "Vượt 14 câu" (28/14) cho tới khi sửa số.
+  - **AC-44** (SRS AC06) Sửa độ khó một dòng Toán, chuyển sang Hóa học thêm một dòng câu đơn 1 câu (giảm chùm còn 12), bấm Kiểm tra cấu trúc: kết quả phản ánh cả hai thay đổi (Toán theo số mới, Hóa học "Đã phân bổ 13/13") và **không có** yêu cầu `PUT` nào được gửi, revision của bài không đổi; đóng tab lúc này thì bài trên máy chủ vẫn là bản trước khi sửa. Bấm Tiếp tục: đúng một `PUT` thành công rồi mới sang bước 3.
+  - **AC-45** (SRS AC06) Cùng thao tác nhưng máy chủ trả lỗi 500 khi lưu: người dùng ở lại bước 2, hai thay đổi vẫn hiện trên màn, có nút thử lại; thử lại thành công thì sang bước 3.
+  - **AC-90** *(Xung đột)* Mở bài ở tab A và tab B; B sửa và lưu; A sửa Toán rồi bấm Tiếp tục: máy chủ trả 412, A ở lại bước 2 với thay đổi của mình còn trên màn, hiện thông báo xung đột; bản của B trên máy chủ không bị ghi đè. Trường hợp `PUT` của A đã ghi nhưng phản hồi mất và A bấm thử lại: nhận 412 như trên, không tạo bản thứ hai.
+  - **AC-46** Nhân bản dòng chùm Vật lí 14 câu: dòng mới đứng ngay sau, cùng số chùm, cỡ, điều kiện; đầu môn hiện "Đã phân bổ 28/14 · Vượt 14 câu"; mục tiêu vẫn 14, thang và dải câu của bài không đổi; lưu nháp được, tải lại vẫn 28/14; Kiểm tra cấu trúc báo lỗi tại Vật lí; công bố bị chặn cho tới khi sửa số.
   - **AC-47** Mở từng mẫu trong 9 mẫu `TSA_*` rồi lưu không sửa: form của cặp được dùng (không có dòng chữ "đang dùng thiết lập đầy đủ"), thân `PUT` giống bản đã nạp.
   - **AC-48** *(Từ chối)* Xóa dòng duy nhất của môn Đọc hiểu: nút xóa tắt kèm lý do.
 
@@ -308,16 +362,16 @@ Dùng nguyên luồng đang có của mọi kỳ (2B, FTM, BS mục 12); TSA th�
 - Nguồn: SRS mục 8; AC08.
 - Tiêu chí chấp nhận:
   - **AC-49** (SRS AC08) Bài TSA FULL có nguồn hợp lệ, chưa nhập giá: xem trước mở được đề 100 câu có nhãn "Đề xem trước"; nút Công bố bị khóa và dẫn tới lỗi giá; số lượt làm và lịch sử của mọi học viên không đổi sau khi xem trước.
-  - **AC-50** Ở màn xem trước bài FULL: chuyển Toán → Đọc hiểu → Khoa học rồi quay lại Toán thấy cùng các câu; bấm "Sinh đề khác" thì đề đổi.
+  - **AC-50** Ở màn xem trước bài FULL: chuyển Toán → Đọc hiểu → Khoa học rồi quay lại Toán thấy cùng các câu; bấm "Sinh đề khác" thì có một lần sinh mới với hạt giống mới, đề mới thỏa mọi điều kiện. Trên bộ nguồn kiểm thử của AC-10, đề mới khác đề cũ ở ít nhất một vị trí; khi chỉ có một đề thỏa mọi điều kiện, đề mới được phép trùng.
   - **AC-51** Bài có 2 lỗi cấu trúc ở Toán và 1 lỗi ở Hóa học: bước 4 hiện "3 lỗi", danh sách có đúng 3 dòng; bấm từng dòng mở đúng môn và dòng.
   - **AC-52** *(Kết quả cũ)* Kiểm tra đạt, sau đó một câu của vị trí 26 bị chuyển khỏi trạng thái Sẵn sàng làm vị trí hết nguồn: công bố bị từ chối và yêu cầu kiểm tra lại.
 
 ### R-11 Học viên làm bài TSA trên web
 
 - **Màn chuẩn bị** bài FULL hiện ba phần bắt buộc theo thứ tự, số câu và thời lượng từng phần, tổng 100 câu, 150 phút; ghi rõ phần đã đóng không quay lại được và hai dạng câu chấm trọn (R-7). Bài theo phần, theo môn hiện số của chính bài (R-8).
-- **Bắt đầu.** Máy chủ kiểm quyền, lấy câu theo cấu hình đã công bố, cố định đề cho lượt. Không sinh được đề hoàn chỉnh: lượt không bị trừ, màn hiện lý do và nút thử lại; nhật ký vận hành ghi vị trí thiếu nguồn (phần, môn, dòng).
+- **Bắt đầu.** Máy chủ kiểm quyền, lấy câu theo cấu hình đã công bố, cố định đề cho lượt. Không sinh được đề hoàn chỉnh: lượt không bị trừ, màn hiện lý do và nút thử lại. Phân biệt hai lý do đang có: **thiếu nguồn** (`GENERATION_FAILED`) và **quá thời gian sinh** (`GENERATION_TIMEOUT`); thông điệp khác nhau, quá thời gian không bao giờ được hiện là thiếu câu. Khi thiếu nguồn và bộ sinh khoanh được chỗ thiếu, phản hồi bắt đầu lượt có thêm trường tùy chọn mang **nhãn** chỗ thiếu (tên phần, tên môn, số thứ tự dòng hoặc vị trí; không có ID câu, ID nút hay đáp án), và màn hiện "Đề chưa đủ câu ở Tư duy Toán học · vị trí 26. Lượt của bạn không bị trừ." (D-17). Không khoanh được thì chỉ hiện lý do chung. Nhật ký vận hành ghi đủ phần, môn, dòng.
 - **Lần lượt từng phần.** Toán 60 phút → Đọc hiểu 30 phút → Khoa học 60 phút. Hết giờ một phần: phần đó khóa, phần sau mở và đồng hồ của phần sau bắt đầu; hết giờ phần cuối: hệ thống nộp bài. Học viên kết thúc phần sớm được như HSA; thời gian dư không cộng sang phần sau (D-11). Phần đã đóng không mở lại, không sửa được câu trả lời.
-- **Khoa học một đồng hồ.** Trong phần Khoa học, học viên đi lại tự do giữa câu của ba môn; không có đồng hồ riêng hay khóa riêng theo môn. Bảng câu hỏi chia nhóm theo môn với dải câu 61–74, 75–87, 88–100.
+- **Khoa học một đồng hồ.** Trong phần Khoa học, học viên đi lại tự do giữa câu của ba môn; không có đồng hồ riêng hay khóa riêng theo môn. Bảng câu hỏi chia nhóm theo môn với dải câu 61–74, 75–87, 88–100 ở bài FULL theo mẫu; bài đã sửa dùng dải cộng dồn theo số thật (R-8).
 - **Khôi phục.** Tải lại trang, mất kết nối hoặc đổi thiết bị: lượt mở lại đúng đề ban đầu, câu trả lời đã lưu, phần hiện tại và thời gian còn lại theo giờ máy chủ.
 - **Kết quả và xem lại.** Kết quả hiện tổng điểm trên thang của bài, điểm từng phần đã làm, và trong phần Khoa học điểm từng môn. Xem lại hiện từng câu với trạng thái đúng, sai, bỏ trống; câu chấm trọn không hiện điểm lẻ theo mệnh đề hay theo cặp.
 - Mọi hành vi trên trừ câu chữ riêng của TSA là hành vi `PER_PART` nhiều phần đang có; yêu cầu này buộc TSA đi đúng đường đó, không có nhánh riêng theo mã kỳ ở trình làm bài.
@@ -327,7 +381,7 @@ Dùng nguyên luồng đang có của mọi kỳ (2B, FTM, BS mục 12); TSA th�
   - **AC-54** (SRS AC09) Đồng hồ phần Toán về 0: câu trả lời Toán đã lưu được giữ, phần Toán khóa, phần Đọc hiểu mở với đồng hồ 30 phút; gọi API lưu câu trả lời cho một câu Toán sau đó bị từ chối.
   - **AC-55** (SRS AC09) Mất kết nối ngay sau khi chuyển sang Đọc hiểu, 5 phút sau mở lại trên thiết bị khác: vào đúng phần Đọc hiểu, đồng hồ còn 25 phút (theo máy chủ), đề và câu trả lời đã lưu như cũ.
   - **AC-56** Ở phần Khoa học, học viên trả lời câu 90 (Sinh học) rồi quay lại câu 62 (Vật lí) sửa được; đồng hồ là một, đếm từ 60 phút.
-  - **AC-57** *(Sinh đề thất bại)* Bài đã công bố mà nguồn của một vị trí bị rút hết trước khi học viên bắt đầu: bắt đầu thất bại, số lượt còn lại của học viên không đổi, màn hiện lý do và nút thử lại.
+  - **AC-57** *(Sinh đề thất bại)* Bài đã công bố mà nguồn của một vị trí bị rút hết trước khi học viên bắt đầu: bắt đầu thất bại với `GENERATION_FAILED`, số lượt còn lại của học viên không đổi, màn hiện "Đề chưa đủ câu ở Tư duy Toán học · vị trí 26…" và nút thử lại; phản hồi không chứa ID câu hay ID nút. Giả lập bộ sinh quá hạn khi nguồn vẫn đủ: `GENERATION_TIMEOUT`, thông điệp quá thời gian, không nhắc thiếu câu, lượt cũng không bị trừ.
   - **AC-58** Kết quả bài FULL hiện tổng điểm, ba điểm phần và ba điểm môn của Khoa học; tổng ba môn bằng điểm phần Khoa học.
   - **AC-59** Hết giờ phần Khoa học: bài tự nộp, kết quả có ngay (không có câu chờ chấm tay).
 
@@ -337,35 +391,120 @@ Dùng nguyên luồng đang có của mọi kỳ (2B, FTM, BS mục 12); TSA th�
 - App đã phát hành (bản khung xác thực, `UNI-2785`) không có màn kỳ thi nên không bị ảnh hưởng.
 - Với app đang làm theo `UNI-2820`: bài TSA hiện và làm được bằng đúng các màn của bài `PER_PART` nhiều phần và 5 loại câu đang có. Ghi chú "Đúng trọn câu mới được điểm" đi theo dữ liệu máy chủ trả (trường tùy chọn mới), app chưa đọc trường này vẫn chạy đúng, chỉ thiếu dòng ghi chú.
 - Nếu `contracts/mobile/**` có fixture liệt kê kỳ thi vào lúc làm TSA thì thêm một fixture TSA; không sửa fixture đang có.
+- Trường tùy chọn mới của R-11 (nhãn chỗ thiếu nguồn) và ghi chú chấm trọn câu: app chưa đọc vẫn chạy đúng.
+- Kéo thả của câu Ghép đôi trên app theo R-14, làm sau khi `UNI-2820` vào `develop`.
+- **Hai cổng kiểm** (hợp đồng mobile trên `develop` hôm nay chỉ có xác thực, đăng ký, hồ sơ):
+  - cổng 1, khi giao TSA: so hợp đồng đang có trước và sau (AC-60);
+  - cổng 2, khi hợp đồng của `UNI-2820` có ba API danh sách bài, trạng thái lượt, kết quả: ghim revision hợp đồng đó và kiểm AC-61. Chưa có ba API thì AC-61 ở trạng thái "chưa kiểm được", **không** tính là đạt; TSA phát hành web không phải chờ cổng 2, nhưng app phát hành có màn kỳ thi thì phải qua cổng 2.
 - Nguồn: mục 4 (App); `docs/specs/2026-11-26-app-hoc-vien-cong-thi.md`.
 - Tiêu chí chấp nhận:
   - **AC-60** So `contracts/mobile/openapi-mobile.json` trước và sau TSA: không trường nào bị bỏ hay đổi kiểu, không trường bắt buộc mới, không giá trị enum loại câu mới.
-  - **AC-61** Phản hồi danh sách bài, trạng thái lượt và kết quả của một bài TSA qua được bộ kiểm lược đồ của hợp đồng mobile đang có (đúng lược đồ dùng cho bài HSA).
+  - **AC-61** *(Cổng 2)* Trên revision hợp đồng `UNI-2820` đã ghim, phản hồi danh sách bài, trạng thái lượt và kết quả của một bài TSA và một bài HSA dựng từ cùng bộ fixture đều qua bộ kiểm lược đồ thật của hợp đồng.
 
 ### R-13 Chuỗi hiển thị và tài liệu
 
 - Mọi chuỗi mới có ở cả `vi.json` và `en.json` của web quản trị, web học viên, `packages/ui`, và ở `messages.properties`, `messages_vi.properties`, `messages_en.properties` của máy chủ. Không có nhãn lẫn hai ngôn ngữ trên một màn.
-- Tên gọi cố định: "Mẫu luyện TSA"; ba phần "Tư duy Toán học", "Tư duy Đọc hiểu", "Tư duy Khoa học" (en: "Mathematical Thinking", "Reading Comprehension", "Scientific Thinking"); dạng "Kéo thả" (en "Drag and drop") là nhãn của câu Ghép đôi trong bài TSA.
+- Tên gọi cố định: "Mẫu luyện TSA"; ba phần "Tư duy Toán học", "Tư duy Đọc hiểu", "Tư duy Khoa học" (en: "Mathematical Thinking", "Reading Comprehension", "Scientific Thinking"); dạng "Kéo thả" (en "Drag and drop") là nhãn của câu Ghép đôi trong bài TSA; ở kỳ khác câu vẫn mang nhãn "Ghép đôi" dù cách thao tác là kéo thả (R-14).
 - Thông điệp lỗi mẫu của SRS mục 8 dùng đúng cấu trúc "phần · vị trí/dòng + điều cần + điều đang có" (AC-11, AC-17, AC-23).
 - Cập nhật `PRD.md`, `ARCHITECTURE.md`, `DESIGN.md` (mục 5.14) và BE spec ở những chỗ ghi 9 kỳ thi, danh sách mã kỳ, mã lỗi mới.
 - Tiêu chí chấp nhận:
   - **AC-62** Kiểm thử so khóa: mọi khóa i18n thêm cho TSA có ở cả hai tệp ngôn ngữ của từng ứng dụng.
   - **AC-63** Đổi ngôn ngữ sang English ở bước Cấu trúc của bài TSA, màn chuẩn bị, làm bài, kết quả: không còn chuỗi tiếng Việt nào trừ nội dung câu hỏi và tên do quản trị viên nhập; kiểm ở cả giao diện sáng và tối.
 
+### R-14 Kéo thả thật cho câu Ghép đôi (mọi dạng đề)
+
+Quyết định D-12 (M.Trường, 2026-11-30): "làm kéo thả thật, làm cùng trong đợt này luôn đi. TSA thì cứ coi câu ghép đôi đó là kéo thả đi, chỉ ảnh hưởng UI thôi". Đây là thay đổi **giao diện trả lời** của loại câu Ghép đôi (`MATCHING`) đang có. Vì cùng một loại câu, nó áp cho mọi câu Ghép đôi ở mọi dạng đề (V-SAT, SP2E, TSA, …). Không đổi: dữ liệu câu hỏi, trình soạn, tệp nhập, hình dạng câu trả lời (`pairs`: id mục trái → id lựa chọn phải hoặc `null`), kiểm tra câu trả lời ở máy chủ (`AnswerValueValidator.java`), hàng đợi lưu, cách chấm, bảng xem lại.
+
+Yêu cầu này thay dòng "Ghép đôi: … bằng danh sách chọn; không bắt buộc kéo thả" của `docs/specs/2026-11-16-luot-thi-pbi-10-13.md:381`, và thay R-126 cùng giả định A-52 của `docs/specs/2026-11-26-app-hoc-vien-cong-thi.md` ở phần cách thao tác. Yêu cầu "dùng được trên điện thoại, bằng bàn phím và trình đọc màn hình" của hai tài liệu đó **giữ nguyên**.
+
+**Bề mặt:**
+
+| Bề mặt | Mã hiện tại | Hôm nay |
+|---|---|---|
+| Thành phần dùng chung | `packages/ui/src/question/matching.tsx:32–157` (`matchUi` `select` / `pick`), `match-select.tsx`, chuỗi ở `packages/ui/src/messages/ui-strings.ts` | Mỗi mục trái một ô chọn; cách "bấm hai lượt" chỉ có ở trang thử |
+| Làm bài, web học viên | `apps/web-student/src/features/attempt-player/attempt-player.tsx` (dùng `select`), `mappers.ts` | Ô chọn |
+| Xem trước câu và xem trước đề, web quản trị | `apps/web-admin/src/features/questions/preview/question-player.tsx` và màn xem trước đề dùng cùng thành phần | Ô chọn |
+| Trang thử thành phần | `apps/web-student/src/app/dev/question-kit/` | Công tắc `select` / `pick` |
+| Android, iOS | Đặc tả app R-126, R-119, R-141, A-52 (`UNI-2820`, chưa vào `develop`) | Ô chọn bằng danh sách |
+
+**Bố cục ở chế độ làm bài** (mọi bề mặt):
+
+- **Khay lựa chọn:** mọi lựa chọn phải hiện thành thẻ kéo được, có chữ cái (a, b, c…) theo `optionOrder` như hôm nay và nội dung đầy đủ (chữ, công thức, ảnh).
+- **Ô thả:** mỗi mục trái một hàng gồm số thứ tự, nội dung mục, và một ô thả. Ô trống hiện chữ chờ "Kéo lựa chọn vào đây"; ô đã ghép hiện thẻ lựa chọn và nút bỏ ghép.
+- Dòng luật và bộ đếm "Đã ghép d/n mục" giữ như hôm nay; câu chữ dòng luật đổi theo thao tác kéo thả.
+- Khung hẹp (dưới 640 px trên web; bố cục một cột trên app): khay nằm trên, các hàng nằm dưới, khay ghim ở mép trên vùng cuộn của câu khi danh sách dài hơn màn. Khung rộng: khay bên phải, các hàng bên trái. Không có cuộn ngang ở bề rộng 320 px và ở cỡ chữ 200%; thẻ dài tự xuống dòng.
+
+**Thao tác** (ba cách cho cùng kết quả, cùng giá trị gửi lên):
+
+1. **Kéo thả** bằng chuột hoặc ngón tay: kéo thẻ từ khay vào ô thả; kéo thẻ từ ô này sang ô khác; kéo thẻ từ ô về khay để bỏ ghép. Khi kéo sát mép trên hoặc dưới, vùng cuộn tự cuộn. Trên cảm ứng, bắt đầu kéo sau khi giữ thẻ 150 ms để không tranh với thao tác cuộn trang.
+2. **Bấm hai lượt** (chuột, ngón tay): bấm một thẻ để cầm (thẻ được đánh dấu), rồi bấm ô thả để đặt; bấm lại thẻ đang cầm để bỏ cầm.
+3. **Bàn phím:** Tab tới thẻ, Enter hoặc Space để cầm, phím mũi tên hoặc Tab tới ô thả, Enter hoặc Space để đặt, Esc để bỏ cầm; trên ô đã ghép, Delete hoặc Backspace hoặc nút bỏ ghép để bỏ ghép. Trình đọc màn hình được báo: đang cầm thẻ nào, đặt vào mục nào, đã bỏ ghép mục nào, và bộ đếm.
+
+**Quy tắc ghép:**
+
+- `reuseRight = false`: thẻ đã ghép rời khay (chỗ của nó trong khay để trống, giữ thứ tự các thẻ còn lại). Thả vào ô đang có thẻ khác: thẻ cũ trở về khay. Kéo thẻ từ ô A sang ô B đang có thẻ: hai thẻ đổi chỗ.
+- `reuseRight = true`: thẻ luôn ở lại khay; ô thả nhận bản sao; một lựa chọn nằm được ở nhiều ô. Kéo từ ô A sang ô B: B nhận lựa chọn đó, A trống.
+- Lựa chọn dư (số lựa chọn phải nhiều hơn số mục trái) nằm lại trong khay; không có ô thả cho chúng.
+- Thả ra ngoài mọi ô và ngoài khay: thẻ về chỗ cũ, giá trị không đổi.
+- Mỗi lần đặt, đổi chỗ hoặc bỏ ghép phát đúng một thay đổi giá trị cho hàng đợi lưu như hôm nay; giá trị gửi không bao giờ có hai mục trái cùng một lựa chọn khi `reuseRight = false`.
+
+**Chế độ khóa và xem lại:**
+
+- Khóa (phần đã đóng, hết giờ, lượt bị tiếp quản, xem trước chỉ đọc): thẻ và ô hiện giá trị đang có, không kéo, không cầm, không bỏ ghép được. Hết giờ giữa lúc đang kéo: thao tác kéo bị hủy, giá trị là lần đặt cuối đã ghi.
+- Xem lại: giữ bảng xem lại hiện có (mục trái, bạn chọn, cặp đúng, điểm); trong bài TSA cột điểm theo R-7.
+
+**Tên dạng:** tên loại câu ở ngân hàng và ở các kỳ khác vẫn là "Ghép đôi". Riêng trong bài TSA, nhãn dạng của nhóm và của câu là "Kéo thả" (R-13).
+
+**Thứ tự làm:** web (thành phần dùng chung, web học viên, xem trước ở web quản trị) làm trong đợt TSA. Android, iOS làm sau khi `UNI-2820` đã vào `develop`; trước đó app giữ ô chọn theo R-126 của đặc tả app, vẫn làm được bài TSA và cho cùng giá trị gửi.
+
+- Nguồn: D-12; LT mục 8 (`:381–386`); đặc tả app R-119, R-126, R-141, A-52; `matching.tsx`, `match-select.tsx`.
+- Áp cho: học viên ở chế độ làm bài; quản trị viên ở xem trước; mọi dạng đề có câu Ghép đôi.
+- Tiêu chí chấp nhận:
+  - **AC-64** Câu 3 mục trái, 4 lựa chọn, `reuseRight = false`: kéo thẻ "b" vào ô của mục 1 thì ô 1 hiện "b." kèm nội dung, khay còn 3 thẻ, bộ đếm "Đã ghép 1/3 mục", giá trị gửi là `pairs = {mục 1: id của b}`.
+  - **AC-65** Tiếp AC-64: kéo thẻ "c" vào ô 1 thì ô 1 hiện "c", thẻ "b" trở về khay; kéo "b" vào ô 2 rồi kéo thẻ ở ô 1 sang ô 2 thì hai thẻ đổi chỗ (ô 1 "b", ô 2 "c").
+  - **AC-66** `reuseRight = true`: đặt "b" vào ô 1 rồi ô 2: cả hai ô hiện "b", khay vẫn đủ 4 thẻ, giá trị gửi có hai cặp cùng trỏ id của "b".
+  - **AC-67** *(Bỏ ghép)* Kéo thẻ ở ô 1 về khay, hoặc bấm nút bỏ ghép, hoặc nhấn Delete khi ô 1 đang được chọn: ô 1 về trạng thái chờ, bộ đếm giảm 1, id mục 1 mang `null` trong giá trị gửi.
+  - **AC-68** *(Bàn phím)* Không dùng chuột: Tab tới thẻ "a", Enter, tới ô 2, Enter: ô 2 hiện "a"; Esc khi đang cầm thì không có gì đổi. Kiểm thử trợ năng tự động của thành phần không có lỗi; vùng thông báo đọc được "Đã đặt a vào mục 2".
+  - **AC-69** *(Bấm hai lượt)* Trên màn cảm ứng: bấm thẻ "d" rồi bấm ô 3: ô 3 hiện "d", không cần kéo.
+  - **AC-70** *(Khung hẹp, chữ lớn)* Ở bề rộng 320 px và ở cỡ chữ 200%: không có cuộn ngang; mọi thẻ và ô nhìn thấy và thao tác được; mục tiêu chạm tối thiểu 44 × 44 px.
+  - **AC-71** Lựa chọn chứa `\(\ce{H2SO4}\)` và lựa chọn chứa ảnh: công thức và ảnh được vẽ đủ ở khay, khi đang kéo và trong ô thả; không hiện mã nguồn.
+  - **AC-72** *(Khóa)* Khi phần đã đóng: thẻ trong ô vẫn hiện, không kéo, không cầm, không bỏ ghép được bằng chuột, ngón tay hay bàn phím; không có yêu cầu lưu nào được gửi.
+  - **AC-73** *(Không đổi dữ liệu)* Với cùng chuỗi ghép, giá trị gửi lên của giao diện mới bằng đúng giá trị của giao diện ô chọn cũ; bộ kiểm thử `AnswerValueValidator` và chấm Ghép đôi của các kỳ đang có chạy lại không đổi. Lượt đang làm dở bằng giao diện cũ, tải lại sau khi triển khai: các cặp đã lưu hiện đúng trong ô thả.
+  - **AC-74** Câu Ghép đôi của một bài V-SAT hiện bằng giao diện kéo thả mới với nhãn dạng "Ghép đôi"; cùng loại câu trong bài TSA mang nhãn "Kéo thả".
+  - **AC-75** Xem trước câu và xem trước đề ở web quản trị dùng cùng giao diện kéo thả; ở chế độ chỉ đọc thì như AC-72.
+  - **AC-76** *(App, sau `UNI-2820`)* Android và iOS: AC-64 đến AC-72 đạt trên điện thoại và tablet, với TalkBack và VoiceOver thay cho bàn phím ở AC-68.
+
 ### Ánh xạ tiêu chí của SRS
 
 | SRS | Tiêu chí của đặc tả | Ghi chú |
 |---|---|---|
 | AC01 | AC-5, AC-6 | |
-| AC02 | AC-9, AC-10, AC-11 | "Sau khi nguồn đã ánh xạ": theo phụ lục A, chờ xác nhận (Q-3); nhãn Tổng hợp theo Q-2 |
-| AC03 | AC-17, AC-18, AC-19 | |
-| AC04 | AC-23, AC-24 | |
-| AC05 | AC-7, AC-13, AC-20, AC-41 | |
-| AC06 | AC-44, AC-45 | Theo hành vi lưu chung đang có (D-10) |
-| AC07 | AC-33, AC-34, AC-35, AC-38 | |
+| AC02 | AC-9, AC-10, AC-11, AC-78 | "Sau khi nguồn đã ánh xạ": theo bảng ứng viên phụ lục A, chờ chuyên môn xác nhận (D-18); thống kê lớp 6/15/19/0 theo D-13 (mục 6a) |
+| AC03 | AC-17, AC-18, AC-19, AC-80, AC-82 | Kỹ năng theo vị trí là nhãn cho tới khi có nút MAPID (D-18) |
+| AC04 | AC-23, AC-24, AC-83 | |
+| AC05 | AC-7, AC-13, AC-20, AC-41, AC-89 | |
+| AC06 | AC-44, AC-45, AC-90 | Kiểm tra không lưu; Tiếp tục lưu một lần (D-10) |
+| AC07 | AC-33, AC-34, AC-35, AC-38, AC-87, AC-88 | Kéo thả = Ghép đôi (D-12) |
 | AC08 | AC-49 | |
 | AC09 | AC-54, AC-55 | |
-| AC10 | — | Hoãn: chùm liên môn ngoài phạm vi (Q-5) |
+| AC10 | — | Hoãn: chùm liên môn ngoài phạm vi (Q-5). Hoãn không có nghĩa là đạt |
+
+Có dòng ánh xạ không có nghĩa là đã đáp ứng SRS: mỗi tiêu chí chỉ đạt khi kiểm thử của nó chạy qua.
+
+## 6a. Khác biệt so với SRS
+
+Những điểm đặc tả này cố ý làm khác tài liệu BA, để BA biết và xác nhận ở G1:
+
+| SRS | Đặc tả | Căn cứ |
+|---|---|---|
+| Mục 4: bảng lớp phần Toán 6 / 15 / 17 / 2, có cột "Tổng hợp" | 6 / 15 / 19 / 0; vị trí 39–40 là câu lớp 12 thuộc nhóm MAPID "Tổng hợp"; không có cột Tổng hợp ở thống kê lớp | D-13 (M.Trường) |
+| Mục 7: kéo thả là "tương tác đã hỗ trợ tương ứng với ghép cặp" | Dùng câu Ghép đôi, và đổi cách trả lời của mọi câu Ghép đôi sang kéo thả thật | D-12 (M.Trường) |
+| Mục 2: kiểm tra "kể cả dữ liệu chưa lưu" | Giữ đúng: kiểm tra ở bước 2 không lưu (R-9). Kiểm tra theo nguồn câu chạy trên bản đã lưu ở bước Kiểm tra toàn bài | D-10 |
+| Mục 3: nhập theo số câu hoặc tỷ lệ | Chỉ theo số câu | D-9, chờ Q-6 |
+| Mục 6: chùm liên môn | Hoãn | Q-5 |
+| Mục 9: bảng ánh xạ chuyên đề, kỹ năng → MAPID do chuyên môn cung cấp | Dùng bảng ứng viên cấp chương, chờ chuyên môn xác nhận; 10 kỹ năng Đọc hiểu chỉ là nhãn, không lọc, không chặn công bố | D-18 (M.Trường) |
+| Phụ lục B: ma trận chuyên đề × độ khó | Ràng buộc Bắt buộc trong mẫu, đếm theo từng câu đánh số kể cả câu con; vì mẫu chỉ có 3 chùm, ngân hàng phải có chùm nhiều chương trong cùng khối lớp (R-5) | D-20 (M.Trường), D-16; Q-8 |
+| Mục 8 ("trả về vị trí thiếu nguồn") | Trả nhãn chỗ thiếu khi bộ sinh khoanh được; không khoanh được thì lý do chung | D-17 |
 
 ## 7. Ảnh hưởng tới phần đang có
 
@@ -375,7 +514,12 @@ Dùng nguyên luồng đang có của mọi kỳ (2B, FTM, BS mục 12); TSA th�
 | Hồ sơ kỳ thi | migration mới dưới `db/migration/exam/`; `db/devdata/R__seed_exam_dev_data.sql` | Thêm hồ sơ TSA | R-1 |
 | Mẫu đề | `backend/src/test/resources/templates/tsa.templates.mjs` (mới), `build.mjs`, `expected-totals.json`, migration mẫu mới | 9 mẫu `TSA_*` | R-2 |
 | Giới hạn 30 nhóm mỗi phần | `exam/domain/ExamStructureValidator.java:120` | Bài TSA: 60; kỳ khác giữ 30 | R-3 |
-| Mô hình nhóm lấy câu | `exam/domain/QuestionBlock.java`, `ChildCondition.java`, `AnswerQuota(s).java`; OpenAPI; `packages/api-client` | Trường tùy chọn mới: khoảng số chùm và cỡ chùm; độ khó theo vị trí câu con; kiểu so sánh "ít nhất" của chỉ tiêu dạng trả lời; dấu "dòng vị trí" và cách thiết lập của môn | R-3, R-4, R-5 |
+| Mô hình nhóm lấy câu | `exam/domain/QuestionBlock.java`, `ChildCondition.java`, `AnswerQuota(s).java`, `ItemShape.java`; OpenAPI; `packages/api-client` | Trường tùy chọn mới: khoảng số chùm và cỡ chùm; độ khó theo vị trí câu con; toán tử "ít nhất" và tập định dạng nhập của chỉ tiêu dạng trả lời; tập giá trị của điều kiện hình dạng; dấu "dòng vị trí" và cách thiết lập của môn; mã MAPID chưa giải của dòng | R-3 đến R-7 |
+| Bộ lọc nguồn câu | `questionbank/application/QuestionSourceAdapter.java` (`ItemShape`, `answerFormat`) | Điều kiện hình dạng nhiều giá trị; đếm định dạng nhập trên từng câu con | R-5, R-7 |
+| Tạo bài từ mẫu | `exam/application/ExamService.java` (tạo bài), `ContentReferenceService` | Đổi mã MAPID của mẫu sang nút của môi trường lúc tạo bài; giữ mã chưa giải | R-6 |
+| Bảng chuyên đề | `ExamStructureValidator.java` (giới hạn `topicQuotas`) | Bài TSA tới 20 dòng mỗi môn; cách đếm một câu cho một ô | R-5 |
+| Bắt đầu lượt | `attempt/api/StartAttemptResponse.java`, `AttemptStartService.java`; `apps/web-student/src/features/attempt-player/` | Trường tùy chọn nhãn chỗ thiếu nguồn; thông điệp tách thiếu nguồn với quá thời gian | R-11 |
+| Kéo thả Ghép đôi | `packages/ui/src/question/matching.tsx`, `match-select.tsx`, `ui-strings.ts`; `apps/web-student/src/features/attempt-player/attempt-player.tsx`; `apps/web-admin/src/features/questions/preview/question-player.tsx`; app Android, iOS sau `UNI-2820`; LT mục 8 dòng 381, đặc tả app R-126, A-52 | Giao diện trả lời mới cho mọi kỳ; không đổi dữ liệu, chấm, trình soạn | R-14 |
 | Luật kiểm tra cấu trúc và nguồn | `exam/application/ExamCheckRules.java`, `ExamCheckSources.java`, `DefaultExamChecker.java`, `ExamCheckPathPresenter.java` | Luật và thông điệp mới của R-3 đến R-6; kiểm tra khả thi đồng thời | R-3 đến R-6, R-10 |
 | Bộ sinh đề | `exam/application/SolverInputBuilder.java`, `exam/domain/solver/**` | Chùm trong khoảng; điều kiện vị trí câu con có độ khó; chỉ tiêu "ít nhất N" đếm cả câu con | R-4, R-5 |
 | Bảng đối chiếu chuyên đề × độ khó dùng cùng `mapidMode` | `exam/application/MapidRuleCompiler.java`, nơi đọc `topicQuotas` | Bảng đối chiếu của TSA không bị bỏ qua khi môn có `mapidMode` | R-5 |
@@ -395,9 +539,9 @@ Dùng nguyên luồng đang có của mọi kỳ (2B, FTM, BS mục 12); TSA th�
 
 - **Thêm, không sửa:** một migration danh mục (giá trị `TSA`), một migration hồ sơ kỳ (chèn nếu chưa có), một migration mẫu sinh từ `build.mjs`. Không sửa migration đã merge.
 - **Tài liệu cấu trúc** (`jsonb`): chỉ thêm trường tùy chọn. Bài và mẫu của 9 kỳ không có các trường mới và giữ nguyên nghĩa (AC-26). Không migration dữ liệu bài thi.
-- **Ngân hàng câu hỏi:** không đổi lược đồ. Người soạn gắn khối lớp Liên lớp cho câu "Tổng hợp" (D-4) bằng trường lớp đang có.
+- **Ngân hàng câu hỏi:** không đổi lược đồ. Câu ở vị trí "Tổng hợp" giữ khối lớp của nó (D-13). Câu con Đọc hiểu TSA phải mang mã trong nhánh `VAN12-13282` (R-4).
 - **Lượt thi:** không đổi lược đồ. Cách chấm của lượt xác định theo mã kỳ đã chụp ở lượt, nên lượt của 9 kỳ kia không đổi.
-- **Quay lui:** tắt bán và ngừng dùng các mẫu `TSA_*` (`active = false`) là đủ để không tạo thêm bài TSA; bài và lượt TSA đã có vẫn đọc được. Không cần xóa dữ liệu. Giá trị danh mục `TSA` không xóa khi đã có bài tham chiếu.
+- **Quay lui:** (1) tắt bán mọi bài TSA đang bán để học viên không mua và không bắt đầu lượt mới; (2) ngừng dùng các mẫu `TSA_*` (`active = false`) để bước 1 không còn tạo bài TSA từ mẫu. Hai việc này **không** chặn tạo bài TSA trống hay nhân bản qua API (như mọi kỳ không có mẫu, mục 4); bài như vậy chỉ ra tới học viên khi được bật bán lại. Quyền đã mua giữ nguyên; lượt đang làm tiếp tục tới khi nộp hoặc hết giờ; bài và lượt TSA đã có vẫn đọc được. Không cần xóa dữ liệu. Giá trị danh mục `TSA` không xóa khi đã có bài tham chiếu. Phần kéo thả (R-14) quay lui bằng cách đưa thành phần dùng chung về ô chọn; giá trị câu trả lời không đổi nên không cần chuyển dữ liệu.
 - **Bộ đệm:** thêm giá trị danh mục và mẫu phải làm mới bộ đệm danh mục tham chiếu (`ContentReferenceService`) như khi thêm H-SCA, V-SAT.
 
 ## 9. Yêu cầu phi chức năng
@@ -409,7 +553,7 @@ Dùng nguyên luồng đang có của mọi kỳ (2B, FTM, BS mục 12); TSA th�
 | Hiệu năng kiểm tra | Kiểm tra toàn bài TSA FULL trên cùng bộ nguồn xong dưới 15 giây | Như trên |
 | Tương thích | Bài, mẫu, lượt của 9 kỳ không đổi hành vi | AC-26, AC-28, AC-39 |
 | Ngôn ngữ, giao diện | vi và en; sáng và tối; bốn trạng thái của mỗi màn mới | AC-62, AC-63; rà hình ở vòng QA |
-| Tiếp cận | Bảng vị trí và ô khoảng dùng được bằng bàn phím, có nhãn cho trình đọc màn hình, theo mức đang áp cho form DS | Kiểm thử bàn phím như `keyboard-a11y.test.tsx` |
+| Tiếp cận | Bảng vị trí và ô khoảng dùng được bằng bàn phím, có nhãn cho trình đọc màn hình, theo mức đang áp cho form DS. Kéo thả Ghép đôi (R-14) có cách bấm hai lượt và cách bàn phím cho cùng kết quả, có thông báo cho trình đọc màn hình | Kiểm thử bàn phím như `keyboard-a11y.test.tsx`; AC-68, AC-70 |
 
 ## 10. Quyết định
 
@@ -417,15 +561,26 @@ Dùng nguyên luồng đang có của mọi kỳ (2B, FTM, BS mục 12); TSA th�
 |---|---|---|---|---|
 | D-1 | Viết đặc tả TSA ngay; reviewer là Codex `gpt-6.2-astra` effort high | M.Trường, 2026-11-30 | "viết spec TSA luôn đi, vòng review spec/plan thì dùng codex / custom / astra 6.2 high" | — |
 | D-2 | Phần Đọc hiểu dùng mã môn `VAN` | Tác giả, 2026-11-30, chờ G1 | Cây MAPID của Văn đã có nhánh "ĐGTD Bách Khoa"; HSA cũng dùng `VAN` cho phần ngôn ngữ; không thêm mã môn | — |
-| D-3 | "Kéo thả" của TSA là câu Ghép đôi đang có; không thêm loại câu | Tác giả, 2026-11-30, **tạm, chờ Q-1** | SRS mục 7 cho dùng "tương tác đã hỗ trợ tương ứng với ghép cặp…"; thêm loại câu đụng cả ba nền tảng | — |
-| D-4 | "Tổng hợp" của Toán là khối lớp Liên lớp (`GRADE_MIXED`) | Tác giả, 2026-11-30, **tạm, chờ Q-2** | Giá trị đã có trong danh mục; giữ đúng bảng lớp 6/15/17/2 của SRS | — |
+| D-3 | *(Thay bởi D-12)* "Kéo thả" của TSA là câu Ghép đôi đang có | Tác giả, 2026-11-30, tạm | — | — |
+| D-4 | *(Thay bởi D-13)* "Tổng hợp" là khối lớp Liên lớp | Tác giả, 2026-11-30, tạm | — | — |
 | D-5 | Chấm trọn câu là quy tắc của kỳ TSA, áp cho mọi câu Đúng/Sai và Ghép đôi trong bài TSA, không phụ thuộc cách chấm ghi ở câu | Tác giả, 2026-11-30, chờ G1 | SRS mục 7 "theo mẫu TSA"; `expectedScoring` của nhóm không lọc nguồn nên không ép được bằng dữ liệu câu; H-SCA đã có tiền lệ chính sách theo kỳ | — |
 | D-6 | "Điền đáp án định lượng" là câu trả lời ngắn có `answerFormat` số | Tác giả, 2026-11-30, chờ G1 | Trường đã có; câu không khai kiểu nhập không chứng minh được là định lượng | — |
 | D-7 | TSA không tự cộng thang điểm khi thêm, xóa dòng; thang khai ở bước 1 | Tác giả, 2026-11-30, chờ G1 | FTM R-17 liệt kê 8 kỳ theo quyết định ES-D-4, không có TSA; SRS để quản trị viên "đặt … thang điểm của bài luyện" | — |
 | D-8 | Giới hạn nhóm mỗi phần của bài TSA là 60 | Tác giả, 2026-11-30, chờ G1 | Cần ít nhất 40; để dư cho bài tùy chỉnh; giới hạn tồn tại để chặn cấu trúc quá lớn | — |
 | D-9 | Form TSA nhập theo số câu, không nhập theo tỷ lệ | Tác giả, 2026-11-30, chờ G1 | SRS mục 3: "Mẫu TSA nạp trực tiếp số nguyên"; nhập % là tùy chọn của SRS, bỏ ở V1 để form gọn | — |
-| D-10 | Bước Cấu trúc của TSA dùng hành vi lưu chung đang có (lưu rồi kiểm tra) | Tác giả, 2026-11-30, chờ G1 | SRS mục 2 tả "kiểm tra cả dữ liệu chưa lưu"; kết quả quan sát được của AC06 vẫn đạt; đổi cách lưu cho riêng một kỳ là rủi ro không cần | — |
+| D-10 | Bước Cấu trúc của TSA dùng hành vi chung sau `UNI-2915`: Kiểm tra cấu trúc chạy trên bản đang soạn, không lưu; Tiếp tục lưu một lần. Kiểm tra theo nguồn câu chạy trên bản đã lưu ở bước Kiểm tra toàn bài | Tác giả, 2026-11-30 (sửa sau review vòng 1, S1-1), chờ G1 | SRS mục 2 "kể cả dữ liệu chưa lưu", "Lưu một lần"; `exam-structure-view.tsx:573` trên `UNI-2915`; bản 1 ghi nhầm "lưu rồi kiểm tra" | bản 1 của D-10 |
 | D-11 | Học viên kết thúc phần sớm được; thời gian dư không cộng sang phần sau | Tác giả, 2026-11-30, chờ G1 | Hành vi `PER_PART` nhiều phần đang có của HSA; SRS không cấm | — |
+| D-12 | "Kéo thả" của TSA = câu Ghép đôi (`MATCHING`); không thêm loại câu, không đổi dữ liệu, chấm, tệp nhập, trình soạn. Trong đợt này đổi cách trả lời mọi câu Ghép đôi ở mọi kỳ sang kéo thả thật, giữ cách thao tác thay thế cho bàn phím, trình đọc màn hình, màn nhỏ; phần app sau `UNI-2820` | M.Trường, 2026-11-30 (Q-1) | "làm kéo thả thật, làm cùng trong đợt này luôn đi. TSA thì cứ coi câu ghép đôi đó là kéo thả đi, chỉ ảnh hưởng UI thôi" | D-3; LT mục 8 dòng 381 (cách thao tác); đặc tả app R-126, A-52 |
+| D-12a | Chi tiết kéo thả: bố cục khay và ô thả, đổi chỗ khi thả vào ô đã có, `reuseRight` để thẻ ở lại khay, lựa chọn dư nằm lại khay, thả ra ngoài thì về chỗ cũ, giữ 150 ms trước khi kéo trên cảm ứng, khóa ở chế độ chỉ đọc, không cuộn ngang ở 320 px và cỡ chữ 200% | Tác giả, 2026-11-30, chờ G1 | Giữ đúng giá trị gửi đang có; theo mức tiếp cận của LT; thành phần `pick` đang có ở trang thử là tiền lệ cho cách bấm hai lượt | — |
+| D-13 | "Tổng hợp" ở vị trí 39–40 phần Toán chỉ là nhóm MAPID; câu giữ khối lớp; thống kê lớp 6/15/19/0 | M.Trường, 2026-11-30 (Q-2) | Chọn phương án B "Chỉ là nhóm MAPID" | D-4 |
+| D-13a | Hai dòng 39–40 của mẫu có điều kiện khối lớp 12 | Tác giả, 2026-11-30, chờ G1 | Các nút ứng viên nằm dưới Toán 12; giữ thống kê lớp đúng 19 câu lớp 12 như D-13 | — |
+| D-14 | Mỗi môn có mục tiêu số câu (nhập) tách khỏi số đã phân bổ (tính từ dòng); dải câu, thang mặc định và số hiện cho học viên dùng mục tiêu; lệch thì chặn kiểm tra và công bố, không chặn lưu nháp | Tác giả, 2026-11-30 (review vòng 1, S1-2), chờ G1 | SRS mục 3 "có mục tiêu số câu"; `ExamSection.questionCount` đã có; không tự cộng như Ngữ văn (D-7) | — |
+| D-15 | Quy tắc nguồn với chùm giữ nghĩa chung: mọi câu con phải nằm trong nhánh của cùng một nút nguồn; dữ liệu Đọc hiểu TSA gắn mã cho từng câu con | Tác giả, 2026-11-30 (S1-5), chờ G1 | `QuestionSourceAdapter.addEveryChildSameNode`; đổi luật chung sẽ đổi kết quả của các kỳ đang có | — |
+| D-16 | Bảng chuyên đề × độ khó: ô n > 0 là mức tối thiểu, ô "–" không ràng buộc, mỗi câu đánh số chỉ tính cho một ô, tối đa 20 dòng mỗi môn ở TSA | Tác giả, 2026-11-30 (S1-7), chờ G1 (mẫu ở mức Bắt buộc theo D-20) | SRS phụ lục B ghi số câu mỗi ô; hai dòng Sinh 11 cùng nút cần hai câu khác nhau | — |
+| D-17 | Bắt đầu lượt thất bại vì thiếu nguồn: phản hồi có trường tùy chọn mang nhãn chỗ thiếu (phần, môn, dòng hoặc vị trí), học viên thấy nhãn đó; không có ID câu, ID nút, đáp án; quá thời gian sinh có thông điệp riêng | Tác giả, 2026-11-30 (S1-19), chờ G1 | SRS mục 8 "trả về vị trí thiếu nguồn"; nhãn không lộ nội dung đề; trường tùy chọn không làm vỡ app | — |
+| D-18 | Bảng ánh xạ MAPID ứng viên cấp chương của phụ lục A, B được nạp vào mẫu, ghi "chờ chuyên môn xác nhận"; nút sai sửa trong tệp mẫu, không đổi mã. Kỹ năng Đọc hiểu là nhãn hiển thị, không chặn công bố | M.Trường, 2026-11-30 (Q-3) | "dùng luôn bảng đoán đi" | phương án tạm của Q-3 |
+| D-19 | Khoa học: mặc định 3 chùm mỗi môn, không câu đơn; quản trị viên thêm, xóa chùm, đổi cỡ, thêm câu đơn trong giới hạn 2–3 chùm, 3–5 câu con, tổng theo mục tiêu, ít nhất 1 câu điền định lượng; chặn khi nhập, web và máy chủ cùng quy tắc | M.Trường, 2026-11-30 (Q-4a) | "mặc định 3 chùm nhưng có thể thay đổi thêm/xóa khi cấu hình có được không?" (Orchestrator xác nhận: được) | phương án tạm "2–3 × 3–5" |
+| D-20 | Phụ lục B là ràng buộc Bắt buộc trong mẫu; thiếu nguồn báo theo từng dòng chuyên đề; quản trị viên tự nới từng dòng | M.Trường, 2026-11-30 (Q-4b) | Chọn "Bắt buộc ngay" | phương án tạm "Chỉ đối chiếu" |
 
 ## 11. Giả định cần xác nhận
 
@@ -437,23 +592,26 @@ Dùng nguyên luồng đang có của mọi kỳ (2B, FTM, BS mục 12); TSA th�
 | Bài `SUBJECT` của TSA không có thời lượng mặc định (không chia tỷ lệ từ 60 phút) | SRS: "quản trị viên xác nhận thời lượng riêng" | Chưa |
 | Bài ôn TSA không thuộc đợt này | SRS không nhắc; migration hiện chỉ có mẫu `*_REVIEW` cho THPTQG, V-ACT, H-SCA, V-SAT | Chưa |
 | Độ dài ngữ liệu 800–1.200 chữ không kiểm bằng máy | SRS ghi "tham khảo" | Chưa |
-| D-2, D-5 đến D-11 | Xem cột căn cứ ở mục 10 | Chưa |
+| D-2, D-5 đến D-11, D-12a, D-13a, D-14 đến D-17 (D-12, D-13, D-18 đến D-20 là quyết định của M.Trường) | Xem cột căn cứ ở mục 10 | Chưa |
 
 ## 12. Câu hỏi mở
 
-Đã gửi M.Trường qua Orchestrator ngày 2026-11-30 (lô 1). Đặc tả tạm theo phương án đề nghị; câu trả lời khác thì sửa các mục ở cột "Chặn".
+Lô 1 gửi M.Trường qua Orchestrator ngày 2026-11-30; Q-1 đến Q-4 đã trả lời (D-12, D-13, D-18 đến D-20). Q-6 đến Q-8 thuộc lô 2. Đặc tả tạm theo phương án đề nghị cho câu còn mở. Câu trả lời khác phương án tạm có thể đổi cả dữ liệu mẫu, bộ sinh, hợp đồng hoặc tiêu chí công bố, không chỉ một dòng: cột "Chặn" liệt kê mọi chỗ phải sửa. G1 không duyệt các mục trong cột "Chặn" của một câu còn mở như đã chốt.
 
 | Mã | Câu hỏi | Đề nghị (đang tạm dùng) | Người trả lời | Chặn |
 |---|---|---|---|---|
-| Q-1 | Kéo thả dùng câu Ghép đôi đang có (học viên chọn hoặc bấm, không kéo), hay thêm loại câu kéo thả thật | Dùng Ghép đôi, chấm trọn câu; kéo thật là việc riêng về sau | M.Trường | R-7, R-4 (vị trí 10), R-12, AC-33 |
-| Q-2 | "Tổng hợp" ở vị trí 39–40 là khối lớp Liên lớp của câu, hay chỉ là nhóm MAPID (câu vẫn lớp 12, bảng lớp thành 6/15/19/0) | Liên lớp | M.Trường, BA | R-3, AC-9 |
-| Q-3 | Bảng ánh xạ chuyên đề, kỹ năng → MAPID: dùng bảng ứng viên cấp chương của phụ lục A, B và để kỹ năng đọc là nhãn cho tới khi chuyên môn thêm 10 nút; hay chờ bảng của chuyên môn; hay chặn công bố Đọc hiểu cho tới khi có nút kỹ năng | Dùng bảng ứng viên, kỹ năng là nhãn | M.Trường, chuyên môn | R-4 (kỹ năng), R-6, phụ lục A, B, AC-29, AC-31 |
-| Q-4 | Mẫu Khoa học: (a) mặc định 3 chùm cỡ 3–5 phủ cả môn, hay con số khác của chuyên môn; (b) phụ lục B là Chỉ đối chiếu hay Bắt buộc | (a) một dòng chùm 2–3 × 3–5 phủ cả môn; (b) Chỉ đối chiếu | M.Trường, chuyên môn | R-5, AC-21, AC-22, AC-27 |
-| Q-5 | Chùm liên môn: hoãn, hay làm công tắc và nhãn môn liên quan theo phương án V1 của SRS | Hoãn; AC10 của SRS không nghiệm thu ở đợt này | M.Trường | Phạm vi mục 3; nếu làm thì thêm một yêu cầu mới |
+| Q-1 | Kéo thả: Ghép đôi đang có hay loại câu mới | **Đã trả lời** (D-12): Ghép đôi, và làm kéo thả thật cho mọi câu Ghép đôi ngay trong đợt | M.Trường | — |
+| Q-2 | "Tổng hợp" ở vị trí 39–40 | **Đã trả lời** (D-13): chỉ là nhóm MAPID, thống kê lớp 6/15/19/0 | M.Trường | — |
+| Q-3 | Bảng ánh xạ chuyên đề, kỹ năng → MAPID | **Đã trả lời** (D-18): dùng bảng ứng viên, kỹ năng là nhãn | M.Trường | — |
+| Q-4 | Mẫu Khoa học: số chùm; phụ lục B Bắt buộc hay Chỉ đối chiếu | **Đã trả lời** (D-19, D-20): 3 chùm, sửa được trong giới hạn 2–3 × 3–5; phụ lục B Bắt buộc | M.Trường | — |
+| Q-5 | Chùm liên môn: hoãn, hay làm công tắc và nhãn môn liên quan theo phương án V1 của SRS | Hoãn; AC10 của SRS không nghiệm thu ở đợt này | M.Trường | Phạm vi mục 3. Nếu làm: thêm một yêu cầu mới; mở lại AC10; quy tắc đơn vị đếm và điểm của chùm liên môn; trường mới ở ngân hàng; giao diện soạn và chọn; kết quả theo môn |
+| Q-6 | SRS mục 3 cho nhập theo số câu **hoặc tỷ lệ** ở cấu hình tùy chỉnh. Bỏ nhập tỷ lệ ở V1 (D-9), hay làm nhập tỷ lệ kèm quy tắc làm tròn của SRS | Bỏ ở V1, mẫu vẫn nạp số nguyên | M.Trường, BA | Phạm vi mục 3; R-3 (cách tùy chỉnh), R-5. Nếu làm: thêm AC làm tròn, hòa, trần tối thiểu |
+| Q-7 | Bài TSA tùy chỉnh có được dùng Nhiều đáp án, Điền khuyết, Tự luận không; có được đặt điểm mỗi câu khác 1 không | Không: form TSA không có ba loại này, máy chủ từ chối; mỗi câu đánh số 1 điểm | M.Trường, BA | R-7, R-8 (thang), R-11 (AC-37, AC-59). Nếu có: trạng thái chờ chấm tay, đơn vị đếm ô Điền khuyết, cách tổng hợp, phê duyệt trọng số (SRS mục 7) |
+| Q-8 | Phụ lục B Bắt buộc cùng 3 chùm mỗi môn chỉ thỏa được khi câu con của một chùm trải nhiều chương cùng khối lớp (Vật lí: 3 chùm phủ 11 chương, ví dụ ở R-5). Chấp nhận đây là yêu cầu soạn nội dung; hay cho dòng chuyên đề đếm theo chùm (chùm khớp dòng khi đa số câu con thuộc chương đó); hay mặc định thêm câu đơn | Chấp nhận: đếm theo từng câu con, ghi thành hướng dẫn soạn chùm TSA cho chuyên môn | M.Trường, chuyên môn | R-5 (cách đếm, mẫu), AC-27, AC-84, bộ nguồn kiểm thử, hiệu năng (mục 9) |
 
 ## Phụ lục A. Ma trận 40 vị trí Toán học và MAPID ứng viên
 
-Cột 1–6 chép từ SRS phụ lục A. Cột "MAPID ứng viên" là kết quả thử nghiệm 1 (nút cấp chương trùng tên hoặc nội dung trong cây đã nạp); chuyên môn xác nhận và có thể thu hẹp xuống nút cấp 2–3 theo cột "Nội dung chọn câu" (Q-3). TN = một lựa chọn, Đ/S = đúng/sai, Điền = điền đáp án, KT = kéo thả; NB, TH, VD, VDC = Nhận biết, Thông hiểu, Vận dụng, Vận dụng cao.
+Cột 1–6 chép từ SRS phụ lục A, trừ cột Lớp của dòng 39–40: SRS ghi "Tổng hợp", đặc tả ghi lớp 12 theo D-13. Cột "MAPID ứng viên" là kết quả thử nghiệm 1 (nút cấp chương trùng tên hoặc nội dung trong cây đã nạp); chuyên môn xác nhận và có thể thu hẹp xuống nút cấp 2–3 theo cột "Nội dung chọn câu" (Q-3). TN = một lựa chọn, Đ/S = đúng/sai, Điền = điền đáp án, KT = kéo thả; NB, TH, VD, VDC = Nhận biết, Thông hiểu, Vận dụng, Vận dụng cao.
 
 | Câu | Chuyên đề | Lớp | Nội dung chọn câu | Dạng | Mức | MAPID ứng viên |
 |---|---|---|---|---|---|---|
@@ -465,7 +623,7 @@ Cột 1–6 chép từ SRS phụ lục A. Cột "MAPID ứng viên" là kết qu
 | 6 | Tổ hợp – Đếm | 10 | Quy tắc đếm, hoán vị, chỉnh hợp, tổ hợp | Điền | TH | `0D8` |
 | 7 | Lượng giác | 11 | Công thức lượng giác | TN | NB | `1D1` |
 | 8 | Lượng giác | 11 | Phương trình lượng giác | TN | TH | `1D1` |
-| 9 | Lượng giác | 11 | Mô hình thực tế hàm lượng giác | Điền | VD | `1D1` |
+| 9 | Lượng giác | 11 | Mô hình thực tế hàm lượng giác (dao động, chu kỳ) | Điền | VD | `1D1` |
 | 10 | Dãy số – Cấp số | 11 | Bài toán thực tế cấp số cộng | Điền | TH | `1D2` |
 | 11 | Dãy số – Cấp số | 11 | Cấp số nhân | TN | TH | `1D2` |
 | 12 | Giới hạn | 11 | Giới hạn dãy số, hàm số | TN | TH | `1D3` |
@@ -473,7 +631,7 @@ Cột 1–6 chép từ SRS phụ lục A. Cột "MAPID ứng viên" là kết qu
 | 14 | Mũ – Loga | 11 | Tính chất lũy thừa, logarit | TN | NB | `1D6` |
 | 15 | Mũ – Loga | 11 | Phương trình, bất phương trình mũ – logarit | TN | TH | `1D6` |
 | 16 | Mũ – Loga | 11 | Thực tế: lãi suất, tăng trưởng, phân rã | Điền | VD | `1D6` |
-| 17 | Đạo hàm | 11 | Ý nghĩa vật lí của đạo hàm | Điền | VD | `1D7` |
+| 17 | Đạo hàm | 11 | Ý nghĩa vật lí của đạo hàm (vận tốc, gia tốc) | Điền | VD | `1D7` |
 | 18 | Quan hệ vuông góc | 11 | Góc giữa đường thẳng và mặt phẳng | TN | TH | `1H8` |
 | 19 | Quan hệ vuông góc | 11 | Khoảng cách | TN | VD | `1H8` |
 | 20 | Thống kê | 11 | Số đặc trưng mẫu số liệu ghép nhóm | Đ/S | TH | `1D5` |
@@ -491,18 +649,18 @@ Cột 1–6 chép từ SRS phụ lục A. Cột "MAPID ứng viên" là kết qu
 | 32 | Hình Oxyz | 12 | Vectơ và tọa độ trong không gian | TN | TH | `2H2` |
 | 33 | Hình Oxyz | 12 | Phương trình mặt phẳng, đường thẳng | Đ/S | VD | `2H5` |
 | 34 | Hình Oxyz | 12 | Mặt cầu | TN | VD | `2H5` |
-| 35 | Hình Oxyz | 12 | Bài toán thực tế trong không gian | Điền | VDC | `2H2`, `2H5` |
+| 35 | Hình Oxyz | 12 | Bài toán thực tế trong không gian (khoảng cách, vị trí) | Điền | VDC | `2H2`, `2H5` |
 | 36 | Thống kê | 12 | Độ phân tán: khoảng tứ phân vị, phương sai, độ lệch chuẩn | TN | TH | `2D3` |
 | 37 | Xác suất có điều kiện | 12 | Xác suất có điều kiện | Đ/S | VD | `TOAN12-152` |
 | 38 | Xác suất có điều kiện | 12 | Xác suất toàn phần, công thức Bayes | KT | VDC | `TOAN12-152` |
-| 39 | Tư duy logic | Tổng hợp | Suy luận logic, bài toán số học | Điền | VDC | `TOAN12-213`, `TOAN12-13145` |
-| 40 | Bài toán tổng hợp | Tổng hợp | Mô hình hóa – tối ưu nhiều bước | TN | VDC | `TOAN12-204` |
+| 39 | Tư duy logic | 12 (nhóm Tổng hợp) | Suy luận logic, bài toán số học | Điền | VDC | `TOAN12-213`, `TOAN12-13145` |
+| 40 | Bài toán tổng hợp | 12 (nhóm Tổng hợp) | Mô hình hóa – tối ưu nhiều bước | TN | VDC | `TOAN12-204` |
 
 ## Phụ lục B. Đọc hiểu và Khoa học: nguồn và ma trận chuyên đề
 
-**Đọc hiểu.** Nguồn của dòng chùm: nhánh `VAN12-13282` "ĐGTD Bách Khoa" (các nút con `VAN12-13283` Văn bản khoa học – kỹ thuật, `VAN12-13284` Văn bản văn học – báo chí, `VAN12-13285` Văn bản khoa học xã hội). Mười kỹ năng theo vị trí chưa có nút (Q-3).
+**Đọc hiểu.** Nguồn của dòng chùm: nhánh `VAN12-13282` "ĐGTD Bách Khoa" (các nút con `VAN12-13283` Văn bản khoa học – kỹ thuật, `VAN12-13284` Văn bản văn học – báo chí, `VAN12-13285` Văn bản khoa học xã hội). Mười kỹ năng theo vị trí chưa có nút; là nhãn hiển thị (D-18).
 
-**Khoa học.** Số câu theo Nhận biết / Thông hiểu / Vận dụng chép từ SRS phụ lục B; "–" là 0. Cột MAPID là ứng viên cấp chương, chờ xác nhận (Q-3).
+**Khoa học.** Số câu theo Nhận biết / Thông hiểu / Vận dụng chép từ SRS phụ lục B; "–" là 0. Cột MAPID là ứng viên cấp chương, nạp vào mẫu, chờ chuyên môn xác nhận (D-18). Cả bảng ở mức Bắt buộc trong mẫu (D-20).
 
 | Môn | Lớp | Chuyên đề | NB | TH | VD | Tổng | MAPID ứng viên |
 |---|---|---|---|---|---|---|---|
@@ -542,9 +700,10 @@ Cột 1–6 chép từ SRS phụ lục A. Cột "MAPID ứng viên" là kết qu
 | Sinh học | 12 | Tiến hóa | – | 1 | – | 1 | `SINH12-1203` |
 | Sinh học | 12 | Sinh thái học | – | – | 1 | 1 | `SINH12-1225`, `SINH12-1239` |
 
-Hai dòng "Trao đổi chất ở thực vật" và "ở động vật" của Sinh học 11 cùng trỏ một nút cấp chương; phân biệt hai dòng cần nút cấp 2, việc của chuyên môn (Q-3).
+Hai dòng "Trao đổi chất ở thực vật" và "ở động vật" của Sinh học 11 cùng trỏ một nút cấp chương; phân biệt hai dòng cần nút cấp 2, việc của chuyên môn (D-18). Cho tới lúc đó hai dòng Bắt buộc cần hai câu khác nhau thuộc nút này mức Thông hiểu (D-16).
 
 ## Nhật ký review
 
 | Vòng | Ngày | Reviewer | Chặn | Nên sửa | Nhỏ | Bác (kèm lý do) | Báo cáo |
 |---|---|---|---|---|---|---|---|
+| 1 | 2026-11-30 | Codex `gpt-6.2-astra`, effort high, nhà cung cấp `customlocal` (xác nhận trong nhật ký phiên Codex) | 7 (S1-1 đến S1-7, đã sửa) | 13 (S1-8 đến S1-20, đã sửa) | 1 (S1-21, đã sửa) | 3 bác (S1-25 đến S1-27, reviewer tự bác). 3 cần người quyết: S1-22 → Q-6, S1-23 → Q-7, S1-24 → mở rộng cột Chặn ở mục 12 | `.thi360-dev/tsa/reviews/round-1.md` |
