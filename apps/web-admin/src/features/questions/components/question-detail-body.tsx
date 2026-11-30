@@ -3,7 +3,7 @@
 import { Badge, Chip, cn } from "@thi360/ui";
 import { CircleCheck, CircleX, PenLine } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { type ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import { questionHtmlText, RichTextView } from "@thi360/ui/rich-text";
 import { ClozePassage } from "./cloze-passage";
 import { blankNumberStartOf, type QuestionBody, type QuestionDetail } from "../types";
@@ -112,6 +112,7 @@ export function ManualGradingBadge() {
 
 export function AnswersView({ body, points }: { body: QuestionBody; points?: number }) {
   const t = useTranslations("questions.detail.body");
+  const distractorsLabelId = useId();
   switch (body.type) {
     case "SINGLE_CHOICE":
     case "MULTIPLE_CHOICE":
@@ -272,10 +273,10 @@ export function AnswersView({ body, points }: { body: QuestionBody; points?: num
               data-testid="matching-distractors"
               className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-text-secondary"
             >
-              <span>{t("distractorsLabel")}</span>
-              <ul className="m-0 flex list-none flex-wrap items-center gap-1.5 p-0">
+              <span id={distractorsLabelId}>{t("distractorsLabel")}</span>
+              <ul aria-labelledby={distractorsLabelId} className="m-0 flex min-w-0 list-none flex-wrap items-center gap-1.5 p-0">
                 {distractors.map((item) => (
-                  <li key={item.id} className="rounded-md border border-border px-2 py-0.5 text-text">
+                  <li key={item.id} className="max-w-full min-w-0 rounded-md border border-border px-2 py-0.5 text-text">
                     <RichTextView className="min-w-0 wrap-break-word" html={item.content} />
                   </li>
                 ))}
@@ -352,8 +353,7 @@ export function describeBody(body: QuestionBody, t: (key: string, values?: Recor
         (blank, index) => `${t("blankLabel", { number: index + 1 })}: ${blank.answers.join(" / ") || t("noAnswer")}`,
       );
     case "MATCHING": {
-      // Nội dung lựa chọn có thể chứa công thức: dựng qua RichTextView như đề bài, không đổi sang chữ thuần (UNI-2920).
-      const contentOf = new Map(body.right.map((item) => [item.id, item.content]));
+      const contentOf = new Map(body.right.map((item) => [item.id, questionHtmlText(item.content)]));
       const pairOf = new Map(body.pairs.map((pair) => [pair.leftId, pair.rightId]));
       const used = new Set(body.pairs.map((pair) => pair.rightId));
       const distractors = body.right.filter((item) => !used.has(item.id));
