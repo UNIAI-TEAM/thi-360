@@ -97,6 +97,7 @@ export function RowListForm({
 
   const cases = sectionCaseCounts(section, option);
   const count = cases[0] ?? null;
+  const budgetCount = cases.at(-1) ?? null;
   const allocation = subjectAllocation(section, axes, count);
   const audio = sectionAudio(section);
   const readOnlyNotice = entry.readOnlyNotice !== undefined;
@@ -322,6 +323,7 @@ export function RowListForm({
                                 focusNonce={focusNonce}
                                 focusField={focusField}
                                 sectionCount={count}
+                                budgetCount={budgetCount}
                                 rawInputs={rawInputs}
                                 split={splitState(editing, section, entry, rowContext)}
                                 onSplit={(parts) => {
@@ -352,6 +354,8 @@ export function RowListForm({
           labels={labels}
           subjectName={subjectName}
           count={count}
+          budgetCount={budgetCount}
+          rawInputs={rawInputs}
           reference={reference}
           examQuotas={examQuotas}
           onExamQuotas={onExamQuotas}

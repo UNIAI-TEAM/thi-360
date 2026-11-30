@@ -1,4 +1,5 @@
 import { normalizeUiLocale } from "@thi360/web-kit/preferences";
+import { DIFFICULTY_FIELD } from "./difficulty-budget";
 import type { BlockField } from "./components/block-form-fields";
 import { extractExamQuotaId, findExamQuotaForIssue } from "./exam-overview";
 import type { CheckIssue, ExamCheckResult, ExamPathRef, PathChoice } from "./review-types";
@@ -210,6 +211,9 @@ export function issueStructureHref(examId: string, issue: CheckIssue): string | 
   if (issue.blockId) {
     const field = issueBlockField(issue);
     return `${base}?block=${encodeURIComponent(issue.blockId)}${field ? `&field=${field}` : ""}`;
+  }
+  if (issue.sectionId && issue.code === "SECTION_ROW_DIFFICULTY_MISMATCH" && issue.difficultyCode) {
+    return `${base}?section=${encodeURIComponent(issue.sectionId)}&field=${encodeURIComponent(`${DIFFICULTY_FIELD}${issue.difficultyCode}`)}`;
   }
   if (issue.sectionId) return `${base}?section=${encodeURIComponent(issue.sectionId)}`;
   if (issue.partId && issue.optionId) {

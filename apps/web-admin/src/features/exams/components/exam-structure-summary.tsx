@@ -8,10 +8,11 @@ import { DISPLAY_NUMBER_FORMAT, roundForDisplay } from "../display-number";
 import { type StructureIssue, sum } from "../matrix";
 import { structureIssueBlockField } from "./block-form-fields";
 import type { ExamCheckResult } from "../review-types";
+import type { BlockingIssue } from "../subject-forms/blocking";
 import type { ExamPart, ExamQuota, ExamStructureSummary, ExamStructureSummaryRow, StructureCombination } from "../types";
 import { AllocationGap } from "./allocation-gap";
 import type { StructureSelection } from "./exam-structure-draft";
-import { issueTarget } from "./exam-structure-issues";
+import { issueCell, issueTarget } from "./exam-structure-issues";
 import { ExamStructureCheckResult, type CheckResultNames } from "./exam-structure-check-result";
 import type { QuickCheckItem } from "./exam-structure-quick-check";
 import { requestBlockFieldFocus } from "./block-field-focus";
@@ -125,6 +126,8 @@ export interface ExamStructureAlertsBannerProps {
   quotas?: readonly ExamQuota[];
   combinations?: readonly StructureCombination[];
   onSelect: (selection: StructureSelection) => void;
+  /** Mở đúng ô của biểu mẫu mà lỗi chỉ tới. */
+  onOpenCell?: (issue: BlockingIssue) => void;
 }
 
 /** Dải cảnh báo/kết quả kiểm tra ngay dưới thanh công cụ: chỉ hiện khi thực sự có lỗi cấu trúc hoặc vừa chạy Kiểm tra. */
@@ -138,6 +141,7 @@ export function ExamStructureAlertsBanner({
   quotas,
   combinations,
   onSelect,
+  onOpenCell,
 }: ExamStructureAlertsBannerProps) {
   const structureT = useTranslations("exams.structure");
   const showQuick = Boolean(quickCheck?.open);
@@ -145,6 +149,8 @@ export function ExamStructureAlertsBanner({
   if (!showQuick && !showDraftIssues && !checkResult) return null;
 
   const openIssue = (issue: StructureIssue) => {
+    const cell = issueCell(issue);
+    if (cell && onOpenCell) return onOpenCell(cell);
     const field = issue.code === "BLOCK" ? structureIssueBlockField(issue.issue) : null;
     if (issue.code === "BLOCK" && field) requestBlockFieldFocus(issue.blockId, field);
     onSelect(issueTarget(issue));

@@ -9,6 +9,7 @@ import { isFlexibleSet, isSetBlock, type MatrixAxes, validateBlock } from "../ma
 import { resizeSets } from "../components/block-form";
 import { BlockConditions, type ExtraCondition } from "../components/block-conditions";
 import { BlockMatrixEditor, type MatrixLabels } from "../components/block-matrix-editor";
+import { useDifficultyBudget } from "../components/difficulty-budget-cells";
 import { BlockNumberInput } from "../components/block-number-input";
 import { ChoiceCardGroup } from "../components/choice-card-group";
 import { BlockSetConditions } from "../components/block-set-conditions";
@@ -66,6 +67,8 @@ interface RowEditorProps {
   /** Tăng mỗi lần điều hướng báo lại đúng dòng đang mở: màn đặt focus lại vào tiêu đề. */
   focusNonce: number;
   sectionCount: number | null;
+  /** Số câu của môn để tính ngân sách độ khó (môn nhiều trường hợp: số lớn nhất). */
+  budgetCount: number | null;
   rawInputs: RawInputStore;
   split: SplitState;
   onSplit: (parts: number[]) => void;
@@ -73,7 +76,7 @@ interface RowEditorProps {
   focusField: string | null;
 }
 
-export function RowEditor({ block, section, kindCode, entry, position, total, context, template, axes, labels, reference, topicError, onChange, onClose, focusNonce, sectionCount, rawInputs, split, onSplit, focusField }: RowEditorProps) {
+export function RowEditor({ block, section, kindCode, entry, position, total, context, template, axes, labels, reference, topicError, onChange, onClose, focusNonce, sectionCount, budgetCount, rawInputs, split, onSplit, focusField }: RowEditorProps) {
   const t = useTranslations("exams.subjectForm.rows.editor");
   const tBlock = useTranslations("exams.structure.block");
   const tForm = useTranslations("exams.structure.blockForm");
@@ -135,16 +138,19 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
     setDroppedSlots(dropped);
   };
 
+  const budget = useDifficultyBudget({ section, blockId: block.id, count: budgetCount, axes, level: labels.difficulty, rawInputs });
   const dimensionExtra = (dimension: MatrixDimensionKey): ExtraCondition => {
     const grade = dimension === "GRADE";
     const key = grade ? "grade" : "difficulty";
     const declared = dimensionDeclared(block.matrix, dimension).cells > 0;
+    const pending = !grade && budget?.pending === true;
     return {
       key,
       label: t(`conditions.${key}.label`),
       hint: t(`conditions.${key}.hint`),
-      state: declared ? "added" : "available",
+      state: declared || pending ? "added" : "available",
       onRemove: () => {
+        if (!grade) budget?.clear();
         const base = block.matrix ?? blankMatrix();
         onChange({ matrix: pruneMatrix({ ...base, [grade ? "byGrade" : "byDifficulty"]: [] } as BlockMatrix) });
       },
@@ -158,6 +164,7 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
           available={undefined}
           availableState="loading"
           declared={declared}
+          budget={grade ? undefined : budget}
           dimensions={[dimension]}
           compact
           onChange={(matrix) => onChange({ matrix: pruneMatrix(matrix) })}

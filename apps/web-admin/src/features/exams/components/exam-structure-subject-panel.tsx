@@ -10,7 +10,9 @@ import { convertValuesByUnit, emptyMatrix, isSetBlock, type MatrixAxes, sum } fr
 import { useAvailableQuestions, useSubjectAvailableQuestions } from "../queries";
 import { referenceEntries, referenceToMatrix, type ReferenceEntry } from "../reference-distribution";
 import { effectiveScopeSource, groupAnswerType, remainderGroupCount, sectionCaseCounts, subjectAllocation, subjectAudioGroups, type QuotaRow } from "../subject-matrix";
+import type { RawInputStore } from "../subject-forms/raw-input-store";
 import type { AnswerQuotas, ExamPart, ExamQuota, ExamSection, ExamTemplate, KnowledgeScope, MatrixUnit, QuestionBlock } from "../types";
+import { useDifficultyBudget } from "./difficulty-budget-cells";
 import { BlockMatrixEditor, type MatrixLabels } from "./block-matrix-editor";
 import { BlockNumberInput } from "./block-number-input";
 import { ChoiceCardGroup } from "./create-exam-fields";
@@ -47,6 +49,8 @@ export interface SubjectPanelProps {
   examKind?: string | null;
   rowsLocked?: boolean;
   reviewMode?: boolean;
+  /** Kho nhập thô: ngân sách độ khó của bảng môn (R-16). */
+  rawInputs?: RawInputStore;
   template?: ExamTemplate | null;
   templates?: readonly ExamTemplate[];
   baselineParts?: readonly ExamPart[];
@@ -70,6 +74,7 @@ export function ExamStructureSubjectPanel({
   examKind = null,
   rowsLocked = false,
   reviewMode = false,
+  rawInputs,
 }: SubjectPanelProps) {
   const t = useTranslations("exams.structure.subject");
   const tGap = useTranslations("exams.structure.gap");
@@ -115,6 +120,7 @@ export function ExamStructureSubjectPanel({
   const matrixBlock: QuestionBlock | null = section.matrix
     ? { ...newBlock(subjectName), id: section.id, questionCount: count ?? 0, matrix: section.matrix }
     : null;
+  const budget = useDifficultyBudget({ section, blockId: null, count: cases.at(-1) ?? null, axes, level: labels.difficulty, rawInputs });
   const matrixVaries = section.matrix?.unit === "COUNT" && varies;
   // Hai bảng "Theo khối lớp / Theo độ khó" (đã phân bổ ở nhóm, còn thiếu) chỉ có nghĩa khi một nhóm khai chỉ tiêu riêng; không thì
   // chỉ lặp lại chỉ tiêu ở trên, nên ẩn (AD-15).
@@ -377,7 +383,7 @@ export function ExamStructureSubjectPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-label font-semibold text-text">{t("matrix.title")}</h4>
             {section.matrix ? (
-              <Button type="button" variant="link" size="sm" onClick={() => onChange((current) => ({ ...current, matrix: null }))}>
+              <Button type="button" variant="link" size="sm" onClick={() => { budget?.clear(); onChange((current) => ({ ...current, matrix: null })); }}>
                 {t("matrix.remove")}
               </Button>
             ) : (
@@ -399,6 +405,7 @@ export function ExamStructureSubjectPanel({
                 onChange={(matrix) => onChange((current) => ({ ...current, matrix }))}
                 available={availableQuery.data}
                 availableState={availableState}
+                budget={budget}
               />
               {groupQuotaDeclared && (
                 <>

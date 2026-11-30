@@ -4,6 +4,7 @@ import { Button } from "@thi360/ui";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 import { AllocationGap } from "../components/allocation-gap";
+import { BudgetHint, type DifficultyBudgetCells } from "../components/difficulty-budget-cells";
 import type { MatrixLabels } from "../components/block-matrix-editor";
 import { OptionalNumberInput } from "../components/create-exam-fields";
 import { ScrollableTable } from "../components/scrollable-table";
@@ -98,17 +99,19 @@ interface CombinedTableProps {
   count: number | null;
   /** Tổng tỷ lệ khác 100% khi nhập theo %: chặn lưu ở `saveBlockers` (MATRIX_PERCENT), màn hiện lỗi tại bảng. */
   percentError: number | null;
+  budget?: DifficultyBudgetCells;
   onChange: (matrix: BlockMatrix) => void;
   onBack: () => void;
 }
 
-export function CombinedTable({ matrix, axes, labels, count, percentError, onChange, onBack }: CombinedTableProps) {
+export function CombinedTable({ matrix, axes, labels, count, percentError, budget, onChange, onBack }: CombinedTableProps) {
   const t = useTranslations("exams.subjectForm.rows.reference.combined");
   const titleId = useId();
   const percent = matrix.unit === "PERCENT";
   const grid = combinedGrid(matrix, axes);
   const total = sum(grid.flat());
-  const setCell = (row: number, column: number, value: number | null) => {
+  const cellMatrix = (row: number, column: number, entered: number | null): BlockMatrix => {
+    const value = percent || entered === null ? entered : Math.trunc(entered);
     const next = grid.map((cells) => [...cells]);
     next[row]![column] = Math.max(0, value ?? 0);
     const resetEnforcement =
@@ -116,7 +119,7 @@ export function CombinedTable({ matrix, axes, labels, count, percentError, onCha
       (matrix.gradeEnforcement === "REQUIRED" || matrix.difficultyEnforcement === "REQUIRED")
         ? { gradeEnforcement: "REFERENCE" as const, difficultyEnforcement: "REFERENCE" as const }
         : {};
-    onChange({ ...matrix, ...resetEnforcement, cells: gridToCells(next, axes) });
+    return { ...matrix, ...resetEnforcement, cells: gridToCells(next, axes) };
   };
 
   return (
@@ -136,7 +139,10 @@ export function CombinedTable({ matrix, axes, labels, count, percentError, onCha
             <tr className="text-left text-caption text-text-muted">
               <th scope="col" className="border-b border-border bg-subtle px-3 py-2 font-semibold">{t("gradeHeader")}</th>
               {axes.difficulties.map((code) => (
-                <th key={code} scope="col" className="border-b border-border bg-subtle px-3 py-2 text-right font-semibold">{labels.difficulty(code)}</th>
+                <th key={code} scope="col" className="border-b border-border bg-subtle px-3 py-2 text-right font-semibold">
+                  {labels.difficulty(code)}
+                  {budget && <BudgetHint id={`${titleId}-budget-${code}`} note={budget.note(code)} error={null} className="items-end font-normal" />}
+                </th>
               ))}
             </tr>
           </thead>
@@ -144,16 +150,22 @@ export function CombinedTable({ matrix, axes, labels, count, percentError, onCha
             {axes.grades.map((grade, row) => (
               <tr key={grade}>
                 <th scope="row" className="border-b border-border px-3 py-2 text-left font-medium text-text">{labels.grade(grade)}</th>
-                {axes.difficulties.map((difficulty, column) => (
-                  <td key={difficulty} className="border-b border-border px-3 py-1.5 text-right">
-                    <OptionalNumberInput
-                      className="ml-auto h-9 w-20"
-                      aria-label={t(percent ? "cellPercentAria" : "cellAria", { grade: labels.grade(grade), difficulty: labels.difficulty(difficulty) })}
-                      value={grid[row]?.[column] ?? 0}
-                      onValueChange={(value) => setCell(row, column, percent ? value : value === null ? null : Math.trunc(value))}
-                    />
-                  </td>
-                ))}
+                {axes.difficulties.map((difficulty, column) => {
+                  const cell = budget?.cell(difficulty, grade, (value) => cellMatrix(row, column, value));
+                  return (
+                    <td key={difficulty} data-form-field={cell?.field} className="border-b border-border px-3 py-1.5 text-right">
+                      <OptionalNumberInput
+                        className="ml-auto h-9 w-20"
+                        aria-label={t(percent ? "cellPercentAria" : "cellAria", { grade: labels.grade(grade), difficulty: labels.difficulty(difficulty) })}
+                        value={grid[row]?.[column] ?? 0}
+                        aria-describedby={cell ? `${titleId}-budget-${difficulty} ${titleId}-budget-${difficulty}-${row}` : undefined}
+                        budget={cell}
+                        onValueChange={(value) => onChange(cellMatrix(row, column, value))}
+                      />
+                      {cell && <BudgetHint id={`${titleId}-budget-${difficulty}-${row}`} note={null} error={cell.error} className="items-end" />}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           </tbody>

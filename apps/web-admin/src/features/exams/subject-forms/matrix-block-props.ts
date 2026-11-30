@@ -24,6 +24,8 @@ export interface MatrixBlockProps {
   subjectName: string;
   /** Số câu của mục: mẫu số của tỷ lệ; `null` khi chưa biết. */
   total: number | null;
+  /** Số câu lớn nhất có thể của mục, mẫu số của ngân sách độ khó (R-16); bỏ trống: bằng `total`. */
+  budgetTotal?: number | null;
   axes: MatrixAxes;
   labels: MatrixLabels;
   reference: ContentReference;

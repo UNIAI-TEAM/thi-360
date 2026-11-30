@@ -433,6 +433,8 @@ export type StructureIssue =
   | { code: "BLOCKS_TOTAL"; location: SectionLocation; expected: number; actual: number }
   | { code: "SUBJECT_COUNT_EXCEEDS_ALLOCATION"; location: SectionLocation; declared: number; allocated: number }
   | { code: "SUBJECT_TRIM_IMPOSSIBLE"; location: SectionLocation; declared: number; allocated: number }
+  /** Độ khó của các dòng lệch độ khó của môn (R-16); không chặn lưu nháp. */
+  | { code: "ROW_DIFFICULTY_MISMATCH"; location: SectionLocation; difficultyCode: string; required: number; available: number }
   | { code: "BLOCK"; location: SectionLocation; blockId: string; issue: BlockIssue };
 
 export function sectionGroups(part: ExamPart): Array<{ optionId: string | null; sections: ExamSection[] }> {

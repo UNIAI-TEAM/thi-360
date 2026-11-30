@@ -6,7 +6,9 @@ import { useTranslations } from "next-intl";
 import { useId, useRef, useState } from "react";
 import { ratePercent } from "../allocation";
 import { formatNumberText, parseNumberText, parsePercentText } from "../components/block-number-input";
+import { BudgetHint, useBudgetText } from "../components/difficulty-budget-cells";
 import { LOCKED_FIELD } from "../components/locked-field";
+import { type BudgetViolation, budgetViolation, difficultyBudget, OVER_BUDGET } from "../difficulty-budget";
 import { apportionByPercent, sum as sumNumbers } from "../matrix";
 import type { QuotaEnforcement } from "../types";
 import { EnforcementControl } from "./enforcement-control";
@@ -23,6 +25,11 @@ import {
 } from "./matrix-form-model";
 import { percentsAreComplete } from "./percent";
 
+/** Ô tỷ lệ vượt ngân sách độ khó: giữ riêng mã để dựng lại đúng cột. */
+const OVER_BUDGET_PERCENT = `${OVER_BUDGET}Percent`;
+
+type CellEdit = { unit: "COUNT" | "PERCENT"; value: number | null };
+
 interface MatrixDimensionRowProps {
   label: string;
   field: string;
@@ -32,7 +39,11 @@ interface MatrixDimensionRowProps {
   total: number | null;
   twoColumns: boolean;
   readOnly?: boolean;
-  onEdit: (edit: { unit: "COUNT" | "PERCENT"; value: number | null }) => void;
+  onEdit: (edit: CellEdit) => void;
+  /** Ngân sách độ khó (R-16): phép sửa bị từ chối, và chữ tổng các dòng. */
+  violation?: (edit: CellEdit) => BudgetViolation | null;
+  note?: string | null;
+  exceeded?: (violation: BudgetViolation) => string;
   onRaw: (raw: { text: string; code: string } | null) => void;
   raw?: { text: string; code: string } | null;
 }
@@ -49,6 +60,9 @@ function MatrixDimensionRow({
   onEdit,
   onRaw,
   raw = null,
+  violation,
+  note = null,
+  exceeded,
 }: MatrixDimensionRowProps) {
   const t = useTranslations("exams.subjectForm.matrix.distribution");
   const tCommon = useTranslations("exams.subjectForm.common.countPercent");
@@ -56,7 +70,8 @@ function MatrixDimensionRow({
 
   const shownCount = stored === null ? null : unit === "COUNT" ? stored : count;
   const shownPercent = stored === null ? null : unit === "PERCENT" ? stored : total ? ratePercent(stored, total) : null;
-  const rawIsPercent = raw?.code === "invalidPercent";
+  const rawIsPercent = raw?.code === "invalidPercent" || raw?.code === OVER_BUDGET_PERCENT;
+  const overBudget = raw?.code === OVER_BUDGET || raw?.code === OVER_BUDGET_PERCENT;
 
   const [countText, setCountText] = useState(() => (raw && !rawIsPercent ? raw.text : formatNumberText(shownCount)));
   const [percentText, setPercentText] = useState(() => (raw && rawIsPercent ? raw.text : formatNumberText(unit === "PERCENT" ? shownPercent : null)));
@@ -73,32 +88,40 @@ function MatrixDimensionRow({
     }
   }
 
-  const accept = (edit: { unit: "COUNT" | "PERCENT"; value: number | null }) => {
+  const accept = (edit: CellEdit, text: string) => {
+    if (violation?.(edit)) return reject(text, edit.unit === "PERCENT" ? OVER_BUDGET_PERCENT : OVER_BUDGET);
     setInvalid(false);
     onRaw(null);
     onEdit(edit);
   };
-  const reject = (text: string, code: "invalidNumber" | "invalidPercent") => {
+  const reject = (text: string, code: string) => {
     setInvalid(true);
     onRaw({ text, code });
   };
   const changeCount = (text: string) => {
     setCountText(text);
     setPercentText("");
-    if (text.trim() === "") return accept({ unit: "COUNT", value: null });
+    if (text.trim() === "") return accept({ unit: "COUNT", value: null }, text);
     const parsed = parseNumberText(text, false);
     if (parsed === null) return reject(text, "invalidNumber");
-    accept({ unit: "COUNT", value: parsed });
+    accept({ unit: "COUNT", value: parsed }, text);
   };
   const changePercent = (text: string) => {
     setPercentText(text);
-    if (text.trim() === "") return accept({ unit: "PERCENT", value: null });
+    if (text.trim() === "") return accept({ unit: "PERCENT", value: null }, text);
     const parsed = parsePercentText(text);
     if (parsed === null) return reject(text, "invalidPercent");
-    accept({ unit: "PERCENT", value: parsed });
+    accept({ unit: "PERCENT", value: parsed }, text);
   };
 
   const errorId = `${id}-error`;
+  const noteId = `${id}-note`;
+  const typed = rawIsPercent ? percentText : countText;
+  const pendingEdit: CellEdit | null = overBudget
+    ? { unit: rawIsPercent ? "PERCENT" : "COUNT", value: typed.trim() === "" ? null : rawIsPercent ? parsePercentText(typed) : parseNumberText(typed, false) }
+    : null;
+  const pending = pendingEdit && violation ? violation(pendingEdit) : null;
+  const describedBy = [note && noteId, invalid && errorId].filter(Boolean).join(" ") || undefined;
 
   return (
     <tr data-form-field={field} className="hover:bg-subtle/20">
@@ -106,9 +129,10 @@ function MatrixDimensionRow({
         <Label htmlFor={`${id}-count`} className="cursor-pointer font-medium text-text">
           {label}
         </Label>
+        <BudgetHint id={noteId} note={note} error={null} className="mt-0.5 font-normal" />
         {invalid && (
           <p id={errorId} role="alert" className="mt-1 text-caption text-danger">
-            {tCommon("invalidNumber")}
+            {pending && exceeded ? exceeded(pending) : tCommon("invalidNumber")}
           </p>
         )}
       </th>
@@ -116,7 +140,7 @@ function MatrixDimensionRow({
         <Input
           id={`${id}-count`}
           aria-invalid={invalid || undefined}
-          aria-describedby={invalid ? errorId : undefined}
+          aria-describedby={describedBy}
           readOnly={readOnly}
           aria-readonly={readOnly || undefined}
           inputMode="numeric"
@@ -131,7 +155,7 @@ function MatrixDimensionRow({
           <Input
             id={`${id}-percent`}
             aria-invalid={invalid || undefined}
-            aria-describedby={invalid ? errorId : undefined}
+            aria-describedby={describedBy}
             aria-label={t("percentAria", { label })}
             readOnly={readOnly}
             aria-readonly={readOnly || undefined}
@@ -160,7 +184,7 @@ interface DimensionProps extends MatrixBlockProps {
   codeLabel: (code: string) => string;
 }
 
-function MatrixDimension({ dimension, badgeText, title, codes, codeLabel, section, entry, total, axes, raw, onChange }: DimensionProps) {
+function MatrixDimension({ dimension, badgeText, title, codes, codeLabel, section, entry, total, budgetTotal = total, axes, raw, onChange }: DimensionProps) {
   const t = useTranslations("exams.subjectForm.matrix.distribution");
   const tCommon = useTranslations("exams.subjectForm.common.countPercent");
   const matrix = section.matrix;
@@ -174,6 +198,11 @@ function MatrixDimension({ dimension, badgeText, title, codes, codeLabel, sectio
   const fieldBase = dimension === "grade" ? "GRADE" : "DIFFICULTY";
   const enforcement: QuotaEnforcement = dimensionEnforcement(matrix, dimension);
   const percentMismatch = unit === "PERCENT" && declared && !percentsAreComplete(declaredCodes.map((code) => matrixCell(matrix, dimension, code) ?? 0));
+
+  const budgetText = useBudgetText(codeLabel);
+  const budget = dimension === "difficulty" ? difficultyBudget(section, budgetTotal, axes) : null;
+  const edited = (current: typeof matrix, code: string, edit: CellEdit) =>
+    editMatrixCell(current, { dimension, code, ...edit }, { total: total ?? 0, axes, enforcement: initialEnforcement(entry.enforcement) });
 
   const countMismatch = unit === "COUNT" && total !== null && sum !== total && entry.enforcement === "DECLARED_REQUIRED";
   const computedPct =
@@ -236,15 +265,14 @@ function MatrixDimension({ dimension, badgeText, title, codes, codeLabel, sectio
                 onEdit={(edit) =>
                   onChange((current) => ({
                     ...current,
-                    matrix: editMatrixCell(
-                      current.matrix,
-                      { dimension, code, ...edit },
-                      { total: total ?? 0, axes, enforcement: initialEnforcement(entry.enforcement) },
-                    ),
+                    matrix: edited(current.matrix, code, edit),
                   }))
                 }
                 onRaw={(rawInput) => (rawInput ? raw.set(`${fieldBase}:${code}`, rawInput.text, rawInput.code) : raw.clear(`${fieldBase}:${code}`))}
                 raw={raw.get(`${fieldBase}:${code}`)}
+                violation={budget ? (edit) => budgetViolation(budget, difficultyBudget({ ...section, matrix: edited(matrix, code, edit) }, budgetTotal, axes)) : undefined}
+                note={budget && budget.declaredRows > 0 ? budgetText.rowsTotal(budget.levels.find((item) => item.code === code)?.allocated ?? 0) : null}
+                exceeded={budgetText.exceeded}
               />
             ))}
           </tbody>

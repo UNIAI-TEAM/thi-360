@@ -1,3 +1,4 @@
+import { difficultyBudget, difficultyMismatches } from "../difficulty-budget";
 import {
   emptyMatrix,
   type MatrixAxes,
@@ -13,6 +14,7 @@ import {
   type ValidateStructureOptions,
   validateStructure,
 } from "../matrix";
+import { sectionCaseCounts } from "../subject-matrix";
 import type { ExamPart, ExamPartOption, ExamSection, QuestionBlock, StructureCombination } from "../types";
 
 let draftSequence = 0;
@@ -292,7 +294,27 @@ export function validateDraft(
   const codedIssues = validateStructure(coded, axes, options).filter(
     (issue) => issue.code !== "SECTIONS_TOTAL" && issue.code !== "PART_POINTS",
   );
-  return [...plain, ...codedIssues];
+  return [...plain, ...codedIssues, ...rowDifficultyIssues(parts, axes)];
+}
+
+function rowDifficultyIssues(parts: readonly ExamPart[], axes: MatrixAxes): StructureIssue[] {
+  return parts.flatMap((part) =>
+    sectionGroups(part).flatMap(({ optionId, sections }) =>
+      sections.flatMap((section) => {
+        const option = part.options.find((item) => item.id === optionId) ?? null;
+        const count = sectionCaseCounts(section, option).at(-1) ?? null;
+        return difficultyMismatches(difficultyBudget(section, count, axes)).map(
+          ({ code, cap, allocated }): StructureIssue => ({
+            code: "ROW_DIFFICULTY_MISMATCH",
+            location: { partId: part.id, optionId, sectionId: section.id },
+            difficultyCode: code,
+            required: cap,
+            available: allocated,
+          }),
+        );
+      }),
+    ),
+  );
 }
 
 export interface DraftTotalsOptions extends StructureTotalsOptions {

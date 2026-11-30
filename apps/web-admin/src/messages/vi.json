@@ -5560,6 +5560,8 @@
         "blocksTotal": "{section}: các khối có {actual, number} câu, môn cần {expected, number} câu.",
         "subjectCountExceeds": "{section}: khai {declared, number} câu nhưng cách chia chỉ cho {allocated, number} câu; chỉ được hơn nhiều nhất một câu (HSA 17 − 1).",
         "subjectTrimImpossible": "{section}: cần bỏ một câu để còn {allocated, number} câu nhưng môn không có câu đơn nào để bỏ (chùm không bị tách); máy chủ sẽ từ chối.",
+        "rowDifficulty": "{section}: mức {difficulty} của môn là {required, number} câu, các dòng chia {available, number} câu.",
+        "overBudget": "{section}: mức {difficulty} đang nhập vượt số câu của môn, chưa ghi vào bản nháp.",
         "dimension": {
           "COMBINED": "ma trận",
           "GRADE": "theo khối lớp",
@@ -6085,6 +6087,7 @@
         "SCORING_MISMATCH": "Khối {block}: {available, number} câu nguồn có quy tắc chấm khác quy tắc mong đợi của khối ({codes}). Chỉ cảnh báo, không chặn công bố.",
         "ANSWER_QUOTA_TOTAL_MISMATCH": "Môn {subject}: tổng chỉ tiêu dạng trả lời là {available, number} câu, phải bằng {required, number} câu của môn.",
         "SUBJECT_MATRIX_TOTAL_MISMATCH": "Môn {subject}: tổng chỉ tiêu {dimension, select, GRADE {theo khối lớp} DIFFICULTY {theo độ khó} other {khối lớp, độ khó}} là {available, number} câu, phải bằng {required, number} câu của môn.",
+        "SECTION_ROW_DIFFICULTY_MISMATCH": "Môn {subject}: mức {difficulty} của môn là {required, number} câu, các dòng chia {available, number} câu.",
         "GROUP_ANSWER_TYPE_MISSING": "Nhóm {block} chưa có dạng trả lời, trong khi môn {subject} không khai chỉ tiêu dạng trả lời.",
         "SUBJECT_CHOICE_COUNTS_INVALID": "{part}: số câu từng môn của phương án chọn môn không hợp lệ (cần {required, number}, hiện {available, number}). Số phần tử phải bằng số môn được chọn, tổng bằng số câu của phương án, và mỗi môn phải thuộc nhóm tự nhiên hoặc xã hội để chia số câu.",
         "ANSWER_TYPE_SHORTAGE": "Môn {subject}{count, plural, =0 {} other { (môn nhận # câu)}}: chỉ tiêu dạng {answerType} cần {required, number} câu, hiện có {available, number} câu phù hợp.",
@@ -7485,6 +7488,11 @@
         "cancel": "Hủy",
         "submit": "Thêm nhánh"
       }
+    },
+    "difficultyBudget": {
+      "remaining": "Còn lại {count, number} câu",
+      "rowsTotal": "Các dòng đã chia {count, number} câu",
+      "exceeded": "{level}: môn có {cap, number} câu, các dòng đã chia {allocated, number} câu."
     },
     "subjectForm": {
       "common": {

@@ -74,6 +74,7 @@ import { SubjectChoiceNav } from "./subject-choice-nav";
 import { PracticeReviewSubjectPanel } from "./practice-review-subject-panel";
 import { ScoringExamples, StrandReference } from "./scoring-examples";
 import { useUnsavedChangesGuard } from "@/features/shell/unsaved-changes-guard";
+import { DIFFICULTY_FIELD, OVER_BUDGET } from "../difficulty-budget";
 import { formBlockingIssues, type BlockingIssue } from "../subject-forms/blocking";
 import { SubjectFormScreen } from "../subject-forms/form-renderers";
 import { FullFormNotice } from "../subject-forms/full-form-notice";
@@ -81,9 +82,10 @@ import { subjectFormLimits } from "../subject-forms/limits";
 import { MATRIX_ISSUE_CODES } from "../subject-forms/matrix-blocking";
 import { focusFormTarget, formTarget, type FormTarget } from "../subject-forms/navigation";
 import { createRawInputStore } from "../subject-forms/raw-input-store";
+import { sectionCaseCounts } from "../subject-matrix";
 import { pinnedForm, selectAllSubjectForms, type SubjectFormPins } from "../subject-forms/selection";
 
-const SELECTION_PARAMS = { exam: "exam", part: "part", option: "option", section: "section", block: "block", rule: "rule", quota: "quota" } as const;
+const SELECTION_PARAMS = { exam: "exam", part: "part", option: "option", section: "section", block: "block", rule: "rule", quota: "quota", field: "field" } as const;
 
 function readSelectionFromUrl(): StructureSelection | null {
   if (typeof window === "undefined") return null;
@@ -109,6 +111,7 @@ function writeSelectionToUrl(selection: StructureSelection): void {
   url.searchParams.delete(SELECTION_PARAMS.part);
   url.searchParams.delete(SELECTION_PARAMS.rule);
   url.searchParams.delete(SELECTION_PARAMS.quota);
+  url.searchParams.delete(SELECTION_PARAMS.field);
   if (selection.kind === "exam") url.searchParams.set(SELECTION_PARAMS.exam, "1");
   else if (selection.kind === "block") url.searchParams.set(SELECTION_PARAMS.block, selection.blockId);
   else if (selection.kind === "section") url.searchParams.set(SELECTION_PARAMS.section, selection.sectionId);
@@ -275,7 +278,15 @@ function StructureEditor({
   const selectionExam = useMemo(() => ({ kind: exam.kind, buildMode: exam.buildMode }), [exam.kind, exam.buildMode]);
   const pinForms = (parts: readonly ExamPart[]): SubjectFormPins => selectAllSubjectForms(selectionExam, hsa ? normalizeHsaParts(parts) : parts);
   const [pinnedForms, setPinnedForms] = useState<SubjectFormPins>(() => pinForms(structure.parts));
-  const [focusRequest, setFocusRequest] = useState<{ target: FormTarget; nonce: number } | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{ target: FormTarget; nonce: number } | null>(() => {
+    // `?section=…&field=DIFFICULTY:<mức>` (liên kết của trang Kiểm tra): mở đúng ô.
+    const params = new URLSearchParams(window.location.search);
+    const sectionId = params.get(SELECTION_PARAMS.section);
+    const field = params.get(SELECTION_PARAMS.field);
+    if (!sectionId || !field?.startsWith(DIFFICULTY_FIELD) || !findSection(structure.parts, sectionId)) return null;
+    const target = formTarget(pinnedForm(pinnedForms, sectionId), { sectionId, field });
+    return target && { target, nonce: 0 };
+  });
   const formRegionRef = useRef<HTMLDivElement>(null);
   const focusNonce = useRef(0);
   /** Đổi mỗi lần bỏ thay đổi hoặc nạp mẫu để màn MT/DS dựng lại, không giữ chữ đang gõ của bản nháp đã bỏ. */
@@ -339,6 +350,7 @@ function StructureEditor({
   const names = useMemo<StructureNames>(
     () => ({
       subject: lookup.subject,
+      difficulty: lookup.difficulty,
       combination: (code) =>
         reference.combinations.find((combination) => combination.code === code)?.subjectCodes.map(lookup.subject).join(" – ") ??
         code,
@@ -380,7 +392,7 @@ function StructureEditor({
   const goToIssue = (issue: BlockingIssue) => {
     const target = formTarget(pinnedForm(pinnedForms, issue.sectionId), { sectionId: issue.sectionId, blockId: issue.blockId, field: issue.field });
     selectNow(target?.kind === "LEGACY_BLOCK" ? { kind: "block", blockId: target.blockId } : { kind: "section", sectionId: issue.sectionId });
-    if (target && target.kind !== "LEGACY_BLOCK") {
+    if (target && (target.kind !== "LEGACY_BLOCK" || target.field)) {
       focusNonce.current += 1;
       setFocusRequest({ target, nonce: focusNonce.current });
     }
@@ -501,6 +513,10 @@ function StructureEditor({
           const storedRaw = rawEntries.find(
             (entry) => entry.sectionId === issue.sectionId && entry.blockId === issue.blockId && entry.field === issue.field,
           );
+          // Ô vượt ngân sách độ khó của mọi màn (MT có thêm mã riêng cho cột tỷ lệ).
+          if (issue.code.startsWith(OVER_BUDGET)) {
+            return t("issues.overBudget", { section: subjectLabel, difficulty: lookup.difficulty(issue.field?.split(":")[1] ?? "") });
+          }
           switch (issue.code) {
             case MATRIX_ISSUE_CODES.setMin:
               return `${subjectLabel}: ${matrixErrorsT("setMin")}`;
@@ -735,6 +751,7 @@ function StructureEditor({
           quotas={quotas}
           combinations={structure.combinations}
           onSelect={select}
+          onOpenCell={goToIssue}
         />
 
         {showTopStrip && (
@@ -874,7 +891,8 @@ function StructureEditor({
                   </div>
                 )}
                 <ExamStructureSubjectPanel
-                  key={sectionContext.section.id}
+                  key={`${sectionContext.section.id}:${formEpoch}`}
+                  rawInputs={rawInputs}
                   context={sectionContext}
                   subjectName={lookup.subject(sectionContext.section.subjectCode)}
                   axes={axes}
@@ -903,7 +921,9 @@ function StructureEditor({
                 template={template}
                 commandCount={dirty ? null : (summaryQuery.data?.rows.find((row) => row.blockId === blockContext.block.id)?.commandCount ?? null)}
                 onRateInvalid={setRateInvalid}
-                key={blockContext.block.id}
+                key={`${blockContext.block.id}:${formEpoch}`}
+                rawInputs={rawInputs}
+                budgetCount={sectionCaseCounts(blockContext.section, blockContext.option).at(-1) ?? null}
                 block={blockContext.block}
                 section={blockContext.section}
                 onOpenSection={() => select({ kind: "section", sectionId: blockContext.section.id })}
@@ -929,6 +949,9 @@ function StructureEditor({
                 onMove={(offset) => setDraft((parts) => moveBlock(parts, blockContext.block.id, offset))}
                 onRemove={() => {
                   const name = blockContext.block.name;
+                  for (const entry of rawInputs.list()) {
+                    if (entry.blockId === blockContext.block.id) rawInputs.clear(entry.sectionId, entry.blockId, entry.field);
+                  }
                   setDraft((parts) => removeBlock(parts, blockContext.block.id));
                   selectNow({ kind: "part", partId: blockContext.part.id });
                   announce(t("blockRemoved", { name }));

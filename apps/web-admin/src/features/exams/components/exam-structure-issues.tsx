@@ -3,12 +3,15 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback } from "react";
 import type { BlockIssue, MatrixDimension, StructureIssue } from "../matrix";
+import type { BlockingIssue } from "../subject-forms/blocking";
 import type { ExamPart, ExamPartOption } from "../types";
+import { DIFFICULTY_FIELD } from "../difficulty-budget";
 import type { StructureSelection } from "./exam-structure-draft";
 
 export interface StructureNames {
   subject: (code: string) => string;
   combination: (code: string) => string;
+  difficulty?: (code: string) => string;
 }
 
 export function optionLabel(
@@ -98,11 +101,21 @@ export function useStructureIssueText(parts: readonly ExamPart[], names: Structu
       if (issue.code === "SUBJECT_TRIM_IMPOSSIBLE") {
         return t("subjectTrimImpossible", { section: sectionText, allocated: issue.allocated });
       }
+      if (issue.code === "ROW_DIFFICULTY_MISMATCH") {
+        const difficulty = names.difficulty?.(issue.difficultyCode) ?? issue.difficultyCode;
+        return t("rowDifficulty", { section: sectionText, difficulty, required: issue.required, available: issue.available });
+      }
       const block = section?.blocks.find((item) => item.id === issue.blockId);
       return t("block.prefix", { section: sectionText, block: block?.name ?? "", detail: blockDetail(issue.issue) });
     },
     [parts, names, t, format, blockDetail],
   );
+}
+
+/** Ô của biểu mẫu mà lỗi chỉ tới; `null`: lỗi chỉ tới mục (`issueTarget`). */
+export function issueCell(issue: StructureIssue): BlockingIssue | null {
+  if (issue.code !== "ROW_DIFFICULTY_MISMATCH") return null;
+  return { code: issue.code, sectionId: issue.location.sectionId, blockId: null, field: `${DIFFICULTY_FIELD}${issue.difficultyCode}` };
 }
 
 /** Nơi sửa một lỗi: khối, môn hoặc phần chứa lỗi. */

@@ -1,4 +1,5 @@
 import { sectionGroups } from "../components/exam-structure-draft";
+import { OVER_BUDGET } from "../difficulty-budget";
 import type { ExamDetail, ExamPart, ExamSection } from "../types";
 import { matrixBlockingRule } from "./matrix-blocking";
 import type { RawInputEntry } from "./raw-input-store";
@@ -37,10 +38,13 @@ export function formBlockingIssues({ exam, draft, pinnedForms, rawInputs }: Form
     for (const group of sectionGroups(part)) {
       for (const section of group.sections) {
         const form = pinnedForms[section.id]?.form;
-        if (form !== "MATRIX" && form !== "ROWS") continue;
-        const context: FormBlockingContext = { kindCode: exam.kind, form };
-        for (const rule of FORM_BLOCKING_RULES) issues.push(...rule(section, context));
+        if (form === "MATRIX" || form === "ROWS") {
+          const context: FormBlockingContext = { kindCode: exam.kind, form };
+          for (const rule of FORM_BLOCKING_RULES) issues.push(...rule(section, context));
+        }
         for (const entry of rawInputs) {
+          // Màn MD tự báo số gõ dở của nó; chỉ giá trị vượt ngân sách độ khó (R-16) chặn lưu.
+          if (!form || (form === "DEFAULT" && entry.code !== OVER_BUDGET)) continue;
           if (entry.sectionId === section.id) issues.push({ code: entry.code, sectionId: section.id, blockId: entry.blockId, field: entry.field });
         }
       }

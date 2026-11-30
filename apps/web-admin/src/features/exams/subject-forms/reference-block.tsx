@@ -14,6 +14,7 @@ import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import type { ContentReference } from "@/features/content/types";
 import { AllocationGap } from "../components/allocation-gap";
+import { BudgetHint, type DifficultyBudgetCells, useDifficultyBudget } from "../components/difficulty-budget-cells";
 import type { MatrixLabels } from "../components/block-matrix-editor";
 import { ChoiceCardGroup, OptionalNumberInput } from "../components/create-exam-fields";
 import { ScrollableTable } from "../components/scrollable-table";
@@ -37,6 +38,7 @@ import {
   setDimensionCell,
   setDimensionEnforcement,
 } from "./row-list-model";
+import type { RawInputStore } from "./raw-input-store";
 import type { SubjectFormEntry } from "./registry";
 
 type PercentIssue = Extract<BlockIssue, { code: "PERCENT_TOTAL" }>;
@@ -48,6 +50,8 @@ interface ReferenceBlockProps {
   labels: MatrixLabels;
   subjectName: string;
   count: number | null;
+  budgetCount: number | null;
+  rawInputs: RawInputStore;
   reference: ContentReference;
   examQuotas: readonly ExamQuota[];
   onExamQuotas?: (examQuotas: ExamQuota[]) => void;
@@ -58,7 +62,7 @@ interface ReferenceBlockProps {
 /** Chỉ tiêu mạch theo lệnh (V-SAT, chỉ đối chiếu): màn vẽ riêng ở khung (bảng "Mạch đối chiếu theo lệnh"), không nằm trong bảng chỉ tiêu chủ đề của mục. */
 const isStrand = (quota: TopicQuota) => quota.basis === "PROMPT" && quota.enforcement === "REFERENCE";
 
-export function ReferenceBlock({ section, entry, axes, labels, subjectName, count, reference, examQuotas, onExamQuotas, topicError, onChange }: ReferenceBlockProps) {
+export function ReferenceBlock({ section, entry, axes, labels, subjectName, count, budgetCount, rawInputs, reference, examQuotas, onExamQuotas, topicError, onChange }: ReferenceBlockProps) {
   const t = useTranslations("exams.subjectForm.rows.reference");
   const headingId = useId();
   const [userOpen, setUserOpen] = useState(false);
@@ -79,8 +83,11 @@ export function ReferenceBlock({ section, entry, axes, labels, subjectName, coun
   const quotaEntries = entry.enforcement === "REFERENCE_WITH_APPLY" ? referenceQuotaEntries(section.subjectCode, examQuotas, showGrade) : [];
   const topicQuotas = section.topicQuotas ?? [];
 
+  const budget = useDifficultyBudget({ section, blockId: null, count: budgetCount, axes, level: labels.difficulty, rawInputs });
+
   const setMatrix = (next: BlockMatrix | null) => onChange((current) => ({ ...current, matrix: next }));
   const setUnit = (next: MatrixUnit) => {
+    budget?.clear();
     if (!matrix) setPendingUnit(next);
     else {
       const hidden: MatrixDimensionKey[] = showGrade ? [] : ["GRADE"];
@@ -94,7 +101,7 @@ export function ReferenceBlock({ section, entry, axes, labels, subjectName, coun
       className="group rounded-md border border-border"
       data-reference-block
       aria-labelledby={headingId}
-      open={userOpen || visiblePercentIssues.length > 0}
+      open={userOpen || visiblePercentIssues.length > 0 || budget?.pending === true}
       onToggle={(event) => setUserOpen(event.currentTarget.open)}
     >
       <summary className={cn("flex cursor-pointer list-none flex-wrap items-center gap-2 rounded-md px-4 py-3 text-label font-semibold text-text", focusRing)}>
@@ -146,6 +153,7 @@ export function ReferenceBlock({ section, entry, axes, labels, subjectName, coun
             axes={axes}
             labels={labels}
             onConfirm={(next) => {
+              budget?.clear();
               setMatrix(next);
               setPreview(null);
             }}
@@ -169,6 +177,7 @@ export function ReferenceBlock({ section, entry, axes, labels, subjectName, coun
               count={count}
               percentError={visiblePercentIssues.find((issue) => issue.dimension === "COMBINED")?.actual ?? null}
               onChange={setMatrix}
+              budget={budget}
               onBack={() => setPreview("TO_SEPARATE")}
             />
           </section>
@@ -185,6 +194,7 @@ export function ReferenceBlock({ section, entry, axes, labels, subjectName, coun
               count={count}
               unit={unit}
               percentTotal={visiblePercentIssues.find((issue) => issue.dimension === dimension)}
+              budget={dimension === "DIFFICULTY" ? budget : undefined}
               onPruneUnit={setPendingUnit}
               onChange={onChange}
             />
@@ -222,11 +232,12 @@ interface DimensionBlockProps {
   unit: MatrixUnit;
   /** Lỗi tổng tỷ lệ của chiều này (chưa đủ 100%): chặn lưu ở `saveBlockers`, hiện tại bảng. */
   percentTotal?: PercentIssue;
+  budget?: DifficultyBudgetCells;
   onPruneUnit: (unit: MatrixUnit) => void;
   onChange: (update: (section: ExamSection) => ExamSection) => void;
 }
 
-function DimensionBlock({ dimension, section, entry, axes, labels, subjectName, count, unit, percentTotal, onPruneUnit, onChange }: DimensionBlockProps) {
+function DimensionBlock({ dimension, section, entry, axes, labels, subjectName, count, unit, percentTotal, budget, onPruneUnit, onChange }: DimensionBlockProps) {
   const t = useTranslations("exams.subjectForm.rows.reference");
   const captionId = useId();
   const grade = dimension === "GRADE";
@@ -245,12 +256,14 @@ function DimensionBlock({ dimension, section, entry, axes, labels, subjectName, 
   // Phân bố chưa khai ở kỳ mặc định Chỉ đối chiếu hiện Chỉ đối chiếu (không có gì để áp dụng), không phải mức Bắt buộc của trường thiếu.
   const shownEnforcement = applicable && declared.cells === 0 ? "REFERENCE" : dimensionEnforcement(matrix, dimension);
 
+  const cellMatrix = (base: BlockMatrix | null, code: string, value: number | null) =>
+    setDimensionCell(base ?? { ...blankMatrix(), unit, basis: "QUESTION" }, dimension, code, value === null ? null : Math.max(0, percent ? value : Math.trunc(value)), axes, entry.enforcement);
   const setCell = (code: string, value: number | null) => {
-    const preview = setDimensionCell(matrix ?? { ...blankMatrix(), unit, basis: "QUESTION" }, dimension, code, value, axes, entry.enforcement);
+    const preview = cellMatrix(matrix, code, value);
     if (pruneMatrix(preview) === null) onPruneUnit(preview.unit);
     onChange((current) => ({
       ...current,
-      matrix: pruneMatrix(setDimensionCell(current.matrix ?? { ...blankMatrix(), unit, basis: "QUESTION" }, dimension, code, value, axes, entry.enforcement)),
+      matrix: pruneMatrix(cellMatrix(current.matrix, code, value)),
     }));
   };
 
@@ -284,24 +297,31 @@ function DimensionBlock({ dimension, section, entry, axes, labels, subjectName, 
             </tr>
           </thead>
           <tbody>
-            {codes.map((code) => (
-              <tr key={code}>
-                <th scope="row" className="border-b border-border px-3 py-2 text-left font-medium text-text">{label(code)}</th>
-                <td className="border-b border-border px-3 py-1.5 text-right">
-                  <OptionalNumberInput
-                    className="ml-auto h-9 w-20"
-                    aria-label={t(percent ? "cellPercentAria" : "cellAria", { dimension: title, label: label(code) })}
-                    value={dimensionCell(matrix, dimension, code)}
-                    onValueChange={(value) => setCell(code, value === null ? null : Math.max(0, percent ? value : Math.trunc(value)))}
-                  />
-                </td>
-                {percent && (
-                  <td className="border-b border-border px-3 py-2 text-right text-text-secondary">
-                    {resolved === null || dimensionCell(matrix, dimension, code) === null ? "—" : t("resolvedValue", { count: resolvedByCode.get(code) ?? 0 })}
+            {codes.map((code) => {
+              const cell = budget?.cell(code, undefined, (value) => cellMatrix(matrix, code, value));
+              const budgetId = `${captionId}-budget-${code}`;
+              return (
+                <tr key={code}>
+                  <th scope="row" className="border-b border-border px-3 py-2 text-left font-medium text-text">{label(code)}</th>
+                  <td data-form-field={cell?.field} className="border-b border-border px-3 py-1.5 text-right">
+                    <OptionalNumberInput
+                      className="ml-auto h-9 w-20"
+                      aria-label={t(percent ? "cellPercentAria" : "cellAria", { dimension: title, label: label(code) })}
+                      value={dimensionCell(matrix, dimension, code)}
+                      aria-describedby={cell ? budgetId : undefined}
+                      budget={cell}
+                      onValueChange={(value) => setCell(code, value)}
+                    />
+                    {cell && budget && <BudgetHint id={budgetId} note={budget.note(code)} error={cell.error} className="items-end" />}
                   </td>
-                )}
-              </tr>
-            ))}
+                  {percent && (
+                    <td className="border-b border-border px-3 py-2 text-right text-text-secondary">
+                      {resolved === null || dimensionCell(matrix, dimension, code) === null ? "—" : t("resolvedValue", { count: resolvedByCode.get(code) ?? 0 })}
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </ScrollableTable>

@@ -25,6 +25,7 @@ import { DISPLAY_NUMBER_FORMAT } from "../display-number";
 import type { AvailableQuestionCounts, BlockMatrix, MatrixMode, MatrixUnit, QuestionBlock, QuotaBasis, QuotaEnforcement } from "../types";
 import { hsaMatrixUndeclared } from "../hsa-enforcement";
 import { BlockNumberInput } from "./block-number-input";
+import { BudgetHint, type DifficultyBudgetCells } from "./difficulty-budget-cells";
 import { ChoiceCardGroup } from "./create-exam-fields";
 import { EnforcementControl } from "../subject-forms/enforcement-control";
 
@@ -46,6 +47,8 @@ interface BlockMatrixEditorProps {
   declared?: boolean;
   dimensions?: readonly ("GRADE" | "DIFFICULTY")[];
   compact?: boolean;
+  /** Ngân sách độ khó (R-16) của bảng; bỏ trống: bảng không chặn. */
+  budget?: DifficultyBudgetCells;
 }
 
 const CELL_INPUT = "h-9 w-16 px-2";
@@ -61,6 +64,7 @@ export function BlockMatrixEditor({
   declared = true,
   dimensions = ["GRADE", "DIFFICULTY"],
   compact = false,
+  budget,
 }: BlockMatrixEditorProps) {
   const t = useTranslations("exams.matrix");
   const format = useFormatter();
@@ -122,22 +126,26 @@ export function BlockMatrixEditor({
   const setMode = (mode: MatrixMode) => {
     if (mode === matrix.mode) return;
     setSwitched(true);
+    budget?.clear();
     const converted = convertMatrixMode(matrix, mode, axes);
     // Ma trận kết hợp chỉ có một mức cho cả hai chiều (spec 3.2): lấy mức của chiều lớp.
     onChange(mode === "COMBINED" ? { ...converted, difficultyEnforcement: gradeEnforcement } : converted);
   };
-  const setUnit = (unit: MatrixUnit) => onChange(convertMatrixUnit(matrix, unit, block.questionCount, axes));
+  const setUnit = (unit: MatrixUnit) => {
+    budget?.clear();
+    onChange(convertMatrixUnit(matrix, unit, block.questionCount, axes));
+  };
 
-  const setCell = (row: number, column: number, value: number) => {
+  const cellMatrix = (row: number, column: number, value: number): BlockMatrix => {
     const grid = combinedGrid(matrix, axes);
     grid[row]![column] = value;
-    onChange({ ...matrix, cells: gridToCells(grid, axes) });
+    return { ...matrix, cells: gridToCells(grid, axes) };
   };
-  const setDimension = (dimension: "byGrade" | "byDifficulty", index: number, value: number) => {
+  const dimensionMatrix = (dimension: "byGrade" | "byDifficulty", index: number, value: number): BlockMatrix => {
     const codes = dimension === "byGrade" ? axes.grades : axes.difficulties;
     const values = dimensionValues(matrix[dimension], codes);
     values[index] = value;
-    onChange({ ...matrix, [dimension]: compact && values.every((item) => item === 0) ? [] : toDimension(values, codes) });
+    return { ...matrix, [dimension]: compact && values.every((item) => item === 0) ? [] : toDimension(values, codes) };
   };
   const shownIssue = (issue: BlockIssue) =>
     !("dimension" in issue) ||
@@ -271,12 +279,15 @@ export function BlockMatrixEditor({
 
       {matrix.mode === "COMBINED" ? (
         <>
-          <MatrixTable caption={percent ? t("combinedCaptionPercent") : t("combinedCaptionCount")}>
+          <MatrixTable key={matrix.unit} caption={percent ? t("combinedCaptionPercent") : t("combinedCaptionCount")}>
             <thead>
               <tr>
                 <HeadCell sticky>{t("gradeHeader")}</HeadCell>
                 {axes.difficulties.map((difficulty) => (
-                  <HeadCell key={difficulty}>{labels.difficulty(difficulty)}</HeadCell>
+                  <HeadCell key={difficulty}>
+                    {labels.difficulty(difficulty)}
+                    {budget && <BudgetHint id={`${block.id}-budget-${difficulty}`} note={budget.note(difficulty)} error={null} className="items-end font-normal" />}
+                  </HeadCell>
                 ))}
                 <HeadCell last>{t("total")}</HeadCell>
               </tr>
@@ -287,24 +298,28 @@ export function BlockMatrixEditor({
                   <RowHead>{labels.grade(grade)}</RowHead>
                   {axes.difficulties.map((difficulty, column) => {
                     const hintId = `${block.id}-src-${row}-${column}`;
+                    const cell = budget?.cell(difficulty, grade, (value) => cellMatrix(row, column, value ?? 0));
+                    const budgetId = `${block.id}-budget-${row}-${column}`;
                     return (
-                      <td key={difficulty} className="border-b border-border px-2 py-1.5 align-top">
+                      <td key={difficulty} data-form-field={cell?.field} className="border-b border-border px-2 py-1.5 align-top">
                         <div className="flex flex-col items-end gap-0.5">
                           <span className="flex items-center gap-1">
                             <BlockNumberInput
                               className={CELL_INPUT}
                               allowDecimal={percent}
                               value={input[row]?.[column] ?? 0}
-                              onValueChange={(value) => setCell(row, column, value)}
+                              budget={cell}
+                              onValueChange={(value) => onChange(cellMatrix(row, column, value))}
                               aria-label={t("cellAria", {
                                 grade: labels.grade(grade),
                                 difficulty: labels.difficulty(difficulty),
                                 unit: unitSuffix,
                               })}
-                              aria-describedby={availableState === "ready" ? hintId : undefined}
+                              aria-describedby={[availableState === "ready" && hintId, cell && `${block.id}-budget-${difficulty}`, cell?.error && budgetId].filter(Boolean).join(" ") || undefined}
                             />
                             {percent && <span aria-hidden className="text-text-muted">%</span>}
                           </span>
+                          {cell && <BudgetHint id={budgetId} note={null} error={cell.error} className="max-w-48 items-end text-right" />}
                           {sourceHint(hintId, allocation.grid?.[row]?.[column] ?? 0, grade, difficulty)}
                         </div>
                       </td>
@@ -395,6 +410,7 @@ export function BlockMatrixEditor({
                   />
                 )}
                 <MatrixTable
+                  key={matrix.unit}
                   caption={dimension.key === "byGrade" ? t("byGradeCaption") : t("byDifficultyCaption")}
                   captionVisible
                 >
@@ -408,22 +424,26 @@ export function BlockMatrixEditor({
                   <tbody>
                     {dimension.codes.map((code, index) => {
                       const hintId = `${block.id}-${dimension.key}-src-${index}`;
+                      const cell = dimension.key === "byDifficulty" ? budget?.cell(code, undefined, (value) => dimensionMatrix("byDifficulty", index, value ?? 0)) : undefined;
+                      const budgetId = `${block.id}-budget-${code}`;
                       return (
                         <tr key={code}>
                           <RowHead>{dimension.label(code)}</RowHead>
-                          <td className="border-b border-border px-2 py-1.5 align-top">
+                          <td data-form-field={cell?.field} className="border-b border-border px-2 py-1.5 align-top">
                             <div className="flex flex-col items-end gap-0.5">
                               <span className="flex items-center gap-1">
                                 <BlockNumberInput
                                   className={CELL_INPUT}
                                   allowDecimal={percent}
                                   value={values[index] ?? 0}
-                                  onValueChange={(value) => setDimension(dimension.key, index, value)}
+                                  budget={cell}
+                                  onValueChange={(value) => onChange(dimensionMatrix(dimension.key, index, value))}
                                   aria-label={t("dimensionAria", { label: dimension.label(code), unit: unitSuffix })}
-                                  aria-describedby={availableState === "ready" ? hintId : undefined}
+                                  aria-describedby={[availableState === "ready" && hintId, cell && budgetId].filter(Boolean).join(" ") || undefined}
                                 />
                                 {percent && <span aria-hidden className="text-text-muted">%</span>}
                               </span>
+                              {cell && budget && <BudgetHint id={budgetId} note={budget.note(code)} error={cell.error} className="max-w-48 items-end text-right" />}
                               {sourceHint(
                                 hintId,
                                 counts[index] ?? 0,

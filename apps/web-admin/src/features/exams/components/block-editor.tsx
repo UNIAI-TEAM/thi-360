@@ -18,11 +18,13 @@ import { blockPointsEach, emptyMatrix, isFlexibleSet, isSetBlock, validateBlock 
 import { supportsMapidRules, useHsaExam } from "../hsa-enforcement";
 import { mapidViewMode } from "../mapid-rules";
 import { useAvailableQuestions } from "../queries";
+import type { RawInputStore } from "../subject-forms/raw-input-store";
 import type { ExamSection, ExamTemplate, KnowledgeScope, QuestionBlock } from "../types";
 import { applyBlockPatch, droppedSlotIndexes, rateSetMismatch, resizeSets, switchSetMode, withEveryChildDefault } from "./block-form";
 import { blockFieldAnchor, focusBlockField, type BlockField } from "./block-form-fields";
 import { blockFieldFromUrl, clearBlockFieldFromUrl, consumeBlockFieldRequest, useBlockFieldRequest } from "./block-field-focus";
 import { BlockConditions } from "./block-conditions";
+import { useDifficultyBudget } from "./difficulty-budget-cells";
 import { BlockMatrixEditor, type MatrixLabels } from "./block-matrix-editor";
 import { ExamName, labelAfterName, labelBeforeName, richNodes } from "./exam-review-shared";
 import { BlockNumberInput, parseNumberText } from "./block-number-input";
@@ -89,6 +91,9 @@ interface BlockEditorProps {
   commandCount?: number | null;
   /** Dòng nhập theo tỷ lệ đang sai (chùm không ra số nguyên): màn Cấu trúc không cho lưu cho đến khi sửa. */
   onRateInvalid?: (invalid: boolean) => void;
+  /** Kho nhập thô và số câu lớn nhất của môn: ngân sách độ khó của ma trận riêng (R-16). */
+  rawInputs?: RawInputStore;
+  budgetCount?: number | null;
 }
 
 /**
@@ -123,6 +128,8 @@ export function BlockEditor({
   template = null,
   commandCount = null,
   onRateInvalid,
+  rawInputs,
+  budgetCount = null,
 }: BlockEditorProps) {
   const t = useTranslations("exams.structure.block");
   const tForm = useTranslations("exams.structure.blockForm");
@@ -172,6 +179,7 @@ export function BlockEditor({
   const remainderTaken = !remainder && section.blocks.some((other) => other.id !== block.id && other.questionCount === null);
   const questionCount = block.questionCount ?? 0;
   const matrix = block.matrix ?? emptyMatrix();
+  const budget = useDifficultyBudget({ section, blockId: block.id, count: budgetCount, axes, level: labels.difficulty, rawInputs });
   const editableMatrix = { ...block, matrix, questionCount };
 
   // Nguồn đếm theo phạm vi có hiệu lực, dạng trả lời và điều kiện audio của môn (H38, R-130): cùng bộ lọc với bảng nhóm của môn.
@@ -627,9 +635,10 @@ export function BlockEditor({
                 available={availableQuery.data}
                 availableState={availableState}
                 declared={block.matrix !== null}
+                budget={budget}
               />
               {block.matrix !== null && (
-                <Button type="button" variant="secondary" size="sm" className="w-fit" onClick={() => update({ matrix: null })}>
+                <Button type="button" variant="secondary" size="sm" className="w-fit" onClick={() => { budget?.clear(); update({ matrix: null }); }}>
                   {t("ownMatrixRemove")}
                 </Button>
               )}

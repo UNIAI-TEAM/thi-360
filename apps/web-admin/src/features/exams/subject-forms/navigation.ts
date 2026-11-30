@@ -13,7 +13,8 @@ export interface MatrixField {
 export type FormTarget =
   | { kind: "MATRIX_FIELD"; field: MatrixField }
   | { kind: "ROW"; blockId: string; /** Ô của màn sửa dòng nhận focus (`data-form-field`); bỏ trống: tiêu đề của màn sửa. */ field?: string }
-  | { kind: "LEGACY_BLOCK"; blockId: string };
+  | { kind: "LEGACY_BLOCK"; blockId: string; /** Ô nhận focus (`data-form-field`) ở màn nhóm; bỏ trống: mở màn nhóm. */ field?: string }
+  | { kind: "SECTION_FIELD"; /** Ô cấp môn của DS, MD. */ field: string };
 
 /** Nơi cần tới: nhóm (kèm môn chứa nó), hoặc một lỗi mang môn, nhóm và tên ô nếu có. */
 export interface FormTargetRef {
@@ -44,14 +45,20 @@ export function formTarget(selection: SubjectFormSelection, ref: FormTargetRef):
       },
     };
   }
-  if (!ref.blockId) return null;
-  if (selection.form !== "ROWS") return { kind: "LEGACY_BLOCK", blockId: ref.blockId };
+  if (!ref.blockId) return ref.field ? { kind: "SECTION_FIELD", field: ref.field } : null;
+  if (selection.form !== "ROWS") return { kind: "LEGACY_BLOCK", blockId: ref.blockId, ...(ref.field ? { field: ref.field } : {}) };
   return ref.field ? { kind: "ROW", blockId: ref.blockId, field: ref.field } : { kind: "ROW", blockId: ref.blockId };
 }
 
 /** Phần tử nhận focus của đích trong vùng biểu mẫu, hoặc `null` khi biểu mẫu chưa vẽ ô đó. */
 export function findFormTargetElement(root: ParentNode, target: FormTarget): HTMLElement | null {
-  if (target.kind === "LEGACY_BLOCK") return null;
+  if (target.kind === "LEGACY_BLOCK" || target.kind === "SECTION_FIELD") {
+    if (!target.field) return null;
+    // Ma trận kết hợp: ô độ khó mang thêm mã khối lớp, đích cấp mức là ô đầu của cột.
+    const name = CSS.escape(target.field);
+    const cell = `:is([data-form-field="${name}"], [data-form-field^="${name}:"])`;
+    return root.querySelector<HTMLElement>(`[data-reference-block] ${cell}`) ?? root.querySelector<HTMLElement>(cell);
+  }
   if (target.kind === "MATRIX_FIELD") {
     if (target.field.ruleId) {
       return (
@@ -95,6 +102,7 @@ export function focusFormTarget(root: ParentNode, target: FormTarget): boolean {
     const notHandled = element.dispatchEvent(new CustomEvent(ROW_TARGET_EVENT, { bubbles: true, cancelable: true, detail: { blockId: target.blockId, field: target.field ?? null } }));
     if (!notHandled) return true;
   }
+  for (let fold = element.closest("details"); fold; fold = fold.parentElement?.closest("details") ?? null) fold.open = true;
   const control = element.matches(FOCUSABLE) ? element : (element.querySelector<HTMLElement>(FOCUSABLE) ?? element);
   if (control === element && !element.matches(FOCUSABLE)) element.tabIndex = -1;
   control.focus();

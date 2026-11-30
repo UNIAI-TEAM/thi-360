@@ -5,7 +5,7 @@ import type { ExamPart, ExamQuota } from "../types";
 import type { BlockField } from "./block-form-fields";
 import { structureIssueBlockField } from "./block-form-fields";
 import { findBlock, findSection, type StructureSelection } from "./exam-structure-draft";
-import { issueTarget } from "./exam-structure-issues";
+import { issueCell, issueTarget } from "./exam-structure-issues";
 
 export interface QuickCheckItem {
   key: string;
@@ -75,15 +75,18 @@ export function buildQuickCheckItems({
     const sectionContext = "location" in issue ? findSection(parts, issue.location.sectionId) : null;
     const scopeLabel = sectionContext ? subjectName(sectionContext.section.subjectCode) : (part?.name ?? overviewLabel);
     const blockField = issue.code === "BLOCK" ? structureIssueBlockField(issue.issue) : null;
+    const cell = issueCell(issue);
     items.push({
       key: `structure:${index}:${issue.code}:${"blockId" in issue ? issue.blockId : "location" in issue ? issue.location.sectionId : partId}`,
       scopeLabel,
       message: issueText(issue),
-      target: {
-        kind: "selection",
-        selection: issueTarget(issue),
-        blockField,
-      },
+      target: cell
+        ? { kind: "blocking", issue: cell }
+        : {
+            kind: "selection",
+            selection: issueTarget(issue),
+            blockField,
+          },
     });
   }
 

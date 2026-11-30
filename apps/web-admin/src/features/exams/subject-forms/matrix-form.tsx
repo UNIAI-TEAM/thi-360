@@ -102,6 +102,7 @@ export function MatrixForm(props: SubjectFormRendererProps) {
     kindCode,
     subjectName,
     total,
+    budgetTotal: cases.at(-1) ?? null,
     axes,
     labels,
     reference,

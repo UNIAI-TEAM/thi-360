@@ -20,6 +20,7 @@ import {
 } from "../create-exam-schema";
 import type { ExamKind, ExamScope, ExamTemplate } from "../types";
 import { ChoiceCardGroup, type ChoiceCardGroupProps, type ChoiceCardOption } from "./choice-card-group";
+import { type BudgetCell, useAcceptWhenAllowed } from "./difficulty-budget-cells";
 
 export { ChoiceCardGroup, type ChoiceCardGroupProps, type ChoiceCardOption };
 
@@ -99,16 +100,19 @@ function formatOptionalNumber(value: number | null): string {
 type OptionalNumberInputProps = Omit<InputProps, "value" | "onChange" | "type" | "inputMode"> & {
   value: number | null;
   onValueChange: (value: number | null) => void;
+  /** Ngân sách độ khó của ô: giá trị vượt không ghi, chữ đã gõ giữ ở nhập thô. */
+  budget?: BudgetCell;
 };
 
-export function OptionalNumberInput({ value, onValueChange, className, ...props }: OptionalNumberInputProps) {
-  const [text, setText] = useState(() => formatOptionalNumber(value));
+export function OptionalNumberInput({ value, onValueChange, budget, className, ...props }: OptionalNumberInputProps) {
+  const [text, setText] = useState(() => budget?.raw ?? formatOptionalNumber(value));
   const [lastValue, setLastValue] = useState(value);
   const parsed = parseOptionalNumber(text);
   if (value !== lastValue) {
     setLastValue(value);
     if (parsed !== value) setText(formatOptionalNumber(value));
   }
+  useAcceptWhenAllowed(budget, parsed, onValueChange);
   return (
     <Input
       {...props}
@@ -116,12 +120,13 @@ export function OptionalNumberInput({ value, onValueChange, className, ...props 
       inputMode="decimal"
       autoComplete="off"
       value={text}
-      aria-invalid={parsed === undefined || props["aria-invalid"] ? true : undefined}
+      aria-invalid={parsed === undefined || budget?.error || props["aria-invalid"] ? true : undefined}
       className={cn("text-right tabular-nums", className)}
       onChange={(event) => {
         const next = event.target.value;
         setText(next);
         const nextValue = parseOptionalNumber(next);
+        if (nextValue !== undefined && budget?.refuse(next, nextValue)) return;
         if (nextValue !== undefined && nextValue !== value) {
           setLastValue(nextValue);
           onValueChange(nextValue);
