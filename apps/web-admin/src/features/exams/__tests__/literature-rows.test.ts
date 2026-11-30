@@ -392,3 +392,23 @@ describe("AC-B6 thang điểm khớp với LiteratureScale của máy chủ", ()
     expect(scaleChange(exam(60), base, draft, [])).toEqual({ from: 60, to: 61 });
   });
 });
+
+describe("R2-8 điểm của phần về 0 rồi tăng lại", () => {
+  // BCA: Phần 1 chỉ có Văn một dòng tự luận 1 câu × 25 điểm, phần 25 điểm.
+  const bca = () => [part("p1", [section("van", "VAN", [block("e", points(25, { questionType: "ESSAY", questionCount: 1 }))], { questionCount: 1 })], { maxPoints: 25 })];
+  const toggle = (parts: ExamPart[], omitted: boolean, saved?: ExamPart[]) =>
+    syncLiterature(
+      "BCA",
+      parts,
+      parts.map((item) => ({ ...item, sections: item.sections.map((value) => ({ ...value, blocks: value.blocks.map((row) => ({ ...row, omitted })) })) })),
+      saved,
+    );
+
+  it.each([["so với bước trước", false], ["so với bản đã lưu", true]])("%s: bật Tạm bỏ qua ra 0, tắt lại về 25", (_label, withSaved) => {
+    const saved = bca();
+    const off = toggle(saved, true, withSaved ? saved : undefined);
+    expect(off[0]!.maxPoints).toBe(0);
+    const on = toggle(off, false, withSaved ? saved : undefined);
+    expect(on[0]!.maxPoints).toBe(25);
+  });
+});

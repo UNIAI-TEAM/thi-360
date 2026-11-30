@@ -207,7 +207,7 @@ export function syncLiterature(kindCode: string, before: readonly ExamPart[], af
       questionCount: part.questionCount + questions,
       questionCountOnPaper: part.questionCountOnPaper + questions,
       questionCountRequired: part.questionCountRequired + questions,
-      ...(part.maxPoints ? { maxPoints: round(part.maxPoints + points) } : {}),
+      ...(part.maxPoints != null ? { maxPoints: round(part.maxPoints + points) } : {}),
     };
     return touched ? numbered(next) : next;
   });
