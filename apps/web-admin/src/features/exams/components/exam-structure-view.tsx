@@ -10,7 +10,7 @@ import { focusMapidRuleWhenReady, isReferenceStrand, mapidViewMode, recomputeCha
 import { useContentReference, useReferenceLookup } from "@/features/content/queries";
 import type { ContentReference } from "@/features/content/types";
 import { getErrorStatus } from "@/lib/api/query-client";
-import { examQuotaBlockers, fillReviewCounts, rendersReviewPanel, saveBlockers } from "../allocation";
+import { examQuotaBlockers, fillReviewCounts, rendersReviewPanel, type SaveBlocker, saveBlockers } from "../allocation";
 import {
   HsaExamContext,
   hsaLoadedBaselines,
@@ -430,6 +430,20 @@ function StructureEditor({
     setFocusRequest(null);
   };
 
+  /** Lỗi của quy tắc MAPID nêu câu của quy tắc và lý do, không đẩy người dùng sang bảng phân bổ (R1-F4). */
+  const ruleBlockedText = useCallback(
+    (blocker: SaveBlocker): string | null => {
+      const section = blocker.ruleId ? findSection(draft, blocker.sectionId)?.section : undefined;
+      const rule = section?.mapidRules?.find((item) => item.id === blocker.ruleId);
+      if (!section || !rule) return null;
+      const sentence = mapidText.sentence(section, rule);
+      return blocker.kind === "MAPID_COUNT"
+        ? t("mapidCountBlocked", { rule: sentence, count: rule.count ?? 0, units: blocker.units ?? 0 })
+        : t("mapidGroupBlocked", { rule: sentence, hasGroup: rule.deletedGroupName ? "yes" : "no", group: rule.deletedGroupName ?? "" });
+    },
+    [draft, mapidText, t],
+  );
+
   const runSave = (options: { onSaved?: () => void; onFailed?: (message: string) => void } = {}) => {
     if (blockedByForm(options.onFailed)) return;
     if (rateInvalid) {
@@ -443,17 +457,7 @@ function StructureEditor({
     const blocker = saveBlockers(draft, axes)[0];
     const quotaBlocked = blocker ? false : examQuotaBlockers(quotas).length > 0;
     if (blocker || quotaBlocked) {
-      // Quy tắc MAPID trỏ tới nhóm đã xóa: nêu câu của quy tắc và tên nhóm đã xóa, không đẩy người dùng sang bảng phân bổ (R1-F4).
-      const orphanSection = blocker?.kind === "MAPID_GROUP" ? findSection(draft, blocker.sectionId)?.section : undefined;
-      const orphan = orphanSection?.mapidRules?.find((rule) => rule.id === blocker?.ruleId);
-      const message =
-        orphanSection && orphan
-          ? t("mapidGroupBlocked", {
-              rule: mapidText.sentence(orphanSection, orphan),
-              hasGroup: orphan.deletedGroupName ? "yes" : "no",
-              group: orphan.deletedGroupName ?? "",
-            })
-          : t("allocationBlocked");
+      const message = (blocker && ruleBlockedText(blocker)) ?? t("allocationBlocked");
       if (!blocker) selectNow({ kind: "exam" });
       else selectNow(blocker.blockId ? { kind: "block", blockId: blocker.blockId } : { kind: "section", sectionId: blocker.sectionId });
       if (blocker?.ruleId) void focusMapidRuleWhenReady(blocker.ruleId);
@@ -544,25 +548,12 @@ function StructureEditor({
               return `${subjectLabel}: ${commonT("blocked")}`;
           }
         },
-        allocationText: (kindCode, { subjectLabel, sectionId, ruleId }) => {
-          if (kindCode === "MAPID_GROUP" && ruleId) {
-            const orphanSection = findSection(draft, sectionId)?.section;
-            const orphan = orphanSection?.mapidRules?.find((rule) => rule.id === ruleId);
-            if (orphanSection && orphan) {
-              return t("mapidGroupBlocked", {
-                rule: mapidText.sentence(orphanSection, orphan),
-                hasGroup: orphan.deletedGroupName ? "yes" : "no",
-                group: orphan.deletedGroupName ?? "",
-              });
-            }
-          }
-          return `${subjectLabel}: ${t("allocationBlocked")}`;
-        },
+        allocationText: (blocker, subjectLabel) => ruleBlockedText(blocker) ?? `${subjectLabel}: ${t("allocationBlocked")}`,
         examQuotaText: () => `${t("list.overview")}: ${t("allocationBlocked")}`,
         rateBlockedText: t("rateBlocked"),
         overviewLabel: t("list.overview"),
       }),
-    [draft, quotas, axes, issues, blockingIssues, rateInvalid, current, lookup, issueText, exam.kind, rawEntries, matrixErrorsT, t, commonT, mapidText],
+    [draft, quotas, axes, issues, blockingIssues, rateInvalid, current, lookup, issueText, exam.kind, rawEntries, matrixErrorsT, t, commonT, ruleBlockedText],
   );
 
   // Chỉ tính danh sách kiểm tra nhanh khi panel đang mở để tránh quét toàn bài ở mỗi phím gõ.

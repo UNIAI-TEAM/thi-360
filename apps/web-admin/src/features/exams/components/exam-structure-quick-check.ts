@@ -1,4 +1,4 @@
-import { examQuotaBlockers, saveBlockers } from "../allocation";
+import { examQuotaBlockers, type SaveBlocker, saveBlockers } from "../allocation";
 import type { MatrixAxes, StructureIssue } from "../matrix";
 import type { BlockingIssue } from "../subject-forms/blocking";
 import type { ExamPart, ExamQuota } from "../types";
@@ -32,11 +32,7 @@ export interface BuildQuickCheckInput {
   subjectName: (code: string) => string;
   issueText: (issue: StructureIssue) => string;
   blockingText: (issue: BlockingIssue, subjectLabel: string) => string;
-  allocationText: (kind: "MATRIX_PERCENT" | "TOPIC_PERCENT" | "TOPIC_MAX" | "MAPID_GROUP", context: {
-    subjectLabel: string;
-    sectionId: string;
-    ruleId?: string;
-  }) => string;
+  allocationText: (blocker: SaveBlocker, subjectLabel: string) => string;
   examQuotaText: (quota: ExamQuota) => string;
   rateBlockedText: string;
   overviewLabel: string;
@@ -114,11 +110,7 @@ export function buildQuickCheckItems({
     items.push({
       key: `alloc:${index}:${blocker.kind}:${blocker.sectionId}:${blocker.blockId ?? ""}:${blocker.ruleId ?? ""}`,
       scopeLabel,
-      message: allocationText(blocker.kind, {
-        subjectLabel: scopeLabel,
-        sectionId: blocker.sectionId,
-        ruleId: blocker.ruleId,
-      }),
+      message: allocationText(blocker, scopeLabel),
       target: {
         kind: "selection",
         selection: blocker.blockId ? { kind: "block", blockId: blocker.blockId } : { kind: "section", sectionId: blocker.sectionId },

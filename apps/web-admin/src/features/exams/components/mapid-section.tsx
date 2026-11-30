@@ -57,6 +57,7 @@ export function MapidLegacyNotice({ section, onChange }: Pick<MapidSectionProps,
   const issue = legacyConversionIssue(section);
   const block = issue?.blockId ? section.blocks.find((item) => item.id === issue.blockId) : null;
   const convert = () => {
+    if (issue) return;
     onChange(convertLegacySection);
     // Nút vừa bấm biến mất: đưa tiêu điểm sang lựa chọn chế độ thay chỗ nó.
     requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="mapid-mode-matrix"]')?.focus());
@@ -65,7 +66,7 @@ export function MapidLegacyNotice({ section, onChange }: Pick<MapidSectionProps,
     <div data-testid="mapid-legacy" className="flex flex-col items-start gap-2 rounded-md border border-border bg-subtle/40 p-4">
       <p className="text-label font-semibold text-text">{t("title")}</p>
       <p className="text-caption text-text-muted">{t("hint")}</p>
-      <Button type="button" variant="secondary" size="sm" disabled={issue !== null} aria-describedby={issue ? reasonId : undefined} onClick={convert}>
+      <Button type="button" variant="secondary" size="sm" aria-disabled={issue !== null || undefined} aria-describedby={issue ? reasonId : undefined} onClick={convert}>
         {t("convert")}
       </Button>
       {issue && (

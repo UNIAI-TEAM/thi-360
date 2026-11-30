@@ -107,13 +107,15 @@ export function canRequire(basis: QuotaBasis | undefined): boolean {
 }
 
 
-interface SaveBlocker {
-  kind: "MATRIX_PERCENT" | "TOPIC_MAX" | "TOPIC_PERCENT" | "MAPID_GROUP";
+export interface SaveBlocker {
+  kind: "MATRIX_PERCENT" | "TOPIC_MAX" | "TOPIC_PERCENT" | "MAPID_GROUP" | "MAPID_COUNT";
   sectionId: string;
   /** Có khi lỗi nằm ở nhóm; `null` khi ở môn. */
   blockId: string | null;
-  /** `MAPID_GROUP`: quy tắc đầu tiên trỏ tới nhóm đã xóa, để thông báo gọi tên quy tắc. */
+  /** `MAPID_GROUP`: quy tắc đầu tiên trỏ tới nhóm đã xóa, để thông báo gọi tên quy tắc. `MAPID_COUNT`: quy tắc đầu tiên vượt số câu của môn. */
   ruleId?: string;
+  /** `MAPID_COUNT`: số câu của môn (môn tự chọn: số lớn nhất có thể). */
+  units?: number;
 }
 
 /** Môn mà màn Cấu trúc vẽ bằng panel bài ôn rút gọn (bài ôn, một nhóm). */
@@ -142,8 +144,8 @@ export function saveBlockers(parts: readonly ExamPart[], axes: MatrixAxes): Save
     if (quotas?.some((quota) => (quota.percent ?? 0) > 100)) blockers.push({ kind: "TOPIC_PERCENT", sectionId, blockId });
   };
   for (const part of parts) {
-    const sections = part.codeSource ? (part.subjectPool ?? []) : sectionGroups(part).flatMap((group) => group.sections);
-    for (const section of sections) {
+    const groups = part.codeSource ? [{ optionId: null, sections: part.subjectPool ?? [] }] : sectionGroups(part);
+    for (const { section, optionId } of groups.flatMap((group) => group.sections.map((item) => ({ section: item, optionId: group.optionId })))) {
       if (validateMatrix(section.matrix, section.questionCount, axes).some((issue) => issue.code === "PERCENT_TOTAL")) {
         blockers.push({ kind: "MATRIX_PERCENT", sectionId: section.id, blockId: null });
       }
@@ -152,6 +154,11 @@ export function saveBlockers(parts: readonly ExamPart[], axes: MatrixAxes): Save
       const groupIds = new Set(section.blocks.map((block) => block.id));
       const orphan = section.mapidRules?.find((rule) => !!rule.groupId && !groupIds.has(rule.groupId));
       if (orphan) blockers.push({ kind: "MAPID_GROUP", sectionId: section.id, blockId: null, ruleId: orphan.id });
+      // Cùng giới hạn với `ExamStructureValidator.validateMapidRules`: máy chủ từ chối lưu quy tắc nhiều câu hơn môn.
+      const option = part.options.find((item) => item.id === optionId);
+      const units = section.questionCount ?? (option?.kind === "SUBJECT_CHOICE" && option.countsByPick?.length ? Math.max(...option.countsByPick) : null);
+      const excess = section.mapidMode === "MATRIX" && units !== null ? section.mapidRules?.find((rule) => (rule.count ?? 0) > units) : undefined;
+      if (excess && units !== null) blockers.push({ kind: "MAPID_COUNT", sectionId: section.id, blockId: null, ruleId: excess.id, units });
       for (const block of section.blocks) {
         if (validateMatrix(block.matrix, block.questionCount, axes).some((issue) => issue.code === "PERCENT_TOTAL")) {
           blockers.push({ kind: "MATRIX_PERCENT", sectionId: section.id, blockId: block.id });

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { ContentReference } from "@/features/content/types";
@@ -52,6 +52,14 @@ const rule = (id: string, over: Wire = {}): Wire => ({ id, type: "PRESENT", grou
 const matrix = (...rules: Wire[]): Wire => ({ mapidMode: "MATRIX", mapidRules: rules });
 const quota = (over: Wire = {}): Wire => ({ id: "q1", name: "Chu de", nodeIds: ["kn-2V1"], count: 3, enforcement: "REQUIRED", basis: "QUESTION", ...over });
 const convert = () => screen.queryByRole("button", { name: "Chuyển sang quy tắc MAPID" });
+/** Nút tắt vẫn nhận tiêu điểm bàn phím để đọc được lý do. */
+const expectLocked = (button: HTMLElement | null) => {
+  expect(button).toHaveAttribute("aria-disabled", "true");
+  button!.focus();
+  expect(button).toHaveFocus();
+  fireEvent.click(button!);
+  expect(screen.queryByTestId("mapid-mode-matrix")).toBeNull();
+};
 const choice = (section: Wire) => [
   wirePart([], { participation: { mode: "CHOICE", choose: 1 }, options: [{ id: "o1", kind: "SUBJECT_CHOICE", code: "O1", name: "O1", chooseSubjects: 1, countsByPick: [20], sections: [section] }] }),
 ];
@@ -342,14 +350,14 @@ describe("AC-C4 đề cũ giữ dữ liệu, chuyển tường minh", () => {
     ["số câu vượt môn", rows(), { topicQuotas: [quota({ count: 25 })] }, /nhiều hơn số câu/],
   ])("không chuyển được (%s): nút tắt kèm lý do", async (_name, blocks, over, reason) => {
     await open("SPT", parts("VAN", blocks, over));
-    expect(convert()).toBeDisabled();
+    expectLocked(convert());
     expect(convert()).toHaveAccessibleDescription(reason);
     expect(screen.queryByText("Có thay đổi chưa lưu")).toBeNull();
   });
 
   it("chỉ tiêu của môn tự chọn: luật bớt câu khác nhau nên không chuyển", async () => {
     await open("THPTQG", choice(wireSection("sec", "LY", rows(), { questionCount: null, topicQuotas: [quota({ nodeIds: ["kn-2L1"] })] })));
-    expect(convert()).toBeDisabled();
+    expectLocked(convert());
     expect(convert()).toHaveAccessibleDescription(/môn tự chọn/);
   });
 
@@ -452,5 +460,57 @@ describe("AC-C5 lỗi dẫn đúng bảng", () => {
     const result = await screen.findByTestId("structure-quick-check-result");
     await user.click(within(result).getByRole("button", { name: /Đến vị trí cần sửa/ }));
     await waitFor(() => expect(screen.getByTestId("mapid-rule-row-m1")).toHaveFocus());
+  });
+});
+
+describe("AC-C5 quy tắc có số câu vượt môn chặn lưu", () => {
+  const count = (id: string, value: number, over: Wire = {}) => rule(id, { type: "COUNT", comparator: "AT_LEAST", count: value, ...over });
+  const MESSAGE = /Chưa lưu được: quy tắc «.+» đặt 15 câu, nhiều hơn 10 câu của môn/;
+
+  it("xóa dòng làm môn ít câu hơn quy tắc của môn: nêu quy tắc, focus quy tắc, bỏ quy tắc thì lưu được", async () => {
+    const user = userEvent.setup();
+    const { server } = await open("HSA", parts("VAN", rows(), matrix(count("m1", 15))));
+    await user.click(screen.getByRole("button", { name: "Xóa dòng Dong r2" }));
+    await user.click(screen.getByRole("button", { name: "Kiểm tra cấu trúc" }));
+    expect(await screen.findByTestId("structure-quick-check-result")).toHaveTextContent(MESSAGE);
+    await save(user);
+    expect(putCalls(server)).toHaveLength(0);
+    await waitFor(() => expect(screen.getByTestId("mapid-rule-row-m1")).toHaveFocus());
+    await user.click(within(screen.getByTestId("mapid-rule-row-m1")).getByRole("button", { name: /^Xóa quy tắc/ }));
+    await save(user);
+    expect((await saved(server)).questionCount).toBe(10);
+  });
+
+  it("quy tắc của dòng: mở màn sửa dòng giữ quy tắc", async () => {
+    const user = userEvent.setup();
+    const { server } = await open("HSA", parts("VAN", rows(), matrix(count("m1", 15, { groupId: "r1" }))));
+    await user.click(screen.getByRole("button", { name: "Xóa dòng Dong r2" }));
+    await save(user);
+    expect(putCalls(server)).toHaveLength(0);
+    await waitFor(() => expect(within(rowTable()).getByTestId("mapid-rule-row-m1")).toHaveFocus());
+  });
+
+  it.each<[string, Wire[], boolean]>([
+    ["bằng số câu của môn", parts("VAN", rows(), matrix(count("m1", 20))), false],
+    ["chế độ Không giới hạn", parts("VAN", rows(), { mapidMode: "ALL", mapidRules: [count("m1", 25)] }), false],
+    ["môn khác vượt", parts("LY", rows(), matrix(count("m1", 25))), true],
+    ["môn tự chọn: so số câu lớn nhất có thể", choice(wireSection("sec", "LY", [row("r1", { questionCount: 1 })], { questionCount: null, ...matrix(count("m1", 20)) })), false],
+    ["môn tự chọn: vượt số câu lớn nhất có thể", choice(wireSection("sec", "LY", [row("r1", { questionCount: 1 })], { questionCount: null, ...matrix(count("m1", 21)) })), true],
+  ])("%s", async (_name, wire, blocked) => {
+    const user = userEvent.setup();
+    await open("HSA", wire);
+    await user.click(screen.getByRole("button", { name: "Kiểm tra cấu trúc" }));
+    const result = await screen.findByTestId("structure-quick-check-result");
+    if (blocked) expect(result).toHaveTextContent(/nhiều hơn 20 câu của môn/);
+    else expect(result).not.toHaveTextContent(/câu của môn\./);
+  });
+
+  it("en", async () => {
+    const user = userEvent.setup();
+    boot({ kind: "HSA", parts: parts("VAN", rows(), matrix(count("m1", 25))) });
+    window.history.replaceState(null, "", `/exams/${EXAM_ID}/structure?section=sec`);
+    renderWithProviders(<ExamStructureView examId={EXAM_ID} />, { locale: "en", messages: en });
+    await user.click(await screen.findByRole("button", { name: "Check structure" }));
+    expect(await screen.findByTestId("structure-quick-check-result")).toHaveTextContent(/Not saved: the rule “.+” sets 25 questions, more than the subject's 20/);
   });
 });
