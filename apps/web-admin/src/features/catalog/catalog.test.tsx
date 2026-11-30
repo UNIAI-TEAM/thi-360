@@ -1411,6 +1411,24 @@ describe("CatalogView: kết quả tìm và lọc được đọc qua vùng stat
     await userEvent.type(screen.getByRole("textbox", { name: "Tìm nút theo mã hoặc tên" }), "Tính");
     await waitFor(() => expect(status).toHaveTextContent("Có 2 nút trong kết quả lọc"));
   });
+
+  it("cây đang lọc: kết quả không tự mở, Mở tất cả và Thu gọn có tác dụng (UNI-2924)", async () => {
+    renderCatalog({ api: createTreeMockApi(), search: "group=KNOWLEDGE" });
+    const tree = await screen.findByRole("tree");
+    const status = liveStatusIn(screen.getByRole("form", { name: "Lọc giá trị" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Tìm nút theo mã hoặc tên" }), "Tính");
+    await waitFor(() => expect(status).toHaveTextContent("Có 2 nút trong kết quả lọc"));
+    // Kết quả lọc giữ dạng thu gọn: chỉ thấy nút gốc, nút con không tự mở.
+    expect(within(tree).getByText("Hàm số")).toBeInTheDocument();
+    expect(within(tree).queryByText("Tính đơn điệu")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Mở tất cả" }));
+    expect(within(tree).getByText("Tính đơn điệu")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Thu gọn" }));
+    expect(within(tree).queryByText("Tính đơn điệu")).not.toBeInTheDocument();
+    expect(within(tree).getByText("Hàm số")).toBeInTheDocument();
+  });
 });
 
 describe("CatalogView: tìm kiếm chờ ngừng gõ và giữ nội dung đang hiện (C-10)", { timeout: 20_000 }, () => {

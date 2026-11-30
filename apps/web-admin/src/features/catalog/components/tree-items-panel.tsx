@@ -367,7 +367,7 @@ export function TreeItemsPanel({
           const loadedKids = byParent.get(node.id) ?? [];
           const hasKids = loadedKids.length > 0 || node.hasChildren;
           const isExp =
-            loadedKids.length > 0 && (expandedOverrides[node.id] ?? true);
+            loadedKids.length > 0 && (expandedOverrides[node.id] ?? false);
           rows.push({
             node,
             level,
@@ -493,7 +493,7 @@ export function TreeItemsPanel({
   function handleToggleExpand(id: string) {
     setExpandedOverrides((prev) => {
       const current = isFiltered
-        ? (prev[id] ?? true)
+        ? (prev[id] ?? false)
         : (prev[id] ?? deepLinkAncestorIds.includes(id));
       return { ...prev, [id]: !current };
     });
