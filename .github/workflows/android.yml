@@ -77,13 +77,65 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Run instrumented tests, question samples, and 4-sharded formula corpus on Pixel 7 API 34 emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          EMULATOR_TESTS: |
+            set -euo pipefail
+            diag="$PWD/apps/android/app/build/emulator-diagnostics"
+            mkdir -p "$diag"
+            collect_diagnostics() {
+              status=$?
+              kill "$logcat_pid" 2>/dev/null || true
+              if [ "$status" -ne 0 ]; then
+                adb shell dumpsys window > "$diag/dumpsys-window.txt" 2>&1 || true
+                adb shell dumpsys input > "$diag/dumpsys-input.txt" 2>&1 || true
+                adb shell dumpsys input_method > "$diag/dumpsys-input_method.txt" 2>&1 || true
+                adb exec-out screencap -p > "$diag/screen-end.png" 2>/dev/null || true
+              fi
+              exit "$status"
+            }
+            adb logcat -b all -v threadtime > "$diag/logcat-all.txt" 2>&1 &
+            logcat_pid=$!
+            trap collect_diagnostics EXIT
+            # The action injects `input keyevent 82` right after sys.boot_completed, often while the
+            # launcher is the focused app but has no window yet. InputDispatcher then raises an ANR
+            # against the launcher and its "Application Not Responding" dialog keeps window focus for
+            # the whole session, so no test activity can get focus or show the soft keyboard.
+            # Hiding error dialogs makes the system kill the launcher instead of showing the dialog
+            # (it restarts as home); a dialog already up is closed by force-stopping its owner. Any
+            # other error dialog that cannot be closed fails the job here. A crash or ANR of the app
+            # under test still fails its test via instrumentation.
+            clear_boot_error_dialogs() {
+              adb logcat -d -b events | grep -E ' am_anr ' || echo "no ANR since boot"
+              adb shell settings put global hide_error_dialogs 1
+              for _ in $(seq 1 60); do
+                focus=$(adb shell dumpsys window displays | grep -m1 'mCurrentFocus=' || true)
+                blocked=$(printf '%s' "$focus" | grep -oE 'Application (Not Responding|Error): [^ }]+' | sed 's/.*: //' || true)
+                if [ -n "$blocked" ]; then
+                  echo "closing error dialog of $blocked"
+                  adb shell am force-stop "$blocked"
+                elif printf '%s' "$focus" | grep -q 'mCurrentFocus=Window{'; then
+                  echo "focus before tests:$focus"
+                  return 0
+                fi
+                sleep 1
+              done
+              echo "no normal focused window after 60 polls:$focus"
+              return 1
+            }
+            clear_boot_error_dialogs
+            cd apps/android
+            ./gradlew :app:connectedDevDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notPackage=vn.unicom.thi360.smoke -Pandroid.testInstrumentationRunnerArguments.notClass=vn.unicom.thi360.feature.richcontent.FormulaCorpusInstrumentedTest,vn.unicom.thi360.feature.richcontent.FormulaSheetInstrumentedTest,vn.unicom.thi360.feature.richcontent.RichSamplesScreenshotInstrumentedTest,vn.unicom.thi360.feature.question.QuestionSamplesScreenshotInstrumentedTest
+            ./gradlew :app:connectedDevDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=vn.unicom.thi360.feature.question.QuestionSamplesScreenshotInstrumentedTest
+            for shard in 0 1 2 3; do
+              ./gradlew :app:connectedDevDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=vn.unicom.thi360.feature.richcontent.FormulaCorpusInstrumentedTest -Pandroid.testInstrumentationRunnerArguments.numShards=4 -Pandroid.testInstrumentationRunnerArguments.shardIndex=${shard}
+            done
         with:
           api-level: 34
           target: google_apis
           arch: x86_64
           profile: pixel_7
           disable-animations: true
-          script: bash -euo pipefail -c 'cd apps/android && ./gradlew :app:connectedDevDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notPackage=vn.unicom.thi360.smoke -Pandroid.testInstrumentationRunnerArguments.notClass=vn.unicom.thi360.feature.richcontent.FormulaCorpusInstrumentedTest,vn.unicom.thi360.feature.richcontent.FormulaSheetInstrumentedTest,vn.unicom.thi360.feature.richcontent.RichSamplesScreenshotInstrumentedTest,vn.unicom.thi360.feature.question.QuestionSamplesScreenshotInstrumentedTest && ./gradlew :app:connectedDevDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=vn.unicom.thi360.feature.question.QuestionSamplesScreenshotInstrumentedTest && for shard in 0 1 2 3; do ./gradlew :app:connectedDevDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=vn.unicom.thi360.feature.richcontent.FormulaCorpusInstrumentedTest -Pandroid.testInstrumentationRunnerArguments.numShards=4 -Pandroid.testInstrumentationRunnerArguments.shardIndex=${shard}; done'
+          script: bash -c "$EMULATOR_TESTS"
       - name: Print emulator test failure details
         if: failure()
         run: |
@@ -96,4 +148,5 @@ jobs:
           path: |
             apps/android/app/build/reports/androidTests/
             apps/android/app/build/outputs/androidTest-results/
+            apps/android/app/build/emulator-diagnostics/
           if-no-files-found: ignore
