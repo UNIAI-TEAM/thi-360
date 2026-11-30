@@ -463,4 +463,50 @@ describe("T-3 dòng Ngữ văn tạm bỏ qua không vào số câu đã phân b
     expect(form).toHaveTextContent("0 / 0 câu");
     expect(form).not.toHaveTextContent(/Vượt 1 câu/);
   });
+
+  // Ma trận kết hợp buộc môn mở màn đầy đủ (MD).
+  const matrix = { mode: "COMBINED", basis: "QUESTION", unit: "COUNT", byGrade: [], byDifficulty: [], cells: [{ grade: "G12", difficulty: "NB", value: 1 }] };
+  const essay = (id: string, omitted = false) => wireBlock(id, { name: id, questionType: "ESSAY", questionCount: 1, requiredPointsPerQuestion: 25, ...(omitted ? { omitted } : {}) });
+  const fullScreen = (subject: string, blocks: Wire[], count: number, over: Wire = {}) => [
+    wirePart([wireSection("sec", subject, blocks, { questionCount: count, matrix, ...over })], { questionCount: count, questionCountOnPaper: count, questionCountRequired: count, maxPoints: 25 }),
+  ];
+  const screenText = async () => {
+    expect((await screen.findAllByText(/thiết lập đầy đủ/)).length).toBeGreaterThan(0);
+    return document.body;
+  };
+
+  it("MD, BCA gạt Tạm bỏ qua dòng duy nhất: 0 / 0 câu, không báo vượt", async () => {
+    const user = userEvent.setup();
+    boot({ kind: "BCA", parts: fullScreen("VAN", [essay("w")], 1) });
+    openStructure("?block=w");
+    await user.click(await screen.findByRole("switch", { name: "Tạm bỏ qua" }));
+    await user.click((await screen.findAllByRole("button", { name: /Môn VAN/ }))[0]!);
+    const body = await screenText();
+    expect(body).toHaveTextContent(/Đã phân bổ ?0 \/ 0 câu/);
+    expect(body).not.toHaveTextContent(/Đã phân bổ ?1 \/ 0 câu/);
+    expect(body).not.toHaveTextContent(/Vượt 1 câu/);
+  });
+
+  it("MD, SPT hai dòng đã lược ở bản lưu: không còn 2 / 0 câu, Vượt 2", async () => {
+    boot({ kind: "SPT", parts: fullScreen("VAN", [essay("w", true), essay("x", true)], 0) });
+    openStructure("?section=sec");
+    const body = await screenText();
+    expect(body).not.toHaveTextContent(/Đã phân bổ ?2 \/ 0 câu/);
+    expect(body).not.toHaveTextContent(/Vượt 2 câu/);
+  });
+
+  it("MD, môn không phải Văn: số câu đã phân bổ giữ như cũ", async () => {
+    boot({ kind: "BCA", parts: fullScreen("ANH", [essay("w", true)], 0) });
+    openStructure("?section=sec");
+    expect(await screenText()).toHaveTextContent(/Đã phân bổ ?1 \/ 0 câu ?Vượt 1 câu/);
+  });
+
+  it("MD, Văn: bảng chỉ tiêu dạng trả lời vẫn tính dòng lược", async () => {
+    const answerQuotas = { unit: "COUNT", items: [{ answerType: "ESSAY", value: 1 }] };
+    boot({ kind: "SPT", parts: fullScreen("VAN", [essay("w", true), essay("x", true)], 0, { answerQuotas }) });
+    openStructure("?section=sec");
+    await screenText();
+    const cells = screen.getAllByRole("row").map((row) => row.textContent ?? "").filter((text) => /^Tự luận/.test(text));
+    expect(cells.join("|")).toContain("2");
+  });
 });
