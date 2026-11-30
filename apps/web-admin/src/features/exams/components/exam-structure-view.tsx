@@ -84,7 +84,7 @@ import { subjectFormLimits } from "../subject-forms/limits";
 import { MATRIX_ISSUE_CODES } from "../subject-forms/matrix-blocking";
 import { focusFormTarget, formTarget, type FormTarget } from "../subject-forms/navigation";
 import { createRawInputStore } from "../subject-forms/raw-input-store";
-import { isLiteratureSection, newLiteratureRow, removableRow, removeLiteratureRow, rowAddState, scaleChange, syncLiterature } from "../literature-rows";
+import { isLiteratureSection, newLiteratureRow, omittedWhenSaved, removableRow, removeLiteratureRow, rowAddState, scaleChange, syncLiterature } from "../literature-rows";
 import { sectionCaseCounts } from "../subject-matrix";
 import { pinnedForm, selectAllSubjectForms, type SubjectFormPins } from "../subject-forms/selection";
 
@@ -248,12 +248,13 @@ function StructureEditor({
   const [quotas, setQuotas] = useState<ExamQuota[]>(structure.examQuotas ?? []);
   useHsaNormalizedDraft(hsa, draft, setDraft, quotas, setQuotas);
   const [baseline, setBaseline] = useState(() => JSON.stringify(structure.parts));
+  const baselineParts = useMemo(() => JSON.parse(baseline) as ExamPart[], [baseline]);
   const [quotaBaseline, setQuotaBaseline] = useState(() => JSON.stringify(structure.examQuotas ?? []));
   const [syncedKey, setSyncedKey] = useState(syncKey);
   const draftJson = JSON.stringify(draft);
   /** Mọi lần sửa của người dùng: Ngữ văn thêm, xóa, đổi dòng thì số câu, điểm của phần và thứ tự câu đổi theo (R-17). */
   const editDraft = (update: (parts: ExamPart[]) => ExamPart[]) =>
-    setDraft((parts) => (reviewMode ? update(parts) : recomputeChangedRules(parts, syncLiterature(exam.kind, parts, update(parts)))));
+    setDraft((parts) => (reviewMode ? update(parts) : recomputeChangedRules(parts, syncLiterature(exam.kind, parts, update(parts), baselineParts))));
   const literature = (section: ExamSection) => !reviewMode && isLiteratureSection(exam.kind, section.subjectCode);
   const draftDirty = draftJson !== baseline || JSON.stringify(quotas) !== quotaBaseline;
   // Nhập thô của biểu mẫu theo môn (FTM R-15): giá trị đã gõ mà chưa ghi được vào bản nháp. Sống theo phiên của view, không vào `PUT`.
@@ -278,7 +279,6 @@ function StructureEditor({
   // Lỗi 422 `EXAM_QUOTA_SCOPE_INVALID` của chỉ tiêu cấp bài: hiện ở khối chỉ tiêu cấp bài khi danh sách còn như lúc lưu lỗi.
   const [quotaScopeFailure, setQuotaScopeFailure] = useState<string | null>(null);
   const quotaScopeError = quotaScopeFailure !== null && quotaScopeFailure === JSON.stringify(quotas);
-  const baselineParts = useMemo(() => JSON.parse(baseline) as ExamPart[], [baseline]);
   // Bản đã lưu còn mức Tham khảo mà HSA không cho: ghi chú hiện cho tới khi lưu.
   const hsaNormalizing = useMemo(() => hsaNeedsNormalizing(hsa, baselineParts, quotaBaseline), [hsa, baselineParts, quotaBaseline]);
 
@@ -669,6 +669,7 @@ function StructureEditor({
   const selectedPart =
     current?.kind === "part" || current?.kind === "option" ? draft.find((part) => part.id === current.partId) : null;
   const sectionStates = structure.sectionStates ?? null;
+  const savedSection = (sectionId: string): ExamSection | null => findSection(baselineParts, sectionId)?.section ?? null;
   const sourceVerified = (section: ExamSection): boolean => {
     if (sectionStates?.find((item) => item.sectionId === section.id)?.state !== "CHECKED") return false;
     const saved = findSection(baselineParts, section.id)?.section;
@@ -938,9 +939,15 @@ function StructureEditor({
                 template={template}
                 literature={literature(blockContext.section)}
                 removeLocked={
-                  !literature(blockContext.section) || removableRow(blockContext.section, blockContext.block.id)
+                  !literature(blockContext.section) || removableRow(blockContext.section, blockContext.block.id, savedSection(blockContext.section.id))
                     ? null
-                    : rowsT(blockContext.block.omitted === true ? "deleteOmitted" : "deleteLast")
+                    : rowsT(
+                        blockContext.block.omitted === true
+                          ? "deleteOmitted"
+                          : omittedWhenSaved(savedSection(blockContext.section.id), blockContext.block.id)
+                            ? "deleteSavedOmitted"
+                            : "deleteLast",
+                      )
                 }
                 commandCount={dirty ? null : (summaryQuery.data?.rows.find((row) => row.blockId === blockContext.block.id)?.commandCount ?? null)}
                 onRateInvalid={setRateInvalid}
@@ -977,7 +984,7 @@ function StructureEditor({
                   }
                   editDraft((parts) =>
                     literature(blockContext.section)
-                      ? updateSection(parts, blockContext.location, (section) => removeLiteratureRow(section, blockContext.block.id))
+                      ? updateSection(parts, blockContext.location, (section) => removeLiteratureRow(section, blockContext.block.id, savedSection(section.id)))
                       : removeBlock(parts, blockContext.block.id),
                   );
                   selectNow({ kind: "part", partId: blockContext.part.id });

@@ -177,6 +177,26 @@ describe("AC-B4 xóa dòng", () => {
     expect(screen.getByRole("button", { name: "Xóa dòng Dong 2" })).toHaveAttribute("aria-disabled", "true");
   });
 
+  it("dòng tạm bỏ qua ở bản đã lưu, bật lại trong bản nháp: chưa xóa được, nêu lý do; lưu rồi thì xóa được", async () => {
+    const user = userEvent.setup();
+    const viet = wireBlock("w", { name: "Viet", questionType: "ESSAY", questionCount: 1, omitted: true });
+    const { server } = boot({ kind: "SP2E", parts: vanParts([...rows(), viet]) });
+    openStructure("?section=sec-van");
+    await opened();
+    await openRow(user, "Viet");
+    await user.click(editor().getByRole("switch", { name: "Tạm bỏ qua" }));
+    await user.click(screen.getByRole("button", { name: "Về danh sách" }));
+    const remove = screen.getByRole("button", { name: "Xóa dòng Viet" });
+    expect(remove).toHaveAttribute("aria-disabled", "true");
+    await user.hover(remove);
+    expect(await screen.findAllByText("Dòng này đang tạm bỏ qua ở bản đã lưu. Lưu lần bật lại trước rồi mới xóa được")).not.toHaveLength(0);
+    await user.click(remove);
+    expect(rowIds()).toContain("w");
+    await save(user);
+    await waitFor(() => expect(putCalls(server)).toHaveLength(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Xóa dòng Viet" })).not.toHaveAttribute("aria-disabled", "true"));
+  });
+
   it("xóa dòng đang có nhập thô thì lỗi đó không chặn lưu nữa", async () => {
     const user = userEvent.setup();
     const { server } = boot({ kind: "SPT", parts: vanParts() });
@@ -365,6 +385,20 @@ describe("R-17 ở màn môn đầy đủ", () => {
     expect(button).toHaveAttribute("aria-disabled", "true");
     await user.hover(button);
     expect((await screen.findAllByText("A temporarily skipped row cannot be deleted")).length).toBeGreaterThan(0);
+  });
+
+  it("dòng tạm bỏ qua ở bản đã lưu, bật lại trong bản nháp: chưa xóa được, nêu lý do", async () => {
+    const user = userEvent.setup();
+    const omitted = wireBlock("o", { name: "Viet", questionType: "ESSAY", questionCount: 1, omitted: true });
+    boot({ kind: "HSA", parts: full([...rows(), rest, omitted]) });
+    openStructure("?block=o");
+    await ready();
+    await user.click(screen.getByRole("switch", { name: "Tạm bỏ qua" }));
+    expect(removeButton()).toHaveAttribute("aria-disabled", "true");
+    await user.hover(removeButton());
+    expect((await screen.findAllByText("Dòng này đang tạm bỏ qua ở bản đã lưu. Lưu lần bật lại trước rồi mới xóa được")).length).toBeGreaterThan(0);
+    await user.click(removeButton());
+    expect(screen.getByRole("switch", { name: "Tạm bỏ qua" })).toBeInTheDocument();
   });
 
   it("xóa dòng bỏ mã dòng khỏi chỉ tiêu chủ đề của môn", async () => {

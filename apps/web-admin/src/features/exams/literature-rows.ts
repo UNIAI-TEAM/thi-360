@@ -1,5 +1,5 @@
 import { draftId } from "./components/exam-structure-draft";
-import { apportionByPercent, blockPointsEach, countOf, countsToPercents, isSetBlock, sum } from "./matrix";
+import { apportionByPercent, countOf, countsToPercents, isSetBlock, sum } from "./matrix";
 import { commitBlocks } from "./subject-forms/matrix-form-model";
 import { subjectFormFor } from "./subject-forms/registry";
 import { groupAnswerType } from "./subject-matrix";
@@ -50,13 +50,21 @@ export function addLiteratureRow(section: ExamSection, row: QuestionBlock): Exam
   return { ...section, blocks: [...section.blocks, row] };
 }
 
-export function removableRow(section: ExamSection, blockId: string): boolean {
-  const active = activeBlocks(section);
-  return active.length > 1 && active.some((block) => block.id === blockId);
+/**
+ * Dòng tạm bỏ qua ở bản đã lưu (R-17) không xóa được dù trong bản nháp đã bật lại: máy chủ so với bản đã lưu và trả
+ * `OMITTED_BLOCK_LOCKED`. Lưu lần bật lại trước rồi mới xóa.
+ */
+export function omittedWhenSaved(saved: ExamSection | null | undefined, blockId: string): boolean {
+  return saved?.blocks.some((block) => block.id === blockId && block.omitted === true) ?? false;
 }
 
-export function removeLiteratureRow(section: ExamSection, blockId: string): ExamSection {
-  if (!removableRow(section, blockId)) return section;
+export function removableRow(section: ExamSection, blockId: string, saved?: ExamSection | null): boolean {
+  const active = activeBlocks(section);
+  return active.length > 1 && active.some((block) => block.id === blockId) && !omittedWhenSaved(saved, blockId);
+}
+
+export function removeLiteratureRow(section: ExamSection, blockId: string, saved?: ExamSection | null): ExamSection {
+  if (!removableRow(section, blockId, saved)) return section;
   // Chỉ tiêu dạng trả lời do `syncLiterature` cập nhật: `commitBlocks` bỏ chỉ tiêu khi môn có dạng ngoài ba dạng chuẩn.
   const next = {
     ...commitBlocks(
@@ -137,14 +145,16 @@ function syncAnswerQuotas(before: ExamSection, after: ExamSection): AnswerQuotas
   return { ...quotas, items: types.flatMap((answerType, index) => (index < values.length || next[index]! > 0 ? [{ ...quotas.items[index], answerType, value: shown[index]! }] : [])) };
 }
 
-const pointsOf = (section: ExamSection) => sum(activeBlocks(section).map((block) => (rowCount(section, block) ?? 0) * blockPointsEach(block)));
+/** Điểm các dòng đang tính của mục, như `LiteratureScale.sum`: `null` khi có dòng không rõ số câu, lấy 0 câu hoặc thiếu điểm. */
+const pointsOf = (section: ExamSection): number | null => knownPoints([section]);
 
 /**
  * Sau một lần sửa bản nháp: số câu của mục Ngữ văn bằng tổng các dòng đang tính, phần cộng đúng phần chênh. Mục có dòng lấy
  * phần còn lại giữ số câu. Mục không đổi dòng giữ nguyên.
  */
-export function syncLiterature(kindCode: string, before: readonly ExamPart[], after: ExamPart[]): ExamPart[] {
+export function syncLiterature(kindCode: string, before: readonly ExamPart[], after: ExamPart[], saved?: readonly ExamPart[]): ExamPart[] {
   let changed = false;
+  const savedSections = saved ? new Map(saved.flatMap(allSections).map((section) => [section.id, section])) : null;
   const parts = after.map((part) => {
     const old = before.find((item) => item.id === part.id);
     if (!old || old === part) return part;
@@ -168,7 +178,23 @@ export function syncLiterature(kindCode: string, before: readonly ExamPart[], af
     const sections = part.sections.map(sync);
     const literature = sections.filter((section) => isLiteratureSection(kindCode, section.subjectCode) && previous.has(section.id));
     const questions = sum(literature.map((section) => (section.questionCount ?? 0) - (previous.get(section.id)!.questionCount ?? 0)));
-    const points = round(sum(literature.map((section) => pointsOf(section) - pointsOf(previous.get(section.id)!))));
+    // Như `LiteratureScale.change`: điểm đổi so với bản đã lưu, 0 khi một bên không tính được (dòng không rõ số câu, 0 câu,
+    // thiếu điểm). Mỗi bước cộng phần chênh của "so với bản đã lưu" giữa trước và sau, nên sau nhiều bước `maxPoints` lệch
+    // bản đã lưu đúng bằng phần máy chủ cộng vào thang. Không có bản đã lưu thì so với bước trước.
+    const points = round(
+      sum(
+        literature.map((section) => {
+          const last = previous.get(section.id)!;
+          const base = savedSections ? (savedSections.get(section.id) ?? null) : last;
+          const versusBase = (current: ExamSection) => {
+            const now = pointsOf(current);
+            const then = base ? pointsOf(base) : null;
+            return now === null || then === null ? 0 : now - then;
+          };
+          return versusBase(section) - versusBase(last);
+        }),
+      ),
+    );
     const subjectPool = part.subjectPool?.map(sync);
     const options = part.options.map((option) => ({ ...option, sections: option.sections.map(sync) }));
     if (!touched && !quotasChanged && points === 0) return part;

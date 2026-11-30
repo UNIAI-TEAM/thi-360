@@ -15,11 +15,12 @@ const van = (): ExamSection =>
     block("r2", points(1, { questionCount: 45, templateGroupCode: "T2", ...range(6, 50) })),
   ]);
 const english = () => section("anh", "ANH", [block("a1", points(1, range(51, 60)))]);
-const onVan = (parts: ExamPart[], update: (value: ExamSection) => ExamSection) =>
+const onVan = (parts: ExamPart[], update: (value: ExamSection) => ExamSection, saved?: ExamPart[]) =>
   syncLiterature(
     "HSA",
     parts,
     parts.map((item) => ({ ...item, sections: item.sections.map((value) => (value.subjectCode === "VAN" ? update(value) : value)) })),
+    saved,
   );
 const add = (parts: ExamPart[]) => onVan(parts, (value) => addLiteratureRow(value, newLiteratureRow(value, "Dòng 3")));
 const remove = (parts: ExamPart[], id: string) => onVan(parts, (value) => removeLiteratureRow(value, id));
@@ -139,6 +140,19 @@ describe("AC-B3 môn có dòng lấy phần còn lại giữ số câu của mô
     const fixed = edit(rest(), "w", { questionCount: 30 });
     expect(fixed[0]).toMatchObject({ questionCount: 50, maxPoints: 80, sections: [{ questionCount: 50 }] });
     expect(edit(fixed, "w", { questionCount: null })[0]).toMatchObject({ questionCount: 50, maxPoints: 80, sections: [{ questionCount: 50 }] });
+  });
+
+  it("R2-7: dòng khác vượt số câu của môn (dòng lấy phần còn lại không rõ số câu): điểm của phần theo bản đã lưu, như máy chủ", () => {
+    const saved = rest();
+    const step = (parts: ExamPart[], id: string, patch: Partial<QuestionBlock>) => onVan(parts, (value) => editRow(value, id, patch), saved);
+    // r1 45 + r2 10 > 50: phần còn lại âm, LiteratureScale.sum trả null nên máy chủ không đổi thang; web không cộng điểm.
+    const over = step(saved, "r1", { questionCount: 45 });
+    expect(over[0]).toMatchObject({ questionCount: 50, maxPoints: 80, sections: [{ questionCount: 50 }] });
+    // Sửa về số hợp lệ: so với bản đã lưu (80) là r1 11 + r2 10 + w 29 × 2 = 79, như máy chủ.
+    expect(step(over, "r1", { questionCount: 11 })[0]).toMatchObject({ questionCount: 50, maxPoints: 79 });
+    // Xóa dòng lấy phần còn lại khi đang vượt: 45 + 10 = 55 câu, 55 điểm; máy chủ: 55 - 80 = -25.
+    const removed = onVan(over, (value) => removeLiteratureRow(value, "w"), saved);
+    expect(removed[0]).toMatchObject({ questionCount: 55, maxPoints: 55 });
   });
 });
 

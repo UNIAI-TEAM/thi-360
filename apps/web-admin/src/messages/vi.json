@@ -7770,6 +7770,7 @@
         "addRow": "Thêm dòng",
         "deleteAria": "Xóa dòng {name}",
         "deleteLast": "Không xóa được dòng đang tính cuối cùng",
+        "deleteSavedOmitted": "Dòng này đang tạm bỏ qua ở bản đã lưu. Lưu lần bật lại trước rồi mới xóa được",
         "deleteOmitted": "Không xóa được dòng tạm bỏ qua",
         "rowLimit": "Phần đã có {count, number} nhóm, không thêm được nữa",
         "reference": {

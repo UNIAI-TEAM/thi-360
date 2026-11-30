@@ -14,7 +14,8 @@ import { MapidLegacyNotice, MapidSection } from "../components/mapid-section";
 import { ScrollableTable } from "../components/scrollable-table";
 import { EXAMS_QUERY_KEYS } from "../keys";
 import { AddRowButton } from "../components/add-row-button";
-import { addLiteratureRow, newLiteratureRow, removableRow, removeLiteratureRow, rowAddState } from "../literature-rows";
+import { findSection } from "../components/exam-structure-draft";
+import { addLiteratureRow, newLiteratureRow, omittedWhenSaved, removableRow, removeLiteratureRow, rowAddState } from "../literature-rows";
 import { MAPID_RULE_TARGET_EVENT, mapidViewMode } from "../mapid-rules";
 import { isFlexibleSet, isSetBlock } from "../matrix";
 import { sectionCaseCounts, subjectAllocation } from "../subject-matrix";
@@ -45,6 +46,7 @@ export function RowListForm({
   examQuotas = [],
   onExamQuotas,
   rawInputs,
+  baselineParts,
 }: SubjectFormRendererProps) {
   const t = useTranslations("exams.subjectForm.rows");
   const tSubject = useTranslations("exams.structure.subject");
@@ -62,6 +64,7 @@ export function RowListForm({
   const { section, part, option } = context;
   const kindCode = examKind ?? "";
   const entry = subjectFormFor(kindCode, section.subjectCode);
+  const saved = baselineParts ? (findSection(baselineParts, section.id)?.section ?? null) : null;
 
   const cancelCloseFocus = () => {
     if (closeFocusRafRef.current !== null) {
@@ -189,7 +192,7 @@ export function RowListForm({
     for (const raw of rawInputs.list()) {
       if (raw.sectionId === section.id && raw.blockId === blockId) rawInputs.clear(raw.sectionId, raw.blockId, raw.field);
     }
-    onChange((current) => removeLiteratureRow(current, blockId));
+    onChange((current) => removeLiteratureRow(current, blockId, saved));
     if (openId === blockId) setOpenId(null);
     addButtonRef.current?.focus();
   };
@@ -317,8 +320,12 @@ export function RowListForm({
                                   id={deleteBtnId}
                                   aria-label={labelBeforeName(t, "deleteAria", "name")}
                                   aria-labelledby={`${deleteBtnId} ${rowNameId}`}
-                                  tooltip={removableRow(section, block.id) ? labelBeforeName(t, "deleteAria", "name") : t("deleteLast")}
-                                  disabled={!removableRow(section, block.id)}
+                                  tooltip={
+                                    removableRow(section, block.id, saved)
+                                      ? labelBeforeName(t, "deleteAria", "name")
+                                      : t(omittedWhenSaved(saved, block.id) ? "deleteSavedOmitted" : "deleteLast")
+                                  }
+                                  disabled={!removableRow(section, block.id, saved)}
                                   className="size-8"
                                   onClick={() => removeRow(block.id)}
                                 />
