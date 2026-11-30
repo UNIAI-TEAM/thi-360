@@ -3,7 +3,7 @@ import { overviewRowsFromTemplate } from "../create-exam-overview";
 import { overviewRowsFromParts } from "../create-exam-overview-structure";
 import { addLiteratureRow, isLiteratureSection, newLiteratureRow, removeLiteratureRow, rowLimitReached, scaleChange, syncLiterature } from "../literature-rows";
 import { listSubjectFormPairs, subjectFormFor } from "../subject-forms/registry";
-import type { ExamDetail, ExamPart, ExamPartOption, ExamSection, QuestionBlock } from "../types";
+import type { ExamDetail, ExamPart, ExamPartOption, ExamSection, QuestionBlock, StructureCombination } from "../types";
 import { block, part, section, setBlock } from "./subject-form-builders";
 
 /** R-17 (UNI-2915 AC-B1..B6): mô hình thêm, xóa dòng Ngữ văn. */
@@ -210,5 +210,112 @@ describe("AC-B6 thang điểm đổi theo dòng Ngữ văn", () => {
   it("câu chùm: điểm tính theo từng câu con", () => {
     const sets = [part("p", [section("van", "VAN", [setBlock("s", 5, 5, points(1))])])];
     expect(change(edit(sets, "s", { setCount: 6, questionCount: 30 }), exam({ maxScore: 25 }), sets)).toEqual({ from: 25, to: 30 });
+  });
+});
+
+describe("AC-B6 thang điểm khớp với LiteratureScale của máy chủ", () => {
+  const exam = (maxScore: number) => ({ kind: "HSA", buildMode: "STANDARD", practiceScoring: "RAW", maxScore, referenceMax: null }) as ExamDetail;
+  const option = (id: string, sections: ExamSection[], over: Partial<ExamPartOption> = {}): ExamPartOption => ({ id, kind: "SUBJECT", code: id, sections, chooseSubjects: null, countsByPick: null, ...over });
+  const sized = (id: string, subjectCode: string, questionCount: number | null, each: number | null = 1) => section(id, subjectCode, [block(`${id}1`, { questionCount, requiredPointsPerQuestion: each })]);
+  const choice = (options: ExamPartOption[], choose: number | null = 1) => part("c", [], { mode: "CHOICE", participation: { mode: "CHOICE", choose }, options });
+  const fixed = () => part("p", [van()]);
+  const pool = (...sections: ExamSection[]) => part("k", [], { codeSource: { source: "GLOBAL_LIST", branch: null }, subjectPool: sections });
+  const combination = (code: string, partId: string, ...subjectCodes: string[]): StructureCombination => ({ code, examCode: null, partId, subjectCodes, missingSubjects: [], nameVi: null, nameEn: null });
+  /** Thêm một dòng Ngữ văn 1 điểm vào phần chung. */
+  const change = (parts: ExamPart[], maxScore: number, combinations: StructureCombination[] = []) => scaleChange(exam(maxScore), parts, add(parts), combinations);
+
+  it("phần chênh chỉ tính Ngữ văn ở môn chung: không tính phương án, kho môn", () => {
+    const optional = [fixed(), choice([option("o", [sized("v", "VAN", 10)])])];
+    expect(scaleChange(exam(60), optional, [optional[0]!, choice([option("o", [sized("v", "VAN", 12)])])], [])).toBeNull();
+    const pooled = [fixed(), pool(sized("v", "VAN", 10))];
+    const combinations = [combination("A", "k", "VAN")];
+    const edited = pool(sized("v", "VAN", 12));
+    expect(scaleChange(exam(60), pooled, [pooled[0]!, edited], combinations)).toBeNull();
+    expect(scaleChange(exam(60), pooled, [add([fixed()])[0]!, edited], combinations)).toEqual({ from: 60, to: 61 });
+  });
+
+  it("phương án chọn 1: mọi phương án phải khớp thang", () => {
+    const second = (...counts: [number, number | null]) => [fixed(), choice([option("a", [sized("a", "LY", 10)]), option("b", [sized("b", "HOA", ...counts)])])];
+    expect(change(second(5, 2), 60)).toEqual({ from: 60, to: 61 });
+    expect(change(second(12, 1), 60)).toBeNull();
+    expect(change(second(10, null), 60)).toBeNull();
+  });
+
+  it("hai phần chọn: lộ trình là mọi cách ghép", () => {
+    const second = (count: number) => ({ ...choice([option("c", [sized("c", "SU", 5)]), option("d", [sized("d", "DIA", count)])]), id: "c2" });
+    const first = choice([option("a", [sized("a", "LY", 5)]), option("b", [sized("b", "HOA", 5)])]);
+    expect(change([fixed(), first, second(5)], 60)).toEqual({ from: 60, to: 61 });
+    expect(change([fixed(), first, second(6)], 60)).toBeNull();
+  });
+
+  it("phương án chọn khác 1, hoặc không có phương án: không đổi thang", () => {
+    const options = [option("a", [sized("a", "LY", 10)]), option("b", [sized("b", "HOA", 10)])];
+    expect(change([fixed(), choice(options, 2)], 60)).toBeNull();
+    expect(change([fixed(), choice(options, null)], 60)).toBeNull();
+    expect(change([fixed(), choice([])], 50)).toBeNull();
+  });
+
+  it("nhóm nằm thẳng trong phương án cũng tính điểm", () => {
+    const direct = option("a", [sized("a", "LY", 6)], { blocks: [block("d", points(1, { questionCount: 4 }))] });
+    expect(change([fixed(), choice([direct])], 60)).toEqual({ from: 60, to: 61 });
+    expect(change([fixed(), choice([direct])], 56)).toBeNull();
+  });
+
+  it("SUBJECT_CHOICE: điểm = số câu các lượt chọn × điểm mỗi câu chung", () => {
+    const subjects = (...each: Array<number | null>) => each.map((value, index) => sized(`s${index}`, `S${index}`, 17, value));
+    const pick = (sections: ExamSection[], countsByPick: number[] | null = [17, 17, 16]) => [fixed(), choice([option("sc", sections, { kind: "SUBJECT_CHOICE", chooseSubjects: 3, countsByPick })])];
+    expect(change(pick(subjects(1, 1, 1, 1)), 100)).toEqual({ from: 100, to: 101 });
+    expect(change(pick(subjects(1, 1, 1, 1)), 101)).toBeNull();
+    expect(change(pick(subjects(1, 1, 1, 2)), 100)).toBeNull();
+    expect(change(pick(subjects(1, 1, 1, null)), 100)).toBeNull();
+    expect(change(pick(subjects(null, null, null)), 100)).toBeNull();
+    expect(change(pick(subjects(1, 1, 1), null), 101)).toBeNull();
+  });
+
+  it("codeSource: mọi tổ hợp của phần phải khớp thang, không có tổ hợp thì không đổi", () => {
+    const parts = [fixed(), pool(sized("l", "LY", 10), sized("h", "HOA", 10), sized("s", "SINH", 12))];
+    const first = combination("A", "k", "LY", "HOA");
+    expect(change(parts, 70, [first])).toEqual({ from: 70, to: 71 });
+    expect(change(parts, 70, [first, combination("B", "k", "LY", "SINH")])).toBeNull();
+    expect(change(parts, 70, [combination("X", "other", "LY"), first])).toEqual({ from: 70, to: 71 });
+    expect(change(parts, 50)).toBeNull();
+  });
+
+  it("chỉ môn trong kho được chọn mới cần đủ điểm", () => {
+    const parts = [fixed(), pool(sized("l", "LY", 10), sized("u", "SU", 10, null))];
+    expect(change(parts, 60, [combination("A", "k", "LY")])).toEqual({ from: 60, to: 61 });
+    expect(change(parts, 60, [combination("A", "k", "LY", "SU")])).toBeNull();
+  });
+
+  it("bản lưu có dòng đang tính 0 câu: không đổi; dòng tạm bỏ qua không ảnh hưởng", () => {
+    expect(change([part("p", [van(), sized("z", "ANH", 0)])], 50)).toBeNull();
+    const skipped = section("z", "ANH", [block("z1", { questionCount: 0, omitted: true })]);
+    expect(change([part("p", [van(), skipped])], 50)).toEqual({ from: 50, to: 51 });
+  });
+
+  it("nhóm lấy phần còn lại và nhóm chùm tính số câu như máy chủ", () => {
+    const rest = section("r", "ANH", [block("r3", points(1, { questionCount: 4 })), block("r4", points(1, { questionCount: null }))], { questionCount: 10 });
+    expect(change([part("p", [van(), rest])], 60)).toEqual({ from: 60, to: 61 });
+    expect(change([part("p", [van(), { ...rest, questionCount: 4 }])], 54)).toBeNull();
+    expect(change([part("p", [van(), { ...rest, questionCount: null }])], 54)).toBeNull();
+    const set = section("s", "ANH", [setBlock("s1", 2, 5, points(1, { questionCount: 3 }))]);
+    expect(change([part("p", [van(), set])], 60)).toEqual({ from: 60, to: 61 });
+    const incomplete = section("s", "ANH", [setBlock("s1", 2, 5, points(1, { setSize: null }))]);
+    expect(change([part("p", [van(), incomplete])], 60)).toBeNull();
+  });
+
+  it("bản nháp có dòng Ngữ văn đang tính 0 câu hoặc thiếu điểm: không báo; tạm bỏ qua thì vẫn báo", () => {
+    const base = [fixed()];
+    const draft = (patch: Partial<QuestionBlock>) => scaleChange(exam(50), base, edit(base, "r1", patch), []);
+    expect(draft({ questionCount: 0 })).toBeNull();
+    expect(draft({ requiredPointsPerQuestion: null })).toBeNull();
+    expect(draft({ requiredPointsPerQuestion: null, omitted: true })).toEqual({ from: 50, to: 45 });
+  });
+
+  it("bản nháp của môn khác thiếu điểm không chặn thông báo", () => {
+    const base = [part("p", [van(), english()])];
+    const [next] = add(base);
+    const draft = [{ ...next!, sections: [next!.sections[0]!, editRow(next!.sections[1]!, "a1", { requiredPointsPerQuestion: null })] }];
+    expect(scaleChange(exam(60), base, draft, [])).toEqual({ from: 60, to: 61 });
   });
 });
