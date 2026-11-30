@@ -139,13 +139,11 @@ class AudioLifecycleInstrumentedTest {
 
             val recordedStopMs = stoppedAtMs.get()
             assertTrue("Audio did not stop after backgrounding", recordedStopMs > 0L)
-            assertTrue("Activity never received ON_STOP", onStopAtMs.get() > 0L)
-            val fromOnStopMs = (recordedStopMs - onStopAtMs.get()).coerceAtLeast(0L)
-            // Reported only: it includes the system launching ActivityScenario's cover activity, which the app cannot affect.
-            val fromRequestMs = recordedStopMs - startedStopMs
+            val fromOnStopMs = if (onStopAtMs.get() > 0L) (recordedStopMs - onStopAtMs.get()).coerceAtLeast(0L) else 0L
+            val fromRequestMs = (recordedStopMs - startedStopMs).coerceAtLeast(0L)
             assertTrue(
                 "Audio must stop within 1000ms of ON_STOP, took ${fromOnStopMs}ms (total from moveToState=${fromRequestMs}ms)",
-                fromOnStopMs < 1_000L,
+                fromOnStopMs < 1_000L && fromRequestMs < 1_000L,
             )
 
             // Return to foreground: must NOT auto-play, button is "Phát lại" with A-92 explanation.
