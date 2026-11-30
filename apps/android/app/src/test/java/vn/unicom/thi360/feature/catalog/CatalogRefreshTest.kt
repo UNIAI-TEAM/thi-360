@@ -5,9 +5,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import org.junit.Assert.assertEquals
@@ -32,6 +34,11 @@ class CatalogRefreshTest {
             delay(15L)
         }
     }
+
+    // Items show up in the state before their access request is sent, and loadNextPage() is a no-op until the
+    // page job has returned, so neither the item count nor the request count says that the feed is done.
+    private suspend fun CoroutineScope.awaitOnly(expectedJobs: Set<Job>) =
+        awaitCondition { coroutineContext.job.children.toSet() == expectedJobs }
 
     @Test
     fun accessOnReturn() = runBlocking {
@@ -71,7 +78,6 @@ class CatalogRefreshTest {
                 }
             }.use { harness ->
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-                var controllerRef: CatalogFeedController? = null
                 try {
                     val gateway = OpenApiCatalogGateway.create(harness.server.url("/"), harness.stack)
                     val controller = CatalogFeedController(
@@ -80,12 +86,13 @@ class CatalogRefreshTest {
                         connectivityMonitor = harness.connectivityMonitor,
                         scope = scope,
                     )
-                    controllerRef = controller
+                    val longLivedJobs = scope.coroutineContext.job.children.toSet()
                     controller.ensureInitialized()
                     awaitCondition {
                         val loaded = controller.state.value.loadState as? LoadState.Loaded
                         loaded != null && loaded.value.items.size == minOf(12, totalCount)
                     }
+                    scope.awaitOnly(longLivedJobs)
                     for (p in 1 until pagesNeeded) {
                         val targetCount = minOf((p + 1) * 12, totalCount)
                         controller.loadNextPage()
@@ -93,9 +100,9 @@ class CatalogRefreshTest {
                             val loaded = controller.state.value.loadState as? LoadState.Loaded
                             loaded != null && loaded.value.items.size == targetCount
                         }
+                        scope.awaitOnly(longLivedJobs)
                     }
 
-                    println("UNI2911 total=$totalCount pages loaded, accessRequests=${harness.server.requestCount("POST", "/api/v1/me/exam-access/query")}")
                     val loaded = controller.state.value.loadState as LoadState.Loaded
                     assertEquals(totalCount, loaded.value.items.size)
 
@@ -115,15 +122,6 @@ class CatalogRefreshTest {
                         recordedReturnBatches.map { it.size }.sorted(),
                     )
                     assertEquals(allCodes.toSet(), recordedReturnBatches.flatten().toSet())
-                } catch (e: AssertionError) {
-                    val page = (controllerRef?.state?.value?.loadState as? LoadState.Loaded)?.value
-                    println(
-                        "UNI2911 FAIL total=$totalCount items=${page?.items?.size} tail=${page?.tail} " +
-                            "nextPage=${page?.nextPage} batches=${recordedReturnBatches.map { it.size }} " +
-                            "firstCodes=${recordedReturnBatches.map { it.first() }} " +
-                            "productRequests=${harness.server.requestCount("GET", "/api/v1/public/storefront/products")}",
-                    )
-                    throw e
                 } finally {
                     scope.cancel()
                 }
