@@ -1,0 +1,208 @@
+package vn.unicom.thi360.core.ui
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class KeepFocusedFieldVisibleTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val scroll = ScrollState(0)
+    private val field = FocusRequester()
+    private lateinit var focusManager: FocusManager
+    private var keyboard by mutableIntStateOf(0)
+    private var fieldHeight by mutableIntStateOf(FIELD)
+
+    private val ime = object : WindowInsets {
+        override fun getLeft(density: Density, layoutDirection: LayoutDirection) = 0
+        override fun getTop(density: Density) = 0
+        override fun getRight(density: Density, layoutDirection: LayoutDirection) = 0
+        override fun getBottom(density: Density) = keyboard
+    }
+
+    @Test
+    fun `field that outgrows the viewport right before the keyboard opens is scrolled into view`() {
+        mountWithFieldAtBottomEdge()
+
+        openKeyboardWithGrowingLabel()
+
+        assertFieldVisible()
+    }
+
+    @Test
+    fun `the text field frame below the focus area also ends up above the keyboard`() {
+        mountWithFieldAtBottomEdge(frameBelow = FRAME_BELOW)
+
+        openKeyboardWithGrowingLabel()
+
+        assertFieldVisible(frameBelow = FRAME_BELOW)
+    }
+
+    @Test
+    fun `without the modifier the same field stays behind the keyboard`() {
+        mountWithFieldAtBottomEdge(keep = false)
+
+        openKeyboardWithGrowingLabel()
+
+        assertEquals(0, scroll.value)
+    }
+
+    @Test
+    fun `does nothing while the keyboard is closed`() {
+        mountWithFieldAtBottomEdge()
+
+        composeRule.runOnIdle { fieldHeight = FIELD + GROWTH }
+        composeRule.waitForIdle()
+        assertEquals(0, scroll.value)
+
+        openKeyboardWithGrowingLabel()
+        composeRule.runOnIdle { keyboard = 0 }
+        composeRule.waitForIdle()
+        drag { swipeDown() }
+        val afterDrag = scroll.value
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.waitForIdle()
+
+        assertEquals(afterDrag, scroll.value)
+    }
+
+    @Test
+    fun `does not scroll back when the user scrolls and the keyboard height changes`() {
+        mountWithFieldAtBottomEdge()
+        openKeyboardWithGrowingLabel()
+
+        drag { swipeUp() }
+        val afterDrag = scroll.value
+        assertTrue("The drag has to move the content: $afterDrag", afterDrag > fieldTop())
+        composeRule.runOnIdle { keyboard = KEYBOARD + 40 }
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.waitForIdle()
+
+        assertEquals(afterDrag, scroll.value)
+    }
+
+    @Test
+    fun `an opening keyboard does not interrupt a drag in progress`() {
+        mountWithFieldAtBottomEdge()
+        composeRule.onNodeWithTag(VIEWPORT).performTouchInput {
+            down(center)
+            repeat(5) { moveBy(Offset(0f, -30f)) }
+        }
+        val whileDragging = scroll.value
+        assertTrue("The drag has to move the content", whileDragging > 0)
+
+        openKeyboardWithGrowingLabel()
+        assertEquals(whileDragging, scroll.value)
+
+        composeRule.onNodeWithTag(VIEWPORT).performTouchInput { up() }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(1_000)
+        assertEquals(whileDragging, scroll.value)
+    }
+
+    @Test
+    fun `forgets the field after it loses focus`() {
+        mountWithFieldAtBottomEdge()
+        composeRule.runOnIdle { focusManager.clearFocus(force = true) }
+
+        openKeyboardWithGrowingLabel()
+
+        assertEquals(0, scroll.value)
+    }
+
+    private fun mountWithFieldAtBottomEdge(keep: Boolean = true, frameBelow: Int = 0) {
+        composeRule.setContent {
+            focusManager = LocalFocusManager.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Column(
+                    Modifier
+                        .testTag(VIEWPORT)
+                        .fillMaxWidth()
+                        .height((VIEWPORT_HEIGHT - keyboard).dp)
+                        .verticalScroll(scroll)
+                        .then(if (keep) Modifier.keepFocusedFieldAboveKeyboard(ime) else Modifier),
+                ) {
+                    Spacer(Modifier.height((VIEWPORT_HEIGHT - FIELD).dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(fieldHeight.dp)
+                            .focusRequester(field)
+                            .focusable(),
+                    )
+                    Spacer(Modifier.height(frameBelow.dp))
+                    Spacer(Modifier.height(2_000.dp))
+                }
+            }
+        }
+        composeRule.runOnIdle { field.requestFocus() }
+        composeRule.waitForIdle()
+        assertEquals(0, scroll.value)
+    }
+
+    private fun openKeyboardWithGrowingLabel() {
+        composeRule.runOnIdle { fieldHeight = FIELD + GROWTH }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { keyboard = KEYBOARD }
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.waitForIdle()
+    }
+
+    private fun drag(gesture: TouchInjectionScope.() -> Unit) {
+        composeRule.onNodeWithTag(VIEWPORT).performTouchInput(gesture)
+        composeRule.waitForIdle()
+    }
+
+    private fun fieldTop() = VIEWPORT_HEIGHT - FIELD
+
+    private fun assertFieldVisible(frameBelow: Int = 0) {
+        val top = fieldTop() - scroll.value
+        assertTrue("Field top $top", top >= 0)
+        val bottom = top + fieldHeight + frameBelow
+        assertTrue("Field bottom $bottom", bottom <= VIEWPORT_HEIGHT - keyboard)
+    }
+
+    private companion object {
+        const val VIEWPORT = "viewport"
+        const val VIEWPORT_HEIGHT = 400
+        const val FIELD = 80
+        const val GROWTH = 4
+        const val KEYBOARD = 200
+        const val FRAME_BELOW = 16
+    }
+}

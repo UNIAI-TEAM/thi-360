@@ -63,6 +63,7 @@ import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.session.SessionManager
 import vn.unicom.thi360.core.session.SignOutReason
 import vn.unicom.thi360.core.theme.Thi360Theme
+import vn.unicom.thi360.core.ui.keepFocusedFieldAboveKeyboard
 import vn.unicom.thi360.feature.recovery.PasswordTestTags
 import vn.unicom.thi360.feature.recovery.RecoveryGateway
 import vn.unicom.thi360.feature.recovery.RecoveryIcons
@@ -580,6 +581,7 @@ fun NewPasswordScreenContent(
                 .widthIn(max = if (embeddedInPane) 640.dp else 480.dp)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .keepFocusedFieldAboveKeyboard()
                 .padding(horizontal = 24.dp, vertical = if (embeddedInPane) 24.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {

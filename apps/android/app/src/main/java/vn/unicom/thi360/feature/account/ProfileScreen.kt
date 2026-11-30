@@ -86,6 +86,7 @@ import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.core.ui.LoadFailureKind
 import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.core.ui.LoadStateView
+import vn.unicom.thi360.core.ui.keepFocusedFieldAboveKeyboard
 import vn.unicom.thi360.feature.login.LoginIcons
 import vn.unicom.thi360.feature.password.RecoveryTopBar
 
@@ -790,8 +791,9 @@ private fun ProfileLoadedContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .imePadding()
+            .verticalScroll(rememberScrollState())
+            .keepFocusedFieldAboveKeyboard()
             .padding(horizontal = if (embeddedInPane) 24.dp else 16.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

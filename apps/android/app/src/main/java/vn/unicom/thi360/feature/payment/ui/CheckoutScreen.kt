@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -58,6 +59,7 @@ import vn.unicom.thi360.core.theme.LocalAppLocale
 import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.core.ui.LoadFailureKind
 import vn.unicom.thi360.core.ui.LoadState
+import vn.unicom.thi360.core.ui.keepFocusedFieldAboveKeyboard
 import vn.unicom.thi360.feature.payment.domain.PaymentBrowser
 import vn.unicom.thi360.feature.payment.domain.PaymentFormatters
 import vn.unicom.thi360.feature.payment.domain.PaymentStatusTone
@@ -194,7 +196,9 @@ fun CheckoutScreenContent(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .imePadding()
                     .verticalScroll(scrollState)
+                    .keepFocusedFieldAboveKeyboard()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
