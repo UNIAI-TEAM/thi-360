@@ -48,11 +48,16 @@ class KeepFocusedFieldVisibleTest {
     private var keyboard by mutableIntStateOf(0)
     private var fieldHeight by mutableIntStateOf(FIELD)
 
-    private val ime = object : WindowInsets {
+    private var keyboardTarget by mutableIntStateOf(0)
+
+    private val ime = insets { keyboard }
+    private val imeTarget = insets { keyboardTarget }
+
+    private fun insets(bottom: () -> Int) = object : WindowInsets {
         override fun getLeft(density: Density, layoutDirection: LayoutDirection) = 0
         override fun getTop(density: Density) = 0
         override fun getRight(density: Density, layoutDirection: LayoutDirection) = 0
-        override fun getBottom(density: Density) = keyboard
+        override fun getBottom(density: Density) = bottom()
     }
 
     @Test
@@ -69,6 +74,23 @@ class KeepFocusedFieldVisibleTest {
         mountWithFieldAtBottomEdge(frameBelow = FRAME_BELOW)
 
         openKeyboardWithGrowingLabel()
+
+        assertFieldVisible(frameBelow = FRAME_BELOW)
+    }
+
+    @Test
+    fun `an opening animation that stalls halfway still ends with the frame above the keyboard`() {
+        mountWithFieldAtBottomEdge(frameBelow = FRAME_BELOW)
+        composeRule.runOnIdle {
+            keyboardTarget = KEYBOARD
+            keyboard = KEYBOARD / 2
+        }
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle { keyboard = KEYBOARD }
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.waitForIdle()
 
         assertFieldVisible(frameBelow = FRAME_BELOW)
     }
@@ -91,7 +113,7 @@ class KeepFocusedFieldVisibleTest {
         assertEquals(0, scroll.value)
 
         openKeyboardWithGrowingLabel()
-        composeRule.runOnIdle { keyboard = 0 }
+        composeRule.runOnIdle { moveKeyboard(0) }
         composeRule.waitForIdle()
         drag { swipeDown() }
         val afterDrag = scroll.value
@@ -109,7 +131,7 @@ class KeepFocusedFieldVisibleTest {
         drag { swipeUp() }
         val afterDrag = scroll.value
         assertTrue("The drag has to move the content: $afterDrag", afterDrag > fieldTop())
-        composeRule.runOnIdle { keyboard = KEYBOARD + 40 }
+        composeRule.runOnIdle { moveKeyboard(KEYBOARD + 40) }
         composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.waitForIdle()
 
@@ -155,7 +177,7 @@ class KeepFocusedFieldVisibleTest {
                         .fillMaxWidth()
                         .height((VIEWPORT_HEIGHT - keyboard).dp)
                         .verticalScroll(scroll)
-                        .then(if (keep) Modifier.keepFocusedFieldAboveKeyboard(ime) else Modifier),
+                        .then(if (keep) Modifier.keepFocusedFieldAboveKeyboard(ime, imeTarget) else Modifier),
                 ) {
                     Spacer(Modifier.height((VIEWPORT_HEIGHT - FIELD).dp))
                     Box(
@@ -178,9 +200,14 @@ class KeepFocusedFieldVisibleTest {
     private fun openKeyboardWithGrowingLabel() {
         composeRule.runOnIdle { fieldHeight = FIELD + GROWTH }
         composeRule.waitForIdle()
-        composeRule.runOnIdle { keyboard = KEYBOARD }
+        composeRule.runOnIdle { moveKeyboard(KEYBOARD) }
         composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.waitForIdle()
+    }
+
+    private fun moveKeyboard(bottom: Int) {
+        keyboardTarget = bottom
+        keyboard = bottom
     }
 
     private fun drag(gesture: TouchInjectionScope.() -> Unit) {
