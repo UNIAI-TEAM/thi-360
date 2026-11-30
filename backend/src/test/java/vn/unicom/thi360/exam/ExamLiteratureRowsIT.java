@@ -29,7 +29,7 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
             "PATH_TOTAL_MISMATCH", "PART_POINTS_MISMATCH", "POINTS_TOTAL_MISMATCH", "STRUCTURE_COUNT_LOCKED",
             "BLOCK_COUNT_LOCKED", "OMITTED_BLOCK_LOCKED", "SET_SIZE_MISMATCH", "GROUP_ANSWER_TYPE_MISSING",
             "SCALE_INCLUDES_EXCLUDED_PART", "PART_EMPTY", "SECTION_ROW_DIFFICULTY_MISMATCH");
-    private static final String OPTIONS = "\"options\":[{\"content\":\"A\",\"isCorrect\":true},{\"content\":\"B\",\"isCorrect\":false}]";
+    private static final String OPTIONS = "\"options\":[{\"id\":\"a\",\"content\":\"A\",\"correct\":true},{\"id\":\"b\",\"content\":\"B\"}]";
 
     @Autowired private EntityManager entityManager;
 
@@ -51,10 +51,10 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
     @ValueSource(strings = {"HSA", "QDA", "SP2E", "SPT", "HSCA", "VSAT"})
     void addedRowsAreGeneratedWithTheirTypeAndTheExamPublishes(String kind) throws Exception {
         String base = create(kind, "SUBJECT", null, "VAN", null);
-        fillSource();
+        JsonNode before = structure(base);
+        fillSource(addRow(before.deepCopy(), 2, null).path("requiredPointsPerQuestion").decimalValue());
         JsonNode template = check(base);
         assertThat(template.path("status").asText()).as(issues(template).toString()).isEqualTo("VALID");
-        JsonNode before = structure(base);
         int questions = section(before, "VAN").path("questionCount").asInt();
         ObjectNode edited = before.deepCopy();
         String single = addRow(edited, 2, null).path("name").asText();
@@ -67,7 +67,7 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
         assertThat(section(saved, "VAN").path("questionCount").asInt()).isEqualTo(questions + 7);
         JsonNode paper = preview(base);
         assertThat(items(paper, blockId(saved, single))).hasSize(2)
-                .allSatisfy(item -> assertThat(item.path("kind").asText()).isEqualTo("SINGLE"));
+                .allSatisfy(item -> assertThat(item.path("kind").asText()).isEqualTo("QUESTION"));
         assertThat(items(paper, blockId(saved, set))).hasSize(1).allSatisfy(item -> {
             assertThat(item.path("kind").asText()).isEqualTo("SET");
             assertThat(item.path("children")).hasSize(5);
@@ -78,7 +78,7 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
     @Test
     void aRemovedRowMovesTheCountsAndTheScaleAndTheExamPublishes() throws Exception {
         String base = create("HSA", "SUBJECT", null, "VAN", null);
-        fillSource();
+        fillSource(BigDecimal.ONE);
         JsonNode before = structure(base);
         ObjectNode edited = before.deepCopy();
         ArrayNode rows = (ArrayNode) section(edited, "VAN").path("blocks");
@@ -272,17 +272,17 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
     }
 
     /** Single-choice and five-question sets of Ngữ văn for the added rows; the rest of a paper draws on the dev data. */
-    private void fillSource() {
+    private void fillSource(BigDecimal points) {
         UUID van = jdbc.queryForObject("SELECT i.id FROM catalog.catalog_item i JOIN catalog.catalog_group g ON g.id = i.group_id "
                 + "WHERE g.code = 'SUBJECT' AND i.code = 'VAN'", UUID.class);
         for (int i = 0; i < 10; i++) {
             UUID id = UUID.randomUUID();
-            insert(id, "SINGLE_CHOICE", van, 1, "{\"content\":\"q\",\"points\":1,\"body\":{\"type\":\"SINGLE_CHOICE\"," + OPTIONS + "}}");
+            insert(id, "SINGLE_CHOICE", van, points, "{\"content\":\"q\",\"points\":" + points + ",\"body\":{\"type\":\"SINGLE_CHOICE\"," + OPTIONS + "}}");
         }
-        for (int i = 0; i < 3; i++) set(van);
+        for (int i = 0; i < 3; i++) set(van, points);
     }
 
-    private void insert(UUID id, String type, UUID subject, int points, String snapshot) {
+    private void insert(UUID id, String type, UUID subject, BigDecimal points, String snapshot) {
         jdbc.update("insert into questionbank.question(id, code, type, status, subject_item_id, current_version_no, points) "
                 + "values (?,?,?,'READY',?,1,?)", id, "LR-" + id, type, subject, points);
         version(id, snapshot);
@@ -293,19 +293,20 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
                 id, snapshot);
     }
 
-    private void set(UUID subject) {
+    private void set(UUID subject, BigDecimal points) {
+        BigDecimal total = points.multiply(BigDecimal.valueOf(5));
         UUID parent = UUID.randomUUID();
         List<String> children = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
             children.add("{\"id\":\"" + UUID.randomUUID() + "\",\"body\":{\"type\":\"SINGLE_CHOICE\"," + OPTIONS + "}}");
         }
-        insert(parent, "QUESTION_SET", subject, 5, "{\"content\":\"set\",\"points\":5,\"body\":{\"type\":\"QUESTION_SET\","
+        insert(parent, "QUESTION_SET", subject, total, "{\"content\":\"set\",\"points\":" + total + ",\"body\":{\"type\":\"QUESTION_SET\","
                 + "\"passage\":\"p\",\"children\":[" + String.join(",", children) + "]}}");
         for (int i = 0; i < 5; i++) {
             UUID child = UUID.fromString(children.get(i).substring(7, 43));
             jdbc.update("insert into questionbank.question(id, code, type, status, parent_id, position, points) "
-                    + "values (?,?,'SINGLE_CHOICE','READY',?,?,1)", child, "LR-" + child, parent, i);
-            version(child, "{\"content\":\"child\",\"points\":1,\"body\":{\"type\":\"SINGLE_CHOICE\"," + OPTIONS + "}}");
+                    + "values (?,?,'SINGLE_CHOICE','READY',?,?,?)", child, "LR-" + child, parent, i, points);
+            version(child, "{\"content\":\"child\",\"points\":" + points + ",\"body\":{\"type\":\"SINGLE_CHOICE\"," + OPTIONS + "}}");
         }
     }
 }
