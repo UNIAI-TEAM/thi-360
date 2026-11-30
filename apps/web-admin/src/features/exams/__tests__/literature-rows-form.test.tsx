@@ -451,3 +451,16 @@ describe("R-17 ở màn môn đầy đủ", () => {
     expect(screen.queryByRole("button", { name: /^Thêm nhóm/ })).toBeNull();
   });
 });
+
+describe("T-3 dòng Ngữ văn tạm bỏ qua không vào số câu đã phân bổ", () => {
+  it("BCA gạt Tạm bỏ qua dòng duy nhất: 0/0 câu, không báo vượt", async () => {
+    const user = userEvent.setup();
+    boot({ kind: "BCA", parts: oneSection(wireSection("sec-van", "VAN", [wireBlock("w", { name: "Viet", questionType: "ESSAY", questionCount: 1, requiredPointsPerQuestion: 25 })], { questionCount: 1 })) });
+    openStructure("?section=sec-van");
+    await openRow(user, "Viet");
+    await user.click(editor().getByRole("switch", { name: "Tạm bỏ qua" }));
+    const form = document.querySelector<HTMLElement>("[data-subject-form]")!;
+    expect(form).toHaveTextContent("0 / 0 câu");
+    expect(form).not.toHaveTextContent(/Vượt 1 câu/);
+  });
+});

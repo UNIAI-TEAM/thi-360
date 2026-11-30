@@ -123,7 +123,8 @@ export function RowListForm({
   const cases = sectionCaseCounts(section, option);
   const count = cases[0] ?? null;
   const budgetCount = cases.at(-1) ?? null;
-  const allocation = subjectAllocation(section, axes, count);
+  // Ngữ văn: số câu của môn là tổng các dòng đang tính nên dòng tạm bỏ qua cũng không vào số đã phân bổ (T-3).
+  const allocation = subjectAllocation(addRemove ? { ...section, blocks: section.blocks.filter((block) => block.omitted !== true) } : section, axes, count);
   const audio = sectionAudio(section);
   const rowsLocked = rowsLockedOf(rowContext);
   const typeLabel = (type: QuestionType) => tContent(`questionType.${type}`);
