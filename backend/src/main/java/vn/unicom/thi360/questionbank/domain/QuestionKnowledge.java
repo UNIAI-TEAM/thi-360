@@ -10,7 +10,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Nút kiến thức (MAPID) gắn với câu (spec 4.1): chỉ nút cấp Kiến thức; đúng một dòng
+ * Nút kiến thức (MAPID) gắn với câu (spec 4.1): nút từ cấp Kiến thức hoặc nút lá; đúng một dòng
  * {@code is_primary} khi có ít nhất một dòng (chỉ mục duy nhất có điều kiện ở migration).
  * Câu con dùng bảng này để ghi đè MAPID của bộ (spec 9.2).
  */

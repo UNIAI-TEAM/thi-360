@@ -40,10 +40,21 @@ export function knowledgeName(index: ReadonlyMap<string, KnowledgeIndexEntry>, r
   return index.get(ref.nodeId)?.node.name ?? ref.name;
 }
 
-/** Số nút cấp Kiến thức đang hoạt động bên dưới một nút. */
-export function countSelectableLeaves(node: KnowledgeNode): number {
-  if (node.level === "KNOWLEDGE") return node.active ? 1 : 0;
-  return node.children.reduce((sum, child) => sum + countSelectableLeaves(child), 0);
+/**
+ * Nút gắn được vào câu hỏi: từ cấp Kiến thức trở xuống, hoặc nút lá ở cấp cao hơn (Chương, Bài không còn con đang
+ * dùng). Phải xét trên cây gốc: cây đã lọc có thể cắt hết con của một nút.
+ */
+export function isAttachableKnowledge(node: KnowledgeNode): boolean {
+  if (!node.active || node.level === "SUBJECT") return false;
+  return node.level === "KNOWLEDGE" || !node.children.some((child) => child.active);
+}
+
+/** Số nút gắn được vào câu hỏi trong nhánh, tính cả chính nút. */
+export function countSelectableLeaves(
+  node: KnowledgeNode,
+  attachable: (node: KnowledgeNode) => boolean = isAttachableKnowledge,
+): number {
+  return node.children.reduce((sum, child) => sum + countSelectableLeaves(child, attachable), attachable(node) ? 1 : 0);
 }
 
 /** Lọc cây theo môn, lớp và chữ tìm (mã hoặc tên); giữ nhánh có nút khớp. */
@@ -59,13 +70,20 @@ export function filterKnowledgeTree(
   const prune = (node: KnowledgeNode): KnowledgeNode | null => {
     if (filter.subjectCode && node.subjectCode !== filter.subjectCode) return null;
     if (filter.gradeCode && node.gradeCode !== null && node.gradeCode !== filter.gradeCode) return null;
-    if (node.level === "KNOWLEDGE") return node.active && matches(node) ? node : null;
+    if (node.level === "KNOWLEDGE") {
+      // Cấp Kiến thức có thể còn cấp chi tiết: nút khớp giữ cả nhánh, nút không khớp chỉ giữ khi còn con khớp.
+      if (!node.active) return null;
+      if (matches(node)) return node;
+      const deeper = node.children.map(prune).filter((child): child is KnowledgeNode => child !== null);
+      return deeper.length ? { ...node, children: deeper } : null;
+    }
     if (matches(node) && query) {
       const all = node.children.map(prune).filter((child): child is KnowledgeNode => child !== null);
       return { ...node, children: all.length ? all : node.children };
     }
     const children = node.children.map(prune).filter((child): child is KnowledgeNode => child !== null);
-    return children.length ? { ...node, children } : null;
+    if (children.length) return { ...node, children };
+    return isAttachableKnowledge(node) && matches(node) ? node : null;
   };
   return nodes.map(prune).filter((node): node is KnowledgeNode => node !== null);
 }

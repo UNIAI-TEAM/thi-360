@@ -22,6 +22,7 @@ import { useTranslations } from "next-intl";
 import { useId, useMemo, useState, type ReactNode } from "react";
 import {
   countSelectableLeaves,
+  isAttachableKnowledge,
   filterKnowledgeTree,
   indexKnowledge,
   knowledgePath,
@@ -43,7 +44,7 @@ export interface KnowledgePickerDialogProps {
   defaultGradeCode?: string | null;
   /** Câu hỏi: chọn một kiến thức chính. Phạm vi khối của bài thi: tắt. */
   withPrimary?: boolean;
-  /** Cấp được tick. Câu hỏi chỉ cấp Kiến thức; phạm vi khối bài thi cho cả Chương và Bài. */
+  /** Cấp được tick; có KNOWLEDGE thì nút lá ở cấp cao hơn cũng tick được (câu hỏi chỉ KNOWLEDGE); phạm vi khối bài thi cho cả Chương và Bài. */
   selectableLevels?: readonly KnowledgeLevel[];
   /** Câu mô tả dưới tiêu đề, ví dụ "Câu hỏi đang soạn: Toán · Lớp 11". */
   description?: string;
@@ -181,14 +182,18 @@ function PickerBody({
   ].join(" · ");
   const note = selectionNote === undefined ? (withPrimary ? t("examOnceNote") : null) : selectionNote;
 
+  const attachable = (node: KnowledgeNode) => isAttachableKnowledge(index.get(node.id)?.node ?? node);
+
   const renderNode = (node: KnowledgeNode, depth: number): ReactNode => {
     // Đã chọn một môn thì bỏ cấp môn, cây bắt đầu từ Chương như canvas.
     if (node.level === "SUBJECT" && subjectFilter) return node.children.map((child) => renderNode(child, depth));
-    const selectable = selectableLevels.includes(node.level) && !pathOnly.has(node.id);
+    const selectable =
+      !pathOnly.has(node.id) &&
+      (selectableLevels.includes(node.level) || (selectableLevels.includes("KNOWLEDGE") && attachable(node)));
     const hasChildren = node.children.length > 0;
     const isOpen = searching || openSet.has(node.id);
     const checked = selectedIds.has(node.id);
-    const leafCount = hasChildren ? countSelectableLeaves(node) : 0;
+    const leafCount = hasChildren ? countSelectableLeaves(node, attachable) : 0;
     const codeChip = (
       <span className="shrink-0 rounded-sm bg-subtle px-1.5 py-0.5 text-caption font-semibold whitespace-nowrap text-text">
         {node.code}

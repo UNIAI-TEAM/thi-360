@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -41,12 +42,15 @@ public class QuestionImportLookup {
         var knowledge = catalog.listGroupItems("KNOWLEDGE");
         Map<UUID, List<CatalogItemRefView>> refs = catalog.findEffectiveItemRefs(
                 knowledge.stream().map(CatalogItemView::id).toList());
+        Set<UUID> parents = knowledge.stream()
+                .filter(item -> item.parentId() != null && item.effectiveStatus() == CatalogStatus.ACTIVE)
+                .map(CatalogItemView::parentId).collect(Collectors.toSet());
         List<ImportKnowledgeNode> nodes = knowledge.stream().map(item -> {
             List<String> subjects = refs.getOrDefault(item.id(), List.of()).stream()
                     .filter(ref -> "SUBJECT".equals(ref.refGroupCode()))
                     .map(CatalogItemRefView::refItemCode).toList();
             return new ImportKnowledgeNode(item.id(), item.code(), item.nameVi(), subjects,
-                    item.depth() == 3, item.effectiveStatus() == CatalogStatus.ACTIVE);
+                    item.depth() >= 3 || !parents.contains(item.id()), item.effectiveStatus() == CatalogStatus.ACTIVE);
         }).toList();
         ImportCatalog result = new ImportCatalog(options("SUBJECT"), options("GRADE"), options("QUESTION_LEVEL"),
                 options("TASK_TYPE"), options("QUESTION_TAG"), nodes);

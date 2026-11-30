@@ -855,7 +855,9 @@
       "stoppedParentAddChildHint": "Không thể thêm nút con dưới nút đang ngừng sử dụng.",
       "systemLevels": {
         "chapter": "Chương",
+        "detail": "Chi tiết",
         "knowledge": "Kiến thức",
+        "knowledgeDetail": "Kiến thức chi tiết",
         "lesson": "Bài"
       },
       "treeAriaLabel": "Cấu trúc cây {name}",
@@ -3217,7 +3219,7 @@
     },
     "knowledgePicker": {
       "title": "Chọn kiến thức (MAPID)",
-      "description": "Chỉ chọn được ở cấp Kiến thức.",
+      "description": "Chọn được từ cấp Kiến thức, hoặc nút không có nút con.",
       "subject": "Môn học",
       "grade": "Khối lớp",
       "allGrades": "Tất cả khối",
@@ -3522,7 +3524,7 @@
         "noKnowledge": "Chưa chọn kiến thức.",
         "chooseKnowledge": "Chọn kiến thức",
         "changeKnowledge": "Đổi kiến thức",
-        "knowledgeHint": "Chọn ở cấp Kiến thức (MAPID), một mục là kiến thức chính.",
+        "knowledgeHint": "Chọn từ cấp Kiến thức hoặc nút không có nút con (MAPID), một mục là kiến thức chính.",
         "pickerDescription": "Câu hỏi đang soạn: {subject} · {grade}",
         "knowledgeApplied": "Đã chọn {count, number} kiến thức.",
         "tags": "Nhãn",
@@ -3903,7 +3905,7 @@
         "GRADE_INVALID": "Khối lớp {value} không có trong danh mục.",
         "DIFFICULTY_INVALID": "Độ khó {value} không có trong danh mục.",
         "TAG_INVALID": "Nhãn {value} không có trong danh mục.",
-        "KNOWLEDGE_INVALID": "Kiến thức {value} đã ngừng hoặc không phải cấp Kiến thức.",
+        "KNOWLEDGE_INVALID": "Kiến thức {value} đã ngừng hoặc là Chương, Bài còn nút con.",
         "KNOWLEDGE_OTHER_SUBJECT": "Kiến thức {value} thuộc môn khác.",
         "BLANK_WITHOUT_ANSWER": "Ô trống {position, number} chưa có đáp án.",
         "LEFT_WITHOUT_PAIR": "Mục bên trái {position, number} chưa ghép với lựa chọn nào.",
@@ -4360,7 +4362,7 @@
         "grade": "Số lớp (10, 11, 12) hoặc tên khối.",
         "difficulty": "Nhận biết, Thông hiểu, Vận dụng hoặc Vận dụng cao.",
         "taskType": "Tên hoặc mã dạng bài trong danh mục.",
-        "knowledge": "MAPID cấp Kiến thức; nhiều mã cách nhau dấu phẩy, mã đầu là kiến thức chính. Để trống vẫn nhập được; nên bổ sung sau (thiếu kiến thức chỉ là cảnh báo, không chặn Sẵn sàng).",
+        "knowledge": "MAPID từ cấp Kiến thức hoặc nút không có nút con; nhiều mã cách nhau dấu phẩy, mã đầu là kiến thức chính. Để trống vẫn nhập được; nên bổ sung sau (thiếu kiến thức chỉ là cảnh báo, không chặn Sẵn sàng).",
         "tags": "Tên hoặc mã nhãn, cách nhau dấu phẩy. Nhãn không có trong danh mục bị bỏ qua.",
         "setCode": "Dòng Câu chùm và các câu con của nó ghi cùng một Mã chùm.",
         "keepOptionOrder": "Chỉ cho Trắc nghiệm 1 đáp án và Nhiều đáp án, không bắt buộc: Có hoặc Không (cũng nhận x hoặc để trống, Yes/No, TRUE/FALSE, 1/0). Để trống nghĩa là không giữ, phương án vẫn bị đảo. Điền ở dạng khác thì bị bỏ qua."
@@ -4555,8 +4557,8 @@
         "fix": "Kiểm tra mã trong Cấu hình chung › Cấu trúc kiến thức."
       },
       "KNOWLEDGE_NOT_LEAF": {
-        "message": "Mã {value} không ở cấp Kiến thức",
-        "fix": "Câu hỏi chỉ gắn với nút cấp Kiến thức, cấp cuối của cây."
+        "message": "Mã {value} là Chương hoặc Bài còn nút con",
+        "fix": "Chọn nút từ cấp Kiến thức trở xuống, hoặc nút không có nút con."
       },
       "OPTIONS_TOO_FEW": {
         "message": "{type, select, MATCHING {Cần ít nhất {min, number} mục ở mỗi cột} other {Cần ít nhất {min, number} phương án}}",

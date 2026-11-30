@@ -1,4 +1,4 @@
-import { indexKnowledge } from "@/features/content/knowledge-tree";
+import { indexKnowledge, isAttachableKnowledge } from "@/features/content/knowledge-tree";
 import { QUESTION_TYPES, type ContentReference } from "@/features/content/types";
 import type { QuestionDetail } from "./types";
 
@@ -334,7 +334,7 @@ function catalogIssues(question: QuestionDetail, reference: ReadinessContext["re
   const index = indexKnowledge(reference.knowledgeTree);
   for (const ref of question.knowledge) {
     const node = index.get(ref.nodeId)?.node;
-    if (!node || !node.active || node.level !== "KNOWLEDGE") {
+    if (!node || !isAttachableKnowledge(node)) {
       issues.push({ code: "KNOWLEDGE_INVALID", field: "knowledge", value: ref.code });
     } else if (!blank(question.subjectCode) && node.subjectCode !== question.subjectCode) {
       issues.push({ code: "KNOWLEDGE_OTHER_SUBJECT", field: "knowledge", value: ref.code });

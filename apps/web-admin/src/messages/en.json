@@ -855,7 +855,9 @@
       "stoppedParentAddChildHint": "Cannot add child nodes under an inactive node.",
       "systemLevels": {
         "chapter": "Chapter",
+        "detail": "Detail",
         "knowledge": "Knowledge",
+        "knowledgeDetail": "Knowledge detail",
         "lesson": "Lesson"
       },
       "treeAriaLabel": "Tree structure for {name}",
@@ -3217,7 +3219,7 @@
     },
     "knowledgePicker": {
       "title": "Choose knowledge (MAPID)",
-      "description": "Only the Knowledge level can be selected.",
+      "description": "Select a node at Knowledge level or below, or a node without children.",
       "subject": "Subject",
       "grade": "Grade",
       "allGrades": "All grades",
@@ -3522,7 +3524,7 @@
         "noKnowledge": "No knowledge selected.",
         "chooseKnowledge": "Choose knowledge",
         "changeKnowledge": "Change knowledge",
-        "knowledgeHint": "Pick at Knowledge level (MAPID); one item is the primary.",
+        "knowledgeHint": "Pick at Knowledge level or a node without children (MAPID); one item is the primary.",
         "pickerDescription": "Question being edited: {subject} · {grade}",
         "knowledgeApplied": "{count, plural, one {# knowledge item} other {# knowledge items}} selected.",
         "tags": "Tags",
@@ -3903,7 +3905,7 @@
         "GRADE_INVALID": "Grade {value} is not in the catalog.",
         "DIFFICULTY_INVALID": "Difficulty {value} is not in the catalog.",
         "TAG_INVALID": "Tag {value} is not in the catalog.",
-        "KNOWLEDGE_INVALID": "Knowledge {value} is inactive or not at the knowledge level.",
+        "KNOWLEDGE_INVALID": "Knowledge {value} is inactive, or is a Chapter or Lesson that has children.",
         "KNOWLEDGE_OTHER_SUBJECT": "Knowledge {value} belongs to another subject.",
         "BLANK_WITHOUT_ANSWER": "Blank {position, number} has no answer.",
         "LEFT_WITHOUT_PAIR": "Left-hand item {position, number} is not paired with a choice.",
@@ -4360,7 +4362,7 @@
         "grade": "Grade number (10, 11, 12) or grade name.",
         "difficulty": "Recognition, Comprehension, Application or High application.",
         "taskType": "Name or code of a task type in the catalog.",
-        "knowledge": "MAPID at Knowledge level; several codes separated by commas, the first one is the primary knowledge. If empty the row can still be imported; add knowledge later (missing knowledge is only a warning and does not block Ready).",
+        "knowledge": "MAPID at Knowledge level or a node without children; several codes separated by commas, the first one is the primary knowledge. If empty the row can still be imported; add knowledge later (missing knowledge is only a warning and does not block Ready).",
         "tags": "Tag names or codes separated by commas. Tags not in the catalog are skipped.",
         "setCode": "A Question set row and its child questions share the same set code.",
         "keepOptionOrder": "Only for single-answer and multiple-answer questions, optional: Yes or No (also x or empty, TRUE/FALSE, 1/0). Empty means the options are still shuffled. Ignored on other types."
@@ -4555,8 +4557,8 @@
         "fix": "Check the code in Catalog › Knowledge structure."
       },
       "KNOWLEDGE_NOT_LEAF": {
-        "message": "Code {value} is not at Knowledge level",
-        "fix": "Questions attach only to Knowledge nodes, the last level of the tree."
+        "message": "Code {value} is a Chapter or Lesson that has children",
+        "fix": "Choose a node at Knowledge level or below, or a node without children."
       },
       "OPTIONS_TOO_FEW": {
         "message": "{type, select, MATCHING {At least {min, number} items are needed in each column} other {At least {min, number} options are needed}}",
