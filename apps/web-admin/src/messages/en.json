@@ -4969,6 +4969,7 @@
         "over": "Over by {count, number} questions",
         "under": "Short by {count, number} questions"
       },
+      "scaleChange": "The exam score scale changes from {from} to {to} when saved.",
       "issueGo": "Go to issue",
       "newBlockName": "{subject} · New group",
       "blockAdded": "Added group {name}.",
@@ -7735,9 +7736,11 @@
           "title": "Edit row: {name}",
           "untitled": "Untitled"
         },
-        "notice": {
-          "ESSAY_SKIPPED": "Essay – skipped for now. This part has nothing to edit."
-        },
+        "newRowName": "Row {index, number}",
+        "addRow": "Add row",
+        "deleteAria": "Delete row {name}",
+        "deleteLast": "The last counted row cannot be deleted",
+        "rowLimit": "This part already has {count, plural, one {# group} other {# groups}}; no more can be added",
         "reference": {
           "caption": "{dimension} distribution of {subject}",
           "cellAria": "{dimension}: {label}, question count",

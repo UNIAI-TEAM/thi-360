@@ -37,8 +37,9 @@ describe("Danh sách dòng: bảng dòng của HSA, QDA", () => {
     expect(slots).toHaveLength(5);
     expect(slots[0]).toHaveTextContent("Chùm 1: VAN_NGHI_LUAN_XA_HOI");
     expect(slots[4]).toHaveTextContent("Chùm 5: VAN_VAN_XUOI");
-    // Nút thêm, xóa, lên, xuống dòng không có (R-13); chỉ có nút Sửa.
-    expect(screen.queryByRole("button", { name: /Thêm nhóm|Xóa|Lên|Xuống|Tách/ })).toBeNull();
+    // Thêm, xóa dòng ở Ngữ văn (R-17); lên, xuống, tách dòng không có (R-13).
+    expect(screen.getAllByRole("button", { name: /^Xóa dòng/ })).toHaveLength(5);
+    expect(screen.queryByRole("button", { name: /Thêm nhóm|Lên|Xuống|Tách/ })).toBeNull();
     // Công tắc đảo chỉ có ở nhóm 5.
     const slotsRow = document.querySelector<HTMLElement>('[data-form-slots="van-5"] td[colspan]')!;
     expect(slotsRow).toHaveAttribute("colspan", "4");
@@ -105,15 +106,15 @@ describe("Danh sách dòng: chỉ số chỉ đọc, tự luận", () => {
     expect(rowOf("no-pts").querySelector("[data-row-figures]")).toBeNull();
   });
 
-  it("essayCases: THPTQG Văn không có ô sửa; BCA Văn một dòng tự luận sửa được MAPID", async () => {
+  it("essayCases: THPTQG Văn sửa được dòng tự luận đã lược (R-17); BCA Văn một dòng tự luận sửa được MAPID", async () => {
     const user = userEvent.setup();
     boot({ kind: "THPTQG", parts: oneSection(thptqgLiteratureSection()) });
     openStructure("?section=sec-van");
     await screen.findByRole("heading", { name: "Các dòng lấy câu" });
-    expect(screen.getByText("Tự luận – tạm bỏ qua. Phần này không có ô sửa.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Sửa dòng/ })).toBeNull();
+    expect(screen.queryByText("Tự luận – tạm bỏ qua. Phần này không có ô sửa.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Sửa dòng Tu luan" })).toBeInTheDocument();
     expect(rowNames()).toEqual(["Tu luan"]);
-    expect(within(document.querySelector<HTMLElement>("[data-rows-card]")!).getAllByRole("columnheader")).toHaveLength(4);
+    expect(within(document.querySelector<HTMLElement>("[data-rows-card]")!).getAllByRole("columnheader")).toHaveLength(5);
     expect(rowOf("essay-1").querySelector("[data-row-figures]")).toHaveTextContent("1 câu · 1 điểm");
     window.history.replaceState(null, "", "/");
     // BCA: một dòng tự luận, sửa được; Thêm điều kiện có MAPID (lọc).

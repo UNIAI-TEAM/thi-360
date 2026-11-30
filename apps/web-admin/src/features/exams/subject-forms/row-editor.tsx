@@ -115,6 +115,8 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
   const locks = rowLocks(block, context);
   const reasons = lockReasonsOf(locks);
   const modeLocked = modeReadOnly(locks);
+  // Dòng người dùng thêm (R-17): không có trường do mẫu đặt, điểm mỗi câu sửa được.
+  const added = entry.rowsEditable === "ADD_AND_REMOVE" && block.templateGroupCode === null;
   const isSet = isSetBlock(block);
   const flexible = isFlexibleSet(block);
   const questionCount = block.questionCount ?? 0;
@@ -279,7 +281,7 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
   const table = block.expectedScoring?.trueFalseTable;
   if (table && table.length > 0) factParts.push(t("facts.trueFalseTable", { table: table.map(number).join(" · ") }));
   if (block.expectedScoring?.multipleChoiceRule) factParts.push(t(`facts.rule.${block.expectedScoring.multipleChoiceRule}`));
-  const facts = factParts.length > 0 ? t("facts.line", { facts: factParts.join(" · ") }) : null;
+  const facts = !added && factParts.length > 0 ? t("facts.line", { facts: factParts.join(" · ") }) : null;
 
   const setDescribedBy = (base?: string) =>
     [base, locks.counts ? lockId : null, isSet && countError ? countErrId : null, setIssue?.code === "SET_SIZE_MISMATCH" ? setErrId : null].filter(Boolean).join(" ") || undefined;
@@ -467,7 +469,7 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
 
       <BlockSwitches block={block} onChange={onChange} template={template} lockedOmittedAsText />
 
-      <BlockConditions block={block} reference={reference} onChange={onChange} onAddMapid={() => undefined} kinds={["TAGS"]} extras={extras} />
+      <BlockConditions block={block} reference={reference} onChange={onChange} onAddMapid={() => undefined} kinds={added ? ["POINTS", "TAGS"] : ["TAGS"]} extras={extras} />
     </div>
   );
 }

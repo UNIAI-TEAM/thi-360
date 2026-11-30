@@ -218,11 +218,11 @@ describe("Thân PUT của Danh sách dòng thật (CR-3 AC-12, FTM AC 6, AC 40)"
     expect(diffWire(body.parts, state.parts)).toEqual([]);
   });
 
-  it("THPTQG Văn (chỉ đọc): không có nút Sửa nên không có gì để sửa, và Kiểm tra không gửi PUT khi bản nháp sạch", async () => {
+  it("THPTQG Văn (sửa được, R-17): mở môn không gửi PUT khi bản nháp sạch", async () => {
     const { server } = boot({ kind: "THPTQG", parts: oneSection(thptqgLiteratureSection()) });
     openStructure("?section=sec-van");
     await screen.findByRole("heading", { name: "Các dòng lấy câu" });
-    expect(document.querySelector('[data-form-row="essay-1"] button')).toBeNull();
+    expect(document.querySelector('[data-form-row="essay-1"] button')).not.toBeNull();
     expect(putCalls(server)).toHaveLength(0);
   });
 

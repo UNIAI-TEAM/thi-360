@@ -1,8 +1,8 @@
 "use client";
 
-import { Badge, Button, cn } from "@thi360/ui";
+import { Badge, Button, cn, IconButton } from "@thi360/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { Lock } from "lucide-react";
+import { Lock, Plus, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Fragment, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import type { QuestionType } from "@/features/content/types";
@@ -10,6 +10,7 @@ import { AudioChip, sectionAudio } from "../components/block-row-metrics";
 import { ExamName, labelBeforeName, richNodes } from "../components/exam-review-shared";
 import { ScrollableTable } from "../components/scrollable-table";
 import { EXAMS_QUERY_KEYS } from "../keys";
+import { addLiteratureRow, MAX_PART_ROWS, newLiteratureRow, removableRow, removeLiteratureRow, rowLimitReached } from "../literature-rows";
 import { isFlexibleSet, isSetBlock } from "../matrix";
 import { sectionCaseCounts, subjectAllocation } from "../subject-matrix";
 import type { ExamDetail, ExamTemplate, QuestionBlock } from "../types";
@@ -48,6 +49,7 @@ export function RowListForm({
   const queryClient = useQueryClient();
   const rootRef = useRef<HTMLDivElement>(null);
   const tableId = useId();
+  const addButtonRef = useRef<HTMLButtonElement>(null);
   const closeFocusRafRef = useRef<number | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [focusNonce, setFocusNonce] = useState(0);
@@ -66,7 +68,8 @@ export function RowListForm({
   // Bài và mẫu đã nằm trong bộ nhớ đệm của khung (view tải trước khi vẽ môn): đọc thẳng, không đăng ký truy vấn nên mở môn không thêm request.
   const exam = queryClient.getQueryData<ExamDetail>(EXAMS_QUERY_KEYS.detail(examId));
   const template = queryClient.getQueryData<ExamTemplate[]>(EXAMS_QUERY_KEYS.templates())?.find((item) => item.code === exam?.templateCode) ?? null;
-  const rowContext: RowContext = { scope: exam?.scope ?? "FULL", reviewMode: exam?.buildMode === "REVIEW", template };
+  const addRemove = entry?.rowsEditable === "ADD_AND_REMOVE" && exam?.buildMode !== "REVIEW";
+  const rowContext: RowContext = { scope: exam?.scope ?? "FULL", reviewMode: exam?.buildMode === "REVIEW", template: addRemove && template ? { ...template, fixedBlockCounts: false } : template };
 
   const openRow = useEffectEvent((blockId: string, field: string | null) => {
     if (!readRow(section, blockId)) return false;
@@ -100,7 +103,6 @@ export function RowListForm({
   const budgetCount = cases.at(-1) ?? null;
   const allocation = subjectAllocation(section, axes, count);
   const audio = sectionAudio(section);
-  const readOnlyNotice = entry.readOnlyNotice !== undefined;
   const rowsLocked = rowsLockedOf(rowContext);
   const typeLabel = (type: QuestionType) => tContent(`questionType.${type}`);
   const tagName = (code: string) => reference.tags.find((tag) => tag.code === code)?.name ?? code;
@@ -156,7 +158,25 @@ export function RowListForm({
     return from === undefined ? null : (segments.find((segment) => from >= segment.fromPosition && from <= segment.toPosition) ?? null);
   };
 
-  const columns = readOnlyNotice ? 4 : 5;
+  const addShown = addRemove && (section.blocks.length === 0 || section.blocks.some((block) => block.omitted !== true));
+  const limitReached = addShown && rowLimitReached(part);
+  const addRow = () => {
+    const row = newLiteratureRow(section, t("newRowName", { index: section.blocks.length + 1 }));
+    cancelCloseFocus();
+    onChange((current) => addLiteratureRow(current, row));
+    setOpenId(row.id);
+    setFocusField(null);
+  };
+  const removeRow = (blockId: string) => {
+    for (const raw of rawInputs.list()) {
+      if (raw.sectionId === section.id && raw.blockId === blockId) rawInputs.clear(raw.sectionId, raw.blockId, raw.field);
+    }
+    onChange((current) => removeLiteratureRow(current, blockId));
+    if (openId === blockId) setOpenId(null);
+    addButtonRef.current?.focus();
+  };
+
+  const columns = 5;
 
   return (
     <div ref={rootRef} className="flex flex-col" data-subject-form="ROWS">
@@ -174,7 +194,6 @@ export function RowListForm({
             <h3 className="text-title font-semibold text-text">{t("table.title")}</h3>
             {audio && <AudioChip audio={audio} />}
           </div>
-          {readOnlyNotice && <p className="rounded-md border border-border bg-subtle px-3 py-2 text-body text-text-secondary" data-read-only-notice>{t("notice.ESSAY_SKIPPED")}</p>}
           {rowsLocked && <LockReason code="rowCounts" />}
           {section.blocks.length === 0 ? (
             <p className="text-body text-text-muted">{t("table.empty")}</p>
@@ -196,11 +215,9 @@ export function RowListForm({
                     <th scope="col" className="border-b border-border bg-subtle px-2.5 py-2 font-semibold whitespace-nowrap">
                       {t("table.columns.conditions")}
                     </th>
-                    {!readOnlyNotice && (
-                      <th scope="col" className="border-b border-border bg-subtle px-2.5 py-2 text-right font-semibold whitespace-nowrap">
-                        <span className="sr-only">{t("table.columns.actions")}</span>
-                      </th>
-                    )}
+                    <th scope="col" className="border-b border-border bg-subtle px-2.5 py-2 text-right font-semibold whitespace-nowrap">
+                      <span className="sr-only">{t("table.columns.actions")}</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -215,8 +232,9 @@ export function RowListForm({
                     const figures = figuresText(block);
                     const rowNameId = `${tableId}-row-${index}`;
                     const editBtnId = `${tableId}-edit-${index}`;
+                    const deleteBtnId = `${tableId}-delete-${index}`;
                     const slotsListId = `${tableId}-slots-${index}`;
-                    const isOpen = openId === block.id && editing !== null && !readOnlyNotice;
+                    const isOpen = openId === block.id && editing !== null;
                     const rowBorder = isOpen && slots.length === 0 ? "border-b border-primary-200" : "border-b border-border";
                     return (
                       <Fragment key={block.id}>
@@ -260,8 +278,8 @@ export function RowListForm({
                             )}
                           </td>
                           <td className={cn(rowBorder, "px-2.5 py-2.5 align-top text-caption text-text-secondary")}>{conditionsText(block)}</td>
-                          {!readOnlyNotice && (
-                            <td className={cn(rowBorder, "px-2.5 py-2 align-top text-right whitespace-nowrap")}>
+                          <td className={cn(rowBorder, "px-2.5 py-2 align-top text-right whitespace-nowrap")}>
+                            <span className="inline-flex items-center gap-1">
                               <Button
                                 id={editBtnId}
                                 type="button"
@@ -274,8 +292,21 @@ export function RowListForm({
                               >
                                 {t("table.edit")}
                               </Button>
-                            </td>
-                          )}
+                              {addRemove && block.omitted !== true && (
+                                <IconButton
+                                  tone="danger"
+                                  icon={<X />}
+                                  id={deleteBtnId}
+                                  aria-label={labelBeforeName(t, "deleteAria", "name")}
+                                  aria-labelledby={`${deleteBtnId} ${rowNameId}`}
+                                  tooltip={removableRow(section, block.id) ? labelBeforeName(t, "deleteAria", "name") : t("deleteLast")}
+                                  disabled={!removableRow(section, block.id)}
+                                  className="size-8"
+                                  onClick={() => removeRow(block.id)}
+                                />
+                              )}
+                            </span>
+                          </td>
                         </tr>
                         {slots.length > 0 && (
                           <tr data-form-slots={block.id} className={isOpen ? "bg-primary-50/40" : undefined}>
@@ -344,6 +375,27 @@ export function RowListForm({
                 </tbody>
               </table>
             </ScrollableTable>
+          )}
+          {addShown && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                ref={addButtonRef}
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={limitReached}
+                aria-describedby={limitReached ? `${tableId}-limit` : undefined}
+                onClick={addRow}
+              >
+                <Plus />
+                <span>{t("addRow")}</span>
+              </Button>
+              {limitReached && (
+                <span id={`${tableId}-limit`} className="text-caption text-text-muted">
+                  {t("rowLimit", { count: MAX_PART_ROWS })}
+                </span>
+              )}
+            </div>
           )}
         </section>
 

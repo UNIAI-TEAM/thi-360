@@ -13,9 +13,7 @@ export interface SubjectFormEntry {
   flexibleSets: boolean;
   mapidFlow: "HSA_RULES" | "SCOPE_AND_QUOTA" | "NONE";
   setSource: boolean;
-  rowsEditable: "NONE" | "ADD_AND_SPLIT";
-  /** THPTQG Văn: chỉ hiện dòng "Tự luận – tạm bỏ qua". */
-  readOnlyNotice?: "ESSAY_SKIPPED";
+  rowsEditable: "NONE" | "ADD_AND_SPLIT" | "ADD_AND_REMOVE";
 }
 
 /** Mã kỳ trong bảng đăng ký (cùng mã với `EXAM_KINDS`). */
@@ -153,8 +151,8 @@ function buildEntry(kind: SubjectFormExamKind, subject: string, form: SubjectFor
     flexibleSets: kind === "VACT" && subject === "TOAN",
     mapidFlow: !matrix ? "NONE" : usesMapidRules ? "HSA_RULES" : "SCOPE_AND_QUOTA",
     setSource: matrix && (!usesMapidRules || (kind === "BCA" && subject === "SU")),
-    rowsEditable: (kind === "HSCA" && subject === "ANH") || (kind === "VACT" && subject === "SCIENTIFIC_THINKING") ? "ADD_AND_SPLIT" : "NONE",
-    ...(kind === "THPTQG" && subject === "VAN" ? { readOnlyNotice: "ESSAY_SKIPPED" as const } : {}),
+    rowsEditable:
+      subject === "VAN" ? "ADD_AND_REMOVE" : (kind === "HSCA" && subject === "ANH") || (kind === "VACT" && subject === "SCIENTIFIC_THINKING") ? "ADD_AND_SPLIT" : "NONE",
   };
 }
 

@@ -119,7 +119,7 @@ export function syncSectionAnswerQuotas(section: ExamSection, nextBlocks: readon
   return recomputeAnswerQuotas(section.answerQuotas, structureOf({ blocks: [...nextBlocks] }), section.questionCount);
 }
 
-function commitBlocks(section: ExamSection, nextBlocks: QuestionBlock[]): ExamSection {
+export function commitBlocks(section: ExamSection, nextBlocks: QuestionBlock[]): ExamSection {
   if (nextBlocks.length === section.blocks.length && nextBlocks.every((item, idx) => item === section.blocks[idx])) {
     return section;
   }

@@ -4969,6 +4969,7 @@
         "over": "Vượt {count, number} câu",
         "under": "Thiếu {count, number} câu"
       },
+      "scaleChange": "Thang điểm của bài đổi từ {from} thành {to} khi lưu.",
       "issueGo": "Đến vị trí cần sửa",
       "newBlockName": "{subject} · Nhóm mới",
       "blockAdded": "Đã thêm nhóm {name}.",
@@ -7735,9 +7736,11 @@
           "title": "Sửa dòng: {name}",
           "untitled": "Chưa đặt tên"
         },
-        "notice": {
-          "ESSAY_SKIPPED": "Tự luận – tạm bỏ qua. Phần này không có ô sửa."
-        },
+        "newRowName": "Dòng {index, number}",
+        "addRow": "Thêm dòng",
+        "deleteAria": "Xóa dòng {name}",
+        "deleteLast": "Không xóa được dòng đang tính cuối cùng",
+        "rowLimit": "Phần đã có {count, number} nhóm, không thêm được nữa",
         "reference": {
           "caption": "Phân bố {dimension} của {subject}",
           "cellAria": "{dimension}: {label}, số câu",

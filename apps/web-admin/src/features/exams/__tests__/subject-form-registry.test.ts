@@ -83,11 +83,11 @@ describe("Bảng đăng ký biểu mẫu theo môn (FTM R-1)", () => {
     expect(supportsMapidRules(undefined, "TOAN")).toBe(false);
   });
 
-  it("thêm, tách dòng chỉ ở H-SCA Anh và V-ACT Tư duy khoa học; THPTQG Văn chỉ đọc (R-7)", () => {
+  it("thêm, tách dòng chỉ ở H-SCA Anh và V-ACT Tư duy khoa học (R-7); thêm, xóa dòng chỉ ở Ngữ văn (R-17)", () => {
     const rowsEditable = TABLE.filter(([kind, subject]) => subjectFormFor(kind, subject)!.rowsEditable === "ADD_AND_SPLIT").map(([kind, subject]) => `${kind}:${subject}`);
     expect(rowsEditable.toSorted()).toEqual(["HSCA:ANH", "VACT:SCIENTIFIC_THINKING"]);
-    const notices = TABLE.filter(([kind, subject]) => subjectFormFor(kind, subject)!.readOnlyNotice !== undefined).map(([kind, subject]) => `${kind}:${subject}`);
-    expect(notices).toEqual(["THPTQG:VAN"]);
+    const removable = TABLE.filter(([kind, subject]) => subjectFormFor(kind, subject)!.rowsEditable === "ADD_AND_REMOVE").map(([, subject]) => subject);
+    expect(removable).toEqual(Array.from({ length: 8 }, () => "VAN"));
   });
 
   it("ẩn khối lớp đúng bảng R-11 + UNI-1722/1723/1724/1729/1731 (HSA/QDA Văn, Sử, Địa, Anh; BCA Sử, Địa, Anh trừ Văn), cả hai mã Kinh tế - Pháp luật", () => {

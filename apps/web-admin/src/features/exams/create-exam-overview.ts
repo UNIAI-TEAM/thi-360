@@ -1,6 +1,7 @@
 import type { QuestionType } from "@/features/content/types";
 import { isAllOmittedPart } from "./omitted-part";
 import type { ExamOverviewRow, ExamTemplate, ExamTemplateBlock, ExamTiming, ItemShape, KnowledgeScope } from "./types";
+import { isLiteratureSection } from "./literature-rows";
 
 type OverviewRowKind = "part" | "section" | "block" | "omitted";
 
@@ -176,13 +177,14 @@ export function overviewRowsFromTemplate(
     }
     const row = partRow(part, index);
     if (scope === "PART") row.partCode = partCode || undefined;
-    row.lockedCount = locked;
-    rows.push(row);
     const sections = part.mode === "FIXED" ? (part.sections ?? []) : [];
+    const literature = (section: { subjectCode: string }) => isLiteratureSection(template.kind, section.subjectCode);
+    row.lockedCount = locked && !(sections.length > 0 && sections.every(literature));
+    rows.push(row);
     if (sections.length > 1 || (fixedCounts && sections.length > 0)) {
       row.group = true;
       sections.forEach((section, sectionIndex) => {
-        rows.push({ ...sectionRow(part, index, sectionIndex, fixedCounts), lockedCount: locked });
+        rows.push({ ...sectionRow(part, index, sectionIndex, fixedCounts), lockedCount: locked && !literature(section) });
         (section.omittedBlocks ?? []).forEach((block, blockIndex) =>
           rows.push(omittedRow(index, sectionIndex, section.subjectCode, block, blockIndex)),
         );

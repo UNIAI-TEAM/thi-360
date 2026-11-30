@@ -19,7 +19,7 @@ test.setTimeout(SOLVER_TIMEOUT_MS);
  *     giữ nguyên gradeEnforcement REFERENCE của HSA Tiếng Anh khi mở DS và lưu.
  *  2) R-12 sống: QDA Lý 3 chùm → SECTION_SET_COUNT_RANGE và HSA Hóa 0 điền → SHORT_ANSWER_MIN hiện đúng câu ở /review
  *     (không rơi về INFO_MISSING), điều hướng về /structure; HSA Sử 0 điền không lỗi; hộp Công bố cảnh báo NEEDS_RECHECK và POST /publish trả 409 CHECK_REQUIRED.
- *  3) DS đặc thù: THPTQG Văn chỉ đọc không có nút Sửa vs BCA Văn sửa MAPID trên dòng tự luận; V-SAT Toán 67 lệnh
+ *  3) DS đặc thù: THPTQG Văn sửa được vs BCA Văn sửa MAPID trên dòng tự luận; V-SAT Toán 67 lệnh
  *     PROMPT/REFERENCE khóa công tắc áp dụng còn Phần II bật Áp dụng khi sinh đề và giữ sau tải lại.
  *  4) Sau FU #155 (V202611200710/0712/0713): GET /api/v1/admin/exam-templates khớp BCA REFERENCE, REVIEW UUID + Bài ôn,
  *     75 cặp chuẩn + 4 bí danh, và SPT GDKTPL mở DS giữ nguyên mã `GDKTPL` qua PUT/GET.
@@ -365,14 +365,14 @@ test("R-12 máy chủ (SECTION_SET_COUNT_RANGE, SHORT_ANSWER_MIN), Kiểm tra th
   );
 });
 
-test("DS đặc thù sống: THPTQG Văn chỉ đọc vs BCA Văn sửa MAPID, và V-SAT Toán 67 lệnh khóa áp dụng + Phần II bật Bắt buộc (AC-24, AC-28)", async ({
+test("DS đặc thù sống: THPTQG Văn sửa được vs BCA Văn sửa MAPID, và V-SAT Toán 67 lệnh khóa áp dụng + Phần II bật Bắt buộc (AC-24, AC-28)", async ({
   context,
   page,
 }) => {
   await loginAdmin(context, "vi");
   const admin = await adminApi();
 
-  // AC-24 (a): THPTQG Văn chỉ đọc trên DS, không có ô/nút Sửa dòng.
+  // AC-24 (a): THPTQG Văn sửa được trên DS (R-17), không còn dòng chữ chỉ đọc.
   const thptVanId = await createApiExam(admin, {
     kind: "THPTQG",
     scope: "SUBJECT",
@@ -383,8 +383,8 @@ test("DS đặc thù sống: THPTQG Văn chỉ đọc vs BCA Văn sửa MAPID, v
   await page.goto(`${ADMIN_URL}/exams/${thptVanId}/structure`);
   const thptRows = page.locator('[data-subject-form="ROWS"]');
   await expect(thptRows).toBeVisible();
-  await expect(thptRows.locator("[data-read-only-notice]")).toHaveText("Tự luận – tạm bỏ qua. Phần này không có ô sửa.");
-  await expect(thptRows.getByRole("button", { name: /^Sửa dòng/ })).toHaveCount(0);
+  await expect(thptRows.locator("[data-read-only-notice]")).toHaveCount(0);
+  await expect(thptRows.getByRole("button", { name: /^Sửa dòng/ }).first()).toBeVisible();
 
   // AC-24 (b): BCA Văn 1 dòng tự luận mở sửa được và gán MAPID thật qua KnowledgePickerDialog.
   const vanTree = await createKnowledgeTree(admin, "VAN", "CR5BCAVAN");

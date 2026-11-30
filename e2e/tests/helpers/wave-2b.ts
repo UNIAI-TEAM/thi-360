@@ -626,14 +626,13 @@ const MATRIX_SUBJECTS_BY_KIND: Readonly<Record<string, ReadonlySet<string>>> = {
 
 function isEditableBlockSection(kindCode: string | undefined, section: StructureSection): boolean {
   if (kindCode && MATRIX_SUBJECTS_BY_KIND[kindCode]?.has(section.subjectCode)) return false;
-  if (kindCode === "THPTQG" && section.subjectCode === "VAN") return false;
   return true;
 }
 
 /**
  * Bước 2: mở nhóm lấy câu đầu tiên (đường dẫn `?block=` là cách màn mở lại đúng mục), đổi tên nhóm rồi bấm Lưu. Nút Lưu
- * của bản mẫu nguyên vẹn tắt, nên đổi tên (hoặc một sửa đổi vô hại rồi khôi phục trên MT / đổi tên phần ở cặp chỉ đọc
- * `THPTQG:VAN`) là thao tác để lưu thật. Chỉ đọc cấu trúc ở API để chọn nhóm và xác nhận giá trị đã lưu.
+ * của bản mẫu nguyên vẹn tắt, nên đổi tên (hoặc một sửa đổi vô hại rồi khôi phục trên MT) là thao tác
+ * để lưu thật. Chỉ đọc cấu trúc ở API để chọn nhóm và xác nhận giá trị đã lưu.
  */
 export async function renameFirstBlockAndSaveInUi(page: Page, admin: AdminApi, examId: string): Promise<{ id: string; name: string }> {
   const exam = await getExam(admin, examId);
@@ -651,8 +650,7 @@ export async function renameFirstBlockAndSaveInUi(page: Page, admin: AdminApi, e
   await page.goto(`${ADMIN_URL}/exams/${examId}/structure?block=${encodeURIComponent(block!.id!)}`);
   const nameField = page.getByRole("textbox", { name: /^Tên nhóm/ });
   const matrixForm = page.locator('[data-form-kind="MATRIX"]');
-  const readOnlyNotice = page.locator("[data-read-only-notice]");
-  await expect(nameField.or(matrixForm).or(readOnlyNotice).first()).toBeVisible();
+  await expect(nameField.or(matrixForm).first()).toBeVisible();
 
   if ((await nameField.count()) > 0) {
     const renamed = `${block!.name} 2B`;
@@ -710,18 +708,7 @@ export async function renameFirstBlockAndSaveInUi(page: Page, admin: AdminApi, e
     return { id: block!.id!, name: block!.name! };
   }
 
-  await expect(readOnlyNotice).toHaveText("Tự luận – tạm bỏ qua. Phần này không có ô sửa.");
-  await expect(page.getByRole("button", { name: /^Sửa dòng/ })).toHaveCount(0);
-  await page.getByRole("navigation", { name: "Cấu trúc" }).locator(":scope > ol > li:not(:first-child) > button[data-list-item]").first().click();
-  const partNameField = page.getByRole("textbox", { name: /^Tên phần/ });
-  await expect(partNameField).toBeVisible();
-  const partName = await partNameField.inputValue();
-  const renamedPart = `${partName} 2B`;
-  await partNameField.fill(renamedPart);
-  await expect(page.getByText("Có thay đổi chưa lưu")).toBeVisible();
-  await saveStructureInUi(page, examId);
-  expect((await getStructure(admin, examId)).parts[0]?.name, "tên phần đã lưu").toBe(renamedPart);
-  return { id: block!.id!, name: block!.name! };
+  throw new Error("màn cấu trúc không có ô tên nhóm hay bảng MT để sửa");
 }
 
 /**

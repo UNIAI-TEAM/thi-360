@@ -1,13 +1,15 @@
 import { type OverviewRow, omittedRow, overviewDiff, sectionCompetency } from "./create-exam-overview";
+import { isLiteratureSection } from "./literature-rows";
 import { isAllOmittedStructurePart } from "./matrix";
 import type { ExamPart, ExamSection } from "./types";
 
 export function overviewRowsFromParts(
   parts: readonly ExamPart[],
-  options: { fixedCounts: boolean; countsLocked: boolean },
+  options: { fixedCounts: boolean; countsLocked: boolean; kind?: string },
 ): OverviewRow[] {
   const text = (value: number | null | undefined) => (value == null ? "" : String(value));
   const rows: OverviewRow[] = [];
+  const literature = (section: ExamSection) => isLiteratureSection(options.kind ?? "", section.subjectCode);
   parts.forEach((part, index) => {
     if (isAllOmittedStructurePart(part)) {
       const omittedCount = part.sections.reduce(
@@ -37,7 +39,7 @@ export function overviewRowsFromParts(
       base,
       choice: part.mode === "CHOICE",
       group,
-      lockedCount: options.countsLocked,
+      lockedCount: options.countsLocked && !(sections.length > 0 && sections.every(literature)),
     });
     if (!group) return;
     sections.forEach((section, sectionIndex) =>
@@ -56,7 +58,7 @@ export function overviewRowsFromParts(
         base: { questionCount: section.questionCount, durationMinutes: null, maxPoints: null },
         choice: false,
         group: false,
-        lockedCount: options.countsLocked,
+        lockedCount: options.countsLocked && !literature(section),
       }),
     );
   });

@@ -406,7 +406,7 @@ function ExamGeneralFormBody({
   const savedRows = useMemo(() => {
     if (!exam) return [];
     const sourceParts = structure?.parts ?? exam.parts;
-    return overviewRowsFromParts(sourceParts, { fixedCounts, countsLocked: savedCountsLocked });
+    return overviewRowsFromParts(sourceParts, { fixedCounts, countsLocked: savedCountsLocked, kind: exam.kind });
   }, [exam, structure, fixedCounts, savedCountsLocked]);
 
   const rows = useMemo(
