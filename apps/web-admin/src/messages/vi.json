@@ -3381,6 +3381,7 @@
         "zoneLabel": "Mục {number}",
         "correctItem": "Ghép với:",
         "distractors": "Lựa chọn thừa: {items}",
+        "distractorsLabel": "Lựa chọn thừa:",
         "noDistractors": "Không có lựa chọn thừa.",
         "manualGrading": "Chấm tay",
         "scoringRule": "Cách chấm:",

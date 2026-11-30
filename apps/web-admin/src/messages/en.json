@@ -3381,6 +3381,7 @@
         "zoneLabel": "Item {number}",
         "correctItem": "Matched with:",
         "distractors": "Extra choices: {items}",
+        "distractorsLabel": "Extra choices:",
         "noDistractors": "No extra choices.",
         "manualGrading": "Graded by hand",
         "scoringRule": "Scoring:",
