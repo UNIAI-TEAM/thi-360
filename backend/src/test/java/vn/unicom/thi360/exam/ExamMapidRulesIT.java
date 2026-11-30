@@ -550,7 +550,7 @@ class ExamMapidRulesIT extends AbstractIntegrationTest {
                         + structure(id).path("revision").asLong() + ",\"parts\":" + parts + "}")).andExpect(status().isOk());
         jdbc.update("update exam.exam set question_count = 4 where id = ?", id);
         assertValid(check(id));
-        JsonNode response = previewResponse(id, 1);
+        JsonNode response = previewResponse(id, "{\"kind\":\"PATH\",\"pathId\":\"o1\"}", 1);
         assertThat(carriers(questionIds(response.path("paper")), nodes.get(0))).isEqualTo(1);
         assertThat(compliance(response, "TOPIC:strand").path("enforcement").asText()).isEqualTo("REFERENCE");
         assertThat(compliance(response, "TOPIC:strand").path("required").asInt()).isEqualTo(2);
@@ -782,9 +782,13 @@ class ExamMapidRulesIT extends AbstractIntegrationTest {
     }
 
     private JsonNode previewResponse(UUID id, int seed) throws Exception {
+        return previewResponse(id, "{\"kind\":\"EXAM\"}", seed);
+    }
+
+    private JsonNode previewResponse(UUID id, String target, int seed) throws Exception {
         JsonNode response = mapper.readTree(mockMvc.perform(post("/api/v1/admin/exams/{id}/preview", id)
                 .with(asUser(Permissions.EXAM_VIEW)).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"target\":{\"kind\":\"EXAM\"},\"seed\":" + seed + "}"))
+                .content("{\"target\":" + target + ",\"seed\":" + seed + "}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(response.path("status").asText()).as(response.path("issues").toString()).isEqualTo("GENERATED");
         return response;
