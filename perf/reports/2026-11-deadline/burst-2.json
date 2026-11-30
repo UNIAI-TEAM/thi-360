@@ -1,0 +1,229 @@
+{
+  "sha": "bd5b4aab",
+  "host": "http://nginx",
+  "users": 1000,
+  "scenario": "deadline-burst",
+  "network": {
+    "rttMs": 0.14201,
+    "mbps": 1413.657559810276
+  },
+  "steps": {
+    "login": {
+      "count": 1000,
+      "errorsByStatus": {},
+      "p50": 57.5904685,
+      "p95": 87.72456905,
+      "p99": 100.49019048999999
+    },
+    "token_refresh": {
+      "count": 1556,
+      "errorsByStatus": {
+        "409": 1
+      },
+      "p50": 31.4182415,
+      "p95": 128.523824,
+      "p99": 522.3108435000006
+    },
+    "me_exams": {
+      "count": 1000,
+      "errorsByStatus": {},
+      "p50": 11.9476515,
+      "p95": 19.00180825,
+      "p99": 30.24035321999998
+    },
+    "prepare": {
+      "count": 1000,
+      "errorsByStatus": {},
+      "p50": 11.205210000000001,
+      "p95": 17.193124599999997,
+      "p99": 23.64626507
+    },
+    "start": {
+      "count": 1112,
+      "errorsByStatus": {
+        "401": 112
+      },
+      "p50": 25.807284000000003,
+      "p95": 56.432672250000024,
+      "p99": 86.17857374
+    },
+    "state_poll": {
+      "count": 2000,
+      "errorsByStatus": {},
+      "p50": 15.4130225,
+      "p95": 34.91909534999999,
+      "p99": 55.831950209999995
+    },
+    "claim_session": {
+      "count": 1000,
+      "errorsByStatus": {},
+      "p50": 12.980082,
+      "p95": 29.415346249999967,
+      "p99": 45.19071627999998
+    },
+    "asset_image": {
+      "count": 8908,
+      "errorsByStatus": {},
+      "p50": 15.2153265,
+      "p95": 38.83567949999998,
+      "p99": 109.31283066000081
+    },
+    "audio_open": {
+      "count": 449,
+      "errorsByStatus": {
+        "409": 5
+      },
+      "p50": 11.660368,
+      "p95": 35.819712999999894,
+      "p99": 148.7328022399991
+    },
+    "audio_full": {
+      "count": 254,
+      "errorsByStatus": {},
+      "p50": 24.018013500000002,
+      "p95": 57.58091165,
+      "p99": 222.0509597799998
+    },
+    "audio_range": {
+      "count": 190,
+      "errorsByStatus": {},
+      "p50": 24.004658499999998,
+      "p95": 46.94295645,
+      "p99": 95.49665533999996
+    },
+    "audio_progress": {
+      "count": 5516,
+      "errorsByStatus": {
+        "401": 8,
+        "409": 24
+      },
+      "p50": 11.426365,
+      "p95": 35.446289,
+      "p99": 185.24788870000862
+    },
+    "audio_end": {
+      "count": 210,
+      "errorsByStatus": {},
+      "p50": 11.380751499999999,
+      "p95": 40.93147015,
+      "p99": 145.80401869999986
+    },
+    "save_answer": {
+      "count": 16875,
+      "errorsByStatus": {
+        "401": 57
+      },
+      "p50": 13.240711,
+      "p95": 38.01669959999997,
+      "p99": 155.13289703999976
+    },
+    "save_position": {
+      "count": 17740,
+      "errorsByStatus": {
+        "401": 4
+      },
+      "p50": 11.945416999999999,
+      "p95": 33.23056199999999,
+      "p99": 104.25808304000068
+    },
+    "heartbeat": {
+      "count": 10373,
+      "errorsByStatus": {
+        "401": 35
+      },
+      "p50": 10.757625,
+      "p95": 36.37539499999998,
+      "p99": 165.91304248000057
+    },
+    "state_after_deadline": {
+      "count": 1003,
+      "errorsByStatus": {
+        "401": 3
+      },
+      "p50": 342.118274,
+      "p95": 9026.9295084,
+      "p99": 9138.75438166
+    },
+    "result": {
+      "count": 6181,
+      "errorsByStatus": {
+        "401": 29
+      },
+      "p50": 46.878892,
+      "p95": 378.097143,
+      "p99": 7183.784518199999
+    },
+    "uses_check": {
+      "count": 1001,
+      "errorsByStatus": {
+        "401": 1
+      },
+      "p50": 40.290717,
+      "p95": 404.856181,
+      "p99": 485.383313
+    },
+    "state_reload": {
+      "count": 1002,
+      "errorsByStatus": {
+        "401": 2
+      },
+      "p50": 24.433970000000002,
+      "p95": 109.974539,
+      "p99": 152.63050783
+    }
+  },
+  "auth": {
+    "cookie": {
+      "requests": 61161,
+      "errors": 24,
+      "outcomes": {
+        "completed": 800,
+        "login_failed": 0,
+        "no_entitlement": 0,
+        "prepare_failed": 0,
+        "start_failed": 0,
+        "gave_up_busy": 0,
+        "not_in_progress": 0,
+        "claim_failed": 0,
+        "grading_error": 0,
+        "no_result": 0
+      }
+    },
+    "bearer": {
+      "requests": 15904,
+      "errors": 256,
+      "outcomes": {
+        "completed": 200,
+        "login_failed": 0,
+        "no_entitlement": 0,
+        "prepare_failed": 0,
+        "start_failed": 0,
+        "gave_up_busy": 0,
+        "not_in_progress": 0,
+        "claim_failed": 0,
+        "grading_error": 0,
+        "no_result": 0
+      }
+    }
+  },
+  "generationBusy": {
+    "served": 0,
+    "gaveUp": 0
+  },
+  "startToInProgress": {
+    "count": 1000,
+    "p50": 1050,
+    "p95": 1097,
+    "p99": 1156.02
+  },
+  "usesConsumedPerUser": {
+    "expected": 1,
+    "checked": 1000,
+    "violations": 0
+  },
+  "deadlineBurst": {
+    "alignAt": "2026-11-30T06:44:48.738Z",
+    "reloads": 1000,
+    "realigned": 1000
+  }
+}
