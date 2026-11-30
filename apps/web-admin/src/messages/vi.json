@@ -6982,6 +6982,36 @@
       "basisTotal": "Tổng: {total} {unit}"
     },
     "mapidRules": {
+      "titleRow": "Quy tắc MAPID của dòng",
+      "hintRow": "Chỉ áp dụng cho dòng này. Số câu nằm trong số câu của dòng và trong quy tắc của môn.",
+      "emptyRow": "Dòng chưa có quy tắc riêng. Dòng lấy câu theo quy tắc của môn.",
+      "captionRow": "Quy tắc MAPID của dòng {row}",
+      "addAriaRow": "Thêm quy tắc MAPID cho dòng {row}",
+      "legacy": {
+        "title": "Môn đang dùng phạm vi và chỉ tiêu MAPID kiểu cũ",
+        "hint": "Dữ liệu cũ vẫn giữ nguyên và sửa được. Chuyển sang quy tắc MAPID khi muốn dùng bộ chọn mới; bản đã lưu chỉ đổi sau khi lưu.",
+        "convert": "Chuyển sang quy tắc MAPID",
+        "blocked": "Chưa chuyển được. {scope}: {reason}",
+        "reason": {
+          "QUOTA_LEVELS": "có chỉ tiêu chủ đề giới hạn khối lớp hoặc độ khó, quy tắc MAPID không có giới hạn này.",
+          "QUOTA_GROUPS": "có chỉ tiêu chủ đề chỉ tính ở một số nhóm. Chuyển chỉ tiêu đó vào từng nhóm trước.",
+          "QUOTA_PROMPT": "có chỉ tiêu chủ đề tính theo lệnh hỏi, quy tắc MAPID chỉ tính theo câu.",
+          "QUOTA_REFERENCE": "có chỉ tiêu chủ đề chỉ đối chiếu, quy tắc MAPID luôn bắt buộc.",
+          "QUOTA_NO_NODES": "có chỉ tiêu chủ đề chưa gắn MAPID. Gắn mã hoặc xóa chỉ tiêu đó trước.",
+          "QUOTA_PERCENT": "có chỉ tiêu chủ đề nhập theo tỷ lệ không khớp số câu đã lưu. Sửa số câu hoặc tỷ lệ trước.",
+          "QUOTA_COUNT": "có chỉ tiêu chủ đề nhiều hơn số câu của môn. Giảm số câu của chỉ tiêu trước.",
+          "QUOTA_CHOICE": "môn tự chọn có số câu đổi theo cách chọn, chỉ tiêu cũ và quy tắc MAPID bớt câu khác nhau.",
+          "SCOPE_BOTH": "phạm vi MAPID đặt cả ở môn và ở nhóm, quy tắc MAPID sẽ lấy phần chung. Bỏ phạm vi ở một nơi trước.",
+          "SCOPE_SET": "câu chùm chỉ chuyển được khi phạm vi có đúng một MAPID và bật “Mọi câu con thuộc chủ đề”."
+        }
+      },
+      "strands": {
+        "title": "Mạch kiến thức đối chiếu",
+        "hint": "Mạch của mẫu chưa gắn MAPID: chỉ để đối chiếu, không giới hạn câu được lấy.",
+        "questions": "{count, number} câu",
+        "commands": "{count, number} lệnh",
+        "pending": "Chờ mapping"
+      },
       "actions": "Thao tác",
       "add": "Thêm quy tắc",
       "addAria": "Thêm quy tắc MAPID cho {subject}",
@@ -7516,6 +7546,7 @@
         },
         "fullFormNotice": "Môn này đang dùng thiết lập đầy đủ vì có thiết lập mà biểu mẫu gọn không hiển thị được.",
         "lock": {
+          "rowHasMapidRules": "Dòng có quy tắc MAPID riêng; xóa quy tắc trước khi tách",
           "answerType": "Dạng câu do mẫu đặt, không đổi",
           "multiSubject": "Chỉ tiêu nhiều môn chỉ dùng để đối chiếu",
           "omitted": "Nhóm đã lược theo mẫu, không bật lại",
@@ -7572,23 +7603,19 @@
           "strandTitle": "Mạch kiến thức {subject}"
         },
         "scope": {
-          "addQuota": "Thêm chỉ tiêu chủ đề",
-          "addQuotaHint": "Mở bảng số câu tối thiểu theo từng chủ đề.",
           "hint": "Giới hạn nguồn câu hỏi theo MAPID.",
           "title": "Phạm vi và chỉ tiêu chủ đề"
         },
         "setSource": {
           "add": "Thêm điều kiện",
           "added": "Đã thêm",
-          "empty": "Chưa có điều kiện: chùm lấy theo phạm vi của môn.",
+          "empty": "Chưa có điều kiện: chùm không lọc theo nhãn.",
           "groupName": "Câu chùm",
-          "hint": "MAPID và nhãn của riêng nhóm câu chùm; câu đơn không đổi.",
+          "hint": "Nhãn của riêng nhóm câu chùm; câu đơn không đổi.",
           "kind": {
-            "MAPID": "MAPID",
             "TAGS": "Nhãn nguồn"
           },
           "kindHint": {
-            "MAPID": "Chỉ lấy chùm thuộc các MAPID này",
             "TAGS": "Lọc chùm theo nhãn, ví dụ loại ngữ liệu"
           },
           "menuLabel": "Điều kiện của nguồn chùm",
@@ -7838,6 +7865,7 @@
             "quantity": "Số lượng"
           },
           "conditions": {
+            "mapidRules": "Quy tắc MAPID: {count, number}",
             "difficulty": "Độ khó",
             "grade": "Khối lớp",
             "none": "Không có",

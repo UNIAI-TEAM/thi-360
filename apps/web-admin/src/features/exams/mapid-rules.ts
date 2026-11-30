@@ -2,9 +2,11 @@ import type { KnowledgeIndexEntry } from "@/features/content/knowledge-tree";
 import type { QuestionType } from "@/features/content/types";
 import { countFromPercent } from "./allocation";
 import { isSetBlock } from "./matrix";
+import { subjectFormFor } from "./subject-forms/registry";
 import { effectiveScope } from "./subject-matrix";
 import type {
   CountKnowledgeScope,
+  ExamPart,
   ExamSection,
   KnowledgeScope,
   MapidComparator,
@@ -15,35 +17,54 @@ import type {
   TopicQuota,
 } from "./types";
 
-const MATRIX_SUBJECT_CODES: Readonly<Record<string, true>> = { TOAN: true, LY: true, HOA: true, SINH: true, SU: true, DIA: true };
-
-export function usesMapidMatrix(subjectCode: string): boolean {
-  return Object.hasOwn(MATRIX_SUBJECT_CODES, subjectCode);
+/** Sáu môn MT của HSA: dữ liệu cũ tự chuyển khi mở. Kỳ và môn khác chỉ chuyển khi người dùng bấm (R-18). */
+function convertsOnOpen(subjectCode: string): boolean {
+  return subjectFormFor("HSA", subjectCode)?.form === "MATRIX";
 }
 
-
 const hasNodes = (scope: { nodeIds: readonly string[] } | null | undefined): boolean => (scope?.nodeIds.length ?? 0) > 0;
+
+/** Mạch chỉ đối chiếu của mẫu, chưa gắn MAPID: không phải dữ liệu MAPID cũ, giữ nguyên khi đổi chế độ. */
+export function isReferenceStrand(quota: TopicQuota): boolean {
+  return quota.enforcement === "REFERENCE" && quota.nodeIds.length === 0;
+}
+
+const legacyQuotas = (quotas: readonly TopicQuota[] | undefined): TopicQuota[] => (quotas ?? []).filter((quota) => !isReferenceStrand(quota));
 
 /** Môn còn phạm vi MAPID hoặc chỉ tiêu chủ đề kiểu cũ, ở môn hoặc ở nhóm. */
 function hasLegacyMapid(section: ExamSection): boolean {
   return (
     hasNodes(section.knowledgeScope) ||
-    (section.topicQuotas?.length ?? 0) > 0 ||
-    section.blocks.some((block) => hasNodes(block.knowledgeScope) || (block.topicQuotas?.length ?? 0) > 0)
+    legacyQuotas(section.topicQuotas).length > 0 ||
+    section.blocks.some((block) => hasNodes(block.knowledgeScope) || legacyQuotas(block.topicQuotas).length > 0)
   );
 }
 
-function convertibleQuota(quota: TopicQuota, units: number | null): boolean {
-  const byPercent = quota.percent !== undefined && quota.percent !== null;
-  return (
-    quota.nodeIds.length > 0 &&
-    quota.enforcement === "REQUIRED" &&
-    (quota.basis === undefined || quota.basis === "QUESTION") &&
-    !quota.gradeCodes?.length &&
-    !quota.difficultyCodes?.length &&
-    !quota.groupIds?.length &&
-    (!byPercent || units !== null)
-  );
+type LegacyIssueCode =
+  | "QUOTA_LEVELS"
+  | "QUOTA_GROUPS"
+  | "QUOTA_PROMPT"
+  | "QUOTA_REFERENCE"
+  | "QUOTA_NO_NODES"
+  | "QUOTA_PERCENT"
+  | "QUOTA_COUNT"
+  | "QUOTA_CHOICE"
+  | "SCOPE_BOTH"
+  | "SCOPE_SET";
+
+/** Lý do môn không chuyển được, tại nhóm `blockId` hoặc ở môn (`null`). */
+interface LegacyIssue {
+  code: LegacyIssueCode;
+  blockId: string | null;
+}
+
+function quotaIssue(quota: TopicQuota, units: number | null): LegacyIssueCode | null {
+  if (quota.basis !== undefined && quota.basis !== "QUESTION") return "QUOTA_PROMPT";
+  if (quota.enforcement !== "REQUIRED") return "QUOTA_REFERENCE";
+  if (quota.nodeIds.length === 0) return "QUOTA_NO_NODES";
+  if (quota.gradeCodes?.length || quota.difficultyCodes?.length) return "QUOTA_LEVELS";
+  if (quota.groupIds?.length) return "QUOTA_GROUPS";
+  return quota.percent != null && units === null ? "QUOTA_PERCENT" : null;
 }
 
 function quotaRule(quota: TopicQuota, id: string, groupId: string | null): MapidRule {
@@ -63,22 +84,50 @@ function withoutNodes(scope: QuestionBlock["knowledgeScope"]): QuestionBlock["kn
   return scope?.competencyCodes?.length ? { nodeIds: [], competencyCodes: scope.competencyCodes } : null;
 }
 
-function sourcesUnchanged(section: ExamSection): boolean {
-  if (hasNodes(section.knowledgeScope) && section.blocks.some((block) => hasNodes(block.knowledgeScope))) return false;
-  return section.blocks.every((block) => {
-    if (!isSetBlock(block)) return true;
-    const scope = effectiveScope(block, section);
-    return !scope || !hasNodes(scope) || (scope.nodeIds.length === 1 && scope.everyChildInScope === true);
+/** Chỉ tiêu cũ theo từng nơi đặt: môn (`blockId` là `null`) rồi từng nhóm. */
+function quotasByLevel(section: ExamSection): Array<{ blockId: string | null; quotas: TopicQuota[]; units: number | null }> {
+  return [
+    { blockId: null, quotas: legacyQuotas(section.topicQuotas), units: section.questionCount },
+    ...section.blocks.map((block) => ({ blockId: block.id, quotas: legacyQuotas(block.topicQuotas), units: ruleUnits(section, { groupId: block.id }) })),
+  ];
+}
+
+function sourceIssue(section: ExamSection): LegacyIssue | null {
+  if (hasNodes(section.knowledgeScope) && section.blocks.some((block) => hasNodes(block.knowledgeScope))) return { code: "SCOPE_BOTH", blockId: null };
+  const set = section.blocks.find((block) => {
+    const scope = isSetBlock(block) ? effectiveScope(block, section) : null;
+    return scope && hasNodes(scope) && !(scope.nodeIds.length === 1 && scope.everyChildInScope === true);
   });
+  return set ? { code: "SCOPE_SET", blockId: set.id } : null;
+}
+
+function conversionIssue(section: ExamSection): LegacyIssue | null {
+  for (const { blockId, quotas, units } of quotasByLevel(section)) {
+    const code = quotas.map((quota) => quotaIssue(quota, units)).find((item) => item !== null);
+    if (code) return { code, blockId };
+  }
+  return sourceIssue(section);
+}
+
+/**
+ * Lý do môn chưa chuyển được khi người dùng bấm chuyển; `null`: chuyển được. Ngoài các điều kiện của bản tự chuyển HSA còn chặn chỗ
+ * kết quả sinh đề có thể khác: tỷ lệ lệch số câu đã lưu, số câu vượt môn, bớt câu ở môn tự chọn.
+ */
+export function legacyConversionIssue(section: ExamSection): LegacyIssue | null {
+  const issue = conversionIssue(section);
+  if (issue) return issue;
+  for (const { blockId, quotas, units } of quotasByLevel(section)) {
+    if (quotas.length === 0) continue;
+    const total = section.questionCount;
+    if (total === null) return { code: "QUOTA_CHOICE", blockId };
+    if (quotas.some((quota) => quota.percent != null && countFromPercent(quota.percent, units ?? 0) !== quota.count)) return { code: "QUOTA_PERCENT", blockId };
+    if (quotas.some((quota) => quota.count > total)) return { code: "QUOTA_COUNT", blockId };
+  }
+  return null;
 }
 
 export function convertLegacySection(section: ExamSection): ExamSection {
-  if (section.mapidMode !== undefined || !usesMapidMatrix(section.subjectCode) || !hasLegacyMapid(section)) return section;
-  const sectionQuotas = section.topicQuotas ?? [];
-  const quotasConvert =
-    sectionQuotas.every((quota) => convertibleQuota(quota, section.questionCount)) &&
-    section.blocks.every((block) => (block.topicQuotas ?? []).every((quota) => convertibleQuota(quota, ruleUnits(section, { groupId: block.id }))));
-  if (!quotasConvert || !sourcesUnchanged(section)) return section;
+  if (section.mapidMode !== undefined || !hasLegacyMapid(section) || conversionIssue(section)) return section;
 
   const ids = new Set<string>();
   const unique = (base: string): string => {
@@ -91,12 +140,12 @@ export function convertLegacySection(section: ExamSection): ExamSection {
   if (hasNodes(section.knowledgeScope)) {
     rules.push({ id: unique("legacy-source"), type: "SOURCE", groupId: null, nodeIds: [...section.knowledgeScope!.nodeIds] });
   }
-  sectionQuotas.forEach((quota, index) => rules.push(quotaRule(quota, unique(`legacy-${quota.id || `q${index + 1}`}`), null)));
+  legacyQuotas(section.topicQuotas).forEach((quota, index) => rules.push(quotaRule(quota, unique(`legacy-${quota.id || `q${index + 1}`}`), null)));
   for (const block of section.blocks) {
     if (hasNodes(block.knowledgeScope)) {
       rules.push({ id: unique(`legacy-source-${block.id}`), type: "SOURCE", groupId: block.id, nodeIds: [...block.knowledgeScope!.nodeIds] });
     }
-    (block.topicQuotas ?? []).forEach((quota, index) => rules.push(quotaRule(quota, unique(`legacy-${quota.id || `${block.id}-q${index + 1}`}`), block.id)));
+    legacyQuotas(block.topicQuotas).forEach((quota, index) => rules.push(quotaRule(quota, unique(`legacy-${quota.id || `${block.id}-q${index + 1}`}`), block.id)));
   }
   if (rules.length === 0) return section;
 
@@ -106,21 +155,22 @@ export function convertLegacySection(section: ExamSection): ExamSection {
     blocks: section.blocks.map((block) => {
       const cleared: QuestionBlock = { ...block, knowledgeScope: withoutNodes(block.knowledgeScope) };
       delete cleared.topicQuotas;
-      return cleared;
+      const strands = block.topicQuotas?.filter(isReferenceStrand) ?? [];
+      return strands.length > 0 ? { ...cleared, topicQuotas: strands } : cleared;
     }),
     mapidMode: "MATRIX",
     mapidRules: rules,
   };
   delete converted.topicQuotas;
-  return converted;
+  const strands = section.topicQuotas?.filter(isReferenceStrand) ?? [];
+  return strands.length > 0 ? { ...converted, topicQuotas: strands } : converted;
 }
 
+/** Chế độ đang hiện của môn dùng quy tắc MAPID; `null`: môn còn dữ liệu MAPID cũ. Nơi gọi tự xét môn có trong bảng đăng ký. */
 export function mapidViewMode(section: ExamSection): MapidMode | null {
-  if (!usesMapidMatrix(section.subjectCode)) return null;
   if (section.mapidMode !== undefined) return section.mapidMode;
   return hasLegacyMapid(section) ? null : "ALL";
 }
-
 
 function groupUnits(block: QuestionBlock): number | null {
   if (isSetBlock(block) && block.setCount && block.setSize) return block.setCount * block.setSize;
@@ -204,18 +254,32 @@ export function recomputeMapidRules(section: ExamSection): ExamSection {
   return changed ? { ...section, mapidRules: next } : section;
 }
 
-/** Chuẩn hóa một môn HSA khi nạp hoặc sửa: chuyển dữ liệu cũ, rồi tính lại số câu của quy tắc theo tỷ lệ. */
-export function normalizeMapidSection(section: ExamSection): ExamSection {
-  return usesMapidMatrix(section.subjectCode) ? recomputeMapidRules(convertLegacySection(section)) : section;
+/** Sau một lần sửa bản nháp: tính lại số câu của quy tắc theo tỷ lệ ở các môn vừa đổi. */
+export function recomputeChangedRules(before: readonly ExamPart[], after: ExamPart[]): ExamPart[] {
+  return after.map((part) => {
+    const old = before.find((item) => item.id === part.id);
+    if (!old || old === part) return part;
+    const sections = [...old.sections, ...(old.subjectPool ?? []), ...old.options.flatMap((option) => option.sections)];
+    const recompute = (section: ExamSection) => (sections.includes(section) ? section : recomputeMapidRules(section));
+    return {
+      ...part,
+      sections: part.sections.map(recompute),
+      ...(part.subjectPool ? { subjectPool: part.subjectPool.map(recompute) } : {}),
+      options: part.options.map((option) => ({ ...option, sections: option.sections.map(recompute) })),
+    };
+  });
 }
 
+/** Chuẩn hóa một môn HSA khi nạp hoặc sửa: chuyển dữ liệu cũ, rồi tính lại số câu của quy tắc theo tỷ lệ. */
+export function normalizeMapidSection(section: ExamSection): ExamSection {
+  return convertsOnOpen(section.subjectCode) ? recomputeMapidRules(convertLegacySection(section)) : section;
+}
 
 /** Quy tắc trỏ tới nhóm không còn trong môn: máy chủ từ chối `groupId` lạ nên phải sửa hoặc xóa trước khi lưu. */
 export function deletedGroupRules(section: Pick<ExamSection, "mapidRules" | "blocks">): MapidRule[] {
   const ids = new Set(section.blocks.map((block) => block.id));
   return (section.mapidRules ?? []).filter((rule) => !!rule.groupId && !ids.has(rule.groupId));
 }
-
 
 type RuleSentenceKind =
   | "PRESENT"
@@ -306,7 +370,6 @@ export function groupEffectiveRules(section: ExamSection, blockId: string): Grou
   }
   return result;
 }
-
 
 export interface MapidRuleForm {
   id: string;
@@ -403,7 +466,6 @@ export function ruleFormIssues(form: MapidRuleForm, section: ExamSection): RuleI
   return issues;
 }
 
-
 /** Mỏ neo của dòng quy tắc (`id` và `data-field`): kết quả kiểm tra, xem thử cuộn tới đúng dòng bằng `focusMapidRule`. */
 export function mapidRuleAnchor(ruleId: string): string {
   return `mapid-rule-${ruleId}`;
@@ -434,11 +496,15 @@ export function focusMapidRule(ruleId: string, root: ParentNode = document): boo
   return true;
 }
 
+/** Báo danh sách dòng mở màn sửa của dòng giữ quy tắc: bảng quy tắc của dòng chỉ vẽ khi dòng mở. */
+export const MAPID_RULE_TARGET_EVENT = "thi360:mapid-rule-target";
+
 export function focusMapidRuleWhenReady(ruleId: string, root: ParentNode = document, frames = 30): Promise<boolean> {
   const { promise, resolve } = Promise.withResolvers<boolean>();
   let left = frames;
+  const openRow = () => !document.dispatchEvent(new CustomEvent(MAPID_RULE_TARGET_EVENT, { cancelable: true, detail: ruleId }));
   const look = () => {
-    if (focusMapidRule(ruleId, root)) resolve(true);
+    if (focusMapidRule(ruleId, root) || (openRow() && focusMapidRule(ruleId, root))) resolve(true);
     else if (--left <= 0) resolve(false);
     else requestAnimationFrame(look);
   };
@@ -464,7 +530,6 @@ export function revealMapidRulesTable(root: ParentNode = document, frames = 30):
   requestAnimationFrame(look);
   return promise;
 }
-
 
 const unique = (items: readonly string[]): string[] => [...new Set(items)];
 

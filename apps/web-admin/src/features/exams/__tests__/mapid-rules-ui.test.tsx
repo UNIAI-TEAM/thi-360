@@ -380,10 +380,10 @@ describe("Môn và kỳ thi khác giữ nguyên", () => {
     expect(screen.queryByRole("radio", { name: "Theo ma trận MAPID" })).not.toBeInTheDocument();
   });
 
-  it.each(["VAN", "ANH"])("HSA %s: không có chế độ MAPID", (subjectCode) => {
+  it.each(["VAN", "ANH"])("HSA %s: có chế độ MAPID như mọi môn của bảng đăng ký (R-18)", (subjectCode) => {
     renderPanel(makeSection({ subjectCode }));
-    expect(screen.getByRole("radio", { name: "Theo chủ đề" })).toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: "Theo ma trận MAPID" })).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Theo ma trận MAPID" })).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Theo chủ đề" })).not.toBeInTheDocument();
   });
 
   it("HSA Toán còn chỉ tiêu có lọc khối lớp (không chuyển được): giữ kiểu cũ", () => {

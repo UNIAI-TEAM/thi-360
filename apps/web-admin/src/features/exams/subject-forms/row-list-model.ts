@@ -97,7 +97,7 @@ export function rowFigures(block: QuestionBlock): RowFigures {
   };
 }
 
-type ConditionKey = "tags" | "scope" | "topicQuotas" | "difficulty" | "grade" | "slots" | "positions";
+type ConditionKey = "tags" | "mapidRules" | "scope" | "topicQuotas" | "difficulty" | "grade" | "slots" | "positions";
 
 interface RowConditionSummary {
   key: ConditionKey;
@@ -105,11 +105,17 @@ interface RowConditionSummary {
   count: number | null;
 }
 
-export function conditionSummary(block: QuestionBlock): RowConditionSummary[] {
+/** `section`: môn dùng quy tắc MAPID; đếm quy tắc của dòng thay cho phạm vi và chỉ tiêu cũ. */
+export function conditionSummary(block: QuestionBlock, section?: ExamSection): RowConditionSummary[] {
   const summary: RowConditionSummary[] = [];
   if (block.tagCodes.length > 0) summary.push({ key: "tags", count: block.tagCodes.length });
-  if ((block.knowledgeScope?.nodeIds.length ?? 0) > 0) summary.push({ key: "scope", count: block.knowledgeScope?.nodeIds.length ?? 0 });
-  if ((block.topicQuotas?.length ?? 0) > 0) summary.push({ key: "topicQuotas", count: block.topicQuotas?.length ?? 0 });
+  if (section) {
+    const rules = section.mapidMode === "MATRIX" ? (section.mapidRules ?? []).filter((rule) => rule.groupId === block.id) : [];
+    if (rules.length > 0) summary.push({ key: "mapidRules", count: rules.length });
+  } else {
+    if ((block.knowledgeScope?.nodeIds.length ?? 0) > 0) summary.push({ key: "scope", count: block.knowledgeScope?.nodeIds.length ?? 0 });
+    if ((block.topicQuotas?.length ?? 0) > 0) summary.push({ key: "topicQuotas", count: block.topicQuotas?.length ?? 0 });
+  }
   if (block.matrix) {
     if (block.matrix.byDifficulty.length > 0) summary.push({ key: "difficulty", count: null });
     if (block.matrix.byGrade.length > 0) summary.push({ key: "grade", count: null });

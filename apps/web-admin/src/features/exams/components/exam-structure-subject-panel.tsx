@@ -18,14 +18,15 @@ import { BlockNumberInput } from "./block-number-input";
 import { ChoiceCardGroup } from "./create-exam-fields";
 import { ExamName, richNodes } from "./exam-review-shared";
 import { newBlock, type SectionContext } from "./exam-structure-draft";
-import { KnowledgeScopeField, MapidModeField } from "./knowledge-scope-field";
+import { KnowledgeScopeField } from "./knowledge-scope-field";
 import { AllocationGap } from "./allocation-gap";
 import { AudioChip, blockAvailableInput, blockShare, sectionAudio } from "./block-row-metrics";
 import { ScrollableTable } from "./scrollable-table";
 import { ReferenceDistributions } from "./subject-allocation-extras";
-import { useHsaExam, supportsMapidRules } from "../hsa-enforcement";
-import { deletedGroupRules, groupCountScope, groupEffectiveRules, mapidViewMode } from "../mapid-rules";
-import { MapidRulesTable, useMapidRuleText } from "./mapid-rules-table";
+import { useSupportsMapidRules } from "../hsa-enforcement";
+import { groupCountScope, groupEffectiveRules, mapidViewMode } from "../mapid-rules";
+import { useMapidRuleText } from "./mapid-rules-table";
+import { MapidLegacyNotice, MapidSection } from "./mapid-section";
 import { TopicQuotaTable, type TopicQuotaServerError } from "./topic-quota-table";
 
 export interface SubjectPanelProps {
@@ -80,9 +81,9 @@ export function ExamStructureSubjectPanel({
   const tGap = useTranslations("exams.structure.gap");
   const tContent = useTranslations("content");
   const { section, option } = context;
-  // Môn dùng quy tắc MAPID (môn MT của HSA, QDA, BCA; Toán của SPT, SP2E) có hai chế độ MAPID; môn khác, kỳ thi khác, và môn còn dữ liệu cũ không chuyển được giữ kiểu cũ.
-  const hsaContext = useHsaExam();
-  const mapidMode = hsaContext || supportsMapidRules(examKind, section.subjectCode) ? mapidViewMode(section) : null;
+  // Môn ngoài bảng đăng ký, và môn còn dữ liệu MAPID cũ, giữ phạm vi và chỉ tiêu kiểu cũ.
+  const supported = useSupportsMapidRules(examKind, section.subjectCode);
+  const mapidMode = supported ? mapidViewMode(section) : null;
   const cases = sectionCaseCounts(section, option);
   const [caseIndex, setCaseIndex] = useState(0);
   const count = cases[Math.min(caseIndex, cases.length - 1)] ?? null;
@@ -420,26 +421,12 @@ export function ExamStructureSubjectPanel({
         </div>
 
         {mapidMode !== null ? (
-          <>
-            <MapidModeField
-              mode={mapidMode}
-              onModeChange={(mode) => onChange((current) => ({ ...current, mapidMode: mode }))}
-              ruleCount={section.mapidRules?.length ?? 0}
-              invalidCount={deletedGroupRules(section).length}
-            />
+          <MapidSection section={section} subjectName={subjectName} reference={reference} onChange={onChange}>
             <ReferenceDistributions entries={references} labels={labels} subjectName={subjectName} onUse={copyReference} onApply={applyReference} />
-            {mapidMode === "MATRIX" && (
-              <MapidRulesTable
-                section={section}
-                groups={section.blocks}
-                subjectName={subjectName}
-                reference={reference}
-                onChange={(rules) => onChange((current) => ({ ...current, mapidRules: rules }))}
-              />
-            )}
-          </>
+          </MapidSection>
         ) : (
           <>
+            {supported && <MapidLegacyNotice section={section} onChange={onChange} />}
             <KnowledgeScopeField
               value={section.knowledgeScope}
               onChange={setScope}

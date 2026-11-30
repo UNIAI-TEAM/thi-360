@@ -65,9 +65,10 @@ describe("Danh sách dòng: màn sửa dòng", () => {
     expect(saved.matrix).not.toHaveProperty("cells.0");
   });
 
-  it("filterVersusAllocation: MAPID (lọc) ghi knowledgeScope, Phân bổ theo MAPID ghi topicQuotas; hai mục khác nhau, hai trường khác nhau", async () => {
+  it("filterVersusAllocation (đề cũ): MAPID (lọc) ghi knowledgeScope, Phân bổ theo MAPID ghi topicQuotas; hai mục khác nhau, hai trường khác nhau", async () => {
     const user = userEvent.setup();
-    const { server } = boot({ kind: "QDA", parts: oneSection(qdaLiteratureSection()) });
+    const legacy = { topicQuotas: [{ id: "tq-cu", name: "Chu de cu", nodeIds: ["n1"], count: 1, enforcement: "REQUIRED", basis: "QUESTION" }] };
+    const { server } = boot({ kind: "QDA", parts: oneSection({ ...qdaLiteratureSection(), ...legacy }) });
     openStructure("?section=sec-van");
     await screen.findByRole("heading", { name: "Các dòng lấy câu" });
     await edit(user, "van-1", "Tu khac nhom nghia");
@@ -75,7 +76,8 @@ describe("Danh sách dòng: màn sửa dòng", () => {
     expect(await screen.findByRole("menuitem", { name: /^MAPID \(lọc\)/ })).toBeEnabled();
     expect(screen.getByRole("menuitem", { name: /^Phân bổ theo MAPID/ })).toBeEnabled();
     await user.click(screen.getByRole("menuitem", { name: /^Phân bổ theo MAPID/ }));
-    await user.click(await screen.findByRole("button", { name: /Thêm chỉ tiêu chủ đề/ }));
+    await waitFor(() => expect(document.querySelector('[data-condition="topicQuotas"]')).not.toBeNull());
+    await user.click(within(document.querySelector<HTMLElement>('[data-condition="topicQuotas"]')!).getByRole("button", { name: /Thêm chỉ tiêu chủ đề/ }));
     // Chỉ mục Phân bổ theo MAPID đang mở; mục lọc chưa thêm nên không có phạm vi kiến thức của dòng.
     expect(document.querySelector('[data-condition="topicQuotas"]')).not.toBeNull();
     // R-9: HSA, QDA, BCA, THPTQG không nhập tỷ lệ, bảng chỉ tiêu không có nút Số câu / Tỷ lệ (AD-89 D2).
@@ -114,7 +116,7 @@ describe("Danh sách dòng: màn sửa dòng", () => {
 
   it("menu Thêm điều kiện đi bằng bàn phím: Enter mở, mũi tên chọn, Enter thêm điều kiện", async () => {
     const user = userEvent.setup();
-    boot({ kind: "QDA", parts: oneSection(qdaLiteratureSection()) });
+    boot({ kind: "QDA", parts: oneSection({ ...qdaLiteratureSection(), knowledgeScope: { nodeIds: ["n1"] } }) });
     openStructure("?section=sec-van");
     await screen.findByRole("heading", { name: "Các dòng lấy câu" });
     await edit(user, "van-1", "Tu khac nhom nghia");

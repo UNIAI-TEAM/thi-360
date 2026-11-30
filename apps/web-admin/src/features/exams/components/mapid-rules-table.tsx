@@ -84,9 +84,11 @@ interface MapidRulesTableProps {
   reference: ContentReference;
   /** Danh sách quy tắc mới sau khi thêm, sửa hoặc xóa. */
   onChange: (rules: MapidRule[]) => void;
+  /** Bảng của một phạm vi: `null` là toàn môn (kèm quy tắc của nhóm đã xóa), `id` là một dòng. Bỏ trống: mọi quy tắc của môn. */
+  scope?: string | null;
 }
 
-export function MapidRulesTable({ section, groups, subjectName, reference, onChange }: MapidRulesTableProps) {
+export function MapidRulesTable({ section, groups, subjectName, reference, onChange, scope }: MapidRulesTableProps) {
   const t = useTranslations("exams.mapidRules");
   const headingId = useId();
   const rootRef = useRef<HTMLElement>(null);
@@ -99,6 +101,16 @@ export function MapidRulesTable({ section, groups, subjectName, reference, onCha
   // UNI-2824 điểm 6: sửa cấu trúc làm số không khớp vẫn lưu được; dòng bị ảnh hưởng hiện cảnh báo kèm nút sửa nhanh.
   const warnings = useMemo(() => mapidRuleWarnings(view, knowledgeIndex), [view, knowledgeIndex]);
   const format = useFormatter();
+  const shown = scope === undefined ? rules : rules.filter((rule) => (rule.groupId ?? null) === scope || (scope === null && deleted.has(rule.id)));
+  const row = scope ? groups.find((item) => item.id === scope) : undefined;
+  const rowName = row?.name || t("untitledGroup");
+  const caption = row ? t("captionRow", { row: rowName }) : t("caption", { subject: subjectName });
+  /** Phạm vi khóa của hộp thoại: quy tắc mới theo bảng, quy tắc đang sửa giữ phạm vi của nó; nhóm đã xóa thì chọn lại. */
+  const lockedScope = (): string | null | undefined => {
+    if (scope === undefined || editing === null) return undefined;
+    if (editing === "new") return scope;
+    return deleted.has(editing.id) ? undefined : (editing.groupId ?? null);
+  };
 
   const applyFix = (rule: MapidRule, count: number) => onChange(rules.map((item) => (item.id === rule.id ? withRuleCount(item, count) : item)));
 
@@ -159,10 +171,10 @@ export function MapidRulesTable({ section, groups, subjectName, reference, onCha
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
           <h4 id={headingId} className="text-label font-semibold text-text">
-            {t("title")}
+            {t(row ? "titleRow" : "title")}
           </h4>
           <p className="text-caption text-text-muted">
-            <span data-testid="mapid-rules-counter">{t("counter", { count: rules.length })}</span> · {t("hint")}
+            <span data-testid="mapid-rules-counter">{t("counter", { count: shown.length })}</span> · {t(row ? "hintRow" : "hint")}
           </p>
         </div>
         <Button
@@ -170,19 +182,19 @@ export function MapidRulesTable({ section, groups, subjectName, reference, onCha
           variant="secondary"
           size="sm"
           data-testid="mapid-rule-add"
-          aria-label={t("addAria", { subject: subjectName })}
+          aria-label={row ? t("addAriaRow", { row: rowName }) : t("addAria", { subject: subjectName })}
           onClick={() => setEditing("new")}
         >
           <Plus />
           <span>{t("add")}</span>
         </Button>
       </div>
-      {rules.length === 0 ? (
-        <p className="text-body text-text-muted">{t("empty")}</p>
+      {shown.length === 0 ? (
+        <p className="text-body text-text-muted">{t(row ? "emptyRow" : "empty")}</p>
       ) : (
-        <ScrollableTable label={t("caption", { subject: subjectName })} className="rounded-md border border-border">
+        <ScrollableTable label={caption} className="rounded-md border border-border">
           <table className="w-full border-separate border-spacing-0 text-body">
-            <caption className="sr-only">{t("caption", { subject: subjectName })}</caption>
+            <caption className="sr-only">{caption}</caption>
             <thead>
               <tr className="text-left text-caption text-text-muted">
                 <th scope="col" className="border-b border-border bg-subtle px-3 py-2 font-semibold">{t("rule")}</th>
@@ -192,7 +204,7 @@ export function MapidRulesTable({ section, groups, subjectName, reference, onCha
               </tr>
             </thead>
             <tbody>
-              {rules.map((rule) => {
+              {shown.map((rule) => {
                 const sentence = text.sentence(view, rule);
                 const anchor = mapidRuleAnchor(rule.id);
                 return (
@@ -260,6 +272,7 @@ export function MapidRulesTable({ section, groups, subjectName, reference, onCha
         subjectName={subjectName}
         reference={reference}
         rule={editing === "new" ? null : editing}
+        lockedScope={lockedScope()}
         onSave={save}
         onOpenRule={(id) => {
           const target = rules.find((item) => item.id === id);

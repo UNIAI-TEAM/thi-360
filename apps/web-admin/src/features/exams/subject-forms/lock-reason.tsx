@@ -11,6 +11,7 @@ export type LockReasonCode =
   | "promptBasis"
   | "rowCounts"
   | "rowHasConditions"
+  | "rowHasMapidRules"
   | "rowNoSetSize"
   | "rowOmitted"
   | "templateTotal";

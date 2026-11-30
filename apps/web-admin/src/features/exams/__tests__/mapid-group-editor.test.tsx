@@ -141,18 +141,32 @@ describe("nhóm lấy câu của môn HSA dùng ma trận MAPID", () => {
     expect(onOpenSection).toHaveBeenCalledTimes(1);
   });
 
-  it("nhóm cũ chưa chuyển được (còn dữ liệu kiểu cũ trong môn), kỳ thi khác HSA và môn Văn: giữ kiểu cũ", () => {
+  it("nhóm cũ chưa chuyển được (còn dữ liệu kiểu cũ trong môn), kể cả V-ACT và môn Văn, và kỳ thi ngoài bảng đăng ký: giữ kiểu cũ", () => {
     const legacyQuota = { id: "q1", nodeIds: ["kn-0D1"], count: 2, percent: null, enforcement: "MANDATORY" };
     const legacy = makeSection({ mapidMode: undefined, mapidRules: undefined, topicQuotas: [legacyQuota as never], knowledgeScope: { nodeIds: ["kn-0D1"] } });
     for (const [section, kind] of [
       [legacy, "HSA"],
-      [makeSection(), "VACT"],
-      [makeSection({ subjectCode: "VAN", mapidMode: undefined, mapidRules: undefined }), "HSA"],
+      [legacy, "VACT"],
+      [makeSection({ subjectCode: "VAN", mapidMode: undefined, mapidRules: undefined, knowledgeScope: { nodeIds: ["kn-0D1"] } }), "HSA"],
+      [makeSection(), "TSA"],
     ] as const) {
       renderEditor(section, { examKind: kind });
       expect(scopeField()).toBeInTheDocument();
       expect(screen.queryByTestId("mapid-group-rules")).not.toBeInTheDocument();
       expect(quotaTable()).toBeInTheDocument();
+      document.body.innerHTML = "";
+    }
+  });
+
+  it("kỳ khác HSA và môn Văn không có dữ liệu cũ: dùng quy tắc MAPID như HSA (R-18)", () => {
+    for (const [section, kind] of [
+      [makeSection(), "VACT"],
+      [makeSection({ subjectCode: "VAN", mapidMode: undefined, mapidRules: undefined }), "HSA"],
+    ] as const) {
+      renderEditor(section, { examKind: kind });
+      expect(screen.getByTestId("mapid-group-rules")).toBeInTheDocument();
+      expect(scopeField()).not.toBeInTheDocument();
+      expect(quotaTable()).not.toBeInTheDocument();
       document.body.innerHTML = "";
     }
   });

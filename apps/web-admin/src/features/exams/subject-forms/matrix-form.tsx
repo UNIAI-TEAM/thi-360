@@ -9,7 +9,6 @@ import type { MatrixBlockProps, MatrixKindSlotOptionsResolver } from "./matrix-b
 import { MatrixDistributionBlock } from "./matrix-distribution-block";
 import { HsaRoleScopeFooter, hsaMatrixSlotOptions, MatrixFormHsa } from "./matrix-form-hsa";
 import { resolveMatrixDefaultSnapshot, structureOf } from "./matrix-form-model";
-import { MatrixScopeBlock } from "./matrix-scope-block";
 import { MatrixStructureBlock } from "./matrix-structure-block";
 import { subjectFormFor } from "./registry";
 import { SubjectFormHeader } from "./subject-form-header";
@@ -20,6 +19,7 @@ const kindSlots: Record<string, { slot: MatrixKindSlot; options: MatrixKindSlotO
   HSA: { slot: MatrixFormHsa, options: hsaMatrixSlotOptions },
   QDA: { slot: MatrixFormHsa, options: hsaMatrixSlotOptions },
   BCA: { slot: MatrixFormHsa, options: hsaMatrixSlotOptions },
+  VACT: { slot: MatrixFormHsa, options: hsaMatrixSlotOptions },
   SPT: { slot: MatrixFormHsa, options: hsaMatrixSlotOptions },
   SP2E: { slot: MatrixFormHsa, options: hsaMatrixSlotOptions },
 };
@@ -83,12 +83,11 @@ export function MatrixForm(props: SubjectFormRendererProps) {
   if (!entry) return null;
   const cases = sectionCaseCounts(section, option);
   const total = section.questionCount ?? cases[0] ?? null;
-  // Khi sửa Cấu trúc câu hay bất kỳ phần nào của môn dùng quy tắc MAPID (HSA, QDA, BCA; Toán của SPT, SP2E), tính lại các quy tắc MAPID theo % (R-5, AC-8) nhưng không đụng lúc mới mở.
+  // Khi sửa Cấu trúc câu hay bất kỳ phần nào của môn, tính lại các quy tắc MAPID theo % (R-5, AC-8) nhưng không đụng lúc mới mở.
   // Với môn MT ẩn khối lớp, chỉ xóa `byGrade` Tham khảo (không xóa âm thầm phân bố Bắt buộc đã lưu).
   const handleChange: MatrixBlockProps["onChange"] = (update) =>
     onChange((current) => {
-      let next = update(current);
-      if (entry.mapidFlow === "HSA_RULES") next = recomputeMapidRules(next);
+      let next = recomputeMapidRules(update(current));
       if (entry.hideGrade && next.matrix && next.matrix.byGrade.length > 0 && next.matrix.gradeEnforcement === "REFERENCE") {
         const cleaned = { ...next.matrix, byGrade: [] };
         delete cleaned.gradeEnforcement;
@@ -131,12 +130,10 @@ export function MatrixForm(props: SubjectFormRendererProps) {
         <MatrixStructureBlock
           {...blockProps}
           compact={slotOptions.structureVariant === "compact"}
-          renderRoleFooter={entry.mapidFlow === "HSA_RULES" ? (block) => <HsaRoleScopeFooter section={section} block={block} reference={reference} /> : undefined}
+          renderRoleFooter={(block) => <HsaRoleScopeFooter section={section} block={block} reference={reference} />}
         />
         {!beforeStructure && kindSlot && <kindSlot.slot {...blockProps} />}
         <MatrixDistributionBlock {...blockProps} />
-        {/* QDA, BCA, V-ACT dùng Phạm vi và Chỉ tiêu chủ đề (R-6); HSA dùng Quy tắc MAPID của HSA-D (R-5) qua chỗ gắn. */}
-        {entry.mapidFlow === "SCOPE_AND_QUOTA" && <MatrixScopeBlock {...blockProps} topicError={topicError} />}
       </div>
     </SubjectFormHeader>
   );

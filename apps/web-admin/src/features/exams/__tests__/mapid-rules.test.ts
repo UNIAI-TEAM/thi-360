@@ -14,7 +14,6 @@ import {
   formFromRule,
   ruleFormIssues,
   ruleNeedsNumber,
-  usesMapidMatrix,
 } from "../mapid-rules";
 import { normalizeHsaParts } from "../hsa-enforcement";
 import type { ExamPart, ExamSection, MapidRule, QuestionBlock, TopicQuota } from "../types";
@@ -50,15 +49,19 @@ const section = (over: Partial<ExamSection> = {}): ExamSection => ({
 
 const quota = (over: Partial<TopicQuota> = {}): TopicQuota => ({ id: "tq1", name: "Hàm số", nodeIds: ["n-ham-so"], count: 3, enforcement: "REQUIRED", basis: "QUESTION", ...over });
 
-describe("Môn dùng ma trận MAPID", () => {
-  it("Toán, Lý, Hóa, Sinh, Sử, Địa có chế độ MAPID; Văn, Anh và mã khác không", () => {
-    for (const code of ["TOAN", "LY", "HOA", "SINH", "SU", "DIA"]) expect(usesMapidMatrix(code)).toBe(true);
-    for (const code of ["VAN", "ANH", "INFORMATICS", "toString", ""]) expect(usesMapidMatrix(code)).toBe(false);
+describe("Môn tự chuyển sang quy tắc MAPID khi mở", () => {
+  const opened = (code: string): ExamSection =>
+    normalizeHsaParts([{ id: "p1", sections: [section({ subjectCode: code, knowledgeScope: { nodeIds: ["n1"], everyChildInScope: true } })], options: [] } as unknown as ExamPart])[0]!.sections[0]!;
+
+  it("Toán, Lý, Hóa, Sinh, Sử, Địa tự chuyển; Văn, Anh và mã khác không", () => {
+    for (const code of ["TOAN", "LY", "HOA", "SINH", "SU", "DIA"]) expect(opened(code).mapidMode).toBe("MATRIX");
+    for (const code of ["VAN", "ANH", "INFORMATICS", "toString", ""]) expect(opened(code).mapidMode).toBeUndefined();
   });
 
-  it("Văn giữ kiểu cũ: dữ liệu cũ không chuyển, không có chế độ", () => {
+  it("Văn giữ kiểu cũ khi mở: dữ liệu cũ không chuyển, không có chế độ", () => {
     const van = section({ subjectCode: "VAN", knowledgeScope: { nodeIds: ["n1"] }, topicQuotas: [quota()] });
-    expect(convertLegacySection(van)).toBe(van);
+    const [part] = normalizeHsaParts([{ id: "p1", sections: [van], options: [] } as unknown as ExamPart]);
+    expect(part!.sections[0]).toEqual(van);
     expect(mapidViewMode(van)).toBeNull();
   });
 });

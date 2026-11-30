@@ -50,7 +50,7 @@ describe("Bảng đăng ký biểu mẫu theo môn (FTM R-1)", () => {
     expect(at("QDA", "LY")).toMatchObject({ percentEntry: "NONE", enforcement: "DECLARED_REQUIRED", mapidFlow: "HSA_RULES", setSource: false });
     expect(at("BCA", "TOAN")).toMatchObject({ enforcement: "FIXED_REFERENCE", mapidFlow: "HSA_RULES", setSource: false });
     expect(at("BCA", "SU")).toMatchObject({ enforcement: "FIXED_REFERENCE", mapidFlow: "HSA_RULES", setSource: true });
-    expect(at("VACT", "TOAN")).toMatchObject({ percentEntry: "TWO_COLUMNS", enforcement: "REFERENCE_WITH_APPLY", gradeMixedColumn: true, flexibleSets: true, mapidFlow: "SCOPE_AND_QUOTA", setSource: true });
+    expect(at("VACT", "TOAN")).toMatchObject({ percentEntry: "TWO_COLUMNS", enforcement: "REFERENCE_WITH_APPLY", gradeMixedColumn: true, flexibleSets: true, mapidFlow: "HSA_RULES", setSource: true });
     expect(at("VACT", "VIETNAMESE")).toMatchObject({ gradeOptional: true, flexibleSets: false, gradeMixedColumn: false });
     expect(at("VACT", "ANH")).toMatchObject({ form: "ROWS", percentEntry: "COUNT_OR_PERCENT" });
     expect(at("THPTQG", "LY").enforcement).toBe("DECLARED_REQUIRED");
@@ -60,25 +60,22 @@ describe("Bảng đăng ký biểu mẫu theo môn (FTM R-1)", () => {
     // các môn khác của hai kỳ vẫn là DS nhập số câu hoặc %.
     for (const kind of ["SP2E", "SPT"]) {
       expect(at(kind, "TOAN")).toMatchObject({ form: "MATRIX", percentEntry: "NONE", enforcement: "REFERENCE_WITH_APPLY", combinedMatrix: "NONE", hideGrade: false, mapidFlow: "HSA_RULES", setSource: false });
-      expect(at(kind, "LY")).toMatchObject({ form: "ROWS", percentEntry: "COUNT_OR_PERCENT", mapidFlow: "NONE", setSource: false });
-      expect(at(kind, "VAN")).toMatchObject({ form: "ROWS", mapidFlow: "NONE" });
+      expect(at(kind, "LY")).toMatchObject({ form: "ROWS", percentEntry: "COUNT_OR_PERCENT", mapidFlow: "HSA_RULES", setSource: false });
+      expect(at(kind, "VAN")).toMatchObject({ form: "ROWS", mapidFlow: "ROW_RULES" });
     }
-    const mapidPairs = TABLE.filter(([kind, subject]) => at(kind, subject).mapidFlow === "HSA_RULES").map(([kind, subject]) => `${kind}:${subject}`);
-    expect(mapidPairs.filter((pair) => !/^(HSA|QDA|BCA):/.test(pair))).toEqual(["SP2E:TOAN", "SPT:TOAN"]);
+    // R-18: Ngữ văn, Tiếng Anh dạng danh sách dòng có quy tắc riêng từng dòng; mọi cặp khác như HSA.
+    for (const [kind, subject, form] of TABLE) {
+      expect(at(kind, subject).mapidFlow, `${kind}:${subject}`).toBe(form === "D" && (subject === "VAN" || subject === "ANH") ? "ROW_RULES" : "HSA_RULES");
+    }
     expect(at("VSAT", "TOAN")).toMatchObject({ percentEntry: "COUNT_OR_PERCENT", combinedMatrix: "PART_LEVEL" });
     expect(TABLE.filter(([kind]) => kind !== "VSAT").every(([kind, subject]) => at(kind, subject).combinedMatrix === "NONE")).toBe(true);
   });
 
-  it("supportsMapidRules theo cặp kỳ–môn (UNI-2876): môn MT của HSA, QDA, BCA và Toán của SP2E, SPT; môn DS và kỳ khác không", () => {
-    for (const kind of ["HSA", "QDA", "BCA"]) {
-      for (const subject of ["TOAN", "LY", "SU"]) expect(supportsMapidRules(kind, subject), `${kind}:${subject}`).toBe(true);
-      for (const subject of ["VAN", "ANH"]) expect(supportsMapidRules(kind, subject), `${kind}:${subject}`).toBe(false);
-    }
-    for (const kind of ["SP2E", "SPT"]) {
-      expect(supportsMapidRules(kind, "TOAN")).toBe(true);
-      for (const subject of ["LY", "SU", "VAN", "ANH", "GDKTPL"]) expect(supportsMapidRules(kind, subject), `${kind}:${subject}`).toBe(false);
-    }
-    for (const kind of ["VACT", "THPTQG", "HSCA", "VSAT"]) expect(supportsMapidRules(kind, "TOAN"), kind).toBe(false);
+  it("supportsMapidRules (R-18): mọi cặp của bảng đăng ký, kể cả mã bí danh; kỳ khác, môn khác không", () => {
+    for (const [kind, subject] of TABLE) expect(supportsMapidRules(kind, subject), `${kind}:${subject}`).toBe(true);
+    for (const kind of ["SP2E", "SPT"]) expect(supportsMapidRules(kind, "GDKTPL"), kind).toBe(true);
+    expect(supportsMapidRules("HSA", "toString")).toBe(false);
+    expect(supportsMapidRules("OTHER", "TOAN")).toBe(false);
     expect(supportsMapidRules(null, "TOAN")).toBe(false);
     expect(supportsMapidRules(undefined, "TOAN")).toBe(false);
   });

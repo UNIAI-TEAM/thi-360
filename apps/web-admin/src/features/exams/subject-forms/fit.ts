@@ -118,7 +118,7 @@ function answerQuotasFit(section: ExamSection): boolean {
 function matrixFormReason(section: ExamSection, entry: SubjectFormEntry): FitReason | null {
   // Chỉ bỏ qua phạm vi/chỉ tiêu riêng cấp nhóm khi môn thực sự ở chế độ quy tắc MAPID (mapidViewMode !== null);
   // dữ liệu cũ chưa chuyển đổi hoặc có tag nguồn khi không có khung Nguồn chùm phải rơi về MD để xem/sửa được.
-  const inMapidMode = entry.mapidFlow === "HSA_RULES" && mapidViewMode(section) !== null;
+  const inMapidMode = mapidViewMode(section) !== null;
   for (const block of section.blocks) {
     const isSet = block.questionType === "QUESTION_SET";
     if (block.matrix !== null) return "BLOCK_MATRIX";
@@ -126,8 +126,8 @@ function matrixFormReason(section: ExamSection, entry: SubjectFormEntry): FitRea
     if ((block.childConditions?.length ?? 0) > 0) return "POSITION_CONDITION";
     if ((block.slots?.length ?? 0) > 0) return "SET_CONDITION";
     if ((!isSet || !entry.setSource) && block.tagCodes.length > 0) return "BLOCK_SCOPE_OR_TAGS";
-    const setScopeEditable = isSet && entry.setSource && entry.mapidFlow !== "HSA_RULES";
-    if (!inMapidMode && !setScopeEditable && hasOwnScope(block.knowledgeScope)) return "BLOCK_SCOPE_OR_TAGS";
+    if (!isSet && (block.knowledgeScope?.competencyCodes?.length ?? 0) > 0) return "BLOCK_SCOPE_OR_TAGS";
+    if (!inMapidMode && hasOwnScope(block.knowledgeScope)) return "BLOCK_SCOPE_OR_TAGS";
   }
   if (!answerQuotasFit(section)) return "ANSWER_QUOTAS_SHAPE";
   if (section.blocks.some(setSizeMismatch)) return "SET_SIZE_MISMATCH";

@@ -17,9 +17,11 @@ import { BlockSwitches } from "../components/block-switches";
 import { AudioChip, sectionAudio } from "../components/block-row-metrics";
 import { ExamName, richNodes } from "../components/exam-review-shared";
 import { KnowledgeScopeField } from "../components/knowledge-scope-field";
+import { MapidRulesTable } from "../components/mapid-rules-table";
 import { LOCKED_FIELD } from "../components/locked-field";
 import { TopicQuotaTable, type TopicQuotaServerError } from "../components/topic-quota-table";
-import type { BlockMatrix, ExamSection, ExamTemplate, QuestionBlock } from "../types";
+import { mapidViewMode } from "../mapid-rules";
+import type { BlockMatrix, ExamSection, ExamTemplate, MapidRule, QuestionBlock } from "../types";
 import { LockReason } from "./lock-reason";
 import { CountPercentInput } from "./count-percent-input";
 import { percentToCount } from "./percent";
@@ -63,6 +65,7 @@ interface RowEditorProps {
   reference: ContentReference;
   topicError: TopicQuotaServerError;
   onChange: (patch: Partial<QuestionBlock>) => void;
+  onRules: (rules: MapidRule[]) => void;
   onClose: () => void;
   /** Tăng mỗi lần điều hướng báo lại đúng dòng đang mở: màn đặt focus lại vào tiêu đề. */
   focusNonce: number;
@@ -76,11 +79,12 @@ interface RowEditorProps {
   focusField: string | null;
 }
 
-export function RowEditor({ block, section, kindCode, entry, position, total, context, template, axes, labels, reference, topicError, onChange, onClose, focusNonce, sectionCount, budgetCount, rawInputs, split, onSplit, focusField }: RowEditorProps) {
+export function RowEditor({ block, section, kindCode, entry, position, total, context, template, axes, labels, reference, topicError, onChange, onRules, onClose, focusNonce, sectionCount, budgetCount, rawInputs, split, onSplit, focusField }: RowEditorProps) {
   const t = useTranslations("exams.subjectForm.rows.editor");
   const tBlock = useTranslations("exams.structure.block");
   const tForm = useTranslations("exams.structure.blockForm");
   const tContent = useTranslations("content");
+  const tMapid = useTranslations("exams.mapidRules.group");
   const format = useFormatter();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
@@ -177,7 +181,9 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
 
   const positionKind = POSITION_PAIRS[`${kindCode}:${section.subjectCode}`];
   const positionsLocked = positionKind === "TEMPLATE" || (locks.counts && (block.childConditions ?? []).some((item) => item.answerType !== undefined));
-  const extras: ExtraCondition[] = [
+  const mapidMode = mapidViewMode(section);
+  const rowRules = entry.mapidFlow === "ROW_RULES";
+  const legacyExtras: ExtraCondition[] = [
     {
       key: "scope",
       label: t("conditions.scope.label"),
@@ -220,6 +226,9 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
         />
       ),
     },
+  ];
+  const extras: ExtraCondition[] = [
+    ...(mapidMode === null ? legacyExtras : []),
     dimensionExtra("DIFFICULTY"),
     ...(gradeVisible(entry) ? [dimensionExtra("GRADE")] : []),
     {
@@ -468,6 +477,11 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
       {facts && <p className="text-body text-text-secondary" data-template-facts>{facts}</p>}
 
       <BlockSwitches block={block} onChange={onChange} template={template} lockedOmittedAsText />
+
+      {rowRules && mapidMode === "MATRIX" && (
+        <MapidRulesTable section={section} groups={section.blocks} subjectName={block.name} reference={reference} scope={block.id} onChange={onRules} />
+      )}
+      {rowRules && mapidMode === "ALL" && <p className="text-caption text-text-muted">{tMapid("allMode")}</p>}
 
       <BlockConditions block={block} reference={reference} onChange={onChange} onAddMapid={() => undefined} kinds={added ? ["POINTS", "TAGS"] : ["TAGS"]} extras={extras} />
     </div>

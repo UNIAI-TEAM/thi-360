@@ -14,12 +14,9 @@ export function isHsaExam(kind: string | null | undefined): boolean {
   return kind === HSA_EXAM_KIND;
 }
 
-/**
- * Môn của kỳ thi có dùng luồng quy tắc MAPID không, theo bảng đăng ký biểu mẫu: môn MT của HSA, QDA, BCA
- * (UNI-1729 / UNI-1731) và Toán của SPT, SP2E (UNI-2876). Môn DS của các kỳ này giữ phạm vi và chỉ tiêu kiểu cũ.
- */
+/** Môn của kỳ thi có dùng quy tắc MAPID không: mọi cặp của bảng đăng ký biểu mẫu (R-18). */
 export function supportsMapidRules(kind: string | null | undefined, subjectCode: string): boolean {
-  return kind != null && subjectFormFor(kind, subjectCode)?.mapidFlow === "HSA_RULES";
+  return kind != null && subjectFormFor(kind, subjectCode) !== null;
 }
 
 /** Bài đang soạn có phải HSA không; `EnforcementControl` đọc để hiện mức cố định. Ngoài trình soạn cấu trúc: không. */
@@ -27,6 +24,12 @@ export const HsaExamContext = createContext(false);
 
 export function useHsaExam(): boolean {
   return useContext(HsaExamContext);
+}
+
+/** Môn của bài đang soạn có dùng quy tắc MAPID không; trong ngữ cảnh HSA tra theo HSA. */
+export function useSupportsMapidRules(examKind: string | null | undefined, subjectCode: string): boolean {
+  const hsa = useHsaExam();
+  return supportsMapidRules(hsa ? HSA_EXAM_KIND : examKind, subjectCode);
 }
 
 export function hsaFixedEnforcement(basis: QuotaBasis | undefined, requiredLocked: boolean): QuotaEnforcement {

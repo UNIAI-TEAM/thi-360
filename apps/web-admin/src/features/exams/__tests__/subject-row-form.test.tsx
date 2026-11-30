@@ -106,7 +106,7 @@ describe("Danh sách dòng: chỉ số chỉ đọc, tự luận", () => {
     expect(rowOf("no-pts").querySelector("[data-row-figures]")).toBeNull();
   });
 
-  it("essayCases: THPTQG Văn sửa được dòng tự luận đã lược (R-17); BCA Văn một dòng tự luận sửa được MAPID", async () => {
+  it("essayCases: THPTQG Văn sửa được dòng tự luận đã lược (R-17); BCA Văn một dòng tự luận đặt được quy tắc MAPID của dòng", async () => {
     const user = userEvent.setup();
     boot({ kind: "THPTQG", parts: oneSection(thptqgLiteratureSection()) });
     openStructure("?section=sec-van");
@@ -117,13 +117,16 @@ describe("Danh sách dòng: chỉ số chỉ đọc, tự luận", () => {
     expect(within(document.querySelector<HTMLElement>("[data-rows-card]")!).getAllByRole("columnheader")).toHaveLength(5);
     expect(rowOf("essay-1").querySelector("[data-row-figures]")).toHaveTextContent("1 câu · 1 điểm");
     window.history.replaceState(null, "", "/");
-    // BCA: một dòng tự luận, sửa được; Thêm điều kiện có MAPID (lọc).
-    boot({ kind: "BCA", parts: oneSection(bcaLiteratureSection()) });
+    // BCA: một dòng tự luận, sửa được; MAPID của dòng đặt ở bảng quy tắc của dòng (R-18), không còn ở Thêm điều kiện.
+    boot({ kind: "BCA", parts: oneSection({ ...bcaLiteratureSection(), mapidMode: "MATRIX", mapidRules: [] }) });
     const rendered = openStructure("?section=sec-van");
     await rendered.findAllByRole("heading", { name: "Các dòng lấy câu" });
     await user.click((await screen.findAllByRole("button", { name: /Sửa dòng Nghi luan xa hoi/ })).at(-1)!);
-    await user.click(await screen.findByRole("button", { name: "Thêm điều kiện" }));
-    expect(await screen.findByRole("menuitem", { name: /MAPID \(lọc\)/ })).toBeInTheDocument();
+    const editor = document.querySelector<HTMLElement>("[data-form-row-editor]")!;
+    expect(within(editor).getByTestId("mapid-rule-add")).toBeEnabled();
+    await user.click(within(editor).getByRole("button", { name: "Thêm điều kiện" }));
+    expect(await screen.findByRole("menuitem", { name: /^Nhãn/ })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /MAPID/ })).toBeNull();
   });
 });
 
@@ -296,9 +299,9 @@ describe("Danh sách dòng: ẩn khối lớp (R-11)", () => {
     expect(screen.queryByRole("heading", { name: "Các dòng lấy câu" })).toBeNull();
   });
 
-  it("hiddenGradeTopicQuota: SP2E:SU thêm chỉ tiêu chủ đề ở cả RowEditor và ReferenceBlock không có cột Giới hạn lớp (R1-4)", async () => {
+  it("hiddenGradeTopicQuota (đề cũ): SP2E:SU thêm chỉ tiêu chủ đề ở cả RowEditor và ReferenceBlock không có cột Giới hạn lớp (R1-4)", async () => {
     const user = userEvent.setup();
-    boot({ kind: "SP2E", parts: oneSection(wireSection("sec-su", "SU", [wireBlock("su-1", { name: "Trac nghiem", questionCount: 25 })])) });
+    boot({ kind: "SP2E", parts: oneSection(wireSection("sec-su", "SU", [wireBlock("su-1", { name: "Trac nghiem", questionCount: 25 })], { knowledgeScope: { nodeIds: ["n1"] } })) });
     openStructure("?section=sec-su");
     await screen.findByRole("heading", { name: "Các dòng lấy câu" });
 

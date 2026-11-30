@@ -11,7 +11,8 @@ export interface SubjectFormEntry {
   setCount?: { min: number; max: number; size: number };
   shortAnswerMin?: number;
   flexibleSets: boolean;
-  mapidFlow: "HSA_RULES" | "SCOPE_AND_QUOTA" | "NONE";
+  /** `ROW_RULES`: như `HSA_RULES`, thêm bảng quy tắc riêng ở màn sửa từng dòng (R-18). */
+  mapidFlow: "HSA_RULES" | "ROW_RULES";
   setSource: boolean;
   rowsEditable: "NONE" | "ADD_AND_SPLIT" | "ADD_AND_REMOVE";
 }
@@ -131,14 +132,13 @@ const KIND_RULES: Readonly<Record<SubjectFormExamKind, KindRule>> = {
 const SCIENCE_SET_COUNT = { min: 1, max: 2, size: 3 } as const;
 const SCIENCE_LIMITS: Readonly<Record<string, number>> = { LY: 1, HOA: 1, SINH: 1, SU: 0, DIA: 0 };
 const LIMITED_KINDS: readonly SubjectFormExamKind[] = ["HSA", "QDA"];
-/** Kỳ có môn MT dùng quy tắc MAPID kiểu HSA. SPT, SP2E chỉ có Toán là MT (UNI-2876), nên chỉ Toán của hai kỳ này đi luồng này. */
-const MAPID_RULE_KINDS: readonly SubjectFormExamKind[] = ["HSA", "QDA", "BCA", "SPT", "SP2E"];
+/** Môn của danh sách dòng có quy tắc MAPID riêng từng dòng. */
+const ROW_RULE_SUBJECTS: readonly string[] = ["VAN", "ANH"];
 
 function buildEntry(kind: SubjectFormExamKind, subject: string, form: SubjectFormKind): SubjectFormEntry {
   const rule = KIND_RULES[kind];
   const matrix = form === "MATRIX";
   const limited = LIMITED_KINDS.includes(kind) && subject in SCIENCE_LIMITS;
-  const usesMapidRules = MAPID_RULE_KINDS.includes(kind);
   return {
     form,
     percentEntry: rule.percent[form],
@@ -149,8 +149,8 @@ function buildEntry(kind: SubjectFormExamKind, subject: string, form: SubjectFor
     gradeMixedColumn: kind === "VACT" && subject === "TOAN",
     ...(limited ? { setCount: { ...SCIENCE_SET_COUNT }, shortAnswerMin: SCIENCE_LIMITS[subject]! } : {}),
     flexibleSets: kind === "VACT" && subject === "TOAN",
-    mapidFlow: !matrix ? "NONE" : usesMapidRules ? "HSA_RULES" : "SCOPE_AND_QUOTA",
-    setSource: matrix && (!usesMapidRules || (kind === "BCA" && subject === "SU")),
+    mapidFlow: !matrix && ROW_RULE_SUBJECTS.includes(subject) ? "ROW_RULES" : "HSA_RULES",
+    setSource: matrix && (kind === "VACT" || (kind === "BCA" && subject === "SU")),
     rowsEditable:
       subject === "VAN" ? "ADD_AND_REMOVE" : (kind === "HSCA" && subject === "ANH") || (kind === "VACT" && subject === "SCIENTIFIC_THINKING") ? "ADD_AND_SPLIT" : "NONE",
   };

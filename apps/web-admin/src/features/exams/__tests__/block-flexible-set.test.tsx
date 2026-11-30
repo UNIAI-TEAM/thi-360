@@ -57,7 +57,7 @@ function renderEditor(initial: QuestionBlock, options: { templateCode?: string; 
     return (
       <BlockEditor
         block={block}
-        section={options.section ?? SECTION}
+        section={{ ...(options.section ?? SECTION), blocks: [block] }}
         subjectCode={options.subjectCode ?? "TOAN"}
         locationText="Phần 2 · Toán học · nhóm 2 / 2"
         position={1}

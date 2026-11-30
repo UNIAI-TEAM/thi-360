@@ -6982,6 +6982,36 @@
       "basisTotal": "Total: {total} {unit}"
     },
     "mapidRules": {
+      "titleRow": "MAPID rules of this row",
+      "hintRow": "Apply to this row only. Counts sit inside the row count and the subject rules.",
+      "emptyRow": "This row has no rules of its own. It follows the subject rules.",
+      "captionRow": "MAPID rules of row {row}",
+      "addAriaRow": "Add a MAPID rule for row {row}",
+      "legacy": {
+        "title": "This subject uses the older MAPID scope and topic quotas",
+        "hint": "The older data is kept and can still be edited. Switch to MAPID rules to use the new selector; the saved version changes only after you save.",
+        "convert": "Switch to MAPID rules",
+        "blocked": "Cannot switch yet. {scope}: {reason}",
+        "reason": {
+          "QUOTA_LEVELS": "a topic quota is limited by grade or difficulty, which MAPID rules do not support.",
+          "QUOTA_GROUPS": "a topic quota counts only some groups. Move it into each group first.",
+          "QUOTA_PROMPT": "a topic quota counts prompts, while MAPID rules count questions only.",
+          "QUOTA_REFERENCE": "a topic quota is for comparison only, while MAPID rules are always required.",
+          "QUOTA_NO_NODES": "a topic quota has no MAPID. Attach one or delete the quota first.",
+          "QUOTA_PERCENT": "a topic quota has a percentage that does not match its saved count. Fix the count or the percentage first.",
+          "QUOTA_COUNT": "a topic quota exceeds the subject question count. Lower it first.",
+          "QUOTA_CHOICE": "the question count of this elective subject depends on the choice, and the older quotas drop questions differently from MAPID rules.",
+          "SCOPE_BOTH": "a MAPID scope is set on both the subject and a group, and MAPID rules would take only the common part. Remove one of them first.",
+          "SCOPE_SET": "a question set can switch only when its scope has exactly one MAPID and “Every sub-question belongs to the topic” is on."
+        }
+      },
+      "strands": {
+        "title": "Knowledge strands for comparison",
+        "hint": "Template strands without a MAPID: for comparison only, they do not limit the questions drawn.",
+        "questions": "{count, plural, one {# question} other {# questions}}",
+        "commands": "{count, plural, one {# prompt} other {# prompts}}",
+        "pending": "Awaiting mapping"
+      },
       "actions": "Actions",
       "add": "Add rule",
       "addAria": "Add a MAPID rule for {subject}",
@@ -7516,6 +7546,7 @@
         },
         "fullFormNotice": "This subject uses the full setup because it has settings the compact form cannot show.",
         "lock": {
+          "rowHasMapidRules": "This row has its own MAPID rules; delete them before splitting",
           "answerType": "The question type is set by the template and cannot change",
           "multiSubject": "A quota across several subjects is for comparison only",
           "omitted": "This group is omitted by the template and cannot be turned back on",
@@ -7572,23 +7603,19 @@
           "strandTitle": "{subject} knowledge strands"
         },
         "scope": {
-          "addQuota": "Add topic quota",
-          "addQuotaHint": "Opens the table of minimum questions per topic.",
           "hint": "Limit where the questions come from, by MAPID.",
           "title": "Scope and topic quotas"
         },
         "setSource": {
           "add": "Add condition",
           "added": "Added",
-          "empty": "No condition: the sets follow the scope of the subject.",
+          "empty": "No conditions yet: sets are not filtered by tags.",
           "groupName": "Question sets",
-          "hint": "MAPID and tags for the question sets only; single questions are not affected.",
+          "hint": "Tags of the question set group only; single questions do not change.",
           "kind": {
-            "MAPID": "MAPID",
             "TAGS": "Source tags"
           },
           "kindHint": {
-            "MAPID": "Only take sets under these MAPIDs",
             "TAGS": "Filter sets by tag, for example the kind of passage"
           },
           "menuLabel": "Conditions of the set source",
@@ -7838,6 +7865,7 @@
             "quantity": "Quantity"
           },
           "conditions": {
+            "mapidRules": "MAPID rules: {count, number}",
             "difficulty": "Difficulty",
             "grade": "Grade",
             "none": "None",

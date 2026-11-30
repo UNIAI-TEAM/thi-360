@@ -171,19 +171,18 @@ describe("màn môn (Toán HSA)", () => {
     expect(screen.queryByText("Có thay đổi chưa lưu")).not.toBeInTheDocument();
   }, 20_000);
 
-  it("nhóm V-ACT: bỏ chọn rồi chọn lại năng lực vẫn 'Theo phạm vi của môn', không thành phạm vi riêng 0 kiến thức (R1-4)", async () => {
+  it("nhóm V-ACT: bỏ chọn rồi chọn lại năng lực không hiện lại phạm vi cũ, không thành phạm vi riêng 0 kiến thức (R1-4)", async () => {
     const user = userEvent.setup();
     openStructure("ex-vact-f-001", "?block=blk-v1-1");
-    const scope = (await screen.findByText("Phạm vi kiến thức")).closest("fieldset")!;
     const competency = await screen.findByRole("checkbox", { name: "Sử dụng ngôn ngữ · Tiếng Việt" });
     expect(competency).toBeChecked();
-    expect(within(scope).getByText("Theo phạm vi của môn")).toBeInTheDocument();
+    expect(screen.queryByText("Phạm vi kiến thức")).not.toBeInTheDocument();
     await user.click(competency);
     expect(competency).not.toBeChecked();
-    expect(within(scope).getByText("Theo phạm vi của môn")).toBeInTheDocument();
+    expect(screen.queryByText("Phạm vi kiến thức")).not.toBeInTheDocument();
     await user.click(competency);
     expect(competency).toBeChecked();
-    expect(within(scope).getByText("Theo phạm vi của môn")).toBeInTheDocument();
+    expect(screen.queryByText("Phạm vi kiến thức")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Về màn môn" }));
     const groups = await screen.findByRole("region", { name: "Nhóm lấy câu" });
     expect(tableRow(groups, "Tiếng Việt").queryByText(/kiến thức riêng/)).not.toBeInTheDocument();

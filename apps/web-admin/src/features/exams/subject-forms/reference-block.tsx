@@ -56,13 +56,15 @@ interface ReferenceBlockProps {
   examQuotas: readonly ExamQuota[];
   onExamQuotas?: (examQuotas: ExamQuota[]) => void;
   topicError: TopicQuotaServerError;
+  /** Môn còn dữ liệu MAPID cũ: hiện bảng chỉ tiêu chủ đề cũ. */
+  legacy: boolean;
   onChange: (update: (section: ExamSection) => ExamSection) => void;
 }
 
 /** Chỉ tiêu mạch theo lệnh (V-SAT, chỉ đối chiếu): màn vẽ riêng ở khung (bảng "Mạch đối chiếu theo lệnh"), không nằm trong bảng chỉ tiêu chủ đề của mục. */
 const isStrand = (quota: TopicQuota) => quota.basis === "PROMPT" && quota.enforcement === "REFERENCE";
 
-export function ReferenceBlock({ section, entry, axes, labels, subjectName, count, budgetCount, rawInputs, reference, examQuotas, onExamQuotas, topicError, onChange }: ReferenceBlockProps) {
+export function ReferenceBlock({ section, entry, axes, labels, subjectName, count, budgetCount, rawInputs, reference, examQuotas, onExamQuotas, topicError, legacy, onChange }: ReferenceBlockProps) {
   const t = useTranslations("exams.subjectForm.rows.reference");
   const headingId = useId();
   const [userOpen, setUserOpen] = useState(false);
@@ -201,7 +203,7 @@ export function ReferenceBlock({ section, entry, axes, labels, subjectName, coun
           ))
         )}
         <ReferenceQuotas entries={quotaEntries} labels={labels} subjectName={subjectName} onApply={applyQuota} />
-        {percentable && (
+        {legacy && (percentable || topicQuotas.some((quota) => !isStrand(quota))) && (
           <TopicQuotaTable
             id={`${section.id}-reference`}
             quotas={topicQuotas.filter((quota) => !isStrand(quota))}
@@ -213,6 +215,7 @@ export function ReferenceBlock({ section, entry, axes, labels, subjectName, coun
             axes={axes}
             labels={labels}
             serverError={topicError}
+            entry={percentable ? undefined : "COUNT_ONLY"}
             hideGrade={!showGrade}
           />
         )}

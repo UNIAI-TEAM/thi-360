@@ -5,45 +5,19 @@ import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { BlockTagPicker } from "../components/block-tag-picker";
-import { KnowledgeScopeField } from "../components/knowledge-scope-field";
-import type { KnowledgeScope, QuestionBlock } from "../types";
+import type { QuestionBlock } from "../types";
 import type { MatrixBlockProps } from "./matrix-block-props";
 import { MATRIX_FIELDS } from "./matrix-blocking";
 import { roleBlocks } from "./matrix-form-model";
 
-type SourceCondition = "MAPID" | "TAGS";
-
-const hasScope = (scope: KnowledgeScope | null) => (scope?.nodeIds.length ?? 0) > 0;
-
-export function MatrixSetSource({ section, entry, subjectName, reference, onChange }: MatrixBlockProps) {
+export function MatrixSetSource({ section, reference, onChange }: MatrixBlockProps) {
   const t = useTranslations("exams.subjectForm.matrix.setSource");
   const set = roleBlocks(section).set;
-  const allowMapid = entry.mapidFlow !== "HSA_RULES";
-  const [shown, setShown] = useState<ReadonlySet<SourceCondition>>(
-    () =>
-      new Set([
-        ...(allowMapid && hasScope(set?.knowledgeScope ?? null) ? (["MAPID"] as const) : []),
-        ...((set?.tagCodes.length ?? 0) > 0 ? (["TAGS"] as const) : []),
-      ]),
-  );
-  const [openRequest, setOpenRequest] = useState(0);
+  const [shown, setShown] = useState((set?.tagCodes.length ?? 0) > 0);
   if (!set) return null;
 
   const patchSet = (patch: Partial<QuestionBlock>) =>
     onChange((current) => ({ ...current, blocks: current.blocks.map((block) => (block.id === set.id ? { ...block, ...patch } : block)) }));
-  const add = (kind: SourceCondition) => {
-    setShown((current) => new Set(current).add(kind));
-    if (kind === "MAPID") setOpenRequest((count) => count + 1);
-  };
-  const remove = (kind: SourceCondition) => {
-    setShown((current) => {
-      const next = new Set(current);
-      next.delete(kind);
-      return next;
-    });
-    patchSet(kind === "MAPID" ? { knowledgeScope: null } : { tagCodes: [] });
-  };
-  const kinds: SourceCondition[] = allowMapid ? ["MAPID", "TAGS"] : ["TAGS"];
   const scopeLabel = t("groupName");
 
   return (
@@ -61,37 +35,29 @@ export function MatrixSetSource({ section, entry, subjectName, reference, onChan
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent aria-label={t("menuLabel")} className="w-72 max-w-[calc(100vw-2rem)]">
-            {kinds.map((kind) => (
-              <DropdownMenuItem key={kind} disabled={shown.has(kind)} className="h-auto min-h-10 flex-col items-start gap-0 py-1.5" onSelect={() => add(kind)}>
-                <span>{t(`kind.${kind}`)}</span>
-                <span className="text-caption font-normal text-text-muted">{shown.has(kind) ? t("added") : t(`kindHint.${kind}`)}</span>
-              </DropdownMenuItem>
-            ))}
+            <DropdownMenuItem disabled={shown} className="h-auto min-h-10 flex-col items-start gap-0 py-1.5" onSelect={() => setShown(true)}>
+              <span>{t("kind.TAGS")}</span>
+              <span className="text-caption font-normal text-text-muted">{shown ? t("added") : t("kindHint.TAGS")}</span>
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {shown.size === 0 && <p className="text-body text-text-muted">{t("empty")}</p>}
-      {shown.has("MAPID") && (
-        <div className="flex flex-col gap-2" data-condition="MAPID">
-          <KnowledgeScopeField
-            value={set.knowledgeScope}
-            onChange={(knowledgeScope) => patchSet({ knowledgeScope })}
-            inherited={{ scope: section.knowledgeScope }}
-            reference={reference}
-            subjectCode={section.subjectCode}
-            name={`${subjectName} · ${scopeLabel}`}
-            openRequest={openRequest}
-          />
-          <Button type="button" variant="link" size="sm" className="self-start" aria-label={t("removeAria", { kind: t("kind.MAPID") })} onClick={() => remove("MAPID")}>
-            {t("remove")}
-          </Button>
-        </div>
-      )}
-      {shown.has("TAGS") && (
+      {!shown && <p className="text-body text-text-muted">{t("empty")}</p>}
+      {shown && (
         <div className="flex flex-col gap-2" data-condition="TAGS">
           <h5 className="text-label font-semibold text-text">{t("kind.TAGS")}</h5>
           <BlockTagPicker value={set.tagCodes} onChange={(tagCodes) => patchSet({ tagCodes })} options={reference.tags} scopeName={scopeLabel} />
-          <Button type="button" variant="link" size="sm" className="self-start" aria-label={t("removeAria", { kind: t("kind.TAGS") })} onClick={() => remove("TAGS")}>
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            className="self-start"
+            aria-label={t("removeAria", { kind: t("kind.TAGS") })}
+            onClick={() => {
+              setShown(false);
+              patchSet({ tagCodes: [] });
+            }}
+          >
             {t("remove")}
           </Button>
         </div>

@@ -58,6 +58,8 @@ interface MapidRuleDialogProps {
   reference: ContentReference;
   /** Quy tắc đang sửa; `null`: thêm mới. */
   rule: MapidRule | null;
+  /** Phạm vi khóa của quy tắc (`null`: toàn môn); bỏ trống: người dùng chọn. */
+  lockedScope?: string | null;
   onSave: (rule: MapidRule, options?: { replaceIds?: readonly string[] }) => void;
   /** Chuyển hộp thoại sang sửa một quy tắc hiện có (khi phát hiện trùng, bao hàm hoặc xung đột). */
   onOpenRule?: (ruleId: string) => void;
@@ -73,7 +75,7 @@ export function MapidRuleDialog(props: MapidRuleDialogProps) {
     const prevKey = prevRuleKeyRef.current;
     prevRuleKeyRef.current = currentKey;
     if (prevKey !== null && currentKey !== null && prevKey !== currentKey) {
-      contentRef.current?.querySelector<HTMLElement>('[data-testid="mapid-rule-scope"] [role="combobox"]')?.focus();
+      contentRef.current?.querySelector<HTMLElement>('[data-testid="mapid-rule-scope"] :is([role="combobox"], [tabindex="-1"])')?.focus();
     }
   }, [currentKey]);
 
@@ -86,7 +88,7 @@ export function MapidRuleDialog(props: MapidRuleDialogProps) {
   );
 }
 
-function RuleForm({ section, groups, subjectName, reference, rule, onOpenChange, onSave, onOpenRule }: MapidRuleDialogProps) {
+function RuleForm({ section, groups, subjectName, reference, rule, lockedScope, onOpenChange, onSave, onOpenRule }: MapidRuleDialogProps) {
   const t = useTranslations("exams.mapidRules.dialog");
   const tContent = useTranslations("content");
   const tGroups = useTranslations("exams.structure.subject.groups");
@@ -99,7 +101,7 @@ function RuleForm({ section, groups, subjectName, reference, rule, onOpenChange,
   const conditionErrorId = useId();
   const crossCheckId = useId();
 
-  const [form, setForm] = useState<MapidRuleForm>(() => (rule ? formFromRule(rule) : emptyRuleForm(draftId("mr"))));
+  const [form, setForm] = useState<MapidRuleForm>(() => (rule ? formFromRule(rule) : emptyRuleForm(draftId("mr"), lockedScope ?? null)));
   const [picking, setPicking] = useState(false);
   /** Ô số đang giữ chữ sai định dạng: `BlockNumberInput` giữ giá trị hợp lệ cuối nên cần khóa nút Lưu (R1-F7). */
   const [numberInvalid, setNumberInvalid] = useState(false);
@@ -459,15 +461,22 @@ function RuleForm({ section, groups, subjectName, reference, rule, onOpenChange,
     onSave(next, options);
   };
 
-  const pickerWithin = useMemo(
+  const subjectSource = useMemo(
     () => (form.groupId ? subjectSourceNodes(view.mapidRules ?? [], form.id) : null),
     [form.groupId, form.id, view],
+  );
+  const pickerWithin = useMemo(
+    () => {
+      if (subjectSource || lockedScope === undefined) return subjectSource;
+      return reference.knowledgeTree.filter((node) => node.subjectCode === section.subjectCode).map((node) => node.id);
+    },
+    [subjectSource, lockedScope, reference, section.subjectCode],
   );
   const pickerExcluded = useMemo(
     () => (form.groupId ? onlyElsewhereNodes(view, form.groupId, form.id) : null),
     [form.groupId, form.id, view],
   );
-  const pickerLimited = !!pickerWithin || (pickerExcluded?.length ?? 0) > 0;
+  const pickerLimited = !!subjectSource || (pickerExcluded?.length ?? 0) > 0;
   const saveDescribedBy = [
     form.type === null && typeErrorId,
     form.nodeIds.length === 0 && nodesErrorId,
@@ -487,24 +496,32 @@ function RuleForm({ section, groups, subjectName, reference, rule, onOpenChange,
       <div className="grid grid-cols-1 gap-5 p-1 md:grid-cols-2 md:items-start">
         <div className="flex min-w-0 flex-col gap-4">
           <div data-testid="mapid-rule-scope">
-            <FormField label={t("scope.legend")} hint={scopeHint} error={groupGone ? t("issues.GROUP_MISSING") : undefined}>
-              {(controlProps) => (
-                <Select
-                  {...controlProps}
-                  name={`${form.id}-scope`}
-                  value={scopeValue}
-                  placeholder={
-                    groupGone
-                      ? rule?.deletedGroupName
-                        ? t("scope.deletedNamed", { name: rule.deletedGroupName })
-                        : t("scope.deletedUnnamed")
-                      : undefined
-                  }
-                  onValueChange={handleScopeChange}
-                  options={scopeOptions}
-                />
-              )}
-            </FormField>
+            {lockedScope !== undefined ? (
+              <p tabIndex={-1} className={cn("flex min-w-0 flex-col gap-0.5 rounded-md", focusRing)}>
+                <span className="text-field-label font-medium text-text-secondary">{t("scope.legend")}</span>
+                <span className="text-body font-medium wrap-anywhere text-text">{scopeOptions.find((option) => option.value === scopeValue)?.label}</span>
+                <span className="text-caption text-text-muted">{scopeHint}</span>
+              </p>
+            ) : (
+              <FormField label={t("scope.legend")} hint={scopeHint} error={groupGone ? t("issues.GROUP_MISSING") : undefined}>
+                {(controlProps) => (
+                  <Select
+                    {...controlProps}
+                    name={`${form.id}-scope`}
+                    value={scopeValue}
+                    placeholder={
+                      groupGone
+                        ? rule?.deletedGroupName
+                          ? t("scope.deletedNamed", { name: rule.deletedGroupName })
+                          : t("scope.deletedUnnamed")
+                        : undefined
+                    }
+                    onValueChange={handleScopeChange}
+                    options={scopeOptions}
+                  />
+                )}
+              </FormField>
+            )}
           </div>
 
           <div className="flex min-w-0 flex-col gap-1.5">

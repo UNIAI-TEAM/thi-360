@@ -100,7 +100,10 @@ describe("Khớp biểu mẫu: một điều không khớp, một mình (FTM R-2
   it("MT: nhóm đơn hoặc điền có phạm vi hay nhãn riêng; dữ liệu cũ chưa ở chế độ MAPID và chùm còn tag khi tắt Nguồn chùm đều rơi về MD", () => {
     const scope = { nodeIds: ["m1"] };
     expect(mt("VACT", "TOAN", {}, [block("a", { knowledgeScope: scope })])).toBe("BLOCK_SCOPE_OR_TAGS");
-    expect(mt("VACT", "TOAN", {}, [block("a"), setBlock("c", 1, 3, { knowledgeScope: scope, tagCodes: ["T"] })])).toBe("FITS");
+    expect(mt("VACT", "TOAN", {}, [block("a"), setBlock("c", 1, 3, { knowledgeScope: scope, tagCodes: ["T"] })])).toBe("BLOCK_SCOPE_OR_TAGS");
+    expect(mt("VACT", "TOAN", {}, [block("a"), setBlock("c", 1, 3, { tagCodes: ["T"] })])).toBe("FITS");
+    // Năng lực riêng của nhóm đơn không có ô trong MT và không thuộc quy tắc MAPID.
+    expect(mt("VACT", "TOAN", { mapidMode: "ALL" }, [block("a", { knowledgeScope: { nodeIds: [], competencyCodes: ["NL"] } })])).toBe("BLOCK_SCOPE_OR_TAGS");
     // Chưa chuyển sang MAPID (mapidMode undefined): phạm vi cũ cấp nhóm (kể cả trên chùm) rơi về MD.
     expect(mt("QDA", "TOAN", {}, [block("a", { knowledgeScope: scope })])).toBe("BLOCK_SCOPE_OR_TAGS");
     expect(mt("QDA", "LY", {}, [block("a"), setBlock("c", 1, 3, { knowledgeScope: scope })])).toBe("BLOCK_SCOPE_OR_TAGS");

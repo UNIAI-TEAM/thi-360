@@ -6,7 +6,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { focusExamQuotaWhenReady } from "../exam-overview";
-import { focusMapidRuleWhenReady } from "../mapid-rules";
+import { focusMapidRuleWhenReady, isReferenceStrand, mapidViewMode, recomputeChangedRules } from "../mapid-rules";
 import { useContentReference, useReferenceLookup } from "@/features/content/queries";
 import type { ContentReference } from "@/features/content/types";
 import { getErrorStatus } from "@/lib/api/query-client";
@@ -17,6 +17,7 @@ import {
   hsaNeedsNormalizing,
   isHsaExam,
   normalizeHsaParts,
+  supportsMapidRules,
   useHsaNormalizedDraft,
 } from "../hsa-enforcement";
 import { strandTable } from "../reference-distribution";
@@ -72,6 +73,7 @@ import { reviewHref } from "./exam-review-shared";
 import { showsStructureVersion, StructureVersionPicker } from "./structure-version-picker";
 import { SubjectChoiceNav } from "./subject-choice-nav";
 import { PracticeReviewSubjectPanel } from "./practice-review-subject-panel";
+import { ReferenceStrands } from "./reference-strands";
 import { ScoringExamples, StrandReference } from "./scoring-examples";
 import { useUnsavedChangesGuard } from "@/features/shell/unsaved-changes-guard";
 import { DIFFICULTY_FIELD, OVER_BUDGET } from "../difficulty-budget";
@@ -250,7 +252,7 @@ function StructureEditor({
   const draftJson = JSON.stringify(draft);
   /** Mọi lần sửa của người dùng: Ngữ văn thêm, xóa, đổi dòng thì số câu, điểm của phần và thứ tự câu đổi theo (R-17). */
   const editDraft = (update: (parts: ExamPart[]) => ExamPart[]) =>
-    setDraft((parts) => (reviewMode ? update(parts) : syncLiterature(exam.kind, parts, update(parts))));
+    setDraft((parts) => (reviewMode ? update(parts) : recomputeChangedRules(parts, syncLiterature(exam.kind, parts, update(parts)))));
   const literature = (section: ExamSection) => !reviewMode && isLiteratureSection(exam.kind, section.subjectCode);
   const draftDirty = draftJson !== baseline || JSON.stringify(quotas) !== quotaBaseline;
   // Nhập thô của biểu mẫu theo môn (FTM R-15): giá trị đã gõ mà chưa ghi được vào bản nháp. Sống theo phiên của view, không vào `PUT`.
@@ -452,6 +454,7 @@ function StructureEditor({
           : t("allocationBlocked");
       if (!blocker) selectNow({ kind: "exam" });
       else selectNow(blocker.blockId ? { kind: "block", blockId: blocker.blockId } : { kind: "section", sectionId: blocker.sectionId });
+      if (blocker?.ruleId) void focusMapidRuleWhenReady(blocker.ruleId);
       if (!options.onFailed) notify.error(message);
       announce(message);
       options.onFailed?.(message);
@@ -702,6 +705,12 @@ function StructureEditor({
     sectionContext && !rendersReviewPanel(sectionContext.section, reviewMode)
       ? strandTable(sectionContext.section, quotas, exam.scope)
       : null;
+
+  const section = sectionContext?.section;
+  const strandMode = section && supportsMapidRules(exam.kind, section.subjectCode) && !rendersReviewPanel(section, reviewMode) ? mapidViewMode(section) : null;
+  // Bảng "Mạch đối chiếu theo lệnh" đã liệt kê mạch theo lệnh; trình cũ đã liệt kê mạch theo câu.
+  const referenceStrands =
+    strandMode === null ? [] : (section?.topicQuotas ?? []).filter((quota) => isReferenceStrand(quota) && !(quota.basis === "PROMPT" && sectionStrandTable));
 
   return (
     <div className="@container flex flex-col gap-4">
@@ -1032,6 +1041,11 @@ function StructureEditor({
               />
             ) : null}
 
+            {referenceStrands.length > 0 && (
+              <div className="border-t border-border px-4 py-5 sm:px-6">
+                <ReferenceStrands quotas={referenceStrands} />
+              </div>
+            )}
             {sectionStrandTable && sectionContext && (
               <div className="border-t border-border px-4 py-5 sm:px-6">
                 <StrandReference

@@ -25,7 +25,7 @@ export function splitUnits(block: QuestionBlock): number {
 }
 
 /** Trạng thái nút tách của một dòng. Thứ tự lý do: khóa dòng, khóa dạng, rồi điều kiện riêng, cỡ linh hoạt, tạm bỏ qua. */
-export function splitState(block: QuestionBlock, section: Pick<ExamSection, "topicQuotas">, entry: Pick<SubjectFormEntry, "rowsEditable">, context: RowContext): SplitState {
+export function splitState(block: QuestionBlock, section: Pick<ExamSection, "topicQuotas" | "mapidRules">, entry: Pick<SubjectFormEntry, "rowsEditable">, context: RowContext): SplitState {
   if (entry.rowsEditable !== "ADD_AND_SPLIT") return { status: "HIDDEN" };
   const locks = rowLocks(block, context);
   if (locks.counts) return { status: "LOCKED", reason: "rowCounts" };
@@ -33,6 +33,7 @@ export function splitState(block: QuestionBlock, section: Pick<ExamSection, "top
   if (block.omitted === true) return { status: "LOCKED", reason: "rowOmitted" };
   if (isFlexibleSet(block)) return { status: "LOCKED", reason: "rowNoSetSize" };
   if (hasOwnConditions(block, section)) return { status: "LOCKED", reason: "rowHasConditions" };
+  if (section.mapidRules?.some((rule) => rule.groupId === block.id)) return { status: "LOCKED", reason: "rowHasMapidRules" };
   const units = splitUnits(block);
   return units >= 2 ? { status: "OPEN", units } : { status: "HIDDEN" };
 }

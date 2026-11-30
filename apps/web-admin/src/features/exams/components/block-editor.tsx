@@ -15,7 +15,7 @@ import { applyTopicTotal, countFromPercent, ratePercent } from "../allocation";
 import type { MatrixAxes } from "../matrix";
 import { roundForDisplay } from "../display-number";
 import { blockPointsEach, emptyMatrix, isFlexibleSet, isSetBlock, validateBlock } from "../matrix";
-import { supportsMapidRules, useHsaExam } from "../hsa-enforcement";
+import { useSupportsMapidRules } from "../hsa-enforcement";
 import { mapidViewMode } from "../mapid-rules";
 import { useAvailableQuestions } from "../queries";
 import type { RawInputStore } from "../subject-forms/raw-input-store";
@@ -153,9 +153,8 @@ export function BlockEditor({
         }
       : {};
   const anchor = (field: BlockField) => blockFieldAnchor(block.id, field);
-  // Môn dùng quy tắc MAPID (môn MT của HSA, QDA, BCA; Toán của SPT, SP2E): phạm vi và chỉ tiêu chủ đề của nhóm không còn dùng, thay bằng quy tắc của môn.
-  const hsaContext = useHsaExam();
-  const mapidMode = hsaContext || supportsMapidRules(examKind, section.subjectCode) ? mapidViewMode(section) : null;
+  // Môn dùng quy tắc MAPID: phạm vi và chỉ tiêu chủ đề của nhóm không còn dùng, thay bằng quy tắc của môn.
+  const mapidMode = useSupportsMapidRules(examKind, section.subjectCode) ? mapidViewMode(section) : null;
 
   // Bấm lỗi: tiêu điểm vào đúng ô của lỗi, từ vùng tổng hợp (yêu cầu trong bộ nhớ) hoặc từ tab Kiểm tra (`?block=&field=`).
   const fieldRequest = useBlockFieldRequest(block.id);

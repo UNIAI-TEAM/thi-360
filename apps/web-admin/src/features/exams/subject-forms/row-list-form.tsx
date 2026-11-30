@@ -4,13 +4,17 @@ import { Badge, Button, cn, IconButton } from "@thi360/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Lock, Plus, X } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { flushSync } from "react-dom";
 import { Fragment, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import type { QuestionType } from "@/features/content/types";
 import { AudioChip, sectionAudio } from "../components/block-row-metrics";
 import { ExamName, labelBeforeName, richNodes } from "../components/exam-review-shared";
+import { KnowledgeScopeField } from "../components/knowledge-scope-field";
+import { MapidLegacyNotice, MapidSection } from "../components/mapid-section";
 import { ScrollableTable } from "../components/scrollable-table";
 import { EXAMS_QUERY_KEYS } from "../keys";
 import { addLiteratureRow, MAX_PART_ROWS, newLiteratureRow, removableRow, removeLiteratureRow, rowLimitReached } from "../literature-rows";
+import { MAPID_RULE_TARGET_EVENT, mapidViewMode } from "../mapid-rules";
 import { isFlexibleSet, isSetBlock } from "../matrix";
 import { sectionCaseCounts, subjectAllocation } from "../subject-matrix";
 import type { ExamDetail, ExamTemplate, QuestionBlock } from "../types";
@@ -96,8 +100,22 @@ export function RowListForm({
     };
   }, []);
 
+  const openRule = useEffectEvent((ruleId: string) => {
+    const blockId = entry?.mapidFlow === "ROW_RULES" && section.mapidMode === "MATRIX" ? section.mapidRules?.find((rule) => rule.id === ruleId)?.groupId : null;
+    return !!blockId && blockId !== openId && openRow(blockId, null);
+  });
+  useEffect(() => {
+    const onRule = (event: Event) => {
+      // Vẽ ngay màn sửa dòng để bảng quy tắc của dòng có mặt khi nơi gọi đặt tiêu điểm.
+      if (flushSync(() => openRule((event as CustomEvent<string>).detail))) event.preventDefault();
+    };
+    document.addEventListener(MAPID_RULE_TARGET_EVENT, onRule);
+    return () => document.removeEventListener(MAPID_RULE_TARGET_EVENT, onRule);
+  }, []);
+
   if (!entry) return null;
 
+  const mapidMode = mapidViewMode(section);
   const cases = sectionCaseCounts(section, option);
   const count = cases[0] ?? null;
   const budgetCount = cases.at(-1) ?? null;
@@ -150,7 +168,7 @@ export function RowListForm({
     return figures.points === null ? null : t("table.figures.plainPoints", { count: figures.questions, points: figures.points });
   };
   const conditionsText = (block: QuestionBlock) => {
-    const summary = conditionSummary(block);
+    const summary = conditionSummary(block, mapidMode === null ? undefined : section);
     return summary.length === 0 ? t("table.conditions.none") : summary.map((item) => t(`table.conditions.${item.key}`, { count: item.count ?? 0 })).join(" · ");
   };
   const segmentOf = (block: QuestionBlock) => {
@@ -350,6 +368,7 @@ export function RowListForm({
                                 reference={reference}
                                 topicError={topicError}
                                 onChange={(patch) => onChange((current) => writeRow(current, editing.id, patch))}
+                                onRules={(mapidRules) => onChange((current) => ({ ...current, mapidRules }))}
                                 onClose={closeEditor}
                                 focusNonce={focusNonce}
                                 focusField={focusField}
@@ -399,7 +418,25 @@ export function RowListForm({
           )}
         </section>
 
+        {mapidMode === null ? (
+          <>
+            <MapidLegacyNotice section={section} onChange={onChange} />
+            {(section.knowledgeScope?.nodeIds.length ?? 0) > 0 && (
+              <KnowledgeScopeField
+                value={section.knowledgeScope}
+                onChange={(knowledgeScope) => onChange((current) => ({ ...current, knowledgeScope }))}
+                reference={reference}
+                subjectCode={section.subjectCode}
+                name={subjectName}
+              />
+            )}
+          </>
+        ) : (
+          <MapidSection section={section} subjectName={subjectName} reference={reference} onChange={onChange} subjectOnly={entry.mapidFlow === "ROW_RULES"} />
+        )}
+
         <ReferenceBlock
+          legacy={mapidMode === null}
           section={section}
           entry={entry}
           axes={axes}

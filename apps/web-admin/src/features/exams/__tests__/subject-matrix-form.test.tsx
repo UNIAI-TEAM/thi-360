@@ -420,15 +420,17 @@ describe("MT: QDA/BCA dùng quy tắc MAPID giống HSA (UNI-1729, UNI-1731) & V
     expect(screen.queryByText("Có thay đổi chưa lưu")).not.toBeInTheDocument();
   });
 
-  it("scopeAndQuotaFlow: V-ACT Toán có Phạm vi kiến thức và nút Thêm chỉ tiêu chủ đề; chưa có dòng thì không hiện bảng, bấm mới hiện", async () => {
+  it("mapidRulesFlow: V-ACT Toán mới có hai chế độ MAPID, không còn Phạm vi kiến thức và chỉ tiêu chủ đề; chọn ma trận mới hiện bảng quy tắc", async () => {
     const user = userEvent.setup();
     await openSection("sec-toan", [wirePart([wireQdaScience("sec-toan", "TOAN")])], "VACT");
-    expect(await screen.findByRole("heading", { level: 3, name: "Phạm vi và chỉ tiêu chủ đề" })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /Toàn môn/ })).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: "Không giới hạn MAPID" })).toBeChecked();
+    expect(screen.queryByRole("radio", { name: /Toàn môn/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 3, name: "Phạm vi và chỉ tiêu chủ đề" })).not.toBeInTheDocument();
     expect(screen.queryByRole("table", { name: /chỉ tiêu chủ đề/i })).not.toBeInTheDocument();
     expect(screen.queryByText("Phần còn lại")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Thêm chỉ tiêu chủ đề" }));
-    expect(await screen.findByRole("heading", { name: /Chỉ tiêu chủ đề/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Thêm chỉ tiêu chủ đề" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Theo ma trận MAPID" }));
+    expect(await screen.findByTestId("mapid-rules-table")).toBeInTheDocument();
   });
 
   it("bài đã có dòng chỉ tiêu chủ đề hiện bảng sẵn, không hiện nút mở bảng", async () => {
@@ -438,14 +440,14 @@ describe("MT: QDA/BCA dùng quy tắc MAPID giống HSA (UNI-1729, UNI-1731) & V
     expect(screen.queryByText("Mở bảng số câu tối thiểu theo từng chủ đề.")).not.toBeInTheDocument();
   });
 
-  it("V-ACT Toán: Nguồn chùm chỉ hiện ở nhóm chùm; không có điều kiện nào thì hiện dòng trống; menu Thêm điều kiện có MAPID và Nhãn nguồn", async () => {
+  it("V-ACT Toán: Nguồn chùm chỉ hiện ở nhóm chùm; không có điều kiện nào thì hiện dòng trống; menu Thêm điều kiện chỉ có Nhãn nguồn", async () => {
     const user = userEvent.setup();
     await openSection("sec-toan", [wirePart([wireQdaScience("sec-toan", "TOAN", { fill: 0 })])], "VACT");
     const source = await screen.findByRole("heading", { level: 4, name: "Nguồn chùm" });
     expect(within(source.closest("[data-form-field]") as HTMLElement).getByText(/Chưa có điều kiện/)).toBeInTheDocument();
     await user.click(within(source.closest("[data-form-field]") as HTMLElement).getByRole("button", { name: "Thêm điều kiện" }));
-    expect(await screen.findByRole("menuitem", { name: /MAPID/ })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: /Nhãn nguồn/ })).toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: /Nhãn nguồn/ })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /MAPID/ })).not.toBeInTheDocument();
   });
 
   it("setSourceOnlyTouchesSetGroup: nhãn nguồn của chùm chỉ đổi `tagCodes` của nhóm chùm; môn, nhóm đơn và nhóm điền không đổi", async () => {
@@ -490,21 +492,11 @@ describe("MT: QDA/BCA dùng quy tắc MAPID giống HSA (UNI-1729, UNI-1731) & V
     const selectedList = within(source).getByRole("list", { name: /Question sets/ });
     expect(selectedList.getAttribute("aria-label")).not.toContain("Chùm");
 
-    // R1-5: mở nhánh MAPID (`KnowledgeScopeField`, matrix-set-source.tsx:80) trên bản en → KnowledgePickerDialog phải dùng "Question sets", không rò "Chùm".
+    // R-18: Nguồn chùm không còn nhánh MAPID.
     await user.click(within(source).getByRole("button", { name: "Add condition" }));
-    await user.click(await screen.findByRole("menuitem", { name: /^MAPID/ }));
-    const mapidCondition = source.querySelector('[data-condition="MAPID"]') as HTMLElement | null;
-    expect(mapidCondition).not.toBeNull();
-    await user.click(within(mapidCondition!).getByRole("radio", { name: "By topic" }));
-    await user.click(within(mapidCondition!).getByRole("button", { name: "Choose knowledge" }));
-
-    const picker = await screen.findByRole("dialog", { name: "Choose knowledge (MAPID)" });
-    const pickerDesc = within(picker).getByText(/^Scope of /);
-    expect(pickerDesc).toHaveTextContent("Question sets");
-    expect(pickerDesc).not.toHaveTextContent("Chùm");
-    expect(pickerDesc.textContent).not.toMatch(/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i);
-    await user.click(within(picker).getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await screen.findByRole("menuitem", { name: /Source tags/ })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /^MAPID/ })).toBeNull();
+    await user.keyboard("{Escape}");
 
     for (const el of source.querySelectorAll("[aria-label]")) {
       expect(el.getAttribute("aria-label")).not.toMatch(/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i);
@@ -557,28 +549,26 @@ describe("MT: chỗ gắn theo kỳ (ADV:CR-2:2; R-3, R-15)", () => {
 });
 
 describe("MT: bàn phím và focus (CR-2 AC-10; R1-3, R1-6)", () => {
-  it("Thêm chỉ tiêu chủ đề bằng bàn phím: Enter mở bảng và đưa focus về nút Thêm chỉ tiêu chủ đề của bảng; Enter nữa thêm dòng chờ mapping", async () => {
+  it("chế độ MAPID bằng bàn phím: mũi tên chọn Theo ma trận MAPID, bảng quy tắc hiện, Enter ở Thêm quy tắc mở hộp thoại", async () => {
     const user = userEvent.setup();
     await openSection("sec-toan", [wirePart([wireQdaScience("sec-toan", "TOAN")])], "VACT");
-    const reveal = await screen.findByRole("button", { name: "Thêm chỉ tiêu chủ đề" });
-    reveal.focus();
+    (await screen.findByRole("radio", { name: "Không giới hạn MAPID" })).focus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("radio", { name: "Theo ma trận MAPID" })).toBeChecked();
+    (await screen.findByTestId("mapid-rule-add")).focus();
     await user.keyboard("{Enter}");
-    await waitFor(() => expect(document.activeElement).toHaveAttribute("data-topic-add"));
-    expect(document.activeElement).toHaveAccessibleName("Thêm chỉ tiêu chủ đề");
-    await user.keyboard("{Enter}");
-    expect(await screen.findByText("Chờ mapping")).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Thêm quy tắc" })).toBeInTheDocument();
   });
 
-  it("Nguồn chùm bằng bàn phím: Enter mở menu, ArrowDown tới Nhãn nguồn, Enter chọn; mục Nhãn nguồn hiện, menu đóng và focus về nút Thêm điều kiện", async () => {
+  it("Nguồn chùm bằng bàn phím: Enter mở menu tại Nhãn nguồn (mục duy nhất), Enter chọn; mục Nhãn nguồn hiện, menu đóng và focus về nút Thêm điều kiện", async () => {
     const user = userEvent.setup();
     await openSection("sec-toan", [wirePart([wireQdaScience("sec-toan", "TOAN", { fill: 0 })])], "VACT");
     const source = (await screen.findByRole("heading", { level: 4, name: "Nguồn chùm" })).closest("[data-form-field]") as HTMLElement;
     const trigger = within(source).getByRole("button", { name: "Thêm điều kiện" });
     trigger.focus();
     await user.keyboard("{Enter}");
-    expect(await screen.findByRole("menuitem", { name: /MAPID/ })).toHaveFocus();
-    await user.keyboard("{ArrowDown}");
-    expect(screen.getByRole("menuitem", { name: /Nhãn nguồn/ })).toHaveFocus();
+    expect(await screen.findByRole("menuitem", { name: /Nhãn nguồn/ })).toHaveFocus();
+    expect(screen.getAllByRole("menuitem")).toHaveLength(1);
     await user.keyboard("{Enter}");
     expect(await within(source).findByRole("heading", { level: 5, name: "Nhãn nguồn" })).toBeInTheDocument();
     expect(source.querySelector('[data-condition="MAPID"]')).toBeNull();

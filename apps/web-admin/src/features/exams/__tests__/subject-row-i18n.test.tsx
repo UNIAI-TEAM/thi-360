@@ -221,6 +221,7 @@ describe("CR-3 bản en: data-exam-content, aria-labelledby và số ít/số nh
         reference={reference}
         topicError={null}
         onChange={() => undefined}
+        onRules={() => undefined}
         onClose={() => undefined}
         focusNonce={0}
         focusField={null}
@@ -262,6 +263,7 @@ describe("CR-3 bản en: data-exam-content, aria-labelledby và số ít/số nh
           reference={reference}
           topicError={null}
           onChange={() => undefined}
+          onRules={() => undefined}
           onClose={() => undefined}
           focusNonce={0}
           focusField={null}

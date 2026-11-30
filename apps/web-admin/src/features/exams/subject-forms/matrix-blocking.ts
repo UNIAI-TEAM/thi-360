@@ -23,8 +23,6 @@ export const MATRIX_FIELDS = {
   single: "SINGLE",
   fill: "FILL",
   setSource: "SET_SOURCE",
-  scope: "SCOPE",
-  topicQuotas: "TOPIC_QUOTAS",
   rowCount: (blockId: string) => `COUNT:${blockId}`,
   rowSets: (blockId: string) => `SETS:${blockId}`,
   rowSetSize: (blockId: string) => `SET_SIZE:${blockId}`,

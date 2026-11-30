@@ -5,7 +5,7 @@ export interface MatrixField {
   sectionId: string;
   name: string;
   blockId?: string;
-  /** Quy tắc MAPID đích của HSA MT (`data-field="mapid-rule-<id>"`). */
+  /** Quy tắc MAPID đích của MT (`data-field="mapid-rule-<id>"`). */
   ruleId?: string;
 }
 

@@ -1,19 +1,18 @@
 "use client";
 
-import { cn, focusRing } from "@thi360/ui";
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { indexKnowledge } from "@/features/content/knowledge-tree";
 import type { ContentReference } from "@/features/content/types";
-import { KnowledgeScopeField, MapidModeField } from "../components/knowledge-scope-field";
-import { MapidRulesTable, useMapidRuleText } from "../components/mapid-rules-table";
+import { KnowledgeScopeField } from "../components/knowledge-scope-field";
+import { useMapidRuleText } from "../components/mapid-rules-table";
+import { MapidLegacyNotice, MapidSection } from "../components/mapid-section";
 import { TopicQuotaTable } from "../components/topic-quota-table";
 import { allocatedRuleQuestions } from "../mapid-rule-form-conflicts";
-import { deletedGroupRules, groupEffectiveRules, mapidViewMode } from "../mapid-rules";
+import { groupEffectiveRules, mapidViewMode } from "../mapid-rules";
 import type { ExamSection, KnowledgeScope, QuestionBlock } from "../types";
 import type { MatrixBlockProps, MatrixKindSlotOptions } from "./matrix-block-props";
 import { structureOf } from "./matrix-form-model";
-import { MATRIX_MAPID_RULES_FIELD } from "./navigation";
 
 function isHsaStrandSubject(subjectCode: string): boolean {
   return subjectCode === "SU" || subjectCode === "DIA";
@@ -59,13 +58,7 @@ export function MatrixFormHsa({ section, subjectName, total, axes, labels, refer
 
   const mapidContent =
     mode !== null ? (
-      <div data-form-field={MATRIX_MAPID_RULES_FIELD} className={cn("flex flex-col gap-4 rounded-md", focusRing)}>
-        <MapidModeField
-          mode={mode}
-          onModeChange={(nextMode) => onChange((current) => ({ ...current, mapidMode: nextMode }))}
-          ruleCount={section.mapidRules?.length ?? 0}
-          invalidCount={deletedGroupRules(section).length}
-        />
+      <MapidSection section={section} subjectName={subjectName} reference={reference} onChange={onChange}>
         {strand && mode === "MATRIX" && (
           <div data-testid="hsa-mapid-allocation" className="flex flex-col gap-1 text-caption">
             <p className="font-medium text-text">
@@ -81,18 +74,10 @@ export function MatrixFormHsa({ section, subjectName, total, axes, labels, refer
             <p className="text-text-muted">{tHsa("orderNote")}</p>
           </div>
         )}
-        {mode === "MATRIX" && (
-          <MapidRulesTable
-            section={section}
-            groups={section.blocks}
-            subjectName={subjectName}
-            reference={reference}
-            onChange={(rules) => onChange((current) => ({ ...current, mapidRules: rules }))}
-          />
-        )}
-      </div>
+      </MapidSection>
     ) : (
       <div className="flex flex-col gap-4">
+        <MapidLegacyNotice section={section} onChange={onChange} />
         <div className="flex flex-col gap-0.5">
           <h3 className="text-title font-semibold text-text">{tScope("title")}</h3>
           <p className="text-caption text-text-muted">{tScope("hint")}</p>
