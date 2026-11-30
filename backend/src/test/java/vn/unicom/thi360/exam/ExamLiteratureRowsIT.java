@@ -49,7 +49,7 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"HSA", "QDA", "SP2E", "SPT", "HSCA", "VSAT"})
+    @ValueSource(strings = {"HSA", "QDA", "BCA", "SP2E", "SPT", "HSCA", "VSAT"})
     void addedRowsAreGeneratedWithTheirTypeAndTheExamPublishes(String kind) throws Exception {
         String base = create(kind, "SUBJECT", null, "VAN", null);
         JsonNode before = structure(base);
@@ -74,6 +74,33 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
             assertThat(item.path("children")).hasSize(5);
         });
         publish(base);
+    }
+
+    /** ES-Q-4: THPTQG Ngữ văn is edited like the others, and the ban of its template on publishing stays. */
+    @Test
+    void addedRowsOfThptqgAreGeneratedAndOnlyTheTemplateBanIsLeft() throws Exception {
+        String base = create("THPTQG", "SUBJECT", null, "VAN", null);
+        JsonNode before = structure(base);
+        fillSource(addRow(before.deepCopy(), 2, null).path("requiredPointsPerQuestion").decimalValue());
+        assertThat(errors(check(base))).containsExactly("TEMPLATE_NOT_PUBLISHABLE");
+        ObjectNode edited = before.deepCopy();
+        String single = addRow(edited, 2, null).path("name").asText();
+        String set = addRow(edited, 5, 5).path("name").asText();
+        save(base, before, edited);
+
+        JsonNode result = check(base);
+        assertThat(errors(result)).as(issues(result).toString()).containsExactly("TEMPLATE_NOT_PUBLISHABLE");
+        JsonNode saved = structure(base);
+        JsonNode paper = preview(base);
+        assertThat(items(paper, blockId(saved, single))).hasSize(2);
+        assertThat(items(paper, blockId(saved, set))).hasSize(1).allSatisfy(item -> assertThat(item.path("children")).hasSize(5));
+        ObjectNode body = mapper.createObjectNode().put("expectedRevision", exam(base).path("revision").asLong());
+        body.putArray("pathIds").add("default");
+        JsonNode refused = mapper.readTree(mockMvc.perform(post(base + "/publish").with(asUser(Permissions.EXAM_PUBLISH))
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON).content(body.toString()))
+                .andExpect(status().is4xxClientError()).andReturn().getResponse().getContentAsString());
+        assertThat(refused.path("code").asText()).isEqualTo("PATH_NOT_VALID");
     }
 
     @Test
@@ -150,6 +177,68 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
 
         save(base, structure(base), before.deepCopy());
         assertScale(base, new BigDecimal("25"));
+        assertNoStructuralIssue(base);
+    }
+
+    /** ES-D-10 (R2-14): as the web sends it, the counts follow the switch; the points of the part and the scale stay. */
+    @Test
+    void turningRowsOffAndOnOverManySavesNeverMovesThePointsOrTheScale() throws Exception {
+        String base = create("BCA", "SUBJECT", null, "VAN", null);
+        addEssay(base, 25);
+        assertPointsAndScale(base, 50);
+        toggle(base, true, 0);
+        assertPointsAndScale(base, 50);
+        assertThat(codes(check(base))).contains("PART_POINTS_MISMATCH");
+        toggle(base, true, 1);
+        assertPointsAndScale(base, 50);
+        toggle(base, false, 0, 1);
+        assertPointsAndScale(base, 50);
+        assertNoStructuralIssue(base);
+    }
+
+    /** ES-D-10: the writing rows of SPT are outside its scale of 3; the administrator adds their points by hand. */
+    @Test
+    void aRowTurnedBackOnStaysOutOfTheScale() throws Exception {
+        String base = create("SPT", "SUBJECT", null, "VAN", null);
+        assertScale(base, new BigDecimal("3"));
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        ObjectNode section = (ObjectNode) edited.at("/parts/1/sections/0");
+        ((ObjectNode) section.at("/blocks/0")).put("omitted", false).put("requiredPointsPerQuestion", 7);
+        grow(edited, section, 1, BigDecimal.ZERO);
+        save(base, before, edited);
+        assertScale(base, new BigDecimal("3"));
+        assertThat(codes(check(base))).contains("POINTS_TOTAL_MISMATCH");
+    }
+
+    /** ES-D-8 after ES-D-10: in one save the added row moves the scale; after a saved omission it waits for a match. */
+    @Test
+    void afterASavedOmissionAddedRowsMoveTheScaleOnlyOnceItMatchesAgain() throws Exception {
+        String base = create("BCA", "SUBJECT", null, "VAN", null);
+        addEssay(base, 25);
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        ObjectNode section = section(edited, "VAN");
+        omitted(edited, section, 0, true);
+        essay(edited, section, 30, new BigDecimal(30));
+        save(base, before, edited);
+        assertPointsAndScale(base, 80);
+
+        base = create("BCA", "SUBJECT", null, "VAN", null);
+        addEssay(base, 25);
+        toggle(base, true, 0);
+        before = structure(base);
+        edited = before.deepCopy();
+        essay(edited, section(edited, "VAN"), 30, BigDecimal.ZERO);
+        save(base, before, edited);
+        assertPointsAndScale(base, 50);
+        before = structure(base);
+        edited = before.deepCopy();
+        ((ObjectNode) edited.at("/parts/0")).put("maxPoints", 55);
+        save(base, before, edited);
+        patchExam(base, "\"maxScore\":55");
+        addEssay(base, 10);
+        assertPointsAndScale(base, 65);
         assertNoStructuralIssue(base);
     }
 
@@ -250,6 +339,59 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
         }
     }
 
+    /** R2-13: the base saves an omitted row with the counts, points and scale of the template; those are no edits. */
+    @ParameterizedTest
+    @CsvSource({"BCA,25,25", "THPTQG,4,10"})
+    void loadingTheTemplateAgainDoesNotAddThePointsOfAnOmittedRow(String kind, BigDecimal each, BigDecimal points)
+            throws Exception {
+        String base = create(kind, "SUBJECT", null, "VAN", null);
+        JsonNode before = structure(base);
+        assertThat(before.at("/parts/0/maxPoints").decimalValue()).isEqualByComparingTo(points);
+        ObjectNode edited = before.deepCopy();
+        ObjectNode row = null;
+        for (JsonNode block : section(edited, "VAN").path("blocks")) {
+            if (block.path("requiredPointsPerQuestion").decimalValue().compareTo(each) == 0) row = (ObjectNode) block;
+        }
+        row.put("omitted", true);
+        save(base, before, edited);
+        entityManager.flush();
+        entityManager.clear();
+        jdbc.update("UPDATE exam.exam SET max_score = ? WHERE id = ?", points, id(base));
+        assertThat(structure(base).at("/parts/0/maxPoints").decimalValue()).isEqualByComparingTo(points);
+        JsonNode loaded = load(base, "KEEP_EDITED");
+        assertThat(loaded.at("/parts/0/maxPoints").decimalValue()).isEqualByComparingTo(points);
+        assertScale(base, points);
+        assertNoStructuralIssue(base);
+    }
+
+    /** R2-13 with ES-D-10: one row omitted and another added, in one save or in two, loads back to the template. */
+    @ParameterizedTest
+    @CsvSource({"RAW,true,55", "RAW,false,25", "LINEAR,true,55", "LINEAR,false,25"})
+    void loadingTheTemplateAgainAfterOneRowWasOmittedAndAnotherAdded(String scoring, boolean oneSave, int points)
+            throws Exception {
+        String base = create("BCA", "SUBJECT", null, "VAN", null);
+        if ("LINEAR".equals(scoring)) {
+            entityManager.flush();
+            entityManager.clear();
+            jdbc.update("UPDATE exam.exam SET practice_scoring = 'LINEAR', reference_max = 25, max_score = 25 WHERE id = ?", id(base));
+        }
+        if (!oneSave) toggle(base, true, 0);
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        ObjectNode section = section(edited, "VAN");
+        if (oneSave) omitted(edited, section, 0, true);
+        essay(edited, section, 30, new BigDecimal(points - 25));
+        save(base, before, edited);
+        assertPointsAndScale(base, points);
+        JsonNode loaded = load(base, "KEEP_EDITED");
+        assertThat(loaded.at("/parts/0/questionCount").asInt()).isEqualTo(1);
+        assertPointsAndScale(base, 25);
+        if ("LINEAR".equals(scoring)) {
+            assertThat(exam(base).path("referenceMax").decimalValue()).isEqualByComparingTo("25");
+        }
+        assertNoStructuralIssue(base);
+    }
+
     @Test
     void loadingTheTemplateAgainKeepsTheEditedNumbersOfAnotherSubject() throws Exception {
         String base = create("HSA", "FULL", null, null, null);
@@ -319,6 +461,11 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
                 && "ERROR".equals(issue.path("severity").asText())).toList()).isEmpty();
     }
 
+    private static List<String> errors(JsonNode result) {
+        return issues(result).stream().filter(issue -> "ERROR".equals(issue.path("severity").asText()))
+                .map(issue -> issue.path("code").asText()).toList();
+    }
+
     private void assertScale(String base, BigDecimal expected) throws Exception {
         assertThat(exam(base).path("maxScore").decimalValue()).isEqualByComparingTo(expected);
     }
@@ -354,6 +501,37 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
         }
         grow(structure, section, questions, each.multiply(BigDecimal.valueOf(questions)));
         return row;
+    }
+
+    private void addEssay(String base, int points) throws Exception {
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        essay(edited, section(edited, "VAN"), points, BigDecimal.valueOf(points));
+        save(base, before, edited);
+    }
+
+    /** {@code partPoints} is what the web adds to the part. */
+    private static void essay(ObjectNode structure, ObjectNode section, int points, BigDecimal partPoints) {
+        ((ArrayNode) section.path("blocks")).addObject().put("name", "Essay " + UUID.randomUUID()).put("questionType", "ESSAY")
+                .put("questionCount", 1).put("requiredPointsPerQuestion", points);
+        grow(structure, section, 1, partPoints);
+    }
+
+    private void toggle(String base, boolean omitted, int... rows) throws Exception {
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        for (int row : rows) omitted(edited, section(edited, "VAN"), row, omitted);
+        save(base, before, edited);
+    }
+
+    private static void omitted(ObjectNode structure, ObjectNode section, int row, boolean omitted) {
+        ((ObjectNode) section.path("blocks").get(row)).put("omitted", omitted);
+        grow(structure, section, omitted ? -1 : 1, BigDecimal.ZERO);
+    }
+
+    private void assertPointsAndScale(String base, int expected) throws Exception {
+        assertThat(structure(base).at("/parts/0/maxPoints").decimalValue()).isEqualByComparingTo(String.valueOf(expected));
+        assertScale(base, new BigDecimal(expected));
     }
 
     private static void grow(ObjectNode structure, ObjectNode section, int questions, BigDecimal points) {

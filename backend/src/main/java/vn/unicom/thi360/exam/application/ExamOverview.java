@@ -21,10 +21,10 @@ final class ExamOverview {
     private ExamOverview() { }
 
     record Change(ExamOverviewRequest.Row row, boolean countChanged, boolean durationChanged,
-                  boolean pointsChanged, Integer provenanceOrder, int literatureCount, BigDecimal literaturePoints) {
+                  boolean pointsChanged, Integer provenanceOrder, Integer literatureCount, BigDecimal literaturePoints) {
         Change(ExamOverviewRequest.Row row, boolean countChanged, boolean durationChanged, boolean pointsChanged,
                 Integer provenanceOrder) {
-            this(row, countChanged, durationChanged, pointsChanged, provenanceOrder, 0, null);
+            this(row, countChanged, durationChanged, pointsChanged, provenanceOrder, null, null);
         }
     }
 
@@ -120,7 +120,8 @@ final class ExamOverview {
 
     /**
      * With {@code literatureRowsFree} the counts and points that come from the common Ngữ văn rows (FTM R-17) are no
-     * edits: they are left out of both sides, and {@link #presentIn} adds those of the loaded rows.
+     * edits: they are left out of both sides, and {@link #presentIn} adds those of the loaded rows. Points that were typed
+     * in and do not match the rows are kept as they are (R2-13).
      */
     static List<Change> changes(ExamStructureDocument current, ExamStructureDocument baseline, boolean literatureRowsFree) {
         List<Change> changes = new ArrayList<>();
@@ -137,16 +138,16 @@ final class ExamOverview {
                         part.questionCount(), part.durationMinutes(), part.maxPoints()), true, true, true, null));
                 continue;
             }
-            int literature = literatureRowsFree ? ExamCheckRules.literatureCount(part) : 0;
-            BigDecimal literaturePoints = literatureRowsFree ? LiteratureScale.literature(part) : null;
-            boolean count = !java.util.Objects.equals(plus(part.questionCount(), -literature),
+            Integer literature = literatureRowsFree ? ExamCheckRules.literatureCount(part) : null;
+            BigDecimal literaturePoints = literatureRowsFree && LiteratureScale.matchesRows(part)
+                    ? LiteratureScale.literature(part) : null;
+            boolean count = !java.util.Objects.equals(plus(part.questionCount(), literature == null ? 0 : -literature),
                     plus(before.questionCount(), literatureRowsFree ? -ExamCheckRules.literatureCount(before) : 0));
             boolean duration = !java.util.Objects.equals(part.durationMinutes(), before.durationMinutes());
             boolean points = part.maxPoints() == null || before.maxPoints() == null
                     ? !java.util.Objects.equals(part.maxPoints(), before.maxPoints())
-                    : (literatureRowsFree ? part.maxPoints().subtract(literaturePoints)
-                            .compareTo(before.maxPoints().subtract(LiteratureScale.literature(before)))
-                            : part.maxPoints().compareTo(before.maxPoints())) != 0;
+                    : literatureRowsFree ? !LiteratureScale.followsRows(part, before)
+                            : part.maxPoints().compareTo(before.maxPoints()) != 0;
             if (count || duration || points) {
                 changes.add(new Change(new ExamOverviewRequest.Row(part.id(), null, null, null,
                         part.questionCount(), part.durationMinutes(), part.maxPoints()), count, duration, points,
@@ -201,14 +202,14 @@ final class ExamOverview {
             }
             Integer count = row.questionCount();
             BigDecimal points = row.maxPoints();
-            if (change.literaturePoints() != null) {
+            if (change.literatureCount() != null) {
                 int loaded = part.sections().stream().filter(section -> LiteratureScale.SUBJECT.equals(section.subjectCode()))
                         .mapToInt(ExamCheckRules::groupTotal).sum();
                 count = change.countChanged() && count != null
                         ? Math.max(0, count + loaded - change.literatureCount()) : null;
                 if (!change.pointsChanged()) {
                     points = null;
-                } else if (points != null) {
+                } else if (points != null && change.literaturePoints() != null) {
                     points = points.add(LiteratureScale.literature(part)).subtract(change.literaturePoints());
                     if (points.signum() <= 0) points = part.maxPoints();
                 }
