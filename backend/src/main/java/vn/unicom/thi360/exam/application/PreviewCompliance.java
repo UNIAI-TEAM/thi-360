@@ -94,13 +94,11 @@ final class PreviewCompliance {
                 }
             }
             matrix(result, "SECTION:" + section.id(), section.matrix(), units);
-            // With a MAPID mode the rules, not the declared topic quotas, are the topic criteria (UNI-2758).
-            boolean legacyTopics = section.mapidMode() == null;
-            if (legacyTopics) topics(result, "SECTION:" + section.id(), section.topicQuotas(), units, knowledgeById);
+            topics(result, "SECTION:" + section.id(), topicQuotas(section, section.topicQuotas()), units, knowledgeById);
             for (QuestionBlock block : section.blocks()) {
                 if (!Boolean.TRUE.equals(block.omitted())) {
                     matrix(result, "BLOCK:" + block.id(), block.matrix(), perBlock.getOrDefault(block.id(), List.of()));
-                    if (legacyTopics) topics(result, "BLOCK:" + block.id(), block.topicQuotas(),
+                    topics(result, "BLOCK:" + block.id(), topicQuotas(section, block.topicQuotas()),
                             perBlock.getOrDefault(block.id(), List.of()), knowledgeById);
                 }
             }
@@ -197,6 +195,15 @@ final class PreviewCompliance {
             result.add(new Compliance(dimension + ":UNCLASSIFIED", scope, null, actual, enforcement.name(),
                     basis.name(), "UNCLASSIFIED"));
         }
+    }
+
+    /**
+     * With a MAPID mode the rules, not the declared topic quotas, are the topic criteria (UNI-2758); a reference quota
+     * without a MAPID is no such criterion and stays (FTM R-18).
+     */
+    private static List<TopicQuota> topicQuotas(ExamSection section, List<TopicQuota> declared) {
+        return section.mapidMode() == null ? declared : declared.stream()
+                .filter(quota -> quota.enforcement() == QuotaEnforcement.REFERENCE && quota.nodeIds().isEmpty()).toList();
     }
 
     private static void topics(List<Compliance> result, String scope, List<TopicQuota> quotas,

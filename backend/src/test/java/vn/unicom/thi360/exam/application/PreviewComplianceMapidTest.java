@@ -33,7 +33,8 @@ class PreviewComplianceMapidTest {
         var document = codec.read("""
                 {"parts":[{"id":"part","sections":[{"id":"math","subjectCode":"MATH","questionCount":4,
                   "mapidMode":%s,"mapidRules":%s,
-                  "topicQuotas":[{"id":"legacy","nodeIds":["%s"],"count":1}],
+                  "topicQuotas":[{"id":"legacy","nodeIds":["%s"],"count":1},
+                    {"id":"strand","name":"Strand","nodeIds":[],"count":2,"basis":"PROMPT","enforcement":"REFERENCE"}],
                   "blocks":[{"id":"g1","questionType":"SINGLE_CHOICE","questionCount":2},
                             {"id":"g2","questionType":"SINGLE_CHOICE","questionCount":2}]}]}]}
                 """.formatted(mode, rules, A));
@@ -98,7 +99,19 @@ class PreviewComplianceMapidTest {
     void theLegacyTopicRowsOfASectionWithAModeAreNotReported() {
         for (String mode : List.of("\"MATRIX\"", "\"ALL\"")) {
             var rows = rows(mode, "[{\"id\":\"present\",\"type\":\"PRESENT\",\"nodeIds\":[\"" + A + "\"]}]");
-            assertThat(rows).extracting(Compliance::criterion).noneMatch(criterion -> criterion.startsWith("TOPIC:"));
+            assertThat(rows).extracting(Compliance::criterion).doesNotContain("TOPIC:legacy");
+        }
+    }
+
+    /** UNI-2915 R-18: a reference quota without a MAPID is no data of the old picker, so it stays in the comparison. */
+    @Test
+    void anUnmappedReferenceQuotaIsReportedWithAndWithoutAMode() {
+        for (String mode : List.of("null", "\"MATRIX\"", "\"ALL\"")) {
+            assertThat(rows(mode, "[]")).filteredOn(row -> row.criterion().equals("TOPIC:strand"))
+                    .singleElement().satisfies(row -> {
+                        assertThat(row.required()).isEqualByComparingTo("2");
+                        assertThat(row.enforcement()).isEqualTo("REFERENCE");
+                    });
         }
     }
 

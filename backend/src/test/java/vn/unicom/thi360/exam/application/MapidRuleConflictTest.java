@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import vn.unicom.thi360.exam.domain.Exam;
 import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamSection;
@@ -269,11 +271,34 @@ class MapidRuleConflictTest {
         assertThat(conflicts(null, rules)).isEmpty();
     }
 
+    /** UNI-2915 R-18: a row of Ngữ văn or Tiếng Anh is a group, so its budget nests in the subject budget alike. */
+    @ParameterizedTest
+    @ValueSource(strings = {"VAN", "ANH"})
+    void rowBudgetsNestInTheSubjectBudgetOfLanguageSubjects(String subject) {
+        var exact = count("subject", null, MapidComparator.EXACT, 4, PARENT);
+        assertThat(conflicts(subject, MapidMode.MATRIX, exact, count("row", "g1", MapidComparator.AT_LEAST, 5, CHILD)))
+                .singleElement().satisfies(issue -> {
+                    assertThat(ruleIds(issue)).containsExactlyInAnyOrder("subject", "row");
+                    assertThat(issue.path("subjectCode").asText()).isEqualTo(subject);
+                    assertThat(issue.path("blockId").asText()).isEqualTo("g1");
+                });
+        assertThat(ofKind(conflicts(subject, MapidMode.MATRIX, exact, count("first", "g1", MapidComparator.EXACT, 3, CHILD),
+                count("second", "g3", MapidComparator.AT_LEAST, 2, CHILD)), "GROUP_MINIMUMS_ABOVE_SUBJECT_EXACT")).hasSize(1);
+        assertThat(conflicts(subject, MapidMode.MATRIX, exact, count("first", "g1", MapidComparator.EXACT, 2, CHILD),
+                count("second", "g3", MapidComparator.AT_LEAST, 2, CHILD))).isEmpty();
+        assertThat(ofKind(conflicts(subject, MapidMode.MATRIX, source("src", null, PARENT), source("row", "g2", A)),
+                "GROUP_RULE_OUTSIDE_SUBJECT_SOURCE")).hasSize(1);
+    }
+
     private List<ObjectNode> conflicts(MapidMode mode, MapidRule... rules) {
+        return conflicts("MATH", mode, rules);
+    }
+
+    private List<ObjectNode> conflicts(String subject, MapidMode mode, MapidRule... rules) {
         var blocks = List.of(block("g1", QuestionType.SHORT_ANSWER, 15, null, null),
                 block("g2", QuestionType.QUESTION_SET, null, 1, 3),
                 block("g3", QuestionType.SINGLE_CHOICE, 32, null, null));
-        var section = new ExamSection("s", "MATH", 50, null, null, null, null, blocks, List.of(), null, mode,
+        var section = new ExamSection("s", subject, 50, null, null, null, null, blocks, List.of(), null, mode,
                 List.of(rules));
         var part = new ExamPart("p", 1, "Part", 20, 50, 50, 50, new PartParticipation(ParticipationMode.ALL, null),
                 null, List.of(section), List.of());

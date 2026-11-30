@@ -18,6 +18,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -442,58 +445,149 @@ class ExamMapidRulesIT extends AbstractIntegrationTest {
                 block("g1", "SINGLE_CHOICE", 4), block("g2", "SINGLE_CHOICE", 2))).andExpect(status().isOk());
     }
 
-    // ---- Q4 + UNI-2839 / UNI-2840: MAPID rules are allowed for HSA, QDA, and BCA, rejected for other exam kinds ----
-    // (SPT and SP2E allow them for Toán only, see the UNI-2876 test below.)
+    // ---- UNI-2915 R-18: MAPID rules are allowed in the nine kinds for every subject, rejected for any other kind ----
 
-    @Test
-    void qdaAndBcaCanSaveMapidModeWhileOtherKindsCannot() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"hsa", "qda", "bca", "vact", "spt", "sp2e", "thptqg", "hsca", "vsat"})
+    void everyKindSavesMapidModeForEverySubject(String kind) throws Exception {
         arrange();
-        String section = section(3, "MATRIX", "[" + rule("present", "PRESENT", null, a()) + "]",
-                block("g1", "SINGLE_CHOICE", 3));
-        for (String supported : List.of("qda", "bca")) {
-            UUID exam = examRow(supported);
-            putStructure(exam, section).andExpect(status().isOk());
-            assertThat(structure(exam).path("parts").get(0).path("sections").get(0).path("mapidMode").asText())
-                    .isEqualTo("MATRIX");
+        for (String subject : List.of("TOAN", "LY", "VAN", "ANH", "VIETNAMESE", "SCIENTIFIC_THINKING")) {
+            UUID exam = examRow(kind);
+            putStructure(exam, subjectSection(subject)).andExpect(status().isOk());
+            JsonNode saved = structure(exam).path("parts").get(0).path("sections").get(0);
+            assertThat(saved.path("mapidMode").asText()).as(subject).isEqualTo("MATRIX");
+            assertThat(saved.path("mapidRules")).hasSize(1);
         }
-        // Non-matrix subjects (VAN, ANH — e.g. BCA:VAN essay) reject mapidMode even on supported kinds.
-        for (String disallowedSubject : List.of("VAN", "ANH")) {
-            UUID bca = examRow("bca");
-            String disallowed = "{\"id\":\"section\",\"subjectCode\":\"" + disallowedSubject
-                    + "\",\"questionCount\":3,\"mapidMode\":\"MATRIX\",\"mapidRules\":["
-                    + rule("present", "PRESENT", null, a()) + "],\"blocks\":[" + block("g1", "SINGLE_CHOICE", 3) + "]}";
-            putStructure(bca, disallowed).andExpect(status().isUnprocessableEntity());
-        }
-        UUID vact = examRow("vact");
-        putStructure(vact, section).andExpect(status().isUnprocessableEntity());
-        assertThat(structure(vact).path("parts")).isEmpty();
-        String legacy = "{\"id\":\"section\",\"subjectCode\":\"" + subjectCode + "\",\"questionCount\":3,\"blocks\":["
-                + block("g1", "SINGLE_CHOICE", 3) + "]}";
-        putStructure(vact, legacy).andExpect(status().isOk());
     }
 
-    // ---- UNI-2876: Toán of SPT and SP2E uses the HSA MAPID rule flow; their other subjects stay without MAPID ----
-
     @Test
-    void sptAndSp2eToanCanSaveMapidModeWhileTheirOtherSubjectsCannot() throws Exception {
+    void anotherKindCannotSaveMapidMode() throws Exception {
         arrange();
-        for (String kind : List.of("spt", "sp2e")) {
-            UUID toan = examRow(kind);
-            putStructure(toan, subjectSection("TOAN")).andExpect(status().isOk());
-            assertThat(structure(toan).path("parts").get(0).path("sections").get(0).path("mapidMode").asText())
-                    .isEqualTo("MATRIX");
-            for (String other : List.of("LY", "VAN", "ANH")) {
-                UUID exam = examRow(kind);
-                putStructure(exam, subjectSection(other)).andExpect(status().isUnprocessableEntity())
-                        .andExpect(jsonPath("$.fieldErrors[0].code").value("MAPID_SUBJECT_NOT_ALLOWED"));
-                assertThat(structure(exam).path("parts")).isEmpty();
-            }
-        }
+        UUID kind = UUID.randomUUID();
+        jdbc.update("""
+                insert into catalog.catalog_item (id, group_id, code, code_normalized, value,
+                    name_vi, name_en, display_order, status, is_system, depth, path)
+                select ?, i.group_id, 'OTHER_KIND', 'other_kind', max(i.value) + 1, 'Other', 'Other', 0, 1, false, 1, ?
+                from catalog.catalog_item i where i.group_id = '00000000-0000-7000-8100-000000000001' group by i.group_id
+                """, kind, "/" + kind + "/");
+        UUID exam = examRow("other_kind");
+        putStructure(exam, subjectSection("TOAN")).andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("MAPID_KIND_NOT_ALLOWED"));
+        assertThat(structure(exam).path("parts")).isEmpty();
     }
 
     private String subjectSection(String subject) {
         return "{\"id\":\"section\",\"subjectCode\":\"" + subject + "\",\"questionCount\":3,\"mapidMode\":\"MATRIX\","
                 + "\"mapidRules\":[" + rule("present", "PRESENT", null, a()) + "],\"blocks\":[" + block("g1", "SINGLE_CHOICE", 3) + "]}";
+    }
+
+    /** AC-C5: an EXACT number and a SOURCE rule hold in the papers of every newly opened kind and subject. */
+    @ParameterizedTest
+    @CsvSource({"vact,TOAN", "vact,VIETNAMESE", "vact,ANH", "vact,SCIENTIFIC_THINKING", "thptqg,VAN", "thptqg,LY",
+            "thptqg,INFORMATICS", "hsca,ANH", "hsca,HOA", "vsat,VAN", "vsat,DIA", "spt,VAN", "spt,SINH", "sp2e,ANH",
+            "sp2e,ECON_LAW"})
+    void theRulesHoldInThePapersOfEveryKind(String kind, String subject) throws Exception {
+        arrange();
+        realSubject(subject);
+        for (int i = 0; i < 24; i++) single("SINGLE_CHOICE", nodes.get(i % 3));
+        UUID exam = exam(kind, section(6, "MATRIX", "[" + rule("source", "SOURCE", null, a(), b()) + ","
+                + count("exact", "g1", "EXACT", 2, a()) + "]", block("g1", "SINGLE_CHOICE", 4), block("g2", "SINGLE_CHOICE", 2)));
+        assertValid(check(exam));
+        for (int seed = 1; seed <= 3; seed++) {
+            JsonNode response = previewResponse(exam, seed);
+            List<String> ids = questionIds(response.path("paper"));
+            assertThat(ids).hasSize(6);
+            assertThat(carriers(ids, nodes.get(0), nodes.get(1))).isEqualTo(6);
+            assertThat(carriers(blockQuestionIds(response.path("paper"), "g1"), nodes.get(0))).isEqualTo(2);
+            assertThat(compliance(response, "MAPID:exact").path("actual").asInt()).isEqualTo(2);
+        }
+    }
+
+    /** Literature and English by row: the rules of a row draw that row only, sets and set slots included. */
+    @ParameterizedTest
+    @CsvSource({"hsa,VAN", "hsa,ANH", "hsca,VAN", "vsat,ANH"})
+    void aRowRuleHoldsOnItsOwnRowOnly(String kind, String subject) throws Exception {
+        arrange();
+        realSubject(subject);
+        for (int i = 0; i < 16; i++) single(i % 2 == 0 ? "SINGLE_CHOICE" : "SHORT_ANSWER", nodes.get(i % 2));
+        for (int i = 0; i < 4; i++) {
+            set(List.of(nodes.get(2)), List.of(nodes.get(2)));
+            set(List.of(nodes.get(1)), List.of(nodes.get(1)));
+        }
+        String slots = setBlock("g3", 2, 2).replaceFirst("\\{", "{\"slots\":[{\"index\":1},{\"index\":2}],");
+        UUID exam = exam(kind, section(10, "MATRIX", "[" + rule("s1", "SOURCE", "g1", a()) + ","
+                + rule("s2", "SOURCE", "g2", b()) + "," + rule("s4", "SOURCE", "g4", c()) + ","
+                + count("sets", "g3", "EXACT", 2, c()) + "]", block("g1", "SINGLE_CHOICE", 2),
+                block("g2", "SHORT_ANSWER", 2), slots, setBlock("g4", 1, 2)));
+        assertValid(check(exam));
+        for (int seed = 1; seed <= 3; seed++) {
+            JsonNode response = previewResponse(exam, seed);
+            JsonNode paper = response.path("paper");
+            assertThat(carriers(blockQuestionIds(paper, "g1"), nodes.get(0))).isEqualTo(2);
+            assertThat(carriers(blockQuestionIds(paper, "g2"), nodes.get(1))).isEqualTo(2);
+            assertThat(blockQuestionIds(paper, "g3")).hasSize(4);
+            assertThat(carriers(blockQuestionIds(paper, "g3"), nodes.get(2))).isEqualTo(2);
+            assertThat(carriers(blockQuestionIds(paper, "g4"), nodes.get(2))).isEqualTo(2);
+            assertThat(compliance(response, "MAPID:sets").path("actual").asInt()).isEqualTo(2);
+        }
+    }
+
+    /** The sections of a chosen option and the reference quotas of a template without a MAPID work with a mode. */
+    @Test
+    void optionSectionsAndUnmappedReferenceQuotasWorkWithAMode() throws Exception {
+        arrange();
+        realSubject("VIETNAMESE");
+        for (int i = 0; i < 12; i++) single("SINGLE_CHOICE", nodes.get(i % 2));
+        String section = section(4, "MATRIX", "[" + count("exact", null, "EXACT", 1, a()) + "]",
+                block("g1", "SINGLE_CHOICE", 4)).replace("\"mapidMode\"", "\"topicQuotas\":[{\"id\":\"strand\",\"name\":\"Strand\","
+                + "\"nodeIds\":[],\"count\":2,\"basis\":\"QUESTION\",\"enforcement\":\"REFERENCE\"}],\"mapidMode\"");
+        UUID id = examRow("vact");
+        String parts = "[{\"id\":\"part\",\"order\":1,\"name\":\"Part\",\"questionCount\":4,"
+                + "\"participation\":{\"mode\":\"CHOICE\",\"choose\":1},\"sections\":[],\"options\":[{\"id\":\"o1\","
+                + "\"kind\":\"SUBJECT\",\"code\":\"" + subjectCode + "\",\"sections\":[" + section + "]}]}]";
+        mockMvc.perform(put("/api/v1/admin/exams/{id}/structure", id).with(asUser(Permissions.EXAM_MODIFY))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"expectedRevision\":"
+                        + structure(id).path("revision").asLong() + ",\"parts\":" + parts + "}")).andExpect(status().isOk());
+        jdbc.update("update exam.exam set question_count = 4 where id = ?", id);
+        assertValid(check(id));
+        JsonNode response = previewResponse(id, 1);
+        assertThat(carriers(questionIds(response.path("paper")), nodes.get(0))).isEqualTo(1);
+        assertThat(compliance(response, "TOPIC:strand").path("enforcement").asText()).isEqualTo("REFERENCE");
+        assertThat(compliance(response, "TOPIC:strand").path("required").asInt()).isEqualTo(2);
+    }
+
+    /** AC-C4: an exam of the old picker keeps its data through an unedited PUT and is generated by it. */
+    @ParameterizedTest
+    @CsvSource({"hsa,VAN", "vact,ANH", "spt,LY", "sp2e,VAN", "thptqg,ANH", "hsca,TOAN", "vsat,DIA"})
+    void anExamOfTheOldPickerIsKeptAndGeneratedByItsOldConditions(String kind, String subject) throws Exception {
+        arrange();
+        realSubject(subject);
+        for (int i = 0; i < 24; i++) single("SINGLE_CHOICE", nodes.get(i % 3));
+        UUID exam = exam(kind, "{\"id\":\"section\",\"subjectCode\":\"" + subject + "\",\"questionCount\":4,"
+                + "\"knowledgeScope\":{\"nodeIds\":[\"" + a() + "\",\"" + b() + "\"],\"competencyCodes\":[]},"
+                + "\"topicQuotas\":[{\"id\":\"old\",\"nodeIds\":[\"" + a() + "\"],\"count\":3,\"basis\":\"QUESTION\","
+                + "\"enforcement\":\"REQUIRED\"}],\"blocks\":[" + block("g1", "SINGLE_CHOICE", 4) + "]}");
+        JsonNode before = structure(exam);
+        mockMvc.perform(put("/api/v1/admin/exams/{id}/structure", exam).with(asUser(Permissions.EXAM_MODIFY))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"expectedRevision\":" + before.path("revision").asLong()
+                        + ",\"parts\":" + before.path("parts") + "}")).andExpect(status().isOk());
+        JsonNode saved = structure(exam);
+        // The PUT writes the default answerTypeLocked out; nothing else differs.
+        assertThat(mapper.readTree(saved.path("parts").toString().replace("\"answerTypeLocked\":false,", "")))
+                .isEqualTo(before.path("parts"));
+        assertThat(saved.path("parts").get(0).path("sections").get(0).hasNonNull("mapidMode")).isFalse();
+        assertValid(check(exam));
+        for (int seed = 1; seed <= 3; seed++) {
+            List<String> ids = questionIds(preview(exam, seed));
+            assertThat(carriers(ids, nodes.get(0), nodes.get(1))).isEqualTo(4);
+            assertThat(carriers(ids, nodes.get(0))).isGreaterThanOrEqualTo(3);
+        }
+    }
+
+    private void realSubject(String code) {
+        subjectCode = code;
+        subjectId = jdbc.queryForObject("select id from catalog.catalog_item where group_id = ? and code = ?", UUID.class,
+                SUBJECT_GROUP, code);
     }
 
     // ---- rule node references are validated like legacy scopes (review R1-8) ----------------------------------
@@ -641,7 +735,11 @@ class ExamMapidRulesIT extends AbstractIntegrationTest {
 
     /** Creates an HSA exam row, then saves the structure through PUT like the web does. */
     private UUID exam(String section) throws Exception {
-        UUID id = examRow("hsa");
+        return exam("hsa", section);
+    }
+
+    private UUID exam(String kind, String section) throws Exception {
+        UUID id = examRow(kind);
         putStructure(id, section).andExpect(status().isOk());
         jdbc.update("update exam.exam set question_count = ? where id = ?",
                 mapper.readTree(section).path("questionCount").asInt(), id);
