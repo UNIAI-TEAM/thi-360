@@ -4,13 +4,21 @@
 //   node perf/seed/seed.mjs --users 1000 [--base-url http://127.0.0.1:18361] [--exam-code PERF-STD]
 // Mật khẩu đọc từ biến môi trường hoặc perf/stack/.env.perf, không in ra.
 import { parseArgs } from "node:util";
-import { existsSync, readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { allowedHostsFrom, assertAllowedBaseUrl } from "../k6/guard.mjs";
-import { DEFAULT_EXAM_CODE, parseEnvFile, username } from "../k6/config.mjs";
+import { DEFAULT_EXAM_CODE, username } from "../k6/config.mjs";
 import { makeMp3, makePng } from "./media.mjs";
+import {
+  Session,
+  ensureClassAssignment,
+  ensureHsaProfile,
+  ensureUsers,
+  listAll,
+  loadSecrets,
+  pool,
+  totalItems,
+  uploadAsset,
+} from "./lib/admin.mjs";
 
 const QUESTION_COUNT = 40;
 const IMAGE_COUNT = 20;
@@ -18,7 +26,6 @@ const AUDIO_QUESTION_INDEX = IMAGE_COUNT;
 const AUDIO_SECONDS = 180;
 const DURATION_MINUTES = 15;
 const ATTEMPTS_PER_USER = 2;
-const PAGE_SIZE = 100;
 
 // Mã danh mục hệ thống có sẵn sau migration (nhóm cây kiến thức, môn Toán, lớp 12).
 const KNOWLEDGE_GROUP_ID = "00000000-0000-7000-8100-000000000009";
@@ -43,86 +50,7 @@ assertAllowedBaseUrl(BASE_URL, allowedHostsFrom(process.env.PERF_ALLOWED_HOSTS))
 const EXAM_CODE = args["exam-code"];
 const CLASS_CODE = EXAM_CODE;
 
-const envFile = resolve(dirname(fileURLToPath(import.meta.url)), "../stack/.env.perf");
-const secrets = { ...(existsSync(envFile) ? parseEnvFile(readFileSync(envFile, "utf8")) : {}), ...process.env };
-for (const name of ["THI360_PLATFORM_PASSWORD", "PERF_USER_PASSWORD"]) {
-  if (!secrets[name]) throw new Error(`thiếu ${name} (biến môi trường hoặc perf/stack/.env.perf)`);
-}
-
-class ApiError extends Error {
-  constructor(what, status, body) {
-    super(`${what}: HTTP ${status} ${JSON.stringify(body)?.slice(0, 400)}`);
-  }
-}
-
-/** Phiên cookie như web quản trị: double-submit XSRF và Origin của web quản trị. */
-class Session {
-  cookies = new Map();
-
-  async request(method, path, { body, form, headers = {} } = {}) {
-    const h = { origin: BASE_URL, ...headers };
-    if (this.cookies.size) h.cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
-    const xsrf = this.cookies.get("thi360_xsrf");
-    if (xsrf && method !== "GET") h["x-xsrf-token"] = xsrf;
-    if (body !== undefined) h["content-type"] = "application/json";
-    const res = await fetch(`${BASE_URL}/api/v1${path}`, {
-      method,
-      headers: h,
-      body: form ?? (body === undefined ? undefined : JSON.stringify(body)),
-    });
-    for (const c of res.headers.getSetCookie()) {
-      const [pair] = c.split(";");
-      const eq = pair.indexOf("=");
-      this.cookies.set(pair.slice(0, eq), pair.slice(eq + 1));
-    }
-    const text = await res.text();
-    let json = null;
-    try {
-      json = text ? JSON.parse(text) : null;
-    } catch {
-      json = text;
-    }
-    return { status: res.status, json };
-  }
-
-  async must(method, path, opts = {}, ok = [200, 201]) {
-    let res = await this.request(method, path, opts);
-    // Token 5 phút: phiên quản trị dài hơn thì làm mới một lần rồi gửi lại.
-    if (res.status === 401 && (await this.request("POST", "/auth/refresh")).status === 200) {
-      res = await this.request(method, path, opts);
-    }
-    if (!ok.includes(res.status)) throw new ApiError(`${method} ${path}`, res.status, res.json);
-    return res.json;
-  }
-
-  async login(identifier, password) {
-    const res = await this.request("POST", "/auth/login", { body: { identifier, password } });
-    if (res.status !== 200) throw new ApiError(`đăng nhập ${identifier}`, res.status, res.json);
-  }
-}
-
-async function pool(items, fn) {
-  const out = new Array(items.length);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(CONCURRENCY, items.length) }, async () => {
-      while (next < items.length) {
-        const i = next++;
-        out[i] = await fn(items[i], i);
-      }
-    }),
-  );
-  return out;
-}
-
-async function listAll(admin, path, query) {
-  const items = [];
-  for (let page = 0; ; page++) {
-    const res = await admin.must("GET", `${path}?${new URLSearchParams({ ...query, page: String(page), size: String(PAGE_SIZE) })}`);
-    items.push(...res.items);
-    if (page + 1 >= res.totalPages) return items;
-  }
-}
+const secrets = loadSecrets();
 
 async function ensureKnowledgeLeaf(admin) {
   const ensure = async (code, name, parentId, refItemIds) => {
@@ -138,13 +66,6 @@ async function ensureKnowledgeLeaf(admin) {
   const chapter = await ensure(`${EXAM_CODE}-C`, `Đo tải ${EXAM_CODE} chương`, null, [SUBJECT_TOAN_ID, GRADE_G12_ID]);
   const lesson = await ensure(`${EXAM_CODE}-L`, `Đo tải ${EXAM_CODE} bài`, chapter, null);
   return ensure(`${EXAM_CODE}-K`, `Đo tải ${EXAM_CODE} kiến thức`, lesson, null);
-}
-
-async function uploadAsset(admin, kind, bytes, mime, fileName) {
-  const form = new FormData();
-  form.append("file", new Blob([bytes], { type: mime }), fileName);
-  const res = await admin.must("POST", `/admin/question-assets?kind=${kind}`, { form, headers: { "idempotency-key": randomUUID() } }, [201]);
-  return res.id;
 }
 
 async function ensureQuestions(admin, leafId) {
@@ -163,14 +84,14 @@ async function ensureQuestions(admin, leafId) {
   if (missing.length === 0) return;
 
   const assetFor = new Map();
-  await pool(missing.filter((i) => i < IMAGE_COUNT), async (i) => {
+  await pool(missing.filter((i) => i < IMAGE_COUNT), CONCURRENCY, async (i) => {
     assetFor.set(i, await uploadAsset(admin, "IMAGE", makePng(i), "image/png", `${sourceCode(i)}.png`));
   });
   if (missing.includes(AUDIO_QUESTION_INDEX)) {
     assetFor.set(AUDIO_QUESTION_INDEX, await uploadAsset(admin, "ATTACHMENT", makeMp3(AUDIO_SECONDS), "audio/mpeg", `${sourceCode(AUDIO_QUESTION_INDEX)}.mp3`));
   }
 
-  await pool(missing, async (i) => {
+  await pool(missing, CONCURRENCY, async (i) => {
     const image = i < IMAGE_COUNT ? `<p><img data-asset-id="${assetFor.get(i)}"></p>` : "";
     const created = await admin.must("POST", "/admin/questions", {
       headers: { "idempotency-key": randomUUID() },
@@ -195,25 +116,6 @@ async function ensureQuestions(admin, leafId) {
       },
     });
     await ready(created.summary.id, created.summary.revision);
-  });
-}
-
-/** Stack đo không nạp dữ liệu dev nên kỳ thi HSA chưa có hồ sơ; khai giống hồ sơ mặc định của HSA. */
-async function ensureHsaProfile(admin) {
-  const hsa = (await admin.must("GET", "/admin/exam-kinds")).find((k) => k.code === "HSA");
-  if (!hsa) throw new Error("danh mục không có kỳ thi HSA");
-  if (hsa.profileSet) return;
-  await admin.must("PUT", `/admin/exam-kinds/${hsa.itemId}/profile`, {
-    body: {
-      expectedRevision: 0,
-      scopes: ["FULL", "PART", "SUBJECT"],
-      templateBy: "KIND",
-      timing: "PER_PART",
-      maxScore: 150,
-      practiceScoring: "RAW",
-      trueFalseScoring: { method: "PER_STATEMENT", table: [], statementPoints: null },
-      multipleChoiceRule: "ALL_OR_NOTHING",
-    },
   });
 }
 
@@ -271,55 +173,16 @@ async function ensurePublishedExam(admin, leafId) {
   return exam.id;
 }
 
-async function ensureUsers(admin) {
-  const wanted = Array.from({ length: USERS }, (_, i) => username(i + 1));
-  const existing = new Map(
-    (await listAll(admin, "/admin/users", { q: "perf-" })).filter((u) => wanted.includes(u.username)).map((u) => [u.username, u.id]),
-  );
-  await pool(wanted.filter((u) => !existing.has(u)), async (name) => {
-    const created = await admin.must("POST", "/admin/users", {
-      body: { username: name, password: secrets.PERF_USER_PASSWORD, fullName: `Học viên đo tải ${name}`, mustChangePassword: false },
-    });
-    existing.set(name, created.id);
-  });
-  return wanted.map((u) => existing.get(u));
-}
-
-async function ensureClassAssignment(admin, examId, userIds) {
-  let cls = (await listAll(admin, "/admin/classes", { q: CLASS_CODE })).find((c) => c.code === CLASS_CODE);
-  if (!cls) {
-    cls = await admin.must("POST", "/admin/classes", { body: { code: CLASS_CODE, name: `Lớp đo tải ${CLASS_CODE}`, status: "ACTIVE" } });
-  }
-  const members = new Set((await listAll(admin, `/admin/classes/${cls.id}/members`, {})).map((m) => m.userId));
-  const toAdd = userIds.filter((id) => !members.has(id));
-  for (let i = 0; i < toAdd.length; i += 500) {
-    await admin.must("POST", `/admin/classes/${cls.id}/members`, { body: { userIds: toAdd.slice(i, i + 500) } });
-  }
-  const assignments = await admin.must("GET", `/admin/classes/${cls.id}/exam-assignments`);
-  const assigned = assignments.some((a) => a.examId === examId && a.status === "ACTIVE");
-  if (!assigned) {
-    await admin.must("POST", `/admin/classes/${cls.id}/exam-assignments`, {
-      headers: { "idempotency-key": randomUUID() },
-      body: { examIds: [examId], attemptsGranted: ATTEMPTS_PER_USER, resultView: "SCORE_AND_ANSWERS", autoGrantNewMembers: true },
-    });
-  }
-  return cls.id;
-}
-
-async function totalItems(admin, path, query) {
-  return (await admin.must("GET", `${path}?${new URLSearchParams({ ...query, page: "0", size: "1" })}`)).totalItems;
-}
-
-const admin = new Session();
+const admin = new Session(BASE_URL);
 await admin.login("platform", secrets.THI360_PLATFORM_PASSWORD);
 const leafId = await ensureKnowledgeLeaf(admin);
 await ensureQuestions(admin, leafId);
 await ensureHsaProfile(admin);
 const examId = await ensurePublishedExam(admin, leafId);
-const userIds = await ensureUsers(admin);
-const classId = await ensureClassAssignment(admin, examId, userIds);
+const userIds = await ensureUsers(admin, { users: USERS, password: secrets.PERF_USER_PASSWORD, concurrency: CONCURRENCY });
+const classId = await ensureClassAssignment(admin, { classCode: CLASS_CODE, examId, userIds, attemptsGranted: ATTEMPTS_PER_USER });
 
-const student = new Session();
+const student = new Session(BASE_URL);
 await student.login(username(1), secrets.PERF_USER_PASSWORD);
 const card = (await student.must("GET", "/me/exams")).items.find((c) => c.code === EXAM_CODE);
 if (!card?.entitlementId) throw new Error(`${username(1)} không thấy quyền dùng đề ${EXAM_CODE}`);

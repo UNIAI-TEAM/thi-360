@@ -16,17 +16,18 @@ function readOptional(path) {
   }
 }
 
-const CONFIG = parseConfig({ ...parseEnvFile(readOptional("../stack/.env.perf")), ...__ENV });
+export const ENV = { ...parseEnvFile(readOptional("../stack/.env.perf")), ...__ENV };
+const CONFIG = parseConfig(ENV);
 
 // Nhịp client, theo nguồn ở hợp đồng PERF-1 (Domain shape).
 const HEARTBEAT_MS = 30_000; // attempt-player/edit-session.ts
 const ANSWER_DEBOUNCE_MS = 800; // attempt-player/save-queue.ts
 const POSITION_DEBOUNCE_MS = 400; // attempt-player/save-queue.ts
-const PREPARING_FAST_POLL_MS = 1000; // attempt-prepare/preparing-screen.tsx
-const PREPARING_SLOW_POLL_MS = 5000;
-const PREPARING_BUSY_AFTER_MS = 90_000;
+export const PREPARING_FAST_POLL_MS = 1000; // attempt-prepare/preparing-screen.tsx
+export const PREPARING_SLOW_POLL_MS = 5000;
+export const PREPARING_BUSY_AFTER_MS = 90_000;
 const PREPARING_GIVE_UP_MS = 300_000;
-const STATE_AFTER_DEADLINE_MS = 500; // attempt-player.tsx
+export const STATE_AFTER_DEADLINE_MS = 500; // attempt-player.tsx
 const GRADING_POLL_MS = 3000; // attempt-result/api.ts
 const GRADING_POLL_TIMEOUT_MS = 120_000;
 const AUDIO_PROGRESS_MS = 10_000; // packages/ui audio-player.tsx
@@ -35,21 +36,26 @@ const BUSY_RETRY_JITTER = 0.2;
 // Học viên trả lời hết đề trong khoảng 80% thời lượng, rồi ngồi chờ tới hạn nộp.
 const ANSWERING_SHARE_OF_DURATION = 0.8;
 
-export const options = {
-  scenarios: {
-    exam: {
-      executor: "per-vu-iterations",
-      vus: CONFIG.users,
-      iterations: 1,
-      maxDuration: `${CONFIG.loginWindowSec + CONFIG.startWindowSec + 45 * 60}s`,
-      gracefulStop: "0s",
+/** `maxDurationSec` mặc định đủ cho bài 15 phút của buổi thi chuẩn. */
+export function scenarioOptions(config, maxDurationSec = config.loginWindowSec + config.startWindowSec + 45 * 60) {
+  return {
+    scenarios: {
+      exam: {
+        executor: "per-vu-iterations",
+        vus: config.users,
+        iterations: 1,
+        maxDuration: `${maxDurationSec}s`,
+        gracefulStop: "0s",
+      },
     },
-  },
-  setupTimeout: "180s",
-  thresholds: summaryThresholds(),
-  summaryTrendStats: ["med", "p(95)", "p(99)", "max", "count"],
-  discardResponseBodies: false,
-};
+    setupTimeout: "180s",
+    thresholds: summaryThresholds(config.scenario),
+    summaryTrendStats: ["med", "p(95)", "p(99)", "max", "count"],
+    discardResponseBodies: false,
+  };
+}
+
+export const options = scenarioOptions(CONFIG);
 
 const stepDuration = new Trend(METRIC.stepDuration, true);
 const stepRequests = new Counter(METRIC.stepRequests);
@@ -87,23 +93,23 @@ export function setup() {
   };
 }
 
-function sleepUntil(epochMs) {
+export function sleepUntil(epochMs) {
   const wait = epochMs - Date.now();
   if (wait > 0) sleep(wait / 1000);
 }
 
-function jitter(ms, ratio) {
+export function jitter(ms, ratio) {
   return ms * (1 - ratio + Math.random() * 2 * ratio);
 }
 
-function uuid() {
+export function uuid() {
   return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
     const r = (Math.random() * 16) | 0;
     return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
   });
 }
 
-function json(res) {
+export function json(res) {
   try {
     return res.json();
   } catch {
@@ -111,7 +117,7 @@ function json(res) {
   }
 }
 
-class Student {
+export class Student {
   constructor(vu) {
     this.username = username(vu);
     this.auth = usesBearer(vu, CONFIG.bearerShare) ? "bearer" : "cookie";
@@ -194,11 +200,11 @@ class Student {
   }
 }
 
-function finish(student, outcome) {
+export function finish(student, outcome) {
   vuOutcome.add(1, { auth: student.auth, outcome });
 }
 
-function readAttemptsLeft(student, step, entitlementId) {
+export function readAttemptsLeft(student, step, entitlementId) {
   const res = student.call(step, "GET", `/me/entitlements/${entitlementId}/prepare`);
   return res.status === 200 ? (json(res)?.attemptsLeft ?? null) : null;
 }
@@ -207,7 +213,7 @@ function readAttemptsLeft(student, step, entitlementId) {
  * Bấm bắt đầu rồi chờ IN_PROGRESS như màn chờ; ABORTED vì GENERATION_BUSY thì tự thử lại theo R-3
  * (3 lần, chờ 2, 4, 8 giây lệch tối đa 20%, Idempotency-Key mới mỗi lần).
  */
-function startAttempt(student, entitlementId) {
+export function startAttempt(student, entitlementId) {
   const firstClickAt = Date.now();
   for (let retry = 0; ; retry++) {
     const res = student.call("start", "POST", "/me/attempts", {
@@ -244,20 +250,23 @@ function startAttempt(student, entitlementId) {
   }
 }
 
-function assetIdsIn(html) {
+export function assetIdsIn(html) {
   const ids = [];
   const re = /data-asset-id="([0-9a-fA-F-]{36})"/g;
   for (let m = re.exec(html ?? ""); m; m = re.exec(html ?? "")) ids.push(m[1]);
   return ids;
 }
 
-/** Các mốc trong lúc làm bài chạy xen kẽ trên một luồng: heartbeat, lưu, nghe audio. Trả hạn nộp theo đồng hồ máy k6. */
-function takeExam(student, attemptId, state, sessionId) {
+/**
+ * Các mốc trong lúc làm bài chạy xen kẽ trên một luồng: heartbeat, lưu, nghe audio. Trả hạn nộp theo đồng hồ máy k6.
+ * `reloadStateAt` (giờ máy k6): đọc lại `state` một lần ở mốc đó và theo hạn nộp mới; `onReload` nhận phản hồi.
+ */
+export function takeExam(student, attemptId, state, sessionId, { reloadStateAt = null, onReload = () => {} } = {}) {
   const session = { "X-Attempt-Session": sessionId };
-  const timed = state.timing === "SHARED" ? state : state.parts.find((p) => p.state === "OPEN");
+  const deadlineOf = (view) => Date.parse((view.timing === "SHARED" ? view : view.parts.find((p) => p.state === "OPEN")).deadlineAt);
   // Như server-clock.ts của web: hạn nộp là giờ máy chủ, neo theo serverNow vì máy k6 và cty lệch đồng hồ.
   let serverOffsetMs = Date.parse(state.serverNow) - Date.now();
-  const serverDeadline = Date.parse(timed.deadlineAt);
+  let serverDeadline = deadlineOf(state);
   const localDeadline = () => serverDeadline - serverOffsetMs;
   const deadlineAt = localDeadline();
   const items = [];
@@ -340,6 +349,17 @@ function takeExam(student, attemptId, state, sessionId) {
     at(answerAt + ANSWER_DEBOUNCE_MS + 1, () => visit(index + 1));
   };
 
+  if (reloadStateAt !== null) {
+    at(reloadStateAt, () => {
+      const res = student.call("state_reload", "GET", `/me/attempts/${attemptId}`);
+      const view = res.status === 200 ? json(res) : null;
+      if (view?.state === "IN_PROGRESS") {
+        serverOffsetMs = Date.parse(view.serverNow) - Date.now();
+        serverDeadline = deadlineOf(view);
+      }
+      onReload(view);
+    });
+  }
   at(Date.now() + HEARTBEAT_MS, heartbeat);
   visit(0);
   while (inProgress && tasks.length > 0) {
@@ -352,14 +372,14 @@ function takeExam(student, attemptId, state, sessionId) {
   return localDeadline();
 }
 
-function checkUsesConsumed(student, entitlementId, attemptsBefore) {
+export function checkUsesConsumed(student, entitlementId, attemptsBefore) {
   const attemptsAfter = readAttemptsLeft(student, "uses_check", entitlementId);
   usesChecked.add(1);
   if (attemptsAfter === null || attemptsBefore - attemptsAfter !== 1) usesViolations.add(1);
 }
 
 /** Đọc kết quả như trang kết quả: mỗi 3 giây khi còn GRADING, tối đa 120 giây. */
-function awaitResult(student, attemptId) {
+export function awaitResult(student, attemptId) {
   const until = Date.now() + GRADING_POLL_TIMEOUT_MS;
   for (;;) {
     const res = student.call("result", "GET", `/me/attempts/${attemptId}/result`);
@@ -371,7 +391,8 @@ function awaitResult(student, attemptId) {
   }
 }
 
-export default function (setupData) {
+/** Một người ảo đi trọn buổi thi chuẩn; `takeExamOptions` chuyển cho `takeExam`. */
+export function examSession(setupData, takeExamOptions = {}) {
   const vu = __VU;
   const student = new Student(vu);
   const { startAt } = setupData;
@@ -402,7 +423,7 @@ export default function (setupData) {
     return finish(student, "claim_failed");
   }
 
-  const deadlineAt = takeExam(student, attemptId, state, claimed.sessionId);
+  const deadlineAt = takeExam(student, attemptId, state, claimed.sessionId, takeExamOptions);
   sleepUntil(deadlineAt + STATE_AFTER_DEADLINE_MS);
   student.call("state_after_deadline", "GET", `/me/attempts/${attemptId}`);
   const outcome = awaitResult(student, attemptId);
@@ -410,16 +431,29 @@ export default function (setupData) {
   finish(student, outcome);
 }
 
-export function handleSummary(data) {
-  const summary = buildSummary(data.metrics, {
-    sha: CONFIG.sha,
-    host: CONFIG.baseUrl,
-    users: CONFIG.users,
-    scenario: CONFIG.scenario,
-    network: data.setup_data?.network ?? { rttMs: null, mbps: null },
-  });
-  return {
-    stdout: summaryText(summary),
-    [CONFIG.summaryOut]: `${JSON.stringify(summary, null, 2)}\n`,
+export default function (setupData) {
+  examSession(setupData);
+}
+
+/** Tổng kết AC-4; biến thể thêm trường riêng qua `extra`, sau mọi trường của buổi thi chuẩn. */
+export function summaryOutputs(data, config, extra = {}) {
+  const summary = {
+    ...buildSummary(data.metrics, {
+      sha: config.sha,
+      host: config.baseUrl,
+      users: config.users,
+      scenario: config.scenario,
+      network: data.setup_data?.network ?? { rttMs: null, mbps: null },
+    }),
+    ...extra,
   };
+  const extraText = Object.keys(extra).length ? `${JSON.stringify(extra)}\n` : "";
+  return {
+    stdout: summaryText(summary) + extraText,
+    [config.summaryOut]: `${JSON.stringify(summary, null, 2)}\n`,
+  };
+}
+
+export function handleSummary(data) {
+  return summaryOutputs(data, CONFIG);
 }

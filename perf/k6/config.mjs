@@ -1,5 +1,6 @@
 // Cấu hình kịch bản đọc từ biến môi trường; sai thì dừng ngay ở init, trước request đầu tiên.
 import { allowedHostsFrom, assertAllowedBaseUrl } from "./guard.mjs";
+import { SCENARIOS } from "./lib/schema.mjs";
 
 export const DEFAULT_EXAM_CODE = "PERF-STD";
 export const USER_PREFIX = "perf-";
@@ -21,17 +22,18 @@ function share(env, name, fallback) {
 }
 
 /**
+ * Kịch bản chọn biến thể bằng tham số (tệp dưới `scenarios/`), không qua biến môi trường.
+ * @param {'standard' | 'deadline-burst' | 'choice-burst'} scenario
  * @returns {{ baseUrl: string, allowedHosts: string[], users: number,
  *   loginWindowSec: number, startWindowSec: number, examCode: string, password: string,
- *   bearerShare: number, rangeShare: number, scenario: 'standard', sha: string, summaryOut: string }}
+ *   bearerShare: number, rangeShare: number, scenario: string, sha: string, summaryOut: string }}
  */
-export function parseConfig(env) {
+export function parseConfig(env, scenario = "standard") {
   const baseUrl = (env.BASE_URL ?? "http://127.0.0.1:18360").replace(/\/+$/, "");
   const allowedHosts = allowedHostsFrom(env.PERF_ALLOWED_HOSTS);
   assertAllowedBaseUrl(baseUrl, allowedHosts);
 
-  const scenario = env.SCENARIO ?? "standard";
-  if (scenario !== "standard") throw new Error(`SCENARIO chưa hỗ trợ: ${scenario}`);
+  if (!SCENARIOS.includes(scenario)) throw new Error(`kịch bản chưa hỗ trợ: ${scenario}`);
   const password = env.PERF_USER_PASSWORD ?? "";
   if (!password) throw new Error("thiếu PERF_USER_PASSWORD (biến môi trường hoặc perf/stack/.env.perf)");
 

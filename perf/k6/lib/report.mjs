@@ -1,5 +1,5 @@
 // Tổng kết AC-4 dựng từ `data.metrics` của handleSummary. Module thuần, chạy được cả trong node.
-import { AUTH_KINDS, METRIC, OUTCOMES, STATUS_LABELS, STEPS, submetricKey } from "./schema.mjs";
+import { AUTH_KINDS, METRIC, STATUS_LABELS, outcomesFor, stepsFor, submetricKey } from "./schema.mjs";
 
 function counter(metrics, key) {
   return metrics[key]?.values?.count ?? 0;
@@ -18,7 +18,7 @@ function percentiles(metrics, key, count) {
  */
 export function buildSummary(metrics, run) {
   const steps = {};
-  for (const step of STEPS) {
+  for (const step of stepsFor(run.scenario)) {
     const count = counter(metrics, submetricKey(METRIC.stepRequests, { step }));
     const errorsByStatus = {};
     for (const status of STATUS_LABELS) {
@@ -31,7 +31,7 @@ export function buildSummary(metrics, run) {
   const auth = {};
   for (const kind of AUTH_KINDS) {
     const outcomes = {};
-    for (const outcome of OUTCOMES) {
+    for (const outcome of outcomesFor(run.scenario)) {
       outcomes[outcome] = counter(metrics, submetricKey(METRIC.vuOutcome, { auth: kind, outcome }));
     }
     auth[kind] = {

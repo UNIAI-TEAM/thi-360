@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildSummary } from "./lib/report.mjs";
-import { AUTH_KINDS, METRIC, OUTCOMES, STATUS_LABELS, STEPS, statusLabel, submetricKey, summaryThresholds } from "./lib/schema.mjs";
+import { AUTH_KINDS, METRIC, OUTCOMES, SCENARIOS, STATUS_LABELS, STEPS, outcomesFor, statusLabel, stepsFor, submetricKey, summaryThresholds } from "./lib/schema.mjs";
 import { usesBearer } from "./config.mjs";
 
 const run = { sha: "abc1234", host: "http://100.110.60.114:18360", users: 2, scenario: "standard", network: { rttMs: 12.5, mbps: 94.1 } };
@@ -84,6 +84,33 @@ test("tổng kết đủ trường của AC-4 và có mọi bước, kể cả b
     assert.deepEqual(s.steps[step], { count: 0, errorsByStatus: {}, p50: null, p95: null, p99: null });
   }
   assert.deepEqual(Object.keys(s.auth), ["cookie", "bearer"]);
+});
+
+test("bước và kết cục riêng của biến thể có threshold và tới được tổng kết, buổi thi chuẩn không có", () => {
+  const standardKeys = Object.keys(summaryThresholds());
+  for (const scenario of SCENARIOS.filter((s) => s !== "standard")) {
+    const extraSteps = stepsFor(scenario).filter((s) => !STEPS.includes(s));
+    const extraOutcomes = outcomesFor(scenario).filter((o) => !OUTCOMES.includes(o));
+    assert.ok(extraSteps.length + extraOutcomes.length > 0, scenario);
+    const declared = new Set(Object.keys(summaryThresholds(scenario)));
+    const samples = {};
+    for (const step of extraSteps) {
+      const key = submetricKey(METRIC.stepRequests, { step });
+      assert.ok(declared.has(key), key);
+      assert.ok(!standardKeys.includes(key), key);
+      samples[key] = { values: { count: 3 } };
+    }
+    for (const outcome of extraOutcomes) {
+      const key = submetricKey(METRIC.vuOutcome, { auth: "cookie", outcome });
+      assert.ok(declared.has(key), key);
+      assert.ok(!standardKeys.includes(key), key);
+      samples[key] = { values: { count: 2 } };
+    }
+    const s = buildSummary(samples, { ...run, scenario });
+    assert.deepEqual(Object.keys(s.steps), stepsFor(scenario));
+    for (const step of extraSteps) assert.equal(s.steps[step].count, 3, step);
+    for (const outcome of extraOutcomes) assert.equal(s.auth.cookie.outcomes[outcome], 2, outcome);
+  }
 });
 
 test("mã trả về: 502 và 504 tách riêng, mã hiếm gộp theo nhóm", () => {

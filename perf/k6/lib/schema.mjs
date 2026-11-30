@@ -24,6 +24,24 @@ export const STEPS = [
   "uses_check",
 ];
 
+export const SCENARIOS = ["standard", "deadline-burst", "choice-burst"];
+
+// Bước và kết cục chỉ có ở biến thể; tổng kết của buổi thi chuẩn giữ đúng tập của STEPS, OUTCOMES.
+const EXTRA_STEPS = {
+  standard: [],
+  "deadline-burst": ["state_reload"],
+  "choice-burst": ["choose_part", "part_poll"],
+};
+const EXTRA_OUTCOMES = {
+  standard: [],
+  "deadline-burst": ["not_realigned"],
+  "choice-burst": ["choice_failed", "part_not_open"],
+};
+
+export function stepsFor(scenario) {
+  return [...STEPS, ...EXTRA_STEPS[scenario]];
+}
+
 const EXACT_STATUSES = ["0", "400", "401", "403", "404", "409", "422", "429", "500", "502", "503", "504"];
 export const STATUS_LABELS = [...EXACT_STATUSES, "4xx", "5xx", "other"];
 
@@ -41,6 +59,10 @@ export const OUTCOMES = [
   "grading_error",
   "no_result",
 ];
+
+export function outcomesFor(scenario) {
+  return [...OUTCOMES, ...EXTRA_OUTCOMES[scenario]];
+}
 
 export function isErrorStatus(status) {
   return status === 0 || status >= 400;
@@ -72,9 +94,9 @@ export function submetricKey(name, tags) {
   return `${name}{${Object.entries(tags).map(([k, v]) => `${k}:${v}`).join(",")}}`;
 }
 
-export function summaryThresholds() {
+export function summaryThresholds(scenario = "standard") {
   const t = {};
-  for (const step of STEPS) {
+  for (const step of stepsFor(scenario)) {
     t[submetricKey(METRIC.stepDuration, { step })] = ["max>=0"];
     t[submetricKey(METRIC.stepRequests, { step })] = ["count>=0"];
     for (const status of STATUS_LABELS) {
@@ -84,7 +106,7 @@ export function summaryThresholds() {
   for (const auth of AUTH_KINDS) {
     t[submetricKey(METRIC.authRequests, { auth })] = ["count>=0"];
     t[submetricKey(METRIC.authErrors, { auth })] = ["count>=0"];
-    for (const outcome of OUTCOMES) {
+    for (const outcome of outcomesFor(scenario)) {
       t[submetricKey(METRIC.vuOutcome, { auth, outcome })] = ["count>=0"];
     }
   }
