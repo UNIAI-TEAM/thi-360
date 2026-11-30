@@ -39,7 +39,7 @@ class AttemptAssetStreamingMinioIT extends AbstractAttemptAssetMinioIT {
         assertThat(res.headers().firstValue(HttpHeaders.CONTENT_LENGTH)).hasValue(String.valueOf(content.length));
         assertThat(res.headers().firstValue(HttpHeaders.ACCEPT_RANGES)).hasValue("bytes");
         assertThat(res.headers().firstValue(HttpHeaders.CONTENT_TYPE)).hasValue("image/png");
-        assertThat(res.headers().firstValue(HttpHeaders.CACHE_CONTROL)).hasValue("private, no-store");
+        assertThat(res.headers().firstValue(HttpHeaders.CACHE_CONTROL)).hasValueSatisfying(v -> assertThat(v).matches("private, max-age=\\d+"));
         assertThat(res.headers().firstValue(HttpHeaders.CONTENT_DISPOSITION)).hasValueSatisfying(v -> assertThat(v).startsWith("inline;"));
         assertThat(storage.bytesRead()).isEqualTo(content.length);
         awaitOpenStreams(0, Duration.ofSeconds(5));

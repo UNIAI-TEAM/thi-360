@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 @MainActor
 @Observable
@@ -20,18 +21,28 @@ final class PrepareViewModel {
     @ObservationIgnored private var startTask: Task<Void, Never>?
     @ObservationIgnored private var retryTask: Task<Void, Never>?
     @ObservationIgnored private var activePoller: WaitingPoller?
+    @ObservationIgnored private var autoRetryChain: AutoRetryChain?
     @ObservationIgnored private var hasTriggeredInitialLoad = false
     @ObservationIgnored private var isSceneActive = true
+    @ObservationIgnored private var isSceneInBackground = false
     @ObservationIgnored private var hasRegisteredHost = false
     @ObservationIgnored private var visibleHosts: Set<UUID> = []
     @ObservationIgnored private var manualForegroundOverride: Bool? = nil
+
+    private var isHostVisible: Bool {
+        !hasRegisteredHost || !visibleHosts.isEmpty
+    }
 
     private var isForeground: Bool {
         if let manualForegroundOverride {
             return manualForegroundOverride
         }
-        let hostVisible = !hasRegisteredHost || !visibleHosts.isEmpty
-        return isSceneActive && hostVisible
+        return isSceneActive && isHostVisible
+    }
+
+    /// `.inactive` (Control Center, system alerts) only pauses polling; the chain stops in the background or when the flow is left.
+    private var mustStopAutoRetry: Bool {
+        isSceneInBackground || !isHostVisible
     }
 
     init(
@@ -162,44 +173,90 @@ final class PrepareViewModel {
     }
 
     func retryFromWaiting() {
+        guard retryTask == nil, state.waitingAttemptId != nil, state.waiting != .retrying else { return }
+        beginAutoRetryChain()
+        launchRetryFromWaiting(automatic: false)
+    }
+
+    func retryFromWaitingAndWait() async {
+        beginAutoRetryChain()
+        await executeRetryFromWaiting(automatic: false)
+    }
+
+    private func launchRetryFromWaiting(automatic: Bool) {
         guard retryTask == nil else { return }
-        guard state.waitingAttemptId != nil, state.waiting != .retrying else { return }
         retryTask = Task { [weak self] in
-            await self?.executeRetryFromWaiting()
+            await self?.executeRetryFromWaiting(automatic: automatic)
             self?.retryTask = nil
         }
     }
 
-    func retryFromWaitingAndWait() async {
-        await executeRetryFromWaiting()
-    }
-
     func setForeground(_ foreground: Bool) {
         manualForegroundOverride = foreground
-        activePoller?.setForeground(foreground)
+        applyForeground()
     }
 
-    func setSceneActive(_ active: Bool) {
+    func setScenePhase(_ phase: ScenePhase) {
         manualForegroundOverride = nil
-        isSceneActive = active
-        activePoller?.setForeground(isForeground)
+        isSceneActive = phase == .active
+        isSceneInBackground = phase == .background
+        applyForeground()
     }
 
     func registerVisibleHost(_ id: UUID) {
         manualForegroundOverride = nil
         hasRegisteredHost = true
         visibleHosts.insert(id)
-        activePoller?.setForeground(isForeground)
+        applyForeground()
     }
 
     func unregisterVisibleHost(_ id: UUID) {
         visibleHosts.remove(id)
-        activePoller?.setForeground(isForeground)
+        applyForeground()
     }
 
     func stopWaiting() {
+        stopPoller()
+        endAutoRetryChain()
+    }
+
+    private func stopPoller() {
         activePoller?.stop()
         activePoller = nil
+    }
+
+    private func applyForeground() {
+        activePoller?.setForeground(isForeground)
+        guard mustStopAutoRetry, let chain = autoRetryChain else { return }
+        let wasDelaying = chain.isDelaying
+        endAutoRetryChain()
+        if wasDelaying {
+            state.waiting = .failed(abortReason: state.waitingAbortReason)
+        }
+    }
+
+    private func beginAutoRetryChain() {
+        endAutoRetryChain()
+        autoRetryChain = AutoRetryChain()
+    }
+
+    private func endAutoRetryChain() {
+        autoRetryChain?.cancel()
+        autoRetryChain = nil
+    }
+
+    /// Returns the phase to show while the next automatic restart waits, or `nil` (chain ended) when the failure must be shown.
+    private func scheduleAutoRetry(abortReason: String?) -> WaitingPhase? {
+        guard !mustStopAutoRetry,
+              let chain = autoRetryChain,
+              chain.scheduleRestart(after: abortReason, clock: clock, restart: { [weak self] in
+                  self?.launchRetryFromWaiting(automatic: true)
+              })
+        else {
+            endAutoRetryChain()
+            return nil
+        }
+        return .autoRetrying(used: chain.used)
     }
 
     func clear() {
@@ -288,6 +345,7 @@ final class PrepareViewModel {
     private func executeStart(response: AttemptPrepareResponse) async {
         guard state.start != .sending else { return }
         if await startCommand.isInFlight { return }
+        beginAutoRetryChain()
 
         let preChoiceInput = state.selection.toPreChoiceInput(for: response)
         let startContext = buildStartContext(
@@ -317,17 +375,20 @@ final class PrepareViewModel {
             )
 
         case let .refused(refusal):
+            endAutoRetryChain()
             state.start = .refused(refusal)
         }
     }
 
-    private func executeRetryFromWaiting() async {
+    private func executeRetryFromWaiting(automatic: Bool) async {
         guard let attemptId = state.waitingAttemptId else { return }
         guard state.waiting != .retrying else { return }
         if await startCommand.isInFlight { return }
 
         let response = loadedResponse
-        state.waiting = .retrying
+        if !automatic {
+            state.waiting = .retrying
+        }
 
         let outcome = await waitingRetry.retry(
             attemptId: attemptId,
@@ -351,7 +412,7 @@ final class PrepareViewModel {
             break
 
         case let .restarted(newAttemptId, openedState, preChoice, context):
-            stopWaiting()
+            stopPoller()
             handleOpenedAttempt(
                 attemptId: newAttemptId,
                 openedState: openedState,
@@ -360,6 +421,7 @@ final class PrepareViewModel {
             )
 
         case let .refused(refusal):
+            endAutoRetryChain()
             state.waiting = .retryRefused(refusal)
 
         case .reloadPrepare, .openPrepare, .goToMyExams:
@@ -398,12 +460,12 @@ final class PrepareViewModel {
             )
 
         case let .aborted(abortReason):
-            stopWaiting()
-            state.waiting = .failed(abortReason: abortReason)
+            stopPoller()
             state.waitingAttemptId = attemptId
             state.waitingContext = context
             state.waitingInMemoryPreChoice = inMemoryPreChoice
             state.waitingAbortReason = abortReason
+            state.waiting = scheduleAutoRetry(abortReason: abortReason) ?? .failed(abortReason: abortReason)
         }
     }
 
@@ -413,7 +475,7 @@ final class PrepareViewModel {
         inMemoryPreChoice: PreparePreChoiceInput?,
         initialElapsedSeconds: TimeInterval
     ) {
-        stopWaiting()
+        stopPoller()
         let initialPhase: WaitingPhase = initialElapsedSeconds >= WaitingPoller.busyThresholdSeconds
             ? .busy
             : .polling(elapsed: max(0, initialElapsedSeconds))
@@ -435,8 +497,8 @@ final class PrepareViewModel {
             },
             onAborted: { [weak self] reason in
                 guard let self, self.state.waitingAttemptId == attemptId else { return }
-                self.state.waiting = .failed(abortReason: reason)
                 self.state.waitingAbortReason = reason
+                self.state.waiting = self.scheduleAutoRetry(abortReason: reason) ?? .failed(abortReason: reason)
             },
             onPhaseChanged: { [weak self] phase in
                 guard let self, self.state.waitingAttemptId == attemptId else { return }

@@ -2,6 +2,7 @@ package vn.unicom.thi360.attempt.api;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.DisconnectedClientHelper;
+import vn.unicom.thi360.attempt.application.AttemptAssetCachePolicy;
 import vn.unicom.thi360.attempt.application.AttemptAssetService;
 import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort;
 import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort.AssetKind;
@@ -33,11 +35,16 @@ import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort.AssetMeta;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.storage.ByteRange;
 import vn.unicom.thi360.shared.storage.StoredObject;
+import vn.unicom.thi360.shared.web.TraceIdFilter;
 
 @RestController
 @RequestMapping("/api/v1/me/attempts")
 @Tag(name = "Attempts", description = "Chuẩn bị, bắt đầu và đọc trạng thái lượt thi")
 public class AttemptAssetController {
+
+    private static final String CACHE_CONTROL_DESCRIPTION =
+            "Ảnh và tệp đính kèm của lượt đang làm: private, max-age=<số giây tới hạn sớm nhất, tối đa 3600>;"
+                    + " lượt đã kết thúc: private, max-age=300; audio hoặc hạn còn dưới 1 giây: private, no-store";
 
     private final AttemptAssetService attemptAssetService;
     private final QuestionAssetContentPort questionAssetContentPort;
@@ -53,10 +60,42 @@ public class AttemptAssetController {
     @ApiResponse(
             responseCode = "200",
             description = "Nội dung tệp tài nguyên",
+            headers = {
+                @Header(
+                        name = HttpHeaders.CACHE_CONTROL,
+                        description = CACHE_CONTROL_DESCRIPTION,
+                        schema = @Schema(implementation = String.class)),
+                @Header(name = HttpHeaders.ACCEPT_RANGES, schema = @Schema(implementation = String.class, example = "bytes"))
+            },
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_OCTET_STREAM_VALUE,
                             schema = @Schema(type = "string", format = "binary")))
+    @ApiResponse(
+            responseCode = "206",
+            description = "Một đoạn của tệp khi request có header Range một đoạn hợp lệ; Range nhiều đoạn trả 200 đủ thân",
+            headers = {
+                @Header(
+                        name = HttpHeaders.CACHE_CONTROL,
+                        description = CACHE_CONTROL_DESCRIPTION,
+                        schema = @Schema(implementation = String.class)),
+                @Header(
+                        name = HttpHeaders.CONTENT_RANGE,
+                        description = "bytes <đầu>-<cuối>/<độ dài tệp>",
+                        schema = @Schema(implementation = String.class))
+            },
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_OCTET_STREAM_VALUE,
+                            schema = @Schema(type = "string", format = "binary")))
+    @ApiResponse(
+            responseCode = "416",
+            description = "Header Range sai cú pháp hoặc nằm ngoài độ dài tệp; thân rỗng, Cache-Control: private, no-store",
+            headers =
+                    @Header(
+                            name = HttpHeaders.CONTENT_RANGE,
+                            description = "bytes */<độ dài tệp>",
+                            schema = @Schema(implementation = String.class)))
     public void downloadAttemptAsset(
             @PathVariable UUID attemptId,
             @PathVariable UUID assetId,
@@ -69,21 +108,37 @@ public class AttemptAssetController {
             HttpServletResponse response)
             throws IOException {
         UUID playId = parsePlayIdOrThrowNotFound(rawPlayId);
-        AssetMeta asset = attemptAssetService.authorizeAttemptAsset(attemptId, assetId, playId);
+        AttemptAssetService.Grant grant = attemptAssetService.authorizeAttemptAsset(attemptId, assetId, playId);
+        AssetMeta asset = grant.meta();
         String dispositionType =
                 (asset.kind() == AssetKind.IMAGE || isAudioMime(asset.mime())) ? "inline" : "attachment";
-        streamAsset(questionAssetContentPort, asset, dispositionType, request, response);
+        streamAsset(questionAssetContentPort, asset, dispositionType, grant.cachePolicy(), request, response);
+    }
+
+    /** Serves with {@code private, no-store}; solution assets always use it (spec AC-32). */
+    static void streamAsset(
+            QuestionAssetContentPort contentPort,
+            AssetMeta asset,
+            String dispositionType,
+            HttpServletRequest request,
+            HttpServletResponse response)
+            throws IOException {
+        streamAsset(
+                contentPort, asset, dispositionType, new AttemptAssetCachePolicy.NoStore(), request, response);
     }
 
     /**
      * Writes an authorized asset straight to the servlet response so only a copy buffer is held in
      * memory. The body is deliberately not a Spring {@code Resource}: Spring would then apply
-     * {@code Range} itself on the whole content (spec D-10).
+     * {@code Range} itself on the whole content (spec D-10). Only a 200 or 206 carries
+     * {@code cachePolicy}; a 416 stays {@code no-store} and a failure before the response is
+     * committed resets it, so no error is cacheable (spec AC-34).
      */
-    static void streamAsset(
+    private static void streamAsset(
             QuestionAssetContentPort contentPort,
             AssetMeta asset,
             String dispositionType,
+            AttemptAssetCachePolicy cachePolicy,
             HttpServletRequest request,
             HttpServletResponse response)
             throws IOException {
@@ -113,12 +168,36 @@ public class AttemptAssetController {
                         "bytes " + byteRange.start() + "-" + last + "/" + object.totalLength());
             }
             setRepresentationHeaders(response, asset, dispositionType);
+            response.setHeader(HttpHeaders.CACHE_CONTROL, cachePolicy.headerValue());
             response.setContentLengthLong(object.length());
             object.content().transferTo(response.getOutputStream());
         } catch (IOException ex) {
-            if (!DisconnectedClientHelper.isClientDisconnectedException(ex)) {
-                throw ex;
+            if (DisconnectedClientHelper.isClientDisconnectedException(ex)) {
+                return;
             }
+            clearSuccessHeaders(response);
+            throw ex;
+        } catch (RuntimeException ex) {
+            // A storage failure can carry a "broken pipe" cause from the storage connection; it is never
+            // the learner disconnecting, so it always surfaces as an error.
+            clearSuccessHeaders(response);
+            throw ex;
+        }
+    }
+
+    /**
+     * Drops the cache policy, length and range set for a successful body so the error handler writes a
+     * clean, non-cacheable error instead of one the browser may keep until the part deadline. The
+     * request id set by {@link TraceIdFilter} survives.
+     */
+    private static void clearSuccessHeaders(HttpServletResponse response) {
+        if (response.isCommitted()) {
+            return;
+        }
+        String requestId = response.getHeader(TraceIdFilter.REQUEST_ID_HEADER);
+        response.reset();
+        if (requestId != null) {
+            response.setHeader(TraceIdFilter.REQUEST_ID_HEADER, requestId);
         }
     }
 

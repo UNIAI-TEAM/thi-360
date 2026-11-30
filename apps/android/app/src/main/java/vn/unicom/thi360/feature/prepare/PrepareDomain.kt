@@ -167,6 +167,7 @@ sealed interface WaitingPhase {
     data object Busy : WaitingPhase
     data class Failed(val abortReason: String?) : WaitingPhase
     data object Retrying : WaitingPhase
+    data class AutoRetrying(val used: Int, val showsBusy: Boolean) : WaitingPhase
     data class RetryRefused(val refusal: StartRefusal) : WaitingPhase
 }
 

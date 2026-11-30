@@ -1,8 +1,10 @@
 package vn.unicom.thi360.feature.prepare
 
 import java.util.UUID
+import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,6 +18,9 @@ import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.ui.LoadFailureKind
 import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.core.ui.toLoadFailed
+import vn.unicom.thi360.feature.prepare.waiting.AutoRetryChain
+import vn.unicom.thi360.feature.prepare.waiting.AutoRetryDecision
+import vn.unicom.thi360.feature.prepare.waiting.AutoRetryPolicy
 import vn.unicom.thi360.feature.prepare.waiting.WAITING_BUSY_THRESHOLD_MS
 import vn.unicom.thi360.feature.prepare.waiting.WaitingPoller
 import vn.unicom.thi360.feature.prepare.waiting.WaitingRetry
@@ -49,6 +54,8 @@ class PrepareViewModel(
     private val localeProvider: () -> AppLocale = { AppLocale.VI },
     private val isOnlineProvider: () -> Boolean = { true },
     onOpenAttempt: (String) -> Unit = {},
+    private val autoRetryPolicy: AutoRetryPolicy = AutoRetryPolicy(),
+    private val random: Random = Random.Default,
 ) {
     @Volatile
     private var openAttemptCallback: ((String) -> Unit)? = onOpenAttempt
@@ -108,6 +115,8 @@ class PrepareViewModel(
     private var foreground: Boolean = true
     private var initialLoadTriggered: Boolean = false
     private var restoredSnapshot: PrepareSavedSnapshot? = null
+    private var autoRetryChain: AutoRetryChain? = null
+    private var autoRetryJob: Job? = null
 
     fun restoreSnapshot(snapshot: PrepareSavedSnapshot?) {
         if (snapshot == null) return
@@ -177,6 +186,7 @@ class PrepareViewModel(
             WaitingPhase.Busy -> PrepareSavedSnapshot.KIND_BUSY
             is WaitingPhase.Failed,
             WaitingPhase.Retrying,
+            is WaitingPhase.AutoRetrying,
             is WaitingPhase.RetryRefused,
             -> PrepareSavedSnapshot.KIND_FAILED
             null -> null
@@ -254,6 +264,7 @@ class PrepareViewModel(
         val startContext = buildStartContext(response, current.selection, preChoiceInput)
 
         _state.update { it.copy(start = StartState.Sending) }
+        autoRetryChain = AutoRetryChain()
         scope.launch {
             val outcome = startCommand.start(
                 entitlementId = response.entitlementId,
@@ -273,6 +284,7 @@ class PrepareViewModel(
                 }
 
                 is StartOutcome.Refused -> {
+                    autoRetryChain = null
                     _state.update { it.copy(start = StartState.Refused(outcome.refusal)) }
                 }
             }
@@ -281,73 +293,142 @@ class PrepareViewModel(
 
     fun retryFromWaiting() {
         val current = _state.value
-        val attemptId = current.waitingAttemptId ?: return
+        if (current.waitingAttemptId == null) return
         if (current.waiting == WaitingPhase.Retrying || startCommand.isInFlight) return
-        val response = (current.load as? LoadState.Loaded)?.value
+        cancelAutoRetry()
 
+        autoRetryChain = AutoRetryChain()
         _state.update { it.copy(waiting = WaitingPhase.Retrying) }
-        scope.launch {
-            val outcome = waitingRetry.retry(
-                attemptId = attemptId,
-                origin = WaitingOrigin.Prepare,
-                entitlementId = response?.entitlementId ?: parseUuidOrNull(entitlementId),
-                prepareResponse = response,
-                inMemoryPreChoice = current.waitingInMemoryPreChoice,
-                inMemoryContext = current.waitingContext,
-                fallbackContextBuilder = { payload ->
-                    response?.let { buildStartContext(it, current.selection, payload) }
-                },
-            )
-            when (outcome) {
-                WaitingRetryOutcome.AlreadyInFlight -> Unit
+        scope.launch { restartFromWaiting(initialElapsedMs = 0L) }
+    }
 
-                is WaitingRetryOutcome.Restarted -> {
-                    stopWaitingPoller()
-                    handleOpenedAttempt(
-                        attemptId = outcome.newAttemptId,
-                        openedState = outcome.state,
-                        context = outcome.context ?: current.waitingContext,
-                        inMemoryPreChoice = outcome.preChoice,
+    /** The chain is advanced before the call, so going to the background mid-call ends it for good. */
+    private suspend fun restartFromWaiting(initialElapsedMs: Long) {
+        val current = _state.value
+        val attemptId = current.waitingAttemptId ?: return
+        val response = (current.load as? LoadState.Loaded)?.value
+        val outcome = waitingRetry.retry(
+            attemptId = attemptId,
+            origin = WaitingOrigin.Prepare,
+            entitlementId = response?.entitlementId ?: parseUuidOrNull(entitlementId),
+            prepareResponse = response,
+            inMemoryPreChoice = current.waitingInMemoryPreChoice,
+            inMemoryContext = current.waitingContext,
+            fallbackContextBuilder = { payload ->
+                response?.let { buildStartContext(it, current.selection, payload) }
+            },
+        )
+        when (outcome) {
+            WaitingRetryOutcome.AlreadyInFlight -> Unit
+
+            is WaitingRetryOutcome.Restarted -> {
+                stopWaitingPoller()
+                handleOpenedAttempt(
+                    attemptId = outcome.newAttemptId,
+                    openedState = outcome.state,
+                    context = outcome.context ?: current.waitingContext,
+                    inMemoryPreChoice = outcome.preChoice,
+                    initialElapsedMs = initialElapsedMs,
+                )
+            }
+
+            is WaitingRetryOutcome.Refused -> {
+                autoRetryChain = null
+                _state.update {
+                    it.copy(
+                        waiting = WaitingPhase.RetryRefused(outcome.refusal),
                     )
                 }
+            }
 
-                is WaitingRetryOutcome.Refused -> {
-                    _state.update {
-                        it.copy(
-                            waiting = WaitingPhase.RetryRefused(outcome.refusal),
-                        )
-                    }
+            WaitingRetryOutcome.ReloadPrepare,
+            is WaitingRetryOutcome.OpenPrepare,
+            WaitingRetryOutcome.GoToMyExams,
+            -> {
+                autoRetryChain = null
+                stopWaitingPoller()
+                startCommand.resetKey()
+                _state.update {
+                    it.copy(
+                        selection = PreChoiceSelection(),
+                        start = StartState.Idle,
+                        waiting = null,
+                        waitingAttemptId = null,
+                        waitingContext = null,
+                        waitingInMemoryPreChoice = null,
+                        waitingAbortReason = null,
+                    )
                 }
+                retryLoad()
+            }
+        }
+    }
 
-                WaitingRetryOutcome.ReloadPrepare,
-                is WaitingRetryOutcome.OpenPrepare,
-                WaitingRetryOutcome.GoToMyExams,
-                -> {
-                    stopWaitingPoller()
-                    startCommand.resetKey()
-                    _state.update {
-                        it.copy(
-                            selection = PreChoiceSelection(),
-                            start = StartState.Idle,
-                            waiting = null,
-                            waitingAttemptId = null,
-                            waitingContext = null,
-                            waitingInMemoryPreChoice = null,
-                            waitingAbortReason = null,
-                        )
-                    }
-                    retryLoad()
+    private fun onWaitingAborted(
+        attemptId: UUID,
+        abortReason: String?,
+        elapsedMs: Long,
+    ) {
+        val decision = autoRetryChain
+            ?.takeIf { foreground }
+            ?.let { autoRetryPolicy.next(it, abortReason, random) }
+        if (decision !is AutoRetryDecision.Retry) {
+            autoRetryChain = null
+            _state.update { current ->
+                if (current.waitingAttemptId == attemptId) {
+                    current.copy(
+                        waiting = WaitingPhase.Failed(abortReason),
+                        waitingAbortReason = abortReason,
+                    )
+                } else {
+                    current
                 }
+            }
+            return
+        }
+        _state.update { current ->
+            current.copy(
+                waiting = WaitingPhase.AutoRetrying(
+                    used = decision.chain.used,
+                    showsBusy = current.waiting == WaitingPhase.Busy,
+                ),
+                waitingAbortReason = abortReason,
+            )
+        }
+        autoRetryChain = decision.chain
+        autoRetryJob = scope.launch {
+            delay(decision.delayMs)
+            restartFromWaiting(initialElapsedMs = elapsedMs + decision.delayMs)
+        }
+    }
+
+    private fun cancelAutoRetry() {
+        autoRetryJob?.cancel()
+        autoRetryJob = null
+    }
+
+    private fun stopAutoRetryChain() {
+        autoRetryChain = null
+        cancelAutoRetry()
+        _state.update { current ->
+            if (current.waiting is WaitingPhase.AutoRetrying) {
+                current.copy(waiting = WaitingPhase.Failed(current.waitingAbortReason))
+            } else {
+                current
             }
         }
     }
 
     fun setForeground(isForeground: Boolean) {
         foreground = isForeground
+        if (!isForeground) {
+            stopAutoRetryChain()
+        }
         activePoller?.setForeground(isForeground)
     }
 
     fun stopWaiting() {
+        stopAutoRetryChain()
         stopWaitingPoller()
     }
 
@@ -355,6 +436,7 @@ class PrepareViewModel(
         loadJob?.cancel()
         loadJob = null
         pendingOpenAttemptId = null
+        stopAutoRetryChain()
         stopWaitingPoller()
     }
 
@@ -487,11 +569,13 @@ class PrepareViewModel(
         openedState: StartOutcome.OpenedState,
         context: StartContext?,
         inMemoryPreChoice: PreChoiceInput?,
+        initialElapsedMs: Long = 0L,
     ) {
         when (openedState) {
             StartOutcome.OpenedState.InProgress,
             StartOutcome.OpenedState.Closed,
             -> {
+                autoRetryChain = null
                 stopWaitingPoller()
                 _state.update {
                     it.copy(
@@ -507,7 +591,7 @@ class PrepareViewModel(
                     attemptId = attemptId,
                     context = context,
                     inMemoryPreChoice = inMemoryPreChoice,
-                    initialElapsedMs = 0L,
+                    initialElapsedMs = initialElapsedMs,
                 )
             }
 
@@ -515,13 +599,16 @@ class PrepareViewModel(
                 stopWaitingPoller()
                 _state.update {
                     it.copy(
-                        waiting = WaitingPhase.Failed(openedState.abortReason),
                         waitingAttemptId = attemptId,
                         waitingContext = context,
                         waitingInMemoryPreChoice = inMemoryPreChoice,
-                        waitingAbortReason = openedState.abortReason,
                     )
                 }
+                onWaitingAborted(
+                    attemptId = attemptId,
+                    abortReason = openedState.abortReason,
+                    elapsedMs = initialElapsedMs,
+                )
             }
         }
     }
@@ -557,20 +644,16 @@ class PrepareViewModel(
                 dispatchOpenAttempt(readyId.toString())
             },
             onAborted = { reason ->
-                _state.update { current ->
-                    if (current.waitingAttemptId == attemptId) {
-                        current.copy(
-                            waiting = WaitingPhase.Failed(reason),
-                            waitingAbortReason = reason,
-                        )
-                    } else {
-                        current
-                    }
-                }
+                onWaitingAborted(
+                    attemptId = attemptId,
+                    abortReason = reason,
+                    elapsedMs = activePoller?.currentElapsedMs() ?: initialElapsedMs,
+                )
             },
             onPhaseChanged = { phase ->
                 _state.update { current ->
-                    if (current.waitingAttemptId == attemptId &&
+                    if (phase !is WaitingPhase.Failed &&
+                        current.waitingAttemptId == attemptId &&
                         current.waiting != WaitingPhase.Retrying &&
                         current.waiting !is WaitingPhase.RetryRefused
                     ) {
