@@ -76,11 +76,14 @@ class SectionRowDifficultyTest {
     }
 
     @Test
-    void anIncompleteSubjectLeavesItsEmptyAndZeroLevelsUncapped() throws Exception {
-        assertThat(find(10, matrix("NB=4,TH=0"), row(5, matrix("TH=5")), row(5, matrix("NB=4,VD=1")))).isEmpty();
+    void anIncompleteSubjectLeavesItsEmptyAndZeroLevelsUncappedUntilEveryRowDeclares() throws Exception {
+        assertThat(find(10, matrix("NB=4,TH=0"), row(5, matrix("TH=5")), row(5, null))).isEmpty();
         assertThat(find(10, matrix("NB=4"), row(5, matrix("NB=5")), row(5, null))).containsExactly("NB 4 5");
         assertThat(find(10, matrix("NB=4"), row(5, matrix("TH=5")), row(5, matrix("VD=5"))))
-                .as("capped levels still must be equal once every row declares").containsExactly("NB 4 0");
+                .as("every level must be equal once every row declares")
+                .containsExactlyInAnyOrder("NB 4 0", "TH 0 5", "VD 0 5");
+        assertThat(find(50, matrix("NB=0,TH=40"), row(50, matrix("NB=5,TH=40")))).containsExactly("NB 0 5");
+        assertThat(find(50, matrix("TH=40"), row(50, matrix("NB=5,TH=40")))).containsExactly("NB 0 5");
     }
 
     // ---- counts -------------------------------------------------------------------------------------------

@@ -68,7 +68,7 @@ final class SectionRowDifficulty {
         if (!anyDeclared) return List.of();
         boolean complete = subject.values().stream().mapToInt(Integer::intValue).sum() == count;
         Set<String> levels = new LinkedHashSet<>(subject.keySet());
-        if (complete) levels.addAll(taken.keySet());
+        if (complete || allDeclared) levels.addAll(taken.keySet());
         List<Mismatch> found = new ArrayList<>();
         for (String level : levels) {
             int cap = subject.getOrDefault(level, 0);
