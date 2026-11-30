@@ -155,6 +155,12 @@ const pointsOf = (section: ExamSection): number | null => knownPoints([section])
 export function syncLiterature(kindCode: string, before: readonly ExamPart[], after: ExamPart[], saved?: readonly ExamPart[]): ExamPart[] {
   let changed = false;
   const savedSections = saved ? new Map(saved.flatMap(allSections).map((section) => [section.id, section])) : null;
+  // Như `LiteratureScale.literature`: điểm Ngữ văn ở môn chung của cả bài; một mục không tính được thì cả bài không tính được.
+  const knownAcross = (parts: readonly ExamPart[]) =>
+    knownPoints(parts.flatMap((part) => part.sections).filter((section) => isLiteratureSection(kindCode, section.subjectCode))) !== null;
+  const afterKnown = knownAcross(after);
+  const beforeKnown = knownAcross(before);
+  const baseKnown = saved ? knownAcross(saved) : beforeKnown;
   const parts = after.map((part) => {
     const old = before.find((item) => item.id === part.id);
     if (!old || old === part) return part;
@@ -186,12 +192,12 @@ export function syncLiterature(kindCode: string, before: readonly ExamPart[], af
         literature.map((section) => {
           const last = previous.get(section.id)!;
           const base = savedSections ? (savedSections.get(section.id) ?? null) : last;
-          const versusBase = (current: ExamSection) => {
+          const versusBase = (current: ExamSection, known: boolean) => {
             const now = pointsOf(current);
             const then = base ? pointsOf(base) : null;
-            return now === null || then === null ? 0 : now - then;
+            return !known || !baseKnown || now === null || then === null ? 0 : now - then;
           };
-          return versusBase(section) - versusBase(last);
+          return versusBase(section, afterKnown) - versusBase(last, beforeKnown);
         }),
       ),
     );

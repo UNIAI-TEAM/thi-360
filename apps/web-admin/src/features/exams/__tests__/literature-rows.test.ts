@@ -412,3 +412,28 @@ describe("R2-8 điểm của phần về 0 rồi tăng lại", () => {
     expect(on[0]!.maxPoints).toBe(25);
   });
 });
+
+describe("R2-9 Văn nhiều phần: không tính được điểm thì xét cả bài như máy chủ", () => {
+  // Như SPT_VAN_2025: Phần 1 Đọc 10 câu × 0,3; Phần 2 dòng Viết đã bật lại nhưng chưa có điểm mỗi câu.
+  const spt = (wPoints: number | null) => [
+    part("p1", [section("van1", "VAN", [block("a", points(0.3, { questionCount: 10 }))], { questionCount: 10 })], { maxPoints: 3 }),
+    part("p2", [section("van2", "VAN", [block("w", { questionType: "ESSAY", questionCount: 1, requiredPointsPerQuestion: wPoints })], { questionCount: 1 })], { maxPoints: 7 }),
+  ];
+  const addToFirst = (parts: ExamPart[], saved?: ExamPart[]) =>
+    syncLiterature(
+      "SPT",
+      parts,
+      parts.map((item) => (item.id === "p1" ? { ...item, sections: item.sections.map((value) => addLiteratureRow(value, newLiteratureRow(value, "Dòng 2"))) } : item)),
+      saved,
+    );
+
+  it.each([["so với bước trước", false], ["so với bản đã lưu", true]])("%s: một mục không rõ điểm thì phần 1 giữ 3", (_label, withSaved) => {
+    const saved = spt(null);
+    expect(addToFirst(saved, withSaved ? saved : undefined)[0]).toMatchObject({ questionCount: 11, maxPoints: 3 });
+  });
+
+  it("mọi mục rõ điểm thì phần 1 cộng 0,3", () => {
+    const saved = spt(7);
+    expect(addToFirst(saved, saved)[0]).toMatchObject({ questionCount: 11, maxPoints: 3.3 });
+  });
+});
