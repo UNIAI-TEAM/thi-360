@@ -1277,6 +1277,20 @@ public final class ExamCheckRules {
             }
             matrix(found, context, block, block.matrix(), groupCount, "MATRIX_TOTAL_MISMATCH", false, varies ? count : null);
         }
+        rowDifficulty(found, context);
+    }
+
+    /** FTM R-16, one error per level at the subject; a review exam keeps its own shape. */
+    private void rowDifficulty(List<ObjectNode> found, SectionContext context) {
+        if (isReview() || context.directBlocks()) return;
+        for (var mismatch : SectionRowDifficulty.find(context.section, options.get(context.optionId))) {
+            ObjectNode failure = sectionIssue(SectionRowDifficulty.CODE, "MATRIX", context, null);
+            failure.put("dimension", "DIFFICULTY");
+            failure.put("difficultyCode", mismatch.difficultyCode());
+            failure.put("required", mismatch.subject());
+            failure.put("available", mismatch.rows());
+            found.add(issues.key(failure));
+        }
     }
 
     /**

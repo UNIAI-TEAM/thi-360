@@ -94,17 +94,24 @@ public class ExamPublishService {
         }
         Set<String> valid = new LinkedHashSet<>();
         Set<String> allPaths = new LinkedHashSet<>();
+        List<JsonNode> selectedPaths = new ArrayList<>();
         for (JsonNode path : check.result().path("paths")) {
             String id = path.path("pathId").asText();
             allPaths.add(id);
             if ("VALID".equals(path.path("result").asText())) valid.add(id);
+            if (selected.contains(id)) selectedPaths.add(path);
         }
         if (!valid.containsAll(selected)) throw new BusinessRuleException(ExamErrorCodes.PATH_NOT_VALID, null);
         // ADV:CR-4:21 / R6-1: evidence saved before the exam-level rule (or kept by a scoped check, which never replaces
         // the whole-exam result) must not authorize a draft that the rule now refuses. The locked live draft decides;
         // frozen versions are never read here.
         JsonNode document = json(jdbc.queryForObject("SELECT parts::text FROM exam.exam_structure WHERE exam_id = ?", String.class, examId));
-        if (ExamStoredIdCollision.find(new ExamStructureCodec(mapper).read(document)).isPresent()) throw checkRequired("RULES_CHANGED");
+        var structure = new ExamStructureCodec(mapper).read(document);
+        if (ExamStoredIdCollision.find(structure).isPresent()) throw checkRequired("RULES_CHANGED");
+        // FTM R-16: the same for a VALID result saved before the rule, at the subjects of the selected paths.
+        if (!"REVIEW".equals(exam.buildMode()) && SectionRowDifficulty.find(structure).stream()
+                .anyMatch(mismatch -> selectedPaths.stream().anyMatch(path -> !path.has("subjects")
+                        || path.path("subjects").findValuesAsText("sectionId").contains(mismatch.sectionId())))) throw checkRequired("RULES_CHANGED");
         List<QuestionSourcePort.VersionKey> picks = new ArrayList<>();
         Set<String> witnessed = new LinkedHashSet<>();
         for (JsonNode path : check.witness()) {
