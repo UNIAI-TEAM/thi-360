@@ -87,7 +87,8 @@ final class LiteratureScale {
 
     /**
      * Points the edit adds to the common Ngữ văn rows. A row that is omitted on either side is left out of both, so
-     * turning one off or back on adds nothing (ES-D-10); zero when a side cannot be told.
+     * turning one off or back on adds nothing (ES-D-10); zero when a side cannot be told. A row that takes the remainder
+     * counts what it takes on each side: the section count follows the switch, so it takes the same (ES-D-11).
      */
     private static BigDecimal moved(ExamStructureDocument before, ExamStructureDocument after) {
         if (literature(before) == null) return BigDecimal.ZERO;
@@ -96,8 +97,8 @@ final class LiteratureScale {
         Set<QuestionBlock> skipped = Collections.newSetFromMap(new IdentityHashMap<>());
         skip(left, right, skipped);
         skip(right, left, skipped);
-        BigDecimal old = sum(without(before, skipped));
-        BigDecimal now = sum(without(after, skipped));
+        BigDecimal old = sum(sections(before), skipped);
+        BigDecimal now = sum(sections(after), skipped);
         return old == null || now == null ? BigDecimal.ZERO : now.subtract(old);
     }
 
@@ -123,12 +124,6 @@ final class LiteratureScale {
 
     private static List<QuestionBlock> rows(ExamStructureDocument document) {
         return sections(document).stream().flatMap(section -> section.blocks().stream()).toList();
-    }
-
-    private static List<ExamSection> without(ExamStructureDocument document, Set<QuestionBlock> skipped) {
-        return sections(document).stream().map(section -> new ExamSection(section.id(), section.subjectCode(),
-                section.questionCount(), null, null, null, null,
-                section.blocks().stream().filter(block -> !skipped.contains(block)).toList())).toList();
     }
 
     private static ExamStructureDocument document(ExamPart part) {
@@ -204,10 +199,14 @@ final class LiteratureScale {
 
     /** Points of the counted rows; null when a row has no points or takes no question. */
     private static BigDecimal sum(List<ExamSection> sections) {
+        return sum(sections, Set.of());
+    }
+
+    private static BigDecimal sum(List<ExamSection> sections, Set<QuestionBlock> skipped) {
         BigDecimal total = BigDecimal.ZERO;
         for (ExamSection section : sections) {
             for (QuestionBlock block : section.blocks()) {
-                if (Boolean.TRUE.equals(block.omitted())) continue;
+                if (Boolean.TRUE.equals(block.omitted()) || skipped.contains(block)) continue;
                 Integer count = BlockCounts.isRemainder(block) ? BlockCounts.remainder(section) : BlockCounts.declared(block);
                 if (count == null || count == 0 || block.requiredPointsPerQuestion() == null) return null;
                 total = total.add(block.requiredPointsPerQuestion().multiply(BigDecimal.valueOf(count)));

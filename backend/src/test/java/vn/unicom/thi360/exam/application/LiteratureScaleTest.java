@@ -159,14 +159,62 @@ class LiteratureScaleTest {
         assertThat(change("50", off, swapped)).as("the scale is not brought down to zero").isZero();
     }
 
-    /** A row that takes the remainder takes the questions of the omitted row too; that is no edit either. */
+    /**
+     * ES-D-11: the web takes the questions of an omitted row out of the section, so the remainder stays and nothing
+     * moves. A caller that leaves the section count alone gives the remainder more questions: that is an edit.
+     */
     @Test
     void theRemainderOfAnOmittedRowMovesNothing() throws Exception {
         ObjectNode before = essays(2);
         ObjectNode section = (ObjectNode) before.at("/parts/0/sections/0");
         section.put("questionCount", 4);
         ((ObjectNode) section.at("/blocks/1")).put("questionType", "SINGLE_CHOICE").remove("questionCount");
-        assertThat(change("100", before, omit(before, 0, true))).isZero();
+        assertThat(change("100", before, questions(omit(before, 0, true), 3))).as("as the web sends it").isZero();
+        assertThat(change("100", before, omit(before, 0, true))).as("section count left alone").isEqualByComparingTo("25");
+    }
+
+    /** T-6, ES-D-11: a row that came to take the remainder in the same edit does not take those of the omitted row. */
+    @Test
+    void aRowTurnedIntoTheRemainderInTheSameEditMovesNothing() throws Exception {
+        ObjectNode before = addEssay(addEssay(essays(1), 2), 4);
+        ((ObjectNode) before.at("/parts/0/sections/0")).put("questionCount", 3);
+        ((ObjectNode) before.at("/parts/0/sections/0/blocks/1")).put("questionType", "SINGLE_CHOICE");
+        ObjectNode rest = before.deepCopy();
+        ((ObjectNode) rest.at("/parts/0/sections/0/blocks/1")).remove("questionCount");
+        assertThat(change("31", before, rest)).isZero();
+        ObjectNode off = omit(rest, 2, true);
+        assertThat(change("31", before, questions(off, 2))).as("as the web sends it, in either order").isZero();
+        assertThat(change("31", before, off)).as("section count left alone: two questions of 2").isEqualByComparingTo("2");
+        ObjectNode stored = questions(off, 2);
+        assertThat(change("31", stored, questions(omit(stored, 2, false), 3))).as("turned back on after the save").isZero();
+    }
+
+    /**
+     * ES-D-11, the rows of 5 x 0.8, 3 x 1, 1 x 2, 1 x 4: X edits b, gives p the remainder and omits v; Y omits v, gives
+     * p the remainder and edits b. They differ in the section count only.
+     */
+    @Test
+    void theOrderOfAnEditAndASwitchIsToldByTheSectionCount() throws Exception {
+        ObjectNode before = thptqg(3, 1, false, 10);
+        assertThat(scaleOf("13", before, thptqg(2, null, true, 8))).as("X").isEqualByComparingTo("12");
+        assertThat(scaleOf("13", before, thptqg(2, null, true, 9))).as("Y").isEqualByComparingTo("14");
+    }
+
+    /** ES-D-11, siblings of T-6: the row stops or starts taking the remainder in the same edit as the switch. */
+    @Test
+    void aRowThatStopsOrStartsTakingTheRemainderBesideASwitchMovesNothing() throws Exception {
+        ObjectNode rest = thptqg(3, null, false, 10);
+        assertThat(scaleOf("13", rest, thptqg(3, 1, true, 9))).as("no remainder any more, omitted").isEqualByComparingTo("13");
+        ObjectNode off = thptqg(3, 1, true, 9);
+        assertThat(scaleOf("9", off, thptqg(3, null, false, 10))).as("turned on, remainder").isEqualByComparingTo("9");
+        assertThat(scaleOf("9", off, thptqg(3, null, true, 9))).as("and omitted again").isEqualByComparingTo("9");
+    }
+
+    /** ES-D-11, known limit: saved before it with the section count left alone; turned back on it adds the row's question. */
+    @Test
+    void anOmissionSavedBeforeTheSectionCountFollowedIsNotConverted() throws Exception {
+        ObjectNode old = thptqg(3, null, true, 10);
+        assertThat(scaleOf("13", old, thptqg(3, null, false, 11))).as("as the web sends it").isEqualByComparingTo("13");
     }
 
     /** ES-D-8 after ES-D-10: a saved omission leaves the scale off, so later edits leave it alone until it matches. */
@@ -239,6 +287,33 @@ class LiteratureScaleTest {
         ExamStructureDocument template = read(essays(2));
         var changes = ExamOverview.changes(read(edited), template, true);
         return ExamOverview.applyChanges(template, ExamOverview.presentIn(template, changes)).parts().getFirst().maxPoints();
+    }
+
+    private static BigDecimal scaleOf(String scale, ObjectNode before, ObjectNode after) throws Exception {
+        return new BigDecimal(scale).add(LiteratureScale.change(exam(scale), "THPTQG", read(before), read(after), null));
+    }
+
+    private ObjectNode thptqg(int b, Integer p, boolean omitted, int questions) {
+        ObjectNode tree = mapper.createObjectNode();
+        ObjectNode part = tree.putArray("parts").addObject().put("id", "p1").put("order", 1).put("questionCount", questions)
+                .put("questionCountOnPaper", questions).put("maxPoints", 13);
+        ArrayNode blocks = part.putArray("sections").addObject().put("id", "s1").put("subjectCode", "VAN")
+                .put("questionCount", questions).putArray("blocks");
+        blocks.addObject().put("id", "a").put("questionType", "QUESTION_SET").put("setCount", 1).put("setSize", 5)
+                .put("questionCount", 5).put("requiredPointsPerQuestion", new BigDecimal("0.8"));
+        blocks.addObject().put("id", "b").put("questionType", "SINGLE_CHOICE").put("questionCount", b)
+                .put("requiredPointsPerQuestion", 1);
+        blocks.addObject().put("id", "p").put("questionType", "ESSAY").put("questionCount", p).put("requiredPointsPerQuestion", 2);
+        blocks.addObject().put("id", "v").put("questionType", "ESSAY").put("questionCount", 1)
+                .put("requiredPointsPerQuestion", 4).put("omitted", omitted);
+        return tree;
+    }
+
+    private static ObjectNode questions(ObjectNode tree, int count) {
+        ObjectNode copy = tree.deepCopy();
+        ((ObjectNode) copy.at("/parts/0/sections/0")).put("questionCount", count);
+        ((ObjectNode) copy.at("/parts/0")).put("questionCount", count).put("questionCountOnPaper", count);
+        return copy;
     }
 
     private static ObjectNode addEssay(ObjectNode tree, int points) {

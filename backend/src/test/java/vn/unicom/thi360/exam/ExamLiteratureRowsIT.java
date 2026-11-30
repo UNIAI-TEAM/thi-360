@@ -196,6 +196,117 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
         assertNoStructuralIssue(base);
     }
 
+    /**
+     * T-6, ES-D-11, as the web sends it: "Viết đoạn văn" takes the remainder and "Viết bài văn" is omitted in one save, the
+     * section goes from 7 to 6 questions; points and scale stay at 10 there and when the row is back on.
+     */
+    @Test
+    void omittingARowBesideTheRemainderTakesItsQuestionsOutAndMovesNoPoints() throws Exception {
+        String base = create("THPTQG", "SUBJECT", null, "VAN", null);
+        JsonNode before = structure(base);
+        assertThat(section(before, "VAN").path("questionCount").asInt()).isEqualTo(7);
+        ObjectNode edited = before.deepCopy();
+        ObjectNode section = section(edited, "VAN");
+        int last = section.path("blocks").size() - 1;
+        ((ObjectNode) section.path("blocks").get(last - 1)).putNull("questionCount");
+        omitted(edited, section, last, true);
+        save(base, before, edited);
+        assertPointsAndScale(base, 10);
+        assertThat(section(structure(base), "VAN").path("questionCount").asInt()).isEqualTo(6);
+        assertThat(codes(check(base))).contains("PART_POINTS_MISMATCH")
+                .doesNotContain("SECTION_TOTAL_MISMATCH", "PART_TOTAL_MISMATCH");
+        toggle(base, false, last);
+        assertPointsAndScale(base, 10);
+        assertThat(section(structure(base), "VAN").path("questionCount").asInt()).isEqualTo(7);
+        assertNoStructuralIssue(base);
+    }
+
+    /** ES-D-11, known limit: a caller that omits the row and leaves the section count alone adds to the remainder. */
+    @Test
+    void omittingARowBesideTheRemainderWithTheSectionCountLeftAloneMovesTheScale() throws Exception {
+        String base = create("THPTQG", "SUBJECT", null, "VAN", null);
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        ArrayNode rows = (ArrayNode) section(edited, "VAN").path("blocks");
+        ((ObjectNode) rows.get(rows.size() - 2)).putNull("questionCount");
+        ((ObjectNode) rows.get(rows.size() - 1)).put("omitted", true);
+        save(base, before, edited);
+        assertScale(base, new BigDecimal("12"));
+    }
+
+    /**
+     * ES-D-11, the rows of the template and one of 3 x 1 (10 questions, 13 points): X edits that row, gives the remainder
+     * out and omits the last row; Y omits it first and edits last. They differ in the section count only.
+     */
+    @ParameterizedTest
+    @CsvSource({"X,8,12", "Y,9,14"})
+    void theOrderOfAnEditAndASwitchIsToldByTheSectionCount(String order, int questions, int expected) throws Exception {
+        String base = remainderBase();
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        ObjectNode section = section(edited, "VAN");
+        ArrayNode rows = (ArrayNode) section.path("blocks");
+        int last = rows.size() - 1;
+        ((ObjectNode) rows.get(last - 2)).putNull("questionCount");
+        ((ObjectNode) rows.get(last)).put("questionCount", 2);
+        ((ObjectNode) rows.get(last - 1)).put("omitted", true);
+        grow(edited, section, questions - 10, new BigDecimal(expected - 13));
+        save(base, before, edited);
+        assertPointsAndScale(base, expected);
+    }
+
+    /** ES-D-11, siblings of T-6: 13 stays 13 and, saved with the row omitted, 9 stays 9. */
+    @Test
+    void aRowThatStopsOrStartsTakingTheRemainderBesideASwitchMovesNothing() throws Exception {
+        String base = remainderBase();
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        ObjectNode section = section(edited, "VAN");
+        ArrayNode rows = (ArrayNode) section.path("blocks");
+        int last = rows.size() - 1;
+        ((ObjectNode) rows.get(last - 2)).putNull("questionCount");
+        save(base, before, edited);
+        assertPointsAndScale(base, 13);
+        before = structure(base);
+        edited = before.deepCopy();
+        section = section(edited, "VAN");
+        ((ObjectNode) section.path("blocks").get(last - 2)).put("questionCount", 1);
+        omitted(edited, section, last - 1, true);
+        save(base, before, edited);
+        assertPointsAndScale(base, 13);
+
+        before = structure(base);
+        edited = before.deepCopy();
+        ((ObjectNode) edited.at("/parts/0")).put("maxPoints", 9);
+        save(base, before, edited);
+        patchExam(base, "\"maxScore\":9");
+        before = structure(base);
+        edited = before.deepCopy();
+        section = section(edited, "VAN");
+        ((ObjectNode) section.path("blocks").get(last - 2)).putNull("questionCount");
+        omitted(edited, section, last - 1, false);
+        save(base, before, edited);
+        assertPointsAndScale(base, 9);
+    }
+
+    /** ES-D-11, known limit: saved by an older version (section count left alone), turned back on: 8 questions, 12 for 10. */
+    @Test
+    void anOmissionSavedBeforeTheSectionCountFollowedIsNotConverted() throws Exception {
+        String base = create("THPTQG", "SUBJECT", null, "VAN", null);
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        ArrayNode rows = (ArrayNode) section(edited, "VAN").path("blocks");
+        int last = rows.size() - 1;
+        ((ObjectNode) rows.get(last - 1)).putNull("questionCount");
+        ((ObjectNode) rows.get(last)).put("omitted", true);
+        save(base, before, edited);
+        patchExam(base, "\"maxScore\":10");
+        toggle(base, false, last);
+        assertPointsAndScale(base, 10);
+        assertThat(section(structure(base), "VAN").path("questionCount").asInt()).isEqualTo(8);
+        assertThat(codes(check(base))).contains("PART_POINTS_MISMATCH", "POINTS_TOTAL_MISMATCH");
+    }
+
     /** ES-D-10: the writing rows of SPT are outside its scale of 3; the administrator adds their points by hand. */
     @Test
     void aRowTurnedBackOnStaysOutOfTheScale() throws Exception {
@@ -515,6 +626,20 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
         ((ArrayNode) section.path("blocks")).addObject().put("name", "Essay " + UUID.randomUUID()).put("questionType", "ESSAY")
                 .put("questionCount", 1).put("requiredPointsPerQuestion", points);
         grow(structure, section, 1, partPoints);
+    }
+
+    /** The THPTQG subject with a row of 3 x 1 at the end: 10 questions, 13 points. */
+    private String remainderBase() throws Exception {
+        String base = create("THPTQG", "SUBJECT", null, "VAN", null);
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        ObjectNode section = section(edited, "VAN");
+        ((ArrayNode) section.path("blocks")).addObject().put("name", "Row " + UUID.randomUUID())
+                .put("questionType", "SINGLE_CHOICE").put("questionCount", 3).put("requiredPointsPerQuestion", 1);
+        grow(edited, section, 3, new BigDecimal(3));
+        save(base, before, edited);
+        assertPointsAndScale(base, 13);
+        return base;
     }
 
     private void toggle(String base, boolean omitted, int... rows) throws Exception {
