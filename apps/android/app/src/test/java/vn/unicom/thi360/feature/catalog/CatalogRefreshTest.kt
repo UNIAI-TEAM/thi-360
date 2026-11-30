@@ -71,6 +71,7 @@ class CatalogRefreshTest {
                 }
             }.use { harness ->
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                var controllerRef: CatalogFeedController? = null
                 try {
                     val gateway = OpenApiCatalogGateway.create(harness.server.url("/"), harness.stack)
                     val controller = CatalogFeedController(
@@ -79,6 +80,7 @@ class CatalogRefreshTest {
                         connectivityMonitor = harness.connectivityMonitor,
                         scope = scope,
                     )
+                    controllerRef = controller
                     controller.ensureInitialized()
                     awaitCondition {
                         val loaded = controller.state.value.loadState as? LoadState.Loaded
@@ -93,6 +95,7 @@ class CatalogRefreshTest {
                         }
                     }
 
+                    println("UNI2911 total=$totalCount pages loaded, accessRequests=${harness.server.requestCount("POST", "/api/v1/me/exam-access/query")}")
                     val loaded = controller.state.value.loadState as LoadState.Loaded
                     assertEquals(totalCount, loaded.value.items.size)
 
@@ -112,6 +115,15 @@ class CatalogRefreshTest {
                         recordedReturnBatches.map { it.size }.sorted(),
                     )
                     assertEquals(allCodes.toSet(), recordedReturnBatches.flatten().toSet())
+                } catch (e: AssertionError) {
+                    val page = (controllerRef?.state?.value?.loadState as? LoadState.Loaded)?.value
+                    println(
+                        "UNI2911 FAIL total=$totalCount items=${page?.items?.size} tail=${page?.tail} " +
+                            "nextPage=${page?.nextPage} batches=${recordedReturnBatches.map { it.size }} " +
+                            "firstCodes=${recordedReturnBatches.map { it.first() }} " +
+                            "productRequests=${harness.server.requestCount("GET", "/api/v1/public/storefront/products")}",
+                    )
+                    throw e
                 } finally {
                     scope.cancel()
                 }

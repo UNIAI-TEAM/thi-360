@@ -174,6 +174,7 @@ class ReviewAssetsTest {
 
         composeRule.onNodeWithTag(ReviewTestTags.questionCard(0)).assertIsDisplayed()
         composeRule.onNodeWithTag(QuestionTestTags.FRAME_SOLUTION_BLOCK).assertExists()
+        println("UNI2911 cacheEntries=${assetSource.memoryCacheEntryCount()}")
         assertTrue(assetSource.memoryCacheEntryCount() >= 2)
 
         composeRule.runOnIdle { visible = false }

@@ -53,6 +53,8 @@ jobs:
             apps/android/app/build/reports/lint-results-devDebug.html
             apps/android/app/build/reports/roborazzi/
             apps/android/app/src/test/snapshots/*_compare.png
+            apps/android/app/build/reports/tests/
+            apps/android/app/build/test-results/
           if-no-files-found: ignore
 
   emulator:

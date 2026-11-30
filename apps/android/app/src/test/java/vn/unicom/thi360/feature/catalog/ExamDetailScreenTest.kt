@@ -244,21 +244,32 @@ class ExamDetailScreenTest {
             assertTrue(composeRule.onAllNodesWithText("Mục tiêu").fetchSemanticsNodes().isEmpty())
             assertTrue(composeRule.onAllNodesWithText("Đối tượng phù hợp").fetchSemanticsNodes().isEmpty())
 
+            diag("STRUCTURE before scroll", harness)
             composeRule.onNodeWithTag(ProductDetailTestTags.STRUCTURE_SECTION).performScrollTo().assertIsDisplayed()
+            diag("STRUCTURE after scroll", harness)
             composeRule.onAllNodesWithText("—").onFirst().assertIsDisplayed()
 
+            diag("CHOICES before scroll", harness)
             composeRule.onNodeWithTag(ProductDetailTestTags.CHOICES_SECTION).performScrollTo().assertIsDisplayed()
+            diag("CHOICES after scroll", harness)
 
+            diag("HOW before scroll", harness)
             composeRule.onNodeWithTag(ProductDetailTestTags.HOW_SECTION).performScrollTo().assertIsDisplayed()
+            diag("HOW after scroll", harness)
             composeRule.onNodeWithText("Trắc nghiệm một đáp án: 30", substring = true).assertIsDisplayed()
             composeRule.onNodeWithText("100 điểm", substring = true).assertIsDisplayed()
             composeRule.onNodeWithText("75 phút · Tính giờ từng phần", substring = true).assertIsDisplayed()
             composeRule.onNodeWithText("Chuyển phần").assertIsDisplayed()
+            diag("before Phần tự luận chấm tay", harness)
             composeRule.onNodeWithText("Phần tự luận chấm tay", substring = true).assertIsDisplayed()
+            diag("before Không có phần tự luận: Văn tự luận · 20 điểm", harness)
             composeRule.onNodeWithText("Không có phần tự luận: Văn tự luận · 20 điểm").assertIsDisplayed()
+            diag("before Không có phần tự luận: Viết luận · 15 điểm", harness)
             composeRule.onNodeWithText("Không có phần tự luận: Viết luận · 15 điểm").assertIsDisplayed()
 
+            diag("RIGHTS before scroll", harness)
             composeRule.onNodeWithTag(ProductDetailTestTags.RIGHTS_SECTION).performScrollTo().assertIsDisplayed()
+            diag("RIGHTS after scroll", harness)
             composeRule.onNodeWithText("Sau khi người chấm chấm xong").assertIsDisplayed()
             val rightsTexts = collectAllText(
                 composeRule.onNodeWithTag(ProductDetailTestTags.RIGHTS_SECTION).fetchSemanticsNode(),
@@ -275,8 +286,12 @@ class ExamDetailScreenTest {
                 aiIndex in 0 until strengthsIndex && strengthsIndex < practiceIndex,
             )
 
+            diag("POLICY before scroll", harness)
             composeRule.onNodeWithTag(ProductDetailTestTags.POLICY_SECTION).performScrollTo().assertIsDisplayed()
+            diag("POLICY after scroll", harness)
+            diag("before theo chính sách do đơn vị vận hành công bố", harness)
             composeRule.onNodeWithText("theo chính sách do đơn vị vận hành công bố", substring = true).assertIsDisplayed()
+            diag("before Thông tin liên hệ đang được cập nhật.", harness)
             composeRule.onNodeWithText("Thông tin liên hệ đang được cập nhật.").assertIsDisplayed()
         }
     }
@@ -368,6 +383,19 @@ class ExamDetailScreenTest {
                 placeholderTexts.any { it == "HSA" },
             )
         }
+    }
+
+    private fun diag(label: String, harness: PortalTestHarness) {
+        val access = harness.server.requestCount("POST", "/api/v1/me/exam-access/query")
+        val loading = composeRule.onAllNodesWithTag(CatalogTestTags.productAccessLoading("EXAM-DEMO-01")).fetchSemanticsNodes().size
+        fun bounds(tag: String) = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().firstOrNull()?.let {
+            "${it.positionInRoot.y}+${it.size.height}"
+        }
+        println(
+            "UNI2911 [$label] accessRequests=$access accessLoadingNodes=$loading " +
+                "panel=${bounds(ProductDetailTestTags.PRICE_PANEL)} how=${bounds(ProductDetailTestTags.HOW_SECTION)} " +
+                "policy=${bounds(ProductDetailTestTags.POLICY_SECTION)} scroll=${bounds(ProductDetailTestTags.SCROLL_CONTAINER)}",
+        )
     }
 
     private fun collectAllText(node: SemanticsNode): List<String> {
