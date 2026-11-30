@@ -2,10 +2,10 @@ name: iOS
 
 on:
   push:
-    branches: [develop, integration/app-hoc-vien, integration/app-hoc-vien-cong-thi]
+    branches: [develop]
     paths: ["apps/ios/**", "contracts/mobile/**", ".github/workflows/ios.yml"]
   pull_request:
-    branches: [develop, integration/app-hoc-vien, integration/app-hoc-vien-cong-thi]
+    branches: [develop]
     paths: ["apps/ios/**", "contracts/mobile/**", ".github/workflows/ios.yml"]
 
 permissions:
