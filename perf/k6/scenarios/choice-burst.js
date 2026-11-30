@@ -1,7 +1,8 @@
 // Biến thể chọn phần dồn (đặc tả mục 5, R-8 AC-56): 1000 người làm đề HSA phạm vi FULL của perf/seed/hsa-full.mjs.
 // Phần đầu hết giờ trong khoảng bắt đầu 120 giây; mỗi người chọn phần ngay khi được chọn, hỏi trạng thái như web tới
 // khi phần đã chọn OPEN (không bấm thử lại bằng tay), làm phần đó tới hết giờ rồi đọc kết quả.
-//   k6 run -e USERS=20 perf/k6/scenarios/choice-burst.js
+// CHOICE_OPTION (bắt buộc): ANH, hoặc SCIENCE (tổ hợp 3/5 môn chia đều, cố định theo số thứ tự người ảo).
+//   k6 run -e USERS=20 -e CHOICE_OPTION=SCIENCE perf/k6/scenarios/choice-burst.js
 import { sleep } from "k6";
 import { Counter, Rate, Trend } from "k6/metrics";
 import { parseConfig } from "../config.mjs";
@@ -22,11 +23,24 @@ import {
   takeExam,
   uuid,
 } from "../exam-session.js";
-import { CHOSEN_PART, FIRST_PART, HSA_FULL_EXAM_CODE } from "../../seed/hsa-full.exam.mjs";
+import {
+  CHOICE_OPTIONS,
+  CHOICE_PART,
+  FIRST_PART,
+  HSA_FULL_EXAM_CODE,
+  SCIENCE,
+  combinations,
+} from "../../seed/hsa-full.exam.mjs";
 
 export { setup } from "../exam-session.js";
 
 const CONFIG = parseConfig({ EXAM_CODE: HSA_FULL_EXAM_CODE, ...ENV }, "choice-burst");
+const CHOICE_OPTION = ENV.CHOICE_OPTION ?? "";
+if (!CHOICE_OPTIONS.includes(CHOICE_OPTION)) {
+  throw new Error(`CHOICE_OPTION phải là một trong ${CHOICE_OPTIONS.join(", ")}, nhận "${CHOICE_OPTION}"`);
+}
+const SCIENCE_COMBOS = combinations(SCIENCE.subjects, SCIENCE.choose);
+const comboLabel = (subjects) => subjects.join("-");
 
 const PART_POLL_MS = 1500; // attempt-player.tsx: hỏi lại state mỗi 1,5 giây khi phần đang GENERATING
 const AWAITING_CHOICE_TIMEOUT_MS = 60_000;
@@ -37,15 +51,23 @@ const PART_OPEN_TIMEOUT_MS = 300_000;
 const FAILED_REREAD_MS = 30_000;
 const GRADING_BOUND_SEC = 120;
 
-export const options = scenarioOptions(
+const base = scenarioOptions(
   CONFIG,
   CONFIG.loginWindowSec +
     CONFIG.startWindowSec +
-    (FIRST_PART.minutes + CHOSEN_PART.minutes) * 60 +
+    (FIRST_PART.minutes + CHOICE_PART.minutes) * 60 +
     (AWAITING_CHOICE_TIMEOUT_MS + PART_OPEN_TIMEOUT_MS) / 1000 +
     GRADING_BOUND_SEC +
     300,
 );
+// k6 chỉ đưa số đo con theo tag vào handleSummary khi có threshold đúng khóa đó.
+export const options = {
+  ...base,
+  thresholds: {
+    ...base.thresholds,
+    ...Object.fromEntries(SCIENCE_COMBOS.map((c) => [`choice_combination{combo:${comboLabel(c)}}`, ["count>=0"]])),
+  },
+};
 
 const choiceToOpen = new Trend("choice_to_open", true);
 const openWithin60s = new Rate("choice_open_within_60s");
@@ -53,16 +75,23 @@ const generationFailures = new Counter("choice_generation_failures");
 const generationBusy = new Counter("choice_generation_busy");
 const partsWithFailure = new Counter("choice_parts_with_failure");
 const manualRetryNeeded = new Counter("choice_manual_retry_needed");
+const choiceCombination = new Counter("choice_combination");
 
 const choicePart = (view) => (view?.parts ?? []).find((p) => p.state === "AWAITING_CHOICE");
 
-/** Như web: phương án duy nhất được chọn sẵn; phương án chọn môn lấy đủ số môn đầu danh sách. */
-function choiceBody(afterStartChoices, part) {
+/**
+ * Thân chọn phần như web (`attempt-player.tsx` handleConfirmPartChoice): `optionCode`, và `subjectCodes` khi phương án
+ * là chọn môn. Phương án lấy theo CHOICE_OPTION; tổ hợp môn của người ảo thứ `vu` là tổ hợp thứ `(vu - 1) mod 10`.
+ */
+function choiceBody(afterStartChoices, part, vu) {
   const spec = afterStartChoices.find((c) => c.ord === part.ord || c.partCode === part.partCode);
-  const option = spec?.options?.[0];
-  if (!option?.code) return null;
-  const pick = option.chooseSubjects ?? 0;
-  return pick > 0 ? { optionCode: option.code, subjectCodes: option.subjects.slice(0, pick).map((s) => s.code) } : { optionCode: option.code };
+  const option = spec?.options?.find((o) => o.code === CHOICE_OPTION);
+  if (!option) return null;
+  if (!(option.chooseSubjects > 0)) return { optionCode: option.code };
+  const offered = (option.subjects ?? []).map((s) => s.code);
+  const subjects = SCIENCE_COMBOS[(vu - 1) % SCIENCE_COMBOS.length];
+  if (option.chooseSubjects !== subjects.length || subjects.some((s) => !offered.includes(s))) return null;
+  return { optionCode: option.code, subjectCodes: subjects };
 }
 
 /**
@@ -119,6 +148,7 @@ function chooseAndAwaitOpen(student, attemptId, sessionId, part, body) {
     return { outcome: "choice_failed" };
   }
   tracker.observe(chosen);
+  if (body.subjectCodes) choiceCombination.add(1, { combo: comboLabel(body.subjectCodes) });
 
   let partState = null;
   let view = null;
@@ -187,7 +217,7 @@ export default function (setupData) {
 
   const part = awaitChoicePart(student, attemptId, takeExam(student, attemptId, state, sessionId));
   const prepare = part ? student.call("prepare", "GET", `/me/entitlements/${card.entitlementId}/prepare`) : null;
-  const body = prepare?.status === 200 ? choiceBody(json(prepare)?.afterStartChoices ?? [], part) : null;
+  const body = prepare?.status === 200 ? choiceBody(json(prepare)?.afterStartChoices ?? [], part, __VU) : null;
   if (!body) {
     openWithin60s.add(false);
     return end("choice_failed");
@@ -216,6 +246,11 @@ export function handleSummary(data) {
   return summaryOutputs(data, CONFIG, {
     choiceBurst: {
       examCode: CONFIG.examCode,
+      option: CHOICE_OPTION,
+      combinations:
+        CHOICE_OPTION === "SCIENCE"
+          ? Object.fromEntries(SCIENCE_COMBOS.map((c) => [comboLabel(c), count(`choice_combination{combo:${comboLabel(c)}}`)]))
+          : null,
       reachedChoice: within ? within.passes + within.fails : 0,
       choiceToOpenMs: trend(m, "choice_to_open"),
       openWithin60s: within && within.passes + within.fails > 0 ? within.rate : null,

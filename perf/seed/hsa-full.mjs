@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Dựng đề HSA phạm vi FULL cho biến thể chọn phần dồn chỉ qua API quản trị, idempotent theo mã:
-// đề và lớp <exam-code>, câu Toán <exam-code>-TOAN-Q001.., câu Tiếng Anh <exam-code>-ANH-<nhãn>-<nn> đúng từng nhóm
-// của phương án Tiếng Anh trong mẫu (nhãn ANH_* tạo qua danh mục nếu chưa có), tài khoản perf-<n> (2 lượt mỗi người).
+// đề và lớp <exam-code>, câu Toán <exam-code>-TOAN-Q001.., ngân hàng của phần tự chọn đúng từng mục, nhóm và ma trận
+// của mẫu: Tiếng Anh <exam-code>-ANH-<nhãn>-<nn> (nhãn ANH_* tạo qua danh mục nếu chưa có), Khoa học 17 câu mỗi môn
+// <exam-code>-<môn>-B<nhóm>-<dạng>-<nn> (Lý, Hóa, Sinh, Sử, Địa); tài khoản perf-<n> (2 lượt mỗi người).
 // Cấu trúc ở hsa-full.exam.mjs: phần chung Toán thu nhỏ rồi phần tự chọn sau khi bắt đầu giữ nguyên mẫu.
 //   node perf/seed/hsa-full.mjs --users 1000 [--base-url http://127.0.0.1:18361] [--exam-code PERF-HSA-FULL]
 // Mật khẩu đọc từ biến môi trường hoặc perf/stack/.env.perf, không in ra.
@@ -20,7 +21,8 @@ import {
   totalItems,
 } from "./lib/admin.mjs";
 import {
-  CHOSEN_PART,
+  CHOICE_OPTIONS,
+  CHOICE_PART,
   FIRST_PART,
   HSA_FULL_EXAM_CODE,
   MAX_SCORE,
@@ -35,7 +37,15 @@ const ATTEMPTS_PER_USER = 2;
 // Mã danh mục hệ thống có sẵn sau migration (nhóm cây kiến thức, nhóm nhãn câu hỏi, môn, lớp 12).
 const KNOWLEDGE_GROUP_ID = "00000000-0000-7000-8100-000000000009";
 const QUESTION_TAG_GROUP_ID = "00000000-0000-7000-8100-000000000008";
-const SUBJECT_IDS = { TOAN: "00000000-0000-7000-8200-000000000201", ANH: "00000000-0000-7000-8200-000000000203" };
+const SUBJECT_IDS = {
+  TOAN: "00000000-0000-7000-8200-000000000201",
+  ANH: "00000000-0000-7000-8200-000000000203",
+  LY: "00000000-0000-7000-8200-000000000204",
+  HOA: "00000000-0000-7000-8200-000000000205",
+  SINH: "00000000-0000-7000-8200-000000000206",
+  SU: "00000000-0000-7000-8200-000000000207",
+  DIA: "00000000-0000-7000-8200-000000000208",
+};
 const GRADE_G12_ID = "00000000-0000-7000-8200-000000000303";
 
 const { values: args } = parseArgs({
@@ -87,12 +97,16 @@ async function ensureTags(admin, plan) {
   }
 }
 
-function singleChoice(seed) {
-  return {
-    type: "SINGLE_CHOICE",
-    shuffleOptions: false,
-    options: ["A", "B", "C", "D"].map((label, o) => ({ id: randomUUID(), content: `<p>Phương án ${label}</p>`, correct: o === seed % 4 })),
-  };
+function answerBody(type, seed) {
+  if (type === "SINGLE_CHOICE") {
+    return {
+      type,
+      shuffleOptions: false,
+      options: ["A", "B", "C", "D"].map((label, o) => ({ id: randomUUID(), content: `<p>Phương án ${label}</p>`, correct: o === seed % 4 })),
+    };
+  }
+  if (type === "SHORT_ANSWER") return { type, answers: ["1"], inputHint: null, answerFormat: null };
+  throw new Error(`chưa hỗ trợ dạng câu ${type}`);
 }
 
 /** Câu hỏi theo `plan` (xem `bankPlan`), idempotent theo mã nguồn `<exam-code>-<môn>-<key>`. */
@@ -118,7 +132,7 @@ async function ensureQuestions(admin, leafId, subjectCode, plan) {
         type: q.type,
         subjectCode,
         gradeCode: q.gradeCode,
-        difficultyCode: "TH",
+        difficultyCode: q.difficultyCode,
         points: q.points * q.size,
         knowledge: [{ nodeId: leafId, primary: true }],
         tagCodes: q.tagCodes,
@@ -134,12 +148,12 @@ async function ensureQuestions(admin, leafId, subjectCode, plan) {
               children: Array.from({ length: q.size }, (_, c) => ({
                 type: q.childType,
                 content: `<p>Câu con ${c + 1}.</p>`,
-                body: singleChoice(c),
+                body: answerBody(q.childType, c),
                 points: q.points,
                 knowledgeItemIds: [leafId],
               })),
             }
-          : singleChoice(i),
+          : answerBody(q.type, i),
         sourceCode: sourceCode(q),
       },
     });
@@ -170,7 +184,7 @@ async function publish(admin, examId, parts, examQuotas, structureRevision) {
   await admin.must("PUT", `/admin/exams/${examId}/listing`, {
     body: {
       expectedRevision: listing.revision,
-      summary: `Đề đo tải HSA đầy đủ: phần chung ${FIRST_PART.minutes} phút, phần tự chọn ${CHOSEN_PART.minutes} phút.`,
+      summary: `Đề đo tải HSA đầy đủ: phần chung ${FIRST_PART.minutes} phút, phần tự chọn ${CHOICE_PART.minutes} phút.`,
       description: "Dữ liệu của môi trường đo thi360-perf.",
       listPriceVnd: Math.max(10_000, listing.minPriceVnd ?? 0),
       attemptsGranted: ATTEMPTS_PER_USER,
@@ -191,29 +205,49 @@ async function publish(admin, examId, parts, examQuotas, structureRevision) {
   });
 }
 
+/** Câu gốc (không tính câu con) theo môn × lớp/độ khó/dạng, và theo nhãn, đọc lại qua API để so hai lần chạy. */
+async function bankCounts(admin, leafBySubject) {
+  const bySubject = {};
+  const byTag = {};
+  for (const [subject, leafId] of Object.entries(leafBySubject)) {
+    const cells = {};
+    for (const q of await listAll(admin, "/admin/questions", { knowledgeIds: leafId })) {
+      if (q.parentId) continue;
+      const cell = `${q.gradeCode}/${q.difficultyCode}/${q.type}`;
+      cells[cell] = (cells[cell] ?? 0) + 1;
+      for (const tag of q.tagCodes) byTag[tag] = (byTag[tag] ?? 0) + 1;
+    }
+    bySubject[subject] = Object.fromEntries(Object.entries(cells).sort());
+  }
+  return { bySubject, byTag };
+}
+
 const admin = new Session(BASE_URL);
 await admin.login("platform", secrets.THI360_PLATFORM_PASSWORD);
 await ensureHsaProfile(admin);
-const leafIds = {
-  first: await ensureKnowledgeLeaf(admin, FIRST_PART.subjectCode),
-  chosen: await ensureKnowledgeLeaf(admin, CHOSEN_PART.subjectCode),
-};
+const firstLeafId = await ensureKnowledgeLeaf(admin, FIRST_PART.subjectCode);
 const examId = await ensureExam(admin);
 const structure = await admin.must("GET", `/admin/exams/${examId}/structure`);
-const parts = shapeStructure(structure.parts, leafIds.first);
-const englishPlan = bankPlan(parts[1].options[0]);
-const mathPlan = Array.from({ length: FIRST_PART.questions }, (_, i) => ({
-  key: `Q${String(i + 1).padStart(3, "0")}`,
-  type: "SINGLE_CHOICE",
-  tagCodes: [],
-  size: 1,
-  childType: null,
-  points: POINTS_PER_QUESTION,
-  gradeCode: "G12",
-}));
-await ensureQuestions(admin, leafIds.first, FIRST_PART.subjectCode, mathPlan);
-await ensureTags(admin, englishPlan);
-await ensureQuestions(admin, leafIds.chosen, CHOSEN_PART.subjectCode, englishPlan);
+const parts = shapeStructure(structure.parts, firstLeafId);
+const plans = {
+  [FIRST_PART.subjectCode]: Array.from({ length: FIRST_PART.questions }, (_, i) => ({
+    key: `Q${String(i + 1).padStart(3, "0")}`,
+    type: "SINGLE_CHOICE",
+    tagCodes: [],
+    size: 1,
+    childType: null,
+    points: POINTS_PER_QUESTION,
+    gradeCode: "G12",
+    difficultyCode: "TH",
+  })),
+};
+for (const option of parts[1].options) {
+  for (const q of bankPlan(option)) (plans[q.subjectCode] ??= []).push(q);
+}
+const leafBySubject = { [FIRST_PART.subjectCode]: firstLeafId };
+for (const subject of Object.keys(plans)) leafBySubject[subject] ??= await ensureKnowledgeLeaf(admin, subject);
+await ensureTags(admin, Object.values(plans).flat());
+for (const [subject, plan] of Object.entries(plans)) await ensureQuestions(admin, leafBySubject[subject], subject, plan);
 if ((await admin.must("GET", `/admin/exams/${examId}`)).status !== "PUBLISHED") {
   await publish(admin, examId, parts, structure.examQuotas ?? [], structure.revision);
 }
@@ -226,27 +260,20 @@ const card = (await student.must("GET", "/me/exams")).items.find((c) => c.code =
 if (!card?.entitlementId) throw new Error(`${username(1)} không thấy quyền dùng đề ${EXAM_CODE}`);
 const prepare = await student.must("GET", `/me/entitlements/${card.entitlementId}/prepare`);
 const afterStart = prepare.afterStartChoices ?? [];
-if (!afterStart.some((c) => c.options?.some((o) => o.code === CHOSEN_PART.optionCode))) {
-  throw new Error(`đề ${EXAM_CODE} không có phần tự chọn sau khi bắt đầu với phương án ${CHOSEN_PART.optionCode}`);
+const offered = afterStart.flatMap((c) => c.options?.map((o) => o.code) ?? []);
+if (CHOICE_OPTIONS.some((code) => !offered.includes(code))) {
+  throw new Error(`đề ${EXAM_CODE} không có đủ phương án ${CHOICE_OPTIONS.join(", ")} ở phần tự chọn sau khi bắt đầu`);
 }
 
 console.log(JSON.stringify({
   examCode: EXAM_CODE,
   exams: (await listAll(admin, "/admin/exams", { q: EXAM_CODE })).filter((e) => e.code === EXAM_CODE).length,
-  questions: {
-    [FIRST_PART.subjectCode]: await totalItems(admin, "/admin/questions", { knowledgeIds: leafIds.first }),
-    [CHOSEN_PART.subjectCode]: await totalItems(admin, "/admin/questions", { knowledgeIds: leafIds.chosen }),
-  },
-  englishByTag: Object.fromEntries(
-    await Promise.all(
-      [...new Set(englishPlan.flatMap((q) => q.tagCodes))].map(async (tag) => [
-        tag,
-        await totalItems(admin, "/admin/questions", { knowledgeIds: leafIds.chosen, tagCodes: tag }),
-      ]),
-    ),
-  ),
+  bank: await bankCounts(admin, leafBySubject),
   perfUsers: await totalItems(admin, "/admin/users", { q: "perf-" }),
   classMembers: await totalItems(admin, `/admin/classes/${classId}/members`, {}),
   firstUserAttemptsLeft: card.attemptsLeft,
-  afterStartChoices: afterStart.map((c) => ({ ord: c.ord, options: c.options.map((o) => o.code) })),
+  afterStartChoices: afterStart.map((c) => ({
+    ord: c.ord,
+    options: c.options.map((o) => ({ code: o.code, subjects: (o.subjects ?? []).map((s) => s.code) })),
+  })),
 }));

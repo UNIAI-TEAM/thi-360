@@ -257,6 +257,14 @@ export function assetIdsIn(html) {
   return ids;
 }
 
+/** Đáp án ngẫu nhiên như người thi bấm: câu có phương án chọn một phương án, trả lời ngắn gõ một số; dạng khác bỏ qua. */
+function answerFor(body) {
+  if (body?.type === "SHORT_ANSWER") return { type: "SHORT_ANSWER", text: String(Math.floor(Math.random() * 100)) };
+  const options = body?.options ?? [];
+  if (options.length > 0) return { type: "SINGLE_CHOICE", optionId: options[Math.floor(Math.random() * options.length)].id };
+  return null;
+}
+
 /**
  * Các mốc trong lúc làm bài chạy xen kẽ trên một luồng: heartbeat, lưu, nghe audio. Trả hạn nộp theo đồng hồ máy k6.
  * `reloadStateAt` (giờ máy k6): đọc lại `state` một lần ở mốc đó và theo hạn nộp mới; `onReload` nhận phản hồi.
@@ -340,10 +348,9 @@ export function takeExam(student, attemptId, state, sessionId, { reloadStateAt =
     }
     at(Date.now() + POSITION_DEBOUNCE_MS, () => save("save_position", { position }));
     const answerAt = Date.now() + jitter(thinkMs, 0.5);
-    const optionsList = item.questionBody?.options ?? [];
-    if (optionsList.length > 0) {
-      const option = optionsList[Math.floor(Math.random() * optionsList.length)];
-      const change = { itemId: item.itemId, seq: (item.answerSeq ?? 0) + 1, answer: { type: "SINGLE_CHOICE", optionId: option.id } };
+    const answer = answerFor(item.questionBody);
+    if (answer) {
+      const change = { itemId: item.itemId, seq: (item.answerSeq ?? 0) + 1, answer };
       at(answerAt + ANSWER_DEBOUNCE_MS, () => save("save_answer", { changes: [change], position }));
     }
     at(answerAt + ANSWER_DEBOUNCE_MS + 1, () => visit(index + 1));
