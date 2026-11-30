@@ -124,6 +124,8 @@ describe("Chặn lưu của MT/DS (FTM R-15)", () => {
     await user.click(screen.getByRole("button", { name: "Tiếp tục: Thông tin bán" }));
     await waitFor(() => expect(document.querySelector(`[data-form-row-editor="${prefix}-r1"]`)).toContainElement(document.activeElement as HTMLElement));
     expect(putCalls(server)).toHaveLength(0);
+    // Dòng mở lại hiện đúng chữ sai đang chặn lưu, không phải số cũ (R2-6).
+    expect(screen.getByRole("textbox", { name: /^Số câu/ })).toHaveValue("7x");
 
     await user.click(screen.getByRole("button", { name: "Hủy thay đổi" }));
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Hủy thay đổi" }));

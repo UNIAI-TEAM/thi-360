@@ -35,6 +35,8 @@ type BlockNumberInputProps = Omit<InputProps, "value" | "onChange" | "type" | "i
   onInvalidChange?: (invalid: boolean, text: string) => void;
   /** Ngân sách độ khó của ô: giá trị vượt không ghi, chữ đã gõ giữ ở nhập thô. */
   budget?: BudgetCell;
+  /** Chữ sai đang giữ ở bộ nhập thô (R-15): hiện lại khi ô dựng lại, thay cho số đã lưu. */
+  rawText?: string;
 };
 
 export function BlockNumberInput({
@@ -43,10 +45,11 @@ export function BlockNumberInput({
   allowDecimal = false,
   onInvalidChange,
   budget,
+  rawText,
   className,
   ...props
 }: BlockNumberInputProps) {
-  const [text, setText] = useState(() => budget?.raw ?? formatNumberText(value));
+  const [text, setText] = useState(() => budget?.raw ?? rawText ?? formatNumberText(value));
   const [lastValue, setLastValue] = useState(value);
   const parsed = parseNumberText(text, allowDecimal);
   // Giá trị đổi từ bên ngoài (quy đổi, hoàn tác): hiện giá trị mới thay cho chữ cũ.

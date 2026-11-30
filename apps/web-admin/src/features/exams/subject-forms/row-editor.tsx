@@ -451,6 +451,7 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
                   data-form-field={COUNT_FIELD}
                   aria-describedby={[controlProps["aria-describedby"], locks.counts ? lockId : null].filter(Boolean).join(" ") || undefined}
                   value={questionCount}
+                  rawText={rawCount?.code === "invalidNumber" ? rawCount.text : undefined}
                   // Chữ không phải số (R-15): giữ như lỗi nhập thô để chặn lưu, giống ô Số câu / Tỷ lệ.
                   onInvalidChange={(invalid, text) => trackRaw(invalid ? { text, code: "invalidNumber" } : null)}
                   onValueChange={(value) => onChange({ questionCount: value })}
