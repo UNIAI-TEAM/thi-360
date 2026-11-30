@@ -1,8 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
-import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getContentReferenceFixture } from "@/test/fixtures/content-reference";
 import en from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
 import { useContentReference } from "@/features/content/queries";
@@ -10,11 +8,7 @@ import { issueStructureHref } from "../check";
 import { useIssueText } from "../components/exam-review-shared";
 import { ExamStructureView } from "../components/exam-structure-view";
 import { mapIssue } from "../review-api";
-import { MatrixDistributionBlock } from "../subject-forms/matrix-distribution-block";
-import { createRawInputStore } from "../subject-forms/raw-input-store";
-import { subjectFormFor } from "../subject-forms/registry";
 import { EXAM_ID } from "./fake-exams-server";
-import { block, section } from "./subject-form-builders";
 import { boot, openStructure, putCalls, sectionsOf, wireBlock, wirePart, wireSection, type Wire } from "./subject-form-harness";
 import { hsaLiteratureSection, oneSection } from "./subject-row-builders";
 
@@ -249,55 +243,34 @@ describe("AC-A2 ô độ khó của môn", () => {
     expect(putCalls(server)).toHaveLength(0);
   });
 
-  it("MT: khối phân bố hiện tổng các dòng và không ghi giá trị nhỏ hơn tổng", async () => {
+  it("MT: môn có dòng khai độ khó mở bằng MD, ô của môn vẫn có ngân sách", async () => {
     const user = userEvent.setup();
-    const reference = await getContentReferenceFixture();
-    const store = createRawInputStore();
-    const initial = section("sec-toan", "TOAN", [block("b1", { matrix: byDifficulty({ [NB]: 8 }) as never })], { matrix: byDifficulty({ [NB]: 10 }) as never });
-    function Host() {
-      const [value, setValue] = useState(initial);
-      const [, refresh] = useState(0);
-      return (
-        <>
-          <output data-testid="draft">{JSON.stringify(difficultyOf(value.matrix))}</output>
-          <MatrixDistributionBlock
-            section={value}
-            entry={subjectFormFor("HSA", "TOAN")!}
-            kindCode="HSA"
-            subjectName="Toán"
-            total={10}
-            axes={{ grades: reference.grades.map((item) => item.code), difficulties: reference.difficulties.map((item) => item.code) }}
-            labels={{ grade: (code) => code, difficulty: (code) => reference.difficulties.find((item) => item.code === code)!.name }}
-            reference={reference}
-            onChange={setValue}
-            templateLocked={false}
-            raw={{
-              get: (field) => store.get("sec-toan", null, field),
-              hasPrefix: () => false,
-              set: (field, text, code) => {
-                store.set({ sectionId: "sec-toan", blockId: null, field, text, code });
-                refresh((count) => count + 1);
-              },
-              clear: (field) => {
-                store.clear("sec-toan", null, field);
-                refresh((count) => count + 1);
-              },
-            }}
-          />
-        </>
-      );
-    }
-    renderWithProviders(<Host />);
-    const cell = screen.getByRole("textbox", { name: "Nhận biết" });
-    expect(cell.closest("tr")).toHaveTextContent("Các dòng đã chia 8 câu");
+    const { server } = boot({ kind: "HSA", parts: toanMd({ [NB]: 10 }, [{ [NB]: 8 }]) });
+    openStructure("?section=sec-toan");
+    const cell = (await screen.findAllByRole("textbox", { name: /Nhận biết · số câu/ }))[0]!;
     await retype(user, cell, "7");
     expect(cell).toHaveValue("7");
     expect(cell).toHaveAccessibleDescription(expect.stringContaining("Nhận biết: môn có 7 câu, các dòng đã chia 8 câu."));
-    expect(screen.getByTestId("draft")).toHaveTextContent(JSON.stringify({ [NB]: 10 }));
-    expect(store.list()).toHaveLength(1);
-    await retype(user, cell, "9");
-    expect(screen.getByTestId("draft")).toHaveTextContent(JSON.stringify({ [NB]: 9 }));
-    expect(store.list()).toHaveLength(0);
+    await save(user);
+    expect(putCalls(server)).toHaveLength(0);
+  });
+
+  it("DS: số của môn đang có không đưa về 0, không xóa trống khi các dòng đã chia; bỏ ở dòng trước thì được", async () => {
+    const user = userEvent.setup();
+    const { server } = boot({ kind: "HSA", parts: literature({ [NB]: 10 }, { "van-1": { [NB]: 2 } }) });
+    openStructure("?section=sec-van");
+    await user.click(await screen.findByText("Phân bổ đối chiếu"));
+    for (const [keys, shown] of [["0", "0"], ["{Backspace}", ""]] as const) {
+      await retype(user, subjectCell(), keys);
+      expect(subjectCell()).toHaveValue(shown);
+      expect(subjectCell()).toHaveAccessibleDescription(expect.stringContaining("Nhận biết: môn có 0 câu, các dòng đã chia 2 câu."));
+      await save(user);
+      expect(putCalls(server)).toHaveLength(0);
+    }
+    await openRow(user, "van-1");
+    await retype(user, rowCell("van-1"), "0");
+    await save(user);
+    await waitFor(() => expect(putCalls(server)).toHaveLength(1));
   });
 
   it("dữ liệu cũ đang vượt được sửa giảm dần ở dòng", async () => {

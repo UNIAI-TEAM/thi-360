@@ -522,8 +522,7 @@ function StructureEditor({
           const storedRaw = rawEntries.find(
             (entry) => entry.sectionId === issue.sectionId && entry.blockId === issue.blockId && entry.field === issue.field,
           );
-          // Ô vượt ngân sách độ khó của mọi màn (MT có thêm mã riêng cho cột tỷ lệ).
-          if (issue.code.startsWith(OVER_BUDGET)) {
+          if (issue.code === OVER_BUDGET) {
             return t("issues.overBudget", { section: subjectLabel, difficulty: lookup.difficulty(issue.field?.split(":")[1] ?? "") });
           }
           switch (issue.code) {

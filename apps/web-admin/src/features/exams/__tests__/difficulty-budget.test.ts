@@ -63,6 +63,30 @@ describe("AC-A1, A2 phép sửa làm mức vượt thêm bị từ chối", () =
   });
 });
 
+describe("AC-A2 ô của môn đang có số không về 0 khi các dòng đã chia", () => {
+  const rows = [row("r1", 10, separate({ NB: 5 })), row("r2", 10)];
+  const violation = (from: BlockMatrix, to: BlockMatrix | null, blocks = rows) =>
+    budgetViolation(difficultyBudget(van(from, blocks), 20, axes), difficultyBudget(van(to, blocks), 20, axes));
+
+  it.each<[string, BlockMatrix, BlockMatrix]>([
+    ["đưa về 0, môn khai chưa đủ", separate({ NB: 5 }), separate({ NB: 0 })],
+    ["xóa trống, môn khai chưa đủ", separate({ NB: 5, TH: 5 }), separate({ TH: 5 })],
+    ["môn khai đủ", separate({ NB: 5, TH: 15 }), separate({ NB: 0, TH: 15 })],
+    ["dữ liệu cũ đang vượt", separate({ NB: 3 }), separate({ NB: 0 })],
+    ["tỷ lệ chưa đủ 100%", separate({ NB: 40 }, { unit: "PERCENT" }), separate({ NB: 0 }, { unit: "PERCENT" })],
+    ["kết hợp: ô cuối của cột", combined([["G11", "NB", 5]]), combined([["G11", "NB", 0]])],
+  ])("%s", (_name, from, to) => {
+    expect(violation(from, to)).toEqual({ code: "NB", cap: 0, allocated: 5 });
+  });
+
+  it("được phép khi dòng chưa chia mức đó, khi mức vốn trống, khi cột kết hợp còn số", () => {
+    expect(violation(separate({ NB: 5, TH: 5 }), separate({ NB: 5 }))).toBeNull();
+    expect(violation(separate({ TH: 5 }), separate({ NB: 0, TH: 5 }))).toBeNull();
+    expect(violation(combined([["G11", "NB", 5], ["G12", "NB", 5]]), combined([["G11", "NB", 0], ["G12", "NB", 5]]))).toBeNull();
+    expect(violation(separate({ NB: 5 }), separate({ NB: 0 }), [row("r1", 20)])).toBeNull();
+  });
+});
+
 describe("AC-A3 mọi dòng đều khai thì tổng phải bằng số của môn", () => {
   it("thiếu ở một mức có trần là lỗi; còn dòng chưa khai thì không", () => {
     const subject = separate({ NB: 10, TH: 10 });
@@ -71,10 +95,19 @@ describe("AC-A3 mọi dòng đều khai thì tổng phải bằng số của mô
     expect(mismatches(van(subject, [first, row("r2", 10)]))).toEqual([]);
   });
 
-  it("môn khai chưa đủ: mức 0 coi như trống, không có trần; mức có số vẫn so", () => {
+  it("môn khai chưa đủ, mọi dòng đã khai: so bằng ở mọi mức, mức trống của môn tính 0", () => {
     const partial = separate({ NB: 8, TH: 0, VD: 0, VDC: 0 });
-    expect(mismatches(van(partial, [row("r1", 10, separate({ NB: 8, TH: 2 })), row("r2", 10, separate({ VD: 10 }))]))).toEqual([]);
-    expect(mismatches(van(partial, [row("r1", 10, separate({ NB: 9, TH: 1 })), row("r2", 10, separate({ VD: 10 }))]))).toEqual([{ code: "NB", cap: 8, allocated: 9 }]);
+    expect(mismatches(van(partial, [row("r1", 10, separate({ NB: 8, TH: 2 })), row("r2", 10, separate({ VD: 10 }))]))).toEqual([
+      { code: "TH", cap: 0, allocated: 2 },
+      { code: "VD", cap: 0, allocated: 10 },
+    ]);
+    expect(mismatches(van(separate({ NB: 8 }), [row("r1", 10, separate({ NB: 8, TH: 2 }))]))).toEqual([{ code: "TH", cap: 0, allocated: 2 }]);
+  });
+
+  it("môn khai chưa đủ, còn dòng chưa khai: mức 0 không có trần; mức có số vẫn so", () => {
+    const partial = separate({ NB: 8, TH: 0 });
+    expect(mismatches(van(partial, [row("r1", 10, separate({ NB: 8, TH: 2 })), row("r2", 10)]))).toEqual([]);
+    expect(mismatches(van(partial, [row("r1", 10, separate({ NB: 9, TH: 1 })), row("r2", 10)]))).toEqual([{ code: "NB", cap: 8, allocated: 9 }]);
   });
 });
 
@@ -97,6 +130,14 @@ describe("AC-A4 dữ liệu đã lưu lệch thành lỗi cần xử lý", () =>
     expect(mismatches(van(cells, [row("r1", 10, separate({ NB: 7, TH: 3 }))]))).toEqual([{ code: "NB", cap: 6, allocated: 7 }, { code: "TH", cap: 4, allocated: 3 }]);
     const percent = separate({ NB: 33, TH: 33, VD: 34 }, { unit: "PERCENT" });
     expect(mismatches(van(percent, [row("r1", 10, separate({ NB: 4, TH: 3, VD: 3 }))]))).toEqual([{ code: "NB", cap: 3, allocated: 4 }, { code: "VD", cap: 4, allocated: 3 }]);
+  });
+
+  it("tỷ lệ hòa phần dư: câu thừa về mức khai trước, như máy chủ", () => {
+    const half = separate({ VD: 50, NB: 50 }, { unit: "PERCENT" });
+    expect(mismatches(van(half, [row("r1", 5, separate({ NB: 2, VD: 3 }))]))).toEqual([]);
+    expect(mismatches(van(separate({ VD: 3, NB: 2 }), [row("r1", 5, half)]))).toEqual([]);
+    const cells = { ...combined([["G12", "VD", 50], ["G11", "NB", 50]]), unit: "PERCENT" as const };
+    expect(mismatches(van(cells, [row("r1", 5, separate({ NB: 2, VD: 3 }))]))).toEqual([]);
   });
 
   it("đi hết subjectPool và môn của phương án", () => {
