@@ -207,7 +207,7 @@ class CatalogExcelIT extends AbstractIntegrationTest {
             Sheet sheet = wb.getSheetAt(0);
             DataFormatter fmt = new DataFormatter();
             Row header = sheet.getRow(0);
-            // KNOWLEDGE refs: SUBJECT (Môn học), GRADE (Khối lớp), then 3 levels: Chương, Bài, Kiến thức
+            // KNOWLEDGE refs: SUBJECT (Môn học), GRADE (Khối lớp), then 5 levels: Chương, Bài, Kiến thức, Kiến thức chi tiết, Chi tiết
             assertThat(fmt.formatCellValue(header.getCell(0))).isEqualTo("Môn học");
             assertThat(fmt.formatCellValue(header.getCell(1))).isEqualTo("Khối lớp");
             assertThat(fmt.formatCellValue(header.getCell(2))).isEqualTo("Mã Chương");
@@ -215,6 +215,8 @@ class CatalogExcelIT extends AbstractIntegrationTest {
             assertThat(fmt.formatCellValue(header.getCell(4))).isEqualTo("Chương (Tiếng Anh)");
             assertThat(fmt.formatCellValue(header.getCell(5))).isEqualTo("Mã Bài");
             assertThat(fmt.formatCellValue(header.getCell(8))).isEqualTo("Mã Kiến thức");
+            assertThat(fmt.formatCellValue(header.getCell(11))).isEqualTo("Mã Kiến thức chi tiết");
+            assertThat(fmt.formatCellValue(header.getCell(14))).isEqualTo("Mã Chi tiết");
 
             boolean foundDepth3Leaf = false;
             boolean foundDepth2Leaf = false;
@@ -243,6 +245,39 @@ class CatalogExcelIT extends AbstractIntegrationTest {
             assertThat(foundDepth2Leaf).isTrue();
             assertThat(foundNonLeafStandalone).isFalse();
         }
+    }
+
+    @Test
+    void knowledgeImportAcceptsFiveLevelsAndRejectsSkippedLevelColumns() throws Exception {
+        String p = "L5_" + shortCode();
+        List<String> header = List.of("Mã Chương", "Chương", "Mã Bài", "Bài", "Mã Kiến thức", "Kiến thức",
+                "Mã Kiến thức chi tiết", "Kiến thức chi tiết", "Mã Chi tiết", "Chi tiết");
+        List<String> row = List.of(p, "C", p + "-1", "B", p + "-2", "K", p + "-3", "KC", p + "-4", "CT");
+        MvcResult preview = mockMvc.perform(multipart("/api/v1/admin/catalog/groups/{id}/items/import", KNOWLEDGE_GROUP_ID)
+                        .file(new MockMultipartFile("file", "l5.xlsx", null, buildXlsx(List.of(header, row))))
+                        .with(asUser(Permissions.CATALOG_MODIFY)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.canConfirm").value(true))
+                .andReturn();
+        String previewId = objectMapper.readTree(preview.getResponse().getContentAsString()).get("previewId").asText();
+        mockMvc.perform(post("/api/v1/admin/catalog/groups/{id}/items/import/{previewId}/confirm",
+                        KNOWLEDGE_GROUP_ID, previewId)
+                        .with(asUser(Permissions.CATALOG_MODIFY)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.createdCount").value(5));
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT depth FROM catalog.catalog_item WHERE group_id = ? AND code = ?",
+                        Integer.class, KNOWLEDGE_GROUP_ID, p + "-4"))
+                .isEqualTo(5);
+
+        List<String> skipped = List.of("Mã Chương", "Chương", "Mã Bài", "Bài", "Mã Kiến thức", "Kiến thức",
+                "Mã Chi tiết", "Chi tiết");
+        mockMvc.perform(multipart("/api/v1/admin/catalog/groups/{id}/items/import", KNOWLEDGE_GROUP_ID)
+                        .file(new MockMultipartFile("file", "skip.xlsx", null,
+                                buildXlsx(List.of(skipped, List.of(p + "X", "C", p + "X1", "B", p + "X2", "K", p + "X3", "CT")))))
+                        .with(asUser(Permissions.CATALOG_MODIFY)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("IMPORT_INVALID_HEADER"));
     }
 
     @Test

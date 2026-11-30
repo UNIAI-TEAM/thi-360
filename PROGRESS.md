@@ -2,6 +2,16 @@
 
 > Cập nhật mỗi lần dừng việc. Trạng thái issue sống nằm trên UniAI; file này ghi **đã làm gì, vướng gì, làm gì tiếp**.
 
+### Nạp lại MAPID tổng hợp trên demo (2026-11-30, `UNI-2913`)
+
+- **Demo đã xong:** xóa hết dữ liệu test (giữ 12 tài khoản, vai trò, mẫu đề, danh mục nền), nâng nhóm `KNOWLEDGE` lên 5 cấp bằng migration `V202611301000`, nhập 6.515 nút MAPID (289/1.629/4.364/156/77 theo cấp; gộp/bỏ 715 mã trùng, gồm 25 nút trung gian của Địa, xem `gop.csv`). Văn, Anh, Sử, Địa không gán khối. Đối chiếu mã, tên, cha, cấp, môn, khối: 0 lệch.
+- **Sự cố:** khoảng 12:22 API demo khởi động lỗi lặp ngắn sau migration vì `.env` đặt `SPRING_FLYWAY_IGNOREMIGRATIONPATTERNS=*:missing` (đè `*:future`); đã sửa thành `*:missing,*:future`, chạy lại 12:23:22.
+- **Đề `SPT-S-ANH-001`** (nháp, tạo 10:52, không rõ người tạo) xuất hiện sau khi xóa dữ liệu; không dùng MAPID nên giữ nguyên. Chốt chặn trước khi xóa MAPID thu hẹp từ "có đề" thành "có dữ liệu dùng MAPID".
+- **Code:** nhánh `feature/UNI-2913-mapid-5-cap`: migration 5 cấp, nhập Excel 3–5 cấp, và (người chốt 2026-11-30) câu hỏi gắn được mọi nút lá của `KNOWLEDGE`, không chỉ từ cấp 3 (`isAttachableKnowledge`, `QuestionImportLookup`, danh sách nút lá). Nút lá cấp 1–2 về sau có thêm con thì câu đã gắn báo `KNOWLEDGE_INVALID`.
+- **Kiểm chứng:** web-admin (content, catalog, exams, questions, question-import) 193 file / 2.175 test, typecheck, lint; backend 1.370 unit test qua, IT 2.321 test, 2 lỗi (`MeApiIdorIT:204`, `StudentApiForbiddenKeysIT:250`); `b2f94277` sạch chạy trọn bộ cũng lỗi đúng 2 ca này, chạy riêng thì qua.
+- **Chờ người:** xem các cặp chương gộp trong `gop.csv`. Production chưa chạy.
+- `.env` demo tắt nạp dữ liệu mẫu; `DevClassSeeder` vẫn tạo lại LOP-A, LOP-B. Seed `0D1`… trong repo chưa sửa. Thư mục chạy: `D:/.Vietants_Project/.thi360-dev/mapid-2026-11-30/`.
+
 ### SPT/SP2E Toán theo quy tắc MAPID, menu tài khoản gọn, trang học viên rộng hơn (2026-11-27, `UNI-2876`, `UNI-2877`)
 
 - **`UNI-2876` (uniworkos `UNI-1734`, con của `UNI-1733`), nhánh `feature/UNI-2876-spt-sp2e-toan-mapid`:** bước 2 của bài SPT, SP2E bỏ khối "Phiên bản cấu trúc" (ô chọn mẫu, tóm tắt, "Nếu chọn …") và ghi chú của mẫu; bài mới vẫn theo mẫu mặc định (SP2E Toán: mẫu 2026). Toán của SPT, SP2E chuyển sang biểu mẫu ma trận với luồng quy tắc MAPID như HSA (giữ mức "tham khảo, có Áp dụng" của kỳ, không nhập %, hiện khối lớp, không nguồn chùm); môn khác của hai kỳ giữ biểu mẫu dòng. Backend `ExamService` cho lưu `mapidMode` ở SPT, SP2E chỉ với môn TOAN. Bài cũ lưu bằng biểu mẫu dòng mở không bị viết lại. Còn để người quyết: SP2E 2026 Phần II "Dữ liệu tổng hợp" (nhóm một đáp án có nhãn `TOAN_DU_LIEU_TONG_HOP`) mở biểu mẫu đầy đủ kèm thông báo, vì biểu mẫu ma trận chưa có ô nhãn cho nhóm một đáp án.

@@ -415,8 +415,19 @@ public class CatalogQueryService {
             }
         }
         if (leafOnly) {
-            sql.append(" AND n.depth = ?");
-            params.add((short) leafDepth);
+            if (DEFAULT_TREE_GROUP.equals(group.getCodeNormalized())) {
+                // Nhánh KNOWLEDGE sâu khác nhau theo môn: lá là nút không còn con đang dùng, ở bất kỳ cấp nào.
+                sql.append(
+                        """
+                         AND NOT EXISTS (
+                             SELECT 1 FROM catalog.catalog_item child
+                             WHERE child.parent_id = n.id AND child.status = 1
+                         )
+                        """);
+            } else {
+                sql.append(" AND n.depth = ?");
+                params.add((short) leafDepth);
+            }
         }
 
         if (refFilter != null) {

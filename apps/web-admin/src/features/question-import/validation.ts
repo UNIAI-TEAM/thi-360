@@ -5,6 +5,7 @@ import type {
   KnowledgeRef,
   QuestionType,
 } from "@/features/content/types";
+import { isAttachableKnowledge } from "@/features/content/knowledge-tree";
 import { checkMapping } from "./mapping";
 import {
   type ColumnMapping,
@@ -358,7 +359,7 @@ export function validateImportRows(input: ValidateImportRowsInput): ImportRowRes
       const node = knowledgeByCode.get(code.toUpperCase());
       if (!node || (subject && node.subjectCode !== subject.code)) {
         add("KNOWLEDGE_UNKNOWN", "knowledge", { value: code, subjectCode: subject?.code });
-      } else if (node.level !== "KNOWLEDGE") {
+      } else if (node.level !== "KNOWLEDGE" && !isAttachableKnowledge(node)) {
         add("KNOWLEDGE_NOT_LEAF", "knowledge", { value: code });
       } else if (!knowledge.some((ref) => ref.nodeId === node.id)) {
         knowledge.push({ nodeId: node.id, code: node.code, name: node.name, primary: knowledge.length === 0 });

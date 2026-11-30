@@ -185,7 +185,7 @@ public class ContentReferenceService {
     }
 
     /**
-     * Cây danh mục KNOWLEDGE có ba cấp (Chương → Bài → Kiến thức); hợp đồng của client lại
+     * Cây danh mục KNOWLEDGE (Chương → Bài → Kiến thức → các cấp chi tiết); hợp đồng của client lại
      * bắt đầu ở cấp SUBJECT. Các nút cấp Chương có cùng một liên kết SUBJECT hiệu lực được
      * gom lại dưới một nút môn dựng từ giá trị SUBJECT được liên kết (id = id giá trị môn,
      * children = các chương). Chương chưa gắn môn (hoặc gắn môn đã ngừng) giữ nguyên cấp
@@ -277,7 +277,7 @@ public class ContentReferenceService {
                 children);
     }
 
-    // Danh mục KNOWLEDGE có ba cấp: Chương (1) → Bài (2) → Kiến thức (3 trở xuống); cấp
+    // Danh mục KNOWLEDGE: Chương (1) → Bài (2) → Kiến thức (3 trở xuống); cấp
     // SUBJECT do cây trả ra dựng từ liên kết SUBJECT, không phải một cấp trong danh mục.
     private static KnowledgeNode.KnowledgeLevel levelOf(short depth) {
         return switch (depth) {

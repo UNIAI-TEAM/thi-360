@@ -556,16 +556,18 @@ describe("pickName", () => {
 });
 
 describe("resolveTreeLevelLabel", () => {
-  it("dịch 3 cấp hệ thống (Chương, Bài, Kiến thức) theo vi/en và giữ nguyên cấp tùy chỉnh", () => {
+  it("dịch 5 cấp hệ thống (Chương, Bài, Kiến thức, Kiến thức chi tiết, Chi tiết) theo vi/en và giữ nguyên cấp tùy chỉnh", () => {
     expect(resolveSystemTreeLevelKey("KNOWLEDGE", 0)).toBe("chapter");
     expect(resolveSystemTreeLevelKey("KNOWLEDGE", 1)).toBe("lesson");
     expect(resolveSystemTreeLevelKey("KNOWLEDGE", 2)).toBe("knowledge");
-    expect(resolveSystemTreeLevelKey("KNOWLEDGE", 3)).toBeNull();
+    expect(resolveSystemTreeLevelKey("KNOWLEDGE", 3)).toBe("knowledgeDetail");
+    expect(resolveSystemTreeLevelKey("KNOWLEDGE", 4)).toBe("detail");
+    expect(resolveSystemTreeLevelKey("KNOWLEDGE", 5)).toBeNull();
     expect(resolveSystemTreeLevelKey("CUSTOM_TREE", 0)).toBeNull();
     expect(resolveSystemTreeLevelKey("toString", 0)).toBeNull();
     expect(resolveSystemTreeLevelKey(undefined, 0)).toBeNull();
 
-    const systemLevels = ["Chương", "Bài", "Kiến thức"];
+    const systemLevels = ["Chương", "Bài", "Kiến thức", "Kiến thức chi tiết", "Chi tiết"];
     expect(
       systemLevels.map((lvl, levelIndex) =>
         resolveTreeLevelLabel(lvl, {
@@ -575,7 +577,7 @@ describe("resolveTreeLevelLabel", () => {
           translateLevel: (key) => viMessages.catalog.tree.systemLevels[key],
         }),
       ),
-    ).toEqual(["Chương", "Bài", "Kiến thức"]);
+    ).toEqual(["Chương", "Bài", "Kiến thức", "Kiến thức chi tiết", "Chi tiết"]);
 
     expect(
       systemLevels.map((lvl, levelIndex) =>
@@ -586,7 +588,7 @@ describe("resolveTreeLevelLabel", () => {
           translateLevel: (key) => en.catalog.tree.systemLevels[key],
         }),
       ),
-    ).toEqual(["Chapter", "Lesson", "Knowledge"]);
+    ).toEqual(["Chapter", "Lesson", "Knowledge", "Knowledge detail", "Detail"]);
 
     const customLevels = ["Khối", "Chủ đề", "Chương"];
     expect(

@@ -12,6 +12,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -78,6 +79,7 @@ public class CatalogExcelService {
     public static final long MAX_FILE_BYTES = 5L * 1024L * 1024L;
     public static final int MAX_IMPORT_ROWS = 5_000;
     private static final long MAX_TREE_NODES = 50_000L;
+    private static final int OPTIONAL_LEVELS_FROM = 3;
     private static final long MAX_MERGED_REGION_AREA = 50_000L;
     private static final int MAX_MERGED_REGIONS = 10_000;
     private static final Duration PREVIEW_TTL = Duration.ofHours(2);
@@ -713,6 +715,7 @@ public class CatalogExcelService {
             refCols[i] = idx == null ? -1 : idx;
         }
 
+        int presentLevels = levelCount;
         int[] codeCols = new int[levelCount];
         int[] nameViCols = new int[levelCount];
         int[] nameEnCols = new int[levelCount];
@@ -745,7 +748,14 @@ public class CatalogExcelService {
                     "ten " + normLevel + " (en)",
                     normLevel + " (en)");
 
-            if (codeIdx == null || nameViIdx == null) {
+            // Tệp mẫu 3 cấp cũ vẫn nhập được: cấp 4 trở đi được vắng cả cột, miễn là vắng liền tới cấp cuối.
+            if (d >= OPTIONAL_LEVELS_FROM && codeIdx == null && nameViIdx == null && nameEnIdx == null) {
+                if (d < presentLevels) {
+                    presentLevels = d;
+                }
+                continue;
+            }
+            if (codeIdx == null || nameViIdx == null || d > presentLevels) {
                 throw new ValidationException("IMPORT_INVALID_HEADER", null, List.of(
                         new FieldError("file", "IMPORT_INVALID_HEADER", schemaHelper.message("import.catalog.header.missingLevel", levelName))));
             }
@@ -753,6 +763,10 @@ public class CatalogExcelService {
             nameViCols[d] = nameViIdx;
             nameEnCols[d] = nameEnIdx == null ? -1 : nameEnIdx;
         }
+        levelCount = presentLevels;
+        codeCols = Arrays.copyOf(codeCols, levelCount);
+        nameViCols = Arrays.copyOf(nameViCols, levelCount);
+        nameEnCols = Arrays.copyOf(nameEnCols, levelCount);
         Set<Integer> allowedCols = new HashSet<>();
         for (int c : refCols) {
             if (c >= 0) {

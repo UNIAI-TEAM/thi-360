@@ -134,4 +134,31 @@ class QuestionImportValidationIT extends AbstractIntegrationTest {
         assertThat(response.at("/rows/0/issues").toString()).contains("UNSAFE_CONTENT");
         assertThat(result.getResponse().getContentAsString()).doesNotContain("<script>");
     }
+
+    @Test
+    void knowledgeAcceptsLeafLessonAndRejectsLessonWithChildren() throws Exception {
+        byte[] csv = ("type,content,subject,grade,difficulty,knowledge\n"
+                + "SHORT_ANSWER,Leaf lesson,TOAN,G10,NB,0D1-1\n").getBytes(StandardCharsets.UTF_8);
+        var upload = mockMvc.perform(multipart(URL)
+                        .file(new MockMultipartFile("file", "leaf.csv", "text/csv", csv))
+                        .with(asUser(Permissions.QUESTION_MODIFY)))
+                .andExpect(status().isOk()).andReturn();
+        String id = mapper.readTree(upload.getResponse().getContentAsByteArray()).get("id").asText();
+        assertThat(validateKnowledge(id)).contains("KNOWLEDGE_NOT_LEAF");
+        String childrenOf = " where parent_id = (select id from catalog.catalog_item where code = '0D1-1')";
+        jdbc.update("update catalog.catalog_item set status = 2" + childrenOf);
+        try {
+            assertThat(validateKnowledge(id)).doesNotContain("KNOWLEDGE_NOT_LEAF", "KNOWLEDGE_UNKNOWN");
+        } finally {
+            jdbc.update("update catalog.catalog_item set status = 1" + childrenOf);
+        }
+    }
+
+    private String validateKnowledge(String id) throws Exception {
+        var result = mockMvc.perform(post(URL + "/{id}/validate", id).with(asUser(Permissions.QUESTION_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mapping\":{\"c0\":\"type\",\"c1\":\"content\",\"c2\":\"subject\",\"c3\":\"grade\",\"c4\":\"difficulty\",\"c5\":\"knowledge\"}}"))
+                .andExpect(status().isOk()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsByteArray()).at("/rows/0/issues").toString();
+    }
 }

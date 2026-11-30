@@ -30,7 +30,7 @@ export interface CatalogOption {
   name: string;
 }
 
-/** Môn › Chương › Bài › Kiến thức; câu hỏi chỉ gắn được ở cấp Kiến thức. */
+/** Môn › Chương › Bài › Kiến thức; câu hỏi gắn được từ cấp Kiến thức hoặc nút lá ở cấp cao hơn. */
 export type KnowledgeLevel = "SUBJECT" | "CHAPTER" | "LESSON" | "KNOWLEDGE";
 
 export interface KnowledgeNode {

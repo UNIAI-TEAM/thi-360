@@ -141,14 +141,14 @@ export function pickName(item: BilingualName, locale = "vi"): string {
   return vi.length > 0 ? vi : en;
 }
 
-export type SystemTreeLevelKey = "chapter" | "lesson" | "knowledge";
+export type SystemTreeLevelKey = "chapter" | "lesson" | "knowledge" | "knowledgeDetail" | "detail";
 
 /**
  * Cấp của các cây hệ thống do seed tạo (V202611140020): nhận diện theo mã nhóm + chỉ số cấp,
  * không so khớp tên cấp đã lưu, để tên hiển thị đi qua khóa dịch vi/en.
  */
 const SYSTEM_TREE_LEVEL_KEYS: Record<string, readonly SystemTreeLevelKey[]> = {
-  KNOWLEDGE: ["chapter", "lesson", "knowledge"],
+  KNOWLEDGE: ["chapter", "lesson", "knowledge", "knowledgeDetail", "detail"],
 };
 
 /**
