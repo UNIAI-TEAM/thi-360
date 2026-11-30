@@ -214,6 +214,7 @@ enum StartOutcome: Equatable, Sendable {
 enum WaitingPhase: Equatable, Sendable {
     case polling(elapsed: TimeInterval)
     case busy
+    case autoRetrying(used: Int)
     case failed(abortReason: String?)
     case retrying
     case retryRefused(StartRefusal)

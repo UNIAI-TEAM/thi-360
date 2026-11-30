@@ -13,7 +13,9 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import vn.unicom.thi360.attempt.application.AttemptAccessGate;
+import vn.unicom.thi360.attempt.application.AttemptAssetProperties;
 import vn.unicom.thi360.attempt.application.AttemptAssetService;
+import vn.unicom.thi360.attempt.application.AttemptAssetSets;
 import vn.unicom.thi360.attempt.application.AttemptAudioFileCheck;
 import vn.unicom.thi360.attempt.application.AttemptAudioProperties;
 import vn.unicom.thi360.attempt.application.AttemptGuard;
@@ -90,11 +92,11 @@ class AttemptAudioServiceTest {
                                         mock(AttemptAccessGate.class),
                                         mock(AttemptGuard.class),
                                         mock(AttemptPartRepository.class),
-                                        mock(AttemptItemRepository.class),
                                         null,
-                                        mock(QuestionSourcePort.class),
+                                        mock(AttemptAssetSets.class),
                                         mock(QuestionAssetContentPort.class),
                                         mock(PlatformTransactionManager.class),
+                                        new AttemptAssetProperties(null, null, null),
                                         clock))
                 .isInstanceOf(NullPointerException.class);
 

@@ -450,17 +450,25 @@ internal object ContractFixtureIndex {
         }
     }
 
+    /**
+     * An exact `variant` match wins over a file name that only contains the filter, so "aborted" finds
+     * `attempts-detail-200-aborted.json` and not `...-aborted-generation-busy.json`. A blank filter keeps
+     * the first match, as before.
+     */
     fun find(operationId: String, statusCode: Int, fixtureNameFilter: String? = null): IndexedFixtureEntry {
-        val entries = loadAll()
-        return entries.firstOrNull { entry ->
-            entry.operationId == operationId &&
-                entry.statusCode == statusCode &&
-                (
-                    fixtureNameFilter == null ||
-                        entry.variant == fixtureNameFilter ||
-                        entry.fileName.contains(fixtureNameFilter)
-                    )
-        } ?: error("No indexed fixture matching operationId=$operationId status=$statusCode filter=$fixtureNameFilter")
+        val candidates = loadAll().filter { entry ->
+            entry.operationId == operationId && entry.statusCode == statusCode
+        }
+        val exact = fixtureNameFilter?.takeIf { it.isNotBlank() }?.let { filter ->
+            candidates.firstOrNull { it.variant == filter }
+        }
+        return exact
+            ?: candidates.firstOrNull { entry ->
+                fixtureNameFilter == null ||
+                    entry.variant == fixtureNameFilter ||
+                    entry.fileName.contains(fixtureNameFilter)
+            }
+            ?: error("No indexed fixture matching operationId=$operationId status=$statusCode filter=$fixtureNameFilter")
     }
 
     private fun JsonObject.stringField(vararg keys: String): String? =

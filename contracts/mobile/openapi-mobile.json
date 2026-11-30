@@ -7735,7 +7735,49 @@
                 }
               }
             },
-            "description" : "Nội dung tệp tài nguyên"
+            "description" : "Nội dung tệp tài nguyên",
+            "headers" : {
+              "Accept-Ranges" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Cache-Control" : {
+                "description" : "Ảnh và tệp đính kèm của lượt đang làm: private, max-age=<số giây tới hạn sớm nhất, tối đa 3600>; lượt đã kết thúc: private, max-age=300; audio hoặc hạn còn dưới 1 giây: private, no-store",
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          },
+          "206" : {
+            "content" : {
+              "application/octet-stream" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "Một đoạn của tệp khi request có header Range một đoạn hợp lệ; Range nhiều đoạn trả 200 đủ thân",
+            "headers" : {
+              "Cache-Control" : {
+                "description" : "Ảnh và tệp đính kèm của lượt đang làm: private, max-age=<số giây tới hạn sớm nhất, tối đa 3600>; lượt đã kết thúc: private, max-age=300; audio hoặc hạn còn dưới 1 giây: private, no-store",
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Content-Range" : {
+                "description" : "bytes <đầu>-<cuối>/<độ dài tệp>",
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
           },
           "400" : {
             "content" : {
@@ -7806,6 +7848,18 @@
               }
             },
             "description" : "Payload Too Large"
+          },
+          "416" : {
+            "description" : "Header Range sai cú pháp hoặc nằm ngoài độ dài tệp; thân rỗng, Cache-Control: private, no-store",
+            "headers" : {
+              "Content-Range" : {
+                "description" : "bytes */<độ dài tệp>",
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
           },
           "422" : {
             "content" : {

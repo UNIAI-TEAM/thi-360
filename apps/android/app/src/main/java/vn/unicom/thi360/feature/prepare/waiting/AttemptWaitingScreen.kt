@@ -1,6 +1,7 @@
 package vn.unicom.thi360.feature.prepare.waiting
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,6 +70,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.util.UUID
+import kotlin.random.Random
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import vn.unicom.thi360.R
 import vn.unicom.thi360.Thi360Application
@@ -91,6 +95,25 @@ import vn.unicom.thi360.feature.prepare.StartRefusal
 import vn.unicom.thi360.feature.prepare.WaitingOrigin
 import vn.unicom.thi360.feature.prepare.WaitingPhase
 
+private const val KIND_POLLING = "polling"
+private const val KIND_BUSY = "busy"
+private const val KIND_FAILED = "failed"
+private const val KIND_AUTO_RETRYING = "autoRetrying"
+
+private val AUTO_RETRY_POLICY = AutoRetryPolicy()
+
+private const val NO_CHAIN = -1
+
+private fun waitingKindSaver(keepsChain: () -> Boolean): Saver<String, String> = Saver(
+    save = { kind -> if (kind == KIND_AUTO_RETRYING && !keepsChain()) KIND_FAILED else kind },
+    restore = { it },
+)
+
+private fun chainUsedSaver(keepsChain: () -> Boolean): Saver<Int?, Int> = Saver(
+    save = { used -> used?.takeIf { keepsChain() } ?: NO_CHAIN },
+    restore = { saved -> saved.takeIf { it != NO_CHAIN } },
+)
+
 @Composable
 fun AttemptWaitingScreen(
     attemptId: String,
@@ -98,12 +121,14 @@ fun AttemptWaitingScreen(
     context: StartContext?,
     origin: WaitingOrigin,
     onReady: (String) -> Unit,
-    onRestarted: (String) -> Unit,
+    onRestarted: (AttemptRestart) -> Unit,
     onOpenPrepare: (String) -> Unit,
     onMyExams: () -> Unit,
     modifier: Modifier = Modifier,
     initialState: AttemptStateResponse.State = AttemptStateResponse.State.STARTING,
     initialAbortReason: String? = null,
+    autoRetryChain: AutoRetryChain? = null,
+    random: Random = Random.Default,
     supportContact: SupportContact = AppEnvironment.supportContact,
     prepareApi: PrepareApi? = null,
     startContextStore: StartContextStore? = null,
@@ -111,6 +136,7 @@ fun AttemptWaitingScreen(
     onBack: (() -> Unit)? = null,
 ) {
     val androidContext = LocalContext.current
+    val activity = LocalActivity.current
     val resolvedApi = remember(prepareApi, androidContext) {
         prepareApi ?: OpenApiPrepareApi(
             AppSessionContainer.get(androidContext).authenticatedService(AttemptsApi::class.java),
@@ -138,21 +164,81 @@ fun AttemptWaitingScreen(
     val latestOnMyExams by rememberUpdatedState(onMyExams)
     val latestOnBack by rememberUpdatedState(onBack ?: onMyExams)
 
-    var savedKind by rememberSaveable(attemptId) {
+    val initialAbort = initialState == AttemptStateResponse.State.ABORTED
+    val initialAutoRetry = remember(attemptId) {
+        autoRetryChain
+            ?.takeIf { initialAbort }
+            ?.let { AUTO_RETRY_POLICY.next(it, initialAbortReason, random) as? AutoRetryDecision.Retry }
+    }
+    val waitedOnArrival = autoRetryChain?.waitedMs ?: 0L
+    // The chain may only survive a configuration change. A save that happens on the way to the
+    // background (before onStop on API 26-27) or before process death stores the error state instead.
+    val keepsChain: () -> Boolean = { activity?.isChangingConfigurations == true }
+    var savedKind by rememberSaveable(attemptId, stateSaver = waitingKindSaver(keepsChain)) {
         mutableStateOf(
-            if (initialState == AttemptStateResponse.State.ABORTED) "failed" else "polling",
+            when {
+                initialAutoRetry != null -> KIND_AUTO_RETRYING
+                initialAbort -> KIND_FAILED
+                waitedOnArrival >= WAITING_BUSY_THRESHOLD_MS -> KIND_BUSY
+                else -> KIND_POLLING
+            },
         )
     }
-    var savedElapsedMs by rememberSaveable(attemptId) { mutableLongStateOf(0L) }
+    var savedElapsedMs by rememberSaveable(attemptId) { mutableLongStateOf(waitedOnArrival) }
     var savedAbortReason by rememberSaveable(attemptId) { mutableStateOf(initialAbortReason) }
+    var chainUsed by rememberSaveable(attemptId, stateSaver = chainUsedSaver(keepsChain)) {
+        mutableStateOf(
+            when {
+                initialAutoRetry != null -> initialAutoRetry.chain.used
+                initialAbort -> null
+                else -> autoRetryChain?.used
+            },
+        )
+    }
+    var autoRetryAtMs by rememberSaveable(attemptId) {
+        mutableLongStateOf(initialAutoRetry?.let { clockMillis() + it.delayMs } ?: 0L)
+    }
+    var autoRetryWaitedMs by rememberSaveable(attemptId) {
+        mutableLongStateOf(initialAutoRetry?.let { waitedOnArrival + it.delayMs } ?: 0L)
+    }
+    var autoRetryShowsBusy by rememberSaveable(attemptId) {
+        mutableStateOf(initialAutoRetry != null && waitedOnArrival >= WAITING_BUSY_THRESHOLD_MS)
+    }
 
     var phase by remember(attemptId) {
         val initialPhase: WaitingPhase = when (savedKind) {
-            "failed" -> WaitingPhase.Failed(savedAbortReason)
-            "busy" -> WaitingPhase.Busy
+            KIND_FAILED -> WaitingPhase.Failed(savedAbortReason)
+            KIND_BUSY -> WaitingPhase.Busy
+            KIND_AUTO_RETRYING -> WaitingPhase.AutoRetrying(chainUsed ?: 0, autoRetryShowsBusy)
             else -> WaitingPhase.Polling(savedElapsedMs)
         }
         mutableStateOf(initialPhase)
+    }
+
+    // Set once this screen has handed the chain to the next attempt. Its back stack entry then gets
+    // ON_STOP while the route transition runs; that is not the app going to the background.
+    var handedOff by remember(attemptId) { mutableStateOf(false) }
+
+    val showFailed: (String?) -> Unit = { reason ->
+        chainUsed = null
+        savedKind = KIND_FAILED
+        savedAbortReason = reason
+        phase = WaitingPhase.Failed(reason)
+    }
+
+    val handleAborted: (String?, Long) -> Unit = { reason, elapsedMs ->
+        val decision = chainUsed?.let { AUTO_RETRY_POLICY.next(AutoRetryChain(it), reason, random) }
+        if (decision is AutoRetryDecision.Retry) {
+            chainUsed = decision.chain.used
+            savedAbortReason = reason
+            autoRetryShowsBusy = phase == WaitingPhase.Busy
+            autoRetryWaitedMs = elapsedMs + decision.delayMs
+            autoRetryAtMs = clockMillis() + decision.delayMs
+            savedKind = KIND_AUTO_RETRYING
+            phase = WaitingPhase.AutoRetrying(decision.chain.used, autoRetryShowsBusy)
+        } else {
+            showFailed(reason)
+        }
     }
 
     val effectiveContext = remember(attemptId, context, resolvedStore) {
@@ -164,50 +250,48 @@ fun AttemptWaitingScreen(
     }
 
     val poller = remember(attemptId, resolvedApi, clockMillis, parsedAttemptUuid) {
-        if (parsedAttemptUuid == null || savedKind == "failed") {
+        if (parsedAttemptUuid == null || savedKind == KIND_FAILED || savedKind == KIND_AUTO_RETRYING) {
             null
         } else {
-            WaitingPoller(
+            lateinit var created: WaitingPoller
+            created = WaitingPoller(
                 attemptId = parsedAttemptUuid,
                 clockMillis = clockMillis,
                 api = resolvedApi,
-                initialElapsedMs = if (savedKind == "busy") {
+                initialElapsedMs = if (savedKind == KIND_BUSY) {
                     maxOf(savedElapsedMs, WAITING_BUSY_THRESHOLD_MS)
                 } else {
                     savedElapsedMs
                 },
                 onReady = { readyUuid -> latestOnReady(readyUuid.toString()) },
-                onAborted = { reason ->
-                    savedKind = "failed"
-                    savedAbortReason = reason
-                    phase = WaitingPhase.Failed(reason)
-                },
+                onAborted = { reason -> handleAborted(reason, created.currentElapsedMs()) },
                 onPhaseChanged = { next ->
                     when (next) {
                         is WaitingPhase.Polling -> {
-                            savedKind = "polling"
+                            savedKind = KIND_POLLING
                             savedElapsedMs = next.elapsedMs
                         }
 
                         WaitingPhase.Busy -> {
-                            savedKind = "busy"
+                            savedKind = KIND_BUSY
                             savedElapsedMs = WAITING_BUSY_THRESHOLD_MS
                         }
 
-                        is WaitingPhase.Failed -> {
-                            savedKind = "failed"
-                            savedAbortReason = next.abortReason
-                        }
-
+                        is WaitingPhase.Failed,
                         WaitingPhase.Retrying,
+                        is WaitingPhase.AutoRetrying,
                         is WaitingPhase.RetryRefused,
                         -> Unit
                     }
-                    if (phase != WaitingPhase.Retrying && phase !is WaitingPhase.RetryRefused) {
+                    if (next !is WaitingPhase.Failed &&
+                        phase != WaitingPhase.Retrying &&
+                        phase !is WaitingPhase.RetryRefused
+                    ) {
                         phase = next
                     }
                 },
             )
+            created
         }
     }
 
@@ -225,6 +309,13 @@ fun AttemptWaitingScreen(
                 Lifecycle.Event.ON_STOP -> {
                     poller?.let { savedElapsedMs = it.currentElapsedMs() }
                     poller?.setForeground(false)
+                    if (!handedOff && activity?.isChangingConfigurations != true) {
+                        if (phase is WaitingPhase.AutoRetrying) {
+                            showFailed(savedAbortReason)
+                        } else {
+                            chainUsed = null
+                        }
+                    }
                 }
 
                 else -> Unit
@@ -248,55 +339,72 @@ fun AttemptWaitingScreen(
         latestOnMyExams()
     }
 
+    // The chain is read when the call returns: going to the background mid-call has cleared it.
+    val restart: suspend (UUID) -> Unit = { uuid ->
+        val outcome = waitingRetry.retry(
+            attemptId = uuid,
+            origin = origin,
+            inMemoryContext = effectiveContext,
+        )
+        when (outcome) {
+            WaitingRetryOutcome.AlreadyInFlight -> Unit
+
+            is WaitingRetryOutcome.Restarted -> {
+                // Hand off without switching to the error body: this screen stays composed while the
+                // route transition runs, and it must keep showing what it showed (AC-13).
+                poller?.stop()
+                val liveChain = chainUsed?.let { AutoRetryChain(it, autoRetryWaitedMs) }
+                handedOff = true
+                latestOnRestarted(AttemptRestart(outcome.newAttemptId.toString(), liveChain))
+            }
+
+            is WaitingRetryOutcome.Refused -> {
+                showFailed(savedAbortReason)
+                phase = WaitingPhase.RetryRefused(outcome.refusal)
+            }
+
+            is WaitingRetryOutcome.OpenPrepare -> {
+                poller?.stop()
+                showFailed(savedAbortReason)
+                latestOnOpenPrepare(outcome.entitlementId)
+            }
+
+            WaitingRetryOutcome.ReloadPrepare -> {
+                poller?.stop()
+                showFailed(savedAbortReason)
+                val entId = effectiveContext?.entitlementId
+                if (!entId.isNullOrBlank()) {
+                    latestOnOpenPrepare(entId)
+                } else {
+                    latestOnMyExams()
+                }
+            }
+
+            WaitingRetryOutcome.GoToMyExams -> {
+                poller?.stop()
+                showFailed(savedAbortReason)
+                latestOnMyExams()
+            }
+        }
+    }
+
+    val pendingAutoRetry = phase as? WaitingPhase.AutoRetrying
+    LaunchedEffect(pendingAutoRetry, autoRetryAtMs) {
+        val uuid = parsedAttemptUuid ?: return@LaunchedEffect
+        val pending = pendingAutoRetry ?: return@LaunchedEffect
+        delay((autoRetryAtMs - clockMillis()).coerceAtLeast(0L))
+        restart(uuid)
+    }
+
     val handleRetry: () -> Unit = {
         val uuid = parsedAttemptUuid
         if (uuid == null) {
             handleMyExams()
         } else if (phase != WaitingPhase.Retrying && !startCommand.isInFlight) {
+            chainUsed = 0
+            autoRetryWaitedMs = 0L
             phase = WaitingPhase.Retrying
-            coroutineScope.launch {
-                val outcome = waitingRetry.retry(
-                    attemptId = uuid,
-                    origin = origin,
-                    inMemoryContext = effectiveContext,
-                )
-                when (outcome) {
-                    WaitingRetryOutcome.AlreadyInFlight -> Unit
-
-                    is WaitingRetryOutcome.Restarted -> {
-                        poller?.stop()
-                        phase = WaitingPhase.Failed(savedAbortReason)
-                        latestOnRestarted(outcome.newAttemptId.toString())
-                    }
-
-                    is WaitingRetryOutcome.Refused -> {
-                        phase = WaitingPhase.RetryRefused(outcome.refusal)
-                    }
-
-                    is WaitingRetryOutcome.OpenPrepare -> {
-                        poller?.stop()
-                        phase = WaitingPhase.Failed(savedAbortReason)
-                        latestOnOpenPrepare(outcome.entitlementId)
-                    }
-
-                    WaitingRetryOutcome.ReloadPrepare -> {
-                        poller?.stop()
-                        phase = WaitingPhase.Failed(savedAbortReason)
-                        val entId = effectiveContext?.entitlementId
-                        if (!entId.isNullOrBlank()) {
-                            latestOnOpenPrepare(entId)
-                        } else {
-                            latestOnMyExams()
-                        }
-                    }
-
-                    WaitingRetryOutcome.GoToMyExams -> {
-                        poller?.stop()
-                        phase = WaitingPhase.Failed(savedAbortReason)
-                        latestOnMyExams()
-                    }
-                }
-            }
+            coroutineScope.launch { restart(uuid) }
         }
     }
 
@@ -440,24 +548,29 @@ fun AttemptWaitingContent(
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             when (phase) {
-                                is WaitingPhase.Polling -> {
-                                    WaitingPollingBody(
-                                        hasMetadata = hasMetadata,
-                                        firstPartName = firstPartName,
-                                        firstPartMinutes = firstPartMinutes,
-                                        isSharedTiming = isSharedTiming,
-                                        onMyExams = onMyExams,
-                                    )
-                                }
-
-                                WaitingPhase.Busy -> {
-                                    WaitingBusyBody(
-                                        hasMetadata = hasMetadata,
-                                        firstPartName = firstPartName,
-                                        firstPartMinutes = firstPartMinutes,
-                                        isSharedTiming = isSharedTiming,
-                                        onMyExams = onMyExams,
-                                    )
+                                is WaitingPhase.Polling,
+                                WaitingPhase.Busy,
+                                is WaitingPhase.AutoRetrying,
+                                -> {
+                                    val showsBusy = phase == WaitingPhase.Busy ||
+                                        (phase as? WaitingPhase.AutoRetrying)?.showsBusy == true
+                                    if (showsBusy) {
+                                        WaitingBusyBody(
+                                            hasMetadata = hasMetadata,
+                                            firstPartName = firstPartName,
+                                            firstPartMinutes = firstPartMinutes,
+                                            isSharedTiming = isSharedTiming,
+                                            onMyExams = onMyExams,
+                                        )
+                                    } else {
+                                        WaitingPollingBody(
+                                            hasMetadata = hasMetadata,
+                                            firstPartName = firstPartName,
+                                            firstPartMinutes = firstPartMinutes,
+                                            isSharedTiming = isSharedTiming,
+                                            onMyExams = onMyExams,
+                                        )
+                                    }
                                 }
 
                                 is WaitingPhase.Failed,
