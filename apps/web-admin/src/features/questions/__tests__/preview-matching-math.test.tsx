@@ -16,7 +16,7 @@ const fakeQuestions = withQuestionsServer();
 beforeEach(() => window.history.replaceState(null, "", "/"));
 
 // UNI-2920: lựa chọn bên phải của câu Ghép đôi có công thức phải dựng công thức ở ô chọn và ở dòng đáp án sau khi chấm.
-function insertMathMatching() {
+function insertMathMatching(extraRight: { id: string; content: string }[] = []) {
   const base = fakeQuestions.require("q-0009");
   if (base.body.type !== "MATCHING") throw new Error("q-0009 phải là câu Ghép đôi");
   const [first, second] = base.body.pairs;
@@ -33,6 +33,7 @@ function insertMathMatching() {
         { id: "r1", content: "<p>\\(2 \\sqrt{7}\\)</p>" },
         { id: "r2", content: "<p>Chữ thường</p>" },
         { id: "r3", content: "<p>\\(\\sqrt{14}\\)</p>" },
+        ...extraRight,
       ],
       pairs: [
         { ...first!, leftId: "l1", rightId: "r1" },
@@ -70,6 +71,35 @@ describe("Xem trước câu Ghép đôi: công thức ở lựa chọn và đáp
     await waitFor(() => expect(select().querySelector(".katex")).not.toBeNull());
     expect(select().textContent).not.toContain("\\(");
     expect(select().textContent).toMatch(/^3\./);
+  });
+
+  it("lựa chọn nhiều đoạn hiện một dòng cắt ngắn như học viên thấy, ở danh sách và ở ô đã chọn", async () => {
+    insertMathMatching([{ id: "r4", content: "<p>Đoạn một \\(x^2\\)</p><p>Đoạn hai</p>" }]);
+    renderWithProviders(<QuestionPreviewView questionId="q-math-match" />);
+    await screen.findByRole("group", { name: "Xem trước trên trình duyệt máy tính" });
+
+    const select = () => screen.getByRole("combobox", { name: "Lựa chọn ghép với mục 1" });
+    await userEvent.click(select());
+    const options = await screen.findAllByRole("option");
+    expect(options).toHaveLength(5);
+    const long = options[4]!;
+    await waitFor(() => expect(long.querySelector(".katex")).not.toBeNull());
+    // Cùng cách hiện với ô chọn của học viên: nội dung đề một dòng, cắt bằng dấu ba chấm, đoạn văn nối liền.
+    const contentOf = (root: Element) => {
+      const paragraph = within(root as HTMLElement).getByText("Đoạn hai");
+      const content = paragraph.closest(".rich-text-body");
+      if (!content) throw new Error("Không thấy vùng nội dung của lựa chọn");
+      return content;
+    };
+    expect(contentOf(long)).toHaveClass("truncate", "[&_p]:inline");
+    expect(contentOf(long).closest("[data-exam-content]")).not.toBeNull();
+    expect(long.textContent).toMatch(/^4\./);
+
+    await userEvent.click(long);
+    await waitFor(() => expect(select().querySelector(".katex")).not.toBeNull());
+    expect(contentOf(select())).toHaveClass("truncate", "[&_p]:inline");
+    expect(select().textContent).toMatch(/^4\./);
+    expect(select().textContent).not.toContain("\\(");
   });
 
   it("dòng đáp án đúng sau khi chấm dựng công thức; đáp án chữ thường giữ nguyên", async () => {

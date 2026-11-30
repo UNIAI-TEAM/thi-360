@@ -62,7 +62,8 @@ describe("trinh soan Ghep doi", () => {
     const section = (await screen.findByRole("heading", { name: "Matching pairs" })).closest("section");
     if (!section) throw new Error("no matching section");
     const choices = within(section).getAllByRole("combobox", { name: /^Correct choice/ });
-    expect(choices[0]).toHaveTextContent("A. Hà Nội");
+    // Chữ cái và nội dung là hai phần tử cạnh nhau (khoảng cách bằng CSS), nên chữ thô không có dấu cách ở giữa.
+    expect(choices[0]).toHaveTextContent(/^A\.\s*Hà Nội$/);
 
     await user.click(within(section).getByRole("button", { name: "Delete choice A" }));
     expect(within(section).getAllByRole("combobox", { name: /^Correct choice/ })[0]).toHaveTextContent("Select");
@@ -158,7 +159,7 @@ describe("trinh soan Ghep doi", () => {
     expect(optB).not.toHaveTextContent("<strong>");
 
     await user.click(optA);
-    expect(combobox).toHaveTextContent("A. tôi chịu");
+    expect(combobox).toHaveTextContent(/^A\.\s*tôi chịu$/);
     expect(combobox).not.toHaveTextContent("<p>");
   });
 });

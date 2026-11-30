@@ -4,6 +4,7 @@ import { Checkbox, cn, Input, Select, Textarea } from "@thi360/ui";
 import { CircleCheck, CircleMinus, CircleX, Paperclip } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
+import { MatchOptionContent } from "@thi360/ui/question";
 import { questionHtmlText, RichTextView } from "@thi360/ui/rich-text";
 import { ClozePassage } from "../components/cloze-passage";
 import { optionLetter, statementLetter } from "../components/question-editor-shared";
@@ -420,13 +421,9 @@ function MatchingInputs({
             { value: BLANK_PICK, label: t("matchPlaceholder") },
             ...body.right.map((right, rightIndex) => ({
               value: right.id,
-              // Nội dung lựa chọn có thể chứa công thức: nhãn dựng qua RichTextView; chữ thuần chỉ để gõ tìm (UNI-2920).
-              label: (
-                <span className="flex max-w-full min-w-0 items-baseline gap-1.5">
-                  <span className="shrink-0">{rightIndex + 1}.</span>
-                  <RichTextView className="min-w-0 wrap-break-word" html={right.content} />
-                </span>
-              ),
+              // Nội dung lựa chọn có thể chứa công thức, ảnh, nhiều đoạn: nhãn một dòng cắt ngắn như ô chọn của học viên;
+              // chữ thuần chỉ để gõ tìm (UNI-2920).
+              label: <MatchOptionContent letter={String(rightIndex + 1)} html={right.content} />,
               textValue: `${rightIndex + 1}. ${questionHtmlText(right.content)}`,
               disabled: !body.reuseRight && taken.has(right.id) && pick !== right.id,
             })),

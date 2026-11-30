@@ -36,6 +36,7 @@ export {
 export { ClozeQuestion, ClozePassage } from "./cloze";
 export { TrueFalseQuestion } from "./true-false";
 export { MatchingQuestion } from "./matching";
+export { MatchOptionContent } from "./match-select";
 export { EssayQuestion, type EssayEditorProps } from "./essay";
 export { QuestionSet, type QuestionSetProps, type ChildQuestionProps } from "./question-set";
 export {

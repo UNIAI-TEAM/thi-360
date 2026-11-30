@@ -252,8 +252,9 @@ function ChildCard({
   const contentError = get(errors, `children.${index}.content.message`) as string | undefined;
   const pointsError = get(errors, `children.${index}.points.message`) as string | undefined;
   const solutionError = get(errors, `children.${index}.solution.message`) as string | undefined;
-  // Tóm tắt vẫn là chữ thuần của đề bài (không ảnh, không bảng); RichTextView chỉ để dựng công thức `\( … \)` còn trong chữ (UNI-2920).
-  const summary = questionHtmlText(child.content).trim();
+  // Tóm tắt vẫn là chữ thuần của đề bài (không ảnh, không bảng); RichTextView chỉ để dựng công thức còn trong chữ,
+  // công thức khối `\[ … \]` đổi thành trong dòng để vừa hai dòng tóm tắt (UNI-2920). Chỉ tính khi thẻ đang thu gọn.
+  const summary = open ? "" : inlineMath(questionHtmlText(child.content).trim());
 
   return (
     <li
@@ -353,6 +354,16 @@ function ChildCard({
 /** Chữ thuần thành HTML an toàn: ký tự đặc biệt không thành thẻ. */
 function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/**
+ * Đổi công thức khối `\[ … \]` thành trong dòng `\( … \)`. Quét từ trái sang như `renderMath`: cặp `\( … \)` được
+ * khớp trước nên `\[` nằm trong công thức trong dòng không bị đụng tới; cặp dấu không khớp giữ nguyên.
+ */
+function inlineMath(text: string): string {
+  return text.replace(/\\\([\s\S]*?\\\)|\\\[([\s\S]*?)\\\]/g, (match, block: string | undefined) =>
+    block === undefined ? match : `\\(${block}\\)`,
+  );
 }
 
 function answerSummary(child: EditorChild, t: ReturnType<typeof useTranslations>): string {

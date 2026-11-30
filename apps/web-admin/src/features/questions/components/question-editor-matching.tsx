@@ -1,6 +1,7 @@
 "use client";
 
-import { Button, Checkbox, FormField, Input, Label, Select } from "@thi360/ui";
+import { Button, Checkbox, FormField, Input, Label, Select, type SelectOption } from "@thi360/ui";
+import { MatchOptionContent } from "@thi360/ui/question";
 import { questionHtmlText } from "@thi360/ui/rich-text";
 import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -56,9 +57,13 @@ export function MatchingEditor({ prefix }: { prefix: BodyPath }) {
     const plain = questionHtmlText(item.content.replace(/<\/(?:p|div|li|h[1-6]|blockquote)>|<br\s*\/?>/gi, " "))
       .replace(/\s+/g, " ")
       .trim();
+    const letter = optionLetter(index);
+    const text = `${letter}. ${plain || t("emptyOption")}`;
+    // Lựa chọn có nội dung: nhãn dựng công thức, một dòng cắt ngắn như ô chọn của học viên; chữ thuần chỉ để gõ tìm (UNI-2920).
     return {
       value: item.id,
-      label: `${optionLetter(index)}. ${plain || t("emptyOption")}`,
+      label: plain ? <MatchOptionContent letter={letter} html={item.content} /> : text,
+      textValue: text,
     };
   });
 
@@ -221,7 +226,7 @@ function PairRow({
   prefix: BodyPath;
   index: number;
   count: number;
-  rightOptions: { value: string; label: string }[];
+  rightOptions: SelectOption[];
   onMove: (from: number, to: number) => void;
   onRemove: () => void;
 }) {

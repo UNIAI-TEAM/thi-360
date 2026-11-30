@@ -52,6 +52,25 @@ describe("câu chùm: dòng tóm tắt câu con đang thu gọn", () => {
     expect(second.querySelector(".katex")).toBeNull();
   });
 
+  it("công thức dạng khối \\[ … \\] dựng trong dòng, không thành khối chiếm cả dòng tóm tắt", async () => {
+    const id = await seedQuestion("QUESTION_SET", (values) => {
+      values.content = "<p>Ngữ liệu</p>";
+      values.children = [
+        choiceChild("<p>Cho \\(a\\) và \\[\\frac{a}{b}\\] rồi tính.</p>"),
+        choiceChild("<p>Câu chữ thường</p>"),
+      ];
+    });
+    renderEn(<QuestionEditorView mode="edit" questionId={id} />);
+
+    const card = (await screen.findByRole("heading", { name: "Question 1" })).closest("li")!;
+    await waitFor(() => expect(card.querySelectorAll(".katex")).toHaveLength(2));
+    expect(card.querySelector(".katex-display")).toBeNull();
+    expect(card.textContent).not.toContain("\\[");
+    expect(card.textContent).not.toContain("\\]");
+    expect(card.textContent).not.toContain("\\(");
+    expect(card.textContent).toContain("rồi tính.");
+  });
+
   it("câu con chưa có đề bài vẫn hiện câu báo chưa có nội dung", async () => {
     const id = await seedQuestion("QUESTION_SET", (values) => {
       values.content = "<p>Ngữ liệu</p>";
