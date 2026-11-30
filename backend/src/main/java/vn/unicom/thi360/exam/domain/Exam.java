@@ -163,6 +163,18 @@ public class Exam {
         this.practiceScoring = practiceScoring;
     }
 
+    /** Cộng {@code points} vào thang dùng để so tổng điểm; LINEAR kéo theo {@code maxScore} khi nó đang bằng thang. */
+    public void shiftScale(BigDecimal points) {
+        boolean linear = "LINEAR".equals(practiceScoring);
+        boolean follows = linear && maxScore != null && maxScore.compareTo(referenceMax) == 0;
+        if (linear) {
+            referenceMax = referenceMax.add(points);
+        }
+        if (!linear || follows) {
+            maxScore = maxScore.add(points);
+        }
+    }
+
     /** Đổi phạm vi (kỳ thi/phạm vi/phần/môn/năm) sau khi dịch vụ đã nạp lại mẫu tương ứng. */
     public void changeScope(UUID kindItemId, String scope, String partCode, UUID subjectItemId,
             Integer structureYear, Integer matrixYear, boolean yearsConfirmed,

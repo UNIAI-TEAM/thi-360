@@ -1,0 +1,311 @@
+package vn.unicom.thi360.exam;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import vn.unicom.thi360.identity.spi.Permissions;
+
+/** FTM R-17: Ngữ văn rows can be added and removed in its eight kinds; counts and scale follow, nothing else unlocks. */
+class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
+    private static final Set<String> STRUCTURAL = Set.of("PART_TOTAL_MISMATCH", "SECTION_TOTAL_MISMATCH",
+            "PATH_TOTAL_MISMATCH", "PART_POINTS_MISMATCH", "POINTS_TOTAL_MISMATCH", "STRUCTURE_COUNT_LOCKED",
+            "BLOCK_COUNT_LOCKED", "OMITTED_BLOCK_LOCKED", "SET_SIZE_MISMATCH", "GROUP_ANSWER_TYPE_MISSING",
+            "SCALE_INCLUDES_EXCLUDED_PART", "PART_EMPTY", "SECTION_ROW_DIFFICULTY_MISMATCH");
+    private static final String OPTIONS = "\"options\":[{\"content\":\"A\",\"isCorrect\":true},{\"content\":\"B\",\"isCorrect\":false}]";
+
+    @Autowired private EntityManager entityManager;
+
+    /** Kind, scale of its VAN template and points of one question of its last counted row. */
+    @ParameterizedTest
+    @CsvSource({"HSA,50,1", "QDA,50,1", "SP2E,6,0.2", "SPT,3,0.3", "HSCA,20,1", "VSAT,120,6", "BCA,25,25", "THPTQG,10,4"})
+    void addedSingleRowMovesTheCountsAndTheScale(String kind, BigDecimal scale, BigDecimal each) throws Exception {
+        String base = create(kind, "SUBJECT", null, "VAN", null);
+        assertScale(base, scale);
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        assertThat(addRow(edited, 1, null).path("requiredPointsPerQuestion").decimalValue()).isEqualByComparingTo(each);
+        save(base, before, edited);
+        assertScale(base, scale.add(each));
+        assertNoStructuralIssue(base);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"HSA", "QDA", "SP2E", "SPT", "HSCA", "VSAT"})
+    void addedRowsAreGeneratedWithTheirTypeAndTheExamPublishes(String kind) throws Exception {
+        String base = create(kind, "SUBJECT", null, "VAN", null);
+        fillSource();
+        JsonNode template = check(base);
+        assertThat(template.path("status").asText()).as(issues(template).toString()).isEqualTo("VALID");
+        JsonNode before = structure(base);
+        int questions = section(before, "VAN").path("questionCount").asInt();
+        ObjectNode edited = before.deepCopy();
+        String single = addRow(edited, 2, null).path("name").asText();
+        String set = addRow(edited, 5, 5).path("name").asText();
+        save(base, before, edited);
+
+        JsonNode result = check(base);
+        assertThat(result.path("status").asText()).as(issues(result).toString()).isEqualTo("VALID");
+        JsonNode saved = structure(base);
+        assertThat(section(saved, "VAN").path("questionCount").asInt()).isEqualTo(questions + 7);
+        JsonNode paper = preview(base);
+        assertThat(items(paper, blockId(saved, single))).hasSize(2)
+                .allSatisfy(item -> assertThat(item.path("kind").asText()).isEqualTo("SINGLE"));
+        assertThat(items(paper, blockId(saved, set))).hasSize(1).allSatisfy(item -> {
+            assertThat(item.path("kind").asText()).isEqualTo("SET");
+            assertThat(item.path("children")).hasSize(5);
+        });
+        publish(base);
+    }
+
+    @Test
+    void aRemovedRowMovesTheCountsAndTheScaleAndTheExamPublishes() throws Exception {
+        String base = create("HSA", "SUBJECT", null, "VAN", null);
+        fillSource();
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        ArrayNode rows = (ArrayNode) section(edited, "VAN").path("blocks");
+        int removed = rows.get(0).path("questionCount").asInt();
+        rows.remove(0);
+        grow(edited, "VAN", -removed, new BigDecimal(-removed));
+        save(base, before, edited);
+        assertScale(base, new BigDecimal(50 - removed));
+        publish(base);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"FULL,", "PART,VAN"})
+    void theWholeHsaExamAndItsLiteraturePartFollowTheSameRule(String scope, String part) throws Exception {
+        String base = create("HSA", scope, part, null, null);
+        BigDecimal scale = exam(base).path("maxScore").decimalValue();
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        addRow(edited, 3, null);
+        save(base, before, edited);
+        assertScale(base, scale.add(new BigDecimal(3)));
+        assertNoStructuralIssue(base);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"QDA", "BCA"})
+    void wholeExamsWithCombinationsFollowTheSameRule(String kind) throws Exception {
+        String base = create(kind, "FULL", null, null, null);
+        BigDecimal scale = exam(base).path("maxScore").decimalValue();
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        BigDecimal each = addRow(edited, 1, null).path("requiredPointsPerQuestion").decimalValue();
+        save(base, before, edited);
+        assertScale(base, scale.add(each));
+        assertNoStructuralIssue(base);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"50,51", "10,10"})
+    void aLinearExamMovesItsReferenceAndTheScaleThatEqualsIt(String scale, String expected) throws Exception {
+        String base = create("HSA", "SUBJECT", null, "VAN", null);
+        entityManager.flush();
+        entityManager.clear();
+        jdbc.update("UPDATE exam.exam SET practice_scoring = 'LINEAR', reference_max = 50, max_score = ? WHERE id = ?",
+                new BigDecimal(scale), UUID.fromString(base.substring(base.lastIndexOf('/') + 1)));
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        addRow(edited, 1, null);
+        save(base, before, edited);
+        assertThat(exam(base).path("referenceMax").decimalValue()).isEqualByComparingTo("51");
+        assertScale(base, new BigDecimal(expected));
+    }
+
+    @Test
+    void aScaleThatDidNotMatchBeforeTheEditIsKept() throws Exception {
+        String base = create("HSA", "SUBJECT", null, "VAN", null);
+        patchExam(base, "\"maxScore\":60");
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        addRow(edited, 1, null);
+        save(base, before, edited);
+        assertScale(base, new BigDecimal("60"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"HSA", "QDA", "BCA", "SPT", "SP2E", "THPTQG", "HSCA", "VSAT"})
+    void anUneditedPutChangesNothing(String kind) throws Exception {
+        String base = create(kind, "SUBJECT", null, "VAN", null);
+        JsonNode before = structure(base);
+        JsonNode exam = exam(base);
+        save(base, before, before.deepCopy());
+        assertThat(withoutEmptyLocks(structure(base))).isEqualTo(withoutEmptyLocks(before));
+        assertThat(exam(base).path("maxScore")).isEqualTo(exam.path("maxScore"));
+        assertThat(exam(base).path("referenceMax")).isEqualTo(exam.path("referenceMax"));
+        assertThat(exam(base).path("questionCount")).isEqualTo(exam.path("questionCount"));
+    }
+
+    @Test
+    void anotherSubjectOfALockedTemplateStaysLocked() throws Exception {
+        String base = create("HSCA", "SUBJECT", null, "TOAN", null);
+        BigDecimal scale = exam(base).path("maxScore").decimalValue();
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        addRow(edited, "TOAN", 1, null);
+        save(base, before, edited);
+        assertScale(base, scale);
+        assertThat(codes(check(base))).contains("BLOCK_COUNT_LOCKED");
+    }
+
+    /** A PUT writes the default {@code answerTypeLocked: false} out; that is the same structure. */
+    private static JsonNode withoutEmptyLocks(JsonNode structure) {
+        for (JsonNode row : structure.findParents("answerTypeLocked")) {
+            if (!row.path("answerTypeLocked").asBoolean()) ((ObjectNode) row).remove("answerTypeLocked");
+        }
+        return structure.path("parts");
+    }
+
+    private void assertNoStructuralIssue(String base) throws Exception {
+        assertThat(issues(check(base)).stream().filter(issue -> STRUCTURAL.contains(issue.path("code").asText())
+                && "ERROR".equals(issue.path("severity").asText())).toList()).isEmpty();
+    }
+
+    private void assertScale(String base, BigDecimal expected) throws Exception {
+        assertThat(exam(base).path("maxScore").decimalValue()).isEqualByComparingTo(expected);
+    }
+
+    private JsonNode exam(String base) throws Exception {
+        return json(get(base).with(asUser(Permissions.EXAM_VIEW)), 200);
+    }
+
+    private void patchExam(String base, String fields) throws Exception {
+        json(patch(base).with(asUser(Permissions.EXAM_MODIFY)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"expectedRevision\":" + exam(base).path("revision").asLong() + "," + fields + "}"), 200);
+    }
+
+    private static ObjectNode addRow(ObjectNode structure, int questions, Integer setSize) {
+        return addRow(structure, "VAN", questions, setSize);
+    }
+
+    /** As the web does: a row at the end of the first section; the counts and points of section and part follow. */
+    private static ObjectNode addRow(ObjectNode structure, String subject, int questions, Integer setSize) {
+        ArrayNode rows = (ArrayNode) section(structure, subject).path("blocks");
+        JsonNode last = null;
+        for (JsonNode row : rows) if (!row.path("omitted").asBoolean()) last = row;
+        BigDecimal each = last.path("requiredPointsPerQuestion").decimalValue();
+        ObjectNode row = rows.addObject().put("name", "Added " + UUID.randomUUID())
+                .put("questionType", setSize == null ? "SINGLE_CHOICE" : "QUESTION_SET")
+                .put("questionCount", questions).put("requiredPointsPerQuestion", each);
+        if (setSize != null) {
+            row.put("childAnswerType", "SINGLE_CHOICE").put("setCount", questions / setSize).put("setSize", setSize);
+        }
+        grow(structure, subject, questions, each.multiply(BigDecimal.valueOf(questions)));
+        return row;
+    }
+
+    private static void grow(ObjectNode structure, String subject, int questions, BigDecimal points) {
+        ObjectNode section = section(structure, subject);
+        add(section, "questionCount", questions);
+        for (JsonNode part : structure.path("parts")) {
+            for (JsonNode candidate : part.path("sections")) {
+                if (candidate != section) continue;
+                for (String field : List.of("questionCount", "questionCountOnPaper", "questionCountRequired")) {
+                    add((ObjectNode) part, field, questions);
+                }
+                if (part.hasNonNull("maxPoints")) {
+                    ((ObjectNode) part).put("maxPoints", part.path("maxPoints").decimalValue().add(points));
+                }
+            }
+        }
+    }
+
+    private static void add(ObjectNode node, String field, int delta) {
+        if (node.hasNonNull(field)) node.put(field, node.path(field).asInt() + delta);
+    }
+
+    private static String blockId(JsonNode structure, String name) {
+        for (JsonNode row : section(structure, "VAN").path("blocks")) {
+            if (name.equals(row.path("name").asText())) return row.path("id").asText();
+        }
+        throw new AssertionError("no row " + name);
+    }
+
+    private JsonNode preview(String base) throws Exception {
+        JsonNode response = json(post(base + "/preview").with(asUser(Permissions.EXAM_VIEW))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"target\":{\"kind\":\"EXAM\"},\"seed\":7}"), 200);
+        assertThat(response.path("status").asText()).as(response.path("issues").toString()).isEqualTo("GENERATED");
+        return response.path("paper");
+    }
+
+    private static List<JsonNode> items(JsonNode paper, String blockId) {
+        List<JsonNode> items = new ArrayList<>();
+        for (JsonNode part : paper.path("parts")) for (JsonNode block : part.path("blocks")) {
+            if (blockId.equals(block.path("blockId").asText())) block.path("items").forEach(items::add);
+        }
+        return items;
+    }
+
+    private void publish(String base) throws Exception {
+        UUID exam = UUID.fromString(base.substring(base.lastIndexOf('/') + 1));
+        ExamListingFixture.fill(jdbc, exam);
+        entityManager.flush();
+        entityManager.clear();
+        JsonNode result = check(base);
+        assertThat(result.path("status").asText()).as(issues(result).toString()).isEqualTo("VALID");
+        ObjectNode body = mapper.createObjectNode().put("expectedRevision",
+                jdbc.queryForObject("SELECT revision FROM exam.exam WHERE id = ?", Long.class, exam));
+        body.putArray("pathIds").add("default");
+        mockMvc.perform(post(base + "/publish").with(asUser(Permissions.EXAM_PUBLISH))
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON).content(body.toString())).andExpect(status().isOk());
+    }
+
+    /** Single-choice and five-question sets of Ngữ văn for the added rows; the rest of a paper draws on the dev data. */
+    private void fillSource() {
+        UUID van = jdbc.queryForObject("SELECT i.id FROM catalog.catalog_item i JOIN catalog.catalog_group g ON g.id = i.group_id "
+                + "WHERE g.code = 'SUBJECT' AND i.code = 'VAN'", UUID.class);
+        for (int i = 0; i < 10; i++) {
+            UUID id = UUID.randomUUID();
+            insert(id, "SINGLE_CHOICE", van, 1, "{\"content\":\"q\",\"points\":1,\"body\":{\"type\":\"SINGLE_CHOICE\"," + OPTIONS + "}}");
+        }
+        for (int i = 0; i < 3; i++) set(van);
+    }
+
+    private void insert(UUID id, String type, UUID subject, int points, String snapshot) {
+        jdbc.update("insert into questionbank.question(id, code, type, status, subject_item_id, current_version_no, points) "
+                + "values (?,?,?,'READY',?,1,?)", id, "LR-" + id, type, subject, points);
+        version(id, snapshot);
+    }
+
+    private void version(UUID id, String snapshot) {
+        jdbc.update("insert into questionbank.question_version(question_id,version_no,snapshot) values (?,1,cast(? as jsonb))",
+                id, snapshot);
+    }
+
+    private void set(UUID subject) {
+        UUID parent = UUID.randomUUID();
+        List<String> children = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            children.add("{\"id\":\"" + UUID.randomUUID() + "\",\"body\":{\"type\":\"SINGLE_CHOICE\"," + OPTIONS + "}}");
+        }
+        insert(parent, "QUESTION_SET", subject, 5, "{\"content\":\"set\",\"points\":5,\"body\":{\"type\":\"QUESTION_SET\","
+                + "\"passage\":\"p\",\"children\":[" + String.join(",", children) + "]}}");
+        for (int i = 0; i < 5; i++) {
+            UUID child = UUID.fromString(children.get(i).substring(7, 43));
+            jdbc.update("insert into questionbank.question(id, code, type, status, parent_id, position, points) "
+                    + "values (?,?,'SINGLE_CHOICE','READY',?,?,1)", child, "LR-" + child, parent, i);
+            version(child, "{\"content\":\"child\",\"points\":1,\"body\":{\"type\":\"SINGLE_CHOICE\"," + OPTIONS + "}}");
+        }
+    }
+}

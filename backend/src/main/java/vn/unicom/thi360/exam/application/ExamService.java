@@ -1121,12 +1121,18 @@ public class ExamService {
         rejectMapidOutsideSupportedKinds(exam, doc);
         validateStructureReferences(doc);
         List<String> changedPartIds = changedPartIds(storedDoc, doc);
-        writeStructure(exam, doc, true, actor, now);
-
         Map<String, Object> beforeStructure = new LinkedHashMap<>();
         beforeStructure.put("structureHash", beforeHash);
         beforeStructure.put("changedPartIds", changedPartIds);
         Map<String, Object> afterStructure = new LinkedHashMap<>();
+        BigDecimal scaleChange = LiteratureScale.change(exam, kindCodeOf(exam), storedDoc, doc, catalogLookup);
+        if (scaleChange.signum() != 0) {
+            putScale(beforeStructure, exam);
+            exam.shiftScale(scaleChange);
+            putScale(afterStructure, exam);
+        }
+        writeStructure(exam, doc, true, actor, now);
+
         afterStructure.put("structureHash", structureRepository.findById(examId)
                 .map(ExamStructure::getStructureHash).orElse(null));
         afterStructure.put("changedPartIds", changedPartIds);
@@ -1137,6 +1143,16 @@ public class ExamService {
                 .build());
         return structureResponse(examId, doc, examRepository.findById(examId)
                 .map(Exam::getRevision).orElse(0L));
+    }
+
+    private String kindCodeOf(Exam exam) {
+        return exam.getKindItemId() == null ? null
+                : catalogLookup.findItem(exam.getKindItemId()).map(CatalogItemView::code).orElse(null);
+    }
+
+    private static void putScale(Map<String, Object> values, Exam exam) {
+        values.put("maxScore", exam.getMaxScore());
+        values.put("referenceMax", exam.getReferenceMax());
     }
 
     /**
