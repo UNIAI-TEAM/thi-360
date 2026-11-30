@@ -25,7 +25,7 @@ import { DISPLAY_NUMBER_FORMAT } from "../display-number";
 import type { AvailableQuestionCounts, BlockMatrix, MatrixMode, MatrixUnit, QuestionBlock, QuotaBasis, QuotaEnforcement } from "../types";
 import { hsaMatrixUndeclared } from "../hsa-enforcement";
 import { BlockNumberInput } from "./block-number-input";
-import { BudgetHint, type DifficultyBudgetCells } from "./difficulty-budget-cells";
+import { BudgetColumnNote, BudgetHint, type DifficultyBudgetCells } from "./difficulty-budget-cells";
 import { ChoiceCardGroup } from "./create-exam-fields";
 import { EnforcementControl } from "../subject-forms/enforcement-control";
 
@@ -286,7 +286,7 @@ export function BlockMatrixEditor({
                 {axes.difficulties.map((difficulty) => (
                   <HeadCell key={difficulty}>
                     {labels.difficulty(difficulty)}
-                    {budget && <BudgetHint id={`${block.id}-budget-${difficulty}`} note={budget.note(difficulty)} error={null} className="items-end font-normal" />}
+                    {budget && <BudgetColumnNote id={`${block.id}-budget-${difficulty}`} note={budget.note(difficulty)} />}
                   </HeadCell>
                 ))}
                 <HeadCell last>{t("total")}</HeadCell>

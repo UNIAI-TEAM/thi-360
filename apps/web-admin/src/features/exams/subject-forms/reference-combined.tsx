@@ -4,7 +4,7 @@ import { Button } from "@thi360/ui";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 import { AllocationGap } from "../components/allocation-gap";
-import { BudgetHint, type DifficultyBudgetCells } from "../components/difficulty-budget-cells";
+import { BudgetColumnNote, BudgetHint, type DifficultyBudgetCells } from "../components/difficulty-budget-cells";
 import type { MatrixLabels } from "../components/block-matrix-editor";
 import { OptionalNumberInput } from "../components/create-exam-fields";
 import { ScrollableTable } from "../components/scrollable-table";
@@ -141,7 +141,7 @@ export function CombinedTable({ matrix, axes, labels, count, percentError, budge
               {axes.difficulties.map((code) => (
                 <th key={code} scope="col" className="border-b border-border bg-subtle px-3 py-2 text-right font-semibold">
                   {labels.difficulty(code)}
-                  {budget && <BudgetHint id={`${titleId}-budget-${code}`} note={budget.note(code)} error={null} className="items-end font-normal" />}
+                  {budget && <BudgetColumnNote id={`${titleId}-budget-${code}`} note={budget.note(code)} />}
                 </th>
               ))}
             </tr>

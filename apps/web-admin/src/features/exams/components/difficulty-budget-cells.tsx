@@ -108,6 +108,11 @@ export function useAcceptWhenAllowed(budget: BudgetCell | undefined, value: numb
   });
 }
 
+/** Dòng phụ ở tiêu đề cột độ khó: xuống dòng trong bề rộng cột đang có, không góp bề rộng của mình (T-7). */
+export function BudgetColumnNote({ id, note }: { id: string; note: string | null }) {
+  return <BudgetHint id={id} note={note} error={null} className="w-0 min-w-full items-end text-right font-normal whitespace-normal" />;
+}
+
 export function BudgetHint({ id, note, error, className }: { id: string; note: string | null; error: string | null; className?: string }) {
   if (!note && !error) return null;
   return (

@@ -230,6 +230,22 @@ describe("AC-A2 ô độ khó của môn", () => {
     expect(cell).toHaveAccessibleDescription(expect.stringContaining("Nhận biết: môn có 7 câu, các dòng đã chia 8 câu."));
   });
 
+  // jsdom không đo bề rộng: khóa các lớp làm dòng phụ không góp bề rộng cho cột, kể cả khi tiêu đề không xuống dòng.
+  it.each([
+    ["DS", {}],
+    ["MD", { byCompetency: [{ code: "HSA_TH", value: 10 }] }],
+  ])("%s kết hợp: dòng phụ ở tiêu đề cột không nới bề rộng cột (T-7)", async (form, extra) => {
+    const user = userEvent.setup();
+    const cells = [{ gradeCode: "GRADE_12", difficultyCode: NB, value: 10 }];
+    const matrix = byDifficulty({}, { mode: "COMBINED", cells, byDifficulty: [], gradeEnforcement: "REFERENCE", difficultyEnforcement: "REFERENCE" });
+    const row = wireBlock("r1", { name: "Dong 1", questionCount: 10, matrix: { ...byDifficulty({ [NB]: 8 }), ...extra } });
+    boot({ kind: "VSAT", parts: oneSection(wireSection("sec-ly", "LY", [row, wireBlock("r2", { name: "Dong 2" })], { matrix })) });
+    openStructure("?section=sec-ly");
+    if (form === "DS") await user.click(await screen.findByText("Phân bổ đối chiếu"));
+    const header = await screen.findByRole("columnheader", { name: /^Nhận biết/ });
+    expect(within(header).getByText("Các dòng đã chia 8 câu").parentElement).toHaveClass("w-0", "min-w-full", "whitespace-normal", "text-right");
+  });
+
   it("MD: bảng của môn hiện tổng các dòng và chặn giá trị nhỏ hơn tổng", async () => {
     const user = userEvent.setup();
     const { server } = boot({ kind: "HSA", parts: toanMd({ [NB]: 10, [TH]: 10 }, [{ [NB]: 4, [TH]: 6 }, { [NB]: 6, [TH]: 4 }]) });
