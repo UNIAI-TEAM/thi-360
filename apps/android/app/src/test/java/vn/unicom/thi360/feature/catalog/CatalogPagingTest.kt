@@ -17,8 +17,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.Assert.assertEquals
@@ -352,6 +357,85 @@ class CatalogPagingTest {
                 val loaded = feedStore.getOrCreate("acc-catalog-1", 0L, deps).state.value.loadState as? LoadState.Loaded
                 loaded?.value?.items?.size == 24
             }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun reachingTheEndDuringARefreshStillLoadsTheRightNextPage() {
+        val all36 = (1..36).map { "RF-${it.toString().padStart(2, '0')}" }
+        val refreshGate = AtomicReference<CountDownLatch?>(null)
+        val failRefresh = AtomicBoolean(false)
+        val requestedPages = CopyOnWriteArrayList<Int>()
+        PortalTestHarness.create(initialTokens = CatalogTestFixtures.activeStudentTokens()) {
+            CatalogTestFixtures.installDefaultStorefrontRoutes(this)
+            respondDynamic("GET", "/api/v1/public/storefront/products") { req ->
+                val page = req.requestUrl?.queryParameter("page")?.toIntOrNull() ?: 0
+                requestedPages.add(page)
+                if (page == 0) {
+                    refreshGate.getAndSet(null)?.let { gate ->
+                        gate.await(10, TimeUnit.SECONDS)
+                        if (failRefresh.get()) return@respondDynamic MockResponse().setResponseCode(500)
+                    }
+                }
+                ContractFakeServer.jsonResponse(
+                    200,
+                    CatalogTestFixtures.productsPageFromCertifiedCard(
+                        codes = all36.drop(page * 12).take(12),
+                        page = page,
+                        totalItems = 36,
+                        totalPages = 3,
+                    ),
+                )
+            }
+        }.use { harness ->
+            val feedStore = CatalogFeedStore()
+            val deps = CatalogTestFixtures.createDependencies(harness, feedStore = feedStore)
+            composeRule.setContent {
+                CompositionLocalProvider(LocalCatalogDependencies provides deps) {
+                    Thi360App(preferences = AppPreferences(locale = AppLocale.VI))
+                }
+            }
+            val controller = feedStore.getOrCreate("acc-catalog-1", 0L, deps)
+            fun codes() = (controller.state.value.loadState as? LoadState.Loaded)?.value?.items?.map { it.code }
+
+            composeRule.waitUntilIdle {
+                composeRule.onAllNodesWithTag(CatalogTestTags.LIST).fetchSemanticsNodes().isNotEmpty() &&
+                    codes()?.size == 12
+            }
+
+            // Failed refresh: the user reaches the end while it runs. Once it fails, page 1 loads without another scroll.
+            val failingGate = CountDownLatch(1)
+            failRefresh.set(true)
+            refreshGate.set(failingGate)
+            composeRule.runOnIdle { controller.pullToRefresh() }
+            composeRule.waitUntilIdle { controller.state.value.isRefreshing }
+            composeRule.onNodeWithTag(CatalogTestTags.LIST).performScrollToKey("RF-12")
+            composeRule.waitForIdle()
+            failingGate.countDown()
+            composeRule.waitUntilIdle { !controller.state.value.isRefreshing && codes()?.size == 24 }
+            assertEquals(all36.take(24), codes())
+            assertEquals(true, controller.state.value.refreshFailed)
+
+            // Successful refresh: reaching the end of the old list must not append its page 2 to the new list,
+            // and reaching the end afterwards loads page 1.
+            val succeedingGate = CountDownLatch(1)
+            val pagesAtRefresh = requestedPages.size
+            failRefresh.set(false)
+            refreshGate.set(succeedingGate)
+            composeRule.runOnIdle { controller.pullToRefresh() }
+            composeRule.waitUntilIdle { controller.state.value.isRefreshing }
+            composeRule.onNodeWithTag(CatalogTestTags.LIST).performScrollToKey("RF-24")
+            composeRule.waitForIdle()
+            succeedingGate.countDown()
+            composeRule.waitUntilIdle { !controller.state.value.isRefreshing && codes()?.size == 12 }
+            composeRule.waitForIdle()
+            assertEquals(all36.take(12), codes())
+
+            composeRule.onNodeWithTag(CatalogTestTags.LIST).performScrollToKey("RF-12")
+            composeRule.waitUntilIdle { codes()?.size == 24 }
+            assertEquals(all36.take(24), codes())
+            assertEquals("refresh page 0, then page 1 only", listOf(0, 1), requestedPages.drop(pagesAtRefresh))
         }
     }
 }

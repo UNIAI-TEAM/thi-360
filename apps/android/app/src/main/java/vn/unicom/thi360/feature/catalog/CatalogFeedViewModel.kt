@@ -226,14 +226,7 @@ class CatalogFeedController(
             if (myGeneration != generation.get()) return@launch
 
             if (filtersResult !is ApiResult.Success) {
-                _state.update { state ->
-                    val existing = state.loadState as? LoadState.Loaded
-                    state.copy(
-                        loadState = existing?.copy(stale = true) ?: state.loadState,
-                        isRefreshing = false,
-                        refreshFailed = true,
-                    )
-                }
+                markRefreshFailed()
                 return@launch
             }
             _state.update { it.copy(filters = filtersResult.data, filtersLoaded = true) }
@@ -280,17 +273,25 @@ class CatalogFeedController(
 
                 is ApiResult.HttpFailure,
                 is ApiResult.NetworkFailure,
-                -> {
-                    _state.update { state ->
-                        val existing = state.loadState as? LoadState.Loaded
-                        state.copy(
-                            loadState = existing?.copy(stale = true) ?: state.loadState,
-                            isRefreshing = false,
-                            refreshFailed = true,
-                        )
-                    }
-                }
+                -> markRefreshFailed()
             }
+        }
+    }
+
+    // A refresh cancels the next-page load and loadNextPage() sends none while refreshing, so a Loading tail has no job
+    // behind it. Back to Idle, the list asks for the next page again if the user is still at the end.
+    private fun markRefreshFailed() {
+        _state.update { state ->
+            val existing = state.loadState as? LoadState.Loaded
+            val kept = existing?.let { loaded ->
+                val tail = if (loaded.value.tail == TailState.Loading) TailState.Idle else loaded.value.tail
+                loaded.copy(value = loaded.value.copy(tail = tail), stale = true)
+            }
+            state.copy(
+                loadState = kept ?: state.loadState,
+                isRefreshing = false,
+                refreshFailed = true,
+            )
         }
     }
 
@@ -299,6 +300,18 @@ class CatalogFeedController(
         val loaded = current.loadState as? LoadState.Loaded ?: return
         val page = loaded.value
         if (page.tail == TailState.Loading || page.tail == TailState.End) return
+        if (current.isRefreshing) {
+            // The page number belongs to the list being replaced, so send nothing. The spinner stays until the refresh
+            // replaces the page, or until a failed refresh sets the tail back to Idle and the list asks again.
+            _state.update { state ->
+                val refreshing = state.loadState as? LoadState.Loaded
+                if (!state.isRefreshing || refreshing == null || refreshing.value.tail != TailState.Idle) {
+                    return@update state
+                }
+                state.copy(loadState = refreshing.copy(value = refreshing.value.copy(tail = TailState.Loading)))
+            }
+            return
+        }
         if (nextPageJob?.isActive == true) return
 
         val myGeneration = generation.get()
