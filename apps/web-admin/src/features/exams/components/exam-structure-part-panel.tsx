@@ -3,6 +3,8 @@
 import { Button, cn, focusRing, FormField, Input } from "@thi360/ui";
 import { Lock, Plus, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { rowAddState } from "../literature-rows";
+import { AddRowButton } from "./add-row-button";
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { examTabHref } from "../editor-tabs";
@@ -325,7 +327,9 @@ function SectionsTable({
   const total = sum(part.sections.map(countOf));
   const title = common ? t("commonTitle") : t("sectionsTitle");
   const totalMismatch = !common && total !== part.questionCount;
-  const anyCanAddBlock = part.sections.some(canAddBlock);
+  const addState = (section: ExamSection) => (unlockedSection(section) ? rowAddState(part, section) : "OPEN");
+  const addable = (section: ExamSection) => canAddBlock(section) && addState(section) !== "HIDDEN";
+  const anyCanAddBlock = part.sections.some(addable);
   return (
     <section className="flex flex-col gap-2" aria-label={title}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -398,17 +402,13 @@ function SectionsTable({
                   </td>
                   {anyCanAddBlock && (
                     <td className="border-b border-border px-3 py-1 text-right">
-                      {canAddBlock(section) && (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          aria-label={t("addBlockTarget", { subject })}
-                          onClick={() => onAddBlock(null, section)}
-                        >
-                          <Plus />
-                          <span>{t("addBlock")}</span>
-                        </Button>
+                      {addable(section) && (
+                        <AddRowButton
+                          label={t("addBlock")}
+                          ariaLabel={t("addBlockTarget", { subject })}
+                          full={addState(section) === "FULL"}
+                          onAdd={() => onAddBlock(null, section)}
+                        />
                       )}
                     </td>
                   )}

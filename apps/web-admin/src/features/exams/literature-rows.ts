@@ -1,8 +1,9 @@
 import { draftId } from "./components/exam-structure-draft";
-import { countOf, isSetBlock, sectionsPoints, sum } from "./matrix";
+import { apportionByPercent, blockPointsEach, countOf, countsToPercents, isSetBlock, sum } from "./matrix";
 import { commitBlocks } from "./subject-forms/matrix-form-model";
 import { subjectFormFor } from "./subject-forms/registry";
-import type { ExamDetail, ExamPart, ExamPartOption, ExamSection, QuestionBlock, StructureCombination } from "./types";
+import { groupAnswerType } from "./subject-matrix";
+import type { AnswerQuotas, ExamDetail, ExamPart, ExamPartOption, ExamSection, QuestionBlock, StructureCombination } from "./types";
 
 /** Số nhóm nhiều nhất của một phần (cùng giới hạn với `ExamStructureValidator`). */
 export const MAX_PART_ROWS = 30;
@@ -19,6 +20,12 @@ const allSections = (part: ExamPart): ExamSection[] => [...part.sections, ...(pa
 
 export function rowLimitReached(part: ExamPart): boolean {
   return sum(allSections(part).map((section) => section.blocks.length)) >= MAX_PART_ROWS;
+}
+
+/** Nút thêm dòng: mục chỉ có dòng tạm bỏ qua thì không có, phần đủ 30 nhóm thì tắt kèm lý do. */
+export function rowAddState(part: ExamPart, section: ExamSection): "HIDDEN" | "FULL" | "OPEN" {
+  if (section.blocks.length > 0 && activeBlocks(section).length === 0) return "HIDDEN";
+  return rowLimitReached(part) ? "FULL" : "OPEN";
 }
 
 export function newLiteratureRow(section: ExamSection, name: string): QuestionBlock {
@@ -50,10 +57,14 @@ export function removableRow(section: ExamSection, blockId: string): boolean {
 
 export function removeLiteratureRow(section: ExamSection, blockId: string): ExamSection {
   if (!removableRow(section, blockId)) return section;
-  const next = commitBlocks(
-    section,
-    section.blocks.filter((block) => block.id !== blockId),
-  );
+  // Chỉ tiêu dạng trả lời do `syncLiterature` cập nhật: `commitBlocks` bỏ chỉ tiêu khi môn có dạng ngoài ba dạng chuẩn.
+  const next = {
+    ...commitBlocks(
+      section,
+      section.blocks.filter((block) => block.id !== blockId),
+    ),
+    answerQuotas: section.answerQuotas,
+  };
   if (!section.topicQuotas?.some((quota) => quota.groupIds?.includes(blockId))) return next;
   return {
     ...next,
@@ -98,7 +109,40 @@ function numbered(part: ExamPart): ExamPart {
   };
 }
 
-/** Sau một lần sửa bản nháp: số câu của mục Ngữ văn bằng tổng các dòng đang tính, phần cộng đúng phần chênh. Mục không đổi dòng giữ nguyên. */
+/** Số câu của từng dạng trả lời theo các dòng đang tính; câu con của chùm vào chỉ tiêu Bộ câu hỏi khi môn có chỉ tiêu đó. */
+function answerCounts(section: ExamSection, setRow: boolean): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const block of activeBlocks(section)) {
+    const isSet = block.questionType === "QUESTION_SET";
+    const type = isSet && setRow ? "QUESTION_SET" : (groupAnswerType(block) ?? (isSet ? "SINGLE_CHOICE" : null));
+    if (type) counts.set(type, (counts.get(type) ?? 0) + (rowCount(section, block) ?? 0));
+  }
+  return counts;
+}
+
+/** Cộng phần chênh của từng dạng vào chỉ tiêu cấp môn; phần đã lệch từ trước giữ nguyên. */
+function syncAnswerQuotas(before: ExamSection, after: ExamSection): AnswerQuotas | null {
+  const quotas = after.answerQuotas;
+  if (!quotas) return quotas;
+  const setRow = quotas.items.some((item) => item.answerType === "QUESTION_SET");
+  const old = answerCounts(before, setRow);
+  const now = answerCounts(after, setRow);
+  const delta = (type: string) => (now.get(type) ?? 0) - (old.get(type) ?? 0);
+  const types = [...new Set([...quotas.items.map((item) => item.answerType), ...now.keys()])] as AnswerQuotas["items"][number]["answerType"][];
+  if (![...types, ...old.keys()].some((type) => delta(type) !== 0)) return quotas;
+  const values = quotas.items.map((item) => item.value);
+  const counts = quotas.unit === "PERCENT" ? apportionByPercent(values, countOf(before)).results : values;
+  const next = types.map((type, index) => Math.max(0, (counts[index] ?? 0) + delta(type)));
+  const shown = quotas.unit === "PERCENT" ? countsToPercents(next, sum(next)) : next;
+  return { ...quotas, items: types.flatMap((answerType, index) => (index < values.length || next[index]! > 0 ? [{ ...quotas.items[index], answerType, value: shown[index]! }] : [])) };
+}
+
+const pointsOf = (section: ExamSection) => sum(activeBlocks(section).map((block) => (rowCount(section, block) ?? 0) * blockPointsEach(block)));
+
+/**
+ * Sau một lần sửa bản nháp: số câu của mục Ngữ văn bằng tổng các dòng đang tính, phần cộng đúng phần chênh. Mục có dòng lấy
+ * phần còn lại giữ số câu. Mục không đổi dòng giữ nguyên.
+ */
 export function syncLiterature(kindCode: string, before: readonly ExamPart[], after: ExamPart[]): ExamPart[] {
   let changed = false;
   const parts = after.map((part) => {
@@ -106,19 +150,28 @@ export function syncLiterature(kindCode: string, before: readonly ExamPart[], af
     if (!old || old === part) return part;
     const previous = new Map(allSections(old).map((section) => [section.id, section]));
     let touched = false;
+    let quotasChanged = false;
     const sync = (section: ExamSection): ExamSection => {
       const last = previous.get(section.id);
-      if (!last || last === section || !isLiteratureSection(kindCode, section.subjectCode) || countsOf(last) === countsOf(section)) return section;
-      touched = true;
-      return { ...section, questionCount: sum(activeBlocks(section).map(countOf)) };
+      if (!last || last === section || !isLiteratureSection(kindCode, section.subjectCode)) return section;
+      let next = section;
+      if (countsOf(last) !== countsOf(section)) {
+        touched = true;
+        const remainder = activeBlocks(section).some((block) => block.questionCount === null && !isSetBlock(block));
+        if (!remainder) next = { ...section, questionCount: sum(activeBlocks(section).map(countOf)) };
+      }
+      const answerQuotas = syncAnswerQuotas(last, next);
+      if (answerQuotas === next.answerQuotas) return next;
+      quotasChanged = true;
+      return { ...next, answerQuotas };
     };
     const sections = part.sections.map(sync);
     const literature = sections.filter((section) => isLiteratureSection(kindCode, section.subjectCode) && previous.has(section.id));
     const questions = sum(literature.map((section) => (section.questionCount ?? 0) - (previous.get(section.id)!.questionCount ?? 0)));
-    const points = round(sum(literature.map((section) => sectionsPoints([section]) - sectionsPoints([previous.get(section.id)!]))));
+    const points = round(sum(literature.map((section) => pointsOf(section) - pointsOf(previous.get(section.id)!))));
     const subjectPool = part.subjectPool?.map(sync);
     const options = part.options.map((option) => ({ ...option, sections: option.sections.map(sync) }));
-    if (!touched && points === 0) return part;
+    if (!touched && !quotasChanged && points === 0) return part;
     changed = true;
     const next: ExamPart = {
       ...part,
@@ -136,7 +189,7 @@ export function syncLiterature(kindCode: string, before: readonly ExamPart[], af
 }
 
 /** Số câu của dòng như `BlockCounts`: chùm = số chùm × câu mỗi chùm, dòng trống số câu nhận phần còn lại của môn. */
-function rowCount(section: Pick<ExamSection, "questionCount" | "blocks">, block: QuestionBlock): number | null {
+export function rowCount(section: Pick<ExamSection, "questionCount" | "blocks">, block: QuestionBlock): number | null {
   if (isSetBlock(block)) {
     if (block.setCount === null && block.setSize === null) return block.questionCount;
     return block.setCount === null || block.setSize === null ? null : block.setCount * block.setSize;

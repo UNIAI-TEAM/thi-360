@@ -12,6 +12,7 @@ import { referenceEntries, referenceToMatrix, type ReferenceEntry } from "../ref
 import { effectiveScopeSource, groupAnswerType, remainderGroupCount, sectionCaseCounts, subjectAllocation, subjectAudioGroups, type QuotaRow } from "../subject-matrix";
 import type { RawInputStore } from "../subject-forms/raw-input-store";
 import type { AnswerQuotas, ExamPart, ExamQuota, ExamSection, ExamTemplate, KnowledgeScope, MatrixUnit, QuestionBlock } from "../types";
+import { AddRowButton } from "./add-row-button";
 import { useDifficultyBudget } from "./difficulty-budget-cells";
 import { BlockMatrixEditor, type MatrixLabels } from "./block-matrix-editor";
 import { BlockNumberInput } from "./block-number-input";
@@ -24,6 +25,7 @@ import { AudioChip, blockAvailableInput, blockShare, sectionAudio } from "./bloc
 import { ScrollableTable } from "./scrollable-table";
 import { ReferenceDistributions } from "./subject-allocation-extras";
 import { useSupportsMapidRules } from "../hsa-enforcement";
+import type { rowAddState } from "../literature-rows";
 import { groupCountScope, groupEffectiveRules, mapidViewMode } from "../mapid-rules";
 import { useMapidRuleText } from "./mapid-rules-table";
 import { MapidLegacyNotice, MapidSection } from "./mapid-section";
@@ -50,6 +52,8 @@ export interface SubjectPanelProps {
   examKind?: string | null;
   rowsLocked?: boolean;
   reviewMode?: boolean;
+  /** Trạng thái nút thêm nhóm của Ngữ văn (R-17); bỏ trống: luôn thêm được. */
+  addState?: ReturnType<typeof rowAddState>;
   /** Kho nhập thô: ngân sách độ khó của bảng môn (R-16). */
   rawInputs?: RawInputStore;
   template?: ExamTemplate | null;
@@ -75,6 +79,7 @@ export function ExamStructureSubjectPanel({
   examKind = null,
   rowsLocked = false,
   reviewMode = false,
+  addState = "OPEN",
   rawInputs,
 }: SubjectPanelProps) {
   const t = useTranslations("exams.structure.subject");
@@ -462,7 +467,8 @@ export function ExamStructureSubjectPanel({
         total={allocation.count}
         allocationRemainder={allocation.remainder}
         onSelectBlock={onSelectBlock}
-        onAddBlock={!rowsLocked && !reviewMode ? onAddBlock : undefined}
+        onAddBlock={!rowsLocked && !reviewMode && addState !== "HIDDEN" ? onAddBlock : undefined}
+        addFull={addState === "FULL"}
         reference={reference}
         mapid={mapidMode === "MATRIX"}
       />
@@ -520,6 +526,7 @@ function GroupList({
   allocationRemainder,
   onSelectBlock,
   onAddBlock,
+  addFull,
   reference,
   mapid,
 }: {
@@ -532,6 +539,7 @@ function GroupList({
   allocationRemainder: number | null;
   onSelectBlock: (blockId: string) => void;
   onAddBlock?: () => void;
+  addFull: boolean;
   reference: ContentReference;
   /** Môn ở chế độ Theo ma trận MAPID: cột "Phạm vi nguồn" hiện quy tắc có hiệu lực. */
   mapid: boolean;
@@ -595,12 +603,7 @@ function GroupList({
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id={headingId} className="text-title font-semibold text-text">{t("title")}</h3>
-        {onAddBlock && (
-          <Button type="button" variant="secondary" size="sm" aria-label={t("addAria", { subject: subjectName })} onClick={onAddBlock}>
-            <Plus />
-            <span>{t("add")}</span>
-          </Button>
-        )}
+        {onAddBlock && <AddRowButton label={t("add")} ariaLabel={t("addAria", { subject: subjectName })} full={addFull} onAdd={onAddBlock} />}
       </div>
       {audio && (
         <div className="flex flex-wrap items-center gap-2">

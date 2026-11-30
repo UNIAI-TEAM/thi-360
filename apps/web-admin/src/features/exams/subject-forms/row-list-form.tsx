@@ -2,7 +2,7 @@
 
 import { Badge, Button, cn, IconButton } from "@thi360/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { Lock, Plus, X } from "lucide-react";
+import { Lock, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { flushSync } from "react-dom";
 import { Fragment, useEffect, useEffectEvent, useId, useRef, useState } from "react";
@@ -13,7 +13,8 @@ import { KnowledgeScopeField } from "../components/knowledge-scope-field";
 import { MapidLegacyNotice, MapidSection } from "../components/mapid-section";
 import { ScrollableTable } from "../components/scrollable-table";
 import { EXAMS_QUERY_KEYS } from "../keys";
-import { addLiteratureRow, MAX_PART_ROWS, newLiteratureRow, removableRow, removeLiteratureRow, rowLimitReached } from "../literature-rows";
+import { AddRowButton } from "../components/add-row-button";
+import { addLiteratureRow, newLiteratureRow, removableRow, removeLiteratureRow, rowAddState } from "../literature-rows";
 import { MAPID_RULE_TARGET_EVENT, mapidViewMode } from "../mapid-rules";
 import { isFlexibleSet, isSetBlock } from "../matrix";
 import { sectionCaseCounts, subjectAllocation } from "../subject-matrix";
@@ -176,8 +177,7 @@ export function RowListForm({
     return from === undefined ? null : (segments.find((segment) => from >= segment.fromPosition && from <= segment.toPosition) ?? null);
   };
 
-  const addShown = addRemove && (section.blocks.length === 0 || section.blocks.some((block) => block.omitted !== true));
-  const limitReached = addShown && rowLimitReached(part);
+  const addState = addRemove ? rowAddState(part, section) : "HIDDEN";
   const addRow = () => {
     const row = newLiteratureRow(section, t("newRowName", { index: section.blocks.length + 1 }));
     cancelCloseFocus();
@@ -395,27 +395,7 @@ export function RowListForm({
               </table>
             </ScrollableTable>
           )}
-          {addShown && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                ref={addButtonRef}
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={limitReached}
-                aria-describedby={limitReached ? `${tableId}-limit` : undefined}
-                onClick={addRow}
-              >
-                <Plus />
-                <span>{t("addRow")}</span>
-              </Button>
-              {limitReached && (
-                <span id={`${tableId}-limit`} className="text-caption text-text-muted">
-                  {t("rowLimit", { count: MAX_PART_ROWS })}
-                </span>
-              )}
-            </div>
-          )}
+          {addState !== "HIDDEN" && <AddRowButton buttonRef={addButtonRef} label={t("addRow")} full={addState === "FULL"} onAdd={addRow} />}
         </section>
 
         {mapidMode === null ? (

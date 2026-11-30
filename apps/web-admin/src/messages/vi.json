@@ -7769,6 +7769,7 @@
         "addRow": "Thêm dòng",
         "deleteAria": "Xóa dòng {name}",
         "deleteLast": "Không xóa được dòng đang tính cuối cùng",
+        "deleteOmitted": "Không xóa được dòng tạm bỏ qua",
         "rowLimit": "Phần đã có {count, number} nhóm, không thêm được nữa",
         "reference": {
           "caption": "Phân bố {dimension} của {subject}",

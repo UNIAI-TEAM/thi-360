@@ -258,8 +258,8 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
       : []),
   ];
 
-  // Nhập theo tỷ lệ (R-9): kỳ cho nhập % hiện ô Số câu / Tỷ lệ; số quy ra là số nguyên trên số câu của mục, lưu số câu (không giữ %).
-  const percentRows = entry.percentEntry === "COUNT_OR_PERCENT" && !locks.counts;
+  // Nhập theo tỷ lệ (R-9): kỳ cho nhập % hiện ô Số câu / Tỷ lệ; số quy ra là số nguyên trên số câu của mục, lưu số câu (không giữ %). Ngữ văn không nhập % vì số câu của mục là tổng các dòng.
+  const percentRows = entry.percentEntry === "COUNT_OR_PERCENT" && !locks.counts && entry.rowsEditable !== "ADD_AND_REMOVE";
   const tCount = useTranslations("exams.subjectForm.common.countPercent");
   const rawCount = rawInputs.get(section.id, block.id, COUNT_FIELD);
   const rawSource = rawCount?.code.startsWith("PERCENT:") || rawCount?.code === "setNotWhole" ? "PERCENT" : "COUNT";

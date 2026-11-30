@@ -84,7 +84,7 @@ import { subjectFormLimits } from "../subject-forms/limits";
 import { MATRIX_ISSUE_CODES } from "../subject-forms/matrix-blocking";
 import { focusFormTarget, formTarget, type FormTarget } from "../subject-forms/navigation";
 import { createRawInputStore } from "../subject-forms/raw-input-store";
-import { isLiteratureSection, scaleChange, syncLiterature } from "../literature-rows";
+import { isLiteratureSection, newLiteratureRow, removableRow, removeLiteratureRow, rowAddState, scaleChange, syncLiterature } from "../literature-rows";
 import { sectionCaseCounts } from "../subject-matrix";
 import { pinnedForm, selectAllSubjectForms, type SubjectFormPins } from "../subject-forms/selection";
 
@@ -232,6 +232,7 @@ function StructureEditor({
   );
   const t = useTranslations("exams.structure");
   const commonT = useTranslations("exams.subjectForm.common");
+  const rowsT = useTranslations("exams.subjectForm.rows");
   const matrixErrorsT = useTranslations("exams.subjectForm.matrix.errors");
   const examsT = useTranslations("exams");
   const format = useFormatter();
@@ -385,7 +386,8 @@ function StructureEditor({
   const announce = (message: string) => setLiveMessage(message);
 
   const handleAddBlock = (location: DraftLocation, section: ExamSection) => {
-    const block = newBlock(t("newBlockName", { subject: lookup.subject(section.subjectCode) }));
+    const name = t("newBlockName", { subject: lookup.subject(section.subjectCode) });
+    const block = literature(section) ? newLiteratureRow(section, name) : newBlock(name);
     editDraft((parts) => addBlock(parts, location, block));
     selectNow({ kind: "block", blockId: block.id });
     announce(t("blockAdded", { name: block.name }));
@@ -934,6 +936,7 @@ function StructureEditor({
                   examKind={exam.kind}
                   rowsLocked={rowsLocked && !literature(sectionContext.section)}
                   reviewMode={reviewMode}
+                  addState={literature(sectionContext.section) ? rowAddState(sectionContext.part, sectionContext.section) : undefined}
                 />
               </>
             ) : blockContext ? (
@@ -942,6 +945,12 @@ function StructureEditor({
                 partTotal={blockContext.part.questionCount}
                 rowsLocked={rowsLocked && !literature(blockContext.section)}
                 template={template}
+                literature={literature(blockContext.section)}
+                removeLocked={
+                  !literature(blockContext.section) || removableRow(blockContext.section, blockContext.block.id)
+                    ? null
+                    : rowsT(blockContext.block.omitted === true ? "deleteOmitted" : "deleteLast")
+                }
                 commandCount={dirty ? null : (summaryQuery.data?.rows.find((row) => row.blockId === blockContext.block.id)?.commandCount ?? null)}
                 onRateInvalid={setRateInvalid}
                 key={`${blockContext.block.id}:${formEpoch}`}
@@ -975,7 +984,11 @@ function StructureEditor({
                   for (const entry of rawInputs.list()) {
                     if (entry.blockId === blockContext.block.id) rawInputs.clear(entry.sectionId, entry.blockId, entry.field);
                   }
-                  editDraft((parts) => removeBlock(parts, blockContext.block.id));
+                  editDraft((parts) =>
+                    literature(blockContext.section)
+                      ? updateSection(parts, blockContext.location, (section) => removeLiteratureRow(section, blockContext.block.id))
+                      : removeBlock(parts, blockContext.block.id),
+                  );
                   selectNow({ kind: "part", partId: blockContext.part.id });
                   announce(t("blockRemoved", { name }));
                 }}

@@ -113,9 +113,14 @@ describe("AC-B2 thêm dòng rồi sửa, lưu", () => {
   it("phần đủ 30 nhóm: nút tắt và nêu lý do", async () => {
     boot({ kind: "HSA", parts: vanParts(rows(30, { questionCount: 1 })) });
     openStructure("?section=sec-van");
+    const user = userEvent.setup();
     const button = await screen.findByRole("button", { name: "Thêm dòng" });
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
     expect(button).toHaveAccessibleDescription(/30 nhóm/);
+    button.focus();
+    expect(button).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(rowIds()).toHaveLength(30);
   });
 
   it("mục chỉ có dòng tạm bỏ qua không có Thêm dòng, dòng đó không xóa được", async () => {
@@ -271,5 +276,139 @@ describe("AC-B6 thông báo đổi thang", () => {
     renderWithProviders(<ExamStructureView examId={EXAM_ID} />, { locale: "en", messages: en });
     await user.click(await screen.findByRole("button", { name: "Add row" }));
     expect(notice()).toHaveTextContent("The exam score scale changes from 50 to 51");
+  });
+});
+
+describe("AC-B3 Ngữ văn nhập số câu, không nhập tỷ lệ", () => {
+  it.each([["SP2E", 1], ["SPT", 2]])("%s: màn sửa dòng không có ô Tỷ lệ, số câu vẫn sửa được", async (kind, size) => {
+    const user = userEvent.setup();
+    const { server } = boot({ kind, parts: vanParts(rows(size, { questionCount: 20 })) });
+    openStructure("?section=sec-van");
+    await openRow(user, "Dong 1");
+    expect(editor().queryByRole("textbox", { name: /[Tt]ỷ lệ/ })).toBeNull();
+    await fill(user, countCell(), "10");
+    await save(user);
+    await waitFor(() => expect(putCalls(server)).toHaveLength(1));
+    expect(savedSection(putCalls(server)[0]!).questionCount).toBe(size * 20 - 10);
+  });
+
+  it("dòng câu chùm: cũng không có ô Tỷ lệ", async () => {
+    const user = userEvent.setup();
+    boot({ kind: "SP2E", parts: vanParts([wireBlock("v1", { name: "Dong 1", questionType: "QUESTION_SET", setCount: 2, setSize: 5 }), ...rows(2).slice(1)]) });
+    openStructure("?section=sec-van");
+    await openRow(user, "Dong 1");
+    expect(editor().queryByRole("textbox", { name: /[Tt]ỷ lệ/ })).toBeNull();
+  });
+});
+
+/** Môn có dòng lấy phần còn lại mở bằng màn môn đầy đủ (MD). */
+describe("R-17 ở màn môn đầy đủ", () => {
+  const rest = wireBlock("w", { name: "Con lai", questionCount: null });
+  const full = (blocks: Wire[], count = 50) => [
+    wirePart([wireSection("sec-van", "VAN", blocks, { questionCount: count })], { questionCount: count, questionCountOnPaper: count, questionCountRequired: count, maxPoints: count }),
+  ];
+  const ready = () => screen.findByRole("button", { name: "Kiểm tra cấu trúc" });
+  const removeButton = () => screen.getByRole("button", { name: /^Xóa nhóm/ });
+
+  it("sửa số câu của dòng: môn giữ số câu vì có dòng lấy phần còn lại", async () => {
+    const user = userEvent.setup();
+    const { server } = boot({ kind: "HSA", parts: full([...rows(), rest]) });
+    openStructure("?block=v1");
+    await ready();
+    const cell = document.querySelector<HTMLInputElement>('input[data-field$="questionCount"]')!;
+    await user.tripleClick(cell);
+    await user.keyboard("11");
+    await save(user);
+    await waitFor(() => expect(putCalls(server)).toHaveLength(1));
+    expect(savedSection(putCalls(server)[0]!).questionCount).toBe(50);
+    expect((putCalls(server)[0]!.body as { parts: Wire[] }).parts[0]).toMatchObject({ questionCount: 50, maxPoints: 50 });
+  });
+
+  it("bỏ Lấy phần còn lại: dòng nhận đúng số câu còn lại", async () => {
+    const user = userEvent.setup();
+    const { server } = boot({ kind: "HSA", parts: full([...rows(), rest]) });
+    openStructure("?block=w");
+    await ready();
+    await user.click(screen.getByRole("checkbox", { name: /phần còn lại/ }));
+    await save(user);
+    await waitFor(() => expect(putCalls(server)).toHaveLength(1));
+    const saved = savedSection(putCalls(server)[0]!);
+    expect([saved.questionCount, (saved.blocks as Wire[]).map((row) => row.questionCount)]).toEqual([50, [10, 10, 30]]);
+  });
+
+  it("màn nhóm của Ngữ văn không có nhập theo tỷ lệ", async () => {
+    boot({ kind: "HSA", parts: full([...rows(), rest]) });
+    openStructure("?block=v1");
+    await ready();
+    expect(screen.queryByRole("radio", { name: "Tỷ lệ" })).toBeNull();
+  });
+
+  it("không xóa được dòng đang tính cuối cùng, nêu lý do", async () => {
+    const user = userEvent.setup();
+    boot({ kind: "HSA", parts: full([rest], 10) });
+    openStructure("?block=w");
+    await ready();
+    expect(removeButton()).toHaveAttribute("aria-disabled", "true");
+    await user.hover(removeButton());
+    expect((await screen.findAllByText("Không xóa được dòng đang tính cuối cùng")).length).toBeGreaterThan(0);
+    await user.click(removeButton());
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("không xóa được dòng tạm bỏ qua, nêu lý do bằng ngôn ngữ của màn", async () => {
+    const user = userEvent.setup();
+    const omitted = wireBlock("o", { name: "Viet", questionType: "ESSAY", questionCount: 1, omitted: true });
+    boot({ kind: "HSA", parts: full([...rows(), rest, omitted]) });
+    window.history.replaceState(null, "", `/exams/${EXAM_ID}/structure?block=o`);
+    renderWithProviders(<ExamStructureView examId={EXAM_ID} />, { locale: "en", messages: en });
+    const button = await screen.findByRole("button", { name: /^(Delete|Remove) group/ });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    await user.hover(button);
+    expect((await screen.findAllByText("A temporarily skipped row cannot be deleted")).length).toBeGreaterThan(0);
+  });
+
+  it("xóa dòng bỏ mã dòng khỏi chỉ tiêu chủ đề của môn", async () => {
+    const user = userEvent.setup();
+    const quota = { id: "q1", name: "Chu de", nodeIds: ["n1"], count: 3, enforcement: "REQUIRED", basis: "QUESTION", groupIds: ["v1", "v2"] };
+    const parts = full([...rows(), rest]);
+    (parts[0]!.sections as Wire[])[0]!.topicQuotas = [quota];
+    const { server } = boot({ kind: "HSA", parts });
+    openStructure("?block=v1");
+    await ready();
+    await user.click(removeButton());
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Xóa/ }));
+    await save(user);
+    await waitFor(() => expect(putCalls(server)).toHaveLength(1));
+    const saved = savedSection(putCalls(server)[0]!);
+    expect((saved.topicQuotas as Wire[]).map((item) => item.groupIds)).toEqual([["v2"]]);
+  });
+
+  it("thêm dòng theo quy tắc dòng mới: điểm mỗi câu của dòng đang tính cuối", async () => {
+    const user = userEvent.setup();
+    const { server } = boot({ kind: "HSA", parts: full([...rows(), { ...rest, requiredPointsPerQuestion: 3 }]) });
+    openStructure("?section=sec-van");
+    await user.click(await screen.findByRole("button", { name: /^Thêm nhóm/ }));
+    await save(user);
+    await waitFor(() => expect(putCalls(server)).toHaveLength(1));
+    expect((savedSection(putCalls(server)[0]!).blocks as Wire[]).at(-1)).toMatchObject({ questionCount: 1, requiredPointsPerQuestion: 3 });
+  });
+
+  it.each(["?section=sec-van", "?part=part-1"])("%s: đủ 30 nhóm thì nút thêm tắt, nêu lý do, vẫn tới được bằng bàn phím", async (search) => {
+    const user = userEvent.setup();
+    boot({ kind: "HSA", parts: full([...rows(29, { questionCount: 1 }), rest]) });
+    openStructure(search);
+    const button = await screen.findByRole("button", { name: /^Thêm nhóm/ });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveAccessibleDescription(/30 nhóm/);
+    button.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: /^Thêm nhóm/ })).toHaveFocus();
+  });
+
+  it.each(["?section=sec-van", "?part=part-1"])("%s: mục chỉ có dòng tạm bỏ qua không có nút thêm", async (search) => {
+    boot({ kind: "HSA", parts: full([wireBlock("o", { name: "Viet", questionCount: null, omitted: true })], 0) });
+    openStructure(search);
+    await ready();
+    expect(screen.queryByRole("button", { name: /^Thêm nhóm/ })).toBeNull();
   });
 });

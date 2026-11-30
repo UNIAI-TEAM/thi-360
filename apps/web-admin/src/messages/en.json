@@ -7769,6 +7769,7 @@
         "addRow": "Add row",
         "deleteAria": "Delete row {name}",
         "deleteLast": "The last counted row cannot be deleted",
+        "deleteOmitted": "A temporarily skipped row cannot be deleted",
         "rowLimit": "This part already has {count, plural, one {# group} other {# groups}}; no more can be added",
         "reference": {
           "caption": "{dimension} distribution of {subject}",

@@ -17,6 +17,7 @@ import { roundForDisplay } from "../display-number";
 import { blockPointsEach, emptyMatrix, isFlexibleSet, isSetBlock, validateBlock } from "../matrix";
 import { useSupportsMapidRules } from "../hsa-enforcement";
 import { mapidViewMode } from "../mapid-rules";
+import { rowCount } from "../literature-rows";
 import { useAvailableQuestions } from "../queries";
 import type { RawInputStore } from "../subject-forms/raw-input-store";
 import type { ExamSection, ExamTemplate, KnowledgeScope, QuestionBlock } from "../types";
@@ -87,6 +88,10 @@ interface BlockEditorProps {
   rowsLocked?: boolean;
   /** Mẫu của bài; khi mẫu khóa nhóm đã lược (H43), nhóm là bản sao nhóm đã lược của mẫu thì không bật lại được. */
   template?: ExamTemplate | null;
+  /** Dòng của Ngữ văn (R-17): không nhập tỷ lệ, số câu của môn theo các dòng. */
+  literature?: boolean;
+  /** Lý do không xóa được nhóm; `null`: xóa được. */
+  removeLocked?: string | null;
   /** Số lệnh hỏi của nhóm do máy chủ tính (`structure/summary`); `null`: chưa có hoặc bản nháp đã đổi so với bản lưu. */
   commandCount?: number | null;
   /** Dòng nhập theo tỷ lệ đang sai (chùm không ra số nguyên): màn Cấu trúc không cho lưu cho đến khi sửa. */
@@ -126,6 +131,8 @@ export function BlockEditor({
   partTotal = null,
   rowsLocked = false,
   template = null,
+  literature = false,
+  removeLocked = null,
   commandCount = null,
   onRateInvalid,
   rawInputs,
@@ -340,7 +347,8 @@ export function BlockEditor({
               labelKey="remove"
               nameNode={blockNameNode}
               nameId={nameId}
-              disabled={rowsLocked}
+              disabled={rowsLocked || removeLocked !== null}
+              reason={removeLocked}
               tone="danger"
               onClick={() => setConfirmRemove(true)}
             />
@@ -500,7 +508,7 @@ export function BlockEditor({
                     id={`${titleId}-remainder`}
                     checked={remainder}
                     disabled={remainderTaken || rowsLocked}
-                    onCheckedChange={(checked) => update({ questionCount: checked === true ? null : 1 })}
+                    onCheckedChange={(checked) => update({ questionCount: checked === true ? null : literature ? (rowCount(section, block) || 1) : 1 })}
                   />
                   <label htmlFor={`${titleId}-remainder`} className={cn("text-body text-text", remainderTaken ? "cursor-not-allowed opacity-50" : "cursor-pointer")}>
                     {t("remainder")}
@@ -516,6 +524,7 @@ export function BlockEditor({
         section={section}
         partTotal={partTotal}
         rowsLocked={rowsLocked}
+        rateAllowed={!literature}
         lockId={lockId}
         available={availableQuery.data}
         entryMode={entryMode}
@@ -686,6 +695,7 @@ function BlockIconAction({
   nameNode,
   nameId,
   disabled,
+  reason = null,
   tone,
   onClick,
 }: {
@@ -694,6 +704,8 @@ function BlockIconAction({
   nameNode: ReactNode;
   nameId: string;
   disabled?: boolean;
+  /** Lý do tắt, hiện thay tên nút trong tooltip. */
+  reason?: string | null;
   tone?: "danger";
   onClick: () => void;
 }) {
@@ -710,7 +722,7 @@ function BlockIconAction({
         tone={tone}
         aria-label={before}
         aria-labelledby={[buttonId, nameId, after ? afterId : null].filter(Boolean).join(" ")}
-        tooltip={richNodes(t, labelKey, { name: nameNode })}
+        tooltip={reason ?? richNodes(t, labelKey, { name: nameNode })}
         disabled={disabled}
         onClick={onClick}
       />
@@ -728,6 +740,7 @@ interface BlockRowInfoProps {
   section: ExamSection;
   partTotal: number | null;
   rowsLocked: boolean;
+  rateAllowed: boolean;
   lockId: string;
   available: { total: number } | undefined;
   entryMode: "COUNT" | "RATE";
@@ -740,7 +753,7 @@ interface BlockRowInfoProps {
  * Thông tin của dòng lấy câu (bản vẽ `NhomAudio2B`, R-130, R-135, R-142): nhãn audio theo phần (không đổi ở từng dòng),
  * nguồn khả dụng theo audio, tổng câu và tỷ lệ trong phần, nhập theo tỷ lệ (chùm phải ra số nguyên chùm), lý do khóa dòng.
  */
-function BlockRowInfo({ block, section, partTotal, rowsLocked, lockId, available, entryMode, onEntryMode, onApplyCount, onRateInvalid }: BlockRowInfoProps) {
+function BlockRowInfo({ block, section, partTotal, rowsLocked, rateAllowed, lockId, available, entryMode, onEntryMode, onApplyCount, onRateInvalid }: BlockRowInfoProps) {
   const t = useTranslations("exams.structure.blockForm.rows");
   const format = useFormatter();
   const rateId = useId();
@@ -753,7 +766,7 @@ function BlockRowInfo({ block, section, partTotal, rowsLocked, lockId, available
   const total = partTotal !== null && partTotal > 0 ? partTotal : null;
   const share = blockShare(count, partTotal);
   // Tỷ lệ cần số câu của nhóm; chùm khai số chùm × cỡ chùm cần cỡ chùm để ra số nguyên chùm.
-  const canRate = total !== null && !rowsLocked && count !== null && (!isSet || flexible || setSize >= 1);
+  const canRate = rateAllowed && total !== null && !rowsLocked && count !== null && (!isSet || flexible || setSize >= 1);
   const rateMode = canRate && entryMode === "RATE";
   const [rateText, setRateText] = useState("");
 

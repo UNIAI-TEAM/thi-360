@@ -125,6 +125,65 @@ describe("AC-B3 số câu và thứ tự câu tự cập nhật", () => {
   });
 });
 
+describe("AC-B3 môn có dòng lấy phần còn lại giữ số câu của môn", () => {
+  const rest = () =>
+    [part("p", [section("van", "VAN", [block("r1", points(1)), block("r2", points(1)), block("w", points(2, { questionCount: null }))], { questionCount: 50 })], { maxPoints: 80 })];
+
+  it("sửa, thêm, xóa dòng khác: số câu của môn và phần không đổi, điểm theo phần còn lại", () => {
+    expect(edit(rest(), "r1", { questionCount: 11 })[0]).toMatchObject({ questionCount: 50, maxPoints: 79, sections: [{ questionCount: 50 }] });
+    expect(remove(rest(), "r1")[0]).toMatchObject({ questionCount: 50, maxPoints: 90, sections: [{ questionCount: 50 }] });
+    expect(add(rest())[0]).toMatchObject({ questionCount: 50, maxPoints: 80, sections: [{ questionCount: 50 }] });
+  });
+
+  it("bật lấy phần còn lại giữ số câu của môn; tắt với đúng số còn lại không đổi gì", () => {
+    const fixed = edit(rest(), "w", { questionCount: 30 });
+    expect(fixed[0]).toMatchObject({ questionCount: 50, maxPoints: 80, sections: [{ questionCount: 50 }] });
+    expect(edit(fixed, "w", { questionCount: null })[0]).toMatchObject({ questionCount: 50, maxPoints: 80, sections: [{ questionCount: 50 }] });
+  });
+});
+
+describe("AC-B3 chỉ tiêu dạng trả lời cấp môn theo các dòng", () => {
+  type Quotas = NonNullable<ExamSection["answerQuotas"]>;
+  const single = (value: number) => ({ answerType: "SINGLE_CHOICE" as const, value });
+  const withQuotas = (items: Quotas["items"], unit: Quotas["unit"] = "COUNT") => [part("p", [{ ...van(), answerQuotas: { unit, items } }])];
+  const items = (parts: ExamPart[]) => parts[0]!.sections[0]!.answerQuotas?.items.map((item) => [item.answerType, item.value]);
+
+  it("thêm, sửa số câu, xóa dòng: cộng đúng phần chênh của dạng; thêm rồi xóa về đúng bản cũ", () => {
+    const added = add(withQuotas([single(50)]));
+    expect(items(added)).toEqual([["SINGLE_CHOICE", 51]]);
+    const newId = added[0]!.sections[0]!.blocks.at(-1)!.id;
+    expect(items(remove(added, newId))).toEqual([["SINGLE_CHOICE", 50]]);
+    expect(items(edit(withQuotas([single(50)]), "r1", { questionCount: 7 }))).toEqual([["SINGLE_CHOICE", 52]]);
+  });
+
+  it("đổi dạng của dòng chuyển số câu sang dạng mới, kể cả dạng chưa có chỉ tiêu", () => {
+    expect(items(edit(withQuotas([single(50)]), "r1", { questionType: "TRUE_FALSE" }))).toEqual([["SINGLE_CHOICE", 45], ["TRUE_FALSE", 5]]);
+    expect(items(edit(withQuotas([single(50)]), "r1", { questionType: "ESSAY" }))).toEqual([["SINGLE_CHOICE", 45], ["ESSAY", 5]]);
+  });
+
+  it("xóa dòng khi môn có dòng dạng khác ba dạng chuẩn không làm mất chỉ tiêu", () => {
+    const essay = edit(withQuotas([single(50)]), "r1", { questionType: "ESSAY" });
+    const added = add(essay);
+    expect(items(remove(added, added[0]!.sections[0]!.blocks.at(-1)!.id))).toEqual([["SINGLE_CHOICE", 45], ["ESSAY", 5]]);
+  });
+
+  it("câu chùm: theo dạng câu con; môn có chỉ tiêu Bộ câu hỏi thì vào chỉ tiêu đó", () => {
+    const set = { questionType: "QUESTION_SET" as const, setCount: 2, setSize: 4, questionCount: 8, childAnswerType: "SINGLE_CHOICE" as const };
+    expect(items(edit(withQuotas([single(50)]), "r1", set))).toEqual([["SINGLE_CHOICE", 53]]);
+    expect(items(edit(withQuotas([single(50), { answerType: "QUESTION_SET", value: 0 }]), "r1", set))).toEqual([["SINGLE_CHOICE", 45], ["QUESTION_SET", 8]]);
+  });
+
+  it("tỷ lệ: vẫn đủ 100%", () => {
+    const changed = edit(withQuotas([single(90), { answerType: "TRUE_FALSE", value: 10 }], "PERCENT"), "r2", { questionCount: 95 });
+    expect(items(changed)).toEqual([["SINGLE_CHOICE", 95], ["TRUE_FALSE", 5]]);
+  });
+
+  it("sửa khác không đụng chỉ tiêu đã lệch; môn không có chỉ tiêu vẫn không có", () => {
+    expect(items(edit(withQuotas([single(40)]), "r1", { name: "Tên mới" }))).toEqual([["SINGLE_CHOICE", 40]]);
+    expect(items(add([part("p", [van()])]))).toBeUndefined();
+  });
+});
+
 describe("AC-B4 xóa dòng", () => {
   it("không xóa dòng đang tính cuối cùng và dòng tạm bỏ qua", () => {
     const only = section("van", "VAN", [block("r1"), block("w", { questionType: "ESSAY", omitted: true })]);
