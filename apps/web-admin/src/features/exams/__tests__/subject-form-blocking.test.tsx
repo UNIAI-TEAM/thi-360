@@ -104,19 +104,25 @@ describe("Chặn lưu của MT/DS (FTM R-15)", () => {
     expect(putCalls(server)).toHaveLength(0);
   });
 
-  it("(c) đóng dòng không làm mất lỗi nhập thô; Hủy thay đổi xóa đúng lỗi đó và Kiểm tra cấu trúc hợp lệ", async () => {
+  // Ngữ văn dùng ô số thường (không nhập %, R-17), Sử vẫn dùng ô Số câu / Tỷ lệ: cả hai phải giữ chữ sai làm lỗi nhập thô.
+  it.each([
+    ["Ngữ văn (ô số thường)", "sec-van", "VAN", "van"],
+    ["Lịch sử (ô Số câu / Tỷ lệ)", "sec-su", "SU", "su"],
+  ])("(c) %s: đóng dòng không làm mất lỗi nhập thô; Hủy thay đổi xóa đúng lỗi đó và Kiểm tra cấu trúc hợp lệ", async (_label, sectionId, subject, prefix) => {
     const user = userEvent.setup();
-    const sptParts = [wirePart([wireSection("sec-van", "VAN", [wireBlock("van-r1", { name: "Van dong 1", questionCount: 5 }), wireBlock("van-r2", { name: "Van dong 2", questionCount: 5 })])])];
+    const sptParts = [wirePart([wireSection(sectionId, subject, [wireBlock(`${prefix}-r1`, { name: `${prefix} dong 1`, questionCount: 5 }), wireBlock(`${prefix}-r2`, { name: `${prefix} dong 2`, questionCount: 5 })])])];
     const { server } = boot({ kind: "SPT", parts: sptParts });
-    openStructure("?section=sec-van");
-    await user.click(await screen.findByRole("button", { name: /Sửa dòng Van dong 1/ }));
-    const field = screen.getByRole("textbox", { name: "Số câu" });
+    openStructure(`?section=${sectionId}`);
+    await user.click(await screen.findByRole("button", { name: new RegExp(`Sửa dòng ${prefix} dong 1`) }));
+    const field = screen.getByRole("textbox", { name: /^Số câu/ });
     await user.clear(field);
-    await user.type(field, "x");
+    // "7" là số hợp lệ, "7x" thì không: số cũ (7) không được lưu lặng lẽ.
+    await user.type(field, "7x");
+    expect(await screen.findByText("Nhập một số không âm.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Về danh sách" }));
-    expect(screen.queryByRole("heading", { name: /Sửa dòng: Van dong 1/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: new RegExp(`Sửa dòng: ${prefix} dong 1`) })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Tiếp tục: Thông tin bán" }));
-    await waitFor(() => expect(document.querySelector('[data-form-row-editor="van-r1"]')).toContainElement(document.activeElement as HTMLElement));
+    await waitFor(() => expect(document.querySelector(`[data-form-row-editor="${prefix}-r1"]`)).toContainElement(document.activeElement as HTMLElement));
     expect(putCalls(server)).toHaveLength(0);
 
     await user.click(screen.getByRole("button", { name: "Hủy thay đổi" }));

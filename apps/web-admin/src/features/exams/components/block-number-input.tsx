@@ -32,7 +32,7 @@ type BlockNumberInputProps = Omit<InputProps, "value" | "onChange" | "type" | "i
   /** Cho nhập số thập phân (tỷ lệ %), tối đa hai chữ số sau dấu phẩy. */
   allowDecimal?: boolean;
   /** Báo chữ gõ sai định dạng (để hiện lỗi ở ô hoặc bảng). */
-  onInvalidChange?: (invalid: boolean) => void;
+  onInvalidChange?: (invalid: boolean, text: string) => void;
   /** Ngân sách độ khó của ô: giá trị vượt không ghi, chữ đã gõ giữ ở nhập thô. */
   budget?: BudgetCell;
 };
@@ -70,7 +70,7 @@ export function BlockNumberInput({
         const next = event.target.value;
         setText(next);
         const nextValue = parseNumberText(next, allowDecimal);
-        onInvalidChange?.(nextValue === null);
+        onInvalidChange?.(nextValue === null, next);
         if (nextValue !== null && budget?.refuse(next, nextValue)) return;
         if (nextValue !== null && nextValue !== value) {
           setLastValue(nextValue);
