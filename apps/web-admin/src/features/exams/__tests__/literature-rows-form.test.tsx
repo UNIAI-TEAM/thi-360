@@ -361,6 +361,48 @@ describe("R-17 ở màn môn đầy đủ", () => {
     expect([saved.questionCount, (saved.blocks as Wire[]).map((row) => row.questionCount)]).toEqual([50, [10, 10, 30]]);
   });
 
+  describe("R2-21 gạt chính dòng lấy phần còn lại (BCA hai dòng 25 điểm)", () => {
+    const essay = (id: string, over: Wire = {}) => wireBlock(id, { name: id, questionType: "ESSAY", questionCount: 1, requiredPointsPerQuestion: 25, ...over });
+    const two = (over: Wire = {}) => [wirePart([wireSection("sec-van", "VAN", [essay("v1", over), essay("v2")], { questionCount: 2 })], { questionCount: 2, questionCountOnPaper: 2, questionCountRequired: 2, maxPoints: 50 })];
+    const bodyOf = (call: { body?: unknown }) => {
+      const value = (call.body as { parts: Wire[] }).parts[0]!;
+      const van = (value.sections as Wire[])[0]!;
+      return [value.questionCount, value.maxPoints, van.questionCount, (van.blocks as Wire[]).map((item) => [item.questionCount ?? null, item.omitted === true])];
+    };
+    const toggle = async (user: UserEvent) => user.click(await screen.findByRole("switch", { name: "Tạm bỏ qua" }));
+
+    it("đặt phần còn lại, lược, bật, lưu: môn 2 câu, 50 điểm", async () => {
+      const user = userEvent.setup();
+      const { server } = boot({ kind: "BCA", parts: two({ childConditions: [{ from: 1, to: 1, nodeIds: ["n1"] }] }), examOverrides: { maxScore: 50 } });
+      openStructure("?block=v1");
+      await ready();
+      await user.click(screen.getByRole("checkbox", { name: /phần còn lại/ }));
+      await toggle(user);
+      await toggle(user);
+      await save(user);
+      await waitFor(() => expect(putCalls(server)).toHaveLength(1));
+      expect(bodyOf(putCalls(server)[0]!)).toEqual([2, 50, 2, [[null, false], [1, false]]]);
+    });
+
+    it("lược, lưu, mở lại, bật, lưu: môn 2 câu, 50 điểm ở cả hai lần lưu", async () => {
+      const user = userEvent.setup();
+      const { server } = boot({ kind: "BCA", parts: two({ questionCount: null }), examOverrides: { maxScore: 50 } });
+      const first = openStructure("?block=v1");
+      await ready();
+      await toggle(user);
+      await save(user);
+      await waitFor(() => expect(putCalls(server)).toHaveLength(1));
+      expect(bodyOf(putCalls(server)[0]!)).toEqual([2, 50, 2, [[null, true], [1, false]]]);
+      first.unmount();
+      openStructure("?block=v1");
+      await ready();
+      await toggle(user);
+      await save(user);
+      await waitFor(() => expect(putCalls(server)).toHaveLength(2));
+      expect(bodyOf(putCalls(server)[1]!)).toEqual([2, 50, 2, [[null, false], [1, false]]]);
+    });
+  });
+
   it("màn nhóm của Ngữ văn không có nhập theo tỷ lệ", async () => {
     boot({ kind: "HSA", parts: full([...rows(), rest]) });
     openStructure("?block=v1");

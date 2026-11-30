@@ -775,11 +775,115 @@ describe("ES-D-10, ES-D-11 Tạm bỏ qua không đổi điểm của phần hay
       expect([...counts(draft, "p"), max(draft), scale(13, saved, draft, "THPTQG")]).toEqual([11, 11, 2, 13, 13]);
     });
 
-    it("giới hạn đã biết: lược chính dòng lấy phần còn lại thì môn 10 còn 9, bật lại dòng đó 0 câu; điểm không đổi", () => {
-      const saved = base({ p: { questionCount: null, questionType: "ESSAY" } });
+    describe("R2-21 gạt chính dòng lấy phần còn lại: môn giữ số câu, bật lại dòng về đúng số câu cũ", () => {
       const hidden: Step = { id: "p", patch: { omitted: true } };
       const shown: Step = { id: "p", patch: { omitted: false } };
-      expect(run(saved, hidden, shown)).toEqual([[13, 13, 9, 9, 0], [13, 13, 9, 9, 0]]);
+      const restP = () => base({ p: { questionCount: null } });
+      /** Như `run`, lưu sau mỗi thao tác: bản vừa sửa và thang của nó thành bản đã lưu. */
+      const runSaved = (start: ExamPart[], ...steps: Step[]) => {
+        let saved = start;
+        let total = max(start)!;
+        return steps.map((step) => {
+          const draft = patch(saved, saved, step.id, step.patch, "THPTQG");
+          total = scale(total, saved, draft, "THPTQG");
+          saved = draft;
+          return [max(draft), total, ...counts(draft, "p")];
+        });
+      };
+      const same = [13, 13, 10, 10, 1];
+
+      it("BCA hai dòng 25: đặt phần còn lại, lược, bật: môn 2 câu, 50/50, đúng bài lúc đầu", () => {
+        const saved = exam([row("a"), row("b")], 50);
+        const first = patch(saved, saved, "a", { questionCount: null });
+        const second = omit(omit(first, saved, "a"), saved, "a", false);
+        expect(second[0]).toMatchObject({ questionCount: 2, questionCountOnPaper: 2, questionCountRequired: 2, maxPoints: 50 });
+        expect([...counts(second, "a"), scale(50, saved, second)]).toEqual([2, 2, 1, 50]);
+        expect(second[0]!.sections[0]!.blocks.map((item) => [item.id, item.questionCount, item.omitted === true])).toEqual([["a", null, false], ["b", 1, false]]);
+      });
+
+      it("trong một bản nháp", () => {
+        expect(run(restP(), hidden, shown)).toEqual([same, same]);
+      });
+
+      it("lưu sau mỗi thao tác, gạt nhiều lần", () => {
+        expect(runSaved(restP(), hidden, shown, hidden, shown)).toEqual([same, same, same, same]);
+        expect(runSaved(base(), rest, hidden, shown)).toEqual([same, same, same]);
+      });
+
+      it("gạt thêm dòng khác ở giữa, theo hai thứ tự, có và không lưu", () => {
+        const less = [13, 13, 9, 9, 1];
+        for (const go of [run, runSaved]) {
+          expect(go(restP(), hidden, off, shown, on)).toEqual([same, less, less, same]);
+          expect(go(restP(), off, hidden, on, shown)).toEqual([less, less, same, same]);
+          expect(go(restP(), hidden, off, on, shown)).toEqual([same, less, same, same]);
+        }
+      });
+
+      it("đặt phần còn lại khi dòng đang lược rồi bật: 10 câu như lúc đầu", () => {
+        for (const go of [run, runSaved]) {
+          expect(go(base(), hidden, rest, shown)).toEqual([[13, 13, 9, 9, 1], same, same]);
+        }
+      });
+
+      it("bỏ ô phần còn lại khi dòng đang lược: môn bằng tổng các dòng đang tính, bật lại đủ câu", () => {
+        for (const go of [run, runSaved]) {
+          expect(go(restP(), hidden, fixed, shown)).toEqual([same, [13, 13, 9, 9, 1], same]);
+        }
+      });
+
+      it("bản nháp có sửa dòng khác: 14 giữ 14 khi lược và bật, kể cả lưu ở giữa (trước đây 14, 12, 13)", () => {
+        const more = [14, 14, 10, 10, 2];
+        expect(run(restP(), two, hidden, shown)).toEqual([more, more, more]);
+        expect(runSaved(restP(), two, hidden, shown)).toEqual([more, more, more]);
+        // Sửa và lược trong cùng bản nháp, lưu, rồi bật ở bản nháp sau: các dòng cộng đúng 14.
+        const saved = restP();
+        const draft = patch(patch(saved, saved, "b", { questionCount: 2 }, "THPTQG"), saved, "p", { omitted: true }, "THPTQG");
+        const next = patch(draft, draft, "p", { omitted: false }, "THPTQG");
+        expect([max(draft), scale(13, saved, draft, "THPTQG"), max(next), scale(14, draft, next, "THPTQG"), ...counts(next, "p")]).toEqual([14, 14, 14, 14, 10, 10, 2]);
+      });
+
+      it("sửa dòng khác khi dòng lấy phần còn lại đang lược: dòng đó giữ số câu, chỉ phần sửa đổi điểm", () => {
+        expect(run(restP(), hidden, two, shown)).toEqual([same, [12, 12, 9, 9, 1], [12, 12, 9, 9, 1]]);
+      });
+
+      it("thêm, xóa dòng khác khi dòng lấy phần còn lại đang lược rồi bật: chỉ dòng thêm, xóa đổi điểm", () => {
+        const saved = restP();
+        const off1 = patch(saved, saved, "p", { omitted: true }, "THPTQG");
+        const added = sync("THPTQG", off1, saved, (value) => addLiteratureRow(value, block("n", points(0.5, { questionCount: 2 }))));
+        const dropped = sync("THPTQG", added, saved, (value) => removeLiteratureRow(value, "b", saved[0]!.sections[0]!));
+        const back = patch(dropped, saved, "p", { omitted: false }, "THPTQG");
+        expect([added, dropped, back].map((draft) => [max(draft), scale(13, saved, draft, "THPTQG"), ...counts(draft, "p")])).toEqual([[14, 14, 12, 12, 1], [11, 11, 9, 9, 1], [11, 11, 9, 9, 1]]);
+      });
+
+      it("sửa điểm của dòng lấy phần còn lại đang lược: phần sửa đổi điểm, gạt thì không", () => {
+        const more: Step = { id: "p", patch: { requiredPointsPerQuestion: 5 } };
+        expect(run(restP(), hidden, more, shown)).toEqual([same, [16, 16, 10, 10, 1], [16, 16, 10, 10, 1]]);
+        expect(run(restP(), more, hidden, shown)).toEqual([[16, 16, 10, 10, 1], [16, 16, 10, 10, 1], [16, 16, 10, 10, 1]]);
+      });
+
+      it("điểm của phần đã gõ tay được giữ", () => {
+        const saved = restP();
+        const typed = saved.map((item) => ({ ...item, maxPoints: 20 }));
+        const draft = patch(patch(typed, saved, "p", { omitted: true }, "THPTQG"), saved, "p", { omitted: false }, "THPTQG");
+        expect([max(draft), scale(13, saved, draft, "THPTQG"), ...counts(draft, "p")]).toEqual([20, 13, 10, 10, 1]);
+      });
+
+      it("bài develop đã lưu khi lược dòng lấy phần còn lại (môn giữ 10 câu): bật lại đủ câu, khớp 13", () => {
+        const saved = base({ p: { questionCount: null, omitted: true } });
+        expect(run(saved, shown)).toEqual([same]);
+      });
+
+      it("dòng khác đang vượt số câu của môn: lược và bật dòng lấy phần còn lại không đổi gì", () => {
+        const over: Step = { id: "b", patch: { questionCount: 20 } };
+        expect(run(restP(), over, hidden, shown).map((item) => item.slice(0, 4))).toEqual([[13, 13, 10, 10], [13, 13, 10, 10], [13, 13, 10, 10]]);
+      });
+
+      it("dòng lược để trống số câu mà môn không giữ chỗ cho nó: số câu và điểm vẫn theo các dòng đang tính", () => {
+        const saved = exam([block("a", points(1, { questionCount: 5 })), row("p", { questionCount: null, omitted: true })], 5, 5);
+        const draft = patch(saved, saved, "a", { questionCount: 6 }, "HSA");
+        expect(draft[0]).toMatchObject({ questionCount: 6, maxPoints: 6 });
+        expect(scale(5, saved, draft, "HSA")).toBe(6);
+      });
     });
   });
 
