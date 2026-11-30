@@ -342,8 +342,10 @@ describe("Nhập câu hỏi từ tệp (API thật, client giả)", () => {
     const matching = (await screen.findByRole("heading", { name: "Xem trước dòng 7" })).closest("section")!;
     const pairs = within(matching).getByRole("list", { name: "Các cặp ghép" });
     expect(within(pairs).getAllByRole("listitem")).toHaveLength(3);
-    expect(within(pairs).getByText("ghép với B. eˣ + C")).toBeInTheDocument();
-    expect(within(matching).getByText(/D\. tan x \+ C/)).toBeInTheDocument();
+    // Ký hiệu và nội dung lựa chọn là hai phần tử (nội dung dựng qua RichTextView để hiện công thức, UNI-2920).
+    expect(within(pairs).getByText("ghép với B.").parentElement).toHaveTextContent(/^ghép với B\.\s*eˣ \+ C$/);
+    const choices = within(matching).getByRole("list", { name: "Lựa chọn bên phải:" });
+    expect(within(choices).getAllByRole("listitem").at(-1)).toHaveTextContent(/^D\.\s*tan x \+ C$/);
     expect(within(matching).getByText(/Mỗi lựa chọn dùng một lần/)).toBeInTheDocument();
   }, 20_000);
 

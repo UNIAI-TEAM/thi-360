@@ -129,7 +129,7 @@ describe("QuestionPreview with HTML cells", () => {
     expect(container.querySelectorAll("br")).toHaveLength(3);
   });
 
-  it("shows plain text, not tags, where matching items are interpolated into messages", async () => {
+  it("renders matching choices as HTML with formulas, not as raw tags or raw LaTeX", async () => {
     const matching = row(4, {
       draft: draft({
         type: "MATCHING",
@@ -145,11 +145,15 @@ describe("QuestionPreview with HTML cells", () => {
 
     const { container } = renderPreview(matching);
 
-    await screen.findByText(/Lựa chọn bên phải:/);
+    const choices = await screen.findByRole("list", { name: "Lựa chọn bên phải:" });
     expect(container.textContent).not.toMatch(/<\/?(p|br|span)\b/);
-    // `pairWith` và `rightChoices` nhận chữ thuần của HTML: không thẻ, còn nguyên dấu `\( … \)` của công thức.
-    expect(container.textContent).toContain("ghép với A. Tính \\(x^2\\)");
-    expect(container.textContent).toContain("Lựa chọn bên phải: A. Tính \\(x^2\\)");
+    // Lựa chọn đã ghép và danh sách lựa chọn bên phải dựng qua RichTextView: không thẻ, công thức thành KaTeX (UNI-2920).
+    const pair = within(screen.getByRole("list", { name: "Các cặp ghép" })).getByRole("listitem");
+    await waitFor(() => expect(pair.querySelector(".katex")).not.toBeNull());
+    expect(pair.textContent).toContain("ghép với A.");
+    expect(choices.querySelector(".katex")).not.toBeNull();
+    expect(choices.textContent).toMatch(/^A\./);
+    expect(container.textContent).not.toContain("\\(");
     // Đề bài và mục bên trái là HTML: mỗi ô một `<br>` thành ngắt dòng.
     expect(container.querySelectorAll("br")).toHaveLength(2);
   });

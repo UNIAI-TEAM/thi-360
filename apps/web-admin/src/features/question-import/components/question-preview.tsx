@@ -4,7 +4,7 @@ import { Card, StatusChip, type StatusTone } from "@thi360/ui";
 import { Check, CircleX, TriangleAlert } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { type RefObject, useId } from "react";
-import { RichTextView, questionHtmlText } from "@thi360/ui/rich-text";
+import { RichTextView } from "@thi360/ui/rich-text";
 import { useReferenceLookup } from "@/features/content/queries";
 import type { ContentReference } from "@/features/content/types";
 import type { IssueText } from "../error-report";
@@ -46,6 +46,7 @@ export function QuestionPreview({ row, rows, reference, headingRef, describe }: 
   const format = useFormatter();
   const lookup = useReferenceLookup(reference);
   const headingId = useId();
+  const rightChoicesLabelId = useId();
 
   if (!row) {
     return (
@@ -198,20 +199,34 @@ export function QuestionPreview({ row, rows, reference, headingRef, describe }: 
                       >
                         <span className="shrink-0 rounded-full bg-subtle px-2 text-caption font-semibold">{item.key}</span>
                         <RichTextView html={item.content} className="min-w-0 flex-1 wrap-anywhere" />
-                        <span className="min-w-0 text-text-secondary wrap-anywhere">
-                          {right
-                            ? t("preview.pairWith", { key: right.key, content: questionHtmlText(right.content) })
-                            : t("preview.noAnswer")}
-                        </span>
+                        {right ? (
+                          // Nội dung lựa chọn có thể chứa công thức: dựng qua RichTextView, không đổi sang chữ thuần (UNI-2920).
+                          <span className="flex max-w-full min-w-0 items-baseline gap-1 text-text-secondary">
+                            <span className="shrink-0">{t("preview.pairWith", { key: right.key })}</span>
+                            <RichTextView html={right.content} className="min-w-0 wrap-anywhere" />
+                          </span>
+                        ) : (
+                          <span className="min-w-0 text-text-secondary wrap-anywhere">{t("preview.noAnswer")}</span>
+                        )}
                       </li>
                     );
                   })}
                 </ul>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-text-secondary">
+                  <span id={rightChoicesLabelId}>{t("preview.rightChoicesLabel")}</span>
+                  <ul aria-labelledby={rightChoicesLabelId} className="m-0 flex min-w-0 list-none flex-wrap items-center gap-1.5 p-0">
+                    {draft.matching.right.map((item) => (
+                      <li
+                        key={item.key}
+                        className="flex max-w-full min-w-0 items-baseline gap-1 rounded-md border border-border px-2 py-0.5 text-text"
+                      >
+                        <span className="shrink-0 font-semibold">{item.key}.</span>
+                        <RichTextView html={item.content} className="min-w-0 wrap-anywhere" />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
                 <p className="text-caption text-text-secondary">
-                  {t("preview.rightChoices", {
-                    items: draft.matching.right.map((item) => `${item.key}. ${questionHtmlText(item.content)}`).join("; "),
-                  })}
-                  {" · "}
                   {draft.matching.reuseRight ? t("preview.matchReuse") : t("preview.matchOnce")}
                 </p>
               </div>

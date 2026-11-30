@@ -95,7 +95,9 @@ describe("xem trước câu hỏi", () => {
     await userEvent.click(grade());
 
     expect(await screen.findByText(/^0,67\s*\/\s*2/)).toBeInTheDocument();
-    expect(screen.getByText("Ghép đúng với: eˣ + C")).toBeInTheDocument();
+    // Nhãn và nội dung lựa chọn là hai phần tử (nội dung dựng qua RichTextView để hiện công thức, UNI-2920).
+    const keys = screen.getAllByText("Ghép đúng với:").map((label) => label.parentElement?.textContent);
+    expect(keys).toContain("Ghép đúng với:eˣ + C");
   });
 
   it("Điền khuyết: chấm từng ô theo đáp án của chính ô", async () => {

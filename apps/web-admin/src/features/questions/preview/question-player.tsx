@@ -420,7 +420,14 @@ function MatchingInputs({
             { value: BLANK_PICK, label: t("matchPlaceholder") },
             ...body.right.map((right, rightIndex) => ({
               value: right.id,
-              label: `${rightIndex + 1}. ${questionHtmlText(right.content)}`,
+              // Nội dung lựa chọn có thể chứa công thức: nhãn dựng qua RichTextView; chữ thuần chỉ để gõ tìm (UNI-2920).
+              label: (
+                <span className="flex max-w-full min-w-0 items-baseline gap-1.5">
+                  <span className="shrink-0">{rightIndex + 1}.</span>
+                  <RichTextView className="min-w-0 wrap-break-word" html={right.content} />
+                </span>
+              ),
+              textValue: `${rightIndex + 1}. ${questionHtmlText(right.content)}`,
               disabled: !body.reuseRight && taken.has(right.id) && pick !== right.id,
             })),
           ];
@@ -440,8 +447,9 @@ function MatchingInputs({
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <ResultMark part={part} state={part.state} />
                   {part.state !== "correct" && key !== undefined && (
-                    <span className="text-caption text-text-secondary">
-                      {t("result.matchKey", { answer: questionHtmlText(contentOf.get(key) ?? "") })}
+                    <span className="flex max-w-full min-w-0 items-baseline gap-1 text-caption text-text-secondary">
+                      <span className="shrink-0">{t("result.matchKeyLabel")}</span>
+                      <RichTextView className="min-w-0 wrap-break-word" html={contentOf.get(key) ?? ""} />
                     </span>
                   )}
                 </div>
