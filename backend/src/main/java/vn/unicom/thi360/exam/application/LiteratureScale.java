@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.exam.domain.BlockCounts;
 import vn.unicom.thi360.exam.domain.Exam;
@@ -88,24 +89,30 @@ final class LiteratureScale {
     /**
      * Points the edit adds to the common Ngữ văn rows. A row that is omitted on either side is left out of both, so
      * turning one off or back on adds nothing (ES-D-10); zero when a side cannot be told. A row that takes the remainder
-     * counts what it takes on each side: the section count follows the switch, so it takes the same (ES-D-11).
+     * counts what it takes on each side: the section count follows the switch, so it takes the same (ES-D-11). Omitted
+     * itself it still counts, as the section keeps its questions (R2-21); saved with none kept it is left out as others.
      */
     private static BigDecimal moved(ExamStructureDocument before, ExamStructureDocument after) {
         if (literature(before) == null) return BigDecimal.ZERO;
         List<QuestionBlock> left = rows(before);
         List<QuestionBlock> right = rows(after);
         Set<QuestionBlock> skipped = Collections.newSetFromMap(new IdentityHashMap<>());
-        skip(left, right, skipped);
-        skip(right, left, skipped);
-        BigDecimal old = sum(sections(before), skipped);
-        BigDecimal now = sum(sections(after), skipped);
+        Set<QuestionBlock> held = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (ExamSection section : sections(before)) {
+            for (QuestionBlock row : section.blocks()) if (isHeld(section, row)) held.add(row);
+        }
+        skip(left, right, skipped, held::contains);
+        skip(right, left, skipped, LiteratureScale::isRest);
+        BigDecimal old = sum(sections(before), row -> !skipped.contains(row));
+        BigDecimal now = sum(sections(after), row -> !skipped.contains(row));
         return old == null || now == null ? BigDecimal.ZERO : now.subtract(old);
     }
 
-    /** The omitted rows and their counterparts: the same id, else the only row of the same template group (a copy). */
-    private static void skip(List<QuestionBlock> rows, List<QuestionBlock> others, Set<QuestionBlock> skipped) {
+    /** The omitted rows but the kept ones, and their counterparts: the same id, else the only row of the same template group. */
+    private static void skip(List<QuestionBlock> rows, List<QuestionBlock> others, Set<QuestionBlock> skipped,
+            Predicate<QuestionBlock> kept) {
         for (QuestionBlock row : rows) {
-            if (!Boolean.TRUE.equals(row.omitted())) continue;
+            if (!Boolean.TRUE.equals(row.omitted()) || kept.test(row)) continue;
             skipped.add(row);
             List<QuestionBlock> same = others.stream()
                     .filter(other -> row.id() != null && row.id().equals(other.id())).toList();
@@ -124,6 +131,30 @@ final class LiteratureScale {
 
     private static List<QuestionBlock> rows(ExamStructureDocument document) {
         return sections(document).stream().flatMap(section -> section.blocks().stream()).toList();
+    }
+
+    /** A row that takes the remainder, omitted or not. */
+    private static boolean isRest(QuestionBlock row) {
+        return !BlockCounts.isSet(row) && row.questionCount() == null;
+    }
+
+    private static boolean isHeld(ExamSection section, QuestionBlock row) {
+        Integer count = isRest(row) ? count(section, row) : null;
+        return count != null && count > 0 && row.requiredPointsPerQuestion() != null;
+    }
+
+    /** Questions a row takes, or would take were it not omitted when it is the one that takes the remainder. */
+    private static Integer count(ExamSection section, QuestionBlock row) {
+        if (BlockCounts.isRemainder(row)) return BlockCounts.remainder(section);
+        if (!isRest(row)) return BlockCounts.declared(row);
+        if (section.questionCount() == null) return null;
+        long left = section.questionCount();
+        for (QuestionBlock other : section.blocks()) {
+            Integer count = BlockCounts.declared(other);
+            if (count == null) return null;
+            left -= count;
+        }
+        return left < 0 ? null : Integer.valueOf((int) left);
     }
 
     private static ExamStructureDocument document(ExamPart part) {
@@ -199,15 +230,15 @@ final class LiteratureScale {
 
     /** Points of the counted rows; null when a row has no points or takes no question. */
     private static BigDecimal sum(List<ExamSection> sections) {
-        return sum(sections, Set.of());
+        return sum(sections, row -> !Boolean.TRUE.equals(row.omitted()));
     }
 
-    private static BigDecimal sum(List<ExamSection> sections, Set<QuestionBlock> skipped) {
+    private static BigDecimal sum(List<ExamSection> sections, Predicate<QuestionBlock> counted) {
         BigDecimal total = BigDecimal.ZERO;
         for (ExamSection section : sections) {
             for (QuestionBlock block : section.blocks()) {
-                if (Boolean.TRUE.equals(block.omitted()) || skipped.contains(block)) continue;
-                Integer count = BlockCounts.isRemainder(block) ? BlockCounts.remainder(section) : BlockCounts.declared(block);
+                if (!counted.test(block)) continue;
+                Integer count = count(section, block);
                 if (count == null || count == 0 || block.requiredPointsPerQuestion() == null) return null;
                 total = total.add(block.requiredPointsPerQuestion().multiply(BigDecimal.valueOf(count)));
             }

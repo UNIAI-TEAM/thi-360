@@ -217,6 +217,40 @@ class LiteratureScaleTest {
         assertThat(scaleOf("13", old, thptqg(3, null, false, 11))).as("as the web sends it").isEqualByComparingTo("13");
     }
 
+    /**
+     * R2-21: the row that takes the remainder leaves its questions in the section count when it is omitted, so it counts
+     * on both sides as if it were not; only real edits move the scale, in one save or over many.
+     */
+    @Test
+    void omittingTheRemainderRowItselfMovesNothingWhateverElseIsEdited() throws Exception {
+        ObjectNode saved = thptqg(3, null, false, 10);
+        ObjectNode off = omit(saved, 2, true);
+        assertThat(scaleOf("13", saved, off)).as("off").isEqualByComparingTo("13");
+        assertThat(scaleOf("13", off, saved)).as("saved, on").isEqualByComparingTo("13");
+        ObjectNode edited = omit(thptqg(2, null, false, 10), 2, true);
+        assertThat(scaleOf("13", saved, edited)).as("b edited: p has 2, then off").isEqualByComparingTo("14");
+        assertThat(scaleOf("13", edited, thptqg(2, null, false, 10))).as("saved, on").isEqualByComparingTo("13");
+        assertThat(scaleOf("13", saved, omit(thptqg(2, null, false, 9), 2, true))).as("off, b edited").isEqualByComparingTo("12");
+        assertThat(scaleOf("13", saved, omit(thptqg(3, null, true, 9), 2, true))).as("off beside another").isEqualByComparingTo("13");
+        assertThat(scaleOf("13", thptqg(3, 1, false, 10), off)).as("made the remainder, off").isEqualByComparingTo("13");
+        assertThat(scaleOf("13", omit(thptqg(3, 1, false, 9), 2, true), saved)).as("saved off, made the remainder, on")
+                .isEqualByComparingTo("13");
+        ObjectNode copy = edited.deepCopy();
+        for (int i = 0; i < 4; i++) ((ObjectNode) copy.at("/parts/0/sections/0/blocks/" + i)).put("id", "copy" + i);
+        assertThat(scaleOf("13", saved, copy)).as("ids of a copy").isEqualByComparingTo("14");
+    }
+
+    /** R2-21: without its questions in the section count what the omitted row would take cannot be told. */
+    @Test
+    void anOmittedRemainderRowWithNothingLeftForIt() throws Exception {
+        ObjectNode saved = thptqg(3, null, false, 10);
+        assertThat(scaleOf("13", saved, omit(thptqg(3, null, false, 9), 2, true))).as("taken out").isEqualByComparingTo("13");
+        assertThat(scaleOf("13", saved, omit(thptqg(20, null, false, 10), 2, true))).as("others are over").isEqualByComparingTo("13");
+        ObjectNode none = omit(thptqg(3, null, false, 9), 2, true);
+        assertThat(scaleOf("11", none, omit(thptqg(4, null, false, 10), 2, true))).as("saved like that: other rows move it")
+                .isEqualByComparingTo("12");
+    }
+
     /** ES-D-8 after ES-D-10: a saved omission leaves the scale off, so later edits leave it alone until it matches. */
     @Test
     void afterASavedOmissionTheScaleWaitsUntilItMatchesAgain() throws Exception {

@@ -289,6 +289,74 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
         assertPointsAndScale(base, 9);
     }
 
+    /**
+     * R2-21, as the web sends it: BCA of two rows of 25, one takes the remainder; off and on again over many saves the
+     * section keeps 2 questions, so the exam ends where it began and publishes with both. While it is off the check reports it.
+     */
+    @Test
+    void turningTheRemainderRowItselfOffAndOnOverManySavesEndsWhereItBegan() throws Exception {
+        String base = create("BCA", "SUBJECT", null, "VAN", null);
+        addEssay(base, 25);
+        JsonNode plain = structure(base);
+        ObjectNode edited = plain.deepCopy();
+        ((ObjectNode) section(edited, "VAN").path("blocks").get(0)).putNull("questionCount");
+        save(base, plain, edited);
+        JsonNode begin = structure(base);
+        fillSource(new BigDecimal(25));
+        for (int round = 0; round < 2; round++) {
+            omitRemainder(base, true);
+            assertPointsAndScale(base, 50);
+            assertThat(section(structure(base), "VAN").path("questionCount").asInt()).isEqualTo(2);
+            JsonNode off = check(base);
+            assertThat(off.path("status").asText()).isEqualTo("INVALID");
+            assertThat(codes(off)).contains("PART_POINTS_MISMATCH", "POINTS_TOTAL_MISMATCH", "SECTION_TOTAL_MISMATCH");
+            omitRemainder(base, false);
+            assertPointsAndScale(base, 50);
+        }
+        assertThat(withoutEmptyLocks(structure(base).deepCopy())).isEqualTo(withoutEmptyLocks(begin.deepCopy()));
+        JsonNode result = check(base);
+        assertThat(result.path("status").asText()).as(issues(result).toString()).isEqualTo("VALID");
+        int questions = 0;
+        for (JsonNode part : preview(base).path("parts")) for (JsonNode block : part.path("blocks")) questions += block.path("items").size();
+        assertThat(questions).isEqualTo(2);
+        publish(base);
+    }
+
+    /** R2-21, THPTQG of 10 questions and 13 points: b edited (14), the remainder row off, saved, on: 14, no structural issue. */
+    @Test
+    void turningTheRemainderRowOffBesideAnEditKeepsWhatTheEditMoved() throws Exception {
+        String base = remainderBase();
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        ArrayNode rows = (ArrayNode) section(edited, "VAN").path("blocks");
+        int last = rows.size() - 1;
+        ((ObjectNode) rows.get(last - 2)).putNull("questionCount");
+        save(base, before, edited);
+        assertPointsAndScale(base, 13);
+        before = structure(base);
+        edited = before.deepCopy();
+        rows = (ArrayNode) section(edited, "VAN").path("blocks");
+        ((ObjectNode) rows.get(last)).put("questionCount", 2);
+        ((ObjectNode) rows.get(last - 2)).put("omitted", true);
+        ((ObjectNode) edited.at("/parts/0")).put("maxPoints", 14);
+        save(base, before, edited);
+        assertPointsAndScale(base, 14);
+        before = structure(base);
+        edited = before.deepCopy();
+        ((ObjectNode) section(edited, "VAN").path("blocks").get(last - 2)).put("omitted", false);
+        save(base, before, edited);
+        assertPointsAndScale(base, 14);
+        assertThat(section(structure(base), "VAN").path("questionCount").asInt()).isEqualTo(10);
+        assertNoStructuralIssue(base);
+    }
+
+    private void omitRemainder(String base, boolean omitted) throws Exception {
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        ((ObjectNode) section(edited, "VAN").path("blocks").get(0)).put("omitted", omitted);
+        save(base, before, edited);
+    }
+
     /** ES-D-11, known limit: saved by an older version (section count left alone), turned back on: 8 questions, 12 for 10. */
     @Test
     void anOmissionSavedBeforeTheSectionCountFollowedIsNotConverted() throws Exception {
