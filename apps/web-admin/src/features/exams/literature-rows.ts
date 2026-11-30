@@ -117,10 +117,10 @@ function numbered(part: ExamPart): ExamPart {
   };
 }
 
-/** Số câu của từng dạng trả lời theo các dòng đang tính; câu con của chùm vào chỉ tiêu Bộ câu hỏi khi môn có chỉ tiêu đó. */
+/** Số câu của từng dạng trả lời theo các dòng đang tính và dòng lấy phần còn lại đang lược (môn giữ chỗ cho nó, R2-22); câu con của chùm vào chỉ tiêu Bộ câu hỏi khi môn có chỉ tiêu đó. */
 function answerCounts(section: ExamSection, setRow: boolean): Map<string, number> {
   const counts = new Map<string, number>();
-  for (const block of activeBlocks(section)) {
+  for (const block of section.blocks.filter((item) => item.omitted !== true || isRest(item))) {
     const isSet = block.questionType === "QUESTION_SET";
     const type = isSet && setRow ? "QUESTION_SET" : (groupAnswerType(block) ?? (isSet ? "SINGLE_CHOICE" : null));
     if (type) counts.set(type, (counts.get(type) ?? 0) + (rowCount(section, block) ?? 0));

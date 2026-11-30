@@ -861,6 +861,26 @@ describe("ES-D-10, ES-D-11 Tạm bỏ qua không đổi điểm của phần hay
         expect(run(restP(), more, hidden, shown)).toEqual([[16, 16, 10, 10, 1], [16, 16, 10, 10, 1], [16, 16, 10, 10, 1]]);
       });
 
+      it.each([
+        ["PERCENT", 71, 29],
+        ["COUNT", 5, 2],
+      ] as const)("R2-22: chỉ tiêu dạng trả lời (%s) giữ nguyên khi lược và bật, trong một bản nháp và qua lưu", (unit, set, essay) => {
+        const items = [{ answerType: "QUESTION_SET" as const, value: set }, { answerType: "ESSAY" as const, value: essay }];
+        const rows = [
+          block("a", points(0.8, { questionType: "QUESTION_SET", questionCount: 5, setCount: 1, setSize: 5, childAnswerType: "ESSAY" })),
+          block("p", points(2, { questionType: "ESSAY", questionCount: null })),
+          block("b", points(4, { questionType: "ESSAY", questionCount: 1 })),
+        ];
+        const start = exam(rows, 10, 7).map((item) => ({ ...item, sections: item.sections.map((value) => ({ ...value, answerQuotas: { unit, items } })) }));
+        for (const keep of [false, true]) {
+          let draft: ExamPart[] = start;
+          for (const omitted of [true, false, true, false]) {
+            draft = patch(draft, keep ? draft : start, "p", { omitted }, "THPTQG");
+            expect(draft[0]!.sections[0]!.answerQuotas!.items).toEqual(items);
+          }
+        }
+      });
+
       it("điểm của phần đã gõ tay được giữ", () => {
         const saved = restP();
         const typed = saved.map((item) => ({ ...item, maxPoints: 20 }));
