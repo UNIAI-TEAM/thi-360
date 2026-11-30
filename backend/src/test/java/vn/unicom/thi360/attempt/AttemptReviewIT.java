@@ -492,7 +492,7 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
             UUID setQId = createAndReady(adminId, setReq, createdQuestions);
 
             List<UUID> childIds = jdbc.queryForList(
-                    "SELECT id FROM questionbank.question WHERE parent_id = ? ORDER BY created_at ASC",
+                    "SELECT id FROM questionbank.question WHERE parent_id = ? ORDER BY position",
                     UUID.class,
                     setQId);
             assertThat(childIds).hasSize(2);
