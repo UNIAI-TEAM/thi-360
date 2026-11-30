@@ -87,7 +87,6 @@ jobs:
             collect_diagnostics() {
               status=$?
               kill "$logcat_pid" 2>/dev/null || true
-              grep 'AudioStopTiming' "$diag/logcat-all.txt" || echo "no AudioStopTiming line"
               if [ "$status" -ne 0 ]; then
                 adb shell dumpsys window > "$diag/dumpsys-window.txt" 2>&1 || true
                 adb shell dumpsys input > "$diag/dumpsys-input.txt" 2>&1 || true

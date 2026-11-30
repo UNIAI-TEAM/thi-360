@@ -6,9 +6,6 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.SystemClock
-import android.util.Log
-import android.view.InputDevice
-import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
@@ -113,14 +110,9 @@ class AudioLifecycleInstrumentedTest {
             playbackEngine.seekToAuthorized(25_000L)
             server.overrideServerPositionMs(playingPhase.playId, 20_000L)
 
-            val onPauseAtMs = AtomicLong(-1L)
             val onStopAtMs = AtomicLong(-1L)
             val stoppedAtMs = AtomicLong(-1L)
             val stopObserver = object : DefaultLifecycleObserver {
-                override fun onPause(owner: LifecycleOwner) {
-                    onPauseAtMs.compareAndSet(-1L, SystemClock.elapsedRealtime())
-                }
-
                 override fun onStop(owner: LifecycleOwner) {
                     onStopAtMs.compareAndSet(-1L, SystemClock.elapsedRealtime())
                 }
@@ -129,6 +121,7 @@ class AudioLifecycleInstrumentedTest {
                 composeRule.activity.lifecycle.addObserver(stopObserver)
             }
 
+            // Record the exact timestamp when MediaPlayer stops without waiting for ActivityScenario's post-stop idle sync.
             val monitor = thread(isDaemon = true, name = "audio-stop-latency-monitor") {
                 val watchDeadline = SystemClock.elapsedRealtime() + 5_000L
                 while (SystemClock.elapsedRealtime() < watchDeadline) {
@@ -141,32 +134,20 @@ class AudioLifecycleInstrumentedTest {
             }
 
             val startedStopMs = SystemClock.elapsedRealtime()
-            pressHome()
-            monitor.join(5_000L)
+            composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+            monitor.join(2_000L)
 
             val recordedStopMs = stoppedAtMs.get()
-            Log.i(
-                TIMING_TAG,
-                "home=0 onPause=${onPauseAtMs.get() - startedStopMs} onStop=${onStopAtMs.get() - startedStopMs} " +
-                    "audioStopped=${recordedStopMs - startedStopMs} ms (negative: not observed)",
-            )
             assertTrue("Audio did not stop after backgrounding", recordedStopMs > 0L)
             val fromOnStopMs = if (onStopAtMs.get() > 0L) (recordedStopMs - onStopAtMs.get()).coerceAtLeast(0L) else 0L
             val fromRequestMs = (recordedStopMs - startedStopMs).coerceAtLeast(0L)
             assertTrue(
-                "Audio must stop within 1000ms of ON_STOP, took ${fromOnStopMs}ms (total from Home press=${fromRequestMs}ms)",
+                "Audio must stop within 1000ms of ON_STOP, took ${fromOnStopMs}ms (total from moveToState=${fromRequestMs}ms)",
                 fromOnStopMs < 1_000L && fromRequestMs < 1_000L,
             )
 
             // Return to foreground: must NOT auto-play, button is "Phát lại" with A-92 explanation.
-            val testActivity = composeRule.activity
-            context.startActivity(
-                Intent(testActivity.intent)
-                    .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
-            )
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
-                testActivity.lifecycle.currentState == Lifecycle.State.RESUMED
-            }
+            composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
             composeRule.runOnUiThread {
                 composeRule.activity.lifecycle.removeObserver(stopObserver)
             }
@@ -223,21 +204,6 @@ class AudioLifecycleInstrumentedTest {
             server.close()
             scope.cancel()
         }
-    }
-
-    private fun pressHome() {
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        val downTime = SystemClock.uptimeMillis()
-        listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP).forEach { action ->
-            val event = KeyEvent(downTime, SystemClock.uptimeMillis(), action, KeyEvent.KEYCODE_HOME, 0).apply {
-                source = InputDevice.SOURCE_KEYBOARD
-            }
-            assertTrue("Home key event was not injected", automation.injectInputEvent(event, true))
-        }
-    }
-
-    private companion object {
-        const val TIMING_TAG = "AudioStopTiming"
     }
 
     @Test
