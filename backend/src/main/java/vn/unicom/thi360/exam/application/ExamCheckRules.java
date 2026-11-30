@@ -183,8 +183,7 @@ public final class ExamCheckRules {
      */
     private List<ObjectNode> lockedCountIssues(ExamStructureDocument locked) {
         List<ObjectNode> found = new ArrayList<>();
-        for (Slot<ExamPart> slot : pair(locked.parts(), document.parts(), ExamPart::id,
-                ExamCheckRules::partSignature, null, part -> part.questionCount() == null ? 0 : part.questionCount())) {
+        for (Slot<ExamPart> slot : partPairs(locked.parts(), document.parts())) {
             if (slot.current() == null) {
                 ObjectNode failure = issue("STRUCTURE_COUNT_LOCKED", "STRUCTURE", null, null, null);
                 failure.put("required", slot.locked().questionCount());
@@ -280,7 +279,7 @@ public final class ExamCheckRules {
         return LiteratureScale.SUBJECT.equals(section.subjectCode());
     }
 
-    private static int literatureCount(ExamPart part) {
+    static int literatureCount(ExamPart part) {
         return part.sections().stream().filter(ExamCheckRules::isLiterature)
                 .mapToInt(section -> section.questionCount() != null ? section.questionCount() : groupTotal(section)).sum();
     }
@@ -306,7 +305,6 @@ public final class ExamCheckRules {
                     found.add(issues.key(failure));
                 }
             }
-            removedOmittedRows(found, template.omittedLockedTemplate());
         }
         if (template.blockLockedTemplate() != null) {
             for (SectionPair pair : sectionPairs(template.blockLockedTemplate(), reenabled)) {
@@ -314,40 +312,6 @@ public final class ExamCheckRules {
             }
         }
         return found;
-    }
-
-    /**
-     * R-17: an omitted group of the template is neither turned on nor removed. Groups match by id; of a copy with new
-     * ids, every omitted group and every group with the code of an omitted one stands for one of the unmatched. A part
-     * exam is compared with the template parts it has.
-     */
-    private void removedOmittedRows(List<ObjectNode> found, ExamStructureDocument locked) {
-        Set<String> templateIds = new LinkedHashSet<>();
-        Set<String> omittedCodes = new LinkedHashSet<>();
-        for (QuestionBlock block : templateBlocks(locked)) {
-            templateIds.add(block.id());
-            if (Boolean.TRUE.equals(block.omitted()) && block.templateGroupCode() != null) omittedCodes.add(block.templateGroupCode());
-        }
-        Set<String> currentIds = new LinkedHashSet<>();
-        int copies = 0;
-        for (QuestionBlock block : templateBlocks(document)) {
-            currentIds.add(block.id());
-            if (!templateIds.contains(block.id()) && (Boolean.TRUE.equals(block.omitted())
-                    || omittedCodes.contains(block.templateGroupCode()))) copies++;
-        }
-        for (Slot<ExamPart> slot : pair(locked.parts(), document.parts(), ExamPart::id,
-                ExamCheckRules::partSignature, null, part -> part.questionCount() == null ? 0 : part.questionCount())) {
-            if (slot.locked() == null || (slot.current() == null && "PART".equals(exam.getScope()))) continue;
-            for (QuestionBlock block : templateBlocks(new ExamStructureDocument(List.of(slot.locked())))) {
-                if (!Boolean.TRUE.equals(block.omitted()) || currentIds.contains(block.id()) || copies-- > 0) continue;
-                ObjectNode failure = issue("OMITTED_BLOCK_LOCKED", "STRUCTURE", slot.current(), null, null);
-                failure.put("blockName", block.name());
-                failure.put("required", 1);
-                failure.put("available", 0);
-                failure.put("key", failure.path("key").asText() + "|missing:" + block.id());
-                found.add(failure);
-            }
-        }
     }
 
     private void lockedRows(List<ObjectNode> found, SectionPair pair, Set<QuestionBlock> reenabled) {
@@ -534,8 +498,7 @@ public final class ExamCheckRules {
     /** Template sections paired with the exam's; groups in {@code ignored} do not take part in the pairing. */
     private List<SectionPair> sectionPairs(ExamStructureDocument locked, Set<QuestionBlock> ignored) {
         List<SectionPair> result = new ArrayList<>();
-        for (Slot<ExamPart> slot : pair(locked.parts(), document.parts(), ExamPart::id,
-                ExamCheckRules::partSignature, null, part -> part.questionCount() == null ? 0 : part.questionCount())) {
+        for (Slot<ExamPart> slot : partPairs(locked.parts(), document.parts())) {
             ExamPart base = slot.locked();
             ExamPart part = slot.current();
             ExamPart owner = part == null ? base : part;
@@ -607,7 +570,7 @@ public final class ExamCheckRules {
      * Questions the groups of a section really take: explicit counts, plus the remainder of the declared section
      * count for a "take the remainder" group (the same rule as the solver), so explicit 30 and remainder over 30 agree.
      */
-    private static int groupTotal(ExamSection section) {
+    static int groupTotal(ExamSection section) {
         int fixed = section.blocks().stream().mapToInt(ExamCheckRules::fixedCount).sum();
         boolean remainder = section.blocks().stream().anyMatch(block ->
                 !Boolean.TRUE.equals(block.omitted()) && block.questionCount() == null && !isSet(block));
@@ -620,6 +583,52 @@ public final class ExamCheckRules {
      */
     private record Slot<T>(T locked, T current, int index, boolean loose) {
         String name(String id) { return id == null || id.isBlank() ? "#" + index : id; }
+    }
+
+    /**
+     * Parts by id, then as {@link #pair}. The Ngữ văn parts of an exam all look alike and their counts are free (R-17),
+     * so those of a copy with new ids are matched by the template groups they hold, and the rest in order.
+     */
+    private static List<Slot<ExamPart>> partPairs(List<ExamPart> locked, List<ExamPart> current) {
+        Map<ExamPart, String> ids = new java.util.IdentityHashMap<>();
+        List<ExamPart> openLocked = literatureParts(locked, current);
+        List<ExamPart> openCurrent = literatureParts(current, locked);
+        for (ExamPart part : List.copyOf(openLocked)) {
+            Set<String> groups = groupCodes(part);
+            openCurrent.stream().filter(candidate -> !java.util.Collections.disjoint(groups, groupCodes(candidate)))
+                    .findFirst().ifPresent(match -> {
+                        match(ids, part, match);
+                        openLocked.removeIf(open -> open == part);
+                        openCurrent.removeIf(open -> open == match);
+                    });
+        }
+        if (openLocked.size() == openCurrent.size()) {
+            for (int i = 0; i < openLocked.size(); i++) match(ids, openLocked.get(i), openCurrent.get(i));
+        }
+        return pair(locked, current, part -> ids.getOrDefault(part, part.id()), ExamCheckRules::partSignature, null,
+                part -> part.questionCount() == null ? 0 : part.questionCount());
+    }
+
+    private static void match(Map<ExamPart, String> ids, ExamPart locked, ExamPart current) {
+        String id = "literature:" + ids.size();
+        ids.put(locked, id);
+        ids.put(current, id);
+    }
+
+    /** The parts of Ngữ văn alone whose id is not among the {@code others}. */
+    private static List<ExamPart> literatureParts(List<ExamPart> parts, List<ExamPart> others) {
+        Set<String> ids = new LinkedHashSet<>();
+        others.forEach(part -> ids.add(part.id()));
+        return new ArrayList<>(parts.stream().filter(part -> (part.id() == null || !ids.contains(part.id()))
+                && !part.sections().isEmpty() && part.sections().stream().allMatch(ExamCheckRules::isLiterature)
+                && part.subjectPool().isEmpty() && part.options().isEmpty()).toList());
+    }
+
+    private static Set<String> groupCodes(ExamPart part) {
+        Set<String> codes = new LinkedHashSet<>();
+        part.sections().forEach(section -> section.blocks().forEach(block -> codes.add(block.templateGroupCode())));
+        codes.remove(null);
+        return codes;
     }
 
     /**

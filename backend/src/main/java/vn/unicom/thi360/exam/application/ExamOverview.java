@@ -1,5 +1,6 @@
 package vn.unicom.thi360.exam.application;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -20,7 +21,12 @@ final class ExamOverview {
     private ExamOverview() { }
 
     record Change(ExamOverviewRequest.Row row, boolean countChanged, boolean durationChanged,
-                  boolean pointsChanged, Integer provenanceOrder) { }
+                  boolean pointsChanged, Integer provenanceOrder, int literatureCount, BigDecimal literaturePoints) {
+        Change(ExamOverviewRequest.Row row, boolean countChanged, boolean durationChanged, boolean pointsChanged,
+                Integer provenanceOrder) {
+            this(row, countChanged, durationChanged, pointsChanged, provenanceOrder, 0, null);
+        }
+    }
 
     static ExamStructureDocument apply(ExamStructureDocument document, List<ExamOverviewRequest.Row> rows) {
         return applyChanges(document, rows.stream().map(row -> row == null ? null
@@ -109,6 +115,14 @@ final class ExamOverview {
     }
 
     static List<Change> changes(ExamStructureDocument current, ExamStructureDocument baseline) {
+        return changes(current, baseline, false);
+    }
+
+    /**
+     * With {@code literatureRowsFree} the counts and points that come from the common Ngữ văn rows (FTM R-17) are no
+     * edits: they are left out of both sides, and {@link #presentIn} adds those of the loaded rows.
+     */
+    static List<Change> changes(ExamStructureDocument current, ExamStructureDocument baseline, boolean literatureRowsFree) {
         List<Change> changes = new ArrayList<>();
         for (ExamPart part : current.parts()) {
             List<ExamPart> matches = baseline.parts().stream()
@@ -123,20 +137,26 @@ final class ExamOverview {
                         part.questionCount(), part.durationMinutes(), part.maxPoints()), true, true, true, null));
                 continue;
             }
-            boolean count = !java.util.Objects.equals(part.questionCount(), before.questionCount());
+            int literature = literatureRowsFree ? ExamCheckRules.literatureCount(part) : 0;
+            BigDecimal literaturePoints = literatureRowsFree ? LiteratureScale.literature(part) : null;
+            boolean count = !java.util.Objects.equals(plus(part.questionCount(), -literature),
+                    plus(before.questionCount(), literatureRowsFree ? -ExamCheckRules.literatureCount(before) : 0));
             boolean duration = !java.util.Objects.equals(part.durationMinutes(), before.durationMinutes());
             boolean points = part.maxPoints() == null || before.maxPoints() == null
                     ? !java.util.Objects.equals(part.maxPoints(), before.maxPoints())
-                    : part.maxPoints().compareTo(before.maxPoints()) != 0;
+                    : (literatureRowsFree ? part.maxPoints().subtract(literaturePoints)
+                            .compareTo(before.maxPoints().subtract(LiteratureScale.literature(before)))
+                            : part.maxPoints().compareTo(before.maxPoints())) != 0;
             if (count || duration || points) {
                 changes.add(new Change(new ExamOverviewRequest.Row(part.id(), null, null, null,
                         part.questionCount(), part.durationMinutes(), part.maxPoints()), count, duration, points,
-                        before.order()));
+                        before.order(), literature, literaturePoints));
             }
             List<ExamSection> sections = new ArrayList<>(before.sections());
             sections.addAll(before.subjectPool());
             before.options().forEach(o -> sections.addAll(o.sections()));
             List<ExamSection> actual = new ArrayList<>(part.sections());
+            if (literatureRowsFree) actual.removeIf(section -> LiteratureScale.SUBJECT.equals(section.subjectCode()));
             actual.addAll(part.subjectPool());
             part.options().forEach(o -> actual.addAll(o.sections()));
             for (ExamSection section : actual) {
@@ -179,11 +199,29 @@ final class ExamOverview {
                 if (matching.size() != 1) continue;
                 sectionId = matching.getFirst().id();
             }
+            Integer count = row.questionCount();
+            BigDecimal points = row.maxPoints();
+            if (change.literaturePoints() != null) {
+                int loaded = part.sections().stream().filter(section -> LiteratureScale.SUBJECT.equals(section.subjectCode()))
+                        .mapToInt(ExamCheckRules::groupTotal).sum();
+                count = change.countChanged() && count != null
+                        ? Math.max(0, count + loaded - change.literatureCount()) : null;
+                if (!change.pointsChanged()) {
+                    points = null;
+                } else if (points != null) {
+                    points = points.add(LiteratureScale.literature(part)).subtract(change.literaturePoints());
+                    if (points.signum() <= 0) points = part.maxPoints();
+                }
+            }
             result.add(new Change(new ExamOverviewRequest.Row(part.id(), sectionId, null, row.subjectCode(),
-                    row.questionCount(), row.durationMinutes(), row.maxPoints()),
+                    count, row.durationMinutes(), points),
                     change.countChanged(), change.durationChanged(), change.pointsChanged(), change.provenanceOrder()));
         }
         return result;
+    }
+
+    private static Integer plus(Integer count, int delta) {
+        return count == null ? null : count + delta;
     }
 
     private static ExamSection updateSection(String partId, ExamSection section,

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -84,7 +85,7 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
         ArrayNode rows = (ArrayNode) section(edited, "VAN").path("blocks");
         int removed = rows.get(0).path("questionCount").asInt();
         rows.remove(0);
-        grow(edited, "VAN", -removed, new BigDecimal(-removed));
+        grow(edited, section(edited, "VAN"), -removed, new BigDecimal(-removed));
         save(base, before, edited);
         assertScale(base, new BigDecimal(50 - removed));
         publish(base);
@@ -123,7 +124,7 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
         entityManager.flush();
         entityManager.clear();
         jdbc.update("UPDATE exam.exam SET practice_scoring = 'LINEAR', reference_max = 50, max_score = ? WHERE id = ?",
-                new BigDecimal(scale), UUID.fromString(base.substring(base.lastIndexOf('/') + 1)));
+                new BigDecimal(scale), id(base));
         JsonNode before = structure(base);
         ObjectNode edited = before.deepCopy();
         addRow(edited, 1, null);
@@ -156,6 +157,104 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
         assertThat(exam(base).path("questionCount")).isEqualTo(exam.path("questionCount"));
     }
 
+    /** AC-B4 on a copy, whose parts all look alike: a row more in every part that is counted. */
+    @ParameterizedTest
+    @ValueSource(strings = {"HSCA", "SP2E", "SPT", "VSAT"})
+    void aCopyTakesRowsInEveryLiteraturePart(String kind) throws Exception {
+        String base = copy(create(kind, "SUBJECT", null, "VAN", null));
+        BigDecimal scale = exam(base).path("maxScore").decimalValue();
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        BigDecimal added = BigDecimal.ZERO;
+        for (JsonNode part : edited.path("parts")) {
+            ObjectNode section = (ObjectNode) part.path("sections").get(0);
+            if (section.path("questionCount").asInt() > 0) {
+                added = added.add(addRow(edited, section, 1, null).path("requiredPointsPerQuestion").decimalValue());
+            }
+        }
+        save(base, before, edited);
+        assertScale(base, scale.add(added));
+        assertNoStructuralIssue(base);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"HSCA,1", "SP2E,1", "SPT,1", "VSAT,3"})
+    void anOmittedRowCannotBeRemovedUnlessItWasMissing(String kind, int part) throws Exception {
+        String base = create(kind, "SUBJECT", null, "VAN", null);
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        ((ArrayNode) edited.at("/parts/" + part + "/sections/0/blocks")).remove(0);
+        ObjectNode body = mapper.createObjectNode().put("expectedRevision", before.path("revision").asLong());
+        body.set("parts", edited.path("parts"));
+        JsonNode refused = json(put(base + "/structure").with(asUser(Permissions.EXAM_MODIFY))
+                .contentType(MediaType.APPLICATION_JSON).content(body.toString()), 422);
+        assertThat(refused.findValuesAsText("code")).contains("EXAM_STRUCTURE_INVALID", "OMITTED_BLOCK_LOCKED");
+
+        entityManager.flush();
+        entityManager.clear();
+        jdbc.update("UPDATE exam.exam_structure SET parts = parts #- ARRAY['parts', ?, 'sections', '0', 'blocks', '0'] "
+                + "WHERE exam_id = ?", String.valueOf(part), id(base));
+        before = structure(base);
+        edited = before.deepCopy();
+        addRow(edited, 1, null);
+        save(base, before, edited);
+        assertThat(codes(check(base))).doesNotContain("OMITTED_BLOCK_LOCKED");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"RAW,50,50", "LINEAR,50,50", "LINEAR,60,60"})
+    void loadingTheTemplateAgainTakesTheRowsBackOutOfCountsAndScale(String scoring, BigDecimal scale, BigDecimal expected)
+            throws Exception {
+        String base = create("HSA", "SUBJECT", null, "VAN", null);
+        entityManager.flush();
+        entityManager.clear();
+        if ("LINEAR".equals(scoring)) {
+            jdbc.update("UPDATE exam.exam SET practice_scoring = 'LINEAR', reference_max = ?, max_score = ? WHERE id = ?",
+                    scale, scale, id(base));
+        }
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        addRow(edited, 1, null);
+        ((ObjectNode) edited.at("/parts/0")).put("durationMinutes", 55);
+        save(base, before, edited);
+        JsonNode loaded = load(base, "KEEP_EDITED");
+        JsonNode part = loaded.path("parts").get(0);
+        assertThat(part.path("durationMinutes").asInt()).isEqualTo(55);
+        assertThat(part.path("questionCount").asInt()).isEqualTo(50);
+        assertThat(part.path("questionCountOnPaper").asInt()).isEqualTo(50);
+        assertThat(part.path("maxPoints").decimalValue()).isEqualByComparingTo("50");
+        assertThat(section(loaded, "VAN").path("questionCount").asInt()).isEqualTo(50);
+        assertScale(base, expected);
+        if ("LINEAR".equals(scoring)) {
+            assertThat(exam(base).path("referenceMax").decimalValue()).isEqualByComparingTo(expected);
+        }
+    }
+
+    @Test
+    void loadingTheTemplateAgainKeepsTheEditedNumbersOfAnotherSubject() throws Exception {
+        String base = create("HSA", "FULL", null, null, null);
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        addRow(edited, 1, null);
+        ObjectNode section = section(edited, "TOAN");
+        section.put("questionCount", 45);
+        int van = -1;
+        int math = -1;
+        for (int i = 0; i < edited.path("parts").size(); i++) {
+            for (JsonNode candidate : edited.path("parts").get(i).path("sections")) {
+                if (candidate == section) math = i;
+                if ("VAN".equals(candidate.path("subjectCode").asText())) van = i;
+            }
+        }
+        ((ObjectNode) edited.path("parts").get(math)).put("questionCount", 45);
+        save(base, before, edited);
+        JsonNode loaded = load(base, "KEEP_EDITED");
+        assertThat(loaded.at("/parts/" + math + "/questionCount").asInt()).isEqualTo(45);
+        assertThat(section(loaded, "TOAN").path("questionCount").asInt()).isEqualTo(45);
+        assertThat(loaded.at("/parts/" + van + "/questionCount").asInt()).isEqualTo(50);
+        assertThat(section(loaded, "VAN").path("questionCount").asInt()).isEqualTo(50);
+    }
+
     @Test
     void anotherSubjectOfALockedTemplateStaysLocked() throws Exception {
         String base = create("HSCA", "SUBJECT", null, "TOAN", null);
@@ -174,6 +273,25 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
             if (!row.path("answerTypeLocked").asBoolean()) ((ObjectNode) row).remove("answerTypeLocked");
         }
         return structure.path("parts");
+    }
+
+    private static UUID id(String base) {
+        return UUID.fromString(base.substring(base.lastIndexOf('/') + 1));
+    }
+
+    private String copy(String base) throws Exception {
+        JsonNode copy = json(post(base + "/duplicate").with(asUser(Permissions.EXAM_MODIFY))
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Copy\"}"), 201);
+        return "/api/v1/admin/exams/" + copy.path("id").asText();
+    }
+
+    private JsonNode load(String base, String policy) throws Exception {
+        ObjectNode body = mapper.createObjectNode().put("templateCode", exam(base).path("templateCode").asText())
+                .put("confirmReplace", true).put("overviewPolicy", policy)
+                .put("expectedRevision", structure(base).path("revision").asLong());
+        return json(post(base + "/structure/template").with(asUser(Permissions.EXAM_MODIFY))
+                .contentType(MediaType.APPLICATION_JSON).content(body.toString()), 200);
     }
 
     private void assertNoStructuralIssue(String base) throws Exception {
@@ -200,7 +318,11 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
 
     /** As the web does: a row at the end of the first section; the counts and points of section and part follow. */
     private static ObjectNode addRow(ObjectNode structure, String subject, int questions, Integer setSize) {
-        ArrayNode rows = (ArrayNode) section(structure, subject).path("blocks");
+        return addRow(structure, section(structure, subject), questions, setSize);
+    }
+
+    private static ObjectNode addRow(ObjectNode structure, ObjectNode section, int questions, Integer setSize) {
+        ArrayNode rows = (ArrayNode) section.path("blocks");
         JsonNode last = null;
         for (JsonNode row : rows) if (!row.path("omitted").asBoolean()) last = row;
         BigDecimal each = last.path("requiredPointsPerQuestion").decimalValue();
@@ -210,12 +332,11 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
         if (setSize != null) {
             row.put("childAnswerType", "SINGLE_CHOICE").put("setCount", questions / setSize).put("setSize", setSize);
         }
-        grow(structure, subject, questions, each.multiply(BigDecimal.valueOf(questions)));
+        grow(structure, section, questions, each.multiply(BigDecimal.valueOf(questions)));
         return row;
     }
 
-    private static void grow(ObjectNode structure, String subject, int questions, BigDecimal points) {
-        ObjectNode section = section(structure, subject);
+    private static void grow(ObjectNode structure, ObjectNode section, int questions, BigDecimal points) {
         add(section, "questionCount", questions);
         for (JsonNode part : structure.path("parts")) {
             for (JsonNode candidate : part.path("sections")) {
@@ -257,7 +378,7 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
     }
 
     private void publish(String base) throws Exception {
-        UUID exam = UUID.fromString(base.substring(base.lastIndexOf('/') + 1));
+        UUID exam = id(base);
         ExamListingFixture.fill(jdbc, exam);
         entityManager.flush();
         entityManager.clear();

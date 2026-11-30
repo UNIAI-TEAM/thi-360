@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import vn.unicom.thi360.exam.domain.Exam;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 import vn.unicom.thi360.exam.domain.ExamStructureOps;
@@ -51,6 +53,54 @@ class ExamLiteratureRowLockTest {
         assertThat(codes(ExamStructureOps.regenerateIds(document(edit(tree -> addRow(tree, 0, 31)))))).isEmpty();
     }
 
+    /** Each template is the counted rows of its parts; every non-empty choice of parts is edited on a copy with new ids. */
+    @ParameterizedTest
+    @CsvSource({"1,12", "2,9/6", "2,4/4", "3,9/6/5", "3,7/7/7", "4,9/6/5/8", "4,3/3/3/3",
+            "1,30/0", "1,5+7+8/0/0", "3,9/6/5/0", "1,8+8+7+7/0"})
+    void aCopyOfSeveralLiteraturePartsIsNotLocked(int counted, String shape) throws Exception {
+        ObjectNode template = literature(shape.split("/"));
+        for (int chosen = 0; chosen < 1 << counted; chosen++) {
+            for (String change : List.of("add", "replace", "remove", "swap")) {
+                ObjectNode edited = template.deepCopy();
+                for (int part = 0; part < counted; part++) {
+                    if ((chosen & 1 << part) == 0) continue;
+                    ObjectNode section = (ObjectNode) edited.at("/parts/" + part + "/sections/0");
+                    ArrayNode rows = (ArrayNode) section.path("blocks");
+                    if ("remove".equals(change) && rows.size() > 1) rows.remove(0);
+                    if ("replace".equals(change)) rows.remove(0);
+                    if (!"remove".equals(change)) rows.addObject().put("id", "new" + part).put("questionType", "SINGLE_CHOICE")
+                            .put("questionCount", "swap".equals(change) ? 10 - part : 1);
+                    int total = 0;
+                    for (var row : rows) total += row.path("questionCount").asInt();
+                    section.put("questionCount", total);
+                    ((ObjectNode) edited.at("/parts/" + part)).put("questionCount", total);
+                }
+                ExamStructureDocument copy = ExamStructureOps.regenerateIds(document(edited.toString()));
+                assertThat(issues(template.toString(), copy)).as("%s %s of parts %s", shape, change, Integer.toBinaryString(chosen)).isEmpty();
+            }
+        }
+    }
+
+    @Test
+    void aCopyKeepsItsLiteraturePartsApart() throws Exception {
+        ObjectNode template = literature("9/6/5".split("/"));
+        ObjectNode edited = template.deepCopy();
+        ((ArrayNode) edited.path("parts")).remove(1);
+        assertThat(issues(template.toString(), ExamStructureOps.regenerateIds(document(edited.toString()))))
+                .as("a lost part is still reported").isNotEmpty();
+        ObjectNode moved = template.deepCopy();
+        ((ObjectNode) moved.at("/parts/0/sections/0/blocks/0")).put("answerTypeLocked", true);
+        String locked = moved.toString();
+        ((ObjectNode) moved.at("/parts/0/sections/0/blocks/0")).put("questionType", "SHORT_ANSWER").put("questionCount", 6);
+        for (int part = 0; part < 3; part++) {
+            ((ObjectNode) moved.at("/parts/" + part)).put("id", "copy" + part);
+            ((ObjectNode) moved.at("/parts/" + part + "/sections/0")).put("id", "copy-section" + part);
+        }
+        assertThat(issues(locked, document(moved.toString())))
+                .as("the part is found by its rows, not by an equal count").extracting(issue -> issue.path("dimension").asText())
+                .containsExactly("TYPE");
+    }
+
     @Test
     void theRestOfThePartStaysLocked() throws Exception {
         // The part moved by three although the literature section moved by one.
@@ -79,15 +129,35 @@ class ExamLiteratureRowLockTest {
     }
 
     @Test
-    void omittedRowsCanNeitherBeTurnedOnNorRemoved() throws Exception {
+    void omittedRowsCannotBeTurnedOnAndMissingOnesAreLeftToThePut() throws Exception {
         assertThat(codes(edit(tree -> ((ObjectNode) tree.at("/parts/1/sections/0/blocks/0")).put("omitted", false))))
                 .containsExactly("OMITTED_BLOCK_LOCKED");
         String removed = edit(tree -> ((ArrayNode) tree.at("/parts/1/sections/0/blocks")).remove(1));
-        List<ObjectNode> issues = issues(document(removed));
-        assertThat(issues).extracting(issue -> issue.path("code").asText()).containsExactly("OMITTED_BLOCK_LOCKED");
-        assertThat(issues.getFirst().path("partId").asText()).isEqualTo("p2");
-        assertThat(codes(ExamStructureOps.regenerateIds(document(removed)))).containsExactly("OMITTED_BLOCK_LOCKED");
+        assertThat(codes(removed)).isEmpty();
+        assertThat(codes(ExamStructureOps.regenerateIds(document(removed)))).isEmpty();
         assertThat(codes(ExamStructureOps.regenerateIds(document(TEMPLATE)))).isEmpty();
+    }
+
+    /** One Ngữ văn part per element: "5+7" is two rows with those counts, "0" an omitted essay. */
+    private ObjectNode literature(String... parts) {
+        ObjectNode tree = mapper.createObjectNode();
+        ArrayNode all = tree.putArray("parts");
+        for (int p = 0; p < parts.length; p++) {
+            ObjectNode part = all.addObject().put("id", "p" + p).put("order", p + 1);
+            ObjectNode section = part.putArray("sections").addObject().put("id", "s" + p).put("subjectCode", "VAN");
+            ArrayNode rows = section.putArray("blocks");
+            int total = 0;
+            for (String count : parts[p].split("\\+")) {
+                boolean omitted = "0".equals(count);
+                rows.addObject().put("id", "b" + p + "-" + rows.size()).put("templateGroupCode", "G" + p + "-" + rows.size())
+                        .put("questionType", omitted ? "ESSAY" : "SINGLE_CHOICE").put("omitted", omitted)
+                        .put("questionCount", omitted ? 1 : Integer.parseInt(count));
+                total += Integer.parseInt(count);
+            }
+            section.put("questionCount", total);
+            part.put("questionCount", total);
+        }
+        return tree;
     }
 
     private String edit(Consumer<ObjectNode> change) throws Exception {
@@ -127,9 +197,13 @@ class ExamLiteratureRowLockTest {
     }
 
     private List<ObjectNode> issues(ExamStructureDocument current) throws Exception {
+        return issues(TEMPLATE, current);
+    }
+
+    private List<ObjectNode> issues(String template, ExamStructureDocument current) throws Exception {
         Exam exam = new Exam(UUID.randomUUID(), "EXAM", "Exam", UUID.randomUUID(), "SUBJECT", "SHARED", 60, null, "RAW",
                 Instant.EPOCH, UUID.randomUUID());
-        ExamStructureDocument locked = document(TEMPLATE);
+        ExamStructureDocument locked = document(template);
         return new ExamCheckRules(mapper, exam, current, Map.of(), Map.of(),
                 new ExamCheckRules.TemplateFacts(null, locked, locked, locked)).templateIssues();
     }

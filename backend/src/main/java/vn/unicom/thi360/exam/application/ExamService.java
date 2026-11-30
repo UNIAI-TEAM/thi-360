@@ -968,6 +968,8 @@ public class ExamService {
                     messages.get(ExamErrorCodes.TEMPLATE_MISMATCH));
         }
         boolean topologyReplaced = false;
+        String kindCode = kindCodeOf(exam);
+        BigDecimal scaleChange = BigDecimal.ZERO;
         if (previous != null && structure != null) {
             ExamStructureDocument baseline = codec().read(previous.getStructure());
             if ("REVIEW".equals(previous.getBuildMode())) {
@@ -979,7 +981,7 @@ public class ExamService {
             ExamStructureDocument current = readStoredStructure(structure);
             topologyReplaced = hasIncompatibleTopology(current, baseline);
             List<ExamOverview.Change> changes = topologyReplaced
-                    ? List.of() : ExamOverview.changes(current, baseline);
+                    ? List.of() : ExamOverview.changes(current, baseline, LiteratureScale.applies(exam, kindCode));
             if (!changes.isEmpty() && request.overviewPolicy() == null) {
                 throw new ConflictException(ExamErrorCodes.OVERVIEW_CONFIRM,
                         messages.get(ExamErrorCodes.OVERVIEW_CONFIRM), List.of(
@@ -991,6 +993,7 @@ public class ExamService {
             if (!topologyReplaced && "KEEP_EDITED".equals(request.overviewPolicy())) {
                 doc = ExamOverview.applyChanges(doc, ExamOverview.presentIn(doc, changes));
             }
+            scaleChange = LiteratureScale.reload(exam, kindCode, baseline, current, doc, catalogLookup);
         }
         ExamStructureValidator.validate(doc, structureProperties.maxTopicQuotas());
         String previousMode = exam.getBuildMode();
@@ -1013,6 +1016,9 @@ public class ExamService {
                 : subjectPart ? doc.parts().getFirst().maxPoints() : template.getMaxScore();
         exam.applyTemplate(template.getCode(), template.getStructureYear(), template.getMatrixYear(),
                 template.getTiming(), loadDuration, loadScale, actor, now);
+        if (loadScale == null && !modeChanged && scaleChange.signum() != 0) {
+            exam.shiftScale(scaleChange);
+        }
         exam.setBuildMode(template.getBuildMode());
         // Changing the build mode by loading a template (STANDARD <-> REVIEW) gives the exam the scoring values
         // of a new exam made from that template, administrator overrides included: a review is LINEAR with no
@@ -1120,12 +1126,14 @@ public class ExamService {
         ExamStructureValidator.validate(doc, structureProperties.maxTopicQuotas());
         rejectMapidOutsideSupportedKinds(exam, doc);
         validateStructureReferences(doc);
+        String kindCode = kindCodeOf(exam);
+        if (LiteratureScale.applies(exam, kindCode)) LiteratureRows.requireOmittedKept(storedDoc, doc);
         List<String> changedPartIds = changedPartIds(storedDoc, doc);
         Map<String, Object> beforeStructure = new LinkedHashMap<>();
         beforeStructure.put("structureHash", beforeHash);
         beforeStructure.put("changedPartIds", changedPartIds);
         Map<String, Object> afterStructure = new LinkedHashMap<>();
-        BigDecimal scaleChange = LiteratureScale.change(exam, kindCodeOf(exam), storedDoc, doc, catalogLookup);
+        BigDecimal scaleChange = LiteratureScale.change(exam, kindCode, storedDoc, doc, catalogLookup);
         if (scaleChange.signum() != 0) {
             putScale(beforeStructure, exam);
             exam.shiftScale(scaleChange);

@@ -28,12 +28,16 @@ final class LiteratureScale {
 
     private LiteratureScale() { }
 
+    /** Whether the Ngữ văn rows of the exam come and go. */
+    static boolean applies(Exam exam, String kindCode) {
+        return kindCode != null && KINDS.contains(kindCode) && !"REVIEW".equals(exam.getBuildMode());
+    }
+
     /** What the edit adds to the scale; zero when the scale stays. */
     static BigDecimal change(Exam exam, String kindCode, ExamStructureDocument before, ExamStructureDocument after,
             CatalogLookup catalog) {
         BigDecimal scale = ExamCheckRules.pointsTarget(exam);
-        if (before == null || scale == null || kindCode == null || !KINDS.contains(kindCode)
-                || "REVIEW".equals(exam.getBuildMode())) return BigDecimal.ZERO;
+        if (before == null || scale == null || !applies(exam, kindCode)) return BigDecimal.ZERO;
         BigDecimal old = literature(before);
         BigDecimal now = literature(after);
         if (old == null || now == null || old.compareTo(now) == 0) return BigDecimal.ZERO;
@@ -42,6 +46,24 @@ final class LiteratureScale {
         boolean matched = !totals.isEmpty()
                 && totals.stream().noneMatch(total -> ExamCheckRules.differs(total, scale));
         return matched ? now.subtract(old) : BigDecimal.ZERO;
+    }
+
+    /**
+     * What loading a template adds to a scale the load itself leaves alone: rows edited since {@code baseline} had moved
+     * it, so it follows the loaded rows; a scale that never moved stays.
+     */
+    static BigDecimal reload(Exam exam, String kindCode, ExamStructureDocument baseline, ExamStructureDocument current,
+            ExamStructureDocument loaded, CatalogLookup catalog) {
+        BigDecimal old = literature(baseline);
+        BigDecimal now = literature(current);
+        return old == null || now == null || old.compareTo(now) == 0 ? BigDecimal.ZERO
+                : change(exam, kindCode, current, loaded, catalog);
+    }
+
+    /** Points of the common Ngữ văn rows of a part; a total that cannot be told counts as none. */
+    static BigDecimal literature(ExamPart part) {
+        BigDecimal points = literature(new ExamStructureDocument(List.of(part)));
+        return points == null ? BigDecimal.ZERO : points;
     }
 
     private static BigDecimal literature(ExamStructureDocument document) {
@@ -84,7 +106,8 @@ final class LiteratureScale {
         if (option.kind() == OptionKind.SUBJECT_CHOICE) {
             List<BigDecimal> each = option.sections().stream().flatMap(section -> section.blocks().stream())
                     .filter(block -> !Boolean.TRUE.equals(block.omitted()))
-                    .map(QuestionBlock::requiredPointsPerQuestion).distinct().toList();
+                    .map(QuestionBlock::requiredPointsPerQuestion)
+                    .map(points -> points == null ? null : points.stripTrailingZeros()).distinct().toList();
             if (each.size() != 1 || each.getFirst() == null || option.countsByPick() == null
                     || option.countsByPick().contains(null)) return null;
             return each.getFirst().multiply(BigDecimal.valueOf(
