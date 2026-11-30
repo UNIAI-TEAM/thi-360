@@ -698,12 +698,12 @@ Nguồn: uniworkos `UNI-1737`, `UNI-1736`; quyết định của M.Trường 202
 Áp cho mọi dạng đề, mọi môn và mọi màn khai hai mức (DS, MT, MD; `sections`, `subjectPool`, `options[].sections`).
 
 - **Số so sánh là số câu.** Ma trận `COUNT` lấy số đã khai; `PERCENT` đủ 100% quy ra số câu bằng cùng phép phần dư lớn nhất với bộ giải; chưa đủ 100% thì mức đó chưa tham gia (lỗi tỷ lệ báo riêng). Ma trận kết hợp lấy tổng cột độ khó. Chỉ tham gia khi `basis = QUESTION`. Mẫu số của môn là `questionCount`; môn lấy phần còn lại của phần tự chọn lấy số câu lớn nhất có thể.
-- **Đã khai** là có ít nhất một mức có số lớn hơn 0. Môn đã khai đủ số câu của môn thì mức để trống của môn tính là 0; môn khai chưa đủ thì mức để trống không có trần. Dòng đã khai thì mức để trống là 0. Dòng `omitted` không tham gia.
+- **Đã khai** là có ít nhất một mức có số lớn hơn 0. Môn đã khai đủ số câu của môn thì mức để trống hoặc 0 của môn có trần 0; môn khai chưa đủ thì mức để trống hoặc 0 không có trần (MD và ma trận kết hợp ghi 0 cho ô chưa nhập). Dòng đã khai thì mức để trống là 0. Dòng `omitted` không tham gia.
 - **Mức áp dụng** (`REQUIRED` hay `REFERENCE`) không đổi quy tắc: BCA, V-ACT, SPT, SP2E, H-SCA, V-SAT mặc định Chỉ đối chiếu, nếu chỉ xét Bắt buộc thì AC-A6 không có tác dụng ở các kỳ đó.
 - **R-16a** Ở mỗi mức có trần, tổng các dòng đã khai không vượt số của môn.
 - **R-16b** Mọi dòng của môn đều khai: ở mỗi mức có trần, tổng các dòng phải bằng số của môn.
 - **R-16c** Một trong hai bên chưa khai: không có lỗi.
-- **Nhập (AC-A1, A2).** Ô của dòng hiện số còn lại, ô của môn hiện tổng các dòng. Giá trị vi phạm R-16a không ghi vào bản nháp: chữ đang gõ giữ ở nhập thô, lỗi hiện tại ô (mức, số của môn, đã chia bao nhiêu), chặn lưu như R-15. Dữ liệu cũ đang vượt được sửa giảm dần.
+- **Nhập (AC-A1, A2).** Ô của dòng hiện số còn lại, ô của môn hiện tổng các dòng. Giá trị vi phạm R-16a không ghi vào bản nháp: chữ đang gõ giữ ở nhập thô, lỗi hiện tại ô (mức, số của môn, đã chia bao nhiêu), chặn lưu như R-15. Dữ liệu cũ đang vượt được sửa giảm dần: chỉ chặn khi mức vượt lớn hơn trước khi sửa.
 - **Kiểm tra (AC-A3, A4).** Web báo ở "Lỗi cần xử lý" kèm đích; máy chủ báo `SECTION_ROW_DIFFICULTY_MISMATCH` (nhóm `MATRIX`, mỗi mức một lỗi; `difficultyCode`, `dimension = DIFFICULTY`, `required` = số của môn, `available` = tổng các dòng). Lưu nháp dữ liệu đã lệch từ trước vẫn được; công bố bị chặn. Công bố kiểm lại riêng quy tắc này trên cấu trúc, nên kết quả kiểm tra lưu trước khi có quy tắc không mở cổng công bố; không đổi dấu luật chung để các bài khác không phải kiểm tra lại.
 
 ### R-17 Ngữ văn thêm và xóa dòng
