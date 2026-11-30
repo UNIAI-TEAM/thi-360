@@ -20,7 +20,7 @@ export const ENV = { ...parseEnvFile(readOptional("../stack/.env.perf")), ...__E
 const CONFIG = parseConfig(ENV);
 
 // Nhịp client, theo nguồn ở hợp đồng PERF-1 (Domain shape).
-const HEARTBEAT_MS = 30_000; // attempt-player/edit-session.ts
+export const HEARTBEAT_MS = 30_000; // attempt-player/edit-session.ts
 const ANSWER_DEBOUNCE_MS = 800; // attempt-player/save-queue.ts
 const POSITION_DEBOUNCE_MS = 400; // attempt-player/save-queue.ts
 export const PREPARING_FAST_POLL_MS = 1000; // attempt-prepare/preparing-screen.tsx
