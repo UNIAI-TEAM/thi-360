@@ -2163,7 +2163,7 @@ Khi app vào nền, khi có cuộc gọi hoặc ứng dụng khác chiếm âm t
 - Nguồn: `audio-player.tsx:454-480,622-654,859-865`; `AttemptAudioService.java:135-156`; `audio-player.tsx:495-502` (web dừng phát khi trình phát bị gỡ khỏi màn); giả định của phần này (web không có hành vi khi tab ở nền; hai tệp phát cùng lúc như web); quyết định của đợt khung và xác thực (khóa app sau 5 phút ở nền)
 - Áp dụng cho: câu có tệp audio, phần `OPEN`
 - Tiêu chí chấp nhận:
-  - **AC-528** Khi audio đang phát ở 00:25 (lần báo gần nhất ở 00:20) và học viên bấm nút Home thì âm thanh dừng trong vòng 1 s; quay lại app thì nút là "Phát lại"; bấm thì phát tiếp từ 00:20 và nhãn lượt không đổi.
+  - **AC-528** Khi audio đang phát ở 00:25 (lần báo gần nhất ở 00:20) và học viên bấm nút Home thì âm thanh dừng trong vòng 1 s kể từ khi app rời màn hình (Android: `ON_STOP`); quay lại app thì nút là "Phát lại"; bấm thì phát tiếp từ 00:20 và nhãn lượt không đổi.
   - **AC-529** Khi có cuộc gọi đến trong lúc phát thì âm thanh dừng; sau khi cuộc gọi kết thúc, app không tự phát, nút là "Phát lại".
   - **AC-530** *(Giới hạn)* Khi tắt mạng trong lúc phát thì âm thanh dừng và hiện "Mất kết nối mạng, đang chờ kết nối lại để phát tiếp."; bật mạng lại thì app gọi `resume` và phát tiếp mà không cần bấm.
   - **AC-531** *(Giới hạn)* Khi học viên rút tai nghe có dây trong lúc phát thì âm thanh không phát ra loa ngoài; nút thành "Phát lại".
@@ -2816,6 +2816,7 @@ Các quyết định của đợt khung và xác thực (D-1 đến D-36 trong �
 | D-33 | Web admin hiện lý do tự xóa tài khoản bằng nhãn tiếng Việt thay cho mã `SELF_DELETED` | M.Trường, 2026-11-26 | "Thêm nhãn tiếng việt khi self del" | — |
 | D-34 | Duyệt kế hoạch bản 8 cùng đặc tả bản 9. Xác nhận: tên sản phẩm trong thư của backend lấy từ biến môi trường (cách hiểu của D-26); ngày có hiệu lực 26/11/2026 của hai văn bản; tối đa hai lane iOS trên `devin-mac` khi phép đo đạt | M.Trường, 2026-11-26 | "Duyệt. Cách hiểu 2 đúng. Ngày hiệu lực để như thế cungz được. Quy tắc ios cứ vậy đi" | — |
 | D-35 | Nội dung hai văn bản lấy theo bản đã duyệt ở `docs/legal/`; hai trang văn bản mà UNI-2828 vừa thêm vào web được thay nội dung bằng bản này | M.Trường, 2026-11-26 | "Lấy theo bản plan duyệt lần này nhé" | Nội dung hai trang của UNI-2828 |
+| D-36 | AC-528 tính 1 s từ khi app rời màn hình (Android: `ON_STOP`), không từ lúc bấm nút Home: khoảng từ lúc bấm tới `ON_STOP` phần lớn do hệ điều hành quyết định (đo bấm → tiếng dừng tới 1028 ms trên máy ảo tại máy, 1753 ms trên CI, trong khi `ON_STOP` → tiếng dừng là 8 ms và 67 ms ở hai lần đó) | M.Trường, 2026-11-30 | "Sửa chữ tiêu chí" | Vế thời gian của AC-528 |
 
 ## 11. Giả định cần xác nhận
 
