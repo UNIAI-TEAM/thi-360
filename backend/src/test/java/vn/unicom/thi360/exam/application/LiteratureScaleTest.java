@@ -116,6 +116,64 @@ class LiteratureScaleTest {
         assertThat(LiteratureScale.change(exam("90"), "HSA", document(before), document(after), null)).isEqualByComparingTo("1");
     }
 
+    /** ES-D-9 (T-1): BCA, Phần 1 chỉ có Văn một dòng tự luận 25 điểm; lược dòng duy nhất thì thang giữ 25, không về 0. */
+    @Test
+    void theScaleIsNotBroughtDownToZeroWhenTheOnlyRowIsOmitted() throws Exception {
+        ObjectNode before = essays(1);
+        ObjectNode after = omit(before, 0, true);
+        assertThat(LiteratureScale.change(exam("25"), "BCA", document(before), document(after), null)).isZero();
+        assertThat(LiteratureScale.change(exam("25"), "BCA", document(after), document(before), null))
+                .as("bật lại khi đang lệch: không cộng").isZero();
+    }
+
+    /** ES-D-9, ca biên: phần hai dòng 25 điểm; lược cả hai rồi bật lại từng dòng, cùng số với web (literature-rows.test.ts). */
+    @Test
+    void twoRowsOmittedThenTurnedBackOnGiveTheSameScaleAsTheWeb() throws Exception {
+        int[][] orders = {{0, 1, 0, 1}, {0, 1, 1, 0}};
+        for (int[] order : orders) {
+            assertThat(scales(order, true)).as("lưu từng bước").containsExactly("25", "25", "25", "50");
+            assertThat(scales(order, false)).as("một lần lưu").containsExactly("25", "50", "25", "50");
+        }
+    }
+
+    /** Thang sau mỗi bước (lược hai bước đầu, bật lại hai bước sau); {@code saveEachStep} = lưu sau mỗi bước. */
+    private List<String> scales(int[] rows, boolean saveEachStep) throws Exception {
+        ObjectNode stored = essays(2);
+        Exam exam = exam("50");
+        ObjectNode now = stored;
+        List<String> seen = new java.util.ArrayList<>();
+        for (int step = 0; step < rows.length; step++) {
+            now = omit(now, rows[step], step < 2);
+            BigDecimal change = LiteratureScale.change(exam, "BCA", document(stored), document(now), null);
+            if (saveEachStep) {
+                exam.shiftScale(change);
+                stored = now;
+                seen.add(exam.getReferenceMax().stripTrailingZeros().toPlainString());
+            } else {
+                seen.add(exam.getReferenceMax().add(change).stripTrailingZeros().toPlainString());
+            }
+        }
+        return seen;
+    }
+
+    private ObjectNode essays(int rows) {
+        ObjectNode tree = mapper.createObjectNode();
+        ObjectNode part = tree.putArray("parts").addObject().put("id", "p1").put("order", 1).put("questionCount", rows)
+                .put("questionCountOnPaper", rows).put("maxPoints", 25 * rows);
+        ObjectNode section = part.putArray("sections").addObject().put("id", "s1").put("subjectCode", "VAN").put("questionCount", rows);
+        ArrayNode blocks = section.putArray("blocks");
+        for (int i = 0; i < rows; i++) {
+            blocks.addObject().put("id", "e" + i).put("questionType", "ESSAY").put("questionCount", 1).put("requiredPointsPerQuestion", 25);
+        }
+        return tree;
+    }
+
+    private static ObjectNode omit(ObjectNode tree, int row, boolean omitted) {
+        ObjectNode copy = tree.deepCopy();
+        ((ObjectNode) copy.at("/parts/0/sections/0/blocks/" + row)).put("omitted", omitted);
+        return copy;
+    }
+
     private ExamStructureDocument keep(ObjectNode current, ObjectNode loaded) throws Exception {
         var changes = ExamOverview.changes(document(current), document(base()), true);
         ExamStructureDocument document = document(loaded);

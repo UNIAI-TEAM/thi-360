@@ -20,7 +20,7 @@ import vn.unicom.thi360.exam.domain.QuestionBlock;
 /**
  * FTM R-17: rows of Ngữ văn are added and removed at their own points, so the scale of the exam follows the points of
  * its common Ngữ văn sections. Only when every path matched the scale before the edit, as POINTS_TOTAL_MISMATCH counts
- * it; a scale that was off, or a total that cannot be told, is left to step 1.
+ * it; a scale that was off, a total that cannot be told, or a scale that would end up at zero is left to step 1.
  */
 final class LiteratureScale {
     static final String SUBJECT = "VAN";
@@ -45,7 +45,8 @@ final class LiteratureScale {
                 ExamCheckUnitCombinations.forStructure(catalog, exam.getKindItemId(), before));
         boolean matched = !totals.isEmpty()
                 && totals.stream().noneMatch(total -> ExamCheckRules.differs(total, scale));
-        return matched ? now.subtract(old) : BigDecimal.ZERO;
+        BigDecimal change = now.subtract(old);
+        return matched && scale.add(change).signum() > 0 ? change : BigDecimal.ZERO;
     }
 
     /**

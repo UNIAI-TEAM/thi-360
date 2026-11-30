@@ -188,26 +188,28 @@ export function syncLiterature(kindCode: string, before: readonly ExamPart[], af
     // Như `LiteratureScale.change`: điểm đổi so với bản đã lưu, 0 khi một bên không tính được (dòng không rõ số câu, 0 câu,
     // thiếu điểm). Mỗi bước cộng phần chênh của "so với bản đã lưu" giữa trước và sau, nên sau nhiều bước `maxPoints` lệch
     // bản đã lưu đúng bằng phần máy chủ cộng vào thang. Không có bản đã lưu thì so với bước trước.
-    const followed = round(
-      sum(
-        literature.map((section) => {
-          const last = previous.get(section.id)!;
-          const base = savedSections ? (savedSections.get(section.id) ?? null) : last;
-          const versusBase = (current: ExamSection, known: boolean) => {
-            const now = pointsOf(current);
+    const versusBase = (pick: (section: ExamSection) => ExamSection, known: boolean) =>
+      round(
+        sum(
+          literature.map((section) => {
+            const base = savedSections ? (savedSections.get(section.id) ?? null) : previous.get(section.id)!;
+            const now = pointsOf(pick(section));
             const then = base ? pointsOf(base) : null;
             return !known || !baseKnown || now === null || then === null ? 0 : now - then;
-          };
-          return versusBase(section, afterKnown) - versusBase(last, beforeKnown);
-        }),
-      ),
-    );
+          }),
+        ),
+      );
     // ES-D-8: maxPoints của phần chỉ theo dòng khi ở bản đã lưu (hoặc bước trước) tổng điểm của phần đang khớp maxPoints,
     // như máy chủ chỉ đổi thang khi tổng điểm đang khớp thang; bài lệch từ trước giữ nguyên để người dùng tự sửa.
     const basePart = saved ? saved.find((item) => item.id === part.id) : old;
     const baseTotals = basePart ? pathTotals([basePart], []) : [];
-    const partMatched = basePart?.maxPoints != null && baseTotals.length > 0 && baseTotals.every((total) => Math.abs(total - basePart.maxPoints!) <= 1e-6);
-    const points = partMatched ? followed : 0;
+    const baseMax = basePart?.maxPoints ?? null;
+    const partMatched = baseMax !== null && baseTotals.length > 0 && baseTotals.every((total) => Math.abs(total - baseMax) <= 1e-6);
+    // ES-D-9: phần không tự về số ≤ 0 (như `LiteratureScale.change` với thang); khi đó phần giữ số của bản đã lưu.
+    const kept = (change: number) => (baseMax !== null && baseMax + change > 0 ? change : 0);
+    const points = partMatched
+      ? round(kept(versusBase((section) => section, afterKnown)) - kept(versusBase((section) => previous.get(section.id)!, beforeKnown)))
+      : 0;
     const subjectPool = part.subjectPool?.map(sync);
     const options = part.options.map((option) => ({ ...option, sections: option.sections.map(sync) }));
     if (!touched && !quotasChanged && points === 0) return part;
@@ -304,5 +306,7 @@ export function scaleChange(
   if (old === null || now === null || round(now - old) === 0) return null;
   const totals = pathTotals(baseline, combinations);
   const matched = totals.length > 0 && totals.every((total) => Math.abs(total - from) <= 1e-6);
-  return matched ? { from, to: round(from + now - old) } : null;
+  const to = round(from + now - old);
+  // ES-D-9: thang không tự về số ≤ 0.
+  return matched && to > 0 ? { from, to } : null;
 }

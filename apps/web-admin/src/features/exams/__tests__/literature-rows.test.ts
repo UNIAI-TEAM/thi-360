@@ -393,7 +393,7 @@ describe("AC-B6 thang điểm khớp với LiteratureScale của máy chủ", ()
   });
 });
 
-describe("R2-8 điểm của phần về 0 rồi tăng lại", () => {
+describe("R2-8, ES-D-9 điểm của phần không tự về 0", () => {
   // BCA: Phần 1 chỉ có Văn một dòng tự luận 1 câu × 25 điểm, phần 25 điểm.
   const bca = () => [part("p1", [section("van", "VAN", [block("e", points(25, { questionType: "ESSAY", questionCount: 1 }))], { questionCount: 1 })], { maxPoints: 25 })];
   const toggle = (parts: ExamPart[], omitted: boolean, saved?: ExamPart[]) =>
@@ -404,12 +404,51 @@ describe("R2-8 điểm của phần về 0 rồi tăng lại", () => {
       saved,
     );
 
-  it.each([["so với bước trước", false], ["so với bản đã lưu", true]])("%s: bật Tạm bỏ qua ra 0, tắt lại về 25", (_label, withSaved) => {
+  it.each([["so với bước trước", false], ["so với bản đã lưu", true]])("%s: bật Tạm bỏ qua giữ 25 (không gửi 0), tắt lại vẫn 25", (_label, withSaved) => {
     const saved = bca();
     const off = toggle(saved, true, withSaved ? saved : undefined);
-    expect(off[0]!.maxPoints).toBe(0);
+    expect(off[0]!.maxPoints).toBe(25);
     const on = toggle(off, false, withSaved ? saved : undefined);
     expect(on[0]!.maxPoints).toBe(25);
+  });
+
+  it("T-1: không báo thang đổi về 0", () => {
+    const saved = bca();
+    const exam = { kind: "BCA", buildMode: "STANDARD", practiceScoring: "RAW", maxScore: 25, referenceMax: null } as ExamDetail;
+    expect(scaleChange(exam, saved, toggle(saved, true, saved), [])).toBeNull();
+  });
+
+  // Ca biên của ES-D-9: phần hai dòng 25 điểm, phần và thang 50. Số của web phải bằng số máy chủ tính (LiteratureScaleTest
+  // cùng chuỗi): thang chỉ không về ≤ 0, bật lại không cộng trùng.
+  describe("phần hai dòng, lược cả hai rồi bật lại", () => {
+    const two = () => [part("p1", [section("van", "VAN", [block("a", points(25, { questionType: "ESSAY", questionCount: 1 })), block("b", points(25, { questionType: "ESSAY", questionCount: 1 }))], { questionCount: 2 })], { maxPoints: 50 })];
+    const set = (parts: ExamPart[], id: string, omitted: boolean, saved: ExamPart[]) =>
+      syncLiterature(
+        "BCA",
+        parts,
+        parts.map((item) => ({ ...item, sections: item.sections.map((value) => ({ ...value, blocks: value.blocks.map((row) => (row.id === id ? { ...row, omitted } : row)) })) })),
+        saved,
+      );
+    const run = (steps: Array<[string, boolean]>, saveEachStep: boolean) => {
+      let saved = two();
+      let parts = saved;
+      const seen: number[] = [];
+      for (const [id, omitted] of steps) {
+        parts = set(parts, id, omitted, saved);
+        seen.push(parts[0]!.maxPoints!);
+        if (saveEachStep) saved = parts;
+      }
+      return seen;
+    };
+
+    it.each([
+      ["lưu từng bước, bật lại A rồi B", true, [["a", true], ["b", true], ["a", false], ["b", false]], [25, 25, 25, 50]],
+      ["lưu từng bước, bật lại B rồi A", true, [["a", true], ["b", true], ["b", false], ["a", false]], [25, 25, 25, 50]],
+      ["một lần lưu, bật lại A rồi B", false, [["a", true], ["b", true], ["a", false], ["b", false]], [25, 50, 25, 50]],
+      ["một lần lưu, bật lại B rồi A", false, [["a", true], ["b", true], ["b", false], ["a", false]], [25, 50, 25, 50]],
+    ] as const)("%s", (_label, saveEachStep, steps, expected) => {
+      expect(run(steps.map(([id, omitted]) => [id, omitted] as [string, boolean]), saveEachStep)).toEqual(expected);
+    });
   });
 });
 

@@ -133,6 +133,26 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
         assertScale(base, new BigDecimal(expected));
     }
 
+    /** ES-D-9 (T-1): as the web sends it, the counts go to zero and the points of the part stay; so does the scale. */
+    @Test
+    void omittingTheOnlyRowKeepsTheScaleAndTheDraftIsSaved() throws Exception {
+        String base = create("BCA", "SUBJECT", null, "VAN", null);
+        assertScale(base, new BigDecimal("25"));
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        ObjectNode section = section(edited, "VAN");
+        assertThat(section.path("blocks")).hasSize(1);
+        ((ObjectNode) section.path("blocks").get(0)).put("omitted", true);
+        grow(edited, section, -section.path("questionCount").asInt(), BigDecimal.ZERO);
+        save(base, before, edited);
+        assertScale(base, new BigDecimal("25"));
+        assertThat(codes(check(base))).contains("PART_POINTS_MISMATCH");
+
+        save(base, structure(base), before.deepCopy());
+        assertScale(base, new BigDecimal("25"));
+        assertNoStructuralIssue(base);
+    }
+
     @Test
     void aScaleThatDidNotMatchBeforeTheEditIsKept() throws Exception {
         String base = create("HSA", "SUBJECT", null, "VAN", null);
