@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { overviewRowsFromTemplate } from "../create-exam-overview";
 import { overviewRowsFromParts } from "../create-exam-overview-structure";
-import { addLiteratureRow, isLiteratureSection, newLiteratureRow, removeLiteratureRow, rowLimitReached, scaleChange, syncLiterature } from "../literature-rows";
+import { addLiteratureRow, isLiteratureSection, newLiteratureRow, removeLiteratureRow, rowCount, rowLimitReached, scaleChange, syncLiterature } from "../literature-rows";
 import { listSubjectFormPairs, subjectFormFor } from "../subject-forms/registry";
 import type { ExamDetail, ExamPart, ExamPartOption, ExamSection, QuestionBlock, StructureCombination } from "../types";
 import { block, part, section, setBlock } from "./subject-form-builders";
@@ -610,7 +610,7 @@ describe("R2-12 đã sửa tay điểm của phần trong bản nháp: lược, 
   });
 });
 
-describe("ES-D-10 Tạm bỏ qua không đổi điểm của phần hay thang", () => {
+describe("ES-D-10, ES-D-11 Tạm bỏ qua không đổi điểm của phần hay thang", () => {
   const row = (id: string, over: Partial<QuestionBlock> = {}) => block(id, points(25, { questionType: "ESSAY", questionCount: 1, ...over }));
   const exam = (rows: QuestionBlock[], maxPoints: number, count = rows.filter((item) => item.omitted !== true).length) => [
     part("p1", [section("van", "VAN", rows, { questionCount: count })], { maxPoints }),
@@ -672,6 +672,115 @@ describe("ES-D-10 Tạm bỏ qua không đổi điểm của phần hay thang", 
     expect([max(edited), scale(80, saved, edited, "HSA")]).toEqual([79, 79]);
     const restOff = omit(saved, saved, "w", true, "HSA");
     expect([max(restOff), scale(80, saved, restOff, "HSA")]).toEqual([80, 80]);
+  });
+
+  describe("T-6 THPTQG Văn: Viết đoạn văn đổi sang lấy phần còn lại và lược Viết bài văn trong cùng bản nháp", () => {
+    const thptqg = () =>
+      exam([setBlock("a", 1, 5, points(0.8)), row("p", { requiredPointsPerQuestion: 2 }), row("v", { requiredPointsPerQuestion: 4 })], 10, 7);
+    const rest = (parts: ExamPart[], saved: ExamPart[]) => patch(parts, saved, "p", { questionCount: null }, "THPTQG");
+    const hide = (parts: ExamPart[], saved: ExamPart[], omitted = true) => omit(parts, saved, "v", omitted, "THPTQG");
+    const numbers = (saved: ExamPart[], draft: ExamPart[]) => [max(draft), scale(10, saved, draft, "THPTQG")];
+
+    it("đặt phần còn lại rồi lược, rồi bật lại: 10/10 ở mọi bước", () => {
+      const saved = thptqg();
+      const first = rest(saved, saved);
+      const second = hide(first, saved);
+      expect([first, second, hide(second, saved, false)].map((draft) => numbers(saved, draft))).toEqual([[10, 10], [10, 10], [10, 10]]);
+    });
+
+    it("lược rồi đặt phần còn lại: 10/10 ở mọi bước", () => {
+      const saved = thptqg();
+      const first = hide(saved, saved);
+      expect([first, rest(first, saved)].map((draft) => numbers(saved, draft))).toEqual([[10, 10], [10, 10]]);
+    });
+
+    it("lưu bản vừa lược rồi bật lại ở lần lưu sau: 10/10, khớp điểm", () => {
+      const saved = thptqg();
+      const draft = hide(rest(saved, saved), saved);
+      const next = hide(draft, draft, false);
+      expect(numbers(draft, next)).toEqual([10, 10]);
+    });
+
+    it("ES-D-11: lược Viết bài văn thì môn và phần 7 còn 6 câu, dòng phần còn lại vẫn 1 câu; bật lại về 7", () => {
+      const saved = thptqg();
+      const off = hide(rest(saved, saved), saved);
+      const on = hide(off, saved, false);
+      expect([off, on].map((draft) => counts(draft, "p"))).toEqual([[6, 6, 1], [7, 7, 1]]);
+      expect(off[0]).toMatchObject({ questionCountOnPaper: 6, questionCountRequired: 6 });
+    });
+  });
+
+  /** Môn, phần, dòng `id`. */
+  const counts = (parts: ExamPart[], id: string) => {
+    const van = parts[0]!.sections[0]!;
+    return [van.questionCount, parts[0]!.questionCount, rowCount(van, van.blocks.find((item) => item.id === id)!)];
+  };
+
+  describe("ES-D-11 gạt Tạm bỏ qua khi có dòng lấy phần còn lại", () => {
+    /** Chùm 5 × 0,8; b 3 × 1; p 1 × 2; v 1 × 4: môn 10 câu, phần và thang 13. */
+    const base = (over: { p?: Partial<QuestionBlock>; v?: Partial<QuestionBlock> } = {}, max = 13, count = 10) =>
+      exam(
+        [setBlock("a", 1, 5, points(0.8)), block("b", points(1, { questionCount: 3 })), block("p", points(2, { questionCount: 1, ...over.p })), row("v", { requiredPointsPerQuestion: 4, ...over.v })],
+        max,
+        count,
+      );
+    type Step = { id: string; patch: Partial<QuestionBlock> };
+    const rest: Step = { id: "p", patch: { questionCount: null } };
+    const fixed: Step = { id: "p", patch: { questionCount: 1 } };
+    const off: Step = { id: "v", patch: { omitted: true } };
+    const on: Step = { id: "v", patch: { omitted: false } };
+    const two: Step = { id: "b", patch: { questionCount: 2 } };
+    const run = (saved: ExamPart[], ...steps: Step[]) => {
+      let draft = saved;
+      const from = max(saved)!;
+      return steps.map((step) => {
+        draft = patch(draft, saved, step.id, step.patch, "THPTQG");
+        return [max(draft), scale(from, saved, draft, "THPTQG"), ...counts(draft, "p")];
+      });
+    };
+
+    it("X: sửa b 3 thành 2, đặt phần còn lại, lược v: 12, cú gạt không đổi điểm", () => {
+      expect(run(base(), two, rest, off)).toEqual([[12, 12, 9, 9, 1], [12, 12, 9, 9, 1], [12, 12, 8, 8, 1]]);
+    });
+
+    it("Y: lược v, đặt phần còn lại, sửa b 3 thành 2: 14 vì p nhận thêm một câu thật", () => {
+      expect(run(base(), off, rest, two)).toEqual([[13, 13, 9, 9, 1], [13, 13, 9, 9, 1], [14, 14, 9, 9, 2]]);
+    });
+
+    it("bản lưu có dòng lấy phần còn lại, bỏ ô đó rồi lược: 13 giữ 13", () => {
+      expect(run(base({ p: { questionCount: null } }), fixed, off, on)).toEqual([[13, 13, 10, 10, 1], [13, 13, 9, 9, 1], [13, 13, 10, 10, 1]]);
+    });
+
+    it("bản lưu đang lược, bật rồi đặt phần còn lại, lược lại: 9 giữ 9", () => {
+      expect(run(base({ v: { omitted: true } }, 9, 9), on, rest, off)).toEqual([[9, 9, 10, 10, 1], [9, 9, 10, 10, 1], [9, 9, 9, 9, 1]]);
+    });
+
+    it("bản lưu đang lược, đặt phần còn lại rồi bật: p vẫn 1 câu, 9 giữ 9", () => {
+      expect(run(base({ v: { omitted: true } }, 9, 9), rest, on)).toEqual([[9, 9, 9, 9, 1], [9, 9, 10, 10, 1]]);
+    });
+
+    it("số câu chùm và dòng tự luận nhiều câu: trừ đúng số câu của dòng bị gạt", () => {
+      expect(run(base({ v: { questionCount: 2 } }, 17, 11), rest, off, on)).toEqual([[17, 17, 11, 11, 1], [17, 17, 9, 9, 1], [17, 17, 11, 11, 1]]);
+    });
+
+    it("dòng khác vượt số câu của môn: số câu không xuống dưới 0", () => {
+      const saved = base({ p: { questionCount: null } });
+      const over = patch(saved, saved, "v", { questionCount: 20 }, "THPTQG");
+      expect(counts(omit(over, saved, "v", true, "THPTQG"), "p").slice(0, 2)).toEqual([10, 10]);
+    });
+
+    it("giới hạn đã biết: bài lưu trước ES-D-11 (lược, môn vẫn 10 câu), bật lại thì môn 11 câu và lệch điểm", () => {
+      const saved = base({ p: { questionCount: null }, v: { omitted: true } }, 13, 10);
+      const draft = omit(saved, saved, "v", false, "THPTQG");
+      expect([...counts(draft, "p"), max(draft), scale(13, saved, draft, "THPTQG")]).toEqual([11, 11, 2, 13, 13]);
+    });
+
+    it("giới hạn đã biết: lược chính dòng lấy phần còn lại thì môn 10 còn 9, bật lại dòng đó 0 câu; điểm không đổi", () => {
+      const saved = base({ p: { questionCount: null, questionType: "ESSAY" } });
+      const hidden: Step = { id: "p", patch: { omitted: true } };
+      const shown: Step = { id: "p", patch: { omitted: false } };
+      expect(run(saved, hidden, shown)).toEqual([[13, 13, 9, 9, 0], [13, 13, 9, 9, 0]]);
+    });
   });
 
   it("ES-D-8 sau khi lưu bản lược (phần 50, dòng tính điểm 25): thêm, xóa, sửa dòng khác không tự đổi tới khi sửa khớp", () => {

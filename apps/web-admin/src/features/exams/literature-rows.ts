@@ -151,26 +151,60 @@ const literatureSections = (kindCode: string, parts: readonly ExamPart[]) =>
 
 /**
  * So điểm Ngữ văn của bản nháp với bản đã lưu, như `LiteratureScale.moved`: dòng đang lược ở một trong hai bản được bỏ khỏi
- * cả hai, nên bật hay tắt "Tạm bỏ qua" không đổi điểm (ES-D-10). `null` khi điểm không tính được: một mục có dòng không rõ
+ * cả hai, nên bật hay tắt "Tạm bỏ qua" không đổi điểm (ES-D-10). Dòng lấy phần còn lại tính theo số câu thật của nó ở mỗi bản:
+ * số câu của môn đã đổi theo dòng bị gạt (ES-D-11). `null` khi điểm không tính được: một mục có dòng không rõ
  * số câu, lấy 0 câu hoặc thiếu điểm thì cả bài không tính được.
  */
 function comparedPoints(kindCode: string, saved: readonly ExamPart[], draft: readonly ExamPart[]): ((section: ExamSection) => number) | null {
   const sections = [literatureSections(kindCode, saved), literatureSections(kindCode, draft)] as const;
   const skipped = new Set(sections.flat().flatMap((section) => section.blocks.flatMap((block) => (block.omitted === true ? [block.id] : []))));
-  const compared = (section: ExamSection) => knownPoints([{ ...section, blocks: section.blocks.filter((block) => !skipped.has(block.id)) }]);
+  const compared = (section: ExamSection) => knownPoints([section], skipped);
   if (knownPoints(sections[0]) === null || sections[1].some((section) => compared(section) === null)) return null;
   return (section) => compared(section) ?? 0;
 }
 
+/** Số câu của các dòng vừa bật lại trừ đi các dòng vừa tạm bỏ qua; dòng lấy phần còn lại không có số câu riêng. */
+function switchedCount(before: ExamSection, after: ExamSection): number {
+  const own = (section: ExamSection, block: QuestionBlock) => (isSetBlock(block) || block.questionCount !== null ? (rowCount(section, block) ?? 0) : 0);
+  return sum(
+    after.blocks.map((block) => {
+      const old = before.blocks.find((item) => item.id === block.id);
+      if (!old || (old.omitted === true) === (block.omitted === true)) return 0;
+      return block.omitted === true ? -own(before, old) : own(after, block);
+    }),
+  );
+}
+
 /**
- * Sau một lần sửa bản nháp: số câu của mục Ngữ văn bằng tổng các dòng đang tính, phần cộng đúng phần chênh. Mục có dòng lấy
- * phần còn lại giữ số câu. Mục không đổi dòng giữ nguyên.
+ * Số câu của mục Ngữ văn sau khi sửa dòng: tổng các dòng đang tính. Mục có dòng lấy phần còn lại giữ số câu, trừ khi gạt "Tạm
+ * bỏ qua": đổi đúng số câu của dòng bị gạt, nên dòng lấy phần còn lại không đổi (ES-D-11).
  */
+function literatureCount(before: ExamSection, after: ExamSection): number | null {
+  const remainder = activeBlocks(after).some((block) => block.questionCount === null && !isSetBlock(block));
+  if (!remainder) return sum(activeBlocks(after).map(countOf));
+  if (after.questionCount === null) return null;
+  const count = after.questionCount + switchedCount(before, after);
+  // Dòng khác đang vượt số câu của môn: máy chủ không nhận số câu âm.
+  return count < 0 ? after.questionCount : count;
+}
+
+/** Sau một lần sửa bản nháp: số câu của mục Ngữ văn theo `literatureCount`, phần cộng đúng phần chênh. Mục không đổi dòng giữ nguyên. */
 export function syncLiterature(kindCode: string, before: readonly ExamPart[], after: ExamPart[], saved?: readonly ExamPart[]): ExamPart[] {
   let changed = false;
   const savedSections = saved ? new Map(saved.flatMap(allSections).map((section) => [section.id, section])) : null;
   const pointsBefore = comparedPoints(kindCode, saved ?? before, before);
-  const pointsAfter = comparedPoints(kindCode, saved ?? before, after);
+  // Đổi số câu của mọi mục trước: điểm của dòng lấy phần còn lại tính theo số câu mới của mục.
+  const previousSections = new Map(before.flatMap(allSections).map((section) => [section.id, section]));
+  const counted = (section: ExamSection): ExamSection => {
+    const last = previousSections.get(section.id);
+    if (!last || last === section || !isLiteratureSection(kindCode, section.subjectCode) || countsOf(last) === countsOf(section)) return section;
+    return { ...section, questionCount: literatureCount(last, section) };
+  };
+  const pointsAfter = comparedPoints(
+    kindCode,
+    saved ?? before,
+    after.map((part) => ({ ...part, sections: part.sections.map(counted) })),
+  );
   const parts = after.map((part) => {
     const old = before.find((item) => item.id === part.id);
     // Phần không sửa vẫn phải xét khi điểm Văn của cả bài vừa thành tính được hay không tính được (R2-10).
@@ -181,12 +215,8 @@ export function syncLiterature(kindCode: string, before: readonly ExamPart[], af
     const sync = (section: ExamSection): ExamSection => {
       const last = previous.get(section.id);
       if (!last || last === section || !isLiteratureSection(kindCode, section.subjectCode)) return section;
-      let next = section;
-      if (countsOf(last) !== countsOf(section)) {
-        touched = true;
-        const remainder = activeBlocks(section).some((block) => block.questionCount === null && !isSetBlock(block));
-        if (!remainder) next = { ...section, questionCount: sum(activeBlocks(section).map(countOf)) };
-      }
+      const next = counted(section);
+      if (next !== section) touched = true;
       const answerQuotas = syncAnswerQuotas(last, next);
       if (answerQuotas === next.answerQuotas) return next;
       quotasChanged = true;
@@ -252,11 +282,12 @@ export function rowCount(section: Pick<ExamSection, "questionCount" | "blocks">,
   return counts.includes(null) || left < 0 ? null : left;
 }
 
-/** Điểm của các dòng đang tính, như `LiteratureScale.sum`; `null` khi có dòng thiếu điểm, không rõ số câu hoặc không lấy câu nào. */
-function knownPoints(sections: ReadonlyArray<Pick<ExamSection, "questionCount" | "blocks">>): number | null {
+/** Điểm của các dòng đang tính, trừ các dòng `skipped`, như `LiteratureScale.sum`; `null` khi có dòng thiếu điểm, không rõ số câu hoặc không lấy câu nào. */
+function knownPoints(sections: ReadonlyArray<Pick<ExamSection, "questionCount" | "blocks">>, skipped?: ReadonlySet<string>): number | null {
   let total = 0;
   for (const section of sections) {
     for (const block of activeBlocks(section)) {
+      if (skipped?.has(block.id)) continue;
       const count = rowCount(section, block);
       if (!count || block.requiredPointsPerQuestion === null) return null;
       total += count * block.requiredPointsPerQuestion;
