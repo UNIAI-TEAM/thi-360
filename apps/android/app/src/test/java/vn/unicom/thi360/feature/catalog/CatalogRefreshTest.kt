@@ -11,6 +11,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.MockResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -165,10 +166,13 @@ class CatalogRefreshTest {
                     scope = scope,
                 )
 
+                val longLivedJobs = scope.coroutineContext.job.children.toSet()
                 controller.ensureInitialized()
                 awaitCondition { (controller.state.value.loadState as? LoadState.Loaded)?.value?.items?.size == 12 }
+                scope.awaitOnly(longLivedJobs)
                 controller.loadNextPage()
                 awaitCondition { (controller.state.value.loadState as? LoadState.Loaded)?.value?.items?.size == 24 }
+                scope.awaitOnly(longLivedJobs)
                 controller.loadNextPage()
                 awaitCondition { (controller.state.value.loadState as? LoadState.Loaded)?.value?.items?.size == 36 }
 
@@ -251,13 +255,16 @@ class CatalogRefreshTest {
                     scope = scope,
                 )
 
+                val longLivedJobs = scope.coroutineContext.job.children.toSet()
                 controller.ensureInitialized()
                 awaitCondition { (controller.state.value.loadState as? LoadState.Loaded)?.value?.items?.size == 12 }
+                scope.awaitOnly(longLivedJobs)
                 controller.loadNextPage()
                 awaitCondition { (controller.state.value.loadState as? LoadState.Loaded)?.value?.items?.size == 24 }
+                scope.awaitOnly(longLivedJobs)
 
                 controller.loadNextPage()
-                page2Started.await()
+                withTimeout(5_000L) { page2Started.await() }
 
                 controller.pullToRefresh()
                 awaitCondition {
