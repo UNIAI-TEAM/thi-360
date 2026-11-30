@@ -122,6 +122,34 @@ class ExamKindSeedUpgradeIT extends AbstractIntegrationTest {
                 value, EXAM_GROUP);
     }
 
+    /** UNI-2925: H-SCA mang tên chính thức sau migration; chạy lại seed dev không đưa tên cũ về. */
+    @Test
+    void hscaCarriesItsOfficialNameAndSeedRerunsKeepIt() {
+        runSeeds();
+
+        assertThat(hscaNames())
+                .containsEntry("name_vi", "Đánh giá năng lực chuyên biệt ĐHSP TP.HCM (H-SCA)")
+                .containsEntry("name_en", "HCMUE Specialized Competency Assessment (H-SCA)");
+    }
+
+    /** UNI-2925: mỗi cột chỉ đổi khi còn tên mặc định cũ; tên quản trị viên đã sửa được giữ. */
+    @Test
+    void hscaRenameUpgradesOnlyTheColumnStillHoldingTheOldDefault() {
+        jdbc.update("UPDATE catalog.catalog_item SET name_vi = 'Tên riêng của trường', name_en = 'H-SCA assessment'"
+                + " WHERE id = ?::uuid", SEED_HSCA);
+
+        ScriptUtils.executeSqlScript(DataSourceUtils.getConnection(dataSource),
+                new ClassPathResource("db/migration/catalog/V202611301900__hsca_official_name.sql"));
+
+        assertThat(hscaNames())
+                .containsEntry("name_vi", "Tên riêng của trường")
+                .containsEntry("name_en", "HCMUE Specialized Competency Assessment (H-SCA)");
+    }
+
+    private Map<String, Object> hscaNames() {
+        return jdbc.queryForMap("SELECT name_vi, name_en FROM catalog.catalog_item WHERE id = ?::uuid", SEED_HSCA);
+    }
+
     private void runSeeds() {
         var connection = DataSourceUtils.getConnection(dataSource);
         ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/devdata/R__seed_catalog_dev_data.sql"));
