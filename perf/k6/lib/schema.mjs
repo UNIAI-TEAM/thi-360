@@ -34,7 +34,7 @@ const EXTRA_STEPS = {
 };
 const EXTRA_OUTCOMES = {
   standard: [],
-  "deadline-burst": ["not_realigned"],
+  "deadline-burst": [],
   "choice-burst": ["choice_failed", "part_not_open"],
 };
 
