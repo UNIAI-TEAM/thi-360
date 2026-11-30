@@ -712,7 +712,7 @@ Nguồn: uniworkos `UNI-1737`, `UNI-1736`; quyết định của M.Trường 202
 - Mục chỉ gồm dòng `omitted` (phần Viết 0 câu của SPT, SP2E, H-SCA, V-SAT) không có "Thêm dòng". Dòng `omitted` không xóa được. Không xóa được dòng đang tính cuối cùng của môn. Phần đã có 30 nhóm thì "Thêm dòng" tắt, có lý do.
 - **Dòng mới:** cuối mục, `templateGroupCode = null`, câu đơn Một đáp án 1 câu, điểm mỗi câu bằng điểm của dòng đang tính cuối cùng. Đổi được Câu đơn hoặc Câu chùm, số câu (số chùm × số câu mỗi chùm), tên, điểm mỗi câu và mọi điều kiện của dòng có sẵn. Dòng của mẫu giữ các trường chỉ đọc (R-7).
 - **Số câu:** `section.questionCount` = tổng các dòng đang tính. Mục nằm ở `part.sections`: `part.questionCount`, `questionCountOnPaper`, `questionCountRequired` cộng đúng phần chênh; mục ở `options`, `subjectPool` không đổi số của phần. Thứ tự câu đánh lại bằng cùng cách với `ExamStructurePresentation`.
-- **Điểm:** điểm mỗi câu không đổi. `part.maxPoints` (khi phần có khai) cộng phần chênh điểm. Khi lưu, máy chủ cộng phần chênh điểm của các mục `VAN` vào thang của bài (`RAW`: `maxScore`; `LINEAR`: `referenceMax`, và `maxScore` nếu trước đó bằng `referenceMax`), chỉ khi trước khi sửa tổng điểm đang khớp thang; đang lệch thì giữ nguyên thang cho người sửa ở bước 1. Điểm mỗi câu theo mẫu: HSA, QDA 1 (thang 50 thành 51 khi thêm một câu); BCA 25 (tự luận); SP2E 0,25 (mẫu 2026) hoặc 0,2 (mẫu cũ); SPT 0,3; THPTQG 0,8, 2, 4 theo dòng; H-SCA 1; V-SAT 6.
+- **Điểm:** điểm mỗi câu không đổi. `part.maxPoints` (khi phần có khai) cộng phần chênh điểm. Khi lưu, máy chủ cộng phần chênh điểm của các mục `VAN` vào thang của bài (`RAW`: `maxScore`; `LINEAR`: `referenceMax`, và `maxScore` nếu trước đó bằng `referenceMax`), chỉ khi trước khi sửa tổng điểm đang khớp thang; đang lệch thì giữ nguyên thang cho người sửa ở bước 1. Màn cấu trúc báo ngay khi thêm, xóa hay sửa dòng làm thang đổi: "Thang điểm của bài đổi từ 50 thành 51" (vi, en). Điểm mỗi câu theo mẫu: HSA, QDA 1 (thang 50 thành 51 khi thêm một câu); BCA 25 (tự luận); SP2E 0,25 (mẫu 2026) hoặc 0,2 (mẫu cũ); SPT 0,3; THPTQG 0,8, 2, 4 theo dòng; H-SCA 1; V-SAT 6.
 - **Khóa theo mẫu:** `fixedCounts`, `fixedBlockCounts` không áp cho mục `VAN` ở web và máy chủ: không có `STRUCTURE_COUNT_LOCKED`, `BLOCK_COUNT_LOCKED` ở mục `VAN`, và phần chứa `VAN` được lệch đúng bằng phần lệch của `VAN`. Mục khác vẫn khóa. `answerTypeLocked`, `omittedLocked` giữ nguyên.
 - Chỉ tiêu cấp môn nhắc tới dòng bị xóa (`groupIds`) được bỏ mã của dòng đó. Quy tắc MAPID của dòng bị xóa thành quy tắc của nhóm đã xóa và chặn lưu cho tới khi sửa hoặc xóa quy tắc (như MT).
 
@@ -753,15 +753,15 @@ Hai luồng của `mapidFlow`:
 - Mã mới: `SECTION_ROW_DIFFICULTY_MISMATCH` (kiểm tra cấu trúc và cổng công bố). `MAPID_SUBJECT_NOT_ALLOWED` không còn được phát.
 - Không đổi lược đồ, không migration, không đổi mẫu đề của BA. Bài đã lưu mở ra nguyên vẹn (AC-B6, C4).
 
-### Điểm đã tự quyết, chờ xác nhận
+### Điểm đã quyết thêm
 
-| Mã | Điểm | Chọn |
-|---|---|---|
-| ES-Q-1 | R-16 có áp cho phân bố Chỉ đối chiếu không | Có, vì AC-A6 nói mọi dạng đề |
-| ES-Q-2 | Thang điểm khi số câu Ngữ văn đổi | Giữ điểm mỗi câu, thang bằng tổng (HSA 50 thành 51); không chia lại điểm về thang cũ |
-| ES-Q-3 | Phần chỉ có tự luận tạm bỏ qua | Không có "Thêm dòng" |
-| ES-Q-4 | THPTQG Ngữ văn | Mở sửa, giữ cấm công bố |
-| ES-Q-5 | Bài ôn tập | Giữ màn bài ôn như HSA hiện nay |
+| Mã | Điểm | Chọn | Người quyết |
+|---|---|---|---|
+| ES-Q-1 | R-16 có áp cho phân bố Chỉ đối chiếu không | Có, vì AC-A6 nói mọi dạng đề | M.Trường 2026-11-30 (ES-D-5): "Chặn cả hai loại" |
+| ES-Q-2 | Thang điểm khi số câu Ngữ văn đổi | Giữ điểm mỗi câu, thang bằng tổng (HSA 50 thành 51); không chia lại điểm về thang cũ | M.Trường 2026-11-30 (ES-D-4): "Giữ điểm mỗi câu" |
+| ES-Q-3 | Phần chỉ có tự luận tạm bỏ qua | Không có "Thêm dòng" | Orchestrator chấp nhận 2026-11-30 |
+| ES-Q-4 | THPTQG Ngữ văn | Mở sửa, giữ cấm công bố | Orchestrator chấp nhận 2026-11-30 |
+| ES-Q-5 | Bài ôn tập | Giữ màn bài ôn như HSA hiện nay | Orchestrator chấp nhận 2026-11-30 |
 
 ## Nhật ký review
 
