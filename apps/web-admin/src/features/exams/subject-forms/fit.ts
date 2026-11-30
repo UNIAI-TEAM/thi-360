@@ -22,7 +22,7 @@ export type FitReason =
   | "POSITION_CONDITION"
   /** MT: nhóm có điều kiện từng chùm. */
   | "SET_CONDITION"
-  /** MT: nhóm câu đơn hoặc điền đáp án có phạm vi kiến thức riêng (trừ HSA) hoặc nhãn riêng. */
+  /** MT: nhóm có phạm vi MAPID cũ chưa chuyển, có nhãn riêng ở nơi không có ô, hoặc nhóm đơn V-ACT có năng lực riêng. */
   | "BLOCK_SCOPE_OR_TAGS"
   /** MT: `answerQuotas` không thuộc một trong ba dạng. */
   | "ANSWER_QUOTAS_SHAPE"
@@ -115,7 +115,7 @@ function answerQuotasFit(section: ExamSection): boolean {
   return types.every((type) => ANSWER_QUOTA_TYPES.includes(type)) && new Set(types).size === types.length;
 }
 
-function matrixFormReason(section: ExamSection, entry: SubjectFormEntry): FitReason | null {
+function matrixFormReason(section: ExamSection, entry: SubjectFormEntry, context: FitContext): FitReason | null {
   // Chỉ bỏ qua phạm vi/chỉ tiêu riêng cấp nhóm khi môn thực sự ở chế độ quy tắc MAPID (mapidViewMode !== null);
   // dữ liệu cũ chưa chuyển đổi hoặc có tag nguồn khi không có khung Nguồn chùm phải rơi về MD để xem/sửa được.
   const inMapidMode = mapidViewMode(section) !== null;
@@ -126,7 +126,8 @@ function matrixFormReason(section: ExamSection, entry: SubjectFormEntry): FitRea
     if ((block.childConditions?.length ?? 0) > 0) return "POSITION_CONDITION";
     if ((block.slots?.length ?? 0) > 0) return "SET_CONDITION";
     if ((!isSet || !entry.setSource) && block.tagCodes.length > 0) return "BLOCK_SCOPE_OR_TAGS";
-    if (!isSet && (block.knowledgeScope?.competencyCodes?.length ?? 0) > 0) return "BLOCK_SCOPE_OR_TAGS";
+    // V-ACT: MT không có ô năng lực riêng của nhóm đơn, mở MD để xem và sửa được.
+    if (context.kindCode === "VACT" && !isSet && (block.knowledgeScope?.competencyCodes?.length ?? 0) > 0) return "BLOCK_SCOPE_OR_TAGS";
     if (!inMapidMode && hasOwnScope(block.knowledgeScope)) return "BLOCK_SCOPE_OR_TAGS";
   }
   if (!answerQuotasFit(section)) return "ANSWER_QUOTAS_SHAPE";
@@ -148,6 +149,6 @@ function rowsFormReason(section: ExamSection, context: FitContext): FitReason | 
 }
 
 export function fitsForm(section: ExamSection, entry: SubjectFormEntry, context: FitContext): FitResult {
-  const reason = commonReason(section, entry) ?? (entry.form === "MATRIX" ? matrixFormReason(section, entry) : rowsFormReason(section, context));
+  const reason = commonReason(section, entry) ?? (entry.form === "MATRIX" ? matrixFormReason(section, entry, context) : rowsFormReason(section, context));
   return reason ? unfit(reason) : FITS;
 }

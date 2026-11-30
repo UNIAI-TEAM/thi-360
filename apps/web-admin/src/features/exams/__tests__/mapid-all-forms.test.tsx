@@ -373,6 +373,17 @@ describe("AC-C4 đề cũ giữ dữ liệu, chuyển tường minh", () => {
     expect(withoutMappingDefaults(sent.topicQuotas)).toEqual(withoutMappingDefaults(section.topicQuotas));
   });
 
+  it.each(["HSA", "QDA", "BCA", "SPT", "SP2E"])("%s Toán: nhóm đơn có năng lực riêng vẫn mở MT, đổi chế độ MAPID rồi lưu giữ nguyên năng lực", async (kind) => {
+    const user = userEvent.setup();
+    const { server } = await open(kind, parts("TOAN", [row("r1", { knowledgeScope: { nodeIds: [], competencyCodes: ["NL"] } })]));
+    expect(document.querySelector('[data-form-kind="MATRIX"]')).not.toBeNull();
+    await user.click(matrixMode());
+    await save(user);
+    const section = await saved(server);
+    expect(section.mapidMode).toBe("MATRIX");
+    expect((section.blocks as Wire[])[0]!.knowledgeScope).toEqual({ nodeIds: [], competencyCodes: ["NL"] });
+  });
+
   it("đề mới lưu sửa khác: không tự ghi mapidMode", async () => {
     const user = userEvent.setup();
     const { server } = await open("QDA", parts("ANH", rows()));

@@ -102,7 +102,7 @@ describe("Khớp biểu mẫu: một điều không khớp, một mình (FTM R-2
     expect(mt("VACT", "TOAN", {}, [block("a", { knowledgeScope: scope })])).toBe("BLOCK_SCOPE_OR_TAGS");
     expect(mt("VACT", "TOAN", {}, [block("a"), setBlock("c", 1, 3, { knowledgeScope: scope, tagCodes: ["T"] })])).toBe("BLOCK_SCOPE_OR_TAGS");
     expect(mt("VACT", "TOAN", {}, [block("a"), setBlock("c", 1, 3, { tagCodes: ["T"] })])).toBe("FITS");
-    // Năng lực riêng của nhóm đơn không có ô trong MT và không thuộc quy tắc MAPID.
+    // V-ACT: năng lực riêng của nhóm đơn không có ô trong MT và không thuộc quy tắc MAPID.
     expect(mt("VACT", "TOAN", { mapidMode: "ALL" }, [block("a", { knowledgeScope: { nodeIds: [], competencyCodes: ["NL"] } })])).toBe("BLOCK_SCOPE_OR_TAGS");
     // Chưa chuyển sang MAPID (mapidMode undefined): phạm vi cũ cấp nhóm (kể cả trên chùm) rơi về MD.
     expect(mt("QDA", "TOAN", {}, [block("a", { knowledgeScope: scope })])).toBe("BLOCK_SCOPE_OR_TAGS");
@@ -116,6 +116,21 @@ describe("Khớp biểu mẫu: một điều không khớp, một mình (FTM R-2
     // Khi môn đã ở chế độ MAPID (mapidMode: "MATRIX"): phạm vi MAPID cũ bị bỏ qua bởi bộ biên dịch nên vẫn khớp.
     expect(mt("QDA", "TOAN", { mapidMode: "MATRIX" }, [block("a", { knowledgeScope: scope })])).toBe("FITS");
   });
+
+  it.each([["HSA", "TOAN"], ["HSA", "SU"], ["QDA", "LY"], ["BCA", "TOAN"], ["BCA", "SU"], ["SPT", "TOAN"], ["SP2E", "TOAN"]])(
+    "MT %s:%s: năng lực riêng của nhóm đơn vẫn mở MT khi ở chế độ MAPID; còn dữ liệu MAPID cũ thì mở MD",
+    (kind, subject) => {
+      const own = { knowledgeScope: { nodeIds: [], competencyCodes: ["NL"] } };
+      const blocks =
+        subject === "LY"
+          ? [block("a", { questionCount: 14, ...own }), setBlock("c", 2, 3), block("f", { questionType: "SHORT_ANSWER", questionCount: 1 })]
+          : [block("a", own), setBlock("c", 1, 3)];
+      expect(mt(kind, subject, {}, blocks)).toBe("FITS");
+      expect(mt(kind, subject, { mapidMode: "ALL" }, blocks)).toBe("FITS");
+      expect(mt(kind, subject, { mapidMode: "MATRIX" }, blocks)).toBe("FITS");
+      expect(mt(kind, subject, { knowledgeScope: { nodeIds: ["m1"] } }, blocks)).toBe("BLOCK_SCOPE_OR_TAGS");
+    },
+  );
 
   it("MT: chỉ tiêu chủ đề riêng của nhóm làm rơi khi chưa ở chế độ MAPID; chỉ tiêu có lọc lớp ở môn ẩn lớp rơi về GRADE_REQUIRED_HIDDEN", () => {
     const topic = { id: "t", name: "t", nodeIds: ["n"], count: 2, enforcement: "REQUIRED" as const };
