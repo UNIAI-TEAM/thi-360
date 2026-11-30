@@ -1,6 +1,6 @@
 # Plan triển khai: Dạng đề TSA
 
-> **Trạng thái:** đang review · **Phiên bản:** 4 (sửa theo review vòng 3) · **Đặc tả:** `docs/specs/2026-11-30-dang-de-tsa.md` (TSA) phiên bản 8, G1 đạt 2026-11-30
+> **Trạng thái:** vòng review đóng, chờ G2 · **Phiên bản:** 5 (sửa theo review vòng 4) · **Đặc tả:** `docs/specs/2026-11-30-dang-de-tsa.md` (TSA) phiên bản 8, G1 đạt 2026-11-30
 >
 > **Theo dõi:** issue cha `UNI-2921`. Sub-issue cho từng task mở sau G2, khi M.Trường cho phép. Dừng ở G2: chưa có G3 thì không mở lane, không viết mã.
 >
@@ -232,7 +232,7 @@ T4 đo bộ giải thuần (không CSDL) trên đề 100 câu dạng TSA FULL ng
 | P-12 | `TOPIC_MATRIX` và độ khó vị trí đọc thuộc tính riêng của câu con; tiêu chí cũ giữ cách thừa kế từ ngữ liệu | D-24 đếm theo câu con; `QuestionSourceAdapter` hôm nay lấy `coalesce` với ngữ liệu |
 | P-13 | Điểm móc gọi do T1 đặt, thân rỗng; T6, T8 chỉ viết lớp cài đặt | Hai task không cùng sửa `ExamService`, `ExamCheckRules` |
 | P-14 | `matchUi` mặc định vẫn là `select` tới T10; T10 chuyển từng đường sang `drag` | Không để kéo thả lộ ra màn làm bài trước task nối luồng |
-| P-15 | Thẻ bài (`ProductCard`) có thêm `maxPoints` và `parts: [{name, questionCount, durationMinutes}]`, chỉ ghi khi kỳ có `structureRules`; kỳ khác không có khóa mới. Cờ đi từ exam sang commerce qua SPI (`PublishedExamPort`), không qua `config` đã công bố | AC-41, AC-89 đòi thẻ hiện thang 13 và phần Toán 39 câu, 55 phút; thẻ hôm nay chỉ có hai khoảng tổng |
+| P-15 | Thẻ bài (`ProductCard`) có thêm `maxPoints` và `parts: [{name, questionCount, durationMinutes}]`, chỉ ghi khi kỳ có `structureRules`; kỳ khác không có khóa mới. Cờ đi từ exam sang commerce qua SPI (`PublishedExamPort`), không qua `config` đã công bố. Cờ phản ánh hồ sơ ở **lần chiếu gần nhất**; migration nào đổi `structure_rules` của kỳ đã có bài bán phải nêu rõ lúc chạy rebuild storefront | AC-41, AC-89 đòi thẻ hiện thang 13 và phần Toán 39 câu, 55 phút; thẻ hôm nay chỉ có hai khoảng tổng |
 
 # Phần C: Pipeline
 
@@ -339,14 +339,14 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 - Quy trình trong `baseline/README`: (1) trên `B`, viết harness và ghi chuẩn bằng `-Dbaseline.record=true`; lớp ghi từ chối khi cây `backend/src/main` khác `B`; (2) chốt tất cả thành commit `H` (cha là `B`), gồm cả hash; manifest **không** ghi SHA của chính `H`; (3) `run-manifest.json` ngoài repo ghi `H` và SHA-256 của thư mục `baseline/`; (4) runner sạch: checkout `H`, kiểm `git diff B H -- backend/src/main backend/pom.xml` rỗng và SHA-256 khớp, rồi chạy **chỉ đọc**. `Q` dùng cùng corpus, cùng SHA-256, chỉ khác `BaselineAdapter.java` khi chữ ký sản phẩm đổi. PR của T0 đưa nguyên `H` vào `integration/tsa`.
 - `tsa/appendix-a.json`, `appendix-b.json`, `reading-positions.json` (B3).
 
-**Phạm vi sửa:** `backend/src/test/resources/{baseline,tsa}/**`, `backend/src/test/java/vn/unicom/thi360/exam/baseline/**`, `backend/src/test/java/vn/unicom/thi360/exam/domain/solver/SolverSeedStabilityTest.java`.
+**Phạm vi sửa:** `backend/src/test/resources/{baseline,tsa}/**`, `backend/src/test/java/vn/unicom/thi360/exam/baseline/**` (gồm hai lớp kiểm độ nhạy), `backend/src/test/java/vn/unicom/thi360/exam/domain/solver/SolverSeedStabilityTest.java`.
 
 **Ngoài phạm vi:** mã sản phẩm; sửa kỳ vọng của kiểm thử đang có; mẫu TSA (T8).
 
 **Nghiệm thu:**
 
 - AC-1: trên `H` (cha `B`), checkout sạch, năm lớp xanh ở hai lượt liên tiếp và trên hai máy khác nhau, cùng hash; đủ 9 kỳ. (xanh trước)
-- AC-2: kiểm độ nhạy của bộ kiểm (không phải đỏ trước của mã sản phẩm): đổi một byte của mỗi nhóm hash (cấu trúc, kiểm, đề, điểm) trên bản tạm thì đỏ; đổi thứ tự lỗi thì đỏ; `baseline.record` ở cây sản phẩm khác `B` bị từ chối; SHA-256 của `baseline/` sai thì bộ chạy dừng.
+- AC-2: kiểm độ nhạy của bộ kiểm (không phải đỏ trước của mã sản phẩm), hai loại tách rời. (a) Phép so: corpus đã ghim giữ nguyên; làm sai **kết quả thực tế** ở đầu vào của từng hàm so (cấu trúc, kiểm, đề, điểm) thì đúng assertion của nhóm đó đỏ, nêu nhóm, kỳ vọng và thực tế; đảo thứ tự lỗi báo khác thứ tự. (b) Kiểm đầu vào: SHA-256 của `baseline/` sai thì dừng trước khi so; `baseline.record` ở cây sản phẩm khác `B` bị từ chối.
 - AC-3: `appendix-a.json` đủ 40 vị trí, `appendix-b.json` đủ mọi ô, `reading-positions.json` đủ 10 vị trí, mỗi số khớp đặc tả khi hai người đọc độc lập; tổng theo lớp và độ khó bằng tổng ghi ở đặc tả.
 - AC-4: hai cấu hình chạy riêng: `max-topic-quotas = 12` cho 12 chỉ tiêu và chặn 13; mặc định 8 cho 8 và chặn 9.
 
@@ -358,7 +358,7 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 **Kiểm thử:**
 
 - AC-1: `StructureByteStabilityIT`, `CheckResultStabilityIT`, `PaperSeedStabilityIT`, `GradingStabilityIT`, `SolverSeedStabilityTest` (mới), `BE-IT StructureByteStabilityIT,CheckResultStabilityIT,PaperSeedStabilityIT,GradingStabilityIT` và `BE-UT SolverSeedStabilityTest`, log hai lượt
-- AC-2: log của bốn lần chạy với bản tạm bị sửa, trong gói bằng chứng
+- AC-2: `BaselineComparatorTest` (mới; bốn nhóm, đảo thứ tự) và `BaselinePreflightTest` (mới; digest sai, record bị từ chối), `BE-UT BaselineComparatorTest,BaselinePreflightTest`
 - AC-3: `TsaReferenceDataTest` (mới: tổng theo lớp, độ khó, môn), `BE-UT TsaReferenceDataTest`; bảng đối chiếu của hai người đọc
 - AC-4: `TopicQuotaLimitIT` (mới, hai lớp con mỗi lớp một `@TestPropertySource`), `BE-IT TopicQuotaLimitIT`
 - Hồi quy: `BE-ALL` trên cloud runner
@@ -622,7 +622,8 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 - AC-3: ma trận 42,5 % quy đổi đúng ở kiểm toàn bài; tỷ lệ nguyên của kỳ khác cho cùng kết quả như trước (TSA AC 99). (xanh trước cho vế sau)
 - AC-4: kỳ cũ: dòng phần còn lại giữ `positionRange` rỗng, B 1–4; đối chứng chùm và dòng bỏ qua tổng 6 (TSA AC 101). Presenter vẫn đếm **theo từng phần**; dải toàn bài của TSA AC 89 không thuộc presenter mà kiểm ở T17, T18. (xanh trước)
 - AC-5: không còn chỗ đọc thẳng ngoài danh sách cho phép.
-- AC-6: thẻ của bài TSA đã công bố trả từ API danh sách thật (TSA AC 41, 89): `SUBJECT_HOA` 13 câu, 20 phút, `maxPoints` 13; FULL đã sửa 99 câu, 145 phút, `maxPoints` 99 và phần Toán 39 câu, 55 phút. Công bố lại thì thẻ đổi theo; thẻ đã lưu từ trước (không có khóa mới) vẫn đọc được; thẻ của 9 kỳ giống từng byte. Hai hồ sơ cùng hình dạng số, một có `structureRules` một không: chỉ hồ sơ có mới ra khóa mới, đọc lại ở API sau tính giá và sau công bố lại. Thẻ JSON cũ thật (EXAM, BUNDLE) đọc lại không đổi. Bàn giao cho T16 phản hồi danh sách thật của ba phạm vi: FULL đã sửa, `TSA_PART_READING`, `TSA_SUBJECT_HOA`. (đỏ trước)
+- AC-6: thẻ của bài TSA đã công bố trả từ API danh sách thật (TSA AC 41, 89): `SUBJECT_HOA` 13 câu, 20 phút, `maxPoints` 13; FULL đã sửa 99 câu, 145 phút, `maxPoints` 99 và phần Toán 39 câu, 55 phút. Công bố lại thì thẻ đổi theo; thẻ đã lưu từ trước (không có khóa mới) vẫn đọc được; thẻ của 9 kỳ giống từng byte. Hai hồ sơ cùng hình dạng số, một có `structureRules` một không: chỉ hồ sơ có mới ra khóa mới, đọc lại ở API sau tính giá và sau công bố lại. Thẻ JSON cũ thật (EXAM, BUNDLE) đọc lại không đổi. Cùng một bài đổi cờ hồ sơ: thẻ giữ hình dạng cũ tới lần chiếu lại, rebuild thì đổi. Bàn giao cho T16 phản hồi danh sách thật của ba phạm vi: FULL đã sửa, `TSA_PART_READING`, `TSA_SUBJECT_HOA`. (đỏ trước)
+- AC-7: đường chiếu thẻ của commerce lấy cờ và số liệu chỉ qua `exam.spi` (`RULES.md` "Ranh giới module").
 
 **Ảnh hưởng ngoài task:**
 
@@ -642,6 +643,7 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 - AC-4: `ExamStructurePresentationTest` ca kỳ cũ, `BE-UT ExamStructurePresentationTest` và `BE-IT StructureByteStabilityIT,CheckResultStabilityIT`
 - AC-5: `BlockCountReadersTest` (mới), `BE-UT BlockCountReadersTest`
 - AC-6: `TsaProductCardIT` (mới; công bố thật, gọi API danh sách; ca hai hồ sơ, thẻ cũ, bộ đề), `BE-IT TsaProductCardIT,OpenApiExportIT`: schema `ProductCard` trong bản full có `maxPoints`, `parts`, không bắt buộc
+- AC-7: `StorefrontModuleBoundaryTest` (mới; mã sản phẩm `commerce/**` chỉ dùng `exam.spi`, không import nội bộ exam, không SQL vào schema `exam`; có mẫu vi phạm chứng minh bộ kiểm bắt được), `BE-UT StorefrontModuleBoundaryTest`
 - Hồi quy: `BE-IT ExamCheckRealTemplatesIT,ExamCheckCompletionIT,ExamCheckUnitReuseIT,ExamLiteratureRowsIT,PublishedExamPortIT,ExamOverviewIT,ExamPublishedTotalsIT` và `BE-UT LiteratureScaleTest`
 - Rủi ro: đỏ trước ở AC-1, AC-2, AC-6; tổng tỷ lệ 90 % và 110 % không ném lỗi ở đường đọc
 - Dữ liệu: cấu trúc dựng trong kiểm thử
@@ -1599,3 +1601,4 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 | 1 | 2026-11-30 | Codex `gpt-6.2-astra`, high, `customlocal` (nhật ký phiên `01a22c14` đã mở kiểm) | 7, sửa cả 7 ở bản 2 | 9, sửa cả 9 ở bản 2 | 1, sửa ở bản 2 | 3 do reviewer tự bác (P1-19, P1-20, P1-21). `needs-human` P1-18: bản 2 để người merge, đã hỏi Orchestrator (Q-P1) | `reviews/plan-round-1.md` |
 | 2 (delta, structure, prose) | 2026-11-30 | Codex `gpt-6.2-astra`, high, `customlocal` (nhật ký phiên `01a22c2c` đã mở kiểm) | 5, sửa cả 5 ở bản 3 | 6, sửa cả 6 ở bản 3 | 1, sửa ở bản 3 | 2 do reviewer tự bác (P2-13, P2-14) | `reviews/plan-round-2.md` |
 | 3 (delta) | 2026-11-30 | Codex `gpt-6.2-astra`, high, `customlocal` (nhật ký phiên `01a22c3a` đã mở kiểm) | 3, sửa cả 3 ở bản 4 | 2, sửa cả 2 ở bản 4 | 1, sửa ở bản 4 | 3 do reviewer tự bác (P3-7, P3-8, P3-9) | `reviews/plan-round-3.md` |
+| 4 (delta) | 2026-11-30 | Codex `gpt-6.2-astra`, high, `customlocal` (nhật ký phiên `01a22c45` đã mở kiểm) | 0 | 2, sửa cả 2 ở bản 5 | 1, sửa ở bản 5 | 1 do reviewer tự bác (P4-4). Vòng đóng; ba sửa ở bản 5 không qua review lại | `reviews/plan-round-4.md` |
