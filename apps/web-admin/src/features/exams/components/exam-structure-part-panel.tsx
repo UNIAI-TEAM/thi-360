@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, cn, focusRing, FormField, Input } from "@thi360/ui";
-import { Lock, Plus, TriangleAlert } from "lucide-react";
+import { Lock, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { rowAddState } from "../literature-rows";
 import { AddRowButton } from "./add-row-button";
