@@ -127,7 +127,12 @@ describe("AC-B2 thêm dòng rồi sửa, lưu", () => {
     boot({ kind: "SP2E", parts: oneSection(wireSection("sec-van", "VAN", [wireBlock("w", { name: "Viet", questionType: "ESSAY", questionCount: 1, omitted: true })], { questionCount: 0 })) });
     openStructure("?section=sec-van");
     await opened();
-    expect(screen.queryByRole("button", { name: /Thêm dòng|Xóa dòng/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Thêm dòng" })).toBeNull();
+    // R2-4: nút xóa giữ chỗ, tắt và nêu lý do như màn nhóm (DESIGN 5.14).
+    const remove = screen.getByRole("button", { name: "Xóa dòng Viet" });
+    expect(remove).toHaveAttribute("aria-disabled", "true");
+    await userEvent.setup().hover(remove);
+    expect((await screen.findAllByText("Không xóa được dòng tạm bỏ qua")).length).toBeGreaterThan(0);
   });
 });
 

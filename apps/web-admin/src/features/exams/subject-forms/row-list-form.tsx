@@ -313,7 +313,7 @@ export function RowListForm({
                               >
                                 {t("table.edit")}
                               </Button>
-                              {addRemove && block.omitted !== true && (
+                              {addRemove && (
                                 <IconButton
                                   tone="danger"
                                   icon={<X />}
@@ -323,7 +323,7 @@ export function RowListForm({
                                   tooltip={
                                     removableRow(section, block.id, saved)
                                       ? labelBeforeName(t, "deleteAria", "name")
-                                      : t(omittedWhenSaved(saved, block.id) ? "deleteSavedOmitted" : "deleteLast")
+                                      : t(block.omitted === true ? "deleteOmitted" : omittedWhenSaved(saved, block.id) ? "deleteSavedOmitted" : "deleteLast")
                                   }
                                   disabled={!removableRow(section, block.id, saved)}
                                   className="size-8"
