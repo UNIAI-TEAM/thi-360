@@ -42,5 +42,12 @@ FROM aligned;
 SELECT 'covered', count(*) FROM aligned x JOIN attempt.attempt a ON a.id = x.id
 WHERE (a.timing = 'SHARED' AND a.deadline_at = x.deadline)
    OR EXISTS (SELECT 1 FROM attempt.attempt_part p WHERE p.attempt_id = x.id AND p.state = 'OPEN' AND p.deadline_at = x.deadline);
+
+DO $$
+BEGIN
+  IF (SELECT min(window_start) FROM aligned) < clock_timestamp() + interval '60 seconds' THEN
+    RAISE EXCEPTION 'khoảng đích bắt đầu chưa tới 60 giây sau lúc commit; không đổi dữ liệu';
+  END IF;
+END $$;
 COMMIT;
 SELECT 'committed', to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');

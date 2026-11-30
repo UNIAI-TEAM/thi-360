@@ -23,9 +23,9 @@ const CONFIG = parseConfig(ENV);
 export const HEARTBEAT_MS = 30_000; // attempt-player/edit-session.ts
 const ANSWER_DEBOUNCE_MS = 800; // attempt-player/save-queue.ts
 const POSITION_DEBOUNCE_MS = 400; // attempt-player/save-queue.ts
-export const PREPARING_FAST_POLL_MS = 1000; // attempt-prepare/preparing-screen.tsx
-export const PREPARING_SLOW_POLL_MS = 5000;
-export const PREPARING_BUSY_AFTER_MS = 90_000;
+const PREPARING_FAST_POLL_MS = 1000; // attempt-prepare/preparing-screen.tsx
+const PREPARING_SLOW_POLL_MS = 5000;
+const PREPARING_BUSY_AFTER_MS = 90_000;
 const PREPARING_GIVE_UP_MS = 300_000;
 export const STATE_AFTER_DEADLINE_MS = 500; // attempt-player.tsx
 const GRADING_POLL_MS = 3000; // attempt-result/api.ts
@@ -98,7 +98,7 @@ export function sleepUntil(epochMs) {
   if (wait > 0) sleep(wait / 1000);
 }
 
-export function jitter(ms, ratio) {
+function jitter(ms, ratio) {
   return ms * (1 - ratio + Math.random() * 2 * ratio);
 }
 
@@ -250,7 +250,7 @@ export function startAttempt(student, entitlementId) {
   }
 }
 
-export function assetIdsIn(html) {
+function assetIdsIn(html) {
   const ids = [];
   const re = /data-asset-id="([0-9a-fA-F-]{36})"/g;
   for (let m = re.exec(html ?? ""); m; m = re.exec(html ?? "")) ids.push(m[1]);

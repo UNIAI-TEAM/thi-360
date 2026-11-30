@@ -7,8 +7,8 @@ Dữ liệu đi kèm trong `2026-11-deadline/`:
 - ba truy vấn của AC-47 `queries-<lượt>.txt` (`perf/seed/queries/*.sql`) và truy vấn kiểm chung `post-run-<lượt>.txt` (`perf/stack/measure/post-run.sql`);
 - số đo Prometheus trong cửa sổ đóng bài `prom-close-window-<lượt>.jsonl`;
 - độ trễ ở hai cổng nginx theo nhóm request trong cùng cửa sổ `edge-window-<lượt>.json`;
-- đầu ra của `deadline-align` `align-burst-<n>.log`; số đo chọn phần phía cơ sở dữ liệu `choice-<lượt>.txt`;
-- ảnh chụp bảng Grafana `thi360-exam` của lượt `sci-2` `grafana-sci-2.webp`.
+- đầu ra của `deadline-align` `align-burst-<n>.txt` (1000 lượt được dời, khoảng đích, khoảng cách tới commit); số đo chọn phần phía cơ sở dữ liệu `choice-<lượt>.txt`;
+- ảnh chụp bảng Grafana `thi360-exam` của lượt `sci-2` `grafana-sci-2.webp`. Chỉ có ảnh của lượt cuối: mỗi lượt bắt đầu bằng `down.sh -v` nên Prometheus mất dữ liệu của lượt trước, và ảnh chưa được chụp trước khi gỡ ở các lượt `standard`, `burst`, `anh`, `sci-1`. Số Prometheus của mọi lượt nằm trong `prom-close-window-<lượt>.jsonl`, lấy trước khi gỡ.
 
 Log nginx (khoảng 40–80 MB mỗi lượt), CPU từng giây và kết nối PostgreSQL không commit; giữ trong thư mục Run, `reports/PERF-5/runs/<lượt>/`.
 
