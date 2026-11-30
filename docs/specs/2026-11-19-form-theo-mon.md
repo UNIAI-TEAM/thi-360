@@ -689,6 +689,80 @@ Nguyên văn bản 3 gửi M.Trường; số và phương án ở đây là củ
 | **A (đề nghị)** | Giữ 138 cho phần đã duyệt, báo FTM riêng 23, ghi tổng phạm vi 161 (tạm tính) để thấy việc phát sinh | Báo cáo có hai dòng tiến độ; tỷ lệ của phần đã duyệt không đổi |
 | B | Gộp: mẫu số mới 161 từ ngày anh duyệt, ghi ngày và quyết định | Tỷ lệ hoàn thành đợt 3 giảm một lần khi đổi mẫu số, dù việc đã làm không mất |
 
+## 13. Phụ lục 2026-11-30 (`UNI-2915`): độ khó dòng với môn, Ngữ văn thêm xóa dòng, bộ chọn MAPID kiểu HSA cho mọi dạng đề
+
+Nguồn: uniworkos `UNI-1737`, `UNI-1736`; quyết định của M.Trường 2026-11-30 (ES-D-1, ES-D-2, ES-D-3). Phụ lục thay R-5, R-6, R-7, R-8, R-12 ở chỗ nói khác. AC lấy nguyên số của issue.
+
+### R-16 Độ khó của dòng nằm trong độ khó của môn
+
+Áp cho mọi dạng đề, mọi môn và mọi màn khai hai mức (DS, MT, MD; `sections`, `subjectPool`, `options[].sections`).
+
+- **Số so sánh là số câu.** Ma trận `COUNT` lấy số đã khai; `PERCENT` đủ 100% quy ra số câu bằng cùng phép phần dư lớn nhất với bộ giải; chưa đủ 100% thì mức đó chưa tham gia (lỗi tỷ lệ báo riêng). Ma trận kết hợp lấy tổng cột độ khó. Chỉ tham gia khi `basis = QUESTION`. Mẫu số của môn là `questionCount`; môn lấy phần còn lại của phần tự chọn lấy số câu lớn nhất có thể.
+- **Đã khai** là có ít nhất một mức có số lớn hơn 0. Môn đã khai đủ số câu của môn thì mức để trống của môn tính là 0; môn khai chưa đủ thì mức để trống không có trần. Dòng đã khai thì mức để trống là 0. Dòng `omitted` không tham gia.
+- **Mức áp dụng** (`REQUIRED` hay `REFERENCE`) không đổi quy tắc: BCA, V-ACT, SPT, SP2E, H-SCA, V-SAT mặc định Chỉ đối chiếu, nếu chỉ xét Bắt buộc thì AC-A6 không có tác dụng ở các kỳ đó.
+- **R-16a** Ở mỗi mức có trần, tổng các dòng đã khai không vượt số của môn.
+- **R-16b** Mọi dòng của môn đều khai: ở mỗi mức có trần, tổng các dòng phải bằng số của môn.
+- **R-16c** Một trong hai bên chưa khai: không có lỗi.
+- **Nhập (AC-A1, A2).** Ô của dòng hiện số còn lại, ô của môn hiện tổng các dòng. Giá trị vi phạm R-16a không ghi vào bản nháp: chữ đang gõ giữ ở nhập thô, lỗi hiện tại ô (mức, số của môn, đã chia bao nhiêu), chặn lưu như R-15. Dữ liệu cũ đang vượt được sửa giảm dần.
+- **Kiểm tra (AC-A3, A4).** Web báo ở "Lỗi cần xử lý" kèm đích; máy chủ báo `SECTION_ROW_DIFFICULTY_MISMATCH` (nhóm `MATRIX`, mỗi mức một lỗi; `difficultyCode`, `dimension = DIFFICULTY`, `required` = số của môn, `available` = tổng các dòng). Lưu nháp dữ liệu đã lệch từ trước vẫn được; công bố bị chặn. Công bố kiểm lại riêng quy tắc này trên cấu trúc, nên kết quả kiểm tra lưu trước khi có quy tắc không mở cổng công bố; không đổi dấu luật chung để các bài khác không phải kiểm tra lại.
+
+### R-17 Ngữ văn thêm và xóa dòng
+
+- Môn `VAN` ở HSA, QDA, BCA, SPT, SP2E, THPTQG, H-SCA, V-SAT: `rowsEditable = ADD_AND_REMOVE`. V-ACT không có Ngữ văn (Tiếng Việt `VIETNAMESE` là MT, đã có thêm và xóa dòng). THPTQG Ngữ văn bỏ dòng chữ chỉ đọc và sửa được như kỳ khác; việc cấm công bố của mẫu có tự luận giữ nguyên.
+- Mục chỉ gồm dòng `omitted` (phần Viết 0 câu của SPT, SP2E, H-SCA, V-SAT) không có "Thêm dòng". Dòng `omitted` không xóa được. Không xóa được dòng đang tính cuối cùng của môn. Phần đã có 30 nhóm thì "Thêm dòng" tắt, có lý do.
+- **Dòng mới:** cuối mục, `templateGroupCode = null`, câu đơn Một đáp án 1 câu, điểm mỗi câu bằng điểm của dòng đang tính cuối cùng. Đổi được Câu đơn hoặc Câu chùm, số câu (số chùm × số câu mỗi chùm), tên, điểm mỗi câu và mọi điều kiện của dòng có sẵn. Dòng của mẫu giữ các trường chỉ đọc (R-7).
+- **Số câu:** `section.questionCount` = tổng các dòng đang tính. Mục nằm ở `part.sections`: `part.questionCount`, `questionCountOnPaper`, `questionCountRequired` cộng đúng phần chênh; mục ở `options`, `subjectPool` không đổi số của phần. Thứ tự câu đánh lại bằng cùng cách với `ExamStructurePresentation`.
+- **Điểm:** điểm mỗi câu không đổi. `part.maxPoints` (khi phần có khai) cộng phần chênh điểm. Khi lưu, máy chủ cộng phần chênh điểm của các mục `VAN` vào thang của bài (`RAW`: `maxScore`; `LINEAR`: `referenceMax`, và `maxScore` nếu trước đó bằng `referenceMax`), chỉ khi trước khi sửa tổng điểm đang khớp thang; đang lệch thì giữ nguyên thang cho người sửa ở bước 1. Điểm mỗi câu theo mẫu: HSA, QDA 1 (thang 50 thành 51 khi thêm một câu); BCA 25 (tự luận); SP2E 0,25 (mẫu 2026) hoặc 0,2 (mẫu cũ); SPT 0,3; THPTQG 0,8, 2, 4 theo dòng; H-SCA 1; V-SAT 6.
+- **Khóa theo mẫu:** `fixedCounts`, `fixedBlockCounts` không áp cho mục `VAN` ở web và máy chủ: không có `STRUCTURE_COUNT_LOCKED`, `BLOCK_COUNT_LOCKED` ở mục `VAN`, và phần chứa `VAN` được lệch đúng bằng phần lệch của `VAN`. Mục khác vẫn khóa. `answerTypeLocked`, `omittedLocked` giữ nguyên.
+- Chỉ tiêu cấp môn nhắc tới dòng bị xóa (`groupIds`) được bỏ mã của dòng đó. Quy tắc MAPID của dòng bị xóa thành quy tắc của nhóm đã xóa và chặn lưu cho tới khi sửa hoặc xóa quy tắc (như MT).
+
+### R-18 Bộ chọn MAPID kiểu HSA cho mọi dạng đề
+
+Hai luồng của `mapidFlow`:
+
+- `HSA_RULES`: chọn chế độ và bảng quy tắc ở mức môn, nhóm chọn trong hộp thoại.
+- `ROW_RULES`: như trên, thêm bảng quy tắc riêng trong màn sửa của từng dòng (hộp thoại khóa ở dòng đó, cây giới hạn trong môn). Cùng một danh sách `mapidRules`: quy tắc không có `groupId` là của môn, quy tắc có `groupId` là của dòng.
+
+| Dạng đề | Môn | Form | Trước | Sau |
+|---|---|---|---|---|
+| HSA, QDA, BCA | `TOAN`, `LY`, `HOA`, `SINH`, `SU`, `DIA` | MT | `HSA_RULES` | `HSA_RULES` (không đổi) |
+| SPT, SP2E | `TOAN` | MT | `HSA_RULES` | `HSA_RULES` (không đổi) |
+| V-ACT | `TOAN`, `VIETNAMESE` | MT | phạm vi và chỉ tiêu | `HSA_RULES` |
+| HSA, QDA, BCA | `VAN`, `ANH` | DS | phạm vi và chỉ tiêu ở dòng, chỉ tiêu ở môn | `ROW_RULES` |
+| V-ACT | `ANH` | DS | như trên | `ROW_RULES` |
+| V-ACT | `SCIENTIFIC_THINKING` | DS | như trên | `HSA_RULES` |
+| SP2E | `VAN`, `ANH` | DS | như trên | `ROW_RULES` |
+| SP2E | `LY`, `HOA`, `SINH`, `DIA`, `SU`, `ECON_LAW` | DS | như trên | `HSA_RULES` |
+| SPT, THPTQG | `VAN`, `ANH` | DS | như trên | `ROW_RULES` |
+| SPT, THPTQG | 9 môn còn lại của SPT, 10 môn còn lại của THPTQG | DS | như trên | `HSA_RULES` |
+| H-SCA | `VAN`, `ANH` | DS | như trên | `ROW_RULES` |
+| H-SCA | `TOAN`, `LY`, `HOA`, `SINH` | DS | như trên | `HSA_RULES` |
+| V-SAT | `VAN`, `ANH` | DS | như trên | `ROW_RULES` |
+| V-SAT | `TOAN`, `LY`, `HOA`, `SINH`, `SU`, `DIA` | DS | như trên | `HSA_RULES` |
+
+- **Giữ form DS** cho mọi môn DS. Form MT chưa có: ô theo từng chùm và điều kiện vị trí câu con (Lý, Hóa, Sinh, Sử, Địa, GDKT&PL của SPT, SP2E; THPTQG; H-SCA; V-SAT), nhập theo tỷ lệ (V-ACT, SPT, SP2E, H-SCA, V-SAT), tách dòng và audio (H-SCA Anh, V-ACT Tư duy khoa học), môn công nghệ và Tin có nhóm chung, nhóm riêng (THPTQG, SPT). Chuyển sang MT sẽ đẩy bài về MD hoặc mất các phần đó. MD của các cặp trong bảng dùng cùng bộ chọn.
+- **Ngoài phạm vi:** bài ôn tập (`buildMode = REVIEW`) dùng màn bài ôn như HSA hiện nay; kỳ do quản trị viên thêm ngoài 9 kỳ giữ màn mặc định.
+- **Ô theo từng chùm và điều kiện vị trí** giữ nguyên, vì là điều kiện của từng chùm và từng câu con. Chỉ tiêu mạch Chỉ đối chiếu không gắn MAPID của mẫu (V-ACT Tiếng Việt, V-SAT Anh, Địa, Văn) không phải dữ liệu bộ chọn cũ: hiện chỉ đọc, giữ khi đổi chế độ, vẫn có trong bảng đối chiếu khi môn có `mapidMode`.
+- **Máy chủ** nhận `mapidMode`, `mapidRules` ở cả 9 kỳ, mọi môn; kỳ khác vẫn `MAPID_KIND_NOT_ALLOWED`. Quy tắc ngân sách lồng nhau và mã xung đột không đổi; một dòng là một nhóm.
+- **Bài mới** chưa chọn gì hiện "Không giới hạn MAPID", không ghi `mapidMode` cho tới khi người dùng chọn.
+- **Bài cũ (AC-C4).** Môn còn `knowledgeScope.nodeIds` hoặc chỉ tiêu chủ đề gắn MAPID ở môn hay dòng mà chưa có `mapidMode`: hiện nguyên dữ liệu cũ, sửa và xóa được, kèm nút "Chuyển sang quy tắc MAPID". Nút dùng `convertLegacySection` (phạm vi thành quy tắc Nguồn, chỉ tiêu Bắt buộc theo câu thành "ít nhất N"); không chuyển tương đương được thì nút tắt và nêu lý do. Không tự chuyển khi mở (các môn MT của HSA giữ tự chuyển có từ trước). `PUT` không sửa gì giữ nguyên dữ liệu, sinh đề không đổi.
+- **Tách dòng:** dòng có quy tắc MAPID riêng không tách được, có lý do.
+
+### Mã lỗi, dữ liệu
+
+- Mã mới: `SECTION_ROW_DIFFICULTY_MISMATCH` (kiểm tra cấu trúc và cổng công bố). `MAPID_SUBJECT_NOT_ALLOWED` không còn được phát.
+- Không đổi lược đồ, không migration, không đổi mẫu đề của BA. Bài đã lưu mở ra nguyên vẹn (AC-B6, C4).
+
+### Điểm đã tự quyết, chờ xác nhận
+
+| Mã | Điểm | Chọn |
+|---|---|---|
+| ES-Q-1 | R-16 có áp cho phân bố Chỉ đối chiếu không | Có, vì AC-A6 nói mọi dạng đề |
+| ES-Q-2 | Thang điểm khi số câu Ngữ văn đổi | Giữ điểm mỗi câu, thang bằng tổng (HSA 50 thành 51); không chia lại điểm về thang cũ |
+| ES-Q-3 | Phần chỉ có tự luận tạm bỏ qua | Không có "Thêm dòng" |
+| ES-Q-4 | THPTQG Ngữ văn | Mở sửa, giữ cấm công bố |
+| ES-Q-5 | Bài ôn tập | Giữ màn bài ôn như HSA hiện nay |
+
 ## Nhật ký review
 
 | Vòng | Ngày | Người review | Chặn | Nên sửa | Nhỏ | Không nhận, lý do | Báo cáo |
