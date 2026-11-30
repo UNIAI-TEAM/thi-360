@@ -479,3 +479,42 @@ describe("R2-10 Văn nhiều phần: phần không sửa cũng theo khi điểm 
     expect(off[0]!.maxPoints).toBe(3.3);
   });
 });
+
+describe("T-2 (ES-D-8) bài cũ: phần lệch điểm từ trước thì maxPoints không đổi theo dòng", () => {
+  const turnOn = (kind: string, parts: ExamPart[], saved: ExamPart[]) =>
+    syncLiterature(
+      kind,
+      parts,
+      parts.map((item) => ({ ...item, sections: item.sections.map((value) => ({ ...value, blocks: value.blocks.map((row) => ({ ...row, omitted: false })) })) })),
+      saved,
+    );
+
+  it("BCA lưu bằng giao diện nền: dòng tự luận 25 điểm đang lược, phần 25 → bật lại vẫn 25", () => {
+    const saved = [part("p1", [section("van", "VAN", [block("e", points(25, { questionType: "ESSAY", questionCount: 1, omitted: true }))], { questionCount: 1 })], { maxPoints: 25 })];
+    expect(turnOn("BCA", saved, saved)[0]!.maxPoints).toBe(25);
+  });
+
+  it("THPTQG Văn lược Viết bài văn: phần 10 (dòng đang tính 6 điểm) → bật lại vẫn 10", () => {
+    const saved = [
+      part("p1", [
+        section("van", "VAN", [
+          block("r", points(0.8, { questionCount: 5 })),
+          block("n", points(2, { questionType: "ESSAY", questionCount: 1 })),
+          block("v", points(4, { questionType: "ESSAY", questionCount: 1, omitted: true })),
+        ], { questionCount: 6 }),
+      ], { maxPoints: 10 }),
+    ];
+    expect(turnOn("THPTQG", saved, saved)[0]!.maxPoints).toBe(10);
+  });
+
+  it("phần đang khớp thì vẫn đổi theo dòng (R-17): thêm dòng 0,8 điểm, 10 thành 10,8", () => {
+    const saved = [part("p1", [section("van", "VAN", [block("r", points(0.8, { questionCount: 5 })), block("n", points(6, { questionType: "ESSAY", questionCount: 1 }))], { questionCount: 6 })], { maxPoints: 10 })];
+    const added = syncLiterature(
+      "THPTQG",
+      saved,
+      saved.map((item) => ({ ...item, sections: item.sections.map((value) => addLiteratureRow(value, { ...newLiteratureRow(value, "Dòng 3"), requiredPointsPerQuestion: 0.8 })) })),
+      saved,
+    );
+    expect(added[0]!.maxPoints).toBe(10.8);
+  });
+});

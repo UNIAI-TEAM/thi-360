@@ -188,7 +188,7 @@ export function syncLiterature(kindCode: string, before: readonly ExamPart[], af
     // Như `LiteratureScale.change`: điểm đổi so với bản đã lưu, 0 khi một bên không tính được (dòng không rõ số câu, 0 câu,
     // thiếu điểm). Mỗi bước cộng phần chênh của "so với bản đã lưu" giữa trước và sau, nên sau nhiều bước `maxPoints` lệch
     // bản đã lưu đúng bằng phần máy chủ cộng vào thang. Không có bản đã lưu thì so với bước trước.
-    const points = round(
+    const followed = round(
       sum(
         literature.map((section) => {
           const last = previous.get(section.id)!;
@@ -202,6 +202,12 @@ export function syncLiterature(kindCode: string, before: readonly ExamPart[], af
         }),
       ),
     );
+    // ES-D-8: maxPoints của phần chỉ theo dòng khi ở bản đã lưu (hoặc bước trước) tổng điểm của phần đang khớp maxPoints,
+    // như máy chủ chỉ đổi thang khi tổng điểm đang khớp thang; bài lệch từ trước giữ nguyên để người dùng tự sửa.
+    const basePart = saved ? saved.find((item) => item.id === part.id) : old;
+    const baseTotals = basePart ? pathTotals([basePart], []) : [];
+    const partMatched = basePart?.maxPoints != null && baseTotals.length > 0 && baseTotals.every((total) => Math.abs(total - basePart.maxPoints!) <= 1e-6);
+    const points = partMatched ? followed : 0;
     const subjectPool = part.subjectPool?.map(sync);
     const options = part.options.map((option) => ({ ...option, sections: option.sections.map(sync) }));
     if (!touched && !quotasChanged && points === 0) return part;
