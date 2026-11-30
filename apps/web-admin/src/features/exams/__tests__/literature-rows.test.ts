@@ -437,3 +437,45 @@ describe("R2-9 Văn nhiều phần: không tính được điểm thì xét cả
     expect(addToFirst(saved, saved)[0]).toMatchObject({ questionCount: 11, maxPoints: 3.3 });
   });
 });
+
+describe("R2-10 Văn nhiều phần: phần không sửa cũng theo khi điểm cả bài thành không tính được", () => {
+  // Bản đã lưu: Phần 1 Đọc 10 × 0,3 (3 điểm); Phần 2 Viết đang tạm bỏ qua, chưa có điểm mỗi câu (cả bài tính được).
+  const saved = () => [
+    part("p1", [section("van1", "VAN", [block("a", points(0.3, { questionCount: 10 }))], { questionCount: 10 })], { maxPoints: 3 }),
+    part("p2", [section("van2", "VAN", [block("w", { questionType: "ESSAY", questionCount: 1, requiredPointsPerQuestion: null, omitted: true })], { questionCount: 0 })], { maxPoints: 7 }),
+  ];
+  const addToFirst = (parts: ExamPart[], base: ExamPart[]) =>
+    syncLiterature(
+      "SPT",
+      parts,
+      parts.map((item) => (item.id === "p1" ? { ...item, sections: item.sections.map((value) => addLiteratureRow(value, newLiteratureRow(value, "Dòng 2"))) } : item)),
+      base,
+    );
+  const turnOnWriting = (parts: ExamPart[], base: ExamPart[]) =>
+    syncLiterature(
+      "SPT",
+      parts,
+      parts.map((item) => (item.id === "p2" ? { ...item, sections: item.sections.map((value) => ({ ...value, blocks: value.blocks.map((row) => ({ ...row, omitted: false })) })) } : item)),
+      base,
+    );
+
+  it("thêm dòng ở Phần 1 (3,3) rồi bật lại Viết điểm trống: Phần 1 về 3 như máy chủ", () => {
+    const base = saved();
+    const added = addToFirst(base, base);
+    expect(added[0]!.maxPoints).toBe(3.3);
+    expect(turnOnWriting(added, base)[0]!.maxPoints).toBe(3);
+  });
+
+  it("bật lại Viết điểm trống rồi thêm dòng ở Phần 1: Phần 1 giữ 3", () => {
+    const base = saved();
+    expect(addToFirst(turnOnWriting(base, base), base)[0]!.maxPoints).toBe(3);
+  });
+
+  it("bật lại Viết rồi tắt: Phần 1 trở lại 3,3", () => {
+    const base = saved();
+    const added = addToFirst(base, base);
+    const on = turnOnWriting(added, base);
+    const off = syncLiterature("SPT", on, on.map((item) => (item.id === "p2" ? { ...item, sections: item.sections.map((value) => ({ ...value, blocks: value.blocks.map((row) => ({ ...row, omitted: true })) })) } : item)), base);
+    expect(off[0]!.maxPoints).toBe(3.3);
+  });
+});

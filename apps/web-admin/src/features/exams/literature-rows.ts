@@ -163,7 +163,8 @@ export function syncLiterature(kindCode: string, before: readonly ExamPart[], af
   const baseKnown = saved ? knownAcross(saved) : beforeKnown;
   const parts = after.map((part) => {
     const old = before.find((item) => item.id === part.id);
-    if (!old || old === part) return part;
+    // Phần không sửa vẫn phải xét khi điểm Văn của cả bài vừa thành tính được hay không tính được (R2-10).
+    if (!old || (old === part && afterKnown === beforeKnown)) return part;
     const previous = new Map(allSections(old).map((section) => [section.id, section]));
     let touched = false;
     let quotasChanged = false;
