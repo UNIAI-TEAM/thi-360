@@ -652,7 +652,9 @@ private fun CatalogListPane(
                 is LoadState.Loaded -> {
                     val page = load.value
                     if (page.tail == TailState.Idle) {
-                        LaunchedEffect(listState, page.items.size, page.nextPage, onLoadNextPage) {
+                        // isRefreshing is a key: a refresh failing within a frame
+                        // turns the tail Idle -> Loading -> Idle unseen.
+                        LaunchedEffect(listState, page.items.size, page.nextPage, state.isRefreshing, onLoadNextPage) {
                             val threshold = (page.items.size - PAGINATION_PREFETCH_THRESHOLD).coerceAtLeast(0)
                             snapshotFlow {
                                 val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0

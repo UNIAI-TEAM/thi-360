@@ -24,6 +24,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.Assert.assertEquals
@@ -436,6 +440,147 @@ class CatalogPagingTest {
             composeRule.waitUntilIdle { codes()?.size == 24 }
             assertEquals(all36.take(24), codes())
             assertEquals("refresh page 0, then page 1 only", listOf(0, 1), requestedPages.drop(pagesAtRefresh))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun tailRetryDuringARefreshThatFailsLoadsThePage() = withRefreshableFeed(firstPage1Fails = true) {
+        val gate = pressTailRetryDuringRefresh(fails = true)
+        gate.countDown()
+        composeRule.waitUntilIdle { !controller.state.value.isRefreshing && codes()?.size == 24 }
+        assertEquals(all36.take(24), codes())
+        assertEquals("failed refresh, then page 1 once", listOf(0, 1), pagesSinceRefresh())
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun tailRetryDuringARefreshThatSucceedsDoesNotSkipPages() = withRefreshableFeed(firstPage1Fails = true) {
+        val gate = pressTailRetryDuringRefresh(fails = false)
+        gate.countDown()
+        composeRule.waitUntilIdle { !controller.state.value.isRefreshing }
+        composeRule.waitForIdle()
+        assertEquals(all36.take(12), codes())
+        composeRule.onNodeWithTag(CatalogTestTags.LIST).performScrollToKey("RF-12")
+        composeRule.waitUntilIdle { codes()?.size == 24 }
+        assertEquals(all36.take(24), codes())
+        assertEquals("refresh page 0, then page 1 once", listOf(0, 1), pagesSinceRefresh())
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun refreshFailingBeforeTheNextFrameStillLoadsTheNextPage() = withRefreshableFeed(firstPage1Fails = false) {
+        val gate = startRefresh(fails = true)
+        // Holds the main thread from the moment the tail turns Loading until the refresh has failed, so the screen never
+        // composes the Loading tail.
+        val forced = AtomicBoolean(false)
+        val observer = CoroutineScope(Dispatchers.Unconfined)
+        observer.launch {
+            controller.state.collect {
+                val onMain = Looper.myLooper() == Looper.getMainLooper()
+                if (onMain && it.isRefreshing && tail() == TailState.Loading && forced.compareAndSet(false, true)) {
+                    gate.countDown()
+                    val deadline = System.currentTimeMillis() + 5_000L
+                    while (controller.state.value.isRefreshing && System.currentTimeMillis() < deadline) Thread.sleep(2)
+                }
+            }
+        }
+        try {
+            composeRule.onNodeWithTag(CatalogTestTags.LIST).performScrollToKey("RF-12")
+            composeRule.waitForIdle()
+            assertEquals("the race was not forced", true, forced.get())
+            composeRule.waitUntilIdle { !controller.state.value.isRefreshing && codes()?.size == 24 }
+            assertEquals(all36.take(24), codes())
+            assertEquals("failed refresh, then page 1 once", listOf(0, 1), pagesSinceRefresh())
+        } finally {
+            observer.cancel()
+        }
+    }
+
+    private inner class RefreshableFeed(
+        val controller: CatalogFeedController,
+        val all36: List<String>,
+        private val requestedPages: List<Int>,
+        private val refreshFails: AtomicBoolean,
+        private val refreshGate: AtomicReference<CountDownLatch?>,
+    ) {
+        private var pagesAtRefresh = 0
+
+        private fun page() = (controller.state.value.loadState as? LoadState.Loaded)?.value
+        fun tail() = page()?.tail
+        fun codes() = page()?.items?.map { it.code }
+        fun pagesSinceRefresh() = requestedPages.drop(pagesAtRefresh)
+
+        fun startRefresh(fails: Boolean): CountDownLatch {
+            val gate = CountDownLatch(1)
+            pagesAtRefresh = requestedPages.size
+            refreshFails.set(fails)
+            refreshGate.set(gate)
+            composeRule.runOnIdle { controller.pullToRefresh() }
+            composeRule.waitUntilIdle { controller.state.value.isRefreshing && refreshGate.get() == null }
+            return gate
+        }
+
+        fun pressTailRetryDuringRefresh(fails: Boolean): CountDownLatch {
+            composeRule.onNodeWithTag(CatalogTestTags.LIST).performScrollToKey("RF-12")
+            composeRule.waitUntilIdle { tail() is TailState.Error }
+            val gate = startRefresh(fails)
+            composeRule.onNodeWithTag(CatalogTestTags.LIST).performScrollToKey("__tail__")
+            composeRule.onNodeWithTag(CatalogTestTags.TAIL_RETRY).performScrollTo().assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            assertEquals("the press must show that the page will load", TailState.Loading, tail())
+            composeRule.onNodeWithTag(CatalogTestTags.TAIL_LOADING).assertIsDisplayed()
+            assertEquals("no page of the old list is requested during the refresh", listOf(0), pagesSinceRefresh())
+            return gate
+        }
+    }
+
+    private fun withRefreshableFeed(firstPage1Fails: Boolean, body: RefreshableFeed.() -> Unit) {
+        val all36 = (1..36).map { "RF-${it.toString().padStart(2, '0')}" }
+        val requestedPages = CopyOnWriteArrayList<Int>()
+        val refreshFails = AtomicBoolean(false)
+        val refreshGate = AtomicReference<CountDownLatch?>(null)
+        val failPage1 = AtomicBoolean(firstPage1Fails)
+        PortalTestHarness.create(initialTokens = CatalogTestFixtures.activeStudentTokens()) {
+            CatalogTestFixtures.installDefaultStorefrontRoutes(this)
+            respondDynamic("GET", "/api/v1/public/storefront/products") { req ->
+                val page = req.requestUrl?.queryParameter("page")?.toIntOrNull() ?: 0
+                requestedPages.add(page)
+                val gate = if (page == 0) refreshGate.getAndSet(null) else null
+                gate?.await(10, TimeUnit.SECONDS)
+                if ((gate != null && refreshFails.get()) || (page == 1 && failPage1.getAndSet(false))) {
+                    return@respondDynamic MockResponse().setResponseCode(500)
+                }
+                ContractFakeServer.jsonResponse(
+                    200,
+                    CatalogTestFixtures.productsPageFromCertifiedCard(
+                        codes = all36.drop(page * 12).take(12),
+                        page = page,
+                        totalItems = 36,
+                        totalPages = 3,
+                    ),
+                )
+            }
+        }.use { harness ->
+            val feedStore = CatalogFeedStore()
+            val deps = CatalogTestFixtures.createDependencies(harness, feedStore = feedStore)
+            composeRule.setContent {
+                CompositionLocalProvider(LocalCatalogDependencies provides deps) {
+                    Thi360App(preferences = AppPreferences(locale = AppLocale.VI))
+                }
+            }
+            val feed = RefreshableFeed(
+                controller = feedStore.getOrCreate("acc-catalog-1", 0L, deps),
+                all36 = all36,
+                requestedPages = requestedPages,
+                refreshFails = refreshFails,
+                refreshGate = refreshGate,
+            )
+            composeRule.waitUntilIdle {
+                composeRule.onAllNodesWithTag(CatalogTestTags.LIST).fetchSemanticsNodes().isNotEmpty() &&
+                    feed.codes()?.size == 12
+            }
+            feed.body()
         }
     }
 }

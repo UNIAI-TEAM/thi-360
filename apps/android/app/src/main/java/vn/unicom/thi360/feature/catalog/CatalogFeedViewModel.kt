@@ -305,7 +305,7 @@ class CatalogFeedController(
             // replaces the page, or until a failed refresh sets the tail back to Idle and the list asks again.
             _state.update { state ->
                 val refreshing = state.loadState as? LoadState.Loaded
-                if (!state.isRefreshing || refreshing == null || refreshing.value.tail != TailState.Idle) {
+                if (!state.isRefreshing || refreshing == null || refreshing.value.tail == TailState.End) {
                     return@update state
                 }
                 state.copy(loadState = refreshing.copy(value = refreshing.value.copy(tail = TailState.Loading)))
