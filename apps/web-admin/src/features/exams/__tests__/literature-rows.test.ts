@@ -377,12 +377,12 @@ describe("AC-B6 thang điểm khớp với LiteratureScale của máy chủ", ()
     expect(change([part("p", [van(), incomplete])], 60)).toBeNull();
   });
 
-  it("bản nháp có dòng Ngữ văn đang tính 0 câu hoặc thiếu điểm: không báo; tạm bỏ qua thì vẫn báo", () => {
+  it("bản nháp có dòng Ngữ văn đang tính 0 câu hoặc thiếu điểm: không báo; tạm bỏ qua cũng không báo (ES-D-10)", () => {
     const base = [fixed()];
     const draft = (patch: Partial<QuestionBlock>) => scaleChange(exam(50), base, edit(base, "r1", patch), []);
     expect(draft({ questionCount: 0 })).toBeNull();
     expect(draft({ requiredPointsPerQuestion: null })).toBeNull();
-    expect(draft({ requiredPointsPerQuestion: null, omitted: true })).toEqual({ from: 50, to: 45 });
+    expect(draft({ requiredPointsPerQuestion: null, omitted: true })).toBeNull();
   });
 
   it("bản nháp của môn khác thiếu điểm không chặn thông báo", () => {
@@ -418,8 +418,8 @@ describe("R2-8, ES-D-9 điểm của phần không tự về 0", () => {
     expect(scaleChange(exam, saved, toggle(saved, true, saved), [])).toBeNull();
   });
 
-  // Ca biên của ES-D-9: phần hai dòng 25 điểm, phần và thang 50. Số của web phải bằng số máy chủ tính (LiteratureScaleTest
-  // cùng chuỗi): thang chỉ không về ≤ 0, bật lại không cộng trùng.
+  // ES-D-10 (R2-14): phần hai dòng 25 điểm, phần và thang 50; bật, tắt theo thứ tự nào, lưu lúc nào cũng giữ 50. Cùng chuỗi
+  // với LiteratureScaleTest.
   describe("phần hai dòng, lược cả hai rồi bật lại", () => {
     const two = () => [part("p1", [section("van", "VAN", [block("a", points(25, { questionType: "ESSAY", questionCount: 1 })), block("b", points(25, { questionType: "ESSAY", questionCount: 1 }))], { questionCount: 2 })], { maxPoints: 50 })];
     const set = (parts: ExamPart[], id: string, omitted: boolean, saved: ExamPart[]) =>
@@ -442,10 +442,10 @@ describe("R2-8, ES-D-9 điểm của phần không tự về 0", () => {
     };
 
     it.each([
-      ["lưu từng bước, bật lại A rồi B", true, [["a", true], ["b", true], ["a", false], ["b", false]], [25, 25, 25, 50]],
-      ["lưu từng bước, bật lại B rồi A", true, [["a", true], ["b", true], ["b", false], ["a", false]], [25, 25, 25, 50]],
-      ["một lần lưu, bật lại A rồi B", false, [["a", true], ["b", true], ["a", false], ["b", false]], [25, 50, 25, 50]],
-      ["một lần lưu, bật lại B rồi A", false, [["a", true], ["b", true], ["b", false], ["a", false]], [25, 50, 25, 50]],
+      ["lưu từng bước, bật lại A rồi B", true, [["a", true], ["b", true], ["a", false], ["b", false]], [50, 50, 50, 50]],
+      ["lưu từng bước, bật lại B rồi A", true, [["a", true], ["b", true], ["b", false], ["a", false]], [50, 50, 50, 50]],
+      ["một lần lưu, bật lại A rồi B", false, [["a", true], ["b", true], ["a", false], ["b", false]], [50, 50, 50, 50]],
+      ["một lần lưu, bật lại B rồi A", false, [["a", true], ["b", true], ["b", false], ["a", false]], [50, 50, 50, 50]],
     ] as const)("%s", (_label, saveEachStep, steps, expected) => {
       expect(run(steps.map(([id, omitted]) => [id, omitted] as [string, boolean]), saveEachStep)).toEqual(expected);
     });
@@ -498,16 +498,28 @@ describe("R2-10 Văn nhiều phần: phần không sửa cũng theo khi điểm 
       base,
     );
 
-  it("thêm dòng ở Phần 1 (3,3) rồi bật lại Viết điểm trống: Phần 1 về 3 như máy chủ", () => {
+  it("ES-D-10: thêm dòng ở Phần 1 (3,3) rồi bật lại Viết điểm trống: Phần 1 giữ 3,3 như máy chủ", () => {
     const base = saved();
     const added = addToFirst(base, base);
     expect(added[0]!.maxPoints).toBe(3.3);
-    expect(turnOnWriting(added, base)[0]!.maxPoints).toBe(3);
+    expect(turnOnWriting(added, base)[0]!.maxPoints).toBe(3.3);
   });
 
-  it("bật lại Viết điểm trống rồi thêm dòng ở Phần 1: Phần 1 giữ 3", () => {
+  it("ES-D-10: bật lại Viết điểm trống rồi thêm dòng ở Phần 1: Phần 1 cộng 0,3", () => {
     const base = saved();
-    expect(addToFirst(turnOnWriting(base, base), base)[0]!.maxPoints).toBe(3);
+    expect(addToFirst(turnOnWriting(base, base), base)[0]!.maxPoints).toBe(3.3);
+  });
+
+  it("xóa điểm của dòng Viết đang tính: Phần 1 không sửa về 3; gõ lại điểm: Phần 1 trở lại 3,3", () => {
+    const setPoints = (parts: ExamPart[], value: number | null, base: ExamPart[]) =>
+      syncLiterature("SPT", parts, parts.map((item) => (item.id === "p2" ? { ...item, sections: item.sections.map((row) => editRow(row, "w", { requiredPointsPerQuestion: value })) } : item)), base);
+    const base = saved().map((item) =>
+      item.id === "p2" ? { ...item, sections: item.sections.map((row) => ({ ...editRow(row, "w", { requiredPointsPerQuestion: 7, omitted: false }), questionCount: 1 })) } : item,
+    );
+    const added = addToFirst(base, base);
+    const cleared = setPoints(added, null, base);
+    expect(cleared.map((item) => item.maxPoints)).toEqual([3, 7]);
+    expect(setPoints(cleared, 7, base).map((item) => item.maxPoints)).toEqual([3.3, 7]);
   });
 
   it("bật lại Viết rồi tắt: Phần 1 trở lại 3,3", () => {
@@ -555,5 +567,152 @@ describe("T-2 (ES-D-8) bài cũ: phần lệch điểm từ trước thì maxPoi
       saved,
     );
     expect(added[0]!.maxPoints).toBe(10.8);
+  });
+});
+
+describe("R2-12 đã sửa tay điểm của phần trong bản nháp: lược, xóa dòng không đổi số người dùng gõ", () => {
+  const rows = (count: number, each: number) => Array.from({ length: count }, (_, index) => block(`v${index + 1}`, points(each, { questionCount: each === 25 ? 1 : 10 })));
+  const exam = (count: number, each: number, maxPoints: number) => [
+    part("p1", [section("van", "VAN", rows(count, each), { questionCount: count * (each === 25 ? 1 : 10) })], { maxPoints }),
+  ];
+  const typed = (parts: ExamPart[], maxPoints: number) => parts.map((item) => ({ ...item, maxPoints }));
+  const edit = (kind: string, parts: ExamPart[], saved: ExamPart[], change: (value: ExamSection) => ExamSection) =>
+    syncLiterature(kind, parts, parts.map((item) => ({ ...item, sections: item.sections.map(change) })), saved);
+  const omit = (parts: ExamPart[], saved: ExamPart[], id: string, omitted: boolean) =>
+    edit("BCA", parts, saved, (value) => ({ ...value, blocks: value.blocks.map((row) => (row.id === id ? { ...row, omitted } : row)) }));
+
+  it.each([20, 25])("BCA hai dòng 25: gõ phần %i, lược V1 rồi bật lại, phần giữ số đã gõ", (value) => {
+    const saved = exam(2, 25, 50);
+    const off = omit(typed(saved, value), saved, "v1", true);
+    expect.soft(off[0]!.maxPoints).toBe(value);
+    expect(omit(off, saved, "v1", false)[0]!.maxPoints).toBe(value);
+  });
+
+  it("HSA năm dòng 10 câu × 1 điểm: gõ phần 20, xóa ba dòng, phần giữ 20", () => {
+    const saved = exam(5, 1, 50);
+    const seen: Array<number | null | undefined> = [];
+    let parts: ExamPart[] = typed(saved, 20);
+    for (const id of ["v1", "v2", "v3"]) {
+      parts = edit("HSA", parts, saved, (value) => removeLiteratureRow(value, id, saved[0]!.sections[0]!));
+      seen.push(parts[0]!.maxPoints);
+    }
+    expect(parts[0]!.sections[0]!.blocks).toHaveLength(2);
+    expect(seen).toEqual([20, 20, 20]);
+  });
+
+  it("HSA: gõ phần 20, sửa số câu hay điểm của dòng, phần giữ 20; chưa gõ thì vẫn theo dòng", () => {
+    const saved = exam(5, 1, 50);
+    for (const change of [{ questionCount: 5 }, { questionCount: 15 }, { requiredPointsPerQuestion: 2 }]) {
+      const patched = (parts: ExamPart[]) => edit("HSA", parts, saved, (value) => editRow(value, "v1", change))[0]!.maxPoints;
+      expect.soft(patched(typed(saved, 20))).toBe(20);
+      expect(patched(saved)).not.toBe(50);
+    }
+  });
+});
+
+describe("ES-D-10 Tạm bỏ qua không đổi điểm của phần hay thang", () => {
+  const row = (id: string, over: Partial<QuestionBlock> = {}) => block(id, points(25, { questionType: "ESSAY", questionCount: 1, ...over }));
+  const exam = (rows: QuestionBlock[], maxPoints: number, count = rows.filter((item) => item.omitted !== true).length) => [
+    part("p1", [section("van", "VAN", rows, { questionCount: count })], { maxPoints }),
+  ];
+  const sync = (kind: string, parts: ExamPart[], saved: ExamPart[], change: (value: ExamSection) => ExamSection) =>
+    syncLiterature(kind, parts, parts.map((item) => ({ ...item, sections: item.sections.map(change) })), saved);
+  const patch = (parts: ExamPart[], saved: ExamPart[], id: string, over: Partial<QuestionBlock>, kind = "BCA") => sync(kind, parts, saved, (value) => editRow(value, id, over));
+  const omit = (parts: ExamPart[], saved: ExamPart[], id: string, omitted = true, kind = "BCA") => patch(parts, saved, id, { omitted }, kind);
+  const append = (parts: ExamPart[], saved: ExamPart[], id: string, each = 25) => sync("BCA", parts, saved, (value) => addLiteratureRow(value, row(id, { requiredPointsPerQuestion: each })));
+  const drop = (parts: ExamPart[], saved: ExamPart[], id: string) => sync("BCA", parts, saved, (value) => removeLiteratureRow(value, id, saved[0]!.sections[0]!));
+  const max = (parts: ExamPart[]) => parts[0]!.maxPoints;
+  const scale = (maxScore: number, saved: ExamPart[], draft: ExamPart[], kind = "BCA") =>
+    scaleChange({ kind, buildMode: "STANDARD", practiceScoring: "RAW", maxScore, referenceMax: null } as ExamDetail, saved, draft, [])?.to ?? maxScore;
+  const two = () => exam([row("a"), row("b")], 50);
+
+  it("lược một trong hai dòng: phần và thang giữ 50, số câu của môn và phần vẫn theo dòng", () => {
+    const saved = two();
+    const off = omit(saved, saved, "a");
+    expect(off[0]).toMatchObject({ maxPoints: 50, questionCount: 1, sections: [{ questionCount: 1 }] });
+    expect(scale(50, saved, off)).toBe(50);
+  });
+
+  it("SPT bật lại Viết đang nằm ngoài thang 3 điểm: phần và thang không tự cộng", () => {
+    const saved = exam([block("r", points(0.3, { questionCount: 10 })), row("w", { requiredPointsPerQuestion: 7, omitted: true })], 3, 10);
+    const on = omit(saved, saved, "w", false, "SPT");
+    expect(on[0]).toMatchObject({ maxPoints: 3, questionCount: 11 });
+    expect(scale(3, saved, on, "SPT")).toBe(3);
+    // Sửa điểm của dòng vừa bật lại vẫn chưa tính.
+    const edited = patch(on, saved, "w", { requiredPointsPerQuestion: 8 }, "SPT");
+    expect([max(edited), scale(3, saved, edited, "SPT")]).toEqual([3, 3]);
+  });
+
+  it("trong một lần lưu: lược A và thêm, xóa, sửa dòng khác thì chỉ dòng khác đổi điểm, thứ tự nào cũng vậy", () => {
+    const saved = exam([row("a"), row("b"), row("c")], 75);
+    const added = [append(omit(saved, saved, "a"), saved, "d", 30), omit(append(saved, saved, "d", 30), saved, "a")];
+    for (const draft of added) expect([max(draft), scale(75, saved, draft)]).toEqual([105, 105]);
+    const removed = [drop(omit(saved, saved, "a"), saved, "b"), omit(drop(saved, saved, "b"), saved, "a")];
+    for (const draft of removed) expect([max(draft), scale(75, saved, draft)]).toEqual([50, 50]);
+    const edited = [patch(omit(saved, saved, "a"), saved, "b", { requiredPointsPerQuestion: 20 }), omit(patch(saved, saved, "b", { requiredPointsPerQuestion: 20 }), saved, "a")];
+    for (const draft of edited) expect([max(draft), scale(75, saved, draft)]).toEqual([70, 70]);
+  });
+
+  it("dòng vừa sửa điểm hoặc vừa thêm mà lược trước khi lưu thì phần sửa của dòng đó chưa tính; bật lại thì tính", () => {
+    const saved = two();
+    const edited = patch(saved, saved, "a", { requiredPointsPerQuestion: 30 });
+    const off = omit(edited, saved, "a");
+    expect([edited, off, omit(off, saved, "a", false)].map(max)).toEqual([55, 50, 55]);
+    expect([edited, off, omit(off, saved, "a", false)].map((draft) => scale(50, saved, draft))).toEqual([55, 50, 55]);
+    const added = append(saved, saved, "n");
+    const hidden = omit(added, saved, "n");
+    expect([added, hidden, omit(hidden, saved, "n", false)].map(max)).toEqual([75, 50, 75]);
+  });
+
+  it("dòng lấy phần còn lại nhận thêm câu của dòng bị lược: phần và thang vẫn không đổi; sửa dòng khác thì đổi", () => {
+    const saved = exam([block("r1", points(1, { questionCount: 10 })), block("r2", points(1, { questionCount: 10 })), block("w", points(2, { questionCount: null }))], 80, 50);
+    const off = omit(saved, saved, "r1", true, "HSA");
+    expect([max(off), scale(80, saved, off, "HSA")]).toEqual([80, 80]);
+    const edited = patch(off, saved, "r2", { questionCount: 11 }, "HSA");
+    expect([max(edited), scale(80, saved, edited, "HSA")]).toEqual([79, 79]);
+    const restOff = omit(saved, saved, "w", true, "HSA");
+    expect([max(restOff), scale(80, saved, restOff, "HSA")]).toEqual([80, 80]);
+  });
+
+  it("ES-D-8 sau khi lưu bản lược (phần 50, dòng tính điểm 25): thêm, xóa, sửa dòng khác không tự đổi tới khi sửa khớp", () => {
+    const saved = omit(two(), two(), "a");
+    expect(max(saved)).toBe(50);
+    const added = append(saved, saved, "c", 30);
+    expect([max(added), scale(50, saved, added)]).toEqual([50, 50]);
+    const edited = patch(saved, saved, "b", { requiredPointsPerQuestion: 20 });
+    expect([max(edited), scale(50, saved, edited)]).toEqual([50, 50]);
+    const three = exam([row("a"), row("b"), row("c")], 75);
+    const savedThree = omit(three, three, "a");
+    const removed = drop(savedThree, savedThree, "b");
+    expect([max(removed), scale(75, savedThree, removed)]).toEqual([75, 75]);
+    // Sửa tay phần và thang thành 55 (25 + 30), lưu, rồi thêm 10 điểm: lại tự đổi.
+    const fixed = added.map((item) => ({ ...item, maxPoints: 55 }));
+    const again = append(fixed, fixed, "d", 10);
+    expect([max(again), scale(55, fixed, again)]).toEqual([65, 65]);
+    // Bật lại dòng đã lược cũng là khớp lại (50 = 25 + 25).
+    const on = omit(saved, saved, "a", false);
+    const next = append(on, on, "d", 10);
+    expect([max(on), max(next), scale(50, on, next)]).toEqual([50, 60, 60]);
+  });
+
+  it("hai số trùng hợp bằng nhau thì cũng là khớp: lược A 25, lưu, thêm C 25, lưu (50 = 25 + 25), thêm D 10 thành 60", () => {
+    const saved = omit(two(), two(), "a");
+    const added = append(saved, saved, "c", 25);
+    expect(max(added)).toBe(50);
+    const next = append(added, added, "d", 10);
+    expect([max(next), scale(50, added, next)]).toEqual([60, 60]);
+  });
+
+  it("ES-D-9 còn đúng: bật lại dòng đang lược rồi xóa dòng tính điểm duy nhất, phần và thang không về 0", () => {
+    const saved = exam([row("a"), row("w", { omitted: true })], 25, 1);
+    const draft = drop(omit(saved, saved, "w", false), saved, "a");
+    expect(draft[0]!.sections[0]!.blocks).toHaveLength(1);
+    expect([max(draft), scale(25, saved, draft)]).toEqual([25, 25]);
+  });
+
+  it("R2-15: ba câu 0,333333 bị lược thì thang giữ 1, không về 0", () => {
+    const saved = exam([row("a", { questionCount: 3, requiredPointsPerQuestion: 0.333333 })], 1, 3);
+    const off = omit(saved, saved, "a");
+    expect([max(off), scale(1, saved, off)]).toEqual([1, 1]);
   });
 });

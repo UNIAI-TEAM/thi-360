@@ -145,8 +145,22 @@ function syncAnswerQuotas(before: ExamSection, after: ExamSection): AnswerQuotas
   return { ...quotas, items: types.flatMap((answerType, index) => (index < values.length || next[index]! > 0 ? [{ ...quotas.items[index], answerType, value: shown[index]! }] : [])) };
 }
 
-/** Điểm các dòng đang tính của mục, như `LiteratureScale.sum`: `null` khi có dòng không rõ số câu, lấy 0 câu hoặc thiếu điểm. */
-const pointsOf = (section: ExamSection): number | null => knownPoints([section]);
+/** Các mục Ngữ văn ở môn chung của cả bài, như `LiteratureScale.literature`. */
+const literatureSections = (kindCode: string, parts: readonly ExamPart[]) =>
+  parts.flatMap((part) => part.sections).filter((section) => isLiteratureSection(kindCode, section.subjectCode));
+
+/**
+ * So điểm Ngữ văn của bản nháp với bản đã lưu, như `LiteratureScale.moved`: dòng đang lược ở một trong hai bản được bỏ khỏi
+ * cả hai, nên bật hay tắt "Tạm bỏ qua" không đổi điểm (ES-D-10). `null` khi điểm không tính được: một mục có dòng không rõ
+ * số câu, lấy 0 câu hoặc thiếu điểm thì cả bài không tính được.
+ */
+function comparedPoints(kindCode: string, saved: readonly ExamPart[], draft: readonly ExamPart[]): ((section: ExamSection) => number) | null {
+  const sections = [literatureSections(kindCode, saved), literatureSections(kindCode, draft)] as const;
+  const skipped = new Set(sections.flat().flatMap((section) => section.blocks.flatMap((block) => (block.omitted === true ? [block.id] : []))));
+  const compared = (section: ExamSection) => knownPoints([{ ...section, blocks: section.blocks.filter((block) => !skipped.has(block.id)) }]);
+  if (knownPoints(sections[0]) === null || sections[1].some((section) => compared(section) === null)) return null;
+  return (section) => compared(section) ?? 0;
+}
 
 /**
  * Sau một lần sửa bản nháp: số câu của mục Ngữ văn bằng tổng các dòng đang tính, phần cộng đúng phần chênh. Mục có dòng lấy
@@ -155,16 +169,12 @@ const pointsOf = (section: ExamSection): number | null => knownPoints([section])
 export function syncLiterature(kindCode: string, before: readonly ExamPart[], after: ExamPart[], saved?: readonly ExamPart[]): ExamPart[] {
   let changed = false;
   const savedSections = saved ? new Map(saved.flatMap(allSections).map((section) => [section.id, section])) : null;
-  // Như `LiteratureScale.literature`: điểm Ngữ văn ở môn chung của cả bài; một mục không tính được thì cả bài không tính được.
-  const knownAcross = (parts: readonly ExamPart[]) =>
-    knownPoints(parts.flatMap((part) => part.sections).filter((section) => isLiteratureSection(kindCode, section.subjectCode))) !== null;
-  const afterKnown = knownAcross(after);
-  const beforeKnown = knownAcross(before);
-  const baseKnown = saved ? knownAcross(saved) : beforeKnown;
+  const pointsBefore = comparedPoints(kindCode, saved ?? before, before);
+  const pointsAfter = comparedPoints(kindCode, saved ?? before, after);
   const parts = after.map((part) => {
     const old = before.find((item) => item.id === part.id);
     // Phần không sửa vẫn phải xét khi điểm Văn của cả bài vừa thành tính được hay không tính được (R2-10).
-    if (!old || (old === part && afterKnown === beforeKnown)) return part;
+    if (!old || (old === part && (pointsBefore === null) === (pointsAfter === null))) return part;
     const previous = new Map(allSections(old).map((section) => [section.id, section]));
     let touched = false;
     let quotasChanged = false;
@@ -185,17 +195,15 @@ export function syncLiterature(kindCode: string, before: readonly ExamPart[], af
     const sections = part.sections.map(sync);
     const literature = sections.filter((section) => isLiteratureSection(kindCode, section.subjectCode) && previous.has(section.id));
     const questions = sum(literature.map((section) => (section.questionCount ?? 0) - (previous.get(section.id)!.questionCount ?? 0)));
-    // Như `LiteratureScale.change`: điểm đổi so với bản đã lưu, 0 khi một bên không tính được (dòng không rõ số câu, 0 câu,
-    // thiếu điểm). Mỗi bước cộng phần chênh của "so với bản đã lưu" giữa trước và sau, nên sau nhiều bước `maxPoints` lệch
-    // bản đã lưu đúng bằng phần máy chủ cộng vào thang. Không có bản đã lưu thì so với bước trước.
-    const versusBase = (pick: (section: ExamSection) => ExamSection, known: boolean) =>
+    // Như `LiteratureScale.change`: điểm đổi so với bản đã lưu, 0 khi không tính được. Mỗi bước cộng phần chênh của "so với
+    // bản đã lưu" giữa trước và sau, nên sau nhiều bước `maxPoints` lệch bản đã lưu đúng bằng phần máy chủ cộng vào thang.
+    // Không có bản đã lưu thì so với bước trước.
+    const versusBase = (points: typeof pointsAfter, pick: (section: ExamSection) => ExamSection) =>
       round(
         sum(
           literature.map((section) => {
-            const base = savedSections ? (savedSections.get(section.id) ?? null) : previous.get(section.id)!;
-            const now = pointsOf(pick(section));
-            const then = base ? pointsOf(base) : null;
-            return !known || !baseKnown || now === null || then === null ? 0 : now - then;
+            const base = savedSections ? savedSections.get(section.id) : previous.get(section.id);
+            return points && base ? points(pick(section)) - points(base) : 0;
           }),
         ),
       );
@@ -207,9 +215,10 @@ export function syncLiterature(kindCode: string, before: readonly ExamPart[], af
     const partMatched = baseMax !== null && baseTotals.length > 0 && baseTotals.every((total) => Math.abs(total - baseMax) <= 1e-6);
     // ES-D-9: phần không tự về số ≤ 0 (như `LiteratureScale.change` với thang); khi đó phần giữ số của bản đã lưu.
     const kept = (change: number) => (baseMax !== null && baseMax + change > 0 ? change : 0);
-    const points = partMatched
-      ? round(kept(versusBase((section) => section, afterKnown)) - kept(versusBase((section) => previous.get(section.id)!, beforeKnown)))
-      : 0;
+    const already = kept(versusBase(pointsBefore, (section) => previous.get(section.id)!));
+    // R2-12: điểm của phần đã sửa tay trong bản nháp thì giữ số người dùng gõ.
+    const typed = baseMax === null || old.maxPoints == null || Math.abs(old.maxPoints - baseMax - already) > 1e-6;
+    const points = partMatched && !typed ? round(kept(versusBase(pointsAfter, (section) => section)) - already) : 0;
     const subjectPool = part.subjectPool?.map(sync);
     const options = part.options.map((option) => ({ ...option, sections: option.sections.map(sync) }));
     if (!touched && !quotasChanged && points === 0) return part;
@@ -243,7 +252,7 @@ export function rowCount(section: Pick<ExamSection, "questionCount" | "blocks">,
   return counts.includes(null) || left < 0 ? null : left;
 }
 
-/** Điểm của các dòng đang tính; `null` khi có dòng thiếu điểm hoặc không lấy câu nào. */
+/** Điểm của các dòng đang tính, như `LiteratureScale.sum`; `null` khi có dòng thiếu điểm, không rõ số câu hoặc không lấy câu nào. */
 function knownPoints(sections: ReadonlyArray<Pick<ExamSection, "questionCount" | "blocks">>): number | null {
   let total = 0;
   for (const section of sections) {
@@ -288,8 +297,8 @@ function pathTotals(parts: readonly ExamPart[], combinations: readonly Structure
 }
 
 /**
- * Thang của bài sau khi lưu, cùng công thức với `LiteratureScale`: cộng phần chênh điểm của Ngữ văn ở môn chung khi mọi
- * lộ trình trước khi sửa đang khớp thang. `null`: thang không đổi.
+ * Thang của bài sau khi lưu, cùng công thức với `LiteratureScale`: cộng phần chênh điểm của Ngữ văn ở môn chung (trừ dòng
+ * đang lược ở một trong hai bản) khi mọi lộ trình trước khi sửa đang khớp thang. `null`: thang không đổi.
  */
 export function scaleChange(
   exam: Pick<ExamDetail, "kind" | "buildMode" | "practiceScoring" | "maxScore" | "referenceMax">,
@@ -299,14 +308,13 @@ export function scaleChange(
 ): { from: number; to: number } | null {
   const from = exam.practiceScoring === "LINEAR" ? exam.referenceMax : exam.maxScore;
   if (from === null || exam.buildMode === "REVIEW") return null;
-  const literature = (parts: readonly ExamPart[]) =>
-    knownPoints(parts.flatMap((part) => part.sections).filter((section) => isLiteratureSection(exam.kind, section.subjectCode)));
-  const old = literature(baseline);
-  const now = literature(draft);
-  if (old === null || now === null || round(now - old) === 0) return null;
+  const points = comparedPoints(exam.kind, baseline, draft);
+  const total = (parts: readonly ExamPart[]) => (points ? sum(literatureSections(exam.kind, parts).map(points)) : 0);
+  const change = round(total(draft) - total(baseline));
+  if (change === 0) return null;
   const totals = pathTotals(baseline, combinations);
   const matched = totals.length > 0 && totals.every((total) => Math.abs(total - from) <= 1e-6);
-  const to = round(from + now - old);
+  const to = round(from + change);
   // ES-D-9: thang không tự về số ≤ 0.
   return matched && to > 0 ? { from, to } : null;
 }

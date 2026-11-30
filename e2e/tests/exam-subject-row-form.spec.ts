@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { ADMIN_URL, adminApi, loginAdmin, RUN_ID } from "./helpers/editor-qa";
-import { allSections, collectIssues, forceBlockOmitted, getStructure, saveStructureInUi, SCENARIO_TIMEOUT_MS } from "./helpers/wave-2b";
+import { allSections, collectIssues, forceBlockOmitted, getExam, getStructure, saveStructureInUi, SCENARIO_TIMEOUT_MS } from "./helpers/wave-2b";
 
 test.setTimeout(SCENARIO_TIMEOUT_MS);
 
@@ -328,6 +328,7 @@ test("SP2E Văn: bật lại dòng Viết được lưu mà không có lỗi kh�
   const admin = await adminApi();
   const id = await createExam(admin, { code: `SP2E-VAN-${RUN_ID}`.toUpperCase(), name: `SP2E Văn ${RUN_ID}`, kind: "SP2E", scope: "SUBJECT", subjectCode: "VAN", durationMinutes: 60 });
   const before = await getStructure(admin, id);
+  const scaleBefore = (await getExam(admin, id)).maxScore;
   const section = allSections(before).find((item) => item.blocks?.some((block) => block.questionType === "ESSAY" && block.omitted === true))!;
   const writing = section.blocks!.find((block) => block.questionType === "ESSAY" && block.omitted === true)!;
   await page.goto(`${ADMIN_URL}/exams/${id}/structure?section=${section.id}`);
@@ -343,6 +344,9 @@ test("SP2E Văn: bật lại dòng Viết được lưu mà không có lỗi kh�
   expect(saved.status(), await saved.text()).toBe(200);
   const after = await getStructure(admin, id);
   expect(allSections(after).flatMap((item) => item.blocks ?? []).find((block) => block.id === writing.id)?.omitted).toBe(false);
+  // ES-D-10: bật lại dòng Viết không đổi điểm của phần và thang.
+  expect(after.parts.map((part) => part.maxPoints ?? null)).toEqual(before.parts.map((part) => part.maxPoints ?? null));
+  expect((await getExam(admin, id)).maxScore).toBe(scaleBefore);
   const check = await admin.api.post(`${ADMIN_URL}/api/v1/admin/exams/${id}/check`, { headers: admin.headers, data: { scope: "EXAM" } });
   expect(check.status(), await check.text()).toBeLessThan(300);
   expect(collectIssues(await check.json()).map((issue) => issue.code)).not.toContain("OMITTED_BLOCK_LOCKED");

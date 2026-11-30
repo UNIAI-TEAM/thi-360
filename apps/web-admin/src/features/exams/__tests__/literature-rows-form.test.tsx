@@ -452,6 +452,25 @@ describe("R-17 ở màn môn đầy đủ", () => {
   });
 });
 
+describe("ES-D-10 gạt Tạm bỏ qua trên màn cấu trúc", () => {
+  const essays = () => ["v1", "v2"].map((id) => wireBlock(id, { name: id, questionType: "ESSAY", questionCount: 1, requiredPointsPerQuestion: 25 }));
+  const parts = (maxPoints: number) => [
+    wirePart([wireSection("sec-van", "VAN", essays(), { questionCount: 2 })], { questionCount: 2, questionCountOnPaper: 2, questionCountRequired: 2, maxPoints }),
+  ];
+
+  it("BCA hai dòng 25 điểm, lược một dòng: gửi phần 50, một câu, không báo đổi thang", async () => {
+    const user = userEvent.setup();
+    const { server } = boot({ kind: "BCA", parts: parts(50), examOverrides: { maxScore: 50 } as Wire });
+    openStructure("?section=sec-van");
+    await openRow(user, "v1");
+    await user.click(editor().getByRole("switch", { name: "Tạm bỏ qua" }));
+    expect(notice()).toBeEmptyDOMElement();
+    await save(user);
+    await waitFor(() => expect(putCalls(server)).toHaveLength(1));
+    expect((putCalls(server)[0]!.body as { parts: Wire[] }).parts[0]).toMatchObject({ maxPoints: 50, questionCount: 1 });
+  });
+});
+
 describe("T-3 dòng Ngữ văn tạm bỏ qua không vào số câu đã phân bổ", () => {
   it("BCA gạt Tạm bỏ qua dòng duy nhất: 0/0 câu, không báo vượt", async () => {
     const user = userEvent.setup();
