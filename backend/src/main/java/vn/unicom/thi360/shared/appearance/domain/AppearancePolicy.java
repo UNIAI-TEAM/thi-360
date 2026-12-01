@@ -6,20 +6,30 @@ import java.util.regex.Pattern;
 public final class AppearancePolicy {
 
     public static final String SETTING_KEY = "appearance";
-    public static final String DEFAULT_PRESET_ID = "thi360-green";
+    public static final String DEFAULT_PRESET_ID = "ocean-balanced";
     public static final String DEFAULT_MODE = "light";
     public static final String CUSTOM_PRESET_ID = "custom";
 
+    /** 18 bộ phối màu UNI-2966: 6 tông × 3 nhóm (balanced, harmonious, tonal). */
     public static final Set<String> PRESET_IDS = Set.of(
-            "thi360-green",
-            "emerald-gold",
-            "charcoal-teal",
-            "navy-teal",
-            "blue-silver",
-            "sky-orange",
-            "indigo-amber",
-            "indigo-coral",
-            "slate-crimson"
+            "ocean-balanced",
+            "navy-balanced",
+            "mint-balanced",
+            "rose-balanced",
+            "lavender-balanced",
+            "amber-balanced",
+            "ocean-harmonious",
+            "navy-harmonious",
+            "mint-harmonious",
+            "rose-harmonious",
+            "lavender-harmonious",
+            "amber-harmonious",
+            "ocean-tonal",
+            "navy-tonal",
+            "mint-tonal",
+            "rose-tonal",
+            "lavender-tonal",
+            "amber-tonal"
     );
 
     public static final Set<String> MODES = Set.of("light", "dark");

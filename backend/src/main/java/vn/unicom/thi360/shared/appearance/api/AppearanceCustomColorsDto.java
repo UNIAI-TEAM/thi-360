@@ -6,13 +6,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record AppearanceCustomColorsDto(
         @Schema(
                 description = "Mã màu chính định dạng #RRGGBB",
-                example = "#059669",
+                example = "#386682",
                 pattern = "^#[0-9A-Fa-f]{6}$",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         String primary,
         @Schema(
                 description = "Mã màu nhấn định dạng #RRGGBB",
-                example = "#F59223",
+                example = "#795832",
                 pattern = "^#[0-9A-Fa-f]{6}$",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         String accent
