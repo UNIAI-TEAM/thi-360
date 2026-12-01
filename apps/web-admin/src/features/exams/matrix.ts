@@ -407,7 +407,10 @@ function blockConfigIssues(block: QuestionBlock): BlockIssue[] {
 
 /** Lỗi cấu hình của dòng và lỗi ma trận dòng trên `count` câu (dòng tỷ lệ: số đã giải). */
 export function validateBlock(block: QuestionBlock, axes: MatrixAxes, count: number | null = configuredCount(block)): BlockIssue[] {
-  return [...blockConfigIssues(block), ...validateMatrix(block.matrix, count, axes)];
+  const issues = blockConfigIssues(block);
+  // Chùm lệch cỡ đã có lỗi riêng: ma trận đối chiếu với tổng câu đã khai, không báo thêm lỗi của tích lệch.
+  const mismatch = issues.find((issue) => issue.code === "SET_SIZE_MISMATCH");
+  return [...issues, ...validateMatrix(block.matrix, mismatch ? mismatch.actual : count, axes)];
 }
 
 export function validateMatrix(matrix: BlockMatrix | null, questionCount: number | null, axes: MatrixAxes): BlockIssue[] {
