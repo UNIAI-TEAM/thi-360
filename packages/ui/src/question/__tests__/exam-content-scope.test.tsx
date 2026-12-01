@@ -68,7 +68,7 @@ describe("data-exam-content chỉ bọc nội dung đề (R1-3)", () => {
             key={question.id}
             question={question}
             mode={mode}
-            matchUi={question.id === matching.id ? "pick" : undefined}
+            matchUi={question.id === matching.id ? "drag" : undefined}
             initial={initial[question.id] as never}
             review={mode === "review" ? review : undefined}
           />
@@ -81,7 +81,10 @@ describe("data-exam-content chỉ bọc nội dung đề (R1-3)", () => {
         />
       </div>,
     );
-    await waitFor(() => expect(container.querySelectorAll("[data-cloze-slot] input").length).toBeGreaterThan(0));
+    await waitFor(() => {
+      expect(container.querySelectorAll("[data-cloze-slot] input").length).toBeGreaterThan(0);
+      if (mode === "answer") expect(container.querySelectorAll("[data-matching-slot]").length).toBeGreaterThan(0);
+    });
     expect(violations(container)).toEqual([]);
   });
 

@@ -48,4 +48,45 @@ describe("Ghép đôi: mục phải có công thức (R1-9)", () => {
     await waitFor(() => expect(listbox.querySelector(".katex")).toBeTruthy());
     expect(within(listbox).getByText(/Căn của x/)).toBeInTheDocument();
   });
+
+  it("chế độ kéo thả: công thức hóa học \\ce{H2SO4} và ảnh vẽ đủ ở khay và trong ô (AC-5)", async () => {
+    const user = userEvent.setup();
+    const richMatching: KitQuestion = {
+      ...matching,
+      id: "q-match-drag-rich",
+      body: {
+        type: "MATCHING",
+        left: [
+          { id: "l1", content: "<p>Axit sunfuric</p>" },
+          { id: "l2", content: "<p>Biểu tượng minh họa</p>" },
+        ],
+        right: [
+          { id: "r1", content: '<p><span class="math-inline">\\(\\ce{H2SO4}\\)</span></p>' },
+          {
+            id: "r2",
+            content:
+              '<p><img src="/logo.svg" alt="Hình minh họa" data-asset-id="00000000-0000-0000-0000-000000000001" width="32" height="32" /></p>',
+          },
+        ],
+        reuseRight: false,
+      },
+    };
+    const { container } = render(<Live question={richMatching} matchUi="drag" />);
+    await screen.findByRole("region", { name: t.drag.trayLabel });
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-matching-card="r1"] .katex')).toBeTruthy();
+      expect(container.querySelector('[data-matching-card="r2"] img[src="/logo.svg"]')).toBeTruthy();
+    });
+    expect(container.textContent).not.toContain("\\ce{H2SO4}");
+
+    await user.click(container.querySelector('[data-matching-card="r1"]')!);
+    await user.click(container.querySelector('[data-matching-slot-button="l1"]')!);
+    await waitFor(() => expect(container.querySelector('[data-matching-slot="l1"] .katex')).toBeTruthy());
+
+    await user.click(container.querySelector('[data-matching-card="r2"]')!);
+    await user.click(container.querySelector('[data-matching-slot-button="l2"]')!);
+    await waitFor(() => expect(container.querySelector('[data-matching-slot="l2"] img[src="/logo.svg"]')).toBeTruthy());
+    expect(container.textContent).not.toContain("\\ce{H2SO4}");
+  });
 });

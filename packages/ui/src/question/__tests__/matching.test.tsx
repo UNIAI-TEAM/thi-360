@@ -28,38 +28,37 @@ describe("Câu Ghép đôi (AC-12)", () => {
     expect(within(listbox).getByRole("option", { name: /Năng lượng/ })).not.toHaveAttribute("aria-disabled", "true");
   });
 
-  it("cách bấm hai lượt (cho màn cảm ứng) cũng ra cặp đúng định dạng", async () => {
+  it("kéo thả (bấm hai lượt) cũng ra cặp đúng định dạng", async () => {
     const user = userEvent.setup();
     const onValue = vi.fn();
-    render(<Live question={matching} matchUi="pick" onValue={onValue} />);
-    await user.click(screen.getByRole("button", { name: t.matchPickLeft(2) }));
-    await user.click(screen.getByRole("button", { name: t.matchPickRight("b", null) }));
-    expect(onValue).toHaveBeenLastCalledWith({ pairs: { l2: "r2" } });
+    render(<Live question={matching} matchUi="drag" onValue={onValue} />);
+    await screen.findByRole("region", { name: t.drag.trayLabel });
+    await user.click(document.querySelector('[data-matching-card="r2"]')!);
+    await user.click(document.querySelector('[data-matching-slot-button="l2"]')!);
+    expect(onValue).toHaveBeenLastCalledWith({ pairs: { l1: null, l2: "r2" } });
   });
 
-  // R1-4: AC-12 "bỏ cặp về null" cũng phải làm được ở cách bấm hai lượt.
-  it("cách bấm hai lượt: bỏ ghép một cặp về null và mục phải dùng lại được", async () => {
+  // R1-4: AC-12 "bỏ cặp về null" cũng phải làm được ở chế độ kéo thả.
+  it("kéo thả: bỏ ghép một cặp về null và mục phải dùng lại được", async () => {
     const user = userEvent.setup();
     const onValue = vi.fn();
-    render(<Live question={matching} matchUi="pick" initial={{ pairs: { l1: "r1", l2: "r2" } }} onValue={onValue} />);
+    render(<Live question={matching} matchUi="drag" initial={{ pairs: { l1: "r1", l2: "r2" } }} onValue={onValue} />);
+    await screen.findByRole("region", { name: t.drag.trayLabel });
     await user.click(screen.getByRole("button", { name: t.matchClear(2) }));
     expect(onValue).toHaveBeenLastCalledWith({ pairs: { l1: "r1", l2: null } });
     expect(screen.queryByRole("button", { name: t.matchClear(2) })).toBeNull();
-    // r2 hết bị khóa: chọn mục 2 rồi gán lại được.
-    await user.click(screen.getByRole("button", { name: t.matchPickLeft(2) }));
-    await user.click(screen.getByRole("button", { name: t.matchPickRight("b", null) }));
+    // r2 trở về khay: chọn lại r2 rồi đặt vào mục 2.
+    await user.click(document.querySelector('[data-matching-card="r2"]')!);
+    await user.click(document.querySelector('[data-matching-slot-button="l2"]')!);
     expect(onValue).toHaveBeenLastCalledWith({ pairs: { l1: "r1", l2: "r2" } });
   });
 
-  // R1-5: mỗi nút gán ở cột phải phải có tên riêng, không phải N nút trùng tên.
-  it("cách bấm hai lượt: các nút gán ở cột phải có tên khác nhau", async () => {
-    const user = userEvent.setup();
-    render(<Live question={matching} matchUi="pick" />);
-    await user.click(screen.getByRole("button", { name: t.matchPickLeft(1) }));
-    const names = screen
-      .getAllByRole("button")
-      .map((button) => button.getAttribute("aria-label") ?? "")
-      .filter((name) => name.startsWith("Lựa chọn"));
+  // R1-5: các thẻ lựa chọn ở khay phải có tên truy cập riêng biệt, không trùng tên.
+  it("kéo thả: các thẻ ở khay có tên khác nhau", async () => {
+    render(<Live question={matching} matchUi="drag" />);
+    await screen.findByRole("region", { name: t.drag.trayLabel });
+    const cards = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-matching-card]"));
+    const names = cards.map((card) => (card.textContent ?? "").replace(/\s+/g, " ").trim());
     expect(names).toHaveLength(3);
     expect(new Set(names).size).toBe(3);
   });

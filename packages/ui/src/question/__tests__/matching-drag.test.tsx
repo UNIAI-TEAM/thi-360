@@ -1,0 +1,376 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+import { describe, expect, it, vi } from "vitest";
+import { UiStringsProvider } from "../../components/ui-strings";
+import { UI_STRINGS_BY_LOCALE, UI_STRINGS_VI } from "../../messages/ui-strings";
+import type { KitQuestion } from "../types";
+import { Live, matching } from "./fixtures";
+
+const t = UI_STRINGS_VI.question;
+
+const tsaMatching: KitQuestion = {
+  id: "q-tsa-match",
+  displayNo: 10,
+  points: 1,
+  stem: "<p>Ghép mỗi thuật ngữ với định nghĩa phù hợp.</p>",
+  body: {
+    type: "MATCHING",
+    left: [
+      { id: "m1", content: "<p>Mục một</p>" },
+      { id: "m2", content: "<p>Mục hai</p>" },
+      { id: "m3", content: "<p>Mục ba</p>" },
+    ],
+    right: [
+      { id: "a", content: "<p>Phương án A</p>" },
+      { id: "b", content: "<p>Phương án B</p>" },
+      { id: "c", content: "<p>Phương án C</p>" },
+      { id: "d", content: "<p>Phương án D</p>" },
+    ],
+    reuseRight: false,
+  },
+};
+
+const tsaReusable: KitQuestion = {
+  ...tsaMatching,
+  id: "q-tsa-match-reuse",
+  body: { ...tsaMatching.body, type: "MATCHING", reuseRight: true } as KitQuestion["body"],
+};
+
+function trayCard(optionId: string): HTMLButtonElement {
+  const el = document.querySelector(`[data-matching-card="${optionId}"]`);
+  if (!(el instanceof HTMLButtonElement)) throw new Error(`Missing tray card ${optionId}`);
+  return el;
+}
+
+function slotButton(leftId: string): HTMLButtonElement {
+  const el = document.querySelector(`[data-matching-slot-button="${leftId}"]`);
+  if (!(el instanceof HTMLButtonElement)) throw new Error(`Missing slot button ${leftId}`);
+  return el;
+}
+
+function slotBox(leftId: string): HTMLElement {
+  const el = document.querySelector(`[data-matching-slot="${leftId}"]`);
+  if (!(el instanceof HTMLElement)) throw new Error(`Missing slot ${leftId}`);
+  return el;
+}
+
+async function waitForDragBoard() {
+  await screen.findByRole("region", { name: t.drag.trayLabel });
+}
+
+describe("Ghép đôi chế độ kéo thả (T3)", () => {
+  it("mặc định không truyền matchUi vẫn ra giao diện ô chọn, không dựng ô thả (AC-7)", () => {
+    render(<Live question={matching} />);
+    expect(screen.getByRole("combobox", { name: t.matchPickLeft(1) })).toBeInTheDocument();
+    expect(document.querySelector("[data-matching-slot]")).toBeNull();
+  });
+
+  it("AC-1 (TSA AC 64, 65): đặt thẻ, thay thế thẻ trả cũ về khay, đổi chỗ giữa hai ô, mỗi lần một onChange", async () => {
+    const user = userEvent.setup();
+    const onValue = vi.fn();
+    render(<Live question={tsaMatching} matchUi="drag" onValue={onValue} />);
+    await waitForDragBoard();
+
+    // TSA AC 64: đặt b vào mục 1
+    await user.click(trayCard("b"));
+    expect(trayCard("b")).toHaveAttribute("aria-pressed", "true");
+    await user.click(slotButton("m1"));
+
+    expect(within(slotBox("m1")).getByText("b.")).toBeInTheDocument();
+    expect(document.querySelectorAll("[data-matching-card]")).toHaveLength(3);
+    expect(document.querySelector('[data-matching-tray-empty="b"]')).toBeInTheDocument();
+    expect(screen.getByText(t.matchDone(1, 3))).toBeInTheDocument();
+    expect(onValue).toHaveBeenCalledTimes(1);
+    expect(onValue).toHaveBeenLastCalledWith({ pairs: { m1: "b", m2: null, m3: null } });
+
+    // TSA AC 65: đặt c vào mục 1 -> b về khay
+    await user.click(trayCard("c"));
+    await user.click(slotButton("m1"));
+    expect(within(slotBox("m1")).getByText("c.")).toBeInTheDocument();
+    expect(trayCard("b")).toBeInTheDocument();
+    expect(onValue).toHaveBeenCalledTimes(2);
+    expect(onValue).toHaveBeenLastCalledWith({ pairs: { m1: "c", m2: null, m3: null } });
+
+    // Đặt b vào mục 2, rồi kéo/chuyển từ mục 1 sang mục 2 -> đổi chỗ
+    await user.click(trayCard("b"));
+    await user.click(slotButton("m2"));
+    expect(onValue).toHaveBeenCalledTimes(3);
+    expect(onValue).toHaveBeenLastCalledWith({ pairs: { m1: "c", m2: "b", m3: null } });
+
+    await user.click(slotButton("m1"));
+    await user.click(slotButton("m2"));
+    expect(within(slotBox("m1")).getByText("b.")).toBeInTheDocument();
+    expect(within(slotBox("m2")).getByText("c.")).toBeInTheDocument();
+    expect(onValue).toHaveBeenCalledTimes(4);
+    expect(onValue).toHaveBeenLastCalledWith({ pairs: { m1: "b", m2: "c", m3: null } });
+  });
+
+  it("AC-1 (TSA AC 95): đổi chỗ giữa hai ô bằng bàn phím và bằng bấm hai lượt trong một thay đổi", async () => {
+    const user = userEvent.setup();
+    const onValue = vi.fn();
+    render(
+      <Live
+        question={tsaMatching}
+        matchUi="drag"
+        initial={{ pairs: { m1: "b", m2: "c", m3: null } }}
+        onValue={onValue}
+      />,
+    );
+    await waitForDragBoard();
+
+    slotButton("m1").focus();
+    await user.keyboard("{Enter}");
+    expect(slotButton("m1")).toHaveAttribute("aria-pressed", "true");
+    await user.keyboard("{ArrowDown}");
+    expect(slotButton("m2")).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    expect(within(slotBox("m1")).getByText("c.")).toBeInTheDocument();
+    expect(within(slotBox("m2")).getByText("b.")).toBeInTheDocument();
+    expect(onValue).toHaveBeenCalledTimes(1);
+    expect(onValue).toHaveBeenLastCalledWith({ pairs: { m1: "c", m2: "b", m3: null } });
+
+    await user.click(slotButton("m1"));
+    await user.click(slotButton("m2"));
+    expect(within(slotBox("m1")).getByText("b.")).toBeInTheDocument();
+    expect(within(slotBox("m2")).getByText("c.")).toBeInTheDocument();
+    expect(onValue).toHaveBeenCalledTimes(2);
+    expect(onValue).toHaveBeenLastCalledWith({ pairs: { m1: "b", m2: "c", m3: null } });
+  });
+
+  it("AC-1 (TSA AC 66): reuseRight = true giữ thẻ ở khay và đặt được vào nhiều ô", async () => {
+    const user = userEvent.setup();
+    const onValue = vi.fn();
+    render(<Live question={tsaReusable} matchUi="drag" onValue={onValue} />);
+    await waitForDragBoard();
+
+    await user.click(trayCard("b"));
+    await user.click(slotButton("m1"));
+    expect(document.querySelectorAll("[data-matching-card]")).toHaveLength(4);
+
+    await user.click(trayCard("b"));
+    await user.click(slotButton("m2"));
+    expect(document.querySelectorAll("[data-matching-card]")).toHaveLength(4);
+    expect(within(slotBox("m1")).getByText("b.")).toBeInTheDocument();
+    expect(within(slotBox("m2")).getByText("b.")).toBeInTheDocument();
+    expect(onValue).toHaveBeenCalledTimes(2);
+    expect(onValue).toHaveBeenLastCalledWith({ pairs: { m1: "b", m2: "b", m3: null } });
+  });
+
+  it("AC-1 (TSA AC 67): bỏ ghép bằng nút X, Delete, Backspace và Trả về khay", async () => {
+    const user = userEvent.setup();
+    const onValue = vi.fn();
+    render(
+      <Live
+        question={tsaMatching}
+        matchUi="drag"
+        initial={{ pairs: { m1: "a", m2: "b", m3: null } }}
+        onValue={onValue}
+      />,
+    );
+    await waitForDragBoard();
+
+    await user.click(screen.getByRole("button", { name: t.matchClear(1) }));
+    expect(onValue).toHaveBeenLastCalledWith({ pairs: { m1: null, m2: "b", m3: null } });
+    expect(screen.getByText(t.matchDone(1, 3))).toBeInTheDocument();
+
+    slotButton("m2").focus();
+    await user.keyboard("{Delete}");
+    expect(onValue).toHaveBeenLastCalledWith({ pairs: { m1: null, m2: null, m3: null } });
+    expect(screen.getByText(t.matchDone(0, 3))).toBeInTheDocument();
+
+    await user.click(trayCard("a"));
+    await user.click(slotButton("m1"));
+    slotButton("m1").focus();
+    await user.keyboard("{Backspace}");
+    expect(onValue).toHaveBeenLastCalledWith({ pairs: { m1: null, m2: null, m3: null } });
+
+    await user.click(trayCard("a"));
+    await user.click(slotButton("m1"));
+    await user.click(slotButton("m1"));
+    await user.click(screen.getByRole("button", { name: t.drag.returnToTray }));
+    expect(onValue).toHaveBeenLastCalledWith({ pairs: { m1: null, m2: null, m3: null } });
+    expect(trayCard("a")).toBeInTheDocument();
+  });
+
+  it("AC-2 (TSA AC 68, 69): bàn phím, Esc hủy, bấm hai lượt và vùng thông báo vi/en", async () => {
+    const user = userEvent.setup();
+    const onValue = vi.fn();
+    const { rerender } = render(
+      <UiStringsProvider locale="vi">
+        <Live key="vi" question={tsaMatching} matchUi="drag" onValue={onValue} />
+      </UiStringsProvider>,
+    );
+    await waitForDragBoard();
+
+    // Tab từ đầu tới thẻ a, Enter, tới ô 2, Enter
+    await user.tab();
+    expect(trayCard("a")).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByTestId("matching-drag-live")).toHaveTextContent(t.drag.announcedLifted("a"));
+
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    expect(slotButton("m1")).toHaveFocus();
+    await user.tab();
+    expect(slotButton("m2")).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    expect(within(slotBox("m2")).getByText("a.")).toBeInTheDocument();
+    const live = screen.getByTestId("matching-drag-live");
+    expect(live).toHaveAttribute("aria-live", "polite");
+    expect(live).toHaveTextContent("Đã đặt a vào mục 2");
+
+    // Esc khi đang cầm hủy thao tác
+    trayCard("b").focus();
+    await user.keyboard("{Enter}");
+    await user.keyboard("{Escape}");
+    expect(trayCard("b")).toHaveAttribute("aria-pressed", "false");
+    expect(onValue).toHaveBeenCalledTimes(1);
+    expect(live).toHaveTextContent(t.drag.announcedCancelled);
+
+    // TSA AC 69: bấm hai lượt d -> mục 3; bấm lại thẻ đang cầm bỏ cầm
+    await user.click(trayCard("c"));
+    await user.click(trayCard("c"));
+    expect(trayCard("c")).toHaveAttribute("aria-pressed", "false");
+    expect(onValue).toHaveBeenCalledTimes(1);
+
+    await user.click(trayCard("d"));
+    await user.click(slotButton("m3"));
+    expect(within(slotBox("m3")).getByText("d.")).toBeInTheDocument();
+
+    // Phiên bản tiếng Anh vùng thông báo
+    const en = UI_STRINGS_BY_LOCALE.en.question;
+    rerender(
+      <UiStringsProvider locale="en">
+        <Live key="en" question={tsaMatching} matchUi="drag" />
+      </UiStringsProvider>,
+    );
+    await screen.findByRole("region", { name: en.drag.trayLabel });
+    trayCard("a").focus();
+    await user.keyboard("{Enter}");
+    slotButton("m2").focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByTestId("matching-drag-live")).toHaveTextContent("Placed a in item 2");
+  });
+
+  it("AC-2: kiểm trợ năng axe-core không có lỗi ở các trạng thái trống, đang cầm, đã ghép và khóa", async () => {
+    const user = userEvent.setup();
+    const { container, rerender } = render(<Live question={tsaMatching} matchUi="drag" />);
+    await waitForDragBoard();
+
+    const runAxe = () => axe.run(container, { rules: { "color-contrast": { enabled: false } } });
+
+    expect((await runAxe()).violations).toEqual([]);
+
+    await user.click(trayCard("a"));
+    expect((await runAxe()).violations).toEqual([]);
+
+    await user.click(slotButton("m2"));
+    expect((await runAxe()).violations).toEqual([]);
+
+    rerender(<Live question={tsaMatching} matchUi="drag" locked />);
+    await waitFor(() => expect(trayCard("b")).toBeDisabled());
+    expect((await runAxe()).violations).toEqual([]);
+  });
+
+  it("AC-3 (TSA AC 72, 96): khóa khi đang cầm bằng bấm, Enter, đang kéo con trỏ và khóa từ đầu", async () => {
+    const user = userEvent.setup();
+
+    // Cách 1: cầm bằng bấm rồi khóa
+    const onValueClick = vi.fn();
+    const view1 = render(<Live question={tsaMatching} matchUi="drag" onValue={onValueClick} />);
+    await waitForDragBoard();
+    await user.click(trayCard("a"));
+    expect(trayCard("a")).toHaveAttribute("aria-pressed", "true");
+    view1.rerender(<Live question={tsaMatching} matchUi="drag" locked onValue={onValueClick} />);
+    expect(trayCard("a")).toBeDisabled();
+    expect(trayCard("a")).toHaveAttribute("aria-pressed", "false");
+    await user.click(slotButton("m2"));
+    expect(onValueClick).not.toHaveBeenCalled();
+    expect(within(slotBox("m2")).queryByText("a.")).toBeNull();
+    view1.unmount();
+
+    // Cách 2: cầm bằng Enter rồi khóa
+    const onValueKey = vi.fn();
+    const view2 = render(<Live question={tsaMatching} matchUi="drag" onValue={onValueKey} />);
+    await waitForDragBoard();
+    trayCard("a").focus();
+    await user.keyboard("{Enter}");
+    view2.rerender(<Live question={tsaMatching} matchUi="drag" locked onValue={onValueKey} />);
+    slotButton("m2").focus();
+    await user.keyboard("{Enter}");
+    expect(onValueKey).not.toHaveBeenCalled();
+    expect(within(slotBox("m2")).queryByText("a.")).toBeNull();
+    view2.unmount();
+
+    // Cách 3: đang kéo bằng con trỏ rồi khóa giữa chừng
+    const onValueDrag = vi.fn();
+    const view3 = render(<Live question={tsaMatching} matchUi="drag" onValue={onValueDrag} />);
+    await waitForDragBoard();
+    fireEvent.mouseDown(trayCard("a"), { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.mouseMove(document, { clientX: 20, clientY: 0 });
+    await waitFor(() => expect(document.querySelector("[data-matching-drag-overlay]")).toBeInTheDocument());
+
+    view3.rerender(<Live question={tsaMatching} matchUi="drag" locked onValue={onValueDrag} />);
+    expect(document.querySelector("[data-matching-drag-overlay]")).toBeNull();
+    fireEvent.mouseUp(document, { clientX: 20, clientY: 0 });
+    expect(onValueDrag).not.toHaveBeenCalled();
+    expect(within(slotBox("m2")).queryByText("a.")).toBeNull();
+    view3.unmount();
+
+    // Khóa ngay từ đầu với cặp đã ghép sẵn
+    const onValueLocked = vi.fn();
+    render(
+      <Live
+        question={tsaMatching}
+        matchUi="drag"
+        locked
+        initial={{ pairs: { m1: "a", m2: null, m3: null } }}
+        onValue={onValueLocked}
+      />,
+    );
+    await waitForDragBoard();
+    expect(within(slotBox("m1")).getByText("a.")).toBeInTheDocument();
+    expect(trayCard("b")).toBeDisabled();
+    expect(slotButton("m1")).toBeDisabled();
+    expect(screen.getByRole("button", { name: t.matchClear(1) })).toBeDisabled();
+    await user.click(trayCard("b"));
+    await user.click(screen.getByRole("button", { name: t.matchClear(1) }));
+    fireEvent.keyDown(slotButton("m1"), { key: "Delete" });
+    expect(onValueLocked).not.toHaveBeenCalled();
+  });
+
+  it("QuestionSet chuyển matchUi='drag' và locked cho câu con Ghép đôi", async () => {
+    const user = userEvent.setup();
+    const onValue = vi.fn();
+    const parentSet: KitQuestion = {
+      id: "q-set-match",
+      displayNo: 11,
+      points: 1,
+      body: {
+        type: "QUESTION_SET",
+        passage: "<p>Ngữ liệu chung.</p>",
+        childIds: [tsaMatching.id],
+      },
+    };
+    const { rerender } = render(
+      <Live question={parentSet} children={[tsaMatching]} matchUi="drag" onValue={onValue} />,
+    );
+    await waitForDragBoard();
+
+    await user.click(trayCard("a"));
+    await user.click(slotButton("m1"));
+    expect(onValue).toHaveBeenCalledTimes(1);
+    expect(onValue).toHaveBeenLastCalledWith({
+      children: { [tsaMatching.id]: { pairs: { m1: "a", m2: null, m3: null } } },
+    });
+
+    rerender(<Live question={parentSet} children={[tsaMatching]} matchUi="drag" locked onValue={onValue} />);
+    await user.click(trayCard("b"));
+    expect(onValue).toHaveBeenCalledTimes(1);
+  });
+});

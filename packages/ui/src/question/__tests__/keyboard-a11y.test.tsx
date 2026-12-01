@@ -76,6 +76,34 @@ describe("Bàn phím và tên truy cập (AC-17)", () => {
     expect(screen.getByRole("button", { name: t.matchClear(1) })).toBeInTheDocument();
   });
 
+  it("Ghép đôi (kéo thả): bàn phím cầm thẻ, đặt vào ô, Esc hủy và Delete bỏ ghép", async () => {
+    const user = userEvent.setup();
+    const onValue = vi.fn();
+    render(<Live question={matching} matchUi="drag" onValue={onValue} />);
+    await screen.findByRole("region", { name: t.drag.trayLabel });
+
+    const card1 = document.querySelector('[data-matching-card="r1"]') as HTMLButtonElement;
+    const slot1 = document.querySelector('[data-matching-slot-button="l1"]') as HTMLButtonElement;
+    expect(card1).toHaveAccessibleName();
+    expect(slot1).toHaveAccessibleName();
+
+    card1.focus();
+    await user.keyboard("{Enter}");
+    slot1.focus();
+    await user.keyboard("{Enter}");
+    expect(onValue).toHaveBeenLastCalledWith({ pairs: { l1: "r1", l2: null } });
+
+    const card2 = document.querySelector('[data-matching-card="r2"]') as HTMLButtonElement;
+    card2.focus();
+    await user.keyboard("{Enter}");
+    await user.keyboard("{Escape}");
+    expect(card2).toHaveAttribute("aria-pressed", "false");
+
+    slot1.focus();
+    await user.keyboard("{Delete}");
+    expect(onValue).toHaveBeenLastCalledWith({ pairs: { l1: null, l2: null } });
+  });
+
   it("Tự luận: Tab vào ô viết, có tên và vùng đếm chữ báo trạng thái", async () => {
     const user = userEvent.setup();
     render(<Live question={essay} />);

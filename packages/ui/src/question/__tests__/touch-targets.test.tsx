@@ -28,13 +28,16 @@ describe("Vùng bấm 44x44 trên màn cảm ứng (R1-6)", () => {
     expect(screen.getByRole("combobox", { name: t.matchPickLeft(1) })).toHaveClass("pointer-coarse:h-11");
   });
 
-  it("Ghép đôi (bấm hai lượt): mục trái, nút bỏ ghép, nút gán ở cột phải", async () => {
+  it("Ghép đôi (kéo thả): thẻ khay, nút ô thả, nút trả về khay và nút bỏ ghép", async () => {
     const user = userEvent.setup();
-    render(<Live question={matching} matchUi="pick" initial={{ pairs: { l1: "r1" } }} />);
+    render(<Live question={matching} matchUi="drag" initial={{ pairs: { l1: "r1" } }} />);
+    await screen.findByRole("region", { name: t.drag.trayLabel });
     expect(screen.getByRole("button", { name: t.matchClear(1) })).toHaveClass("pointer-coarse:size-11");
-    expect(screen.getByRole("button", { name: t.matchPickLeft(1) })).toHaveClass("pointer-coarse:min-h-11");
-    await user.click(screen.getByRole("button", { name: t.matchPickLeft(2) }));
-    expect(screen.getByRole("button", { name: t.matchPickRight("b", null) })).toHaveClass(...COARSE_TARGET);
+    expect(document.querySelector('[data-matching-card="r2"]')!).toHaveClass(...COARSE_TARGET);
+    expect(document.querySelector('[data-matching-slot-button="l1"]')!).toHaveClass(...COARSE_TARGET);
+    expect(document.querySelector('[data-matching-slot-button="l2"]')!).toHaveClass(...COARSE_TARGET);
+    await user.click(document.querySelector('[data-matching-slot-button="l1"]')!);
+    expect(screen.getByRole("button", { name: t.drag.returnToTray })).toHaveClass(...COARSE_TARGET);
   });
 
   it("Tự luận review: nút Xem toàn bộ bài viết", () => {

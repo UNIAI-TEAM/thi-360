@@ -21,25 +21,24 @@ describe("Hướng dẫn Ghép đôi chỉ nói những gì cách đó đang hi�
     expect(t.matchExclusive).not.toContain(t.matchWith);
   });
 
-  it.each(["vi", "en"] as UiLocale[])("%s: cách bấm hai lượt nói nút Ghép với và nút X, không nhắc danh sách chọn", (locale) => {
+  it.each(["vi", "en"] as UiLocale[])("%s: chế độ kéo thả nói kéo thả / bấm hai lượt, không nhắc danh sách chọn", async (locale) => {
     const t = UI_STRINGS_BY_LOCALE[locale].question;
     render(
       <UiStringsProvider locale={locale}>
-        <Live question={matching} matchUi="pick" />
+        <Live question={matching} matchUi="drag" />
       </UiStringsProvider>,
     );
-    expect(screen.getByText(`${t.matchHelp} ${t.matchExclusivePick}`)).toBeInTheDocument();
-    expect(t.matchHelp).toContain(t.matchWith);
-    expect(t.matchHelp).not.toMatch(/danh sách|from the list|its list/);
-    // Nhãn trên thẻ cột phải khi đã dùng đúng là chữ mà hướng dẫn nhắc.
-    expect(t.matchExclusivePick).toContain(t.matchUsedTag("1").split(" ")[0]!);
+    await screen.findByRole("region", { name: t.drag.trayLabel });
+    expect(screen.getByText(t.drag.helpExclusive)).toBeInTheDocument();
+    expect(t.drag.helpExclusive).not.toMatch(/Danh sách chọn|from the list|its list|Ghép với|Match with/);
   });
 
-  it("cho dùng lại: cả hai cách hiện câu quy tắc dùng lại, không nhắc dùng một lần", () => {
+  it("cho dùng lại: cả hai cách hiện câu quy tắc dùng lại, không nhắc dùng một lần", async () => {
     const t = UI_STRINGS_BY_LOCALE.vi.question;
     const { rerender } = render(<Live key="select" question={reusable} />);
     expect(screen.getByText(t.matchReusable)).toBeInTheDocument();
-    rerender(<Live key="pick" question={reusable} matchUi="pick" />);
-    expect(screen.getByText(`${t.matchHelp} ${t.matchReusable}`)).toBeInTheDocument();
+    rerender(<Live key="drag" question={reusable} matchUi="drag" />);
+    await screen.findByRole("region", { name: t.drag.trayLabel });
+    expect(screen.getByText(t.drag.helpReusable)).toBeInTheDocument();
   });
 });
