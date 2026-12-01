@@ -26,7 +26,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -233,7 +233,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -333,7 +333,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -869,7 +869,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -882,7 +882,7 @@
                   {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
                 ],
                 "mapidMode": "MATRIX",
-                "mapidRules": [{"id": "rule-orphan", "type": "SOURCE", "groupId": "deleted-block", "nodeIds": ["00000000-0000-7000-8100-000000000001"]}]
+                "mapidRules": [{"id": "rule-orphan", "type": "SOURCE", "groupId": "deleted-block", "nodeIds": ["deadbeef-0000-4000-8000-000000000001"]}]
               }
             ]
           }
@@ -1362,7 +1362,7 @@
     },
     {
       "name": "TSA AC 81 (đối chứng kỳ khác): V-ACT điều kiện dạng trả lời bị hở vị trí 5 vẫn do validator từ chối STRUCTURE_FIELD_INVALID",
-      "kind": "V_ACT",
+      "kind": "VACT",
       "scope": "PART",
       "sent": {
         "parts": [
@@ -1542,7 +1542,7 @@
                     "setCount": 2,
                     "setSize": 10,
                     "requiredPointsPerQuestion": 1,
-                    "childConditions": [{"from": 2, "to": 2, "nodeIds": ["00000000-0000-7000-8100-000000000001"]}]
+                    "childConditions": [{"from": 2, "to": 2, "nodeIds": ["deadbeef-0000-4000-8000-000000000001"]}]
                   }
                 ]
               }
@@ -1597,7 +1597,7 @@
     },
     {
       "name": "TSA AC 104: V-ACT có điều kiện chỉ MAPID ở vị trí 2 vẫn lưu không lỗi",
-      "kind": "V_ACT",
+      "kind": "VACT",
       "scope": "PART",
       "sent": {
         "parts": [
@@ -1624,7 +1624,7 @@
                     "questionCount": 20,
                     "setCount": 2,
                     "setSize": 10,
-                    "childConditions": [{"from": 2, "to": 2, "nodeIds": ["00000000-0000-7000-8100-000000000001"]}]
+                    "childConditions": [{"from": 2, "to": 2, "nodeIds": ["deadbeef-0000-4000-8000-000000000001"]}]
                   }
                 ]
               }
@@ -1664,7 +1664,7 @@
                     "setCount": 2,
                     "setSize": 12,
                     "requiredPointsPerQuestion": 1,
-                    "childConditions": [{"from": 2, "to": 2, "nodeIds": ["00000000-0000-7000-8100-000000000001"]}]
+                    "childConditions": [{"from": 2, "to": 2, "nodeIds": ["deadbeef-0000-4000-8000-000000000001"]}]
                   }
                 ]
               }
@@ -1854,7 +1854,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -2062,7 +2062,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -2279,7 +2279,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -2866,7 +2866,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -3046,7 +3046,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -3091,7 +3091,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -3135,7 +3135,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -3179,7 +3179,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -3223,7 +3223,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -3267,7 +3267,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -3312,7 +3312,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -3357,7 +3357,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -3402,7 +3402,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "PERCENT",
-                  "byGrade": [{"code": "10", "value": 15}, {"code": "11", "value": 37.5}, {"code": "12", "value": 47.5}],
+                  "byGrade": [{"code": "G10", "value": 15}, {"code": "G11", "value": 37.5}, {"code": "G12", "value": 47.5}],
                   "byDifficulty": [{"code": "NB", "value": 10}, {"code": "TH", "value": 42.5}, {"code": "VD", "value": 35}, {"code": "VDC", "value": 12.5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -3446,7 +3446,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "PERCENT",
-                  "byGrade": [{"code": "10", "value": 15}, {"code": "11", "value": 37.5}, {"code": "12", "value": 47.5}],
+                  "byGrade": [{"code": "G10", "value": 15}, {"code": "G11", "value": 37.5}, {"code": "G12", "value": 47.5}],
                   "byDifficulty": [{"code": "NB", "value": 10}, {"code": "TH", "value": 42.5}, {"code": "VD", "value": 35}, {"code": "VDC", "value": 11.5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -4038,7 +4038,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -4083,7 +4083,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -4158,7 +4158,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -4203,7 +4203,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -4246,7 +4246,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -4288,7 +4288,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -4332,7 +4332,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -4381,7 +4381,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -4423,7 +4423,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -4565,7 +4565,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -4637,7 +4637,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -4679,7 +4679,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -4721,7 +4721,7 @@
                 "matrix": {
                   "mode": "SEPARATE",
                   "unit": "COUNT",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}],
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
                   "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
@@ -4778,160 +4778,160 @@
                   {
                     "id": "tm-1",
                     "name": "CĐ 1",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-2",
                     "name": "CĐ 2",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-3",
                     "name": "CĐ 3",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-4",
                     "name": "CĐ 4",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-5",
                     "name": "CĐ 5",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-6",
                     "name": "CĐ 6",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-7",
                     "name": "CĐ 7",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-8",
                     "name": "CĐ 8",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-9",
                     "name": "CĐ 9",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-10",
                     "name": "CĐ 10",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-11",
                     "name": "CĐ 11",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-12",
                     "name": "CĐ 12",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-13",
                     "name": "CĐ 13",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-14",
                     "name": "CĐ 14",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-15",
                     "name": "CĐ 15",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-16",
                     "name": "CĐ 16",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-17",
                     "name": "CĐ 17",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-18",
                     "name": "CĐ 18",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-19",
                     "name": "CĐ 19",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-20",
                     "name": "CĐ 20",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   }
@@ -4983,168 +4983,168 @@
                   {
                     "id": "tm-1",
                     "name": "CĐ 1",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-2",
                     "name": "CĐ 2",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-3",
                     "name": "CĐ 3",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-4",
                     "name": "CĐ 4",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-5",
                     "name": "CĐ 5",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-6",
                     "name": "CĐ 6",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-7",
                     "name": "CĐ 7",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-8",
                     "name": "CĐ 8",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-9",
                     "name": "CĐ 9",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-10",
                     "name": "CĐ 10",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-11",
                     "name": "CĐ 11",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-12",
                     "name": "CĐ 12",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-13",
                     "name": "CĐ 13",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-14",
                     "name": "CĐ 14",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-15",
                     "name": "CĐ 15",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-16",
                     "name": "CĐ 16",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-17",
                     "name": "CĐ 17",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-18",
                     "name": "CĐ 18",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-19",
                     "name": "CĐ 19",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-20",
                     "name": "CĐ 20",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   },
                   {
                     "id": "tm-21",
                     "name": "CĐ 21",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 0}],
                     "enforcement": "REFERENCE"
                   }

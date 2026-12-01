@@ -159,11 +159,23 @@ class TsaStructureSaveIT extends AbstractIntegrationTest {
     private void seedOrSaveStored(UUID examId, JsonNode stored) throws Exception {
         long rev = revisionOf(examId);
         MvcResult result = performStructurePut(examId, rev, stored);
-        if (result.getResponse().getStatus() == 200) {
+        int status = result.getResponse().getStatus();
+        if (status == 200) {
             return;
         }
-        // Already-invalid stored documents (e.g. R-16 baseline already over cap) cannot go through PUT.
-        assertThat(result.getResponse().getStatus()).isEqualTo(422);
+        // Already-invalid stored documents (e.g. R-16 baseline already over cap) cannot go through PUT,
+        // so fall back to JDBC seeding only when every rejection is SECTION_ROW_DIFFICULTY_MISMATCH.
+        String body = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(status).as("stored PUT status, body=%s", body).isEqualTo(422);
+        JsonNode response = mapper.readTree(body);
+        JsonNode fieldErrors = response.path("fieldErrors");
+        assertThat(fieldErrors.isArray() && !fieldErrors.isEmpty())
+                .as("stored PUT rejected without fieldErrors, body=%s", body)
+                .isTrue();
+        assertThat(fieldErrors).as("stored PUT rejected with non-R16 error, body=%s", body)
+                .allSatisfy(err -> assertThat(err.path("code").asText())
+                        .as("stored PUT rejected with non-R16 error, body=%s", body)
+                        .isEqualTo("SECTION_ROW_DIFFICULTY_MISMATCH"));
         ObjectNode storedDoc = mapper.createObjectNode();
         storedDoc.set("parts", stored.has("parts") ? stored.get("parts") : mapper.createArrayNode());
         if (stored.has("examQuotas") && !stored.get("examQuotas").isNull()) {

@@ -30,7 +30,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}]
                 },
                 "blocks": [
                   {"id": "b-sc", "name": "Một lựa chọn", "questionType": "SINGLE_CHOICE", "questionCount": 20, "requiredPointsPerQuestion": 1},
@@ -68,7 +68,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}]
                 },
                 "blocks": [
                   {
@@ -126,7 +126,7 @@
                   "gradeEnforcement": "REFERENCE",
                   "difficultyEnforcement": "REFERENCE",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}]
                 },
                 "blocks": [
                   {"id": "b-sc", "name": "Một lựa chọn", "questionType": "SINGLE_CHOICE", "questionCount": 20, "requiredPointsPerQuestion": 1},
@@ -164,7 +164,7 @@
                   "gradeEnforcement": "REFERENCE",
                   "difficultyEnforcement": "REFERENCE",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}]
                 },
                 "blocks": [
                   {
@@ -222,7 +222,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}]
                 },
                 "blocks": [
                   {"id": "b-sc", "name": "Một lựa chọn", "questionType": "SINGLE_CHOICE", "questionCount": 20, "requiredPointsPerQuestion": 1},
@@ -260,7 +260,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}]
                 },
                 "blocks": [
                   {
@@ -337,8 +337,8 @@
                   {
                     "id": "tm-ly-1",
                     "name": "Chuyên đề Vật lí",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 3}, {"difficultyCode": "TH", "count": 5}, {"difficultyCode": "VD", "count": 6}],
                     "enforcement": "REQUIRED"
                   }
@@ -400,8 +400,8 @@
                   {
                     "id": "tm-ly-1",
                     "name": "Chuyên đề Vật lí",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 3}, {"difficultyCode": "TH", "count": 5}, {"difficultyCode": "VD", "count": 6}],
                     "enforcement": "REQUIRED"
                   }
@@ -469,8 +469,8 @@
                   {
                     "id": "tm-ly-1",
                     "name": "Chuyên đề Vật lí",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 3}, {"difficultyCode": "TH", "count": 5}, {"difficultyCode": "VD", "count": 6}],
                     "enforcement": "REQUIRED"
                   }
@@ -532,8 +532,8 @@
                   {
                     "id": "tm-ly-1",
                     "name": "Chuyên đề Vật lí",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 3}, {"difficultyCode": "TH", "count": 5}, {"difficultyCode": "VD", "count": 6}],
                     "enforcement": "REQUIRED"
                   }
@@ -601,8 +601,8 @@
                   {
                     "id": "tm-ly-1",
                     "name": "Chuyên đề Vật lí",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 3}, {"difficultyCode": "TH", "count": 5}, {"difficultyCode": "VD", "count": 6}],
                     "enforcement": "REQUIRED"
                   }
@@ -664,8 +664,8 @@
                   {
                     "id": "tm-ly-1",
                     "name": "Chuyên đề Vật lí",
-                    "gradeCode": "12",
-                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "gradeCode": "G12",
+                    "nodeIds": ["deadbeef-0000-4000-8000-000000000001"],
                     "cells": [{"difficultyCode": "NB", "count": 3}, {"difficultyCode": "TH", "count": 5}, {"difficultyCode": "VD", "count": 6}],
                     "enforcement": "REQUIRED"
                   }
@@ -714,7 +714,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}]
                 },
                 "blocks": [
                   {
@@ -816,7 +816,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}]
                 },
                 "blocks": [
                   {
@@ -868,7 +868,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}]
                 },
                 "blocks": [
                   {
@@ -926,7 +926,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}]
                 },
                 "blocks": [
                   {
@@ -978,7 +978,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 15}, {"code": "11", "value": 37.5}, {"code": "12", "value": 47.5}]
+                  "byGrade": [{"code": "G10", "value": 15}, {"code": "G11", "value": 37.5}, {"code": "G12", "value": 47.5}]
                 },
                 "blocks": [
                   {
@@ -1036,7 +1036,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}]
                 },
                 "blocks": [
                   {
@@ -1088,7 +1088,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 15}, {"code": "11", "value": 37.5}, {"code": "12", "value": 47.5}]
+                  "byGrade": [{"code": "G10", "value": 15}, {"code": "G11", "value": 37.5}, {"code": "G12", "value": 47.5}]
                 },
                 "blocks": [
                   {
@@ -1146,7 +1146,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}]
                 },
                 "blocks": [
                   {
@@ -1198,7 +1198,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 15}, {"code": "11", "value": 37.5}, {"code": "12", "value": 47.5}]
+                  "byGrade": [{"code": "G10", "value": 15}, {"code": "G11", "value": 37.5}, {"code": "G12", "value": 47.5}]
                 },
                 "blocks": [
                   {
@@ -1256,7 +1256,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 15}, {"code": "11", "value": 37.5}, {"code": "12", "value": 47.5}]
+                  "byGrade": [{"code": "G10", "value": 15}, {"code": "G11", "value": 37.5}, {"code": "G12", "value": 47.5}]
                 },
                 "blocks": [
                   {
@@ -1308,7 +1308,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}]
                 },
                 "blocks": [
                   {
@@ -1366,7 +1366,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}]
                 },
                 "blocks": [
                   {
@@ -1418,7 +1418,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 15}, {"code": "11", "value": 37.5}, {"code": "12", "value": 47.5}]
+                  "byGrade": [{"code": "G10", "value": 15}, {"code": "G11", "value": 37.5}, {"code": "G12", "value": 47.5}]
                 },
                 "blocks": [
                   {
@@ -1476,7 +1476,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}]
                 },
                 "blocks": [
                   {
@@ -1528,7 +1528,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 15}, {"code": "11", "value": 37.5}, {"code": "12", "value": 47.5}]
+                  "byGrade": [{"code": "G10", "value": 15}, {"code": "G11", "value": 37.5}, {"code": "G12", "value": 47.5}]
                 },
                 "blocks": [
                   {
@@ -1586,7 +1586,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}]
                 },
                 "blocks": [
                   {
@@ -1638,7 +1638,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 15}, {"code": "11", "value": 37.5}, {"code": "12", "value": 47.5}]
+                  "byGrade": [{"code": "G10", "value": 15}, {"code": "G11", "value": 37.5}, {"code": "G12", "value": 47.5}]
                 },
                 "blocks": [
                   {
@@ -1696,7 +1696,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}]
                 },
                 "blocks": [
                   {
@@ -1748,7 +1748,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 15}, {"code": "11", "value": 37.5}, {"code": "12", "value": 47.5}]
+                  "byGrade": [{"code": "G10", "value": 15}, {"code": "G11", "value": 37.5}, {"code": "G12", "value": 47.5}]
                 },
                 "blocks": [
                   {
@@ -1806,7 +1806,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}]
                 },
                 "blocks": [
                   {
@@ -1858,7 +1858,7 @@
                   "gradeEnforcement": "REQUIRED",
                   "difficultyEnforcement": "REQUIRED",
                   "basis": "QUESTION",
-                  "byGrade": [{"code": "10", "value": 15}, {"code": "11", "value": 37.5}, {"code": "12", "value": 47.5}]
+                  "byGrade": [{"code": "G10", "value": 15}, {"code": "G11", "value": 37.5}, {"code": "G12", "value": 47.5}]
                 },
                 "blocks": [
                   {
