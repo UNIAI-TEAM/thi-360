@@ -103,6 +103,7 @@ class TsaTemplateMapidIT extends AbstractIntegrationTest {
     @ValueSource(strings = {"missing", "inactive", "inactiveParent", "otherSubject"})
     @Transactional
     void aCodeWithoutAnActiveNodeOfTheSubjectStays(String state) throws Exception {
+        hideSeededNodes();
         UUID present = node(jdbc, UUID.randomUUID(), "2H2", "TOAN", null);
         switch (state) {
             case "inactive" -> setStatus(jdbc, node(jdbc, UUID.randomUUID(), "2D1", "TOAN", null), INACTIVE);
@@ -130,6 +131,7 @@ class TsaTemplateMapidIT extends AbstractIntegrationTest {
     @Test
     @Transactional
     void aRuleThatLostEveryNodeIsCreatedReadAndSaved() throws Exception {
+        hideSeededNodes();
         String id = create("PART", "TOAN", null);
         JsonNode before = structure(id);
         assertThat(resolution(before.path("parts")).values())
@@ -141,6 +143,7 @@ class TsaTemplateMapidIT extends AbstractIntegrationTest {
     @Test
     @Transactional
     void aCreatedExamIsNotChangedByLaterNodes() throws Exception {
+        hideSeededNodes();
         String id = create("PART", "TOAN", null);
         String before = storedText(jdbc, id);
         node(jdbc, UUID.randomUUID(), "2D1", "TOAN", null);
@@ -159,6 +162,7 @@ class TsaTemplateMapidIT extends AbstractIntegrationTest {
     @Transactional
     void confirmedScopeChangeReloadAndListResolveLikeACreation(String scope, String part, String subject,
             String templateCode) throws Exception {
+        hideSeededNodes();
         UUID math = node(jdbc, UUID.randomUUID(), "2D1", "TOAN", null);
         UUID physics = node(jdbc, UUID.randomUUID(), "LY12-834", "LY", null);
         UUID reading = node(jdbc, UUID.randomUUID(), "VAN12-13282", "VAN", null);
@@ -201,6 +205,7 @@ class TsaTemplateMapidIT extends AbstractIntegrationTest {
     @Test
     @Transactional
     void everyTemplateCodeResolvesOnTheWholeTree() throws Exception {
+        hideSeededNodes();
         assertThat(loadTree()).isEqualTo(6515);
         int resolved = 0;
         for (JsonNode template : templates()) {
@@ -329,6 +334,12 @@ class TsaTemplateMapidIT extends AbstractIntegrationTest {
         db.update("INSERT INTO catalog.catalog_item_ref (item_id, ref_item_id) SELECT ?, id FROM catalog.catalog_item"
                 + " WHERE group_id = ? AND code = ?", id, TsaStructureFixtures.SUBJECT_GROUP, subject);
         return id;
+    }
+
+    /** CSDL dev có sẵn vài nút trùng mã phụ lục (0D1…); đổi mã chúng trong giao dịch để ca tự khai nút nào có. */
+    private void hideSeededNodes() {
+        jdbc.update("UPDATE catalog.catalog_item SET code = 'OLD-' || value, code_normalized = 'old-' || value"
+                + " WHERE group_id = ?", KNOWLEDGE);
     }
 
     private static void setStatus(JdbcTemplate db, UUID id, int status) {
