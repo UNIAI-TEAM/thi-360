@@ -65,9 +65,9 @@ internal object MyExamsIcons {
         }.build()
     }
 
-    val Compass: ImageVector by lazy {
+    val ExternalLink: ImageVector by lazy {
         ImageVector.Builder(
-            name = "Compass",
+            name = "ExternalLink",
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
@@ -79,14 +79,19 @@ internal object MyExamsIcons {
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             ) {
-                moveTo(21f, 12f)
-                arcTo(9f, 9f, 0f, true, true, 3f, 12f)
-                arcTo(9f, 9f, 0f, true, true, 21f, 12f)
-                moveTo(16.24f, 7.76f)
-                lineTo(14.12f, 14.12f)
-                lineTo(7.76f, 16.24f)
-                lineTo(9.88f, 9.88f)
-                close()
+                moveTo(15f, 3f)
+                horizontalLineTo(21f)
+                verticalLineTo(9f)
+                moveTo(10f, 14f)
+                lineTo(21f, 3f)
+                moveTo(18f, 13f)
+                verticalLineTo(19f)
+                curveTo(18f, 20.1f, 17.1f, 21f, 16f, 21f)
+                horizontalLineTo(5f)
+                curveTo(3.9f, 21f, 3f, 20.1f, 3f, 19f)
+                verticalLineTo(8f)
+                curveTo(3f, 6.9f, 3.9f, 6f, 5f, 6f)
+                horizontalLineTo(11f)
             }
         }.build()
     }

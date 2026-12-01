@@ -35,7 +35,6 @@ object PrepareTestTags {
     const val IN_PROGRESS_BANNER = "prepare_in_progress_banner"
     const val CONTINUE_BUTTON = "prepare_continue_button"
     const val EXHAUSTED_BANNER = "prepare_exhausted_banner"
-    const val BUY_MORE_BUTTON = "prepare_buy_more_button"
     const val START_ERROR_BANNER = "prepare_start_error_banner"
     const val START_BUTTON = "prepare_start_button"
     const val START_HINT = "prepare_start_hint"

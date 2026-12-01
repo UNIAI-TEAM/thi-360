@@ -92,7 +92,7 @@
     <string name="account_verifyEmail_resendIn">Resend code in %1$s</string>
     <string name="account_verifyEmail_codeResent">A new code was sent. The previous code no longer works.</string>
     <string name="account_verifyEmail_later">Later</string>
-    <string name="account_verifyEmail_footnote">Until verified you can still buy and take exams, but this email cannot be used to reset your password. You can verify it again in your &lt;profile&gt;Profile&lt;/profile&gt;. You can resend the code up to 5 times a day.</string>
+    <string name="account_verifyEmail_footnote">Until verified you can still take exams, but this email cannot be used to reset your password. You can verify it again in your &lt;profile&gt;Profile&lt;/profile&gt;. You can resend the code up to 5 times a day.</string>
     <string name="account_verifyEmail_alreadyVerified">Your email is already verified.</string>
     <string name="account_verifyEmail_continue">Continue</string>
     <string name="account_verifyEmail_errorLoadTitle">Unable to load screen</string>

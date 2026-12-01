@@ -92,7 +92,7 @@
     <string name="account_verifyEmail_resendIn">Gửi lại mã sau %1$s</string>
     <string name="account_verifyEmail_codeResent">Đã gửi mã mới. Mã cũ không còn dùng được.</string>
     <string name="account_verifyEmail_later">Để sau</string>
-    <string name="account_verifyEmail_footnote">Chưa xác minh bạn vẫn mua bài và làm bài được, nhưng chưa dùng email này để đặt lại mật khẩu. Bạn có thể xác minh lại ở &lt;profile&gt;Hồ sơ&lt;/profile&gt;. Gửi lại mã tối đa 5 lần mỗi ngày.</string>
+    <string name="account_verifyEmail_footnote">Chưa xác minh bạn vẫn làm bài được, nhưng chưa dùng email này để đặt lại mật khẩu. Bạn có thể xác minh lại ở &lt;profile&gt;Hồ sơ&lt;/profile&gt;. Gửi lại mã tối đa 5 lần mỗi ngày.</string>
     <string name="account_verifyEmail_alreadyVerified">Email của bạn đã được xác minh.</string>
     <string name="account_verifyEmail_continue">Tiếp tục</string>
     <string name="account_verifyEmail_errorLoadTitle">Không tải được màn hình</string>

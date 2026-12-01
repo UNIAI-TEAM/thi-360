@@ -93,10 +93,7 @@
     <string name="prepare_continueAttempt">Tiếp tục</string>
 
     <string name="prepare_exhaustedTitle">Bạn đã dùng hết lượt của bài này.</string>
-    <string name="prepare_exhaustedDescription">Bạn có thể mua thêm lượt để tiếp tục luyện tập bài thi này.</string>
     <string name="prepare_exhaustedDescriptionClass">Bạn đã dùng hết số lượt được giao cho bài thi này.</string>
-    <string name="prepare_exhaustedDescriptionDiscontinued">Bài thi này đã ngừng mở bán nên không thể mua thêm lượt.</string>
-    <string name="prepare_buyMoreAttempts">Mua thêm lượt</string>
 
     <string name="prepare_startCta">Bắt đầu bài thi</string>
     <string name="prepare_startErrors_NO_ATTEMPTS_LEFT">Bạn đã dùng hết lượt của bài thi này.</string>

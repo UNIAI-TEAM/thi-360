@@ -261,7 +261,6 @@ private fun PrepareRoute(
             holder.clearCurrent()
             navigator.openAttemptAfterStart(attemptId.toString())
         },
-        onBuyMoreAttempts = { code -> navigator.openCheckout(code) },
         onRetryWaiting = viewModel::retryFromWaiting,
         onLeaveWaiting = leaveBack,
     )

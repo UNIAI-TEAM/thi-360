@@ -10,7 +10,6 @@ import vn.unicom.thi360.core.network.generated.model.PreChoiceView
 import vn.unicom.thi360.core.ui.LoadState
 
 const val PREPARE_BUILD_MODE_REVIEW = "REVIEW"
-const val PREPARE_SERVING_PUBLISHED = "PUBLISHED"
 const val PREPARE_OPTION_KIND_SUBJECT_CHOICE = "SUBJECT_CHOICE"
 
 data class PreChoiceSelection(
@@ -81,16 +80,10 @@ data class PreChoiceSelection(
     }
 }
 
-enum class DescriptionKind {
-    Class,
-    Published,
-    Discontinued,
-}
-
 sealed interface StartGate {
     data object Open : StartGate
     data class InProgress(val attemptId: UUID) : StartGate
-    data class Exhausted(val descriptionKind: DescriptionKind, val canBuyMore: Boolean) : StartGate
+    data class Exhausted(val isClassAssigned: Boolean) : StartGate
     data object NoServingOption : StartGate
     data object NeedOption : StartGate
     data class NeedSubjects(val count: Int) : StartGate
@@ -106,16 +99,8 @@ fun resolveStartGate(
     }
 
     if (response.attemptsLeft <= 0) {
-        val isClass = response.grantSource?.source == GrantSourceView.Source.CLASS
-        val isPublished = response.servingStatus == PREPARE_SERVING_PUBLISHED
-        val kind = when {
-            isClass -> DescriptionKind.Class
-            isPublished -> DescriptionKind.Published
-            else -> DescriptionKind.Discontinued
-        }
         return StartGate.Exhausted(
-            descriptionKind = kind,
-            canBuyMore = isPublished && !isClass,
+            isClassAssigned = response.grantSource?.source == GrantSourceView.Source.CLASS,
         )
     }
 

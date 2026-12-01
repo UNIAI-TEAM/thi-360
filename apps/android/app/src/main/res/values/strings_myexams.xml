@@ -6,9 +6,12 @@
     <plurals name="home_examCount">
         <item quantity="other">%1$d bài</item>
     </plurals>
-    <string name="home_exploreExams">Khám phá bài thi</string>
     <string name="home_emptyTitle">Bạn chưa có bài thi nào</string>
-    <string name="home_emptyDescription">Chọn bài thi phù hợp trong danh mục để bắt đầu luyện tập.</string>
+    <string name="home_emptyDescription">Bài thi bạn đã mua và bài được giao theo lớp sẽ hiện ở đây.</string>
+    <string name="home_moreExams_action">Xem thêm bài thi</string>
+    <string name="home_moreExams_accessibilityLabel">Xem thêm bài thi trên web Thi360, mở trong trình duyệt</string>
+    <string name="home_moreExams_offline">Không có kết nối mạng. Kiểm tra kết nối rồi thử lại.</string>
+    <string name="home_moreExams_openFailed">Không mở được trình duyệt. Vui lòng thử lại.</string>
     <string name="home_errorTitle">Không tải được danh sách bài thi</string>
     <string name="home_errorDescription">Kiểm tra kết nối mạng rồi thử lại.</string>
     <string name="home_staleTitle">Dữ liệu chưa được cập nhật.</string>
@@ -29,15 +32,12 @@
     <string name="home_actions_start">Bắt đầu</string>
     <string name="home_actions_viewResult">Xem kết quả</string>
     <string name="home_actions_history">Lịch sử</string>
-    <string name="home_actions_rebuy">Mua lại</string>
-    <string name="home_actions_buyMore">Mua thêm lượt</string>
 
     <string name="home_notes_lastAttempt">Bạn đang làm lượt cuối cùng của bài này.</string>
     <string name="home_notes_classExhausted">Đã hết lượt được giao cho bài thi này.</string>
     <string name="home_notes_classExhaustedWithHistory">Đã hết lượt được giao cho bài thi này. Kết quả và lịch sử vẫn xem được.</string>
-    <string name="home_notes_discontinuedCanStart">Bài thi đã ngừng bán. Bạn vẫn dùng được các lượt còn lại.</string>
-    <string name="home_notes_discontinuedExhausted">Bài thi đã ngừng bán, không mua thêm được.</string>
-    <string name="home_notes_discontinuedExhaustedWithHistory">Bài thi đã ngừng bán, không mua thêm được. Kết quả và lịch sử vẫn xem được.</string>
+    <string name="home_notes_exhausted">Đã hết lượt của bài thi này.</string>
+    <string name="home_notes_exhaustedWithHistory">Đã hết lượt của bài thi này. Kết quả và lịch sử vẫn xem được.</string>
     <string name="home_notes_pendingTopUp">Đơn mua thêm lượt %1$s đang được kiểm tra. Bạn không cần thanh toán lại.</string>
 
     <string name="home_checking_sectionTitle">Đang kiểm tra</string>
@@ -50,7 +50,6 @@
     <string name="home_checking_messageNoOrderNoContact">Đã nhận thanh toán cho đơn hàng của bạn. Bài thi đang được cấp cho tài khoản, bạn không cần thanh toán lại. Tải lại màn hình sau ít phút; nếu vẫn chưa thấy bài, hãy liên hệ hỗ trợ. %1$s</string>
 
     <string name="bundle_home_standaloneHeading">Bài mua lẻ</string>
-    <string name="bundle_home_viewBundle">Xem bộ đề</string>
     <string name="bundle_home_crossReference">Bài %1$s đang hiện ở nhóm %2$s</string>
     <string name="bundle_home_groupFootnote">Nộp bài một môn chỉ kết thúc lượt của bài đó; các bài khác trong bộ không đổi. Lượt còn lại gồm cả lượt mua lẻ của cùng bài.</string>
 
