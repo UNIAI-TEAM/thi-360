@@ -12,12 +12,13 @@ import {
   useSensor,
   useSensors,
   type Announcements,
+  type AutoScrollOptions,
   type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
 import { GripVertical, Lock, X } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { LiveStatus } from "../components/live-status";
 import { useUiStrings } from "../components/ui-strings";
 import { cn } from "../lib/cn";
@@ -38,6 +39,15 @@ import type { MatchingAnswer, MatchingItem } from "./types";
 
 const TRAY_DROP_ID = "drop-tray";
 const NARROW_SLOT_SCROLL_MARGIN = "max-sm:scroll-mt-[calc(var(--attempt-sticky-top,0.5rem)+40dvh)]";
+const AUTO_SCROLL_THRESHOLD = { x: 0, y: 0.08 } as const;
+const AUTO_SCROLL_ACCELERATION = 7;
+const AUTO_SCROLL_INTERVAL_MS = 16;
+const EDGE_SCROLL_RIM_PX = 16;
+
+interface Point {
+  x: number;
+  y: number;
+}
 
 type DragData = Lifted;
 type DropData = { target: "tray" } | { target: "slot"; leftId: LeftId };
@@ -86,6 +96,68 @@ const detectDropTarget: CollisionDetection = (args) => {
   }
   return liveArgs.pointerCoordinates ? [] : rectIntersection(liveArgs);
 };
+
+function pointInRect(pt: Point, rect: DOMRect): boolean {
+  return pt.x >= rect.left && pt.x <= rect.right && pt.y >= rect.top && pt.y <= rect.bottom;
+}
+
+function rectsOverlap(a: DOMRect, b: DOMRect): boolean {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+function getVisibleScrollBounds(scrollContainer: Element): { top: number; bottom: number } {
+  const vh = window.innerHeight;
+  if (scrollContainer === document.scrollingElement) {
+    return { top: 0, bottom: vh };
+  }
+  const rect = scrollContainer.getBoundingClientRect();
+  return { top: Math.max(0, rect.top), bottom: Math.min(vh, rect.bottom) };
+}
+
+function canAutoScrollContainer(
+  scrollContainer: Element,
+  pointer: Point | null,
+  boardEl: HTMLElement | null,
+  trayEl: HTMLElement | null,
+): boolean {
+  const visibleHeight =
+    scrollContainer === document.scrollingElement ? window.innerHeight : scrollContainer.clientHeight;
+  if (scrollContainer.scrollHeight <= visibleHeight) {
+    return false;
+  }
+  if (!pointer || !boardEl) {
+    return true;
+  }
+  const trayRect = trayEl ? trayEl.getBoundingClientRect() : null;
+  const hasVisibleTray = trayRect !== null && trayRect.width > 0 && trayRect.height > 0;
+  if (scrollContainer === trayEl) {
+    return hasVisibleTray && pointInRect(pointer, trayRect);
+  }
+  const bounds = getVisibleScrollBounds(scrollContainer);
+  const height = bounds.bottom - bounds.top;
+  if (height <= 0) {
+    return false;
+  }
+  const rim = Math.min(EDGE_SCROLL_RIM_PX, height * AUTO_SCROLL_THRESHOLD.y);
+  if (pointer.y <= bounds.top + rim || pointer.y >= bounds.bottom - rim) {
+    return true;
+  }
+  if (hasVisibleTray && pointInRect(pointer, trayRect)) {
+    return true;
+  }
+  const slots = boardEl.querySelectorAll<HTMLElement>("[data-matching-slot]");
+  for (const slot of slots) {
+    const slotRect = slot.getBoundingClientRect();
+    if (slotRect.width <= 0 || slotRect.height <= 0) continue;
+    if (!pointInRect(pointer, slotRect)) continue;
+    const fullyVisible = slotRect.top >= bounds.top && slotRect.bottom <= bounds.bottom;
+    const obscuredByTray = hasVisibleTray && rectsOverlap(trayRect, slotRect);
+    if (fullyVisible && !obscuredByTray) {
+      return false;
+    }
+  }
+  return true;
+}
 
 function buildPairsMap(left: readonly MatchingItem[], pairs: Record<string, string | null>): Map<LeftId, OptionId | null> {
   return new Map(left.map((item) => [item.id, pairs[item.id] ?? null]));
@@ -145,6 +217,11 @@ export function MatchingDragBoard({
   const trayCardRefs = useRef(new Map<OptionId, HTMLButtonElement | null>());
   const slotButtonRefs = useRef(new Map<LeftId, HTMLButtonElement | null>());
   const returnButtonRef = useRef<HTMLButtonElement | null>(null);
+  const boardRef = useRef<HTMLDivElement | null>(null);
+  const trayRef = useRef<HTMLElement | null>(null);
+  const lastPointerRef = useRef<Point | null>(null);
+  const lastCanScrollRef = useRef(new Map<Element, boolean>());
+  const [, setAutoScrollVersion] = useState(0);
   const justDraggedRef = useRef(false);
   const dragResetTimerRef = useRef<number | null>(null);
   const prevLockedRef = useRef(locked);
@@ -177,6 +254,8 @@ export function MatchingDragBoard({
     // Run LOCK synchronously during render so mid-drag/mid-lift releases in the same commit ignore late events.
     const lockedResult = matchingReducer(stateRef.current, { type: "LOCK" });
     stateRef.current = { ...lockedResult.state, pairs: pairsMap };
+    lastPointerRef.current = null;
+    lastCanScrollRef.current.clear();
   } else {
     stateRef.current = {
       pairs: pairsMap,
@@ -297,9 +376,15 @@ export function MatchingDragBoard({
     }, 0);
   }
 
+  const collisionDetection = useCallback<CollisionDetection>((args) => {
+    lastPointerRef.current = args.pointerCoordinates;
+    return detectDropTarget(args);
+  }, []);
+
   function handleDragStart(event: DragStartEvent) {
     if (locked || stateRef.current.locked) return;
     justDraggedRef.current = true;
+    lastCanScrollRef.current.clear();
     const data = event.active.data.current as DragData | undefined;
     if (!data) return;
     setActiveDrag(data);
@@ -309,8 +394,30 @@ export function MatchingDragBoard({
     }
   }
 
+  function handleDragMove() {
+    if (locked || stateRef.current.locked || lastPointerRef.current == null) return;
+    let changed = false;
+    for (const [container, prevAllowed] of lastCanScrollRef.current) {
+      const nextAllowed = canAutoScrollContainer(
+        container,
+        lastPointerRef.current,
+        boardRef.current,
+        trayRef.current,
+      );
+      if (nextAllowed !== prevAllowed) {
+        lastCanScrollRef.current.set(container, nextAllowed);
+        changed = true;
+      }
+    }
+    if (changed) {
+      setAutoScrollVersion((v) => v + 1);
+    }
+  }
+
   function handleDragEnd(event: DragEndEvent) {
     setActiveDrag(null);
+    lastPointerRef.current = null;
+    lastCanScrollRef.current.clear();
     clearJustDraggedSoon();
     if (locked || stateRef.current.locked) {
       dispatch({ type: "DROP_OUTSIDE" });
@@ -330,6 +437,8 @@ export function MatchingDragBoard({
 
   function handleDragCancel() {
     setActiveDrag(null);
+    lastPointerRef.current = null;
+    lastCanScrollRef.current.clear();
     clearJustDraggedSoon();
     dispatch({ type: "CANCEL" });
   }
@@ -383,20 +492,38 @@ export function MatchingDragBoard({
         : (pairsMap.get(effectiveActiveDrag.id) ?? null);
   const activeOption = activeOptionId != null ? rightById.get(activeOptionId) : undefined;
 
+  const autoScrollOptions: AutoScrollOptions = {
+    threshold: AUTO_SCROLL_THRESHOLD,
+    acceleration: AUTO_SCROLL_ACCELERATION,
+    interval: AUTO_SCROLL_INTERVAL_MS,
+    canScroll: (scrollContainer) => {
+      const allowed = canAutoScrollContainer(
+        scrollContainer,
+        lastPointerRef.current,
+        boardRef.current,
+        trayRef.current,
+      );
+      lastCanScrollRef.current.set(scrollContainer, allowed);
+      return allowed;
+    },
+  };
+
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={detectDropTarget}
-      autoScroll
+      collisionDetection={collisionDetection}
+      autoScroll={locked ? false : autoScrollOptions}
       accessibility={{
         announcements: SILENT_ANNOUNCEMENTS,
         screenReaderInstructions: { draggable: dragStrings.screenReaderInstructions },
       }}
       onDragStart={handleDragStart}
+      onDragMove={handleDragMove}
       onDragEnd={handleDragEnd}
       onDragCancel={handleDragCancel}
     >
       <div
+        ref={boardRef}
         className="@container grid min-w-0 items-start gap-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
         onKeyDown={handleBoardKeyDown}
       >
@@ -408,6 +535,9 @@ export function MatchingDragBoard({
           lifted={effectiveLifted}
           activeDrag={effectiveActiveDrag}
           justDraggedRef={justDraggedRef}
+          registerTrayRef={(el) => {
+            trayRef.current = el;
+          }}
           trayCardRefs={trayCardRefs}
           returnButtonRef={returnButtonRef}
           onLiftCard={(optionId) => dispatch({ type: "LIFT", source: "tray", id: optionId })}
@@ -492,6 +622,7 @@ interface TrayPanelProps {
   lifted: Lifted | null;
   activeDrag: Lifted | null;
   justDraggedRef: React.MutableRefObject<boolean>;
+  registerTrayRef: (el: HTMLElement | null) => void;
   trayCardRefs: React.MutableRefObject<Map<OptionId, HTMLButtonElement | null>>;
   returnButtonRef: React.MutableRefObject<HTMLButtonElement | null>;
   onLiftCard: (optionId: OptionId) => void;
@@ -507,6 +638,7 @@ function TrayPanel({
   lifted,
   activeDrag,
   justDraggedRef,
+  registerTrayRef,
   trayCardRefs,
   returnButtonRef,
   onLiftCard,
@@ -520,6 +652,11 @@ function TrayPanel({
     disabled: locked,
   });
 
+  function setTrayRefs(el: HTMLElement | null) {
+    setNodeRef(el);
+    registerTrayRef(el);
+  }
+
   const canReturnToTray = !locked && lifted?.source === "slot";
 
   function handleTrayClick(event: MouseEvent<HTMLElement>) {
@@ -530,7 +667,7 @@ function TrayPanel({
 
   return (
     <section
-      ref={setNodeRef}
+      ref={setTrayRefs}
       aria-label={dragStrings.trayLabel}
       data-matching-tray=""
       onClick={handleTrayClick}
@@ -770,6 +907,7 @@ function MatchingSlotRow({
         ref={setDropRef}
         data-matching-slot={item.id}
         data-slot-filled={picked ? "true" : "false"}
+        data-slot-over={isOver && !locked ? "true" : undefined}
         className={cn(
           "flex w-full min-w-0 items-stretch gap-1.5 rounded-lg p-1 transition-colors duration-150 motion-reduce:transition-none sm:w-[min(100%,18rem)] sm:shrink-0 @max-[16rem]:flex-col",
           isOver && !locked
