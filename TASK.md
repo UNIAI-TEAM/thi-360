@@ -335,7 +335,7 @@ Issue: **UNI-2880**, chạy trong đợt `UNI-2820` trên nhánh `integration/ap
 | 2 | PERF-3B | UNI-2898 | Cache ảnh theo hạn phần, kiểm quyền tài sản rẻ | 7 | in_review (merge PR #289, `47f9af20`) |
 | 2 | PERF-2 | UNI-2882 | Pool kết nối, sức chứa sinh đề, giới hạn đăng nhập, khóa đồng bộ mã quyền (`UNI-2905`) | 7 | in_review (merge PR #293, `813fee67`) |
 | 3 | PERF-5 | UNI-2885 | Hết giờ đồng loạt và chọn phần dồn: đo, không đổi mã đóng bài | 6 | in_review (merge PR #298, `8c538003`) |
-| 4 | PERF-QA | UNI-2899 | Lần đo cuối N = 1000, tài liệu, gỡ stack đo | 3 | in_progress (nhánh `feature/UNI-2899-perf-qa-lan-do-cuoi`) |
+| 4 | PERF-QA | UNI-2899 | Lần đo cuối N = 1000, tài liệu, gỡ stack đo | 3 | in_review (PR #308, nhánh `feature/UNI-2899-perf-qa-lan-do-cuoi`) |
 
 Việc theo dõi sau (chưa tạo issue, ngoài phạm vi đặc tả chịu tải):
 
