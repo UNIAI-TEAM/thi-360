@@ -84,7 +84,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("public")))
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("max-age=60")))
                 .andExpect(header().string(HttpHeaders.ETAG, "\"0\""))
-                .andExpect(jsonPath("$.palette.presetId").value("thi360-green"))
+                .andExpect(jsonPath("$.palette.presetId").value("ocean-balanced"))
                 .andExpect(jsonPath("$.palette.custom").doesNotExist())
                 .andExpect(jsonPath("$.mode").value("light"))
                 .andExpect(jsonPath("$.version").value(0));
@@ -105,7 +105,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "palette": { "presetId": "navy-teal" },
+                                  "palette": { "presetId": "navy-tonal" },
                                   "mode": "dark",
                                   "version": 0
                                 }
@@ -117,7 +117,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                         .header(HttpHeaders.IF_NONE_MATCH, "\"0\""))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.ETAG, "\"1\""))
-                .andExpect(jsonPath("$.palette.presetId").value("navy-teal"))
+                .andExpect(jsonPath("$.palette.presetId").value("navy-tonal"))
                 .andExpect(jsonPath("$.mode").value("dark"))
                 .andExpect(jsonPath("$.version").value(1));
 
@@ -135,7 +135,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "palette": { "presetId": "emerald-gold" },
+                                  "palette": { "presetId": "mint-harmonious" },
                                   "mode": "light",
                                   "version": 0
                                 }
@@ -160,7 +160,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "palette": { "presetId": "emerald-gold" },
+                                  "palette": { "presetId": "mint-harmonious" },
                                   "mode": "light",
                                   "version": 0
                                 }
@@ -182,7 +182,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "palette": { "presetId": "emerald-gold" },
+                                  "palette": { "presetId": "mint-harmonious" },
                                   "mode": "light",
                                   "version": 0
                                 }
@@ -253,7 +253,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "palette": { "presetId": "indigo-amber" },
+                                  "palette": { "presetId": "lavender-balanced" },
                                   "mode": "light",
                                   "version": 1
                                 }
@@ -266,7 +266,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "palette": { "presetId": "indigo-amber" },
+                                  "palette": { "presetId": "lavender-balanced" },
                                   "mode": "dark",
                                   "version": 0
                                 }
@@ -279,7 +279,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "palette": { "presetId": "slate-crimson" },
+                                  "palette": { "presetId": "rose-balanced" },
                                   "mode": "light",
                                   "version": 0
                                 }
@@ -305,7 +305,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "palette": { "presetId": "navy-teal" },
+                                  "palette": { "presetId": "navy-tonal" },
                                   "mode": "dark",
                                   "version": 0
                                 }
@@ -356,7 +356,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
         // Rejected requests leave stored config and audit outbox unchanged
         mockMvc.perform(get("/api/v1/appearance"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.palette.presetId").value("navy-teal"))
+                .andExpect(jsonPath("$.palette.presetId").value("navy-tonal"))
                 .andExpect(jsonPath("$.mode").value("dark"))
                 .andExpect(jsonPath("$.version").value(1));
         assertThat(countAuditOutboxEvents()).isEqualTo(outboxBefore);
@@ -409,14 +409,14 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                         .content("""
                                 {
                                   "palette": {
-                                    "presetId": "emerald-gold"
+                                    "presetId": "mint-harmonious"
                                   },
                                   "mode": "light",
                                   "version": 1
                                 }
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.palette.presetId").value("emerald-gold"))
+                .andExpect(jsonPath("$.palette.presetId").value("mint-harmonious"))
                 .andExpect(jsonPath("$.palette.custom.primary").value("#1E3A8A"))
                 .andExpect(jsonPath("$.palette.custom.accent").value("#F59E0B"))
                 .andExpect(jsonPath("$.mode").value("light"))
@@ -426,7 +426,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
         mockMvc.perform(get("/api/v1/appearance"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.ETAG, "\"2\""))
-                .andExpect(jsonPath("$.palette.presetId").value("emerald-gold"))
+                .andExpect(jsonPath("$.palette.presetId").value("mint-harmonious"))
                 .andExpect(jsonPath("$.palette.custom.primary").value("#1E3A8A"))
                 .andExpect(jsonPath("$.palette.custom.accent").value("#F59E0B"))
                 .andExpect(jsonPath("$.mode").value("light"))
@@ -440,7 +440,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                                 { "version": 2 }
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.palette.presetId").value("thi360-green"))
+                .andExpect(jsonPath("$.palette.presetId").value("ocean-balanced"))
                 .andExpect(jsonPath("$.palette.custom").doesNotExist())
                 .andExpect(jsonPath("$.mode").value("light"))
                 .andExpect(jsonPath("$.version").value(3));
@@ -449,7 +449,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
         mockMvc.perform(get("/api/v1/appearance"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.ETAG, "\"3\""))
-                .andExpect(jsonPath("$.palette.presetId").value("thi360-green"))
+                .andExpect(jsonPath("$.palette.presetId").value("ocean-balanced"))
                 .andExpect(jsonPath("$.palette.custom").doesNotExist())
                 .andExpect(jsonPath("$.mode").value("light"))
                 .andExpect(jsonPath("$.version").value(3));
@@ -474,7 +474,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
 
         JsonNode firstBefore = objectMapper.readTree(firstAudit.beforeJson());
         JsonNode firstAfter = objectMapper.readTree(firstAudit.afterJson());
-        assertThat(firstBefore.at("/palette/presetId").asText()).isEqualTo("thi360-green");
+        assertThat(firstBefore.at("/palette/presetId").asText()).isEqualTo("ocean-balanced");
         assertThat(firstBefore.get("version").asLong()).isEqualTo(0L);
         assertThat(firstAfter.at("/palette/presetId").asText()).isEqualTo("custom");
         assertThat(firstAfter.at("/palette/custom/primary").asText()).isEqualTo("#1E3A8A");
@@ -487,10 +487,10 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                 .contains("ACCESS_MANAGE", "REALM_APP", "PERM_" + Permissions.APPEARANCE_MODIFY);
         JsonNode resetBefore = objectMapper.readTree(resetAudit.beforeJson());
         JsonNode resetAfter = objectMapper.readTree(resetAudit.afterJson());
-        assertThat(resetBefore.at("/palette/presetId").asText()).isEqualTo("emerald-gold");
+        assertThat(resetBefore.at("/palette/presetId").asText()).isEqualTo("mint-harmonious");
         assertThat(resetBefore.at("/palette/custom/primary").asText()).isEqualTo("#1E3A8A");
         assertThat(resetBefore.get("version").asLong()).isEqualTo(2L);
-        assertThat(resetAfter.at("/palette/presetId").asText()).isEqualTo("thi360-green");
+        assertThat(resetAfter.at("/palette/presetId").asText()).isEqualTo("ocean-balanced");
         assertThat(resetAfter.at("/palette/custom").isMissingNode()).isTrue();
         assertThat(resetAfter.get("mode").asText()).isEqualTo("light");
         assertThat(resetAfter.get("version").asLong()).isEqualTo(3L);
@@ -503,7 +503,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "palette": { "presetId": "navy-teal" },
+                                  "palette": { "presetId": "navy-tonal" },
                                   "mode": "dark",
                                   "version": 0
                                 }
@@ -539,7 +539,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
                                         {
-                                          "palette": { "presetId": "navy-teal" },
+                                          "palette": { "presetId": "navy-tonal" },
                                           "mode": "dark",
                                           "version": 0
                                         }
@@ -550,7 +550,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
                                         {
-                                          "palette": { "presetId": "emerald-gold" },
+                                          "palette": { "presetId": "mint-harmonious" },
                                           "mode": "light",
                                           "version": 0
                                         }
@@ -576,7 +576,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "palette": { "presetId": "indigo-amber" },
+                                  "palette": { "presetId": "lavender-balanced" },
                                   "mode": "light",
                                   "version": 0
                                 }
@@ -591,7 +591,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
                                         {
-                                          "palette": { "presetId": "slate-crimson" },
+                                          "palette": { "presetId": "rose-balanced" },
                                           "mode": "dark",
                                           "version": 1
                                         }
@@ -602,7 +602,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
                                         {
-                                          "palette": { "presetId": "sky-orange" },
+                                          "palette": { "presetId": "amber-balanced" },
                                           "mode": "light",
                                           "version": 1
                                         }
@@ -629,7 +629,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "palette": { "presetId": "navy-teal" },
+                                  "palette": { "presetId": "navy-tonal" },
                                   "mode": "dark",
                                   "version": 0
                                 }
@@ -644,7 +644,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
                                         {
-                                          "palette": { "presetId": "emerald-gold" },
+                                          "palette": { "presetId": "mint-harmonious" },
                                           "mode": "light",
                                           "version": 1
                                         }

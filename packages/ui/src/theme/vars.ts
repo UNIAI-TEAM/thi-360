@@ -1,5 +1,5 @@
-import { type AppearanceConfig, type AppearancePalette, resolvePaletteColors, type ThemeMode } from "./palettes";
-import { deriveTokens } from "./scale";
+import type { AppearanceConfig, AppearancePalette, ThemeMode } from "./palettes";
+import { resolveThemeTokens } from "./scale";
 
 export const THEME_STYLE_ELEMENT_ID = "thi360-theme-vars";
 
@@ -7,8 +7,7 @@ export const THEME_STYLE_ELEMENT_ID = "thi360-theme-vars";
  * Trả map biến CSS (`--color-*`, `--shadow-primary`) để gắn vào vùng xem trước cục bộ.
  */
 export function buildThemeVars(config: AppearanceConfig): Record<`--${string}`, string> {
-  const { primary, accent } = resolvePaletteColors(config.palette);
-  return deriveTokens({ primary, accent, mode: config.mode }).vars;
+  return resolveThemeTokens(config.palette, config.mode).vars;
 }
 
 function formatDeclarations(vars: Record<`--${string}`, string>): string {

@@ -1,5 +1,5 @@
 /*
- * Token giao diện Thi 360 — bảng màu mặc định "Thi 360 Xanh lá" (DESIGN.md mục 2–4, 10).
+ * Token giao diện Thi 360 — bộ phối màu mặc định "Biển Bắc Âu & Gỗ lũa" (`ocean-balanced`, DESIGN.md mục 2–4, 10).
  * Thành phần chỉ dùng token, không viết mã màu trực tiếp; file này là nơi duy nhất chứa mã màu.
  * Cấu hình giao diện toàn hệ thống (T17) ghi đè các biến này trên thẻ <html>.
  * `static`: phát ra mọi biến kể cả khi chưa có lớp tiện ích dùng tới, để ghi đè và `var()` trực tiếp luôn hoạt động.
@@ -8,14 +8,14 @@
   --font-sans: var(--font-be-vietnam-pro), "Be Vietnam Pro", system-ui, sans-serif;
 
   /* 2.1 Màu chủ đạo */
-  --color-primary-50: #ecfdf5;
-  --color-primary-100: #dcfce7;
-  --color-primary-200: #a7e3c2;
-  --color-primary-500: #10b981;
-  --color-primary-600: #059669;
-  --color-primary-700: #047857;
-  --color-primary-800: #065f46;
-  --color-primary-900: #064e3b;
+  --color-primary-50: #eaf5ff;
+  --color-primary-100: #cde9ff;
+  --color-primary-200: #a7d5f5;
+  --color-primary-500: #527f9c;
+  --color-primary-600: #386682;
+  --color-primary-700: #1f506b;
+  --color-primary-800: #003b55;
+  --color-primary-900: #00293c;
   --color-on-primary: #ffffff;
   /*
    * Chữ trên nút nguy hiểm và nút tròn của Switch khi tắt: luôn trắng ở cả hai chế độ. Không dùng
@@ -24,20 +24,20 @@
   --color-on-danger: #ffffff;
   --color-switch-thumb: #ffffff;
   /* Chữ màu chính trên nền trắng và trên nền nhạt primary-50/100/200 (link, tab/mục đang chọn, nút nhạt): >= 4.5:1. */
-  --color-primary-text: #047857;
+  --color-primary-text: #1f506b;
   /* Nền nút chính, chip lọc đang chọn, ô logo, checkbox/switch bật: đi với on-primary (trắng). hover/pressed đậm dần một bậc. */
-  --color-primary-fill: #047857;
-  --color-primary-fill-hover: #065f46;
-  --color-primary-fill-active: #064e3b;
+  --color-primary-fill: #1f506b;
+  --color-primary-fill-hover: #003b55;
+  --color-primary-fill-active: #00293c;
 
   /* 2.2 Màu nhấn */
-  --color-accent-500: #f59223;
-  --color-accent-700: #b45309;
+  --color-accent-500: #7b5734;
+  --color-accent-700: #513313;
   --color-amber-500: #f59e0b;
   --color-yellow-400: #ffd836;
-  --color-on-accent: #1a1a1f;
+  --color-on-accent: #ffffff;
   --color-gold-400: #fbbf24;
-  --color-hero-tint: #f0fdf4;
+  --color-hero-tint: #f5fbff;
 
   /* 2.3 Màu trung tính (chế độ tối định nghĩa lại ở cuối file) */
   --color-text: #11181c;
@@ -50,7 +50,7 @@
   --color-table-head: #fafafb;
   --color-border: #e8e8ec;
   --color-border-strong: #d4d4d8;
-  --color-border-primary: #d4eee0;
+  --color-border-primary: #deeaf2;
   --color-overlay: rgb(17 24 28 / 0.5);
   /* Bóng báo "còn nội dung để cuộn" ở mép vùng cuộn (lớp `scroll-shadows-y` trong utilities.css). */
   --color-scroll-shadow: rgb(17 24 28 / 0.14);
@@ -117,7 +117,7 @@
   --shadow-md: 0 6px 18px rgb(20 20 30 / 0.12);
   --shadow-lg: 0 14px 34px rgb(20 20 30 / 0.14);
   --shadow-xl: 0 24px 60px rgb(20 20 30 / 0.08);
-  --shadow-primary: 0 8px 20px rgb(5 150 105 / 0.25);
+  --shadow-primary: 0 8px 20px rgb(56 102 130 / 0.25);
 
   /* 7. Chuyển động */
   --animate-fade-in: fade-in 200ms ease-out;
@@ -202,37 +202,32 @@
   --color-table-head: #1a2126;
   --color-border: #2a3238;
   --color-border-strong: #3a444c;
-  --color-border-primary: #1f4a3a;
+  --color-border-primary: #30424e;
   --color-overlay: rgb(0 0 0 / 0.6);
   /* Trên bề mặt tối, bóng đen phải đậm hơn nhiều mới còn nhận ra. */
   --color-scroll-shadow: rgb(0 0 0 / 0.5);
 
   /*
-   * Nút chính trên nền tối (UNI-2562, WCAG 1.4.11): nền #047857 của chế độ sáng chỉ đạt 2,8:1 với
-   * `subtle` nên lẫn vào nền. Ở chế độ tối `primary-fill` sáng lên tới khi chữ tối `on-primary`
-   * #11181c đạt 7:1 (nền đạt 6:1 với page/surface/subtle); hover và nhấn sáng thêm từng bậc.
-   * `primary-600` (viền, chip, ô đang chọn) giữ #059669 vì đã đạt 3:1. Các giá trị do
-   * `deriveTokens` sinh (`darkModeUiColors`), theme.test.ts kiểm khớp.
+   * Màu chính và màu nhấn Tối của bộ mặc định theo tệp thiết kế UNI-2966: nút chính là bậc 300 chữ tối #11181c,
+   * rê chuột và nhấn sáng dần một bậc; chữ màu chính bậc 300; nền nhạt primary-50/100/200 là ba màu nền tối riêng
+   * của bộ. Giá trị do `resolveThemeTokens` sinh, theme.test.ts kiểm khớp; cặp chữ/nền kiểm ở tokens.test.ts.
    */
-  --color-primary-fill: #55b38f;
-  --color-primary-fill-hover: #62c09b;
-  --color-primary-fill-active: #6fcda8;
+  --color-primary-fill: #8cb9d8;
+  --color-primary-fill-hover: #a7d5f5;
+  --color-primary-fill-active: #cde9ff;
   --color-on-primary: #11181c;
-
-  /*
-   * Chữ xanh trên nền tối (F1): chữ màu chính dùng `primary-text`. `primary-text` dùng emerald-500 #10b981 trên nền tối: đạt
-   * >= 4.5:1 trên page/surface/subtle/primary-50/100/200 (#059669 chỉ đạt 4,07:1 trên subtle,
-   * nơi mục select đang chọn được tô sáng). Các token 700/800/900
-   * chỉ làm màu chữ nên ánh xạ sang tông sáng (Tailwind 300–600). Cặp chữ/nền được kiểm bởi
-   * tokens.test.ts.
-   */
-  --color-primary-text: #10b981;
-  --color-primary-50: #0a1f19;
-  --color-primary-100: #0c1f18;
-  --color-primary-200: #101f1a;
-  --color-primary-700: #6ee7b7;
-  --color-primary-800: #6ee7b7;
-  --color-primary-900: #a7f3d0;
+  --color-primary-text: #8cb9d8;
+  --color-primary-50: #00293c;
+  --color-primary-100: #00344c;
+  --color-primary-200: #00405b;
+  --color-primary-600: #6e9bb9;
+  --color-primary-700: #8cb9d8;
+  --color-primary-800: #8cb9d8;
+  --color-primary-900: #a7d5f5;
+  --color-accent-500: #eebd92;
+  --color-accent-700: #e9bf9b;
+  --color-on-accent: #472a0a;
+  --color-hero-tint: #0c1317;
 
   --color-success: #34d399;
   --color-success-bg: #0f2a21;

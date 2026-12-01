@@ -78,7 +78,7 @@ describe("web-student RootLayout /login SSR appearance", () => {
     expect(html).toContain(`<style id="${THEME_STYLE_ELEMENT_ID}">`);
     expect(html).toContain(':root[data-theme="light"]');
     expect(html).toContain(':root[data-theme="dark"]');
-    expect(html).toContain("--color-primary-600: #1d4ed8;");
+    expect(html).toMatch(/--color-primary-600: #1d4ed8;/i);
     expect(html).toContain("Đăng nhập");
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -104,12 +104,12 @@ describe("web-student RootLayout /login SSR appearance", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const firstHtml = renderToStaticMarkup(await RootLayout({ children: <LoginPage /> }));
-    expect(firstHtml).toContain("--color-primary-600: #0f3c6e;");
+    expect(firstHtml).toMatch(/--color-primary-600: #0f3c6e;/i);
 
     currentPrimary = "#4f46e5";
     currentAccent = "#06b6d4";
     const secondHtml = renderToStaticMarkup(await RootLayout({ children: <LoginPage /> }));
-    expect(secondHtml).toContain("--color-primary-600: #4f46e5;");
+    expect(secondHtml).toMatch(/--color-primary-600: #4f46e5;/i);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -118,7 +118,7 @@ describe("web-student RootLayout /login SSR appearance", () => {
       "fetch",
       vi.fn(async () =>
         Response.json({
-          palette: { presetId: "navy-teal" },
+          palette: { presetId: "navy-tonal" },
           mode: "light",
           version: 3,
         }),
@@ -129,10 +129,10 @@ describe("web-student RootLayout /login SSR appearance", () => {
 
     expect(html).toContain('data-theme="light"');
     expect(html).toContain(`<style id="${THEME_STYLE_ELEMENT_ID}">`);
-    expect(html).toContain("--color-primary-600: #0f3c6e;");
+    expect(html).toMatch(/--color-primary-fill: #133870;/i);
   });
 
-  it("rơi về màu mặc định #059669 và chế độ sáng khi tải cấu hình giao diện thất bại", async () => {
+  it("rơi về bộ mặc định ocean-balanced và chế độ sáng khi tải cấu hình giao diện thất bại", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => {
@@ -144,7 +144,7 @@ describe("web-student RootLayout /login SSR appearance", () => {
 
     expect(html).toContain('data-theme="light"');
     expect(html).toContain(`<style id="${THEME_STYLE_ELEMENT_ID}">`);
-    expect(html).toContain("--color-primary-600: #059669;");
+    expect(html).toMatch(/--color-primary-fill: #1f506b;/i);
   });
 
   it("ưu tiên cookie thi360_theme hợp lệ và rơi về chế độ mặc định hệ thống khi cookie sai", async () => {
@@ -152,7 +152,7 @@ describe("web-student RootLayout /login SSR appearance", () => {
       "fetch",
       vi.fn(async () =>
         Response.json({
-          palette: { presetId: "thi360-green" },
+          palette: { presetId: "ocean-balanced" },
           mode: "light",
           version: 1,
         }),
@@ -173,7 +173,7 @@ describe("web-student RootLayout /login SSR appearance", () => {
       "fetch",
       vi.fn(async () =>
         Response.json({
-          palette: { presetId: "thi360-green" },
+          palette: { presetId: "ocean-balanced" },
           mode: "light",
           version: 1,
         }),

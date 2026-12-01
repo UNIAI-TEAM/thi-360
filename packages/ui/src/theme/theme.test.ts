@@ -1,15 +1,18 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  type AppearancePalette,
   buildScale,
   buildThemeVars,
   checkPaletteWarnings,
   DEFAULT_APPEARANCE_CONFIG,
-  deriveTokens,
+  BASE_TONES,
   formatContrastRatio,
   getContrastRatio,
+  PALETTE_GROUPS,
   parseAppearanceConfig,
   PRESET_PALETTES,
+  resolveThemeTokens,
   themeStyleTag,
 } from "./index";
 
@@ -42,67 +45,54 @@ function seededRandomColors(count: number, initialSeed = 20261113): string[] {
   return colors;
 }
 
-describe("palettes & deriveTokens", () => {
-  it("có đúng 9 bộ phối màu cố định theo spec §13.1 A", () => {
-    expect(PRESET_PALETTES.map((p) => p.id)).toEqual([
-      "thi360-green",
-      "emerald-gold",
-      "charcoal-teal",
-      "navy-teal",
-      "blue-silver",
-      "sky-orange",
-      "indigo-amber",
-      "indigo-coral",
-      "slate-crimson",
-    ]);
+describe("palettes & resolveThemeTokens", () => {
+  it("có đúng 18 bộ phối màu: 6 tông × 3 nhóm, mặc định ocean-balanced", () => {
+    expect(PRESET_PALETTES.map((p) => p.id)).toEqual(
+      PALETTE_GROUPS.flatMap((group) => BASE_TONES.map((tone) => `${tone}-${group}`)),
+    );
+    expect(DEFAULT_APPEARANCE_CONFIG.palette).toEqual({ presetId: "ocean-balanced" });
   });
 
-  it("deriveTokens(thi360-green) tái tạo chính xác mọi biến màu của tokens.css (sáng và tối)", () => {
-    const thi360 = PRESET_PALETTES[0];
-    const light = deriveTokens({ primary: thi360.primary, accent: thi360.accent, mode: "light" });
-    const dark = deriveTokens({ primary: thi360.primary, accent: thi360.accent, mode: "dark" });
-
-    expect(light.primaryText).toBe("#047857");
-    expect(light.primaryFill).toBe("#047857");
-    expect(light.onAccent).toBe("#1a1a1f");
+  it("tokens.css là đúng token của bộ mặc định (sáng và tối)", () => {
+    const light = resolveThemeTokens({ presetId: "ocean-balanced" }, "light");
+    const dark = resolveThemeTokens({ presetId: "ocean-balanced" }, "dark");
+    expect(light.primaryText).toBe("#1F506B");
+    expect(light.primaryFill).toBe("#1F506B");
+    expect(light.onAccent).toBe("#FFFFFF");
     expect(light.danger).toBe("#b91c1c");
-    expect(dark.primaryText).toBe("#10b981");
+    expect(dark.primaryText).toBe("#8CB9D8");
+
+    const same = (a: string | undefined, b: string) => a?.toLowerCase() === b.toLowerCase();
 
     for (const [name, value] of Object.entries(light.vars)) {
-      if (lightCssVars.has(name)) {
-        expect(value, `light var ${name}`).toBe(lightCssVars.get(name));
-      }
+      if (lightCssVars.has(name)) expect(same(lightCssVars.get(name), value), `light var ${name}`).toBe(true);
     }
-
     for (const [name, value] of Object.entries(dark.vars)) {
       const expected = darkCssOverrides.get(name) ?? lightCssVars.get(name);
-      if (expected !== undefined) {
-        expect(value, `dark var ${name}`).toBe(expected);
-      }
+      if (expected !== undefined) expect(same(expected, value), `dark var ${name} = ${value}`).toBe(true);
     }
   });
 
   it("buildScale(hex) giữ màu gốc tại bậc 600 và sinh đủ dải 50–900", () => {
     const scale = buildScale("#0F3C6E");
-    expect(scale[600]).toBe("#0f3c6e");
+    expect(scale[600]).toBe("#0F3C6E");
     expect(Object.keys(scale).map(Number)).toEqual([50, 100, 200, 300, 400, 500, 600, 700, 800, 900]);
   });
 
-  it("9 bộ cố định và 50 màu ngẫu nhiên có onPrimary, onAccent >= 4.5:1 và link >= 4.5:1 trên trắng", () => {
+  it("18 bộ cố định và 50 màu ngẫu nhiên có onPrimary, onAccent >= 4.5:1 và link >= 4.5:1 trên trắng", () => {
     const randomPrimaries = seededRandomColors(50, 1113);
     const randomAccents = seededRandomColors(50, 4242);
 
     const cases = [
-      ...PRESET_PALETTES.map((p) => ({ primary: p.primary, accent: p.accent, label: p.id })),
+      ...PRESET_PALETTES.map((p) => ({ palette: { presetId: p.id } as AppearancePalette, label: p.id as string })),
       ...randomPrimaries.map((primary, idx) => ({
-        primary,
-        accent: randomAccents[idx]!,
+        palette: { presetId: "custom" as const, custom: { primary, accent: randomAccents[idx]! } },
         label: `random-${idx}:${primary}/${randomAccents[idx]}`,
       })),
     ];
 
     for (const item of cases) {
-      const light = deriveTokens({ primary: item.primary, accent: item.accent, mode: "light" });
+      const light = resolveThemeTokens(item.palette, "light");
       expect(
         getContrastRatio(light.onPrimary, light.primaryFill),
         `${item.label} onPrimary/primaryFill`,
@@ -132,7 +122,7 @@ describe("palettes & deriveTokens", () => {
         `${item.label} primaryText/primary100`,
       ).toBeGreaterThanOrEqual(4.5);
 
-      const dark = deriveTokens({ primary: item.primary, accent: item.accent, mode: "dark" });
+      const dark = resolveThemeTokens(item.palette, "dark");
       expect(
         getContrastRatio(dark.primaryText, dark.surface),
         `${item.label} dark primaryText/surface`,
@@ -197,25 +187,19 @@ describe("checks & vars", () => {
       palette: { presetId: "custom", custom: { primary: "#0F3C6E", accent: "#00B4A6" } },
       mode: "dark",
     });
-    // Chế độ tối: viền đang chọn sáng lên tới 3:1 với nền tối (UNI-2562).
-    expect(vars["--color-primary-600"]).toBe("#4471a7");
-    expect(vars["--color-accent-500"]).toBe("#00b4a6");
+    expect(vars["--color-primary-600"]).toBe(buildScale("#0F3C6E")[400]);
+    expect(vars["--color-accent-500"]).toBe("#00B4A6");
 
-    const styleLight = themeStyleTag({
-      palette: { presetId: "navy-teal" },
-      mode: "light",
-    });
-    const styleDark = themeStyleTag({
-      palette: { presetId: "navy-teal" },
-      mode: "dark",
-    });
+    const styleLight = themeStyleTag({ palette: { presetId: "navy-tonal" }, mode: "light" });
+    const styleDark = themeStyleTag({ palette: { presetId: "navy-tonal" }, mode: "dark" });
     expect(styleLight).toContain(':root[data-theme="light"]');
     expect(styleLight).toContain(':root[data-theme="dark"]');
     expect(styleLight).toContain("--color-page: #f7f8f9;");
     expect(styleLight).toContain("--color-page: #0f1418;");
-    expect(styleLight).toContain("--color-primary-600: #0f3c6e;");
+    expect(styleLight).toContain("--color-primary-fill: #133870;");
+    expect(styleLight).toContain("--color-primary-fill: #92B0F1;");
     expect(styleLight).toBe(styleDark);
-    expect(themeStyleTag({ palette: { presetId: "navy-teal" }, mode: "light" })).toBe(styleLight);
+    expect(themeStyleTag({ palette: { presetId: "navy-tonal" }, mode: "light" })).toBe(styleLight);
 
     expect(formatContrastRatio(5.48)).toBe("5,5:1");
     expect(formatContrastRatio(5.48, "vi")).toBe("5,5:1");
@@ -228,10 +212,17 @@ describe("checks & vars", () => {
         mode: "dark",
         version: 3,
       }),
-    ).toEqual({
-      palette: { presetId: "thi360-green" },
-      mode: "dark",
-      version: 3,
+    ).toEqual({ palette: { presetId: "ocean-balanced" }, mode: "dark", version: 3 });
+    expect(parseAppearanceConfig({ palette: { presetId: "thi360-green" }, mode: "light", version: 1 })).toEqual({
+      palette: { presetId: "ocean-balanced" },
+      mode: "light",
+      version: 1,
     });
+    expect(
+      parseAppearanceConfig({
+        palette: { presetId: "rose-tonal", custom: { primary: "#1f506b", accent: "#7b5734" } },
+        mode: "dark",
+      }),
+    ).toEqual({ palette: { presetId: "rose-tonal", custom: { primary: "#1F506B", accent: "#7B5734" } }, mode: "dark" });
   });
 });

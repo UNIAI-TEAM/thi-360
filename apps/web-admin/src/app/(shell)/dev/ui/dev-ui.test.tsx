@@ -1,6 +1,6 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { THEME_STYLE_ELEMENT_ID, ThemeToggle, UiPreferencesProvider } from "@thi360/ui";
+import { resolveThemeTokens, THEME_STYLE_ELEMENT_ID, ThemeToggle, UiPreferencesProvider } from "@thi360/ui";
 import { createTranslator } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyAppearanceToDocument } from "@/features/appearance/api";
@@ -33,6 +33,9 @@ afterEach(() => {
   document.cookie = "thi360_theme=; Max-Age=0; Path=/";
 });
 
+const NAVY_LIGHT_TEXT = resolveThemeTokens({ presetId: "navy-tonal" }, "light").primaryText;
+const NAVY_DARK_TEXT = resolveThemeTokens({ presetId: "navy-tonal" }, "dark").primaryText;
+
 describe("/dev/ui", () => {
   it("chặn ở production bằng notFound()", () => {
     vi.stubEnv("NODE_ENV", "production");
@@ -42,7 +45,7 @@ describe("/dev/ui", () => {
 
   it("hiện đủ 5 màu StatusChip và chuyển đổi biến màu sáng/tối khi đổi data-theme sau khi áp dụng giao diện", async () => {
     applyAppearanceToDocument({
-      palette: { presetId: "navy-teal" },
+      palette: { presetId: "navy-tonal" },
       mode: "light",
       version: 1,
     });
@@ -54,17 +57,17 @@ describe("/dev/ui", () => {
     }
 
     expect(getComputedStyle(document.documentElement).getPropertyValue("--color-page").trim()).toBe("#f7f8f9");
-    expect(getComputedStyle(document.documentElement).getPropertyValue("--color-primary-text").trim()).toBe("#063160");
+    expect(getComputedStyle(document.documentElement).getPropertyValue("--color-primary-text").trim()).toBe(NAVY_LIGHT_TEXT);
 
     await userEvent.click(screen.getByRole("tab", { name: "Tối" }));
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(getComputedStyle(document.documentElement).getPropertyValue("--color-page").trim()).toBe("#0f1418");
-    expect(getComputedStyle(document.documentElement).getPropertyValue("--color-primary-text").trim()).toBe("#89aad4");
+    expect(getComputedStyle(document.documentElement).getPropertyValue("--color-primary-text").trim()).toBe(NAVY_DARK_TEXT);
 
     await userEvent.click(screen.getByRole("tab", { name: "Sáng" }));
     expect(document.documentElement.dataset.theme).toBe("light");
     expect(getComputedStyle(document.documentElement).getPropertyValue("--color-page").trim()).toBe("#f7f8f9");
-    expect(getComputedStyle(document.documentElement).getPropertyValue("--color-primary-text").trim()).toBe("#063160");
+    expect(getComputedStyle(document.documentElement).getPropertyValue("--color-primary-text").trim()).toBe(NAVY_LIGHT_TEXT);
 
     unmount();
     expect(document.documentElement.dataset.theme).toBe("light");

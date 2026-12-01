@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
-import { deriveTokens, PRESET_PALETTES, toMobilePalette } from "@thi360/ui";
+import { PRESET_PALETTES, resolveThemeTokens, toMobilePalette } from "@thi360/ui";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "./route";
@@ -23,12 +23,12 @@ afterEach(() => {
 });
 
 describe("GET /mobile/appearance-tokens.json", () => {
-  it("trả 200 khớp hợp đồng mặc định thi360-green kèm ETag và Cache-Control: no-cache", async () => {
+  it("trả 200 khớp hợp đồng mặc định ocean-balanced kèm ETag và Cache-Control: no-cache", async () => {
     fetchMock.mockResolvedValueOnce(
       Response.json({
         version: 0,
         mode: "light",
-        palette: { presetId: "thi360-green" },
+        palette: { presetId: "ocean-balanced" },
       }),
     );
 
@@ -40,18 +40,17 @@ describe("GET /mobile/appearance-tokens.json", () => {
     expect(response.headers.get("cache-control")).toBe("no-cache");
 
     const expectedContract = JSON.parse(
-      readFileSync("../../contracts/mobile/appearance/tokens-thi360-green.json", "utf8"),
+      readFileSync("../../contracts/mobile/appearance/tokens-ocean-balanced.json", "utf8"),
     );
     expect(await response.json()).toEqual(expectedContract);
   });
 
   it("suy ra đúng bảng màu sáng/tối cho bộ phối màu có sẵn và cấu hình custom", async () => {
-    const navyPreset = PRESET_PALETTES.find((preset) => preset.id === "navy-teal")!;
     fetchMock.mockResolvedValueOnce(
       Response.json({
         version: 4,
         mode: "dark",
-        palette: { presetId: "navy-teal" },
+        palette: { presetId: "navy-tonal" },
       }),
     );
 
@@ -61,13 +60,9 @@ describe("GET /mobile/appearance-tokens.json", () => {
     expect(await presetResponse.json()).toEqual({
       version: 4,
       mode: "dark",
-      presetId: "navy-teal",
-      light: toMobilePalette(
-        deriveTokens({ primary: navyPreset.primary, accent: navyPreset.accent, mode: "light" }),
-      ),
-      dark: toMobilePalette(
-        deriveTokens({ primary: navyPreset.primary, accent: navyPreset.accent, mode: "dark" }),
-      ),
+      presetId: "navy-tonal",
+      light: toMobilePalette(resolveThemeTokens({ presetId: "navy-tonal" }, "light")),
+      dark: toMobilePalette(resolveThemeTokens({ presetId: "navy-tonal" }, "dark")),
     });
 
     fetchMock.mockResolvedValueOnce(
@@ -88,8 +83,12 @@ describe("GET /mobile/appearance-tokens.json", () => {
       version: 7,
       mode: "light",
       presetId: "custom",
-      light: toMobilePalette(deriveTokens({ primary: "#1d4ed8", accent: "#d97706", mode: "light" })),
-      dark: toMobilePalette(deriveTokens({ primary: "#1d4ed8", accent: "#d97706", mode: "dark" })),
+      light: toMobilePalette(
+        resolveThemeTokens({ presetId: "custom", custom: { primary: "#1D4ED8", accent: "#D97706" } }, "light"),
+      ),
+      dark: toMobilePalette(
+        resolveThemeTokens({ presetId: "custom", custom: { primary: "#1D4ED8", accent: "#D97706" } }, "dark"),
+      ),
     });
   });
 
@@ -100,7 +99,7 @@ describe("GET /mobile/appearance-tokens.json", () => {
         Response.json({
           version: 5,
           mode: "light",
-          palette: { presetId: "emerald-gold" },
+          palette: { presetId: "mint-harmonious" },
         }),
       );
 
@@ -113,12 +112,26 @@ describe("GET /mobile/appearance-tokens.json", () => {
     },
   );
 
+  it.each(PRESET_PALETTES.map((preset) => preset.id))("trả 200 cho bộ %s, đủ 17 màu ở cả hai chế độ", async (presetId) => {
+    fetchMock.mockResolvedValueOnce(Response.json({ version: 1, mode: "light", palette: { presetId } }));
+
+    const response = await GET(buildRequest());
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { presetId: string; light: Record<string, string>; dark: Record<string, string> };
+    expect(body.presetId).toBe(presetId);
+    expect(body.light).toEqual(toMobilePalette(resolveThemeTokens({ presetId }, "light")));
+    expect(body.dark).toEqual(toMobilePalette(resolveThemeTokens({ presetId }, "dark")));
+    expect(Object.keys(body.light)).toHaveLength(17);
+    expect(Object.keys(body.dark)).toHaveLength(17);
+  });
+
   it("trả 200 khi If-None-Match không khớp version hiện tại", async () => {
     fetchMock.mockResolvedValueOnce(
       Response.json({
         version: 5,
         mode: "light",
-        palette: { presetId: "emerald-gold" },
+        palette: { presetId: "mint-harmonious" },
       }),
     );
 
@@ -128,7 +141,7 @@ describe("GET /mobile/appearance-tokens.json", () => {
     expect(response.headers.get("etag")).toBe('"5"');
     const body = (await response.json()) as { version: number; presetId: string };
     expect(body.version).toBe(5);
-    expect(body.presetId).toBe("emerald-gold");
+    expect(body.presetId).toBe("mint-harmonious");
   });
 
   it("luôn gọi backend với cache: no-store và trả version mới dù có tham số truy vấn bất kỳ", async () => {
@@ -137,14 +150,14 @@ describe("GET /mobile/appearance-tokens.json", () => {
         Response.json({
           version: 2,
           mode: "light",
-          palette: { presetId: "thi360-green" },
+          palette: { presetId: "ocean-balanced" },
         }),
       )
       .mockResolvedValueOnce(
         Response.json({
           version: 3,
           mode: "dark",
-          palette: { presetId: "indigo-coral" },
+          palette: { presetId: "rose-tonal" },
         }),
       );
 
@@ -158,7 +171,7 @@ describe("GET /mobile/appearance-tokens.json", () => {
     const secondBody = (await second.json()) as { version: number; mode: string; presetId: string };
     expect(secondBody.version).toBe(3);
     expect(secondBody.mode).toBe("dark");
-    expect(secondBody.presetId).toBe("indigo-coral");
+    expect(secondBody.presetId).toBe("rose-tonal");
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     for (const call of fetchMock.mock.calls) {
@@ -209,10 +222,11 @@ describe("GET /mobile/appearance-tokens.json", () => {
   it.each([
     ["JSON hỏng", () => new Response("{broken", { status: 200, headers: { "content-type": "application/json" } })],
     ["body không phải object", () => Response.json(["unexpected"])],
-    ["mode không hợp lệ", () => Response.json({ version: 1, mode: "sepia", palette: { presetId: "thi360-green" } })],
-    ["version âm", () => Response.json({ version: -1, mode: "light", palette: { presetId: "thi360-green" } })],
-    ["version không phải số nguyên", () => Response.json({ version: 1.5, mode: "light", palette: { presetId: "thi360-green" } })],
+    ["mode không hợp lệ", () => Response.json({ version: 1, mode: "sepia", palette: { presetId: "ocean-balanced" } })],
+    ["version âm", () => Response.json({ version: -1, mode: "light", palette: { presetId: "ocean-balanced" } })],
+    ["version không phải số nguyên", () => Response.json({ version: 1.5, mode: "light", palette: { presetId: "ocean-balanced" } })],
     ["presetId không tồn tại", () => Response.json({ version: 5, mode: "light", palette: { presetId: "unknown-preset" } })],
+    ["presetId của bộ cũ đã bỏ", () => Response.json({ version: 5, mode: "light", palette: { presetId: "emerald-gold" } })],
     ["custom thiếu trường custom", () => Response.json({ version: 2, mode: "light", palette: { presetId: "custom" } })],
     [
       "custom có mã màu sai",

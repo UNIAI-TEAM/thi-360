@@ -1,5 +1,5 @@
 import { isValidHexColor } from "./palettes";
-import { deltaEOklab, deriveTokens } from "./scale";
+import { deltaEOklab, resolveThemeTokens } from "./scale";
 
 export const DANGER_REFERENCE_COLOR = "#DC2626";
 export const NEAR_DANGER_DELTA_E = 12;
@@ -32,9 +32,9 @@ export function checkPaletteWarnings({
 
   const warnings: AppearanceWarning[] = [];
   // Xét ở chế độ sáng: ở chế độ tối nút chính luôn được làm sáng và đi với chữ tối (UNI-2562), không phải do màu chọn.
-  const tokens = deriveTokens({ primary, accent, mode: "light" });
+  const tokens = resolveThemeTokens({ presetId: "custom", custom: { primary, accent } }, "light");
 
-  if (tokens.onPrimary.toLowerCase() !== "#ffffff") {
+  if (tokens.onPrimary !== "#FFFFFF") {
     warnings.push({
       code: "PRIMARY_USES_DARK_TEXT",
       target: "primary",

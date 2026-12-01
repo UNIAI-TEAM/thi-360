@@ -1,5 +1,13 @@
-import { getContrastRatio, hexToRgb, pickOnColor, TEXT_CONTRAST_RATIO, UI_CONTRAST_RATIO } from "./contrast";
-import { normalizeHexColor, type ThemeMode } from "./palettes";
+import { getContrastRatio, hexToRgb, pickOnColor, TEXT_CONTRAST_RATIO } from "./contrast";
+import {
+  type AppearancePalette,
+  CUSTOM_PRESET_ID,
+  type CustomPaletteColors,
+  getPresetPalette,
+  normalizeHexColor,
+  type PresetPalette,
+  type ThemeMode,
+} from "./palettes";
 
 export const SCALE_STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900] as const;
 export type ScaleStep = (typeof SCALE_STEPS)[number];
@@ -15,12 +23,6 @@ export interface OklabColor {
   L: number;
   a: number;
   b: number;
-}
-
-export interface DeriveTokensInput {
-  primary: string;
-  accent: string;
-  mode?: ThemeMode;
 }
 
 export interface DerivedTokens {
@@ -73,6 +75,8 @@ export interface DerivedTokens {
   neutralBg: string;
   focusRing: string;
   shadowPrimary: string;
+  heroStart: string;
+  heroEnd: string;
   vars: Record<`--${string}`, string>;
 }
 
@@ -133,9 +137,6 @@ const DARK_NEUTRAL_AND_STATUS = {
   neutral: "#a9b2ba",
   neutralBg: "#1e262c",
 } as const;
-
-const THI360_GREEN_PRIMARY = "#059669";
-const THI360_GREEN_ACCENT = "#f59223";
 
 function rgbToHex(r: number, g: number, b: number): string {
   return (
@@ -233,25 +234,31 @@ export function oklchToHex(L: number, C: number, H: number): string {
 }
 
 /**
- * Sinh dải màu 50–900 trong không gian OKLCH với màu gốc ở bậc 600.
+ * Dải 50–900 của Tự tùy chỉnh, màu chọn ở bậc 600. Đúng `buildCustomScale` của tệp màn UNI-2966: màu ngoài gam sRGB
+ * được kẹp từng kênh (không giảm sắc độ như `oklchToHex`), nên không dùng `oklchToHex` ở đây.
  */
 export function buildScale(hex: string): ColorScale {
   const base = normalizeHexColor(hex);
   const { L, C, H } = hexToOklch(base);
+  const toHex = (l: number, c: number): string => {
+    const [r, g, b] = oklchToLinearRgb(l, c, H);
+    const clamp = (v: number) => toSrgb(Math.max(0, Math.min(1, v)));
+    return rgbToHex(clamp(r), clamp(g), clamp(b)).toUpperCase();
+  };
   const Ltop = Math.max(0.978, L + (1 - L) * 0.92);
   const Lbot = Math.min(0.24, L * 0.6);
 
   return {
-    50: oklchToHex(L + (Ltop - L) * 0.95, C * 0.16, H),
-    100: oklchToHex(L + (Ltop - L) * 0.88, C * 0.32, H),
-    200: oklchToHex(L + (Ltop - L) * 0.76, C * 0.52, H),
-    300: oklchToHex(L + (Ltop - L) * 0.6, C * 0.72, H),
-    400: oklchToHex(L + (Ltop - L) * 0.42, C * 0.88, H),
-    500: oklchToHex(L + (Ltop - L) * 0.24, C, H),
+    50: toHex(L + (Ltop - L) * 0.95, C * 0.16),
+    100: toHex(L + (Ltop - L) * 0.88, C * 0.32),
+    200: toHex(L + (Ltop - L) * 0.76, C * 0.52),
+    300: toHex(L + (Ltop - L) * 0.6, C * 0.72),
+    400: toHex(L + (Ltop - L) * 0.42, C * 0.88),
+    500: toHex(L + (Ltop - L) * 0.24, C),
     600: base,
-    700: oklchToHex(L - (L - Lbot) * 0.28, C * 0.95, H),
-    800: oklchToHex(L - (L - Lbot) * 0.58, C * 0.88, H),
-    900: oklchToHex(L - (L - Lbot) * 0.92, C * 0.78, H),
+    700: toHex(L - (L - Lbot) * 0.28, C * 0.95),
+    800: toHex(L - (L - Lbot) * 0.58, C * 0.88),
+    900: toHex(L - (L - Lbot) * 0.92, C * 0.78),
   };
 }
 
@@ -291,63 +298,120 @@ function ensureReadableLightOn(
   return "#e6eaed";
 }
 
-const DARK_INK = "#11181c";
-const DARK_INK_ON_FILL_RATIO = 7;
+const DARK_INK = "#11181C";
 
-/** Nâng độ sáng (giữ sắc độ, tông) tới khi `fits`; dùng cho màu tối cần nổi lên trên nền tối. */
-function liftUntil(hex: string, fits: (candidate: string) => boolean): string {
-  if (fits(hex)) return hex;
-  const { L, C, H } = hexToOklch(hex);
-  for (let l = L + 0.005; l < 1; l += 0.005) {
-    const candidate = oklchToHex(l, C, H);
-    if (fits(candidate)) return candidate;
-  }
-  return "#ffffff";
+/** Bộ token mà tệp màn UNI-2966 định nghĩa (`resolveTokens`); mọi biến còn lại suy ra từ đây. */
+interface DesignTokens {
+  scale: ColorScale;
+  pFill: string;
+  pHover: string;
+  onP: string;
+  pText: string;
+  p50: string;
+  p600: string;
+  p900: string;
+  h1: string;
+  h2: string;
+  acc: string;
+  onAcc: string;
 }
 
-function lighter(hex: string, amount: number): string {
-  const { L, C, H } = hexToOklch(hex);
-  return oklchToHex(Math.min(1, L + amount), C, H);
+function isReadableOnAll(fg: string, backgrounds: readonly string[]): boolean {
+  return backgrounds.every((bg) => getContrastRatio(fg, bg) >= TEXT_CONTRAST_RATIO);
 }
 
 /**
- * Chế độ tối (UNI-2562, WCAG 1.4.11): nền nút chính và viền/thanh "đang chọn" phải đạt 3:1 với các nền tối
- * (`page`, `surface`, `subtle`), nếu không nút lẫn vào nền khi bộ màu có màu chính đậm.
- *
- * - `primaryFill`: nâng độ sáng màu gốc tới khi đạt 3:1; hover và nhấn sáng thêm từng bậc (trên nền tối, sáng hơn là
- *   nổi hơn). Chữ trên nút giữ trắng nếu trắng vẫn đạt 4,5:1 ở cả ba trạng thái; không thì nút sáng thêm tới khi chữ
- *   tối `#11181c` đạt 7:1 và dùng chữ tối (với các bộ màu có sẵn, chữ trắng không giữ được 4,5:1 ở cả ba trạng thái
- *   khi nền đã đạt 3:1, nên nút ở chế độ tối là nền sáng chữ tối).
- * - `primary600` (viền thẻ, chip, ô đang chọn; thanh của tiêu đề mục): nâng độ sáng tới khi đạt 3:1.
+ * Nền mà chữ màu chính (Sáng) phải đạt 4,5:1 khi chọn bậc 700/800/900. Thiết kế chỉ xét trắng và bậc 50; D-61 (người
+ * yêu cầu chọn phương án a) xét thêm bậc 100, page, subtle vì chữ thật sự nằm trên các nền này: Lục bạc hà ra bậc 900
+ * `#14532A`, Hồng mận ra bậc 800 `#A91F54`, 16 bộ còn lại giữ nguyên.
  */
-export function darkModeUiColors(
-  fillBase: string,
-  borderBase: string,
-  backgrounds: readonly string[],
-): { primaryFill: string; primaryFillHover: string; primaryFillActive: string; onPrimary: string; primary600: string } {
-  const visible = (candidate: string) =>
-    backgrounds.every((bg) => getContrastRatio(candidate, bg) >= UI_CONTRAST_RATIO);
-  const readableWith = (on: string) => (candidate: string) => getContrastRatio(on, candidate) >= TEXT_CONTRAST_RATIO;
-  const primary600 = liftUntil(borderBase, visible);
+const LIGHT_TEXT_BACKGROUNDS: readonly (ScaleStep | string)[] = [
+  "#FFFFFF",
+  50,
+  100,
+  LIGHT_NEUTRAL_AND_STATUS.page,
+  LIGHT_NEUTRAL_AND_STATUS.subtle,
+];
 
-  const fill = liftUntil(fillBase, visible);
-  const whiteStates = [fill, lighter(fill, 0.02), lighter(fill, 0.04)];
-  if (whiteStates.every(readableWith("#ffffff"))) {
-    const [primaryFill, primaryFillHover, primaryFillActive] = whiteStates as [string, string, string];
-    return { primaryFill, primaryFillHover, primaryFillActive, onPrimary: "#ffffff", primary600 };
-  }
-  // Chữ tối vừa đạt 4,5:1 trên nền tông giữa trông đục; nâng tới 7:1 (AAA) để nút rõ như nút sáng trên nền tối.
-  const inkFill = liftUntil(fill, (candidate) => getContrastRatio(DARK_INK, candidate) >= DARK_INK_ON_FILL_RATIO);
+function lightTextBackgrounds(scale: ColorScale): string[] {
+  return LIGHT_TEXT_BACKGROUNDS.map((bg) => (typeof bg === "number" ? scale[bg] : bg));
+}
+
+function presetDesignTokens(p: PresetPalette, mode: ThemeMode): DesignTokens {
+  const s = p.scale;
+  const lightFill = s[p.lightStep];
+  const darkFill = s[p.darkStep];
+  const lightTextStep =
+    ([700, 800, 900] as const).find((st) =>
+      isReadableOnAll(s[st], lightTextBackgrounds(s)),
+    ) ?? 900;
+  const lightBorderStep = ([600, 700, 800] as const).find((st) => getContrastRatio(s[st], "#FFFFFF") >= 3) ?? 700;
+  const light = mode === "light";
   return {
-    primaryFill: inkFill,
-    primaryFillHover: lighter(inkFill, 0.04),
-    primaryFillActive: lighter(inkFill, 0.08),
-    onPrimary: DARK_INK,
-    primary600,
+    scale: s,
+    pFill: light ? lightFill : darkFill,
+    pHover: light ? s[stepAt(p.lightStep + 100)] : s[stepAt(p.darkStep - 100, 200)],
+    onP: light ? "#FFFFFF" : DARK_INK,
+    pText: light ? s[lightTextStep] : s[300],
+    p50: light ? s[50] : p.darkPrimary50,
+    p600: light ? s[lightBorderStep] : s[400],
+    p900: light ? s[900] : s[200],
+    h1: light ? s[stepAt(p.lightStep + 100)] : p.darkPrimary100,
+    h2: light ? lightFill : p.darkPrimary200,
+    acc: light ? p.accent.light.bg : p.accent.dark.bg,
+    onAcc: light ? p.accent.light.fg : p.accent.dark.fg,
   };
 }
 
-function toVarsRecord(tokens: Omit<DerivedTokens, "mode" | "scale" | "focusRing" | "vars">): Record<`--${string}`, string> {
+/**
+ * Tự tùy chỉnh theo `resolveTokens` của tệp màn, với dự phòng D-59: chỉ khi công thức thiết kế cho một cặp chữ trên
+ * nền dưới 4,5:1 mới đổi. Chữ trên nền đặc dùng `pickOnColor` (trùng `pickOn` của thiết kế khi đạt, `#000000` khi
+ * trắng và `#11181C` cùng không đạt). Tối: nút hoặc liên kết (trên `surface`) `scale[300]` không đạt thì `scale[200]`.
+ */
+function customDesignTokens({ primary, accent }: CustomPaletteColors, mode: ThemeMode): DesignTokens {
+  const sc = buildScale(primary);
+  const acc = normalizeHexColor(accent);
+  const onAcc = pickOnColor(acc);
+  if (mode === "light") {
+    return {
+      scale: sc,
+      pFill: sc[700],
+      pHover: sc[800],
+      onP: pickOnColor(sc[700]),
+      pText: isReadableOnAll(sc[800], lightTextBackgrounds(sc)) ? sc[800] : sc[900],
+      p50: sc[50],
+      p600: sc[600],
+      p900: sc[900],
+      h1: sc[800],
+      h2: sc[600],
+      acc,
+      onAcc,
+    };
+  }
+  const p50 = "#13202B";
+  const h1 = "#162634";
+  const { surface, page, subtle } = DARK_NEUTRAL_AND_STATUS;
+  return {
+    scale: sc,
+    pFill: isReadableOnAll(DARK_INK, [sc[300]]) ? sc[300] : sc[200],
+    pHover: sc[200],
+    onP: DARK_INK,
+    pText: isReadableOnAll(sc[300], [surface, page, subtle, p50, h1]) ? sc[300] : sc[200],
+    p50,
+    p600: sc[400],
+    p900: sc[200],
+    h1,
+    h2: "#243D52",
+    acc,
+    onAcc,
+  };
+}
+
+function stepAt(step: number, min: ScaleStep = 50): ScaleStep {
+  return Math.max(min, Math.min(900, step)) as ScaleStep;
+}
+
+function toVarsRecord(tokens: Omit<DerivedTokens, "mode" | "scale" | "focusRing" | "heroStart" | "heroEnd" | "vars">): Record<`--${string}`, string> {
   return {
     "--color-primary-50": tokens.primary50,
     "--color-primary-100": tokens.primary100,
@@ -398,221 +462,90 @@ function toVarsRecord(tokens: Omit<DerivedTokens, "mode" | "scale" | "focusRing"
   };
 }
 
-function deriveThi360Default(mode: ThemeMode): DerivedTokens {
-  const scale: ColorScale = {
-    50: "#ecfdf5",
-    100: "#dcfce7",
-    200: "#a7e3c2",
-    300: "#6ee7b7",
-    400: "#34d399",
-    500: "#10b981",
-    600: "#059669",
-    700: "#047857",
-    800: "#065f46",
-    900: "#064e3b",
-  };
-  const base =
-    mode === "light"
-      ? {
-          ...LIGHT_NEUTRAL_AND_STATUS,
-          primary50: "#ecfdf5",
-          primary100: "#dcfce7",
-          primary200: "#a7e3c2",
-          primary500: "#10b981",
-          primary600: "#059669",
-          primary700: "#047857",
-          primary800: "#065f46",
-          primary900: "#064e3b",
-          onPrimary: "#ffffff",
-          primaryText: "#047857",
-          primaryFill: "#047857",
-          primaryFillHover: "#065f46",
-          primaryFillActive: "#064e3b",
-          link: "#047857",
-          accent500: "#f59223",
-          accent700: "#b45309",
-          onAccent: "#1a1a1f",
-          borderPrimary: "#d4eee0",
-          heroTint: "#f0fdf4",
-          shadowPrimary: "0 8px 20px rgb(5 150 105 / 0.25)",
-        }
-      : {
-          ...DARK_NEUTRAL_AND_STATUS,
-          primary50: "#0a1f19",
-          primary100: "#0c1f18",
-          primary200: "#101f1a",
-          primary500: "#10b981",
-          primary700: "#6ee7b7",
-          primary800: "#6ee7b7",
-          primary900: "#a7f3d0",
-          primaryText: "#10b981",
-          ...darkModeUiColors("#047857", "#059669", [
-            DARK_NEUTRAL_AND_STATUS.page,
-            DARK_NEUTRAL_AND_STATUS.surface,
-            DARK_NEUTRAL_AND_STATUS.subtle,
-          ]),
-          link: "#10b981",
-          accent500: "#f59223",
-          accent700: "#b45309",
-          onAccent: "#1a1a1f",
-          borderPrimary: "#1f4a3a",
-          heroTint: "#f0fdf4",
-          shadowPrimary: "0 8px 20px rgb(5 150 105 / 0.25)",
-        };
-
-  return {
-    mode,
-    scale,
-    ...base,
-    focusRing: "rgb(5 150 105 / 0.15)",
-    vars: toVarsRecord(base),
-  };
-}
 
 /**
- * Suy ra toàn bộ token giao diện từ hai màu gốc (chính, nhấn) và chế độ sáng/tối (spec §13.1 C).
- * Bộ mặc định `thi360-green` tái tạo chính xác giá trị của `packages/ui/src/styles/tokens.css`.
+ * Toàn bộ token giao diện của một cấu hình (bộ có sẵn hoặc Tự tùy chỉnh) ở một chế độ. Phần tệp màn UNI-2966 định
+ * nghĩa lấy nguyên giá trị thiết kế; phần còn lại suy ra từ dải màu (DESIGN.md mục bộ phối màu).
  */
-export function deriveTokens({
-  primary,
-  accent,
-  mode = "light",
-}: DeriveTokensInput): DerivedTokens {
-  const normPrimary = normalizeHexColor(primary);
-  const normAccent = normalizeHexColor(accent);
+export function resolveThemeTokens(palette: AppearancePalette, mode: ThemeMode): DerivedTokens {
+  const d =
+    palette.presetId === CUSTOM_PRESET_ID
+      ? customDesignTokens(palette.custom, mode)
+      : presetDesignTokens(getPresetPalette(palette.presetId), mode);
+  const s = d.scale;
+  const base600 = s[600];
+  const { C, H } = hexToOklch(base600);
+  const [pr, pg, pb] = hexToRgb(base600);
+  const accentOklch = hexToOklch(d.acc);
+  // Nút chính khi rê chuột, khi nhấn: theo thiết kế đi thêm một bậc từ fill (Sáng đậm dần, Tối sáng dần). Bậc đó
+  // làm chữ trên nút dưới 4,5:1 (Tự tùy chỉnh Sáng có chữ tối) thì đi ngược chiều, về phía tương phản cao hơn (D-59).
+  const steps = SCALE_STEPS.map((st) => s[st]);
+  const fillIndex = steps.indexOf(d.pFill);
+  const stepFrom = (offset: number) => steps[Math.max(0, Math.min(steps.length - 1, fillIndex + offset))]!;
+  const direction = Math.sign(steps.indexOf(d.pHover) - fillIndex) || 1;
+  const readableWithOnPrimary = (bg: string) => getContrastRatio(d.onP, bg) >= TEXT_CONTRAST_RATIO;
+  const pressDirection = readableWithOnPrimary(d.pHover) ? direction : -direction;
+  const pHover = pressDirection === direction ? d.pHover : stepFrom(pressDirection);
+  const pressed = stepFrom(2 * pressDirection);
+  const pActive = readableWithOnPrimary(pressed) ? pressed : pHover;
 
-  if (normPrimary === THI360_GREEN_PRIMARY && normAccent === THI360_GREEN_ACCENT) {
-    return deriveThi360Default(mode);
-  }
+  const neutrals = mode === "light" ? LIGHT_NEUTRAL_AND_STATUS : DARK_NEUTRAL_AND_STATUS;
+  const primary100 = mode === "light" ? s[100] : d.h1;
+  const primary200 = mode === "light" ? s[200] : d.h2;
 
-  const scale = buildScale(normPrimary);
-  const { C, H } = hexToOklch(normPrimary);
-  const [pr, pg, pb] = hexToRgb(normPrimary);
-  const shadowPrimary = `0 8px 20px rgb(${pr} ${pg} ${pb} / 0.25)`;
-  const focusRing = `rgb(${pr} ${pg} ${pb} / 0.15)`;
-
-  const primaryFill = scale[700];
-  const onPrimary = pickOnColor(primaryFill);
-  let primaryFillHover = scale[800];
-  let primaryFillActive = scale[900];
-
-  if (onPrimary !== "#ffffff") {
-    if (getContrastRatio(onPrimary, primaryFillHover) < TEXT_CONTRAST_RATIO) {
-      const fillOklch = hexToOklch(primaryFill);
-      primaryFillHover = oklchToHex(Math.min(1, fillOklch.L + 0.05), fillOklch.C, fillOklch.H);
-      primaryFillActive = oklchToHex(Math.min(1, fillOklch.L + 0.1), fillOklch.C, fillOklch.H);
-    } else if (getContrastRatio(onPrimary, primaryFillActive) < TEXT_CONTRAST_RATIO) {
-      const hoverOklch = hexToOklch(primaryFillHover);
-      primaryFillActive = oklchToHex(
-        Math.min(1, hoverOklch.L + 0.04),
-        hoverOklch.C,
-        hoverOklch.H,
-      );
-    }
-  }
-
-  const accent500 = normAccent;
-  const onAccent = pickOnColor(accent500);
-  const accentOklch = hexToOklch(accent500);
-  const accentDarkCandidate = oklchToHex(
-    Math.min(0.55, accentOklch.L * 0.72),
-    accentOklch.C * 0.92,
-    accentOklch.H,
-  );
-
-  if (mode === "light") {
-    const neutrals = LIGHT_NEUTRAL_AND_STATUS;
-    const link = ensureReadableDarkOn([scale[700], scale[800], scale[900]], [neutrals.surface]);
-    const primaryText = ensureReadableDarkOn(
-      [scale[700], scale[800], scale[900]],
-      [scale[50], scale[100], neutrals.surface, neutrals.page, neutrals.subtle],
-    );
-    const primary700 = ensureReadableDarkOn(
-      [scale[700], scale[800], scale[900]],
-      [neutrals.surface, scale[50]],
-    );
-    const primary800 = ensureReadableDarkOn(
-      [scale[800], scale[900]],
-      [neutrals.surface, scale[50], scale[200]],
-    );
-    const primary900 = ensureReadableDarkOn([scale[900]], [neutrals.surface]);
-    const accent700 = ensureReadableDarkOn([accentDarkCandidate], [neutrals.surface]);
-    const borderPrimary = oklchToHex(0.93, C * 0.25, H);
-    const heroTint = oklchToHex(0.985, C * 0.12, H);
-
-    const base = {
-      ...neutrals,
-      primary50: scale[50],
-      primary100: scale[100],
-      primary200: scale[200],
-      primary500: scale[500],
-      primary600: scale[600],
-      primary700,
-      primary800,
-      primary900,
-      onPrimary,
-      primaryText,
-      primaryFill,
-      primaryFillHover,
-      primaryFillActive,
-      link,
-      accent500,
-      accent700,
-      onAccent,
-      borderPrimary,
-      heroTint,
-      shadowPrimary,
-    };
-
-    return { mode, scale, ...base, focusRing, vars: toVarsRecord(base) };
-  }
-
-  const neutrals = DARK_NEUTRAL_AND_STATUS;
-  const primary50 = oklchToHex(0.22, C * 0.35, H);
-  const primary100 = oklchToHex(0.23, C * 0.38, H);
-  const primary200 = oklchToHex(0.24, C * 0.4, H);
-  const borderPrimary = oklchToHex(0.37, C * 0.45, H);
-  const heroTint = oklchToHex(0.18, C * 0.2, H);
-  const primaryText = ensureReadableLightOn(
-    [scale[500], scale[400], scale[300], scale[200]],
-    [neutrals.surface, neutrals.page, neutrals.subtle, primary50, primary100],
-  );
-  const primary700 = ensureReadableLightOn(
-    [scale[300], scale[200], scale[100]],
-    [neutrals.surface, primary50],
-  );
-  const primary800 = ensureReadableLightOn(
-    [scale[300], scale[200], scale[100]],
-    [neutrals.surface, primary50, primary200],
-  );
-  const primary900 = ensureReadableLightOn([scale[200], scale[100], scale[50]], [neutrals.surface]);
-  const accent700 = ensureReadableLightOn(
-    [
-      oklchToHex(Math.max(0.76, accentOklch.L), accentOklch.C * 0.85, accentOklch.H),
-      oklchToHex(0.86, accentOklch.C * 0.65, accentOklch.H),
-    ],
-    [neutrals.surface],
-  );
+  const brand =
+    mode === "light"
+      ? {
+          primary700: ensureReadableDarkOn([s[700], s[800], s[900]], [neutrals.surface, d.p50]),
+          primary800: ensureReadableDarkOn([s[800], s[900]], [neutrals.surface, d.p50, primary200]),
+          accent700: ensureReadableDarkOn(
+            [oklchToHex(Math.min(0.55, accentOklch.L * 0.72), accentOklch.C * 0.92, accentOklch.H)],
+            [neutrals.surface],
+          ),
+          borderPrimary: oklchToHex(0.93, C * 0.25, H),
+          heroTint: oklchToHex(0.985, C * 0.12, H),
+        }
+      : {
+          primary700: ensureReadableLightOn([s[300], s[200], s[100]], [neutrals.surface, d.p50]),
+          primary800: ensureReadableLightOn([s[300], s[200], s[100]], [neutrals.surface, d.p50, primary200]),
+          accent700: ensureReadableLightOn(
+            [
+              oklchToHex(Math.max(0.76, accentOklch.L), accentOklch.C * 0.85, accentOklch.H),
+              oklchToHex(0.86, accentOklch.C * 0.65, accentOklch.H),
+            ],
+            [neutrals.surface],
+          ),
+          borderPrimary: oklchToHex(0.37, C * 0.45, H),
+          heroTint: oklchToHex(0.18, C * 0.2, H),
+        };
 
   const base = {
     ...neutrals,
-    primary50,
+    ...brand,
+    primary50: d.p50,
     primary100,
     primary200,
-    primary500: scale[500],
-    primary700,
-    primary800,
-    primary900,
-    primaryText,
-    ...darkModeUiColors(primaryFill, scale[600], [neutrals.page, neutrals.surface, neutrals.subtle]),
-    link: primaryText,
-    accent500,
-    accent700,
-    onAccent,
-    borderPrimary,
-    heroTint,
-    shadowPrimary,
+    primary500: s[500],
+    primary600: d.p600,
+    primary900: d.p900,
+    onPrimary: d.onP,
+    primaryText: d.pText,
+    primaryFill: d.pFill,
+    primaryFillHover: pHover,
+    primaryFillActive: pActive,
+    link: d.pText,
+    accent500: d.acc,
+    onAccent: d.onAcc,
+    shadowPrimary: `0 8px 20px rgb(${pr} ${pg} ${pb} / 0.25)`,
   };
 
-  return { mode, scale, ...base, focusRing, vars: toVarsRecord(base) };
+  return {
+    mode,
+    scale: s,
+    ...base,
+    focusRing: `rgb(${pr} ${pg} ${pb} / 0.15)`,
+    heroStart: d.h1,
+    heroEnd: d.h2,
+    vars: toVarsRecord(base),
+  };
 }

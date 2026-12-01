@@ -8,17 +8,27 @@ import vn.unicom.thi360.shared.appearance.domain.AppearancePolicy;
 class AppearancePolicyTests {
 
     @Test
-    void validatesNineKnownPresetsAndCustom() {
+    void validatesEighteenKnownPresetsAndCustom() {
         assertThat(AppearancePolicy.PRESET_IDS).containsExactlyInAnyOrder(
-                "thi360-green",
-                "emerald-gold",
-                "charcoal-teal",
-                "navy-teal",
-                "blue-silver",
-                "sky-orange",
-                "indigo-amber",
-                "indigo-coral",
-                "slate-crimson");
+                "ocean-balanced",
+                "navy-balanced",
+                "mint-balanced",
+                "rose-balanced",
+                "lavender-balanced",
+                "amber-balanced",
+                "ocean-harmonious",
+                "navy-harmonious",
+                "mint-harmonious",
+                "rose-harmonious",
+                "lavender-harmonious",
+                "amber-harmonious",
+                "ocean-tonal",
+                "navy-tonal",
+                "mint-tonal",
+                "rose-tonal",
+                "lavender-tonal",
+                "amber-tonal");
+        assertThat(AppearancePolicy.DEFAULT_PRESET_ID).isEqualTo("ocean-balanced");
 
         for (String preset : AppearancePolicy.PRESET_IDS) {
             assertThat(AppearancePolicy.isKnownPreset(preset)).isTrue();
@@ -27,6 +37,7 @@ class AppearancePolicyTests {
         assertThat(AppearancePolicy.isCustomPreset("custom")).isTrue();
         assertThat(AppearancePolicy.isValidPresetOrCustom("custom")).isTrue();
         assertThat(AppearancePolicy.isValidPresetOrCustom("unknown-preset")).isFalse();
+        assertThat(AppearancePolicy.isValidPresetOrCustom("thi360-green")).as("bộ cũ đã bỏ").isFalse();
         assertThat(AppearancePolicy.isValidPresetOrCustom(null)).isFalse();
     }
 

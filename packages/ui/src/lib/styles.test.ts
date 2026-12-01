@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveTokens, getContrastRatio, PRESET_PALETTES } from "../theme";
+import { getContrastRatio, PRESET_PALETTES, resolveThemeTokens } from "../theme";
 import { fieldBase, focusRing, focusRingInset } from "./styles";
 
 describe("focusRing (VIS-7)", () => {
@@ -11,7 +11,7 @@ describe("focusRing (VIS-7)", () => {
   it("màu vòng (primary-text) đạt >= 3:1 trên nền trang, bề mặt và nền phụ, sáng và tối, mọi bộ màu", () => {
     for (const palette of PRESET_PALETTES) {
       for (const mode of ["light", "dark"] as const) {
-        const tokens = deriveTokens({ primary: palette.primary, accent: palette.accent, mode });
+        const tokens = resolveThemeTokens({ presetId: palette.id }, mode);
         for (const background of [tokens.page, tokens.surface, tokens.subtle]) {
           expect(
             getContrastRatio(tokens.primaryText, background),
@@ -66,7 +66,7 @@ describe("fieldBase: viền focus theo token đã chỉnh tương phản (S-10)"
   it("viền focus (primary-text) đạt >= 3:1 trên bề mặt và nền phụ của ô bị khóa, sáng và tối, mọi bộ màu", () => {
     for (const palette of PRESET_PALETTES) {
       for (const mode of ["light", "dark"] as const) {
-        const tokens = deriveTokens({ primary: palette.primary, accent: palette.accent, mode });
+        const tokens = resolveThemeTokens({ presetId: palette.id }, mode);
         for (const background of [tokens.surface, tokens.subtle]) {
           expect(
             getContrastRatio(tokens.primaryText, background),
@@ -81,8 +81,8 @@ describe("fieldBase: viền focus theo token đã chỉnh tương phản (S-10)"
     const failing: string[] = [];
     for (const palette of PRESET_PALETTES) {
       for (const mode of ["light", "dark"] as const) {
-        const tokens = deriveTokens({ primary: palette.primary, accent: palette.accent, mode });
-        if (getContrastRatio(tokens.primary600, tokens.surface) < 3) failing.push(`${palette.id} ${mode}`);
+        const tokens = resolveThemeTokens({ presetId: palette.id }, mode);
+        if (getContrastRatio(tokens.scale[600], tokens.surface) < 3) failing.push(`${palette.id} ${mode}`);
       }
     }
     expect(failing.length).toBeGreaterThan(0);
