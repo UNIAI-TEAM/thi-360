@@ -1,5 +1,6 @@
 package vn.unicom.thi360.testing
 
+import android.os.Parcel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -26,7 +27,7 @@ internal class SavedStateRestorer(private val composeRule: ComposeContentTestRul
         transform: (Map<String, List<Any?>>) -> Map<String, List<Any?>> = { it },
         beforeRestore: () -> Unit = {},
     ) {
-        val saved = composeRule.runOnIdle { transform(checkNotNull(registry).performSave()) }
+        val saved = composeRule.runOnIdle { transform(checkNotNull(registry).performSave()).throughParcel() }
         composeRule.runOnIdle { registry = null }
         composeRule.waitForIdle()
         composeRule.runOnIdle {
@@ -34,6 +35,19 @@ internal class SavedStateRestorer(private val composeRule: ComposeContentTestRul
             registry = registryOf(saved)
         }
         composeRule.waitForIdle()
+    }
+
+    /** A saved MutableState is the live object: without the parcel, writes after saving would leak into the restore. */
+    @Suppress("UNCHECKED_CAST")
+    private fun Map<String, List<Any?>>.throughParcel(): Map<String, List<Any?>> {
+        val parcel = Parcel.obtain()
+        try {
+            parcel.writeMap(this)
+            parcel.setDataPosition(0)
+            return parcel.readHashMap(SavedStateRestorer::class.java.classLoader) as Map<String, List<Any?>>
+        } finally {
+            parcel.recycle()
+        }
     }
 
     private fun registryOf(values: Map<String, List<Any?>>?) =
