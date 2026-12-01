@@ -69,12 +69,8 @@ final class ShellLayoutTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
 
-        let previousMyExamsSpan = MyExamsRoutes.myExamsSpansBothPanesOnPhoneBook
-        defer { MyExamsRoutes.myExamsSpansBothPanesOnPhoneBook = previousMyExamsSpan }
-        MyExamsRoutes.myExamsSpansBothPanesOnPhoneBook = false
-
         let preferences = AppPreferences(userDefaults: defaults)
-        let router = AppRouter(initialDestination: .myExams)
+        let router = AppRouter(initialDestination: .account)
         let rootView = AppRootView(router: router, preferences: preferences, idiomOverride: .phone)
         let controller = UIHostingController(rootView: rootView)
         controller.traitOverrides.horizontalSizeClass = .regular
@@ -118,7 +114,7 @@ final class ShellLayoutTests: XCTestCase {
 
         router.openOrder(orderCode: "ORD-DUO-1")
         pumpLayout(window: window)
-        XCTAssertEqual(router.path(for: .myExams), [.order(orderCode: "ORD-DUO-1")])
+        XCTAssertEqual(router.path(for: .account), [.order(orderCode: "ORD-DUO-1")])
 
         router.switchTab(.myExams, reload: true)
         pumpLayout(window: window)
@@ -153,16 +149,6 @@ final class ShellLayoutTests: XCTestCase {
     }
 
     func testIPhoneDuoUnfoldedFullSpanModeRendersSingleFullWidthNavigationStackAndTwoColumnShellWidth() throws {
-        let prevMyExams = MyExamsRoutes.myExamsSpansBothPanesOnPhoneBook
-        let prevHistory = MyExamsRoutes.historySpansBothPanesOnPhoneBook
-        defer {
-            MyExamsRoutes.myExamsSpansBothPanesOnPhoneBook = prevMyExams
-            MyExamsRoutes.historySpansBothPanesOnPhoneBook = prevHistory
-        }
-
-        MyExamsRoutes.myExamsSpansBothPanesOnPhoneBook = true
-        MyExamsRoutes.historySpansBothPanesOnPhoneBook = true
-
         let suite = "vn.unicom.thi360.tests.layout.duo.fullspan.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
