@@ -1,6 +1,5 @@
 package vn.unicom.thi360.core.ui
 
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
@@ -18,7 +17,9 @@ import androidx.compose.ui.node.requireDensity
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -27,7 +28,6 @@ import kotlinx.coroutines.launch
  * bottom edge grow past it in that frame, so the field would stay behind the keyboard. This scrolls the focused field
  * into view once per keyboard opening; later scrolling and keyboard height changes are left alone.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Modifier.keepFocusedFieldAboveKeyboard(): Modifier =
     keepFocusedFieldAboveKeyboard(WindowInsets.ime, WindowInsets.imeAnimationTarget)
@@ -67,12 +67,17 @@ private class KeepFocusedFieldNode(
                 if (bottom == 0) {
                     handled = false
                 } else if (!handled && bottom == target) {
-                    // Waits for the label to finish growing; counting frames alone cannot tell that the keyboard is
-                    // open, because its animation may stall for longer than that.
+                    // Lets the new viewport and the growing label be laid out. Counting frames alone cannot tell that
+                    // the keyboard is open, because its animation may stall for longer than that.
                     repeat(SETTLE_FRAMES) { withFrameNanos {} }
-                    handled = true
-                    if (focusTarget.getFocusedRect() != null) {
-                        bringIntoView { focusTarget.getFocusedRect()?.withFrameBelow() }
+                    try {
+                        if (focusTarget.getFocusedRect() != null) {
+                            bringIntoView { focusTarget.getFocusedRect()?.withFrameBelow() }
+                        }
+                    } finally {
+                        // A drag by the user ends the scroll but not this coroutine; a change of keyboard height
+                        // cancels both, and the field still has to be brought into view at the new height.
+                        handled = currentCoroutineContext().isActive
                     }
                 }
             }

@@ -96,6 +96,42 @@ class KeepFocusedFieldVisibleTest {
     }
 
     @Test
+    fun `a keyboard that grows while the field is being scrolled into view still ends below the field`() {
+        mountWithFieldAtBottomEdge()
+        composeRule.runOnIdle { fieldHeight = FIELD + GROWTH }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnIdle { moveKeyboard(KEYBOARD) }
+        repeat(30) {
+            if (!scroll.isScrollInProgress) advanceFrame()
+        }
+        advanceFrame()
+        assertTrue("The scroll has to be running", scroll.isScrollInProgress)
+
+        composeRule.runOnIdle { moveKeyboard(KEYBOARD + 40) }
+        repeat(3) { advanceFrame() }
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        assertFieldVisible()
+    }
+
+    @Test
+    fun `works again when the keyboard is closed and reopened`() {
+        mountWithFieldAtBottomEdge()
+        openKeyboardWithGrowingLabel()
+        composeRule.runOnIdle { moveKeyboard(0) }
+        composeRule.waitForIdle()
+        drag { swipeDown() }
+        assertEquals(0, scroll.value)
+
+        openKeyboardWithGrowingLabel()
+
+        assertFieldVisible()
+    }
+
+    @Test
     fun `without the modifier the same field stays behind the keyboard`() {
         mountWithFieldAtBottomEdge(keep = false)
 
@@ -208,6 +244,11 @@ class KeepFocusedFieldVisibleTest {
     private fun moveKeyboard(bottom: Int) {
         keyboardTarget = bottom
         keyboard = bottom
+    }
+
+    private fun advanceFrame() {
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
     }
 
     private fun drag(gesture: TouchInjectionScope.() -> Unit) {
