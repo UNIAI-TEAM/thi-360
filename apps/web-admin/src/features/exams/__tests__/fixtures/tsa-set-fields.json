@@ -1,0 +1,134 @@
+{
+  "cases": [
+    {
+      "name": "fixed_two_by_three",
+      "block": {
+        "id": "set-fixed",
+        "name": "Chùm cố định",
+        "questionType": "QUESTION_SET",
+        "questionCount": 6,
+        "setCount": 2,
+        "setSize": 3,
+        "requiredPointsPerQuestion": 1,
+        "knowledgeScope": { "nodeIds": ["n-1"] },
+        "tagCodes": ["TAG_A"],
+        "matrix": null,
+        "childAnswerType": null,
+        "templateGroupCode": null,
+        "answerTypeLocked": false,
+        "slots": [{ "index": 1, "tagCodes": ["TAG_1"] }],
+        "childConditions": [{ "from": 1, "to": 2, "nodeIds": ["n-2"], "answerType": "SINGLE_CHOICE" }]
+      },
+      "fields": {
+        "setCountMin": 2,
+        "setCountMax": 2,
+        "setSizeMin": 3,
+        "setSizeMax": 3,
+        "questionCount": 6
+      },
+      "expectedPatch": {
+        "setCount": 2,
+        "setSize": 3,
+        "questionCount": 6
+      }
+    },
+    {
+      "name": "range_science",
+      "block": {
+        "id": "set-range",
+        "name": "Chùm khoảng TSA Khoa học",
+        "questionType": "QUESTION_SET",
+        "questionCount": 13,
+        "setCount": null,
+        "setSize": null,
+        "setCountRange": { "min": 2, "max": 3 },
+        "setSizeRange": { "min": 3, "max": 5 },
+        "requiredPointsPerQuestion": 1,
+        "knowledgeScope": null,
+        "tagCodes": ["SCI"],
+        "matrix": null,
+        "childAnswerType": null,
+        "templateGroupCode": "TSA_HOA_SET",
+        "answerTypeLocked": false
+      },
+      "fields": {
+        "setCountMin": 2,
+        "setCountMax": 3,
+        "setSizeMin": 3,
+        "setSizeMax": 5,
+        "questionCount": 13
+      },
+      "expectedPatch": {
+        "setCount": null,
+        "setSize": null,
+        "questionCount": 13,
+        "setCountRange": { "min": 2, "max": 3 },
+        "setSizeRange": { "min": 3, "max": 5 }
+      }
+    },
+    {
+      "name": "single_dimension_fixed_uses_range",
+      "block": {
+        "id": "set-one-dim",
+        "name": "Cố định số chùm, khoảng cỡ chùm",
+        "questionType": "QUESTION_SET",
+        "questionCount": 8,
+        "setCount": null,
+        "setSize": null,
+        "setCountRange": { "min": 2, "max": 2 },
+        "setSizeRange": { "min": 3, "max": 5 },
+        "requiredPointsPerQuestion": 1,
+        "knowledgeScope": null,
+        "tagCodes": [],
+        "matrix": null,
+        "childAnswerType": "TRUE_FALSE",
+        "templateGroupCode": null,
+        "answerTypeLocked": false
+      },
+      "fields": {
+        "setCountMin": 2,
+        "setCountMax": 2,
+        "setSizeMin": 3,
+        "setSizeMax": 5,
+        "questionCount": 8
+      },
+      "expectedPatch": {
+        "setCount": null,
+        "setSize": null,
+        "questionCount": 8,
+        "setCountRange": { "min": 2, "max": 2 },
+        "setSizeRange": { "min": 3, "max": 5 }
+      }
+    },
+    {
+      "name": "flexible_total_only",
+      "block": {
+        "id": "set-flex",
+        "name": "Chùm linh hoạt",
+        "questionType": "QUESTION_SET",
+        "questionCount": 10,
+        "setCount": null,
+        "setSize": null,
+        "requiredPointsPerQuestion": 1,
+        "knowledgeScope": null,
+        "tagCodes": [],
+        "matrix": null,
+        "childAnswerType": null,
+        "templateGroupCode": null,
+        "answerTypeLocked": false
+      },
+      "fields": {
+        "setCountMin": null,
+        "setCountMax": null,
+        "setSizeMin": null,
+        "setSizeMax": null,
+        "questionCount": 10
+      },
+      "expectedPatch": {
+        "setCount": null,
+        "setSize": null,
+        "questionCount": 10
+      }
+    }
+  ]
+}
