@@ -503,8 +503,8 @@ class WholeItemGradingTest {
     @Test
     void twoPointItemsFromSharedDatasetNotRescaled() throws Exception {
         JsonNode dataset;
-        try (InputStream in = getClass().getResourceAsStream("/tsa/two-point-items.json")) {
-            assertThat(in).as("/tsa/two-point-items.json must exist on test classpath").isNotNull();
+        try (InputStream in = getClass().getResourceAsStream("/attempt/tsa-grading/two-point-items.json")) {
+            assertThat(in).as("/attempt/tsa-grading/two-point-items.json must exist on test classpath").isNotNull();
             dataset = MAPPER.readTree(in);
         }
 

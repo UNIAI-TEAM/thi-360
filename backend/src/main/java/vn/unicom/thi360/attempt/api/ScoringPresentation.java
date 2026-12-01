@@ -27,12 +27,12 @@ public record ScoringPresentation(
     }
 
     public ScoringPresentation {
-        wholeItem = wholeItem == null ? List.of() : List.copyOf(wholeItem);
+        wholeItem = List.copyOf(wholeItem);
     }
 
     public static ScoringPresentation forKind(String examKindCode) {
         Set<QuestionType> wholeItemTypes = GradingPolicies.forKind(examKindCode).wholeItemTypes();
-        if (wholeItemTypes == null || wholeItemTypes.isEmpty()) {
+        if (wholeItemTypes.isEmpty()) {
             return null;
         }
         List<QuestionType> ordered = wholeItemTypes.stream()

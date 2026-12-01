@@ -139,8 +139,8 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
     @Test
     void previewAndRealAttemptMatchAcrossAllAc87Cases() throws Exception {
         JsonNode dataset;
-        try (InputStream in = getClass().getResourceAsStream("/tsa/grading-parity-cases.json")) {
-            assertThat(in).as("/tsa/grading-parity-cases.json must exist").isNotNull();
+        try (InputStream in = getClass().getResourceAsStream("/attempt/tsa-grading/grading-parity-cases.json")) {
+            assertThat(in).as("/attempt/tsa-grading/grading-parity-cases.json must exist").isNotNull();
             dataset = objectMapper.readTree(in);
         }
 
