@@ -1,6 +1,7 @@
 package vn.unicom.thi360.exam.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Map;
 import java.util.Set;
@@ -66,11 +67,17 @@ public class ExamCheckSnapshotReader {
         Set<UUID> subjectIds = references.findByExamIdAndVersionNo(examId, null).stream()
                 .map(ref -> ref.getSubjectItemId()).filter(java.util.Objects::nonNull).collect(Collectors.toSet());
         Map<UUID, Long> sourceRevisions = source.sourceRevisions(subjectIds);
-        Long profileRevision = exam.getKindItemId() == null ? null
-                : profiles.findById(exam.getKindItemId()).map(profile -> profile.getRevision()).orElse(null);
+        var profile = exam.getKindItemId() == null ? null : profiles.findById(exam.getKindItemId()).orElse(null);
+        Long profileRevision = profile == null ? null : profile.getRevision();
         long catalogRevision = catalog.revision();
         var config = ExamCheckFingerprint.Config.from(exam);
-        String hash = fingerprint.calculate(codec.write(document), config, profileRevision, catalogRevision);
+        var hashed = codec.write(document);
+        // The kind's structure rules decide the source filters (plan B1); without them the input stays as before.
+        if (profile != null && profile.getStructureRules() != null) {
+            ((ObjectNode) hashed).set("structureRules",
+                    mapper.valueToTree(profile.getStructureRules()));
+        }
+        String hash = fingerprint.calculate(hashed, config, profileRevision, catalogRevision);
         ExamCheckResultStore.Input input = new ExamCheckResultStore.Input(examId, exam.getRevision(),
                 structure.getStructureHash(), mapper.valueToTree(config), profileRevision, catalogRevision,
                 hash, mapper.valueToTree(sourceRevisions), validity.templatePolicy(examId));

@@ -6,21 +6,34 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import vn.unicom.thi360.exam.domain.ExamKindProfile;
+import vn.unicom.thi360.exam.domain.ExamKindStructureRules;
 import vn.unicom.thi360.exam.domain.ExamQuota;
 import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.QuotaEnforcement;
 import vn.unicom.thi360.exam.domain.solver.SectionOnPath;
+import vn.unicom.thi360.exam.infrastructure.ExamKindProfileRepository;
 
 /** Stable identity and canonical solver inputs for one jointly solved subject. */
 @Component
 public class ExamCheckUnitFingerprint {
     private final ObjectMapper mapper;
     private final ExamCheckFingerprint fingerprints;
+    private final ExamKindProfileRepository profiles;
 
-    public ExamCheckUnitFingerprint(ObjectMapper mapper, ExamCheckFingerprint fingerprints) {
+    @Autowired
+    public ExamCheckUnitFingerprint(ObjectMapper mapper, ExamCheckFingerprint fingerprints,
+            ExamKindProfileRepository profiles) {
         this.mapper = mapper;
         this.fingerprints = fingerprints;
+        this.profiles = profiles;
+    }
+
+    /** Without kind structure rules: every kind fingerprints as one without a profile rule. */
+    public ExamCheckUnitFingerprint(ObjectMapper mapper, ExamCheckFingerprint fingerprints) {
+        this(mapper, fingerprints, null);
     }
 
     public record Identity(String key, List<String> sectionIds, String fingerprint) { }
@@ -52,10 +65,19 @@ public class ExamCheckUnitFingerprint {
         input.set("examQuotas", mapper.valueToTree(required));
         removeDisplayNames(input);
         input.set("catalog", catalog.of(subject, input));
+        // The kind's structure rules decide the source filters (plan B1); a kind without them adds nothing, so the
+        // fingerprint of every legacy unit stays byte for byte.
+        ExamKindStructureRules rules = structureRules(config.kindItemId());
+        if (rules != null) input.set("structureRules", mapper.valueToTree(rules));
         String key;
         try { key = mapper.writeValueAsString(List.of(subject, ids)); }
         catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalStateException(e); }
         return new Identity(key, ids, fingerprints.calculate(input, config, profileRevision, 0L));
+    }
+
+    private ExamKindStructureRules structureRules(java.util.UUID kindItemId) {
+        return kindItemId == null || profiles == null ? null
+                : profiles.findById(kindItemId).map(ExamKindProfile::getStructureRules).orElse(null);
     }
 
     private static void removeDisplayNames(JsonNode node) {
