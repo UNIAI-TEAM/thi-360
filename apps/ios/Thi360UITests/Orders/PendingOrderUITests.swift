@@ -42,6 +42,39 @@ final class PendingOrderUITests: XCTestCase {
         XCTAssertEqual(paymentButtonLabels, [], "Orders must not offer any payment button")
     }
 
+    func testPendingOrderDetailHasNoHoldLineInVietnamese() throws {
+        try verifyDetailHasNoHoldLine(locale: "vi", createdAtLabel: "Tạo lúc", holdLabel: "Giữ giá tới")
+    }
+
+    func testPendingOrderDetailHasNoHoldLineInEnglish() throws {
+        try verifyDetailHasNoHoldLine(locale: "en", createdAtLabel: "Created at", holdLabel: "Price held until")
+    }
+
+    private func verifyDetailHasNoHoldLine(locale: String, createdAtLabel: String, holdLabel: String) throws {
+        let detailFixture = "api/orders-detail-200-pending-payment.json"
+        let order = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: ContractFixtureHTTPServer.loadFixture(detailFixture)) as? [String: Any]
+        )
+        XCTAssertEqual(order["state"] as? String, "PENDING_PAYMENT")
+        XCTAssertNotNil(order["expiresAt"] as? String, "The fixture must carry expiresAt")
+        try XCTUnwrap(server).registerFixture(
+            method: "GET",
+            path: "/api/v1/me/orders/DH261126000001",
+            relativePath: detailFixture
+        )
+
+        let app = try launch(route: "order/DH261126000001", locale: locale)
+
+        XCTAssertTrue(
+            elements(containing: createdAtLabel, in: app).firstMatch.waitForExistence(timeout: 12),
+            "Order detail must keep '\(createdAtLabel)'"
+        )
+        XCTAssertFalse(
+            elements(containing: holdLabel, in: app).firstMatch.exists,
+            "Order detail must not show '\(holdLabel)'"
+        )
+    }
+
     private func launch(route: String, locale: String) throws -> XCUIApplication {
         let server = try XCTUnwrap(server)
         let app = XCUIApplication()
