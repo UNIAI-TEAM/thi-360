@@ -6,22 +6,22 @@ import XCTest
 final class InboundLinkRouterTests: XCTestCase {
     func testRegisteredParserWaitsForUnlockedActiveSessionWhileResetLinkBypassesLock() async {
         let router = AppRouter()
-        var receivedOrders: [String] = []
+        var receivedAttempts: [String] = []
 
-        router.inboundLinkRouter.register(id: "payment.return", requiresUnlockedSession: true) { url, _ in
-            guard url.path == "/payment/vnpay-return",
+        router.inboundLinkRouter.register(id: "sample.result", requiresUnlockedSession: true) { url, _ in
+            guard url.path == "/sample-result",
                   let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-                  let orderCode = components.queryItems?.first(where: { $0.name == "vnp_TxnRef" })?.value
+                  let attemptId = components.queryItems?.first(where: { $0.name == "attempt" })?.value
             else {
                 return nil
             }
             return {
-                receivedOrders.append(orderCode)
-                router.openPaymentResult(.byOrder(orderCode: orderCode))
+                receivedAttempts.append(attemptId)
+                router.openResult(attemptId: attemptId)
             }
         }
 
-        let returnURL = URL(string: "https://student.thi360.test/payment/vnpay-return?vnp_TxnRef=ORD-55")!
+        let sampleURL = URL(string: "https://student.thi360.test/sample-result?attempt=att-55")!
         let env = AppEnvironment(
             kind: .dev,
             apiBaseURL: URL(string: "https://api.thi360.test")!,
@@ -29,10 +29,10 @@ final class InboundLinkRouterTests: XCTestCase {
         )
 
         await router.inboundLinkRouter.notifySessionStateChanged(.locked)
-        XCTAssertTrue(router.handleIncomingURL(returnURL, environment: env))
+        XCTAssertTrue(router.handleIncomingURL(sampleURL, environment: env))
         XCTAssertTrue(router.inboundLinkRouter.hasPendingLink)
-        XCTAssertTrue(receivedOrders.isEmpty)
-        XCTAssertEqual(router.path(for: .home), [])
+        XCTAssertTrue(receivedAttempts.isEmpty)
+        XCTAssertEqual(router.path(for: .myExams), [])
 
         let resetURL = URL(string: "https://student.thi360.test/reset-password?token=reset-tok-123")!
         XCTAssertTrue(router.handleIncomingURL(resetURL, environment: env))
@@ -40,7 +40,7 @@ final class InboundLinkRouterTests: XCTestCase {
 
         await router.inboundLinkRouter.notifySessionStateChanged(.active)
         XCTAssertFalse(router.inboundLinkRouter.hasPendingLink)
-        XCTAssertEqual(receivedOrders, ["ORD-55"])
-        XCTAssertEqual(router.path(for: .home), [.paymentResult(.byOrder(orderCode: "ORD-55"))])
+        XCTAssertEqual(receivedAttempts, ["att-55"])
+        XCTAssertEqual(router.path(for: .myExams), [.result(attemptId: "att-55")])
     }
 }

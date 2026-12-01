@@ -255,11 +255,9 @@ final class MyExamsStatesTests: XCTestCase {
 
         let text = screen.renderedStrings.joined(separator: "\n")
         XCTAssertTrue(text.contains("Bạn chưa có bài thi nào"))
-        XCTAssertTrue(text.contains("Chọn bài thi phù hợp trong danh mục để bắt đầu luyện tập."))
-        XCTAssertTrue(text.contains("Khám phá bài thi"))
-
-        let nav = MyExamsNavigationHandler(router: router, clock: stack.clock)
-        nav.openExploreCatalog()
-        XCTAssertEqual(router.selectedDestination, .home)
+        XCTAssertTrue(text.contains("Bài thi bạn đã mua và bài được giao theo lớp sẽ hiện ở đây."))
+        XCTAssertTrue(text.contains("Xem thêm bài thi"))
+        XCTAssertFalse(text.contains("Khám phá bài thi"))
+        XCTAssertEqual(router.selectedDestination, .myExams)
     }
 }

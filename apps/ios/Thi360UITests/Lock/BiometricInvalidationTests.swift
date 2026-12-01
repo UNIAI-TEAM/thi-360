@@ -17,9 +17,7 @@ final class BiometricInvalidationTests: XCTestCase {
         let loginBody = try Data(contentsOf: authDir.appendingPathComponent("login-200.json"))
         let refreshBody = try Data(contentsOf: authDir.appendingPathComponent("refresh-200.json"))
         let profileBody = try Data(contentsOf: apiDir.appendingPathComponent("me-profile-200.json"))
-        let filtersBody = try Data(contentsOf: apiDir.appendingPathComponent("storefront-filters-200.json"))
-        let productsBody = try Data(contentsOf: apiDir.appendingPathComponent("storefront-products-list-200.json"))
-        let accessBody = try Data(contentsOf: apiDir.appendingPathComponent("exam-access-query-200.json"))
+        let myExamsBody = try Data(contentsOf: apiDir.appendingPathComponent("my-exams-list-200.json"))
 
         let mockServer = try RecoveryFixtureHTTPServer { method, path, _ in
             if method == "POST", path == "/api/v1/auth/mobile/login" {
@@ -31,14 +29,8 @@ final class BiometricInvalidationTests: XCTestCase {
             if method == "GET", path == "/api/v1/me/profile" {
                 return (200, profileBody)
             }
-            if method == "GET", path == "/api/v1/public/storefront/filters" {
-                return (200, filtersBody)
-            }
-            if method == "GET", path == "/api/v1/public/storefront/products" {
-                return (200, productsBody)
-            }
-            if method == "POST", path == "/api/v1/me/exam-access/query" {
-                return (200, accessBody)
+            if method == "GET", path == "/api/v1/me/exams" {
+                return (200, myExamsBody)
             }
             if method == "POST", path == "/api/v1/auth/mobile/logout" {
                 return (204, Data())
@@ -89,9 +81,9 @@ final class BiometricInvalidationTests: XCTestCase {
         enableButton.tap()
 
         SimulatorBiometricHelper.acceptFaceIDPermissionIfPresent(timeout: 2.5)
-        let homeHeading = app.staticTexts["catalog.heading"].firstMatch
-        waitForBiometricMatch(until: homeHeading, timeout: 10)
-        XCTAssertTrue(homeHeading.exists)
+        let myExamsHeading = app.staticTexts["myExams.heading"].firstMatch
+        waitForBiometricMatch(until: myExamsHeading, timeout: 10)
+        XCTAssertTrue(myExamsHeading.exists)
 
         // 2. Terminate app and clear simulator biometric enrollment so the .biometryCurrentSet Keychain item cannot be unlocked.
         app.terminate()
@@ -134,7 +126,7 @@ final class BiometricInvalidationTests: XCTestCase {
             laterButton.tap()
         }
 
-        XCTAssertTrue(relaunched.staticTexts["catalog.heading"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(relaunched.staticTexts["myExams.heading"].firstMatch.waitForExistence(timeout: 8))
         openAccountDestination(in: relaunched)
 
         let bioToggle = relaunched.switches["account.biometricToggle"]

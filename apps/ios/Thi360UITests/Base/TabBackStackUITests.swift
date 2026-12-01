@@ -37,14 +37,14 @@ final class TabBackStackUITests: XCTestCase {
             "-uitest-defaults-suite", suite,
             "-uitest-reset-preferences",
             "-uitest-authenticated",
-            "-uitest-destination", "home",
+            "-uitest-destination", "myExams",
             "-uitest-route", "result/att-01",
             "-uitest-api-base-url", "http://127.0.0.1:\(server.port)"
         ]
         app.launch()
 
         let examName = app.staticTexts["result.header.examName"].firstMatch
-        XCTAssertTrue(examName.waitForExistence(timeout: 10), "Expected pushed result/att-01 screen on Home tab")
+        XCTAssertTrue(examName.waitForExistence(timeout: 10), "Expected pushed result/att-01 screen on My Exams tab")
         let initialExamName = examName.label
         XCTAssertFalse(initialExamName.isEmpty)
 
@@ -53,13 +53,13 @@ final class TabBackStackUITests: XCTestCase {
         openDestination(titled: "Tài khoản", identifier: "shell.dest.account", in: app)
         XCTAssertTrue(app.staticTexts["shell.account.heading"].firstMatch.waitForExistence(timeout: 5))
 
-        openDestination(titled: "Trang chủ", identifier: "shell.dest.home", in: app)
+        openDestination(titled: "Bài thi của tôi", identifier: "shell.dest.myExams", in: app)
 
         let restoredResultNav = app.navigationBars["Kết quả lượt thi"].firstMatch
         let restoredTitle = app.staticTexts["result.header.examName"].firstMatch
         XCTAssertTrue(
             restoredResultNav.waitForExistence(timeout: 8) || restoredTitle.waitForExistence(timeout: 4),
-            "Returning to Home must restore pushed result sub-route"
+            "Returning to My Exams must restore pushed result sub-route"
         )
         if !restoredTitle.exists {
             app.swipeDown()

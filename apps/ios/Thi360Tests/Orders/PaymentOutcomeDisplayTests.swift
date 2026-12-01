@@ -20,10 +20,7 @@ final class PaymentOutcomeDisplayTests: XCTestCase {
 
             let vm = OrderDetailViewModel(
                 orderCode: "DH261126000001",
-                gateway: harness.gateway,
-                paymentBrowser: harness.browser,
-                pendingOrderStore: harness.pendingOrderStore,
-                apiBaseURL: harness.sessionStore.apiClient.serverURL
+                gateway: harness.gateway
             )
             await vm.load(isRefresh: false)
             XCTAssertEqual(vm.loadedOrder?.state, .FULFILLED)
@@ -43,10 +40,7 @@ final class PaymentOutcomeDisplayTests: XCTestCase {
 
             let vm = OrderDetailViewModel(
                 orderCode: "DH261126000001",
-                gateway: harness.gateway,
-                paymentBrowser: harness.browser,
-                pendingOrderStore: harness.pendingOrderStore,
-                apiBaseURL: harness.sessionStore.apiClient.serverURL
+                gateway: harness.gateway
             )
             await vm.load(isRefresh: false)
 
@@ -57,8 +51,6 @@ final class PaymentOutcomeDisplayTests: XCTestCase {
                 onGoMyExams: {},
                 onOpenOrder: { _ in },
                 onBackToOrders: {},
-                onCreateNewOrder: { _ in },
-                onOpenCatalog: {},
                 onSwitchAccount: {}
             )
             let (window, controller) = RecoveryViewTestHelper.host(view, size: CGSize(width: 390, height: 1800), sizeClass: .compact)
@@ -73,15 +65,11 @@ final class PaymentOutcomeDisplayTests: XCTestCase {
         }
     }
 
-    func testClosedOrderReclaimedToPaidThenFulfilledUpdatesResultListAndDetail() async throws {
+    func testClosedOrderReclaimedToFulfilledUpdatesDetailOnReload() async throws {
         let harness = try PaymentTestFactory.makeHarness { transport in
             transport.enqueue(method: .get, path: "/api/v1/me/orders/DH261126000001", handlers: [
                 { _ in
                     let data = try ContractFixtureLoader.loadApiFixture("orders-detail-200-expired.json")
-                    return ContractFakeTransport.jsonResponse(statusCode: 200, data: data)
-                },
-                { _ in
-                    let data = try ContractFixtureLoader.loadApiFixture("orders-detail-200-paid.json")
                     return ContractFakeTransport.jsonResponse(statusCode: 200, data: data)
                 },
                 { _ in
@@ -92,44 +80,9 @@ final class PaymentOutcomeDisplayTests: XCTestCase {
         }
         defer { try? FileManager.default.removeItem(at: harness.storeDirURL) }
 
-        let poller = OrderPoller(interval: 2.0, window: 60.0, clock: harness.clock, sleep: { _ in
-            try await Task.sleep(nanoseconds: 60_000_000_000)
-        })
-        let resultVM = PaymentResultViewModel(
-            initialEntry: .byOrder(orderCode: "DH261126000001"),
-            gateway: harness.gateway,
-            paymentBrowser: harness.browser,
-            pendingOrderStore: harness.pendingOrderStore,
-            poller: poller,
-            apiBaseURL: harness.sessionStore.apiClient.serverURL,
-            clock: harness.clock
-        )
-        await resultVM.startIfNeeded()
-        if case .closed = resultVM.state {} else { return XCTFail("Expected .closed") }
-
-        await resultVM.retryLoad()
-        if case .checking = resultVM.state {} else { return XCTFail("Expected .checking after late PAID") }
-
-        await resultVM.checkAgainNow()
-        if case .fulfilled = resultVM.state {} else { return XCTFail("Expected .fulfilled after reclaim") }
-        await resultVM.onLeaveScreen(clearPendingOrder: false)
-
-        harness.transport.enqueue(method: .get, path: "/api/v1/me/orders/DH261126000001", handlers: [
-            { _ in
-                let data = try ContractFixtureLoader.loadApiFixture("orders-detail-200-expired.json")
-                return ContractFakeTransport.jsonResponse(statusCode: 200, data: data)
-            },
-            { _ in
-                let data = try ContractFixtureLoader.loadApiFixture("orders-detail-200-fulfilled.json")
-                return ContractFakeTransport.jsonResponse(statusCode: 200, data: data)
-            }
-        ])
         let detailVM = OrderDetailViewModel(
             orderCode: "DH261126000001",
-            gateway: harness.gateway,
-            paymentBrowser: harness.browser,
-            pendingOrderStore: harness.pendingOrderStore,
-            apiBaseURL: harness.sessionStore.apiClient.serverURL
+            gateway: harness.gateway
         )
         await detailVM.load(isRefresh: false)
         XCTAssertEqual(detailVM.loadedOrder?.state, .EXPIRED)

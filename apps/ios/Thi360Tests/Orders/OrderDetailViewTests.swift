@@ -86,10 +86,7 @@ final class OrderDetailViewTests: XCTestCase {
 
         let vm = OrderDetailViewModel(
             orderCode: "DH261126000001",
-            gateway: harness.gateway,
-            paymentBrowser: harness.browser,
-            pendingOrderStore: harness.pendingOrderStore,
-            apiBaseURL: harness.sessionStore.apiClient.serverURL
+            gateway: harness.gateway
         )
         await vm.load(isRefresh: false)
 
@@ -100,8 +97,6 @@ final class OrderDetailViewTests: XCTestCase {
             onGoMyExams: {},
             onOpenOrder: { _ in },
             onBackToOrders: {},
-            onCreateNewOrder: { _ in },
-            onOpenCatalog: {},
             onSwitchAccount: {}
         )
         let (window, controller) = RecoveryViewTestHelper.host(view, size: CGSize(width: 390, height: 1800), sizeClass: .compact)
@@ -137,10 +132,7 @@ final class OrderDetailViewTests: XCTestCase {
 
             let vm = OrderDetailViewModel(
                 orderCode: "MISSING",
-                gateway: harness.gateway,
-                paymentBrowser: harness.browser,
-                pendingOrderStore: harness.pendingOrderStore,
-                apiBaseURL: harness.sessionStore.apiClient.serverURL
+                gateway: harness.gateway
             )
             await vm.load(isRefresh: false)
             XCTAssertTrue(vm.isNotFound)
@@ -159,10 +151,7 @@ final class OrderDetailViewTests: XCTestCase {
 
             let vm = OrderDetailViewModel(
                 orderCode: "DH261126000001",
-                gateway: harness.gateway,
-                paymentBrowser: harness.browser,
-                pendingOrderStore: harness.pendingOrderStore,
-                apiBaseURL: harness.sessionStore.apiClient.serverURL
+                gateway: harness.gateway
             )
             await vm.load(isRefresh: false)
             XCTAssertEqual(vm.loadedOrder?.state, .PAID)

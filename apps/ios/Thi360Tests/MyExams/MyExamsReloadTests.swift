@@ -62,7 +62,7 @@ final class MyExamsReloadTests: XCTestCase {
         }
         XCTAssertEqual(stack.transport.callCount(method: .get, path: "/api/v1/me/exams"), 1)
 
-        router.switchTab(.home)
+        router.switchTab(.account)
         HostedViewInspector.settle(window: window, seconds: 0.06)
         router.switchTab(.myExams)
 
@@ -85,7 +85,7 @@ final class MyExamsReloadTests: XCTestCase {
         }
         XCTAssertEqual(stack.transport.callCount(method: .get, path: "/api/v1/me/exams"), 2)
 
-        router.openCheckout(code: "EXAM-INIT")
+        router.openPrepare(entitlementId: "ent-init")
         HostedViewInspector.settle(window: window, seconds: 0.05)
         router.back()
         try await MyExamsTestStackFactory.waitUntil(window: window) {

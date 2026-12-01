@@ -25,9 +25,8 @@ final class PaymentSnapshotTests: XCTestCase {
         DeviceSpec(name: "iphone-duo-unfolded-account-detail-pane", idiom: .phone, size: CGSize(width: 520, height: 669), sizeClass: .regular)
     ]
 
-    func testFourPaymentScreensSnapshotsLightDarkAnd130PercentText() async throws {
+    func testOrdersScreensSnapshotsLightDarkAnd130PercentText() async throws {
         let harness = try PaymentTestFactory.makeHarness { transport in
-            try PaymentTestFactory.registerExamCheckoutDefaults(on: transport, quoteFixture: "price-quote-200-voucher.json")
             try transport.registerFixture(
                 method: .get,
                 path: "/api/v1/me/orders",
@@ -43,29 +42,8 @@ final class PaymentSnapshotTests: XCTestCase {
         }
         defer { try? FileManager.default.removeItem(at: harness.storeDirURL) }
 
-        let checkoutVM = CheckoutViewModel(
-            code: "EXAM-DEMO-01",
-            gateway: harness.gateway,
-            paymentBrowser: harness.browser,
-            pendingOrderStore: harness.pendingOrderStore,
-            apiBaseURL: harness.sessionStore.apiClient.serverURL
-        )
-        await checkoutVM.loadAll()
-
-        let resultVM = PaymentResultViewModel(
-            initialEntry: .byOrder(orderCode: "DH261126000001"),
-            gateway: harness.gateway,
-            paymentBrowser: harness.browser,
-            pendingOrderStore: harness.pendingOrderStore,
-            apiBaseURL: harness.sessionStore.apiClient.serverURL
-        )
-        await resultVM.startIfNeeded()
-
         let ordersVM = OrdersViewModel(
             gateway: harness.gateway,
-            paymentBrowser: harness.browser,
-            pendingOrderStore: harness.pendingOrderStore,
-            apiBaseURL: harness.sessionStore.apiClient.serverURL,
             usernameProvider: { "student.demo" }
         )
         await ordersVM.loadFirstPage(isRefresh: false)
@@ -73,10 +51,7 @@ final class PaymentSnapshotTests: XCTestCase {
 
         let detailVM = OrderDetailViewModel(
             orderCode: "DH261126000001",
-            gateway: harness.gateway,
-            paymentBrowser: harness.browser,
-            pendingOrderStore: harness.pendingOrderStore,
-            apiBaseURL: harness.sessionStore.apiClient.serverURL
+            gateway: harness.gateway
         )
         await detailVM.load(isRefresh: false)
 
@@ -90,43 +65,6 @@ final class PaymentSnapshotTests: XCTestCase {
                 availableWidth: spec.size.width
             )
 
-            try assertLightDarkSnapshot(name: "payment-checkout-\(spec.name)", spec: spec) { mode in
-                CheckoutView(
-                    viewModel: checkoutVM,
-                    locale: .vi,
-                    supportContact: support,
-                    fallbackUsername: "student.demo",
-                    onBackToProduct: {},
-                    onBackToCatalog: {},
-                    onSwitchAccount: {},
-                    onEnterExam: { _ in },
-                    onContinueAttempt: { _ in },
-                    onViewPendingOrder: { _ in }
-                )
-                .environment(\.shellWidth, widthClass)
-                .environment(\.brandPalette, BrandPaletteSet.defaultThi360Green.palette(for: mode))
-                .environment(\.statusPalette, StatusPalette.forMode(mode))
-                .environment(\.dynamicTypeSize, .xxLarge)
-            }
-
-            try assertLightDarkSnapshot(name: "payment-result-\(spec.name)", spec: spec) { mode in
-                PaymentResultView(
-                    viewModel: resultVM,
-                    locale: .vi,
-                    supportContact: support,
-                    onGoMyExams: {},
-                    onViewOrderDetail: { _ in },
-                    onViewOrders: {},
-                    onBuyAgain: { _ in },
-                    onOpenCatalog: {},
-                    onSwitchAccount: {}
-                )
-                .environment(\.shellWidth, widthClass)
-                .environment(\.brandPalette, BrandPaletteSet.defaultThi360Green.palette(for: mode))
-                .environment(\.statusPalette, StatusPalette.forMode(mode))
-                .environment(\.dynamicTypeSize, .xxLarge)
-            }
-
             try assertLightDarkSnapshot(name: "payment-orders-\(spec.name)", spec: spec) { mode in
                 OrdersView(
                     viewModel: ordersVM,
@@ -134,8 +72,6 @@ final class PaymentSnapshotTests: XCTestCase {
                     supportContact: support,
                     onOpenOrderDetail: { _ in },
                     onGoMyExams: {},
-                    onCreateNewOrder: { _ in },
-                    onOpenCatalog: {},
                     detailPane: { _ in
                         OrderDetailView(
                             viewModel: detailVM,
@@ -144,8 +80,6 @@ final class PaymentSnapshotTests: XCTestCase {
                             onGoMyExams: {},
                             onOpenOrder: { _ in },
                             onBackToOrders: {},
-                            onCreateNewOrder: { _ in },
-                            onOpenCatalog: {},
                             onSwitchAccount: {}
                         )
                     }
@@ -164,8 +98,6 @@ final class PaymentSnapshotTests: XCTestCase {
                     onGoMyExams: {},
                     onOpenOrder: { _ in },
                     onBackToOrders: {},
-                    onCreateNewOrder: { _ in },
-                    onOpenCatalog: {},
                     onSwitchAccount: {}
                 )
                 .environment(\.shellWidth, widthClass)
@@ -183,8 +115,6 @@ final class PaymentSnapshotTests: XCTestCase {
                     supportContact: support,
                     onOpenOrderDetail: { _ in },
                     onGoMyExams: {},
-                    onCreateNewOrder: { _ in },
-                    onOpenCatalog: {},
                     detailPane: { _ in
                         OrderDetailView(
                             viewModel: detailVM,
@@ -193,8 +123,6 @@ final class PaymentSnapshotTests: XCTestCase {
                             onGoMyExams: {},
                             onOpenOrder: { _ in },
                             onBackToOrders: {},
-                            onCreateNewOrder: { _ in },
-                            onOpenCatalog: {},
                             onSwitchAccount: {}
                         )
                     }

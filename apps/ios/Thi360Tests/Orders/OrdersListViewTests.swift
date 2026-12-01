@@ -36,9 +36,6 @@ final class OrdersListViewTests: XCTestCase {
 
         let vm = OrdersViewModel(
             gateway: harness.gateway,
-            paymentBrowser: harness.browser,
-            pendingOrderStore: harness.pendingOrderStore,
-            apiBaseURL: harness.sessionStore.apiClient.serverURL,
             clock: harness.clock,
             usernameProvider: { "student.demo" }
         )
@@ -87,10 +84,7 @@ final class OrdersListViewTests: XCTestCase {
             defer { try? FileManager.default.removeItem(at: harness.storeDirURL) }
 
             let vm = OrdersViewModel(
-                gateway: harness.gateway,
-                paymentBrowser: harness.browser,
-                pendingOrderStore: harness.pendingOrderStore,
-                apiBaseURL: harness.sessionStore.apiClient.serverURL
+                gateway: harness.gateway
             )
             await vm.loadFirstPage(isRefresh: false)
             XCTAssertEqual(vm.state, .empty)
@@ -103,10 +97,7 @@ final class OrdersListViewTests: XCTestCase {
             defer { try? FileManager.default.removeItem(at: harness.storeDirURL) }
 
             let vm = OrdersViewModel(
-                gateway: harness.gateway,
-                paymentBrowser: harness.browser,
-                pendingOrderStore: harness.pendingOrderStore,
-                apiBaseURL: harness.sessionStore.apiClient.serverURL
+                gateway: harness.gateway
             )
             await vm.loadFirstPage(isRefresh: false)
             XCTAssertEqual(vm.state, .failed(kind: .server, canRetry: true, retryAfter: nil))

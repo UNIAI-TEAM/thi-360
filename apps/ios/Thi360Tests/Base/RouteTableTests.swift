@@ -3,13 +3,8 @@ import XCTest
 @testable import Thi360
 
 final class RouteTableTests: XCTestCase {
-    func testAllSixteenRoutesHaveDistinctLogicalNamesAndLocalizedKeys() {
-        let returnURL = URL(string: "https://student.thi360.test/payment/vnpay-return?vnp_TxnRef=ORD-1")!
+    func testAllTwelveRoutesHaveDistinctLogicalNamesAndLocalizedKeys() {
         let allRoutes: [AppRoute] = [
-            .catalog,
-            .product(code: "ielts-01"),
-            .checkout(code: "ielts-01", seenVersionNo: 2, seenPrice: 199_000),
-            .paymentResult(.byOrder(orderCode: "ORD-1")),
             .orders,
             .order(orderCode: "ORD-1"),
             .myExams,
@@ -24,41 +19,18 @@ final class RouteTableTests: XCTestCase {
             .legal(.terms)
         ]
 
-        XCTAssertEqual(allRoutes.count, 16)
-        XCTAssertEqual(Set(allRoutes.map(\.logicalName)).count, 16)
+        XCTAssertEqual(allRoutes.count, 12)
+        XCTAssertEqual(Set(allRoutes.map(\.logicalName)).count, 12)
 
         for route in allRoutes {
             XCTAssertFalse(ShellStrings.text(route.nameKey, locale: .vi).isEmpty, "Missing vi name for \(route.logicalName)")
             XCTAssertFalse(ShellStrings.text(route.nameKey, locale: .en).isEmpty, "Missing en name for \(route.logicalName)")
         }
-
-        let byReturn = AppRoute.paymentResult(.byReturnLink(returnURL))
-        XCTAssertEqual(byReturn.logicalName, "payment-result")
-        XCTAssertNotEqual(byReturn, .paymentResult(.byOrder(orderCode: "ORD-1")))
-
-        let checkoutNoOptional = AppRoute.checkout(code: "ielts-01")
-        XCTAssertEqual(checkoutNoOptional.parameterSummary.map(\.key), ["code"])
-        let checkoutWithOptional = AppRoute.checkout(code: "ielts-01", seenVersionNo: 3, seenPrice: 250_000)
-        XCTAssertEqual(checkoutWithOptional.parameterSummary.map(\.key), ["code", "seenVersionNo", "seenPrice"])
     }
 
     func testDecodeValidPathsAndRejectMalformedOrUnsupportedPaths() {
-        XCTAssertEqual(AppRoute.decode(path: "catalog"), .catalog)
-        XCTAssertEqual(AppRoute.decode(path: "/product/ielts-01"), .product(code: "ielts-01"))
-        XCTAssertEqual(AppRoute.decode(path: "checkout/ielts-01"), .checkout(code: "ielts-01"))
-        XCTAssertEqual(
-            AppRoute.decode(path: "checkout/ielts-01?seenVersionNo=4&seenPrice=120000"),
-            .checkout(code: "ielts-01", seenVersionNo: 4, seenPrice: 120_000)
-        )
-        XCTAssertEqual(
-            AppRoute.decode(path: "payment-result/ORD-9"),
-            .paymentResult(.byOrder(orderCode: "ORD-9"))
-        )
-        XCTAssertEqual(
-            AppRoute.decode(path: "payment-result?orderCode=ORD-10"),
-            .paymentResult(.byOrder(orderCode: "ORD-10"))
-        )
         XCTAssertEqual(AppRoute.decode(path: "orders"), .orders)
+        XCTAssertEqual(AppRoute.decode(path: "/order/ORD-9"), .order(orderCode: "ORD-9"))
         XCTAssertEqual(AppRoute.decode(path: "order/ORD-9"), .order(orderCode: "ORD-9"))
         XCTAssertEqual(AppRoute.decode(path: "my-exams"), .myExams)
         XCTAssertEqual(AppRoute.decode(path: "history"), .history(resetFilters: false))
@@ -75,11 +47,8 @@ final class RouteTableTests: XCTestCase {
 
         XCTAssertNil(AppRoute.decode(path: "profile/email"), "profile/email must not exist in route table")
         XCTAssertNil(AppRoute.decode(path: ""))
-        XCTAssertNil(AppRoute.decode(path: "product"))
-        XCTAssertNil(AppRoute.decode(path: "product/"))
-        XCTAssertNil(AppRoute.decode(path: "checkout/ielts-01?seenVersionNo=notanumber"))
-        XCTAssertNil(AppRoute.decode(path: "checkout/ielts-01?seenPrice=abc"))
-        XCTAssertNil(AppRoute.decode(path: "payment-result"))
+        XCTAssertNil(AppRoute.decode(path: "order"))
+        XCTAssertNil(AppRoute.decode(path: "order/"))
         XCTAssertNil(AppRoute.decode(path: "history?resetFilters=maybe"))
         XCTAssertNil(AppRoute.decode(path: "prepare"))
         XCTAssertNil(AppRoute.decode(path: "attempt"))

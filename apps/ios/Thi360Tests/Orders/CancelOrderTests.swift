@@ -17,10 +17,7 @@ final class CancelOrderTests: XCTestCase {
 
         let vm = OrderDetailViewModel(
             orderCode: "DH261126000001",
-            gateway: harness.gateway,
-            paymentBrowser: harness.browser,
-            pendingOrderStore: harness.pendingOrderStore,
-            apiBaseURL: harness.sessionStore.apiClient.serverURL
+            gateway: harness.gateway
         )
         await vm.load(isRefresh: false)
 
@@ -52,9 +49,6 @@ final class CancelOrderTests: XCTestCase {
         let vm = OrderDetailViewModel(
             orderCode: "DH261126000001",
             gateway: harness.gateway,
-            paymentBrowser: harness.browser,
-            pendingOrderStore: harness.pendingOrderStore,
-            apiBaseURL: harness.sessionStore.apiClient.serverURL,
             onOrderMutated: { syncedDetail = $0 }
         )
         await vm.load(isRefresh: false)
@@ -95,9 +89,6 @@ final class CancelOrderTests: XCTestCase {
         let vm = OrderDetailViewModel(
             orderCode: "DH261126000001",
             gateway: harness.gateway,
-            paymentBrowser: harness.browser,
-            pendingOrderStore: harness.pendingOrderStore,
-            apiBaseURL: harness.sessionStore.apiClient.serverURL,
             keyGenerator: { keys.next() }
         )
         await vm.load(isRefresh: false)
@@ -143,10 +134,7 @@ final class CancelOrderTests: XCTestCase {
 
         let vm = OrderDetailViewModel(
             orderCode: "DH261126000001",
-            gateway: harness.gateway,
-            paymentBrowser: harness.browser,
-            pendingOrderStore: harness.pendingOrderStore,
-            apiBaseURL: harness.sessionStore.apiClient.serverURL
+            gateway: harness.gateway
         )
         await vm.load(isRefresh: false)
 
@@ -160,12 +148,10 @@ final class CancelOrderTests: XCTestCase {
         vm.dismissCancelDialog()
         XCTAssertTrue(vm.isShowingCancelDialog)
         await vm.confirmCancel()
-        await vm.continuePayment()
 
         await gate.release()
         await first.value
 
         XCTAssertEqual(harness.transport.callCount(method: .post, path: "/api/v1/me/orders/DH261126000001/cancel"), 1)
-        XCTAssertEqual(harness.transport.callCount(method: .post, path: "/api/v1/me/orders/DH261126000001/pay"), 0)
     }
 }

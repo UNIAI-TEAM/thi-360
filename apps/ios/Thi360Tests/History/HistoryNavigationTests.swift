@@ -73,7 +73,7 @@ final class HistoryNavigationTests: XCTestCase {
         XCTAssertFalse(nodes.contains(where: { $0.identifier == "history.filter.clearButton" }), "Clear button must disappear when reset to empty")
 
         await feed.selectScope(.subject)
-        router.switchTab(.home)
+        router.switchTab(.account)
         HostedViewInspector.settle(window: window, seconds: 0.06)
         stack.transport.resetRecordedRequests()
 

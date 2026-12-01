@@ -6,16 +6,16 @@ import XCTest
 final class AppRouterSwitchTabTests: XCTestCase {
     func testSwitchTabWithoutReloadPreservesStackAndDoesNotEmitReload() {
         let router = AppRouter()
-        router.selectedDestination = .home
-        router.openProduct(code: "ielts-01")
+        router.selectedDestination = .account
+        router.openOrders()
         router.switchTab(.myExams)
         router.openPrepare(entitlementId: "ent-1")
 
-        router.switchTab(.home, reload: false)
-        XCTAssertEqual(router.selectedDestination, .home)
-        XCTAssertEqual(router.path(for: .home), [.product(code: "ielts-01")])
+        router.switchTab(.account, reload: false)
+        XCTAssertEqual(router.selectedDestination, .account)
+        XCTAssertEqual(router.path(for: .account), [.orders])
         XCTAssertEqual(router.path(for: .myExams), [.prepare(entitlementId: "ent-1")])
-        XCTAssertEqual(router.reloadCount(for: .home), 0)
+        XCTAssertEqual(router.reloadCount(for: .account), 0)
     }
 
     func testSwitchTabWithReloadClearsTargetStackAndEmitsSingleReloadSignal() {
@@ -25,16 +25,16 @@ final class AppRouterSwitchTabTests: XCTestCase {
         router.openResult(attemptId: "att-1")
         router.routeStateStore.setDraftText("keep?", for: .myExams, route: .result(attemptId: "att-1"))
 
-        router.switchTab(.home)
-        router.openProduct(code: "ielts-01")
+        router.switchTab(.account)
+        router.openOrders()
 
         router.switchTab(.myExams, reload: true)
         XCTAssertEqual(router.selectedDestination, .myExams)
         XCTAssertEqual(router.path(for: .myExams), [])
         XCTAssertEqual(router.reloadCount(for: .myExams), 1)
         XCTAssertEqual(router.routeStateStore.state(for: .myExams, route: .result(attemptId: "att-1")).draftText, "")
-        XCTAssertEqual(router.path(for: .home), [.product(code: "ielts-01")])
-        XCTAssertEqual(router.reloadCount(for: .home), 0)
+        XCTAssertEqual(router.path(for: .account), [.orders])
+        XCTAssertEqual(router.reloadCount(for: .account), 0)
     }
 
     func testSameRouteInTwoTabsLivesInSeparateBackStacks() {

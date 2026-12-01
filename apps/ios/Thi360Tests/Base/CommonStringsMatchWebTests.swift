@@ -42,10 +42,7 @@ final class CommonStringsMatchWebTests: XCTestCase {
             "storefront.format.SUBJECT",
             "storefront.format.BUNDLE",
             "storefront.review",
-            "storefront.units.minutes",
-            "storefront.units.questions",
-            "storefront.units.attempts",
-            "storefront.units.attemptsPerExam"
+            "storefront.units.questions"
         ]
         for key in requiredCommonKeys {
             XCTAssertNotNil(strings[key], "Common.xcstrings must contain required B1.10 key '\(key)'")

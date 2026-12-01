@@ -55,7 +55,7 @@ final class MyExamsAccessibilityTests: XCTestCase {
                 screen: "MyExams@\(scale.label)",
                 scale: scale,
                 expectedControlIDs: [
-                    "myExams.exploreExamsButton",
+                    "myExams.moreExamsButton",
                     "myExams.checkingCard.viewOrder.DH261126000001",
                     "myExams.checkingCard.reload.EXAM-DEMO-01"
                 ],

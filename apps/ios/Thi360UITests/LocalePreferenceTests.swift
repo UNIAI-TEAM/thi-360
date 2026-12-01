@@ -7,9 +7,7 @@ final class LocalePreferenceTests: XCTestCase {
         continueAfterFailure = false
         let fixtureServer = try ContractFixtureHTTPServer()
         try fixtureServer.registerStandardAuthFixtures()
-        try fixtureServer.registerFixture(method: "GET", path: "/api/v1/public/storefront/filters", relativePath: "api/storefront-filters-200.json")
-        try fixtureServer.registerFixture(method: "GET", path: "/api/v1/public/storefront/products", relativePath: "api/storefront-products-list-200.json")
-        try fixtureServer.registerFixture(method: "POST", path: "/api/v1/me/exam-access/query", relativePath: "api/exam-access-query-200.json")
+        try fixtureServer.registerFixture(method: "GET", path: "/api/v1/me/exams", relativePath: "api/my-exams-list-200.json")
         try fixtureServer.start()
         self.server = fixtureServer
     }
@@ -34,9 +32,9 @@ final class LocalePreferenceTests: XCTestCase {
         ]
         app.launch()
 
-        let viHeading = app.staticTexts["catalog.heading"].firstMatch
+        let viHeading = app.staticTexts["myExams.heading"].firstMatch
         XCTAssertTrue(viHeading.waitForExistence(timeout: 8))
-        XCTAssertEqual(viHeading.label, "Chọn bài thi")
+        XCTAssertEqual(viHeading.label, "Bài thi của tôi")
         XCTAssertFalse(app.staticTexts["Chưa có nội dung"].exists)
 
         openDestination(titled: "Tài khoản", identifier: "shell.dest.account", in: app)
@@ -58,11 +56,11 @@ final class LocalePreferenceTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Display"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Hiển thị"].exists)
 
-        openDestination(titled: "Home", identifier: "shell.dest.home", in: app)
-        let enHeading = app.staticTexts["catalog.heading"].firstMatch
+        openDestination(titled: "My exams", identifier: "shell.dest.myExams", in: app)
+        let enHeading = app.staticTexts["myExams.heading"].firstMatch
         XCTAssertTrue(enHeading.waitForExistence(timeout: 5))
-        XCTAssertEqual(enHeading.label, "Choose an exam")
-        XCTAssertFalse(app.staticTexts["Chọn bài thi"].exists)
+        XCTAssertEqual(enHeading.label, "My exams")
+        XCTAssertFalse(app.staticTexts["Bài thi của tôi"].exists)
 
         app.terminate()
 
@@ -76,9 +74,9 @@ final class LocalePreferenceTests: XCTestCase {
         ]
         relaunched.launch()
 
-        let relaunchedHeading = relaunched.staticTexts["catalog.heading"].firstMatch
+        let relaunchedHeading = relaunched.staticTexts["myExams.heading"].firstMatch
         XCTAssertTrue(relaunchedHeading.waitForExistence(timeout: 8))
-        XCTAssertEqual(relaunchedHeading.label, "Choose an exam")
+        XCTAssertEqual(relaunchedHeading.label, "My exams")
     }
 
     private func openDestination(titled title: String, identifier: String, in app: XCUIApplication) {

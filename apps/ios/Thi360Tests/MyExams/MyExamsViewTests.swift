@@ -147,7 +147,7 @@ final class MyExamsViewTests: XCTestCase {
         XCTAssertTrue(oneText.contains("My exams"))
         XCTAssertTrue(oneText.contains("Hello Alice."))
         XCTAssertTrue(oneText.contains("1 exam"))
-        XCTAssertTrue(oneText.contains("Explore exams"))
+        XCTAssertTrue(oneText.contains("See more exams"))
 
         await feed.reloadKeepingExisting()
         HostedViewInspector.settle(window: window, seconds: 0.08)

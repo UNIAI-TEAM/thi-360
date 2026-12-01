@@ -35,10 +35,7 @@ final class ClosedOrderStatesTests: XCTestCase {
 
         let vm = OrderDetailViewModel(
             orderCode: "DH261126000001",
-            gateway: harness.gateway,
-            paymentBrowser: harness.browser,
-            pendingOrderStore: harness.pendingOrderStore,
-            apiBaseURL: harness.sessionStore.apiClient.serverURL
+            gateway: harness.gateway
         )
         await vm.load(isRefresh: false)
 
@@ -50,8 +47,6 @@ final class ClosedOrderStatesTests: XCTestCase {
             onGoMyExams: {},
             onOpenOrder: { openedReplacement = $0 },
             onBackToOrders: {},
-            onCreateNewOrder: { _ in },
-            onOpenCatalog: {},
             onSwitchAccount: {}
         )
         let (window, controller) = RecoveryViewTestHelper.host(view, size: CGSize(width: 390, height: 1500), sizeClass: .compact)
@@ -71,7 +66,7 @@ final class ClosedOrderStatesTests: XCTestCase {
         XCTAssertNil(openedReplacement)
     }
 
-    func testPendingOrderExpiresWhileViewingReloadsToExpiredAndPayReturnsOrderExpired() async throws {
+    func testPendingOrderExpiresWhileViewingReloadsToExpired() async throws {
         let harness = try PaymentTestFactory.makeHarness { transport in
             transport.enqueue(method: .get, path: "/api/v1/me/orders/DH261126000001", handlers: [
                 { _ in
@@ -83,27 +78,18 @@ final class ClosedOrderStatesTests: XCTestCase {
                     return ContractFakeTransport.jsonResponse(statusCode: 200, data: data)
                 }
             ])
-            try transport.registerFixture(
-                method: .post,
-                path: "/api/v1/me/orders/DH261126000001/pay",
-                statusCode: 409,
-                relativeFixturePath: "api/orders-pay-409-order-expired.json"
-            )
         }
         defer { try? FileManager.default.removeItem(at: harness.storeDirURL) }
 
         let vm = OrderDetailViewModel(
             orderCode: "DH261126000001",
-            gateway: harness.gateway,
-            paymentBrowser: harness.browser,
-            pendingOrderStore: harness.pendingOrderStore,
-            apiBaseURL: harness.sessionStore.apiClient.serverURL
+            gateway: harness.gateway
         )
         await vm.load(isRefresh: false)
         XCTAssertEqual(vm.loadedOrder?.state, .PENDING_PAYMENT)
 
-        await vm.continuePayment()
-        XCTAssertEqual(vm.actionError?.code, .orderExpired)
+        await vm.reload()
         XCTAssertEqual(vm.loadedOrder?.state, .EXPIRED)
+        XCTAssertNil(vm.cancelErrorKey)
     }
 }

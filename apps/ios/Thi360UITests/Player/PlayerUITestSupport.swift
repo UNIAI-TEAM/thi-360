@@ -147,13 +147,6 @@ final class PlayerUITestFixtureServer: @unchecked Sendable {
         let myExamsData = try JSONSerialization.data(withJSONObject: myExamsObj)
         httpServer.register(method: "GET", path: "/api/v1/me/exams", statusCode: 200, body: myExamsData)
 
-        let filtersData = try Self.loadIndexedData(operationId: "getStorefrontFilters", status: 200)
-        let productsData = try Self.loadIndexedData(operationId: "listStorefrontProducts", status: 200, variant: "")
-        let accessData = try Self.loadIndexedData(operationId: "queryMyExamAccess", status: 200)
-        httpServer.register(method: "GET", path: "/api/v1/public/storefront/filters", statusCode: 200, body: filtersData)
-        httpServer.register(method: "GET", path: "/api/v1/public/storefront/products", statusCode: 200, body: productsData)
-        httpServer.register(method: "POST", path: "/api/v1/me/exam-access/query", statusCode: 200, body: accessData)
-
         httpServer.register(method: "GET", path: "/api/v1/me/attempts/\(attemptId)") { [weak self] _, _, _ in
             guard let self else { return ContractHTTPResponse(statusCode: 500) }
             let data: Data = self.lock.withLock {

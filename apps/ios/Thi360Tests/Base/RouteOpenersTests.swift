@@ -6,41 +6,12 @@ import XCTest
 
 @MainActor
 final class RouteOpenersTests: XCTestCase {
-    func testOpenProduct() {
-        let router = AppRouter(initialDestination: .home)
-        router.openProduct(code: "ielts-01")
-        XCTAssertEqual(router.path(for: .home), [.product(code: "ielts-01")])
-        XCTAssertEqual(router.path(for: .myExams), [])
-        XCTAssertEqual(router.path(for: .history), [])
-        XCTAssertEqual(router.path(for: .account), [])
-        XCTAssertNil(router.presentedAttempt)
-    }
-
-    func testOpenCheckout() {
-        let router = AppRouter(initialDestination: .home)
-        router.openCheckout(code: "ielts-01", seenVersionNo: 2, seenPrice: 199_000)
-        XCTAssertEqual(router.path(for: .home), [.checkout(code: "ielts-01", seenVersionNo: 2, seenPrice: 199_000)])
-        XCTAssertNil(router.presentedAttempt)
-    }
-
-    func testOpenPaymentResult() {
-        let router = AppRouter(initialDestination: .home)
-        router.openPaymentResult(.byOrder(orderCode: "ORD-1"))
-        let url = URL(string: "https://student.thi360.test/payment/vnpay-return?vnp_TxnRef=ORD-2")!
-        router.openPaymentResult(.byReturnLink(url))
-        XCTAssertEqual(
-            router.path(for: .home),
-            [.paymentResult(.byOrder(orderCode: "ORD-1")), .paymentResult(.byReturnLink(url))]
-        )
-        XCTAssertNil(router.presentedAttempt)
-    }
-
     func testOpenOrdersAndOrder() {
         let router = AppRouter(initialDestination: .account)
         router.openOrders()
         router.openOrder(orderCode: "ORD-99")
         XCTAssertEqual(router.path(for: .account), [.orders, .order(orderCode: "ORD-99")])
-        XCTAssertEqual(router.path(for: .home), [])
+        XCTAssertEqual(router.path(for: .history), [])
         XCTAssertNil(router.presentedAttempt)
     }
 
@@ -71,7 +42,7 @@ final class RouteOpenersTests: XCTestCase {
         let router = AppRouter(initialDestination: .account)
         router.openDeleteAccount()
         XCTAssertEqual(router.path(for: .account), [.deleteAccount])
-        XCTAssertEqual(router.path(for: .home), [])
+        XCTAssertEqual(router.path(for: .history), [])
         XCTAssertNil(router.presentedAttempt)
     }
 
@@ -90,7 +61,7 @@ final class RouteOpenersTests: XCTestCase {
 
         XCTAssertEqual(router.presentedAttempt, AttemptRef(attemptId: "att-10", originDestination: .myExams))
         XCTAssertEqual(router.path(for: .myExams), [.order(orderCode: "ORD-1")])
-        XCTAssertEqual(router.path(for: .home), [])
+        XCTAssertEqual(router.path(for: .history), [])
     }
 
     func testReplaceAttemptDoesNotKeepPreviousAttemptOnBack() {
@@ -111,7 +82,7 @@ final class RouteOpenersTests: XCTestCase {
         let router = AppRouter(initialDestination: .myExams)
         router.openOrder(orderCode: "ORD-7")
         router.openAttempt(attemptId: "att-7")
-        router.selectedDestination = .home
+        router.selectedDestination = .account
 
         router.closeAttempt()
         XCTAssertNil(router.presentedAttempt)
@@ -183,7 +154,7 @@ final class RouteOpenersTests: XCTestCase {
 
         router.openHistory(resetFilters: true)
         XCTAssertTrue(router.historyResetFilters)
-        router.selectedDestination = .home
+        router.selectedDestination = .account
         XCTAssertFalse(router.historyResetFilters, "Leaving History tab must clear one-shot historyResetFilters")
     }
 
@@ -212,7 +183,7 @@ final class RouteOpenersTests: XCTestCase {
         )
         defer { UserDefaults(suiteName: stack.defaultsSuiteName)?.removePersistentDomain(forName: stack.defaultsSuiteName) }
 
-        let router = AppRouter(initialDestination: .home)
+        let router = AppRouter(initialDestination: .myExams)
         let capture = EnvCapture()
         let probeHosted = EnvProbeView(capture: capture)
             .environment(\.sessionStore, stack.sessionStore)

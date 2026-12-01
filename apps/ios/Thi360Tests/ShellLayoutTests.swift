@@ -16,13 +16,13 @@ final class ShellLayoutTests: XCTestCase {
             size: CGSize(width: 390, height: 844),
             horizontalSizeClass: .compact,
             themeMode: .light,
-            destination: .home
+            destination: .myExams
         )
         defer { window.isHidden = true }
 
         let tabBars = findViews(ofType: UITabBar.self, in: controller.view)
         XCTAssertEqual(tabBars.count, 1)
-        XCTAssertEqual(tabBars.first?.items?.count, 4)
+        XCTAssertEqual(tabBars.first?.items?.count, 3)
     }
 
     func testIPadRegularResolvesToSidebar() {
@@ -69,8 +69,12 @@ final class ShellLayoutTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
 
+        let previousMyExamsSpan = MyExamsRoutes.myExamsSpansBothPanesOnPhoneBook
+        defer { MyExamsRoutes.myExamsSpansBothPanesOnPhoneBook = previousMyExamsSpan }
+        MyExamsRoutes.myExamsSpansBothPanesOnPhoneBook = false
+
         let preferences = AppPreferences(userDefaults: defaults)
-        let router = AppRouter(initialDestination: .home)
+        let router = AppRouter(initialDestination: .myExams)
         let rootView = AppRootView(router: router, preferences: preferences, idiomOverride: .phone)
         let controller = UIHostingController(rootView: rootView)
         controller.traitOverrides.horizontalSizeClass = .regular
@@ -112,9 +116,9 @@ final class ShellLayoutTests: XCTestCase {
             )
         }
 
-        router.openProduct(code: "duo-exam-1")
+        router.openOrder(orderCode: "ORD-DUO-1")
         pumpLayout(window: window)
-        XCTAssertEqual(router.path(for: .home), [.product(code: "duo-exam-1")])
+        XCTAssertEqual(router.path(for: .myExams), [.order(orderCode: "ORD-DUO-1")])
 
         router.switchTab(.myExams, reload: true)
         pumpLayout(window: window)
@@ -149,16 +153,13 @@ final class ShellLayoutTests: XCTestCase {
     }
 
     func testIPhoneDuoUnfoldedFullSpanModeRendersSingleFullWidthNavigationStackAndTwoColumnShellWidth() throws {
-        let prevCatalog = CatalogRoutes.spansBothPanesOnPhoneBook
         let prevMyExams = MyExamsRoutes.myExamsSpansBothPanesOnPhoneBook
         let prevHistory = MyExamsRoutes.historySpansBothPanesOnPhoneBook
         defer {
-            CatalogRoutes.spansBothPanesOnPhoneBook = prevCatalog
             MyExamsRoutes.myExamsSpansBothPanesOnPhoneBook = prevMyExams
             MyExamsRoutes.historySpansBothPanesOnPhoneBook = prevHistory
         }
 
-        CatalogRoutes.spansBothPanesOnPhoneBook = true
         MyExamsRoutes.myExamsSpansBothPanesOnPhoneBook = true
         MyExamsRoutes.historySpansBothPanesOnPhoneBook = true
 
@@ -268,13 +269,13 @@ final class ShellLayoutTests: XCTestCase {
             size: CGSize(width: 375, height: 1180),
             horizontalSizeClass: .compact,
             themeMode: .light,
-            destination: .home
+            destination: .myExams
         )
         defer { window.isHidden = true }
 
         let tabBars = findViews(ofType: UITabBar.self, in: controller.view)
         XCTAssertEqual(tabBars.count, 1)
-        XCTAssertEqual(tabBars.first?.items?.count, 4)
+        XCTAssertEqual(tabBars.first?.items?.count, 3)
     }
 
     func testStatePreservedAcrossCompactAndRegularTransitions() {
@@ -331,10 +332,10 @@ final class ShellLayoutTests: XCTestCase {
         }
 
         let specs: [SnapshotSpec] = [
-            SnapshotSpec(name: "iphone17-390x844-home", idiom: .phone, size: CGSize(width: 390, height: 844), sizeClass: .compact, destination: .home),
+            SnapshotSpec(name: "iphone17-390x844-my-exams", idiom: .phone, size: CGSize(width: 390, height: 844), sizeClass: .compact, destination: .myExams),
             SnapshotSpec(name: "ipad-air-11-portrait-820x1180-account", idiom: .pad, size: CGSize(width: 820, height: 1180), sizeClass: .regular, destination: .account),
             SnapshotSpec(name: "ipad-air-11-landscape-1180x820-account", idiom: .pad, size: CGSize(width: 1180, height: 820), sizeClass: .regular, destination: .account),
-            SnapshotSpec(name: "iphone-duo-folded-466x678-home", idiom: .phone, size: CGSize(width: 466, height: 678), sizeClass: .compact, destination: .home),
+            SnapshotSpec(name: "iphone-duo-folded-466x678-my-exams", idiom: .phone, size: CGSize(width: 466, height: 678), sizeClass: .compact, destination: .myExams),
             SnapshotSpec(name: "iphone-duo-unfolded-portrait-669x951-account", idiom: .phone, size: CGSize(width: 669, height: 951), sizeClass: .regular, destination: .account),
             SnapshotSpec(name: "iphone-duo-unfolded-landscape-951x669-account", idiom: .phone, size: CGSize(width: 951, height: 669), sizeClass: .regular, destination: .account)
         ]

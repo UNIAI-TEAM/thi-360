@@ -24,9 +24,6 @@ final class OrdersSplitLayoutTests: XCTestCase {
 
         let ordersVM = OrdersViewModel(
             gateway: harness.gateway,
-            paymentBrowser: harness.browser,
-            pendingOrderStore: harness.pendingOrderStore,
-            apiBaseURL: harness.sessionStore.apiClient.serverURL,
             usernameProvider: { "student.demo" }
         )
         await ordersVM.loadFirstPage(isRefresh: false)
@@ -35,9 +32,6 @@ final class OrdersSplitLayoutTests: XCTestCase {
         let detailVM = OrderDetailViewModel(
             orderCode: "DH261126000001",
             gateway: harness.gateway,
-            paymentBrowser: harness.browser,
-            pendingOrderStore: harness.pendingOrderStore,
-            apiBaseURL: harness.sessionStore.apiClient.serverURL,
             onOrderMutated: { detail in
                 ordersVM.applyUpdatedOrderDetail(detail)
             }
@@ -51,8 +45,6 @@ final class OrdersSplitLayoutTests: XCTestCase {
                 supportContact: .empty,
                 onOpenOrderDetail: { _ in },
                 onGoMyExams: {},
-                onCreateNewOrder: { _ in },
-                onOpenCatalog: {},
                 detailPane: { _ in
                     OrderDetailView(
                         viewModel: detailVM,
@@ -61,8 +53,6 @@ final class OrdersSplitLayoutTests: XCTestCase {
                         onGoMyExams: {},
                         onOpenOrder: { _ in },
                         onBackToOrders: {},
-                        onCreateNewOrder: { _ in },
-                        onOpenCatalog: {},
                         onSwitchAccount: {}
                     )
                 }

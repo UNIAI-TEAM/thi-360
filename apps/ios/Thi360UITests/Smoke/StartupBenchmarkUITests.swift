@@ -16,9 +16,7 @@ final class StartupBenchmarkUITests: XCTestCase {
         let apiDir = repoRoot.appendingPathComponent("contracts/mobile/api", isDirectory: true)
         let loginBody = try Data(contentsOf: authDir.appendingPathComponent("login-200.json"))
         let refreshBody = try Data(contentsOf: authDir.appendingPathComponent("refresh-200.json"))
-        let filtersBody = try Data(contentsOf: apiDir.appendingPathComponent("storefront-filters-200.json"))
-        let productsBody = try Data(contentsOf: apiDir.appendingPathComponent("storefront-products-list-200.json"))
-        let accessBody = try Data(contentsOf: apiDir.appendingPathComponent("exam-access-query-200.json"))
+        let myExamsBody = try Data(contentsOf: apiDir.appendingPathComponent("my-exams-list-200.json"))
 
         let mockServer = try RecoveryFixtureHTTPServer { method, path, _ in
             if method == "POST", path == "/api/v1/auth/mobile/login" {
@@ -27,14 +25,8 @@ final class StartupBenchmarkUITests: XCTestCase {
             if method == "POST", path == "/api/v1/auth/mobile/refresh" {
                 return (200, refreshBody)
             }
-            if method == "GET", path == "/api/v1/public/storefront/filters" {
-                return (200, filtersBody)
-            }
-            if method == "GET", path == "/api/v1/public/storefront/products" {
-                return (200, productsBody)
-            }
-            if method == "POST", path == "/api/v1/me/exam-access/query" {
-                return (200, accessBody)
+            if method == "GET", path == "/api/v1/me/exams" {
+                return (200, myExamsBody)
             }
             return (404, Data(#"{"code":"NOT_FOUND","message":"Not found","fieldErrors":[],"traceId":"0"}"#.utf8))
         }
@@ -74,7 +66,7 @@ final class StartupBenchmarkUITests: XCTestCase {
         passwordField.typeText("Password123!")
 
         seedApp.buttons["login.submitButton"].firstMatch.tap()
-        waitForSeedHome(in: seedApp)
+        waitForSeedMyExams(in: seedApp)
         seedApp.terminate()
 
         let coldLaunchArguments = [
@@ -87,8 +79,8 @@ final class StartupBenchmarkUITests: XCTestCase {
         verifyApp.launchArguments = coldLaunchArguments
         verifyApp.launch()
         XCTAssertTrue(
-            verifyApp.staticTexts["catalog.heading"].firstMatch.waitForExistence(timeout: 10),
-            "Cold launch with persisted session must land directly on interactive Home screen"
+            verifyApp.staticTexts["myExams.heading"].firstMatch.waitForExistence(timeout: 10),
+            "Cold launch with persisted session must land directly on interactive My Exams screen"
         )
         XCTAssertFalse(
             verifyApp.textFields["login.identifierField"].firstMatch.exists,
@@ -104,20 +96,20 @@ final class StartupBenchmarkUITests: XCTestCase {
             let app = XCUIApplication()
             app.launchArguments = coldLaunchArguments
             app.launch()
-            _ = app.staticTexts["catalog.heading"].firstMatch.waitForExistence(timeout: 5)
+            _ = app.staticTexts["myExams.heading"].firstMatch.waitForExistence(timeout: 5)
             stopMeasuring()
             app.terminate()
             _ = app.wait(for: .notRunning, timeout: 5)
         }
     }
 
-    private func waitForSeedHome(in app: XCUIApplication) {
-        let homeTitle = app.staticTexts["catalog.heading"].firstMatch
+    private func waitForSeedMyExams(in app: XCUIApplication) {
+        let myExamsTitle = app.staticTexts["myExams.heading"].firstMatch
         let bioLater = app.buttons["biometric.enable.laterButton"].firstMatch
         let deadline = Date().addingTimeInterval(12)
 
         while Date() < deadline {
-            if homeTitle.exists {
+            if myExamsTitle.exists {
                 return
             }
             if bioLater.exists && bioLater.isHittable {
@@ -125,6 +117,6 @@ final class StartupBenchmarkUITests: XCTestCase {
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
-        XCTAssertTrue(homeTitle.exists, "Seed login must arrive on Home screen")
+        XCTAssertTrue(myExamsTitle.exists, "Seed login must arrive on My Exams screen")
     }
 }

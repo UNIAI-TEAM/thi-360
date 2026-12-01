@@ -37,7 +37,7 @@ final class BrandMarkUsageTests: XCTestCase {
         defer { lockWindow.isHidden = true }
         XCTAssertGreaterThan(lockVC.view.bounds.width, 0)
 
-        let placeholderView = PlaceholderDestinationView(destination: .home, locale: .vi, showsBrandHeader: true)
+        let placeholderView = PlaceholderDestinationView(destination: .myExams, locale: .vi, showsBrandHeader: true)
             .environment(\.brandPalette, .defaultLight)
         let (phWindow, phVC) = RecoveryViewTestHelper.host(
             placeholderView,

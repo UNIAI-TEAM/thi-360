@@ -8,9 +8,7 @@ final class VerifyEmailUITests: XCTestCase {
         continueAfterFailure = false
         let fixtureServer = try ContractFixtureHTTPServer()
         try fixtureServer.registerStandardAuthFixtures()
-        try fixtureServer.registerFixture(method: "GET", path: "/api/v1/public/storefront/filters", relativePath: "api/storefront-filters-200.json")
-        try fixtureServer.registerFixture(method: "GET", path: "/api/v1/public/storefront/products", relativePath: "api/storefront-products-list-200.json")
-        try fixtureServer.registerFixture(method: "POST", path: "/api/v1/me/exam-access/query", relativePath: "api/exam-access-query-200.json")
+        try fixtureServer.registerFixture(method: "GET", path: "/api/v1/me/exams", relativePath: "api/my-exams-list-200.json")
         try fixtureServer.registerFixture(method: "GET", path: "/api/v1/me/profile", relativePath: "api/me-profile-200-avatar-pending-email.json")
         fixtureServer.register(method: "POST", path: "/api/v1/me/email/verification", statusCode: 202)
         try fixtureServer.start()

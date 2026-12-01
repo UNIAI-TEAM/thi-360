@@ -211,7 +211,7 @@ final class HistoryFilterTests: XCTestCase {
         XCTAssertEqual(feed.filter.kind, "HSA")
         XCTAssertEqual(feed.searchText, "hsa")
 
-        router.switchTab(.home)
+        router.switchTab(.account)
         HostedViewInspector.settle(window: window, seconds: 0.08)
         router.switchTab(.history)
         HostedViewInspector.settle(window: window, seconds: 0.12)

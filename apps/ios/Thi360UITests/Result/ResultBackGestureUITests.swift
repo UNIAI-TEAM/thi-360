@@ -26,8 +26,7 @@ final class ResultBackGestureUITests: XCTestCase {
 
         let mockServer = try ContractFixtureHTTPServer()
         try mockServer.registerStandardAuthFixtures()
-        try mockServer.registerFixture(method: "GET", path: "/api/v1/public/storefront/filters", relativePath: "api/storefront-filters-200.json")
-        try mockServer.registerFixture(method: "GET", path: "/api/v1/public/storefront/products", relativePath: "api/storefront-products-list-200.json")
+        try mockServer.registerFixture(method: "GET", path: "/api/v1/me/exams", relativePath: "api/my-exams-list-200.json")
         mockServer.register(method: "GET", path: "/api/v1/catalog/options") { _, query, _ in
             if query.contains("SUBJECT") {
                 return ContractHTTPResponse(statusCode: 200, body: subjectOptionsData)
@@ -55,7 +54,7 @@ final class ResultBackGestureUITests: XCTestCase {
             "-uitest-defaults-suite", suite,
             "-uitest-reset-preferences",
             "-uitest-authenticated",
-            "-uitest-destination", "home",
+            "-uitest-destination", "myExams",
             "-uitest-route", "result/\(attemptId)",
             "-uitest-api-base-url", "http://127.0.0.1:\(mockServer.port)"
         ]
@@ -104,9 +103,9 @@ final class ResultBackGestureUITests: XCTestCase {
 
         swipeBackFromLeftEdge(in: app)
 
-        let homeHeading = app.descendants(matching: .any).matching(identifier: "shell.home.heading").firstMatch
+        let myExamsHeading = app.staticTexts["myExams.heading"].firstMatch
         let poppedResult = waitUntilGone(restoredResultNav, timeout: 8)
-        XCTAssertTrue(poppedResult || homeHeading.waitForExistence(timeout: 5), "Left-edge swipe back from Result must return to Home")
+        XCTAssertTrue(poppedResult || myExamsHeading.waitForExistence(timeout: 5), "Left-edge swipe back from Result must return to My Exams")
     }
 
     private func swipeBackFromLeftEdge(in app: XCUIApplication) {

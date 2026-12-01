@@ -32,7 +32,6 @@ final class PrepareViewTests: XCTestCase {
                 locale: .vi,
                 usesNavigationBarChrome: false,
                 onOpenAttempt: { _ in },
-                onOpenCheckout: { _ in },
                 onOpenMyExams: {}
             )
             XCTAssertTrue(view.isShowingLoading)
@@ -65,7 +64,7 @@ final class PrepareViewTests: XCTestCase {
             }
             defer { PrepareTestStackFactory.cleanup(stack) }
 
-            let router = AppRouter(initialDestination: .home, initialRoute: .prepare(entitlementId: "ent-404"))
+            let router = AppRouter(initialDestination: .myExams, initialRoute: .prepare(entitlementId: "ent-404"))
             let vm = PrepareViewModel(entitlementId: "ent-404", api: stack.api)
             await vm.loadIfNeeded()
 
@@ -77,7 +76,6 @@ final class PrepareViewTests: XCTestCase {
                 locale: .vi,
                 usesNavigationBarChrome: false,
                 onOpenAttempt: { _ in },
-                onOpenCheckout: { _ in },
                 onOpenMyExams: { router.switchTab(.myExams, reload: false) }
             )
             let err = try XCTUnwrap(view.renderedError)
@@ -136,7 +134,6 @@ final class PrepareViewTests: XCTestCase {
                 locale: .vi,
                 usesNavigationBarChrome: false,
                 onOpenAttempt: { _ in },
-                onOpenCheckout: { _ in },
                 onOpenMyExams: {}
             )
             let err = try XCTUnwrap(view.renderedError)
@@ -372,7 +369,6 @@ final class PrepareViewTests: XCTestCase {
                 showsActionsInline: true,
                 onStart: {},
                 onContinue: { _ in },
-                onBuyMore: { _ in },
                 onBackToMyExams: {}
             )
             let r = view.rendered
@@ -407,7 +403,6 @@ final class PrepareViewTests: XCTestCase {
             showsActionsInline: true,
             onStart: {},
             onContinue: { _ in },
-            onBuyMore: { _ in },
             onBackToMyExams: {}
         )
         let rEmpty = viewEmpty.rendered
@@ -510,7 +505,6 @@ final class PrepareViewTests: XCTestCase {
             supportContact: support,
             usesNavigationBarChrome: false,
             onOpenAttempt: { _ in },
-            onOpenCheckout: { _ in },
             onOpenMyExams: {}
         )
         let actionNeedOpt = try XCTUnwrap(viewNeedOpt.renderedAction)
@@ -554,7 +548,6 @@ final class PrepareViewTests: XCTestCase {
             supportContact: support,
             usesNavigationBarChrome: false,
             onOpenAttempt: { _ in },
-            onOpenCheckout: { _ in },
             onOpenMyExams: {}
         )
         let preWithContact = try XCTUnwrap(viewWithContact.renderedPreChoice)
@@ -571,7 +564,6 @@ final class PrepareViewTests: XCTestCase {
             supportContact: .empty,
             usesNavigationBarChrome: false,
             onOpenAttempt: { _ in },
-            onOpenCheckout: { _ in },
             onOpenMyExams: {}
         )
         let prePending = try XCTUnwrap(viewPending.renderedPreChoice)
@@ -601,7 +593,6 @@ final class PrepareViewTests: XCTestCase {
             locale: .vi,
             usesNavigationBarChrome: false,
             onOpenAttempt: { attemptId in router.openAttemptAfterStart(attemptId: attemptId) },
-            onOpenCheckout: { _ in },
             onOpenMyExams: {}
         )
         XCTAssertFalse(view1.showsPreChoice, "IN_PROGRESS openAttempt must hide preChoice block")
@@ -641,7 +632,6 @@ final class PrepareViewTests: XCTestCase {
             locale: .vi,
             usesNavigationBarChrome: false,
             onOpenAttempt: { _ in },
-            onOpenCheckout: { _ in },
             onOpenMyExams: {}
         )
         XCTAssertTrue(view2.isShowingWaiting)
@@ -754,7 +744,6 @@ final class PrepareViewTests: XCTestCase {
                 supportContact: support,
                 usesNavigationBarChrome: false,
                 onOpenAttempt: { _ in },
-                onOpenCheckout: { _ in },
                 onOpenMyExams: {}
             )
             let action = try XCTUnwrap(view.renderedAction)

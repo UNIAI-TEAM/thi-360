@@ -200,10 +200,8 @@ final class DynamicTypeAccessibilityTests: XCTestCase {
         }
     }
 
-    func testHomeDynamicTypeAndAccessibility() throws {
-        let filtersData = try ContractFixtureLoader.loadApiFixture("storefront-filters-200.json")
-        let productsData = try ContractFixtureLoader.loadApiFixture("storefront-products-list-200.json")
-        let accessData = try ContractFixtureLoader.loadApiFixture("exam-access-query-200.json")
+    func testMyExamsLandingDynamicTypeAndAccessibility() throws {
+        let myExamsData = try ContractFixtureLoader.loadApiFixture("my-exams-list-200.json")
 
         for scale in requiredScales {
             let stack = AccountTestFactory.makeStack(
@@ -212,14 +210,8 @@ final class DynamicTypeAccessibilityTests: XCTestCase {
                 initialEnrolled: false
             ) { request in
                 let path = request.path.split(separator: "?", maxSplits: 1).first.map(String.init) ?? request.path
-                if path == "/api/v1/public/storefront/filters" {
-                    return MockClientTransport.jsonResponse(statusCode: 200, data: filtersData)
-                }
-                if path == "/api/v1/public/storefront/products" {
-                    return MockClientTransport.jsonResponse(statusCode: 200, data: productsData)
-                }
-                if path == "/api/v1/me/exam-access/query" {
-                    return MockClientTransport.jsonResponse(statusCode: 200, data: accessData)
+                if path == "/api/v1/me/exams" {
+                    return MockClientTransport.jsonResponse(statusCode: 200, data: myExamsData)
                 }
                 return MockClientTransport.emptyResponse(statusCode: 200)
             }
@@ -227,8 +219,8 @@ final class DynamicTypeAccessibilityTests: XCTestCase {
                 UserDefaults(suiteName: stack.defaultsSuiteName)?.removePersistentDomain(forName: stack.defaultsSuiteName)
             }
 
-            let router = AppRouter(initialDestination: .home)
-            defer { CatalogFeedRegistry.shared.clear(for: router) }
+            let router = AppRouter(initialDestination: .myExams)
+            defer { MyExamsFeedRegistry.shared.clear(for: router) }
 
             let view = AppRootView(
                 router: router,
@@ -240,8 +232,8 @@ final class DynamicTypeAccessibilityTests: XCTestCase {
             .environment(\.dynamicTypeSize, scale.swiftUISize)
 
             try verifyScreen(
-                name: "Home",
-                snapshotPrefix: "qa-home",
+                name: "MyExams",
+                snapshotPrefix: "qa-my-exams",
                 scale: scale,
                 view: view
             )

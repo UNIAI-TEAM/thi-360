@@ -149,7 +149,6 @@ final class ExamCardViewTests: XCTestCase {
         let historyRect = try XCTUnwrap(frames["myExams.card.action.history.NOTE-01"])
         let pendingRect = try XCTUnwrap(frames["myExams.card.note.pendingTopUp.NOTE-01"])
 
-        XCTAssertNil(frames["myExams.card.action.buyMore.NOTE-01"], "Pending fulfillment must hide buyMore button")
         XCTAssertLessThan(continueRect.maxY, lastAttemptRect.minY, "Last-attempt note must sit below primary Continue button")
         XCTAssertLessThan(lastAttemptRect.maxY, historyRect.minY, "Last-attempt note must sit above secondary row")
         XCTAssertLessThan(historyRect.maxY, pendingRect.minY, "Pending top-up warning note must sit below secondary row")

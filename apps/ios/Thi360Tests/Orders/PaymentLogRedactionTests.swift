@@ -3,62 +3,57 @@ import XCTest
 
 @MainActor
 final class PaymentLogRedactionTests: XCTestCase {
-    func testDemoPaymentFlowNeverLogsVoucherVnpParamsOrTokens() async throws {
-        let secretVoucher = "VIPSECRET2026"
+    func testDemoOrdersFlowAndOldReturnLinkNeverLogVnpParamsOrTokens() async throws {
         let secretVnpHash = "HASH99887766AABBCC"
         let secretTxnRef = "DH26112600000199"
         let secretVnpAmount = "20000000"
-        let secretToken = "demo-secret-payment-access-token"
+        let secretToken = "demo-secret-orders-access-token"
+        let secretRefresh = "refresh-secret-orders-01"
 
-        let harness = try PaymentTestFactory.makeHarness(
-            environment: .demo,
-            browserOutcomes: [.dismissed]
-        ) { transport in
-            try PaymentTestFactory.registerExamCheckoutDefaults(on: transport)
-            try transport.registerFixture(
-                method: .post,
-                path: "/api/v1/me/orders",
-                statusCode: 201,
-                relativeFixturePath: "api/orders-create-201-redirect.json"
-            )
+        let harness = try PaymentTestFactory.makeHarness(environment: .demo) { transport in
             try transport.registerFixture(
                 method: .get,
-                path: "/api/v1/public/payments/vnpay/return",
+                path: "/api/v1/me/orders",
                 statusCode: 200,
-                relativeFixturePath: "api/vnpay-return-200-succeeded.json"
+                relativeFixturePath: "api/orders-list-200.json"
             )
             try transport.registerFixture(
                 method: .get,
                 path: "/api/v1/me/orders/DH261126000001",
                 statusCode: 200,
-                relativeFixturePath: "api/orders-detail-200-fulfilled.json"
+                relativeFixturePath: "api/orders-detail-200-pending-payment.json"
+            )
+            try transport.registerFixture(
+                method: .post,
+                path: "/api/v1/me/orders/DH261126000001/cancel",
+                statusCode: 200,
+                relativeFixturePath: "api/orders-cancel-200.json"
             )
         }
         defer { try? FileManager.default.removeItem(at: harness.storeDirURL) }
 
         try harness.tokenStore.write(
-            AccountTestFactory.sampleTokens(accessToken: secretToken, refreshToken: "refresh-secret-pay-01")
+            AccountTestFactory.sampleTokens(accessToken: secretToken, refreshToken: secretRefresh)
         )
 
-        let checkoutVM = CheckoutViewModel(
-            code: "EXAM-DEMO-01",
+        let listVM = OrdersViewModel(
             gateway: harness.gateway,
-            paymentBrowser: harness.browser,
-            pendingOrderStore: harness.pendingOrderStore,
-            apiBaseURL: harness.sessionStore.apiClient.serverURL
+            clock: harness.clock,
+            usernameProvider: { "student.demo" }
         )
-        await checkoutVM.loadAll()
+        await listVM.loadFirstPage(isRefresh: false)
 
-        try harness.transport.registerFixture(
-            method: .post,
-            path: "/api/v1/me/price-quote",
-            statusCode: 200,
-            relativeFixturePath: "api/price-quote-200-voucher.json"
+        let detailVM = OrderDetailViewModel(
+            orderCode: "DH261126000001",
+            gateway: harness.gateway,
+            clock: harness.clock
         )
-        checkoutVM.updateVoucherInput(secretVoucher)
-        await checkoutVM.applyVoucher()
-        await checkoutVM.createOrder()
+        await detailVM.load(isRefresh: false)
+        detailVM.requestCancel()
+        await detailVM.confirmCancel()
 
+        let router = AppRouter()
+        await router.inboundLinkRouter.notifySessionStateChanged(.active)
         let demoEnv = AppEnvironment(
             kind: .demo,
             apiBaseURL: URL(string: "https://thi360.zone17.click")!,
@@ -67,27 +62,14 @@ final class PaymentLogRedactionTests: XCTestCase {
         let returnURL = URL(
             string: "https://thi360.zone17.click/checkout/result/app?vnp_TxnRef=\(secretTxnRef)&vnp_Amount=\(secretVnpAmount)&vnp_ResponseCode=00&vnp_SecureHash=\(secretVnpHash)"
         )!
-        let parsed = try XCTUnwrap(PaymentReturnLink.parse(returnURL, environment: demoEnv))
-        XCTAssertFalse(String(describing: parsed).contains(secretVnpHash))
-        XCTAssertFalse(String(describing: parsed).contains(secretTxnRef))
-        XCTAssertFalse(String(reflecting: parsed).contains(secretVnpHash))
-
-        let entry = PaymentResultEntry.byReturnLink(parsed)
-        XCTAssertFalse(String(describing: entry).contains(secretVnpHash))
-
-        let resultVM = PaymentResultViewModel(
-            initialEntry: entry,
-            gateway: harness.gateway,
-            paymentBrowser: harness.browser,
-            pendingOrderStore: harness.pendingOrderStore,
-            apiBaseURL: harness.sessionStore.apiClient.serverURL
-        )
-        await resultVM.startIfNeeded()
+        XCTAssertTrue(router.handleIncomingURL(returnURL, environment: demoEnv))
+        XCTAssertEqual(router.selectedDestination, .myExams)
+        XCTAssertEqual(harness.transport.recordedRequests.filter { $0.path.contains("vnpay") }.count, 0)
 
         let entries = harness.logSink.recordedEntries
-        XCTAssertFalse(entries.isEmpty, "Expected network logs from payment flow")
+        XCTAssertFalse(entries.isEmpty, "Expected network logs from the orders flow")
 
-        let secrets = [secretVoucher, secretVnpHash, secretTxnRef, secretVnpAmount, secretToken, "refresh-secret-pay-01"]
+        let secrets = [secretVnpHash, secretTxnRef, secretVnpAmount, secretToken, secretRefresh]
         for logEntry in entries {
             for secret in secrets {
                 XCTAssertFalse(

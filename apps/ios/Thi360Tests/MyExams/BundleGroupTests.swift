@@ -88,23 +88,14 @@ final class BundleGroupTests: XCTestCase {
         XCTAssertTrue(text.contains(MyExamsStrings.text("bundle.home.groupFootnote", locale: .vi)))
 
         XCTAssertNotNil(reportedFrames["myExams.crossRef.bundle-y.EXAM-2"], "Cross-ref row for EXAM-2 in cross-ref-only group Y must lay out")
-        XCTAssertNotNil(reportedFrames["myExams.bundleGroup.viewBundle.bundle-y"], "View bundle button for cross-ref-only group Y must lay out")
-
-        let nav = MyExamsNavigationHandler(router: router, clock: stack.clock)
-        nav.openBundleDetail(code: groupY.ref.code)
-        XCTAssertEqual(router.path(for: .myExams), [.product(code: "BY-200")])
-
-        router.back()
-        stack.clock.advance(by: 1.0)
-        nav.openBundleDetail(code: groupX.ref.code)
-        XCTAssertEqual(router.path(for: .myExams), [.product(code: "BX-100")])
+        XCTAssertNil(reportedFrames["myExams.bundleGroup.viewBundle.bundle-y"], "Bundle group header must not offer a bundle detail link")
+        XCTAssertFalse(text.contains("Xem bộ đề"))
 
         let ySection = BundleGroupSectionView(
             group: groupY,
             isRegularWidth: false,
             locale: .vi,
             focusedBundleId: AccessibilityFocusState<String?>().projectedValue,
-            onViewBundle: { router.openProduct(code: $0) },
             onCardAction: { _ in },
             onJumpToBundle: { focusedTargetBundleId = $0 }
         )

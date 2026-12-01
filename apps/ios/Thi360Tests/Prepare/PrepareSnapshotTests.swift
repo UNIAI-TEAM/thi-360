@@ -112,7 +112,7 @@ final class PrepareSnapshotTests: XCTestCase {
                     XCTAssertNotNil(vm.loadedResponse)
                     XCTAssertNil(view.renderedError)
                     XCTAssertEqual(view.renderedAction?.exhaustedTitle, "Bạn đã dùng hết lượt của bài này.")
-                    XCTAssertEqual(view.renderedAction?.showsBuyMore, true)
+                    XCTAssertNil(view.renderedAction?.exhaustedDescription)
                 }
             ),
             (
@@ -159,7 +159,6 @@ final class PrepareSnapshotTests: XCTestCase {
                     supportContact: SupportContact(phone: "1900 1234", email: "support@thi360.vn", hours: "8h–21h"),
                     usesNavigationBarChrome: false,
                     onOpenAttempt: { _ in },
-                    onOpenCheckout: { _ in },
                     onOpenMyExams: {}
                 )
             }
@@ -304,7 +303,6 @@ final class PrepareSnapshotTests: XCTestCase {
                     locale: .vi,
                     usesNavigationBarChrome: false,
                     onOpenAttempt: { _ in },
-                    onOpenCheckout: { _ in },
                     onOpenMyExams: {}
                 )
             }

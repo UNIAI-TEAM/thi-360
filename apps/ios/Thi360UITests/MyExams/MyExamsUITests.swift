@@ -33,9 +33,6 @@ final class MyExamsUITests: XCTestCase {
 
         let mockServer = try ContractFixtureHTTPServer()
         try mockServer.registerStandardAuthFixtures()
-        try mockServer.registerFixture(method: "GET", path: "/api/v1/public/storefront/filters", relativePath: "api/storefront-filters-200.json")
-        try mockServer.registerFixture(method: "GET", path: "/api/v1/public/storefront/products", relativePath: "api/storefront-products-list-200.json")
-        try mockServer.registerFixture(method: "POST", path: "/api/v1/me/exam-access/query", relativePath: "api/exam-access-query-200.json")
         mockServer.register(method: "GET", path: "/api/v1/me/exams") { _, _, _ in
             lock.lock()
             let second = isSecondRun
