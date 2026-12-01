@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
@@ -126,6 +127,7 @@ class MyExamsAccessibilityTest {
                 MyExamsTestTags.MORE_EXAMS_BUTTON,
             ),
         )
+        composeRule.onNodeWithTag(MyExamsTestTags.MORE_EXAMS_BUTTON).assertHeightIsAtLeast(48.dp)
     }
 
     @Test
