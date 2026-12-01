@@ -147,10 +147,18 @@ test.describe("Độ bền lượt thi, đồng hồ, ngoại tuyến & bảo v�
     });
 
     await context.setOffline(false);
-    await page2.goto(`${WEB_URL}/attempts/${encodeURIComponent(attemptId)}`);
+    // Khi tab mới nhận quyền sửa, nó thử lưu ngay. Tách lần lưu bị chặn này khỏi lần nối lại bên dưới.
+    await Promise.all([
+      page2.waitForEvent("requestfailed", (req) =>
+        req.method() === "PUT" && new URL(req.url()).pathname === `/api/v1/me/attempts/${attemptId}/answers`,
+      ),
+      page2.goto(`${WEB_URL}/attempts/${encodeURIComponent(attemptId)}`),
+    ]);
     await expect(page2.getByRole("button", { name: "Nộp bài" })).toBeVisible({ timeout: 20_000 });
 
     // Câu 3 vẫn có bản nháp khôi phục ngay trước khi PUT lên server
+    await context.setOffline(true);
+    await expect(page2.getByRole("status").filter({ hasText: /Mất kết nối\.|Connection lost\./ })).toBeVisible();
     const navButtons = page2.locator('aside[aria-label="Danh sách câu hỏi"] button');
     expect(await page2.locator('aside[aria-label="Danh sách câu hỏi"] button[data-unsaved="true"]').count()).toBeGreaterThanOrEqual(
       1,
@@ -167,18 +175,14 @@ test.describe("Độ bền lượt thi, đồng hồ, ngoại tuyến & bảo v�
       (await textBeforeSync.count()) > 0 && (await textBeforeSync.first().inputValue()).length > 0;
     expect(restoredViaRadio || restoredViaInput).toBe(true);
 
-    // Mở chặn PUT và phát sự kiện online để chạy đồng bộ tuần tự (GET state trước rồi mới PUT phần bẩn)
+    // Nối mạng thật: đối chiếu trạng thái máy chủ trước khi gửi các câu chưa lưu.
     apiEvents.length = 0;
     holdAnswerSync = false;
-    await page2.evaluate(() => window.dispatchEvent(new Event("online")));
+    await context.setOffline(false);
     await waitForSavedStatus(page2);
 
-    const firstPutIndex = apiEvents.indexOf("PUT_ANSWERS");
-    const firstGetIndex = apiEvents.indexOf("GET_STATE");
-    expect(firstPutIndex).toBeGreaterThan(-1);
-    if (firstGetIndex !== -1) {
-      expect(firstGetIndex).toBeLessThan(firstPutIndex);
-    }
+    expect(apiEvents[0]).toBe("GET_STATE");
+    expect(apiEvents).toContain("PUT_ANSWERS");
 
     const sentItemIds = putBodies.flatMap((payload) => {
       const items = Array.isArray(payload.changes) ? (payload.changes as Array<{ itemId?: string }>) : [];
