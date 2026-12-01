@@ -38,7 +38,7 @@ import { coarseTarget } from "./touch";
 import type { MatchingAnswer, MatchingItem } from "./types";
 
 const TRAY_DROP_ID = "drop-tray";
-const NARROW_SLOT_SCROLL_MARGIN = "max-sm:scroll-mt-[calc(var(--attempt-sticky-top,0.5rem)+40dvh)]";
+const NARROW_SLOT_SCROLL_MARGIN = "@max-[640px]:scroll-mt-[calc(var(--attempt-sticky-top,0.5rem)+40dvh)]";
 const AUTO_SCROLL_THRESHOLD = { x: 0, y: 0.08 } as const;
 const AUTO_SCROLL_ACCELERATION = 7;
 const AUTO_SCROLL_INTERVAL_MS = 16;
@@ -522,75 +522,77 @@ export function MatchingDragBoard({
       onDragEnd={handleDragEnd}
       onDragCancel={handleDragCancel}
     >
-      <div
-        ref={boardRef}
-        className="@container grid min-w-0 items-start gap-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
-        onKeyDown={handleBoardKeyDown}
-      >
-        <TrayPanel
-          rightEntries={rightEntries}
-          usedRightIds={usedRightIds}
-          reuse={reuse}
-          locked={locked}
-          lifted={effectiveLifted}
-          activeDrag={effectiveActiveDrag}
-          justDraggedRef={justDraggedRef}
-          registerTrayRef={(el) => {
-            trayRef.current = el;
-          }}
-          trayCardRefs={trayCardRefs}
-          returnButtonRef={returnButtonRef}
-          onLiftCard={(optionId) => dispatch({ type: "LIFT", source: "tray", id: optionId })}
-          onDropOnTray={handleReturnToTray}
-          onNavigate={focusAdjacentControl}
-        />
-
-        <ul
-          aria-label={dragStrings.slotsLabel}
-          className="order-2 flex min-w-0 flex-col gap-2.5 sm:order-1"
+      <div className="@container min-w-0">
+        <div
+          ref={boardRef}
+          className="grid min-w-0 items-start gap-4 @min-[640px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+          onKeyDown={handleBoardKeyDown}
         >
-          {left.map((item, index) => {
-            const pickedId = pairsMap.get(item.id) ?? null;
-            const picked = pickedId != null ? rightById.get(pickedId) : undefined;
-            const isSlotLifted = effectiveLifted?.source === "slot" && effectiveLifted.id === item.id;
-            const isSlotDragging = effectiveActiveDrag?.source === "slot" && effectiveActiveDrag.id === item.id;
-            return (
-              <MatchingSlotRow
-                key={item.id}
-                item={item}
-                index={index}
-                picked={picked}
-                locked={locked}
-                hasLifted={effectiveLifted != null}
-                isSlotLifted={isSlotLifted}
-                isSlotDragging={isSlotDragging}
-                justDraggedRef={justDraggedRef}
-                registerButtonRef={(el) => {
-                  if (el) slotButtonRefs.current.set(item.id, el);
-                  else slotButtonRefs.current.delete(item.id);
-                }}
-                onSlotActivate={() => {
-                  if (locked || stateRef.current.locked) return;
-                  if (stateRef.current.lifted == null) {
-                    if (picked != null) dispatch({ type: "LIFT", source: "slot", id: item.id });
-                    return;
-                  }
-                  if (stateRef.current.lifted.source === "slot" && stateRef.current.lifted.id === item.id) {
-                    dispatch({ type: "LIFT", source: "slot", id: item.id });
-                    return;
-                  }
-                  dispatch({ type: "DROP_ON_SLOT", leftId: item.id });
-                }}
-                onUnpair={() => {
-                  if (locked || stateRef.current.locked) return;
-                  dispatch({ type: "UNPAIR", leftId: item.id });
-                  slotButtonRefs.current.get(item.id)?.focus();
-                }}
-                onNavigate={focusAdjacentControl}
-              />
-            );
-          })}
-        </ul>
+          <TrayPanel
+            rightEntries={rightEntries}
+            usedRightIds={usedRightIds}
+            reuse={reuse}
+            locked={locked}
+            lifted={effectiveLifted}
+            activeDrag={effectiveActiveDrag}
+            justDraggedRef={justDraggedRef}
+            registerTrayRef={(el) => {
+              trayRef.current = el;
+            }}
+            trayCardRefs={trayCardRefs}
+            returnButtonRef={returnButtonRef}
+            onLiftCard={(optionId) => dispatch({ type: "LIFT", source: "tray", id: optionId })}
+            onDropOnTray={handleReturnToTray}
+            onNavigate={focusAdjacentControl}
+          />
+
+          <ul
+            aria-label={dragStrings.slotsLabel}
+            className="order-2 flex min-w-0 flex-col gap-2.5 @min-[640px]:order-1"
+          >
+            {left.map((item, index) => {
+              const pickedId = pairsMap.get(item.id) ?? null;
+              const picked = pickedId != null ? rightById.get(pickedId) : undefined;
+              const isSlotLifted = effectiveLifted?.source === "slot" && effectiveLifted.id === item.id;
+              const isSlotDragging = effectiveActiveDrag?.source === "slot" && effectiveActiveDrag.id === item.id;
+              return (
+                <MatchingSlotRow
+                  key={item.id}
+                  item={item}
+                  index={index}
+                  picked={picked}
+                  locked={locked}
+                  hasLifted={effectiveLifted != null}
+                  isSlotLifted={isSlotLifted}
+                  isSlotDragging={isSlotDragging}
+                  justDraggedRef={justDraggedRef}
+                  registerButtonRef={(el) => {
+                    if (el) slotButtonRefs.current.set(item.id, el);
+                    else slotButtonRefs.current.delete(item.id);
+                  }}
+                  onSlotActivate={() => {
+                    if (locked || stateRef.current.locked) return;
+                    if (stateRef.current.lifted == null) {
+                      if (picked != null) dispatch({ type: "LIFT", source: "slot", id: item.id });
+                      return;
+                    }
+                    if (stateRef.current.lifted.source === "slot" && stateRef.current.lifted.id === item.id) {
+                      dispatch({ type: "LIFT", source: "slot", id: item.id });
+                      return;
+                    }
+                    dispatch({ type: "DROP_ON_SLOT", leftId: item.id });
+                  }}
+                  onUnpair={() => {
+                    if (locked || stateRef.current.locked) return;
+                    dispatch({ type: "UNPAIR", leftId: item.id });
+                    slotButtonRefs.current.get(item.id)?.focus();
+                  }}
+                  onNavigate={focusAdjacentControl}
+                />
+              );
+            })}
+          </ul>
+        </div>
       </div>
 
       <DragOverlay dropAnimation={null}>
@@ -672,8 +674,8 @@ function TrayPanel({
       data-matching-tray=""
       onClick={handleTrayClick}
       className={cn(
-        "sticky top-[var(--attempt-sticky-top,0.5rem)] z-10 order-1 flex min-w-0 flex-col gap-2.5 rounded-xl border p-3 transition-colors duration-150 motion-reduce:transition-none sm:order-2 @max-[16rem]:gap-1.5 @max-[16rem]:p-1.5",
-        "max-sm:max-h-[38dvh] max-sm:overflow-y-auto max-sm:scroll-shadows-y sm:max-h-[calc(100dvh-var(--attempt-sticky-top,1rem)-1.5rem)] sm:overflow-y-auto sm:scroll-shadows-y",
+        "sticky top-[var(--attempt-sticky-top,0.5rem)] z-10 order-1 flex min-w-0 flex-col gap-2.5 rounded-xl border p-3 transition-colors duration-150 motion-reduce:transition-none @min-[640px]:order-2 @max-[16rem]:gap-1.5 @max-[16rem]:p-1.5",
+        "@max-[640px]:max-h-[38dvh] @max-[640px]:overflow-y-auto @max-[640px]:scroll-shadows-y @min-[640px]:max-h-[calc(100dvh-var(--attempt-sticky-top,1rem)-1.5rem)] @min-[640px]:overflow-y-auto @min-[640px]:scroll-shadows-y",
         isOver && canReturnToTray
           ? "border-primary-600 bg-primary-50 [--scroll-shadows-surface:var(--color-primary-50)]"
           : "border-border bg-subtle [--scroll-shadows-surface:var(--color-subtle)]",
@@ -893,8 +895,8 @@ function MatchingSlotRow({
   }
 
   return (
-    <li className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-surface p-3 sm:flex-row sm:items-center sm:gap-3 @max-[16rem]:gap-1.5 @max-[16rem]:p-1.5">
-      <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center @max-[16rem]:gap-1.5">
+    <li className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-surface p-3 @min-[640px]:flex-row @min-[640px]:items-center @min-[640px]:gap-3 @max-[16rem]:gap-1.5 @max-[16rem]:p-1.5">
+      <div className="flex min-w-0 flex-1 items-start gap-2.5 @min-[640px]:items-center @max-[16rem]:gap-1.5">
         <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-50 text-label font-bold text-primary-text @max-[16rem]:size-6">
           {index + 1}
         </span>
@@ -909,7 +911,7 @@ function MatchingSlotRow({
         data-slot-filled={picked ? "true" : "false"}
         data-slot-over={isOver && !locked ? "true" : undefined}
         className={cn(
-          "flex w-full min-w-0 items-stretch gap-1.5 rounded-lg p-1 transition-colors duration-150 motion-reduce:transition-none sm:w-[min(100%,18rem)] sm:shrink-0 @max-[16rem]:flex-col",
+          "flex w-full min-w-0 items-stretch gap-1.5 rounded-lg p-1 transition-colors duration-150 motion-reduce:transition-none @min-[640px]:w-[min(100%,18rem)] @min-[640px]:shrink-0 @max-[16rem]:flex-col",
           isOver && !locked
             ? "border-2 border-primary-600 bg-primary-50"
             : picked
