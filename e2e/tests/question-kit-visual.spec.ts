@@ -68,6 +68,13 @@ async function openCell(cell: MatrixCell): Promise<{ context: BrowserContext; pa
 async function waitForKit(page: Page): Promise<void> {
   await expect(page.locator('[data-sample="cloze"] input')).toHaveCount(2);
   await expect(page.locator('[data-sample="clozeText"] input')).toHaveCount(2);
+  await expect
+    .poll(() =>
+      page
+        .locator("img")
+        .evaluateAll((imgs) => imgs.every((img) => (img as HTMLImageElement).complete)),
+    )
+    .toBe(true);
   await page.evaluate(() => document.fonts.ready);
 }
 

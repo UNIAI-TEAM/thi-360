@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { auditElementOverflow, auditHorizontalOverflow } from "./helpers/visual-matrix";
 
 const WEB_URL = (process.env.THI360_WEB_URL ?? "http://localhost:3000").replace(/\/+$/, "");
 const DEV_PASSWORD = process.env.THI360_DEV_PASSWORD ?? "Thi360@dev";
@@ -30,6 +31,7 @@ test.beforeAll(async ({ browser: sharedBrowser }) => {
 async function openDragKit(options: {
   viewport: { width: number; height: number };
   hasTouch?: boolean;
+  samples?: string[];
 }): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext({
     viewport: options.viewport,
@@ -42,7 +44,11 @@ async function openDragKit(options: {
     { name: "thi360_locale", value: "vi", url: WEB_URL },
   ]);
   const page = await context.newPage();
-  await page.goto(`${WEB_URL}/dev/question-kit`);
+  const query = options.samples ? `?samples=${options.samples.join(",")}` : "";
+  await page.goto(`${WEB_URL}/dev/question-kit${query}`);
+  if (options.samples) {
+    await expect(page.locator("[data-sample]")).toHaveCount(options.samples.length);
+  }
   await page.getByRole("button", { name: "Kéo thả", exact: true }).click();
   await expect(page.locator('[data-sample="matching"] [data-matching-slot]')).toHaveCount(4);
   await expect(page.locator('[data-sample="matchingRich"] [data-matching-slot]')).toHaveCount(6);
@@ -112,10 +118,37 @@ test.describe("Ghép đôi kéo thả trên trang thử (T3)", () => {
       await sample.locator('[data-matching-slot-button="l3"]').tap();
       expect(await readPairs(page, "matching")).toEqual({ l1: null, l2: null, l3: "r4", l4: null });
 
-      const from = await boxCenter(sample.locator('[data-matching-card="r1"]'));
-      const to = await boxCenter(sample.locator('[data-matching-slot="l1"]'));
+      const tray = sample.locator("[data-matching-tray]");
+      await sample.evaluate((el) => el.scrollIntoView({ block: "start" }));
+      let trayBox = (await tray.boundingBox())!;
+      let from = await boxCenter(sample.locator('[data-matching-card="r1"]'));
+      let to = await boxCenter(sample.locator('[data-matching-slot="l1"]'));
+      expect(to.y).toBeGreaterThan(trayBox.y + trayBox.height);
+
       const cdp = await context.newCDPSession(page);
       try {
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchStart",
+          touchPoints: [{ x: from.x, y: from.y, id: 1 }],
+        });
+        await page.waitForTimeout(30);
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [{ x: from.x, y: from.y + 40, id: 1 }],
+        });
+        await expect(page.locator("[data-matching-drag-overlay]")).toHaveCount(0);
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+        expect(await readPairs(page, "matching")).toEqual({ l1: null, l2: null, l3: "r4", l4: null });
+
+        await sample.evaluate((el) => el.scrollIntoView({ block: "start" }));
+        trayBox = (await tray.boundingBox())!;
+        from = await boxCenter(sample.locator('[data-matching-card="r1"]'));
+        to = await boxCenter(sample.locator('[data-matching-slot="l1"]'));
+        expect(to.y).toBeGreaterThan(trayBox.y + trayBox.height);
+
         await cdp.send("Input.dispatchTouchEvent", {
           type: "touchStart",
           touchPoints: [{ x: from.x, y: from.y, id: 1 }],
@@ -146,7 +179,11 @@ test.describe("Ghép đôi kéo thả trên trang thử (T3)", () => {
   });
 
   test("320 px và cỡ chữ 200 %: không cuộn ngang, mục tiêu chạm >= 44 px, khay ghim khi cuộn (AC-4)", async () => {
-    const { context, page } = await openDragKit({ viewport: { width: 320, height: 640 }, hasTouch: true });
+    const { context, page } = await openDragKit({
+      viewport: { width: 320, height: 640 },
+      hasTouch: true,
+      samples: ["matching", "matchingRich"],
+    });
     try {
       await page.evaluate(() => {
         document.documentElement.style.fontSize = "200%";
@@ -157,11 +194,11 @@ test.describe("Ghép đôi kéo thả trên trang thử (T3)", () => {
       await rich.locator('[data-matching-card="mr-r1"]').tap();
       await rich.locator('[data-matching-slot-button="mr-l1"]').tap();
 
-      const overflow = await page.evaluate(() => ({
-        scrollWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
-        clientWidth: document.documentElement.clientWidth,
-      }));
+      const overflow = await auditHorizontalOverflow(page);
+      expect(overflow.offenders).toEqual([]);
       expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+      expect(await auditElementOverflow(page, { scope: '[data-sample="matching"]' })).toEqual([]);
+      expect(await auditElementOverflow(page, { scope: '[data-sample="matchingRich"]' })).toEqual([]);
 
       const buttons = rich.locator("button");
       const count = await buttons.count();
@@ -176,11 +213,14 @@ test.describe("Ghép đôi kéo thả trên trang thử (T3)", () => {
       const tray = rich.locator("[data-matching-tray]");
       expect(await tray.evaluate((el) => getComputedStyle(el).position)).toBe("sticky");
 
-      const richBox = (await rich.boundingBox())!;
-      await page.evaluate((y) => window.scrollTo(0, y), richBox.y + 180);
+      await rich.evaluate((el) => el.scrollIntoView({ block: "start" }));
+      const trayDocTop = await tray.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+      await page.evaluate((y) => window.scrollTo(0, y), trayDocTop + 240);
+      const richAfter = (await rich.boundingBox())!;
       const trayBox = (await tray.boundingBox())!;
+      expect(richAfter.y).toBeLessThan(0);
       expect(trayBox.y).toBeGreaterThanOrEqual(0);
-      expect(trayBox.y).toBeLessThan(120);
+      expect(trayBox.y).toBeLessThan(64);
     } finally {
       await context.close();
     }
@@ -190,7 +230,7 @@ test.describe("Ghép đôi kéo thả trên trang thử (T3)", () => {
     const { context, page } = await openDragKit({ viewport: { width: 1280, height: 420 } });
     try {
       const rich = page.locator('[data-sample="matchingRich"]');
-      await rich.scrollIntoViewIfNeeded();
+      await rich.evaluate((el) => el.scrollIntoView({ block: "start" }));
       const start = await boxCenter(rich.locator('[data-matching-card="mr-r1"]'));
       const beforeY = await page.evaluate(() => window.scrollY);
 
