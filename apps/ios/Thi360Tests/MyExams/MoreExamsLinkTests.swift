@@ -185,18 +185,24 @@ final class MoreExamsLinkTests: XCTestCase {
         }
     }
 
-    private func tapEmptyStateButton(isOnline: Bool, opener: RecordingOpener) async throws -> String? {
+    private func tapEmptyStateButton(
+        isOnline: Bool,
+        opener: RecordingOpener,
+        usesDefaultWebBaseURL: Bool = false
+    ) async throws -> String? {
         let feed = MyExamsFeed(accountId: "acc-more", api: PreviewEmptyMyExamsAPI(), clock: MyExamsManualClock())
         await feed.loadOnAppear()
         XCTAssertEqual(feed.loadState, .empty)
-        let screen = MyExamsScreen(
+        var screen = MyExamsScreen(
             feed: feed,
             router: AppRouter(initialDestination: .myExams),
             locale: .vi,
             showsBrandHeader: false,
-            webBaseURL: demoWebBaseURL,
             openExternalURL: opener.open
         )
+        if !usesDefaultWebBaseURL {
+            screen.webBaseURL = demoWebBaseURL
+        }
         let monitor = ConnectivityMonitor(initialIsOnline: isOnline, observer: StubNetworkPathObserver(), autoStart: false)
         let inspector = QuestionInspectionSink()
         let (window, _) = HostedViewInspector.host(
@@ -245,5 +251,14 @@ final class MoreExamsLinkTests: XCTestCase {
 
         XCTAssertNil(notice)
         XCTAssertEqual(opener.opened, [URL(string: "https://thi360.zone17.click/#exams")!])
+    }
+
+    func testEmptyStateButtonOpensConfiguredWebCatalogByDefault() async throws {
+        let configured = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "THI360_WEB_BASE_URL") as? String)
+        let opener = RecordingOpener()
+
+        _ = try await tapEmptyStateButton(isOnline: true, opener: opener, usesDefaultWebBaseURL: true)
+
+        XCTAssertEqual(opener.opened.map(\.absoluteString), ["\(configured)/#exams"])
     }
 }

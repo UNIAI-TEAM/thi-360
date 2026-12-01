@@ -127,10 +127,13 @@ final class MyExamsUITests: XCTestCase {
         XCTAssertTrue(button.isHittable, "\(buttonID) must be reachable by scrolling")
 
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        addTeardownBlock { safari.terminate() }
         XCTAssertNotEqual(safari.state, .runningForeground, "Safari must not be in front before the tap")
         button.tap()
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15), "\(buttonID) must open Safari")
 
+        // activate() relaunches a dead app with the same arguments, which would hide a crash.
+        XCTAssertNotEqual(app.state, .notRunning, "The app must stay alive while Safari is in front")
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
         XCTAssertTrue(
@@ -140,6 +143,5 @@ final class MyExamsUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Bài thi của tôi"].firstMatch.isSelected)
         XCTAssertTrue(app.buttons[buttonID].firstMatch.exists)
         XCTAssertFalse(app.staticTexts["\(buttonID).notice"].exists)
-        safari.terminate()
     }
 }
