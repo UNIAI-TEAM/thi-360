@@ -488,4 +488,40 @@ describe("Ghép đôi chế độ kéo thả (T3)", () => {
     expect(trayCard("a")).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByTestId("matching-drag-live")).toHaveTextContent(/^$/);
   });
+
+  it("tự cuộn lên khi đang kéo thả đúng vào ô mới lộ thay vì dính khay ghim ảo", async () => {
+    const onValue = vi.fn();
+    render(<Live question={tsaMatching} matchUi="drag" onValue={onValue} />);
+    await waitForDragBoard();
+
+    const tray = document.querySelector("[data-matching-tray]");
+    if (!(tray instanceof HTMLElement)) throw new Error("Missing tray");
+    const m1 = slotBox("m1");
+
+    document.documentElement.scrollTop = 300;
+    try {
+      const traySpy = vi.spyOn(tray, "getBoundingClientRect").mockReturnValue(makeRect(0, 8, 390, 300));
+      vi.spyOn(trayCard("a"), "getBoundingClientRect").mockReturnValue(makeRect(16, 60, 358, 44));
+      const m1Spy = vi.spyOn(m1, "getBoundingClientRect").mockReturnValue(makeRect(0, 100, 390, 80));
+
+      fireEvent.mouseDown(trayCard("a"), { button: 0, clientX: 100, clientY: 80 });
+      fireEvent.mouseMove(document, { clientX: 100, clientY: 20 });
+      await waitFor(() => expect(document.querySelector("[data-matching-drag-overlay]")).toBeInTheDocument());
+
+      document.documentElement.scrollTop = 0;
+      traySpy.mockReturnValue(makeRect(0, 8, 390, 300));
+      m1Spy.mockReturnValue(makeRect(0, 360, 390, 80));
+      act(() => {
+        window.dispatchEvent(new Event("scroll"));
+      });
+
+      fireEvent.mouseMove(document, { clientX: 100, clientY: 400 });
+      fireEvent.mouseUp(document, { clientX: 100, clientY: 400 });
+
+      expect(onValue).toHaveBeenCalledTimes(1);
+      expect(onValue).toHaveBeenLastCalledWith({ pairs: { m1: "a", m2: null, m3: null } });
+    } finally {
+      document.documentElement.scrollTop = 0;
+    }
+  });
 });
