@@ -46,6 +46,12 @@ final class MaxFlow {
         if (TopicAssignments.hasQuotas(ctx)) {
             return false;
         }
+        // a "Ít nhất" minimum lies outside every partition, which the two-layer network cannot carry
+        for (Prep.Requirement req : ctx.reqs()) {
+            if (req.minimum()) {
+                return false;
+            }
+        }
         // spec 5.4 bước 1: mạng luồng chỉ áp dụng khi môn nằm ở đúng một ExamSection (R2-3) —
         // nhiều section cùng mã phải đi quay lui vì vùng gán chung nhưng chỉ tiêu từng section
         if (ctx.subjectBlocks().length != 1) {

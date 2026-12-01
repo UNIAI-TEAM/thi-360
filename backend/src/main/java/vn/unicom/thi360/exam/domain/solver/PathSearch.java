@@ -75,9 +75,11 @@ final class PathSearch {
     private int[] capRem;
     private final boolean[] relaxed;
 
-    // Independent upper bounds for topic minima; active only when the sub-problem has a MAPID cap or
-    // a MATRIX-compiled quota (topicOpt). The final flow still enforces exclusive assignment per scope.
-    private record TopicNeed(int section, String groupScope, TopicQuota quota) {}
+    // Independent upper bounds for topic minima; active only when the sub-problem has a MAPID cap,
+    // a MATRIX-compiled quota or a topic matrix cell (topicOpt). The final flow still enforces exclusive
+    // assignment per scope.
+    private record TopicNeed(int section, String groupScope, int count,
+            java.util.function.BiPredicate<String, CountingUnit> matches) {}
     private record TopicScope(int section, String id) {}
     private boolean topicOpt;
     private int[][] pairTopic;
@@ -85,16 +87,56 @@ final class PathSearch {
     private int[] topicTarget;
     private int[] topicSelected;
 
+    // Set counts (TSA R-5): sets[g] taken by set group g, within [minSets[g], maxSets[g]] for RANGED_SET; secSets[s]
+    // taken over every set group of section s, within its SetTotal. Tracked only when some group is RANGED_SET or
+    // some section has a SetTotal, so the search of every other sub-problem is unchanged.
+    private boolean trackSets;
+    private boolean[] setGroup;
+    private int[] sets;
+    private int[] minSets;
+    private int[] maxSets;
+    private int[] secSets;
+    private int[] secMin;
+    private int[] secMax;
+    private int[][] suffixSets;
+    private int[][] suffixSecSets;
+    private boolean[] minimumReq;
+    private static final int[] NONE = new int[0];
+
     PathSearch(Prep.SubproblemContext ctx, Runnable deadlineCheck) {
-        this(ctx, deadlineCheck, null);
+        this(ctx, deadlineCheck, Relaxation.NONE);
     }
 
     /** {@code relaxed[k]} true ignores cap k: only to tell which cap makes an infeasible section infeasible. */
     PathSearch(Prep.SubproblemContext ctx, Runnable deadlineCheck, boolean[] relaxed) {
+        this(ctx, deadlineCheck, new Relaxation(relaxed, false, null, null));
+    }
+
+    /** A search that ignores the constraints {@code relaxation} names: only to tell which one makes a section infeasible. */
+    PathSearch(Prep.SubproblemContext ctx, Runnable deadlineCheck, Relaxation relaxation) {
         this.ctx = ctx;
         this.deadlineCheck = deadlineCheck;
-        this.relaxed = relaxed;
+        this.relaxed = relaxation.caps();
+        this.relaxation = relaxation;
     }
+
+    /**
+     * Constraints a diagnostic search ignores. Each array is nullable (nothing relaxed).
+     *
+     * @param caps     {@code caps[k]}: cap k of {@link Prep.SubproblemContext#caps()}
+     * @param setTotal every section's {@link SectionOnPath.SetTotal}
+     * @param reqs     {@code reqs[r]}: the "Ít nhất" requirement r (only {@link Prep.Requirement#minimum()} ones)
+     * @param cells    {@code cells[s][c]}: cell c of the topic matrix of section s
+     */
+    record Relaxation(boolean[] caps, boolean setTotal, boolean[] reqs, boolean[][] cells) {
+        static final Relaxation NONE = new Relaxation(null, false, null, null);
+
+        boolean cell(int section, int cell) {
+            return cells != null && cells[section] != null && cells[section][cell];
+        }
+    }
+
+    private final Relaxation relaxation;
 
     /**
      * Chạy tìm kiếm.
@@ -107,8 +149,12 @@ final class PathSearch {
         buildPairs();
         int rCount = ctx.reqs().size();
         rem = new int[rCount];
+        minimumReq = new boolean[rCount];
         for (int r = 0; r < rCount; r++) {
-            rem[r] = ctx.reqs().get(r).quota();
+            Prep.Requirement req = ctx.reqs().get(r);
+            minimumReq[r] = req.minimum();
+            boolean dropped = req.minimum() && relaxation.reqs() != null && relaxation.reqs()[r];
+            rem[r] = dropped ? 0 : req.quota();
         }
         remUnits = new int[ctx.groups().size()];
         for (int g = 0; g < remUnits.length; g++) {
@@ -228,7 +274,7 @@ final class PathSearch {
         // sự có nội dung MAPID — một cận TopicCap hoặc một chỉ tiêu chủ đề do biên dịch MATRIX phát
         // ra (TopicQuota.mapid). Cờ mode của section anh em không đủ: một section MATRIX rỗng luật
         // không được đổi thứ tự duyệt của các nhóm kế thừa.
-        topicOpt = !ctx.caps().isEmpty() || hasMatrixTopicMin();
+        topicOpt = !ctx.caps().isEmpty() || hasMatrixTopicMin() || hasTopicCells();
         boolean[] groupHasTopicMin = new boolean[ctx.groups().size()];
         for (int g = 0; topicOpt && g < groupHasTopicMin.length; g++) {
             GroupQuota group = ctx.groups().get(g).group();
@@ -301,6 +347,7 @@ final class PathSearch {
             pairUnits[p] = unitsOfMember(g, c);
         }
         buildTopicBounds();
+        buildSetBounds();
         buildIdentityProfiles();
         // cận cung còn lại: mỗi chỉ tiêu, tổng tối đa có thể cộng từ cặp p trở đi
         int rCount = ctx.reqs().size();
@@ -513,6 +560,16 @@ final class PathSearch {
         return false;
     }
 
+    /** Some section of the sub-problem has a topic matrix cell with a positive minimum. */
+    private boolean hasTopicCells() {
+        for (SectionOnPath section : ctx.sections()) {
+            for (TopicCell cell : section.subjectQuota().topicMatrix()) {
+                if (cell.min() > 0) return true;
+            }
+        }
+        return false;
+    }
+
     private void buildTopicBounds() {
         topicTarget = new int[0];
         topicSelected = new int[0];
@@ -524,7 +581,14 @@ final class PathSearch {
         List<TopicNeed> needs = new ArrayList<>();
         for (int s = 0; s < ctx.sections().size(); s++) {
             for (TopicQuota quota : ctx.sections().get(s).subjectQuota().topicQuotas()) {
-                if (quota.count() > 0) needs.add(new TopicNeed(s, null, quota));
+                if (quota.count() > 0) needs.add(new TopicNeed(s, null, quota.count(), quota::matches));
+            }
+            List<TopicCell> cells = ctx.sections().get(s).subjectQuota().topicMatrix();
+            for (int c = 0; c < cells.size(); c++) {
+                TopicCell cell = cells.get(c);
+                if (cell.min() > 0 && !relaxation.cell(s, c)) {
+                    needs.add(new TopicNeed(s, null, cell.min(), (scope, unit) -> cell.matches(unit)));
+                }
             }
         }
         Set<TopicScope> seen = new HashSet<>();
@@ -535,7 +599,7 @@ final class PathSearch {
             List<TopicQuota> quotas = group.slotParent() == null
                     ? group.topicQuotas() : group.slotParent().topicQuotas();
             for (TopicQuota quota : quotas) {
-                if (quota.count() > 0) needs.add(new TopicNeed(ctx.sectionOf()[g], scope, quota));
+                if (quota.count() > 0) needs.add(new TopicNeed(ctx.sectionOf()[g], scope, quota.count(), quota::matches));
             }
         }
         int nQ = needs.size();
@@ -544,7 +608,7 @@ final class PathSearch {
         if (nQ == 0) {
             return;
         }
-        for (int q = 0; q < nQ; q++) topicTarget[q] = needs.get(q).quota().count();
+        for (int q = 0; q < nQ; q++) topicTarget[q] = needs.get(q).count();
         pairTopic = new int[nPairs][nQ];
         for (int p = 0; p < nPairs; p++) {
             int g = pairGroup[p];
@@ -556,7 +620,7 @@ final class PathSearch {
                 if (need.section() != ctx.sectionOf()[g]
                         || (need.groupScope() != null && !need.groupScope().equals(scope))) continue;
                 for (CountingUnit unit : candidate.units()) {
-                    if (need.quota().matches(scope, unit)) pairTopic[p][q]++;
+                    if (need.matches().test(scope, unit)) pairTopic[p][q]++;
                 }
             }
         }
@@ -567,6 +631,96 @@ final class PathSearch {
                 suffixTopic[p][q] = suffixTopic[p + 1][q] + size * pairTopic[p][q];
             }
         }
+    }
+
+    /** Set count bounds (TSA R-5): per RANGED_SET group and per section with a {@link SectionOnPath.SetTotal}. */
+    private void buildSetBounds() {
+        int nG = ctx.groups().size();
+        int nS = ctx.sections().size();
+        for (int g = 0; g < nG && !trackSets; g++) {
+            trackSets = ctx.groups().get(g).group().kind() == GroupQuota.GroupKind.RANGED_SET;
+        }
+        for (int s = 0; s < nS && !trackSets; s++) {
+            trackSets = !relaxation.setTotal() && ctx.sections().get(s).setTotal() != null;
+        }
+        sets = NONE;
+        secSets = NONE;
+        if (!trackSets) {
+            return;
+        }
+        setGroup = new boolean[nG];
+        sets = new int[nG];
+        minSets = new int[nG];
+        maxSets = new int[nG];
+        for (int g = 0; g < nG; g++) {
+            GroupQuota group = ctx.groups().get(g).group();
+            setGroup[g] = group.kind() != GroupQuota.GroupKind.SINGLE;
+            maxSets[g] = Integer.MAX_VALUE;
+            if (group.kind() == GroupQuota.GroupKind.RANGED_SET) {
+                minSets[g] = group.setRange().minSets();
+                maxSets[g] = group.setRange().maxSets();
+            }
+        }
+        secSets = new int[nS];
+        secMin = new int[nS];
+        secMax = new int[nS];
+        for (int s = 0; s < nS; s++) {
+            SectionOnPath.SetTotal total = relaxation.setTotal() ? null : ctx.sections().get(s).setTotal();
+            secMin[s] = total == null ? 0 : total.min();
+            secMax[s] = total == null ? Integer.MAX_VALUE : total.max();
+        }
+        suffixSets = new int[nPairs + 1][nG];
+        suffixSecSets = new int[nPairs + 1][nS];
+        for (int p = nPairs - 1; p >= 0; p--) {
+            int g = pairGroup[p];
+            suffixSets[p] = suffixSets[p + 1].clone();
+            suffixSecSets[p] = suffixSecSets[p + 1].clone();
+            if (setGroup[g]) {
+                suffixSets[p][g] += pairMembers[p].size();
+                suffixSecSets[p][ctx.sectionOf()[g]] += pairMembers[p].size();
+            }
+        }
+    }
+
+    /** Largest take of pair {@code p} that the set count bounds still allow. */
+    private int setTakeLimit(int p) {
+        int g = pairGroup[p];
+        if (!trackSets || !setGroup[g]) {
+            return Integer.MAX_VALUE;
+        }
+        int s = ctx.sectionOf()[g];
+        return Math.min(maxSets[g] - sets[g], secMax[s] - secSets[s]);
+    }
+
+    /** The set count minima can still be reached from pair {@code p} on (all reached at {@code p == nPairs}). */
+    private boolean setsReachable(int p) {
+        if (!trackSets) {
+            return true;
+        }
+        for (int g = 0; g < sets.length; g++) {
+            if (sets[g] + suffixSets[p][g] < minSets[g]) return false;
+        }
+        for (int s = 0; s < secSets.length; s++) {
+            if (secSets[s] + suffixSecSets[p][s] < secMin[s]) return false;
+        }
+        return true;
+    }
+
+    private void takeSets(int p, int t) {
+        int g = pairGroup[p];
+        if (trackSets && setGroup[g]) {
+            sets[g] += t;
+            secSets[ctx.sectionOf()[g]] += t;
+        }
+    }
+
+    /** {@link #rem} for state signatures: a satisfied "Ít nhất" requirement is 0 however far past its minimum. */
+    private int[] remKey() {
+        int[] key = rem.clone();
+        for (int r = 0; r < key.length; r++) {
+            if (minimumReq[r] && key[r] < 0) key[r] = 0;
+        }
+        return key;
     }
 
     /**
@@ -628,13 +782,14 @@ final class PathSearch {
         private final int[] consumed;
         private final int[] capRem;
         private final int[] topicSelected;
+        private final int[] setCounts;
         private final int[] usedEntities;
         private final boolean[] deadProfile;
         private final Set<String> usedKeysFallback;
         private final int hash;
 
         StateSig(int pair, int pos, int need, int[] rem, int[] remUnits, int[] consumed,
-                int[] capRem, int[] topicSelected, int[] usedEntities, boolean[] deadProfile,
+                int[] capRem, int[] topicSelected, int[] setCounts, int[] usedEntities, boolean[] deadProfile,
                 Set<String> usedKeysFallback) {
             this.pair = pair;
             this.pos = pos;
@@ -644,6 +799,7 @@ final class PathSearch {
             this.consumed = consumed;
             this.capRem = capRem;
             this.topicSelected = topicSelected;
+            this.setCounts = setCounts;
             this.usedEntities = usedEntities;
             this.deadProfile = deadProfile;
             this.usedKeysFallback = usedKeysFallback;
@@ -655,6 +811,7 @@ final class PathSearch {
             h = 31 * h + Arrays.hashCode(consumed);
             h = 31 * h + Arrays.hashCode(capRem);
             h = 31 * h + Arrays.hashCode(topicSelected);
+            h = 31 * h + Arrays.hashCode(setCounts);
             h = 31 * h + Arrays.hashCode(usedEntities);
             h = 31 * h + Arrays.hashCode(deadProfile);
             h = 31 * h + (usedKeysFallback == null ? 0 : usedKeysFallback.hashCode());
@@ -678,6 +835,7 @@ final class PathSearch {
                     && Arrays.equals(consumed, o.consumed)
                     && Arrays.equals(capRem, o.capRem)
                     && Arrays.equals(topicSelected, o.topicSelected)
+                    && Arrays.equals(setCounts, o.setCounts)
                     && Arrays.equals(usedEntities, o.usedEntities)
                     && Arrays.equals(deadProfile, o.deadProfile)
                     && java.util.Objects.equals(usedKeysFallback, o.usedKeysFallback);
@@ -690,19 +848,22 @@ final class PathSearch {
         private final int[] remUnits;
         private final int[] capRem;
         private final int[] topicSelected;
+        private final int[] setCounts;
         private final int hash;
 
-        FeasibleSig(int p, int[] rem, int[] remUnits, int[] capRem, int[] topicSelected) {
+        FeasibleSig(int p, int[] rem, int[] remUnits, int[] capRem, int[] topicSelected, int[] setCounts) {
             this.p = p;
-            this.rem = rem.clone();
+            this.rem = rem;
             this.remUnits = remUnits.clone();
             this.capRem = capRem.clone();
             this.topicSelected = topicSelected.clone();
+            this.setCounts = setCounts;
             int h = p;
             h = 31 * h + Arrays.hashCode(this.rem);
             h = 31 * h + Arrays.hashCode(this.remUnits);
             h = 31 * h + Arrays.hashCode(this.capRem);
             h = 31 * h + Arrays.hashCode(this.topicSelected);
+            h = 31 * h + Arrays.hashCode(this.setCounts);
             this.hash = h;
         }
 
@@ -719,7 +880,8 @@ final class PathSearch {
                     && Arrays.equals(rem, o.rem)
                     && Arrays.equals(remUnits, o.remUnits)
                     && Arrays.equals(capRem, o.capRem)
-                    && Arrays.equals(topicSelected, o.topicSelected);
+                    && Arrays.equals(topicSelected, o.topicSelected)
+                    && Arrays.equals(setCounts, o.setCounts);
         }
     }
 
@@ -740,14 +902,25 @@ final class PathSearch {
                 pair,
                 pos,
                 need,
-                rem.clone(),
+                remKey(),
                 remUnits.clone(),
                 consumed.clone(),
                 capRem.clone(),
                 topicSelected.clone(),
+                setKey(),
                 usedEnt,
                 entryDead,
                 keysCopy);
+    }
+
+    /** Set counts taken so far, for state signatures; empty when set counts are not tracked. */
+    private int[] setKey() {
+        if (!trackSets) {
+            return NONE;
+        }
+        int[] key = Arrays.copyOf(sets, sets.length + secSets.length);
+        System.arraycopy(secSets, 0, key, sets.length, secSets.length);
+        return key;
     }
 
     /** Khung duyệt một cặp (nhóm, lớp): thử số take từ lớn xuống, nhớ số take đang áp để thu hồi. */
@@ -772,7 +945,7 @@ final class PathSearch {
             // thiếu của nhóm và từng chỉ tiêu còn thiếu
             int maxTake = Math.min(pairMembers[p].size(), remUnits[g] / perUnits);
             for (int r = 0; r < vec.length; r++) {
-                if (vec[r] > 0) {
+                if (vec[r] > 0 && !minimumReq[r]) {
                     maxTake = Math.min(maxTake, rem[r] / vec[r]);
                 }
             }
@@ -781,6 +954,7 @@ final class PathSearch {
                     maxTake = Math.min(maxTake, capRem[k] / capVec[k]);
                 }
             }
+            maxTake = Math.min(maxTake, setTakeLimit(p));
             this.nextT = Math.min(maxTake, members.get(c).size() - consumed[c]);
         }
 
@@ -796,6 +970,7 @@ final class PathSearch {
             }
             remUnits[g] -= perUnits * t;
             consumed[c] += t;
+            takeSets(p, t);
             appliedT = t;
         }
 
@@ -814,6 +989,7 @@ final class PathSearch {
             }
             remUnits[g] += perUnits * appliedT;
             consumed[c] -= appliedT;
+            takeSets(p, -appliedT);
             appliedT = 0;
         }
     }
@@ -853,6 +1029,7 @@ final class PathSearch {
     }
 
     private void pushPairs(Deque<Object> stack, int p) {
+        if (!setsReachable(p)) return;
         if (!topicsPossible(p)) return;
         if (p == nPairs) {
             // đích: mọi chỉ tiêu còn thiếu đã về 0 và đơn vị của từng nhóm đủ đúng
@@ -867,7 +1044,7 @@ final class PathSearch {
                 }
             }
             if (TopicAssignments.hasQuotas(ctx)
-                    && TopicAssignments.assign(ctx, selectedIndices(), deadlineCheck, relaxed) == null) {
+                    && TopicAssignments.assign(ctx, selectedIndices(), deadlineCheck, relaxation) == null) {
                 return;
             }
             terminalOk = true;
@@ -910,7 +1087,7 @@ final class PathSearch {
         if ((steps++ & 0x3FF) == 0) {
             deadlineCheck.run();
         }
-        if (!topicsPossible(p)) return false;
+        if (!topicsPossible(p) || !setsReachable(p)) return false;
         if (p == nPairs) {
             for (int v : rem) {
                 if (v > 0) {
@@ -933,14 +1110,14 @@ final class PathSearch {
         if (remUnits[g] > suffixUnits[p][g]) {
             return false;
         }
-        FeasibleSig fs = new FeasibleSig(p, rem, remUnits, capRem, topicSelected);
+        FeasibleSig fs = new FeasibleSig(p, remKey(), remUnits, capRem, topicSelected, setKey());
         if (feasibleFailed.contains(fs)) {
             return false;
         }
         int[] vec = pairVec[p];
         int max = Math.min(pairMembers[p].size(), remUnits[g] / pairUnits[p]);
         for (int r = 0; r < vec.length; r++) {
-            if (vec[r] > 0) {
+            if (vec[r] > 0 && !minimumReq[r]) {
                 max = Math.min(max, rem[r] / vec[r]);
             }
         }
@@ -950,6 +1127,7 @@ final class PathSearch {
                 max = Math.min(max, capRem[k] / caps[k]);
             }
         }
+        max = Math.min(max, setTakeLimit(p));
         for (int t = max; t >= 0; t--) {
             for (int r = 0; r < vec.length; r++) {
                 rem[r] -= vec[r] * t;
@@ -961,7 +1139,9 @@ final class PathSearch {
                 topicSelected[q] += pairTopic[p][q] * t;
             }
             remUnits[g] -= pairUnits[p] * t;
+            takeSets(p, t);
             boolean feasible = classFeasible(p + 1);
+            takeSets(p, -t);
             for (int q = 0; q < topicSelected.length; q++) {
                 topicSelected[q] -= pairTopic[p][q] * t;
             }

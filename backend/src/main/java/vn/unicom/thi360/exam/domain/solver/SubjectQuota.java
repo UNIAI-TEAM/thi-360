@@ -1,10 +1,8 @@
 package vn.unicom.thi360.exam.domain.solver;
 
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Chỉ tiêu cấp môn (B9, spec 5.2): tính trên mọi đơn vị đếm của mọi nhóm trong môn, kể cả câu con
@@ -30,6 +28,9 @@ public record SubjectQuota(AnswerQuotas answerQuotas, MatrixQuota matrix, List<T
         examQuotas = examQuotas == null ? List.of() : List.copyOf(examQuotas);
         caps = caps == null ? List.of() : List.copyOf(caps);
         topicMatrix = topicMatrix == null ? List.of() : List.copyOf(topicMatrix);
+        if (topicMatrix.stream().map(TopicCell::id).distinct().count() != topicMatrix.size()) {
+            throw new IllegalArgumentException("duplicate topic matrix cell");
+        }
     }
 
     public SubjectQuota(AnswerQuotas answerQuotas, MatrixQuota matrix, List<TopicQuota> topicQuotas,
@@ -83,12 +84,26 @@ public record SubjectQuota(AnswerQuotas answerQuotas, MatrixQuota matrix, List<T
             if (terms.size() != items.size()) {
                 throw new IllegalArgumentException("terms must be index-aligned with items");
             }
-            Set<String> seen = new HashSet<>();
-            for (DimensionQuota item : items) {
-                if (!seen.add(item.code())) {
-                    throw new IllegalArgumentException("duplicate answer type quota " + item.code());
+            for (int i = 0; i < items.size(); i++) {
+                for (int j = 0; j < i; j++) {
+                    if (items.get(i).code().equals(items.get(j).code()) && terms.get(i).overlaps(terms.get(j))) {
+                        throw new IllegalArgumentException("duplicate answer type quota " + items.get(i).code());
+                    }
+                }
+                if (terms.get(i).atLeast() && unit != QuotaUnit.COUNT) {
+                    throw new IllegalArgumentException("an AT_LEAST answer type quota must be resolved to COUNT");
                 }
             }
+        }
+
+        /** Có mục "Ít nhất" hoặc tập định dạng không rỗng: bộ giải dựng phân hoạch EXACT + REST (B1). */
+        public boolean hasTerms() {
+            for (AnswerTerm term : terms) {
+                if (term.atLeast() || !term.formats().isEmpty()) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 }

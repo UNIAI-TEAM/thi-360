@@ -290,7 +290,10 @@ final class Prep {
                     ? SubjectQuota.NONE
                     : section.subjectQuota();
             subjectBlocks[s] = new int[]{reqs.size(), reqs.size()};
-            if (quota.answerQuotas() != null) {
+            if (quota.answerQuotas() != null && quota.answerQuotas().hasTerms()) {
+                addTermQuotas(reqs, reqRefs, dims, quota.answerQuotas(), count, apportioner, subjectCode,
+                        sectionId, -(s + 1), failReason);
+            } else if (quota.answerQuotas() != null) {
                 List<DimensionQuota> items = quota.answerQuotas().items();
                 addDim(reqs, reqRefs, dims, items, quota.answerQuotas().unit(), count, apportioner,
                         i -> Requirement.subjectAnswer(items.get(i)),
@@ -549,6 +552,80 @@ final class Prep {
     }
 
     /**
+     * Chỉ tiêu dạng có toán tử hoặc tập định dạng (B1, P10-1): các mục "Đúng" cùng mục REST là một phân hoạch
+     * qua {@link #addDim}; mỗi mục "Ít nhất" N &gt; 0 là một cận dưới {@code minimum} ngoài phân hoạch. Một đơn vị
+     * vào REST khi nó không khớp mục "Đúng" nào và (khớp một mục "Ít nhất" hoặc dạng của nó không có mục "Đúng"
+     * nào). REST = số câu − Σ"Đúng" khi danh sách có mục "Ít nhất"; ngược lại 0, nên Σ"Đúng" phải bằng số câu như
+     * danh sách cũ.
+     */
+    private static void addTermQuotas(List<Requirement> reqs, List<QuotaRef> reqRefs, List<int[]> dims,
+            SubjectQuota.AnswerQuotas answers, int count, QuotaApportioner apportioner, String subjectCode,
+            String sectionId, int owner, String[] failReason) {
+        List<DimensionQuota> items = answers.items();
+        List<AnswerTerm> terms = answers.terms();
+        List<Integer> exact = new ArrayList<>();
+        List<Integer> atLeast = new ArrayList<>();
+        Set<String> exactCodes = new HashSet<>();
+        int exactSum = 0;
+        for (int i = 0; i < items.size(); i++) {
+            if (terms.get(i).atLeast()) {
+                atLeast.add(i);
+            } else {
+                exact.add(i);
+                exactCodes.add(items.get(i).code());
+                exactSum += items.get(i).quota();
+            }
+        }
+        Predicate<CountingUnit> rest = u -> {
+            for (int i : exact) {
+                if (answerMatches(items.get(i), terms.get(i), u)) {
+                    return false;
+                }
+            }
+            for (int i : atLeast) {
+                if (answerMatches(items.get(i), terms.get(i), u)) {
+                    return true;
+                }
+            }
+            return !exactCodes.contains(u.quotaAnswerType());
+        };
+        List<DimensionQuota> partition = new ArrayList<>(exact.size() + 1);
+        for (int i : exact) {
+            partition.add(items.get(i));
+        }
+        partition.add(new DimensionQuota(REST, atLeast.isEmpty() ? 0 : Math.max(0, count - exactSum)));
+        addDim(reqs, reqRefs, dims, partition, answers.unit(), count, apportioner,
+                k -> k < exact.size()
+                        ? termRequirement(items.get(exact.get(k)), terms.get(exact.get(k)), false)
+                        : new Requirement(Requirement.Kind.SUBJECT_ANSWER, "ans:" + REST, 0, rest),
+                k -> k < exact.size()
+                        ? new QuotaRef(subjectCode, sectionId, "ANSWER", termKey(items.get(exact.get(k)), terms.get(exact.get(k))))
+                        : null,
+                owner, failReason, "subject answer quotas of section " + sectionId);
+        for (int i : atLeast) {
+            if (items.get(i).quota() > 0) {
+                reqs.add(termRequirement(items.get(i), terms.get(i), true));
+                reqRefs.add(new QuotaRef(subjectCode, sectionId, "ANSWER_AT_LEAST", termKey(items.get(i), terms.get(i))));
+            }
+        }
+    }
+
+    private static final String REST = "REST";
+
+    private static Requirement termRequirement(DimensionQuota item, AnswerTerm term, boolean minimum) {
+        return new Requirement(Requirement.Kind.SUBJECT_ANSWER, (minimum ? "ansmin:" : "ans:") + termKey(item, term),
+                item.quota(), u -> answerMatches(item, term, u), minimum);
+    }
+
+    private static boolean answerMatches(DimensionQuota item, AnswerTerm term, CountingUnit u) {
+        return AnswerTerm.matches(item.code(), term.formats(), u.quotaAnswerType(), u.answerFormat());
+    }
+
+    private static String termKey(DimensionQuota item, AnswerTerm term) {
+        return AnswerTerm.key(item.code(), term.formats());
+    }
+
+    /**
      * Thêm một phân hoạch chỉ tiêu (dãy giá trị theo {@code unit}) vào {@code reqs}; ghi chiều vào
      * {@code dims} với chủ sở hữu {@code owner} (&gt;= 0: nhóm; &lt; 0: chỉ tiêu phía môn của
      * section {@code -owner-1}); kiểm tổng chiều = {@code expected} (spec 5.2). Sai tổng →
@@ -606,6 +683,11 @@ final class Prep {
                 return false;
             }
             if (group.kind() == GroupQuota.GroupKind.SET && us.size() != group.setSize()) {
+                return false;
+            }
+            if (group.kind() == GroupQuota.GroupKind.RANGED_SET && (c.setId() == null
+                    || us.size() < group.setRange().minSize() || us.size() > group.setRange().maxSize()
+                    || us.size() > group.questionCount())) {
                 return false;
             }
             if (group.childAnswerType() != null) {

@@ -1,6 +1,7 @@
 package vn.unicom.thi360.exam.domain.solver;
 
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Toán tử và tập định dạng nhập của một mục chỉ tiêu dạng trả lời (B1 kế hoạch TSA), song song theo chỉ số
@@ -23,6 +24,28 @@ public record AnswerTerm(Set<String> formats, boolean atLeast) {
      * (tập rỗng hoặc định dạng riêng của đơn vị nằm trong tập). Đơn vị không có định dạng không khớp mục có tập.
      */
     public static boolean matches(String code, Set<String> formats, String unitQuotaType, String unitFormat) {
-        return code.equals(unitQuotaType);
+        return code.equals(unitQuotaType)
+                && (formats.isEmpty() || (unitFormat != null && formats.contains(unitFormat)));
+    }
+
+    /**
+     * Khóa của mục (B1): tên dạng khi tập rỗng, ngược lại tên dạng + {@code {định dạng sắp theo tên, nối ","}}.
+     * Bằng tên dạng ở mọi kỳ trước TSA.
+     */
+    public static String key(String code, Set<String> formats) {
+        return formats.isEmpty() ? code : code + "{" + String.join(",", new TreeSet<>(formats)) + "}";
+    }
+
+    /** Hai tập định dạng của cùng một dạng giao nhau; tập rỗng giao mọi tập. */
+    boolean overlaps(AnswerTerm other) {
+        if (formats.isEmpty() || other.formats.isEmpty()) {
+            return true;
+        }
+        for (String format : formats) {
+            if (other.formats.contains(format)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

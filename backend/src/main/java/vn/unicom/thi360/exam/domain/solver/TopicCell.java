@@ -34,6 +34,14 @@ public record TopicCell(String rowId, Set<String> nodeIds, String gradeCode, Str
 
     /** Đơn vị đánh số khớp ô: nút MAPID của dòng, đúng khối lớp và độ khó của chính đơn vị. */
     public boolean matches(CountingUnit unit) {
+        if (!gradeCode.equals(unit.ownGradeCode()) || !difficultyCode.equals(unit.ownDifficultyCode())) {
+            return false;
+        }
+        for (String id : unit.mapidIds()) {
+            if (nodeIds.contains(id)) {
+                return true;
+            }
+        }
         return false;
     }
 }

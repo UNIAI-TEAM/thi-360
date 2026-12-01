@@ -5,6 +5,9 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiPredicate;
+import java.util.function.IntFunction;
+import java.util.function.IntUnaryOperator;
 
 /** Assigns each selected counting unit to at most one quota per scope. */
 final class TopicAssignments {
@@ -18,7 +21,8 @@ final class TopicAssignments {
         if (!ctx.caps().isEmpty()) return true;
         for (SectionOnPath section : ctx.sections()) {
             if (!section.subjectQuota().topicQuotas().isEmpty()
-                    || !section.subjectQuota().examQuotas().isEmpty()) return true;
+                    || !section.subjectQuota().examQuotas().isEmpty()
+                    || !section.subjectQuota().topicMatrix().isEmpty()) return true;
         }
         for (Prep.ResolvedGroup resolved : ctx.groups()) {
             GroupQuota group = resolved.group();
@@ -53,6 +57,10 @@ final class TopicAssignments {
             if (!section.subjectQuota().examQuotas().isEmpty()) {
                 signature.append(':').append(unit.gradeCode()).append(':').append(unit.difficultyCode());
             }
+            if (!section.subjectQuota().topicMatrix().isEmpty()) {
+                signature.append('#');
+                for (TopicCell cell : section.subjectQuota().topicMatrix()) signature.append(cell.matches(unit) ? '1' : '0');
+            }
         }
         if (!ctx.caps().isEmpty()) signature.append('#').append(java.util.Arrays.toString(ctx.capUse()[g][index]));
         return signature.toString();
@@ -74,7 +82,7 @@ final class TopicAssignments {
     /** Null means the selected units cannot meet all quotas. */
     static Map<Pick, List<TopicAssignment>> assign(Prep.SubproblemContext ctx,
             List<List<Integer>> selected, Runnable deadline) {
-        return assign(ctx, selected, deadline, null);
+        return assign(ctx, selected, deadline, PathSearch.Relaxation.NONE);
     }
 
     /** Id of the topic scope of a group: the block itself, or the parent block for the slots of a slot parent. */
@@ -86,7 +94,7 @@ final class TopicAssignments {
      * The caps the selection exceeds: the final witness check of the upper bounds. {@code relaxed} (nullable)
      * marks caps to ignore, used only to find which cap makes a section infeasible.
      */
-    static boolean capsMet(Prep.SubproblemContext ctx, List<List<Integer>> selected, boolean[] relaxed) {
+    private static boolean capsMet(Prep.SubproblemContext ctx, List<List<Integer>> selected, boolean[] relaxed) {
         int caps = ctx.caps().size();
         if (caps == 0) return true;
         int[] used = new int[caps];
@@ -102,18 +110,24 @@ final class TopicAssignments {
         return true;
     }
 
-    /** Null means the selected units cannot meet all quotas, or exceed a cap that is not {@code relaxed}. */
+    /**
+     * Null means the selected units cannot meet all quotas, or exceed a cap, that {@code relaxation} does not ignore.
+     * The topic matrix of each section is its own scope ({@code TOPIC_MATRIX}): every selected unit of the section
+     * fills at most one cell, independently of the topic quota scopes.
+     */
     static Map<Pick, List<TopicAssignment>> assign(Prep.SubproblemContext ctx,
-            List<List<Integer>> selected, Runnable deadline, boolean[] relaxed) {
-        if (!capsMet(ctx, selected, relaxed)) return null;
+            List<List<Integer>> selected, Runnable deadline, PathSearch.Relaxation relaxation) {
+        if (!capsMet(ctx, selected, relaxation.caps())) return null;
         if (!examQuotasMet(ctx, selected, deadline)) return null;
         Map<Scope, List<Unit>> scopes = new LinkedHashMap<>();
+        List<List<Unit>> cellUnits = new ArrayList<>();
         for (int s = 0; s < ctx.sections().size(); s++) {
             SectionOnPath section = ctx.sections().get(s);
             if (!section.subjectQuota().topicQuotas().isEmpty()) {
                 scopes.put(new Scope("SECTION", section.sectionId(), section.subjectQuota().topicQuotas()),
                         new ArrayList<>());
             }
+            cellUnits.add(new ArrayList<>());
         }
         for (int g = 0; g < ctx.groups().size(); g++) {
             GroupQuota group = ctx.groups().get(g).group();
@@ -129,10 +143,24 @@ final class TopicAssignments {
                     Unit unit = new Unit(new Pick(g, i), u, id, candidate.units().get(u));
                     if (scopes.containsKey(section)) scopes.get(section).add(unit);
                     if (!quotas.isEmpty()) scopes.get(own).add(unit);
+                    cellUnits.get(ctx.sectionOf()[g]).add(unit);
                 }
             }
         }
-        return solveScopes(scopes, deadline);
+        Map<Pick, List<TopicAssignment>> result = solveScopes(scopes, deadline);
+        for (int s = 0; result != null && s < ctx.sections().size(); s++) {
+            List<TopicCell> declared = ctx.sections().get(s).subjectQuota().topicMatrix();
+            List<TopicCell> cells = new ArrayList<>();
+            for (int c = 0; c < declared.size(); c++) {
+                if (declared.get(c).min() > 0 && !relaxation.cell(s, c)) cells.add(declared.get(c));
+            }
+            if (!cells.isEmpty() && !fill("TOPIC_MATRIX", ctx.sections().get(s).sectionId(), cellUnits.get(s),
+                    cells.size(), q -> cells.get(q).id(), q -> cells.get(q).min(),
+                    (q, unit) -> cells.get(q).matches(unit.value()), result, deadline)) {
+                return null;
+            }
+        }
+        return result;
     }
 
     static Map<Pick, List<TopicAssignment>> reassign(SectionOnPath section, SubjectWitness witness,
@@ -227,39 +255,54 @@ final class TopicAssignments {
             Runnable deadline) {
         Map<Pick, List<TopicAssignment>> result = new HashMap<>();
         for (var entry : scopes.entrySet()) {
-            deadline.run();
             Scope scope = entry.getKey();
-            List<Unit> units = entry.getValue();
-            int source = 0, unitBase = 1, quotaBase = unitBase + units.size();
-            int sink = quotaBase + scope.quotas().size();
-            MaxFlow.Dinic flow = new MaxFlow.Dinic(sink + 1);
-            // Every unit fills at most one quota of a scope, so the minimums can never need more flow than there are
-            // units; the sum is a long so several large counts cannot wrap an int to zero (UNI-2758 R1-7).
-            long total = 0;
-            for (int q = 0; q < scope.quotas().size(); q++) {
-                int count = scope.quotas().get(q).count();
-                total += count;
-                flow.addEdge(quotaBase + q, sink, Math.min(count, units.size()));
-            }
-            if (total > units.size()) return null;
-            List<int[]> edges = new ArrayList<>();
-            for (int u = 0; u < units.size(); u++) {
-                if ((u & 1023) == 0) deadline.run();
-                flow.addEdge(source, unitBase + u, 1);
-                for (int q = 0; q < scope.quotas().size(); q++) {
-                    if (scope.quotas().get(q).matches(units.get(u).groupId(), units.get(u).value())) {
-                        edges.add(new int[]{u, q, flow.addEdge(unitBase + u, quotaBase + q, 1)});
-                    }
-                }
-            }
-            if (flow.maxFlow(source, sink, deadline) != (int) total) return null;
-            for (int[] edge : edges) {
-                if (flow.flow(edge[2]) == 0) continue;
-                Unit unit = units.get(edge[0]);
-                result.computeIfAbsent(unit.pick(), ignored -> new ArrayList<>()).add(
-                        new TopicAssignment(scope.level(), scope.id(), scope.quotas().get(edge[1]).id(), unit.index()));
+            List<TopicQuota> quotas = scope.quotas();
+            if (!fill(scope.level(), scope.id(), entry.getValue(), quotas.size(), q -> quotas.get(q).id(),
+                    q -> quotas.get(q).count(), (q, unit) -> quotas.get(q).matches(unit.groupId(), unit.value()),
+                    result, deadline)) {
+                return null;
             }
         }
         return result;
+    }
+
+    /**
+     * Assigns every unit to at most one of {@code n} minimum quotas of one scope by max flow and records the
+     * assignment in {@code result}; false when the minimums cannot all be met.
+     */
+    private static boolean fill(String level, String scopeId, List<Unit> units, int n, IntFunction<String> id,
+            IntUnaryOperator count, BiPredicate<Integer, Unit> matches, Map<Pick, List<TopicAssignment>> result,
+            Runnable deadline) {
+        deadline.run();
+        int source = 0, unitBase = 1, quotaBase = unitBase + units.size();
+        int sink = quotaBase + n;
+        MaxFlow.Dinic flow = new MaxFlow.Dinic(sink + 1);
+        // Every unit fills at most one quota of a scope, so the minimums can never need more flow than there are
+        // units; the sum is a long so several large counts cannot wrap an int to zero (UNI-2758 R1-7).
+        long total = 0;
+        for (int q = 0; q < n; q++) {
+            int c = count.applyAsInt(q);
+            total += c;
+            flow.addEdge(quotaBase + q, sink, Math.min(c, units.size()));
+        }
+        if (total > units.size()) return false;
+        List<int[]> edges = new ArrayList<>();
+        for (int u = 0; u < units.size(); u++) {
+            if ((u & 1023) == 0) deadline.run();
+            flow.addEdge(source, unitBase + u, 1);
+            for (int q = 0; q < n; q++) {
+                if (matches.test(q, units.get(u))) {
+                    edges.add(new int[]{u, q, flow.addEdge(unitBase + u, quotaBase + q, 1)});
+                }
+            }
+        }
+        if (flow.maxFlow(source, sink, deadline) != (int) total) return false;
+        for (int[] edge : edges) {
+            if (flow.flow(edge[2]) == 0) continue;
+            Unit unit = units.get(edge[0]);
+            result.computeIfAbsent(unit.pick(), ignored -> new ArrayList<>()).add(
+                    new TopicAssignment(level, scopeId, id.apply(edge[1]), unit.index()));
+        }
+        return true;
     }
 }
