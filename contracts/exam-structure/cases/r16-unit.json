@@ -1,0 +1,1891 @@
+{
+  "$schema": "../schema/rule-cases.schema.json",
+  "cases": [
+    {
+      "name": "TSA AC 79: Toán tùy chỉnh Thông hiểu 17 Bắt buộc, dòng đặt Thông hiểu 18 bị từ chối R-16",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "stored": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                },
+                "blocks": [
+                  {"id": "b-sc", "name": "Một lựa chọn", "questionType": "SINGLE_CHOICE", "questionCount": 20, "requiredPointsPerQuestion": 1},
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 18}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": {"code": "SECTION_ROW_DIFFICULTY_MISMATCH", "target": {"sectionId": "s-toan", "field": "matrix.byDifficulty"}}
+    },
+    {
+      "name": "TSA AC 79: Toán tùy chỉnh độ khó môn Chỉ đối chiếu, dòng đặt Thông hiểu 18 bị từ chối R-16 khi PUT",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "stored": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
+                  "gradeEnforcement": "REFERENCE",
+                  "difficultyEnforcement": "REFERENCE",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                },
+                "blocks": [
+                  {"id": "b-sc", "name": "Một lựa chọn", "questionType": "SINGLE_CHOICE", "questionCount": 20, "requiredPointsPerQuestion": 1},
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
+                  "gradeEnforcement": "REFERENCE",
+                  "difficultyEnforcement": "REFERENCE",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 18}],
+                      "gradeEnforcement": "REFERENCE",
+                      "difficultyEnforcement": "REFERENCE",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": {"code": "SECTION_ROW_DIFFICULTY_MISMATCH", "target": {"sectionId": "s-toan", "field": "matrix.byDifficulty"}}
+    },
+    {
+      "name": "TSA AC 79 (đối chứng kỳ khác): BCA PUT với dòng vượt độ khó môn vẫn lưu như hôm nay",
+      "kind": "BCA",
+      "scope": "SUBJECT",
+      "stored": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                },
+                "blocks": [
+                  {"id": "b-sc", "name": "Một lựa chọn", "questionType": "SINGLE_CHOICE", "questionCount": 20, "requiredPointsPerQuestion": 1},
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 18}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": "accept"
+    },
+    {
+      "name": "TSA AC 92: Vật lí môn 3/5/6 + bảng chuyên đề 3/5/6 + dòng chùm 3/5/6 được nhận (không cộng hai lần)",
+      "kind": "TSA",
+      "scope": "FULL",
+      "stored": {
+        "parts": [
+          {
+            "id": "p-kh",
+            "order": 1,
+            "name": "p-kh",
+            "durationMinutes": 60,
+            "questionCount": 14,
+            "questionCountOnPaper": 14,
+            "questionCountRequired": 14,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 14,
+            "sections": [
+              {
+                "id": "s-ly",
+                "subjectCode": "LY",
+                "questionCount": 14,
+                "blocks": [
+                  {
+                    "id": "b-ly",
+                    "name": "Vật lí chùm",
+                    "questionType": "QUESTION_SET",
+                    "questionCount": 14,
+                    "setCountRange": {"min": 3, "max": 3},
+                    "setSizeRange": {"min": 4, "max": 5},
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "NB", "value": 3}, {"code": "TH", "value": 5}, {"code": "VD", "value": 6}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  }
+                ],
+                "answerQuotas": {
+                  "unit": "COUNT",
+                  "items": [{"answerType": "SHORT_ANSWER", "value": 1, "operator": "AT_LEAST", "answerFormats": ["INTEGER", "DECIMAL", "FRACTION"]}]
+                },
+                "topicMatrix": [
+                  {
+                    "id": "tm-ly-1",
+                    "name": "Chuyên đề Vật lí",
+                    "gradeCode": "12",
+                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "cells": [{"difficultyCode": "NB", "count": 3}, {"difficultyCode": "TH", "count": 5}, {"difficultyCode": "VD", "count": 6}],
+                    "enforcement": "REQUIRED"
+                  }
+                ],
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 3}, {"code": "TH", "value": 5}, {"code": "VD", "value": 6}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "parts": [
+          {
+            "id": "p-kh",
+            "order": 1,
+            "name": "p-kh",
+            "durationMinutes": 60,
+            "questionCount": 14,
+            "questionCountOnPaper": 14,
+            "questionCountRequired": 14,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 14,
+            "sections": [
+              {
+                "id": "s-ly",
+                "subjectCode": "LY",
+                "questionCount": 14,
+                "blocks": [
+                  {
+                    "id": "b-ly",
+                    "name": "Vật lí chùm",
+                    "questionType": "QUESTION_SET",
+                    "questionCount": 14,
+                    "setCountRange": {"min": 3, "max": 3},
+                    "setSizeRange": {"min": 4, "max": 5},
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "NB", "value": 3}, {"code": "TH", "value": 5}, {"code": "VD", "value": 6}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  }
+                ],
+                "answerQuotas": {
+                  "unit": "COUNT",
+                  "items": [{"answerType": "SHORT_ANSWER", "value": 1, "operator": "AT_LEAST", "answerFormats": ["INTEGER", "DECIMAL", "FRACTION"]}]
+                },
+                "topicMatrix": [
+                  {
+                    "id": "tm-ly-1",
+                    "name": "Chuyên đề Vật lí",
+                    "gradeCode": "12",
+                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "cells": [{"difficultyCode": "NB", "count": 3}, {"difficultyCode": "TH", "count": 5}, {"difficultyCode": "VD", "count": 6}],
+                    "enforcement": "REQUIRED"
+                  }
+                ],
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 3}, {"code": "TH", "value": 5}, {"code": "VD", "value": 6}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "result": "accept"
+    },
+    {
+      "name": "TSA AC 92: Vật lí dòng chùm khai 3/5/7 vượt Vận dụng 7/6 bị từ chối R-16",
+      "kind": "TSA",
+      "scope": "FULL",
+      "stored": {
+        "parts": [
+          {
+            "id": "p-kh",
+            "order": 1,
+            "name": "p-kh",
+            "durationMinutes": 60,
+            "questionCount": 14,
+            "questionCountOnPaper": 14,
+            "questionCountRequired": 14,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 14,
+            "sections": [
+              {
+                "id": "s-ly",
+                "subjectCode": "LY",
+                "questionCount": 14,
+                "blocks": [
+                  {
+                    "id": "b-ly",
+                    "name": "Vật lí chùm",
+                    "questionType": "QUESTION_SET",
+                    "questionCount": 14,
+                    "setCountRange": {"min": 3, "max": 3},
+                    "setSizeRange": {"min": 4, "max": 5},
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "NB", "value": 3}, {"code": "TH", "value": 5}, {"code": "VD", "value": 6}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  }
+                ],
+                "answerQuotas": {
+                  "unit": "COUNT",
+                  "items": [{"answerType": "SHORT_ANSWER", "value": 1, "operator": "AT_LEAST", "answerFormats": ["INTEGER", "DECIMAL", "FRACTION"]}]
+                },
+                "topicMatrix": [
+                  {
+                    "id": "tm-ly-1",
+                    "name": "Chuyên đề Vật lí",
+                    "gradeCode": "12",
+                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "cells": [{"difficultyCode": "NB", "count": 3}, {"difficultyCode": "TH", "count": 5}, {"difficultyCode": "VD", "count": 6}],
+                    "enforcement": "REQUIRED"
+                  }
+                ],
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 3}, {"code": "TH", "value": 5}, {"code": "VD", "value": 6}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "parts": [
+          {
+            "id": "p-kh",
+            "order": 1,
+            "name": "p-kh",
+            "durationMinutes": 60,
+            "questionCount": 14,
+            "questionCountOnPaper": 14,
+            "questionCountRequired": 14,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 14,
+            "sections": [
+              {
+                "id": "s-ly",
+                "subjectCode": "LY",
+                "questionCount": 14,
+                "blocks": [
+                  {
+                    "id": "b-ly",
+                    "name": "Vật lí chùm",
+                    "questionType": "QUESTION_SET",
+                    "questionCount": 14,
+                    "setCountRange": {"min": 3, "max": 3},
+                    "setSizeRange": {"min": 4, "max": 5},
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "NB", "value": 3}, {"code": "TH", "value": 5}, {"code": "VD", "value": 7}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  }
+                ],
+                "answerQuotas": {
+                  "unit": "COUNT",
+                  "items": [{"answerType": "SHORT_ANSWER", "value": 1, "operator": "AT_LEAST", "answerFormats": ["INTEGER", "DECIMAL", "FRACTION"]}]
+                },
+                "topicMatrix": [
+                  {
+                    "id": "tm-ly-1",
+                    "name": "Chuyên đề Vật lí",
+                    "gradeCode": "12",
+                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "cells": [{"difficultyCode": "NB", "count": 3}, {"difficultyCode": "TH", "count": 5}, {"difficultyCode": "VD", "count": 6}],
+                    "enforcement": "REQUIRED"
+                  }
+                ],
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 3}, {"code": "TH", "value": 5}, {"code": "VD", "value": 6}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "result": {"code": "SECTION_ROW_DIFFICULTY_MISMATCH", "target": {"sectionId": "s-ly", "field": "matrix.byDifficulty"}}
+    },
+    {
+      "name": "TSA AC 92: Vật lí độ khó môn Chỉ đối chiếu 3/5/6, dòng khai 2/5/7 vượt Vận dụng bị từ chối R-16 khi PUT",
+      "kind": "TSA",
+      "scope": "FULL",
+      "stored": {
+        "parts": [
+          {
+            "id": "p-kh",
+            "order": 1,
+            "name": "p-kh",
+            "durationMinutes": 60,
+            "questionCount": 14,
+            "questionCountOnPaper": 14,
+            "questionCountRequired": 14,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 14,
+            "sections": [
+              {
+                "id": "s-ly",
+                "subjectCode": "LY",
+                "questionCount": 14,
+                "blocks": [
+                  {
+                    "id": "b-ly",
+                    "name": "Vật lí chùm",
+                    "questionType": "QUESTION_SET",
+                    "questionCount": 14,
+                    "setCountRange": {"min": 3, "max": 3},
+                    "setSizeRange": {"min": 4, "max": 5},
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "NB", "value": 3}, {"code": "TH", "value": 5}, {"code": "VD", "value": 6}],
+                      "gradeEnforcement": "REFERENCE",
+                      "difficultyEnforcement": "REFERENCE",
+                      "basis": "QUESTION"
+                    }
+                  }
+                ],
+                "answerQuotas": {
+                  "unit": "COUNT",
+                  "items": [{"answerType": "SHORT_ANSWER", "value": 1, "operator": "AT_LEAST", "answerFormats": ["INTEGER", "DECIMAL", "FRACTION"]}]
+                },
+                "topicMatrix": [
+                  {
+                    "id": "tm-ly-1",
+                    "name": "Chuyên đề Vật lí",
+                    "gradeCode": "12",
+                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "cells": [{"difficultyCode": "NB", "count": 3}, {"difficultyCode": "TH", "count": 5}, {"difficultyCode": "VD", "count": 6}],
+                    "enforcement": "REQUIRED"
+                  }
+                ],
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 3}, {"code": "TH", "value": 5}, {"code": "VD", "value": 6}],
+                  "gradeEnforcement": "REFERENCE",
+                  "difficultyEnforcement": "REFERENCE",
+                  "basis": "QUESTION"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "parts": [
+          {
+            "id": "p-kh",
+            "order": 1,
+            "name": "p-kh",
+            "durationMinutes": 60,
+            "questionCount": 14,
+            "questionCountOnPaper": 14,
+            "questionCountRequired": 14,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 14,
+            "sections": [
+              {
+                "id": "s-ly",
+                "subjectCode": "LY",
+                "questionCount": 14,
+                "blocks": [
+                  {
+                    "id": "b-ly",
+                    "name": "Vật lí chùm",
+                    "questionType": "QUESTION_SET",
+                    "questionCount": 14,
+                    "setCountRange": {"min": 3, "max": 3},
+                    "setSizeRange": {"min": 4, "max": 5},
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "NB", "value": 2}, {"code": "TH", "value": 5}, {"code": "VD", "value": 7}],
+                      "gradeEnforcement": "REFERENCE",
+                      "difficultyEnforcement": "REFERENCE",
+                      "basis": "QUESTION"
+                    }
+                  }
+                ],
+                "answerQuotas": {
+                  "unit": "COUNT",
+                  "items": [{"answerType": "SHORT_ANSWER", "value": 1, "operator": "AT_LEAST", "answerFormats": ["INTEGER", "DECIMAL", "FRACTION"]}]
+                },
+                "topicMatrix": [
+                  {
+                    "id": "tm-ly-1",
+                    "name": "Chuyên đề Vật lí",
+                    "gradeCode": "12",
+                    "nodeIds": ["00000000-0000-7000-8100-000000000001"],
+                    "cells": [{"difficultyCode": "NB", "count": 3}, {"difficultyCode": "TH", "count": 5}, {"difficultyCode": "VD", "count": 6}],
+                    "enforcement": "REQUIRED"
+                  }
+                ],
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 3}, {"code": "TH", "value": 5}, {"code": "VD", "value": 6}],
+                  "gradeEnforcement": "REFERENCE",
+                  "difficultyEnforcement": "REFERENCE",
+                  "basis": "QUESTION"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "result": {"code": "SECTION_ROW_DIFFICULTY_MISMATCH", "target": {"sectionId": "s-ly", "field": "matrix.byDifficulty"}}
+    },
+    {
+      "name": "TSA AC 107: gửi PUT có ma trận môn null khi dòng đã chia Thông hiểu 5 bị từ chối R-16",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "stored": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": null,
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": {"code": "SECTION_ROW_DIFFICULTY_MISMATCH", "target": {"sectionId": "s-toan", "field": "matrix.byDifficulty"}}
+    },
+    {
+      "name": "TSA AC 107: bỏ riêng Thông hiểu khỏi ma trận môn đang dương khi dòng đã chia 5 bị từ chối R-16",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "stored": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 4}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": {"code": "SECTION_ROW_DIFFICULTY_MISMATCH", "target": {"sectionId": "s-toan", "field": "matrix.byDifficulty"}}
+    },
+    {
+      "name": "TSA AC 107: đổi sang tỷ lệ với ma trận độ khó trống khi dòng đã chia Thông hiểu 5 bị từ chối R-16",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "stored": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "PERCENT",
+                  "byDifficulty": [],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 15}, {"code": "11", "value": 37.5}, {"code": "12", "value": 47.5}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": {"code": "SECTION_ROW_DIFFICULTY_MISMATCH", "target": {"sectionId": "s-toan", "field": "matrix.byDifficulty"}}
+    },
+    {
+      "name": "TSA AC 107 / AC-2: đổi ma trận môn sang tỷ lệ 10/42,5/35/12,5 % (Thông hiểu 17 >= 5) được nhận",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "stored": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "PERCENT",
+                  "byDifficulty": [{"code": "NB", "value": 10}, {"code": "TH", "value": 42.5}, {"code": "VD", "value": 35}, {"code": "VDC", "value": 12.5}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 15}, {"code": "11", "value": 37.5}, {"code": "12", "value": 47.5}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": "accept"
+    },
+    {
+      "name": "TSA AC 107 / AC-2: đổi ma trận môn sang tỷ lệ 25/10/52,5/12,5 % (Thông hiểu 4 < 5) bị từ chối R-16",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "stored": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "PERCENT",
+                  "byDifficulty": [{"code": "NB", "value": 25}, {"code": "TH", "value": 10}, {"code": "VD", "value": 52.5}, {"code": "VDC", "value": 12.5}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 15}, {"code": "11", "value": 37.5}, {"code": "12", "value": 47.5}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": {"code": "SECTION_ROW_DIFFICULTY_MISMATCH", "target": {"sectionId": "s-toan", "field": "matrix.byDifficulty"}}
+    },
+    {
+      "name": "TSA AC 107 (chiều ngược): môn có lớp theo %, chưa khai độ khó, đổi sang số vẫn không khai độ khó được nhận",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "stored": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "PERCENT",
+                  "byDifficulty": [],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 15}, {"code": "11", "value": 37.5}, {"code": "12", "value": 47.5}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": "accept"
+    },
+    {
+      "name": "TSA AC 107 (sửa dần dữ liệu đã lệch): trần Thông hiểu từ 3 lên 4 (vượt giảm từ 2 còn 1) được nhận",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "stored": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 3}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "PERCENT",
+                  "byDifficulty": [{"code": "NB", "value": 10}, {"code": "TH", "value": 10}, {"code": "VD", "value": 67.5}, {"code": "VDC", "value": 12.5}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 15}, {"code": "11", "value": 37.5}, {"code": "12", "value": 47.5}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": "accept"
+    },
+    {
+      "name": "TSA AC 107 (làm tăng mức vượt): trần Thông hiểu từ 3 xuống 2 (vượt tăng từ 2 lên 3) bị từ chối R-16",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "stored": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 3}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "PERCENT",
+                  "byDifficulty": [{"code": "NB", "value": 10}, {"code": "TH", "value": 5}, {"code": "VD", "value": 72.5}, {"code": "VDC", "value": 12.5}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 15}, {"code": "11", "value": 37.5}, {"code": "12", "value": 47.5}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": {"code": "SECTION_ROW_DIFFICULTY_MISMATCH", "target": {"sectionId": "s-toan", "field": "matrix.byDifficulty"}}
+    },
+    {
+      "name": "TSA AC 107 (ca riêng): đổi sang tỷ lệ 100 % Vận dụng phân đủ 40 câu nên trần Thông hiểu bằng 0 < 5 bị từ chối R-16",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "stored": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "PERCENT",
+                  "byDifficulty": [{"code": "VD", "value": 100}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 15}, {"code": "11", "value": 37.5}, {"code": "12", "value": 47.5}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": {"code": "SECTION_ROW_DIFFICULTY_MISMATCH", "target": {"sectionId": "s-toan", "field": "matrix.byDifficulty"}}
+    },
+    {
+      "name": "Kế hoạch AC-2 (ca nhạy): 10/17,5/60/12,5 % trên 40 (Thông hiểu 7) với dòng Thông hiểu 8 bị từ chối R-16",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "stored": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 8}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "PERCENT",
+                  "byDifficulty": [{"code": "NB", "value": 10}, {"code": "TH", "value": 17.5}, {"code": "VD", "value": 60}, {"code": "VDC", "value": 12.5}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 15}, {"code": "11", "value": 37.5}, {"code": "12", "value": 47.5}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 8}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": {"code": "SECTION_ROW_DIFFICULTY_MISMATCH", "target": {"sectionId": "s-toan", "field": "matrix.byDifficulty"}}
+    },
+    {
+      "name": "Kế hoạch AC-2 (ca nhạy đã sửa): 10/17,5/60/12,5 % trên 40 (Thông hiểu 7) với dòng Thông hiểu 7 được nhận",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "stored": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 6}, {"code": "11", "value": 15}, {"code": "12", "value": 19}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 8}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "PERCENT",
+                  "byDifficulty": [{"code": "NB", "value": 10}, {"code": "TH", "value": 17.5}, {"code": "VD", "value": 60}, {"code": "VDC", "value": 12.5}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION",
+                  "byGrade": [{"code": "10", "value": 15}, {"code": "11", "value": 37.5}, {"code": "12", "value": 47.5}]
+                },
+                "blocks": [
+                  {
+                    "id": "b-sc",
+                    "name": "Một lựa chọn",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 7}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  },
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 11, "requiredPointsPerQuestion": 1},
+                  {"id": "b-tf", "name": "Đúng/Sai", "questionType": "TRUE_FALSE", "questionCount": 7, "requiredPointsPerQuestion": 1},
+                  {"id": "b-mc", "name": "Kéo thả", "questionType": "MATCHING", "questionCount": 2, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": "accept"
+    }
+  ]
+}
