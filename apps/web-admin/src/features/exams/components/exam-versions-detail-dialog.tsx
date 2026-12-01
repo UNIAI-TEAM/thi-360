@@ -5,6 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { sortedParts } from "../check";
 import { useExamVersion } from "../review-queries";
+import { configuredCount, resolveCounts } from "../row-counts";
 import type { ExamPartOption, ExamSection } from "../types";
 import { ExamName, pathLabelCodes, richNodes, useChoiceNameResolver, useLookup } from "./exam-review-shared";
 
@@ -130,29 +131,32 @@ function SectionList({ sections }: { sections: ExamSection[] }) {
   const lookup = useLookup();
   return (
     <ul className="flex flex-col gap-1.5 ps-3">
-      {sections.map((section) => (
-        <li key={section.id} className="flex flex-col gap-1">
-          <span className="text-body text-text">
-            {t("section", { subject: lookup.subject(section.subjectCode), count: section.questionCount ?? 0 })}
-          </span>
-          <ul className="flex flex-wrap gap-1.5">
-            {section.blocks.map((block) => (
-              <li key={block.id}>
-                <Badge>
-                  {richNodes(t, "block", {
-                    name: <ExamName>{block.name}</ExamName>,
-                    type: block.questionType ? types(block.questionType) : "",
-                    hasType: block.questionType ? "yes" : "no",
-                    count: block.questionCount ?? 0,
-                    mode: block.matrix?.mode ?? "COMBINED",
-                    manual: block.questionType === "ESSAY" ? "yes" : "no",
-                  })}
-                </Badge>
-              </li>
-            ))}
-          </ul>
-        </li>
-      ))}
+      {sections.map((section) => {
+        const counts = resolveCounts(section);
+        return (
+          <li key={section.id} className="flex flex-col gap-1">
+            <span className="text-body text-text">
+              {t("section", { subject: lookup.subject(section.subjectCode), count: section.questionCount ?? 0 })}
+            </span>
+            <ul className="flex flex-wrap gap-1.5">
+              {section.blocks.map((block) => (
+                <li key={block.id}>
+                  <Badge>
+                    {richNodes(t, "block", {
+                      name: <ExamName>{block.name}</ExamName>,
+                      type: block.questionType ? types(block.questionType) : "",
+                      hasType: block.questionType ? "yes" : "no",
+                      count: block.omitted === true ? (configuredCount(block) ?? 0) : (counts.of(block.id) ?? 0),
+                      mode: block.matrix?.mode ?? "COMBINED",
+                      manual: block.questionType === "ESSAY" ? "yes" : "no",
+                    })}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          </li>
+        );
+      })}
     </ul>
   );
 }

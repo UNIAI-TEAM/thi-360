@@ -1,4 +1,5 @@
 import { type MatrixAxes, sectionGroups, sum, validateMatrix } from "./matrix";
+import { configuredCount, resolveCounts } from "./row-counts";
 import type { ExamPart, ExamQuota, ExamSection, QuotaBasis, TopicQuota } from "./types";
 
 const EPSILON = 1e-9;
@@ -159,8 +160,10 @@ export function saveBlockers(parts: readonly ExamPart[], axes: MatrixAxes): Save
       const units = section.questionCount ?? (option?.kind === "SUBJECT_CHOICE" && option.countsByPick?.length ? Math.max(...option.countsByPick) : null);
       const excess = section.mapidMode === "MATRIX" && units !== null ? section.mapidRules?.find((rule) => (rule.count ?? 0) > units) : undefined;
       if (excess && units !== null) blockers.push({ kind: "MAPID_COUNT", sectionId: section.id, blockId: null, ruleId: excess.id, units });
+      const counts = resolveCounts(section);
       for (const block of section.blocks) {
-        if (validateMatrix(block.matrix, block.questionCount, axes).some((issue) => issue.code === "PERCENT_TOTAL")) {
+        const blockCount = block.questionPercent !== undefined ? counts.of(block.id) : configuredCount(block);
+        if (validateMatrix(block.matrix, blockCount, axes).some((issue) => issue.code === "PERCENT_TOTAL")) {
           blockers.push({ kind: "MATRIX_PERCENT", sectionId: section.id, blockId: block.id });
         }
         topicIssue(block.topicQuotas, section.id, block.id);

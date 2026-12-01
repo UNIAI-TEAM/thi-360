@@ -16,13 +16,15 @@ import {
   hasCompetencyDimension,
   type MatrixAxes,
   type MatrixDimension,
+  type MatrixOrder,
   sum,
   toDimension,
   validateBlock,
 } from "../matrix";
 import { ratePercent } from "../allocation";
 import { DISPLAY_NUMBER_FORMAT } from "../display-number";
-import type { AvailableQuestionCounts, BlockMatrix, MatrixMode, MatrixUnit, QuestionBlock, QuotaBasis, QuotaEnforcement } from "../types";
+import type { MatrixEditorBlock } from "../row-counts";
+import type { AvailableQuestionCounts, BlockMatrix, MatrixMode, MatrixUnit, QuotaBasis, QuotaEnforcement } from "../types";
 import { hsaMatrixUndeclared } from "../hsa-enforcement";
 import { BlockNumberInput } from "./block-number-input";
 import { BudgetColumnNote, BudgetHint, type DifficultyBudgetCells } from "./difficulty-budget-cells";
@@ -35,8 +37,8 @@ export interface MatrixLabels {
 }
 
 interface BlockMatrixEditorProps {
-  /** Nhóm đã chuẩn hóa: chỉ tiêu riêng và số câu có giá trị (nhóm không có chỉ tiêu riêng hiện ma trận trống). */
-  block: QuestionBlock & { matrix: BlockMatrix; questionCount: number };
+  /** Nhóm đã chuẩn hóa: chỉ tiêu riêng và số câu (`null`: chưa xác định mẫu số). */
+  block: MatrixEditorBlock;
   axes: MatrixAxes;
   labels: MatrixLabels;
   competencies: ReadonlyArray<{ code: string; name: string }>;
@@ -49,6 +51,7 @@ interface BlockMatrixEditorProps {
   compact?: boolean;
   /** Ngân sách độ khó (R-16) của bảng; bỏ trống: bảng không chặn. */
   budget?: DifficultyBudgetCells;
+  order?: MatrixOrder;
 }
 
 const CELL_INPUT = "h-9 w-16 px-2";
@@ -65,16 +68,19 @@ export function BlockMatrixEditor({
   dimensions = ["GRADE", "DIFFICULTY"],
   compact = false,
   budget,
+  order = "axes",
 }: BlockMatrixEditorProps) {
   const t = useTranslations("exams.matrix");
+  const tTsa = useTranslations("exams.tsa.rows");
   const format = useFormatter();
   const titleId = useId();
   const competencySwitchId = useId();
   const competencyHintId = useId();
   const [switched, setSwitched] = useState(false);
   const { matrix } = block;
+  const count = block.questionCount;
   const percent = matrix.unit === "PERCENT";
-  const allocation = computeAllocation(block, axes);
+  const allocation = computeAllocation(block, axes, order);
   const issues = declared
     ? validateBlock(block, axes).filter(
         (issue) => issue.code === "PERCENT_TOTAL" || issue.code === "ALLOCATION_TOTAL" || issue.code === "INVALID_VALUE",
@@ -92,8 +98,9 @@ export function BlockMatrixEditor({
   const gradeEnforcement: QuotaEnforcement = matrix.gradeEnforcement ?? "REQUIRED";
   const difficultyEnforcement: QuotaEnforcement = matrix.difficultyEnforcement ?? "REQUIRED";
   const referenceOnly = gradeEnforcement === "REFERENCE" && difficultyEnforcement === "REFERENCE";
-  const rateText = (count: number) => {
-    const rate = ratePercent(count, block.questionCount);
+  const rateText = (value: number) => {
+    if (count === null) return null;
+    const rate = ratePercent(value, count);
     return rate === null ? null : t("realRate", { value: format.number(rate, { maximumFractionDigits: 1 }) });
   };
   const setEnforcement = (which: "grade" | "difficulty" | "both", value: QuotaEnforcement) => {
@@ -132,8 +139,9 @@ export function BlockMatrixEditor({
     onChange(mode === "COMBINED" ? { ...converted, difficultyEnforcement: gradeEnforcement } : converted);
   };
   const setUnit = (unit: MatrixUnit) => {
+    if (count === null) return;
     budget?.clear();
-    onChange(convertMatrixUnit(matrix, unit, block.questionCount, axes));
+    onChange(convertMatrixUnit(matrix, unit, count, axes));
   };
 
   const cellMatrix = (row: number, column: number, value: number): BlockMatrix => {
@@ -161,7 +169,7 @@ export function BlockMatrixEditor({
     }
     const codes = competencies.map((item) => item.code);
     // Một năng lực thì nhận đủ số câu của khối; nhiều năng lực để 0 cho người dùng chia.
-    const full = percent ? 100 : block.questionCount;
+    const full = percent ? 100 : (count ?? 0);
     onChange({ ...matrix, byCompetency: codes.map((code) => ({ code, value: codes.length === 1 ? full : 0 })) });
   };
   const setCompetencyValue = (index: number, value: number) =>
@@ -232,6 +240,7 @@ export function BlockMatrixEditor({
           legend={t("unit")}
           name={`${block.id}-unit`}
           value={matrix.unit}
+          disabled={count === null}
           onChange={setUnit}
           options={[
             { value: "COUNT", label: t("unitCount") },
@@ -339,9 +348,9 @@ export function BlockMatrixEditor({
               </tr>
             </tfoot>
           </MatrixTable>
-          {percent && allocation.gridConversion && (
+          {percent && (allocation.gridConversion || count === null) && (
             <ConversionPanel
-              blockCount={block.questionCount}
+              blockCount={count}
               conversion={allocation.gridConversion}
               cellLabel={(index) =>
                 `${labels.grade(axes.grades[Math.floor(index / axes.difficulties.length)] ?? "")} · ${labels.difficulty(
@@ -349,7 +358,7 @@ export function BlockMatrixEditor({
                 )}`
               }
             >
-              <MatrixTable caption={t("conversionCaption", { count: block.questionCount })} captionVisible={false}>
+              <MatrixTable caption={count === null ? tTsa("conversionCaptionUnknown") : t("conversionCaption", { count })} captionVisible={false}>
                 <thead>
                   <tr>
                     <HeadCell sticky>{t("gradeHeader")}</HeadCell>
@@ -365,17 +374,21 @@ export function BlockMatrixEditor({
                       <RowHead>{labels.grade(grade)}</RowHead>
                       {axes.difficulties.map((difficulty, column) => {
                         const index = row * axes.difficulties.length + column;
-                        const conversion = allocation.gridConversion!;
-                        return (
+                        const conversion = allocation.gridConversion;
+                        return conversion ? (
                           <ConversionCell
                             key={difficulty}
                             theoretical={number(conversion.theoretical[index] ?? 0)}
                             result={conversion.results[index] ?? 0}
                             bonus={conversion.bonus[index] ?? false}
                           />
+                        ) : (
+                          <td key={difficulty} className="border-b border-border px-2 py-1.5 text-right whitespace-nowrap text-text-muted">
+                            —
+                          </td>
                         );
                       })}
-                      <TotalCell last>{number(allocation.rowTotals[row] ?? 0)}</TotalCell>
+                      <TotalCell last>{count === null ? "—" : number(allocation.rowTotals[row] ?? 0)}</TotalCell>
                     </tr>
                   ))}
                 </tbody>
@@ -452,14 +465,17 @@ export function BlockMatrixEditor({
                               )}
                             </div>
                           </td>
-                          {percent && dimension.conversion && (
-                            <ConversionCell
-                              theoretical={number(dimension.conversion.theoretical[index] ?? 0)}
-                              result={dimension.conversion.results[index] ?? 0}
-                              bonus={dimension.conversion.bonus[index] ?? false}
-                              rate={rateText(dimension.conversion.results[index] ?? 0)}
-                            />
-                          )}
+                          {percent &&
+                            (dimension.conversion ? (
+                              <ConversionCell
+                                theoretical={number(dimension.conversion.theoretical[index] ?? 0)}
+                                result={dimension.conversion.results[index] ?? 0}
+                                bonus={dimension.conversion.bonus[index] ?? false}
+                                rate={rateText(dimension.conversion.results[index] ?? 0)}
+                              />
+                            ) : (
+                              <td className="border-b border-border px-2 py-1.5 text-right whitespace-nowrap text-text-muted">—</td>
+                            ))}
                         </tr>
                       );
                     })}
@@ -468,7 +484,7 @@ export function BlockMatrixEditor({
                     <tr>
                       <RowHead footer>{t("total")}</RowHead>
                       <TotalCell strong state={totalState(dimension.key === "byGrade" ? "GRADE" : "DIFFICULTY")}>{totalText(inputTotal)}</TotalCell>
-                      {percent && <TotalCell strong>{t("questionsValue", { count: countTotal })}</TotalCell>}
+                      {percent && <TotalCell strong>{count === null ? "—" : t("questionsValue", { count: countTotal })}</TotalCell>}
                     </tr>
                   </tfoot>
                 </MatrixTable>
@@ -543,13 +559,16 @@ export function BlockMatrixEditor({
                           )}
                         </div>
                       </td>
-                      {percent && conversion && (
-                        <ConversionCell
-                          theoretical={number(conversion.theoretical[index] ?? 0)}
-                          result={conversion.results[index] ?? 0}
-                          bonus={conversion.bonus[index] ?? false}
-                        />
-                      )}
+                      {percent &&
+                        (conversion ? (
+                          <ConversionCell
+                            theoretical={number(conversion.theoretical[index] ?? 0)}
+                            result={conversion.results[index] ?? 0}
+                            bonus={conversion.bonus[index] ?? false}
+                          />
+                        ) : (
+                          <td className="border-b border-border px-2 py-1.5 text-right whitespace-nowrap text-text-muted">—</td>
+                        ))}
                     </tr>
                   );
                 })}
@@ -558,7 +577,7 @@ export function BlockMatrixEditor({
                 <tr>
                   <RowHead footer>{t("total")}</RowHead>
                   <TotalCell strong state={totalState("COMPETENCY")}>{totalText(allocation.competency.inputTotal)}</TotalCell>
-                  {percent && <TotalCell strong>{t("questionsValue", { count: allocation.competency.total })}</TotalCell>}
+                  {percent && <TotalCell strong>{count === null ? "—" : t("questionsValue", { count: allocation.competency.total })}</TotalCell>}
                 </tr>
               </tfoot>
             </MatrixTable>
@@ -568,15 +587,19 @@ export function BlockMatrixEditor({
 
       {questionBasis ? (
         <AllocationStatus
-          blockCount={block.questionCount}
+          blockCount={count}
           totals={[
             ...(matrix.mode === "COMBINED"
-              ? [{ label: null, total: allocation.total, pending: referenceOnly && allocation.total === 0 }]
+              ? [{ label: null, total: percent && count === null ? null : allocation.total, pending: referenceOnly && allocation.total === 0 }]
               : [
-                  ...(dimensions.includes("GRADE") ? [{ label: t("byGradeCaption"), total: allocation.gradeTotal, pending: gradeEnforcement === "REFERENCE" && allocation.gradeTotal === 0 }] : []),
-                  ...(dimensions.includes("DIFFICULTY") ? [{ label: t("byDifficultyCaption"), total: allocation.difficultyTotal, pending: difficultyEnforcement === "REFERENCE" && allocation.difficultyTotal === 0 }] : []),
+                  ...(dimensions.includes("GRADE")
+                    ? [{ label: t("byGradeCaption"), total: percent && count === null ? null : allocation.gradeTotal, pending: gradeEnforcement === "REFERENCE" && allocation.gradeTotal === 0 }]
+                    : []),
+                  ...(dimensions.includes("DIFFICULTY")
+                    ? [{ label: t("byDifficultyCaption"), total: percent && count === null ? null : allocation.difficultyTotal, pending: difficultyEnforcement === "REFERENCE" && allocation.difficultyTotal === 0 }]
+                    : []),
                 ]),
-            ...(!compact && allocation.competency ? [{ label: t("byCompetencyCaption"), total: allocation.competency.total }] : []),
+            ...(!compact && allocation.competency ? [{ label: t("byCompetencyCaption"), total: percent && count === null ? null : allocation.competency.total }] : []),
           ]}
           messages={issueMessages}
           declared={declared}
@@ -728,36 +751,45 @@ function ConversionPanel({
   cellLabel,
   children,
 }: {
-  blockCount: number;
-  conversion: Apportionment;
+  blockCount: number | null;
+  conversion: Apportionment | null;
   cellLabel: (index: number) => string;
   children: ReactNode;
 }) {
   const t = useTranslations("exams.matrix");
+  const tTsa = useTranslations("exams.tsa.rows");
   const format = useFormatter();
   const headingId = useId();
-  const bonusCells = conversion.bonus
-    .map((bonus, index) => (bonus ? index : -1))
-    .filter((index) => index >= 0)
-    .map((index) =>
-      t("remainderCell", {
-        cell: cellLabel(index),
-        fraction: format.number((conversion.theoretical[index] ?? 0) - Math.floor((conversion.theoretical[index] ?? 0) + 1e-9), DISPLAY_NUMBER_FORMAT),
-      }),
-    );
+  const bonusCells = conversion
+    ? conversion.bonus
+        .map((bonus, index) => (bonus ? index : -1))
+        .filter((index) => index >= 0)
+        .map((index) =>
+          t("remainderCell", {
+            cell: cellLabel(index),
+            fraction: format.number((conversion.theoretical[index] ?? 0) - Math.floor((conversion.theoretical[index] ?? 0) + 1e-9), DISPLAY_NUMBER_FORMAT),
+          }),
+        )
+    : [];
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3 rounded-md border border-border bg-subtle p-3">
       <h4 id={headingId} className="text-label font-semibold text-text">
-        {t("conversionTitle", { count: blockCount })}
+        {blockCount === null ? tTsa("conversionTitleUnknown") : t("conversionTitle", { count: blockCount })}
       </h4>
       {children}
       <ol className="ml-5 list-decimal space-y-1 text-body text-text-secondary">
         <li>{t("steps.theoretical")}</li>
-        <li>{t("steps.floor", { floor: conversion.floorTotal, missing: conversion.missing })}</li>
         <li>
-          {conversion.missing > 0
-            ? t("steps.remainder", { cells: bonusCells.join("; ") })
-            : t("steps.noRemainder")}
+          {conversion === null || blockCount === null
+            ? tTsa("conversionFloorUnknown")
+            : t("steps.floor", { floor: conversion.floorTotal, missing: conversion.missing })}
+        </li>
+        <li>
+          {conversion === null || blockCount === null
+            ? tTsa("conversionRemainderUnknown")
+            : conversion.missing > 0
+              ? t("steps.remainder", { cells: bonusCells.join("; ") })
+              : t("steps.noRemainder")}
         </li>
         <li>{t("steps.review")}</li>
       </ol>
@@ -772,43 +804,69 @@ function AllocationStatus({
   messages,
   declared,
 }: {
-  blockCount: number;
+  blockCount: number | null;
   /** `pending`: chiều chỉ để tham khảo và chưa có số (ví dụ HSA Tiếng Anh chờ chuyên gia): không báo thiếu. */
-  totals: Array<{ label: string | null; total: number; pending?: boolean }>;
+  totals: Array<{ label: string | null; total: number | null; pending?: boolean }>;
   messages: Array<{ text: string; over: boolean }>;
   /** `false`: chỉ tiêu riêng của nhóm chưa khai, chưa báo thiếu hay vượt. */
   declared: boolean;
 }) {
   const t = useTranslations("exams.matrix");
+  const tTsa = useTranslations("exams.tsa.rows");
   const ok = messages.length === 0;
   return (
     <div className="flex flex-col gap-2 rounded-md border border-border p-3">
       {totals.map(({ label, total, pending = false }, index) => {
         const meterId = `${index}-${label ?? "all"}`;
-        const difference = total - blockCount;
+        if (blockCount === null) {
+          const allocatedText = total === null ? tTsa("matrixAllocatedUnknown") : tTsa("matrixAllocatedNoDenom", { allocated: total });
+          const meterText = total === null ? tTsa("matrixMeterUnknown") : tTsa("matrixMeterNoDenom", { allocated: total });
+          return (
+            <div key={meterId} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="text-body text-text">
+                {label ? `${label}: ` : ""}
+                {allocatedText}
+              </span>
+              <div
+                role="meter"
+                data-state="neutral"
+                aria-label={meterText}
+                aria-valuemin={0}
+                aria-valuemax={Math.max(total ?? 0, 1)}
+                aria-valuenow={total ?? 0}
+                aria-valuetext={meterText}
+                className="h-2 w-40 max-w-full overflow-hidden rounded-full bg-subtle"
+              >
+                <div className="h-full rounded-full bg-text-muted" style={{ width: "0%" }} />
+              </div>
+            </div>
+          );
+        }
+        const resolvedTotal = total ?? 0;
+        const difference = resolvedTotal - blockCount;
         const state = !declared || pending ? "neutral" : difference > 0 ? "over" : difference < 0 ? "under" : "exact";
         const valueText =
           state === "over"
-            ? t("meterOver", { allocated: total, count: blockCount, over: difference })
+            ? t("meterOver", { allocated: resolvedTotal, count: blockCount, over: difference })
             : state === "under"
-              ? t("meterUnder", { allocated: total, count: blockCount, short: -difference })
+              ? t("meterUnder", { allocated: resolvedTotal, count: blockCount, short: -difference })
               : state === "exact"
-                ? t("meterExact", { allocated: total, count: blockCount })
-                : t("allocatedMeter", { allocated: total, count: blockCount });
-        const filled = blockCount > 0 ? Math.min(100, Math.max(0, (total / blockCount) * 100)) : total > 0 ? 100 : 0;
+                ? t("meterExact", { allocated: resolvedTotal, count: blockCount })
+                : t("allocatedMeter", { allocated: resolvedTotal, count: blockCount });
+        const filled = blockCount > 0 ? Math.min(100, Math.max(0, (resolvedTotal / blockCount) * 100)) : resolvedTotal > 0 ? 100 : 0;
         return (
           <div key={meterId} className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="text-body text-text">
               {label ? `${label}: ` : ""}
-              {t("allocated", { allocated: total, count: blockCount })}
+              {t("allocated", { allocated: resolvedTotal, count: blockCount })}
             </span>
             <div
               role="meter"
               data-state={state}
-              aria-label={t("allocatedMeter", { allocated: total, count: blockCount })}
+              aria-label={t("allocatedMeter", { allocated: resolvedTotal, count: blockCount })}
               aria-valuemin={0}
-              aria-valuemax={Math.max(blockCount, total, 1)}
-              aria-valuenow={total}
+              aria-valuemax={Math.max(blockCount, resolvedTotal, 1)}
+              aria-valuenow={resolvedTotal}
               aria-valuetext={valueText}
               className="h-2 w-40 max-w-full overflow-hidden rounded-full bg-subtle"
             >
@@ -831,10 +889,12 @@ function AllocationStatus({
         );
       })}
       {ok ? (
-        <p className="flex items-center gap-1.5 text-body text-success">
-          <CircleCheck aria-hidden className="size-4 shrink-0" />
-          {t("matches")}
-        </p>
+        blockCount !== null && (
+          <p className="flex items-center gap-1.5 text-body text-success">
+            <CircleCheck aria-hidden className="size-4 shrink-0" />
+            {t("matches")}
+          </p>
+        )
       ) : (
         <ul className="flex flex-col gap-1">
           {messages.map((message, index) => (

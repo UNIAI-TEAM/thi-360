@@ -9,6 +9,7 @@ import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { examTabHref } from "../editor-tabs";
 import { countOf, type MatrixAxes, sectionsPoints, sum, type StructureIssue } from "../matrix";
+import { configuredCount, resolveCounts } from "../row-counts";
 import type { ExamPart, ExamSectionState, ExamSection, ExamTiming, StructureCombination } from "../types";
 import { BlockNumberInput } from "./block-number-input";
 import type { MatrixLabels } from "./block-matrix-editor";
@@ -366,7 +367,10 @@ function SectionsTable({
           <tbody>
             {part.sections.map((section) => {
               const subject = names.subject(section.subjectCode);
-              const allocated = sum(section.blocks.map(countOf));
+              const counts = resolveCounts(section);
+              const allocated = sum(
+                section.blocks.map((block) => (block.questionPercent !== undefined ? (counts.of(block.id) ?? 0) : (configuredCount(block) ?? 0))),
+              );
               return (
                 <tr key={section.id}>
                   <th scope="row" className="border-b border-border px-3 py-2 text-left font-medium text-text">

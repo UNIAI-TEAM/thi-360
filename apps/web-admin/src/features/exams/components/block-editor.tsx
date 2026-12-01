@@ -19,6 +19,7 @@ import { useSupportsMapidRules } from "../hsa-enforcement";
 import { mapidViewMode } from "../mapid-rules";
 import { rowCount } from "../literature-rows";
 import { useAvailableQuestions } from "../queries";
+import { configuredCount, configuredSets, resolveCounts, rowMatrixBlock } from "../row-counts";
 import type { RawInputStore } from "../subject-forms/raw-input-store";
 import type { ExamSection, ExamTemplate, KnowledgeScope, QuestionBlock } from "../types";
 import { applyBlockPatch, droppedSlotIndexes, rateSetMismatch, resizeSets, switchSetMode, withEveryChildDefault } from "./block-form";
@@ -180,19 +181,25 @@ export function BlockEditor({
   const isSet = isSetBlock(block);
   const flexible = isFlexibleSet(block);
   const everyChildDefault = templateCode != null && EVERY_CHILD_DEFAULT_TEMPLATES.includes(templateCode);
-  const remainder = block.questionCount === null;
+  const counts = resolveCounts(section, budgetCount);
+  const isPercentRow = block.questionPercent !== undefined;
+  const configured = configuredCount(block);
+  const sets = configuredSets(block);
+  const remainder = configured === null && !isPercentRow;
   // Môn chỉ có một nhóm lấy phần còn lại (R1-5): nhóm khác đã giữ thì ô này khóa, trừ khi chính nhóm này đang giữ.
-  const remainderTaken = !remainder && section.blocks.some((other) => other.id !== block.id && other.questionCount === null);
-  const questionCount = block.questionCount ?? 0;
+  const remainderTaken = !remainder && section.blocks.some((other) => other.id !== block.id && configuredCount(other) === null && other.questionPercent === undefined);
+  const resolvedCount = counts.of(block.id);
+  const questionCount = isPercentRow ? (resolvedCount ?? 0) : (configured ?? 0);
+  const inputCount = configured ?? 0;
   const matrix = block.matrix ?? emptyMatrix();
   const budget = useDifficultyBudget({ section, blockId: block.id, count: budgetCount, axes, level: labels.difficulty, rawInputs });
-  const editableMatrix = { ...block, matrix, questionCount };
 
   // Nguồn đếm theo phạm vi có hiệu lực, dạng trả lời và điều kiện audio của môn (H38, R-130): cùng bộ lọc với bảng nhóm của môn.
   const availableInput = blockAvailableInput(block, section, subjectCode);
   const availableQuery = useAvailableQuestions(availableInput);
   const applyRateCount = (count: number) => {
-    if (isSet && !flexible) setSets(count / (block.setSize ?? 1), block.setSize ?? 1);
+    const size = sets.size ?? 1;
+    if (isSet && !flexible) setSets(count / size, size);
     else update({ questionCount: count });
   };
   const availableState = availableQuery.isError ? "error" : availableQuery.data ? "ready" : "loading";
@@ -206,10 +213,11 @@ export function BlockEditor({
   // Giá trị bật sẵn của bài ôn là dữ liệu, không chỉ hiển thị: mọi thay đổi của nhóm đi qua đây.
   const update = (patch: Partial<QuestionBlock>) => {
     const patched = applyBlockPatch(block, patch);
+    const patchedCount = configuredCount(patched);
     const percentRows = patched.topicQuotas?.some((quota) => quota.percent !== undefined && quota.percent !== null) ?? false;
     const next =
-      patched.questionCount !== null && patched.questionCount !== block.questionCount && percentRows
-        ? { ...patched, topicQuotas: applyTopicTotal(patched.topicQuotas ?? [], patched.questionCount) }
+      patchedCount !== null && patchedCount !== configured && percentRows
+        ? { ...patched, topicQuotas: applyTopicTotal(patched.topicQuotas ?? [], patchedCount) }
         : patched;
     onChange(everyChildDefault ? withEveryChildDefault(next) : next);
   };
@@ -231,8 +239,8 @@ export function BlockEditor({
         setDroppedSlots([]);
         return;
       }
-      const setSize = Math.max(isSet ? (block.setSize ?? questionCount) : questionCount, 1);
-      const setCount = isSet ? Math.max(block.setCount ?? 1, 1) : 1;
+      const setSize = Math.max(isSet ? (sets.size ?? questionCount) : questionCount, 1);
+      const setCount = isSet ? Math.max(sets.count ?? 1, 1) : 1;
       update({ questionType, setCount, setSize, questionCount: setCount * setSize, childAnswerType: null, expectedScoring });
     } else {
       update({
@@ -297,7 +305,7 @@ export function BlockEditor({
     isSet && questionCount > 0
       ? flexible
         ? tForm("summary.flexible", { count: questionCount, points: maxPoints })
-        : tForm("summary.sets", { sets: block.setCount ?? 0, size: block.setSize ?? 0, count: questionCount, points: maxPoints })
+        : tForm("summary.sets", { sets: sets.count ?? 0, size: sets.size ?? 0, count: questionCount, points: maxPoints })
       : block.questionType === "TRUE_FALSE" && questionCount > 0 && statements > 0
         ? tForm("summary.trueFalse", { count: questionCount, statements: questionCount * statements, points: maxPoints })
         : null;
@@ -438,7 +446,7 @@ export function BlockEditor({
                     {...controlProps}
                     {...lockProps(controlProps)}
                     data-field={anchor("questionCount")}
-                    value={questionCount}
+                    value={inputCount}
                     onValueChange={(value) => update({ questionCount: value })}
                   />
                 )}
@@ -451,8 +459,8 @@ export function BlockEditor({
                       {...controlProps}
                       {...lockProps(controlProps)}
                       data-field={anchor("setCount")}
-                      value={block.setCount ?? 0}
-                      onValueChange={(value) => setSets(value, block.setSize ?? 0)}
+                      value={sets.count ?? 0}
+                      onValueChange={(value) => setSets(value, sets.size ?? 0)}
                     />
                   )}
                 </FormField>
@@ -462,8 +470,8 @@ export function BlockEditor({
                       {...controlProps}
                       {...lockProps(controlProps)}
                       data-field={anchor("setSize")}
-                      value={block.setSize ?? 0}
-                      onValueChange={(value) => setSets(block.setCount ?? 0, value)}
+                      value={sets.size ?? 0}
+                      onValueChange={(value) => setSets(sets.count ?? 0, value)}
                     />
                   )}
                 </FormField>
@@ -499,7 +507,7 @@ export function BlockEditor({
                   {...controlProps}
                   {...lockProps(controlProps)}
                   data-field={anchor("questionCount")}
-                  value={questionCount}
+                  value={inputCount}
                   disabled={remainder}
                   onValueChange={(value) => update({ questionCount: value })}
                 />
@@ -542,7 +550,7 @@ export function BlockEditor({
         <p role="status" className="rounded-md border border-info/30 bg-info-bg px-3 py-2 text-body text-info">
           {flexible
             ? tForm("slots.droppedToTotal", { list: droppedSlots.join(", ") })
-            : tForm("slots.dropped", { sets: block.setCount ?? 0, list: droppedSlots.join(", ") })}
+            : tForm("slots.dropped", { sets: sets.count ?? 0, list: droppedSlots.join(", ") })}
         </p>
       )}
 
@@ -579,6 +587,7 @@ export function BlockEditor({
         onChange={update}
         onAddMapid={() => setMapidRequest((count) => count + 1)}
         mapidManaged={mapidMode !== null}
+        count={questionCount}
       />
 
       {isSet && <BlockSetConditions block={block} reference={reference} subjectCode={subjectCode} onChange={update} commandCount={commandCount} locked={rowsLocked} />}
@@ -635,7 +644,7 @@ export function BlockEditor({
             <>
               <BlockMatrixEditor
                 key={block.id}
-                block={editableMatrix}
+                block={rowMatrixBlock(block, matrix, counts)}
                 axes={axes}
                 labels={labels}
                 competencies={competencies.length ? matrixCompetencies : []}
@@ -758,10 +767,12 @@ function BlockRowInfo({ block, section, partTotal, rowsLocked, rateAllowed, lock
   const format = useFormatter();
   const rateId = useId();
   const errorId = useId();
-  const count = block.questionCount;
+  const counts = resolveCounts(section);
+  const configured = configuredCount(block);
+  const count = block.questionPercent !== undefined ? counts.of(block.id) : configured;
   const isSet = isSetBlock(block);
   const flexible = isFlexibleSet(block);
-  const setSize = block.setSize ?? 0;
+  const setSize = configuredSets(block).size ?? 0;
   const audio = sectionAudio(section);
   const total = partTotal !== null && partTotal > 0 ? partTotal : null;
   const share = blockShare(count, partTotal);

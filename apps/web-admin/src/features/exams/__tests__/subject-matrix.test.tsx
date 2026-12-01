@@ -4,10 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import reference from "@/test/fixtures/content-reference.json";
 import { renderWithProviders } from "@/test/render";
 import { ExamStructureView } from "../components/exam-structure-view";
+import * as plan from "../answer-quota-plan";
 import { remainderGroupCount, resolveQuotaCounts, sectionCaseCounts, subjectAllocation } from "../subject-matrix";
 import en from "../../../messages/en.json";
 import vi_ from "../../../messages/vi.json";
 import { ExamsBackend } from "./fake-exams-backend";
+
+vi.mock("../answer-quota-plan", { spy: true });
 
 // Danh mục là dữ liệu của lane Nội dung; ở nhánh thật chưa có client, dùng danh mục mẫu.
 vi.mock(import("@/features/content/api"), async (importOriginal) => {
@@ -303,5 +306,166 @@ describe("khóa dịch", () => {
       // Khóa của ô và công tắc đã bỏ khỏi nhóm lấy câu.
       expect(Object.keys(messages.exams.structure.block)).not.toEqual(expect.arrayContaining(["shuffle", "shuffleRules"]));
     }
+  });
+});
+
+describe("chỉ tiêu dạng trả lời TSA và đường cũ 9 kỳ (AC-6)", () => {
+  const emptySection = (subjectCode: string, questionCount: number, answerQuotas: ReturnType<typeof mathSection>["answerQuotas"]): ReturnType<typeof mathSection> => ({
+    id: `sec-${subjectCode}`,
+    subjectCode,
+    questionCount,
+    knowledgeScope: null,
+    answerQuotas,
+    matrix: null,
+    choiceGroup: null,
+    blocks: [],
+  });
+
+  it("danh sách trộn Hóa 13 câu: 50% EXACT + 10% AT_LEAST → 7 và 2; 35/35/10 → 5/4/2 và đảo 4/5/2", () => {
+    const mixed2 = subjectAllocation(
+      emptySection("HOA", 13, {
+        unit: "PERCENT",
+        items: [
+          { answerType: "SINGLE_CHOICE", value: 50 },
+          { answerType: "SHORT_ANSWER", value: 10, operator: "AT_LEAST" },
+        ],
+      }),
+      AXES,
+      13,
+      { kindHasRules: true },
+    );
+    expect(mixed2.answerTypes?.map((row) => [row.key, row.quota, row.term?.operator])).toEqual([
+      ["SINGLE_CHOICE", 7, "EXACT"],
+      ["SHORT_ANSWER", 2, "AT_LEAST"],
+    ]);
+
+    const three = subjectAllocation(
+      emptySection("HOA", 13, {
+        unit: "PERCENT",
+        items: [
+          { answerType: "SINGLE_CHOICE", value: 35 },
+          { answerType: "TRUE_FALSE", value: 35 },
+          { answerType: "SHORT_ANSWER", value: 10, operator: "AT_LEAST" },
+        ],
+      }),
+      AXES,
+      13,
+      { kindHasRules: true },
+    );
+    expect(three.answerTypes?.map((row) => [row.key, row.quota])).toEqual([
+      ["SINGLE_CHOICE", 5],
+      ["TRUE_FALSE", 4],
+      ["SHORT_ANSWER", 2],
+    ]);
+
+    const swapped = subjectAllocation(
+      emptySection("HOA", 13, {
+        unit: "PERCENT",
+        items: [
+          { answerType: "TRUE_FALSE", value: 35 },
+          { answerType: "SINGLE_CHOICE", value: 35 },
+          { answerType: "SHORT_ANSWER", value: 10, operator: "AT_LEAST" },
+        ],
+      }),
+      AXES,
+      13,
+      { kindHasRules: true },
+    );
+    expect(swapped.answerTypes?.map((row) => [row.key, row.quota])).toEqual([
+      ["TRUE_FALSE", 5],
+      ["SINGLE_CHOICE", 4],
+      ["SHORT_ANSWER", 2],
+    ]);
+  });
+
+  it("hai mục SHORT_ANSWER tập rời {INTEGER} 5 và {DECIMAL} 8 (COUNT, 13): hai hàng theo khóa, không ghi đè", () => {
+    const result = subjectAllocation(
+      emptySection("HOA", 13, {
+        unit: "COUNT",
+        items: [
+          { answerType: "SHORT_ANSWER", value: 5, answerFormats: ["INTEGER"] },
+          { answerType: "SHORT_ANSWER", value: 8, answerFormats: ["DECIMAL"] },
+        ],
+      }),
+      AXES,
+      13,
+      { kindHasRules: true },
+    );
+    expect(result.answerTypes?.map((row) => [row.key, row.quota])).toEqual([
+      ["SHORT_ANSWER{INTEGER}", 5],
+      ["SHORT_ANSWER{DECIMAL}", 8],
+    ]);
+  });
+
+  it("Toán TSA 40 câu tỷ lệ lẻ 50 / 27,5 / 17,5 / 5 → 20 / 11 / 7 / 2", () => {
+    const result = subjectAllocation(
+      emptySection("TOAN", 40, {
+        unit: "PERCENT",
+        items: [
+          { answerType: "SINGLE_CHOICE", value: 50 },
+          { answerType: "TRUE_FALSE", value: 27.5 },
+          { answerType: "SHORT_ANSWER", value: 17.5 },
+          { answerType: "MATCHING", value: 5 },
+        ],
+      }),
+      AXES,
+      40,
+      { kindHasRules: true },
+    );
+    expect(result.answerTypes?.map((row) => [row.key, row.quota])).toEqual([
+      ["SINGLE_CHOICE", 20],
+      ["TRUE_FALSE", 11],
+      ["SHORT_ANSWER", 7],
+      ["MATCHING", 2],
+    ]);
+  });
+
+  it("danh sách 9 kỳ không gọi resolveAnswerQuotas (kiểm chứng bằng đối chứng dương trên spy)", () => {
+    const spy = vi.spyOn(plan, "resolveAnswerQuotas").mockImplementation(() => {
+      throw new Error("resolveAnswerQuotas called");
+    });
+
+    // Đối chứng dương: chứng minh spy chặn đúng lời gọi bên trong subject-matrix.ts.
+    expect(() =>
+      subjectAllocation(
+        emptySection("TOAN", 40, {
+          unit: "PERCENT",
+          items: [
+            { answerType: "SINGLE_CHOICE", value: 50 },
+            { answerType: "TRUE_FALSE", value: 27.5 },
+            { answerType: "SHORT_ANSWER", value: 17.5 },
+            { answerType: "MATCHING", value: 5 },
+          ],
+        }),
+        AXES,
+        40,
+        { kindHasRules: true },
+      ),
+    ).toThrow("resolveAnswerQuotas called");
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockClear();
+
+    const nineKindPercent = subjectAllocation(
+      emptySection("TOAN", 17, {
+        unit: "PERCENT",
+        items: [
+          { answerType: "SINGLE_CHOICE", value: 70 },
+          { answerType: "SHORT_ANSWER", value: 30 },
+        ],
+      }),
+      AXES,
+      17,
+    );
+    const nineKindCount = subjectAllocation(mathSection(), AXES, 50);
+
+    expect(spy).not.toHaveBeenCalled();
+    expect(nineKindPercent.answerTypes?.map((row) => [row.key, row.quota])).toEqual([
+      ["SINGLE_CHOICE", 12],
+      ["SHORT_ANSWER", 5],
+    ]);
+    expect(nineKindCount.answerTypes?.map((row) => [row.key, row.quota])).toEqual([
+      ["SINGLE_CHOICE", 35],
+      ["SHORT_ANSWER", 15],
+    ]);
   });
 });

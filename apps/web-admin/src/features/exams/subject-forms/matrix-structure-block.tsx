@@ -23,6 +23,7 @@ import { ratePercent } from "../allocation";
 import { formatNumberText, parseNumberText, parsePercentText } from "../components/block-number-input";
 import { LOCKED_FIELD } from "../components/locked-field";
 import { isFlexibleSet } from "../matrix";
+import { configuredCount, configuredSets } from "../row-counts";
 import type { QuestionBlock } from "../types";
 import { subjectFormLimits } from "./limits";
 import { LockReason } from "./lock-reason";
@@ -367,7 +368,7 @@ export function MatrixStructureBlock({
     }
     const fixedSum = activeBlocks
       .filter((item) => item.questionType === "QUESTION_SET" && !isFlexibleSet(item))
-      .reduce((acc, item) => acc + (item.questionCount ?? 0), 0);
+      .reduce((acc, item) => acc + (configuredCount(item) ?? 0), 0);
     const pool = Math.max(0, (total ?? 0) - fixedSum);
     const counts = percentsToCounts(
       percentEditableBlocks.map((item) => next[item.id]!),
@@ -434,7 +435,7 @@ export function MatrixStructureBlock({
     const result: Array<{ from: number; to: number } | null> = [];
     let cursor = 1;
     for (const block of activeBlocks) {
-      const count = block.questionCount ?? 0;
+      const count = configuredCount(block) ?? 0;
       if (count <= 0) {
         result.push(null);
       } else {
@@ -448,7 +449,7 @@ export function MatrixStructureBlock({
   const rollupSummary = useMemo(() => {
     const byType = new Map<QuestionType, number>();
     for (const block of activeBlocks) {
-      const count = block.questionCount ?? 0;
+      const count = configuredCount(block) ?? 0;
       if (count <= 0) continue;
       const type = block.questionType ?? "SINGLE_CHOICE";
       byType.set(type, (byType.get(type) ?? 0) + count);
@@ -606,7 +607,8 @@ export function MatrixStructureBlock({
               const isSet = effectiveType === "QUESTION_SET";
               const flexible = isSet && isFlexibleSet(block);
               const isFixedSet = isSet && !flexible;
-              const blockCount = block.questionCount ?? 0;
+              const blockCount = configuredCount(block) ?? 0;
+              const { count: rawSetCount, size: rawSetSize } = configuredSets(block);
               const rawName = block.name.trim();
               const baseLabel = locale === "vi" && rawName ? rawName : formatLabel(effectiveType);
               const sameLabelBlocks = activeBlocks.filter((item) => {
@@ -714,7 +716,7 @@ export function MatrixStructureBlock({
                         {!flexible ? (
                           <div className="flex flex-wrap items-start gap-1.5">
                             <MatrixInlineNumber
-                              value={block.setCount ?? 1}
+                              value={rawSetCount ?? 1}
                               ariaLabel={t("rowSetsAria", { name: displayName })}
                               field={setsField}
                               blockId={block.id}
@@ -726,7 +728,7 @@ export function MatrixStructureBlock({
                             />
                             <span className="pt-2 text-caption text-text-secondary">{t("setTimesUnit")}</span>
                             <MatrixInlineNumber
-                              value={block.setSize ?? 3}
+                              value={rawSetSize ?? 3}
                               ariaLabel={t("rowSetSizeAria", { name: displayName })}
                               field={setSizeField}
                               raw={raw}

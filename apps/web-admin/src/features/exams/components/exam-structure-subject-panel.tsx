@@ -9,6 +9,7 @@ import { ratePercent } from "../allocation";
 import { convertValuesByUnit, emptyMatrix, isSetBlock, type MatrixAxes, sum } from "../matrix";
 import { useAvailableQuestions, useSubjectAvailableQuestions } from "../queries";
 import { referenceEntries, referenceToMatrix, type ReferenceEntry } from "../reference-distribution";
+import { configuredCount, configuredSets, resolveCounts, subjectMatrixBlock } from "../row-counts";
 import { effectiveScopeSource, groupAnswerType, remainderGroupCount, sectionCaseCounts, subjectAllocation, subjectAudioGroups, type QuotaRow } from "../subject-matrix";
 import type { RawInputStore } from "../subject-forms/raw-input-store";
 import type { AnswerQuotas, ExamPart, ExamQuota, ExamSection, ExamTemplate, KnowledgeScope, MatrixUnit, QuestionBlock } from "../types";
@@ -127,7 +128,7 @@ export function ExamStructureSubjectPanel({
   const undeclaredRows = allocation.answerTypes?.filter((row) => !usedTypes.has(row.key as QuestionType)) ?? [];
 
   const matrixBlock: QuestionBlock | null = section.matrix
-    ? { ...newBlock(subjectName), id: section.id, questionCount: count ?? 0, matrix: section.matrix }
+    ? { ...newBlock(subjectName), id: section.id, matrix: section.matrix }
     : null;
   const budget = useDifficultyBudget({ section, blockId: null, count: cases.at(-1) ?? null, axes, level: labels.difficulty, rawInputs });
   const matrixVaries = section.matrix?.unit === "COUNT" && varies;
@@ -407,7 +408,7 @@ export function ExamStructureSubjectPanel({
               {matrixVaries && <p className="text-caption text-danger">{t("countVariesError")}</p>}
               <BlockMatrixEditor
                 key={`${section.id}-${count}`}
-                block={{ ...matrixBlock, matrix: section.matrix, questionCount: count ?? 0 }}
+                block={subjectMatrixBlock(matrixBlock, section.matrix, count)}
                 axes={axes}
                 labels={labels}
                 competencies={[]}
@@ -553,9 +554,13 @@ function GroupList({
   const tRows = useTranslations("exams.structure.blockForm.rows");
   const headingId = useId();
   const format = useFormatter();
+  const counts = resolveCounts(section, total);
   const audio = sectionAudio(section);
   const percentText = (rate: number | null) => (rate === null ? "—" : t("rate", { value: format.number(rate, { maximumFractionDigits: 1 }) }));
-  const questionsOf = (block: QuestionBlock) => block.questionCount ?? allocationRemainder ?? 0;
+  const questionsOf = (block: QuestionBlock) => {
+    if (block.questionPercent !== undefined) return counts.of(block.id) ?? 0;
+    return configuredCount(block) ?? allocationRemainder ?? 0;
+  };
   const rateText = (block: QuestionBlock) => percentText(audio ? blockShare(questionsOf(block), partTotal) : total === null ? null : ratePercent(questionsOf(block), total));
   const typeLabel = (type: QuestionType) => tContent(`questionType.${type}`);
 
@@ -569,17 +574,26 @@ function GroupList({
   };
   const remainderGroups = remainderGroupCount(section.blocks);
   const countText = (block: QuestionBlock) => {
-    if (block.questionCount === null) return remainderGroups > 1 ? t("countRemainderInvalid") : t("countRemainder", { count: allocationRemainder ?? 0 });
-    if (isSetBlock(block) && block.setCount && block.setSize) {
-      return t("countSets", { sets: block.setCount, size: block.setSize, total: block.questionCount });
+    if (block.questionPercent !== undefined) {
+      const resolved = counts.of(block.id);
+      return resolved === null ? "—" : t("count", { count: resolved });
     }
-    return t("count", { count: block.questionCount });
+    const configured = configuredCount(block);
+    if (configured === null) return remainderGroups > 1 ? t("countRemainderInvalid") : t("countRemainder", { count: allocationRemainder ?? 0 });
+    const { count: setCount, size: setSize } = configuredSets(block);
+    if (isSetBlock(block) && setCount && setSize) {
+      return t("countSets", { sets: setCount, size: setSize, total: configured });
+    }
+    return t("count", { count: configured });
   };
   /** Cột "Số lượng": cách lấy (số chùm × cỡ chùm hoặc số câu đơn); tổng câu của dòng ở cột "Tổng câu". */
   const quantityText = (block: QuestionBlock) => {
-    if (block.questionCount === null) return countText(block);
-    if (isSetBlock(block)) return block.setCount && block.setSize ? t("quantitySets", { sets: block.setCount, size: block.setSize }) : t("count", { count: block.questionCount });
-    return t("quantitySingle", { count: block.questionCount });
+    if (block.questionPercent !== undefined) return countText(block);
+    const configured = configuredCount(block);
+    if (configured === null) return countText(block);
+    const { count: setCount, size: setSize } = configuredSets(block);
+    if (isSetBlock(block)) return setCount && setSize ? t("quantitySets", { sets: setCount, size: setSize }) : t("count", { count: configured });
+    return t("quantitySingle", { count: configured });
   };
   const scopeText = (block: QuestionBlock) => {
     const source = effectiveScopeSource(block, section);

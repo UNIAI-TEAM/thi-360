@@ -1,5 +1,6 @@
 import { apportionByPercent, type MatrixAxes, sum } from "./matrix";
-import type { BlockMatrix, ExamSection, QuestionBlock } from "./types";
+import { resolveCounts } from "./row-counts";
+import type { BlockMatrix, ExamSection } from "./types";
 
 /** Mã nhập thô của giá trị vượt ngân sách độ khó (R-16). */
 export const OVER_BUDGET = "overBudget";
@@ -55,15 +56,11 @@ function levelCounts(matrix: BlockMatrix | null, count: number): Map<string, num
   return levels;
 }
 
-function rowCount(block: QuestionBlock, rows: readonly QuestionBlock[], count: number | null): number {
-  if (block.questionCount !== null) return block.questionCount;
-  return Math.max(0, (count ?? 0) - sum(rows.map((row) => row.questionCount ?? 0)));
-}
-
 /** `count`: số câu của môn (môn nhiều trường hợp: số lớn nhất); `null`: chưa biết. */
 export function difficultyBudget(section: Pick<ExamSection, "matrix" | "blocks">, count: number | null, axes: MatrixAxes): DifficultyBudget {
+  const counts = resolveCounts({ questionCount: count, blocks: section.blocks }, count);
   const rows = section.blocks.filter((block) => block.omitted !== true);
-  const rowLevels = rows.map((block) => levelCounts(block.matrix, rowCount(block, rows, count))).filter((levels) => levels !== null);
+  const rowLevels = rows.map((block) => levelCounts(block.matrix, counts.of(block.id) ?? 0)).filter((levels) => levels !== null);
   const subject = levelCounts(section.matrix, count ?? 0);
   // Môn khai đủ mẫu số: mức trống hoặc 0 là trần 0. Khai thiếu thì mức đó chưa định, không có trần.
   const full = subject !== null && sum([...subject.values()]) === count;

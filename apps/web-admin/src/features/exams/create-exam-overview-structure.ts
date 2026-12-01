@@ -1,6 +1,7 @@
 import { type OverviewRow, omittedRow, overviewDiff, sectionCompetency } from "./create-exam-overview";
 import { isLiteratureSection } from "./literature-rows";
 import { isAllOmittedStructurePart } from "./matrix";
+import { configuredCount } from "./row-counts";
 import type { ExamPart, ExamSection } from "./types";
 
 export function overviewRowsFromParts(
@@ -13,7 +14,7 @@ export function overviewRowsFromParts(
   parts.forEach((part, index) => {
     if (isAllOmittedStructurePart(part)) {
       const omittedCount = part.sections.reduce(
-        (total, section) => total + section.blocks.reduce((sum, block) => sum + (block.omitted ? (block.questionCount ?? 0) : 0), 0),
+        (total, section) => total + section.blocks.reduce((sum, block) => sum + (block.omitted ? (configuredCount(block) ?? 0) : 0), 0),
         0,
       );
       rows.push(omittedRow(index, 0, part.sections[0]?.subjectCode ?? "", { name: part.name, questionCount: omittedCount }, 0));

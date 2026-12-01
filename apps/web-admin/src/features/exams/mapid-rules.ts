@@ -2,6 +2,7 @@ import type { KnowledgeIndexEntry } from "@/features/content/knowledge-tree";
 import type { QuestionType } from "@/features/content/types";
 import { countFromPercent } from "./allocation";
 import { isSetBlock } from "./matrix";
+import { configuredCount, configuredSets, resolveCounts } from "./row-counts";
 import { subjectFormFor } from "./subject-forms/registry";
 import { effectiveScope } from "./subject-matrix";
 import type {
@@ -172,32 +173,20 @@ export function mapidViewMode(section: ExamSection): MapidMode | null {
   return hasLegacyMapid(section) ? null : "ALL";
 }
 
-function groupUnits(block: QuestionBlock): number | null {
-  if (isSetBlock(block) && block.setCount && block.setSize) return block.setCount * block.setSize;
-  return block.questionCount;
-}
-
-/** Nhóm câu đơn không khai số câu: máy chủ giao cho nó phần môn còn lại sau các nhóm khác (`Prep.prepare`). */
-function takesRemainder(block: QuestionBlock): boolean {
-  return !isSetBlock(block) && block.questionCount === null;
-}
-
-function remainderUnits(section: Pick<ExamSection, "questionCount" | "blocks">, block: QuestionBlock): number | null {
-  if (section.questionCount === null) return null;
-  let fixed = 0;
-  for (const other of section.blocks) {
-    if (other.id === block.id || other.omitted === true || takesRemainder(other)) continue;
-    const units = groupUnits(other);
-    if (units === null) return null;
-    fixed += units;
-  }
-  const rest = section.questionCount - fixed;
-  return rest < 0 ? null : rest;
-}
-
-/** Số câu của một nhóm trong môn của nó: số cố định, hoặc phần còn lại với nhóm lấy phần còn lại. */
+/** Số câu của một nhóm trong môn của nó: số cố định, tỷ lệ đã giải, hoặc phần còn lại với nhóm lấy phần còn lại. */
 function unitsInSection(section: Pick<ExamSection, "questionCount" | "blocks">, block: QuestionBlock): number | null {
-  return takesRemainder(block) ? remainderUnits(section, block) : groupUnits(block);
+  if (block.omitted === true) return configuredCount(block);
+  if (block.questionPercent === undefined && !isSetBlock(block) && configuredCount(block) === null) {
+    // 9 kỳ (R1-5): một nhóm lấy phần còn lại khác không bị trừ khỏi mẫu số của nhóm đang xét.
+    const isolated: Pick<ExamSection, "questionCount" | "blocks"> = {
+      questionCount: section.questionCount,
+      blocks: section.blocks.filter(
+        (other) => other.id === block.id || other.questionPercent !== undefined || isSetBlock(other) || configuredCount(other) !== null,
+      ),
+    };
+    return resolveCounts(isolated).of(block.id);
+  }
+  return resolveCounts(section).of(block.id);
 }
 
 interface GroupSize {
@@ -214,12 +203,14 @@ interface GroupSize {
 
 /** Cỡ hiển thị của nhóm trong hộp thoại, ví dụ "1 chùm × 3 câu con = 3/50 câu". */
 export function groupSize(section: ExamSection, block: QuestionBlock): GroupSize {
-  const set = isSetBlock(block) && block.setCount && block.setSize;
+  const { count: setCount, size: setSize } = configuredSets(block);
+  const set = isSetBlock(block) && setCount && setSize;
+  const remainder = !isSetBlock(block) && block.questionPercent === undefined && configuredCount(block) === null;
   return {
-    sets: set ? block.setCount : null,
-    size: set ? block.setSize : null,
+    sets: set ? setCount : null,
+    size: set ? setSize : null,
     units: unitsInSection(section, block),
-    remainder: takesRemainder(block),
+    remainder,
     total: section.questionCount,
     type: block.questionType,
   };

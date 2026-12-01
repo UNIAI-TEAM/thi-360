@@ -2,6 +2,7 @@ import type { QuestionType } from "@/features/content/types";
 import { applyBlockPatch, blockCountsLocked } from "../components/block-form";
 import { apportionByPercent, convertMatrixUnit, countsToPercents, isFlexibleSet, isSetBlock, type MatrixAxes, sum } from "../matrix";
 import { isTemplateOmittedGroup } from "../omitted-part";
+import { configuredCount, configuredSets } from "../row-counts";
 import type { BlockMatrix, ExamScope, ExamSection, ExamTemplate, QuestionBlock } from "../types";
 import type { LockReasonCode } from "./lock-reason";
 import type { SubjectFormEntry } from "./registry";
@@ -57,7 +58,7 @@ export function writeRow(section: ExamSection, blockId: string, patch: Partial<Q
 
 /** Đổi Cách lấy: Câu đơn ↔ Câu chùm, cùng quy tắc với màn nhóm (chùm có `setCount` × `setSize`, đơn bỏ số chùm). */
 export function modePatch(block: QuestionBlock, mode: "single" | "set"): Partial<QuestionBlock> {
-  const count = block.questionCount ?? 0;
+  const count = configuredCount(block) ?? 0;
   if (mode === "set") {
     if (isSetBlock(block)) return {};
     return { questionType: "QUESTION_SET", setCount: 1, setSize: Math.max(count, 1), questionCount: Math.max(count, 1), childAnswerType: null, expectedScoring: undefined };
@@ -83,17 +84,18 @@ function round(value: number): number {
   return Math.round(value * 10_000) / 10_000;
 }
 
-export function rowFigures(block: QuestionBlock): RowFigures {
-  const questions = block.questionCount ?? 0;
+export function rowFigures(block: QuestionBlock, resolvedCount?: number | null): RowFigures {
+  const questions = resolvedCount !== undefined ? (resolvedCount ?? 0) : (configuredCount(block) ?? 0);
   const trueFalse = block.questionType === "TRUE_FALSE";
   const perQuestion = block.itemShape?.statements;
   const each = block.requiredPointsPerQuestion;
+  const { count: setCount, size: setSize } = configuredSets(block);
   return {
     questions,
     trueFalse,
     statements: trueFalse && perQuestion !== undefined && perQuestion > 0 ? questions * perQuestion : null,
     points: each === null || each === undefined ? null : round(questions * each),
-    sets: isSetBlock(block) && !isFlexibleSet(block) && block.setCount && block.setSize ? { count: block.setCount, size: block.setSize } : null,
+    sets: isSetBlock(block) && !isFlexibleSet(block) && setCount && setSize ? { count: setCount, size: setSize } : null,
   };
 }
 

@@ -10,6 +10,7 @@ import { applyTopicTotal } from "../allocation";
 import { examTabHref } from "../editor-tabs";
 import { emptyMatrix, isSetBlock, type MatrixAxes } from "../matrix";
 import { useSubjectAvailableQuestions } from "../queries";
+import { configuredSets, resolveCounts, subjectMatrixBlock } from "../row-counts";
 import { effectiveScope, subjectAudioGroups } from "../subject-matrix";
 import type { ExamSection, KnowledgeScope, QuestionBlock } from "../types";
 import { applyBlockPatch, resizeSets } from "./block-form";
@@ -69,7 +70,9 @@ export function PracticeReviewSubjectPanel({
   const [startOpen] = useState(() => (block ? isSetBlock(block) : false));
   if (!block) return null;
 
-  const count = block.questionCount ?? 0;
+  const counts = resolveCounts(section);
+  const count = counts.of(block.id) ?? 0;
+  const { count: setCount, size: setSize } = configuredSets(block);
   const isSet = isSetBlock(block);
   const updateBlock = (patch: Partial<QuestionBlock>) =>
     onChange((current) => ({ ...current, blocks: current.blocks.map((item, index) => (index === 0 ? applyBlockPatch(item, patch) : item)) }));
@@ -178,7 +181,7 @@ export function PracticeReviewSubjectPanel({
               {section.matrix ? (
                 <>
                   <BlockMatrixEditor
-                    block={{ ...block, matrix: section.matrix, questionCount: count }}
+                    block={subjectMatrixBlock(block, section.matrix, counts.of(block.id))}
                     axes={axes}
                     labels={labels}
                     competencies={[]}
@@ -213,8 +216,8 @@ export function PracticeReviewSubjectPanel({
                     {(controlProps) => (
                       <BlockNumberInput
                         {...controlProps}
-                        value={block.setCount ?? 1}
-                        onValueChange={(next) => setSets(next, block.setSize ?? 1)}
+                        value={setCount ?? 1}
+                        onValueChange={(next) => setSets(next, setSize ?? 1)}
                       />
                     )}
                   </FormField>
@@ -222,8 +225,8 @@ export function PracticeReviewSubjectPanel({
                     {(controlProps) => (
                       <BlockNumberInput
                         {...controlProps}
-                        value={block.setSize ?? 1}
-                        onValueChange={(next) => setSets(block.setCount ?? 1, next)}
+                        value={setSize ?? 1}
+                        onValueChange={(next) => setSets(setCount ?? 1, next)}
                       />
                     )}
                   </FormField>

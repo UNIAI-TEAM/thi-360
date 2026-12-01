@@ -1,6 +1,7 @@
 import type { QuestionType } from "@/features/content/types";
 import { draftId } from "./components/exam-structure-draft";
 import { isSetBlock } from "./matrix";
+import { configuredCount, configuredSets, resolveCounts } from "./row-counts";
 import type { ExamPart, ExamSection, ExamSectionState, StructureCombination } from "./types";
 
 export type SectionStateName = ExamSectionState["state"];
@@ -11,18 +12,21 @@ export type HowPart = { kind: "set"; sets: number; size: number } | { kind: "sin
 /** Cách lấy của môn: các chùm cộng dồn, câu đơn gộp theo dạng trả lời; nhóm tạm bỏ qua không tính. */
 export function sectionHow(section: ExamSection): HowPart[] {
   const parts: HowPart[] = [];
+  const counts = resolveCounts(section);
   for (const block of section.blocks) {
     if (block.omitted) continue;
-    if (isSetBlock(block) && block.setCount && block.setSize) {
-      const existing = parts.find((part) => part.kind === "set" && part.size === block.setSize);
-      if (existing && existing.kind === "set") existing.sets += block.setCount;
-      else parts.push({ kind: "set", sets: block.setCount, size: block.setSize });
+    const { count: setCount, size: setSize } = configuredSets(block);
+    if (isSetBlock(block) && setCount && setSize) {
+      const existing = parts.find((part) => part.kind === "set" && part.size === setSize);
+      if (existing && existing.kind === "set") existing.sets += setCount;
+      else parts.push({ kind: "set", sets: setCount, size: setSize });
       continue;
     }
-    if (block.questionCount === null) continue;
+    const count = block.questionPercent !== undefined ? counts.of(block.id) : configuredCount(block);
+    if (count === null) continue;
     const existing = parts.find((part) => part.kind === "single" && part.type === block.questionType);
-    if (existing && existing.kind === "single") existing.count += block.questionCount;
-    else parts.push({ kind: "single", type: block.questionType, count: block.questionCount });
+    if (existing && existing.kind === "single") existing.count += count;
+    else parts.push({ kind: "single", type: block.questionType, count });
   }
   return parts;
 }

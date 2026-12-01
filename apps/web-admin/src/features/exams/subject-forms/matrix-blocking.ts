@@ -1,4 +1,5 @@
 import { isFlexibleSet } from "../matrix";
+import { configuredSets } from "../row-counts";
 import type { ExamSection } from "../types";
 import type { BlockingIssue, FormBlockingRule } from "./blocking";
 import { sectionSetCount, sectionShortAnswerCount, subjectFormLimits } from "./limits";
@@ -36,8 +37,9 @@ export function matrixBlockingIssues(section: ExamSection, kindCode: string): Bl
   const fixedSetBlocks = activeBlocks.filter((block) => block.questionType === "QUESTION_SET" && !isFlexibleSet(block));
 
   for (const block of fixedSetBlocks) {
-    const sets = block.setCount ?? 0;
-    const size = block.setSize ?? 0;
+    const { count: rawSets, size: rawSize } = configuredSets(block);
+    const sets = rawSets ?? 0;
+    const size = rawSize ?? 0;
     if (sets < 1) {
       issues.push({ code: MATRIX_ISSUE_CODES.setMin, sectionId: section.id, blockId: block.id, field: MATRIX_FIELDS.rowSets(block.id) });
     }

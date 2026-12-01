@@ -1,6 +1,7 @@
 import type { QuestionType } from "@/features/content/types";
 import { draftId } from "../components/exam-structure-draft";
 import { convertValuesByUnit, countsToPercents, isFlexibleSet, type MatrixAxes, sum } from "../matrix";
+import { configuredCount, configuredSets } from "../row-counts";
 import type {
   AnswerQuotas,
   BlockMatrix,
@@ -61,16 +62,17 @@ export function structureOf(section: Pick<ExamSection, "blocks">): MatrixStructu
   const active = section.blocks.filter((block) => !block.omitted);
   const blocks = roleBlocks(section);
   const flexible = blocks.set !== null && isFlexibleSet(blocks.set);
-  const single = sum(active.filter((block) => roleOf(block) === "SINGLE").map((block) => block.questionCount ?? 0));
-  const children = sum(active.filter((block) => roleOf(block) === "SET").map((block) => block.questionCount ?? 0));
-  const fill = sum(active.filter((block) => roleOf(block) === "FILL").map((block) => block.questionCount ?? 0));
-  const total = sum(active.map((block) => block.questionCount ?? 0));
+  const single = sum(active.filter((block) => roleOf(block) === "SINGLE").map((block) => configuredCount(block) ?? 0));
+  const children = sum(active.filter((block) => roleOf(block) === "SET").map((block) => configuredCount(block) ?? 0));
+  const fill = sum(active.filter((block) => roleOf(block) === "FILL").map((block) => configuredCount(block) ?? 0));
+  const total = sum(active.map((block) => configuredCount(block) ?? 0));
+  const sets = blocks.set && !flexible ? configuredSets(blocks.set) : null;
   return {
     blocks,
     flexible,
-    sets: blocks.set && !flexible ? (blocks.set.setCount ?? 0) : null,
+    sets: sets ? (sets.count ?? 0) : null,
     children,
-    setSize: blocks.set && !flexible ? (blocks.set.setSize ?? 0) : null,
+    setSize: sets ? (sets.size ?? 0) : null,
     single,
     choice: single + children,
     fill,
@@ -278,7 +280,7 @@ export function toggleMatrixSetMode(section: ExamSection, blockId: string, mode:
     }
     if (!isFlexibleSet(item)) return item;
     const setSize = 3;
-    const currentCount = item.questionCount ?? 3;
+    const currentCount = configuredCount(item) ?? 3;
     const setCount = Math.max(1, Math.round(currentCount / setSize) || 1);
     return setBlock(item, { setCount, setSize, questionCount: setCount * setSize });
   });
@@ -293,8 +295,9 @@ export function updateMatrixSetDimensions(
 ): ExamSection {
   const nextBlocks = section.blocks.map((item) => {
     if (item.id !== blockId || item.questionType !== "QUESTION_SET") return item;
-    const setCount = patch.setCount ?? item.setCount ?? 1;
-    const setSize = patch.setSize ?? item.setSize ?? 3;
+    const { count, size } = configuredSets(item);
+    const setCount = patch.setCount ?? count ?? 1;
+    const setSize = patch.setSize ?? size ?? 3;
     const questionCount = Math.max(0, setCount) * Math.max(0, setSize);
     return setBlock(item, { setCount, setSize, questionCount });
   });
