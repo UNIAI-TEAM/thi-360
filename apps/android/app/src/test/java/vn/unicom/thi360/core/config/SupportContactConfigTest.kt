@@ -23,9 +23,9 @@ class SupportContactConfigTest {
                 assertEquals("", BuildConfig.SUPPORT_PHONE)
                 assertEquals("", BuildConfig.SUPPORT_EMAIL)
                 assertEquals("", BuildConfig.SUPPORT_HOURS)
-                assertEquals("", contact.phone)
-                assertEquals("", contact.email)
-                assertEquals("", contact.hours)
+                assertNull(contact.normalizedPhone)
+                assertNull(contact.normalizedEmail)
+                assertNull(contact.normalizedHours)
                 assertNull(contact.formattedSummary())
             }
             "demo" -> {
@@ -33,6 +33,9 @@ class SupportContactConfigTest {
                 assertEquals(BuildConfig.SUPPORT_EMAIL, contact.email)
                 assertEquals(BuildConfig.SUPPORT_HOURS, contact.hours)
                 if (contact.phone.isBlank() && contact.email.isBlank() && contact.hours.isBlank()) {
+                    assertNull(contact.normalizedPhone)
+                    assertNull(contact.normalizedEmail)
+                    assertNull(contact.normalizedHours)
                     assertNull(contact.formattedSummary())
                 }
             }
