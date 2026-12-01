@@ -6,7 +6,7 @@ import XCTest
 
 @MainActor
 final class BundleGroupTests: XCTestCase {
-    func testBundleGroupCountsCodeFootnoteViewBundleAndCrossRefJump() async throws {
+    func testBundleGroupCountsCodeFootnoteNoBundleLinkAndCrossRefJump() async throws {
         let bundleX = try MyExamsTestFixtures.cloneBundleRefTemplate(bundleId: "bundle-x", code: "BX-100", name: "Bộ đề X")
         let bundleY = try MyExamsTestFixtures.cloneBundleRefTemplate(bundleId: "bundle-y", code: "BY-200", name: "Bộ đề Y")
         let bundleZ = try MyExamsTestFixtures.cloneBundleRefTemplate(bundleId: "bundle-z", code: "BZ-300", name: "Bộ đề Z")
