@@ -12,10 +12,13 @@ import org.junit.jupiter.api.Test;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.catalog.spi.CatalogStatus;
+import vn.unicom.thi360.exam.domain.ExamKindProfile;
+import vn.unicom.thi360.exam.domain.ExamKindStructureRules;
 import vn.unicom.thi360.exam.domain.ExamQuota;
 import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.QuotaEnforcement;
 import vn.unicom.thi360.exam.domain.TopicMatrixRow;
+import vn.unicom.thi360.exam.infrastructure.ExamKindProfileRepository;
 
 class ExamCheckUnitFingerprintTests {
     private final ObjectMapper mapper = new ObjectMapper();
@@ -251,5 +254,79 @@ class ExamCheckUnitFingerprintTests {
                 base.answerQuotas(), base.matrix(), base.choiceGroup(), base.blocks(), base.topicQuotas(),
                 base.audioRequirement(), base.mapidMode(), base.mapidRules(), base.mixBlocks(),
                 base.layoutMode(), List.of(row));
+    }
+
+    private static final UUID TSA_KIND = UUID.fromString("00000000-0000-7000-8100-0000000000a1");
+    private static final String TSA_RULES = """
+            {"maxBlocksPerPart":60,"topicMatrixMaxRows":20,"pointsPerQuestion":1,
+             "answerTypes":["SINGLE_CHOICE","TRUE_FALSE","SHORT_ANSWER","MATCHING"],
+             "unitShapes":{"SINGLE_CHOICE":{"options":[4]},"TRUE_FALSE":{"statements":[3,4]}},
+             "childDifficultyFullCoverage":true,"rowDifficultyGateOnSave":true,
+             "positionRowSubjects":["TOAN"],"rowPercentSubjects":["TOAN"],"mapidUnresolvedAllowed":true,
+             "sections":{"LY":{"sets":[2,3],"setSize":[3,5],"numericAnswerMin":1},
+                         "HOA":{"sets":[2,3],"setSize":[3,5],"numericAnswerMin":1}}}
+            """;
+
+    @Test
+    void structureRulesChangeInvalidatesFingerprintAtTheSameProfileRevision() throws Exception {
+        var sec = section("sec-ly", "Lý", 14);
+        var tsaConfig = kindConfig(TSA_KIND);
+        var rules = mapper.readValue(TSA_RULES, ExamKindStructureRules.class);
+        var widened = mapper.readValue(TSA_RULES.replace("\"options\":[4]", "\"options\":[3,4]"),
+                ExamKindStructureRules.class);
+
+        var before = withRules(rules).calculate("LY", List.of(sec), List.of(), tsaConfig, 1L, catalog, List.of());
+        var after = withRules(widened).calculate("LY", List.of(sec), List.of(), tsaConfig, 1L, catalog, List.of());
+
+        assertThat(after.key()).isEqualTo(before.key());
+        assertThat(after.fingerprint()).isNotEqualTo(before.fingerprint());
+    }
+
+    @Test
+    void kindWithoutStructureRulesKeepsTheBaseFingerprint() throws Exception {
+        var sec = section("sec-toan", "Toán", 10);
+        var legacyConfig = kindConfig(UUID.fromString("00000000-0000-7000-8100-000000000010"));
+
+        var read = withRules(null).calculate("TOAN", List.of(sec), List.of(), legacyConfig, 1L, catalog, List.of());
+
+        assertThat(read).isEqualTo(fingerprint.calculate("TOAN", List.of(sec), List.of(), legacyConfig, 1L, catalog,
+                List.of()));
+        assertThat(read.fingerprint()).isEqualTo(BASE_TOAN_FINGERPRINT);
+    }
+
+    @Test
+    void structureRulesKeyOrderDoesNotChangeTheFingerprint() throws Exception {
+        var sec = section("sec-ly", "Lý", 14);
+        var tsaConfig = kindConfig(TSA_KIND);
+        var reordered = mapper.readValue("""
+                {"sections":{"HOA":{"setSize":[3,5],"sets":[2,3],"numericAnswerMin":1},
+                             "LY":{"numericAnswerMin":1,"setSize":[3,5],"sets":[2,3]}},
+                 "mapidUnresolvedAllowed":true,"rowPercentSubjects":["TOAN"],"positionRowSubjects":["TOAN"],
+                 "rowDifficultyGateOnSave":true,"childDifficultyFullCoverage":true,
+                 "unitShapes":{"TRUE_FALSE":{"statements":[3,4]},"SINGLE_CHOICE":{"options":[4]}},
+                 "answerTypes":["SINGLE_CHOICE","TRUE_FALSE","SHORT_ANSWER","MATCHING"],
+                 "pointsPerQuestion":1,"topicMatrixMaxRows":20,"maxBlocksPerPart":60}
+                """, ExamKindStructureRules.class);
+
+        assertThat(withRules(reordered).calculate("LY", List.of(sec), List.of(), tsaConfig, 1L, catalog, List.of()))
+                .isEqualTo(withRules(mapper.readValue(TSA_RULES, ExamKindStructureRules.class))
+                        .calculate("LY", List.of(sec), List.of(), tsaConfig, 1L, catalog, List.of()));
+    }
+
+    /** The unit fingerprint of {@code section("sec-toan", "Toán", 10)} for a kind without rules, taken on base 18a684ed. */
+    private static final String BASE_TOAN_FINGERPRINT =
+            "252679712fe288d155cdb4dcf34db1397ebe2f5ee1254dfa11df675890729d3e";
+
+    private ExamCheckUnitFingerprint withRules(ExamKindStructureRules rules) {
+        ExamKindProfileRepository profiles = mock(ExamKindProfileRepository.class);
+        ExamKindProfile profile = mock(ExamKindProfile.class);
+        when(profile.getStructureRules()).thenReturn(rules);
+        when(profiles.findById(org.mockito.ArgumentMatchers.any())).thenReturn(java.util.Optional.of(profile));
+        return new ExamCheckUnitFingerprint(mapper, new ExamCheckFingerprint(mapper), profiles);
+    }
+
+    private static ExamCheckFingerprint.Config kindConfig(UUID kind) {
+        return new ExamCheckFingerprint.Config(kind, "SUBJECT", null, null, null, null, null, false, null, null, null,
+                null, null);
     }
 }

@@ -54,8 +54,6 @@ class TsaMixedQuotaIT extends AbstractIntegrationTest {
         for (int i = 0; i < 5; i++) {
             fixture.single("HOA").type(QuestionType.SINGLE_CHOICE).options(4).knowledge(scope).insert();
         }
-        fixture.single("HOA").type(QuestionType.SHORT_ANSWER).answerFormat(AnswerFormat.DECIMAL)
-                .knowledge(scope).insert();
         for (int i = 0; i < 10; i++) {
             fixture.single("HOA").type(QuestionType.TRUE_FALSE).statements(4).knowledge(scope).insert();
         }
