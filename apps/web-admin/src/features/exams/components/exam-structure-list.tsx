@@ -275,7 +275,7 @@ function ListItemButton({
       )}
     >
       <span className={cn("min-w-0 flex-1 break-words", strong ? "font-semibold" : "font-medium")}>{children}</span>
-      {meta && <span className="shrink-0 text-caption text-text-muted">{meta}</span>}
+      {meta && <span className={cn("shrink-0 text-caption", current ? "text-text" : "text-text-muted")}>{meta}</span>}
       {warning && (
         <span className="inline-flex shrink-0 items-center gap-1 text-caption">
           <TriangleAlert aria-hidden className="size-3.5 text-warning" />
