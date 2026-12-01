@@ -891,7 +891,7 @@
       "result": {"code": "STRUCTURE_FIELD_INVALID", "target": {"field": "sections.mapidRules"}}
     },
     {
-      "name": "TSA AC 81: rút cỡ chùm xuống 7 giữ 10 điều kiện có dạng bị từ chối ở validator",
+      "name": "TSA AC 81: rút cỡ chùm xuống 7 giữ 10 điều kiện vị trí bị từ chối CHILD_CONDITION_OUT_OF_SET",
       "kind": "TSA",
       "scope": "PART",
       "sent": {
@@ -988,7 +988,7 @@
           }
         ]
       },
-      "result": {"code": "STRUCTURE_FIELD_INVALID", "target": {"field": "blocks.childConditions"}}
+      "result": {"code": "CHILD_CONDITION_OUT_OF_SET", "target": {"sectionId": "s-van", "blockId": "b-van", "field": "setSize"}}
     },
     {
       "name": "TSA AC 81: rút cỡ chùm xuống 7 giữ 10 điều kiện chỉ độ khó bị từ chối CHILD_CONDITION_OUT_OF_SET",
@@ -1039,7 +1039,7 @@
           }
         ]
       },
-      "result": {"code": "CHILD_CONDITION_OUT_OF_SET", "target": {"sectionId": "s-van", "blockId": "b-van", "field": "childConditions"}}
+      "result": {"code": "CHILD_CONDITION_OUT_OF_SET", "target": {"sectionId": "s-van", "blockId": "b-van", "field": "setSize"}}
     },
     {
       "name": "TSA AC 81: rút cỡ chùm xuống 7 và xóa điều kiện 8–10 được nhận",
@@ -1125,7 +1125,7 @@
       "result": "accept"
     },
     {
-      "name": "TSA AC 81: đổi sang chùm trong khoảng khi còn điều kiện chỉ độ khó bị từ chối CHILD_CONDITION_SIZE_FIXED",
+      "name": "TSA AC 81: đổi sang chùm trong khoảng khi còn 10 điều kiện vị trí bị từ chối CHILD_CONDITION_SIZE_FIXED",
       "kind": "TSA",
       "scope": "PART",
       "sent": {
@@ -1155,16 +1155,65 @@
                     "setSizeRange": {"min": 5, "max": 7},
                     "requiredPointsPerQuestion": 1,
                     "childConditions": [
-                      {"from": 1, "to": 1, "difficultyCode": "TH"},
-                      {"from": 2, "to": 2, "difficultyCode": "NB"},
-                      {"from": 3, "to": 3, "difficultyCode": "TH"},
-                      {"from": 4, "to": 4, "difficultyCode": "NB"},
-                      {"from": 5, "to": 5, "difficultyCode": "TH"},
-                      {"from": 6, "to": 6, "difficultyCode": "VD"},
-                      {"from": 7, "to": 7, "difficultyCode": "VD"},
-                      {"from": 8, "to": 8, "difficultyCode": "VD"},
-                      {"from": 9, "to": 9, "difficultyCode": "TH"},
-                      {"from": 10, "to": 10, "difficultyCode": "VD"}
+                      {"from": 1, "to": 1, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}, "difficultyCode": "TH", "label": "Ý chính"},
+                      {
+                        "from": 2,
+                        "to": 2,
+                        "answerType": "SINGLE_CHOICE",
+                        "itemShape": {"optionsIn": [4]},
+                        "difficultyCode": "NB",
+                        "label": "Chi tiết trực tiếp"
+                      },
+                      {
+                        "from": 3,
+                        "to": 3,
+                        "answerType": "TRUE_FALSE",
+                        "itemShape": {"statementsIn": [3, 4]},
+                        "difficultyCode": "TH",
+                        "label": "Nhận định đúng/sai"
+                      },
+                      {
+                        "from": 4,
+                        "to": 4,
+                        "answerType": "SINGLE_CHOICE",
+                        "itemShape": {"optionsIn": [4]},
+                        "difficultyCode": "NB",
+                        "label": "Nghĩa từ vựng"
+                      },
+                      {
+                        "from": 5,
+                        "to": 5,
+                        "answerType": "SINGLE_CHOICE",
+                        "itemShape": {"optionsIn": [4]},
+                        "difficultyCode": "TH",
+                        "label": "Mục đích đoạn"
+                      },
+                      {
+                        "from": 6,
+                        "to": 6,
+                        "answerType": "SINGLE_CHOICE",
+                        "itemShape": {"optionsIn": [4]},
+                        "difficultyCode": "VD",
+                        "label": "Cấu trúc lập luận"
+                      },
+                      {"from": 7, "to": 7, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}, "difficultyCode": "VD", "label": "Suy luận"},
+                      {
+                        "from": 8,
+                        "to": 8,
+                        "answerType": "TRUE_FALSE",
+                        "itemShape": {"statementsIn": [3, 4]},
+                        "difficultyCode": "VD",
+                        "label": "Số liệu bảng biểu"
+                      },
+                      {
+                        "from": 9,
+                        "to": 9,
+                        "answerType": "SINGLE_CHOICE",
+                        "itemShape": {"optionsIn": [4]},
+                        "difficultyCode": "TH",
+                        "label": "Quan điểm tác giả"
+                      },
+                      {"from": 10, "to": 10, "answerType": "MATCHING", "difficultyCode": "VD", "label": "Hoàn thành tóm tắt"}
                     ]
                   }
                 ]
@@ -1215,7 +1264,7 @@
       "result": "accept"
     },
     {
-      "name": "TSA AC 81: điều kiện có dạng bị hở vị trí 5 bị từ chối tại validator",
+      "name": "TSA AC 81: điều kiện dạng trả lời bị hở vị trí 5 bị từ chối CHILD_TYPE_COVERAGE",
       "kind": "TSA",
       "scope": "PART",
       "sent": {
@@ -1245,57 +1294,15 @@
                     "setSize": 10,
                     "requiredPointsPerQuestion": 1,
                     "childConditions": [
-                      {"from": 1, "to": 1, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}, "difficultyCode": "TH", "label": "Ý chính"},
-                      {
-                        "from": 2,
-                        "to": 2,
-                        "answerType": "SINGLE_CHOICE",
-                        "itemShape": {"optionsIn": [4]},
-                        "difficultyCode": "NB",
-                        "label": "Chi tiết trực tiếp"
-                      },
-                      {
-                        "from": 3,
-                        "to": 3,
-                        "answerType": "TRUE_FALSE",
-                        "itemShape": {"statementsIn": [3, 4]},
-                        "difficultyCode": "TH",
-                        "label": "Nhận định đúng/sai"
-                      },
-                      {
-                        "from": 4,
-                        "to": 4,
-                        "answerType": "SINGLE_CHOICE",
-                        "itemShape": {"optionsIn": [4]},
-                        "difficultyCode": "NB",
-                        "label": "Nghĩa từ vựng"
-                      },
-                      {
-                        "from": 6,
-                        "to": 6,
-                        "answerType": "SINGLE_CHOICE",
-                        "itemShape": {"optionsIn": [4]},
-                        "difficultyCode": "VD",
-                        "label": "Cấu trúc lập luận"
-                      },
-                      {"from": 7, "to": 7, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}, "difficultyCode": "VD", "label": "Suy luận"},
-                      {
-                        "from": 8,
-                        "to": 8,
-                        "answerType": "TRUE_FALSE",
-                        "itemShape": {"statementsIn": [3, 4]},
-                        "difficultyCode": "VD",
-                        "label": "Số liệu bảng biểu"
-                      },
-                      {
-                        "from": 9,
-                        "to": 9,
-                        "answerType": "SINGLE_CHOICE",
-                        "itemShape": {"optionsIn": [4]},
-                        "difficultyCode": "TH",
-                        "label": "Quan điểm tác giả"
-                      },
-                      {"from": 10, "to": 10, "answerType": "MATCHING", "difficultyCode": "VD", "label": "Hoàn thành tóm tắt"}
+                      {"from": 1, "to": 1, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
+                      {"from": 2, "to": 2, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
+                      {"from": 3, "to": 3, "answerType": "TRUE_FALSE", "itemShape": {"statementsIn": [3, 4]}},
+                      {"from": 4, "to": 4, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
+                      {"from": 6, "to": 6, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
+                      {"from": 7, "to": 7, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
+                      {"from": 8, "to": 8, "answerType": "TRUE_FALSE", "itemShape": {"statementsIn": [3, 4]}},
+                      {"from": 9, "to": 9, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
+                      {"from": 10, "to": 10, "answerType": "MATCHING"}
                     ]
                   }
                 ]
@@ -1304,10 +1311,10 @@
           }
         ]
       },
-      "result": {"code": "STRUCTURE_FIELD_INVALID", "target": {"field": "blocks.childConditions"}}
+      "result": {"code": "CHILD_TYPE_COVERAGE", "target": {"sectionId": "s-van", "blockId": "b-van", "field": "childConditions.answerType"}}
     },
     {
-      "name": "TSA AC 81: điều kiện có dạng bị chồng vị trí 5 bị từ chối tại validator",
+      "name": "TSA AC 81: điều kiện dạng trả lời bị chồng vị trí 5 bị từ chối CHILD_TYPE_COVERAGE",
       "kind": "TSA",
       "scope": "PART",
       "sent": {
@@ -1337,40 +1344,61 @@
                     "setSize": 10,
                     "requiredPointsPerQuestion": 1,
                     "childConditions": [
-                      {"from": 1, "to": 1, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}, "difficultyCode": "TH", "label": "Ý chính"},
-                      {
-                        "from": 2,
-                        "to": 2,
-                        "answerType": "SINGLE_CHOICE",
-                        "itemShape": {"optionsIn": [4]},
-                        "difficultyCode": "NB",
-                        "label": "Chi tiết trực tiếp"
-                      },
-                      {
-                        "from": 3,
-                        "to": 3,
-                        "answerType": "TRUE_FALSE",
-                        "itemShape": {"statementsIn": [3, 4]},
-                        "difficultyCode": "TH",
-                        "label": "Nhận định đúng/sai"
-                      },
-                      {
-                        "from": 4,
-                        "to": 4,
-                        "answerType": "SINGLE_CHOICE",
-                        "itemShape": {"optionsIn": [4]},
-                        "difficultyCode": "NB",
-                        "label": "Nghĩa từ vựng"
-                      },
-                      {
-                        "from": 5,
-                        "to": 5,
-                        "answerType": "SINGLE_CHOICE",
-                        "itemShape": {"optionsIn": [4]},
-                        "difficultyCode": "TH",
-                        "label": "Mục đích đoạn"
-                      },
-                      {"from": 5, "to": 10, "answerType": "SINGLE_CHOICE", "difficultyCode": "TH"}
+                      {"from": 1, "to": 1, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
+                      {"from": 2, "to": 2, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
+                      {"from": 3, "to": 3, "answerType": "TRUE_FALSE", "itemShape": {"statementsIn": [3, 4]}},
+                      {"from": 4, "to": 4, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
+                      {"from": 5, "to": 5, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
+                      {"from": 5, "to": 10, "answerType": "SINGLE_CHOICE"}
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": {"code": "CHILD_TYPE_COVERAGE", "target": {"sectionId": "s-van", "blockId": "b-van", "field": "childConditions.answerType"}}
+    },
+    {
+      "name": "TSA AC 81 (đối chứng kỳ khác): V-ACT điều kiện dạng trả lời bị hở vị trí 5 vẫn do validator từ chối STRUCTURE_FIELD_INVALID",
+      "kind": "V_ACT",
+      "scope": "PART",
+      "sent": {
+        "parts": [
+          {
+            "id": "p-vact",
+            "order": 1,
+            "name": "p-vact",
+            "durationMinutes": 60,
+            "questionCount": 20,
+            "questionCountOnPaper": 20,
+            "questionCountRequired": 20,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 20,
+            "sections": [
+              {
+                "id": "s-vact",
+                "subjectCode": "VAN",
+                "questionCount": 20,
+                "blocks": [
+                  {
+                    "id": "b-vact",
+                    "name": "Đọc hiểu",
+                    "questionType": "QUESTION_SET",
+                    "questionCount": 20,
+                    "setCount": 2,
+                    "setSize": 10,
+                    "childConditions": [
+                      {"from": 1, "to": 1, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
+                      {"from": 2, "to": 2, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
+                      {"from": 3, "to": 3, "answerType": "TRUE_FALSE", "itemShape": {"statementsIn": [3, 4]}},
+                      {"from": 4, "to": 4, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
+                      {"from": 6, "to": 6, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
+                      {"from": 7, "to": 7, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
+                      {"from": 8, "to": 8, "answerType": "TRUE_FALSE", "itemShape": {"statementsIn": [3, 4]}},
+                      {"from": 9, "to": 9, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
+                      {"from": 10, "to": 10, "answerType": "MATCHING"}
                     ]
                   }
                 ]
@@ -1647,7 +1675,7 @@
       "result": "accept"
     },
     {
-      "name": "TSA AC 109 (2a): mười điều kiện có dạng phủ 1–10, tăng cỡ lên 12 bị từ chối tại validator",
+      "name": "TSA AC 109 (2): mười điều kiện có cả dạng và độ khó phủ 1–10, tăng cỡ lên 12 bị từ chối",
       "kind": "TSA",
       "scope": "PART",
       "sent": {
@@ -1744,61 +1772,7 @@
           }
         ]
       },
-      "result": {"code": "STRUCTURE_FIELD_INVALID", "target": {"field": "blocks.childConditions"}}
-    },
-    {
-      "name": "TSA AC 109 (2b): mười điều kiện chỉ độ khó phủ 1–10, tăng cỡ lên 12 bị từ chối CHILD_DIFFICULTY_COVERAGE",
-      "kind": "TSA",
-      "scope": "PART",
-      "sent": {
-        "parts": [
-          {
-            "id": "p-van",
-            "order": 1,
-            "name": "p-van",
-            "durationMinutes": 30,
-            "questionCount": 20,
-            "questionCountOnPaper": 20,
-            "questionCountRequired": 20,
-            "participation": {"mode": "ALL"},
-            "maxPoints": 20,
-            "sections": [
-              {
-                "id": "s-van",
-                "subjectCode": "VAN",
-                "questionCount": 20,
-                "blocks": [
-                  {
-                    "id": "b-van",
-                    "name": "Đọc hiểu",
-                    "questionType": "QUESTION_SET",
-                    "questionCount": 24,
-                    "setCount": 2,
-                    "setSize": 12,
-                    "requiredPointsPerQuestion": 1,
-                    "childConditions": [
-                      {"from": 1, "to": 1, "difficultyCode": "TH"},
-                      {"from": 2, "to": 2, "difficultyCode": "NB"},
-                      {"from": 3, "to": 3, "difficultyCode": "TH"},
-                      {"from": 4, "to": 4, "difficultyCode": "NB"},
-                      {"from": 5, "to": 5, "difficultyCode": "TH"},
-                      {"from": 6, "to": 6, "difficultyCode": "VD"},
-                      {"from": 7, "to": 7, "difficultyCode": "VD"},
-                      {"from": 8, "to": 8, "difficultyCode": "VD"},
-                      {"from": 9, "to": 9, "difficultyCode": "TH"},
-                      {"from": 10, "to": 10, "difficultyCode": "VD"}
-                    ]
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      "result": {
-        "code": "CHILD_DIFFICULTY_COVERAGE",
-        "target": {"sectionId": "s-van", "blockId": "b-van", "field": "childConditions.difficultyCode"}
-      }
+      "result": {"code": "CHILD_TYPE_COVERAGE", "target": {"sectionId": "s-van", "blockId": "b-van", "field": "childConditions.answerType"}}
     },
     {
       "name": "TSA AC 109 (3): cỡ 10 đủ 10 điều kiện dạng và chỉ 1 điều kiện độ khó ở vị trí 2 bị từ chối CHILD_DIFFICULTY_COVERAGE",

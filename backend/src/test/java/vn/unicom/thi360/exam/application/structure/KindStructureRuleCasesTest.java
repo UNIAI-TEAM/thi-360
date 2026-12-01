@@ -133,6 +133,94 @@ class KindStructureRuleCasesTest {
                 });
     }
 
+    @Test
+    void ac81ShrinkOutOfSetNamesPositionsAndTargetsSetSize() {
+        JsonNode shrinkCase = findCase("rút cỡ chùm xuống 7 giữ 10 điều kiện vị trí");
+        ExamStructureDocument sent = CODEC.read(shrinkCase.path("sent"));
+        ExamContext ctx = contextFor(shrinkCase);
+
+        ExamStructureValidator.validate(sent, 8, TSA_RULES);
+        assertThatThrownBy(() -> new KindSaveGate().check(ctx, null, sent, TSA_RULES))
+                .isInstanceOf(ExamStructureInvalidException.class)
+                .satisfies(ex -> assertThat(((ExamStructureInvalidException) ex).details())
+                        .anySatisfy(d -> {
+                            assertThat(d.code()).isEqualTo("CHILD_CONDITION_OUT_OF_SET");
+                            assertThat(d.field()).endsWith(".setSize");
+                            assertThat(d.args()).contains("8–10");
+                        }));
+    }
+
+    @Test
+    void ac109GrowReportsBothTypeAndDifficultyCoverage() {
+        JsonNode growCase = findCase("TSA AC 109 (2)");
+        ExamStructureDocument sent = CODEC.read(growCase.path("sent"));
+        ExamContext ctx = contextFor(growCase);
+
+        ExamStructureValidator.validate(sent, 8, TSA_RULES);
+        assertThatThrownBy(() -> new KindSaveGate().check(ctx, null, sent, TSA_RULES))
+                .isInstanceOf(ExamStructureInvalidException.class)
+                .satisfies(ex -> {
+                    List<ExamStructureInvalidException.Detail> details = ((ExamStructureInvalidException) ex).details();
+                    assertThat(details).anySatisfy(d -> {
+                        assertThat(d.code()).isEqualTo("CHILD_TYPE_COVERAGE");
+                        assertThat(d.field()).endsWith(".childConditions.answerType");
+                        assertThat(d.args()).contains("11–12");
+                    });
+                    assertThat(details).anySatisfy(d -> {
+                        assertThat(d.code()).isEqualTo("CHILD_DIFFICULTY_COVERAGE");
+                        assertThat(d.field()).endsWith(".childConditions.difficultyCode");
+                        assertThat(d.args()).contains("11–12");
+                    });
+                });
+
+        List<KindRuleViolation> saveViolations = KindStructureRuleSet
+                .check(ctx, TSA_RULES, null, sent, n -> null).stream()
+                .filter(v -> v.severity() == KindRuleViolation.Severity.SAVE)
+                .toList();
+        assertThat(saveViolations).extracting(KindRuleViolation::code, KindRuleViolation::target)
+                .contains(
+                        tuple("CHILD_TYPE_COVERAGE",
+                                new KindRuleViolation.Target("s-van", "b-van", null, null, "childConditions.answerType")),
+                        tuple("CHILD_DIFFICULTY_COVERAGE",
+                                new KindRuleViolation.Target("s-van", "b-van", null, null, "childConditions.difficultyCode"))
+                );
+    }
+
+    @Test
+    void ac109TypedFullWithSingleDifficultyReportsOnlyDifficulty() {
+        JsonNode ac109Part3 = findCase("TSA AC 109 (3)");
+        ExamStructureDocument sent = CODEC.read(ac109Part3.path("sent"));
+        ExamContext ctx = contextFor(ac109Part3);
+
+        ExamStructureValidator.validate(sent, 8, TSA_RULES);
+        assertThatThrownBy(() -> new KindSaveGate().check(ctx, null, sent, TSA_RULES))
+                .isInstanceOf(ExamStructureInvalidException.class)
+                .satisfies(ex -> {
+                    List<ExamStructureInvalidException.Detail> details = ((ExamStructureInvalidException) ex).details();
+                    assertThat(details).noneMatch(d -> "CHILD_TYPE_COVERAGE".equals(d.code()));
+                    assertThat(details).anySatisfy(d -> {
+                        assertThat(d.code()).isEqualTo("CHILD_DIFFICULTY_COVERAGE");
+                        assertThat(d.args()).contains("1, 3–10");
+                    });
+                });
+    }
+
+    @Test
+    void ac104SingleDifficultyAtPosition2NamesMissingPositions() {
+        JsonNode ac104Case = findCase("chỉ một điều kiện độ khó ở vị trí 2");
+        ExamStructureDocument sent = CODEC.read(ac104Case.path("sent"));
+        ExamContext ctx = contextFor(ac104Case);
+
+        ExamStructureValidator.validate(sent, 8, TSA_RULES);
+        assertThatThrownBy(() -> new KindSaveGate().check(ctx, null, sent, TSA_RULES))
+                .isInstanceOf(ExamStructureInvalidException.class)
+                .satisfies(ex -> assertThat(((ExamStructureInvalidException) ex).details())
+                        .anySatisfy(d -> {
+                            assertThat(d.code()).isEqualTo("CHILD_DIFFICULTY_COVERAGE");
+                            assertThat(d.args()).contains("1, 3–10");
+                        }));
+    }
+
     @Nested
     class TopicMatrixSourceConflicts {
         private final UUID root = UUID.fromString("00000000-0000-7000-8200-000000000001");
