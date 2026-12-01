@@ -13,7 +13,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +34,7 @@ import vn.unicom.thi360.exam.domain.ExamStructureCodec;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 import vn.unicom.thi360.exam.domain.MatrixUnit;
 import vn.unicom.thi360.exam.domain.QuestionBlock;
+import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.exam.tsa.TsaStructureFixtures;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
@@ -40,6 +43,7 @@ import vn.unicom.thi360.questionbank.spi.QuestionType;
 class TsaPublishDurationIT extends AbstractIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper mapper;
+    @Autowired private PublishedExamPort publishedExams;
 
     private final List<UUID> createdExams = new ArrayList<>();
     private final List<UUID> createdParentQuestions = new ArrayList<>();
@@ -85,29 +89,16 @@ class TsaPublishDurationIT extends AbstractIntegrationTest {
 
     @Test
     void subjectExamWithoutDurationBlocksPublishWithDurationFieldErrorWhilePreviewOpens() throws Exception {
-        UUID sinhId = jdbc.queryForObject(
-                "SELECT id FROM catalog.catalog_item WHERE group_id = ? AND code = 'SINH'",
-                UUID.class, TsaStructureFixtures.SUBJECT_GROUP);
-        seedBiologyQuestionSet(sinhId, "SINGLE_CHOICE", "SINGLE_CHOICE", "SINGLE_CHOICE");
-        seedBiologyQuestionSet(sinhId, "SINGLE_CHOICE", "SINGLE_CHOICE", "SHORT_ANSWER");
+        seedPlayableBiologySets();
 
         UUID examId = trackExam(TsaStructureFixtures.insertSubjectExam(jdbc, "SINH", null, new BigDecimal("6")));
         ExamListingFixture.fill(jdbc, examId);
 
-        AnswerQuotas quotas = new AnswerQuotas(MatrixUnit.COUNT, List.of(
-                new AnswerQuota(QuestionType.SINGLE_CHOICE, new BigDecimal("5")),
-                new AnswerQuota(QuestionType.SHORT_ANSWER, BigDecimal.ONE,
-                        AnswerQuotaOperator.AT_LEAST, TsaStructureFixtures.NUMERIC_FORMATS)
-        ));
-        QuestionBlock setBlock = new QuestionBlock("sinh-set", "Chùm Sinh", QuestionType.QUESTION_SET,
-                6, 2, 3, null, null, null, null, null, BigDecimal.ONE, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null);
-        ExamSection section = new ExamSection("sec-sinh", "SINH", 6, null, quotas, null, null,
-                List.of(setBlock), List.of(), null, null, List.of(), null, null, List.of());
-        ExamPart part = TsaStructureFixtures.partOf("p-sinh", 1, "Sinh học", null, section);
+        ExamSection section = sinhSixQuestionSection();
+        ExamPart partWithoutDuration = TsaStructureFixtures.partOf("p-sinh", 1, "Sinh học", null, section);
 
         TsaStructureFixtures.putStructure(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), examId,
-                revisionOf(examId), List.of(part)).andExpect(status().isOk());
+                revisionOf(examId), List.of(partWithoutDuration)).andExpect(status().isOk());
 
         // TSA AC 42: preview stays open even when the SUBJECT exam lacks duration.
         mockMvc.perform(post("/api/v1/admin/exams/{id}/preview", examId)
@@ -131,14 +122,12 @@ class TsaPublishDurationIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.code").value("PATH_NOT_VALID"));
         assertThat(publishedVersionCount(examId)).isZero();
 
-        ObjectNode patchBody = mapper.createObjectNode()
-                .put("expectedRevision", revisionOf(examId))
-                .put("durationMinutes", 30);
-        mockMvc.perform(patch("/api/v1/admin/exams/{id}", examId)
-                        .with(asUser(Permissions.EXAM_MODIFY))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(patchBody.toString()))
-                .andExpect(status().isOk());
+        // Real PER_PART TSA SUBJECT exams store part duration via PUT /structure, keeping exam.durationMinutes null.
+        ExamPart partWith30 = TsaStructureFixtures.partOf("p-sinh", 1, "Sinh học", 30, section);
+        TsaStructureFixtures.putStructure(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), examId,
+                revisionOf(examId), List.of(partWith30)).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT duration_minutes FROM exam.exam WHERE id = ?",
+                Integer.class, examId)).isNull();
 
         JsonNode checkValid = check(examId);
         assertThat(checkValid.path("status").asText()).isEqualTo("VALID");
@@ -148,6 +137,114 @@ class TsaPublishDurationIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(1));
         assertThat(publishedVersionCount(examId)).isEqualTo(1);
+
+        PublishedExamPort.ServingExam serving = publishedExams.findServing(examId).orElseThrow();
+        assertThat(serving.version().durationMinutes()).isNull();
+        assertThat(serving.version().parts()).singleElement().satisfies(part -> {
+            assertThat(part.durationMinutes()).isEqualTo(30);
+            assertThat(part.paths()).singleElement().satisfies(path -> {
+                assertThat(path.pathId()).isEqualTo("default");
+                assertThat(path.durationMinutes()).isEqualTo(30);
+            });
+        });
+        assertThat(serving.servingPaths()).singleElement().satisfies(path -> {
+            assertThat(path.pathId()).isEqualTo("default");
+            assertThat(path.durationMinutes()).isEqualTo(30);
+            assertThat(path.parts()).singleElement()
+                    .satisfies(partPath -> assertThat(partPath.durationMinutes()).isEqualTo(30));
+        });
+    }
+
+    @Test
+    void partDurationZeroAndExamOnlyDurationStillBlockSubjectPublish() throws Exception {
+        seedPlayableBiologySets();
+        ExamSection section = sinhSixQuestionSection();
+
+        UUID zeroPartExamId = trackExam(TsaStructureFixtures.insertSubjectExam(jdbc, "SINH", null, new BigDecimal("6")));
+        ExamListingFixture.fill(jdbc, zeroPartExamId);
+        TsaStructureFixtures.putStructure(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), zeroPartExamId,
+                        revisionOf(zeroPartExamId),
+                        List.of(TsaStructureFixtures.partOf("p-sinh", 1, "Sinh học", 0, section)))
+                .andExpect(status().isOk());
+
+        JsonNode zeroCheck = check(zeroPartExamId);
+        assertThat(zeroCheck.path("status").asText()).isEqualTo("INVALID");
+        List<JsonNode> zeroErrors = collectErrorIssues(zeroCheck);
+        assertThat(zeroErrors).hasSize(1);
+        assertThat(zeroErrors.getFirst().path("code").asText()).isEqualTo("EXAM_DURATION_REQUIRED");
+        assertThat(zeroErrors.getFirst().path("field").asText()).isEqualTo("durationMinutes");
+        publish(zeroPartExamId, "default")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("PATH_NOT_VALID"));
+        assertThat(publishedVersionCount(zeroPartExamId)).isZero();
+
+        UUID examOnlyDurationId = trackExam(
+                TsaStructureFixtures.insertSubjectExam(jdbc, "SINH", null, new BigDecimal("6")));
+        ExamListingFixture.fill(jdbc, examOnlyDurationId);
+        TsaStructureFixtures.putStructure(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), examOnlyDurationId,
+                        revisionOf(examOnlyDurationId),
+                        List.of(TsaStructureFixtures.partOf("p-sinh", 1, "Sinh học", null, section)))
+                .andExpect(status().isOk());
+
+        ObjectNode patchBody = mapper.createObjectNode()
+                .put("expectedRevision", revisionOf(examOnlyDurationId))
+                .put("durationMinutes", 30);
+        mockMvc.perform(patch("/api/v1/admin/exams/{id}", examOnlyDurationId)
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(patchBody.toString()))
+                .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT duration_minutes FROM exam.exam WHERE id = ?",
+                Integer.class, examOnlyDurationId)).isEqualTo(30);
+
+        JsonNode examOnlyCheck = check(examOnlyDurationId);
+        assertThat(examOnlyCheck.path("status").asText()).isEqualTo("INVALID");
+        List<JsonNode> examOnlyErrors = collectErrorIssues(examOnlyCheck);
+        assertThat(examOnlyErrors).hasSize(1);
+        assertThat(examOnlyErrors.getFirst().path("code").asText()).isEqualTo("EXAM_DURATION_REQUIRED");
+        assertThat(examOnlyErrors.getFirst().path("field").asText()).isEqualTo("durationMinutes");
+        publish(examOnlyDurationId, "default")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("PATH_NOT_VALID"));
+        assertThat(publishedVersionCount(examOnlyDurationId)).isZero();
+    }
+
+    @Test
+    void tsaSubjectCheckNeverEmitsHsaScienceLimitsWhileHsaControlRaisesBoth() throws Exception {
+        QuestionBlock twoSetsOfFive = new QuestionBlock("sinh-2x5", "Sinh 2x5", QuestionType.QUESTION_SET,
+                10, 2, 5, null, null, null, null, null, BigDecimal.ONE, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null);
+        ExamSection noQuotasSection = new ExamSection("sec-sinh", "SINH", 10, null, null, null, null,
+                List.of(twoSetsOfFive), List.of(), null, null, List.of(), null, null, List.of());
+        List<ExamPart> noQuotasParts = List.of(
+                TsaStructureFixtures.partOf("p-sinh", 1, "Sinh học", 30, noQuotasSection));
+
+        UUID hsaControlId = trackExam(TsaStructureFixtures.insertExam(
+                jdbc, "hsa", "SUBJECT", null, "SINH", "SHARED", 30, new BigDecimal("10")));
+        TsaStructureFixtures.putStructure(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), hsaControlId,
+                revisionOf(hsaControlId), noQuotasParts).andExpect(status().isOk());
+        assertThat(collectAllIssueCodes(check(hsaControlId)))
+                .contains("SECTION_SET_COUNT_RANGE", "SHORT_ANSWER_MIN");
+
+        // Bypass save gate on TSA with the identical no-quota 2x5 structure so both R-12 checks are exercised directly.
+        UUID tsaRawId = trackExam(TsaStructureFixtures.insertSubjectExam(jdbc, "SINH", null, new BigDecimal("10")));
+        String noQuotasJson = new ExamStructureCodec(mapper).writeString(new ExamStructureDocument(noQuotasParts));
+        jdbc.update("UPDATE exam.exam_structure SET parts = ?::jsonb, structure_hash = 'seeded-tsa-2x5' WHERE exam_id = ?",
+                noQuotasJson, tsaRawId);
+        assertThat(collectAllIssueCodes(check(tsaRawId)))
+                .doesNotContain("SECTION_SET_COUNT_RANGE", "SHORT_ANSWER_MIN")
+                .contains("NUMERIC_ANSWER_REQUIRED");
+
+        UUID tsaSavedId = trackExam(TsaStructureFixtures.insertSubjectExam(jdbc, "SINH", null, new BigDecimal("10")));
+        ExamSection tsaSection = new ExamSection("sec-sinh", "SINH", 10, null,
+                TsaStructureFixtures.scienceDefaultAnswerQuotas(), null, null,
+                List.of(twoSetsOfFive), List.of(), null, null, List.of(), null, null, List.of());
+        TsaStructureFixtures.putStructure(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), tsaSavedId,
+                        revisionOf(tsaSavedId),
+                        List.of(TsaStructureFixtures.partOf("p-sinh", 1, "Sinh học", 30, tsaSection)))
+                .andExpect(status().isOk());
+        assertThat(collectAllIssueCodes(check(tsaSavedId)))
+                .doesNotContain("SECTION_SET_COUNT_RANGE", "SHORT_ANSWER_MIN");
     }
 
     @ParameterizedTest
@@ -215,6 +312,27 @@ class TsaPublishDurationIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk());
     }
 
+    private ExamSection sinhSixQuestionSection() {
+        AnswerQuotas quotas = new AnswerQuotas(MatrixUnit.COUNT, List.of(
+                new AnswerQuota(QuestionType.SINGLE_CHOICE, new BigDecimal("5")),
+                new AnswerQuota(QuestionType.SHORT_ANSWER, BigDecimal.ONE,
+                        AnswerQuotaOperator.AT_LEAST, TsaStructureFixtures.NUMERIC_FORMATS)
+        ));
+        QuestionBlock setBlock = new QuestionBlock("sinh-set", "Chùm Sinh", QuestionType.QUESTION_SET,
+                6, 2, 3, null, null, null, null, null, BigDecimal.ONE, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null);
+        return new ExamSection("sec-sinh", "SINH", 6, null, quotas, null, null,
+                List.of(setBlock), List.of(), null, null, List.of(), null, null, List.of());
+    }
+
+    private void seedPlayableBiologySets() {
+        UUID sinhId = jdbc.queryForObject(
+                "SELECT id FROM catalog.catalog_item WHERE group_id = ? AND code = 'SINH'",
+                UUID.class, TsaStructureFixtures.SUBJECT_GROUP);
+        seedBiologyQuestionSet(sinhId, "SINGLE_CHOICE", "SINGLE_CHOICE", "SINGLE_CHOICE");
+        seedBiologyQuestionSet(sinhId, "SINGLE_CHOICE", "SINGLE_CHOICE", "SHORT_ANSWER");
+    }
+
     private void seedBiologyQuestionSet(UUID subjectId, String... childTypes) {
         UUID parentId = UUID.randomUUID();
         createdParentQuestions.add(parentId);
@@ -231,12 +349,22 @@ class TsaPublishDurationIT extends AbstractIntegrationTest {
                     INSERT INTO questionbank.question (id, code, type, status, parent_id, position, current_version_no, points)
                     VALUES (?, ?, ?, 'READY', ?, ?, 1, 1)
                     """, childId, "SINH-CH-" + childId, type, parentId, i);
-            String childSnapshot = childSnapshotJson(type);
+            ObjectNode childBody = childBodyNode(type);
+            ObjectNode childSnapshot = mapper.createObjectNode()
+                    .put("content", "Câu con " + type)
+                    .put("points", 1);
+            childSnapshot.set("body", childBody);
             jdbc.update("""
                     INSERT INTO questionbank.question_version (question_id, version_no, snapshot)
                     VALUES (?, 1, ?::jsonb)
-                    """, childId, childSnapshot);
-            childrenArray.addObject().put("id", childId.toString());
+                    """, childId, childSnapshot.toString());
+
+            // ExamCheckUnitEvidence reads child playability from parentSnapshot.body.children[].body.
+            ObjectNode childEntry = childrenArray.addObject()
+                    .put("id", childId.toString())
+                    .put("content", "Câu con " + type)
+                    .put("points", 1);
+            childEntry.set("body", childBody.deepCopy());
         }
 
         ObjectNode parentBody = mapper.createObjectNode()
@@ -254,7 +382,7 @@ class TsaPublishDurationIT extends AbstractIntegrationTest {
                 """, parentId, parentSnapshot.toString());
     }
 
-    private String childSnapshotJson(String type) {
+    private ObjectNode childBodyNode(String type) {
         ObjectNode body = mapper.createObjectNode().put("type", type);
         if ("SHORT_ANSWER".equals(type)) {
             body.putArray("answers").add("42");
@@ -262,15 +390,11 @@ class TsaPublishDurationIT extends AbstractIntegrationTest {
         } else {
             ArrayNode options = body.putArray("options");
             options.addObject().put("id", "a").put("content", "A").put("correct", true);
-            options.addObject().put("id", "b").put("content", "B");
-            options.addObject().put("id", "c").put("content", "C");
-            options.addObject().put("id", "d").put("content", "D");
+            options.addObject().put("id", "b").put("content", "B").put("correct", false);
+            options.addObject().put("id", "c").put("content", "C").put("correct", false);
+            options.addObject().put("id", "d").put("content", "D").put("correct", false);
         }
-        ObjectNode snapshot = mapper.createObjectNode()
-                .put("content", "Câu con " + type)
-                .put("points", 1);
-        snapshot.set("body", body);
-        return snapshot.toString();
+        return body;
     }
 
     private JsonNode check(UUID examId) throws Exception {
@@ -306,6 +430,16 @@ class TsaPublishDurationIT extends AbstractIntegrationTest {
             }
         }
         return errors;
+    }
+
+    private static Set<String> collectAllIssueCodes(JsonNode checkResult) {
+        Set<String> codes = new LinkedHashSet<>();
+        for (JsonNode group : checkResult.path("groups")) {
+            for (JsonNode issue : group.path("issues")) {
+                codes.add(issue.path("code").asText());
+            }
+        }
+        return codes;
     }
 
     private long revisionOf(UUID examId) {

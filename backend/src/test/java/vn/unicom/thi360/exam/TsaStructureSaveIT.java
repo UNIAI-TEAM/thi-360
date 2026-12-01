@@ -20,10 +20,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DynamicTest;
@@ -34,11 +37,13 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.AbstractIntegrationTest;
+import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.exam.domain.AnswerQuota;
 import vn.unicom.thi360.exam.domain.AnswerQuotaOperator;
 import vn.unicom.thi360.exam.domain.AnswerQuotas;
 import vn.unicom.thi360.exam.domain.BlockMatrix;
+import vn.unicom.thi360.exam.domain.ChildCondition;
 import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.ExamStructureCodec;
@@ -53,6 +58,7 @@ import vn.unicom.thi360.exam.domain.QuestionBlock;
 import vn.unicom.thi360.exam.domain.QuotaBasis;
 import vn.unicom.thi360.exam.domain.QuotaEnforcement;
 import vn.unicom.thi360.exam.domain.SectionLayout;
+import vn.unicom.thi360.exam.domain.TopicMatrixRow;
 import vn.unicom.thi360.exam.tsa.TsaStructureFixtures;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
@@ -60,6 +66,8 @@ import vn.unicom.thi360.questionbank.spi.QuestionType;
 /** Non-transactional so 422 rollbacks and check/publish visibility run against committed DB state. */
 class TsaStructureSaveIT extends AbstractIntegrationTest {
     private static final UUID KNOWLEDGE_GROUP = UUID.fromString("00000000-0000-7000-8100-000000000009");
+    private static final UUID GRADE_GROUP = UUID.fromString("00000000-0000-7000-8100-000000000003");
+    private static final UUID LEVEL_GROUP = UUID.fromString("00000000-0000-7000-8100-000000000004");
     private static final ObjectMapper CASE_MAPPER =
             new ObjectMapper().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
 
@@ -68,6 +76,7 @@ class TsaStructureSaveIT extends AbstractIntegrationTest {
     @Autowired private CatalogLookup catalog;
 
     private final List<UUID> createdExams = new ArrayList<>();
+    private final List<UUID> createdQuestions = new ArrayList<>();
     private final List<String> createdIdempotencyKeys = new ArrayList<>();
 
     @AfterEach
@@ -76,6 +85,13 @@ class TsaStructureSaveIT extends AbstractIntegrationTest {
             deleteExam(examId);
         }
         createdExams.clear();
+        for (UUID questionId : createdQuestions) {
+            jdbc.update("DELETE FROM questionbank.question_usage_ledger WHERE question_id = ?", questionId);
+            jdbc.update("DELETE FROM questionbank.question_knowledge WHERE question_id = ?", questionId);
+            jdbc.update("DELETE FROM questionbank.question_version WHERE question_id = ?", questionId);
+            jdbc.update("DELETE FROM questionbank.question WHERE id = ?", questionId);
+        }
+        createdQuestions.clear();
         for (String key : createdIdempotencyKeys) {
             jdbc.update("DELETE FROM shared.idempotency_key WHERE key = ?", key);
         }
@@ -343,7 +359,7 @@ class TsaStructureSaveIT extends AbstractIntegrationTest {
 
     @Test
     void tsaAc13TargetReducedFrom40To10ReportsBothDistributionsThenPassesAfterFixing() throws Exception {
-        UUID examId = trackExam(TsaStructureFixtures.insertSubjectExam(jdbc, "TOAN", 60, new BigDecimal("40")));
+        UUID examId = trackExam(TsaStructureFixtures.insertSubjectExam(jdbc, "TOAN", null, new BigDecimal("40")));
         ExamListingFixture.fill(jdbc, examId);
 
         BlockMatrix staleMatrix = new BlockMatrix(MatrixMode.SEPARATE, MatrixUnit.COUNT, List.of(),
@@ -400,7 +416,8 @@ class TsaStructureSaveIT extends AbstractIntegrationTest {
                         .content(patchBody.toString()))
                 .andExpect(status().isOk());
 
-        UUID knowledgeNode = catalog.listActiveGroupItems("KNOWLEDGE").getFirst().id();
+        CatalogItemView hamSoNode = findHamSoNode();
+        assertThat(hamSoNode.nameVi()).contains("Hàm số");
         BlockMatrix fixedMatrix = new BlockMatrix(MatrixMode.SEPARATE, MatrixUnit.COUNT, List.of(),
                 List.of(
                         new MatrixDimensionValue("G10", new BigDecimal("2")),
@@ -415,7 +432,7 @@ class TsaStructureSaveIT extends AbstractIntegrationTest {
                 ),
                 List.of(), QuotaEnforcement.REQUIRED, QuotaEnforcement.REQUIRED, QuotaBasis.QUESTION);
         MapidRule sourceRule = new MapidRule("src-ham-so", MapidRuleType.SOURCE, null,
-                List.of(knowledgeNode), null, null, null, null);
+                List.of(hamSoNode.id()), null, null, null, null);
         ExamSection fixedSection = TsaStructureFixtures.mathSection("tsa-toan", 10, fixedMatrix, null,
                 MapidMode.MATRIX, List.of(sourceRule), SectionLayout.CUSTOM, blocks10);
         TsaStructureFixtures.putStructure(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), examId,
@@ -425,6 +442,11 @@ class TsaStructureSaveIT extends AbstractIntegrationTest {
         JsonNode fixedDoc = structure(examId);
         JsonNode savedSec = fixedDoc.path("parts").get(0).path("sections").get(0);
         assertThat(savedSec.path("layoutMode").asText()).isEqualTo("CUSTOM");
+        assertThat(savedSec.path("mapidMode").asText()).isEqualTo("MATRIX");
+        assertThat(savedSec.path("mapidRules")).singleElement().satisfies(rule -> {
+            assertThat(rule.path("id").asText()).isEqualTo("src-ham-so");
+            assertThat(rule.path("nodeIds")).extracting(JsonNode::asText).containsExactly(hamSoNode.id().toString());
+        });
         assertThat(savedSec.path("blocks")).hasSize(3);
         for (JsonNode block : savedSec.path("blocks")) {
             assertThat(block.path("positionRow").asBoolean(false)).isFalse();
@@ -445,6 +467,130 @@ class TsaStructureSaveIT extends AbstractIntegrationTest {
                 "MAPID_RULE_CONFLICT"
         );
         assertThat(structuralCodes).noneMatch(code -> code.startsWith("KIND_"));
+        for (String groupName : List.of("INFO", "STRUCTURE", "MATRIX", "QUESTION_SET", "OVERLAP", "POINTS", "DISPLAY")) {
+            JsonNode group = findGroup(checkAfterFix, groupName);
+            assertThat(group.path("status").asText()).as("group %s status", groupName).isEqualTo("PASS");
+            assertThat(group.path("issues")).as("group %s issues", groupName).isEmpty();
+        }
+    }
+
+    @Test
+    void vactSavedSetWithSingleMapidPositionResavesUnchangedWithNoNewCheckCodes() throws Exception {
+        UUID knowledgeNode = catalog.listActiveGroupItems("KNOWLEDGE").getFirst().id();
+        UUID vactId = trackExam(TsaStructureFixtures.insertExam(
+                jdbc, "vact", "PART", "PART_1", null, "SHARED", 60, new BigDecimal("20")));
+
+        QuestionBlock vactSet = new QuestionBlock("b-vact", "Đọc hiểu V-ACT", QuestionType.QUESTION_SET,
+                20, 2, 10, null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
+                List.of(new ChildCondition(2, 2, List.of(knowledgeNode))),
+                null, null, null, null, null, null, null, null, null, null);
+        ExamSection vactSection = new ExamSection("s-vact", "VAN", 20, null, null, null, null,
+                List.of(vactSet), List.of(), null, null, List.of(), null, null, List.of());
+        TsaStructureFixtures.putStructure(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), vactId,
+                        revisionOf(vactId),
+                        List.of(TsaStructureFixtures.partOf("p-vact", 1, "Tiếng Việt", 60, vactSection)))
+                .andExpect(status().isOk());
+
+        JsonNode beforeResave = structure(vactId);
+        JsonNode savedParts = beforeResave.path("parts");
+        TsaStructureFixtures.putStructureJson(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), vactId,
+                        beforeResave.path("revision").asLong(), savedParts)
+                .andExpect(status().isOk());
+
+        JsonNode afterResave = structure(vactId);
+        assertThat(afterResave.path("parts")).isEqualTo(savedParts);
+        JsonNode savedConditions = afterResave.path("parts").get(0).path("sections").get(0)
+                .path("blocks").get(0).path("childConditions");
+        assertThat(savedConditions).hasSize(1);
+        JsonNode onlyCond = savedConditions.get(0);
+        assertThat(onlyCond.path("from").asInt()).isEqualTo(2);
+        assertThat(onlyCond.path("to").asInt()).isEqualTo(2);
+        assertThat(onlyCond.path("nodeIds")).extracting(JsonNode::asText).containsExactly(knowledgeNode.toString());
+        assertThat(onlyCond.path("answerType").isMissingNode() || onlyCond.path("answerType").isNull()).isTrue();
+        assertThat(onlyCond.path("difficultyCode").isMissingNode() || onlyCond.path("difficultyCode").isNull()).isTrue();
+
+        List<String> checkCodes = collectIssues(check(vactId)).stream()
+                .map(issue -> issue.path("code").asText())
+                .toList();
+        assertThat(checkCodes).doesNotContain(
+                "CHILD_DIFFICULTY_COVERAGE",
+                "CHILD_TYPE_COVERAGE",
+                "CHILD_CONDITION_OUT_OF_SET",
+                "CHILD_CONDITION_SIZE_FIXED",
+                "SECTION_SET_COUNT_RANGE",
+                "SHORT_ANSWER_MIN",
+                "TOPIC_MATRIX_SOURCE_CONFLICT",
+                "EXAM_DURATION_REQUIRED",
+                "STRUCTURE_FIELD_INVALID"
+        );
+        assertThat(checkCodes).noneMatch(code -> code.startsWith("KIND_"));
+    }
+
+    @Test
+    void topicMatrixSourceConflictAtRowEvenWhenBankHasQuestionsAndSharedNodeHasNoConflict() throws Exception {
+        List<CatalogItemView> activeKnowledge = catalog.listActiveGroupItems("KNOWLEDGE");
+        Map<String, CatalogItemView> byCode = activeKnowledge.stream()
+                .collect(Collectors.toMap(CatalogItemView::code, item -> item, (a, b) -> a));
+        Map<UUID, CatalogItemView> byId = activeKnowledge.stream()
+                .collect(Collectors.toMap(CatalogItemView::id, item -> item, (a, b) -> a));
+        CatalogItemView ly1 = byCode.get("LY1");
+        CatalogItemView ly1Child = byCode.get("LY1-1-1");
+        CatalogItemView ly2 = byCode.get("LY2");
+        CatalogItemView ly2Child = byCode.get("LY2-1-1");
+        assertThat(ly1).isNotNull();
+        assertThat(ly1Child).isNotNull();
+        assertThat(ly2).isNotNull();
+        assertThat(ly2Child).isNotNull();
+        assertThat(isDescendant(byId, ly1Child, ly1.id())).isTrue();
+        assertThat(isDescendant(byId, ly2Child, ly2.id())).isTrue();
+
+        seedReadySingleChoiceQuestion("LY", "G10", "TH", ly2Child.id());
+        Integer readyCount = jdbc.queryForObject("""
+                SELECT count(*)
+                FROM questionbank.question q
+                JOIN questionbank.question_knowledge qk ON qk.question_id = q.id
+                WHERE qk.knowledge_item_id = ? AND q.status = 'READY' AND q.deleted_at IS NULL
+                """, Integer.class, ly2Child.id());
+        assertThat(readyCount).isNotNull().isGreaterThanOrEqualTo(1);
+
+        UUID examId = trackExam(TsaStructureFixtures.insertSubjectExam(jdbc, "LY", null, new BigDecimal("10")));
+        MapidRule sourceLy1 = new MapidRule("src-ly1", MapidRuleType.SOURCE, null,
+                List.of(ly1.id()), null, null, null, null);
+        TopicMatrixRow disjointRow = new TopicMatrixRow("tm-waves", "Truyền sóng", "G10",
+                List.of(ly2Child.id()), List.of(), List.of(new TopicMatrixRow.Cell("TH", 1)),
+                QuotaEnforcement.REQUIRED);
+        ExamSection conflictSection = TsaStructureFixtures.scienceSection("sec-ly", "LY", 10,
+                TsaStructureFixtures.scienceDefaultAnswerQuotas(), MapidMode.MATRIX,
+                List.of(sourceLy1), List.of(disjointRow));
+        TsaStructureFixtures.putStructure(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), examId,
+                        revisionOf(examId),
+                        List.of(TsaStructureFixtures.partOf("p-ly", 1, "Vật lí", 30, conflictSection)))
+                .andExpect(status().isOk());
+
+        JsonNode conflictCheck = check(examId);
+        assertThat(conflictCheck.path("status").asText()).isEqualTo("INVALID");
+        JsonNode conflictIssue = findIssue(conflictCheck, "TOPIC_MATRIX_SOURCE_CONFLICT");
+        assertThat(conflictIssue.path("severity").asText()).isEqualTo("ERROR");
+        assertThat(conflictIssue.path("group").asText()).isEqualTo("STRUCTURE");
+        assertThat(conflictIssue.path("sectionId").asText()).isEqualTo("sec-ly");
+        assertThat(conflictIssue.path("subjectCode").asText()).isEqualTo("LY");
+        assertThat(conflictIssue.path("rowId").asText()).isEqualTo("tm-waves");
+        assertThat(conflictIssue.path("field").asText()).isEqualTo("topicMatrix");
+
+        TopicMatrixRow sharedRow = new TopicMatrixRow("tm-waves", "Dao động và sóng", "G10",
+                List.of(ly1Child.id(), ly2Child.id()), List.of(), List.of(new TopicMatrixRow.Cell("TH", 1)),
+                QuotaEnforcement.REQUIRED);
+        ExamSection sharedSection = TsaStructureFixtures.scienceSection("sec-ly", "LY", 10,
+                TsaStructureFixtures.scienceDefaultAnswerQuotas(), MapidMode.MATRIX,
+                List.of(sourceLy1), List.of(sharedRow));
+        TsaStructureFixtures.putStructure(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), examId,
+                        revisionOf(examId),
+                        List.of(TsaStructureFixtures.partOf("p-ly", 1, "Vật lí", 30, sharedSection)))
+                .andExpect(status().isOk());
+
+        assertThat(collectIssues(check(examId)))
+                .extracting(issue -> issue.path("code").asText())
+                .doesNotContain("TOPIC_MATRIX_SOURCE_CONFLICT");
     }
 
     @Test
@@ -676,11 +822,118 @@ class TsaStructureSaveIT extends AbstractIntegrationTest {
         bodies.add(maxSetSize.toString());
 
         ObjectNode malformedType = wrapParts(expectedRevision, validPart.deepCopy());
-        ((ObjectNode) malformedType.path("parts").get(0).path("sections").get(0).path("blocks").get(0))
-                .put("questionCount", "not-a-number");
+        firstBlockOf(malformedType).put("questionCount", "not-a-number");
         bodies.add(malformedType.toString());
 
+        ObjectNode nullSectionMatrixCode = wrapParts(expectedRevision, validPart.deepCopy());
+        sectionOf(nullSectionMatrixCode).putObject("matrix")
+                .put("mode", "SEPARATE").put("unit", "COUNT").put("basis", "QUESTION")
+                .put("difficultyEnforcement", "REQUIRED")
+                .putArray("byDifficulty").addObject().putNull("code").put("value", 10);
+        bodies.add(nullSectionMatrixCode.toString());
+
+        ObjectNode nullRowMatrixCode = wrapParts(expectedRevision, validPart.deepCopy());
+        sectionOf(nullRowMatrixCode).putObject("matrix")
+                .put("mode", "SEPARATE").put("unit", "COUNT").put("basis", "QUESTION")
+                .put("difficultyEnforcement", "REQUIRED")
+                .putArray("byDifficulty").addObject().put("code", "NB").put("value", 40);
+        firstBlockOf(nullRowMatrixCode).putObject("matrix")
+                .put("mode", "SEPARATE").put("unit", "COUNT").put("basis", "QUESTION")
+                .putArray("byDifficulty").addObject().putNull("code").put("value", 10);
+        bodies.add(nullRowMatrixCode.toString());
+
+        ObjectNode emptyMatrixCode = wrapParts(expectedRevision, validPart.deepCopy());
+        sectionOf(emptyMatrixCode).putObject("matrix")
+                .put("mode", "SEPARATE").put("unit", "COUNT").put("basis", "QUESTION")
+                .put("difficultyEnforcement", "REQUIRED")
+                .putArray("byDifficulty").addObject().put("code", "").put("value", 5);
+        firstBlockOf(emptyMatrixCode).putObject("matrix")
+                .put("mode", "SEPARATE").put("unit", "COUNT").put("basis", "QUESTION")
+                .putArray("byDifficulty").addObject().put("code", "VD").put("value", 6);
+        bodies.add(emptyMatrixCode.toString());
+
+        ObjectNode blankMatrixCode = wrapParts(expectedRevision, validPart.deepCopy());
+        sectionOf(blankMatrixCode).putObject("matrix")
+                .put("mode", "SEPARATE").put("unit", "COUNT").put("basis", "QUESTION")
+                .put("difficultyEnforcement", "REQUIRED")
+                .putArray("byDifficulty").addObject().put("code", "   ").put("value", 10);
+        bodies.add(blankMatrixCode.toString());
+
+        ObjectNode nullCellDifficultyCode = wrapParts(expectedRevision, validPart.deepCopy());
+        sectionOf(nullCellDifficultyCode).putObject("matrix")
+                .put("mode", "COMBINED").put("unit", "COUNT").put("basis", "QUESTION")
+                .put("gradeEnforcement", "REQUIRED").put("difficultyEnforcement", "REQUIRED")
+                .putArray("cells").addObject().put("gradeCode", "G12").putNull("difficultyCode").put("value", 10);
+        bodies.add(nullCellDifficultyCode.toString());
+
+        bodies.add(halfNullChildConditionBody(expectedRevision, validPart, 1, null));
+        bodies.add(halfNullChildConditionBody(expectedRevision, validPart, null, 2));
+
+        ObjectNode negTopicCellCount = wrapParts(expectedRevision, validPart.deepCopy());
+        sectionOf(negTopicCellCount).putArray("topicMatrix").addObject()
+                .put("id", "tm-neg").put("name", "Neg").put("enforcement", "REQUIRED")
+                .putArray("cells").addObject().put("difficultyCode", "NB").put("count", -5);
+        bodies.add(negTopicCellCount.toString());
+
+        ObjectNode nullTopicCellCode = wrapParts(expectedRevision, validPart.deepCopy());
+        sectionOf(nullTopicCellCode).putArray("topicMatrix").addObject()
+                .put("id", "tm-null-code").put("name", "NullCode").put("enforcement", "REQUIRED")
+                .putArray("cells").addObject().putNull("difficultyCode").put("count", 1);
+        bodies.add(nullTopicCellCode.toString());
+
+        ObjectNode nullTopicCellCount = wrapParts(expectedRevision, validPart.deepCopy());
+        sectionOf(nullTopicCellCount).putArray("topicMatrix").addObject()
+                .put("id", "tm-null-count").put("name", "NullCount").put("enforcement", "REQUIRED")
+                .putArray("cells").addObject().put("difficultyCode", "NB").putNull("count");
+        bodies.add(nullTopicCellCount.toString());
+
+        ObjectNode nullTopicNodeIds = wrapParts(expectedRevision, validPart.deepCopy());
+        ObjectNode nullNodeRow = sectionOf(nullTopicNodeIds).putArray("topicMatrix").addObject()
+                .put("id", "tm-null-node").put("name", "NullNode").put("enforcement", "REQUIRED");
+        nullNodeRow.putArray("nodeIds").addNull();
+        nullNodeRow.putArray("cells").addObject().put("difficultyCode", "NB").put("count", 1);
+        bodies.add(nullTopicNodeIds.toString());
+
+        ObjectNode nullTopicUnresolved = wrapParts(expectedRevision, validPart.deepCopy());
+        ObjectNode nullUnresRow = sectionOf(nullTopicUnresolved).putArray("topicMatrix").addObject()
+                .put("id", "tm-null-unres").put("name", "NullUnres").put("enforcement", "REQUIRED");
+        nullUnresRow.putArray("unresolved").addNull();
+        nullUnresRow.putArray("cells").addObject().put("difficultyCode", "NB").put("count", 1);
+        bodies.add(nullTopicUnresolved.toString());
+
+        ObjectNode duplicateTopicRowId = wrapParts(expectedRevision, validPart.deepCopy());
+        ArrayNode dupTm = sectionOf(duplicateTopicRowId).putArray("topicMatrix");
+        dupTm.addObject().put("id", "tm-dup").put("name", "Row 1").put("enforcement", "REFERENCE");
+        dupTm.addObject().put("id", "tm-dup").put("name", "Row 2").put("enforcement", "REFERENCE");
+        bodies.add(duplicateTopicRowId.toString());
+
+        ObjectNode negStatementsIn = wrapParts(expectedRevision, validPart.deepCopy());
+        firstBlockOf(negStatementsIn).put("questionType", "TRUE_FALSE")
+                .putObject("itemShape").putArray("statementsIn").add(-5);
+        bodies.add(negStatementsIn.toString());
+
         return bodies;
+    }
+
+    private String halfNullChildConditionBody(long expectedRevision, ObjectNode validPart, Integer from, Integer to) {
+        ObjectNode root = wrapParts(expectedRevision, validPart.deepCopy());
+        ObjectNode block = firstBlockOf(root);
+        block.put("questionType", "QUESTION_SET").put("questionCount", 2).put("setCount", 1).put("setSize", 2);
+        ArrayNode conds = block.putArray("childConditions");
+        conds.addObject().put("from", 1).put("to", 1).put("answerType", "SINGLE_CHOICE").put("difficultyCode", "NB");
+        conds.addObject().put("from", 2).put("to", 2).put("answerType", "SINGLE_CHOICE").put("difficultyCode", "TH");
+        ObjectNode extra = conds.addObject().put("answerType", "SINGLE_CHOICE").put("difficultyCode", "NB");
+        if (from != null) extra.put("from", from); else extra.putNull("from");
+        if (to != null) extra.put("to", to); else extra.putNull("to");
+        return root.toString();
+    }
+
+    private static ObjectNode sectionOf(ObjectNode root) {
+        return (ObjectNode) root.path("parts").get(0).path("sections").get(0);
+    }
+
+    private static ObjectNode firstBlockOf(ObjectNode root) {
+        return (ObjectNode) sectionOf(root).path("blocks").get(0);
     }
 
     private ObjectNode wrapParts(long expectedRevision, ObjectNode part) {
@@ -922,6 +1175,81 @@ class TsaStructureSaveIT extends AbstractIntegrationTest {
                 .filter(issue -> code.equals(issue.path("code").asText()))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("Missing issue " + code + " in " + checkResult));
+    }
+
+    private static JsonNode findGroup(JsonNode checkResult, String groupName) {
+        for (JsonNode group : checkResult.path("groups")) {
+            if (groupName.equals(group.path("group").asText())) {
+                return group;
+            }
+        }
+        throw new AssertionError("Missing check group " + groupName + " in " + checkResult);
+    }
+
+    private CatalogItemView findHamSoNode() {
+        List<CatalogItemView> active = catalog.listActiveGroupItems("KNOWLEDGE");
+        return active.stream()
+                .filter(item -> item.nameVi() != null && item.nameVi().trim().equalsIgnoreCase("Hàm số"))
+                .findFirst()
+                .or(() -> active.stream()
+                        .filter(item -> item.nameVi() != null && item.nameVi().contains("Hàm số"))
+                        .min(Comparator.comparingInt(CatalogItemView::depth)))
+                .orElseThrow(() -> new AssertionError("No active KNOWLEDGE node for Hàm số in catalog"));
+    }
+
+    private static boolean isDescendant(Map<UUID, CatalogItemView> byId, CatalogItemView node, UUID ancestorId) {
+        Set<UUID> visited = new LinkedHashSet<>();
+        UUID current = node.parentId();
+        while (current != null && visited.add(current)) {
+            if (current.equals(ancestorId)) {
+                return true;
+            }
+            CatalogItemView parent = byId.get(current);
+            current = parent == null ? null : parent.parentId();
+        }
+        return false;
+    }
+
+    private void seedReadySingleChoiceQuestion(String subjectCode, String gradeCode, String levelCode,
+            UUID knowledgeItemId) {
+        UUID subjectId = jdbc.queryForObject(
+                "SELECT id FROM catalog.catalog_item WHERE group_id = ? AND code = ?",
+                UUID.class, TsaStructureFixtures.SUBJECT_GROUP, subjectCode);
+        UUID gradeId = jdbc.queryForObject(
+                "SELECT id FROM catalog.catalog_item WHERE group_id = ? AND code = ?",
+                UUID.class, GRADE_GROUP, gradeCode);
+        UUID levelId = jdbc.queryForObject(
+                "SELECT id FROM catalog.catalog_item WHERE group_id = ? AND code = ?",
+                UUID.class, LEVEL_GROUP, levelCode);
+        UUID questionId = UUID.randomUUID();
+        createdQuestions.add(questionId);
+        jdbc.update("""
+                INSERT INTO questionbank.question (
+                    id, code, type, status, subject_item_id, grade_item_id, level_item_id, current_version_no, points
+                )
+                VALUES (?, ?, 'SINGLE_CHOICE', 'READY', ?, ?, ?, 1, 1)
+                """, questionId, "T6-SC-" + questionId, subjectId, gradeId, levelId);
+        jdbc.update("""
+                INSERT INTO questionbank.question_knowledge (question_id, knowledge_item_id, is_primary)
+                VALUES (?, ?, true)
+                """, questionId, knowledgeItemId);
+        ObjectNode body = mapper.createObjectNode().put("type", "SINGLE_CHOICE");
+        ArrayNode options = body.putArray("options");
+        options.addObject().put("id", "a").put("content", "A").put("correct", true);
+        options.addObject().put("id", "b").put("content", "B").put("correct", false);
+        options.addObject().put("id", "c").put("content", "C").put("correct", false);
+        options.addObject().put("id", "d").put("content", "D").put("correct", false);
+        ObjectNode snapshot = mapper.createObjectNode()
+                .put("subjectItemId", subjectId.toString())
+                .put("gradeItemId", gradeId.toString())
+                .put("levelItemId", levelId.toString())
+                .put("points", 1)
+                .put("content", "Câu hỏi kiểm tra TSA AC 106");
+        snapshot.set("body", body);
+        jdbc.update("""
+                INSERT INTO questionbank.question_version (question_id, version_no, snapshot, ready_at)
+                VALUES (?, 1, ?::jsonb, now())
+                """, questionId, snapshot.toString());
     }
 
     private long revisionOf(UUID examId) {
