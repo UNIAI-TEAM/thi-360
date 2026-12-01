@@ -21,6 +21,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check privacy manifest declares every required-reason API
+        run: |
+          node tools/check-privacy-manifest.mjs
+          node --test tools/check-privacy-manifest.test.mjs
+
       - name: Show Xcode and Swift versions
         run: |
           xcodebuild -version
