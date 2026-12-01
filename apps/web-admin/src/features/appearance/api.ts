@@ -1,11 +1,28 @@
 import { readCookieValue } from "@thi360/web-kit/client";
 import { resolveTheme, THEME_COOKIE_NAME } from "@thi360/web-kit/preferences";
 import { createApiClient, type components } from "@thi360/api-client";
-import { THEME_STYLE_ELEMENT_ID, themeStyleTag, type AppearanceConfig } from "@thi360/ui";
+import {
+  parseAppearanceConfig,
+  THEME_STYLE_ELEMENT_ID,
+  themeStyleTag,
+  type AppearanceConfig,
+  type AppearancePalette,
+  type ThemeMode,
+} from "@thi360/ui";
 import { ApiStatusError } from "@/lib/api/query-client";
 
-export type AppearanceResponse = components["schemas"]["AppearanceResponse"];
-export type UpdateAppearanceRequest = components["schemas"]["UpdateAppearanceRequest"];
+export interface AppearanceResponse {
+  palette: AppearancePalette;
+  mode: ThemeMode;
+  version: number;
+}
+
+export interface UpdateAppearanceRequest {
+  palette: AppearancePalette;
+  mode: ThemeMode;
+  version: number;
+}
+
 export type ResetAppearanceRequest = components["schemas"]["ResetAppearanceRequest"];
 export type AppearanceLoader = () => Promise<AppearanceResponse | null>;
 export type AppearanceSaver = (payload: UpdateAppearanceRequest) => Promise<AppearanceResponse>;
@@ -59,7 +76,7 @@ export async function loadAppearance(): Promise<AppearanceResponse | null> {
   });
   if (response.status === 204) return null;
   if (!response.ok || !data) throw toAppearanceApiError(response.status, error);
-  return data;
+  return { ...parseAppearanceConfig(data), version: data.version };
 }
 
 export async function saveAppearance(
@@ -70,7 +87,7 @@ export async function saveAppearance(
     body: payload,
   });
   if (!response.ok || !data) throw toAppearanceApiError(response.status, error);
-  return data;
+  return { ...parseAppearanceConfig(data), version: data.version };
 }
 
 export async function resetAppearance(
@@ -81,7 +98,7 @@ export async function resetAppearance(
     body: payload,
   });
   if (!response.ok || !data) throw toAppearanceApiError(response.status, error);
-  return data;
+  return { ...parseAppearanceConfig(data), version: data.version };
 }
 
 export function applyAppearanceToDocument(config: AppearanceConfig): void {

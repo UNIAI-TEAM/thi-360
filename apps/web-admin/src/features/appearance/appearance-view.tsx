@@ -2,35 +2,31 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  buildThemeVars,
   Button,
   Card,
   checkPaletteWarnings,
   cn,
   ConfirmDialog,
-  deriveTokens,
+  CUSTOM_PRESET_ID,
+  DEFAULT_CUSTOM_COLORS,
+  DEFAULT_PRESET_ID,
   EmptyState,
   findPresetPalette,
-  focusRing,
-  FormField,
   getContrastRatio,
-  Input,
   isValidHexColor,
+  normalizeHexColor,
   notify,
   PageHeader,
-  pickOnColor,
-  PRESET_PALETTES,
+  resolveThemeTokens,
   Skeleton,
-  StatusChip,
-  WHITE_COLOR,
   type AppearancePalette,
   type CustomPaletteColors,
   type PresetId,
   type ThemeMode,
 } from "@thi360/ui";
-import { AlertTriangle, Check, CheckCircle2, SlidersVertical, TriangleAlert } from "lucide-react";
+import { SlidersVertical, TriangleAlert } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { type CSSProperties, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ForbiddenView } from "@/features/session/forbidden-view";
 import { usePermissions, useSession } from "@/features/session/session-provider";
 import { getErrorStatus } from "@/lib/api/query-client";
@@ -47,16 +43,17 @@ import {
   type AppearanceResponse,
   type AppearanceSaver,
 } from "./api";
+import { AppearancePreview } from "./appearance-preview";
+import { CustomPaletteCard, PaletteSelector, type PaletteTab } from "./palette-selector";
 
-const PREVIEW_SCALE_STEPS = [50, 100, 200, 500, 600, 700, 800, 900] as const;
 const MODE_OPTIONS = ["light", "dark"] as const satisfies readonly ThemeMode[];
-const DEFAULT_FALLBACK_PRESET = PRESET_PALETTES[0];
 const ERROR_CODE_KEYS = {
   INTERNAL_ERROR: "INTERNAL_ERROR",
   RATE_LIMITED: "RATE_LIMITED",
   VALIDATION_FAILED: "VALIDATION_FAILED",
   VERSION_CONFLICT: "VERSION_CONFLICT",
 } as const;
+
 export interface AppearanceViewProps {
   loadAppearance?: AppearanceLoader;
   saveAppearance?: AppearanceSaver;
@@ -65,21 +62,25 @@ export interface AppearanceViewProps {
 
 interface AppearanceDraft {
   mode: ThemeMode;
-  presetId: PresetId | "custom";
+  presetId: PresetId | typeof CUSTOM_PRESET_ID;
   customPrimary: string;
   customAccent: string;
-  /** Giữ lại cặp màu tùy chỉnh đã nhập khi người dùng chuyển qua bộ cố định rồi quay lại. */
   hasCustomColors: boolean;
 }
 
 function draftFromServer(server: AppearanceResponse): AppearanceDraft {
-  const fallbackPreset = findPresetPalette(server.palette.presetId) ?? DEFAULT_FALLBACK_PRESET;
   const custom = server.palette.custom;
+  const preset = findPresetPalette(server.palette.presetId);
+  const presetId =
+    server.palette.presetId === CUSTOM_PRESET_ID && custom
+      ? CUSTOM_PRESET_ID
+      : (preset?.id ?? DEFAULT_PRESET_ID);
+
   return {
     mode: server.mode,
-    presetId: server.palette.presetId,
-    customPrimary: (custom?.primary ?? fallbackPreset.primary).toUpperCase(),
-    customAccent: (custom?.accent ?? fallbackPreset.accent).toUpperCase(),
+    presetId,
+    customPrimary: (custom?.primary ?? DEFAULT_CUSTOM_COLORS.primary).toUpperCase(),
+    customAccent: (custom?.accent ?? DEFAULT_CUSTOM_COLORS.accent).toUpperCase(),
     hasCustomColors: Boolean(custom),
   };
 }
@@ -90,20 +91,21 @@ function buildPalettePayload(draft: AppearanceDraft): AppearancePalette {
   const custom: CustomPaletteColors | undefined =
     draft.hasCustomColors && customValid
       ? {
-          primary: draft.customPrimary.trim().toUpperCase(),
-          accent: draft.customAccent.trim().toUpperCase(),
+          primary: normalizeHexColor(draft.customPrimary),
+          accent: normalizeHexColor(draft.customAccent),
         }
       : undefined;
 
-  if (draft.presetId === "custom") {
+  if (draft.presetId === CUSTOM_PRESET_ID) {
     return {
-      presetId: "custom",
+      presetId: CUSTOM_PRESET_ID,
       custom: {
-        primary: draft.customPrimary.trim().toUpperCase(),
-        accent: draft.customAccent.trim().toUpperCase(),
+        primary: normalizeHexColor(draft.customPrimary),
+        accent: normalizeHexColor(draft.customAccent),
       },
     };
   }
+
   return {
     presetId: draft.presetId,
     ...(custom ? { custom } : {}),
@@ -142,7 +144,7 @@ function AppearanceSkeleton() {
       <Skeleton className="h-8 w-64" />
       <Skeleton className="h-5 w-96 max-w-full" />
       <div className="flex flex-wrap gap-4">
-        <div className="flex min-w-0 flex-[3_1_520px] flex-col gap-4">
+        <div className="flex min-w-0 flex-[3_1_540px] flex-col gap-4">
           <Skeleton className="h-24" />
           <Skeleton className="h-80" />
         </div>
@@ -168,6 +170,7 @@ function AppearanceEditor({
     queryFn: loadAppearance,
   });
 
+  const [activeTab, setActiveTab] = useState<PaletteTab>("balanced");
   const [draftOverride, setDraftOverride] = useState<{
     version: number;
     draft: AppearanceDraft;
@@ -175,14 +178,18 @@ function AppearanceEditor({
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
   const [staleConflict, setStaleConflict] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
-  // Ô mã màu chỉ báo lỗi sau khi người dùng rời ô (blur), không báo theo từng phím đang gõ; gõ lại thành mã hợp lệ thì gỡ.
+  // Chỉ báo lỗi ô mã màu sau khi rời ô (blur) hoặc gửi biểu mẫu, không báo theo từng phím.
   const [hexTouched, setHexTouched] = useState({ primary: false, accent: false });
+
   const alertBannerRef = useRef<HTMLDivElement | null>(null);
+  const primaryInputRef = useRef<HTMLInputElement | null>(null);
+  const accentInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!staleConflict && !serverError) return;
     alertBannerRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
   }, [staleConflict, serverError]);
+
   const serverData = query.data;
   const activeDraft = useMemo<AppearanceDraft | null>(() => {
     if (!serverData) return null;
@@ -216,6 +223,12 @@ function AppearanceEditor({
     return t(fallbackKey);
   }
 
+  function isConflictError(error: unknown): boolean {
+    const status = getErrorStatus(error);
+    const code = error instanceof AppearanceApiError ? error.code : undefined;
+    return status === 412 || status === 409 || code === "VERSION_CONFLICT";
+  }
+
   const saveMutation = useMutation({
     mutationFn: (payload: Parameters<AppearanceSaver>[0]) => saveAppearance(payload),
     onSuccess: (saved) => {
@@ -228,12 +241,11 @@ function AppearanceEditor({
       notify.success(t("saveSuccess"));
     },
     onError: (error) => {
-      const status = getErrorStatus(error);
-      const code = error instanceof AppearanceApiError ? error.code : undefined;
-      if (status === 412 || code === "VERSION_CONFLICT") {
+      if (isConflictError(error)) {
         setStaleConflict(true);
         return;
       }
+      const status = getErrorStatus(error);
       if (status === 401 || status === 403) return;
       const msg = resolveMutationErrorMessage(error, "saveFailed");
       setServerError(msg);
@@ -247,6 +259,8 @@ function AppearanceEditor({
       setStaleConflict(false);
       setServerError(null);
       setResetDialogOpen(false);
+      setActiveTab("balanced");
+      setHexTouched({ primary: false, accent: false });
       queryClient.setQueryData(APPEARANCE_QUERY_KEY, resetConfig);
       setDraftOverride(null);
       applyAppearanceToDocument(resetConfig);
@@ -255,12 +269,11 @@ function AppearanceEditor({
     },
     onError: (error) => {
       setResetDialogOpen(false);
-      const status = getErrorStatus(error);
-      const code = error instanceof AppearanceApiError ? error.code : undefined;
-      if (status === 412 || code === "VERSION_CONFLICT") {
+      if (isConflictError(error)) {
         setStaleConflict(true);
         return;
       }
+      const status = getErrorStatus(error);
       if (status === 401 || status === 403) return;
       const msg = resolveMutationErrorMessage(error, "resetFailed");
       setServerError(msg);
@@ -301,76 +314,50 @@ function AppearanceEditor({
     );
   }
 
-  const isCustom = activeDraft.presetId === "custom";
-  const currentPreset = findPresetPalette(activeDraft.presetId) ?? DEFAULT_FALLBACK_PRESET;
+  const isCustom = activeDraft.presetId === CUSTOM_PRESET_ID;
+  const activePreset = findPresetPalette(activeDraft.presetId);
   const primaryValid = isValidHexColor(activeDraft.customPrimary);
   const accentValid = isValidHexColor(activeDraft.customAccent);
+
   const pickerPrimary = primaryValid
-    ? activeDraft.customPrimary.trim().toLowerCase()
-    : currentPreset.primary.toLowerCase();
+    ? normalizeHexColor(activeDraft.customPrimary)
+    : DEFAULT_CUSTOM_COLORS.primary;
   const pickerAccent = accentValid
-    ? activeDraft.customAccent.trim().toLowerCase()
-    : currentPreset.accent.toLowerCase();
+    ? normalizeHexColor(activeDraft.customAccent)
+    : DEFAULT_CUSTOM_COLORS.accent;
 
-  const resolvedPrimary = isCustom
-    ? primaryValid
-      ? activeDraft.customPrimary.trim().toUpperCase()
-      : currentPreset.primary
-    : currentPreset.primary;
-  const resolvedAccent = isCustom
-    ? accentValid
-      ? activeDraft.customAccent.trim().toUpperCase()
-      : currentPreset.accent
-    : currentPreset.accent;
+  const activePalette: AppearancePalette = isCustom
+    ? {
+        presetId: CUSTOM_PRESET_ID,
+        custom: { primary: pickerPrimary, accent: pickerAccent },
+      }
+    : { presetId: activePreset?.id ?? DEFAULT_PRESET_ID };
 
-  const previewTokens = deriveTokens({
-    primary: resolvedPrimary,
-    accent: resolvedAccent,
-    mode: activeDraft.mode,
-  });
-
-  const previewVars = buildThemeVars({
-    palette: isCustom
-      ? {
-          presetId: "custom",
-          custom: { primary: resolvedPrimary, accent: resolvedAccent },
-        }
-      : { presetId: currentPreset.id },
-    mode: activeDraft.mode,
-  }) as CSSProperties;
+  const previewTokens = resolveThemeTokens(activePalette, activeDraft.mode);
 
   const customWarnings =
     isCustom && primaryValid && accentValid
-      ? checkPaletteWarnings({
-          primary: resolvedPrimary,
-          accent: resolvedAccent,
-        })
+      ? checkPaletteWarnings({ primary: pickerPrimary, accent: pickerAccent })
       : [];
 
-  const customSwatchTokens = deriveTokens({
-    primary: pickerPrimary,
-    accent: pickerAccent,
-    mode: "light",
-  });
+  const lightCustomTokens =
+    isCustom && primaryValid && accentValid
+      ? resolveThemeTokens(
+          { presetId: CUSTOM_PRESET_ID, custom: { primary: pickerPrimary, accent: pickerAccent } },
+          "light",
+        )
+      : null;
 
-  const invalidCustom = isCustom && (!primaryValid || !accentValid);
+  const darkTextRatio = lightCustomTokens
+    ? `${format.number(
+        Math.round(getContrastRatio(lightCustomTokens.onPrimary, lightCustomTokens.primaryFill) * 10) /
+          10,
+        { maximumFractionDigits: 1 },
+      )}:1`
+    : "";
+
   const isMutating = saveMutation.isPending || resetMutation.isPending;
-  const saveDisabled = invalidCustom || isMutating;
 
-  const formatRatio = (ratio: number) =>
-    `${format.number(Math.round(ratio * 10) / 10, { maximumFractionDigits: 1 })}:1`;
-  const onPrimaryRatio = formatRatio(
-    getContrastRatio(previewTokens.onPrimary, previewTokens.primaryFill),
-  );
-  const onAccentRatio = formatRatio(
-    getContrastRatio(previewTokens.onAccent, previewTokens.accent500),
-  );
-  const linkRatio = formatRatio(getContrastRatio(previewTokens.link, previewTokens.surface));
-
-  const onPrimaryTone =
-    previewTokens.onPrimary.toLowerCase() === WHITE_COLOR ? t("whiteText") : t("darkText");
-  const onAccentTone =
-    previewTokens.onAccent.toLowerCase() === WHITE_COLOR ? t("whiteText") : t("darkText");
   function updateCustomColor(field: "primary" | "accent", rawValue: string) {
     const next = rawValue.toUpperCase();
     if (isValidHexColor(next)) {
@@ -387,9 +374,6 @@ function AppearanceEditor({
     setHexTouched((current) => ({ ...current, [field]: true }));
   }
 
-  const showPrimaryError = !primaryValid && hexTouched.primary;
-  const showAccentError = !accentValid && hexTouched.accent;
-
   function handleSelectPreset(presetId: PresetId) {
     updateDraft((current) => ({
       ...current,
@@ -398,27 +382,36 @@ function AppearanceEditor({
   }
 
   function handleSelectCustom() {
+    setHexTouched({ primary: false, accent: false });
     updateDraft((current) => {
-      if (current.presetId === "custom") return current;
-      const sourcePreset = findPresetPalette(current.presetId) ?? DEFAULT_FALLBACK_PRESET;
-      if (!current.hasCustomColors) {
-        return {
-          ...current,
-          presetId: "custom",
-          customPrimary: sourcePreset.primary.toUpperCase(),
-          customAccent: sourcePreset.accent.toUpperCase(),
-          hasCustomColors: true,
-        };
-      }
+      if (current.presetId === CUSTOM_PRESET_ID) return current;
+      const sourceTokens = resolveThemeTokens({ presetId: current.presetId }, "light");
       return {
         ...current,
-        presetId: "custom",
+        presetId: CUSTOM_PRESET_ID,
+        customPrimary: sourceTokens.scale[600].toUpperCase(),
+        customAccent: sourceTokens.accent500.toUpperCase(),
       };
     });
   }
 
-  function handleSave() {
-    if (!serverData || !activeDraft || invalidCustom) return;
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!serverData || !activeDraft || isMutating) return;
+
+    if (isCustom && (!primaryValid || !accentValid)) {
+      setHexTouched((current) => ({
+        primary: current.primary || !primaryValid,
+        accent: current.accent || !accentValid,
+      }));
+      if (!primaryValid) {
+        primaryInputRef.current?.focus();
+      } else {
+        accentInputRef.current?.focus();
+      }
+      return;
+    }
+
     saveMutation.mutate({
       palette: buildPalettePayload(activeDraft),
       mode: activeDraft.mode,
@@ -436,12 +429,16 @@ function AppearanceEditor({
     }
   }
 
+  const paletteLabel = isCustom
+    ? t("customCardTitle")
+    : t(`presets.${activePreset?.id ?? DEFAULT_PRESET_ID}`);
+
   return (
     <>
       <PageHeader title={t("title")} description={t("description")} />
 
-      <div className="flex flex-wrap items-start gap-4">
-        <div className="flex min-w-0 flex-[3_1_520px] flex-col gap-4">
+      <form noValidate onSubmit={handleSubmit} className="flex flex-wrap items-start gap-4">
+        <div className="flex min-w-0 flex-[3_1_540px] flex-col gap-4">
           {staleConflict && (
             <div
               ref={alertBannerRef}
@@ -472,12 +469,7 @@ function AppearanceEditor({
               </h2>
               <p className="mt-0.5 text-body text-text-muted">{t("modeDescription")}</p>
             </div>
-            {/*
-              Chọn một trong hai giá trị, không đổi phần nội dung nào: đây là nhóm radio, không phải tab (tab phải điều
-              khiển một khung nội dung). Hình dáng giữ kiểu tab phân đoạn của DESIGN 5.5 và mục 9: thanh nền `subtle`,
-              mục đang chọn nổi lên và có gạch chân vẽ bằng viền. Ô radio thật phủ kín cả mục (trong suốt) nên bấm,
-              chạm và phím mũi tên đều do trình duyệt xử lý; vòng focus vẽ bằng `outline` trên nhãn chứa nó.
-            */}
+            {/* Nhóm radio chọn một trong hai; giữ hình dáng tab phân đoạn (DESIGN.md 5.2, 5.5, 9). */}
             <div
               role="radiogroup"
               aria-labelledby="sec-mode"
@@ -512,221 +504,34 @@ function AppearanceEditor({
             </div>
           </Card>
 
-          <Card padding="md" className="flex flex-col gap-3.5 p-5">
-            <div>
-              <h2 id="sec-palette" className="text-title font-semibold text-text">
-                {t("paletteSection")}
-              </h2>
-              <p className="mt-0.5 text-body text-text-muted">{t("paletteDescription")}</p>
-            </div>
+          <PaletteSelector
+            activeTab={activeTab}
+            draftMode={activeDraft.mode}
+            selectedPresetId={activeDraft.presetId}
+            activePresetGroup={activePreset?.group ?? null}
+            onTabChange={setActiveTab}
+            onSelectPreset={handleSelectPreset}
+          />
 
-            {/* Mười thẻ là một nhóm có tên (tiêu đề "Bộ phối màu"); thẻ đang dùng báo bằng `aria-pressed`, viền dày và dấu tích. */}
-            <div
-              role="group"
-              aria-labelledby="sec-palette"
-              className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3"
-            >
-              {PRESET_PALETTES.map((preset) => {
-                const selected = activeDraft.presetId === preset.id;
-                const tokens = deriveTokens({
-                  primary: preset.primary,
-                  accent: preset.accent,
-                  mode: "light",
-                });
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => handleSelectPreset(preset.id)}
-                    className={cn(
-                      "flex min-h-24 flex-col gap-2.5 rounded-lg bg-surface p-3 text-left transition-colors duration-150 motion-reduce:transition-none",
-                      focusRing,
-                      selected
-                        ? "border-2 border-primary-600"
-                        : "border border-border hover:border-border-strong",
-                    )}
-                  >
-                    <span className="flex w-full items-center justify-between gap-2">
-                      <span aria-hidden className="flex gap-1.5">
-                        <span
-                          className="flex h-8 w-11 items-center justify-center rounded-sm text-caption font-semibold"
-                          style={{
-                            backgroundColor: tokens.primaryFill,
-                            color: tokens.onPrimary,
-                          }}
-                        >
-                          Aa
-                        </span>
-                        <span
-                          className="flex h-8 w-11 items-center justify-center rounded-sm text-caption font-semibold"
-                          style={{
-                            backgroundColor: tokens.accent500,
-                            color: tokens.onAccent,
-                          }}
-                        >
-                          Aa
-                        </span>
-                      </span>
-                      {selected && (
-                        <Check aria-hidden className="size-4 shrink-0 text-primary-text" />
-                      )}
-                    </span>
-                    <span className="block">
-                      <span className="block font-semibold text-text">
-                        {t(`presets.${preset.id}`)}
-                      </span>
-                      <span className="block text-caption text-text-muted">
-                        {preset.primary} · {preset.accent}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-
-              <button
-                type="button"
-                aria-pressed={isCustom}
-                onClick={handleSelectCustom}
-                className={cn(
-                  "flex min-h-24 flex-col gap-2.5 rounded-lg bg-surface p-3 text-left transition-colors duration-150 motion-reduce:transition-none",
-                  focusRing,
-                  isCustom
-                    ? "border-2 border-primary-600"
-                    : "border border-dashed border-border-strong hover:border-text-muted",
-                )}
-              >
-                <span className="flex w-full items-center justify-between gap-2">
-                  <span aria-hidden className="flex gap-1.5">
-                    <span
-                      className="flex h-8 w-11 items-center justify-center rounded-sm text-caption font-semibold"
-                      style={{
-                        backgroundColor: customSwatchTokens.primaryFill,
-                        color: customSwatchTokens.onPrimary,
-                      }}
-                    >
-                      Aa
-                    </span>
-                    <span
-                      className="flex h-8 w-11 items-center justify-center rounded-sm text-caption font-semibold"
-                      style={{
-                        backgroundColor: customSwatchTokens.accent500,
-                        color: customSwatchTokens.onAccent,
-                      }}
-                    >
-                      Aa
-                    </span>
-                  </span>
-                  {isCustom && (
-                    <Check aria-hidden className="size-4 shrink-0 text-primary-text" />
-                  )}
-                </span>
-                <span className="block">
-                  <span className="block font-semibold text-text">{t("customCardTitle")}</span>
-                  <span className="block text-caption text-text-muted">
-                    {t("customCardDescription")}
-                  </span>
-                </span>
-              </button>
-            </div>
-
-            {isCustom && (
-              <div className="flex flex-col gap-3.5 rounded-lg border border-border bg-page p-4">
-                <div className="font-semibold text-text">{t("customCardTitle")}</div>
-                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                  <FormField
-                    label={t("primaryLabel")}
-                    error={showPrimaryError ? t("primaryInvalid") : undefined}
-                    hint={t("primaryHelper")}
-                  >
-                    {(controlProps) => (
-                      <div className="flex gap-2">
-                        <input
-                          type="color"
-                          aria-label={t("primaryPickerAria")}
-                          value={pickerPrimary}
-                          onChange={(event) => updateCustomColor("primary", event.target.value)}
-                          className={cn(
-                            "h-10 w-12 shrink-0 cursor-pointer rounded-md border border-border bg-surface p-1",
-                            focusRing,
-                          )}
-                        />
-                        <Input
-                          {...controlProps}
-                          value={activeDraft.customPrimary}
-                          onChange={(event) => updateCustomColor("primary", event.target.value)}
-                          onBlur={() => markHexTouched("primary")}
-                          maxLength={7}
-                          spellCheck={false}
-                          className="uppercase"
-                        />
-                      </div>
-                    )}
-                  </FormField>
-
-                  <FormField
-                    label={t("accentLabel")}
-                    error={showAccentError ? t("accentInvalid") : undefined}
-                    hint={t("accentHelper")}
-                  >
-                    {(controlProps) => (
-                      <div className="flex gap-2">
-                        <input
-                          type="color"
-                          aria-label={t("accentPickerAria")}
-                          value={pickerAccent}
-                          onChange={(event) => updateCustomColor("accent", event.target.value)}
-                          className={cn(
-                            "h-10 w-12 shrink-0 cursor-pointer rounded-md border border-border bg-surface p-1",
-                            focusRing,
-                          )}
-                        />
-                        <Input
-                          {...controlProps}
-                          value={activeDraft.customAccent}
-                          onChange={(event) => updateCustomColor("accent", event.target.value)}
-                          onBlur={() => markHexTouched("accent")}
-                          maxLength={7}
-                          spellCheck={false}
-                          className="uppercase"
-                        />
-                      </div>
-                    )}
-                  </FormField>
-                </div>
-
-                {primaryValid && accentValid && (
-                  <ul
-                    aria-live="polite"
-                    className="m-0 flex list-none flex-col gap-1.5 p-0"
-                  >
-                    {customWarnings.length > 0 ? (
-                      customWarnings.map((warning) => (
-                        <li
-                          key={`${warning.code}-${warning.target}`}
-                          className="flex items-center gap-2 rounded-md border border-border bg-warning-bg px-3 py-2 text-field-label text-warning"
-                        >
-                          <AlertTriangle aria-hidden className="size-4 shrink-0" />
-                          <span>
-                            {warning.code === "PRIMARY_USES_DARK_TEXT"
-                              ? t("warnings.PRIMARY_USES_DARK_TEXT", { ratio: onPrimaryRatio })
-                              : warning.code === "NEAR_DANGER_COLOR"
-                                ? t(`warnings.NEAR_DANGER_COLOR_${warning.target}`)
-                                : t(`warnings.${warning.code}`)}
-                          </span>
-                        </li>
-                      ))
-                    ) : (
-                      <li className="flex items-center gap-2 rounded-md border border-border bg-success-bg px-3 py-2 text-field-label text-success">
-                        <CheckCircle2 aria-hidden className="size-4 shrink-0" />
-                        <span>{t("warningsOk")}</span>
-                      </li>
-                    )}
-                  </ul>
-                )}
-              </div>
-            )}
-          </Card>
+          <CustomPaletteCard
+            isCustom={isCustom}
+            draftMode={activeDraft.mode}
+            customPrimary={activeDraft.customPrimary}
+            customAccent={activeDraft.customAccent}
+            pickerPrimary={pickerPrimary}
+            pickerAccent={pickerAccent}
+            primaryValid={primaryValid}
+            accentValid={accentValid}
+            showPrimaryError={!primaryValid && hexTouched.primary}
+            showAccentError={!accentValid && hexTouched.accent}
+            warnings={customWarnings}
+            darkTextRatio={darkTextRatio}
+            primaryInputRef={primaryInputRef}
+            accentInputRef={accentInputRef}
+            onSelectCustom={handleSelectCustom}
+            onColorChange={updateCustomColor}
+            onHexBlur={markHexTouched}
+          />
 
           <div className="flex flex-wrap justify-end gap-2.5">
             <Button
@@ -737,130 +542,22 @@ function AppearanceEditor({
               {t("resetAction")}
             </Button>
             <Button
+              type="submit"
               variant="primary"
               loading={saveMutation.isPending}
-              disabled={saveDisabled}
-              onClick={handleSave}
+              disabled={isMutating}
             >
               {t("saveAction")}
             </Button>
           </div>
         </div>
 
-        <Card
-          padding="md"
-          aria-labelledby="sec-preview"
-          className="flex min-w-0 flex-[2_1_360px] flex-col gap-3.5"
-        >
-          <div>
-            <h2 id="sec-preview" className="text-title font-semibold text-text">
-              {t("previewTitle")}
-            </h2>
-            <p className="text-body text-text-muted">
-              {t("previewSubtitle", {
-                palette: isCustom ? t("customCardTitle") : t(`presets.${currentPreset.id}`),
-                mode: activeDraft.mode === "dark" ? t("modeDark") : t("modeLight"),
-              })}
-            </p>
-          </div>
-
-          <div>
-            <div className="mb-1.5 text-caption text-text-muted">{t("previewScaleLabel")}</div>
-            <div className="grid grid-cols-8 overflow-hidden rounded-md border border-border">
-              {PREVIEW_SCALE_STEPS.map((step) => {
-                const bg = previewTokens.scale[step];
-                const fg = pickOnColor(bg);
-                return (
-                  <div
-                    key={step}
-                    className="flex h-11 items-end justify-center pb-1 text-caption font-semibold tabular-nums"
-                    style={{ backgroundColor: bg, color: fg }}
-                  >
-                    {step}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/*
-            Vùng xem trước chỉ để nhìn: nút và ô nhập bên trong không làm gì. `inert` bỏ cả khối khỏi thứ tự Tab và cây
-            truy cập (mô tả bằng chữ nằm ở tiêu đề và bảng tương phản bên ngoài); `aria-hidden` và `tabIndex={-1}` giữ
-            đúng hành vi đó ở trình duyệt chưa hỗ trợ `inert`.
-          */}
-          <div
-            data-testid="appearance-preview"
-            data-theme={activeDraft.mode}
-            style={previewVars}
-            inert
-            aria-hidden
-            className="flex flex-col gap-3 rounded-lg border border-border bg-page p-4 text-text"
-          >
-            <div className="flex items-center gap-2.5">
-              <div
-                aria-hidden
-                className="flex size-9 items-center justify-center rounded-md bg-primary-fill text-field-label font-bold text-on-primary"
-              >
-                {t("previewLogoMark")}
-              </div>
-              <div className="font-bold text-text">{t("previewBrand")}</div>
-            </div>
-
-            <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
-              <div className="text-h3 font-bold text-primary-900">{t("previewHeading")}</div>
-              <p className="text-body text-text-muted">
-                {t("previewMuted")}{" "}
-                <span className="font-semibold text-primary-text underline">
-                  {t("previewLink")}
-                </span>
-              </p>
-
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" tabIndex={-1}>
-                  {t("previewPrimaryButton")}
-                </Button>
-                <Button type="button" variant="secondary" tabIndex={-1}>
-                  {t("previewSecondaryButton")}
-                </Button>
-                <Button type="button" variant="exam" tabIndex={-1}>
-                  {t("previewAccentButton")}
-                </Button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex h-10 items-center rounded-sm bg-primary-50 px-3 text-label font-semibold text-primary-text">
-                  {t("previewNavItem")}
-                </span>
-                <StatusChip tone="success">{t("previewActiveChip")}</StatusChip>
-                <StatusChip tone="danger">{t("previewDangerChip")}</StatusChip>
-              </div>
-
-              <Input
-                readOnly
-                tabIndex={-1}
-                value={t("previewInputValue")}
-                aria-label={t("previewInputValue")}
-                className="border-primary-600 ring-3 ring-primary-600/15"
-              />
-            </div>
-          </div>
-
-          <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-field-label">
-            <dt className="text-text-muted">{t("contrastOnPrimaryLabel")}</dt>
-            <dd className="m-0 text-text tabular-nums">
-              {t("contrastValue", { tone: onPrimaryTone, ratio: onPrimaryRatio })}
-            </dd>
-            <dt className="text-text-muted">{t("contrastOnAccentLabel")}</dt>
-            <dd className="m-0 text-text tabular-nums">
-              {t("contrastValue", { tone: onAccentTone, ratio: onAccentRatio })}
-            </dd>
-            <dt className="text-text-muted">{t("contrastLinkLabel")}</dt>
-            <dd className="m-0 text-text tabular-nums">{linkRatio}</dd>
-          </dl>
-
-          <p className="m-0 text-caption text-text-muted">{t("previewFootnote")}</p>
-        </Card>
-      </div>
+        <AppearancePreview
+          paletteLabel={paletteLabel}
+          mode={activeDraft.mode}
+          tokens={previewTokens}
+        />
+      </form>
 
       <ConfirmDialog
         open={resetDialogOpen}
