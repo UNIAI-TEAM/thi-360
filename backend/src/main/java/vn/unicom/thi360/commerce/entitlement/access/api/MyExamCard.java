@@ -72,7 +72,8 @@ public record MyExamCard(
         @Schema(description = "Tên lớp học khi entitlementSource = CLASS",
                 types = {"string", "null"},
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED)
-        String className) {
+        String className,
+        @Schema(description = "Định danh bài thi dùng để lọc lịch sử theo đúng bài") UUID examId) {
 
     public MyExamCard(
             UUID entitlementId,
@@ -97,7 +98,7 @@ public record MyExamCard(
             List<MyExamAction> actions) {
         this(entitlementId, code, name, examKind, format, scopeLabel, buildMode, coverUrl, questionCount,
                 durationMinutes, attemptsLeft, attemptsTotal, saleState, state, activeAttemptId, activeAttemptState,
-                resultAttemptId, hasPendingFulfillment, pendingOrderCode, actions, List.of(), null, null, null);
+                resultAttemptId, hasPendingFulfillment, pendingOrderCode, actions, List.of(), null, null, null, null);
     }
 
     public MyExamCard(
@@ -124,7 +125,7 @@ public record MyExamCard(
             List<MyExamBundleRef> bundles) {
         this(entitlementId, code, name, examKind, format, scopeLabel, buildMode, coverUrl, questionCount,
                 durationMinutes, attemptsLeft, attemptsTotal, saleState, state, activeAttemptId, activeAttemptState,
-                resultAttemptId, hasPendingFulfillment, pendingOrderCode, actions, bundles, null, null, null);
+                resultAttemptId, hasPendingFulfillment, pendingOrderCode, actions, bundles, null, null, null, null);
     }
 
     public MyExamCard {

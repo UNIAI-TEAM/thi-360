@@ -57,6 +57,8 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, UU
     @Query("SELECT o FROM PurchaseOrder o WHERE o.id IN :ids ORDER BY o.id ASC")
     List<PurchaseOrder> lockAllByIdInOrderByIdAsc(@Param("ids") List<UUID> ids);
 
+    Page<PurchaseOrder> findByUserIdAndState(UUID userId, OrderState state, Pageable pageable);
+
     Page<PurchaseOrder> findByUserId(UUID userId, Pageable pageable);
 
     @Query(value = EXISTS_BY_USER_ID_SQL, nativeQuery = true)

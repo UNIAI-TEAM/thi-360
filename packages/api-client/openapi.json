@@ -11508,6 +11508,11 @@
             "description" : "Nguồn quyền dùng: PURCHASE hoặc CLASS; null ở thẻ đang kiểm tra chưa cấp quyền",
             "type" : [ "string", "null" ]
           },
+          "examId" : {
+            "description" : "Định danh bài thi dùng để lọc lịch sử theo đúng bài",
+            "format" : "uuid",
+            "type" : "string"
+          },
           "examKind" : {
             "$ref" : "#/components/schemas/ExamKindRef"
           },
@@ -54868,6 +54873,14 @@
           "name" : "sort",
           "required" : false,
           "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "state",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "PENDING_PAYMENT", "PAID", "FULFILLED", "EXPIRED", "REPLACED", "CANCELLED", "REFUNDED" ],
             "type" : "string"
           }
         } ],

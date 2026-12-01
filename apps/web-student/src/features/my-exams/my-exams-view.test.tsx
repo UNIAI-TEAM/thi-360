@@ -152,3 +152,18 @@ describe("MyExamsView · 4 trạng thái AC-17 & AC-18", () => {
     }
   });
 });
+
+it("filters owned exams without hiding pending fulfillment or dropping purchase actions", async () => {
+  const user = userEvent.setup();
+  renderWithProviders(<MyExamsView session={STUDENT_SESSION} loadExams={async () => ({
+    items: [CHECKING_CARD, { ...OWNED_CARD, name: "Định lượng và số liệu" }],
+  })} />);
+  await screen.findByRole("heading", { name: "Định lượng và số liệu" });
+  await user.type(screen.getByRole("searchbox", { name: "Tìm bài thi" }), "dinh luong");
+  expect(screen.getByRole("link", { name: "Mua thêm lượt" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: /Hết lượt/ }));
+  expect(screen.queryByRole("heading", { name: "Định lượng và số liệu" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Xem đơn" })).toHaveAttribute("href", "/account/orders/DH261117Q4N8T2");
+  await user.click(screen.getByRole("button", { name: "Xóa bộ lọc" }));
+  expect(screen.getByRole("link", { name: "Bắt đầu" })).toHaveAttribute("href", "/prepare/ent-owned-1");
+});

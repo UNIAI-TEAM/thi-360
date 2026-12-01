@@ -40,7 +40,8 @@
         "removed": "Đã xóa ảnh đại diện.",
         "title": "Ảnh đại diện",
         "upload": "Tải ảnh lên",
-        "uploaded": "Đã cập nhật ảnh đại diện."
+        "uploaded": "Đã cập nhật ảnh đại diện.",
+        "studentCard": "Thẻ học viên"
       },
       "email": {
         "cancel": "Hủy",
@@ -111,7 +112,8 @@
       "title": "Hồ sơ",
       "unverifiedBody": "Xác minh để dùng email này khôi phục tài khoản và nhận thư về đơn hàng.",
       "unverifiedTitle": "Email chưa xác minh.",
-      "verifyEmail": "Xác minh email"
+      "verifyEmail": "Xác minh email",
+      "security": "Đăng nhập và bảo mật"
     },
     "register": {
       "backHome": "Trang chủ",
@@ -817,7 +819,8 @@
       "orders": "Đơn của tôi",
       "profile": "Hồ sơ"
     },
-    "register": "Đăng ký"
+    "register": "Đăng ký",
+    "explore": "Khám phá"
   },
   "history": {
     "actions": {
@@ -976,7 +979,14 @@
       "EXHAUSTED": "Hết lượt",
       "IN_PROGRESS": "Đang làm"
     },
-    "subtitle": "Chào {name}. Đây là các bài thi bạn đã mua và số lượt còn lại."
+    "subtitle": "Chào {name}. Đây là các bài thi bạn đã mua và số lượt còn lại.",
+    "filter": {
+      "label": "Lọc thư viện",
+      "all": "Tất cả",
+      "search": "Tìm bài thi",
+      "noMatch": "Không có bài phù hợp với bộ lọc.",
+      "clear": "Xóa bộ lọc"
+    }
   },
   "landing": {
     "faq": {
@@ -2030,5 +2040,30 @@
     "logoutFailed": "Không đăng xuất được. Hãy thử lại.",
     "menuLabel": "Tài khoản",
     "trigger": "Menu tài khoản"
+  },
+  "workspace": {
+    "skip": "Đến nội dung",
+    "context": "Không gian học viên",
+    "trend": {
+      "title": "Điểm theo lượt",
+      "exam": "Chọn bài để so điểm",
+      "option": "{exam} · V{version} · Thang {max}",
+      "up": "Tăng {delta} điểm so với lượt trước trong danh sách.",
+      "down": "Giảm {delta} điểm so với lượt trước trong danh sách.",
+      "equal": "Điểm bằng lượt trước trong danh sách.",
+      "first": "Chỉ có một lượt cùng thang điểm trên trang này.",
+      "scope": "{count} lượt đã chấm trên trang này · Cùng bài và thang điểm",
+      "point": "Lượt {attempt}: {score}/{max} điểm"
+    },
+    "orders": {
+      "ledger": "Sổ giao dịch",
+      "filter": "Lọc theo trạng thái đơn",
+      "all": "Tất cả trạng thái",
+      "noMatch": "Chưa có đơn với trạng thái này",
+      "summary": "Tổng tiền các đơn trên trang",
+      "paid": "Đã thanh toán",
+      "pending": "Còn chờ thanh toán",
+      "onPage": "{count} đơn · Trang {page}"
+    }
   }
 }

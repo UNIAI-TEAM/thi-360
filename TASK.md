@@ -7,6 +7,12 @@
 
 - `UNI-2977` — triển khai dashboard quản trị theo thiết kế cuối `UNI-2975`, PR vào develop, bàn giao điều phối sau CI.
 
+## Web học viên
+
+| Issue | Phạm vi | Trạng thái |
+|---|---|---|
+| UNI-2973 | Triển khai bốn tab học viên theo thiết kế UNI-2970, giữ nguyên landing | in_review |
+
 ## Đợt 1 — Port nền + PBI-01 + PBI-02
 
 Issue cha: **UNI-2537** · Thi 360 · Port nền + PBI-01 Tài khoản & phân quyền + PBI-02 Danh mục dùng chung

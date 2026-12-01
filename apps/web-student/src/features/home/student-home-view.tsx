@@ -5,6 +5,7 @@ import { Button, EmptyState, Skeleton } from "@thi360/ui";
 import { ShieldCheck, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
+import { StudentWorkspaceMain } from "@/components/student-workspace";
 import type { MyExamsLoader } from "@/features/my-exams/api";
 import { MyExamsView } from "@/features/my-exams/my-exams-view";
 import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
@@ -33,10 +34,9 @@ export function StudentHomeView({
       : { kind: "none" };
 
   return (
-    <div className="min-h-screen bg-page text-text">
-      <StudentHeader account={account} />
-
-      <main className="mx-auto flex max-w-[1440px] flex-col gap-6 px-4 py-10 sm:px-6">
+    <div className="student-workspace min-h-screen bg-page text-text">
+      <StudentHeader account={account} variant="workspace" />
+      <StudentWorkspaceMain>
         {sessionQuery.isLoading && (
           <div role="status" aria-busy="true" aria-label={common("loading")} className="flex flex-col gap-6">
             <div className="flex flex-col gap-1.5">
@@ -80,7 +80,7 @@ export function StudentHomeView({
         {sessionQuery.data && sessionQuery.data.access === "EXAM" && (
           <MyExamsView session={sessionQuery.data} loadExams={loadMyExams} />
         )}
-      </main>
+      </StudentWorkspaceMain>
     </div>
   );
 }

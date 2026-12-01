@@ -1,11 +1,13 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Badge, Button, cn, EmptyState, focusRing, SectionTitle, Skeleton } from "@thi360/ui";
+import { Badge, Button, cn, EmptyState, Input, focusRing, SectionTitle, Skeleton } from "@thi360/ui";
 import { APP_TIME_ZONE } from "@thi360/web-kit/preferences";
-import { Compass, FileText, Package, TriangleAlert } from "lucide-react";
+import { Compass, FileText, Package, Search, TriangleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
+import { useState } from "react";
+import { selectShelf, shelfStates, type ShelfState } from "./shelf-filter";
 import type { StudentSession } from "@/features/session/api";
 import { coarseTextHitArea } from "@/lib/styles";
 import { loadMyExams, MY_EXAMS_QUERY_KEY, type MyExamsLoader } from "./api";
@@ -43,7 +45,10 @@ export function MyExamsView({
   const items = examsQuery.data?.items;
   const checkingCards = items?.filter((item) => item.state === "CHECKING") ?? [];
   const ownedCards = items?.filter((item) => item.state !== "CHECKING") ?? [];
-  const { bundleGroups, standaloneCards } = groupMyExams(ownedCards);
+  const [state, setState] = useState<ShelfState>("ALL");
+  const [term, setTerm] = useState("");
+  const matches = selectShelf(ownedCards, state, term);
+  const { bundleGroups, standaloneCards } = groupMyExams(matches);
 
   return (
     <div className="flex flex-col gap-7">
@@ -57,7 +62,7 @@ export function MyExamsView({
           role="status"
           aria-busy="true"
           aria-label={common("loading")}
-          className="grid grid-cols-[repeat(auto-fill,minmax(min(20rem,100%),1fr))] gap-5"
+          className="workspace-shelf"
         >
           {[0, 1, 2].map((index) => (
             <div
@@ -154,6 +159,27 @@ export function MyExamsView({
             }
           />
 
+          {ownedCards.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div role="group" aria-label={t("filter.label")} className="flex flex-wrap gap-1.5">
+                {shelfStates.map((value) => (
+                  <button key={value} type="button" aria-pressed={state === value} onClick={() => setState(value)}
+                    className={cn("inline-flex min-h-10 items-center gap-2 rounded-full border px-3 text-caption font-semibold pointer-coarse:min-h-11",
+                      state === value ? "border-primary-fill bg-primary-fill text-on-primary" : "border-border bg-surface text-text-secondary hover:bg-subtle", focusRing)}>
+                    {value === "ALL" ? t("filter.all") : t(`status.${value}`)}
+                    <span className="tabular-nums">{value === "ALL" ? ownedCards.length : ownedCards.filter((card) => card.state === value).length}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="w-full sm:w-56"><Input type="search" value={term} onChange={(event) => setTerm(event.target.value)}
+                aria-label={t("filter.search")} placeholder={t("filter.search")} leadingIcon={<Search aria-hidden />} /></div>
+            </div>
+          )}
+          {ownedCards.length > 0 && matches.length === 0 && (
+            <div role="status" className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface p-5">
+              {t("filter.noMatch")}<Button variant="secondary" onClick={() => { setState("ALL"); setTerm(""); }}>{t("filter.clear")}</Button>
+            </div>
+          )}
           {checkingCards.length > 0 && (
             <div className="flex flex-col gap-3">
               <h3 className="text-overline font-semibold tracking-overline text-warning uppercase">
@@ -219,7 +245,7 @@ export function MyExamsView({
                     </div>
 
                     {group.cards.length > 0 && (
-                      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(20rem,100%),1fr))] gap-5">
+                      <div className="workspace-shelf">
                         {group.cards.map((card) => (
                           <MyExamCard key={card.entitlementId ?? card.code} card={card} headingLevel={4} />
                         ))}
@@ -273,7 +299,7 @@ export function MyExamsView({
                   className="flex-wrap"
                 />
               )}
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(20rem,100%),1fr))] gap-5">
+              <div className="workspace-shelf">
                 {standaloneCards.map((card) => (
                   <MyExamCard key={card.entitlementId ?? card.code} card={card} />
                 ))}

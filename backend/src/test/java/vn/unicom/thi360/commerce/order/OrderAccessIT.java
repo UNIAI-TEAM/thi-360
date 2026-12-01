@@ -133,6 +133,23 @@ class OrderAccessIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void statusFilterIsScopedToTheLearnerBeforePagination() throws Exception {
+        var buyer = fixtures.createLearner();
+        var stranger = fixtures.createLearner();
+        var product = fixtures.insertOnSaleProduct("HSA", 100_000L, 1);
+        var expected = fixtures.insertStubOrder(buyer, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
+                100_000L, Instant.now().plusSeconds(600), null);
+        fixtures.insertStubOrder(stranger, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
+                100_000L, Instant.now().plusSeconds(600), null);
+        mockMvc.perform(get("/api/v1/me/orders").param("state", "PENDING_PAYMENT").param("size", "1")
+                        .with(fixtures.asLearner(buyer)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalItems").value(1))
+                .andExpect(jsonPath("$.items[0].code").value(expected.code()));
+        mockMvc.perform(get("/api/v1/me/orders").param("state", "FULFILLED").with(fixtures.asLearner(buyer)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalItems").value(0));
+    }
+
+    @Test
     void respectsCallerRequestedSortOnListMyOrders() throws Exception {
         var buyer = fixtures.createLearner();
         var cheap = fixtures.insertOnSaleProduct("HSA", 100_000L, 1);

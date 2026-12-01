@@ -33,6 +33,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
+import { StudentWorkspaceMain } from "@/components/student-workspace";
 import {
   CATALOG_OPTIONS_QUERY_KEY,
   loadExamKindOptions,
@@ -68,6 +69,8 @@ import {
   toHistorySearchString,
   type HistoryFilterState,
 } from "./history-query";
+
+import { ScoreTrend } from "./score-trend";
 
 const ALL_SENTINEL = "ALL";
 const HISTORY_CARD_BREAKPOINT = 760;
@@ -306,10 +309,9 @@ export function AttemptHistoryView({
     : null;
 
   return (
-    <div className="min-h-screen bg-page text-text">
-      <StudentHeader account={account} />
-
-      <main className="mx-auto flex max-w-[1440px] flex-col gap-6 px-4 py-8 sm:px-6 sm:py-10">
+    <div className="student-workspace min-h-screen bg-page text-text">
+      <StudentHeader account={account} variant="workspace" />
+      <StudentWorkspaceMain>
         <header className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h1 className="text-h1 font-bold text-text">{t("pageTitle")}</h1>
@@ -384,6 +386,7 @@ export function AttemptHistoryView({
 
         {isStudent && (
           <>
+            {showItems && !historyQuery.isPlaceholderData && <ScoreTrend items={items} />}
             <section
               aria-label={t("filters.label")}
               className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 sm:p-5"
@@ -912,7 +915,7 @@ export function AttemptHistoryView({
             )}
           </>
         )}
-      </main>
+      </StudentWorkspaceMain>
     </div>
   );
 }

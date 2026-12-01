@@ -234,11 +234,12 @@ public class OrderService {
         return new CreateOrderResponse(fresh, next, null);
     }
 
-    public PageResponse<OrderSummary> listMyOrders(PageQuery pageQuery) {
+    public PageResponse<OrderSummary> listMyOrders(PageQuery pageQuery, OrderState state) {
         UUID userId = learnerGate.requireLearner();
         Page<OrderSummary> page = txTemplate.execute(status -> {
-            Page<PurchaseOrder> raw = purchaseOrderRepository.findByUserId(
-                    userId, pageQuery.toPageable());
+            Page<PurchaseOrder> raw = state == null
+                    ? purchaseOrderRepository.findByUserId(userId, pageQuery.toPageable())
+                    : purchaseOrderRepository.findByUserIdAndState(userId, state, pageQuery.toPageable());
             return raw.map(OrderService::toSummary);
         });
         return PageResponse.from(page);

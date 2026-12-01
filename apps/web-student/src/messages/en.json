@@ -40,7 +40,8 @@
         "removed": "Profile picture removed.",
         "title": "Profile picture",
         "upload": "Upload picture",
-        "uploaded": "Profile picture updated."
+        "uploaded": "Profile picture updated.",
+        "studentCard": "Student card"
       },
       "email": {
         "cancel": "Cancel",
@@ -111,7 +112,8 @@
       "title": "Profile",
       "unverifiedBody": "Verify it to use this email for account recovery and order emails.",
       "unverifiedTitle": "Email not verified.",
-      "verifyEmail": "Verify email"
+      "verifyEmail": "Verify email",
+      "security": "Sign-in and security"
     },
     "register": {
       "backHome": "Home",
@@ -817,7 +819,8 @@
       "orders": "My orders",
       "profile": "Profile"
     },
-    "register": "Register"
+    "register": "Register",
+    "explore": "Explore"
   },
   "history": {
     "actions": {
@@ -976,7 +979,14 @@
       "EXHAUSTED": "No attempts left",
       "IN_PROGRESS": "In progress"
     },
-    "subtitle": "Hello {name}. Here are the exams you have bought and your remaining attempts."
+    "subtitle": "Hello {name}. Here are the exams you have bought and your remaining attempts.",
+    "filter": {
+      "label": "Filter library",
+      "all": "All",
+      "search": "Find an exam",
+      "noMatch": "No exams match these filters.",
+      "clear": "Clear filters"
+    }
   },
   "landing": {
     "faq": {
@@ -2030,5 +2040,30 @@
     "logoutFailed": "Unable to sign out. Please try again.",
     "menuLabel": "Account",
     "trigger": "Account menu"
+  },
+  "workspace": {
+    "skip": "Skip to content",
+    "context": "Student workspace",
+    "trend": {
+      "title": "Score by attempt",
+      "exam": "Choose an exam to compare",
+      "option": "{exam} · V{version} · Out of {max}",
+      "up": "{delta} points higher than the previous listed attempt.",
+      "down": "{delta} points lower than the previous listed attempt.",
+      "equal": "Unchanged from the previous listed attempt.",
+      "first": "One comparable attempt on this page.",
+      "scope": "{count, plural, one {# scored attempt} other {# scored attempts}} on this page · Same exam and scale",
+      "point": "Attempt {attempt}: {score} out of {max}"
+    },
+    "orders": {
+      "ledger": "Transaction ledger",
+      "filter": "Filter by order status",
+      "all": "All statuses",
+      "noMatch": "No orders with this status",
+      "summary": "Order amounts on this page",
+      "paid": "Paid",
+      "pending": "Awaiting payment",
+      "onPage": "{count, plural, one {# order} other {# orders}} · Page {page}"
+    }
   }
 }

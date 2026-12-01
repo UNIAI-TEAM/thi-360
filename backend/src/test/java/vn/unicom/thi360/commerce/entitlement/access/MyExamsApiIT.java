@@ -152,6 +152,7 @@ class MyExamsApiIT extends AbstractExamAccessIT {
 
         assertThat(actions(card)).containsExactly("START", "VIEW_RESULT", "HISTORY", "BUY_MORE");
         assertThat(card.get("resultAttemptId").asText()).isEqualTo(resultAttempt.toString());
+        assertThat(card.get("examId").asText()).isEqualTo(product.examId().toString());
     }
 
     @Test

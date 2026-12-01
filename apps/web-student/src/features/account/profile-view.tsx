@@ -22,6 +22,7 @@ import { type ChangeEvent, useEffect, useId, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
+import { StudentWorkspaceMain } from "@/components/student-workspace";
 import {
   confirmEmailChange,
   EmailCodeStatusError,
@@ -102,9 +103,9 @@ export function ProfileView({ loadCurrentSession = loadSession }: { loadCurrentS
   }
 
   return (
-    <div className="min-h-screen bg-page text-text">
-      <StudentHeader account={account} />
-      <main className="mx-auto flex max-w-[1440px] flex-col gap-6 px-4 py-10 sm:px-6">
+    <div className="student-workspace min-h-screen bg-page text-text">
+      <StudentHeader account={account} variant="workspace" />
+      <StudentWorkspaceMain>
         {profileQuery.isLoading && (
           <div role="status" aria-label={common("loading")} className="flex flex-col gap-6">
             <div className="flex flex-col gap-1.5">
@@ -132,7 +133,7 @@ export function ProfileView({ loadCurrentSession = loadSession }: { loadCurrentS
         )}
 
         {profileQuery.data && <ProfileContent profile={profileQuery.data} onProfileChange={applyProfile} />}
-      </main>
+      </StudentWorkspaceMain>
     </div>
   );
 }
@@ -168,23 +169,24 @@ function ProfileContent({
         </div>
       )}
 
-      <div className="flex flex-wrap items-start gap-6">
+      <div className="workspace-profile-grid">
         <AvatarCard profile={profile} onProfileChange={onProfileChange} />
-        <div className="flex min-w-0 flex-[999_1_35rem] flex-col gap-6">
-          <InfoForm profile={profile} onProfileChange={onProfileChange} />
-          <EmailSection profile={profile} onProfileChange={onProfileChange} />
-          <section aria-labelledby="profile-password-title" className={cn(CARD_CLASS, "flex-row flex-wrap items-center justify-between")}>
-            <div className="flex flex-col gap-1">
-              <h2 id="profile-password-title" className="text-h3 font-bold text-text">
-                {t("password.title")}
-              </h2>
-              <p className="text-body text-text-muted">{t("password.description")}</p>
-            </div>
-            <Button asChild variant="secondary">
-              <Link href="/change-password?source=account-menu">{t("password.change")}</Link>
-            </Button>
-          </section>
-        </div>
+        <InfoForm profile={profile} onProfileChange={onProfileChange} />
+      </div>
+      <h2 className="text-h2 font-bold">{t("security")}</h2>
+      <div className="flex flex-col gap-4">
+        <EmailSection profile={profile} onProfileChange={onProfileChange} />
+        <section aria-labelledby="profile-password-title" className={cn(CARD_CLASS, "flex-row flex-wrap items-center justify-between")}>
+          <div className="flex flex-col gap-1">
+            <h2 id="profile-password-title" className="text-h3 font-bold text-text">
+              {t("password.title")}
+            </h2>
+            <p className="text-body text-text-muted">{t("password.description")}</p>
+          </div>
+          <Button asChild variant="secondary">
+            <Link href="/change-password?source=account-menu">{t("password.change")}</Link>
+          </Button>
+        </section>
       </div>
     </>
   );
@@ -248,9 +250,10 @@ function AvatarCard({
   return (
     <section
       aria-labelledby="profile-avatar-title"
-      className={cn(CARD_CLASS, "min-w-0 flex-1 basis-70 items-center gap-3.5 text-center")}
+      className={cn(CARD_CLASS, "workspace-id min-w-0 items-start gap-3.5 text-left")}
     >
-      <h2 id="profile-avatar-title" className="self-stretch text-left text-h3 font-bold text-text">
+      <div className="flex w-full items-center justify-between text-overline font-semibold tracking-overline uppercase"><span>Thi 360</span><span>{t("studentCard")}</span></div>
+      <h2 id="profile-avatar-title" className="sr-only">
         {t("title")}
       </h2>
       {profile.avatarUrl ? (
@@ -272,8 +275,8 @@ function AvatarCard({
         </span>
       )}
       <div>
-        <div className="text-title font-semibold text-text">{profile.fullName}</div>
-        <div className="text-body text-text-muted">{profile.username}</div>
+        <div className="text-h2 font-bold wrap-anywhere">{profile.fullName}</div>
+        <div className="text-body wrap-anywhere">{profile.username}</div>
       </div>
 
       <div className="flex flex-wrap justify-center gap-2">
@@ -299,7 +302,7 @@ function AvatarCard({
           </Button>
         )}
       </div>
-      <p className="text-caption text-text-muted">{t("hint")}</p>
+      <p className="text-caption">{t("hint")}</p>
 
       {error && (
         <div

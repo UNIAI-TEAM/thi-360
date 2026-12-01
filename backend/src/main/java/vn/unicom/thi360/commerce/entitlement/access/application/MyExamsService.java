@@ -250,7 +250,8 @@ public class MyExamsService {
                 bundles,
                 source,
                 classId,
-                className);
+                className,
+                meta.examId());
     }
 
     private CardMeta metaFromProduct(ProductRef product) {

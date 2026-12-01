@@ -8835,6 +8835,11 @@ export interface components {
             entitlementId?: string | null;
             /** @description Nguồn quyền dùng: PURCHASE hoặc CLASS; null ở thẻ đang kiểm tra chưa cấp quyền */
             entitlementSource?: string | null;
+            /**
+             * Format: uuid
+             * @description Định danh bài thi dùng để lọc lịch sử theo đúng bài
+             */
+            examId?: string;
             examKind: components["schemas"]["ExamKindRef"];
             /** @description Hình thức (E4): FULL, PART hay SUBJECT */
             format: string;
@@ -42889,6 +42894,7 @@ export interface operations {
                 page?: number;
                 size?: number;
                 sort?: string;
+                state?: "PENDING_PAYMENT" | "PAID" | "FULFILLED" | "EXPIRED" | "REPLACED" | "CANCELLED" | "REFUNDED";
             };
             header?: never;
             path?: never;

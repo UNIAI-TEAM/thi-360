@@ -6,6 +6,7 @@ import { RefreshCw } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { REVIEW_BUILD_MODE, rangeText } from "@/features/storefront/format";
+import { ExamCover } from "./exam-cover";
 import { FormatChip } from "@/features/storefront/product-card";
 import { readSupportContact } from "@/features/storefront/support";
 import type { MyExamCardData } from "./api";
@@ -116,69 +117,73 @@ export function MyExamCard({
   const canRebuy = !isClassAssigned && isOnSale && !card.hasPendingFulfillment && hasAction("REBUY");
   const canBuyMore = !isClassAssigned && isOnSale && !card.hasPendingFulfillment && hasAction("BUY_MORE");
 
+  const historyQuery = new URLSearchParams(card.examId ? { examId: card.examId } : { q: card.name });
+
   return (
-    <article className="flex flex-col gap-3.5 rounded-xl border border-border bg-surface p-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex min-h-6 items-center rounded-full bg-subtle px-2.5 py-0.5 text-caption font-medium text-text-secondary">
-          {examKindName}
-        </span>
-        {isClassAssigned ? (
-          <span className="inline-flex min-h-6 items-center rounded-full bg-info-bg px-2.5 py-0.5 text-caption font-semibold text-info">
-            {className ? t("card.classAssigned", { className }) : t("card.classAssignedNoName")}
-          </span>
-        ) : (
-          <span className="inline-flex min-h-6 items-center rounded-full bg-primary-50 px-2.5 py-0.5 text-caption font-semibold text-primary-text">
-            {t("card.purchased")}
-          </span>
-        )}
-        {card.buildMode === REVIEW_BUILD_MODE && (
-          <span className="inline-flex min-h-6 items-center rounded-full bg-info-bg px-2.5 py-0.5 text-caption font-semibold text-info">
-            {storefront("review")}
-          </span>
-        )}
-        <StatusChip tone={statusTone} className="ml-auto">
-          {statusLabel}
-        </StatusChip>
-      </div>
+    <article className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface p-4 shadow-xs sm:p-5">
+      <div className="flex flex-1 items-center gap-4">
+        <ExamCover card={card} />
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex min-h-6 items-center rounded-full bg-subtle px-2.5 py-0.5 text-caption font-medium text-text-secondary">
+              {examKindName}
+            </span>
+            {isClassAssigned ? (
+              <span className="inline-flex min-h-6 items-center rounded-full bg-info-bg px-2.5 py-0.5 text-caption font-semibold text-info">
+                {className ? t("card.classAssigned", { className }) : t("card.classAssignedNoName")}
+              </span>
+            ) : (
+              <span className="inline-flex min-h-6 items-center rounded-full bg-primary-50 px-2.5 py-0.5 text-caption font-semibold text-primary-text">
+                {t("card.purchased")}
+              </span>
+            )}
+            {card.buildMode === REVIEW_BUILD_MODE && (
+              <span className="inline-flex min-h-6 items-center rounded-full bg-info-bg px-2.5 py-0.5 text-caption font-semibold text-info">
+                {storefront("review")}
+              </span>
+            )}
+            <StatusChip tone={statusTone} className="shrink-0">
+              {statusLabel}
+            </StatusChip>
+          </div>
 
-      <div className="flex flex-col gap-1.5">
-        <CardHeading data-exam-content className="line-clamp-2 text-title font-semibold wrap-break-word text-text">
-          {card.name}
-        </CardHeading>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <FormatChip format={card.format} scopeLabel={card.scopeLabel ?? undefined} />
+          <div className="flex flex-col gap-1.5">
+            <CardHeading data-exam-content className="line-clamp-2 text-h3 font-semibold wrap-break-word text-text">
+              {card.name}
+            </CardHeading>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <FormatChip format={card.format} scopeLabel={card.scopeLabel ?? undefined} />
+            </div>
+            {meta.length > 0 && <p className="text-field-label text-text-muted">{meta.join(" · ")}</p>}
+          </div>
         </div>
-        {meta.length > 0 && <p className="text-field-label text-text-muted">{meta.join(" · ")}</p>}
       </div>
-
-      <div className="flex items-baseline justify-between rounded-lg bg-page px-3 py-2.5">
-        <span className="text-field-label text-text-secondary">{t("card.attemptsLeft")}</span>
-        <strong className="text-h3 font-bold text-text tabular-nums">{card.attemptsLeft}</strong>
-      </div>
-
-      <div className="mt-auto flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-field-label text-text-secondary">{t("card.attemptsLeft")} <strong className="ml-1 text-h3 text-text tabular-nums">{card.attemptsLeft}</strong></span>
         {canContinue && (
-          <Button asChild variant="exam" className="h-11 w-full">
+          <Button asChild variant="primary" className="h-11">
             <Link href={`/attempts/${encodeURIComponent(card.activeAttemptId!)}`} prefetch={false}>
               {t("actions.continue")}
             </Link>
           </Button>
         )}
         {!canContinue && canStart && (
-          <Button asChild variant="exam" className="h-11 w-full">
+          <Button asChild variant="primary" className="h-11">
             <Link href={`/prepare/${encodeURIComponent(card.entitlementId!)}`} prefetch={false}>
               {t("actions.start")}
             </Link>
           </Button>
         )}
         {canRebuy && (
-          <Button asChild variant="primary" className="h-11 w-full">
+          <Button asChild variant="primary" className="h-11">
             <Link href={`/checkout/${encodeURIComponent(card.code)}`} prefetch={false}>
               {t("actions.rebuy")}
             </Link>
           </Button>
         )}
 
+      </div>
+      <div className="workspace-actions mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-2">
         {card.state === "IN_PROGRESS" && card.attemptsLeft === 0 && (
           <p className="text-caption text-text-muted">{t("notes.lastAttempt")}</p>
         )}
@@ -211,7 +216,7 @@ export function MyExamCard({
             )}
             {canViewHistory && (
               <Button asChild variant="soft" className="h-11 flex-1">
-                <Link href={`/history?examId=${encodeURIComponent(card.code)}`} prefetch={false}>
+                <Link href={`/history?${historyQuery}`} prefetch={false}>
                   {t("actions.history")}
                 </Link>
               </Button>
@@ -226,7 +231,7 @@ export function MyExamCard({
         )}
 
         {canBuyMore && (
-          <Button asChild variant="outline" className="h-11 w-full">
+          <Button asChild variant="outline" className="ml-auto h-11">
             <Link href={`/checkout/${encodeURIComponent(card.code)}`} prefetch={false}>
               {t("actions.buyMore")}
             </Link>

@@ -10,6 +10,7 @@ function makeCard(overrides: Partial<MyExamCardData> = {}): MyExamCardData {
   return {
     entitlementId: "ent-1",
     code: "HSA-FULL-01",
+    examId: "019c0000-0000-7000-8000-000000000001",
     name: "Đề thi thử ĐGNL HSA số 3",
     examKind: { code: "HSA", nameVi: "Đánh giá năng lực HSA", nameEn: "HSA Aptitude Test" },
     format: "FULL",
@@ -54,7 +55,7 @@ describe("MyExamCard · 8 tình huống TM 12 và AC-16", () => {
     expect(screen.getByText("1")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Tiếp tục" })).toHaveAttribute("href", "/attempts/att-open-1");
     expect(screen.getByRole("link", { name: "Xem kết quả" })).toHaveAttribute("href", "/attempts/att-res-1/result");
-    expect(screen.getByRole("link", { name: "Lịch sử" })).toHaveAttribute("href", "/history?examId=HSA-FULL-01");
+    expect(screen.getByRole("link", { name: "Lịch sử" })).toHaveAttribute("href", "/history?examId=019c0000-0000-7000-8000-000000000001");
     expect(screen.getByRole("link", { name: "Mua thêm lượt" })).toHaveAttribute("href", "/checkout/HSA-FULL-01");
   });
 
@@ -110,7 +111,7 @@ describe("MyExamCard · 8 tình huống TM 12 và AC-16", () => {
     expect(screen.getByText("Hết lượt")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Mua lại" })).toHaveAttribute("href", "/checkout/HSA-FULL-01");
     expect(screen.getByRole("link", { name: "Xem kết quả" })).toHaveAttribute("href", "/attempts/att-done/result");
-    expect(screen.getByRole("link", { name: "Lịch sử" })).toHaveAttribute("href", "/history?examId=HSA-FULL-01");
+    expect(screen.getByRole("link", { name: "Lịch sử" })).toHaveAttribute("href", "/history?examId=019c0000-0000-7000-8000-000000000001");
   });
 
   it("5. EXHAUSTED + ngừng bán: ghi chú ngừng bán, giữ Xem kết quả/Lịch sử, không có nút mua", () => {
@@ -129,7 +130,7 @@ describe("MyExamCard · 8 tình huống TM 12 và AC-16", () => {
     expect(screen.getByText("Hết lượt")).toBeInTheDocument();
     expect(screen.getByText(/Bài thi đã ngừng bán, không mua thêm được/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Xem kết quả" })).toHaveAttribute("href", "/attempts/att-done/result");
-    expect(screen.getByRole("link", { name: "Lịch sử" })).toHaveAttribute("href", "/history?examId=HSA-FULL-01");
+    expect(screen.getByRole("link", { name: "Lịch sử" })).toHaveAttribute("href", "/history?examId=019c0000-0000-7000-8000-000000000001");
     expect(screen.queryByRole("link", { name: /Mua/ })).toBeNull();
   });
 

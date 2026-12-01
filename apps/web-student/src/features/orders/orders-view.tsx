@@ -12,6 +12,7 @@ import {
   ListCardTitleLink,
   notify,
   Pagination,
+  Select,
   Skeleton,
   StatusChip,
   cn,
@@ -24,6 +25,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
+import { StudentWorkspaceMain } from "@/components/student-workspace";
 import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
 import { adminUrl } from "@/lib/env";
 import { coarseTextHitArea } from "@/lib/styles";
@@ -137,6 +139,9 @@ export function OrdersView({
   const support = useTranslations("landing.support");
   const queryClient = useQueryClient();
 
+  const [state, setState] = useState<OrderSummary["state"] | "ALL">("ALL");
+  const statusFilter = state === "ALL" ? undefined : state;
+  const workspace = useTranslations("workspace.orders");
   const [page, setPage] = useState(0);
   const [payingCode, setPayingCode] = useState<string | null>(null);
   const [actionError, setActionError] = useState<{ code: OrderErrorKey; productCode: string } | null>(null);
@@ -159,11 +164,12 @@ export function OrdersView({
   const userId = sessionQuery.data?.id ?? null;
   const isStudent = sessionQuery.data?.access === "EXAM";
   const ordersQuery = useQuery({
-    queryKey: MY_ORDERS_QUERY_KEY(page, ORDERS_PAGE_SIZE, userId),
-    queryFn: () => loadOrders({ page, size: ORDERS_PAGE_SIZE }),
+    queryKey: MY_ORDERS_QUERY_KEY(page, ORDERS_PAGE_SIZE, userId, statusFilter),
+    queryFn: () => loadOrders({ page, size: ORDERS_PAGE_SIZE, ...(statusFilter ? {state: statusFilter} : {}) }),
     enabled: isStudent,
   });
 
+  const currentOrders = ordersQuery.data?.items ?? [];
   const hasOrders = Boolean(isStudent && ordersQuery.data && ordersQuery.data.items.length > 0);
   const [ordersContainerRef, cardMode] = useCardMode<HTMLDivElement>(hasOrders, ORDERS_CARD_BREAKPOINT);
   const [tableScrollerRef, tableOverflows] = useInlineOverflow(hasOrders && !cardMode);
@@ -327,10 +333,9 @@ export function OrdersView({
   }
 
   return (
-    <div className="min-h-screen bg-page text-text">
-      <StudentHeader account={account} />
-
-      <main className="mx-auto flex max-w-[1440px] flex-col gap-6 px-4 py-10 sm:px-6">
+    <div className="student-workspace min-h-screen bg-page text-text">
+      <StudentHeader account={account} variant="workspace" />
+      <StudentWorkspaceMain>
         {sessionQuery.isLoading && (
           <div role="status" aria-busy="true" aria-label={common("loading")} className="flex flex-col gap-4">
             <Skeleton className="h-9.5 w-48 max-w-full" />
@@ -381,6 +386,14 @@ export function OrdersView({
                 {t("subtitle", { username: sessionQuery.data.username })}
               </p>
             </div>
+
+            {(hasOrders || statusFilter) && (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-h2 font-bold">{workspace("ledger")}</h2>
+                <div className="w-56 max-w-full"><Select aria-label={workspace("filter")} value={state} onValueChange={(v) => { setState(v as typeof state); setPage(0); }}
+                  options={[{value:"ALL", label:workspace("all")}, ...Object.keys(ORDER_STATE_TONE).map(value => ({value, label:t(`states.${value as OrderSummary["state"]}`)}))]} /></div>
+              </div>
+            )}
 
             {actionError && (
               <div
@@ -456,7 +469,10 @@ export function OrdersView({
               </div>
             )}
 
-            {ordersQuery.data && ordersQuery.data.items.length === 0 && (
+            {ordersQuery.data && ordersQuery.data.items.length === 0 && statusFilter && (
+              <EmptyState icon={<Receipt />} title={workspace("noMatch")} action={<Button variant="secondary" onClick={() => {setState("ALL"); setPage(0);}}>{workspace("all")}</Button>} />
+            )}
+            {ordersQuery.data && ordersQuery.data.items.length === 0 && !statusFilter && (
               <div className="rounded-xl border border-border bg-surface">
                 <EmptyState
                   icon={<Receipt />}
@@ -473,13 +489,23 @@ export function OrdersView({
 
             {hasOrders && ordersQuery.data && (
               <>
+                <dl aria-label={workspace("summary")} className="grid gap-3 sm:grid-cols-2">
+                  {(["paid","pending"] as const).map(key => {
+                    const rows = currentOrders.filter(o => key === "paid" ? o.state === "PAID" || o.state === "FULFILLED" : o.state === "PENDING_PAYMENT");
+                    return <div key={key} className={cn("rounded-xl border border-border p-4", key === "paid" ? "bg-primary-50" : "bg-surface")}>
+                      <dt className="text-field-label text-text-secondary">{workspace(key)}</dt>
+                      <dd className="mt-1 text-h2 font-bold tabular-nums">{storefront("price",{amount:rows.reduce((sum,o)=>sum+o.amountDueVnd,0)})}</dd>
+                      <dd className="text-caption text-text-muted">{workspace("onPage",{count:rows.length,page:page+1})}</dd>
+                    </div>;
+                  })}
+                </dl>
                 <div ref={ordersContainerRef} className="min-w-0">
                   {cardMode ? (
                     <CardList
                       aria-label={t("tableLabel")}
                       className="rounded-xl border border-border bg-surface"
                     >
-                      {ordersQuery.data.items.map((order) => (
+                      {currentOrders.map((order) => (
                         <CardListItem key={order.id}>
                           <div className="min-w-0 flex-1">
                             <ListCard
@@ -561,7 +587,7 @@ export function OrdersView({
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-border">
-                          {ordersQuery.data.items.map((order) => (
+                          {currentOrders.map((order) => (
                             <tr key={order.id} className="hover:bg-subtle/50">
                               <td className="px-4 py-3.5 align-top font-semibold whitespace-nowrap tabular-nums">
                                 <Link
@@ -617,7 +643,7 @@ export function OrdersView({
             )}
           </>
         )}
-      </main>
+      </StudentWorkspaceMain>
 
       <ConfirmDialog
         open={cancelTarget !== null}

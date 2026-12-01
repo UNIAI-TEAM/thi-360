@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import vn.unicom.thi360.commerce.order.domain.OrderState;
 import vn.unicom.thi360.commerce.order.application.OrderService;
 import vn.unicom.thi360.commerce.order.application.OrderService.CreateOrderRequest;
 import vn.unicom.thi360.commerce.order.application.OrderService.CreateOrderResponse;
@@ -73,9 +74,10 @@ public class OrderController {
     public PageResponse<OrderSummary> list(
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size,
-            @RequestParam(required = false) String sort) {
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) OrderState state) {
         PageQuery query = PageQuery.of(page, size, sort, ALLOWED_SORT_FIELDS, DEFAULT_SORT);
-        return orderService.listMyOrders(query);
+        return orderService.listMyOrders(query, state);
     }
 
     @Operation(operationId = "getMyOrder", summary = "Chi tiết đơn hàng của học viên đang đăng nhập")
