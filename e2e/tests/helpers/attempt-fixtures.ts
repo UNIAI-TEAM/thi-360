@@ -391,6 +391,37 @@ async function waitForEssayEditorIfPresent(fieldset: Locator): Promise<void> {
   }
 }
 
+/**
+ * Ghép đôi: bấm thẻ ở khay rồi bấm ô thả còn trống, tới khi hết ô. Nhận câu Ghép đôi bằng chip dạng câu
+ * (có cả khi bảng kéo thả chưa nạp); không thấy ô chọn lẫn ô thả thì báo lỗi, không bỏ trống lặng lẽ.
+ */
+async function answerMatchingByTwoClicks(scope: Locator): Promise<number> {
+  const sections = scope
+    .locator("section[aria-labelledby$='-title']")
+    .filter({ has: scope.page().locator(":scope > div:first-child").getByText(/^(Ghép đôi|Matching)$/) });
+  let placed = 0;
+  for (let i = 0; i < (await sections.count()); i += 1) {
+    const section = sections.nth(i);
+    if ((await section.locator('button[role="combobox"]').count()) > 0) continue;
+    await expect(
+      section.locator("[data-matching-slot]").first(),
+      "câu Ghép đôi phải có ô chọn hoặc ô thả",
+    ).toBeVisible({ timeout: 10_000 });
+    const slots = section.locator("[data-matching-slot]");
+    for (let j = 0; j < (await slots.count()); j += 1) {
+      const slot = slots.nth(j);
+      if ((await slot.getAttribute("data-slot-filled")) === "true") continue;
+      const card = section.locator("[data-matching-card]:not([disabled])").first();
+      await expect(card, "câu Ghép đôi còn ô trống phải còn thẻ ở khay").toBeVisible({ timeout: 5_000 });
+      await card.click();
+      await slot.locator("[data-matching-slot-button]").click();
+      await expect(slot).toHaveAttribute("data-slot-filled", "true");
+      placed += 1;
+    }
+  }
+  return placed;
+}
+
 async function answerWithinScope(page: Page, scope: Locator, textAnswer = "42"): Promise<number> {
   await waitForEssayEditorIfPresent(scope);
 
@@ -458,6 +489,8 @@ async function answerWithinScope(page: Page, scope: Locator, textAnswer = "42"):
     await firstOption.click();
     interactions += 1;
   }
+
+  interactions += await answerMatchingByTwoClicks(scope);
 
   const textInputs = scope.locator(
     'input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]):not([type="file"]):not(:disabled)',
