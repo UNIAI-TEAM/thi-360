@@ -7,6 +7,7 @@ import { useState } from "react";
 import type { UseFormSetError } from "react-hook-form";
 import { getErrorStatus } from "@/lib/api/query-client";
 import { apiErrorCode } from "@/features/content/api-error";
+import { focusField } from "./components/create-exam-summary";
 import type { ReloadPartRow } from "./components/reload-structure-dialog";
 import type { OverviewRow } from "./create-exam-overview";
 import { applyOverviewToParts } from "./create-exam-overview-structure";
@@ -30,6 +31,7 @@ export interface PendingInfoSave {
   request: UpdateExamInfoRequest;
   parts: ReloadPartRow[];
   modeChange?: boolean;
+  removedParts?: string[];
 }
 
 interface UseExamInfoSaveOptions {
@@ -135,6 +137,9 @@ export function useExamInfoSave({
               { shouldFocus: index === 0 },
             ),
           );
+          if (fields.some(({ field }) => field === "sharedDuration") && exam.timing !== "SHARED") {
+            focusField("durationMinutes");
+          }
         } else {
           message = t("saveError");
           setSubmitError(message);

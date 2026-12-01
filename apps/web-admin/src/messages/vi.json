@@ -7941,6 +7941,16 @@
         }
       }
     },
+    "tsa": {
+      "rows": {
+        "partName": {
+          "MATH": "Tư duy Toán học",
+          "READING": "Tư duy Đọc hiểu",
+          "SCIENCE": "Tư duy Khoa học"
+        },
+        "replaceRemoved": "Các phần sẽ bị bỏ: {parts}."
+      }
+    },
     "trial": {
       "audio": {
         "fileOf": "Tệp {index, number}/{total, number}",

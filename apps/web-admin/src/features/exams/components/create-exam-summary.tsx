@@ -15,7 +15,16 @@ export interface CreateExamIssue {
 
 /** Đưa con trỏ tới ô nhập của một lỗi: tìm khung có `data-field`, focus phần tử nhập đầu tiên bên trong. */
 export function focusField(path: string): void {
-  const container = document.querySelector(`[data-field="${CSS.escape(path)}"]`);
+  let container = document.querySelector(`[data-field="${CSS.escape(path)}"]`);
+  if (!container && (path === "durationMinutes" || path === "sharedDuration")) {
+    const shared = document.querySelector(`[data-field="sharedDuration"]`);
+    const cells = [...document.querySelectorAll(`[data-field$=".durationMinutes"]`)];
+    const emptyCell = cells.find((el) => {
+      const input = el.querySelector<HTMLInputElement>("input:not([type=hidden])");
+      return input !== null && input.value.trim() === "";
+    });
+    container = shared ?? emptyCell ?? cells[0] ?? null;
+  }
   if (!container) return;
   const target = container.matches("input,button,select,textarea")
     ? container

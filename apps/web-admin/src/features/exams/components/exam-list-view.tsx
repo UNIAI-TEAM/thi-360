@@ -76,7 +76,7 @@ export function ExamListView() {
   const referenceQuery = useContentReference();
   const lookup = useReferenceLookup(referenceQuery.data);
   const kindLabel = useKindLabel();
-  const { partName: scopeName } = usePartNames();
+  const { partNameFor } = usePartNames();
   const kindCodes = useMemo(
     () => referenceQuery.data?.examKinds.map((kind) => kind.code) ?? [...EXAM_KINDS],
     [referenceQuery.data],
@@ -162,7 +162,7 @@ export function ExamListView() {
       },
       updatedText: (exam: ExamSummary) => format.dateTime(new Date(exam.updatedAt), "dateTime"),
       choiceText: (exam: ExamSummary): string | null => {
-        if (exam.scope === "PART") return exam.partCode ? scopeName(exam.partCode) : null;
+        if (exam.scope === "PART") return exam.partCode ? partNameFor(exam.kind)(exam.partCode) : null;
         const options = [
           ...(exam.englishOption ? [t("list.choice.english")] : []),
           ...(exam.combinationCount > 0 ? [t("list.choice.combinations", { count: exam.combinationCount })] : []),
@@ -172,7 +172,7 @@ export function ExamListView() {
         return [subjectText, options].filter(Boolean).join(" · ") || null;
       },
     }),
-    [t, format, scopeName, lookup],
+    [t, format, partNameFor, lookup],
   );
 
   const columns = useMemo<ColumnDef<ExamSummary>[]>(

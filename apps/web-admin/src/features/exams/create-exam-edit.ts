@@ -113,3 +113,45 @@ export function reloadPartRows({
     },
   ];
 }
+
+interface PartLike {
+  name: string;
+  sections?: readonly { subjectCode: string }[];
+}
+
+function uniqueSubjects(part: PartLike): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const section of part.sections ?? []) {
+    if (!section.subjectCode || seen.has(section.subjectCode)) continue;
+    seen.add(section.subjectCode);
+    out.push(section.subjectCode);
+  }
+  return out;
+}
+
+export function removedPartLabels({
+  currentParts,
+  nextParts,
+  subjectName,
+}: {
+  currentParts: readonly PartLike[];
+  nextParts: readonly PartLike[];
+  subjectName: (code: string) => string;
+}): string[] {
+  const nextNames = new Set(nextParts.map((part) => part.name.trim()));
+  const nextSignatures = new Set(
+    nextParts
+      .map((part) => [...uniqueSubjects(part)].sort().join("|"))
+      .filter((signature) => signature.length > 0),
+  );
+  return currentParts
+    .filter((part) => {
+      const sig = [...uniqueSubjects(part)].sort().join("|");
+      return !nextNames.has(part.name.trim()) && (!sig || !nextSignatures.has(sig));
+    })
+    .map((part) => {
+      const subjects = uniqueSubjects(part);
+      return subjects.length > 1 ? `${part.name} (${subjects.map(subjectName).join(", ")})` : part.name;
+    });
+}
