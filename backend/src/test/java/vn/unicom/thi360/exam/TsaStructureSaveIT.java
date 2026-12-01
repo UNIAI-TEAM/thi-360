@@ -493,21 +493,31 @@ class TsaStructureSaveIT extends AbstractIntegrationTest {
 
         JsonNode beforeResave = structure(vactId);
         JsonNode savedParts = beforeResave.path("parts");
-        TsaStructureFixtures.putStructureJson(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), vactId,
-                        beforeResave.path("revision").asLong(), savedParts)
-                .andExpect(status().isOk());
-
-        JsonNode afterResave = structure(vactId);
-        assertThat(afterResave.path("parts")).isEqualTo(savedParts);
-        JsonNode savedConditions = afterResave.path("parts").get(0).path("sections").get(0)
+        JsonNode firstConditions = savedParts.get(0).path("sections").get(0)
                 .path("blocks").get(0).path("childConditions");
-        assertThat(savedConditions).hasSize(1);
-        JsonNode onlyCond = savedConditions.get(0);
+        assertThat(firstConditions).hasSize(1);
+        JsonNode onlyCond = firstConditions.get(0);
         assertThat(onlyCond.path("from").asInt()).isEqualTo(2);
         assertThat(onlyCond.path("to").asInt()).isEqualTo(2);
         assertThat(onlyCond.path("nodeIds")).extracting(JsonNode::asText).containsExactly(knowledgeNode.toString());
         assertThat(onlyCond.path("answerType").isMissingNode() || onlyCond.path("answerType").isNull()).isTrue();
         assertThat(onlyCond.path("difficultyCode").isMissingNode() || onlyCond.path("difficultyCode").isNull()).isTrue();
+
+        TsaStructureFixtures.putStructureJson(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), vactId,
+                        beforeResave.path("revision").asLong(), savedParts)
+                .andExpect(status().isOk());
+
+        JsonNode afterFirstResave = structure(vactId);
+        JsonNode resavedParts = afterFirstResave.path("parts");
+        assertThat(resavedParts.get(0).path("sections").get(0).path("blocks").get(0).path("childConditions"))
+                .isEqualTo(firstConditions);
+
+        TsaStructureFixtures.putStructureJson(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), vactId,
+                        afterFirstResave.path("revision").asLong(), resavedParts)
+                .andExpect(status().isOk());
+
+        JsonNode afterSecondResave = structure(vactId);
+        assertThat(afterSecondResave.path("parts")).isEqualTo(resavedParts);
 
         List<String> checkCodes = collectIssues(check(vactId)).stream()
                 .map(issue -> issue.path("code").asText())
@@ -802,7 +812,8 @@ class TsaStructureSaveIT extends AbstractIntegrationTest {
         ArrayNode tm = ((ObjectNode) twentyOneTopicRows.path("parts").get(0).path("sections").get(0))
                 .putArray("topicMatrix");
         for (int i = 0; i < 21; i++) {
-            tm.addObject().put("id", "tm-" + i).put("name", "Row " + i).put("enforcement", "REFERENCE");
+            tm.addObject().put("id", "tm-" + i).put("name", "Row " + i).put("gradeCode", "G12")
+                    .put("enforcement", "REFERENCE");
         }
         bodies.add(twentyOneTopicRows.toString());
 
@@ -871,41 +882,61 @@ class TsaStructureSaveIT extends AbstractIntegrationTest {
 
         ObjectNode negTopicCellCount = wrapParts(expectedRevision, validPart.deepCopy());
         sectionOf(negTopicCellCount).putArray("topicMatrix").addObject()
-                .put("id", "tm-neg").put("name", "Neg").put("enforcement", "REQUIRED")
+                .put("id", "tm-neg").put("name", "Neg").put("gradeCode", "G12").put("enforcement", "REQUIRED")
                 .putArray("cells").addObject().put("difficultyCode", "NB").put("count", -5);
         bodies.add(negTopicCellCount.toString());
 
         ObjectNode nullTopicCellCode = wrapParts(expectedRevision, validPart.deepCopy());
         sectionOf(nullTopicCellCode).putArray("topicMatrix").addObject()
-                .put("id", "tm-null-code").put("name", "NullCode").put("enforcement", "REQUIRED")
+                .put("id", "tm-null-code").put("name", "NullCode").put("gradeCode", "G12").put("enforcement", "REQUIRED")
                 .putArray("cells").addObject().putNull("difficultyCode").put("count", 1);
         bodies.add(nullTopicCellCode.toString());
 
         ObjectNode nullTopicCellCount = wrapParts(expectedRevision, validPart.deepCopy());
         sectionOf(nullTopicCellCount).putArray("topicMatrix").addObject()
-                .put("id", "tm-null-count").put("name", "NullCount").put("enforcement", "REQUIRED")
+                .put("id", "tm-null-count").put("name", "NullCount").put("gradeCode", "G12")
+                .put("enforcement", "REQUIRED")
                 .putArray("cells").addObject().put("difficultyCode", "NB").putNull("count");
         bodies.add(nullTopicCellCount.toString());
 
         ObjectNode nullTopicNodeIds = wrapParts(expectedRevision, validPart.deepCopy());
         ObjectNode nullNodeRow = sectionOf(nullTopicNodeIds).putArray("topicMatrix").addObject()
-                .put("id", "tm-null-node").put("name", "NullNode").put("enforcement", "REQUIRED");
+                .put("id", "tm-null-node").put("name", "NullNode").put("gradeCode", "G12")
+                .put("enforcement", "REQUIRED");
         nullNodeRow.putArray("nodeIds").addNull();
         nullNodeRow.putArray("cells").addObject().put("difficultyCode", "NB").put("count", 1);
         bodies.add(nullTopicNodeIds.toString());
 
         ObjectNode nullTopicUnresolved = wrapParts(expectedRevision, validPart.deepCopy());
         ObjectNode nullUnresRow = sectionOf(nullTopicUnresolved).putArray("topicMatrix").addObject()
-                .put("id", "tm-null-unres").put("name", "NullUnres").put("enforcement", "REQUIRED");
+                .put("id", "tm-null-unres").put("name", "NullUnres").put("gradeCode", "G12")
+                .put("enforcement", "REQUIRED");
         nullUnresRow.putArray("unresolved").addNull();
         nullUnresRow.putArray("cells").addObject().put("difficultyCode", "NB").put("count", 1);
         bodies.add(nullTopicUnresolved.toString());
 
         ObjectNode duplicateTopicRowId = wrapParts(expectedRevision, validPart.deepCopy());
         ArrayNode dupTm = sectionOf(duplicateTopicRowId).putArray("topicMatrix");
-        dupTm.addObject().put("id", "tm-dup").put("name", "Row 1").put("enforcement", "REFERENCE");
-        dupTm.addObject().put("id", "tm-dup").put("name", "Row 2").put("enforcement", "REFERENCE");
+        dupTm.addObject().put("id", "tm-dup").put("name", "Row 1").put("gradeCode", "G12")
+                .put("enforcement", "REFERENCE");
+        dupTm.addObject().put("id", "tm-dup").put("name", "Row 2").put("gradeCode", "G12")
+                .put("enforcement", "REFERENCE");
         bodies.add(duplicateTopicRowId.toString());
+
+        ObjectNode nullTopicGradeCode = wrapParts(expectedRevision, validPart.deepCopy());
+        sectionOf(nullTopicGradeCode).putArray("topicMatrix").addObject()
+                .put("id", "tm-null-grade").put("name", "NullGrade").putNull("gradeCode")
+                .put("enforcement", "REQUIRED")
+                .putArray("cells").addObject().put("difficultyCode", "NB").put("count", 1);
+        bodies.add(nullTopicGradeCode.toString());
+
+        ObjectNode duplicateTopicCellDifficulty = wrapParts(expectedRevision, validPart.deepCopy());
+        ArrayNode dupCells = sectionOf(duplicateTopicCellDifficulty).putArray("topicMatrix").addObject()
+                .put("id", "tm-dup-diff").put("name", "DupDiff").put("gradeCode", "G12").put("enforcement", "REQUIRED")
+                .putArray("cells");
+        dupCells.addObject().put("difficultyCode", "NB").put("count", 1);
+        dupCells.addObject().put("difficultyCode", "NB").put("count", 2);
+        bodies.add(duplicateTopicCellDifficulty.toString());
 
         ObjectNode negStatementsIn = wrapParts(expectedRevision, validPart.deepCopy());
         firstBlockOf(negStatementsIn).put("questionType", "TRUE_FALSE")

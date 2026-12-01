@@ -701,6 +701,10 @@ class KindStructureRuleCasesTest {
             List<TopicMatrixRow> badRows = List.of(
                     new TopicMatrixRow(null, "R", "G12", List.of(), List.of(), List.of(), QuotaEnforcement.REQUIRED),
                     new TopicMatrixRow("  ", "R", "G12", List.of(), List.of(), List.of(), QuotaEnforcement.REQUIRED),
+                    new TopicMatrixRow("tm1", "R", null, List.of(), List.of(),
+                            List.of(new TopicMatrixRow.Cell("NB", 1)), QuotaEnforcement.REQUIRED),
+                    new TopicMatrixRow("tm1", "R", "   ", List.of(), List.of(),
+                            List.of(new TopicMatrixRow.Cell("NB", 1)), QuotaEnforcement.REQUIRED),
                     new TopicMatrixRow("tm1", "R", "G12", Collections.singletonList((UUID) null), List.of(),
                             List.of(), QuotaEnforcement.REQUIRED),
                     new TopicMatrixRow("tm1", "R", "G12", List.of(),
@@ -712,7 +716,13 @@ class KindStructureRuleCasesTest {
                     new TopicMatrixRow("tm1", "R", "G12", List.of(), List.of(),
                             List.of(new TopicMatrixRow.Cell("NB", null)), QuotaEnforcement.REQUIRED),
                     new TopicMatrixRow("tm1", "R", "G12", List.of(), List.of(),
-                            List.of(new TopicMatrixRow.Cell("NB", -1)), QuotaEnforcement.REQUIRED)
+                            List.of(new TopicMatrixRow.Cell("NB", -1)), QuotaEnforcement.REQUIRED),
+                    new TopicMatrixRow("tm1", "R", "G12", List.of(), List.of(),
+                            List.of(new TopicMatrixRow.Cell("NB", 1), new TopicMatrixRow.Cell("NB", 2)),
+                            QuotaEnforcement.REQUIRED),
+                    new TopicMatrixRow("tm1", "R", "G12", List.of(), List.of(),
+                            List.of(new TopicMatrixRow.Cell("NB", 0), new TopicMatrixRow.Cell("NB", 0)),
+                            QuotaEnforcement.REQUIRED)
             );
             for (TopicMatrixRow badRow : badRows) {
                 ExamStructureDocument badDoc = wrapSection(sectionWith(List.of(validRow), null, null, List.of(),
@@ -993,7 +1003,7 @@ class KindStructureRuleCasesTest {
         throw new IllegalStateException("Could not locate contracts/exam-structure/cases");
     }
 
-    private static ExamKindStructureRules loadTsaRules() {
+    static ExamKindStructureRules loadTsaRules() {
         String sql = readTsaMigrationSql();
         Matcher matcher = Pattern.compile("SET\\s+structure_rules\\s*=\\s*'(\\{.*?\\})'::jsonb", Pattern.DOTALL)
                 .matcher(sql);
