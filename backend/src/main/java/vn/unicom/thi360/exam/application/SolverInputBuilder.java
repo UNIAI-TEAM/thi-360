@@ -755,7 +755,9 @@ public class SolverInputBuilder {
             boolean combined = matrix.mode() != null && matrix.mode().name().equals("COMBINED");
             List<MatrixDimensionValue> declaredCompetencies = withCompetencies ? matrix.byCompetency() : List.of();
             List<BigDecimal> read = new ArrayList<>(declaredCompetencies.stream().map(MatrixDimensionValue::value).toList());
-            if (combined) read.addAll(matrix.cells().stream().map(MatrixCell::value).toList());
+            if (combined && gradeRequired && difficultyRequired) {
+                read.addAll(matrix.cells().stream().map(MatrixCell::value).toList());
+            }
             if (!combined && gradeRequired) read.addAll(matrix.byGrade().stream().map(MatrixDimensionValue::value).toList());
             if (!combined && difficultyRequired) {
                 read.addAll(matrix.byDifficulty().stream().map(MatrixDimensionValue::value).toList());

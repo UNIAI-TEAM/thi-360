@@ -266,6 +266,10 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
         for (CatalogItemView item : catalog.listGroupItems("QUESTION_LEVEL")) {
             levelCodes.put(item.id(), item.code());
         }
+        Map<UUID, String> knowledgeCodes = new HashMap<>();
+        if (conditions.stream().anyMatch(c -> !c.nodeIds().isEmpty())) {
+            for (CatalogItemView item : catalog.listGroupItems("KNOWLEDGE")) knowledgeCodes.put(item.id(), item.code());
+        }
         List<Optional<UUID>> expectedLevels = conditions.stream()
                 .map(c -> c.difficultyCode() == null || c.difficultyCode().isBlank()
                         ? Optional.<UUID>empty()
@@ -277,7 +281,8 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
             Map<Integer, Map<RejectionDimension, SetRejection>> byPos = new TreeMap<>();
             for (int i = 0; i < conditions.size(); i++) {
                 ChildCondition condition = conditions.get(i);
-                recordChildConditionRejections(set, condition, expectedLevels.get(i), levelCodes, byPos);
+                recordChildConditionRejections(set, condition, expectedLevels.get(i), levelCodes, knowledgeCodes,
+                        byPos);
             }
             if (hasUnitRules(unitRules)) {
                 for (var entry : set.children().entrySet()) {
@@ -310,7 +315,7 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
     private record SetData(String code, Map<Integer, ChildRow> children) {}
 
     private static void recordChildConditionRejections(SetData set, ChildCondition cond,
-            Optional<UUID> expectedLevelId, Map<UUID, String> levelCodes,
+            Optional<UUID> expectedLevelId, Map<UUID, String> levelCodes, Map<UUID, String> knowledgeCodes,
             Map<Integer, Map<RejectionDimension, SetRejection>> byPos) {
         boolean nodes = !cond.nodeIds().isEmpty();
         boolean shape = hasShape(cond.itemShape());
@@ -331,15 +336,20 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
                         set.code(), pos, RejectionDimension.DIFFICULTY, cond.difficultyCode(), actual));
             }
             if (nodes && (child == null || Collections.disjoint(child.knowledgeIds(), cond.nodeIds()))) {
-                String actual = child == null || child.knowledgeIds().isEmpty()
-                        ? null : joinCsv(child.knowledgeIds());
-                byDim.putIfAbsent(RejectionDimension.KNOWLEDGE, new SetRejection(
-                        set.code(), pos, RejectionDimension.KNOWLEDGE, joinCsv(cond.nodeIds()), actual));
+                String actual = child == null ? null : catalogCodes(child.knowledgeIds(), knowledgeCodes);
+                byDim.putIfAbsent(RejectionDimension.KNOWLEDGE, new SetRejection(set.code(), pos,
+                        RejectionDimension.KNOWLEDGE, catalogCodes(cond.nodeIds(), knowledgeCodes), actual));
             }
             if (shape) {
                 recordShapeRejections(set.code(), pos, child, cond.answerType(), cond.itemShape(), byDim);
             }
         }
+    }
+
+    /** Catalog codes of the nodes, sorted and joined with {@code ,}; null when none resolves (no internal id leaks). */
+    private static String catalogCodes(List<UUID> nodes, Map<UUID, String> codes) {
+        List<String> resolved = nodes.stream().map(codes::get).filter(java.util.Objects::nonNull).sorted().toList();
+        return resolved.isEmpty() ? null : String.join(",", resolved);
     }
 
     private static void recordShapeRejections(String code, int pos, ChildRow child, QuestionType requiredType,
