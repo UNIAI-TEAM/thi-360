@@ -238,21 +238,6 @@
     "reason": "child conditions within the entered setSize"
   },
   {
-    "file": "vn/unicom/thi360/exam/application/ExamQuestionUsageProvider.java",
-    "method": "effectiveSlots",
-    "kind": "b",
-    "owner": "T7",
-    "reason": "witness slots of the configured setCount"
-  },
-  {
-    "file": "vn/unicom/thi360/exam/application/MapidRuleCompiler.java",
-    "method": "takesTheRemainder",
-    "kind": "a",
-    "owner": "T7",
-    "until": "T7",
-    "reason": "remainder branch of units() before BlockCounts.resolve"
-  },
-  {
     "file": "vn/unicom/thi360/exam/application/MapidRuleCompiler.java",
     "method": "withScopeAndQuotas",
     "kind": "b",
@@ -260,26 +245,24 @@
     "reason": "copies the block"
   },
   {
-    "file": "vn/unicom/thi360/exam/application/MapidRuleCompiler.java",
-    "method": "units",
-    "kind": "a",
-    "owner": "T7",
-    "until": "T7",
-    "reason": "questions a group takes for the MAPID budget"
-  },
-  {
     "file": "vn/unicom/thi360/exam/application/SolverInputBuilder.java",
     "method": "group",
-    "kind": "a",
+    "kind": "b",
     "owner": "T7",
-    "until": "T7",
-    "reason": "group size of the solver input"
+    "reason": "copies the fixed set shape (setCount sets of setSize) into the solver group; counts come from BlockCounts.resolve"
   },
   {
     "file": "vn/unicom/thi360/exam/application/SolverInputBuilder.java",
-    "method": "sections",
+    "method": "groupsOf",
     "kind": "b",
     "owner": "T7",
-    "reason": "witness slots of the configured setCount"
+    "reason": "one solver group per configured set slot index"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/SolverInputBuilder.java",
+    "method": "effectiveSlots",
+    "kind": "b",
+    "owner": "T7",
+    "reason": "declared slot indices within the configured setCount"
   }
 ]
