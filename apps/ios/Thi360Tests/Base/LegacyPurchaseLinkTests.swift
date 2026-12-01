@@ -57,6 +57,34 @@ final class LegacyPurchaseLinkTests: XCTestCase {
         XCTAssertEqual(router.selectedDestination, .myExams)
     }
 
+    func testColdStartWithActiveSessionReplaysWaitingLink() async {
+        let router = makeRouterWithLinkWaitingAtColdStart()
+
+        await router.inboundLinkRouter.notifyAppStarted(sessionState: .active)
+
+        XCTAssertFalse(router.inboundLinkRouter.hasPendingLink)
+        XCTAssertEqual(router.selectedDestination, .myExams)
+        XCTAssertEqual(router.path(for: .myExams), [])
+    }
+
+    func testColdStartWithLockedSessionKeepsLinkWaiting() async {
+        let router = makeRouterWithLinkWaitingAtColdStart()
+
+        await router.inboundLinkRouter.notifyAppStarted(sessionState: .locked)
+
+        XCTAssertTrue(router.inboundLinkRouter.hasPendingLink)
+        XCTAssertEqual(router.selectedDestination, .history)
+    }
+
+    private func makeRouterWithLinkWaitingAtColdStart() -> AppRouter {
+        let router = AppRouter(initialDestination: .history)
+        let url = URL(string: "https://thi360.zone17.click/checkout/result/app?vnp_TxnRef=ORD-55&vnp_ResponseCode=00")!
+        XCTAssertTrue(router.handleIncomingURL(url, environment: demoEnv))
+        XCTAssertTrue(router.inboundLinkRouter.hasPendingLink)
+        XCTAssertEqual(router.selectedDestination, .history)
+        return router
+    }
+
     func testOtherWebPurchasePathsAreNotClaimed() {
         let router = AppRouter()
         for path in ["/checkout/result", "/checkout/TOEIC-2026", "/exams/TOEIC-2026", "/", "/checkout/result/app/extra"] {
