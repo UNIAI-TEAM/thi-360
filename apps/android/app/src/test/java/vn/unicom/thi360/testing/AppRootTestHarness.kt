@@ -31,6 +31,7 @@ import vn.unicom.thi360.shell.AppRoot
 import vn.unicom.thi360.shell.Destination
 import vn.unicom.thi360.shell.ShellTestTags
 import vn.unicom.thi360.shell.routes.AppNavigator
+import vn.unicom.thi360.shell.routes.LocalMyExamsClockOverride
 
 /** Mounts the real AppRoot over a ContractFakeServer so assertions read the screens a learner sees. */
 internal class AppRootTestHarness(private val composeRule: ComposeContentTestRule) : AutoCloseable {
@@ -46,7 +47,11 @@ internal class AppRootTestHarness(private val composeRule: ComposeContentTestRul
         app.setTestOverrides(connectivityMonitor = connectivity)
     }
 
-    fun mount(locale: AppLocale = AppLocale.VI, controller: NavHostController? = null) {
+    fun mount(
+        locale: AppLocale = AppLocale.VI,
+        controller: NavHostController? = null,
+        clockMillis: (() -> Long)? = null,
+    ) {
         val stack = Thi360ApiFactory.createSessionStack(
             baseUrl = server.url("/"),
             environment = Environment.DEV,
@@ -58,7 +63,10 @@ internal class AppRootTestHarness(private val composeRule: ComposeContentTestRul
             val current = controller ?: rememberNavController()
             navController = current
             navigator = AppNavigator(current)
-            CompositionLocalProvider(LocalFormulaEngine provides SourceBoxFormulaEngine()) {
+            CompositionLocalProvider(
+                LocalFormulaEngine provides SourceBoxFormulaEngine(),
+                LocalMyExamsClockOverride provides clockMillis,
+            ) {
                 AppRoot(
                     preferences = AppPreferences(locale = locale),
                     onSelectLocale = {},

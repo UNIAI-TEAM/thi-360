@@ -102,7 +102,9 @@ private fun MyExamsRoute(
     val myExamsReloadCounter = reloadCounters[Destination.MyExams] ?: 0L
     val feedState by memory.myExamsFeed.state.collectAsStateWithLifecycle()
     val greetingIdentity by memory.greetingIdentity.collectAsStateWithLifecycle()
-    val clickGuard = remember { NavigationClickGuard() }
+    val clickGuard = remember(clockOverride) {
+        clockOverride?.let { NavigationClickGuard(clockMillis = it) } ?: NavigationClickGuard()
+    }
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
