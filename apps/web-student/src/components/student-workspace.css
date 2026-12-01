@@ -4,11 +4,12 @@
 .workspace-head { position: sticky; top: 0; z-index: 30; box-shadow: var(--shadow-xs); }
 .workspace-head-inner { display: flex; width: 90%; margin: auto; align-items: center; gap: clamp(.75rem, 1.5vw, 2rem); min-height: 4.5rem; }
 .workspace-brand { border-inline-end: 1px solid var(--color-border); padding-inline-end: clamp(.75rem, 1.5vw, 2rem); }
-.workspace-nav { flex: 1; min-width: 0; }
+.workspace-nav { flex: 1 0 max-content; }
 .workspace-nav ul { display: flex; gap: .25rem; }
 .workspace-nav a { white-space: nowrap; }
 .workspace-nav [aria-current="page"]::after { content: ""; position: absolute; inset: auto .75rem 0; height: 2px; background: currentColor; }
-.workspace-head .workspace-tools { margin-inline-start: auto; }
+.workspace-head .workspace-tools { margin-inline-start: auto; min-width: 0; white-space: nowrap; }
+.workspace-brand, .workspace-tools button > [aria-hidden] { flex-shrink: 0; }
 .workspace-head .workspace-tools button[aria-haspopup] span:not([aria-hidden]) { max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .student-workspace :is(h2,h3,h4,a,button,input,select,[tabindex]) { scroll-margin-top: 5.25rem; }
 .workspace-shelf { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
