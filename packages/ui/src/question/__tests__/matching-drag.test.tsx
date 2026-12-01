@@ -69,6 +69,94 @@ function makeRect(left: number, top: number, width: number, height: number): DOM
   };
 }
 
+interface ScrollStep {
+  dx: number;
+  dy: number;
+}
+
+interface AutoScrollEnv {
+  getScrollY: () => number;
+  setScrollY: (y: number) => void;
+  scrollCalls: ScrollStep[];
+}
+
+function dispatchDocumentScroll(): void {
+  const scrollEv = new Event("scroll");
+  Object.defineProperty(scrollEv, "target", { value: document });
+  window.dispatchEvent(scrollEv);
+}
+
+async function withAutoScrollEnvironment(
+  width: number,
+  height: number,
+  scrollHeight: number,
+  run: (env: AutoScrollEnv) => Promise<void>,
+): Promise<void> {
+  const docEl = document.documentElement;
+  const prevScrollingEl = Object.getOwnPropertyDescriptor(document, "scrollingElement");
+  const prevScrollY = Object.getOwnPropertyDescriptor(window, "scrollY");
+  const prevInnerWidth = Object.getOwnPropertyDescriptor(window, "innerWidth");
+  const prevInnerHeight = Object.getOwnPropertyDescriptor(window, "innerHeight");
+  const prevScrollHeight = Object.getOwnPropertyDescriptor(docEl, "scrollHeight");
+  const prevClientHeight = Object.getOwnPropertyDescriptor(docEl, "clientHeight");
+  const prevScrollBy = docEl.scrollBy;
+
+  let currentY = 0;
+  const maxScroll = Math.max(0, scrollHeight - height);
+  const scrollCalls: ScrollStep[] = [];
+
+  Object.defineProperty(document, "scrollingElement", { configurable: true, get: () => docEl });
+  Object.defineProperty(window, "scrollY", { configurable: true, get: () => currentY });
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: height });
+  Object.defineProperty(docEl, "scrollHeight", { configurable: true, value: scrollHeight });
+  Object.defineProperty(docEl, "clientHeight", { configurable: true, value: height });
+
+  const setScrollY = (y: number) => {
+    currentY = Math.max(0, Math.min(maxScroll, y));
+    docEl.scrollTop = currentY;
+  };
+
+  docEl.scrollBy = ((dxOrOpts?: number | ScrollToOptions, dy?: number) => {
+    const rawX = typeof dxOrOpts === "object" ? (dxOrOpts.left ?? 0) : (dxOrOpts ?? 0);
+    const rawY = typeof dxOrOpts === "object" ? (dxOrOpts.top ?? 0) : (dy ?? 0);
+    const stepX = Math.trunc(rawX);
+    const stepY = Math.trunc(rawY);
+    scrollCalls.push({ dx: rawX, dy: rawY });
+    const nextY = Math.max(0, Math.min(maxScroll, currentY + stepY));
+    if (nextY !== currentY || stepX !== 0) {
+      currentY = nextY;
+      docEl.scrollTop = currentY;
+      dispatchDocumentScroll();
+    }
+  }) as typeof docEl.scrollBy;
+
+  try {
+    await run({ getScrollY: () => currentY, setScrollY, scrollCalls });
+  } finally {
+    docEl.scrollTop = 0;
+    docEl.scrollBy = prevScrollBy;
+    if (prevScrollingEl) Object.defineProperty(document, "scrollingElement", prevScrollingEl);
+    else Reflect.deleteProperty(document, "scrollingElement");
+    if (prevScrollY) Object.defineProperty(window, "scrollY", prevScrollY);
+    else Object.defineProperty(window, "scrollY", { configurable: true, value: 0, writable: true });
+    if (prevInnerWidth) Object.defineProperty(window, "innerWidth", prevInnerWidth);
+    if (prevInnerHeight) Object.defineProperty(window, "innerHeight", prevInnerHeight);
+    if (prevScrollHeight) Object.defineProperty(docEl, "scrollHeight", prevScrollHeight);
+    else Reflect.deleteProperty(docEl, "scrollHeight");
+    if (prevClientHeight) Object.defineProperty(docEl, "clientHeight", prevClientHeight);
+    else Reflect.deleteProperty(docEl, "clientHeight");
+  }
+}
+
+async function advanceTimersByFrameSteps(totalMs: number, stepMs = 16): Promise<void> {
+  for (let elapsed = 0; elapsed < totalMs; elapsed += stepMs) {
+    await act(async () => {
+      vi.advanceTimersByTime(stepMs);
+    });
+  }
+}
+
 function mockDragGeometry() {
   const tray = document.querySelector("[data-matching-tray]");
   if (!(tray instanceof HTMLElement)) throw new Error("Missing tray");
@@ -523,5 +611,393 @@ describe("Ghép đôi chế độ kéo thả (T3)", () => {
     } finally {
       document.documentElement.scrollTop = 0;
     }
+  });
+
+  it("R5-1 (cảm ứng): ngón tay giữ yên 500 ms trên ô hiện trọn ở vùng đáy (ca 304 và ca 263) không tự cuộn và thả trúng", async () => {
+    const scenarios = [
+      { initialScrollY: 5101, targetY: 725 },
+      { initialScrollY: 5016, targetY: 810 },
+    ];
+
+    for (const { initialScrollY, targetY } of scenarios) {
+      await withAutoScrollEnvironment(390, 844, 9000, async (env) => {
+        const onValue = vi.fn();
+        const { unmount } = render(<Live question={tsaMatching} matchUi="drag" onValue={onValue} />);
+        await waitForDragBoard();
+
+        vi.useFakeTimers();
+        try {
+          const tray = document.querySelector("[data-matching-tray]") as HTMLElement;
+          const cardB = trayCard("b");
+          const slotM1 = slotBox("m1");
+          const slotM2 = slotBox("m2");
+
+          const trayDocTop = 5410.890625;
+          const m1DocTop = 5798.609375;
+          env.setScrollY(initialScrollY);
+
+          vi.spyOn(tray, "getBoundingClientRect").mockImplementation(() =>
+            makeRect(62, Math.max(8, trayDocTop - env.getScrollY()), 251, 320.71875),
+          );
+          vi.spyOn(cardB, "getBoundingClientRect").mockImplementation(() => {
+            const trayTop = Math.max(8, trayDocTop - env.getScrollY());
+            return makeRect(70, trayTop + 100, 235, 44);
+          });
+          vi.spyOn(slotM1, "getBoundingClientRect").mockImplementation(() =>
+            makeRect(62, m1DocTop - env.getScrollY(), 251, slotM1.getAttribute("data-slot-over") === "true" ? 56 : 54),
+          );
+          vi.spyOn(slotM2, "getBoundingClientRect").mockImplementation(() =>
+            makeRect(62, m1DocTop + 128 - env.getScrollY(), 251, 54),
+          );
+
+          const startRect = cardB.getBoundingClientRect();
+          const fromY = startRect.top + startRect.height / 2;
+
+          fireEvent.touchStart(cardB, { touches: [{ identifier: 1, clientX: 188, clientY: fromY }] });
+          await act(async () => {
+            vi.advanceTimersByTime(200);
+          });
+
+          for (let i = 1; i <= 8; i += 1) {
+            const y = Math.round(fromY + ((targetY - fromY) * i) / 8);
+            await act(async () => {
+              fireEvent.touchMove(cardB, { touches: [{ identifier: 1, clientX: 188, clientY: y }] });
+            });
+            await act(async () => {
+              vi.advanceTimersByTime(20);
+            });
+          }
+
+          await advanceTimersByFrameSteps(512);
+
+          expect(env.getScrollY()).toBe(initialScrollY);
+          expect(env.scrollCalls).toHaveLength(0);
+          expect(slotM1).toHaveAttribute("data-slot-over", "true");
+
+          await act(async () => {
+            fireEvent.touchEnd(cardB, { changedTouches: [{ identifier: 1, clientX: 188, clientY: targetY }], touches: [] });
+          });
+
+          expect(onValue).toHaveBeenCalledTimes(1);
+          expect(onValue).toHaveBeenLastCalledWith({ pairs: { m1: "b", m2: null, m3: null } });
+        } finally {
+          vi.useRealTimers();
+          unmount();
+        }
+      });
+    }
+  });
+
+  it("R5-1 (cảm ứng): ngón tay đứng yên làm phanh ngay khi ô bị cắt đáy vừa cuộn vào khung nhìn trọn vẹn", async () => {
+    await withAutoScrollEnvironment(390, 844, 9000, async (env) => {
+      const onValue = vi.fn();
+      render(<Live question={tsaMatching} matchUi="drag" onValue={onValue} />);
+      await waitForDragBoard();
+
+      vi.useFakeTimers();
+      try {
+        const tray = document.querySelector("[data-matching-tray]") as HTMLElement;
+        const cardB = trayCard("b");
+        const slotM1 = slotBox("m1");
+
+        const initialScrollY = 4998;
+        const trayDocTop = 5410;
+        const m1DocTop = 5798;
+        env.setScrollY(initialScrollY);
+
+        vi.spyOn(tray, "getBoundingClientRect").mockImplementation(() =>
+          makeRect(62, Math.max(8, trayDocTop - env.getScrollY()), 251, 320),
+        );
+        vi.spyOn(cardB, "getBoundingClientRect").mockReturnValue(makeRect(70, 512, 235, 44));
+        vi.spyOn(slotM1, "getBoundingClientRect").mockImplementation(() =>
+          makeRect(62, m1DocTop - env.getScrollY(), 251, slotM1.getAttribute("data-slot-over") === "true" ? 56 : 54),
+        );
+
+        expect(slotM1.getBoundingClientRect().bottom).toBeGreaterThan(844);
+
+        fireEvent.touchStart(cardB, { touches: [{ identifier: 1, clientX: 188, clientY: 534 }] });
+        await act(async () => {
+          vi.advanceTimersByTime(200);
+        });
+        await act(async () => {
+          fireEvent.touchMove(cardB, { touches: [{ identifier: 1, clientX: 188, clientY: 815 }] });
+        });
+
+        await advanceTimersByFrameSteps(512);
+
+        const settledScrollY = env.getScrollY();
+        expect(settledScrollY).toBeGreaterThan(initialScrollY);
+        expect(slotM1.getBoundingClientRect().bottom).toBeLessThanOrEqual(844);
+
+        await advanceTimersByFrameSteps(512);
+
+        expect(env.getScrollY()).toBe(settledScrollY);
+        expect(slotM1).toHaveAttribute("data-slot-over", "true");
+        expect(env.scrollCalls.every((c) => c.dx === 0)).toBe(true);
+
+        await act(async () => {
+          fireEvent.touchEnd(cardB, { changedTouches: [{ identifier: 1, clientX: 188, clientY: 815 }], touches: [] });
+        });
+
+        expect(onValue).toHaveBeenCalledTimes(1);
+        expect(onValue).toHaveBeenLastCalledWith({ pairs: { m1: "b", m2: null, m3: null } });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  it("R5-1 (chuột): con trỏ giữ yên 500 ms trên ô hiện trọn ở vùng 8 % đáy không tự cuộn và thả trúng", async () => {
+    await withAutoScrollEnvironment(390, 844, 9000, async (env) => {
+      const onValue = vi.fn();
+      render(<Live question={tsaMatching} matchUi="drag" onValue={onValue} />);
+      await waitForDragBoard();
+
+      vi.useFakeTimers();
+      try {
+        const tray = document.querySelector("[data-matching-tray]") as HTMLElement;
+        const cardB = trayCard("b");
+        const slotM1 = slotBox("m1");
+
+        const initialScrollY = 5016;
+        const trayDocTop = 5410.890625;
+        const m1DocTop = 5798.609375;
+        env.setScrollY(initialScrollY);
+
+        vi.spyOn(tray, "getBoundingClientRect").mockImplementation(() =>
+          makeRect(62, Math.max(8, trayDocTop - env.getScrollY()), 251, 320.71875),
+        );
+        vi.spyOn(cardB, "getBoundingClientRect").mockReturnValue(makeRect(70, 495, 235, 44));
+        vi.spyOn(slotM1, "getBoundingClientRect").mockImplementation(() =>
+          makeRect(62, m1DocTop - env.getScrollY(), 251, slotM1.getAttribute("data-slot-over") === "true" ? 56 : 54),
+        );
+
+        fireEvent.mouseDown(cardB, { button: 0, clientX: 188, clientY: 517 });
+        fireEvent.mouseMove(document, { clientX: 198, clientY: 517 });
+        expect(document.querySelector("[data-matching-drag-overlay]")).toBeInTheDocument();
+
+        fireEvent.mouseMove(document, { clientX: 188, clientY: 810 });
+        await advanceTimersByFrameSteps(512);
+
+        expect(env.getScrollY()).toBe(initialScrollY);
+        expect(env.scrollCalls).toHaveLength(0);
+        expect(slotM1).toHaveAttribute("data-slot-over", "true");
+
+        fireEvent.mouseUp(document, { clientX: 188, clientY: 810 });
+        expect(onValue).toHaveBeenCalledTimes(1);
+        expect(onValue).toHaveBeenLastCalledWith({ pairs: { m1: "b", m2: null, m3: null } });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  it("R5-1 (bất biến 2 & 3): mép trên/dưới kể cả vành 16 px đè lên ô vẫn tự cuộn chậm và không cuộn ngang", async () => {
+    await withAutoScrollEnvironment(390, 844, 9000, async (env) => {
+      const { unmount } = render(<Live question={tsaMatching} matchUi="drag" />);
+      await waitForDragBoard();
+
+      vi.useFakeTimers();
+      try {
+        const tray = document.querySelector("[data-matching-tray]") as HTMLElement;
+        const cardB = trayCard("b");
+        const slotM1 = slotBox("m1");
+        const trayDocTop = 5410.890625;
+        const m1DocTop = 5798.609375;
+
+        env.setScrollY(5679);
+        vi.spyOn(tray, "getBoundingClientRect").mockImplementation(() =>
+          makeRect(62, Math.max(8, trayDocTop - env.getScrollY()), 251, 320.71875),
+        );
+        vi.spyOn(cardB, "getBoundingClientRect").mockReturnValue(makeRect(70, 108, 235, 44));
+        vi.spyOn(slotM1, "getBoundingClientRect").mockImplementation(() =>
+          makeRect(62, m1DocTop - env.getScrollY(), 251, 54),
+        );
+
+        fireEvent.touchStart(cardB, { touches: [{ identifier: 1, clientX: 188, clientY: 130 }] });
+        await act(async () => {
+          vi.advanceTimersByTime(200);
+        });
+        await act(async () => {
+          fireEvent.touchMove(cardB, { touches: [{ identifier: 1, clientX: 188, clientY: 24 }] });
+        });
+        await advanceTimersByFrameSteps(256);
+
+        const topMoved = 5679 - env.getScrollY();
+        expect(topMoved).toBeGreaterThan(0);
+        expect(topMoved / 0.256).toBeLessThanOrEqual(450);
+        expect(env.scrollCalls.every((c) => c.dx === 0 && c.dy < 0)).toBe(true);
+
+        await act(async () => {
+          fireEvent.touchEnd(cardB, { changedTouches: [{ identifier: 1, clientX: 188, clientY: 24 }], touches: [] });
+        });
+      } finally {
+        vi.useRealTimers();
+        unmount();
+      }
+    });
+
+    await withAutoScrollEnvironment(390, 844, 9000, async (env) => {
+      const { unmount } = render(<Live question={tsaMatching} matchUi="drag" />);
+      await waitForDragBoard();
+
+      vi.useFakeTimers();
+      try {
+        const tray = document.querySelector("[data-matching-tray]") as HTMLElement;
+        const cardB = trayCard("b");
+        const slotM1 = slotBox("m1");
+        const trayDocTop = 5410.890625;
+        const m1DocTop = 5798.609375;
+
+        env.setScrollY(5012);
+        vi.spyOn(tray, "getBoundingClientRect").mockImplementation(() =>
+          makeRect(62, Math.max(8, trayDocTop - env.getScrollY()), 251, 320.71875),
+        );
+        vi.spyOn(cardB, "getBoundingClientRect").mockReturnValue(makeRect(70, 500, 235, 44));
+        vi.spyOn(slotM1, "getBoundingClientRect").mockImplementation(() =>
+          makeRect(62, m1DocTop - env.getScrollY(), 251, 54),
+        );
+
+        expect(slotM1.getBoundingClientRect().bottom).toBeLessThanOrEqual(844);
+
+        fireEvent.touchStart(cardB, { touches: [{ identifier: 1, clientX: 188, clientY: 522 }] });
+        await act(async () => {
+          vi.advanceTimersByTime(200);
+        });
+        await act(async () => {
+          fireEvent.touchMove(cardB, { touches: [{ identifier: 1, clientX: 188, clientY: 836 }] });
+        });
+        await advanceTimersByFrameSteps(256);
+
+        const bottomMoved = env.getScrollY() - 5012;
+        expect(bottomMoved).toBeGreaterThan(0);
+        expect(bottomMoved / 0.256).toBeLessThanOrEqual(450);
+        expect(env.scrollCalls.every((c) => c.dx === 0 && c.dy > 0)).toBe(true);
+
+        await act(async () => {
+          fireEvent.touchEnd(cardB, { changedTouches: [{ identifier: 1, clientX: 188, clientY: 836 }], touches: [] });
+        });
+      } finally {
+        vi.useRealTimers();
+        unmount();
+      }
+    });
+
+    await withAutoScrollEnvironment(1280, 844, 9000, async (env) => {
+      const { unmount } = render(<Live question={tsaMatching} matchUi="drag" />);
+      await waitForDragBoard();
+
+      vi.useFakeTimers();
+      try {
+        const tray = document.querySelector("[data-matching-tray]") as HTMLElement;
+        const cardB = trayCard("b");
+        const slotM1 = slotBox("m1");
+        const m1DocTop = 5798;
+
+        env.setScrollY(5796);
+        vi.spyOn(tray, "getBoundingClientRect").mockReturnValue(makeRect(780, 8, 420, 320));
+        vi.spyOn(cardB, "getBoundingClientRect").mockReturnValue(makeRect(796, 80, 388, 44));
+        vi.spyOn(slotM1, "getBoundingClientRect").mockImplementation(() =>
+          makeRect(80, m1DocTop - env.getScrollY(), 300, 54),
+        );
+
+        expect(slotM1.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+
+        fireEvent.mouseDown(cardB, { button: 0, clientX: 850, clientY: 100 });
+        fireEvent.mouseMove(document, { clientX: 860, clientY: 100 });
+        fireEvent.mouseMove(document, { clientX: 188, clientY: 8 });
+        await advanceTimersByFrameSteps(256);
+
+        expect(env.getScrollY()).toBeLessThan(5796);
+        expect(env.scrollCalls.every((c) => c.dx === 0 && c.dy < 0)).toBe(true);
+
+        fireEvent.mouseUp(document, { clientX: 188, clientY: 8 });
+      } finally {
+        vi.useRealTimers();
+        unmount();
+      }
+    });
+  });
+
+  it("R5-1 (bất biến 4): vùng cuộn bên trong và khay cuộn dọc tôn trọng dừng trên ô và tự cuộn ở vành mép", async () => {
+    await withAutoScrollEnvironment(390, 844, 844, async () => {
+      const onValue = vi.fn();
+      render(
+        <div data-testid="inner-scroll" style={{ overflowY: "auto" }}>
+          <Live question={tsaMatching} matchUi="drag" onValue={onValue} />
+        </div>,
+      );
+      await waitForDragBoard();
+
+      const scroller = screen.getByTestId("inner-scroll");
+      const tray = document.querySelector("[data-matching-tray]") as HTMLElement;
+      const cardB = trayCard("b");
+      const slotM1 = slotBox("m1");
+
+      let innerScrollTop = 200;
+      const innerScrollCalls: ScrollStep[] = [];
+      const trayScrollCalls: ScrollStep[] = [];
+
+      Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 1200 });
+      Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 400 });
+      Object.defineProperty(scroller, "scrollTop", {
+        configurable: true,
+        get: () => innerScrollTop,
+        set: (v: number) => {
+          innerScrollTop = v;
+        },
+      });
+      scroller.scrollBy = ((dxOrOpts?: number | ScrollToOptions, dy?: number) => {
+        const rawX = typeof dxOrOpts === "object" ? (dxOrOpts.left ?? 0) : (dxOrOpts ?? 0);
+        const rawY = typeof dxOrOpts === "object" ? (dxOrOpts.top ?? 0) : (dy ?? 0);
+        innerScrollCalls.push({ dx: rawX, dy: rawY });
+        innerScrollTop = Math.max(0, Math.min(800, innerScrollTop + Math.trunc(rawY)));
+        const ev = new Event("scroll");
+        Object.defineProperty(ev, "target", { value: scroller });
+        scroller.dispatchEvent(ev);
+      }) as typeof scroller.scrollBy;
+
+      tray.style.overflowY = "auto";
+      Object.defineProperty(tray, "scrollHeight", { configurable: true, value: 600 });
+      Object.defineProperty(tray, "clientHeight", { configurable: true, value: 200 });
+      tray.scrollBy = ((dxOrOpts?: number | ScrollToOptions, dy?: number) => {
+        const rawX = typeof dxOrOpts === "object" ? (dxOrOpts.left ?? 0) : (dxOrOpts ?? 0);
+        const rawY = typeof dxOrOpts === "object" ? (dxOrOpts.top ?? 0) : (dy ?? 0);
+        trayScrollCalls.push({ dx: rawX, dy: rawY });
+      }) as typeof tray.scrollBy;
+
+      vi.spyOn(scroller, "getBoundingClientRect").mockReturnValue(makeRect(0, 100, 390, 400));
+      vi.spyOn(tray, "getBoundingClientRect").mockReturnValue(makeRect(62, 108, 251, 200));
+      vi.spyOn(cardB, "getBoundingClientRect").mockReturnValue(makeRect(70, 180, 235, 44));
+      const m1BaseTop = 630;
+      vi.spyOn(slotM1, "getBoundingClientRect").mockImplementation(() =>
+        makeRect(62, m1BaseTop - innerScrollTop, 251, slotM1.getAttribute("data-slot-over") === "true" ? 56 : 54),
+      );
+
+      vi.useFakeTimers();
+      try {
+        fireEvent.mouseDown(cardB, { button: 0, clientX: 188, clientY: 202 });
+        fireEvent.mouseMove(document, { clientX: 198, clientY: 202 });
+        fireEvent.mouseMove(document, { clientX: 188, clientY: 472 });
+        await advanceTimersByFrameSteps(320);
+
+        expect(innerScrollCalls).toHaveLength(0);
+        expect(trayScrollCalls).toHaveLength(0);
+        expect(slotM1).toHaveAttribute("data-slot-over", "true");
+
+        fireEvent.mouseMove(document, { clientX: 188, clientY: 492 });
+        await advanceTimersByFrameSteps(256);
+
+        expect(innerScrollCalls.length).toBeGreaterThan(0);
+        expect(innerScrollCalls.every((c) => c.dx === 0 && c.dy > 0)).toBe(true);
+
+        fireEvent.mouseMove(document, { clientX: 188, clientY: slotM1.getBoundingClientRect().top + 27 });
+        fireEvent.mouseUp(document, { clientX: 188, clientY: slotM1.getBoundingClientRect().top + 27 });
+        expect(onValue).toHaveBeenCalledTimes(1);
+        expect(onValue).toHaveBeenLastCalledWith({ pairs: { m1: "b", m2: null, m3: null } });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });
