@@ -1,11 +1,16 @@
 package vn.unicom.thi360.attempt.domain.grading;
 
 import java.util.Objects;
+import java.util.Set;
+import vn.unicom.thi360.questionbank.spi.QuestionType;
 
 /**
  * Exam-kind grading policy governing item-level auto-grading nuances.
+ *
+ * @param wholeItemTypes types scored all-or-nothing, overriding the question's own partial scoring
  */
-public record GradingPolicy(MultipleChoicePartialMode multipleChoicePartialMode) {
+public record GradingPolicy(
+        MultipleChoicePartialMode multipleChoicePartialMode, Set<QuestionType> wholeItemTypes) {
 
     public enum MultipleChoicePartialMode {
         /**
@@ -25,13 +30,20 @@ public record GradingPolicy(MultipleChoicePartialMode multipleChoicePartialMode)
 
     public GradingPolicy {
         Objects.requireNonNull(multipleChoicePartialMode, "multipleChoicePartialMode must not be null");
+        wholeItemTypes = Set.copyOf(wholeItemTypes);
     }
 
     public static GradingPolicy standard() {
-        return new GradingPolicy(MultipleChoicePartialMode.PROPORTIONAL);
+        return new GradingPolicy(MultipleChoicePartialMode.PROPORTIONAL, Set.of());
     }
 
     public static GradingPolicy halfCredit() {
-        return new GradingPolicy(MultipleChoicePartialMode.HALF_CREDIT);
+        return new GradingPolicy(MultipleChoicePartialMode.HALF_CREDIT, Set.of());
+    }
+
+    public static GradingPolicy wholeItem() {
+        return new GradingPolicy(
+                MultipleChoicePartialMode.PROPORTIONAL,
+                Set.of(QuestionType.TRUE_FALSE, QuestionType.MATCHING));
     }
 }

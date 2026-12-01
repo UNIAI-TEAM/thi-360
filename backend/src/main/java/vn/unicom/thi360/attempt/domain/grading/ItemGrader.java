@@ -52,8 +52,8 @@ public final class ItemGrader {
             case MULTIPLE_CHOICE -> gradeMultipleChoice(body, answer, effectiveMax, effectivePolicy);
             case SHORT_ANSWER -> gradeShortAnswer(body, answer, effectiveMax);
             case CLOZE -> gradeCloze(body, answer, effectiveMax);
-            case TRUE_FALSE -> gradeTrueFalse(body, answer, effectiveMax);
-            case MATCHING -> gradeMatching(body, answer, effectiveMax);
+            case TRUE_FALSE -> gradeTrueFalse(body, answer, effectiveMax, effectivePolicy);
+            case MATCHING -> gradeMatching(body, answer, effectiveMax, effectivePolicy);
             case ESSAY -> gradeEssay(answer, effectiveMax);
             case QUESTION_SET -> ItemGradeResult.graded(
                     ExactRational.ZERO,
@@ -342,7 +342,7 @@ public final class ItemGrader {
     }
 
     private static ItemGradeResult gradeTrueFalse(
-            JsonNode body, AnswerValue answer, BigDecimal effectiveMax) {
+            JsonNode body, AnswerValue answer, BigDecimal effectiveMax, GradingPolicy policy) {
         JsonNode statementsNode = body != null ? body.path("statements") : null;
         int count = statementsNode != null && statementsNode.isArray() ? statementsNode.size() : 0;
         Map<String, Boolean> studentStatements =
@@ -401,6 +401,13 @@ public final class ItemGrader {
                     detailWithExact(ExactRational.ZERO, extra));
         }
 
+        if (policy.wholeItemTypes().contains(QuestionType.TRUE_FALSE)) {
+            return gradeWholeItem(matchedCount == count, effectiveMax, Map.of(
+                    "statementResults", statementResults,
+                    "matchedCount", matchedCount,
+                    "statementCount", count));
+        }
+
         String method = body.path("scoringMethod").asText("PER_STATEMENT");
         ExactRational earned;
         if ("COUNT_TABLE".equals(method)) {
@@ -451,7 +458,7 @@ public final class ItemGrader {
     }
 
     private static ItemGradeResult gradeMatching(
-            JsonNode body, AnswerValue answer, BigDecimal effectiveMax) {
+            JsonNode body, AnswerValue answer, BigDecimal effectiveMax, GradingPolicy policy) {
         JsonNode expectedPairs = body != null ? body.path("pairs") : null;
         int pairCount = expectedPairs != null && expectedPairs.isArray() ? expectedPairs.size() : 0;
         Map<String, String> studentPairs =
@@ -490,6 +497,7 @@ public final class ItemGrader {
                     detailWithExact(ExactRational.ZERO, Map.of()));
         }
 
+        boolean wholeItem = policy.wholeItemTypes().contains(QuestionType.MATCHING);
         boolean reuseRight = body != null && body.path("reuseRight").asBoolean(false);
         Set<String> duplicatedRights = findDuplicateRights(relevantStudentPairs);
         ExactRational evenSplit = ExactRational.of(effectiveMax).divide(ExactRational.of(pairCount, 1));
@@ -518,8 +526,19 @@ public final class ItemGrader {
             Map<String, Object> pairEntry = new LinkedHashMap<>();
             pairEntry.put("leftId", leftId);
             pairEntry.put("matched", matched);
-            pairEntry.put("pointsEarned", (matched ? pairMax : ExactRational.ZERO).toBigDecimal(4));
+            if (!wholeItem) {
+                pairEntry.put("pointsEarned", (matched ? pairMax : ExactRational.ZERO).toBigDecimal(4));
+            }
             pairResults.add(pairEntry);
+        }
+
+        Map<String, Object> extra = new LinkedHashMap<>();
+        extra.put("reuseRight", reuseRight);
+        extra.put("matchedCount", matchedCount);
+        extra.put("pairCount", pairCount);
+        extra.put("pairResults", pairResults);
+        if (wholeItem) {
+            return gradeWholeItem(matchedCount == pairCount, effectiveMax, extra);
         }
 
         ExactRational maxRational = ExactRational.of(effectiveMax);
@@ -533,12 +552,14 @@ public final class ItemGrader {
             outcome = ItemOutcome.PARTIAL;
         }
 
-        Map<String, Object> extra = new LinkedHashMap<>();
-        extra.put("reuseRight", reuseRight);
-        extra.put("matchedCount", matchedCount);
-        extra.put("pairCount", pairCount);
-        extra.put("pairResults", pairResults);
         return ItemGradeResult.graded(clampedEarned, effectiveMax, outcome, detailWithExact(clampedEarned, extra));
+    }
+
+    private static ItemGradeResult gradeWholeItem(
+            boolean allMatched, BigDecimal effectiveMax, Map<String, Object> detail) {
+        ExactRational earned = allMatched ? ExactRational.of(effectiveMax) : ExactRational.ZERO;
+        ItemOutcome outcome = allMatched ? ItemOutcome.CORRECT : ItemOutcome.WRONG;
+        return ItemGradeResult.graded(earned, effectiveMax, outcome, detailWithExact(earned, detail));
     }
 
     private static ExactRational clampEarned(ExactRational earned, ExactRational maxRational) {
