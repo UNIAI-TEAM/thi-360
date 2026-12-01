@@ -2,11 +2,13 @@ package vn.unicom.thi360.exam.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -59,6 +61,7 @@ class PercentRowsIT extends AbstractIntegrationTest {
     @Autowired private ExamRepository examRepository;
     @Autowired private ExamKindProfileRepository profileRepository;
     @Autowired private KindCheckRules kindCheckRules;
+    @Autowired private EntityManager entityManager;
 
     @Test
     void percentRowsResolvePositionRangesRowDifficultyAndMatrixFromOrderAfterRealPut() throws Exception {
@@ -99,8 +102,18 @@ class PercentRowsIT extends AbstractIntegrationTest {
                 null, List.of(), SectionLayout.CUSTOM, List.of(r2, r1));
         ExamPart partSwapped = TsaStructureFixtures.partOf("p-toan", 1, "Toán", 60, swappedOrder);
 
+        long revisionBeforeSwap = savedFirst.path("revision").asLong();
         TsaStructureFixtures.putStructure(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), examId,
-                savedFirst.path("revision").asLong(), List.of(partSwapped)).andExpect(status().isOk());
+                        revisionBeforeSwap, List.of(partSwapped))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("SECTION_ROW_DIFFICULTY_MISMATCH"));
+        assertThat(structure(examId).path("revision").asLong()).isEqualTo(revisionBeforeSwap);
+
+        ExamStructureCodec codec = new ExamStructureCodec(mapper);
+        ExamStructureDocument swappedDoc = new ExamStructureDocument(List.of(partSwapped));
+        jdbc.update("UPDATE exam.exam_structure SET parts = ?::jsonb, exam_quotas = ?::jsonb WHERE exam_id = ?",
+                codec.writeParts(swappedDoc).toString(), codec.writeQuotas(swappedDoc.examQuotas()).toString(), examId);
+        entityManager.clear();
 
         JsonNode savedSwapped = structure(examId);
         JsonNode blocksSwapped = savedSwapped.path("parts").get(0).path("sections").get(0).path("blocks");
