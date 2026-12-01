@@ -9,8 +9,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
-import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
@@ -21,6 +19,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -45,6 +44,7 @@ import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.feature.recovery.ResetLink
 import vn.unicom.thi360.shell.routes.AppRoute
 import vn.unicom.thi360.testing.AppRootTestHarness
+import vn.unicom.thi360.testing.SavedStateRestorer
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w412dp-h915dp")
@@ -182,23 +182,6 @@ class ShellThreeTabsTest {
         composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.MyExams)).assertIsDisplayed()
     }
 
-    /** Back stack saved by a previous app version, whose graph started at home/catalog. */
-    private class RemovedGraphRegistry(private val saved: Bundle) : SaveableStateRegistry {
-        private var consumed = false
-
-        override fun consumeRestored(key: String): Any? =
-            if (consumed) null else saved.also { consumed = true }
-
-        override fun registerProvider(key: String, valueProvider: () -> Any?) =
-            object : SaveableStateRegistry.Entry {
-                override fun unregister() = Unit
-            }
-
-        override fun canBeSaved(value: Any): Boolean = true
-
-        override fun performSave(): Map<String, List<Any?>> = emptyMap()
-    }
-
     /** Composes the previous graph, walks to a removed screen, then hands its saved state to [after]. */
     private fun withStateOfRemovedGraph(leaf: String, after: @Composable (Bundle) -> Unit) {
         var saved by mutableStateOf<Bundle?>(null)
@@ -227,20 +210,62 @@ class ShellThreeTabsTest {
         composeRule.waitForIdle()
     }
 
+    private lateinit var fourTabController: NavHostController
+
+    private fun openOldTab(route: String) {
+        composeRule.runOnIdle {
+            fourTabController.navigate(route) {
+                popUpTo(fourTabController.graph.id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    /** Runs the previous four-tab graph, then restores its saved state in the app with the next graph version. */
+    private fun restoreFourTabGraphInNextVersion(walk: () -> Unit) {
+        val restorer = SavedStateRestorer(composeRule)
+        var previousApp by mutableStateOf(true)
+        restorer.setContent {
+            CompositionLocalProvider(LocalShellGraphVersion provides if (previousApp) 1 else 2) {
+                val controller = rememberShellNavController()
+                if (previousApp) {
+                    fourTabController = controller
+                    FourTabGraph(controller)
+                } else {
+                    Thi360App(
+                        preferences = AppPreferences(locale = AppLocale.VI),
+                        navController = controller,
+                        startDestination = Destination.entries.first().route,
+                    )
+                }
+            }
+        }
+        walk()
+        restorer.recreate(beforeRestore = { previousApp = false })
+    }
+
     @Test
     fun ac803BackStackRestoredFromRemovedHomeOpensMyExams() {
-        withStateOfRemovedGraph("home/catalog") { state ->
-            val registry = remember { RemovedGraphRegistry(state) }
-            val restored = restoredController(registry)
-            Thi360App(
-                preferences = AppPreferences(locale = AppLocale.VI),
-                navController = restored,
-                startDestination = Destination.entries.first().route,
-            )
-        }
+        restoreFourTabGraphInNextVersion {}
 
         composeRule.onNodeWithTag(ShellTestTags.BOTTOM_BAR).assertIsDisplayed()
         composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).assertIsSelected()
+    }
+
+    @Test
+    fun ac803EveryTabOpensAfterDroppingFourTabGraphWithAllTabsVisited() {
+        restoreFourTabGraphInNextVersion {
+            Destination.entries.forEach { openOldTab(it.route) }
+            openOldTab("home")
+        }
+
+        for (tab in listOf(Destination.History, Destination.Account, Destination.MyExams)) {
+            composeRule.onNodeWithTag(ShellTestTags.navItem(tab)).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(ShellTestTags.screenTitle(tab)).assertIsDisplayed()
+        }
     }
 
     @Test
@@ -287,10 +312,15 @@ class ShellThreeTabsTest {
 }
 
 @Composable
-private fun restoredController(registry: SaveableStateRegistry): NavHostController {
-    val holder = remember { arrayOfNulls<NavHostController>(1) }
-    CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
-        holder[0] = rememberShellNavController()
+private fun FourTabGraph(controller: NavHostController) {
+    NavHost(controller, startDestination = "home") {
+        navigation(route = "home", startDestination = "home/catalog") {
+            composable("home/catalog") { Text("catalog") }
+        }
+        for (tab in Destination.entries) {
+            navigation(route = tab.route, startDestination = AppRoute.rootRouteFor(tab)) {
+                composable(AppRoute.rootRouteFor(tab)) { Text(tab.route) }
+            }
+        }
     }
-    return checkNotNull(holder[0])
 }

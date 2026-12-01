@@ -123,6 +123,7 @@ class MyExamsAccessibilityTest {
                 MyExamsTestTags.examCardContinue("A11Y-EX"),
                 MyExamsTestTags.examCardViewResult("A11Y-EX"),
                 MyExamsTestTags.examCardHistory("A11Y-EX"),
+                MyExamsTestTags.MORE_EXAMS_BUTTON,
             ),
         )
     }
@@ -141,6 +142,7 @@ class MyExamsAccessibilityTest {
                 MyExamsTestTags.examCardContinue("A11Y-EX"),
                 MyExamsTestTags.examCardViewResult("A11Y-EX"),
                 MyExamsTestTags.examCardHistory("A11Y-EX"),
+                MyExamsTestTags.MORE_EXAMS_BUTTON,
             ),
         )
     }

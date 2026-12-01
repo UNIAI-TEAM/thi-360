@@ -43,6 +43,8 @@ import vn.unicom.thi360.testing.ContractFakeServer
 
 private const val OFFLINE_MESSAGE = "Không có kết nối mạng. Kiểm tra kết nối rồi thử lại."
 private const val OPEN_FAILED_MESSAGE = "Không mở được trình duyệt. Vui lòng thử lại."
+private const val TAP_GAP_MS = 700L
+private const val MESSAGE_DURATION_MS = 4_000L
 private const val EXAMS_PATH = "/api/v1/me/exams"
 
 @RunWith(RobolectricTestRunner::class)
@@ -91,6 +93,23 @@ class MoreExamsTest {
         MyExamsTestFixtures.makeCard(code = "SINGLE-1"),
         MyExamsTestFixtures.makeCard(code = "SINGLE-LAST"),
     )
+
+    private fun assertOnlyButtonBelowCardOpensWeb(cardTag: String) {
+        harness.awaitTag(MyExamsTestTags.SECTION_HEADER)
+        val buttonReached = runCatching {
+            harness.scrollTo(MyExamsTestTags.LIST, MyExamsTestTags.MORE_EXAMS_BUTTON)
+        }.isSuccess
+        assertTrue("AC-793: a list with one card must offer the more-exams button", buttonReached)
+        assertEquals(1, composeRule.onAllNodesWithTag(MyExamsTestTags.MORE_EXAMS_BUTTON).fetchSemanticsNodes().size)
+        val card = composeRule.onNodeWithTag(cardTag).getUnclippedBoundsInRoot()
+        assertTrue("AC-793: button must be below the card", button().getUnclippedBoundsInRoot().top >= card.bottom)
+
+        button().performClick()
+        composeRule.waitForIdle()
+        val intents = startedIntents()
+        assertEquals(1, intents.size)
+        assertPlainExternalView(intents.single())
+    }
 
     private fun startedIntents(): List<Intent> =
         generateSequence { shadowOf(harness.app).nextStartedActivity }.toList()
@@ -148,6 +167,44 @@ class MoreExamsTest {
     }
 
     @Test
+    fun ac793ListWithOnlyBundlesHasOneWorkingButton() {
+        val cards = listCards().filter { !it.bundles.isNullOrEmpty() }
+        harness.server.respondJson("GET", EXAMS_PATH, 200, MyExamsTestFixtures.encodeResponse(cards))
+        harness.mount()
+        assertOnlyButtonBelowCardOpensWeb(MyExamsTestTags.examCard("IN-BUNDLE"))
+    }
+
+    @Test
+    fun ac793ListWithOnlyCheckingCardHasOneWorkingButton() {
+        val card = MyExamsTestFixtures.templateCheckingCard()
+        harness.server.respondJson("GET", EXAMS_PATH, 200, MyExamsTestFixtures.encodeResponse(listOf(card)))
+        harness.mount()
+        assertOnlyButtonBelowCardOpensWeb(MyExamsTestTags.checkingCard(card.code))
+    }
+
+    @Test
+    fun ac799StaleEmptyStateButtonOpensWebExams() {
+        harness.server.respondSequence(
+            "GET",
+            EXAMS_PATH,
+            { ContractFakeServer.jsonResponse(200, MyExamsTestFixtures.encodeResponse(emptyList())) },
+            { ContractFakeServer.jsonResponse(500, """{"code":"INTERNAL_ERROR","message":"fail"}""") },
+        )
+        harness.mount()
+        harness.awaitTag(MyExamsTestTags.EMPTY_STATE)
+        harness.openTab(Destination.History)
+        harness.openTab(Destination.MyExams)
+        harness.awaitTag(MyExamsTestTags.STALE_BANNER)
+
+        button().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        val intents = startedIntents()
+        assertEquals("AC-799: the stale empty state must open the page", 1, intents.size)
+        assertPlainExternalView(intents.single())
+    }
+
+    @Test
     fun ac793HeadOfListHasNoMoreExamsButton() {
         mountList()
 
@@ -170,6 +227,25 @@ class MoreExamsTest {
 
         composeRule.onNodeWithText(OFFLINE_MESSAGE).assertIsDisplayed()
         assertEquals("AC-794: no open request while offline", 0, startedIntents().size)
+    }
+
+    @Test
+    fun ac794RepeatedOfflineTapsShowOneMessageDuration() {
+        var nowMillis = 1_000L
+        mountEmpty(clockMillis = { nowMillis })
+        harness.connectivity.setOnline(false)
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+
+        button().performClick()
+        composeRule.mainClock.advanceTimeBy(TAP_GAP_MS)
+        nowMillis += TAP_GAP_MS
+        button().performClick()
+
+        composeRule.mainClock.advanceTimeBy(MESSAGE_DURATION_MS - 500)
+        composeRule.onNodeWithText(OFFLINE_MESSAGE).assertIsDisplayed()
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.onNodeWithText(OFFLINE_MESSAGE).assertDoesNotExist()
     }
 
     @Test
