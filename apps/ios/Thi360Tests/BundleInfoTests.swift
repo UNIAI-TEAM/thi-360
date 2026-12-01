@@ -35,6 +35,7 @@ final class BundleInfoTests: XCTestCase {
             "CFBundlePackageType",
             "CFBundleShortVersionString",
             "CFBundleVersion",
+            "ITSAppUsesNonExemptEncryption",
             "LSRequiresIPhoneOS",
             "NSAppTransportSecurity",
             "NSCameraUsageDescription",
@@ -60,6 +61,12 @@ final class BundleInfoTests: XCTestCase {
                 PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
                 "Failed to parse \(filename)"
             )
+            XCTAssertEqual(
+                plist["ITSAppUsesNonExemptEncryption"] as? Bool,
+                false,
+                "\(filename) must declare that the app uses only exempt (OS-provided) encryption"
+            )
+
             let actualKeys = Set(plist.keys)
             let unexpected = actualKeys.subtracting(allowedKeys).sorted()
             XCTAssertTrue(unexpected.isEmpty, "\(filename) added unexpected Info.plist keys: \(unexpected)")

@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkPrivacyManifest } from "./check-privacy-manifest.mjs";
+import { checkExportCompliance, checkPrivacyManifest } from "./check-privacy-manifest.mjs";
 
 const iosRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const appManifest = join(iosRoot, "Thi360/Resources/PrivacyInfo.xcprivacy");
@@ -120,4 +120,80 @@ test("tracking must stay off", () => {
 
 test("a symbol mentioned only in a line comment is not a use", () => {
   assert.deepEqual(check({ "A.swift": "// UserDefaults is not used here\nlet x = 1\n" }, manifest([])), []);
+});
+
+const appResources = join(iosRoot, "Thi360/Resources");
+const appPackageResolved = join(iosRoot, "Thi360.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved");
+
+function infoPlist(encryptionKey) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>CFBundleDisplayName</key><string>Thi360</string>
+  ${encryptionKey}
+  <key>UILaunchScreen</key><dict/>
+</dict></plist>`;
+}
+
+function exportCheck(swiftSources, plistXml, pins = []) {
+  const { root, sourceDir } = fixture(swiftSources, undefined);
+  const plistPath = join(root, "Info.plist");
+  const resolvedPath = join(root, "Package.resolved");
+  writeFileSync(plistPath, plistXml);
+  writeFileSync(resolvedPath, JSON.stringify({ pins: pins.map((identity) => ({ identity })) }));
+  try {
+    return checkExportCompliance({ sourceDir, infoPlistPaths: [plistPath], packageResolvedPath: resolvedPath });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+const exempt = "<key>ITSAppUsesNonExemptEncryption</key><false/>";
+
+test("app plists and packages pass the export-compliance check", () => {
+  assert.deepEqual(
+    checkExportCompliance({
+      sourceDir: join(iosRoot, "Thi360"),
+      infoPlistPaths: ["Info-Dev.plist", "Info-Demo.plist"].map((name) => join(appResources, name)),
+      packageResolvedPath: appPackageResolved,
+    }),
+    [],
+  );
+});
+
+test("missing ITSAppUsesNonExemptEncryption fails", () => {
+  const errors = exportCheck({}, infoPlist(""));
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /ITSAppUsesNonExemptEncryption must be false, found undefined/);
+});
+
+test("ITSAppUsesNonExemptEncryption=true fails", () => {
+  const errors = exportCheck({}, infoPlist("<key>ITSAppUsesNonExemptEncryption</key><true/>"));
+  assert.match(errors[0], /must be false, found true/);
+});
+
+test("OS-provided encryption imports pass", () => {
+  assert.deepEqual(
+    exportCheck({ "A.swift": "import CryptoKit\nimport CommonCrypto\nimport Security\nimport CryptoTokenKit\n" }, infoPlist(exempt)),
+    [],
+  );
+});
+
+test("canary: importing a non-OS encryption library fails and names the call site", () => {
+  const errors = exportCheck(
+    {
+      "Feature/Vault.swift": "import Foundation\n@preconcurrency import CryptoSwift\n",
+      "B.swift": "import struct Crypto.SHA256\n",
+    },
+    infoPlist(exempt),
+  );
+  assert.deepEqual(errors.sort(), [
+    "B.swift:1 imports Crypto, a non-OS encryption library: review ITSAppUsesNonExemptEncryption=false",
+    "Feature/Vault.swift:2 imports CryptoSwift, a non-OS encryption library: review ITSAppUsesNonExemptEncryption=false",
+  ]);
+});
+
+test("canary: pinning a non-OS encryption package fails", () => {
+  assert.deepEqual(exportCheck({}, infoPlist(exempt), ["swiftsoup", "swift-crypto"]), [
+    "Package.resolved pins swift-crypto, a non-OS encryption library: review ITSAppUsesNonExemptEncryption=false",
+  ]);
 });

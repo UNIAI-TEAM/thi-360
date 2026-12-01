@@ -154,15 +154,72 @@ export function checkPrivacyManifest({ sourceDir, manifestPath }) {
   return errors;
 }
 
+// ITSAppUsesNonExemptEncryption=false holds only while the app uses encryption built into the OS
+// (URLSession HTTPS, Keychain, CryptoKit, CommonCrypto). Bundling one of these libraries makes
+// that declaration need a new review.
+// https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations
+export const NON_OS_CRYPTO_MODULES = [
+  "CryptoSwift",
+  "Sodium",
+  "Clibsodium",
+  "OpenSSL",
+  "COpenSSL",
+  "BoringSSL",
+  "CCryptoBoringSSL",
+  "Crypto",
+  "_CryptoExtras",
+  "RNCryptor",
+  "IDZSwiftCommonCrypto",
+  "SwiftyRSA",
+  "Tink",
+  "SQLCipher",
+];
+export const NON_OS_CRYPTO_PACKAGES = ["cryptoswift", "swift-sodium", "openssl", "swift-crypto", "rncryptor", "swiftyrsa", "tink-objc", "sqlcipher"];
+
+export function checkExportCompliance({ sourceDir, infoPlistPaths, packageResolvedPath }) {
+  const errors = [];
+  for (const path of infoPlistPaths) {
+    const value = parsePlist(readFileSync(path, "utf8")).ITSAppUsesNonExemptEncryption;
+    if (value !== false) errors.push(`${path}: ITSAppUsesNonExemptEncryption must be false, found ${value}`);
+  }
+  const importPattern = new RegExp(`^\\s*(?:@\\w+\\s+)*import\\s+(?:\\w+\\s+)?(${NON_OS_CRYPTO_MODULES.join("|")})(?:\\.|\\s|$)`);
+  for (const file of swiftFiles(sourceDir)) {
+    stripLineComments(readFileSync(file, "utf8"))
+      .split("\n")
+      .forEach((line, index) => {
+        const match = line.match(importPattern);
+        if (match) {
+          errors.push(
+            `${relative(sourceDir, file).replaceAll("\\", "/")}:${index + 1} imports ${match[1]}, a non-OS encryption library: review ITSAppUsesNonExemptEncryption=false`,
+          );
+        }
+      });
+  }
+  const pins = JSON.parse(readFileSync(packageResolvedPath, "utf8")).pins ?? [];
+  for (const { identity } of pins) {
+    if (NON_OS_CRYPTO_PACKAGES.includes(identity)) {
+      errors.push(`Package.resolved pins ${identity}, a non-OS encryption library: review ITSAppUsesNonExemptEncryption=false`);
+    }
+  }
+  return errors;
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const iosRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-  const errors = checkPrivacyManifest({
-    sourceDir: join(iosRoot, "Thi360"),
-    manifestPath: join(iosRoot, "Thi360/Resources/PrivacyInfo.xcprivacy"),
-  });
+  const sourceDir = join(iosRoot, "Thi360");
+  const errors = [
+    ...checkPrivacyManifest({ sourceDir, manifestPath: join(iosRoot, "Thi360/Resources/PrivacyInfo.xcprivacy") }),
+    ...checkExportCompliance({
+      sourceDir,
+      infoPlistPaths: ["Info-Dev.plist", "Info-Demo.plist"].map((name) => join(iosRoot, "Thi360/Resources", name)),
+      packageResolvedPath: join(iosRoot, "Thi360.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"),
+    }),
+  ];
   if (errors.length > 0) {
     for (const error of errors) console.error(`check-privacy-manifest: ${error}`);
     process.exit(1);
   }
-  console.log("check-privacy-manifest: every required-reason API used in Thi360/ is declared with an Apple reason code");
+  console.log(
+    "check-privacy-manifest: every required-reason API used in Thi360/ is declared with an Apple reason code; export compliance declares only OS-provided encryption",
+  );
 }
