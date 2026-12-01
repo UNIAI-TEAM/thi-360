@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "@/test/render";
@@ -49,5 +49,22 @@ describe("trang thử /dev/question-kit", () => {
     const single = document.querySelector('[data-sample="single"]') as HTMLElement;
     await user.click(single.querySelectorAll("input[type=radio]")[0]!);
     expect(screen.getByTestId("value-single").textContent).toMatch(/^\{"optionId":"s\d"\}$/);
+  });
+
+  it("chuyển được sang chế độ kéo thả cho câu Ghép đôi và hiển thị mẫu công thức, ảnh", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    const user = userEvent.setup();
+    renderWithProviders(<QuestionKitPage />);
+    await user.click(screen.getByRole("button", { name: "Kéo thả" }));
+    const matchingSample = document.querySelector('[data-sample="matching"]') as HTMLElement;
+    const richSample = document.querySelector('[data-sample="matchingRich"]') as HTMLElement;
+    expect(matchingSample).toBeTruthy();
+    expect(richSample).toBeTruthy();
+    await waitFor(() => {
+      expect(matchingSample.querySelectorAll("[data-matching-slot]")).toHaveLength(4);
+      expect(richSample.querySelectorAll("[data-matching-slot]")).toHaveLength(6);
+    });
+    expect(richSample.querySelector(".katex")).toBeTruthy();
+    expect(richSample.querySelector('img[src="/logo.svg"]')).toBeTruthy();
   });
 });

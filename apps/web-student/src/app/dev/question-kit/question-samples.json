@@ -8,7 +8,7 @@
       "modeReview": "Xem lại",
       "matchUiLabel": "Cách ghép đôi",
       "matchUiSelect": "Danh sách chọn",
-      "matchUiPick": "Bấm hai lượt",
+      "matchUiDrag": "Kéo thả",
       "valueLabel": "Giá trị trả ra"
     },
     "en": {
@@ -19,7 +19,7 @@
       "modeReview": "Review",
       "matchUiLabel": "Matching input",
       "matchUiSelect": "Select list",
-      "matchUiPick": "Two-step pick",
+      "matchUiDrag": "Drag and drop",
       "valueLabel": "Emitted value"
     }
   },
@@ -536,6 +536,155 @@
           },
           "l4": {
             "key": "l4",
+            "outcome": "BLANK",
+            "earned": 0,
+            "max": 0.25
+          }
+        }
+      }
+    },
+    {
+      "key": "matchingRich",
+      "question": {
+        "id": "demo-match-rich",
+        "displayNo": 26,
+        "points": 1.5,
+        "stem": "<p>Ghép mỗi nội dung với công thức hóa học, hình ảnh hoặc mô tả tương ứng.</p>",
+        "body": {
+          "type": "MATCHING",
+          "reuseRight": false,
+          "left": [
+            {
+              "id": "mr-l1",
+              "content": "<p>Axit sunfuric loãng tác dụng với kẽm</p>"
+            },
+            {
+              "id": "mr-l2",
+              "content": "<p>Biểu tượng nhận diện nền tảng thi</p>"
+            },
+            {
+              "id": "mr-l3",
+              "content": "<p>Điều kiện xảy ra phản ứng trao đổi ion</p>"
+            },
+            {
+              "id": "mr-l4",
+              "content": "<p>Dung dịch kiềm natri hiđroxit</p>"
+            },
+            {
+              "id": "mr-l5",
+              "content": "<p>Kết tủa trắng canxi cacbonat</p>"
+            },
+            {
+              "id": "mr-l6",
+              "content": "<p>Hiện tượng khi nhúng quỳ tím vào kiềm</p>"
+            }
+          ],
+          "right": [
+            {
+              "id": "mr-r1",
+              "content": "<p><span class=\"math-inline\">\\(\\ce{H2SO4}\\)</span></p>"
+            },
+            {
+              "id": "mr-r2",
+              "content": "<p><img src=\"/logo.svg\" alt=\"Biểu tượng minh họa\" data-asset-id=\"00000000-0000-0000-0000-000000000001\" width=\"32\" height=\"32\" /> Biểu tượng Thi360</p>"
+            },
+            {
+              "id": "mr-r3",
+              "content": "<p>Phản ứng trao đổi ion trong dung dịch chất điện li mạnh tạo thành chất kết tủa, chất khí hoặc chất điện li yếu</p>"
+            },
+            {
+              "id": "mr-r4",
+              "content": "<p><span class=\"math-inline\">\\(\\ce{NaOH}\\)</span></p>"
+            },
+            {
+              "id": "mr-r5",
+              "content": "<p><span class=\"math-inline\">\\(\\ce{CaCO3}\\)</span></p>"
+            },
+            {
+              "id": "mr-r6",
+              "content": "<p>Dung dịch làm quỳ tím chuyển sang màu xanh</p>"
+            },
+            {
+              "id": "mr-r7",
+              "content": "<p>Chất chỉ thị màu trong chuẩn độ axit-bazơ</p>"
+            }
+          ],
+          "pairs": [
+            {
+              "leftId": "mr-l1",
+              "rightId": "mr-r1"
+            },
+            {
+              "leftId": "mr-l2",
+              "rightId": "mr-r2"
+            },
+            {
+              "leftId": "mr-l3",
+              "rightId": "mr-r3"
+            },
+            {
+              "leftId": "mr-l4",
+              "rightId": "mr-r4"
+            },
+            {
+              "leftId": "mr-l5",
+              "rightId": "mr-r5"
+            },
+            {
+              "leftId": "mr-l6",
+              "rightId": "mr-r6"
+            }
+          ]
+        }
+      },
+      "submitted": {
+        "pairs": {
+          "mr-l1": "mr-r1",
+          "mr-l2": "mr-r2",
+          "mr-l3": "mr-r3",
+          "mr-l4": "mr-r4",
+          "mr-l5": "mr-r5",
+          "mr-l6": null
+        }
+      },
+      "review": {
+        "solutionHtml": "<p>Axit sunfuric có công thức <span class=\"math-inline\">\\(\\ce{H2SO4}\\)</span>, kết tủa trắng là <span class=\"math-inline\">\\(\\ce{CaCO3}\\)</span>.</p>",
+        "outcome": "PARTIAL",
+        "earned": 1.25,
+        "max": 1.5,
+        "gradingDetail": {
+          "mr-l1": {
+            "key": "mr-l1",
+            "outcome": "CORRECT",
+            "earned": 0.25,
+            "max": 0.25
+          },
+          "mr-l2": {
+            "key": "mr-l2",
+            "outcome": "CORRECT",
+            "earned": 0.25,
+            "max": 0.25
+          },
+          "mr-l3": {
+            "key": "mr-l3",
+            "outcome": "CORRECT",
+            "earned": 0.25,
+            "max": 0.25
+          },
+          "mr-l4": {
+            "key": "mr-l4",
+            "outcome": "CORRECT",
+            "earned": 0.25,
+            "max": 0.25
+          },
+          "mr-l5": {
+            "key": "mr-l5",
+            "outcome": "CORRECT",
+            "earned": 0.25,
+            "max": 0.25
+          },
+          "mr-l6": {
+            "key": "mr-l6",
             "outcome": "BLANK",
             "earned": 0,
             "max": 0.25

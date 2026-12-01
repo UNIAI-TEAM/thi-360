@@ -20,7 +20,7 @@ export interface KitChrome {
   modeReview: string;
   matchUiLabel: string;
   matchUiSelect: string;
-  matchUiPick: string;
+  matchUiDrag: string;
   valueLabel: string;
 }
 

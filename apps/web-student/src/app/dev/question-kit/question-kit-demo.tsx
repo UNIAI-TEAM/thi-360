@@ -1,14 +1,14 @@
 "use client";
 
 import { Card, cn, focusRing } from "@thi360/ui";
-import { Question, type AnswerValue } from "@thi360/ui/question";
+import { Question, type AnswerValue, type QuestionProps } from "@thi360/ui/question";
 import { normalizeUiLocale } from "@thi360/web-kit/preferences";
 import { useLocale } from "next-intl";
 import { useState } from "react";
 import { KIT_CHROME, KIT_SAMPLES } from "./samples";
 
 type Mode = "answer" | "review";
-type MatchUi = "select" | "pick";
+type MatchUi = NonNullable<QuestionProps["matchUi"]>;
 
 /**
  * Trang thử bộ thành phần câu hỏi `@thi360/ui/question`: đủ 8 dạng, hai chế độ (làm bài, xem lại).
@@ -23,7 +23,7 @@ export function QuestionKitDemo() {
   const [flags, setFlags] = useState<Record<string, boolean>>({});
 
   return (
-    <main className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-6 py-6">
+    <main className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-6 py-6 max-[360px]:px-3">
       <header className="flex flex-col gap-2">
         <h1 className="text-page-title font-bold text-text">{chrome.title}</h1>
         <p className="text-body text-text-secondary">{chrome.intro}</p>
@@ -43,15 +43,15 @@ export function QuestionKitDemo() {
           value={matchUi}
           onChange={setMatchUi}
           options={[
+            { value: "drag", label: chrome.matchUiDrag },
             { value: "select", label: chrome.matchUiSelect },
-            { value: "pick", label: chrome.matchUiPick },
           ]}
         />
       </div>
       {KIT_SAMPLES.map((sample) => {
         const value = mode === "review" ? sample.submitted : (answers[sample.key] ?? null);
         return (
-          <Card key={sample.key} data-sample={sample.key} className="flex min-w-0 flex-col gap-4">
+          <Card key={sample.key} data-sample={sample.key} className="flex min-w-0 flex-col gap-4 max-[360px]:p-3">
             <Question
               question={sample.question}
               mode={mode}
@@ -95,7 +95,7 @@ function Segmented<T extends string>({
   options: { value: T; label: string }[];
 }) {
   return (
-    <div role="group" aria-label={label} className="flex items-center gap-2">
+    <div role="group" aria-label={label} className="flex flex-wrap items-center gap-2">
       <span className="text-label font-medium text-text-secondary">{label}</span>
       {options.map((option) => (
         <button
