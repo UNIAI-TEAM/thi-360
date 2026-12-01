@@ -74,7 +74,7 @@ class TsaKindMigrationIT extends AbstractIntegrationTest {
                 .containsEntry("value", 10)
                 .containsEntry("name_vi", "Đánh giá tư duy ĐH Bách khoa Hà Nội (TSA)")
                 .containsEntry("name_en", "HUST Thinking Skills Assessment (TSA)")
-                .containsEntry("status", (short) 1)
+                .containsEntry("status", 1)
                 .containsEntry("is_system", true);
 
         Integer lastValue = jdbc.queryForObject(
