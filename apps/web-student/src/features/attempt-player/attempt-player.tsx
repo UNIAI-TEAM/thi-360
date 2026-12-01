@@ -1445,7 +1445,8 @@ export function AttemptPlayer({ attemptId, userId, deps = EMPTY_DEPS }: AttemptP
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      // Phím mũi tên đã được bảng ghép dùng để đổi focus thì không đổi câu.
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       if (document.querySelector('[role="dialog"]')) return;
       if (isEditableKeyboardTarget(event.target)) return;
 
