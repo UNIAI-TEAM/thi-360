@@ -37,6 +37,7 @@ import { coarseTarget } from "./touch";
 import type { MatchingAnswer, MatchingItem } from "./types";
 
 const TRAY_DROP_ID = "drop-tray";
+const NARROW_SLOT_SCROLL_MARGIN = "max-sm:scroll-mt-[calc(var(--attempt-sticky-top,0.5rem)+40dvh)]";
 
 type DragData = Lifted;
 type DropData = { target: "tray" } | { target: "slot"; leftId: LeftId };
@@ -58,16 +59,32 @@ const SILENT_ANNOUNCEMENTS: Announcements = {
 };
 
 /**
- * Prioritize the sticky tray when pointer hits both the tray and an underlying scrolled slot.
- * Only fall back to rectIntersection when pointer coordinates are unavailable.
+ * Read live viewport rects because @dnd-kit offsets droppableRects by scroll delta, which shifts
+ * the sticky tray out of sync when auto-scroll moves the page. Prioritize the tray when pointer
+ * hits both the tray and an underlying slot; fall back to rectIntersection without pointer coords.
  */
 const detectDropTarget: CollisionDetection = (args) => {
-  const hits = pointerWithin(args);
+  const liveRects = new Map(args.droppableRects);
+  for (const container of args.droppableContainers) {
+    const node = container.node.current;
+    if (!node) continue;
+    const rect = node.getBoundingClientRect();
+    liveRects.set(container.id, {
+      top: rect.top,
+      left: rect.left,
+      right: rect.right,
+      bottom: rect.bottom,
+      width: rect.width,
+      height: rect.height,
+    });
+  }
+  const liveArgs = { ...args, droppableRects: liveRects };
+  const hits = pointerWithin(liveArgs);
   if (hits.length > 0) {
     const trayHit = hits.find((hit) => hit.id === TRAY_DROP_ID);
     return trayHit ? [trayHit] : hits;
   }
-  return args.pointerCoordinates ? [] : rectIntersection(args);
+  return liveArgs.pointerCoordinates ? [] : rectIntersection(liveArgs);
 };
 
 function buildPairsMap(left: readonly MatchingItem[], pairs: Record<string, string | null>): Map<LeftId, OptionId | null> {
@@ -739,7 +756,7 @@ function MatchingSlotRow({
   }
 
   return (
-    <li className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-surface p-3 max-sm:scroll-mt-[calc(var(--attempt-sticky-top,0.5rem)+40dvh)] sm:flex-row sm:items-center sm:gap-3 @max-[16rem]:gap-1.5 @max-[16rem]:p-1.5">
+    <li className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-surface p-3 sm:flex-row sm:items-center sm:gap-3 @max-[16rem]:gap-1.5 @max-[16rem]:p-1.5">
       <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center @max-[16rem]:gap-1.5">
         <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-50 text-label font-bold text-primary-text @max-[16rem]:size-6">
           {index + 1}
@@ -798,6 +815,7 @@ function MatchingSlotRow({
                 ),
             coarseTarget,
             focusRing,
+            NARROW_SLOT_SCROLL_MARGIN,
           )}
         >
           {picked ? (
@@ -837,6 +855,7 @@ function MatchingSlotRow({
               "grid size-9 shrink-0 place-items-center self-center rounded-md text-text-secondary hover:bg-surface hover:text-text disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:size-11 @max-[16rem]:self-end",
               coarseTarget,
               focusRing,
+              NARROW_SLOT_SCROLL_MARGIN,
             )}
           >
             <X aria-hidden className="size-4" />
