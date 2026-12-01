@@ -125,7 +125,7 @@ public final class ExamStructureValidator {
                 }
             }
         }
-        if (blockCount > 30) {
+        if (blockCount > (rules == null || rules.maxBlocksPerPart() == null ? 30 : rules.maxBlocksPerPart())) {
             throw new BusinessRuleException("EXAM_PATH_LIMIT_EXCEEDED");
         }
         if (part.participation() != null && part.participation().mode() == ParticipationMode.CHOICE
