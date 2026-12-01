@@ -575,13 +575,14 @@ fun NewPasswordScreenContent(
             )
         }
 
+        val scrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .weight(1f)
                 .widthIn(max = if (embeddedInPane) 640.dp else 480.dp)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .keepFocusedFieldAboveKeyboard()
+                .verticalScroll(scrollState)
+                .keepFocusedFieldAboveKeyboard(scrollState)
                 .padding(horizontal = 24.dp, vertical = if (embeddedInPane) 24.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {

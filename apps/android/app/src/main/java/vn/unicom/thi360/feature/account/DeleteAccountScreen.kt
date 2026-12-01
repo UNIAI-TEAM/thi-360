@@ -423,13 +423,14 @@ internal fun DeleteAccountScreenContent(
                     -> null
                 }
 
+                val scrollState = rememberScrollState()
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .imePadding()
-                        .verticalScroll(rememberScrollState())
-                        .keepFocusedFieldAboveKeyboard()
+                        .verticalScroll(scrollState)
+                        .keepFocusedFieldAboveKeyboard(scrollState)
                         .padding(horizontal = if (embeddedInPane) 24.dp else 16.dp, vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {

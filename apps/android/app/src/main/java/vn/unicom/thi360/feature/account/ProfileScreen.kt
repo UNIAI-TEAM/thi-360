@@ -788,12 +788,13 @@ private fun ProfileLoadedContent(
     val statusColors = Thi360Theme.statusColors
     val isInfoDirty = PersonalInfoValidator.isDirty(draftStore.fullName, draftStore.phone, profile)
 
+    val scrollState = rememberScrollState()
     Column(
         modifier = Modifier
             .fillMaxSize()
             .imePadding()
-            .verticalScroll(rememberScrollState())
-            .keepFocusedFieldAboveKeyboard()
+            .verticalScroll(scrollState)
+            .keepFocusedFieldAboveKeyboard(scrollState)
             .padding(horizontal = if (embeddedInPane) 24.dp else 16.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

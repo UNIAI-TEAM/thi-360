@@ -198,7 +198,7 @@ fun CheckoutScreenContent(
                     .fillMaxSize()
                     .imePadding()
                     .verticalScroll(scrollState)
-                    .keepFocusedFieldAboveKeyboard()
+                    .keepFocusedFieldAboveKeyboard(scrollState)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

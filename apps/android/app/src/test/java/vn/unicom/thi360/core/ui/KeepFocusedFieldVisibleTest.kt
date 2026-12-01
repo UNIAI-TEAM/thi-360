@@ -98,15 +98,7 @@ class KeepFocusedFieldVisibleTest {
     @Test
     fun `a keyboard that grows while the field is being scrolled into view still ends below the field`() {
         mountWithFieldAtBottomEdge()
-        composeRule.runOnIdle { fieldHeight = FIELD + GROWTH }
-        composeRule.waitForIdle()
-        composeRule.mainClock.autoAdvance = false
-        composeRule.runOnIdle { moveKeyboard(KEYBOARD) }
-        repeat(30) {
-            if (!scroll.isScrollInProgress) advanceFrame()
-        }
-        advanceFrame()
-        assertTrue("The scroll has to be running", scroll.isScrollInProgress)
+        startScrollingIntoView()
 
         composeRule.runOnIdle { moveKeyboard(KEYBOARD + 40) }
         repeat(3) { advanceFrame() }
@@ -175,6 +167,48 @@ class KeepFocusedFieldVisibleTest {
     }
 
     @Test
+    fun `does not scroll back when the user scrolls before the keyboard is fully open`() {
+        mountWithFieldAtBottomEdge()
+        composeRule.runOnIdle {
+            keyboardTarget = KEYBOARD
+            keyboard = KEYBOARD / 2
+        }
+        composeRule.waitForIdle()
+
+        assertDragIsKept({ swipeUp() }) { keyboard = KEYBOARD }
+    }
+
+    @Test
+    fun `does not scroll back when the user scrolls while the keyboard is still changing height`() {
+        mountWithFieldAtBottomEdge()
+        startScrollingIntoView()
+        composeRule.runOnIdle {
+            keyboardTarget = KEYBOARD + 100
+            keyboard = KEYBOARD + 10
+        }
+        repeat(3) { advanceFrame() }
+        composeRule.mainClock.autoAdvance = true
+
+        assertDragIsKept({ swipeUp() }) { moveKeyboard(KEYBOARD + 100) }
+    }
+
+    @Test
+    fun `does not scroll back when a drag that began before the keyboard ends while it opens`() {
+        mountWithFieldAtBottomEdge()
+        composeRule.onNodeWithTag(VIEWPORT).performTouchInput {
+            down(bottomCenter)
+            repeat(20) { moveBy(Offset(0f, -30f)) }
+        }
+        composeRule.runOnIdle {
+            keyboardTarget = KEYBOARD
+            keyboard = KEYBOARD / 2
+        }
+        composeRule.waitForIdle()
+
+        assertDragIsKept({ up() }) { keyboard = KEYBOARD }
+    }
+
+    @Test
     fun `an opening keyboard does not interrupt a drag in progress`() {
         mountWithFieldAtBottomEdge()
         composeRule.onNodeWithTag(VIEWPORT).performTouchInput {
@@ -213,7 +247,13 @@ class KeepFocusedFieldVisibleTest {
                         .fillMaxWidth()
                         .height((VIEWPORT_HEIGHT - keyboard).dp)
                         .verticalScroll(scroll)
-                        .then(if (keep) Modifier.keepFocusedFieldAboveKeyboard(ime, imeTarget) else Modifier),
+                        .then(
+                            if (keep) {
+                                Modifier.keepFocusedFieldAboveKeyboard(scroll.interactionSource, ime, imeTarget)
+                            } else {
+                                Modifier
+                            },
+                        ),
                 ) {
                     Spacer(Modifier.height((VIEWPORT_HEIGHT - FIELD).dp))
                     Box(
@@ -231,6 +271,28 @@ class KeepFocusedFieldVisibleTest {
         composeRule.runOnIdle { field.requestFocus() }
         composeRule.waitForIdle()
         assertEquals(0, scroll.value)
+    }
+
+    private fun startScrollingIntoView() {
+        composeRule.runOnIdle { fieldHeight = FIELD + GROWTH }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnIdle { moveKeyboard(KEYBOARD) }
+        repeat(30) {
+            if (!scroll.isScrollInProgress) advanceFrame()
+        }
+        advanceFrame()
+        assertTrue("The scroll has to be running", scroll.isScrollInProgress)
+    }
+
+    private fun assertDragIsKept(gesture: TouchInjectionScope.() -> Unit, finishOpening: () -> Unit) {
+        drag(gesture)
+        val afterDrag = scroll.value
+        assertTrue("The drag has to move the content: $afterDrag", afterDrag > fieldTop())
+        composeRule.runOnIdle(finishOpening)
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.waitForIdle()
+        assertEquals(afterDrag, scroll.value)
     }
 
     private fun openKeyboardWithGrowingLabel() {

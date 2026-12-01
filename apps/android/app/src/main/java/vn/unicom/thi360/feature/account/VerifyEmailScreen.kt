@@ -306,12 +306,13 @@ fun VerifyEmailScreen(
             customErrorDescription = { errorLoadDesc },
             modifier = Modifier.weight(1f),
         ) { profile ->
+            val scrollState = rememberScrollState()
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .keepFocusedFieldAboveKeyboard()
+                    .verticalScroll(scrollState)
+                    .keepFocusedFieldAboveKeyboard(scrollState)
                     .padding(horizontal = 24.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

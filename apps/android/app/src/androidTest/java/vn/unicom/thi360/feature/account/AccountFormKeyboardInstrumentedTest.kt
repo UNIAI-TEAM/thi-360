@@ -67,6 +67,17 @@ class AccountFormKeyboardInstrumentedTest(
         emailVerified = false,
     )
 
+    // On a 411dp screen the code field is above the keyboard even if the form does not shrink with it.
+    @Test
+    fun verifyEmailCodeAndSubmitOnSmallScreen() = assertFormAboveKeyboard(
+        open = listOf(AccountTestTags.PROFILE_ROW, ProfileTestTags.VERIFY_EMAIL_BUTTON),
+        topBarTag = VerifyEmailTestTags.BACK_BUTTON,
+        fieldTag = VerifyEmailTestTags.CODE_FIELD,
+        actionTag = VerifyEmailTestTags.SUBMIT_BUTTON,
+        emailVerified = false,
+        widthDp = 320,
+    )
+
     @Test
     fun deleteAccountPasswordAndSubmit() = assertFormAboveKeyboard(
         open = listOf(AccountTestTags.DELETE_ACCOUNT_ROW),
@@ -138,8 +149,9 @@ class AccountFormKeyboardInstrumentedTest(
         tokens: Tokens? = TOKENS,
         intent: Intent? = null,
         emailVerified: Boolean = true,
+        widthDp: Int? = null,
     ) {
-        mount(tokens, intent, emailVerified)
+        mount(tokens, intent, emailVerified, widthDp)
         open.forEach { tag ->
             awaitTag(tag)
             composeRule.onNodeWithTag(tag).performScrollTo().performClick()
@@ -158,7 +170,7 @@ class AccountFormKeyboardInstrumentedTest(
 
     private fun awaitTag(tag: String) = composeRule.waitUntil(timeoutMillis = 15_000L) { exists(tag) }
 
-    private fun mount(tokens: Tokens?, intent: Intent?, emailVerified: Boolean) {
+    private fun mount(tokens: Tokens?, intent: Intent?, emailVerified: Boolean, widthDp: Int?) {
         val profileGateway = FixedProfileGateway(emailVerified)
         val stack = Thi360ApiFactory.createSessionStack(
             baseUrl = "http://localhost/",
@@ -170,8 +182,9 @@ class AccountFormKeyboardInstrumentedTest(
         composeRule.activityRule.scenario.onActivity { activity ->
             activity.enableEdgeToEdge()
             activity.setContent {
-                val density = LocalDensity.current
-                CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                val density = widthDp?.let { activity.resources.displayMetrics.widthPixels.toFloat() / it }
+                    ?: LocalDensity.current.density
+                CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
                     AppRoot(
                         preferences = AppPreferences(locale = locale, themeMode = themeMode),
                         onSelectLocale = {},
