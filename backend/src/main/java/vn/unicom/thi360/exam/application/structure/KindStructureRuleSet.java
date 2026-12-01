@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import vn.unicom.thi360.exam.domain.AnswerQuota;
 import vn.unicom.thi360.exam.domain.AnswerQuotaPlan;
@@ -149,7 +150,7 @@ public final class KindStructureRuleSet {
         }
     }
 
-    /** Positions: within a fixed set size; difficulty covers every position by itself (typed ones: the validator). */
+    /** Positions stay within a fixed set size; type and difficulty each cover every position by themselves. */
     private void childConditions(ExamSection section, QuestionBlock block) {
         if (block.childConditions().isEmpty()) return;
         Integer size = block.setSize();
@@ -157,20 +158,31 @@ public final class KindStructureRuleSet {
             save("CHILD_CONDITION_SIZE_FIXED", section, block, "childConditions");
             return;
         }
-        for (ChildCondition condition : block.childConditions()) {
-            if (condition.to() != null && condition.to() > size || condition.from() != null && condition.from() > size) {
-                save("CHILD_CONDITION_OUT_OF_SET", section, block, "childConditions", size.toString());
-                return;
-            }
+        int last = block.childConditions().stream().flatMap(c -> Stream.of(c.from(), c.to()))
+                .filter(Objects::nonNull).max(Integer::compare).orElse(0);
+        if (last > size) {
+            save("CHILD_CONDITION_OUT_OF_SET", section, block, "setSize", positions(size + 1L, last));
         }
         if (!rules.childDifficultyFullCoverage()) return;
-        List<ChildCondition> declared = block.childConditions().stream()
-                .filter(condition -> condition.difficultyCode() != null).toList();
+        coverage(section, block, size, "CHILD_TYPE_COVERAGE", "childConditions.answerType",
+                condition -> condition.answerType() != null);
+        coverage(section, block, size, "CHILD_DIFFICULTY_COVERAGE", "childConditions.difficultyCode",
+                condition -> condition.difficultyCode() != null);
+    }
+
+    /** Conditions of one dimension cover every position exactly once; a position condition of a MAPID only has none. */
+    private void coverage(ExamSection section, QuestionBlock block, int size, String code, String field,
+            Predicate<ChildCondition> dimension) {
+        List<ChildCondition> declared = block.childConditions().stream().filter(dimension).toList();
         if (declared.isEmpty()) return;
         List<String> wrong = notCoveredOnce(declared, size);
         if (!wrong.isEmpty()) {
-            save("CHILD_DIFFICULTY_COVERAGE", section, block, "childConditions.difficultyCode", String.join(", ", wrong));
+            save(code, section, block, field, String.join(", ", wrong));
         }
+    }
+
+    private static String positions(long first, long last) {
+        return first == last ? String.valueOf(first) : first + "–" + last;
     }
 
     /** Position ranges of 1..size that not exactly one condition covers; by range ends, so the size may be any int. */
@@ -187,7 +199,7 @@ public final class KindStructureRuleSet {
             boolean once = start > size || ranges.stream().filter(c -> c.from() <= start && start <= c.to()).count() == 1;
             if (!once && open == null) open = start;
             if (once && open != null) {
-                wrong.add(open == start - 1 ? String.valueOf(open) : open + "–" + (start - 1));
+                wrong.add(positions(open, start - 1));
                 open = null;
             }
         }
@@ -356,12 +368,16 @@ public final class KindStructureRuleSet {
         if (rules.topicMatrixMaxRows() != null && rows.size() > rules.topicMatrixMaxRows()) {
             save("TOPIC_MATRIX_LIMIT", section, null, "topicMatrix", rules.topicMatrixMaxRows().toString());
         }
+        if (rows.stream().anyMatch(Objects::isNull)) {
+            save("STRUCTURE_FIELD_INVALID", section, null, "topicMatrix", "topicMatrix");
+            return;
+        }
         if (section.mapidMode() != MapidMode.MATRIX) return;
         List<MapidRule> sources = section.mapidRules().stream().filter(rule -> rule.type() == MapidRuleType.SOURCE
                 && rule.groupId() == null && !rule.nodeIds().isEmpty()).toList();
         if (sources.isEmpty()) return;
         for (TopicMatrixRow row : rows) {
-            if (row == null || row.enforcement() == QuotaEnforcement.REFERENCE || row.nodeIds().isEmpty()) continue;
+            if (row.enforcement() == QuotaEnforcement.REFERENCE || row.nodeIds().isEmpty()) continue;
             boolean meets = row.nodeIds().stream().anyMatch(node -> sources.stream().allMatch(source ->
                     source.nodeIds().stream().anyMatch(root -> under(node, root) || under(root, node))));
             if (!meets) {

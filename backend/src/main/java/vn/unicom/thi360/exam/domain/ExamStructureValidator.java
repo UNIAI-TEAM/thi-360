@@ -345,7 +345,7 @@ public final class ExamStructureValidator {
                 nonNegative(condition.itemShape().options(), "blocks.childConditions.itemShape.options");
             }
         }
-        validateTypedChildConditions(block);
+        validateTypedChildConditions(block, rules);
         if (!block.slots().isEmpty()) {
             if (block.setCount() == null || (block.questionType() != QuestionType.QUESTION_SET
                     && block.questionType() != QuestionType.CLOZE)) {
@@ -511,7 +511,7 @@ public final class ExamStructureValidator {
      * Chùm trộn dạng (spec H39): các điều kiện có {@code answerType} phải phủ kín vị trí 1 đến
      * {@code setSize}, không chồng nhau. Điều kiện chỉ có {@code nodeIds} không tham gia.
      */
-    private static void validateTypedChildConditions(QuestionBlock block) {
+    private static void validateTypedChildConditions(QuestionBlock block, ExamKindStructureRules rules) {
         List<ChildCondition> typed = block.childConditions().stream()
                 .filter(condition -> condition.answerType() != null)
                 .sorted(java.util.Comparator.comparing(condition -> condition.from() == null ? 0 : condition.from()))
@@ -519,7 +519,9 @@ public final class ExamStructureValidator {
         if (typed.isEmpty()) {
             return;
         }
-        if (block.questionType() != QuestionType.QUESTION_SET || block.setSize() == null) {
+        // A kind with per-dimension coverage has its save gate report type and difficulty together (TSA AC 109).
+        boolean coverageElsewhere = rules != null && rules.childDifficultyFullCoverage();
+        if (block.questionType() != QuestionType.QUESTION_SET || block.setSize() == null && !coverageElsewhere) {
             invalid("blocks.childConditions", "typed child conditions require a question set with setSize");
         }
         if (block.childAnswerType() != null) {
@@ -529,6 +531,9 @@ public final class ExamStructureValidator {
             if (NOT_CHILD_TYPES.contains(condition.answerType())) {
                 invalid("blocks.childConditions.answerType", "answerType is not a legal question set child type");
             }
+        }
+        if (coverageElsewhere) {
+            return;
         }
         int next = 1;
         for (ChildCondition condition : typed) {
