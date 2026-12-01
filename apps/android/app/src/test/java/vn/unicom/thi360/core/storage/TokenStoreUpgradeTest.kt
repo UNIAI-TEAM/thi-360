@@ -105,7 +105,7 @@ class TokenStoreUpgradeTest {
         stack.sessionManager.validateSessionOnLaunch()
         val resolvedId = tokenStore.read()?.accountId
         assertEquals("019320a0-0000-7000-8000-000000000001", resolvedId)
-        assertEquals(resolvedId, stack.sessionManager.currentAccountId.value)
+        assertEquals(resolvedId, stack.sessionManager.currentAccountIdOrNull())
 
         // Once resolved, AccountScopedStoreProvider returns a working store scoped to that accountId.
         val store = storeProvider.current()
