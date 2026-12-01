@@ -111,6 +111,11 @@ public class PublishedExamReader implements PublishedExamPort {
     }
 
     @Override
+    public boolean cardDetails(UUID examId) {
+        return false;
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<UUID> listPublishedExamIds() {
         return jdbc.queryForList("SELECT e.id FROM exam.exam e WHERE e.status IN ('PUBLISHED', 'DISCONTINUED') "

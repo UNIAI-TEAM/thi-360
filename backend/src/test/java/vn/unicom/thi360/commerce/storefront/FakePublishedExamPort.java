@@ -68,6 +68,11 @@ public class FakePublishedExamPort implements PublishedExamPort {
     }
 
     @Override
+    public boolean cardDetails(UUID examId) {
+        return false;
+    }
+
+    @Override
     public List<UUID> listPublishedExamIds() {
         return new ArrayList<>(serving.keySet());
     }
