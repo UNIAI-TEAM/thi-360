@@ -8067,6 +8067,44 @@
       "discard": "Discard changes and leave",
       "saveAndGo": "Save and continue",
       "close": "Close"
+    },
+    "tsa": {
+      "rows": {
+        "copyName": "{name} (copy)",
+        "duplicateAria": "Duplicate row {name}",
+        "duplicateTooltip": "Duplicate row",
+        "moveUpAria": "Move up row {name}",
+        "moveUpTooltip": "Move up",
+        "moveDownAria": "Move down row {name}",
+        "moveDownTooltip": "Move down",
+        "deleteLast": "The last row of the subject cannot be deleted",
+        "targetLabel": "Target questions",
+        "targetMin": "Enter an integer of at least 1",
+        "targetLocked": "Target fixed at {count, plural, one {# question} other {# questions}} by exam rules",
+        "allocatedUnresolved": "— / {count, plural, one {# question} other {# questions}}",
+        "answerQuotasLabel": "Subject answer-type quotas",
+        "quotaExact": "{required, number} / {count, number}",
+        "quotaAtLeast": "≥ {required, number} / {count, number}",
+        "matchingLabel": "Drag and drop",
+        "wholeItemNote": "All parts must be correct to earn points",
+        "answerTypeLabel": "Question type",
+        "childAnswerTypeLabel": "Child question type",
+        "childAnswerTypeAny": "Any type",
+        "resolvedCountLabel": "Resolved question count",
+        "resolvedCountValue": "{count, plural, one {# question} other {# questions}}",
+        "resolvedCountHint": "Computed from {percent, number}% of the subject target",
+        "rulesLoadError": "Could not load the exam structure rules. Retry before saving changes.",
+        "setRangeQuantity": "{countMin, number}–{countMax, number} sets × {sizeMin, number}–{sizeMax, number} ({total, plural, one {# question} other {# questions}})",
+        "setFields": {
+          "setCountLegend": "Set count range",
+          "setCountMin": "Minimum sets",
+          "setCountMax": "Maximum sets",
+          "setSizeLegend": "Set size (sub-questions per set)",
+          "setSizeMin": "Minimum per set",
+          "setSizeMax": "Maximum per set",
+          "totalChildren": "Total sub-questions"
+        }
+      }
     }
   },
   "grading": {

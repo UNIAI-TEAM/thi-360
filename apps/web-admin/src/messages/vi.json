@@ -8067,6 +8067,44 @@
       "discard": "Bỏ thay đổi và chuyển",
       "saveAndGo": "Lưu và chuyển",
       "close": "Đóng"
+    },
+    "tsa": {
+      "rows": {
+        "copyName": "{name} (bản sao)",
+        "duplicateAria": "Nhân bản dòng {name}",
+        "duplicateTooltip": "Nhân bản dòng",
+        "moveUpAria": "Chuyển lên dòng {name}",
+        "moveUpTooltip": "Chuyển lên",
+        "moveDownAria": "Chuyển xuống dòng {name}",
+        "moveDownTooltip": "Chuyển xuống",
+        "deleteLast": "Không xóa được dòng cuối cùng của môn",
+        "targetLabel": "Mục tiêu số câu",
+        "targetMin": "Nhập số nguyên từ 1 trở lên",
+        "targetLocked": "Mục tiêu cố định {count, number} câu theo quy định kỳ thi",
+        "allocatedUnresolved": "— / {count, number} câu",
+        "answerQuotasLabel": "Chỉ tiêu dạng trả lời của môn",
+        "quotaExact": "{required, number} / {count, number}",
+        "quotaAtLeast": "≥ {required, number} / {count, number}",
+        "matchingLabel": "Kéo thả",
+        "wholeItemNote": "Đúng trọn câu mới được điểm",
+        "answerTypeLabel": "Dạng câu hỏi",
+        "childAnswerTypeLabel": "Dạng câu con",
+        "childAnswerTypeAny": "Mọi dạng",
+        "resolvedCountLabel": "Số câu quy đổi",
+        "resolvedCountValue": "{count, number} câu",
+        "resolvedCountHint": "Tính từ {percent, number}% mục tiêu của môn",
+        "rulesLoadError": "Không tải được quy định cấu trúc của kỳ thi. Tải lại trước khi lưu thay đổi.",
+        "setRangeQuantity": "{countMin, number}–{countMax, number} chùm × {sizeMin, number}–{sizeMax, number} ({total, number} câu)",
+        "setFields": {
+          "setCountLegend": "Khoảng số chùm",
+          "setCountMin": "Số chùm tối thiểu",
+          "setCountMax": "Số chùm tối đa",
+          "setSizeLegend": "Cỡ chùm (câu con mỗi chùm)",
+          "setSizeMin": "Cỡ chùm tối thiểu",
+          "setSizeMax": "Cỡ chùm tối đa",
+          "totalChildren": "Tổng số câu con"
+        }
+      }
     }
   },
   "grading": {

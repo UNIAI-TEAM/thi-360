@@ -11,11 +11,12 @@ interface AddRowButtonProps {
   ariaLabel?: string;
   /** Phần đủ số nhóm: nút tắt, vẫn nhận tiêu điểm để đọc được lý do. */
   full?: boolean;
+  limit?: number;
   buttonRef?: Ref<HTMLButtonElement>;
   onAdd: () => void;
 }
 
-export function AddRowButton({ label, ariaLabel, full = false, buttonRef, onAdd }: AddRowButtonProps) {
+export function AddRowButton({ label, ariaLabel, full = false, limit = MAX_PART_ROWS, buttonRef, onAdd }: AddRowButtonProps) {
   const t = useTranslations("exams.subjectForm.rows");
   const reasonId = useId();
   return (
@@ -37,7 +38,7 @@ export function AddRowButton({ label, ariaLabel, full = false, buttonRef, onAdd 
       </Button>
       {full && (
         <span id={reasonId} className="text-caption text-text-muted">
-          {t("rowLimit", { count: MAX_PART_ROWS })}
+          {t("rowLimit", { count: limit })}
         </span>
       )}
     </div>
