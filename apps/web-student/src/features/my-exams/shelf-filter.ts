@@ -1,19 +1,16 @@
+import { normalizeFilterText } from "@thi360/ui";
 import type { MyExamCardData } from "./api";
 
 export const shelfStates = ["ALL", "IN_PROGRESS", "CAN_START", "EXHAUSTED"] as const;
 export type ShelfState = (typeof shelfStates)[number];
 
-function searchKey(value: string) {
-  return value.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/gi, "d").toLowerCase().trim();
-}
-
 export function selectShelf(cards: MyExamCardData[], state: ShelfState, term: string) {
-  const needle = searchKey(term);
+  const needle = normalizeFilterText(term);
   return cards.filter(
     (c) =>
       (state === "ALL" || c.state === state) &&
       (!needle ||
-        searchKey(
+        normalizeFilterText(
           [
             c.name,
             c.code,

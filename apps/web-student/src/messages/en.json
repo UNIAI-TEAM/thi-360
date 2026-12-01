@@ -2052,7 +2052,7 @@
       "down": "{delta} points lower than the previous listed attempt.",
       "equal": "Unchanged from the previous listed attempt.",
       "first": "One comparable attempt on this page.",
-      "scope": "{count, plural, one {# scored attempt} other {# scored attempts}} on this page · Same exam and scale",
+      "scope": "Scored attempts on this page: {count} · Same exam and scale",
       "point": "Attempt {attempt}: {score} out of {max}"
     },
     "orders": {
@@ -2063,7 +2063,7 @@
       "summary": "Order amounts on this page",
       "paid": "Paid",
       "pending": "Awaiting payment",
-      "onPage": "{count, plural, one {# order} other {# orders}} · Page {page}"
+      "onPage": "Orders on page {page}: {count}"
     }
   }
 }
