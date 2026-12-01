@@ -236,12 +236,11 @@ internal fun PaymentPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    loading: Boolean = false,
 ) {
     val colors = Thi360Theme.colors
     Button(
         onClick = onClick,
-        enabled = enabled && !loading,
+        enabled = enabled,
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = colors.primaryFill,
@@ -249,14 +248,6 @@ internal fun PaymentPrimaryButton(
         ),
         modifier = modifier.heightIn(min = 48.dp),
     ) {
-        if (loading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
-                strokeWidth = 2.dp,
-                color = colors.onPrimary,
-            )
-            Spacer(modifier = Modifier.size(8.dp))
-        }
         Text(
             text = text,
             maxLines = 2,
@@ -271,12 +262,11 @@ internal fun PaymentSecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    loading: Boolean = false,
 ) {
     val colors = Thi360Theme.colors
     OutlinedButton(
         onClick = onClick,
-        enabled = enabled && !loading,
+        enabled = enabled,
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, colors.borderStrong),
         colors = ButtonDefaults.outlinedButtonColors(
@@ -284,14 +274,6 @@ internal fun PaymentSecondaryButton(
         ),
         modifier = modifier.heightIn(min = 48.dp),
     ) {
-        if (loading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
-                strokeWidth = 2.dp,
-                color = colors.primaryFill,
-            )
-            Spacer(modifier = Modifier.size(8.dp))
-        }
         Text(
             text = text,
             maxLines = 2,

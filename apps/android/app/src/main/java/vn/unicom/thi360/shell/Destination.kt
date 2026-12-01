@@ -14,7 +14,6 @@ enum class Destination(
     @param:StringRes val labelRes: Int,
     @param:DrawableRes val iconRes: Int,
 ) {
-    Home("home", R.string.nav_home, R.drawable.ic_nav_home),
     MyExams("my_exams", R.string.nav_my_exams, R.drawable.ic_nav_exams),
     History("history", R.string.nav_history, R.drawable.ic_nav_history),
     Account("account", R.string.nav_account, R.drawable.ic_nav_account);

@@ -1,144 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="checkout_heading">Confirm purchase</string>
-    <string name="checkout_pageTitle">Confirm purchase</string>
-    <string name="checkout_subtitle">Review your account, exam details, and payment breakdown before continuing.</string>
-    <string name="checkout_backToExam">Back to exam</string>
-    <string name="checkout_backToCatalog">Back to exam catalog</string>
-
-    <string name="checkout_notFound_title">Exam not found</string>
-    <string name="checkout_notFound_description">The requested exam does not exist or is no longer listed.</string>
-    <string name="checkout_gone_title">This exam is no longer on sale</string>
-    <string name="checkout_gone_description">%1$s has been discontinued and is no longer available for purchase.</string>
-    <string name="checkout_loadError_title">Unable to load checkout details</string>
-    <string name="checkout_loadError_description">Please check your internet connection and try again.</string>
-
-    <string name="checkout_account_title">Account receiving exam</string>
-    <string name="checkout_account_grantNotice">Once completed, the exam will be granted to account %1$s.</string>
-    <string name="checkout_account_switchAccount">Sign in with another account</string>
-    <string name="checkout_account_changedTitle">Signed-in account changed</string>
-    <string name="checkout_account_changedDescription">You opened this page with account %1$s, while the active session is now %2$s. Please review the account before paying.</string>
-    <string name="checkout_account_continueAsCurrent">Continue as %1$s</string>
-
-    <string name="checkout_priceChanged_title">Price or benefits changed</string>
-    <string name="checkout_priceChanged_description">Price or benefits have been updated to the latest version (%1$s). Please review before paying.</string>
-    <string name="checkout_priceChanged_descriptionWithSeen">Price or benefits updated to %1$s (previously shown %2$s). Please review before paying.</string>
-
-    <string name="checkout_accessBanner_buyMore">Buy more attempts</string>
-    <string name="checkout_accessBanner_checkingTitle">Checking order %1$s</string>
-    <string name="checkout_accessBanner_checkingDescription">An order for this exam is currently awaiting payment verification. You do not need to place a new order or pay again.</string>
-    <string name="checkout_accessBanner_viewPaymentStatus">View payment status</string>
-    <string name="checkout_accessBanner_enterExam">Go to exam</string>
-    <string name="checkout_accessBanner_continueAttempt">Continue</string>
-    <plurals name="checkout_accessBanner_existingTitle">
-        <item quantity="one">You currently have %1$d attempt for this exam</item>
-        <item quantity="other">You currently have %1$d attempts for this exam</item>
-    </plurals>
-    <plurals name="checkout_accessBanner_existingInProgressTitle">
-        <item quantity="one">You have an attempt in progress (%1$d attempt for this exam)</item>
-        <item quantity="other">You have an attempt in progress (%1$d attempts for this exam)</item>
-    </plurals>
-    <string name="checkout_accessBanner_loadErrorTitle">Unable to verify exam access</string>
-    <string name="checkout_accessBanner_loadErrorDescription">Could not verify your current access to this exam. Please try again before continuing.</string>
-
-    <string name="checkout_product_sectionTitle">Exam summary</string>
-    <string name="checkout_product_version">Version v%1$d</string>
-    <plurals name="checkout_product_attemptsGranted">
-        <item quantity="one">%1$d attempt</item>
-        <item quantity="other">%1$d attempts</item>
-    </plurals>
-
-    <string name="checkout_refund_title">Refund policy</string>
-    <string name="checkout_refund_body">Exam access is granted immediately after completion and cannot be refunded once activated.</string>
-    <string name="checkout_refund_supportLabel">Payment support:</string>
-
-    <string name="checkout_voucher_sectionTitle">Voucher code</string>
-    <string name="checkout_voucher_label">Enter voucher code</string>
-    <string name="checkout_voucher_placeholder">Example: SAVE20</string>
-    <string name="checkout_voucher_apply">Apply</string>
-    <string name="checkout_voucher_remove">Remove</string>
-    <string name="checkout_voucher_emptyInput">Please enter a voucher code.</string>
-    <string name="checkout_voucher_applied">Applied voucher %1$s (-%2$s).</string>
-    <string name="checkout_voucher_appliedCombined">Applied voucher %1$s (-%2$s) together with the auto promotion.</string>
-    <string name="checkout_voucher_appliedReplacedPromo">Applied voucher %1$s (-%2$s). Replaced the auto promotion because this voucher saves more.</string>
-    <string name="checkout_voucher_notBetter">Code %1$s does not beat the active auto promotion, so the best price is kept.</string>
-    <string name="checkout_voucher_errors_RATE_LIMITED">Too many voucher checks. Please try again in a few minutes.</string>
-    <string name="checkout_voucher_errors_VOUCHER_EXHAUSTED">This voucher code has reached its usage limit.</string>
-    <string name="checkout_voucher_errors_VOUCHER_EXPIRED">This voucher code has expired.</string>
-    <string name="checkout_voucher_errors_VOUCHER_INVALID">This voucher code does not exist or is invalid.</string>
-    <string name="checkout_voucher_errors_VOUCHER_NOT_APPLICABLE">This voucher code is not applicable to this exam.</string>
-    <string name="checkout_voucher_errors_VOUCHER_NOT_APPLICABLE_BUNDLE">This voucher code only applies to selected exams, not to exam bundles.</string>
-    <string name="checkout_voucher_errors_VOUCHER_NOT_ELIGIBLE">Your account is not eligible for this voucher.</string>
-    <string name="checkout_voucher_errors_VOUCHER_USER_LIMIT">You have reached your personal usage limit for this voucher.</string>
-    <string name="checkout_voucher_errors_generic">Unable to apply voucher code. Please try again.</string>
-
-    <string name="checkout_summary_title">Payment summary</string>
-    <string name="checkout_summary_listPrice">List price</string>
-    <string name="checkout_summary_promotion">Auto promotion (%1$s)</string>
-    <string name="checkout_summary_promotionFallback">Auto promotion</string>
-    <string name="checkout_summary_voucherDiscount">Voucher (%1$s)</string>
-    <string name="checkout_summary_totalDue">Total due</string>
-    <string name="checkout_summary_freeVoucher">0 VND (voucher applied)</string>
-    <string name="checkout_summary_ctaVnpay">Pay with VNPAY</string>
-    <string name="checkout_summary_ctaFree">Apply voucher &amp; get exam</string>
-    <string name="checkout_summary_ctaFreeNoVoucher">Get free exam</string>
-    <string name="checkout_summary_errorGeneric">Unable to create order. Please try again.</string>
-    <string name="checkout_summary_errorRateLimited">Too many requests. Please wait a moment and try again.</string>
-
-    <string name="checkout_resultPageTitle">Payment result</string>
-    <string name="checkout_result_buyAgain">Buy exam again</string>
-    <string name="checkout_result_checkAgain">Check again</string>
-    <string name="checkout_result_checkingBadge">Checking</string>
-    <string name="checkout_result_checkingHeading">Awaiting payment confirmation</string>
-    <string name="checkout_result_checkingPending">Confirming VNPAY transaction status for order %1$s. Please wait a moment.</string>
-    <string name="checkout_result_checkingTimeoutHeading">Checking payment</string>
-    <string name="checkout_result_checkingTimeoutBody">Verification has taken longer than 60 seconds for order %1$s. Status remains Checking — please do not pay again.</string>
-    <string name="checkout_result_checkingTimeoutSupport">If the exam does not appear in a few minutes, contact support via %1$s with order code %2$s.</string>
-    <string name="checkout_result_noResultHeading">Payment result not received yet</string>
-    <string name="checkout_result_noResultBody">If you completed payment on VNPAY, the status of order %1$s will update shortly. If you closed the payment page, the order price is held until %2$s.</string>
-    <string name="checkout_result_noResultBodyNoExpiry">If you completed payment on VNPAY, the status of order %1$s will update shortly. If you closed the payment page, you can continue payment below.</string>
-    <string name="checkout_result_closedHeading">Order closed</string>
-    <string name="checkout_result_closedBody">Order %1$s is no longer awaiting payment.</string>
-    <string name="checkout_result_failedHeading">Payment unsuccessful</string>
-    <string name="checkout_result_failedBody">Transaction for order %1$s did not complete.</string>
-    <string name="checkout_result_invalidSignatureHeading">Could not verify payment response</string>
-    <string name="checkout_result_invalidSignatureBody">The VNPAY response signature is invalid or corrupted. Please check My orders before retrying payment.</string>
-    <string name="checkout_result_loadErrorHeading">Unable to check payment result</string>
-    <string name="checkout_result_loadErrorBody">Could not load order details right now. Please try again.</string>
-    <string name="checkout_result_missingOrderHeading">Missing transaction details</string>
-    <string name="checkout_result_missingOrderBody">No valid order code or payment return parameters were found in this link.</string>
-    <string name="checkout_result_notOwnedHeading">Order not found in the signed-in account</string>
-    <string name="checkout_result_notOwnedBody">Order %1$s was not found in account %2$s. You may be signed in with a different account.</string>
-    <string name="checkout_result_pollErrorNotice">Could not refresh the latest order status right now. Checking will continue automatically.</string>
-    <string name="checkout_result_pollErrorTimeoutNotice">Could not refresh order status right now. Click Check again or contact support.</string>
-    <string name="checkout_result_retryPay">Retry payment</string>
-    <string name="checkout_result_successHeading">Exam granted</string>
-    <string name="checkout_result_successBody">Order %1$s has been confirmed. Exam access is now active in your account.</string>
-    <string name="checkout_result_successFreeBody">Order %1$s used a free voucher and exam access has been granted immediately.</string>
-    <string name="checkout_result_txnRefLabel">Transaction ref:</string>
-    <string name="checkout_result_verifyNotFoundBody">No order was found for this payment response.</string>
-    <string name="checkout_result_viewMyExams">Go to My exams</string>
-    <string name="checkout_result_viewOrder">View order details</string>
-    <string name="checkout_result_viewOrders">View my orders</string>
-
-    <string name="bundle_checkout_backToBundle">Back to bundle</string>
-    <string name="bundle_checkout_existingNote">For exams you already own, newly purchased attempts are added to your remaining balance. Benefits apply per grant.</string>
-    <plurals name="bundle_checkout_grantNotice">
-        <item quantity="one">Once completed, all %1$d exam in the bundle will be granted to account %2$s.</item>
-        <item quantity="other">Once completed, all %1$d exams in the bundle will be granted to account %2$s.</item>
-    </plurals>
-    <string name="bundle_checkout_itemsTitle">Included exams (%1$d)</string>
-    <string name="bundle_checkout_pendingExamOrder">Order %1$s for %2$s is being checked. You do not need to pay again.</string>
-    <string name="bundle_checkout_pendingExamOrderNoCode">An order for %1$s is being checked. You do not need to pay again.</string>
-    <string name="bundle_checkout_refundBody">Exams in the bundle are granted immediately after completion and cannot be refunded once any attempt is activated.</string>
-    <string name="bundle_checkout_sectionTitle">Selected bundle</string>
-    <string name="bundle_checkout_subtitle">Review the included exams, access rights, and receiving account before paying.</string>
-    <string name="bundle_checkout_summaryLabel">Bundle summary</string>
-    <string name="bundle_checkout_tableCaption">Exams in this bundle and granted attempts</string>
-    <string name="bundle_checkout_unavailableActionBack">Back to bundle</string>
-    <string name="bundle_checkout_unavailableBody">One exam in this bundle has just been discontinued. No amount has been charged.</string>
-    <string name="bundle_checkout_unavailableTitle">This bundle is temporarily unavailable.</string>
-
     <string name="orders_pageTitle">My orders</string>
     <string name="orders_detailPageTitle">Order details</string>
     <string name="orders_backToList">My orders</string>
@@ -159,10 +20,7 @@
     <string name="orders_stateSubtext_PAID">Payment received, granting exam</string>
 
     <string name="orders_actions_cancel">Cancel order</string>
-    <string name="orders_actions_continuePayment">Continue payment</string>
-    <string name="orders_actions_createNew">Create new order</string>
     <string name="orders_actions_goMyExams">Go to My exams</string>
-    <string name="orders_actions_toCatalog">Back to the exam catalog</string>
     <string name="orders_actions_viewDetail">View details</string>
     <string name="orders_actions_viewReplacement">View replacement order %1$s</string>
 
@@ -192,12 +50,8 @@
     <string name="orders_states_REFUNDED">Refunded</string>
     <string name="orders_states_REPLACED">Replaced</string>
 
-    <string name="orders_errors_ORDER_EXPIRED">This order has expired. Please create a new order at the current price.</string>
     <string name="orders_errors_ORDER_NOT_FOUND">Order not found in the signed-in account. Please check that you are signed in with the account used to purchase.</string>
     <string name="orders_errors_ORDER_NOT_PENDING">This order is no longer awaiting payment.</string>
-    <string name="orders_errors_PAYMENT_ATTEMPTS_EXCEEDED">This order has exceeded the maximum payment attempts. Please create a new order.</string>
-    <string name="orders_errors_PRODUCT_DISCONTINUED">This exam is no longer on sale. Payment cannot continue for this order.</string>
-    <string name="orders_errors_PRODUCT_NOT_FOUND">The exam for this order could not be found.</string>
     <string name="orders_errors_RATE_LIMITED">Too many requests. Please wait a moment and try again.</string>
     <string name="orders_errors_generic">Unable to complete the action. Please try again.</string>
 
@@ -289,29 +143,8 @@
     <string name="orders_vnpayReasons_generic">The bank or VNPAY declined the transaction.</string>
 
     <string name="payment_price">%1$s VND</string>
-    <string name="payment_units_questions_range">%1$s questions</string>
-    <string name="payment_units_minutes_range">%1$s minutes</string>
-    <string name="payment_detail_maxScore">%1$s points</string>
     <string name="payment_detail_resultViews_SCORE">Score only</string>
     <string name="payment_detail_resultViews_SCORE_AND_ANSWERS">Score and answers</string>
     <string name="payment_detail_resultViews_FULL_SOLUTION">Score, answers and solutions</string>
-    <string name="payment_detail_rights_ai">AI explanations</string>
-    <string name="payment_detail_rights_strengths">Strengths and weaknesses report</string>
-    <string name="payment_detail_rights_practice">Extra practice</string>
-    <string name="payment_detail_rights_yes">Yes</string>
-    <string name="payment_detail_rights_no">No</string>
-    <string name="payment_bundle_detail_unavailableBody">An exam in this bundle is currently being updated. You can still purchase individual exams.</string>
-    <plurals name="payment_bundle_examCountValue">
-        <item quantity="one">%1$d exam</item>
-        <item quantity="other">%1$d exams</item>
-    </plurals>
-    <plurals name="payment_bundle_existingEntitlement">
-        <item quantity="one">You already have %1$d attempt for %2$s; buying this bundle adds more attempts</item>
-        <item quantity="other">You already have %1$d attempts for %2$s; buying this bundle adds more attempts</item>
-    </plurals>
-    <plurals name="payment_access_attemptsLeft">
-        <item quantity="one">%1$d attempt left</item>
-        <item quantity="other">%1$d attempts left</item>
-    </plurals>
     <string name="payment_back">Back</string>
 </resources>

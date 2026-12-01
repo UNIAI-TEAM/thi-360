@@ -1,9 +1,7 @@
 package vn.unicom.thi360.shell
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,14 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -29,19 +24,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import vn.unicom.thi360.R
-import vn.unicom.thi360.core.brand.BrandMark
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.preferences.ThemeMode
@@ -50,7 +39,6 @@ import vn.unicom.thi360.core.theme.Thi360Theme
 object ShellTestTags {
     const val BOTTOM_BAR = "shell_bottom_bar"
     const val NAV_RAIL = "shell_nav_rail"
-    const val PLACEHOLDER_EMPTY_TITLE = "placeholder_empty_title"
     const val ACCOUNT_SINGLE_PANE = "account_single_pane"
     const val ACCOUNT_TWO_PANE = "account_two_pane"
     const val LOCALE_OPTION_VI = "locale_option_vi"
@@ -60,80 +48,6 @@ object ShellTestTags {
 
     fun navItem(destination: Destination): String = "nav_item_${destination.route}"
     fun screenTitle(destination: Destination): String = "screen_title_${destination.route}"
-}
-
-@Composable
-fun PlaceholderTabScreen(
-    destination: Destination,
-    showCompactBrandHeader: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val colors = Thi360Theme.colors
-    val title = stringResource(destination.labelRes)
-    val contentPadding = if (showCompactBrandHeader) 24.dp else 32.dp
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = contentPadding, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        if (showCompactBrandHeader) {
-            BrandMark(markSize = 32.dp)
-        }
-
-        Text(
-            text = title,
-            style = if (showCompactBrandHeader) {
-                MaterialTheme.typography.headlineSmall
-            } else {
-                MaterialTheme.typography.headlineMedium
-            },
-            color = colors.text,
-            modifier = Modifier
-                .semantics { heading() }
-                .testTag(ShellTestTags.screenTitle(destination)),
-        )
-
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 320.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = colors.bgSurface,
-            border = BorderStroke(1.dp, colors.border),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 48.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_empty_grid),
-                    contentDescription = null,
-                    tint = colors.textMuted,
-                    modifier = Modifier.size(40.dp),
-                )
-                Text(
-                    text = stringResource(R.string.placeholder_empty_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.text,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.testTag(ShellTestTags.PLACEHOLDER_EMPTY_TITLE),
-                )
-                Text(
-                    text = stringResource(R.string.placeholder_empty_description),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textMuted,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.widthIn(max = 420.dp),
-                )
-            }
-        }
-    }
 }
 
 @Composable

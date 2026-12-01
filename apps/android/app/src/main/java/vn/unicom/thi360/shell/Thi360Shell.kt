@@ -62,10 +62,10 @@ fun Thi360App(
     onSelectLocale: (AppLocale) -> Unit = {},
     onSelectThemeMode: (ThemeMode) -> Unit = {},
     navController: NavHostController = rememberNavController(),
-    startDestination: String = Destination.Home.route,
+    startDestination: String = Destination.MyExams.route,
     accountContent: (@Composable (isTwoPaneWidth: Boolean) -> Unit)? = null,
     extraDestinations: NavGraphBuilder.() -> Unit = {},
-    homeExtraRoutes: NavGraphBuilder.() -> Unit = {},
+    myExamsExtraRoutes: NavGraphBuilder.() -> Unit = {},
     navigator: AppNavigator? = null,
     legalRepository: LegalRepository? = null,
 ) {
@@ -81,7 +81,7 @@ fun Thi360App(
             startDestination = startDestination,
             accountContent = accountContent,
             extraDestinations = extraDestinations,
-            homeExtraRoutes = homeExtraRoutes,
+            myExamsExtraRoutes = myExamsExtraRoutes,
             navigator = navigator,
             legalRepository = legalRepository,
         )
@@ -97,7 +97,7 @@ private data class ShellPaneInput(
     val startDestination: String,
     val accountContent: (@Composable (Boolean) -> Unit)?,
     val extraDestinations: NavGraphBuilder.() -> Unit,
-    val homeExtraRoutes: NavGraphBuilder.() -> Unit,
+    val myExamsExtraRoutes: NavGraphBuilder.() -> Unit,
     val navigator: AppNavigator,
     val legalRepository: LegalRepository?,
 )
@@ -109,10 +109,10 @@ fun Thi360Shell(
     onSelectLocale: (AppLocale) -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     modifier: Modifier = Modifier,
-    startDestination: String = Destination.Home.route,
+    startDestination: String = Destination.MyExams.route,
     accountContent: (@Composable (isTwoPaneWidth: Boolean) -> Unit)? = null,
     extraDestinations: NavGraphBuilder.() -> Unit = {},
-    homeExtraRoutes: NavGraphBuilder.() -> Unit = {},
+    myExamsExtraRoutes: NavGraphBuilder.() -> Unit = {},
     navigator: AppNavigator? = null,
     legalRepository: LegalRepository? = null,
 ) {
@@ -145,7 +145,7 @@ fun Thi360Shell(
                 startDestination = input.startDestination,
                 accountContent = input.accountContent,
                 extraDestinations = input.extraDestinations,
-                homeExtraRoutes = input.homeExtraRoutes,
+                myExamsExtraRoutes = input.myExamsExtraRoutes,
                 navigator = input.navigator,
                 legalRepository = input.legalRepository,
             )
@@ -172,7 +172,7 @@ fun Thi360Shell(
             startDestination = startDestination,
             accountContent = accountContent,
             extraDestinations = extraDestinations,
-            homeExtraRoutes = homeExtraRoutes,
+            myExamsExtraRoutes = myExamsExtraRoutes,
             navigator = activeNavigator,
             legalRepository = legalRepository,
         )

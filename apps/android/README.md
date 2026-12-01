@@ -10,7 +10,7 @@
 | Tên hiển thị | `Thi360` |
 | `minSdk` / `compileSdk` / `targetSdk` | `26` (Android 8.0) / `37.2` / `37` |
 | JDK | `21` |
-| Gradle / AGP / Kotlin / Compose BOM / Thư viện | Khai báo và ghim tại `apps/android/gradle/libs.versions.toml` và tệp khóa `apps/android/app/gradle.lockfile` (gồm OpenAPI Generator, Coil 3, Jsoup, AndroidX Browser và bộ vẽ công thức RaTeX) |
+| Gradle / AGP / Kotlin / Compose BOM / Thư viện | Khai báo và ghim tại `apps/android/gradle/libs.versions.toml` và tệp khóa `apps/android/app/gradle.lockfile` (gồm OpenAPI Generator, Coil 3, Jsoup và bộ vẽ công thức RaTeX) |
 
 ## Môi trường (`flavor`)
 
@@ -23,11 +23,10 @@
 
 - **Khung & nền chung (`core/`, `shell/`):**
   - `BrandMark` (`apps/android/app/src/main/java/vn/unicom/thi360/core/brand/BrandMark.kt`), `StatusPalette` (`apps/android/app/src/main/java/vn/unicom/thi360/core/theme/StatusPalette.kt`), `LoadStateView` (`apps/android/app/src/main/java/vn/unicom/thi360/core/ui/LoadStateView.kt`), `LegalDocumentView` (`apps/android/app/src/main/java/vn/unicom/thi360/core/legal/LegalDocumentView.kt`), `AccountScopedStore` & `SessionCleanup` (dọn dữ liệu theo `accountId` khi đăng xuất/xóa tài khoản và lúc khởi động), `CatalogOptionsCache`, `ImageLoader` (Coil 3).
-  - Các nhóm tuyến trong `apps/android/app/src/main/java/vn/unicom/thi360/shell/routes/`: `CatalogRoutes`, `PaymentRoutes`, `MyExamsRoutes`, `PrepareRoutes`, `AttemptRoutes`, `ResultRoutes`, `ProfileRoutes`, `LegalRoutes`, cùng `InboundLinkRouter` xử lý App Links `/reset-password` và `/checkout/result/app`.
+  - Các nhóm tuyến trong `apps/android/app/src/main/java/vn/unicom/thi360/shell/routes/`: `OrdersRoutes`, `MyExamsRoutes`, `PrepareRoutes`, `AttemptRoutes`, `ResultRoutes`, `ProfileRoutes`, `LegalRoutes`, cùng `InboundLinkRouter` xử lý App Link `/reset-password`.
 - **Các màn cổng thi (`feature/`):**
-  - **Trang chủ & Danh mục:** `CatalogScreen`, `ProductDetailScreen` (`ExamDetailScreen`, `BundleDetailScreen`).
-  - **Mua hàng & Đơn hàng:** `CheckoutScreen` (Custom Tabs VNPAY + Liên kết trả về), `PaymentResultScreen`, `OrdersScreen`, `OrderDetailScreen`.
-  - **Bài thi của tôi & Lịch sử:** `MyExamsScreen`, `HistoryScreen`.
+  - **Đơn của tôi:** `OrdersScreen`, `OrderDetailScreen` (lịch sử và Hủy đơn). App không bán hàng.
+  - **Bài thi của tôi & Lịch sử:** `MyExamsScreen` (mục mở đầu; nút "Xem thêm bài thi" mở web bằng trình duyệt ngoài), `HistoryScreen`.
   - **Chuẩn bị, Bộ máy & Làm bài:** `PrepareScreen`, `AttemptWaitingScreen`, `AttemptEngine`, `PlayerScreen`, `QuestionView`, `QuestionSetView`, `AttachmentsView`, `AttemptAudioPlayer` (giới hạn lượt nghe, không tua, tốc độ cố định `1×`).
   - **Kết quả & Xem lại:** `ResultScreen`, `ReviewScreen`.
   - **Tài khoản & Hồ sơ:** `AccountScreen`, `ProfileScreen` (biểu mẫu đổi email mở ngay trong khối Email), `VerifyEmailScreen`, `DeleteAccountScreen`.

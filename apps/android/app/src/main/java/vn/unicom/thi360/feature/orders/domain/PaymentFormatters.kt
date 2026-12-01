@@ -2,7 +2,6 @@ package vn.unicom.thi360.feature.orders.domain
 
 import android.content.res.Resources
 import androidx.annotation.StringRes
-import java.math.BigDecimal
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.time.Instant
@@ -16,8 +15,6 @@ import kotlinx.serialization.json.contentOrNull
 import vn.unicom.thi360.R
 import vn.unicom.thi360.core.config.SupportContact
 import vn.unicom.thi360.core.network.ApiResult
-import vn.unicom.thi360.core.network.generated.model.DecimalRange
-import vn.unicom.thi360.core.network.generated.model.IntRange
 import vn.unicom.thi360.core.network.generated.model.OrderDetail
 import vn.unicom.thi360.core.network.generated.model.OrderPaymentView
 import vn.unicom.thi360.core.network.generated.model.OrderSummary
@@ -31,58 +28,9 @@ enum class PaymentStatusTone {
     Neutral,
 }
 
-enum class VoucherErrorKey {
-    RATE_LIMITED,
-    VOUCHER_EXHAUSTED,
-    VOUCHER_EXPIRED,
-    VOUCHER_INVALID,
-    VOUCHER_NOT_APPLICABLE,
-    VOUCHER_NOT_ELIGIBLE,
-    VOUCHER_USER_LIMIT,
-    GENERIC,
-}
-
-object VoucherErrorMapper {
-    fun map(statusCode: Int?, errorCode: String?): VoucherErrorKey {
-        if (statusCode == 429 || errorCode == "RATE_LIMITED") {
-            return VoucherErrorKey.RATE_LIMITED
-        }
-        return when (errorCode) {
-            "VOUCHER_EXHAUSTED" -> VoucherErrorKey.VOUCHER_EXHAUSTED
-            "VOUCHER_EXPIRED" -> VoucherErrorKey.VOUCHER_EXPIRED
-            "VOUCHER_INVALID" -> VoucherErrorKey.VOUCHER_INVALID
-            "VOUCHER_NOT_APPLICABLE" -> VoucherErrorKey.VOUCHER_NOT_APPLICABLE
-            "VOUCHER_NOT_ELIGIBLE" -> VoucherErrorKey.VOUCHER_NOT_ELIGIBLE
-            "VOUCHER_USER_LIMIT" -> VoucherErrorKey.VOUCHER_USER_LIMIT
-            else -> VoucherErrorKey.GENERIC
-        }
-    }
-
-    @StringRes
-    fun stringRes(key: VoucherErrorKey, isBundle: Boolean): Int = when (key) {
-        VoucherErrorKey.RATE_LIMITED -> R.string.checkout_voucher_errors_RATE_LIMITED
-        VoucherErrorKey.VOUCHER_EXHAUSTED -> R.string.checkout_voucher_errors_VOUCHER_EXHAUSTED
-        VoucherErrorKey.VOUCHER_EXPIRED -> R.string.checkout_voucher_errors_VOUCHER_EXPIRED
-        VoucherErrorKey.VOUCHER_INVALID -> R.string.checkout_voucher_errors_VOUCHER_INVALID
-        VoucherErrorKey.VOUCHER_NOT_APPLICABLE ->
-            if (isBundle) {
-                R.string.checkout_voucher_errors_VOUCHER_NOT_APPLICABLE_BUNDLE
-            } else {
-                R.string.checkout_voucher_errors_VOUCHER_NOT_APPLICABLE
-            }
-        VoucherErrorKey.VOUCHER_NOT_ELIGIBLE -> R.string.checkout_voucher_errors_VOUCHER_NOT_ELIGIBLE
-        VoucherErrorKey.VOUCHER_USER_LIMIT -> R.string.checkout_voucher_errors_VOUCHER_USER_LIMIT
-        VoucherErrorKey.GENERIC -> R.string.checkout_voucher_errors_generic
-    }
-}
-
 enum class OrderActionErrorKey {
-    ORDER_EXPIRED,
     ORDER_NOT_FOUND,
     ORDER_NOT_PENDING,
-    PAYMENT_ATTEMPTS_EXCEEDED,
-    PRODUCT_DISCONTINUED,
-    PRODUCT_NOT_FOUND,
     RATE_LIMITED,
     GENERIC,
 }
@@ -92,20 +40,13 @@ object OrderActionErrorMapper {
         if (statusCode == 429 || errorCode == "RATE_LIMITED") {
             return OrderActionErrorKey.RATE_LIMITED
         }
-        if (statusCode == 410 || errorCode == "PRODUCT_DISCONTINUED") {
-            return OrderActionErrorKey.PRODUCT_DISCONTINUED
-        }
-        if (statusCode == 404 && errorCode == "PRODUCT_NOT_FOUND") {
-            return OrderActionErrorKey.PRODUCT_NOT_FOUND
-        }
         if (statusCode == 404 || errorCode == "ORDER_NOT_FOUND") {
             return OrderActionErrorKey.ORDER_NOT_FOUND
         }
-        return when (errorCode) {
-            "ORDER_EXPIRED" -> OrderActionErrorKey.ORDER_EXPIRED
-            "ORDER_NOT_PENDING" -> OrderActionErrorKey.ORDER_NOT_PENDING
-            "PAYMENT_ATTEMPTS_EXCEEDED" -> OrderActionErrorKey.PAYMENT_ATTEMPTS_EXCEEDED
-            else -> OrderActionErrorKey.GENERIC
+        return if (errorCode == "ORDER_NOT_PENDING") {
+            OrderActionErrorKey.ORDER_NOT_PENDING
+        } else {
+            OrderActionErrorKey.GENERIC
         }
     }
 
@@ -117,12 +58,8 @@ object OrderActionErrorMapper {
 
     @StringRes
     fun stringRes(key: OrderActionErrorKey): Int = when (key) {
-        OrderActionErrorKey.ORDER_EXPIRED -> R.string.orders_errors_ORDER_EXPIRED
         OrderActionErrorKey.ORDER_NOT_FOUND -> R.string.orders_errors_ORDER_NOT_FOUND
         OrderActionErrorKey.ORDER_NOT_PENDING -> R.string.orders_errors_ORDER_NOT_PENDING
-        OrderActionErrorKey.PAYMENT_ATTEMPTS_EXCEEDED -> R.string.orders_errors_PAYMENT_ATTEMPTS_EXCEEDED
-        OrderActionErrorKey.PRODUCT_DISCONTINUED -> R.string.orders_errors_PRODUCT_DISCONTINUED
-        OrderActionErrorKey.PRODUCT_NOT_FOUND -> R.string.orders_errors_PRODUCT_NOT_FOUND
         OrderActionErrorKey.RATE_LIMITED -> R.string.orders_errors_RATE_LIMITED
         OrderActionErrorKey.GENERIC -> R.string.orders_errors_generic
     }
@@ -291,9 +228,6 @@ object PaymentFormatters {
     fun formatDateTimeVn(dateTime: OffsetDateTime): String =
         DATE_TIME_FORMATTER.format(dateTime.toInstant())
 
-    fun formatTimeOnlyVn(dateTime: OffsetDateTime): String =
-        TIME_ONLY_FORMATTER.format(dateTime.toInstant())
-
     fun formatEpochTimeOnlyVn(epochMillis: Long): String =
         TIME_ONLY_FORMATTER.format(Instant.ofEpochMilli(epochMillis))
 
@@ -306,29 +240,6 @@ object PaymentFormatters {
     fun formatPrice(amount: Long, locale: AppLocale, resources: Resources): String =
         resources.getString(R.string.payment_price, formatNumber(amount, locale))
 
-    fun formatIntRange(range: IntRange?, locale: AppLocale): String? {
-        if (range == null) return null
-        return if (range.min == range.max) {
-            formatNumber(range.min.toLong(), locale)
-        } else {
-            "${formatNumber(range.min.toLong(), locale)}–${formatNumber(range.max.toLong(), locale)}"
-        }
-    }
-
-    fun formatDecimalRange(range: DecimalRange?, locale: AppLocale): String? {
-        if (range == null) return null
-        val minStr = formatBigDecimal(range.min, locale)
-        val maxStr = formatBigDecimal(range.max, locale)
-        return if (range.min.compareTo(range.max) == 0) minStr else "$minStr–$maxStr"
-    }
-
-    private fun formatBigDecimal(value: BigDecimal, locale: AppLocale): String {
-        val stripped = value.stripTrailingZeros()
-        val symbols = DecimalFormatSymbols(locale.toJavaLocale())
-        val formatter = DecimalFormat("#,##0.##", symbols)
-        return formatter.format(stripped)
-    }
-
     fun formatSupportSummary(contact: SupportContact): String? {
         val channels = listOfNotNull(contact.normalizedPhone, contact.normalizedEmail)
             .joinToString(" · ")
@@ -336,12 +247,6 @@ object PaymentFormatters {
         val hours = contact.normalizedHours
         return if (hours != null) "$channels ($hours)" else channels
     }
-
-    fun pickLocalizedName(nameVi: String, nameEn: String, locale: AppLocale): String =
-        when (locale) {
-            AppLocale.VI -> nameVi.ifBlank { nameEn }
-            AppLocale.EN -> nameEn.ifBlank { nameVi }
-        }
 
     fun readBenefitsSnapshot(raw: Map<String, JsonElement>): BenefitsSnapshot {
         fun boolField(key: String): Boolean =
@@ -408,7 +313,4 @@ object PaymentFormatters {
         OrderPaymentView.State.FAILED -> R.string.orders_detail_payments_states_FAILED
         OrderPaymentView.State.UNKNOWN -> R.string.orders_detail_payments_states_UNKNOWN
     }
-
-    fun latestPayment(order: OrderDetail): OrderPaymentView? =
-        order.payments.maxByOrNull { it.attemptSeq }
 }

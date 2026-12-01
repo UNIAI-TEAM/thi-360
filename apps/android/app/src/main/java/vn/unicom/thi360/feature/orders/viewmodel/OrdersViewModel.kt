@@ -412,9 +412,6 @@ data class OrderDetailUiState(
     val cancelDialog: CancelDialogState? = null,
     val snackbarCancelledOrderCode: String? = null,
 ) {
-    val loadedOrder: OrderDetail?
-        get() = (order as? LoadState.Loaded)?.value
-
     val anyActionInFlight: Boolean
         get() = cancelDialog?.submitting == true
 }
