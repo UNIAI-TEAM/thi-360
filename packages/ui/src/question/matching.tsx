@@ -152,6 +152,7 @@ export function MatchingQuestion({
           ) : (
             <Suspense fallback={<div aria-busy="true" className="min-h-40 rounded-xl border border-border bg-subtle" />}>
               <MatchingDragBoard
+                key={question.id}
                 left={left}
                 right={right}
                 pairs={pairs}

@@ -97,6 +97,19 @@ function sanitizeLifted(
   return lifted;
 }
 
+function handleArrowNavigation(
+  event: KeyboardEvent<HTMLButtonElement>,
+  onNavigate: (current: HTMLButtonElement, delta: 1 | -1) => void,
+): void {
+  if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+    event.preventDefault();
+    onNavigate(event.currentTarget, 1);
+  } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+    event.preventDefault();
+    onNavigate(event.currentTarget, -1);
+  }
+}
+
 export function MatchingDragBoard({
   left,
   right,
@@ -306,12 +319,12 @@ export function MatchingDragBoard({
 
   function focusAdjacentControl(current: HTMLButtonElement, delta: 1 | -1) {
     const controls: HTMLButtonElement[] = [];
+    if (returnButtonRef.current && !returnButtonRef.current.disabled) {
+      controls.push(returnButtonRef.current);
+    }
     for (const entry of rightEntries) {
       const btn = trayCardRefs.current.get(entry.item.id);
       if (btn && !btn.disabled) controls.push(btn);
-    }
-    if (returnButtonRef.current && !returnButtonRef.current.disabled) {
-      controls.push(returnButtonRef.current);
     }
     for (const item of left) {
       const btn = slotButtonRefs.current.get(item.id);
@@ -367,7 +380,7 @@ export function MatchingDragBoard({
       onDragCancel={handleDragCancel}
     >
       <div
-        className="grid min-w-0 items-start gap-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+        className="@container grid min-w-0 items-start gap-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
         onKeyDown={handleBoardKeyDown}
       >
         <TrayPanel
@@ -505,9 +518,11 @@ function TrayPanel({
       data-matching-tray=""
       onClick={handleTrayClick}
       className={cn(
-        "sticky top-[var(--attempt-sticky-top,0.5rem)] z-10 order-1 flex min-w-0 flex-col gap-2.5 rounded-xl border p-3 transition-colors duration-150 motion-reduce:transition-none sm:order-2",
+        "sticky top-[var(--attempt-sticky-top,0.5rem)] z-10 order-1 flex min-w-0 flex-col gap-2.5 rounded-xl border p-3 transition-colors duration-150 motion-reduce:transition-none sm:order-2 @max-[16rem]:gap-1.5 @max-[16rem]:p-1.5",
         "max-sm:max-h-[38dvh] max-sm:overflow-y-auto max-sm:scroll-shadows-y sm:max-h-[calc(100dvh-var(--attempt-sticky-top,1rem)-1.5rem)] sm:overflow-y-auto sm:scroll-shadows-y",
-        isOver && canReturnToTray ? "border-primary-600 bg-primary-50" : "border-border bg-subtle",
+        isOver && canReturnToTray
+          ? "border-primary-600 bg-primary-50 [--scroll-shadows-surface:var(--color-primary-50)]"
+          : "border-border bg-subtle [--scroll-shadows-surface:var(--color-subtle)]",
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -523,6 +538,7 @@ function TrayPanel({
             ref={returnButtonRef}
             type="button"
             onClick={onDropOnTray}
+            onKeyDown={(event) => handleArrowNavigation(event, onNavigate)}
             className={cn(
               "inline-flex min-h-8 items-center justify-center rounded-lg border border-primary-600 bg-primary-50 px-2.5 py-1 text-caption font-semibold text-primary-text hover:bg-primary-100",
               coarseTarget,
@@ -610,16 +626,6 @@ function TrayCard({
     registerRef(el);
   }
 
-  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
-      event.preventDefault();
-      onNavigate(event.currentTarget, 1);
-    } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
-      event.preventDefault();
-      onNavigate(event.currentTarget, -1);
-    }
-  }
-
   return (
     <button
       ref={setRefs}
@@ -633,11 +639,12 @@ function TrayCard({
         if (justDraggedRef.current || locked) return;
         onLift();
       }}
-      onKeyDown={handleKeyDown}
+      onKeyDown={(event) => handleArrowNavigation(event, onNavigate)}
       {...(!locked ? listeners : undefined)}
       className={cn(
         "flex min-h-11 w-full min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-left touch-manipulation select-none transition-colors duration-150 motion-reduce:transition-none",
-        "[&_img]:h-auto [&_img]:max-h-24 [&_img]:max-w-full [&_img]:object-contain",
+        "@max-[16rem]:flex-wrap @max-[16rem]:gap-1 @max-[16rem]:px-1.5 @max-[16rem]:py-1.5",
+        "[&_img]:h-auto [&_img]:max-h-24 [&_img]:max-w-full [&_img]:object-contain [&_.katex-display]:max-w-full [&_.katex-display]:overflow-x-auto [&_.katex]:max-w-full",
         isLifted
           ? "border-2 border-primary-600 bg-primary-50 text-text shadow-xs"
           : "border-border bg-surface text-text shadow-xs hover:border-border-strong",
@@ -648,10 +655,18 @@ function TrayCard({
       )}
     >
       <span className="sr-only">{dragStrings.choicePrefix} </span>
-      {!locked && <GripVertical aria-hidden className="size-4 shrink-0 text-text-muted" />}
-      <MatchOptionContent letter={letter} html={item.content} wrap className="min-w-0 flex-1 text-left" />
+      {!locked && <GripVertical aria-hidden className="size-4 shrink-0 text-text-muted @max-[16rem]:hidden" />}
+      <MatchOptionContent
+        letter={letter}
+        html={item.content}
+        wrap
+        className="min-w-0 flex-1 text-left @max-[16rem]:w-full @max-[16rem]:flex-none"
+      />
       {isLifted && (
-        <span className="shrink-0 rounded-full bg-primary-fill px-2 py-0.5 text-caption font-semibold text-on-primary">
+        <span
+          aria-hidden="true"
+          className="shrink-0 rounded-full bg-primary-fill px-2 py-0.5 text-caption font-semibold text-on-primary"
+        >
           {dragStrings.liftedBadge}
         </span>
       )}
@@ -720,19 +735,13 @@ function MatchingSlotRow({
       onUnpair();
       return;
     }
-    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
-      event.preventDefault();
-      onNavigate(event.currentTarget, 1);
-    } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
-      event.preventDefault();
-      onNavigate(event.currentTarget, -1);
-    }
+    handleArrowNavigation(event, onNavigate);
   }
 
   return (
-    <li className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-surface p-3 sm:flex-row sm:items-center sm:gap-3">
-      <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
-        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-50 text-label font-bold text-primary-text">
+    <li className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-surface p-3 max-sm:scroll-mt-[calc(var(--attempt-sticky-top,0.5rem)+40dvh)] sm:flex-row sm:items-center sm:gap-3 @max-[16rem]:gap-1.5 @max-[16rem]:p-1.5">
+      <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center @max-[16rem]:gap-1.5">
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-50 text-label font-bold text-primary-text @max-[16rem]:size-6">
           {index + 1}
         </span>
         <span data-exam-content className="min-w-0 flex-1 wrap-break-word text-title text-text">
@@ -745,7 +754,7 @@ function MatchingSlotRow({
         data-matching-slot={item.id}
         data-slot-filled={picked ? "true" : "false"}
         className={cn(
-          "flex w-full min-w-0 items-stretch gap-1.5 rounded-lg p-1 transition-colors duration-150 motion-reduce:transition-none sm:w-[min(100%,18rem)] sm:shrink-0",
+          "flex w-full min-w-0 items-stretch gap-1.5 rounded-lg p-1 transition-colors duration-150 motion-reduce:transition-none sm:w-[min(100%,18rem)] sm:shrink-0 @max-[16rem]:flex-col",
           isOver && !locked
             ? "border-2 border-primary-600 bg-primary-50"
             : picked
@@ -771,7 +780,8 @@ function MatchingSlotRow({
           {...(draggableEnabled ? listeners : undefined)}
           className={cn(
             "flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors duration-150 motion-reduce:transition-none",
-            "[&_img]:h-auto [&_img]:max-h-24 [&_img]:max-w-full [&_img]:object-contain",
+            "@max-[16rem]:flex-wrap @max-[16rem]:gap-1 @max-[16rem]:px-1.5 @max-[16rem]:py-1.5",
+            "[&_img]:h-auto [&_img]:max-h-24 [&_img]:max-w-full [&_img]:object-contain [&_.katex-display]:max-w-full [&_.katex-display]:overflow-x-auto [&_.katex]:max-w-full",
             picked
               ? cn(
                   "border bg-surface text-text shadow-xs touch-manipulation select-none",
@@ -793,10 +803,18 @@ function MatchingSlotRow({
           {picked ? (
             <>
               <span className="sr-only">{dragStrings.slotFilledPrefix(index + 1)} </span>
-              {!locked && <GripVertical aria-hidden className="size-4 shrink-0 text-text-muted" />}
-              <MatchOptionContent letter={picked.letter} html={picked.item.content} wrap className="min-w-0 flex-1 text-left" />
+              {!locked && <GripVertical aria-hidden className="size-4 shrink-0 text-text-muted @max-[16rem]:hidden" />}
+              <MatchOptionContent
+                letter={picked.letter}
+                html={picked.item.content}
+                wrap
+                className="min-w-0 flex-1 text-left @max-[16rem]:w-full @max-[16rem]:flex-none"
+              />
               {isSlotLifted && (
-                <span className="shrink-0 rounded-full bg-primary-fill px-2 py-0.5 text-caption font-semibold text-on-primary">
+                <span
+                  aria-hidden="true"
+                  className="shrink-0 rounded-full bg-primary-fill px-2 py-0.5 text-caption font-semibold text-on-primary"
+                >
                   {dragStrings.liftedBadge}
                 </span>
               )}
@@ -816,7 +834,7 @@ function MatchingSlotRow({
             aria-label={strings.matchClear(index + 1)}
             onClick={onUnpair}
             className={cn(
-              "grid size-9 shrink-0 place-items-center self-center rounded-md text-text-secondary hover:bg-surface hover:text-text disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:size-11",
+              "grid size-9 shrink-0 place-items-center self-center rounded-md text-text-secondary hover:bg-surface hover:text-text disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:size-11 @max-[16rem]:self-end",
               coarseTarget,
               focusRing,
             )}
