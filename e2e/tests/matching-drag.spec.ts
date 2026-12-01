@@ -94,7 +94,7 @@ async function dragByMouse(page: Page, from: Locator, to: { x: number; y: number
 
 async function readPairs(page: Page, sampleKey: string): Promise<Record<string, string | null>> {
   const raw = await page.getByTestId(`value-${sampleKey}`).textContent();
-  return ((JSON.parse(raw ?? "{}") as { pairs?: Record<string, string | null> }).pairs ?? {});
+  return (JSON.parse(raw ?? "null") as { pairs?: Record<string, string | null> } | null)?.pairs ?? {};
 }
 
 async function expectButtonsAtLeast44(scope: Locator, scopeName: string): Promise<void> {
@@ -109,15 +109,9 @@ async function expectButtonsAtLeast44(scope: Locator, scopeName: string): Promis
   }
 }
 
-// @dnd-kit/core default autoScroll threshold is 20% of viewport height on top and bottom edges.
-const AUTO_SCROLL_EDGE_RATIO = 0.2;
-const NEUTRAL_ZONE_MIN_RATIO = 0.25;
-const NEUTRAL_ZONE_MAX_RATIO = 0.75;
-const ADJUST_TOP_EDGE_RATIO = 0.14;
-const ADJUST_BOTTOM_EDGE_RATIO = 0.86;
+const EDGE_SCROLL_RIM_PX = 16;
 const SLOT_CLEARANCE_PX = 8;
 const SCROLL_STABLE_FRAMES = 5;
-const MAX_SLOT_CENTER_ATTEMPTS = 6;
 const AUTO_SCROLL_WAIT_TIMEOUT_MS = 5000;
 
 interface SlotDragGeometry {
@@ -131,6 +125,13 @@ interface SlotDragGeometry {
   slotRight: number;
   slotCenterX: number;
   slotCenterY: number;
+}
+
+interface SlotOverSnapshot {
+  isOver: boolean;
+  insideLiveRect: boolean;
+  belowTray: boolean;
+  scrollStable: boolean;
 }
 
 async function dispatchTouchMove(cdp: CDPSession, x: number, y: number): Promise<void> {
@@ -167,14 +168,32 @@ async function readSlotDragGeometry(page: Page, sampleKey: string, slotId: strin
   return geo!;
 }
 
-function isSlotReadyInNeutralZone(geo: SlotDragGeometry): boolean {
-  const neutralTop = geo.viewportHeight * NEUTRAL_ZONE_MIN_RATIO;
-  const neutralBottom = geo.viewportHeight * NEUTRAL_ZONE_MAX_RATIO;
-  return (
-    geo.slotTop >= geo.trayBottom + SLOT_CLEARANCE_PX &&
-    geo.slotBottom <= geo.viewportHeight &&
-    geo.slotCenterY >= neutralTop &&
-    geo.slotCenterY <= neutralBottom
+async function readSlotOverSnapshot(
+  page: Page,
+  sampleKey: string,
+  slotId: string,
+  x: number,
+  y: number,
+  expectedScrollY: number,
+): Promise<SlotOverSnapshot | null> {
+  return page.evaluate(
+    ({ key, slot, px, py, scrollY }) => {
+      const trayEl = document.querySelector(`[data-sample="${key}"] [data-matching-tray]`);
+      const slotEl = document.querySelector(`[data-sample="${key}"] [data-matching-slot="${slot}"]`);
+      if (!trayEl || !slotEl) return null;
+      const trayRect = trayEl.getBoundingClientRect();
+      const slotRect = slotEl.getBoundingClientRect();
+      return {
+        isOver:
+          slotEl.getAttribute("data-slot-over") === "true" &&
+          slotEl.classList.contains("border-2") &&
+          !slotEl.classList.contains("border-dashed"),
+        insideLiveRect: px >= slotRect.left && px <= slotRect.right && py >= slotRect.top && py <= slotRect.bottom,
+        belowTray: slotRect.top >= trayRect.bottom,
+        scrollStable: Math.abs(window.scrollY - scrollY) < 1,
+      };
+    },
+    { key: sampleKey, slot: slotId, px: x, py: y, scrollY: expectedScrollY },
   );
 }
 
@@ -308,7 +327,7 @@ test.describe("Ghép đôi kéo thả trên trang thử (T3)", () => {
 
       await sample.locator('[data-matching-card="r4"]').tap();
       await sample.locator('[data-matching-slot-button="l3"]').tap();
-      expect(await readPairs(page, "matching")).toEqual({ l1: null, l2: null, l3: "r4", l4: null });
+      await expect.poll(() => readPairs(page, "matching")).toEqual({ l1: null, l2: null, l3: "r4", l4: null });
 
       const tray = sample.locator("[data-matching-tray]");
       await sample.evaluate((el) => el.scrollIntoView({ block: "start" }));
@@ -333,7 +352,7 @@ test.describe("Ghép đôi kéo thả trên trang thử (T3)", () => {
           type: "touchEnd",
           touchPoints: [],
         });
-        expect(await readPairs(page, "matching")).toEqual({ l1: null, l2: null, l3: "r4", l4: null });
+        await expect.poll(() => readPairs(page, "matching")).toEqual({ l1: null, l2: null, l3: "r4", l4: null });
 
         await sample.evaluate((el) => el.scrollIntoView({ block: "start" }));
         trayBox = (await tray.boundingBox())!;
@@ -364,7 +383,7 @@ test.describe("Ghép đôi kéo thả trên trang thử (T3)", () => {
       } finally {
         await cdp.detach();
       }
-      expect(await readPairs(page, "matching")).toEqual({ l1: "r1", l2: null, l3: "r4", l4: null });
+      await expect.poll(() => readPairs(page, "matching")).toEqual({ l1: "r1", l2: null, l3: "r4", l4: null });
     } finally {
       await context.close();
     }
@@ -435,53 +454,25 @@ test.describe("Ghép đôi kéo thả trên trang thử (T3)", () => {
 
         let { geo, neutral } = await parkAndSettle();
 
-        for (let attempt = 1; !isSlotReadyInNeutralZone(geo); attempt += 1) {
-          const neutralTop = geo.viewportHeight * NEUTRAL_ZONE_MIN_RATIO;
-          const neutralBottom = geo.viewportHeight * NEUTRAL_ZONE_MAX_RATIO;
-          if (attempt > MAX_SLOT_CENTER_ATTEMPTS) {
-            throw new Error(
-              `Không đưa được ô l1 vào vùng trung tính [${neutralTop}, ${neutralBottom}] sau ${MAX_SLOT_CENTER_ATTEMPTS} lượt ` +
-                `(scrollY=${geo.scrollY}, trayBottom=${geo.trayBottom}, slotTop=${geo.slotTop}, slotBottom=${geo.slotBottom}, slotCenterY=${geo.slotCenterY})`,
-            );
-          }
-
-          if (geo.slotTop < geo.trayBottom + SLOT_CLEARANCE_PX || geo.slotCenterY < neutralTop) {
-            await dispatchTouchMove(cdp, neutral.x, geo.viewportHeight * ADJUST_TOP_EDGE_RATIO);
-            await page.waitForFunction(
-              ({ minCenterY, clearance }) => {
-                const trayEl = document.querySelector('[data-sample="matching"] [data-matching-tray]');
-                const slotEl = document.querySelector('[data-sample="matching"] [data-matching-slot="l1"]');
-                if (!trayEl || !slotEl) return false;
-                const trayRect = trayEl.getBoundingClientRect();
-                const slotRect = slotEl.getBoundingClientRect();
-                const centerY = slotRect.top + slotRect.height / 2;
-                return slotRect.top >= trayRect.bottom + clearance && centerY >= minCenterY;
-              },
-              { minCenterY: neutralTop, clearance: SLOT_CLEARANCE_PX },
-              { timeout: AUTO_SCROLL_WAIT_TIMEOUT_MS },
-            );
-          } else {
-            await dispatchTouchMove(cdp, neutral.x, geo.viewportHeight * ADJUST_BOTTOM_EDGE_RATIO);
-            await page.waitForFunction(
-              (maxCenterY) => {
-                const slotEl = document.querySelector('[data-sample="matching"] [data-matching-slot="l1"]');
-                if (!slotEl) return false;
-                const slotRect = slotEl.getBoundingClientRect();
-                const centerY = slotRect.top + slotRect.height / 2;
-                return centerY <= maxCenterY && slotRect.bottom <= window.innerHeight;
-              },
-              neutralBottom,
-              { timeout: AUTO_SCROLL_WAIT_TIMEOUT_MS },
-            );
-          }
-
+        if (geo.slotBottom > geo.viewportHeight) {
+          await dispatchTouchMove(cdp, neutral.x, geo.viewportHeight - 8);
+          await page.waitForFunction(
+            () => {
+              const slotEl = document.querySelector('[data-sample="matching"] [data-matching-slot="l1"]');
+              if (!slotEl) return false;
+              return slotEl.getBoundingClientRect().bottom <= window.innerHeight;
+            },
+            undefined,
+            { timeout: AUTO_SCROLL_WAIT_TIMEOUT_MS },
+          );
           ({ geo, neutral } = await parkAndSettle());
         }
 
         expect(geo.scrollY).toBeLessThan(beforeScrollY);
         expect(geo.slotTop).toBeGreaterThanOrEqual(geo.trayBottom);
-        expect(geo.slotCenterY).toBeGreaterThan(geo.viewportHeight * AUTO_SCROLL_EDGE_RATIO);
-        expect(geo.slotCenterY).toBeLessThan(geo.viewportHeight * (1 - AUTO_SCROLL_EDGE_RATIO));
+        expect(geo.slotBottom).toBeLessThanOrEqual(geo.viewportHeight);
+        expect(geo.slotCenterY).toBeGreaterThan(EDGE_SCROLL_RIM_PX);
+        expect(geo.slotCenterY).toBeLessThan(geo.viewportHeight - EDGE_SCROLL_RIM_PX);
 
         const dropPoint = { x: geo.slotCenterX, y: geo.slotCenterY };
         const settledScrollY = geo.scrollY;
@@ -492,37 +483,25 @@ test.describe("Ghép đôi kéo thả trên trang thử (T3)", () => {
         await expect(overlay).toBeVisible();
 
         await expect
-          .poll(
-            () =>
-              page.evaluate(
-                ({ x, y, expectedScrollY }) => {
-                  const trayEl = document.querySelector('[data-sample="matching"] [data-matching-tray]');
-                  const slotEl = document.querySelector('[data-sample="matching"] [data-matching-slot="l1"]');
-                  if (!trayEl || !slotEl) return null;
-                  const trayRect = trayEl.getBoundingClientRect();
-                  const slotRect = slotEl.getBoundingClientRect();
-                  return {
-                    // MatchingSlotRow applies border-2 without border-dashed exclusively when isOver && !locked.
-                    isOver: slotEl.classList.contains("border-2") && !slotEl.classList.contains("border-dashed"),
-                    insideLiveRect: x >= slotRect.left && x <= slotRect.right && y >= slotRect.top && y <= slotRect.bottom,
-                    belowTray: slotRect.top >= trayRect.bottom,
-                    scrollStable: Math.abs(window.scrollY - expectedScrollY) < 1,
-                  };
-                },
-                { x: dropPoint.x, y: dropPoint.y, expectedScrollY: settledScrollY },
-              ),
-            {
-              message: "ô l1 phải hiện trạng thái isOver và nằm dưới ngón tay trong rect sống trước khi thả",
-              intervals: [25, 50, 100],
-              timeout: AUTO_SCROLL_WAIT_TIMEOUT_MS,
-            },
-          )
+          .poll(() => readSlotOverSnapshot(page, "matching", "l1", dropPoint.x, dropPoint.y, settledScrollY), {
+            message: "ô l1 phải hiện trạng thái isOver và nằm dưới ngón tay trong rect sống trước khi thả",
+            intervals: [25, 50, 100],
+            timeout: AUTO_SCROLL_WAIT_TIMEOUT_MS,
+          })
           .toEqual({
             isOver: true,
             insideLiveRect: true,
             belowTray: true,
             scrollStable: true,
           });
+
+        await waitForScrollYToSettle(page);
+        expect(await readSlotOverSnapshot(page, "matching", "l1", dropPoint.x, dropPoint.y, settledScrollY)).toEqual({
+          isOver: true,
+          insideLiveRect: true,
+          belowTray: true,
+          scrollStable: true,
+        });
 
         await cdp.send("Input.dispatchTouchEvent", {
           type: "touchEnd",
@@ -536,6 +515,184 @@ test.describe("Ghép đôi kéo thả trên trang thử (T3)", () => {
       await context.close();
     }
   });
+
+  for (const { sampleKey, cardId, slotId, expectedPairs } of [
+    {
+      sampleKey: "matching",
+      cardId: "r1",
+      slotId: "l1",
+      expectedPairs: { l1: "r1", l2: null, l3: null, l4: null },
+    },
+    {
+      sampleKey: "matchingRich",
+      cardId: "mr-r1",
+      slotId: "mr-l1",
+      expectedPairs: {
+        "mr-l1": "mr-r1",
+        "mr-l2": null,
+        "mr-l3": null,
+        "mr-l4": null,
+        "mr-l5": null,
+        "mr-l6": null,
+      },
+    },
+  ] as const) {
+    test(`390 px cảm ứng (${sampleKey}): giữ yên >= 500 ms trên ${slotId} hiện trọn trong vùng 20 % đáy không trôi và thả trúng`, async () => {
+      const { context, page } = await openDragKit({ viewport: { width: 390, height: 844 }, hasTouch: true });
+      try {
+        const sample = page.locator(`[data-sample="${sampleKey}"]`);
+        await sample.evaluate((el) => el.scrollIntoView({ block: "start" }));
+
+        const targetScrollY = await page.evaluate(
+          ({ key, slot }) => {
+            const slotEl = document.querySelector(`[data-sample="${key}"] [data-matching-slot="${slot}"]`);
+            if (!slotEl) return null;
+            const rect = slotEl.getBoundingClientRect();
+            return Math.max(0, Math.round(rect.bottom + window.scrollY - (window.innerHeight - 10)));
+          },
+          { key: sampleKey, slot: slotId },
+        );
+        expect(targetScrollY).not.toBeNull();
+        await page.evaluate((y) => window.scrollTo(0, y), targetScrollY!);
+
+        const geo = await readSlotDragGeometry(page, sampleKey, slotId);
+        const maxScrollY = await page.evaluate(
+          () => document.documentElement.scrollHeight - window.innerHeight,
+        );
+        expect(maxScrollY - geo.scrollY).toBeGreaterThan(100);
+        expect(geo.slotTop).toBeGreaterThanOrEqual(geo.trayBottom);
+        expect(geo.slotBottom).toBeLessThanOrEqual(geo.viewportHeight);
+        expect(geo.slotCenterY).toBeGreaterThanOrEqual(geo.viewportHeight * 0.8);
+        expect(geo.slotCenterY).toBeLessThan(geo.viewportHeight - EDGE_SCROLL_RIM_PX);
+
+        const fromBox = (await sample.locator(`[data-matching-card="${cardId}"]`).boundingBox())!;
+        expect(fromBox).not.toBeNull();
+        const from = { x: fromBox.x + fromBox.width / 2, y: fromBox.y + fromBox.height / 2 };
+        expect(from.y).toBeGreaterThan(EDGE_SCROLL_RIM_PX);
+        expect(from.y).toBeLessThan(geo.viewportHeight - EDGE_SCROLL_RIM_PX);
+
+        const to = { x: geo.slotCenterX, y: geo.slotCenterY };
+        const overlay = page.locator("[data-matching-drag-overlay]");
+
+        const cdp = await context.newCDPSession(page);
+        try {
+          await cdp.send("Input.dispatchTouchEvent", {
+            type: "touchStart",
+            touchPoints: [{ x: from.x, y: from.y, id: 1 }],
+          });
+          await expect(overlay).toBeVisible();
+
+          const steps = 8;
+          for (let i = 1; i <= steps; i += 1) {
+            const x = from.x + ((to.x - from.x) * i) / steps;
+            const y = from.y + ((to.y - from.y) * i) / steps;
+            await dispatchTouchMove(cdp, x, y);
+          }
+          await expect(overlay).toBeVisible();
+
+          await expect
+            .poll(
+              () =>
+                page.evaluate(
+                  ({ key, slot }) => {
+                    const slotEl = document.querySelector(`[data-sample="${key}"] [data-matching-slot="${slot}"]`);
+                    return slotEl?.getAttribute("data-slot-over") === "true";
+                  },
+                  { key: sampleKey, slot: slotId },
+                ),
+              { intervals: [20, 40, 80], timeout: AUTO_SCROLL_WAIT_TIMEOUT_MS },
+            )
+            .toBe(true);
+
+          const holdStats = await page.evaluate(
+            ({ key, slot }) =>
+              new Promise<{
+                durationMs: number;
+                frames: number;
+                maxScrollDrift: number;
+                maxTrayScrollDrift: number;
+                maxTopDrift: number;
+                maxBottomDrift: number;
+                allOver: boolean;
+              }>((resolve) => {
+                const trayEl = document.querySelector(`[data-sample="${key}"] [data-matching-tray]`);
+                const slotEl = document.querySelector(`[data-sample="${key}"] [data-matching-slot="${slot}"]`);
+                const initialScrollY = window.scrollY;
+                const initialTrayScrollTop = trayEl ? trayEl.scrollTop : 0;
+                const initialRect = slotEl?.getBoundingClientRect();
+                const initialTop = initialRect?.top ?? 0;
+                const initialBottom = initialRect?.bottom ?? 0;
+
+                let frames = 0;
+                let maxScrollDrift = 0;
+                let maxTrayScrollDrift = 0;
+                let maxTopDrift = 0;
+                let maxBottomDrift = 0;
+                let allOver = true;
+                const startedAt = performance.now();
+
+                const sampleFrame = () => {
+                  frames += 1;
+                  maxScrollDrift = Math.max(maxScrollDrift, Math.abs(window.scrollY - initialScrollY));
+                  if (trayEl) {
+                    maxTrayScrollDrift = Math.max(
+                      maxTrayScrollDrift,
+                      Math.abs(trayEl.scrollTop - initialTrayScrollTop),
+                    );
+                  }
+                  if (!slotEl) {
+                    allOver = false;
+                  } else {
+                    const rect = slotEl.getBoundingClientRect();
+                    maxTopDrift = Math.max(maxTopDrift, Math.abs(rect.top - initialTop));
+                    maxBottomDrift = Math.max(maxBottomDrift, Math.abs(rect.bottom - initialBottom));
+                    const over =
+                      slotEl.getAttribute("data-slot-over") === "true" &&
+                      slotEl.classList.contains("border-2") &&
+                      !slotEl.classList.contains("border-dashed");
+                    if (!over) allOver = false;
+                  }
+                  const elapsed = performance.now() - startedAt;
+                  if (elapsed >= 550) {
+                    resolve({
+                      durationMs: elapsed,
+                      frames,
+                      maxScrollDrift,
+                      maxTrayScrollDrift,
+                      maxTopDrift,
+                      maxBottomDrift,
+                      allOver,
+                    });
+                    return;
+                  }
+                  requestAnimationFrame(sampleFrame);
+                };
+                requestAnimationFrame(sampleFrame);
+              }),
+            { key: sampleKey, slot: slotId },
+          );
+
+          expect(holdStats.durationMs).toBeGreaterThanOrEqual(500);
+          expect(holdStats.frames).toBeGreaterThanOrEqual(10);
+          expect(holdStats.maxScrollDrift).toBeLessThan(1);
+          expect(holdStats.maxTrayScrollDrift).toBeLessThan(1);
+          expect(holdStats.maxTopDrift).toBeLessThan(1);
+          expect(holdStats.maxBottomDrift).toBeLessThan(1);
+          expect(holdStats.allOver).toBe(true);
+
+          await cdp.send("Input.dispatchTouchEvent", {
+            type: "touchEnd",
+            touchPoints: [],
+          });
+        } finally {
+          await cdp.detach();
+        }
+        await expect.poll(() => readPairs(page, sampleKey)).toEqual(expectedPairs);
+      } finally {
+        await context.close();
+      }
+    });
+  }
 
   for (const mode of ["light", "dark"] as const) {
     for (const lang of ["vi", "en"] as const) {
