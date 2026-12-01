@@ -139,11 +139,12 @@ export function ExamStructureList({
 
   const renderOption = (part: ExamPart, option: ExamPart["options"][number]) => {
     const choice = option.kind === "SUBJECT_CHOICE";
+    const current = selection?.kind === "option" && selection.optionId === option.id;
     const header = (
       <span className="flex flex-wrap items-center gap-x-1.5 pl-1 text-label font-medium text-text">
         {option.kind === "BRANCH" || choice ? <ExamName>{optionLabel(option, names)}</ExamName> : optionLabel(option, names)}
         {choice && (
-          <span className="text-caption font-normal text-text-muted">
+          <span className={cn("text-caption font-normal", current ? "text-text" : "text-text-muted")}>
             {t("pickSubjects", { count: option.chooseSubjects ?? 0 })}
           </span>
         )}
@@ -159,7 +160,7 @@ export function ExamStructureList({
       <li key={option.id} className="flex flex-col gap-0.5 border-l border-border pl-2">
         {choice ? (
           <ListItemButton
-            current={selection?.kind === "option" && selection.optionId === option.id}
+            current={current}
             onClick={() => onSelect({ kind: "option", partId: part.id, optionId: option.id })}
             subtle
           >

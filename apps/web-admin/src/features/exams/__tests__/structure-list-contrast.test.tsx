@@ -61,6 +61,37 @@ describe("D-90", () => {
     for (const name of others) expect(name.split(" ")).toEqual(["shrink-0", "text-caption", "text-text-muted"]);
   });
 
+  it.each([
+    ["o1", "text-text"],
+    ["o2", "text-text-muted"],
+  ])("option: %s %s", (id, color) => {
+    const option = (optionId: string, name: string) => ({
+      id: optionId,
+      kind: "SUBJECT_CHOICE" as const,
+      code: name,
+      name,
+      sections: [section(`${optionId}-s`, "AA")],
+      chooseSubjects: 2,
+      countsByPick: null,
+    });
+    renderWithProviders(
+      <ExamStructureList
+        parts={[{ ...parts[0]!, mode: "CHOICE", sections: [], options: [option("o1", "OPT1"), option("o2", "OPT2")] }]}
+        combinations={[]}
+        sectionStates={null}
+        selection={{ kind: "option", partId: "p1", optionId: "o1" }}
+        issues={[]}
+        names={{ subject: (code) => code, combination: (code) => code }}
+        onSelect={vi.fn()}
+      />,
+    );
+    const button = screen.getByRole("button", { name: new RegExp(id === "o1" ? "OPT1" : "OPT2") });
+    expect(button.hasAttribute("aria-current")).toBe(id === "o1");
+    const notes = button.querySelectorAll("span.text-caption.font-normal");
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.className.split(" ")).toEqual(["text-caption", "font-normal", color]);
+  });
+
   const cells = PRESET_PALETTES.flatMap((preset) =>
     (["light", "dark"] as ThemeMode[]).map((mode) => [preset.id, mode] as const),
   );
