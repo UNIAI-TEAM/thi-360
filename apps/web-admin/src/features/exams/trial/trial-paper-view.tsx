@@ -11,10 +11,11 @@ import {
   type EssayEditorProps,
   type KitQuestionOf,
   type QuestionBody as KitQuestionBody,
+  type QuestionProps,
 } from "@thi360/ui/question";
 import { AlertCircle, ArrowLeft, ChevronLeft, ChevronRight, Send } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { DISPLAY_NUMBER_FORMAT } from "../display-number";
 import {
   buildSetAnswerValue,
@@ -38,6 +39,9 @@ import type {
   PreviewTrialPart,
   PreviewTrialQuestion,
 } from "./types";
+
+/** Quay lui giao diện Ghép đôi của màn làm thử: đổi về "select". */
+const MATCHING_UI: NonNullable<QuestionProps["matchUi"]> = "drag";
 
 function LocalizedEssayEditor(props: EssayEditorProps) {
   const t = useTranslations("exams.trial.editor");
@@ -90,6 +94,17 @@ export function TrialPaperView({
   const t = useTranslations("exams.trial");
   const format = useFormatter();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const [headerHeight, setHeaderHeight] = useState(0);
+
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => setHeaderHeight(Math.ceil(el.getBoundingClientRect().height)));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const { registry: fallbackAudioRegistry } = useTrialAudioRegistry(
     audioRegistry ? undefined : paper,
     focusHeadingKey,
@@ -202,8 +217,11 @@ export function TrialPaperView({
   }, [initialExpiresAt, format]);
 
   return (
-    <div className="@container flex flex-col gap-5">
-      <header className="sticky top-0 z-10 -mx-4 border-b border-border bg-surface/95 px-4 py-3 backdrop-blur-xs sm:-mx-6 sm:px-6">
+    <div
+      style={headerHeight > 0 ? ({ "--attempt-sticky-top": `${headerHeight + 16}px` } as CSSProperties) : undefined}
+      className="@container flex flex-col gap-5"
+    >
+      <header ref={headerRef} className="sticky top-0 z-20 -mx-4 border-b border-border bg-surface/95 px-4 py-3 backdrop-blur-xs sm:-mx-6 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             <Button
@@ -317,7 +335,7 @@ export function TrialPaperView({
               answers={answers}
               onAnswerChange={onAnswerChange}
               audioRegistry={resolvedAudioRegistry}
-              audioDisabled={submitting}
+              locked={submitting}
               audioClosedReason={audioClosedReason}
               t={t}
             />
@@ -427,7 +445,7 @@ function TrialPartBody({
   answers,
   onAnswerChange,
   audioRegistry,
-  audioDisabled,
+  locked,
   audioClosedReason,
   t,
 }: {
@@ -436,7 +454,7 @@ function TrialPartBody({
   answers: Readonly<Record<string, KitAnswerValue>>;
   onAnswerChange: (questionId: string, value: KitAnswerValue) => void;
   audioRegistry: TrialAudioRegistry;
-  audioDisabled: boolean;
+  locked: boolean;
   audioClosedReason: AudioClosedReason | null;
   t: ReturnType<typeof useTranslations<"exams.trial">>;
 }) {
@@ -487,7 +505,7 @@ function TrialPartBody({
                 answers={answers}
                 onAnswerChange={onAnswerChange}
                 audioRegistry={audioRegistry}
-                audioDisabled={audioDisabled}
+                locked={locked}
                 audioClosedReason={audioClosedReason}
                 t={t}
               />
@@ -503,7 +521,7 @@ function TrialPartBody({
             answers={answers}
             onAnswerChange={onAnswerChange}
             audioRegistry={audioRegistry}
-            audioDisabled={audioDisabled}
+            locked={locked}
             audioClosedReason={audioClosedReason}
             t={t}
           />
@@ -519,7 +537,7 @@ function TrialBlockView({
   answers,
   onAnswerChange,
   audioRegistry,
-  audioDisabled,
+  locked,
   audioClosedReason,
   t,
 }: {
@@ -528,7 +546,7 @@ function TrialBlockView({
   answers: Readonly<Record<string, KitAnswerValue>>;
   onAnswerChange: (questionId: string, value: KitAnswerValue) => void;
   audioRegistry: TrialAudioRegistry;
-  audioDisabled: boolean;
+  locked: boolean;
   audioClosedReason: AudioClosedReason | null;
   t: ReturnType<typeof useTranslations<"exams.trial">>;
 }) {
@@ -551,7 +569,7 @@ function TrialBlockView({
           answers={answers}
           onAnswerChange={onAnswerChange}
           audioRegistry={audioRegistry}
-          audioDisabled={audioDisabled}
+          locked={locked}
           audioClosedReason={audioClosedReason}
           t={t}
         />
@@ -566,7 +584,7 @@ function TrialItemView({
   answers,
   onAnswerChange,
   audioRegistry,
-  audioDisabled,
+  locked,
   audioClosedReason,
   t,
 }: {
@@ -575,7 +593,7 @@ function TrialItemView({
   answers: Readonly<Record<string, KitAnswerValue>>;
   onAnswerChange: (questionId: string, value: KitAnswerValue) => void;
   audioRegistry: TrialAudioRegistry;
-  audioDisabled: boolean;
+  locked: boolean;
   audioClosedReason: AudioClosedReason | null;
   t: ReturnType<typeof useTranslations<"exams.trial">>;
 }) {
@@ -613,7 +631,7 @@ function TrialItemView({
           ownerKey={`${ownerPrefix}:set-${setItem.questionId ?? "0"}`}
           contextLabel={t("audio.setLabel", { name: setRangeName })}
           groupLabel={t("audio.setGroup", { name: setRangeName })}
-          disabled={audioDisabled}
+          disabled={locked}
           closedReason={audioClosedReason}
         />
         <QuestionSet
@@ -645,6 +663,8 @@ function TrialItemView({
                 onChange={childProps.onChange}
                 review={childProps.review}
                 headingLevel={childProps.headingLevel}
+                matchUi={MATCHING_UI}
+                locked={locked}
                 renderEditor={renderLocalizedEssayEditor}
               />
             );
@@ -657,7 +677,7 @@ function TrialItemView({
                   ownerKey={`${ownerPrefix}:child-${childProps.question.id}`}
                   contextLabel={t("audio.questionLabel", { name: childName })}
                   groupLabel={t("audio.group", { name: childName })}
-                  disabled={audioDisabled}
+                  disabled={locked}
                   closedReason={audioClosedReason}
                 />
                 {childQuestionEl}
@@ -689,7 +709,7 @@ function TrialItemView({
           ownerKey={`${ownerPrefix}:q-${qId}`}
           contextLabel={t("audio.questionLabel", { name: qName })}
           groupLabel={t("audio.group", { name: qName })}
-          disabled={audioDisabled}
+          disabled={locked}
           closedReason={audioClosedReason}
         />
         <Question
@@ -697,6 +717,8 @@ function TrialItemView({
           mode="answer"
           headingLevel={3}
           value={answers[qId] ?? null}
+          matchUi={MATCHING_UI}
+          locked={locked}
           renderEditor={renderLocalizedEssayEditor}
           onChange={(val) => onAnswerChange(qId, val)}
         />
