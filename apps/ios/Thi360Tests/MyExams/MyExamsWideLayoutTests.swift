@@ -68,6 +68,7 @@ final class MyExamsWideLayoutTests: XCTestCase {
             MyExamsFeedRegistry.shared.clear(for: padRouter)
             HistoryFeedRegistry.shared.clear(for: padRouter)
         }
+        var padFrames: [String: CGRect] = [:]
         let padShell = AdaptiveShellView(
             router: padRouter,
             preferences: stack.preferences,
@@ -78,17 +79,26 @@ final class MyExamsWideLayoutTests: XCTestCase {
         .environment(\.catalogOptionsCache, stack.optionsCache)
         .environment(\.brandPalette, .defaultLight)
         .environment(\.statusPalette, .light)
+        .environment(\.myExamsLayoutFrameObserver, { id, frame in padFrames[id] = frame })
 
-        let (padWindow, padController) = HostedViewInspector.host(
+        let padSize = CGSize(width: 1180, height: 820)
+        let (padWindow, _) = HostedViewInspector.host(
             padShell,
-            size: CGSize(width: 1180, height: 820),
+            size: padSize,
             sizeClass: .regular,
             settleSeconds: 0.2
         )
         defer { padWindow.isHidden = true }
 
-        let padText = HostedViewInspector.allStrings(in: padController.view, window: padWindow).joined(separator: "\n")
-        XCTAssertFalse(padText.contains("Chọn một bài thi để xem chi tiết."), "MyExams on iPad must not show a detail split placeholder")
+        try await MyExamsTestStackFactory.waitUntil(window: padWindow) { padFrames["myExams.moreExamsButton"] != nil }
+        HostedViewInspector.settle(window: padWindow, seconds: 0.1)
+        let padButtonFrame = try XCTUnwrap(padFrames["myExams.moreExamsButton"])
+        // The button is centered in My Exams; a second pane would pull it into the left half of the window.
+        XCTAssertGreaterThanOrEqual(
+            padButtonFrame.midX,
+            padSize.width / 2 - 8,
+            "MyExams on iPad must fill the whole detail column"
+        )
 
         let duoRouter = AppRouter(initialDestination: .myExams)
         defer {

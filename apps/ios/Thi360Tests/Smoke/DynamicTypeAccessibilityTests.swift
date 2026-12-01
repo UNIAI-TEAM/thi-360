@@ -200,7 +200,7 @@ final class DynamicTypeAccessibilityTests: XCTestCase {
         }
     }
 
-    func testMyExamsLandingDynamicTypeAndAccessibility() throws {
+    func testMyExamsLandingDynamicTypeAndAccessibility() async throws {
         let myExamsData = try ContractFixtureLoader.loadApiFixture("my-exams-list-200.json")
 
         for scale in requiredScales {
@@ -221,7 +221,11 @@ final class DynamicTypeAccessibilityTests: XCTestCase {
 
             let router = AppRouter(initialDestination: .myExams)
             defer { MyExamsFeedRegistry.shared.clear(for: router) }
+            await MyExamsFeedRegistry.shared
+                .feed(for: router, sessionStore: stack.sessionStore, connectivityMonitor: nil)
+                .loadOnAppear()
 
+            var reportedFrames: [String: CGRect] = [:]
             let view = AppRootView(
                 router: router,
                 preferences: stack.preferences,
@@ -230,6 +234,7 @@ final class DynamicTypeAccessibilityTests: XCTestCase {
                 idiomOverride: .phone
             )
             .environment(\.dynamicTypeSize, scale.swiftUISize)
+            .environment(\.myExamsLayoutFrameObserver, { id, frame in reportedFrames[id] = frame })
 
             try verifyScreen(
                 name: "MyExams",
@@ -237,6 +242,36 @@ final class DynamicTypeAccessibilityTests: XCTestCase {
                 scale: scale,
                 view: view
             )
+
+            for controlID in [
+                "myExams.moreExamsButton",
+                "myExams.checkingCard.viewOrder.DH261126000001",
+                "myExams.checkingCard.reload.EXAM-DEMO-01"
+            ] {
+                let frame = try XCTUnwrap(reportedFrames[controlID], "MyExams@\(scale.label) must render '\(controlID)'")
+                XCTAssertGreaterThanOrEqual(
+                    frame.width,
+                    minTouchTargetPt - touchTargetTolerancePt,
+                    "MyExams@\(scale.label) '\(controlID)' width \(frame.width)pt < \(minTouchTargetPt)pt"
+                )
+                XCTAssertGreaterThanOrEqual(
+                    frame.height,
+                    minTouchTargetPt - touchTargetTolerancePt,
+                    "MyExams@\(scale.label) '\(controlID)' height \(frame.height)pt < \(minTouchTargetPt)pt"
+                )
+            }
+            for (id, frame) in reportedFrames {
+                XCTAssertGreaterThanOrEqual(
+                    frame.minX,
+                    -horizontalOverflowTolerancePt,
+                    "MyExams@\(scale.label) '\(id)' overflows left edge (minX=\(frame.minX))"
+                )
+                XCTAssertLessThanOrEqual(
+                    frame.maxX,
+                    phoneSize.width + horizontalOverflowTolerancePt,
+                    "MyExams@\(scale.label) '\(id)' overflows \(phoneSize.width)pt width (maxX=\(frame.maxX))"
+                )
+            }
         }
     }
 
