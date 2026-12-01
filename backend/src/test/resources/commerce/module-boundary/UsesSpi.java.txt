@@ -1,0 +1,8 @@
+package vn.unicom.thi360.commerce.storefront.application;
+
+import vn.unicom.thi360.exam.spi.PublishedExamPort;
+
+class UsesSpi {
+    PublishedExamPort exams;
+    static final String SQL = "SELECT code FROM commerce.storefront_product WHERE exam_id = ?";
+}

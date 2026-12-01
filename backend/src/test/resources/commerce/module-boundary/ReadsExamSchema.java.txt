@@ -1,0 +1,6 @@
+package vn.unicom.thi360.commerce.storefront.application;
+
+class ReadsExamSchema {
+    static final String SQL = "SELECT p.structure_rules FROM exam.exam_kind_profile p "
+            + "JOIN exam.exam e ON e.kind_item_id = p.exam_item_id";
+}
