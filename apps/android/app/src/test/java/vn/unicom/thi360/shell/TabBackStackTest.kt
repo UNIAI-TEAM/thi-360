@@ -35,7 +35,6 @@ import org.robolectric.annotation.Config
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.shell.routes.AppNavigator
-import vn.unicom.thi360.shell.routes.RoutePlaceholderTestTags
 
 @RunWith(RobolectricTestRunner::class)
 class TabBackStackTest {
@@ -58,8 +57,8 @@ class TabBackStackTest {
                 preferences = AppPreferences(locale = AppLocale.VI),
                 navController = navController,
                 navigator = appNav,
-                homeExtraRoutes = {
-                    composable("home/test_form/{code}") { entry ->
+                myExamsExtraRoutes = {
+                    composable("my_exams/test_form/{code}") { entry ->
                         val code = entry.arguments?.getString("code").orEmpty()
                         var note by rememberSaveable { mutableStateOf("") }
                         val listState = rememberLazyListState()
@@ -72,11 +71,11 @@ class TabBackStackTest {
                         }
                         observedFirstVisible = listState.firstVisibleItemIndex
                         Column(modifier = Modifier.fillMaxSize()) {
-                            Text(text = "form:$code", modifier = Modifier.testTag("home_form_code"))
+                            Text(text = "form:$code", modifier = Modifier.testTag("form_code"))
                             OutlinedTextField(
                                 value = note,
                                 onValueChange = { note = it },
-                                modifier = Modifier.testTag("home_form_input"),
+                                modifier = Modifier.testTag("form_input"),
                             )
                             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                                 items(30) { i ->
@@ -91,53 +90,53 @@ class TabBackStackTest {
 
         val nav = checkNotNull(navigator)
 
-        // Open sub-route inside Home, type input and scroll.
-        composeRule.runOnIdle { nav.navController.navigate("home/test_form/X") }
-        composeRule.onNodeWithTag("home_form_code").assertTextContains("form:X")
-        composeRule.onNodeWithTag("home_form_input").performTextInput("saved-home-draft")
+        // Open sub-route inside MyExams, type input and scroll.
+        composeRule.runOnIdle { nav.navController.navigate("my_exams/test_form/X") }
+        composeRule.onNodeWithTag("form_code").assertTextContains("form:X")
+        composeRule.onNodeWithTag("form_input").performTextInput("saved-draft")
         composeRule.runOnIdle { scrollRequest = 10 }
         composeRule.waitForIdle()
         assertTrue("Expected scrolled list index >= 5, was $observedFirstVisible", observedFirstVisible >= 5)
 
-        // Switch to MyExams and open result/ATT-1 inside MyExams.
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
+        // Switch to History and open result/ATT-1 inside History.
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.History)).performClick()
         composeRule.waitForIdle()
         composeRule.runOnIdle { nav.openResult("ATT-1") }
         composeRule.onNodeWithTag(vn.unicom.thi360.feature.result.ResultTestTags.SCREEN).assertIsDisplayed()
         composeRule.onNodeWithTag(vn.unicom.thi360.feature.result.ResultTestTags.screenFor("ATT-1")).assertIsDisplayed()
 
-        // Switch to History and open result/ATT-2 inside History.
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.History)).performClick()
+        // Switch to Account and open result/ATT-2 inside Account.
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Account)).performClick()
         composeRule.waitForIdle()
         composeRule.runOnIdle { nav.openResult("ATT-2") }
         composeRule.onNodeWithTag(vn.unicom.thi360.feature.result.ResultTestTags.screenFor("ATT-2")).assertIsDisplayed()
 
-        // Back from History's result returns to History root.
+        // Back from Account's result returns to Account root.
         composeRule.runOnIdle { nav.back() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.History)).assertIsDisplayed()
+        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.Account)).assertIsDisplayed()
 
-        // Switch back to MyExams -> still on ATT-1; back returns to MyExams root.
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
+        // Switch back to History -> still on ATT-1; back returns to History root.
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.History)).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(vn.unicom.thi360.feature.result.ResultTestTags.screenFor("ATT-1")).assertIsDisplayed()
         composeRule.runOnIdle { nav.back() }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.History)).assertIsDisplayed()
+
+        // Switch back to MyExams -> sub-route X restored with exact typed text & scroll position.
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("form_code").assertIsDisplayed().assertTextContains("form:X")
+        composeRule.onNodeWithTag("form_input").assertTextContains("saved-draft")
+        assertTrue("MyExams scroll index must be restored, was $observedFirstVisible", observedFirstVisible >= 5)
+
+        // switchTab(MyExams, reload = true) pops MyExams stack to root and sends exactly one reload signal.
+        assertEquals(null, nav.reloadCounters.value[Destination.MyExams])
+        composeRule.runOnIdle { nav.switchTab(Destination.MyExams, reload = true) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).assertIsSelected()
         composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.MyExams)).assertIsDisplayed()
-
-        // Switch back to Home -> sub-route X restored with exact typed text & scroll position.
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Home)).performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("home_form_code").assertIsDisplayed().assertTextContains("form:X")
-        composeRule.onNodeWithTag("home_form_input").assertTextContains("saved-home-draft")
-        assertTrue("Home scroll index must be restored, was $observedFirstVisible", observedFirstVisible >= 5)
-
-        // switchTab(Home, reload = true) pops Home stack to root and sends exactly one reload signal.
-        assertEquals(null, nav.reloadCounters.value[Destination.Home])
-        composeRule.runOnIdle { nav.switchTab(Destination.Home, reload = true) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Home)).assertIsSelected()
-        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.Home)).assertIsDisplayed()
-        assertEquals(1L, nav.reloadCounters.value[Destination.Home])
+        assertEquals(1L, nav.reloadCounters.value[Destination.MyExams])
     }
 }

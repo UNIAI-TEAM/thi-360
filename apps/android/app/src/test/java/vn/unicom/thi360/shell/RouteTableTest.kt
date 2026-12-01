@@ -1,30 +1,18 @@
 package vn.unicom.thi360.shell
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import vn.unicom.thi360.core.legal.LegalId
 import vn.unicom.thi360.shell.routes.AppRoute
 import vn.unicom.thi360.shell.routes.AppRouteParser
-import vn.unicom.thi360.shell.routes.PaymentReturnLinkStore
 
 class RouteTableTest {
 
     @Test
     fun allB13RoutesRoundTripWithTypedParameters() {
-        val linkStore = PaymentReturnLinkStore()
-        val sampleLink = "https://thi360.zone17.click/payment/return?vnp_ResponseCode=00&vnp_TxnRef=ORD-1"
-
         val routes = listOf(
-            AppRoute.Catalog,
-            AppRoute.Product(code = "TOEIC-2026"),
-            AppRoute.Checkout(code = "TOEIC-2026"),
-            AppRoute.Checkout(code = "TOEIC-2026", seenVersionNo = 3, seenPrice = 199_000L),
-            AppRoute.PaymentResult.ByOrder(orderCode = "ORD-9988"),
-            AppRoute.PaymentResult.ByReturnLink(link = sampleLink),
             AppRoute.Orders,
             AppRoute.Order(orderCode = "ORD-9988"),
             AppRoute.MyExams,
@@ -42,29 +30,20 @@ class RouteTableTest {
         )
 
         for (route in routes) {
-            val subPath = AppRoute.buildSubPath(route, linkStore)
-            val parsed = AppRoute.parseOrNull(subPath, linkStore)
+            val subPath = AppRoute.buildSubPath(route)
+            val parsed = AppRoute.parseOrNull(subPath)
             assertEquals("Round-trip failed for $route via '$subPath'", route, parsed)
-
-            if (route is AppRoute.PaymentResult.ByReturnLink) {
-                assertFalse(
-                    "Return link query params must stay in memory, never serialized into route string",
-                    subPath.contains("vnp_"),
-                )
-                assertTrue(route.toString().contains("[REDACTED]"))
-            }
         }
     }
 
     @Test
     fun tabPrefixedRoutesAndDeleteAccountParseWithoutCollision() {
-        assertEquals(Destination.Home.route, "home")
         assertEquals(Destination.MyExams.route, "my_exams")
         assertEquals(Destination.History.route, "history")
         assertEquals(Destination.Account.route, "account")
 
-        assertEquals(AppRoute.Product("P1"), AppRouteParser.parse("home/product/P1"))
         assertEquals(AppRoute.Result("ATT-1"), AppRouteParser.parse("my_exams/result/ATT-1"))
+        assertEquals(AppRoute.Order("ORD-1"), AppRouteParser.parse("my_exams/order/ORD-1"))
         assertEquals(AppRoute.Result("ATT-1"), AppRouteParser.parse("history/result/ATT-1"))
         assertEquals(AppRoute.DeleteAccount, AppRouteParser.parse("account/account/delete"))
         assertEquals(AppRoute.DeleteAccount, AppRouteParser.parse("account/delete"))

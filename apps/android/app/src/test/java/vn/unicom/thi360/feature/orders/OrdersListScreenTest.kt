@@ -34,7 +34,6 @@ import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.core.ui.StaleBannerTestTags
-import vn.unicom.thi360.feature.orders.domain.PendingPaymentOrderStore
 import vn.unicom.thi360.feature.orders.ui.OrdersScreen
 import vn.unicom.thi360.feature.orders.ui.PaymentTestTags
 import vn.unicom.thi360.feature.orders.viewmodel.OrdersViewModel
@@ -107,8 +106,6 @@ class OrdersListScreenTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val vm = OrdersViewModel(
             gateway = PaymentTestFixtures.createGateway(harness),
-            pendingOrderStore = PendingPaymentOrderStore { harness.accountScopedStoreProvider.current() },
-            apiBaseUrl = harness.server.url("/"),
             scope = scope,
             usernameProvider = { "student.demo" },
         )
@@ -118,13 +115,10 @@ class OrdersListScreenTest {
                 Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
                     OrdersScreen(
                         viewModel = vm,
-                        paymentBrowser = RecordingPaymentBrowser(),
                         supportContact = SupportContact(),
                         onBack = {},
                         onOpenOrder = { openedOrder = it },
                         onOpenMyExams = { openedMyExams = true },
-                        onOpenCheckout = {},
-                        onOpenCatalog = {},
                         onSwitchAccount = {},
                     )
                 }
@@ -140,9 +134,7 @@ class OrdersListScreenTest {
             composeRule.onNodeWithText("Đơn của tôi").assertIsDisplayed()
             composeRule.onNodeWithText("student.demo", substring = true).assertIsDisplayed()
             composeRule.onNodeWithText("Bộ đề").assertIsDisplayed()
-            composeRule.onNodeWithText("Giữ giá tới 17:30").assertIsDisplayed()
             composeRule.onNodeWithText("250.000 đ").assertIsDisplayed()
-            composeRule.onNodeWithTag(PaymentTestTags.orderContinueButton("DH-PENDING-01")).assertIsDisplayed()
             composeRule.onNodeWithTag(PaymentTestTags.orderCancelButton("DH-PENDING-01")).assertIsDisplayed()
 
             composeRule.onNodeWithText("Đã nhận tiền, đang cấp bài thi").assertIsDisplayed()
@@ -154,49 +146,6 @@ class OrdersListScreenTest {
 
             composeRule.onNodeWithTag(PaymentTestTags.orderGoMyExamsButton("DH-DONE-03")).performClick()
             assertTrue(openedMyExams)
-        } finally {
-            scope.cancel()
-            harness.close()
-        }
-    }
-
-    @Test
-    fun emptyStateOpensCatalog() {
-        var openedCatalog = false
-        val harness = PaymentTestFixtures.createHarness {
-            respondApiFixture("GET", "/api/v1/me/orders", 200, "orders-list-200-empty.json")
-        }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        val vm = OrdersViewModel(
-            gateway = PaymentTestFixtures.createGateway(harness),
-            pendingOrderStore = PendingPaymentOrderStore { harness.accountScopedStoreProvider.current() },
-            apiBaseUrl = harness.server.url("/"),
-            scope = scope,
-            usernameProvider = { "student.demo" },
-        )
-        try {
-            vm.loadInitial()
-            composeRule.setContent {
-                Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
-                    OrdersScreen(
-                        viewModel = vm,
-                        paymentBrowser = RecordingPaymentBrowser(),
-                        supportContact = SupportContact(),
-                        onBack = {},
-                        onOpenOrder = {},
-                        onOpenMyExams = {},
-                        onOpenCheckout = {},
-                        onOpenCatalog = { openedCatalog = true },
-                        onSwitchAccount = {},
-                    )
-                }
-            }
-            composeRule.waitUntil(5_000) {
-                composeRule.onAllNodesWithTag(PaymentTestTags.ORDERS_EMPTY_STATE).fetchSemanticsNodes().isNotEmpty()
-            }
-            composeRule.onNodeWithText("Bạn chưa có đơn nào").assertIsDisplayed()
-            composeRule.onNodeWithTag(PaymentTestTags.ORDERS_EXPLORE_BUTTON).performClick()
-            assertTrue(openedCatalog)
         } finally {
             scope.cancel()
             harness.close()
@@ -246,8 +195,6 @@ class OrdersListScreenTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val vm = OrdersViewModel(
             gateway = PaymentTestFixtures.createGateway(harness),
-            pendingOrderStore = PendingPaymentOrderStore { harness.accountScopedStoreProvider.current() },
-            apiBaseUrl = harness.server.url("/"),
             scope = scope,
             usernameProvider = { "student.demo" },
         )
@@ -292,8 +239,6 @@ class OrdersListScreenTest {
         }
         val vm = OrdersViewModel(
             gateway = PaymentTestFixtures.createGateway(harness),
-            pendingOrderStore = PendingPaymentOrderStore { harness.accountScopedStoreProvider.current() },
-            apiBaseUrl = harness.server.url("/"),
             scope = scope,
             usernameProvider = { "student.demo" },
             clockMillis = { 1763632800000L }, // 2025-11-20T10:00:00Z -> 17:00 VN
@@ -305,13 +250,10 @@ class OrdersListScreenTest {
                     Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
                         OrdersScreen(
                             viewModel = vm,
-                            paymentBrowser = RecordingPaymentBrowser(),
                             supportContact = SupportContact(),
                             onBack = {},
                             onOpenOrder = {},
                             onOpenMyExams = {},
-                            onOpenCheckout = {},
-                            onOpenCatalog = {},
                             onSwitchAccount = {},
                         )
                     }

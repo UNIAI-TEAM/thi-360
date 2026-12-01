@@ -175,7 +175,6 @@ class PrepareAccessibilityTest {
                     onToggleSubject = {},
                     onStartAttempt = onStartAttempt,
                     onContinueAttempt = {},
-                    onBuyMoreAttempts = {},
                     onRetryWaiting = {},
                     onLeaveWaiting = {},
                 )

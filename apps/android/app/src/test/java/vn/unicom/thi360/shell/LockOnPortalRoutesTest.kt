@@ -42,7 +42,6 @@ import vn.unicom.thi360.core.session.SessionState
 import vn.unicom.thi360.core.storage.Tokens
 import vn.unicom.thi360.feature.lock.LockTestTags
 import vn.unicom.thi360.shell.routes.AppNavigator
-import vn.unicom.thi360.shell.routes.RoutePlaceholderTestTags
 import vn.unicom.thi360.testing.ContractFakeServer
 
 @RunWith(RobolectricTestRunner::class)
@@ -99,8 +98,8 @@ class LockOnPortalRoutesTest {
                 validateOnLaunch = false,
                 biometricController = controller,
                 biometricAuthenticator = FakeBiometricAuthenticator(BiometricPromptResult.Success(null)),
-                homeExtraRoutes = {
-                    composable("home/lock_draft/{code}") { entry ->
+                myExamsExtraRoutes = {
+                    composable("my_exams/lock_draft/{code}") { entry ->
                         val code = entry.arguments?.getString("code").orEmpty()
                         var answer by rememberSaveable { mutableStateOf("") }
                         Column {
@@ -117,7 +116,7 @@ class LockOnPortalRoutesTest {
         }
 
         val nav = checkNotNull(navigator)
-        composeRule.runOnIdle { nav.navController.navigate("home/lock_draft/P-42") }
+        composeRule.runOnIdle { nav.navController.navigate("my_exams/lock_draft/P-42") }
         composeRule.onNodeWithTag("lock_sub_param").assertTextContains("draft:P-42")
         composeRule.onNodeWithTag("lock_sub_input").performTextInput("dap-an-dang-go")
 

@@ -118,13 +118,11 @@ class MyExamsAccessibilityTest {
             listTag = MyExamsTestTags.LIST,
             tags = listOf(
                 MyExamsTestTags.STALE_RETRY_BUTTON,
-                MyExamsTestTags.EXPLORE_BUTTON,
                 MyExamsTestTags.checkingViewOrderButton("A11Y-CHK"),
                 MyExamsTestTags.checkingReloadButton("A11Y-CHK"),
                 MyExamsTestTags.examCardContinue("A11Y-EX"),
                 MyExamsTestTags.examCardViewResult("A11Y-EX"),
                 MyExamsTestTags.examCardHistory("A11Y-EX"),
-                MyExamsTestTags.examCardBuyMore("A11Y-EX"),
             ),
         )
     }
@@ -140,30 +138,28 @@ class MyExamsAccessibilityTest {
             tags = listOf(
                 ShellTestTags.screenTitle(Destination.MyExams),
                 MyExamsTestTags.STALE_BANNER,
-                MyExamsTestTags.EXPLORE_BUTTON,
                 MyExamsTestTags.examCardContinue("A11Y-EX"),
                 MyExamsTestTags.examCardViewResult("A11Y-EX"),
                 MyExamsTestTags.examCardHistory("A11Y-EX"),
-                MyExamsTestTags.examCardBuyMore("A11Y-EX"),
             ),
         )
     }
 
     @Test
     fun myExamsFontScale200RemainsScrollableAndClickable() {
-        var clickedBuyMore = false
+        var openedHistory = false
         renderAtScale(2.0f) {
-            MyExamsSurface(onOpenCheckout = { clickedBuyMore = true })
+            MyExamsSurface(onOpenHistoryReset = { openedHistory = true })
         }
 
         composeRule.onNodeWithTag(MyExamsTestTags.LIST)
-            .performScrollToNode(hasTestTag(MyExamsTestTags.examCardBuyMore("A11Y-EX")))
-        composeRule.onNodeWithTag(MyExamsTestTags.examCardBuyMore("A11Y-EX"))
+            .performScrollToNode(hasTestTag(MyExamsTestTags.examCardHistory("A11Y-EX")))
+        composeRule.onNodeWithTag(MyExamsTestTags.examCardHistory("A11Y-EX"))
             .assertIsDisplayed()
             .assertHasClickAction()
             .performClick()
 
-        assertTrue("Buy more CTA must remain clickable at fontScale=2.0", clickedBuyMore)
+        assertTrue("History CTA must remain clickable at fontScale=2.0", openedHistory)
     }
 
     @Test
@@ -235,7 +231,7 @@ class MyExamsAccessibilityTest {
     }
 
     @Composable
-    private fun MyExamsSurface(onOpenCheckout: (String) -> Unit = {}) {
+    private fun MyExamsSurface(onOpenHistoryReset: () -> Unit = {}) {
         Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
             MyExamsScreen(
                 feedState = sampleMyExamsState(),
@@ -244,14 +240,12 @@ class MyExamsAccessibilityTest {
                 showCompactBrandHeader = true,
                 onPullToRefresh = {},
                 onRetry = {},
-                onExploreExams = {},
+                onOpenMoreExams = {},
                 onOpenOrder = {},
-                onOpenProduct = {},
                 onContinueAttempt = {},
                 onStartPrepare = {},
                 onOpenResult = {},
-                onOpenHistoryReset = {},
-                onOpenCheckout = onOpenCheckout,
+                onOpenHistoryReset = onOpenHistoryReset,
             )
         }
     }

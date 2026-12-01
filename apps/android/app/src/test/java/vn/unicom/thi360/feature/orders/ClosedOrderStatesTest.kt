@@ -1,6 +1,7 @@
 package vn.unicom.thi360.feature.orders
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -30,7 +31,6 @@ import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.feature.orders.domain.PaymentFormatters
 import vn.unicom.thi360.feature.orders.domain.PaymentStatusTone
-import vn.unicom.thi360.feature.orders.domain.PendingPaymentOrderStore
 import vn.unicom.thi360.feature.orders.ui.OrderDetailScreen
 import vn.unicom.thi360.feature.orders.ui.PaymentTestTags
 import vn.unicom.thi360.feature.orders.viewmodel.OrderDetailViewModel
@@ -69,8 +69,6 @@ class ClosedOrderStatesTest {
         val vm = OrderDetailViewModel(
             orderCode = PaymentTestFixtures.ORDER_CODE,
             gateway = PaymentTestFixtures.createGateway(harness),
-            pendingOrderStore = PendingPaymentOrderStore { harness.accountScopedStoreProvider.current() },
-            apiBaseUrl = harness.server.url("/"),
             scope = scope,
         )
         try {
@@ -79,14 +77,11 @@ class ClosedOrderStatesTest {
                 Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
                     OrderDetailScreen(
                         viewModel = vm,
-                        paymentBrowser = RecordingPaymentBrowser(),
                         supportContact = SupportContact(),
                         onBack = {},
                         onOpenOrders = {},
                         onOpenOrder = { openedReplacement = it },
                         onOpenMyExams = {},
-                        onOpenCheckout = {},
-                        onOpenCatalog = {},
                         onSwitchAccount = {},
                     )
                 }
@@ -95,7 +90,6 @@ class ClosedOrderStatesTest {
                 composeRule.onAllNodesWithTag(PaymentTestTags.ORDER_DETAIL_REPLACEMENT_BUTTON).fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithText("Đã thay thế").assertIsDisplayed()
-            composeRule.onNodeWithTag(PaymentTestTags.ORDER_DETAIL_CONTINUE_BUTTON).assertDoesNotExist()
             composeRule.onNodeWithTag(PaymentTestTags.ORDER_DETAIL_CANCEL_BUTTON).assertDoesNotExist()
             composeRule.onNodeWithText("Đã thay thế bằng đơn DH261126000099").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag(PaymentTestTags.ORDER_DETAIL_REPLACEMENT_BUTTON).performScrollTo().performClick()
@@ -128,8 +122,6 @@ class ClosedOrderStatesTest {
             val vm = OrderDetailViewModel(
                 orderCode = PaymentTestFixtures.ORDER_CODE,
                 gateway = PaymentTestFixtures.createGateway(harness),
-                pendingOrderStore = PendingPaymentOrderStore { harness.accountScopedStoreProvider.current() },
-                apiBaseUrl = harness.server.url("/"),
                 scope = scope,
             )
             try {
@@ -138,14 +130,11 @@ class ClosedOrderStatesTest {
                     Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
                         OrderDetailScreen(
                             viewModel = vm,
-                            paymentBrowser = RecordingPaymentBrowser(),
                             supportContact = SupportContact(),
                             onBack = {},
                             onOpenOrders = {},
                             onOpenOrder = {},
                             onOpenMyExams = {},
-                            onOpenCheckout = {},
-                            onOpenCatalog = {},
                             onSwitchAccount = {},
                         )
                     }
@@ -154,7 +143,6 @@ class ClosedOrderStatesTest {
                     composeRule.onAllNodesWithTag(PaymentTestTags.ORDER_DETAIL_STATE_CHIP).fetchSemanticsNodes().isNotEmpty()
                 }
                 composeRule.onNodeWithText(expectedLabel).assertIsDisplayed()
-                composeRule.onNodeWithTag(PaymentTestTags.ORDER_DETAIL_CONTINUE_BUTTON).assertDoesNotExist()
                 composeRule.onNodeWithTag(PaymentTestTags.ORDER_DETAIL_CANCEL_BUTTON).assertDoesNotExist()
             } finally {
                 scope.cancel()
@@ -164,8 +152,7 @@ class ClosedOrderStatesTest {
     }
 
     @Test
-    fun pendingOrderExpiringUpdatesOnReloadAndShowsOrderExpiredWithCreateNewOnStalePay() {
-        var openedCheckout: String? = null
+    fun stalePendingOrderRefusedOnCancelReloadsToExpired() {
         val harness = PaymentTestFixtures.createHarness {
             respondSequence(
                 "GET",
@@ -173,14 +160,12 @@ class ClosedOrderStatesTest {
                 { ContractFakeServer.apiFixtureResponse(200, "orders-detail-200-pending-payment.json") },
                 { ContractFakeServer.apiFixtureResponse(200, "orders-detail-200-expired.json") },
             )
-            respondApiFixture("POST", "/api/v1/me/orders/${PaymentTestFixtures.ORDER_CODE}/pay", 409, "orders-pay-409-order-expired.json")
+            respondApiFixture("POST", "/api/v1/me/orders/${PaymentTestFixtures.ORDER_CODE}/cancel", 409, "orders-cancel-409-order-not-pending.json")
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val vm = OrderDetailViewModel(
             orderCode = PaymentTestFixtures.ORDER_CODE,
             gateway = PaymentTestFixtures.createGateway(harness),
-            pendingOrderStore = PendingPaymentOrderStore { harness.accountScopedStoreProvider.current() },
-            apiBaseUrl = harness.server.url("/"),
             scope = scope,
         )
         try {
@@ -189,31 +174,26 @@ class ClosedOrderStatesTest {
                 Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
                     OrderDetailScreen(
                         viewModel = vm,
-                        paymentBrowser = RecordingPaymentBrowser(),
                         supportContact = SupportContact(),
                         onBack = {},
                         onOpenOrders = {},
                         onOpenOrder = {},
                         onOpenMyExams = {},
-                        onOpenCheckout = { openedCheckout = it },
-                        onOpenCatalog = {},
                         onSwitchAccount = {},
                     )
                 }
             }
             composeRule.waitUntil(5_000) {
-                composeRule.onAllNodesWithTag(PaymentTestTags.ORDER_DETAIL_CONTINUE_BUTTON).fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag(PaymentTestTags.ORDER_DETAIL_CANCEL_BUTTON).fetchSemanticsNodes().isNotEmpty()
             }
-            // Stale click on Continue Payment after 15-min window expired -> 409 ORDER_EXPIRED + reload updates badge to "Hết hạn" + "Tạo đơn mới"
-            composeRule.onNodeWithTag(PaymentTestTags.ORDER_DETAIL_CONTINUE_BUTTON).performClick()
+            composeRule.onNodeWithTag(PaymentTestTags.ORDER_DETAIL_CANCEL_BUTTON).performClick()
+            composeRule.onNodeWithTag(PaymentTestTags.CANCEL_DIALOG_CONFIRM).performClick()
             composeRule.waitUntilMainIdle {
-                composeRule.onAllNodesWithTag(PaymentTestTags.ORDER_DETAIL_CREATE_NEW_BUTTON).fetchSemanticsNodes().isNotEmpty() &&
-                    composeRule.onAllNodesWithText("Hết hạn").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithText("Hết hạn").fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithText("Hết hạn").assertIsDisplayed()
-            composeRule.onNodeWithText("Đơn đã hết hạn thanh toán. Vui lòng tạo đơn mới theo giá hiện tại.").assertIsDisplayed()
-            composeRule.onNodeWithTag(PaymentTestTags.ORDER_DETAIL_CREATE_NEW_BUTTON).performClick()
-            assertEquals("EXAM-DEMO-04", openedCheckout)
+            composeRule.onNodeWithTag(PaymentTestTags.CANCEL_DIALOG_ERROR)
+                .assertIsDisplayed()
+                .assertTextEquals("Đơn không còn ở trạng thái chờ thanh toán.")
         } finally {
             scope.cancel()
             harness.close()

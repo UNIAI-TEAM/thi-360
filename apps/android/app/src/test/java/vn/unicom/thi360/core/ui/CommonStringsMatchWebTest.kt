@@ -5,7 +5,6 @@ import javax.xml.parsers.DocumentBuilderFactory
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -101,9 +100,6 @@ class CommonStringsMatchWebTest {
             "storefront_format_PART" to "storefront.format.PART",
             "storefront_format_SUBJECT" to "storefront.format.SUBJECT",
             "storefront_review" to "storefront.review",
-            "storefront_units_attempts" to "storefront.units.attempts",
-            "storefront_units_attemptsPerExam" to "storefront.units.attemptsPerExam",
-            "storefront_units_minutes" to "storefront.units.minutes",
             "storefront_units_questions" to "storefront.units.questions",
         )
 

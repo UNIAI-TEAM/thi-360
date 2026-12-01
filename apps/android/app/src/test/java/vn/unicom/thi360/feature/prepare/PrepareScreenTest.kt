@@ -665,7 +665,7 @@ class PrepareScreenTest {
 
         val classExhausted = PrepareTestFixtures.prepareExhaustedVariant(
             source = GrantSourceView.Source.CLASS,
-            servingStatus = PREPARE_SERVING_PUBLISHED,
+            servingStatus = "PUBLISHED",
         ).copy(entitlementId = entClass)
         val discontinuedExhausted = PrepareTestFixtures.prepareExhaustedVariant(
             source = GrantSourceView.Source.PURCHASE,
@@ -684,37 +684,19 @@ class PrepareScreenTest {
             .assertTextContains("Bạn đã dùng hết lượt của bài này.", substring = true)
             .assertTextContains("Bạn đã dùng hết số lượt được giao cho bài thi này.", substring = true)
         composeRule.onNodeWithTag(PrepareTestTags.START_BUTTON).assertIsNotEnabled()
-        composeRule.onNodeWithTag(PrepareTestTags.BUY_MORE_BUTTON).assertDoesNotExist()
 
-        composeRule.runOnIdle { navigator.openPrepare(entDiscontinued.toString()) }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            runCatching {
-                composeRule.onNodeWithTag(PrepareTestTags.EXHAUSTED_BANNER)
-                    .assertTextContains("Bài thi này đã ngừng mở bán nên không thể mua thêm lượt.", substring = true)
-                true
-            }.getOrDefault(false)
+        listOf(entDiscontinued, entPurchase).forEach { entitlementId ->
+            composeRule.runOnIdle { navigator.openPrepare(entitlementId.toString()) }
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                runCatching {
+                    composeRule.onNodeWithTag(PrepareTestTags.EXHAUSTED_BANNER).assertIsDisplayed()
+                    composeRule.onNodeWithText("Bạn đã dùng hết số lượt được giao cho bài thi này.")
+                        .assertDoesNotExist()
+                    true
+                }.getOrDefault(false)
+            }
+            composeRule.onNodeWithTag(PrepareTestTags.START_BUTTON).assertIsNotEnabled()
         }
-        composeRule.onNodeWithTag(PrepareTestTags.START_BUTTON).assertIsNotEnabled()
-        composeRule.onNodeWithTag(PrepareTestTags.BUY_MORE_BUTTON).assertDoesNotExist()
-
-        composeRule.runOnIdle { navigator.openPrepare(entPurchase.toString()) }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            runCatching {
-                composeRule.onNodeWithTag(PrepareTestTags.BUY_MORE_BUTTON).assertIsDisplayed()
-                true
-            }.getOrDefault(false)
-        }
-        composeRule.onNodeWithTag(PrepareTestTags.EXHAUSTED_BANNER)
-            .assertTextContains("Bạn có thể mua thêm lượt để tiếp tục luyện tập bài thi này.", substring = true)
-        composeRule.onNodeWithTag(PrepareTestTags.START_BUTTON).assertIsNotEnabled()
-        composeRule.onNodeWithTag(PrepareTestTags.BUY_MORE_BUTTON).performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            navigator.navController.currentDestination?.route?.contains("checkout/") == true
-        }
-        assertEquals(
-            purchaseExhausted.examCode,
-            navigator.navController.currentBackStackEntry?.arguments?.getString(AppRoute.ARG_CODE),
-        )
     }
 
     @Test

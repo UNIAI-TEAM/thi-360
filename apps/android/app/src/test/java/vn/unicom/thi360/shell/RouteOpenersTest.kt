@@ -54,26 +54,17 @@ class RouteOpenersTest {
             }
 
     @Test
-    fun openProductCheckoutPaymentResultOrdersAndOrderPushOnCurrentTab() {
+    fun openOrdersAndOrderPushOnCurrentTab() {
         val (nav, controller) = mountShell()
 
-        composeRule.runOnIdle { nav.openProduct("PROD-1") }
-        assertEquals(listOf("home/catalog", "home/product/{code}"), controller.leafStack())
-
-        composeRule.runOnIdle { nav.openCheckout("PROD-1", seenVersionNo = 2, seenPrice = 99_000L) }
-        assertEquals(
-            listOf("home/catalog", "home/product/{code}", "home/${AppRoute.CHECKOUT_PATTERN}"),
-            controller.leafStack(),
-        )
-
-        composeRule.runOnIdle { nav.openPaymentResult(AppRoute.PaymentResult.ByOrder("ORD-1")) }
-        assertEquals("home/${AppRoute.PAYMENT_RESULT_PATTERN}", controller.currentDestination?.route)
-
         composeRule.runOnIdle { nav.openOrders() }
-        assertEquals("home/orders", controller.currentDestination?.route)
+        assertEquals(listOf("my_exams/my-exams", "my_exams/orders"), controller.leafStack())
 
         composeRule.runOnIdle { nav.openOrder("ORD-1") }
-        assertEquals("home/order/{orderCode}", controller.currentDestination?.route)
+        assertEquals(
+            listOf("my_exams/my-exams", "my_exams/orders", "my_exams/order/{orderCode}"),
+            controller.leafStack(),
+        )
     }
 
     @Test
@@ -182,8 +173,8 @@ class RouteOpenersTest {
         val (nav, controller) = mountShell()
         composeRule.runOnIdle { nav.switchTab(Destination.MyExams) }
         composeRule.runOnIdle { nav.openPrepare("ent-3") }
-        composeRule.runOnIdle { nav.switchTab(Destination.Home) }
-        composeRule.runOnIdle { nav.openProduct("PROD-9") }
+        composeRule.runOnIdle { nav.switchTab(Destination.Account) }
+        composeRule.runOnIdle { nav.openOrders() }
 
         // Switching to MyExams with reload = true clears prepare/ent-3 back to MyExams root.
         composeRule.runOnIdle { nav.switchTab(Destination.MyExams, reload = true) }
@@ -199,19 +190,12 @@ class RouteOpenersTest {
     }
 
     @Test
-    fun accountTabSupportsCrossRouteOrderCheckoutProductPrepareAttemptAndResultFlows() {
+    fun accountTabSupportsCrossRouteOrderPrepareAttemptAndResultFlows() {
         val (nav, controller) = mountShell()
 
         composeRule.runOnIdle { nav.switchTab(Destination.Account) }
         composeRule.runOnIdle { nav.openOrders() }
-        composeRule.runOnIdle { nav.openCheckout("MATH01", seenVersionNo = 1, seenPrice = 50_000L) }
-        assertEquals(
-            listOf("account/root", "account/orders", "account/${AppRoute.CHECKOUT_PATTERN}"),
-            controller.leafStack(),
-        )
-
-        composeRule.runOnIdle { nav.openProduct("MATH01") }
-        assertEquals("account/product/{code}", controller.currentDestination?.route)
+        assertEquals(listOf("account/root", "account/orders"), controller.leafStack())
 
         composeRule.runOnIdle { nav.openPrepare("ent-acc-1") }
         assertEquals("account/prepare/{entitlementId}", controller.currentDestination?.route)
@@ -224,8 +208,6 @@ class RouteOpenersTest {
             listOf(
                 "account/root",
                 "account/orders",
-                "account/${AppRoute.CHECKOUT_PATTERN}",
-                "account/product/{code}",
                 "account/result/{attemptId}",
             ),
             controller.leafStack(),
@@ -236,17 +218,17 @@ class RouteOpenersTest {
     }
 
     @Test
-    fun accountPinnedOpenersFromHomeSwitchTabAndPreserveHomeBackStack() {
+    fun accountPinnedOpenersFromMyExamsSwitchTabAndPreserveMyExamsBackStack() {
         val (nav, controller) = mountShell()
 
-        composeRule.runOnIdle { nav.openProduct("PROD-KEEP") }
-        assertEquals(listOf("home/catalog", "home/product/{code}"), controller.leafStack())
+        composeRule.runOnIdle { nav.openOrders() }
+        assertEquals(listOf("my_exams/my-exams", "my_exams/orders"), controller.leafStack())
 
         composeRule.runOnIdle { nav.openProfile() }
         assertEquals(listOf("account/root", "account/profile"), controller.leafStack())
 
-        composeRule.runOnIdle { nav.switchTab(Destination.Home) }
-        assertEquals(listOf("home/catalog", "home/product/{code}"), controller.leafStack())
+        composeRule.runOnIdle { nav.switchTab(Destination.MyExams) }
+        assertEquals(listOf("my_exams/my-exams", "my_exams/orders"), controller.leafStack())
 
         composeRule.runOnIdle { nav.openProfileVerifyEmail() }
         assertEquals(
@@ -254,21 +236,21 @@ class RouteOpenersTest {
             controller.leafStack(),
         )
 
-        composeRule.runOnIdle { nav.switchTab(Destination.Home) }
-        assertEquals(listOf("home/catalog", "home/product/{code}"), controller.leafStack())
+        composeRule.runOnIdle { nav.switchTab(Destination.MyExams) }
+        assertEquals(listOf("my_exams/my-exams", "my_exams/orders"), controller.leafStack())
 
         composeRule.runOnIdle { nav.openDeleteAccount() }
         assertEquals("account/account/delete", controller.currentDestination?.route)
         assertEquals("account/root", controller.leafStack().first())
 
-        composeRule.runOnIdle { nav.switchTab(Destination.Home) }
-        assertEquals(listOf("home/catalog", "home/product/{code}"), controller.leafStack())
+        composeRule.runOnIdle { nav.switchTab(Destination.MyExams) }
+        assertEquals(listOf("my_exams/my-exams", "my_exams/orders"), controller.leafStack())
 
         composeRule.runOnIdle { nav.openLegal(LegalId.TERMS) }
         assertEquals("account/legal/{id}", controller.currentDestination?.route)
         assertEquals("account/root", controller.leafStack().first())
 
-        composeRule.runOnIdle { nav.switchTab(Destination.Home) }
-        assertEquals(listOf("home/catalog", "home/product/{code}"), controller.leafStack())
+        composeRule.runOnIdle { nav.switchTab(Destination.MyExams) }
+        assertEquals(listOf("my_exams/my-exams", "my_exams/orders"), controller.leafStack())
     }
 }

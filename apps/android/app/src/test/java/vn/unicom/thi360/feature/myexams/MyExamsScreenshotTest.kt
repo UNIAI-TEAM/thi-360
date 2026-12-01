@@ -114,14 +114,12 @@ class MyExamsScreenshotTest {
                             showCompactBrandHeader = shellWidth == ShellWidth.Narrow,
                             onPullToRefresh = {},
                             onRetry = {},
-                            onExploreExams = {},
+                            onOpenMoreExams = {},
                             onOpenOrder = {},
-                            onOpenProduct = {},
                             onContinueAttempt = {},
                             onStartPrepare = {},
                             onOpenResult = {},
                             onOpenHistoryReset = {},
-                            onOpenCheckout = {},
                         )
                     }
                 }

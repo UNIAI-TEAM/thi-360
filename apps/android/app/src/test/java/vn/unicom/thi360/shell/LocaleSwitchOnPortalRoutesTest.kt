@@ -1,17 +1,19 @@
 package vn.unicom.thi360.shell
 
-import android.os.Looper
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -20,8 +22,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import vn.unicom.thi360.R
 import vn.unicom.thi360.core.config.Environment
 import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.InMemoryTokenStore
@@ -38,11 +40,7 @@ import vn.unicom.thi360.core.ui.LoadStateView
 import vn.unicom.thi360.feature.account.AccountProfileGateway
 import vn.unicom.thi360.feature.account.AccountTestTags
 import vn.unicom.thi360.feature.account.UserProfile
-import vn.unicom.thi360.feature.catalog.CatalogTestFixtures
-import vn.unicom.thi360.feature.catalog.LocalCatalogDependencies
-import vn.unicom.thi360.feature.catalog.ProductDetailTestTags
 import vn.unicom.thi360.shell.routes.AppNavigator
-import vn.unicom.thi360.shell.routes.RoutePlaceholderTestTags
 import vn.unicom.thi360.testing.ContractFakeServer
 
 @RunWith(RobolectricTestRunner::class)
@@ -76,38 +74,38 @@ class LocaleSwitchOnPortalRoutesTest {
         )
         var preferences by mutableStateOf(AppPreferences(locale = AppLocale.VI))
         var navigator: AppNavigator? = null
-        val catalogDeps = CatalogTestFixtures.createDeterministicFixtureDependencies()
 
         composeRule.setContent {
             val navController = rememberNavController()
             val appNav = AppNavigator(navController)
             navigator = appNav
-            CompositionLocalProvider(LocalCatalogDependencies provides catalogDeps) {
-                AppRoot(
-                    preferences = preferences,
-                    onSelectLocale = { preferences = preferences.copy(locale = it) },
-                    onSelectThemeMode = {},
-                    navController = navController,
-                    navigator = appNav,
-                    sessionManager = stack.sessionManager,
-                    validateOnLaunch = false,
-                    profileGateway = object : AccountProfileGateway {
-                        override suspend fun fetchProfile(): ApiResult<UserProfile> =
-                            ApiResult.Success(UserProfile("student.locale", "Học viên", "hv@thi360.vn", true))
-                    },
-                )
-            }
+            AppRoot(
+                preferences = preferences,
+                onSelectLocale = { preferences = preferences.copy(locale = it) },
+                onSelectThemeMode = {},
+                navController = navController,
+                navigator = appNav,
+                sessionManager = stack.sessionManager,
+                validateOnLaunch = false,
+                profileGateway = object : AccountProfileGateway {
+                    override suspend fun fetchProfile(): ApiResult<UserProfile> =
+                        ApiResult.Success(UserProfile("student.locale", "Học viên", "hv@thi360.vn", true))
+                },
+                myExamsExtraRoutes = {
+                    composable("my_exams/locale_probe/{code}") { entry ->
+                        Text(
+                            text = stringResource(R.string.common_retry) + " " +
+                                entry.arguments?.getString("code").orEmpty(),
+                            modifier = Modifier.testTag("locale_probe"),
+                        )
+                    }
+                },
+            )
         }
 
         val nav = checkNotNull(navigator)
-        composeRule.runOnIdle { nav.openProduct("EXAM-SERVER-ID-99") }
-        composeRule.waitUntil(10_000) {
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            composeRule.onAllNodesWithTag(ProductDetailTestTags.PRODUCT_CODE).fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(ProductDetailTestTags.PRODUCT_CODE)
-            .assertTextContains("Mã sản phẩm EXAM-SERVER-ID-99")
+        composeRule.runOnIdle { nav.navController.navigate("my_exams/locale_probe/EXAM-SERVER-ID-99") }
+        composeRule.onNodeWithTag("locale_probe").assertTextContains("Thử lại EXAM-SERVER-ID-99")
 
         // Switch to Account tab and change language to EN.
         composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Account)).performClick()
@@ -119,13 +117,13 @@ class LocaleSwitchOnPortalRoutesTest {
         // Session stays Active (never returns to Login).
         assertTrue(stack.sessionManager.state.value is SessionState.Active)
 
-        // Return to Home tab: sub-route parameter preserved while UI strings switched to English immediately.
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Home)).performClick()
+        // Return to My exams tab: sub-route parameter preserved while UI strings switched to English immediately.
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(ProductDetailTestTags.PRODUCT_CODE)
-            .assertTextContains("Product code EXAM-SERVER-ID-99")
-        composeRule.onNodeWithTag(ProductDetailTestTags.SCREEN).assertIsDisplayed()
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Home)).assertTextContains("Home")
+        composeRule.onNodeWithTag("locale_probe")
+            .assertIsDisplayed()
+            .assertTextContains("Retry EXAM-SERVER-ID-99")
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).assertTextContains("My exams")
     }
 
     @Test

@@ -4,7 +4,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -17,7 +16,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -205,7 +203,7 @@ class MyExamsStatesTest {
             }.getOrDefault(false)
         }
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Home)).performClick()
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.History)).performClick()
         composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runCatching {
@@ -236,7 +234,7 @@ class MyExamsStatesTest {
         }
 
         connectivity.setOnline(false)
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Home)).performClick()
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.History)).performClick()
         composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runCatching {
@@ -300,14 +298,12 @@ class MyExamsStatesTest {
                     showCompactBrandHeader = false,
                     onPullToRefresh = {},
                     onRetry = {},
-                    onExploreExams = {},
+                    onOpenMoreExams = {},
                     onOpenOrder = {},
-                    onOpenProduct = {},
                     onContinueAttempt = {},
                     onStartPrepare = {},
                     onOpenResult = {},
                     onOpenHistoryReset = {},
-                    onOpenCheckout = {},
                 )
             }
         }
@@ -341,13 +337,6 @@ class MyExamsStatesTest {
         }
 
         composeRule.onNodeWithText("Bạn chưa có bài thi nào").assertIsDisplayed()
-        composeRule.onNodeWithText("Chọn bài thi phù hợp trong danh mục để bắt đầu luyện tập.")
-            .assertIsDisplayed()
-        composeRule.onNodeWithTag(MyExamsTestTags.EMPTY_EXPLORE_BUTTON)
-            .assertTextContains("Khám phá bài thi")
-            .performClick()
-
-        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.Home)).assertIsDisplayed()
     }
 
     private fun createActiveStack() = Thi360ApiFactory.createSessionStack(

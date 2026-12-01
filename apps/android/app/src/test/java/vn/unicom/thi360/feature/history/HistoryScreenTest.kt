@@ -99,7 +99,6 @@ class HistoryScreenTest {
             .assertTextEquals("Lịch sử luyện thi")
         composeRule.onNodeWithTag(HistoryTestTags.COUNT_BADGE).assertTextEquals("7 lượt")
         composeRule.onNodeWithTag(HistoryTestTags.SUBTITLE).assertIsDisplayed()
-        composeRule.onNodeWithTag(ShellTestTags.PLACEHOLDER_EMPTY_TITLE).assertDoesNotExist()
 
         val req = server.lastRequest("GET", "/api/v1/me/attempts")!!
         val url = req.requestUrl!!
@@ -196,7 +195,7 @@ class HistoryScreenTest {
         }
 
         fakeClock.addAndGet(299_000L)
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Home)).performClick()
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.History)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             server.requestCount("GET", "/api/v1/me/attempts") == 3

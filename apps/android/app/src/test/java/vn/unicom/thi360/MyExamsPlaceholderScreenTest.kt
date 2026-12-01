@@ -81,7 +81,6 @@ class MyExamsPlaceholderScreenTest {
         composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.MyExams))
             .assertIsDisplayed()
             .assertTextEquals("Bài thi của tôi")
-        composeRule.onNodeWithTag(ShellTestTags.PLACEHOLDER_EMPTY_TITLE).assertDoesNotExist()
         assertEquals(1, server.requestCount("GET", "/api/v1/me/exams"))
     }
 
@@ -113,7 +112,6 @@ class MyExamsPlaceholderScreenTest {
         composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.MyExams))
             .assertIsDisplayed()
             .assertTextEquals("My exams")
-        composeRule.onNodeWithTag(ShellTestTags.PLACEHOLDER_EMPTY_TITLE).assertDoesNotExist()
     }
 
     private fun createActiveStack(locale: AppLocale) = Thi360ApiFactory.createSessionStack(

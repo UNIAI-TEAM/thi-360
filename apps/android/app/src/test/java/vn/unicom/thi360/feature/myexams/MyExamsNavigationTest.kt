@@ -137,11 +137,8 @@ class MyExamsNavigationTest {
             .getUnclippedBoundsInRoot()
         val historyRect = composeRule.onNodeWithTag(MyExamsTestTags.examCardHistory("EX-INP"))
             .getUnclippedBoundsInRoot()
-        val buyMoreRect = composeRule.onNodeWithTag(MyExamsTestTags.examCardBuyMore("EX-INP"))
-            .getUnclippedBoundsInRoot()
         assertTrue(continueRect.bottom <= viewResultRect.top)
         assertTrue(kotlin.math.abs((viewResultRect.top - historyRect.top).value) < 4f)
-        assertTrue(viewResultRect.bottom <= buyMoreRect.top)
 
         val nav = checkNotNull(capturedNavController)
         val initialExamsCalls = server.requestCount("GET", "/api/v1/me/exams")
@@ -166,12 +163,6 @@ class MyExamsNavigationTest {
         composeRule.runOnIdle { nav.popBackStack() }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag(MyExamsTestTags.examCardBuyMore("EX-INP")).performClick()
-        composeRule.waitForIdle()
-        assertEquals("EX-INP", nav.currentBackStackEntry?.arguments?.getString(AppRoute.ARG_CODE))
-        composeRule.runOnIdle { nav.popBackStack() }
-        composeRule.waitForIdle()
-
         composeRule.onNodeWithTag(MyExamsTestTags.LIST)
             .performScrollToNode(hasTestTag(MyExamsTestTags.examCardStart("EX-START")))
         composeRule.onNodeWithTag(MyExamsTestTags.examCardStart("EX-START")).performClick()
@@ -180,14 +171,6 @@ class MyExamsNavigationTest {
             startEntId.toString(),
             nav.currentBackStackEntry?.arguments?.getString(AppRoute.ARG_ENTITLEMENT_ID),
         )
-        composeRule.runOnIdle { nav.popBackStack() }
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag(MyExamsTestTags.LIST)
-            .performScrollToNode(hasTestTag(MyExamsTestTags.examCardRebuy("EX-START")))
-        composeRule.onNodeWithTag(MyExamsTestTags.examCardRebuy("EX-START")).performClick()
-        composeRule.waitForIdle()
-        assertEquals("EX-START", nav.currentBackStackEntry?.arguments?.getString(AppRoute.ARG_CODE))
     }
 
     @Test
@@ -212,14 +195,12 @@ class MyExamsNavigationTest {
                     showCompactBrandHeader = false,
                     onPullToRefresh = {},
                     onRetry = {},
-                    onExploreExams = {},
+                    onOpenMoreExams = {},
                     onOpenOrder = {},
-                    onOpenProduct = {},
                     onContinueAttempt = { opens.add(it) },
                     onStartPrepare = {},
                     onOpenResult = {},
                     onOpenHistoryReset = {},
-                    onOpenCheckout = {},
                     clickGuard = guard,
                 )
             }

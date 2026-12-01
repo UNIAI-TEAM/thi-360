@@ -31,7 +31,6 @@ import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.core.ui.StaleBannerTestTags
-import vn.unicom.thi360.feature.orders.domain.PendingPaymentOrderStore
 import vn.unicom.thi360.feature.orders.ui.OrderDetailScreen
 import vn.unicom.thi360.feature.orders.ui.PaymentTestTags
 import vn.unicom.thi360.feature.orders.viewmodel.OrderDetailViewModel
@@ -113,8 +112,6 @@ class OrderDetailScreenTest {
         val vm = OrderDetailViewModel(
             orderCode = PaymentTestFixtures.ORDER_CODE,
             gateway = PaymentTestFixtures.createGateway(harness),
-            pendingOrderStore = PendingPaymentOrderStore { harness.accountScopedStoreProvider.current() },
-            apiBaseUrl = harness.server.url("/"),
             scope = scope,
         )
         try {
@@ -123,14 +120,11 @@ class OrderDetailScreenTest {
                 Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
                     OrderDetailScreen(
                         viewModel = vm,
-                        paymentBrowser = RecordingPaymentBrowser(),
                         supportContact = SupportContact(),
                         onBack = {},
                         onOpenOrders = {},
                         onOpenOrder = {},
                         onOpenMyExams = {},
-                        onOpenCheckout = {},
-                        onOpenCatalog = {},
                         onSwitchAccount = {},
                     )
                 }
@@ -176,8 +170,6 @@ class OrderDetailScreenTest {
         val vm1 = OrderDetailViewModel(
             orderCode = PaymentTestFixtures.ORDER_CODE,
             gateway = PaymentTestFixtures.createGateway(notFoundHarness),
-            pendingOrderStore = PendingPaymentOrderStore { notFoundHarness.accountScopedStoreProvider.current() },
-            apiBaseUrl = notFoundHarness.server.url("/"),
             scope = scope1,
         )
         try {
@@ -186,14 +178,11 @@ class OrderDetailScreenTest {
                 Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
                     OrderDetailScreen(
                         viewModel = vm1,
-                        paymentBrowser = RecordingPaymentBrowser(),
                         supportContact = SupportContact(),
                         onBack = {},
                         onOpenOrders = { backToOrders = true },
                         onOpenOrder = {},
                         onOpenMyExams = {},
-                        onOpenCheckout = {},
-                        onOpenCatalog = {},
                         onSwitchAccount = { switchedAccount = true },
                     )
                 }
@@ -225,8 +214,6 @@ class OrderDetailScreenTest {
         val vm2 = OrderDetailViewModel(
             orderCode = PaymentTestFixtures.ORDER_CODE,
             gateway = PaymentTestFixtures.createGateway(staleHarness),
-            pendingOrderStore = PendingPaymentOrderStore { staleHarness.accountScopedStoreProvider.current() },
-            apiBaseUrl = staleHarness.server.url("/"),
             scope = scope2,
         )
         try {
@@ -235,14 +222,11 @@ class OrderDetailScreenTest {
                 Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
                     OrderDetailScreen(
                         viewModel = vm2,
-                        paymentBrowser = RecordingPaymentBrowser(),
                         supportContact = SupportContact(),
                         onBack = {},
                         onOpenOrders = {},
                         onOpenOrder = {},
                         onOpenMyExams = {},
-                        onOpenCheckout = {},
-                        onOpenCatalog = {},
                         onSwitchAccount = {},
                     )
                 }

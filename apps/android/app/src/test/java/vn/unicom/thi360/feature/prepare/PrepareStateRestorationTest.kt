@@ -295,7 +295,7 @@ class PrepareStateRestorationTest {
 
     @Test
     @Config(qualifiers = "w412dp-h915dp")
-    fun offScreenPrepareUnderCheckoutClearsViewModelWhenTabBackStackCleared() {
+    fun offScreenPrepareUnderOrdersClearsViewModelWhenTabBackStackCleared() {
         val exhausted = PrepareTestFixtures.loadPrepare("exhausted-purchase")
         server.respondJson("GET", preparePath, 200, PrepareTestFixtures.encodePrepare(exhausted))
 
@@ -331,17 +331,17 @@ class PrepareStateRestorationTest {
             ShadowLooper.idleMainLooper()
             runCatching {
                 composeRule.onNodeWithTag(PrepareTestTags.LIST)
-                    .performScrollToNode(hasTestTag(PrepareTestTags.BUY_MORE_BUTTON))
-                composeRule.onNodeWithTag(PrepareTestTags.BUY_MORE_BUTTON).assertIsDisplayed()
+                    .performScrollToNode(hasTestTag(PrepareTestTags.EXHAUSTED_BANNER))
+                composeRule.onNodeWithTag(PrepareTestTags.EXHAUSTED_BANNER).assertIsDisplayed()
                 true
             }.getOrDefault(false)
         }
         assertEquals(1, PrepareSessionMemory.activeEntryCountForTesting())
 
-        composeRule.onNodeWithTag(PrepareTestTags.BUY_MORE_BUTTON).performClick()
+        composeRule.runOnIdle { checkNotNull(currentNavigator).openOrders() }
         composeRule.waitUntil(timeoutMillis = 5_000) {
             ShadowLooper.idleMainLooper()
-            checkNotNull(currentNavigator).navController.currentDestination?.route?.contains("checkout/") == true
+            checkNotNull(currentNavigator).navController.currentDestination?.route?.endsWith("/orders") == true
         }
         assertEquals(1, PrepareSessionMemory.activeEntryCountForTesting())
 

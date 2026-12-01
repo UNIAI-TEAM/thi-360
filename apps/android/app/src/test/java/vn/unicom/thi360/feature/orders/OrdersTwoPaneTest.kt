@@ -34,11 +34,9 @@ import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.core.ui.ListDetailTestTags
 import vn.unicom.thi360.core.ui.LocalShellWidth
 import vn.unicom.thi360.core.ui.ShellWidth
-import vn.unicom.thi360.feature.orders.domain.PendingPaymentOrderStore
 import vn.unicom.thi360.feature.orders.ui.OrdersScreen
 import vn.unicom.thi360.feature.orders.ui.PaymentTestTags
 import vn.unicom.thi360.feature.orders.viewmodel.OrdersViewModel
-import vn.unicom.thi360.testing.ContractFakeServer
 
 @RunWith(RobolectricTestRunner::class)
 class OrdersTwoPaneTest {
@@ -88,8 +86,6 @@ class OrdersTwoPaneTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val vm = OrdersViewModel(
             gateway = PaymentTestFixtures.createGateway(harness),
-            pendingOrderStore = PendingPaymentOrderStore { harness.accountScopedStoreProvider.current() },
-            apiBaseUrl = harness.server.url("/"),
             scope = scope,
             usernameProvider = { "student.demo" },
         )
@@ -100,13 +96,10 @@ class OrdersTwoPaneTest {
                     Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
                         OrdersScreen(
                             viewModel = vm,
-                            paymentBrowser = RecordingPaymentBrowser(),
                             supportContact = SupportContact(),
                             onBack = {},
                             onOpenOrder = { openedSeparateOrder = it },
                             onOpenMyExams = {},
-                            onOpenCheckout = {},
-                            onOpenCatalog = {},
                             onSwitchAccount = {},
                         )
                     }
@@ -138,8 +131,6 @@ class OrdersTwoPaneTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val vm = OrdersViewModel(
             gateway = PaymentTestFixtures.createGateway(harness),
-            pendingOrderStore = PendingPaymentOrderStore { harness.accountScopedStoreProvider.current() },
-            apiBaseUrl = harness.server.url("/"),
             scope = scope,
             usernameProvider = { "student.demo" },
         )
@@ -150,13 +141,10 @@ class OrdersTwoPaneTest {
                     Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
                         OrdersScreen(
                             viewModel = vm,
-                            paymentBrowser = RecordingPaymentBrowser(),
                             supportContact = SupportContact(),
                             onBack = null,
                             onOpenOrder = {},
                             onOpenMyExams = {},
-                            onOpenCheckout = {},
-                            onOpenCatalog = {},
                             onSwitchAccount = {},
                         )
                     }
@@ -218,8 +206,6 @@ class OrdersTwoPaneTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val vm = OrdersViewModel(
             gateway = PaymentTestFixtures.createGateway(harness),
-            pendingOrderStore = PendingPaymentOrderStore { harness.accountScopedStoreProvider.current() },
-            apiBaseUrl = harness.server.url("/"),
             scope = scope,
             usernameProvider = { "student.demo" },
         )
@@ -232,13 +218,10 @@ class OrdersTwoPaneTest {
                         Box(modifier = Modifier.width(367.dp).fillMaxHeight()) {
                             OrdersScreen(
                                 viewModel = vm,
-                                paymentBrowser = RecordingPaymentBrowser(),
                                 supportContact = SupportContact(),
                                 onBack = null,
                                 onOpenOrder = { openedDetail = it },
                                 onOpenMyExams = {},
-                                onOpenCheckout = {},
-                                onOpenCatalog = {},
                                 onSwitchAccount = {},
                             )
                         }
@@ -268,8 +251,6 @@ class OrdersTwoPaneTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val vm = OrdersViewModel(
             gateway = PaymentTestFixtures.createGateway(harness),
-            pendingOrderStore = PendingPaymentOrderStore { harness.accountScopedStoreProvider.current() },
-            apiBaseUrl = harness.server.url("/"),
             scope = scope,
             usernameProvider = { "student.demo" },
         )
@@ -282,13 +263,10 @@ class OrdersTwoPaneTest {
                         Box(modifier = Modifier.width(807.dp).fillMaxHeight()) {
                             OrdersScreen(
                                 viewModel = vm,
-                                paymentBrowser = RecordingPaymentBrowser(),
                                 supportContact = SupportContact(),
                                 onBack = null,
                                 onOpenOrder = {},
                                 onOpenMyExams = {},
-                                onOpenCheckout = {},
-                                onOpenCatalog = {},
                                 onSwitchAccount = {},
                             )
                         }
