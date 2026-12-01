@@ -29,11 +29,11 @@
   .workspace-brand { border: 0; padding: 0; }
   .workspace-nav {
     position: fixed; inset: auto 0 0;
-    padding: .25rem max(5%, env(safe-area-inset-right, 0px)) calc(.25rem + env(safe-area-inset-bottom, 0px)) max(5%, env(safe-area-inset-left, 0px));
+    padding: .25rem max(.25rem, env(safe-area-inset-right, 0px)) calc(.25rem + env(safe-area-inset-bottom, 0px)) max(.25rem, env(safe-area-inset-left, 0px));
     border-top: 1px solid var(--color-border); background: var(--color-surface);
   }
-  .workspace-nav ul { display: grid; grid-template-columns: 1.3fr .9fr 1.1fr .85fr; }
-  .workspace-nav a { min-height: 3rem; flex-direction: column; justify-content: center; gap: .125rem; padding-inline: .15rem; font-size: var(--text-caption); }
+  .workspace-nav ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .workspace-nav a { height: 100%; min-height: 3rem; flex-direction: column; gap: .125rem; padding-inline: .15rem; font-size: var(--text-caption); line-height: 1.15; text-align: center; white-space: normal; }
 }
 @media (max-width: 42rem) {
   .workspace-shelf,.workspace-profile-grid { grid-template-columns: minmax(0,1fr); }

@@ -79,8 +79,8 @@ export function StudentHeader({
                       href={item.href}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        workspace ? "flex min-h-11 items-center gap-2 rounded-lg px-3 text-label font-semibold" : "flex min-h-11 items-center rounded-md border-b-2 px-3 text-label font-medium transition-colors duration-150 motion-reduce:transition-none",
-                        workspace ? (active ? "bg-primary-fill text-on-primary" : "text-text-secondary hover:bg-primary-50") : active
+                        workspace ? "flex min-h-11 items-center justify-center gap-2 rounded-full border px-3 text-label font-semibold" : "flex min-h-11 items-center rounded-md border-b-2 px-3 text-label font-medium transition-colors duration-150 motion-reduce:transition-none",
+                        workspace ? (active ? "border-transparent bg-primary-fill text-on-primary" : "border-border bg-subtle text-text-secondary hover:border-border-primary hover:bg-primary-50") : active
                           ? "border-primary-text text-primary-text"
                           : "border-transparent text-text-secondary hover:text-text",
                         focusRing,
