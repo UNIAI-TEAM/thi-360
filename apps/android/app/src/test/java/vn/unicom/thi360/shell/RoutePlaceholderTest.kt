@@ -55,23 +55,23 @@ class RoutePlaceholderTest {
             .assertTextContains("TOEIC-2026", substring = true)
 
         composeRule.runOnIdle { nav.openCheckout("TOEIC-2026", seenVersionNo = 2, seenPrice = 150_000L) }
-        composeRule.onNodeWithTag(vn.unicom.thi360.feature.payment.ui.PaymentTestTags.CHECKOUT_SCREEN).assertIsDisplayed()
+        composeRule.onNodeWithTag(vn.unicom.thi360.feature.orders.ui.PaymentTestTags.CHECKOUT_SCREEN).assertIsDisplayed()
 
         composeRule.runOnIdle { nav.openPaymentResult(AppRoute.PaymentResult.ByOrder("ORD-77")) }
-        composeRule.onNodeWithTag(vn.unicom.thi360.feature.payment.ui.PaymentTestTags.RESULT_SCREEN).assertIsDisplayed()
+        composeRule.onNodeWithTag(vn.unicom.thi360.feature.orders.ui.PaymentTestTags.RESULT_SCREEN).assertIsDisplayed()
 
         composeRule.runOnIdle {
             nav.openPaymentResult(
                 AppRoute.PaymentResult.ByReturnLink("https://thi360.zone17.click/return?vnp_ResponseCode=00"),
             )
         }
-        composeRule.onNodeWithTag(vn.unicom.thi360.feature.payment.ui.PaymentTestTags.RESULT_SCREEN).assertIsDisplayed()
+        composeRule.onNodeWithTag(vn.unicom.thi360.feature.orders.ui.PaymentTestTags.RESULT_SCREEN).assertIsDisplayed()
 
         composeRule.runOnIdle { nav.openOrders() }
-        composeRule.onNodeWithTag(vn.unicom.thi360.feature.payment.ui.PaymentTestTags.ORDERS_SCREEN).assertIsDisplayed()
+        composeRule.onNodeWithTag(vn.unicom.thi360.feature.orders.ui.PaymentTestTags.ORDERS_SCREEN).assertIsDisplayed()
 
         composeRule.runOnIdle { nav.openOrder("ORD-88") }
-        composeRule.onNodeWithTag(vn.unicom.thi360.feature.payment.ui.PaymentTestTags.ORDER_DETAIL_SCREEN).assertIsDisplayed()
+        composeRule.onNodeWithTag(vn.unicom.thi360.feature.orders.ui.PaymentTestTags.ORDER_DETAIL_SCREEN).assertIsDisplayed()
 
         composeRule.runOnIdle { nav.openPrepare("ent-99") }
         composeRule.onNodeWithTag(vn.unicom.thi360.feature.prepare.PrepareTestTags.SCREEN).assertIsDisplayed()

@@ -26,7 +26,7 @@ import org.robolectric.annotation.Config
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.ui.ListDetailTestTags
-import vn.unicom.thi360.feature.payment.ui.PaymentTestTags
+import vn.unicom.thi360.feature.orders.ui.PaymentTestTags
 import vn.unicom.thi360.shell.Thi360App
 import vn.unicom.thi360.testing.ContractFakeServer
 import vn.unicom.thi360.testing.PortalTestHarness

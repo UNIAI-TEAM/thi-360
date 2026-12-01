@@ -26,7 +26,7 @@ import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.preferences.ThemeMode
 import vn.unicom.thi360.core.ui.ListDetailTestTags
-import vn.unicom.thi360.feature.payment.ui.PaymentTestTags
+import vn.unicom.thi360.feature.orders.ui.PaymentTestTags
 import vn.unicom.thi360.feature.recovery.PasswordTestTags
 import vn.unicom.thi360.shell.AppRoot
 import vn.unicom.thi360.shell.Destination
@@ -128,8 +128,8 @@ class AccountTwoPaneTest {
         dir.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
             val text = file.readText(Charsets.UTF_8)
             assertFalse(
-                "${file.name} must not import feature.payment directly",
-                text.contains("vn.unicom.thi360.feature.payment"),
+                "${file.name} must not import feature.orders directly",
+                text.contains("vn.unicom.thi360.feature.orders"),
             )
         }
     }

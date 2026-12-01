@@ -20,7 +20,7 @@ class HardcodedUiStringScanTest {
     private val allowlist = setOf(
         "shell/routes/RoutePlaceholderScreen.kt",
         "shell/routes/CatalogRoutes.kt",
-        "shell/routes/PaymentRoutes.kt",
+        "shell/routes/OrdersRoutes.kt",
         "shell/routes/MyExamsRoutes.kt",
         "shell/routes/PrepareRoutes.kt",
         "shell/routes/AttemptRoutes.kt",
