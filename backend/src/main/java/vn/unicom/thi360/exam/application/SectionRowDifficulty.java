@@ -19,6 +19,7 @@ import vn.unicom.thi360.exam.domain.MatrixDimensionValue;
 import vn.unicom.thi360.exam.domain.MatrixMode;
 import vn.unicom.thi360.exam.domain.QuestionBlock;
 import vn.unicom.thi360.exam.domain.QuotaBasis;
+import vn.unicom.thi360.exam.domain.ResolvedCounts;
 
 /**
  * FTM R-16: the difficulty counts of the rows stay inside the difficulty counts of their subject, whatever the
@@ -53,14 +54,14 @@ final class SectionRowDifficulty {
         if (count == null) return List.of();
         Map<String, Integer> subject = counts(section.matrix(), count);
         if (subject.isEmpty()) return List.of();
+        ResolvedCounts resolved = BlockCounts.resolve(section, count);
         List<QuestionBlock> rows = section.blocks().stream().filter(block -> !Boolean.TRUE.equals(block.omitted())).toList();
-        int fixed = rows.stream().mapToInt(SectionRowDifficulty::declared).sum();
         Map<String, Integer> taken = new LinkedHashMap<>();
         boolean allDeclared = true;
         boolean anyDeclared = false;
         for (QuestionBlock row : rows) {
-            Map<String, Integer> values = counts(row.matrix(),
-                    BlockCounts.isRemainder(row) ? Math.max(0, count - fixed) : declared(row));
+            Integer rowCount = resolved.of(row.id());
+            Map<String, Integer> values = rowCount == null ? Map.of() : counts(row.matrix(), rowCount);
             allDeclared &= !values.isEmpty();
             anyDeclared |= !values.isEmpty();
             values.forEach((code, value) -> taken.merge(code, value, Integer::sum));
@@ -76,11 +77,6 @@ final class SectionRowDifficulty {
             if (sum > cap || (allDeclared && sum < cap)) found.add(new Mismatch(section.id(), level, cap, sum));
         }
         return found;
-    }
-
-    private static int declared(QuestionBlock block) {
-        Integer count = BlockCounts.declared(block);
-        return count == null ? 0 : count;
     }
 
     /** Positive question counts by difficulty; empty when the matrix declares none or cannot be counted. */

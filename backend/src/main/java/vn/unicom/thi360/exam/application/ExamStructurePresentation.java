@@ -2,12 +2,14 @@ package vn.unicom.thi360.exam.application;
 
 import java.util.ArrayList;
 import java.util.List;
+import vn.unicom.thi360.exam.domain.BlockCounts;
 import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
 import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 import vn.unicom.thi360.exam.domain.PositionRange;
 import vn.unicom.thi360.exam.domain.QuestionBlock;
+import vn.unicom.thi360.exam.domain.ResolvedCounts;
 
 /** Adds response-only question ranges without changing the stored structure document. */
 final class ExamStructurePresentation {
@@ -43,8 +45,16 @@ final class ExamStructurePresentation {
         }
         List<ExamSection> sections = option.sections().stream()
                 .map(section -> withPositionRanges(section, counter)).toList();
-        List<QuestionBlock> blocks = option.blocks().stream()
-                .map(block -> withPositionRange(block, counter, false)).toList();
+        List<QuestionBlock> blocks;
+        if (option.blocks().isEmpty()) {
+            blocks = List.of();
+        } else {
+            ExamSection holder = new ExamSection(option.id() + ":blocks", option.code(), null,
+                    null, null, null, null, option.blocks());
+            ResolvedCounts resolved = BlockCounts.resolve(holder, null);
+            blocks = option.blocks().stream()
+                    .map(block -> withPositionRange(block, resolved, counter, false)).toList();
+        }
         return new ExamPartOption(option.id(), option.kind(), option.code(), option.name(), option.chooseSubjects(),
                 option.countsByPick(), sections, blocks, option.expertConfirmed());
     }
@@ -54,21 +64,22 @@ final class ExamStructurePresentation {
             return null;
         }
         boolean omitRange = section.isMixBlocks();
+        ResolvedCounts resolved = BlockCounts.resolve(section, null);
         List<QuestionBlock> blocks = section.blocks().stream()
-                .map(block -> withPositionRange(block, counter, omitRange)).toList();
+                .map(block -> withPositionRange(block, resolved, counter, omitRange)).toList();
         return new ExamSection(section.id(), section.subjectCode(), section.questionCount(), section.knowledgeScope(),
                 section.answerQuotas(), section.matrix(), section.choiceGroup(), blocks, section.topicQuotas(),
                 section.audioRequirement(), section.mapidMode(), section.mapidRules(), section.mixBlocks(),
                 section.layoutMode(), section.topicMatrix());
     }
 
-    private static QuestionBlock withPositionRange(QuestionBlock block, Counter counter, boolean omitRange) {
+    private static QuestionBlock withPositionRange(QuestionBlock block, ResolvedCounts resolved,
+            Counter counter, boolean omitRange) {
         if (block == null || Boolean.TRUE.equals(block.omitted())) {
             return block;
         }
-        int count = block.questionCount() != null ? block.questionCount()
-                : block.setCount() != null && block.setSize() != null
-                        ? Math.multiplyExact(block.setCount(), block.setSize()) : 0;
+        Integer resolvedCount = BlockCounts.isRemainder(block) ? null : resolved.of(block.id());
+        int count = resolvedCount == null ? 0 : resolvedCount;
         PositionRange range = count <= 0 ? null : counter.take(count);
         return new QuestionBlock(block.id(), block.name(), block.questionType(), block.questionCount(), block.setCount(),
                 block.setSize(), block.knowledgeScope(), block.matrix(), block.childAnswerType(), block.templateGroupCode(),

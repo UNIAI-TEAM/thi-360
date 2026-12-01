@@ -16,6 +16,7 @@ import vn.unicom.thi360.exam.domain.ItemShape;
 import vn.unicom.thi360.exam.domain.OptionKind;
 import vn.unicom.thi360.exam.domain.ParticipationMode;
 import vn.unicom.thi360.exam.domain.QuestionBlock;
+import vn.unicom.thi360.exam.domain.ResolvedCounts;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
 
 /** Summarizes the saved configuration without loading candidates or invoking the solver. */
@@ -73,33 +74,16 @@ public final class ExamCheckUnitSummary {
     }
 
     private static Row section(String partId, ExamSection section) {
-        Integer remainder = remainderCount(section);
+        ResolvedCounts resolved = BlockCounts.resolve(section, null);
         List<Row> blocks = section.blocks().stream()
-                .map(block -> block(partId, section.id(), block, isRemainder(block) ? remainder : null)).toList();
+                .map(block -> block(partId, section.id(), block, resolved.of(block.id()))).toList();
         return row(partId, section.id(), null, section.subjectCode(), section.questionCount(),
                 sum(blocks), null, null, blocks);
     }
 
-    private static boolean isSet(QuestionBlock block) {
-        return BlockCounts.isSet(block);
-    }
-
-    private static boolean isRemainder(QuestionBlock block) {
-        return BlockCounts.isRemainder(block);
-    }
-
-    private static Integer fixedCount(QuestionBlock block) {
-        return BlockCounts.declared(block);
-    }
-
-    private static Integer remainderCount(ExamSection section) {
-        return BlockCounts.remainder(section);
-    }
-
-    private static Row block(String partId, String sectionId, QuestionBlock block, Integer remainder) {
+    private static Row block(String partId, String sectionId, QuestionBlock block, Integer count) {
         boolean omitted = Boolean.TRUE.equals(block.omitted());
-        boolean set = isSet(block);
-        Integer count = remainder != null ? remainder : fixedCount(block);
+        boolean set = BlockCounts.isSet(block);
         QuestionType answer = set && block.questionType() == QuestionType.QUESTION_SET
                 ? block.childAnswerType() : block.questionType();
         Integer commands = answer == null && !omitted ? null : count;
