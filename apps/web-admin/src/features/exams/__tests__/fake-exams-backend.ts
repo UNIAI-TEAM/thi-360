@@ -8,7 +8,7 @@ import {
   yearsDiffer,
 } from "../create-exam-schema";
 import { splitEvenly, sum } from "../matrix";
-import { mapExamDetail, mapParts, toApiParts } from "../api-mapping";
+import { mapExamDetail, mapExamTemplate, mapParts, toApiParts } from "../api-mapping";
 import type {
   ExamBuildMode,
   ExamDetail,
@@ -27,7 +27,7 @@ import type {
 } from "../types";
 import type { ExamCheckResult } from "../review-types";
 import { EXAMS_FIXTURE, FIXTURE_TEMPLATES } from "./exam-fixture";
-import { FakeServer, type Handler, type Recorded, type Reply } from "./fake-exams-server";
+import { EXAM_KINDS_PATH, examKindsWire, FakeServer, type Handler, type Recorded, type Reply } from "./fake-exams-server";
 
 /**
  * Máy chủ giả có trạng thái cho nhánh API thật của Bài thi: giữ bài thi dưới dạng wire
@@ -154,6 +154,11 @@ function wireTemplateBlock(block: ExamTemplateBlock): WireBlock {
     templateGroupCode: block.templateGroupCode ?? undefined,
     answerTypeLocked: block.answerTypeLocked,
     expectedScoring: block.expectedScoring,
+    ...(block.questionPercent !== undefined ? { questionPercent: block.questionPercent } : {}),
+    ...(block.setCountRange ? { setCountRange: block.setCountRange } : {}),
+    ...(block.setSizeRange ? { setSizeRange: block.setSizeRange } : {}),
+    ...(block.positionRow ? { positionRow: true } : {}),
+    ...(block.topicLabel ? { topicLabel: block.topicLabel } : {}),
   } as WireBlock;
 }
 
@@ -168,6 +173,8 @@ function wireTemplateSection(section: ExamTemplateSection): WireSection {
     matrix: wireMatrix(section.matrix ?? null),
     choiceGroup: section.choiceGroup ?? undefined,
     blocks: (section.blocks ?? []).map(wireTemplateBlock),
+    ...(section.layoutMode ? { layoutMode: section.layoutMode } : {}),
+    ...(section.topicMatrix?.length ? { topicMatrix: section.topicMatrix } : {}),
   } as WireSection;
 }
 
@@ -281,8 +288,23 @@ export function toWireTemplate(template: ExamTemplate): WireTemplate {
 
 /* ----------------------------------------------------- nghiệp vụ tối thiểu --------------------------------- */
 
+const TSA_FALLBACK_KIND: ExamKindOption = {
+  code: "TSA",
+  name: "Đánh giá tư duy ĐH Bách khoa Hà Nội (TSA)",
+  scopes: ["FULL", "PART", "SUBJECT"],
+  templateBy: "KIND",
+  timing: "PER_PART",
+  maxScore: 100,
+  referenceMax: null,
+  practiceScoring: "RAW",
+  scoringDefaults: {
+    trueFalse: { method: "PER_STATEMENT", table: [], statementPoints: null },
+    multipleChoiceRule: "ALL_OR_NOTHING",
+  },
+};
+
 function kindOption(kind: ExamKind): ExamKindOption | undefined {
-  return reference.examKinds.find((option) => option.code === kind);
+  return reference.examKinds.find((option) => option.code === kind) ?? (kind === "TSA" ? TSA_FALLBACK_KIND : undefined);
 }
 
 function subjectName(code: string): string {
@@ -360,6 +382,8 @@ export class ExamsBackend {
   /** Đường đã được ít nhất một phiên bản phục vụ (kể cả bản mẫu đầy đủ) — cho `unpublishedPaths`. */
   private readonly servedPaths = new Map<string, Set<string>>();
   private sequence = 0;
+  private readonly extraWireTemplates = new Map<string, WireTemplate>();
+  private templates: ExamTemplate[] = [...FIXTURE_TEMPLATES];
   private readonly countsByPath = new Map<string, Reply>();
   private readonly previews = new Map<string, Reply>();
   /** Phần thêm của `GET structure` (sectionStates, combinations) theo bài; BE-5 chưa có thì bỏ trống. */
@@ -402,6 +426,15 @@ export class ExamsBackend {
     const wire = this.exams.get(id);
     if (!wire) throw new Error(`khong co bai ${id}`);
     return mapExamDetail(wire);
+  }
+
+  /** Bổ sung danh sách mẫu wire (chỉ opt-in khi test cần mẫu ngoài fixture mặc định). */
+  withWireTemplates(templates: readonly WireTemplate[]): this {
+    for (const template of templates) {
+      this.extraWireTemplates.set(template.code, template);
+    }
+    this.templates = [...FIXTURE_TEMPLATES, ...Array.from(this.extraWireTemplates.values(), mapExamTemplate)];
+    return this;
   }
 
   /** Bổ sung một bài không có trong mẫu (tạo sẵn theo kiểu của màn). */
@@ -512,7 +545,7 @@ export class ExamsBackend {
 
   /** Mẫu mới nhất khớp yêu cầu phạm vi (bước 1 không chọn mẫu, spec 5.2). */
   private latestTemplate(request: ScopeRequest): ExamTemplate | undefined {
-    return latestScopeTemplate(FIXTURE_TEMPLATES, {
+    return latestScopeTemplate(this.templates, {
       kind: request.kind,
       scope: request.scope,
       partCode: request.partCode ?? "",
@@ -523,6 +556,10 @@ export class ExamsBackend {
 
   /** Cấu trúc nạp theo mẫu từ `FIXTURE_TEMPLATES` (máy chủ sinh cấu trúc cho bài thi mới / nạp lại mẫu). */
   private buildParts(request: ScopeRequest, template: ExamTemplate | undefined, timing: ExamTiming): ExamPart[] {
+    const wireTemplate = template ? this.extraWireTemplates.get(template.code) : undefined;
+    if (request.kind === "TSA" && wireTemplate?.structure?.parts) {
+      return mapParts(wireTemplate.structure.parts);
+    }
     const combinations = combinationsForKind(reference.combinations, request.kind);
     const wireCombinationOption = (code: string, subjectCodes: readonly string[], total: number): WireOption => {
       const counts = splitEvenly(total, subjectCodes.length);
@@ -684,6 +721,7 @@ export class ExamsBackend {
       scope: (body.scope ?? "") as ExamScope,
       partCode: (body.partCode as string | undefined) ?? null,
       subjectCode: (body.subjectCode as string | undefined) ?? null,
+      ...(body.kind === "TSA" && body.buildMode ? { buildMode: body.buildMode as ExamBuildMode } : {}),
     };
     const scopeErr = this.scopeError(request);
     if (scopeErr) return scopeErr;
@@ -877,7 +915,7 @@ export class ExamsBackend {
 
   private applyTemplate(exam: WireDetail, body: Record<string, unknown>): Reply {
     if (body.expectedRevision !== exam.revision) return REVISION_CONFLICT();
-    const template = findTemplate(FIXTURE_TEMPLATES, body.templateCode as string | undefined);
+    const template = findTemplate(this.templates, body.templateCode as string | undefined);
     const matches =
       template &&
       template.kind === exam.kind &&
@@ -1074,7 +1112,11 @@ export class ExamsBackend {
     const exams = "/api/v1/admin/exams";
     this.server
       .on("GET", `${exams}/suggested-code`, (request) => ({ status: 200, body: { code: this.suggestedCode(request.url.searchParams) } }))
-      .on("GET", "/api/v1/admin/exam-templates", { status: 200, body: FIXTURE_TEMPLATES.map(toWireTemplate) })
+      .on("GET", EXAM_KINDS_PATH, { status: 200, body: examKindsWire() })
+      .on("GET", "/api/v1/admin/exam-templates", () => ({
+        status: 200,
+        body: [...FIXTURE_TEMPLATES.map(toWireTemplate), ...this.extraWireTemplates.values()],
+      }))
       .on("GET", exams, (request) => this.listExams(request))
       .on("POST", exams, (request) => this.createExam(request.body as Record<string, unknown>))
       .on("POST", `${exams}/available-questions/count`, () => this.countsByPath.get("count") ?? { status: 200, body: { total: 0, cells: [], byAnswerType: [] } satisfies WireCounts })

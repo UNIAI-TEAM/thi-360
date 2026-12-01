@@ -1,5 +1,6 @@
 import type { components } from "@thi360/api-client";
 import { vi } from "vitest";
+import type { ExamKindStructureRules } from "../types";
 
 /**
  * Máy chủ giả cho test nhánh API thật của Bài thi: thay `fetch` toàn cục, ghi lại từng yêu cầu và trả
@@ -100,8 +101,71 @@ export class FakeServer {
 export const EXAM_ID = "11111111-1111-1111-1111-111111111111";
 export const RUN_ID = "22222222-2222-2222-2222-222222222222";
 export const EXAM_PATH = `/api/v1/admin/exams/${EXAM_ID}`;
+export const EXAM_KINDS_PATH = "/api/v1/admin/exam-kinds";
 
 type ExamDetailWire = components["schemas"]["ExamDetailResponse"];
+type ExamKindWire = components["schemas"]["ExamKindOption"];
+
+export const TSA_STRUCTURE_RULES: ExamKindStructureRules = {
+  maxBlocksPerPart: 60,
+  topicMatrixMaxRows: 20,
+  pointsPerQuestion: 1,
+  answerTypes: ["SINGLE_CHOICE", "TRUE_FALSE", "SHORT_ANSWER", "MATCHING"],
+  unitShapes: {
+    SINGLE_CHOICE: { options: [4] },
+    TRUE_FALSE: { statements: [3, 4] },
+  },
+  childDifficultyFullCoverage: true,
+  rowDifficultyGateOnSave: true,
+  positionRowSubjects: ["TOAN"],
+  rowPercentSubjects: ["TOAN"],
+  mapidUnresolvedAllowed: true,
+  sections: {
+    LY: { sets: [2, 3], setSize: [3, 5], numericAnswerMin: 1, lockedCount: { FULL: 14, PART: 14 } },
+    HOA: { sets: [2, 3], setSize: [3, 5], numericAnswerMin: 1, lockedCount: { FULL: 13, PART: 13 } },
+    SINH: { sets: [2, 3], setSize: [3, 5], numericAnswerMin: 1, lockedCount: { FULL: 13, PART: 13 } },
+  },
+};
+
+const BASE_EXAM_KINDS: ReadonlyArray<{
+  itemId: string;
+  code: string;
+  nameVi: string;
+  nameEn: string;
+  scopes: string[];
+  templateBy: "KIND" | "SUBJECT";
+  timing: "PER_PART" | "SHARED";
+  maxScore?: number;
+  referenceMax?: number;
+  practiceScoring: "RAW" | "LINEAR";
+}> = [
+  { itemId: "00000000-0000-7000-8200-000000000101", code: "HSA", nameVi: "Đánh giá năng lực ĐHQG Hà Nội (HSA)", nameEn: "VNU Hanoi Competency Assessment (HSA)", scopes: ["FULL", "PART", "SUBJECT"], templateBy: "KIND", timing: "PER_PART", maxScore: 150, practiceScoring: "RAW" },
+  { itemId: "00000000-0000-7000-8200-000000000102", code: "QDA", nameVi: "Đánh giá năng lực Bộ Quốc phòng (QDA)", nameEn: "Ministry of Defence Competency Assessment (QDA)", scopes: ["FULL", "PART", "SUBJECT"], templateBy: "KIND", timing: "PER_PART", maxScore: 150, practiceScoring: "RAW" },
+  { itemId: "00000000-0000-7000-8400-000000000103", code: "BCA", nameVi: "Đánh giá tuyển sinh Công an nhân dân (BCA)", nameEn: "People's Public Security Admission Assessment (BCA)", scopes: ["FULL", "PART", "SUBJECT"], templateBy: "KIND", timing: "SHARED", maxScore: 100, practiceScoring: "RAW" },
+  { itemId: "00000000-0000-7000-8400-000000000104", code: "VACT", nameVi: "Đánh giá năng lực ĐHQG TP.HCM (V-ACT)", nameEn: "VNU-HCM Competency Assessment (V-ACT)", scopes: ["FULL"], templateBy: "KIND", timing: "SHARED", maxScore: 1200, referenceMax: 1200, practiceScoring: "LINEAR" },
+  { itemId: "00000000-0000-7000-8400-000000000105", code: "SPT", nameVi: "Đánh giá năng lực ĐH Sư phạm Hà Nội (SPT)", nameEn: "HNUE competency assessment (SPT)", scopes: ["SUBJECT", "PART"], templateBy: "SUBJECT", timing: "PER_PART", maxScore: 10, practiceScoring: "RAW" },
+  { itemId: "00000000-0000-7000-8400-000000000106", code: "SP2E", nameVi: "Đánh giá năng lực ĐH Sư phạm Hà Nội 2 (SP2E)", nameEn: "HNUE2 competency assessment (SP2E)", scopes: ["SUBJECT", "PART"], templateBy: "SUBJECT", timing: "PER_PART", maxScore: 10, practiceScoring: "RAW" },
+  { itemId: "00000000-0000-7000-8400-000000000107", code: "THPTQG", nameVi: "Tốt nghiệp THPT (THPTQG)", nameEn: "National high school graduation exam (THPTQG)", scopes: ["SUBJECT"], templateBy: "SUBJECT", timing: "SHARED", maxScore: 10, practiceScoring: "RAW" },
+  { itemId: "00000000-0000-7000-8400-000000000108", code: "HSCA", nameVi: "Đánh giá năng lực H-SCA", nameEn: "H-SCA assessment", scopes: ["SUBJECT", "PART"], templateBy: "SUBJECT", timing: "SHARED", maxScore: 10, practiceScoring: "RAW" },
+  { itemId: "00000000-0000-7000-8400-000000000109", code: "VSAT", nameVi: "Đánh giá năng lực V-SAT", nameEn: "V-SAT assessment", scopes: ["SUBJECT", "PART"], templateBy: "SUBJECT", timing: "SHARED", maxScore: 150, practiceScoring: "RAW" },
+  { itemId: "00000000-0000-7000-8400-000000000110", code: "TSA", nameVi: "Đánh giá tư duy ĐH Bách khoa Hà Nội (TSA)", nameEn: "HUST Thinking Skills Assessment (TSA)", scopes: ["FULL", "PART", "SUBJECT"], templateBy: "KIND", timing: "PER_PART", maxScore: 100, practiceScoring: "RAW" },
+];
+
+export function examKindsWire(locale: "vi" | "en" = "vi"): ExamKindWire[] {
+  return BASE_EXAM_KINDS.map((kind) => ({
+    itemId: kind.itemId,
+    code: kind.code,
+    name: locale === "en" ? kind.nameEn : kind.nameVi,
+    scopes: [...kind.scopes],
+    templateBy: kind.templateBy,
+    timing: kind.timing,
+    ...(kind.maxScore !== undefined ? { maxScore: kind.maxScore } : {}),
+    ...(kind.referenceMax !== undefined ? { referenceMax: kind.referenceMax } : {}),
+    practiceScoring: kind.practiceScoring,
+    profileSet: true,
+    ...(kind.code === "TSA" ? { structureRules: structuredClone(TSA_STRUCTURE_RULES) } : {}),
+  }));
+}
 
 /** Phần cố định một môn, một khối: đủ để màn Cấu trúc dựng được và sửa được thời lượng. */
 export const FIXED_PART = {

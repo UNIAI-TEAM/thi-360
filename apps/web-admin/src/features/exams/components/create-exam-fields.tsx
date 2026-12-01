@@ -48,10 +48,14 @@ export function useExamInfoSchema(takenCodes?: TakenCodes, kinds: readonly ExamK
   return useMemo(() => createExamInfoSchema(messages, takenCodes, kinds), [messages, takenCodes, kinds]);
 }
 
-/** Tên ngắn của kỳ thi (`exams.kind.*`); mã mới của danh mục chưa có bản dịch thì hiện chính mã. */
+/** Tên ngắn của kỳ thi (`exams.kind.*`); mã mới của danh mục chưa có bản dịch thì lấy tên từ danh mục nội dung. */
 export function useKindLabel() {
   const t = useTranslations("exams.kind");
-  return useCallback((code: string) => (t.has(code) ? t(code) : code), [t]);
+  const kinds = useContentReference().data?.examKinds;
+  return useCallback(
+    (code: string) => (t.has(code) ? t(code) : (kinds?.find((item) => item.code === code)?.name ?? code)),
+    [t, kinds],
+  );
 }
 
 function useScopeOptions(scopes: readonly ExamScope[]): ChoiceCardOption<ExamScope>[] {
@@ -66,12 +70,20 @@ function useScopeOptions(scopes: readonly ExamScope[]): ChoiceCardOption<ExamSco
 
 export function usePartNames() {
   const t = useTranslations("exams.create.partName");
+  const tTsa = useTranslations("exams.tsa.rows.partName");
   const subjects = useReferenceLookup(useContentReference().data);
-  const partName = useCallback(
-    (code: string) => (isPartCode(code) || t.has(code) ? t(code) : subjects.subject(code)),
-    [t, subjects],
+  const resolvePart = useCallback(
+    (code: string, kind?: string) => {
+      if (kind === "TSA" && tTsa.has(code)) return tTsa(code);
+      if (isPartCode(code) || t.has(code)) return t(code);
+      if (tTsa.has(code)) return tTsa(code);
+      return subjects.subject(code);
+    },
+    [t, tTsa, subjects],
   );
-  return { partName };
+  const partName = useCallback((code: string) => resolvePart(code), [resolvePart]);
+  const partNameFor = useCallback((kind?: string) => (code: string) => resolvePart(code, kind), [resolvePart]);
+  return { partName, partNameFor };
 }
 
 /** Nút "Tự sinh mã" cạnh ô Mã bài thi. */

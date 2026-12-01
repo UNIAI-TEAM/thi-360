@@ -29,7 +29,7 @@ import type { ContentReference } from "@/features/content/types";
 import { usePermissions } from "@/features/session/session-provider";
 import { getErrorStatus } from "@/lib/api/query-client";
 import { getExam, updateExamInfo } from "../api";
-import { buildUpdateInfoRequest, examScope, examToFormValues, reloadPartRows } from "../create-exam-edit";
+import { buildUpdateInfoRequest, examScope, examToFormValues, reloadPartRows, removedPartLabels } from "../create-exam-edit";
 import {
   overviewDiff,
   type OverviewIssue,
@@ -274,6 +274,7 @@ function ExamGeneralFormBody({
   const tOverview = useTranslations("exams.create.overview");
   const tGeneral = useTranslations("exams.general");
   const tExams = useTranslations("exams");
+  const tTsa = useTranslations("exams.tsa.rows");
   const router = useRouter();
   const queryClient = useQueryClient();
   const permissions = usePermissions();
@@ -289,7 +290,7 @@ function ExamGeneralFormBody({
     (next: ScopeSelection) =>
       partNeedsSubject(kinds, next.kind)
         ? (subjectPartOptions(templates, next.kind, next.subjectCode).find((option) => option.code === next.partCode)?.name ?? next.partCode)
-        : partNames.partName(next.partCode),
+        : partNames.partNameFor(next.kind)(next.partCode),
     [templates, kinds, partNames],
   );
 
@@ -316,15 +317,6 @@ function ExamGeneralFormBody({
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const [fromReview] = useState(() => (typeof window !== "undefined" ? isFromReview(window.location.search) : false));
   const [activeSubmitIntent, setActiveSubmitIntent] = useState<"continue" | "review" | "exit" | "leave">(fromReview ? "review" : "continue");
-
-  // Đi từ danh sách lỗi bước 4 tới một trường ở bước 1 (`?field=yearsConfirmed`): đưa tiêu điểm tới ô đó.
-  useEffect(() => {
-    if (mode !== "edit" || typeof window === "undefined") return;
-    const field = new URLSearchParams(window.location.search).get("field");
-    if (!field) return;
-    const frame = requestAnimationFrame(() => focusField(field));
-    return () => cancelAnimationFrame(frame);
-  }, [mode]);
 
   const loadDraftScope = useCallback(
     (selection: ScopeSelection): LoadedScope => {
@@ -631,6 +623,22 @@ function ExamGeneralFormBody({
     if (pendingSelection) pendingRef.current?.focus();
   }, [pendingSelection]);
 
+  const focusedQueryFieldRef = useRef(false);
+  useEffect(() => {
+    if (mode !== "edit" || focusedQueryFieldRef.current || typeof window === "undefined") return;
+    const field = new URLSearchParams(window.location.search).get("field");
+    if (!field) {
+      focusedQueryFieldRef.current = true;
+      return;
+    }
+    if ((field === "durationMinutes" || field === "sharedDuration") && rows.length === 0) return;
+    const frame = requestAnimationFrame(() => {
+      focusField(field);
+      focusedQueryFieldRef.current = true;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [mode, rows.length]);
+
   const templatesApplied = useRef(templatesStatus === "ready");
   const reloadForTemplates = useEffectEvent(() => {
     if (mode === "edit") return;
@@ -748,12 +756,20 @@ function ExamGeneralFormBody({
           const pending: PendingInfoSave = {
             request,
             parts: changed
-              ? reloadPartRows({ templates, kinds, combinations: reference.combinations, partName: partNames.partName, subjectName, next: selection })
+              ? reloadPartRows({ templates, kinds, combinations: reference.combinations, partName: partNames.partNameFor(selection.kind), subjectName, next: selection })
               : [],
             modeChange:
               savedScope.scope === "SUBJECT" &&
               selection.scope === "SUBJECT" &&
               (savedScope.buildMode ?? "STANDARD") !== (selection.buildMode ?? "STANDARD"),
+            removedParts:
+              changed && (savedScope.kind === "TSA" || selection.kind === "TSA")
+                ? removedPartLabels({
+                    currentParts: structure?.parts ?? exam.parts,
+                    nextParts: template?.parts ?? [],
+                    subjectName,
+                  })
+                : [],
           };
           const callbacks = {
             onSuccess: () => navigateAfterEditSave(intent),
@@ -1060,6 +1076,17 @@ function ExamGeneralFormBody({
                     <div className="flex flex-col gap-1">
                       <p className="font-semibold text-text">{tStep("replace.title", { name: selectionLabel(pendingSelection) })}</p>
                       <p className="text-body text-text-secondary">{tStep("replace.description")}</p>
+                      {(selection.kind === "TSA" || pendingSelection.kind === "TSA") &&
+                        (() => {
+                          const removed = removedPartLabels({
+                            currentParts: template?.parts ?? [],
+                            nextParts: scopeTemplate(templates, kinds, pendingSelection)?.parts ?? [],
+                            subjectName,
+                          });
+                          return removed.length > 0 ? (
+                            <p className="text-body text-text-secondary">{tTsa("replaceRemoved", { parts: removed.join(", ") })}</p>
+                          ) : null;
+                        })()}
                     </div>
                   </div>
                   <div className="flex flex-wrap justify-end gap-2">
@@ -1228,7 +1255,7 @@ function ExamGeneralFormBody({
               <ExamFactsCard
                 exam={exam}
                 appliedTemplate={appliedTemplate}
-                partName={partNames.partName}
+                partName={partNames.partNameFor(exam.kind)}
                 tGeneral={tGeneral}
                 tExams={tExams}
               />
@@ -1261,6 +1288,7 @@ function ExamGeneralFormBody({
         parts={confirmReplace?.parts ?? []}
         confirmLabel={confirmReplace?.modeChange ? tStep("buildModeChange.confirm") : tGeneral("replaceConfirm")}
         cancelLabel={confirmReplace?.modeChange ? tStep("buildModeChange.cancel") : undefined}
+        note={confirmReplace?.removedParts?.length ? tTsa("replaceRemoved", { parts: confirmReplace.removedParts.join(", ") }) : undefined}
         loading={update.isPending}
         onConfirm={() => {
           if (confirmReplace) {
