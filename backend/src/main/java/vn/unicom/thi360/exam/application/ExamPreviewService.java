@@ -15,7 +15,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
@@ -44,13 +43,6 @@ public class ExamPreviewService {
 
     public ExamPreviewService(ExamPreviewStore store, PreviewSnapshotStore previewSnapshots,
             SolverInputBuilder builder, SolverLimits limits, ObjectMapper mapper, Clock clock, CatalogLookup catalog,
-            QuestionAttachmentPort attachmentPort) {
-        this(store, previewSnapshots, builder, limits, mapper, clock, catalog, attachmentPort, null);
-    }
-
-    @Autowired
-    public ExamPreviewService(ExamPreviewStore store, PreviewSnapshotStore previewSnapshots,
-            SolverInputBuilder builder, SolverLimits limits, ObjectMapper mapper, Clock clock, CatalogLookup catalog,
             QuestionAttachmentPort attachmentPort, ExamKindProfileRepository profiles) {
         this.store = store;
         this.previewSnapshots = previewSnapshots;
@@ -64,7 +56,7 @@ public class ExamPreviewService {
     }
 
     private ExamKindStructureRules structureRules(Exam exam) {
-        if (profiles == null || exam == null || exam.getKindItemId() == null) return null;
+        if (exam == null || exam.getKindItemId() == null) return null;
         return profiles.findById(exam.getKindItemId()).map(ExamKindProfile::getStructureRules).orElse(null);
     }
 

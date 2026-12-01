@@ -24,14 +24,15 @@ final class ExamCheckQuantities {
     /**
      * Per-row question counts derived from a quota list: COUNT values as declared integers, PERCENT values through
      * {@link Percentages#apportion}. A null unit means COUNT, as {@code SolverInputBuilder} reads it. Null when a value
-     * is missing or negative, a COUNT value is fractional, or a PERCENT list does not add up to 100.
+     * is missing or negative, a COUNT value is fractional, a PERCENT value has more than one decimal, or a PERCENT list
+     * does not add up to 100.
      */
     static int[] rows(List<BigDecimal> values, MatrixUnit unit, int total) {
         if (total < 0) return null;
         if (unit == MatrixUnit.PERCENT) {
             BigDecimal sum = BigDecimal.ZERO;
             for (BigDecimal value : values) {
-                if (value == null || value.signum() < 0) return null;
+                if (value == null || value.signum() < 0 || value.stripTrailingZeros().scale() > 1) return null;
                 sum = sum.add(value);
             }
             if (sum.compareTo(BigDecimal.valueOf(100)) != 0) return null;

@@ -23,7 +23,7 @@ class ExamVersionSnapshotTest {
                 {"answerType":"SHORT_ANSWER","value":40}]},
                 "blocks":[{"id":"remaining","questionCount":null}]}]}]}]}
                 """);
-        var snapshot = new ExamVersionSnapshot(mapper).resolvedQuotas(structure, Set.of("choice"));
+        var snapshot = new ExamVersionSnapshot(mapper).resolvedQuotas(structure, Set.of("choice"), null);
         assertThat(snapshot.at("/history/16/answerQuotas/0/value").intValue()).isEqualTo(10);
         assertThat(snapshot.at("/history/16/answerQuotas/1/value").intValue()).isEqualTo(6);
         assertThat(snapshot.at("/history/17/answerQuotas/0/value").intValue()).isEqualTo(10);
@@ -42,7 +42,7 @@ class ExamVersionSnapshotTest {
                   {"id":"bad","sections":[{"id":"bad-section","questionCount":1,
                     "answerQuotas":{"unit":"COUNT","items":[{"value":2147483648}]}}]}]}]}
                 """);
-        var snapshot = new ExamVersionSnapshot(mapper).resolvedQuotas(structure, Set.of("good"));
+        var snapshot = new ExamVersionSnapshot(mapper).resolvedQuotas(structure, Set.of("good"), null);
         assertThat(snapshot.at("/good:blocks/2/blocks/b/byGrade/0/value").intValue()).isEqualTo(1);
         assertThat(snapshot.at("/good:blocks/2/blocks/b/byGrade/1/value").intValue()).isEqualTo(1);
         assertThat(snapshot.has("bad-section")).isFalse();
@@ -231,7 +231,7 @@ class ExamVersionSnapshotTest {
                   ]}
                 ]}
                 """);
-        var resolved = new ExamVersionSnapshot(mapper).resolvedQuotas(structure, Set.of("opt1"));
+        var resolved = new ExamVersionSnapshot(mapper).resolvedQuotas(structure, Set.of("opt1"), null);
         assertThat(resolved.toString()).isEqualTo(GOLDEN_LEGACY_RESOLVED_QUOTAS);
         assertThat(resolved.at("/legacy-sec/9/blocks/sc-rest/byDifficulty/0/value").intValue()).isEqualTo(7);
         assertThat(resolved.at("/legacy-sec/9/blocks/essay-omitted/byDifficulty/0/value").intValue()).isEqualTo(2);
@@ -250,7 +250,7 @@ class ExamVersionSnapshotTest {
             method.setAccessible(true);
             return (JsonNode) method.invoke(snapshot, document, selectedPaths, rules);
         } catch (NoSuchMethodException ex) {
-            return snapshot.resolvedQuotas(document, selectedPaths);
+            return snapshot.resolvedQuotas(document, selectedPaths, null);
         } catch (ReflectiveOperationException ex) {
             if (ex.getCause() instanceof RuntimeException runtime) throw runtime;
             throw new IllegalStateException(ex);

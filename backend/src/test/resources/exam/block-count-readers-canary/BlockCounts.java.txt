@@ -1,0 +1,14 @@
+package canary;
+
+import vn.unicom.thi360.exam.domain.QuestionBlock;
+
+/** Fixture of BlockCountReadersTest: a copy of BlockCounts with one function outside the closed (p) set. */
+public final class BlockCounts {
+    static Integer configured(QuestionBlock block) {
+        return block.setCount() * block.setSize();
+    }
+
+    static Integer extra(QuestionBlock block) {
+        return block.setCount() * block.setSize();
+    }
+}

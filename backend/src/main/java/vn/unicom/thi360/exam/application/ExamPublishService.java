@@ -21,7 +21,10 @@ import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.exam.api.ExamErrorCodes;
 import vn.unicom.thi360.exam.api.ExamPublishRequest;
 import vn.unicom.thi360.exam.api.ExamPublishResponse;
+import vn.unicom.thi360.exam.domain.ExamKindProfile;
+import vn.unicom.thi360.exam.domain.ExamKindStructureRules;
 import vn.unicom.thi360.exam.domain.ExamStructureCodec;
+import vn.unicom.thi360.exam.infrastructure.ExamKindProfileRepository;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.questionbank.spi.QuestionUsageKind;
 import vn.unicom.thi360.shared.api.BusinessRuleException;
@@ -49,11 +52,12 @@ public class ExamPublishService {
     private final ExamListingChecks listingChecks;
     private final AppMessages messages;
     private final ExamEventOutbox events;
+    private final ExamKindProfileRepository profiles;
 
     public ExamPublishService(JdbcTemplate jdbc, ObjectMapper mapper, ExamCheckValidity validity,
             QuestionSourcePort source, CatalogLookup catalog, IdempotentCommand idempotency, CurrentUserProvider currentUser,
             AuditRecorder audit, Clock clock, ExamListingChecks listingChecks, AppMessages messages,
-            ExamEventOutbox events) {
+            ExamEventOutbox events, ExamKindProfileRepository profiles) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.validity = validity;
@@ -66,6 +70,7 @@ public class ExamPublishService {
         this.listingChecks = listingChecks;
         this.messages = messages;
         this.events = events;
+        this.profiles = profiles;
     }
 
     @Transactional
@@ -144,7 +149,9 @@ public class ExamPublishService {
         List<ExamPublishResponse.KeptPath> kept = new ArrayList<>();
         var versions = jdbc.query("SELECT version_no, serving_path_ids FROM exam.exam_version WHERE exam_id = ? AND state = 'SERVING' ORDER BY version_no",
                 (rs, n) -> new VersionPaths(rs.getInt(1), List.of((String[]) rs.getArray(2).getArray())), examId);
-        String quotas = snapshot.resolvedQuotas(document, selected).toString();
+        ExamKindStructureRules rules = exam.kindId() == null ? null
+                : profiles.findById(exam.kindId()).map(ExamKindProfile::getStructureRules).orElse(null);
+        String quotas = snapshot.resolvedQuotas(document, selected, rules).toString();
         var extra = snapshot.selectedCombinations(allCombinations, selected);
         extra.set("omittedGroups", snapshot.omittedGroups(document));
         // The default mode is not stored, so a STANDARD exam's snapshot is unchanged and a snapshot without the key is STANDARD.

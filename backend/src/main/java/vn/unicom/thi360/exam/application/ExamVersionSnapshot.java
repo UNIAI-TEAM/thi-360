@@ -268,10 +268,6 @@ final class ExamVersionSnapshot {
         }
     }
 
-    ObjectNode resolvedQuotas(JsonNode document, Set<String> selectedPaths) {
-        return resolvedQuotas(document, selectedPaths, null);
-    }
-
     ObjectNode resolvedQuotas(JsonNode document, Set<String> selectedPaths, ExamKindStructureRules rules) {
         Set<String> selectedOptions = new LinkedHashSet<>();
         for (String path : selectedPaths) {

@@ -228,7 +228,7 @@ class AnswerQuotaRouteIsolationTest {
         out.set("compliance", MAPPER.valueToTree(compliance));
 
         JsonNode docJson = new ExamStructureCodec(MAPPER).write(c.document());
-        out.set("snapshot", new ExamVersionSnapshot(MAPPER).resolvedQuotas(docJson, Set.of("default")));
+        out.set("snapshot", new ExamVersionSnapshot(MAPPER).resolvedQuotas(docJson, Set.of("default"), null));
         return out;
     }
 
@@ -364,7 +364,7 @@ class AnswerQuotaRouteIsolationTest {
             m.setAccessible(true);
             return (JsonNode) m.invoke(snapshot, document, selectedPaths, rules);
         } catch (NoSuchMethodException ex) {
-            return snapshot.resolvedQuotas(document, selectedPaths);
+            return snapshot.resolvedQuotas(document, selectedPaths, null);
         } catch (ReflectiveOperationException ex) {
             if (ex.getCause() instanceof RuntimeException runtime) throw runtime;
             throw new IllegalStateException(ex);

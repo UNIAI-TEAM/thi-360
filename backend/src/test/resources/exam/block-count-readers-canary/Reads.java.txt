@@ -1,0 +1,41 @@
+package canary;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import vn.unicom.thi360.exam.domain.ExamSection;
+import vn.unicom.thi360.exam.domain.QuestionBlock;
+
+/** Fixture of BlockCountReadersTest: each method names what the scanner must decide about it. */
+final class CanaryReads {
+    int literalRead(JsonNode block) {
+        return block.path("questionCount").asInt();
+    }
+
+    void literalWrite(ObjectNode out, int count) {
+        out.put("questionCount", count);
+    }
+
+    int wrapperCall(JsonNode block) {
+        return integer(block, "setCount");
+    }
+
+    private static int integer(JsonNode node, String key) {
+        return node.path(key).asInt();
+    }
+
+    Integer sectionGetter(ExamSection section) {
+        return section.questionCount();
+    }
+
+    int selfDeclaredCanonical(QuestionBlock block) {
+        return block.setCount() * block.setSize();
+    }
+
+    int resultWithoutUntil(QuestionBlock block) {
+        return block.questionCount();
+    }
+
+    boolean listedConfiguration(QuestionBlock block) {
+        return block.questionCount() != null;
+    }
+}

@@ -1,0 +1,7 @@
+[
+  {"file": "vn/unicom/thi360/exam/application/CanaryReads.java", "method": "selfDeclaredCanonical", "kind": "p", "owner": "T5", "reason": "a copy of the canonical product in a consumer"},
+  {"file": "vn/unicom/thi360/exam/application/CanaryReads.java", "method": "resultWithoutUntil", "kind": "a", "owner": "T5", "reason": "a result read without until"},
+  {"file": "vn/unicom/thi360/exam/application/CanaryReads.java", "method": "listedConfiguration", "kind": "b", "owner": "T5", "reason": "compares with null"},
+  {"file": "vn/unicom/thi360/exam/domain/BlockCounts.java", "method": "configured", "kind": "p", "owner": "T1", "reason": "canonical"},
+  {"file": "vn/unicom/thi360/exam/domain/BlockCounts.java", "method": "extra", "kind": "p", "owner": "T1", "reason": "a new function of BlockCounts outside the closed set"}
+]
