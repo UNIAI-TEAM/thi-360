@@ -10,7 +10,7 @@
 
 ### Web học viên · UNI-2973 (2026-12-01)
 
-- Triển khai [thiết kế UNI-2970](https://share.orca.dev/a/Iw9eTuKFMm1D) cho thư viện, lịch sử, đơn hàng và hồ sơ. Bốn nút bo riêng, ghim trên desktop. Ở màn hình tối đa 1024 px, bốn nút chia đều thanh cố định toàn chiều ngang dưới đáy; nội dung rộng 90%. Giữ landing và các luồng thao tác hiện có.
+- Triển khai [thiết kế UNI-2970](https://share.orca.dev/a/Iw9eTuKFMm1D) cho thư viện, lịch sử, đơn hàng và hồ sơ. Menu liền mạch, tab hiện tại có vạch màu theo cấu hình admin. Trên desktop menu ghim ở trên; ở màn hình tối đa 1024 px bốn tab chia đều thanh dưới toàn chiều ngang. Nội dung rộng 90%; giữ landing và các luồng thao tác hiện có.
 - Thẻ bài dùng UUID thật để lọc lịch sử. Biểu đồ dùng các lượt đã chấm của cùng bài, phiên bản và thang điểm trên trang. Bộ lọc trạng thái đơn chạy trước phân trang, trong phạm vi người đăng nhập; tổng tiền ghi rõ trang được tính.
 - Kiểm chứng PR: điều phối cấp devin-ci-3 cho backend, web và ba shard E2E chạy tuần tự; kết quả và SHA ghi trên UNI-2973.
 
