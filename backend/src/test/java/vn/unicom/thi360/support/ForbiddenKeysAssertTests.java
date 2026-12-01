@@ -237,7 +237,11 @@ class ForbiddenKeysAssertTests {
                 Arguments.of("""
                         {"product": {"detail": {"blocks": [{"name": "Khối 1",
                           "requiredPointsPerQuestion": 0.25}]}}}
-                        """, "$.product.detail.blocks[0].requiredPointsPerQuestion"));
+                        """, "$.product.detail.blocks[0].requiredPointsPerQuestion"),
+                // UNI-2941: chuyên đề của vị trí câu TSA nêu nội dung đề (D-17).
+                Arguments.of("""
+                        {"product": {"detail": {"blocks": [{"name": "Khối 1", "topicLabel": "Hàm số"}]}}}
+                        """, "$.product.detail.blocks[0].topicLabel"));
     }
 
     @ParameterizedTest
@@ -253,7 +257,7 @@ class ForbiddenKeysAssertTests {
     void everyQuestionBlockFieldIsEitherForbiddenSourceOrAllowedWithAReason() {
         List<String> forbiddenSourceFields = List.of(
                 "knowledgeScope", "matrix", "topicQuotas", "tagCodes", "slots", "childConditions",
-                "itemShape", "answerFormats", "requiredPointsPerQuestion");
+                "itemShape", "answerFormats", "requiredPointsPerQuestion", "topicLabel");
         List<String> components = Stream.of(QuestionBlock.class.getRecordComponents())
                 .map(RecordComponent::getName)
                 .toList();
