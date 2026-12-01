@@ -285,6 +285,45 @@ class TsaChildPositionIT extends AbstractIntegrationTest {
         }
     }
 
+
+    @Test
+    void explainSetsNamesEveryFailingDimensionWithCatalogCodesNeverInternalIds() {
+        UUID wanted = fixture.knowledgeRoot("VAN_EXPLAIN_A", "Nguồn cần");
+        UUID other = fixture.knowledgeRoot("VAN_EXPLAIN_B", "Nguồn khác");
+        String wantedCode = jdbc.queryForObject("SELECT code FROM catalog.catalog_item WHERE id = ?", String.class, wanted);
+        String otherCode = jdbc.queryForObject("SELECT code FROM catalog.catalog_item WHERE id = ?", String.class, other);
+        var set = fixture.set("VAN").knowledge(wanted)
+                .addChild(c -> c.type(QuestionType.SINGLE_CHOICE).options(3).level("TH").knowledge(other))
+                .addChild(c -> c.type(QuestionType.TRUE_FALSE).statements(5).level("NB").knowledge(wanted))
+                .addChild(c -> c.type(QuestionType.ESSAY).level("NB").knowledge(wanted))
+                .addChild(c -> c.type(QuestionType.SINGLE_CHOICE).options(4).level("NB").points(BigDecimal.valueOf(2))
+                        .knowledge(wanted))
+                .addChild(c -> c.type(QuestionType.SINGLE_CHOICE).options(4).level("NB"))
+                .insert();
+        var conditions = List.of(
+                new QuestionSourcePort.ChildCondition(1, 1, List.of(wanted), QuestionType.SINGLE_CHOICE,
+                        new QuestionSourcePort.ItemShape(null, null, null, null, null, List.of(4)), "NB"),
+                new QuestionSourcePort.ChildCondition(5, 5, List.of(wanted), null, null, null));
+        var unitRules = new QuestionSourcePort.UnitRules(
+                List.of(QuestionType.SINGLE_CHOICE, QuestionType.TRUE_FALSE, QuestionType.SHORT_ANSWER,
+                        QuestionType.MATCHING), List.of(4), List.of(3, 4));
+        var filter = new QuestionSourcePort.Filter(fixture.subjectId("VAN"), List.of(List.of(wanted)), List.of(),
+                QuestionType.QUESTION_SET, null, null, List.of(), List.of(), BigDecimal.ONE, null, List.of(),
+                conditions, List.of(), List.of(), List.of(), null, List.of(), QuestionSourcePort.AudioRequirement.ANY,
+                List.of(), null, List.of(), null, unitRules);
+
+        assertThat(source.explainSets(filter, 50)).filteredOn(r -> r.code().equals(set.code()))
+                .containsExactlyInAnyOrder(
+                        new SetRejection(set.code(), 1, RejectionDimension.DIFFICULTY, "NB", "TH"),
+                        new SetRejection(set.code(), 1, RejectionDimension.KNOWLEDGE, wantedCode, otherCode),
+                        new SetRejection(set.code(), 1, RejectionDimension.OPTIONS, "4", "3"),
+                        new SetRejection(set.code(), 2, RejectionDimension.STATEMENTS, "3,4", "5"),
+                        new SetRejection(set.code(), 3, RejectionDimension.UNIT_TYPE,
+                                "SINGLE_CHOICE,TRUE_FALSE,SHORT_ANSWER,MATCHING", "ESSAY"),
+                        new SetRejection(set.code(), 4, RejectionDimension.POINTS, "1", "2"),
+                        new SetRejection(set.code(), 5, RejectionDimension.KNOWLEDGE, wantedCode, null));
+    }
+
     private static List<UUID> candidateIds(SolverInputBuilder.SolverInput input) {
         GroupQuota group = ((SolvePart.Fixed) input.parts().getFirst()).sections().getFirst().groups().getFirst();
         return input.candidates().candidatesFor(group).stream()

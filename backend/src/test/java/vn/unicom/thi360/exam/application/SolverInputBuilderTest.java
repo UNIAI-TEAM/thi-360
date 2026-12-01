@@ -1005,6 +1005,46 @@ class SolverInputBuilderTest {
         }
     }
 
+    @Test
+    void referenceCombinedFractionalMatrixNeedsNoCountAndLeavesCompetenciesInPercent() {
+        var catalog = mock(CatalogLookup.class);
+        var source = mock(QuestionSourcePort.class);
+        var subject = mock(CatalogItemView.class);
+        when(subject.id()).thenReturn(UUID.randomUUID());
+        when(catalog.findActiveItem("SUBJECT", "TOAN")).thenReturn(Optional.of(subject));
+        var reference = new BlockMatrix(MatrixMode.COMBINED, MatrixUnit.PERCENT,
+                List.of(new MatrixCell("G10", "NB", new BigDecimal("37.5")),
+                        new MatrixCell("G11", "TH", new BigDecimal("62.5"))),
+                List.of(), List.of(),
+                List.of(new MatrixDimensionValue("C1", BigDecimal.valueOf(40)),
+                        new MatrixDimensionValue("C2", BigDecimal.valueOf(60))),
+                QuotaEnforcement.REFERENCE, QuotaEnforcement.REFERENCE, QuotaBasis.POINTS);
+        var block = new QuestionBlock("b", "b", QuestionType.SINGLE_CHOICE, 9, null, null, null, reference, null,
+                null, false, BigDecimal.ONE, List.of(), null, true, false, List.of(), List.of(), null, List.of(),
+                false, List.of(), null);
+        var builder = new SolverInputBuilder(catalog, source, SolverLimits.defaults());
+
+        var withCount = builder.build(UUID.randomUUID(), null,
+                singleSectionDocument("TOAN", 9, null, null, null, List.of(block)), SolverLimits.defaults());
+        var group = ((SolvePart.Fixed) withCount.parts().getFirst()).sections().getFirst().groups().getFirst();
+        assertThat(group.matrix()).isNull();
+        assertThat(group.competencies()).containsExactly(new CompetencyQuota("C1", 40, QuotaUnit.PERCENT),
+                new CompetencyQuota("C2", 60, QuotaUnit.PERCENT));
+
+        var choiceSection = new ExamSection("s", "TOAN", null, null, null, reference, null,
+                List.of(singleBlock("rest", QuestionType.SINGLE_CHOICE, null)));
+        var otherSection = new ExamSection("s2", "TOAN", null, null, null, null, null,
+                List.of(singleBlock("rest2", QuestionType.SINGLE_CHOICE, null)));
+        var option = new ExamPartOption("o", OptionKind.SUBJECT_CHOICE, "TOAN", "Toán", 1, List.of(9),
+                List.of(choiceSection, otherSection), List.of(), null);
+        var part = new ExamPart("p", 1, "Part", null, null, null, null,
+                new PartParticipation(ParticipationMode.CHOICE, 1), null, List.of(), List.of(option));
+        var choice = builder.build(UUID.randomUUID(), null, new ExamStructureDocument(List.of(part)),
+                SolverLimits.defaults());
+        var subjectChoice = (SubjectChoice) ((SolvePart.Choice) choice.parts().getFirst()).options().getFirst();
+        assertThat(subjectChoice.sections().getFirst().subjectQuota().matrix()).isNull();
+    }
+
     private static ExamKindStructureRules tsaRules() {
         var scienceRule = new ExamKindStructureRules.SectionRules(
                 List.of(2, 3), List.of(3, 5), 1, Map.of("FULL", 13, "PART", 13));
