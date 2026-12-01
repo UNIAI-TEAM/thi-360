@@ -8,6 +8,16 @@ import { allSections, getStructure, saveStructureInUi, SCENARIO_TIMEOUT_MS, type
 
 test.setTimeout(SCENARIO_TIMEOUT_MS);
 
+const openedApis: AdminApi[] = [];
+async function openAdmin(): Promise<AdminApi> {
+  const admin = await adminApi();
+  openedApis.push(admin);
+  return admin;
+}
+test.afterEach(async () => {
+  for (const admin of openedApis.splice(0)) await admin.api.dispose();
+});
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "../..");
 const EXAM_KINDS_GROUP_ID = "00000000-0000-7000-8100-000000000001";
@@ -61,6 +71,13 @@ function loadTsaFixtureTemplate(code: string): FixtureTemplate {
   const found = raw.templates.find((item) => item.code === code);
   if (!found) throw new Error(`Missing TSA fixture template: ${code}`);
   return structuredClone(found);
+}
+
+/** Phần Toán 40 dòng vị trí vượt trần 30 dòng chung của máy chủ trước T6; thay bằng bốn dòng tỷ lệ của mẫu môn Toán. */
+function useShortMathRows(parts: FixturePart[]): void {
+  const short = loadTsaFixtureTemplate("TSA_SUBJECT_TOAN").structure.parts[0]!.sections![0]!;
+  const section = parts[0]!.sections![0]!;
+  parts[0]!.sections = [{ ...short, id: section.id, questionCount: section.questionCount }];
 }
 
 async function createTsaExam(
@@ -137,7 +154,7 @@ async function waitForSettled(page: Page): Promise<void> {
 test.describe("TSA AC-4: xử lý lỗi 500 / 412 / mất phản hồi khi lưu cấu trúc", () => {
   test("lỗi 500 giữ thay đổi đã nhập trên màn hình; bấm Lưu lần 2 thành công", async ({ context, page }) => {
     await loginAdmin(context, "vi");
-    const admin = await adminApi();
+    const admin = await openAdmin();
     const { id, firstSectionId } = await createTsaExam(admin, "TSA_SUBJECT_TOAN", {
       suffix: "AC4-500",
       name: `TSA AC4 500 ${RUN_ID}`,
@@ -171,7 +188,7 @@ test.describe("TSA AC-4: xử lý lỗi 500 / 412 / mất phản hồi khi lưu 
 
   test("xung đột 412 hiện cảnh báo xung đột, giữ thay đổi và không ghi đè im lặng", async ({ context, page }) => {
     await loginAdmin(context, "vi");
-    const admin = await adminApi();
+    const admin = await openAdmin();
     const { id, firstSectionId } = await createTsaExam(admin, "TSA_SUBJECT_TOAN", {
       suffix: "AC4-412",
       name: `TSA AC4 412 ${RUN_ID}`,
@@ -199,7 +216,7 @@ test.describe("TSA AC-4: xử lý lỗi 500 / 412 / mất phản hồi khi lưu 
 
   test("mất phản hồi sau khi máy chủ tăng revision -> thử lưu lại bị 412 thật và hiện cảnh báo", async ({ context, page }) => {
     await loginAdmin(context, "vi");
-    const admin = await adminApi();
+    const admin = await openAdmin();
     const { id, firstSectionId } = await createTsaExam(admin, "TSA_SUBJECT_TOAN", {
       suffix: "AC4-LOST",
       name: `TSA AC4 LOST ${RUN_ID}`,
@@ -235,7 +252,7 @@ test.describe("TSA AC-4: xử lý lỗi 500 / 412 / mất phản hồi khi lưu 
 
 test("TSA AC-8: bước 1 hiện số thực của bài thi FULL (99/145) và SUBJECT_HOA (13/20/13)", async ({ context, page }) => {
   await loginAdmin(context, "vi");
-  const admin = await adminApi();
+  const admin = await openAdmin();
 
   const fullExam = await createTsaExam(admin, "TSA_FULL", {
     suffix: "AC8-FULL",
@@ -248,9 +265,8 @@ test("TSA AC-8: bước 1 hiện số thực của bài thi FULL (99/145) và SU
       mathPart.questionCountRequired = 39;
       mathPart.durationMinutes = 55;
       mathPart.maxPoints = 39;
-      const mathSection = mathPart.sections![0]!;
-      mathSection.questionCount = 39;
-      mathSection.blocks![0]!.questionCount = 19;
+      useShortMathRows(parts);
+      mathPart.sections![0]!.questionCount = 39;
     },
   });
 
@@ -282,7 +298,7 @@ test("TSA AC-8: bước 1 hiện số thực của bài thi FULL (99/145) và SU
 
 test("TSA AC-9: đổi tên TSA trong danh mục cập nhật bước 1 và danh sách bài thi rồi hoàn trả", async ({ context, page }) => {
   await loginAdmin(context, "vi");
-  const admin = await adminApi();
+  const admin = await openAdmin();
   const original = await fetchTsaCatalogItem(admin.api, admin.headers);
   const renamedVi = `Đánh giá tư duy TSA E2E ${RUN_ID}`;
   const renamedEn = `HUST TSA E2E ${RUN_ID}`;
@@ -310,19 +326,21 @@ test("TSA AC-9: đổi tên TSA trong danh mục cập nhật bước 1 và danh
     await expect(table.locator('[data-col="kind"]').filter({ hasText: renamedVi }).first()).toBeVisible();
   } finally {
     const latest = await fetchTsaCatalogItem(admin.api, admin.headers);
-    await admin.api.patch(`${ADMIN_URL}/api/v1/admin/catalog/items/${latest.id}`, {
+    const restored = await admin.api.patch(`${ADMIN_URL}/api/v1/admin/catalog/items/${latest.id}`, {
       headers: admin.headers,
       data: { nameVi: original.nameVi, nameEn: original.nameEn, version: latest.version },
     });
+    expect(restored.status(), await restored.text()).toBe(200);
   }
 });
 
 test("TSA ma trận ảnh màn hình 8 ô: Bước 1 và trang môn cấu trúc DS", async () => {
-  const admin = await adminApi();
+  const admin = await openAdmin();
   const examCode = `TSA-VIS-${RUN_ID}`.toUpperCase();
   const { id, firstSectionId } = await createTsaExam(admin, "TSA_FULL", {
     suffix: "VIS",
     name: `TSA Visual ${RUN_ID}`,
+    mutateParts: useShortMathRows,
   });
 
   const browser = await launchMatrixBrowser();

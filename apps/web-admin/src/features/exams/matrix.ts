@@ -390,7 +390,7 @@ function matrixValues(matrix: BlockMatrix): number[] {
 
 const PERCENT_TOLERANCE = 1e-6;
 
-export function validateBlock(block: QuestionBlock, axes: MatrixAxes): BlockIssue[] {
+function blockConfigIssues(block: QuestionBlock): BlockIssue[] {
   const issues: BlockIssue[] = [];
   // `questionCount = null`: nhóm "lấy phần còn lại" của môn, số câu do môn quyết định.
   if (block.questionCount !== null && (!Number.isInteger(block.questionCount) || block.questionCount <= 0)) {
@@ -402,7 +402,12 @@ export function validateBlock(block: QuestionBlock, axes: MatrixAxes): BlockIssu
       issues.push({ code: "SET_SIZE_MISMATCH", expected, actual: block.questionCount });
     }
   }
-  return [...issues, ...validateMatrix(block.matrix, block.questionCount, axes)];
+  return issues;
+}
+
+/** Lỗi cấu hình của dòng và lỗi ma trận dòng trên `count` câu (dòng tỷ lệ: số đã giải). */
+export function validateBlock(block: QuestionBlock, axes: MatrixAxes, count: number | null = configuredCount(block)): BlockIssue[] {
+  return [...blockConfigIssues(block), ...validateMatrix(block.matrix, count, axes)];
 }
 
 export function validateMatrix(matrix: BlockMatrix | null, questionCount: number | null, axes: MatrixAxes): BlockIssue[] {
@@ -683,8 +688,10 @@ export function validateStructure(
             }
           }
         }
+        const counts = resolveCounts(section);
         for (const block of section.blocks) {
-          for (const issue of validateBlock(block, axes)) {
+          const count = block.questionPercent !== undefined ? counts.of(block.id) : configuredCount(block);
+          for (const issue of validateBlock(block, axes, count)) {
             issues.push({ code: "BLOCK", location, blockId: block.id, issue });
           }
         }

@@ -17,9 +17,8 @@ export interface ReaderAllowEntry {
 export const ROW_COUNT_READERS_ALLOW: readonly ReaderAllowEntry[] = [
   { file: "allocation.ts", fn: "fillReviewCounts", kind: "b", owner: "T9" },
   { file: "api-mapping.ts", fn: "templateBlock", kind: "b", owner: "T9" },
-  { file: "components/block-matrix-editor.tsx", fn: "BlockMatrixEditor", kind: "c", owner: "T9" },
   { file: "components/exam-structure-changes.ts", fn: "describeStructureChanges", kind: "b", owner: "T9" },
-  { file: "matrix.ts", fn: "validateBlock", kind: "b", owner: "T9" },
+  { file: "matrix.ts", fn: "blockConfigIssues", kind: "b", owner: "T9" },
   { file: "subject-forms/fit.ts", fn: "commonReason", kind: "b", owner: "T9" },
   { file: "subject-forms/fit.ts", fn: "setSizeMismatch", kind: "b", owner: "T9" },
   { file: "subject-forms/row-blocking.ts", fn: "rowFormBlockingRule", kind: "b", owner: "T9" },

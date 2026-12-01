@@ -60,15 +60,14 @@ export function resolveCounts(section: CountedSection, countOverride: number | n
     return left < 0 ? null : left;
   };
 
-  const counts = new Map<string, number | null>();
-  for (const block of section.blocks) {
+  const countOf = (block: QuestionBlock): number | null => {
+    if (block.omitted === true) return 0;
     const form = formOf(block);
-    if (block.omitted === true) counts.set(block.id, 0);
-    else if (form === "PERCENT") counts.set(block.id, shares?.[percentRows.indexOf(block)] ?? null);
-    else if (form === "REMAINDER") counts.set(block.id, remainder());
-    else counts.set(block.id, configuredCount(block));
-  }
-  const values = [...counts.values()];
+    if (form === "PERCENT") return shares?.[percentRows.indexOf(block)] ?? null;
+    return form === "REMAINDER" ? remainder() : configuredCount(block);
+  };
+  const values = section.blocks.map(countOf);
+  const counts = new Map(section.blocks.map((block, index) => [block.id, values[index]!] as const));
   return {
     of: (blockId) => counts.get(blockId) ?? null,
     allocated: values.includes(null) ? null : values.reduce<number>((sum, count) => sum + (count ?? 0), 0),
@@ -77,11 +76,18 @@ export function resolveCounts(section: CountedSection, countOverride: number | n
   };
 }
 
-export type MatrixEditorBlock = Omit<QuestionBlock, "matrix"> & { matrix: BlockMatrix };
+/** Nhóm lấy phần còn lại của môn theo cách đếm của màn cấu trúc; chùm khai thiếu số chùm hay cỡ không phải nhóm này. */
+export function takesRemainder(block: QuestionBlock): boolean {
+  if (block.questionPercent !== undefined || configuredCount(block) !== null) return false;
+  const { count, size } = configuredSets(block);
+  return !isSet(block) || (count === null && size === null);
+}
 
-/** Ma trận dòng: mẫu số là số câu đã giải của dòng (`null`: chưa xác định). */
+export type MatrixEditorBlock = Omit<QuestionBlock, "matrix" | "questionCount"> & { matrix: BlockMatrix; questionCount: number | null };
+
+/** Ma trận dòng: mẫu số là số câu đã giải của dòng (`null`: chưa xác định); dòng tạm bỏ qua giữ số đã khai. */
 export function rowMatrixBlock(block: QuestionBlock, matrix: BlockMatrix, counts: ResolvedCounts): MatrixEditorBlock {
-  return { ...block, matrix, questionCount: counts.of(block.id) };
+  return { ...block, matrix, questionCount: block.omitted === true ? configuredCount(block) : counts.of(block.id) };
 }
 
 /** Ma trận môn: mẫu số là số câu của môn. */

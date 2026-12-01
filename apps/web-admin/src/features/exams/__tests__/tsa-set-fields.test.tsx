@@ -136,4 +136,18 @@ describe("tsa/set-fields: thành phần SetFields dùng chung (AC-10)", () => {
     fireEvent.change(total, { target: { value: "10" } });
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it("chuỗi không phải số nguyên từ 0 báo lên cha một lần, sửa đúng thì báo hết lỗi; giá trị cũ giữ nguyên", async () => {
+    const user = userEvent.setup();
+    const invalid: Array<[string, boolean, string]> = [];
+    const changes: SetFieldsValue[] = [];
+    const value: SetFieldsValue = { setCountMin: 2, setCountMax: 3, setSizeMin: 3, setSizeMax: 5, questionCount: 13 };
+    renderWithProviders(<SetFields value={value} onChange={(next) => changes.push(next)} onInvalidChange={(...args) => invalid.push(args)} />);
+    const field = screen.getByRole("textbox", { name: "Số chùm tối thiểu" });
+    await user.type(field, ".5");
+    expect(invalid).toEqual([["setCountMin", true, "2."]]);
+    expect(changes).toEqual([]);
+    await user.type(field, "{Backspace}{Backspace}");
+    expect(invalid).toEqual([["setCountMin", true, "2."], ["setCountMin", false, "2"]]);
+  });
 });

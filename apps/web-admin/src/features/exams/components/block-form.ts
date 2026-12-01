@@ -54,10 +54,16 @@ function shapeKept(type: QuestionType | null): boolean {
 function shapeFor(type: QuestionType | null, shape: ItemShape): ItemShape | undefined {
   const next: ItemShape =
     type === "TRUE_FALSE"
-      ? { ...(shape.statements !== undefined ? { statements: shape.statements } : {}) }
+      ? {
+          ...(shape.statements !== undefined ? { statements: shape.statements } : {}),
+          ...(shape.statementsIn !== undefined ? { statementsIn: shape.statementsIn } : {}),
+        }
       : type === "MATCHING"
         ? { ...(shape.leftItems !== undefined ? { leftItems: shape.leftItems } : {}), ...(shape.rightItems !== undefined ? { rightItems: shape.rightItems } : {}) }
-        : { ...(shape.options !== undefined ? { options: shape.options } : {}) };
+        : {
+            ...(shape.options !== undefined ? { options: shape.options } : {}),
+            ...(shape.optionsIn !== undefined ? { optionsIn: shape.optionsIn } : {}),
+          };
   return Object.keys(next).length > 0 ? next : undefined;
 }
 
@@ -77,6 +83,8 @@ export function reconcileBlock(block: QuestionBlock): QuestionBlock {
   if (next.omitted && next.questionType !== "ESSAY") delete next.omitted;
   if (!isSetBlock(next)) {
     delete next.slots;
+    delete next.setCountRange;
+    delete next.setSizeRange;
     delete next.childConditions;
     if (next.knowledgeScope?.everyChildInScope !== undefined) {
       const scope = { ...next.knowledgeScope };

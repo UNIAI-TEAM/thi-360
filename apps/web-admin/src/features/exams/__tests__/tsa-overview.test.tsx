@@ -43,7 +43,8 @@ function tsaFullEditedMath39(): ExamDetail {
   mathPart.maxPoints = 39;
   const mathSection = mathPart.sections![0]!;
   mathSection.questionCount = 39;
-  mathSection.blocks![0]!.questionCount = 19;
+  mathSection.blocks = structuredClone(tsaTemplateWire("TSA_SUBJECT_TOAN").structure.parts![0]!.sections![0]!.blocks!);
+  delete (mathSection as Record<string, unknown>).layoutMode;
 
   const wire = examDetailWire({
     id: EXAM_ID,

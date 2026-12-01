@@ -1,11 +1,11 @@
 import type { components } from "@thi360/api-client";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect } from "vitest";
 import type { CatalogOption, ContentReference } from "@/features/content/types";
-import { getExamStructure, updateExamStructure } from "../api";
 import { mapExamTemplate } from "../api-mapping";
 import type { ExamTemplate } from "../types";
-import { EXAM_ID, EXAM_KINDS_PATH, examKindsWire } from "./fake-exams-server";
+import { EXAM_KINDS_PATH, examKindsWire } from "./fake-exams-server";
 import tsaTemplatesJson from "./fixtures/exam-templates-tsa.json";
 import { standardExam } from "./subject-form-builders";
 import { boot, openStructure, putCalls, type Wire, withoutMappingDefaults } from "./subject-form-harness";
@@ -180,15 +180,23 @@ export async function openTsaRowsAndSaveUnchanged(options: OpenTsaRowsOptions = 
   await screen.findByRole("heading", { name: "Các dòng lấy câu" });
   expect(screen.queryByTestId("full-form-notice")).toBeNull();
   expect(screen.queryByText("Có thay đổi chưa lưu")).toBeNull();
+
+  // Bản nháp sạch không gửi PUT: sửa tên dòng đầu qua form thật, lưu bằng nút thật rồi trả tên về để so sâu cả thân.
+  const user = userEvent.setup({ delay: null });
+  const row = document.querySelector<HTMLElement>("[data-form-row]")!;
+  const rowId = row.dataset.formRow!;
+  await user.click(row.querySelector<HTMLElement>("button")!);
+  const nameField = await screen.findByRole("textbox", { name: /Tên nhóm/ });
+  await user.type(nameField, "X");
+  await user.click(screen.getByRole("button", { name: "Tiếp tục: Thông tin bán" }));
+  await waitFor(() => expect(putCalls(server)).toHaveLength(1));
   view.unmount();
 
-  const loaded = await getExamStructure(EXAM_ID);
-  await updateExamStructure(EXAM_ID, {
-    parts: loaded.parts,
-    examQuotas: loaded.examQuotas ?? [],
-    expectedRevision: loaded.revision,
-  });
-  const sentBody = putCalls(server)[0]!.body as { parts: Wire[]; examQuotas?: unknown[]; expectedRevision: number };
+  const rawBody = putCalls(server)[0]!.body as { parts: Wire[]; examQuotas?: unknown[]; expectedRevision: number };
+  const sentBody = structuredClone(rawBody);
+  const sentRow = sentBody.parts.flatMap((part) => (part.sections as Wire[]) ?? []).flatMap((section) => (section.blocks as Wire[]) ?? []).find((block) => block.id === rowId)!;
+  expect(sentRow.name).toMatch(/X$/);
+  sentRow.name = (sentRow.name as string).slice(0, -1);
   return {
     server,
     state,

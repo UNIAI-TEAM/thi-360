@@ -11,6 +11,8 @@ export interface SetFieldsProps {
   onChange: (value: SetFieldsValue) => void;
   readOnly?: boolean;
   errors?: SetFieldsErrors;
+  /** Ô vừa thành (hoặc thôi là) chuỗi không phải số nguyên từ 0: cha ghi lỗi và chặn lưu. */
+  onInvalidChange?: (field: SetFieldKey, invalid: boolean, text: string) => void;
   idPrefix?: string;
 }
 
@@ -35,6 +37,7 @@ function IntegerField({
   readOnly,
   fieldKey,
   onValueChange,
+  onInvalidChange,
 }: {
   id?: string;
   label: string;
@@ -43,6 +46,7 @@ function IntegerField({
   readOnly?: boolean;
   fieldKey: SetFieldKey;
   onValueChange: (value: number | null) => void;
+  onInvalidChange?: (field: SetFieldKey, invalid: boolean, text: string) => void;
 }) {
   const fallbackId = useId();
   const inputId = id ?? fallbackId;
@@ -76,6 +80,7 @@ function IntegerField({
           const next = event.target.value;
           setText(next);
           const nextValue = parseOptionalInt(next);
+          if ((nextValue === undefined) !== (parsed === undefined)) onInvalidChange?.(fieldKey, nextValue === undefined, next);
           if (nextValue !== undefined && nextValue !== value) {
             onValueChange(nextValue);
           }
@@ -90,7 +95,7 @@ function IntegerField({
   );
 }
 
-export function SetFields({ value, onChange, readOnly = false, errors, idPrefix }: SetFieldsProps) {
+export function SetFields({ value, onChange, readOnly = false, errors, idPrefix, onInvalidChange }: SetFieldsProps) {
   const t = useTranslations("exams.tsa.rows.setFields");
   const update = (field: SetFieldKey, next: number | null) => {
     if (readOnly) return;
@@ -111,6 +116,7 @@ export function SetFields({ value, onChange, readOnly = false, errors, idPrefix 
             error={errors?.setCountMin}
             readOnly={readOnly}
             onValueChange={(next) => update("setCountMin", next)}
+            onInvalidChange={onInvalidChange}
           />
           <IntegerField
             id={fieldId("setCountMax")}
@@ -120,6 +126,7 @@ export function SetFields({ value, onChange, readOnly = false, errors, idPrefix 
             error={errors?.setCountMax}
             readOnly={readOnly}
             onValueChange={(next) => update("setCountMax", next)}
+            onInvalidChange={onInvalidChange}
           />
         </div>
       </fieldset>
@@ -134,6 +141,7 @@ export function SetFields({ value, onChange, readOnly = false, errors, idPrefix 
             error={errors?.setSizeMin}
             readOnly={readOnly}
             onValueChange={(next) => update("setSizeMin", next)}
+            onInvalidChange={onInvalidChange}
           />
           <IntegerField
             id={fieldId("setSizeMax")}
@@ -143,6 +151,7 @@ export function SetFields({ value, onChange, readOnly = false, errors, idPrefix 
             error={errors?.setSizeMax}
             readOnly={readOnly}
             onValueChange={(next) => update("setSizeMax", next)}
+            onInvalidChange={onInvalidChange}
           />
         </div>
       </fieldset>
@@ -154,6 +163,7 @@ export function SetFields({ value, onChange, readOnly = false, errors, idPrefix 
         error={errors?.questionCount}
         readOnly={readOnly}
         onValueChange={(next) => update("questionCount", next)}
+        onInvalidChange={onInvalidChange}
       />
     </div>
   );

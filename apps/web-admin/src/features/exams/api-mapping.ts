@@ -368,6 +368,20 @@ export function mapParts(parts: readonly ApiPart[] | undefined): ExamPart[] {
   return (parts ?? []).map(mapPart);
 }
 
+/** Mục chỉ tiêu dạng không ghi giá trị mặc định của B1 (`EXACT`, tập định dạng rỗng). */
+function stripQuotaDefaults(quotas: unknown): unknown {
+  const items = (quotas as { items?: Array<Record<string, unknown>> }).items;
+  if (!Array.isArray(items)) return quotas;
+  return {
+    ...(quotas as object),
+    items: items.map((item) =>
+      Object.fromEntries(
+        Object.entries(item).filter(([key, value]) => !(key === "operator" && value === "EXACT") && !(key === "answerFormats" && Array.isArray(value) && value.length === 0)),
+      ),
+    ),
+  };
+}
+
 export function toApiParts(parts: readonly ExamPart[]): ApiPart[] {
   const strip = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(strip);
@@ -376,7 +390,7 @@ export function toApiParts(parts: readonly ExamPart[]): ApiPart[] {
         Object.entries(value as Record<string, unknown>)
           // `positionRange` do máy chủ tính (2B 3.3), không gửi lại; `deletedGroupName` chỉ của bản nháp (quy tắc MAPID).
           .filter(([key, item]) => item !== null && item !== undefined && key !== "positionRange" && key !== "deletedGroupName")
-          .map(([key, item]) => [key, strip(item)]),
+          .map(([key, item]) => [key, key === "answerQuotas" ? stripQuotaDefaults(strip(item)) : strip(item)]),
       );
     }
     return value;

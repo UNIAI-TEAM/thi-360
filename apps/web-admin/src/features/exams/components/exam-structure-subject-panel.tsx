@@ -9,7 +9,7 @@ import { ratePercent } from "../allocation";
 import { convertValuesByUnit, emptyMatrix, isSetBlock, type MatrixAxes, sum } from "../matrix";
 import { useAvailableQuestions, useSubjectAvailableQuestions } from "../queries";
 import { referenceEntries, referenceToMatrix, type ReferenceEntry } from "../reference-distribution";
-import { configuredCount, configuredSets, resolveCounts, subjectMatrixBlock } from "../row-counts";
+import { configuredCount, configuredSets, resolveCounts, subjectMatrixBlock, takesRemainder } from "../row-counts";
 import { effectiveScopeSource, groupAnswerType, remainderGroupCount, sectionCaseCounts, subjectAllocation, subjectAudioGroups, type QuotaRow } from "../subject-matrix";
 import type { RawInputStore } from "../subject-forms/raw-input-store";
 import type { AnswerQuotas, ExamPart, ExamQuota, ExamSection, ExamTemplate, KnowledgeScope, MatrixUnit, QuestionBlock } from "../types";
@@ -579,6 +579,7 @@ function GroupList({
       return resolved === null ? "—" : t("count", { count: resolved });
     }
     const configured = configuredCount(block);
+    if (configured === null && !takesRemainder(block)) return "—";
     if (configured === null) return remainderGroups > 1 ? t("countRemainderInvalid") : t("countRemainder", { count: allocationRemainder ?? 0 });
     const { count: setCount, size: setSize } = configuredSets(block);
     if (isSetBlock(block) && setCount && setSize) {

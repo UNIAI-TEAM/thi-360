@@ -19,7 +19,7 @@ import { useSupportsMapidRules } from "../hsa-enforcement";
 import { mapidViewMode } from "../mapid-rules";
 import { rowCount } from "../literature-rows";
 import { useAvailableQuestions } from "../queries";
-import { configuredCount, configuredSets, resolveCounts, rowMatrixBlock } from "../row-counts";
+import { configuredCount, configuredSets, resolveCounts, rowMatrixBlock, takesRemainder } from "../row-counts";
 import type { RawInputStore } from "../subject-forms/raw-input-store";
 import type { ExamSection, ExamTemplate, KnowledgeScope, QuestionBlock } from "../types";
 import { applyBlockPatch, droppedSlotIndexes, rateSetMismatch, resizeSets, switchSetMode, withEveryChildDefault } from "./block-form";
@@ -185,9 +185,9 @@ export function BlockEditor({
   const isPercentRow = block.questionPercent !== undefined;
   const configured = configuredCount(block);
   const sets = configuredSets(block);
-  const remainder = configured === null && !isPercentRow;
+  const remainder = takesRemainder(block);
   // Môn chỉ có một nhóm lấy phần còn lại (R1-5): nhóm khác đã giữ thì ô này khóa, trừ khi chính nhóm này đang giữ.
-  const remainderTaken = !remainder && section.blocks.some((other) => other.id !== block.id && configuredCount(other) === null && other.questionPercent === undefined);
+  const remainderTaken = !remainder && section.blocks.some((other) => other.id !== block.id && takesRemainder(other));
   const resolvedCount = counts.of(block.id);
   const questionCount = isPercentRow ? (resolvedCount ?? 0) : (configured ?? 0);
   const inputCount = configured ?? 0;

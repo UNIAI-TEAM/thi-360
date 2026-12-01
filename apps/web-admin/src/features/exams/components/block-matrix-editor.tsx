@@ -19,7 +19,7 @@ import {
   type MatrixOrder,
   sum,
   toDimension,
-  validateBlock,
+  validateMatrix,
 } from "../matrix";
 import { ratePercent } from "../allocation";
 import { DISPLAY_NUMBER_FORMAT } from "../display-number";
@@ -82,7 +82,7 @@ export function BlockMatrixEditor({
   const percent = matrix.unit === "PERCENT";
   const allocation = computeAllocation(block, axes, order);
   const issues = declared
-    ? validateBlock(block, axes).filter(
+    ? validateMatrix(matrix, count, axes).filter(
         (issue) => issue.code === "PERCENT_TOTAL" || issue.code === "ALLOCATION_TOTAL" || issue.code === "INVALID_VALUE",
       )
     : [];

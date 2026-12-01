@@ -61,7 +61,7 @@ export function modePatch(block: QuestionBlock, mode: "single" | "set"): Partial
   const count = configuredCount(block) ?? 0;
   if (mode === "set") {
     if (isSetBlock(block)) return {};
-    return { questionType: "QUESTION_SET", setCount: 1, setSize: Math.max(count, 1), questionCount: Math.max(count, 1), childAnswerType: null, expectedScoring: undefined };
+    return { questionType: "QUESTION_SET", setCount: 1, setSize: Math.max(count, 1), questionCount: Math.max(count, 1), questionPercent: undefined, childAnswerType: null, expectedScoring: undefined };
   }
   if (!isSetBlock(block)) return {};
   return { questionType: "SINGLE_CHOICE", setCount: null, setSize: null, childAnswerType: null, questionCount: Math.max(count, 1), expectedScoring: undefined };

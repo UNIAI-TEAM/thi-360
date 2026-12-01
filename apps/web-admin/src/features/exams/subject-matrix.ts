@@ -2,7 +2,7 @@ import type { QuestionType } from "@/features/content/types";
 import { answerQuotaRoute, type ResolvedAnswerQuota, resolveAnswerQuotas } from "./answer-quota-plan";
 import type { AudioCountQuery } from "./api";
 import { apportionByPercent, computeAllocation, type MatrixAxes, type MatrixOrder, sum } from "./matrix";
-import { configuredCount, resolveCounts } from "./row-counts";
+import { configuredCount, resolveCounts, takesRemainder } from "./row-counts";
 import type { AnswerQuotas, CountKnowledgeScope, ExamPartOption, ExamSection, KnowledgeScope, QuestionBlock } from "./types";
 
 /** Quy chỉ tiêu cấp môn ra số câu: số câu giữ nguyên, tỉ lệ % quy theo phần dư lớn nhất trên số câu của môn. */
@@ -61,7 +61,7 @@ export interface SubjectAllocation {
 }
 
 export function remainderGroupCount(blocks: readonly QuestionBlock[]): number {
-  return blocks.filter((block) => configuredCount(block) === null && block.questionPercent === undefined).length;
+  return blocks.filter(takesRemainder).length;
 }
 
 export interface SubjectAllocationOptions {
@@ -91,7 +91,7 @@ export function subjectAllocation(section: ExamSection, axes: MatrixAxes, count:
   const fixedTotal = sum(fixed.map((value) => value ?? 0));
   const remainder = count === null ? null : Math.max(0, count - fixedTotal);
   const single = remainderGroupCount(blocks) === 1;
-  const units = blocks.map((block, index) => fixed[index] ?? (single && block.questionPercent === undefined ? (remainder ?? 0) : 0));
+  const units = blocks.map((block, index) => fixed[index] ?? (single && takesRemainder(block) ? (remainder ?? 0) : 0));
   const allocated = sum(units);
   const unresolved = blocks.some((block) => block.questionPercent !== undefined && counts.of(block.id) === null);
 

@@ -47,7 +47,7 @@ import {
   type RowContext,
 } from "./row-list-model";
 
-const POSITION_PAIRS: Readonly<Record<string, "EDITABLE" | "TEMPLATE">> = { "SP2E:ANH": "EDITABLE", "VSAT:ANH": "TEMPLATE" };
+const POSITION_PAIRS: Readonly<Record<string, "EDITABLE" | "TEMPLATE">> = { "SP2E:ANH": "EDITABLE", "VSAT:ANH": "TEMPLATE", "TSA:VAN": "EDITABLE" };
 /** SP2E và SPT gọi phạm vi theo chủ đề là "Theo mạch kiến thức". */
 const STRAND_KINDS: readonly string[] = ["SP2E", "SPT"];
 
@@ -139,7 +139,7 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
   const configured = configuredCount(block);
   const sets = configuredSets(block);
   const hasPercent = block.questionPercent !== undefined;
-  const questionCount = resolvedCount ?? configured ?? 0;
+  const questionCount = (block.omitted === true ? configured : resolvedCount) ?? configured ?? 0;
   const audio = sectionAudio(section);
   const issues = validateBlock(block, axes);
   const countError = issues.some((issue) => issue.code === "COUNT_NOT_POSITIVE") ? tBlock("errors.countPositive") : undefined;
@@ -196,7 +196,7 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
     };
   };
 
-  const positionKind = kindRules ? "EDITABLE" : POSITION_PAIRS[`${kindCode}:${section.subjectCode}`];
+  const positionKind = POSITION_PAIRS[`${kindCode}:${section.subjectCode}`];
   const positionsLocked = positionKind === "TEMPLATE" || (locks.counts && (block.childConditions ?? []).some((item) => item.answerType !== undefined));
   const mapidMode = mapidViewMode(section);
   const rowRules = entry.mapidFlow === "ROW_RULES";
