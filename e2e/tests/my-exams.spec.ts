@@ -47,11 +47,17 @@ test.describe("Bài thi của tôi & Đơn của tôi", () => {
     const examTitle = page.locator("[data-exam-content]").first();
     await expect(examTitle).toBeVisible();
 
-    // The purchased library keeps all four destinations at the bottom on a small screen.
-    await page.setViewportSize({ width: 390, height: 480 });
     const main = page.locator("#student-work");
     const header = page.getByRole("banner");
     const navigation = header.getByRole("navigation");
+    await page.setViewportSize({ width: 1025, height: 700 });
+    const profile = navigation.getByRole("link", { name: "Hồ sơ", exact: true });
+    const explore = header.getByRole("link", { name: "Khám phá", exact: true });
+    expect(await profile.evaluate(el => el.getBoundingClientRect().right))
+      .toBeLessThanOrEqual(await explore.evaluate(el => el.getBoundingClientRect().left));
+
+    // The purchased library keeps all four destinations at the bottom on a small screen.
+    await page.setViewportSize({ width: 390, height: 480 });
     const dimensions = await main.evaluate(el => ({
       width: el.getBoundingClientRect().width,
       available: el.parentElement!.getBoundingClientRect().width,
