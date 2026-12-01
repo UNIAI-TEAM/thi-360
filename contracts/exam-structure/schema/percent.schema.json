@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "percent.schema.json",
+  "title": "Ca quy đổi tỷ lệ và số câu của dòng (Percentages, BlockCounts.resolve)",
+  "description": "Đọc bởi PercentCasesTest, BlockCountsTest (máy chủ) và row-counts.test.ts, tsa-math-percent.test.tsx (web). Tỷ lệ là số, tối đa một chữ số thập phân.",
+  "type": "object",
+  "required": ["apportion", "ceil", "mixed", "resolve"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "apportion": {
+      "description": "Percentages.apportion: phần dư lớn nhất, hòa thì mục trước; tổng khác 100 không bù đủ mẫu số.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "percents", "total", "expected"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "percents": { "type": "array", "items": { "$ref": "#/$defs/percent" } },
+          "total": { "type": "integer", "minimum": 0 },
+          "expected": { "type": "array", "items": { "type": "integer", "minimum": 0 } }
+        }
+      }
+    },
+    "ceil": {
+      "description": "Percentages.ceil: mục \"Ít nhất\", làm tròn lên.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "percent", "total", "expected"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "percent": { "$ref": "#/$defs/percent" },
+          "total": { "type": "integer", "minimum": 0 },
+          "expected": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "mixed": {
+      "description": "Percentages.mixed (D-27): mục Đúng cùng phần tự do đứng cuối chia phần dư lớn nhất, mục Ít nhất làm tròn lên. error EXACT_OVER_100 khi tổng Đúng vượt 100.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "shares", "total"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "shares": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["percent", "atLeast"],
+              "additionalProperties": false,
+              "properties": { "percent": { "$ref": "#/$defs/percent" }, "atLeast": { "type": "boolean" } }
+            }
+          },
+          "total": { "type": "integer", "minimum": 0 },
+          "expected": { "type": "array", "items": { "type": "integer", "minimum": 0 } },
+          "error": { "const": "EXACT_OVER_100" }
+        },
+        "oneOf": [{ "required": ["expected"] }, { "required": ["error"] }]
+      }
+    },
+    "resolve": {
+      "description": "BlockCounts.resolve(section, countOverride): số câu từng nhóm; null là không xác định.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "section", "expected"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "section": { "type": "object", "description": "ExamSection như JSON lưu." },
+          "countOverride": { "type": ["integer", "null"] },
+          "expected": {
+            "type": "object",
+            "required": ["counts", "allocated", "form"],
+            "additionalProperties": false,
+            "properties": {
+              "counts": { "type": "object", "additionalProperties": { "type": ["integer", "null"] } },
+              "allocated": { "type": ["integer", "null"] },
+              "form": { "enum": ["COUNT", "PERCENT", "REMAINDER"] },
+              "percentTotal": { "type": "number", "description": "Chỉ có khi form = PERCENT." }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "percent": { "type": "number", "minimum": 0, "maximum": 100 }
+  }
+}

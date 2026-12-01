@@ -56,7 +56,8 @@ class TestExamSeedIT extends AbstractIntegrationTest {
             "SP2E", "SUBJECT",
             "THPTQG", "SUBJECT",
             "HSCA", "SUBJECT,PART",
-            "VSAT", "SUBJECT,PART");
+            "VSAT", "SUBJECT,PART",
+            "TSA", "FULL,PART,SUBJECT");
 
     private static final Map<String, String> EXPECTED_PROFILE_SCOPES = Map.of(
             "HSA", "FULL,PART,SUBJECT",
@@ -67,7 +68,8 @@ class TestExamSeedIT extends AbstractIntegrationTest {
             "SP2E", "SUBJECT,PART",
             "THPTQG", "SUBJECT,PART",
             "HSCA", "SUBJECT,PART",
-            "VSAT", "SUBJECT,PART");
+            "VSAT", "SUBJECT,PART",
+            "TSA", "FULL,PART,SUBJECT");
 
     @Test
     void seededHsaMathContextHasKnownChildAnswerType() throws Exception {

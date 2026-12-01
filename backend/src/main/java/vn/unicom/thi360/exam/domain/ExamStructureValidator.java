@@ -23,8 +23,15 @@ public final class ExamStructureValidator {
         validate(document, DEFAULT_MAX_TOPIC_QUOTAS);
     }
 
-    /** MAPID rules have no count limit (uniworkos UNI-1718, `UNI-2822`). */
     public static void validate(ExamStructureDocument document, int maxTopicQuotas) {
+        validate(document, maxTopicQuotas, null);
+    }
+
+    /**
+     * MAPID rules have no count limit (uniworkos UNI-1718, `UNI-2822`). {@code rules} are the structure rules of the exam
+     * kind; null keeps the default rules, under which no new field of plan B1 changes a result.
+     */
+    public static void validate(ExamStructureDocument document, int maxTopicQuotas, ExamKindStructureRules rules) {
         if (document == null) {
             invalid("structure", "structure is required");
         }
@@ -47,7 +54,7 @@ public final class ExamStructureValidator {
             }
         }
         for (ExamPart part : document.parts()) {
-            validatePart(part, ids, maxTopicQuotas, fixedSubjects);
+            validatePart(part, ids, maxTopicQuotas, fixedSubjects, rules);
         }
         validateExamQuotas(document.examQuotas());
         for (int i = 0; i < document.parts().size(); i++) {
@@ -66,7 +73,7 @@ public final class ExamStructureValidator {
     }
 
     private static void validatePart(ExamPart part, Set<String> ids, int maxTopicQuotas,
-            Set<String> fixedSubjects) {
+            Set<String> fixedSubjects, ExamKindStructureRules rules) {
         id(part.id(), "parts.id", ids);
         nonNegative(part.durationMinutes(), "parts.durationMinutes");
         nonNegative(part.questionCount(), "parts.questionCount");
@@ -85,7 +92,7 @@ public final class ExamStructureValidator {
             invalid("parts.subjectPool", "subjectPool requires codeSource");
         }
         for (ExamSection section : part.subjectPool()) {
-            validateSection(section, ids, maxTopicQuotas);
+            validateSection(section, ids, maxTopicQuotas, null, rules);
             if (!fixedSubjects.add(section.subjectCode())) {
                 invalid("parts.subjectPool", "subjectPool subject is duplicated");
             }
@@ -103,12 +110,12 @@ public final class ExamStructureValidator {
             blockCount += section.blocks().size();
         }
         for (ExamSection section : part.sections()) {
-            validateSection(section, ids, maxTopicQuotas);
+            validateSection(section, ids, maxTopicQuotas, null, rules);
             blockCount += section == null ? 0 : section.blocks().size();
         }
         int optionCount = 0;
         for (ExamPartOption option : part.options()) {
-            validateOption(option, ids, maxTopicQuotas);
+            validateOption(option, ids, maxTopicQuotas, rules);
             optionCount++;
             if (option != null) {
                 blockCount += option.blocks().size();
@@ -126,13 +133,9 @@ public final class ExamStructureValidator {
         }
     }
 
-    private static void validateSection(ExamSection section, Set<String> ids, int maxTopicQuotas) {
-        validateSection(section, ids, maxTopicQuotas, null);
-    }
-
     /** {@code choiceUnits}: the largest count of the subject-choice option the section belongs to, or null. */
     private static void validateSection(ExamSection section, Set<String> ids, int maxTopicQuotas,
-            Integer choiceUnits) {
+            Integer choiceUnits, ExamKindStructureRules rules) {
         if (section == null) {
             invalid("sections", "section must not be null");
         }
@@ -142,28 +145,52 @@ public final class ExamStructureValidator {
         }
         nonNegative(section.questionCount(), "sections.questionCount");
         validateScope(section.knowledgeScope(), "sections.knowledgeScope");
-        validateMatrix(section.matrix(), "sections.matrix");
+        validateMatrix(section.matrix(), "sections.matrix", rules);
         validateTopicQuotas(section.topicQuotas(), "sections.topicQuotas", maxTopicQuotas);
-        if (section.answerQuotas() != null) {
-            for (AnswerQuota quota : section.answerQuotas().items()) {
-                if (quota == null || quota.answerType() == null || quota.value() == null
-                        || quota.value().signum() < 0) {
-                    invalid("sections.answerQuotas", "quota must have a non-negative value and type");
+        validateAnswerQuotas(section.answerQuotas(), rules);
+        for (QuestionBlock block : section.blocks()) {
+            validateBlock(block, ids, maxTopicQuotas, rules);
+        }
+        validateMapidRules(section, choiceUnits, rules);
+    }
+
+    /**
+     * A kind with structure rules (B9 L4): {@code PERCENT} items are percent values, {@code COUNT} items whole numbers
+     * of at least 1. Every other kind keeps today's rule (non-negative whole numbers, so {@code COUNT} 0 and
+     * {@code PERCENT} 105 still save) and may not send the at-least operator nor a format set (plan P-18).
+     */
+    private static void validateAnswerQuotas(AnswerQuotas quotas, ExamKindStructureRules rules) {
+        if (quotas == null) {
+            return;
+        }
+        String field = "sections.answerQuotas";
+        for (AnswerQuota quota : quotas.items()) {
+            if (quota == null || quota.answerType() == null || quota.value() == null
+                    || quota.value().signum() < 0) {
+                invalid(field, "quota must have a non-negative value and type");
+            }
+            if (rules == null) {
+                requireInteger(quota.value(), field);
+            } else if (quotas.unit() == MatrixUnit.PERCENT) {
+                requirePercent(quota.value(), field);
+            } else {
+                requireInteger(quota.value(), field);
+                if (quota.value().signum() == 0) {
+                    invalid(field, "count quota must be at least 1");
                 }
-                requireInteger(quota.value(), "sections.answerQuotas");
             }
         }
-        for (QuestionBlock block : section.blocks()) {
-            validateBlock(block, ids, maxTopicQuotas);
+        if (rules == null && AnswerQuotaRoute.of(quotas, null).hasTerms()) {
+            invalid(field, "only a kind with structure rules takes the at-least operator or a format set");
         }
-        validateMapidRules(section, choiceUnits);
     }
 
     /**
      * Shape of the MAPID rules of one section (UNI-1704 v2). Whether the rules contradict each other or the
      * data is a check matter. Every error names {@code sections.mapidRules}.
      */
-    private static void validateMapidRules(ExamSection section, Integer choiceUnits) {
+    private static void validateMapidRules(ExamSection section, Integer choiceUnits,
+            ExamKindStructureRules kindRules) {
         String field = "sections.mapidRules";
         List<MapidRule> rules = section.mapidRules();
         if (rules.isEmpty()) {
@@ -187,7 +214,9 @@ public final class ExamStructureValidator {
                     || !ids.add(rule.id())) {
                 invalid(field, "rule needs a unique id and a type");
             }
-            if (rule.nodeIds().isEmpty() || rule.nodeIds().stream().anyMatch(id -> id == null)) {
+            validateUnresolved(rule.unresolved(), field, kindRules);
+            if (rule.nodeIds().isEmpty() && rule.unresolved().isEmpty()
+                    || rule.nodeIds().stream().anyMatch(id -> id == null)) {
                 invalid(field, "rule needs a non-empty list of node ids without nulls");
             }
             if (rule.groupId() != null && !blockIds.contains(rule.groupId())) {
@@ -227,7 +256,8 @@ public final class ExamStructureValidator {
         }
     }
 
-    private static void validateOption(ExamPartOption option, Set<String> ids, int maxTopicQuotas) {
+    private static void validateOption(ExamPartOption option, Set<String> ids, int maxTopicQuotas,
+            ExamKindStructureRules rules) {
         if (option == null || option.kind() == null) {
             invalid("options.kind", "option kind is invalid or unsupported");
         }
@@ -264,14 +294,15 @@ public final class ExamStructureValidator {
                 ? option.countsByPick().stream().filter(java.util.Objects::nonNull).max(Integer::compare).orElse(null)
                 : null;
         for (ExamSection section : option.sections()) {
-            validateSection(section, ids, maxTopicQuotas, choiceUnits);
+            validateSection(section, ids, maxTopicQuotas, choiceUnits, rules);
         }
         for (QuestionBlock block : option.blocks()) {
-            validateBlock(block, ids, maxTopicQuotas);
+            validateBlock(block, ids, maxTopicQuotas, rules);
         }
     }
 
-    private static void validateBlock(QuestionBlock block, Set<String> ids, int maxTopicQuotas) {
+    private static void validateBlock(QuestionBlock block, Set<String> ids, int maxTopicQuotas,
+            ExamKindStructureRules rules) {
         if (block == null) {
             invalid("blocks", "block must not be null");
         }
@@ -285,8 +316,14 @@ public final class ExamStructureValidator {
         if (block.requiredPointsPerQuestion() != null && block.requiredPointsPerQuestion().signum() <= 0) {
             invalid("blocks.requiredPointsPerQuestion", "required points must be positive");
         }
+        if (block.questionPercent() != null) {
+            if (rules == null) {
+                invalid("blocks.questionPercent", "only a kind with structure rules takes a row percent");
+            }
+            requirePercent(block.questionPercent(), "blocks.questionPercent");
+        }
         validateScope(block.knowledgeScope(), "blocks.knowledgeScope");
-        validateMatrix(block.matrix(), "blocks.matrix");
+        validateMatrix(block.matrix(), "blocks.matrix", rules);
         validateTopicQuotas(block.topicQuotas(), "blocks.topicQuotas", maxTopicQuotas);
         if (block.itemShape() != null) {
             nonNegative(block.itemShape().statements(), "blocks.itemShape.statements");
@@ -340,7 +377,7 @@ public final class ExamStructureValidator {
         }
     }
 
-    private static void validateMatrix(BlockMatrix matrix, String field) {
+    private static void validateMatrix(BlockMatrix matrix, String field, ExamKindStructureRules rules) {
         if (matrix == null) {
             return;
         }
@@ -352,10 +389,13 @@ public final class ExamStructureValidator {
                         != effectiveEnforcement(matrix.difficultyEnforcement())) {
             invalid(field, "combined matrix grade and difficulty enforcement must match");
         }
-        validateDimensionValues(matrix.cells(), field + ".cells", true, matrix.unit());
-        validateDimensionValues(matrix.byGrade(), field + ".byGrade", false, matrix.unit());
-        validateDimensionValues(matrix.byDifficulty(), field + ".byDifficulty", false, matrix.unit());
-        validateDimensionValues(matrix.byCompetency(), field + ".byCompetency", false, matrix.unit());
+        // Decimal percents only by question count (P9-10): points shares keep today's whole-number rule everywhere.
+        boolean decimalPercent = rules != null && matrix.unit() == MatrixUnit.PERCENT
+                && matrix.basis() == QuotaBasis.QUESTION;
+        validateDimensionValues(matrix.cells(), field + ".cells", true, matrix.unit(), decimalPercent);
+        validateDimensionValues(matrix.byGrade(), field + ".byGrade", false, matrix.unit(), decimalPercent);
+        validateDimensionValues(matrix.byDifficulty(), field + ".byDifficulty", false, matrix.unit(), decimalPercent);
+        validateDimensionValues(matrix.byCompetency(), field + ".byCompetency", false, matrix.unit(), decimalPercent);
     }
 
     private static QuotaEnforcement effectiveEnforcement(QuotaEnforcement enforcement) {
@@ -504,7 +544,7 @@ public final class ExamStructureValidator {
     }
 
     private static void validateDimensionValues(List<?> values, String field, boolean cells,
-            MatrixUnit unit) {
+            MatrixUnit unit, boolean decimalPercent) {
         for (Object value : values) {
             if (value == null) {
                 invalid(field, "matrix value must not be null");
@@ -514,10 +554,40 @@ public final class ExamStructureValidator {
             if (number == null || number.signum() < 0) {
                 invalid(field, "matrix value must not be negative");
             }
+            if (decimalPercent) {
+                requirePercent(number, field);
+                continue;
+            }
             if (unit == MatrixUnit.PERCENT && number.compareTo(ONE_HUNDRED) > 0) {
                 invalid(field, "percent matrix value must not exceed 100");
             }
             requireInteger(number, field);
+        }
+    }
+
+    /** The one percent value rule of a kind with structure rules (B9 L4-L6): 0 to 100, at most one decimal. */
+    private static void requirePercent(BigDecimal value, String field) {
+        if (value.signum() < 0 || value.compareTo(ONE_HUNDRED) > 0 || value.stripTrailingZeros().scale() > 1) {
+            invalid(field, "percent must be between 0 and 100 with at most one decimal");
+        }
+    }
+
+    /**
+     * Unresolved template codes (spec R-6): a kind with {@code mapidUnresolvedAllowed} takes them in place of node
+     * ids; any other kind rejects them.
+     */
+    private static void validateUnresolved(List<UnresolvedNode> unresolved, String field,
+            ExamKindStructureRules rules) {
+        if (unresolved.isEmpty()) {
+            return;
+        }
+        if (rules == null || !rules.mapidUnresolvedAllowed()) {
+            invalid(field, "only a kind that allows unresolved MAPID codes takes them");
+        }
+        for (UnresolvedNode node : unresolved) {
+            if (node == null || node.code() == null || node.code().isBlank()) {
+                invalid(field, "unresolved MAPID code must not be blank");
+            }
         }
     }
 

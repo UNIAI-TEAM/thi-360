@@ -11,9 +11,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
+import vn.unicom.thi360.exam.application.structure.KindCheckRules;
 import vn.unicom.thi360.exam.domain.Exam;
+import vn.unicom.thi360.exam.domain.ExamContext;
+import vn.unicom.thi360.exam.domain.ExamKindProfile;
 import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
@@ -27,6 +32,7 @@ import vn.unicom.thi360.exam.domain.solver.SolveReason;
 import vn.unicom.thi360.exam.domain.solver.SolveStats;
 import vn.unicom.thi360.exam.domain.solver.SolveStatus;
 import vn.unicom.thi360.exam.domain.solver.SolverLimits;
+import vn.unicom.thi360.exam.infrastructure.ExamKindProfileRepository;
 import vn.unicom.thi360.questionbank.spi.QuestionAttachmentPort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 
@@ -42,10 +48,23 @@ public class DefaultExamChecker implements ExamChecker {
     private final QuestionAttachmentPort attachments;
     private final ExamCheckUnitEngine units;
     private final ExamCheckTemplateFacts templateFacts;
+    private final KindCheckRules kindCheckRules;
+    private final ExamKindProfileRepository profiles;
 
     public DefaultExamChecker(SolverInputBuilder builder, SolverLimits limits,
             Clock clock, ObjectMapper mapper, CatalogLookup catalog, QuestionSourcePort source,
             QuestionAttachmentPort attachments, ExamCheckUnitEngine units, ExamCheckTemplateFacts templateFacts) {
+        this(builder, limits, clock, mapper, catalog, source, attachments, units, templateFacts, null, null);
+    }
+
+    /** {@code kindCheckRules} null runs the check without the kind check rules. */
+    @Autowired
+    public DefaultExamChecker(SolverInputBuilder builder, SolverLimits limits,
+            Clock clock, ObjectMapper mapper, CatalogLookup catalog, QuestionSourcePort source,
+            QuestionAttachmentPort attachments, ExamCheckUnitEngine units, ExamCheckTemplateFacts templateFacts,
+            KindCheckRules kindCheckRules, ExamKindProfileRepository profiles) {
+        this.kindCheckRules = kindCheckRules;
+        this.profiles = profiles;
         this.builder = builder;
         this.limits = limits;
         this.clock = clock;
@@ -57,12 +76,22 @@ public class DefaultExamChecker implements ExamChecker {
         this.templateFacts = templateFacts;
     }
 
+    private ExamCheckRules.KindHook kindHook(Exam exam, String kindCode) {
+        if (kindCheckRules == null) return null;
+        String subjectCode = exam.getSubjectItemId() == null ? null
+                : catalog.findItem(exam.getSubjectItemId()).map(CatalogItemView::code).orElse(null);
+        var structureRules = exam.getKindItemId() == null ? null
+                : profiles.findById(exam.getKindItemId()).map(ExamKindProfile::getStructureRules).orElse(null);
+        return new ExamCheckRules.KindHook(kindCheckRules, ExamContext.of(exam, kindCode, subjectCode), structureRules);
+    }
+
     @Override
     public Evaluation check(ExamCheckSnapshotReader.Snapshot snapshot, Instant deadline, Duration budget, ExamCheckScope scope) {
         var combinations = ExamCheckUnitCombinations.forStructure(catalog, snapshot.exam().getKindItemId(), snapshot.structure());
+        String kindCode = templateFacts.kindCode(snapshot.exam());
         var rules = new ExamCheckRules(mapper, snapshot.exam(), snapshot.structure(), combinations,
                 ExamCheckUnitCombinations.topicParents(catalog, snapshot.structure()),
-                templateFacts.of(snapshot.exam()), templateFacts.kindCode(snapshot.exam()));
+                templateFacts.of(snapshot.exam()), kindCode, kindHook(snapshot.exam(), kindCode));
         Set<String> requested = scope.sections(snapshot.structure());
         List<ObjectNode> common = new ArrayList<>(rules.common().stream()
                 .filter(issue -> inScope(issue, scope, requested)).toList());

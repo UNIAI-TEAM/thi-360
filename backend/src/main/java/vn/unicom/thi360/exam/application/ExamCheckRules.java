@@ -15,9 +15,13 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
+import vn.unicom.thi360.exam.application.structure.KindCheckRules;
+import vn.unicom.thi360.exam.application.structure.KindRuleViolation;
 import vn.unicom.thi360.exam.domain.BlockMatrix;
 import vn.unicom.thi360.exam.domain.ChildCondition;
 import vn.unicom.thi360.exam.domain.Exam;
+import vn.unicom.thi360.exam.domain.ExamContext;
+import vn.unicom.thi360.exam.domain.ExamKindStructureRules;
 import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
 import vn.unicom.thi360.exam.domain.ExamSection;
@@ -60,6 +64,7 @@ public final class ExamCheckRules {
     private final Map<UUID, UUID> topicParents;
     private final TemplateFacts template;
     private final String kindCode;
+    private final KindHook kindHook;
     private final Map<String, SectionContext> sections = new LinkedHashMap<>();
     private final Map<String, ExamPartOption> options = new LinkedHashMap<>();
     private final Map<String, ExamPart> parts = new LinkedHashMap<>();
@@ -94,7 +99,15 @@ public final class ExamCheckRules {
     public ExamCheckRules(ObjectMapper mapper, Exam exam, ExamStructureDocument document,
                           Map<String, Map<String, List<String>>> combinationsByPart,
                           Map<UUID, UUID> topicParents, TemplateFacts template, String kindCode) {
+        this(mapper, exam, document, combinationsByPart, topicParents, template, kindCode, null);
+    }
+
+    /** {@code kindHook} asks the kind's check rules from {@link #common()}; null on paths that never block on them. */
+    public ExamCheckRules(ObjectMapper mapper, Exam exam, ExamStructureDocument document,
+                          Map<String, Map<String, List<String>>> combinationsByPart,
+                          Map<UUID, UUID> topicParents, TemplateFacts template, String kindCode, KindHook kindHook) {
         this.kindCode = kindCode;
+        this.kindHook = kindHook;
         this.template = template;
         this.topicParents = topicParents;
         this.combinationsByPart = combinationsByPart;
@@ -153,8 +166,32 @@ public final class ExamCheckRules {
             }
         }
         found.addAll(templateIssues());
+        found.addAll(kindIssues());
         return found;
     }
+
+    /** Every violation of the kind's check rules (plan B1 "Điểm móc") is a blocking structure issue. */
+    private List<ObjectNode> kindIssues() {
+        if (kindHook == null) return List.of();
+        List<ObjectNode> found = new ArrayList<>();
+        for (KindRuleViolation violation : kindHook.rules().check(kindHook.context(), document, kindHook.structureRules())) {
+            KindRuleViolation.Target target = violation.target();
+            SectionContext context = target == null || target.sectionId() == null ? null : sections.get(target.sectionId());
+            ObjectNode issue = context == null ? issue(violation.code(), "STRUCTURE", null, null, null)
+                    : sectionIssue(violation.code(), "STRUCTURE", context, null);
+            if (target != null) {
+                if (target.blockId() != null) issue.put("blockId", target.blockId());
+                if (target.rowId() != null) issue.put("rowId", target.rowId());
+                if (target.position() != null) issue.put("position", target.position());
+                if (target.field() != null) issue.put("field", target.field());
+            }
+            found.add(issues.key(issue));
+        }
+        return found;
+    }
+
+    /** The kind check-rule hook with the facts it reads: the exam row context and the kind's structure rules. */
+    public record KindHook(KindCheckRules rules, ExamContext context, ExamKindStructureRules structureRules) { }
 
     /** Template-driven errors: publish ban (D11) and locked structure counts (H27). */
     List<ObjectNode> templateIssues() {

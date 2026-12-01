@@ -20,17 +20,28 @@ public record ExamSection(
         AudioRequirement audioRequirement,
         MapidMode mapidMode,
         @JsonInclude(JsonInclude.Include.NON_EMPTY) List<MapidRule> mapidRules,
-        Boolean mixBlocks) {
+        Boolean mixBlocks,
+        SectionLayout layoutMode,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<TopicMatrixRow> topicMatrix) {
     public ExamSection {
         blocks = blocks == null ? List.of() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(blocks));
         topicQuotas = topicQuotas == null ? List.of() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(topicQuotas));
         mapidRules = mapidRules == null ? List.of() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(mapidRules));
         mixBlocks = Boolean.TRUE.equals(mixBlocks) ? Boolean.TRUE : null;
+        topicMatrix = topicMatrix == null ? List.of() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(topicMatrix));
     }
 
     @JsonIgnore
     public boolean isMixBlocks() {
         return Boolean.TRUE.equals(mixBlocks);
+    }
+
+    public ExamSection(String id, String subjectCode, Integer questionCount,
+            KnowledgeScope knowledgeScope, AnswerQuotas answerQuotas, BlockMatrix matrix,
+            ChoiceGroup choiceGroup, List<QuestionBlock> blocks, List<TopicQuota> topicQuotas,
+            AudioRequirement audioRequirement, MapidMode mapidMode, List<MapidRule> mapidRules, Boolean mixBlocks) {
+        this(id, subjectCode, questionCount, knowledgeScope, answerQuotas, matrix, choiceGroup, blocks, topicQuotas,
+                audioRequirement, mapidMode, mapidRules, mixBlocks, null, null);
     }
 
     public ExamSection(String id, String subjectCode, Integer questionCount,

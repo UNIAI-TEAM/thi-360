@@ -8,7 +8,11 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import vn.unicom.thi360.exam.api.ExamOverviewRequest;
+import vn.unicom.thi360.exam.domain.AnswerQuota;
+import vn.unicom.thi360.exam.domain.AnswerQuotaOperator;
+import vn.unicom.thi360.exam.domain.AnswerQuotas;
 import vn.unicom.thi360.exam.domain.AudioRequirement;
+import vn.unicom.thi360.exam.domain.CountRange;
 import vn.unicom.thi360.exam.domain.ChildCondition;
 import vn.unicom.thi360.exam.domain.DisplaySegment;
 import vn.unicom.thi360.exam.domain.ExamPart;
@@ -19,8 +23,17 @@ import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 import vn.unicom.thi360.exam.domain.ExamStructureOps;
 import vn.unicom.thi360.exam.domain.ExamStructureValidator;
 import vn.unicom.thi360.exam.domain.ItemShape;
+import vn.unicom.thi360.exam.domain.MapidMode;
+import vn.unicom.thi360.exam.domain.MapidRule;
+import vn.unicom.thi360.exam.domain.MapidRuleType;
+import vn.unicom.thi360.exam.domain.MatrixUnit;
 import vn.unicom.thi360.exam.domain.OptionKind;
 import vn.unicom.thi360.exam.domain.QuestionBlock;
+import vn.unicom.thi360.exam.domain.QuotaEnforcement;
+import vn.unicom.thi360.exam.domain.SectionLayout;
+import vn.unicom.thi360.exam.domain.TopicMatrixRow;
+import vn.unicom.thi360.exam.domain.UnresolvedNode;
+import vn.unicom.thi360.questionbank.spi.AnswerFormat;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
 
 /**
@@ -125,6 +138,81 @@ class ExamStructureFieldPassThroughTest {
         assertThat(sectionSchema.getProperties()).containsKey("mixBlocks").doesNotContainKey("isMixBlocks");
         var mixSchema = (io.swagger.v3.oas.models.media.Schema<?>) sectionSchema.getProperties().get("mixBlocks");
         assertThat(mixSchema.getType()).isEqualTo("boolean");
+    }
+
+    /** UNI-2941 (plan T1 AC-4): every field of plan B1 survives each stage that rebuilds a block or a section. */
+    @Test
+    void tsaStructureFieldsSurviveEachStage() {
+        ExamStructureDocument stored = tsaStructure();
+        String topicRowId = stored.parts().getFirst().sections().getFirst().topicMatrix().getFirst().id();
+
+        ExamStructureDocument saved = codec.read(codec.writeString(stored));
+        assertThat(saved).isEqualTo(stored);
+        List<java.util.Map.Entry<String, ExamStructureDocument>> stages = List.of(
+                java.util.Map.entry("save and read", saved),
+                java.util.Map.entry("assignMissingIds", ExamStructureOps.assignMissingIds(saved)),
+                java.util.Map.entry("exam clone (regenerateIds)", ExamStructureOps.regenerateIds(saved)),
+                java.util.Map.entry("restore, no template", ExamStructureOps.restoreTemplateOwned(saved, saved, null)),
+                java.util.Map.entry("restore, template-owned", ExamStructureOps.restoreTemplateOwned(saved, saved, saved)),
+                java.util.Map.entry("presentation", ExamStructurePresentation.withPositionRanges(saved)),
+                java.util.Map.entry("overview: section row", ExamOverview.apply(saved, List.of(
+                        new ExamOverviewRequest.Row("p", "s1", null, null, 12, null, null)))),
+                java.util.Map.entry("preview target", PreviewSectionTarget.select(saved, "s1", 10).document()));
+        for (var stage : stages) {
+            assertTsaIntact(stage.getValue(), stage.getKey());
+        }
+        assertThat(ExamStructureOps.regenerateIds(saved).parts().getFirst().sections().getFirst().topicMatrix()
+                .getFirst().id()).as("clone gives the topic row a new id").isNotEqualTo(topicRowId);
+        assertThat(ExamStructureOps.assignMissingIds(saved).parts().getFirst().sections().getFirst().topicMatrix()
+                .getFirst().id()).isEqualTo(topicRowId);
+    }
+
+    private static void assertTsaIntact(ExamStructureDocument document, String stage) {
+        ExamSection section = document.parts().getFirst().sections().getFirst();
+        ExamSection original = tsaStructure().parts().getFirst().sections().getFirst();
+        assertThat(section.layoutMode()).as(stage + ": layoutMode").isEqualTo(SectionLayout.CUSTOM);
+        assertThat(section.topicMatrix()).as(stage + ": topicMatrix").hasSize(1);
+        assertThat(section.topicMatrix().getFirst()).usingRecursiveComparison().ignoringFields("id")
+                .as(stage + ": topic row").isEqualTo(original.topicMatrix().getFirst());
+        assertThat(section.answerQuotas()).as(stage + ": answerQuotas").isEqualTo(original.answerQuotas());
+        assertThat(section.mapidRules().getFirst().unresolved()).as(stage + ": unresolved")
+                .isEqualTo(original.mapidRules().getFirst().unresolved());
+        QuestionBlock row = section.blocks().getFirst();
+        assertThat(row.questionPercent()).as(stage + ": questionPercent").isEqualByComparingTo("33.3");
+        assertThat(row.positionRow()).as(stage + ": positionRow").isTrue();
+        assertThat(row.topicLabel()).as(stage + ": topicLabel").isEqualTo("Tổng hợp");
+        QuestionBlock set = section.blocks().get(1);
+        assertThat(set.setCountRange()).as(stage + ": setCountRange").isEqualTo(new CountRange(2, 3));
+        assertThat(set.setSizeRange()).as(stage + ": setSizeRange").isEqualTo(new CountRange(3, 5));
+        ChildCondition condition = set.childConditions().getFirst();
+        assertThat(condition.difficultyCode()).as(stage + ": difficultyCode").isEqualTo("TH");
+        assertThat(condition.label()).as(stage + ": label").isEqualTo("Ý chính");
+        assertThat(condition.itemShape().statementsIn()).as(stage + ": statementsIn").containsExactly(3, 4);
+        assertThat(condition.itemShape().optionsIn()).as(stage + ": optionsIn").containsExactly(4);
+    }
+
+    private static ExamStructureDocument tsaStructure() {
+        QuestionBlock row = new QuestionBlock("r1", "Dòng", QuestionType.SINGLE_CHOICE, null, null, null, null, null,
+                null, null, false, BigDecimal.ONE, List.of(), null, true, false, List.of(), List.of(), null, List.of(),
+                false, List.of(), null, new BigDecimal("33.3"), null, null, true, "Tổng hợp");
+        QuestionBlock set = new QuestionBlock("r2", "Chùm", QuestionType.QUESTION_SET, 12, null, null, null, null,
+                null, null, false, BigDecimal.ONE, List.of(), null, true, false, List.of(),
+                List.of(new ChildCondition(1, 1, List.of(), QuestionType.TRUE_FALSE,
+                        new ItemShape(null, null, null, null, List.of(3, 4), List.of(4)), "TH", "Ý chính")),
+                null, List.of(), false, List.of(), null, null, new CountRange(2, 3), new CountRange(3, 5), null, null);
+        AnswerQuotas quotas = new AnswerQuotas(MatrixUnit.PERCENT, List.of(
+                new AnswerQuota(QuestionType.SINGLE_CHOICE, new BigDecimal("50")),
+                new AnswerQuota(QuestionType.SHORT_ANSWER, new BigDecimal("10"), AnswerQuotaOperator.AT_LEAST,
+                        java.util.Set.of(AnswerFormat.INTEGER, AnswerFormat.DECIMAL, AnswerFormat.FRACTION))));
+        MapidRule source = new MapidRule("m1", MapidRuleType.SOURCE, null, List.of(), null, null, null,
+                List.of(new UnresolvedNode("TOAN12-1", "Hàm số")));
+        TopicMatrixRow topic = new TopicMatrixRow("t1", "Động học", "G10", List.of(), List.of(
+                new UnresolvedNode("LY10-1", "Động học")), List.of(new TopicMatrixRow.Cell("NB", 1)),
+                QuotaEnforcement.REQUIRED);
+        ExamSection section = new ExamSection("s1", "TOAN", 10, null, quotas, null, null, List.of(row, set),
+                List.of(), null, MapidMode.MATRIX, List.of(source), null, SectionLayout.CUSTOM, List.of(topic));
+        return new ExamStructureDocument(List.of(new ExamPart("p", 1, "Phần", 60, 10, null, null, null,
+                new BigDecimal("10"), List.of(section), List.of())));
     }
 
     private static void assertIntact(ExamStructureDocument document, String stage, boolean segments) {

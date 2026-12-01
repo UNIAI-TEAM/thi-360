@@ -152,6 +152,128 @@ class ExamStructureValidatorTests {
         }
     }
 
+    // ---- UNI-2941 (plan T1 AC-8, AC-10; B9 L4-L6; P-18): value rules of a kind with structure rules ----
+
+    private static final ExamKindStructureRules TSA = new ExamKindStructureRules(60, 20, 1,
+            List.of(QuestionType.SINGLE_CHOICE, QuestionType.TRUE_FALSE, QuestionType.SHORT_ANSWER,
+                    QuestionType.MATCHING), null, true, true, List.of("TOAN"), List.of("TOAN"), true, null);
+
+    @Test
+    void kindWithRulesTakesOneDecimalPercentsInMatricesQuotasAndRows() {
+        BlockMatrix subjectMatrix = percentMatrix(QuotaBasis.QUESTION, List.of(d("G10", "15"), d("G11", "37.5"),
+                d("G12", "47.5")), List.of(d("NB", "10"), d("TH", "42.5"), d("VD", "35"), d("VDC", "12.5")));
+        BlockMatrix rowMatrix = percentMatrix(QuotaBasis.QUESTION, List.of(), List.of(d("NB", "33.3"), d("TH", "66.7")));
+        AnswerQuotas quotas = new AnswerQuotas(MatrixUnit.PERCENT, List.of(q(QuestionType.SINGLE_CHOICE, "50"),
+                q(QuestionType.SHORT_ANSWER, "27.5"), q(QuestionType.TRUE_FALSE, "17.5"), q(QuestionType.MATCHING, "5")));
+        ExamSection section = new ExamSection("s", "TOAN", 40, null, quotas, subjectMatrix, null, List.of(
+                percentRow("a", "33.3", rowMatrix), percentRow("b", "66.7", null)));
+
+        ExamStructureValidator.validate(document(section), 8, TSA);
+    }
+
+    @Test
+    void kindWithRulesRejectsPercentValuesOutsideTheRule() {
+        assertField(TSA, sectionWithQuotas(MatrixUnit.PERCENT, q(QuestionType.SINGLE_CHOICE, "37.55")), "sections.answerQuotas");
+        assertField(TSA, sectionWithQuotas(MatrixUnit.PERCENT, q(QuestionType.SINGLE_CHOICE, "101")), "sections.answerQuotas");
+        assertField(TSA, sectionWithQuotas(MatrixUnit.PERCENT, q(QuestionType.SINGLE_CHOICE, "-5")), "sections.answerQuotas");
+        assertField(TSA, sectionWithQuotas(MatrixUnit.COUNT, q(QuestionType.SINGLE_CHOICE, "0")), "sections.answerQuotas");
+        assertField(TSA, sectionWithMatrix(percentMatrix(QuotaBasis.QUESTION, List.of(),
+                List.of(d("NB", "37.55"), d("TH", "62.45")))), "sections.matrix.byDifficulty");
+        assertField(TSA, sectionWithMatrix(new BlockMatrix(MatrixMode.SEPARATE, MatrixUnit.COUNT, List.of(), List.of(),
+                List.of(d("NB", "4.5")), List.of())), "sections.matrix.byDifficulty");
+        assertField(TSA, sectionWithMatrix(new BlockMatrix(MatrixMode.SEPARATE, MatrixUnit.PERCENT, List.of(), List.of(),
+                List.of(d("NB", "37.5"), d("TH", "62.5")), List.of(), QuotaEnforcement.REFERENCE,
+                QuotaEnforcement.REFERENCE, QuotaBasis.POINTS)), "sections.matrix.byDifficulty");
+        assertField(TSA, new ExamSection("s", "TOAN", 10, null, null, null, null,
+                List.of(percentRow("a", "37.55", null))), "blocks.questionPercent");
+    }
+
+    @Test
+    void kindWithoutRulesKeepsTodaysValueRules() {
+        ExamStructureValidator.validate(document(sectionWithQuotas(MatrixUnit.COUNT, q(QuestionType.SINGLE_CHOICE, "0"))), 8, null);
+        ExamStructureValidator.validate(document(sectionWithQuotas(MatrixUnit.PERCENT, q(QuestionType.SINGLE_CHOICE, "105"))), 8, null);
+        assertField(null, sectionWithQuotas(MatrixUnit.PERCENT, q(QuestionType.SINGLE_CHOICE, "37.5")), "sections.answerQuotas");
+        assertField(null, sectionWithMatrix(percentMatrix(QuotaBasis.QUESTION, List.of(),
+                List.of(d("NB", "10"), d("TH", "42.5"), d("VD", "35"), d("VDC", "12.5")))), "sections.matrix.byDifficulty");
+        assertField(null, new ExamSection("s", "TOAN", 10, null, null, null, null,
+                List.of(percentRow("a", "100", null))), "blocks.questionPercent");
+    }
+
+    @Test
+    void kindWithoutRulesRejectsAtLeastAndFormatSetsButNormalizesExplicitExact() throws Exception {
+        AnswerQuota atLeast = new AnswerQuota(QuestionType.SHORT_ANSWER, new BigDecimal("1"), AnswerQuotaOperator.AT_LEAST, null);
+        AnswerQuota formats = new AnswerQuota(QuestionType.SHORT_ANSWER, new BigDecimal("1"), null,
+                java.util.Set.of(vn.unicom.thi360.questionbank.spi.AnswerFormat.INTEGER));
+        assertField(null, sectionWithQuotas(MatrixUnit.COUNT, atLeast, q(QuestionType.SINGLE_CHOICE, "9")), "sections.answerQuotas");
+        assertField(null, sectionWithQuotas(MatrixUnit.COUNT, formats, q(QuestionType.SINGLE_CHOICE, "9")), "sections.answerQuotas");
+        ExamStructureValidator.validate(document(sectionWithQuotas(MatrixUnit.COUNT, atLeast, q(QuestionType.SINGLE_CHOICE, "9"))), 8, TSA);
+
+        ExamStructureCodec codec = new ExamStructureCodec(MAPPER);
+        ExamStructureDocument explicit = codec.read("{\"parts\":[{\"id\":\"p\",\"sections\":[{\"id\":\"s\",\"subjectCode\":\"TOAN\","
+                + "\"answerQuotas\":{\"unit\":\"COUNT\",\"items\":[{\"answerType\":\"SINGLE_CHOICE\",\"value\":10,"
+                + "\"operator\":\"EXACT\",\"answerFormats\":[]}]}}]}]}");
+        ExamStructureValidator.validate(explicit, 8, null);
+        ExamStructureDocument plain = document(sectionWithQuotas(MatrixUnit.COUNT, q(QuestionType.SINGLE_CHOICE, "10")));
+        assertThat(codec.writeString(explicit)).doesNotContain("operator").doesNotContain("answerFormats");
+        assertThat(explicit.parts().getFirst().sections().getFirst().answerQuotas())
+                .isEqualTo(plain.parts().getFirst().sections().getFirst().answerQuotas());
+    }
+
+    @Test
+    void unresolvedMapidCodesOnlyForAKindThatAllowsThem() {
+        MapidRule unresolvedOnly = new MapidRule("r1", MapidRuleType.SOURCE, null, List.of(), null, null, null,
+                List.of(new UnresolvedNode("TOAN12-1", "Hàm số")));
+        MapidRule empty = new MapidRule("r1", MapidRuleType.SOURCE, null, List.of(), null, null, null, List.of());
+
+        ExamStructureValidator.validate(document(mapidSection(unresolvedOnly)), 8, TSA);
+        assertField(TSA, mapidSection(empty), "sections.mapidRules");
+        assertField(null, mapidSection(unresolvedOnly), "sections.mapidRules");
+        assertField(null, mapidSection(empty), "sections.mapidRules");
+    }
+
+    private static void assertField(ExamKindStructureRules rules, ExamSection section, String field) {
+        assertThatThrownBy(() -> ExamStructureValidator.validate(document(section), 8, rules))
+                .isInstanceOf(ExamStructureInvalidException.class)
+                .extracting(ex -> ((ExamStructureInvalidException) ex).details().getFirst().field())
+                .isEqualTo(field);
+    }
+
+    private static ExamStructureDocument document(ExamSection section) {
+        return new ExamStructureDocument(List.of(fixedPart("p", List.of(section))));
+    }
+
+    private static ExamSection sectionWithQuotas(MatrixUnit unit, AnswerQuota... items) {
+        return new ExamSection("s", "HOA", 13, null, new AnswerQuotas(unit, List.of(items)), null, null, List.of());
+    }
+
+    private static ExamSection sectionWithMatrix(BlockMatrix matrix) {
+        return new ExamSection("s", "TOAN", 40, null, null, matrix, null, List.of());
+    }
+
+    private static ExamSection mapidSection(MapidRule rule) {
+        return new ExamSection("s", "TOAN", 10, null, null, null, null, List.of(), List.of(), null, MapidMode.MATRIX,
+                List.of(rule));
+    }
+
+    private static BlockMatrix percentMatrix(QuotaBasis basis, List<MatrixDimensionValue> grades,
+            List<MatrixDimensionValue> difficulties) {
+        return new BlockMatrix(MatrixMode.SEPARATE, MatrixUnit.PERCENT, List.of(), grades, difficulties, List.of(),
+                QuotaEnforcement.REQUIRED, QuotaEnforcement.REQUIRED, basis);
+    }
+
+    private static QuestionBlock percentRow(String id, String percent, BlockMatrix matrix) {
+        return new QuestionBlock(id, null, QuestionType.SINGLE_CHOICE, null, null, null, null, matrix, null, null,
+                null, BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null, null,
+                new BigDecimal(percent), null, null, null, null);
+    }
+
+    private static MatrixDimensionValue d(String code, String value) {
+        return new MatrixDimensionValue(code, new BigDecimal(value));
+    }
+
+    private static AnswerQuota q(QuestionType type, String value) {
+        return new AnswerQuota(type, new BigDecimal(value));
+    }
 
     private static ExamPart fixedPart(String id, List<ExamSection> sections) {
         return new ExamPart(id, 1, "part", 1, null, null, null,

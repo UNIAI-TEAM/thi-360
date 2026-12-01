@@ -46,9 +46,12 @@ import vn.unicom.thi360.exam.api.UpdateExamInfoRequest;
 import vn.unicom.thi360.exam.api.UpdateExamStructureRequest;
 import vn.unicom.thi360.exam.application.ExamBlockRefProjector.CodeResolver;
 import vn.unicom.thi360.exam.application.ExamBlockRefProjector.ExamStructureSummary;
+import vn.unicom.thi360.exam.application.structure.KindSaveGate;
 import vn.unicom.thi360.exam.domain.BlockMatrix;
 import vn.unicom.thi360.exam.domain.Exam;
 import vn.unicom.thi360.exam.domain.ExamCheckStatus;
+import vn.unicom.thi360.exam.domain.ExamContext;
+import vn.unicom.thi360.exam.domain.ExamKindStructureRules;
 import vn.unicom.thi360.exam.domain.ExamKindProfile;
 import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
@@ -121,6 +124,7 @@ public class ExamService {
     private final Clock clock;
     private final ExamListingService listings;
     private final TransactionTemplate transaction;
+    private final KindSaveGate kindSaveGate;
     public ExamService(
             ExamRepository examRepository,
             ExamStructureRepository structureRepository,
@@ -143,7 +147,8 @@ public class ExamService {
             CombinationLookup combinationLookup,
             Clock clock,
             ExamListingService listings,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            KindSaveGate kindSaveGate) {
         this.examRepository = examRepository;
         this.structureRepository = structureRepository;
         this.blockRefRepository = blockRefRepository;
@@ -166,9 +171,20 @@ public class ExamService {
         this.clock = clock;
         this.listings = listings;
         this.transaction = new TransactionTemplate(transactionManager);
+        this.kindSaveGate = kindSaveGate;
     }
     private ExamStructureCodec codec() {
         return new ExamStructureCodec(objectMapper);
+    }
+
+    /** Structure rules of a kind (plan B1 P-3); null for a kind without them or without a profile. */
+    private ExamKindStructureRules kindRules(UUID kindItemId) {
+        return kindItemId == null ? null
+                : profileRepository.findById(kindItemId).map(ExamKindProfile::getStructureRules).orElse(null);
+    }
+
+    private static ExamKindStructureRules rulesOf(ExamKindProfile profile) {
+        return profile == null ? null : profile.getStructureRules();
     }
 
     // ================================================================ tra cứu
@@ -495,14 +511,14 @@ public class ExamService {
         ExamStructureDocument doc;
         String templateCode = null;
         if (template != null) {
-            doc = ExamStructureOps.assignMissingIds(codec().read(template.getStructure()));
+            doc = ExamStructureOps.assignMissingIds(templateService.templateDocument(template));
             if ("REVIEW".equals(buildMode)) {
                 doc = reviewSubject(doc, scopeChoice.subjectCode());
             }
             if (cutFromSubject) {
                 doc = selectSubjectPart(doc, scopeChoice.partCode(), template);
             }
-            ExamStructureValidator.validate(doc, structureProperties.maxTopicQuotas());
+            ExamStructureValidator.validate(doc, structureProperties.maxTopicQuotas(), rulesOf(profile));
             templateCode = template.getCode();
         } else {
             doc = emptyOverviewStructure(request.overview(), scopeChoice.subjectCode());
@@ -529,10 +545,10 @@ public class ExamService {
                                 row.subjectCode(), row.questionCount(), null, row.maxPoints())).toList();
             }
             doc = ExamOverview.apply(doc, rows);
-            ExamStructureValidator.validate(doc, structureProperties.maxTopicQuotas());
+            ExamStructureValidator.validate(doc, structureProperties.maxTopicQuotas(), rulesOf(profile));
         }
         if (template == null) {
-            ExamStructureValidator.validate(doc, structureProperties.maxTopicQuotas());
+            ExamStructureValidator.validate(doc, structureProperties.maxTopicQuotas(), rulesOf(profile));
             validateStructureReferences(doc);
         }
 
@@ -662,7 +678,7 @@ public class ExamService {
                 section.topicQuotas().stream()
                         .filter(q -> q.basis() != QuotaBasis.PROMPT).toList(),
                 section.audioRequirement(), section.mapidMode(), section.mapidRules(),
-                section.mixBlocks());
+                section.mixBlocks(), section.layoutMode(), section.topicMatrix());
     }
 
     /**
@@ -698,7 +714,8 @@ public class ExamService {
                         section.id(), subjectCode, section.questionCount(), section.knowledgeScope(),
                         section.answerQuotas(), section.matrix(), section.choiceGroup(), section.blocks(),
                         section.topicQuotas(), section.audioRequirement(), section.mapidMode(),
-                        section.mapidRules(), section.mixBlocks())).toList(), part.options(),
+                        section.mapidRules(), section.mixBlocks(), section.layoutMode(),
+                        section.topicMatrix())).toList(), part.options(),
                 part.subjectPool(), part.codeSource(), part.displaySegments())).toList(), doc.examQuotas());
     }
 
@@ -788,11 +805,11 @@ public class ExamService {
                             messages.get(ExamErrorCodes.PART_NOT_FOUND));
                 }
                 ExamStructureDocument doc = template != null
-                        ? ExamStructureOps.assignMissingIds(codec().read(template.getStructure()))
+                        ? ExamStructureOps.assignMissingIds(templateService.templateDocument(template))
                         : new ExamStructureDocument(List.of());
                 if (template != null && "REVIEW".equals(mode)) doc = reviewSubject(doc, choice.subjectCode());
                 if (cutFromSubject) doc = selectSubjectPart(doc, choice.partCode(), template);
-                ExamStructureValidator.validate(doc, structureProperties.maxTopicQuotas());
+                ExamStructureValidator.validate(doc, structureProperties.maxTopicQuotas(), rulesOf(profile));
                 String timing = template != null && template.getTiming() != null
                         ? template.getTiming() : profile.getTiming();
                 Integer duration = request.durationMinutes() != null ? request.durationMinutes()
@@ -902,7 +919,7 @@ public class ExamService {
         requireRevision(request.expectedRevision(), exam.getRevision());
         ExamStructure stored = structureRepository.findById(examId).orElse(null);
         ExamStructureDocument doc = ExamOverview.apply(workingDocument(examId), request.overview());
-        ExamStructureValidator.validate(doc, structureProperties.maxTopicQuotas());
+        ExamStructureValidator.validate(doc, structureProperties.maxTopicQuotas(), kindRules(exam.getKindItemId()));
         writeStructure(exam, doc, stored != null && stored.isEdited(), actorId(), Instant.now(clock));
         auditRecorder.record(AuditEvent.builder("EXAM", "EXAM.OVERVIEW_UPDATE")
                 .target("EXAM", exam.getId().toString(), exam.getCode())
@@ -937,7 +954,7 @@ public class ExamService {
         }
         Instant now = Instant.now(clock);
         UUID actor = actorId();
-        ExamStructureDocument doc = ExamStructureOps.assignMissingIds(codec().read(template.getStructure()));
+        ExamStructureDocument doc = ExamStructureOps.assignMissingIds(templateService.templateDocument(template));
         boolean subjectPart = "PART".equals(exam.getScope()) && "SUBJECT".equals(template.getScope());
         // BE-21 (R2-1, R2-2): a subject-tagged PART template (H41: V-SAT English P2-P4, the
         // only such templates) never derives the exam clock or the exam scale from the
@@ -995,7 +1012,7 @@ public class ExamService {
             }
             scaleChange = LiteratureScale.reload(exam, kindCode, baseline, current, doc, catalogLookup);
         }
-        ExamStructureValidator.validate(doc, structureProperties.maxTopicQuotas());
+        ExamStructureValidator.validate(doc, structureProperties.maxTopicQuotas(), kindRules(exam.getKindItemId()));
         String previousMode = exam.getBuildMode();
         boolean modeChanged = !Objects.equals(previousMode, template.getBuildMode());
         ExamKindProfile crossingProfile = modeChanged
@@ -1123,10 +1140,13 @@ public class ExamService {
                 : codec().read(template.getStructure());
         ExamStructureDocument doc = ExamStructureOps.restoreTemplateOwned(incoming, storedDoc,
                 templateDoc);
-        ExamStructureValidator.validate(doc, structureProperties.maxTopicQuotas());
+        ExamKindStructureRules rules = kindRules(exam.getKindItemId());
+        ExamStructureValidator.validate(doc, structureProperties.maxTopicQuotas(), rules);
+        String kindCode = kindCodeOf(exam);
+        kindSaveGate.check(ExamContext.of(exam, kindCode, subjectCodeOf(exam.getSubjectItemId())), storedDoc, doc,
+                rules);
         rejectMapidOutsideSupportedKinds(exam, doc);
         validateStructureReferences(doc);
-        String kindCode = kindCodeOf(exam);
         if (LiteratureScale.applies(exam, kindCode)) LiteratureRows.requireOmittedKept(storedDoc, doc);
         List<String> changedPartIds = changedPartIds(storedDoc, doc);
         Map<String, Object> beforeStructure = new LinkedHashMap<>();
@@ -1320,9 +1340,9 @@ public class ExamService {
     }
 
     private static final Set<String> MAPID_RULE_KINDS =
-            Set.of("HSA", "QDA", "BCA", "VACT", "SPT", "SP2E", "THPTQG", "HSCA", "VSAT");
+            Set.of("HSA", "QDA", "BCA", "VACT", "SPT", "SP2E", "THPTQG", "HSCA", "VSAT", "TSA");
 
-    /** MAPID rules are supported for every subject of the nine standard kinds (FTM R-18); other kinds cannot save a {@code mapidMode}. */
+    /** MAPID rules are supported for every subject of the ten standard kinds (FTM R-18); other kinds cannot save a {@code mapidMode}. */
     private void rejectMapidOutsideSupportedKinds(Exam exam, ExamStructureDocument doc) {
         String kindCode = kindCodeOf(exam);
         if (kindCode != null && MAPID_RULE_KINDS.contains(kindCode)) {

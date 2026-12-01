@@ -1,12 +1,21 @@
 package vn.unicom.thi360.exam.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.exam.api.ExamTemplateResponse;
+import vn.unicom.thi360.exam.domain.ExamPart;
+import vn.unicom.thi360.exam.domain.ExamPartOption;
+import vn.unicom.thi360.exam.domain.ExamSection;
+import vn.unicom.thi360.exam.domain.ExamStructureCodec;
+import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 import vn.unicom.thi360.exam.domain.ExamTemplate;
 import vn.unicom.thi360.exam.domain.ExamTemplateCheckFacts;
 import vn.unicom.thi360.exam.infrastructure.ExamTemplateRepository;
@@ -16,9 +25,46 @@ import vn.unicom.thi360.exam.infrastructure.ExamTemplateRepository;
 public class ExamTemplateService {
 
     private final ExamTemplateRepository templateRepository;
+    private final ExamStructureCodec codec;
+    private final TemplateMapidResolver mapidResolver;
 
-    public ExamTemplateService(ExamTemplateRepository templateRepository) {
+    @Autowired
+    public ExamTemplateService(ExamTemplateRepository templateRepository, ObjectMapper objectMapper,
+            TemplateMapidResolver mapidResolver) {
         this.templateRepository = templateRepository;
+        this.codec = new ExamStructureCodec(objectMapper);
+        this.mapidResolver = mapidResolver;
+    }
+
+    ExamTemplateService(ExamTemplateRepository templateRepository) {
+        this(templateRepository, new ObjectMapper(), new TemplateMapidResolver());
+    }
+
+    /**
+     * A template taken as a working document: its MAPID codes resolved once (plan B1 "Điểm móc"). Every path that
+     * creates, re-scopes or reloads an exam from a template, and the template GET, read it here; paths that only
+     * compare or hash a template read the raw JSON.
+     */
+    public ExamStructureDocument templateDocument(ExamTemplate template) {
+        return resolved(codec.read(template.getStructure()), template);
+    }
+
+    private ExamStructureDocument resolved(ExamStructureDocument doc, ExamTemplate template) {
+        return mapidResolver.resolve(doc, subjects(doc, template.getSubjectCode()));
+    }
+
+    private static Set<String> subjects(ExamStructureDocument doc, String templateSubject) {
+        Set<String> codes = new LinkedHashSet<>();
+        if (templateSubject != null) codes.add(templateSubject);
+        for (ExamPart part : doc.parts()) {
+            part.sections().stream().map(ExamSection::subjectCode).forEach(codes::add);
+            part.subjectPool().stream().map(ExamSection::subjectCode).forEach(codes::add);
+            for (ExamPartOption option : part.options()) {
+                option.sections().stream().map(ExamSection::subjectCode).forEach(codes::add);
+            }
+        }
+        codes.remove(null);
+        return Set.copyOf(codes);
     }
 
     /** Toàn bộ mẫu (màn tra cứu nguyên mẫu); mới nhất theo năm cấu trúc trước. */
@@ -139,7 +185,10 @@ public class ExamTemplateService {
     }
 
     ExamTemplateResponse toResponse(ExamTemplate t) {
-        JsonNode structure = t.getStructure();
+        ExamStructureDocument raw = codec.read(t.getStructure());
+        ExamStructureDocument resolved = resolved(raw, t);
+        // A template the resolver leaves as read goes out byte for byte as stored.
+        JsonNode structure = resolved.equals(raw) ? t.getStructure() : codec.write(resolved);
         return new ExamTemplateResponse(
                 t.getCode(),
                 t.getKindCode(),

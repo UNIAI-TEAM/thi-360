@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rule-cases.schema.json",
+  "title": "Ca luật cấu trúc dùng chung web và máy chủ (save-rules.json, r16-unit.json)",
+  "description": "Mỗi ca: kỳ, phạm vi, cấu trúc đã lưu (tùy chọn), cấu trúc gửi, kết quả accept hoặc lỗi {code, target}. JUnit và Vitest đọc cùng tệp.",
+  "type": "object",
+  "required": ["cases"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "kind", "scope", "sent", "result"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "kind": { "type": "string", "description": "Mã kỳ, ví dụ TSA, BCA." },
+          "scope": { "enum": ["FULL", "PART", "SUBJECT"] },
+          "stored": { "type": ["object", "null"], "description": "Cấu trúc đã lưu như JSON lưu ({parts, examQuotas})." },
+          "sent": { "type": "object", "description": "Cấu trúc gửi ở PUT ({parts, examQuotas})." },
+          "result": {
+            "oneOf": [
+              { "const": "accept" },
+              {
+                "type": "object",
+                "required": ["code", "target"],
+                "additionalProperties": false,
+                "properties": {
+                  "code": { "type": "string" },
+                  "target": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "sectionId": { "type": "string" },
+                      "blockId": { "type": "string" },
+                      "rowId": { "type": "string" },
+                      "position": { "type": "integer" },
+                      "field": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

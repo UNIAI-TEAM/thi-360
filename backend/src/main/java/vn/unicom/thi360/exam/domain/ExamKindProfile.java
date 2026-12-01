@@ -47,6 +47,11 @@ public class ExamKindProfile {
     @Column(name = "mc_rule")
     private String multipleChoiceRule;
 
+    /** Set by migration only: the profile PUT never writes nor clears it (plan B1 P-3). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "structure_rules", columnDefinition = "jsonb", insertable = false, updatable = false)
+    private ExamKindStructureRules structureRules;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -93,6 +98,7 @@ public class ExamKindProfile {
     public JsonNode getTfScoring() { return tfScoring; }
     public String getMultipleChoiceRule() { return multipleChoiceRule; }
     public String getTemplateBy() { return templateBy; }
+    public ExamKindStructureRules getStructureRules() { return structureRules; }
 
     /** PUT thay thế toàn bộ hồ sơ (spec 6); revision tăng nhờ @Version. */
     public void replace(List<String> newScopes, String newTemplateBy, String newTiming,

@@ -58,7 +58,8 @@ final class ExamStructurePresentation {
                 .map(block -> withPositionRange(block, counter, omitRange)).toList();
         return new ExamSection(section.id(), section.subjectCode(), section.questionCount(), section.knowledgeScope(),
                 section.answerQuotas(), section.matrix(), section.choiceGroup(), blocks, section.topicQuotas(),
-                section.audioRequirement(), section.mapidMode(), section.mapidRules(), section.mixBlocks());
+                section.audioRequirement(), section.mapidMode(), section.mapidRules(), section.mixBlocks(),
+                section.layoutMode(), section.topicMatrix());
     }
 
     private static QuestionBlock withPositionRange(QuestionBlock block, Counter counter, boolean omitRange) {
@@ -73,7 +74,9 @@ final class ExamStructurePresentation {
                 block.setSize(), block.knowledgeScope(), block.matrix(), block.childAnswerType(), block.templateGroupCode(),
                 block.answerTypeLocked(), block.requiredPointsPerQuestion(), block.tagCodes(), block.expectedScoring(),
                 block.shuffleUnits(), block.shuffleEditable(), block.slots(), block.childConditions(), block.itemShape(),
-                block.answerFormats(), block.omitted(), block.topicQuotas(), omitRange ? null : range);
+                block.answerFormats(), block.omitted(), block.topicQuotas(), omitRange ? null : range,
+                block.questionPercent(), block.setCountRange(), block.setSizeRange(), block.positionRow(),
+                block.topicLabel());
     }
 
     private static final class Counter {

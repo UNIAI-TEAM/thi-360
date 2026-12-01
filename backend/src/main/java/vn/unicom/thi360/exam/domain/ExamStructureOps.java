@@ -76,10 +76,12 @@ public final class ExamStructureOps {
         for (QuestionBlock b : s.blocks()) {
             blocks.add(mapBlock(b, regenerate, blockIds));
         }
+        List<TopicMatrixRow> topicMatrix = s.topicMatrix().stream()
+                .map(row -> row == null ? null : row.withId(id(row.id(), regenerate))).toList();
         return new ExamSection(id(s.id(), regenerate), s.subjectCode(), s.questionCount(),
                 s.knowledgeScope(), s.answerQuotas(), s.matrix(), s.choiceGroup(), blocks,
                 mapTopicQuotas(s.topicQuotas(), blockIds), s.audioRequirement(), s.mapidMode(),
-                mapMapidRules(s.mapidRules(), blockIds), s.mixBlocks());
+                mapMapidRules(s.mapidRules(), blockIds), s.mixBlocks(), s.layoutMode(), topicMatrix);
     }
 
     private static List<MapidRule> mapMapidRules(List<MapidRule> rules, Map<String, String> blockIds) {
@@ -88,7 +90,7 @@ public final class ExamStructureOps {
         }
         return rules.stream().map(r -> r == null || r.groupId() == null ? r : new MapidRule(r.id(), r.type(),
                 blockIds.getOrDefault(r.groupId(), r.groupId()), r.nodeIds(), r.comparator(), r.count(),
-                r.percent())).toList();
+                r.percent(), r.unresolved())).toList();
     }
 
 
@@ -119,7 +121,8 @@ public final class ExamStructureOps {
                 b.childAnswerType(), b.templateGroupCode(), b.answerTypeLocked(),
                 b.requiredPointsPerQuestion(), b.tagCodes(), b.expectedScoring(), b.shuffleUnits(),
                 b.shuffleEditable(), b.slots(), b.childConditions(), b.itemShape(), b.answerFormats(),
-                b.omitted(), mapTopicQuotas(b.topicQuotas(), blockIds), null);
+                b.omitted(), mapTopicQuotas(b.topicQuotas(), blockIds), null, b.questionPercent(),
+                b.setCountRange(), b.setSizeRange(), b.positionRow(), b.topicLabel());
     }
 
     private static List<TopicQuota> mapTopicQuotas(List<TopicQuota> quotas, Map<String, String> blockIds) {
@@ -192,7 +195,8 @@ public final class ExamStructureOps {
         }
         return new ExamSection(s.id(), s.subjectCode(), s.questionCount(), s.knowledgeScope(),
                 s.answerQuotas(), s.matrix(), s.choiceGroup(), blocks, s.topicQuotas(),
-                s.audioRequirement(), s.mapidMode(), s.mapidRules(), s.mixBlocks());
+                s.audioRequirement(), s.mapidMode(), s.mapidRules(), s.mixBlocks(), s.layoutMode(),
+                s.topicMatrix());
     }
 
     private static void index(ExamStructureDocument doc, Map<String, QuestionBlock> blocks) {
@@ -263,6 +267,7 @@ public final class ExamStructureOps {
                 b.requiredPointsPerQuestion(), b.tagCodes(), b.expectedScoring(), b.shuffleUnits(),
                 stored != null && Boolean.TRUE.equals(stored.shuffleEditable()),
                 b.slots(), b.childConditions(), b.itemShape(), b.answerFormats(),
-                b.omitted(), b.topicQuotas(), null);
+                b.omitted(), b.topicQuotas(), null, b.questionPercent(), b.setCountRange(), b.setSizeRange(),
+                b.positionRow(), b.topicLabel());
     }
 }

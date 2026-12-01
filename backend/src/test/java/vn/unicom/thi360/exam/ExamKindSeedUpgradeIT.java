@@ -24,6 +24,7 @@ class ExamKindSeedUpgradeIT extends AbstractIntegrationTest {
     private static final String EXAM_GROUP = "00000000-0000-7000-8100-000000000001";
     private static final String SEED_HSCA = "00000000-0000-7000-8400-000000000108";
     private static final String SEED_VSAT = "00000000-0000-7000-8400-000000000109";
+    private static final String SEED_TSA = "00000000-0000-7000-8400-000000000110";
 
     @Autowired private JdbcTemplate jdbc;
     @Autowired private DataSource dataSource;
@@ -83,7 +84,7 @@ class ExamKindSeedUpgradeIT extends AbstractIntegrationTest {
         assertThat(renamed.get("code")).as("đổi mã được giữ").isEqualTo("HSCA_RENAMED");
         assertThat(((Number) renamed.get("value")).intValue()).isEqualTo(8);
         assertThat(count("SELECT count(*) FROM catalog.catalog_item WHERE group_id = ?::uuid"))
-                .as("không chèn lại HSCA").isEqualTo(9);
+                .as("không chèn lại HSCA").isEqualTo(10);
         assertThat(count("SELECT count(*) FROM catalog.catalog_item WHERE group_id = ?::uuid"
                 + " AND code_normalized IN ('hsca', 'vsat')")).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM exam.exam_kind_profile WHERE exam_item_id = ?::uuid",
@@ -144,6 +145,37 @@ class ExamKindSeedUpgradeIT extends AbstractIntegrationTest {
         assertThat(hscaNames())
                 .containsEntry("name_vi", "Tên riêng của trường")
                 .containsEntry("name_en", "HCMUE Specialized Competency Assessment (H-SCA)");
+    }
+
+    /** T1 (UNI-2941): TSA và hồ sơ TSA giữ nguyên sau khi chạy lại seed dev. */
+    @Test
+    void tsaProfileAndNamesSurviveDevSeedReruns() {
+        runSeeds();
+        runSeeds();
+
+        Map<String, Object> tsaItem = jdbc.queryForMap("""
+                SELECT id::text AS id, is_system, name_vi, name_en
+                FROM catalog.catalog_item
+                WHERE group_id = ?::uuid AND code_normalized = 'tsa'""", EXAM_GROUP);
+        assertThat(tsaItem)
+                .containsEntry("id", SEED_TSA)
+                .containsEntry("is_system", true)
+                .containsEntry("name_vi", "Đánh giá tư duy ĐH Bách khoa Hà Nội (TSA)")
+                .containsEntry("name_en", "HUST Thinking Skills Assessment (TSA)");
+
+        Map<String, Object> tsaProfile = profile("TSA");
+        assertThat(tsaProfile)
+                .containsEntry("exam_item_id", UUID.fromString(SEED_TSA))
+                .containsEntry("scopes", "FULL,PART,SUBJECT")
+                .containsEntry("template_by", "KIND")
+                .containsEntry("practice_scoring", "RAW");
+        assertThat(tsaProfile.get("mc_rule")).isNull();
+        assertThat(tsaProfile.get("tf_scoring")).isNull();
+
+        String maxBlocksPerPart = jdbc.queryForObject(
+                "SELECT structure_rules->>'maxBlocksPerPart' FROM exam.exam_kind_profile WHERE exam_item_id = ?::uuid",
+                String.class, SEED_TSA);
+        assertThat(maxBlocksPerPart).isEqualTo("60");
     }
 
     private Map<String, Object> hscaNames() {

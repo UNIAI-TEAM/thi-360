@@ -93,11 +93,11 @@ public class ExamKindService {
                 ? item.nameEn() : item.nameVi();
         if (p == null) {
             return new ExamKindOption(item.id(), item.code(), name, List.of(), null, null,
-                    null, null, null, null, null, false);
+                    null, null, null, null, null, false, null);
         }
         return new ExamKindOption(item.id(), item.code(), name, p.getScopes(), p.getTemplateBy(),
                 p.getTiming(), p.getMaxScore(), p.getReferenceMax(), p.getPracticeScoring(),
-                p.getTfScoring(), p.getMultipleChoiceRule(), true);
+                p.getTfScoring(), p.getMultipleChoiceRule(), true, p.getStructureRules());
     }
 
     /**

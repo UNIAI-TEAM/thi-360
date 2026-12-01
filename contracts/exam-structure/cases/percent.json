@@ -1,0 +1,131 @@
+{
+  "$schema": "../schema/percent.schema.json",
+  "apportion": [
+    { "name": "TSA AC 97: độ khó 10/42,5/35/12,5 % trên 40", "percents": [10, 42.5, 35, 12.5], "total": 40, "expected": [4, 17, 14, 5] },
+    { "name": "TSA AC 97: cùng tỷ lệ trên 30, dư 2 cho 12,75 và 3,75", "percents": [10, 42.5, 35, 12.5], "total": 30, "expected": [3, 13, 10, 4] },
+    { "name": "TSA AC 98: 33,3/33,3/33,4 trên 30, hòa thì mục trước", "percents": [33.3, 33.3, 33.4], "total": 30, "expected": [10, 10, 10] },
+    { "name": "TSA AC 98: 25/25/50 trên 13", "percents": [25, 25, 50], "total": 13, "expected": [3, 3, 7] },
+    { "name": "TSA AC 100: 50/50 trên 3, mục đầu nhận 2", "percents": [50, 50], "total": 3, "expected": [2, 1] },
+    { "name": "TSA AC 101: dòng 60/30/10 trên 10", "percents": [60, 30, 10], "total": 10, "expected": [6, 3, 1] },
+    { "name": "TSA AC 101: dòng 60/30/10 trên 20", "percents": [60, 30, 10], "total": 20, "expected": [12, 6, 2] },
+    { "name": "TSA AC 101: hai dòng 50/50 trên 9", "percents": [50, 50], "total": 9, "expected": [5, 4] },
+    { "name": "TSA AC 102: lớp 15/37,5/47,5 trên 40", "percents": [15, 37.5, 47.5], "total": 40, "expected": [6, 15, 19] },
+    { "name": "ma trận dòng 33,3/66,7 trên 5", "percents": [33.3, 66.7], "total": 5, "expected": [2, 3] },
+    { "name": "TSA AC 103: Đúng 50 + phần tự do 50 trên 13", "percents": [50, 50], "total": 13, "expected": [7, 6] },
+    { "name": "nguyên, ba phần dư 0,3 hòa theo thứ tự", "percents": [3, 13, 23, 61], "total": 10, "expected": [1, 1, 2, 6] },
+    { "name": "nguyên, 50/50 trên 10", "percents": [50, 50], "total": 10, "expected": [5, 5] },
+    { "name": "tổng 90 % không bù đủ mẫu số", "percents": [60, 30], "total": 10, "expected": [6, 3] },
+    { "name": "mẫu số 0", "percents": [40, 60], "total": 0, "expected": [0, 0] }
+  ],
+  "ceil": [
+    { "name": "TSA AC 98: Ít nhất 10 % trên 13", "percent": 10, "total": 13, "expected": 2 },
+    { "name": "Ít nhất 0,1 % trên 13", "percent": 0.1, "total": 13, "expected": 1 },
+    { "name": "Ít nhất 0 %", "percent": 0, "total": 13, "expected": 0 },
+    { "name": "Ít nhất 15 % trên 13", "percent": 15, "total": 13, "expected": 2 },
+    { "name": "Ít nhất 50 % trên 14, chia hết", "percent": 50, "total": 14, "expected": 7 }
+  ],
+  "mixed": [
+    { "name": "TSA AC 103: Đúng 50, Ít nhất 10 trên 13", "shares": [{ "percent": 50, "atLeast": false }, { "percent": 10, "atLeast": true }], "total": 13, "expected": [7, 2] },
+    { "name": "TSA AC 103: Đúng 35, Đúng 35, Ít nhất 10 trên 13", "shares": [{ "percent": 35, "atLeast": false }, { "percent": 35, "atLeast": false }, { "percent": 10, "atLeast": true }], "total": 13, "expected": [5, 4, 2] },
+    { "name": "TSA AC 103: Ít nhất đứng đầu, thứ tự hai mục Đúng quyết dư", "shares": [{ "percent": 10, "atLeast": true }, { "percent": 35, "atLeast": false }, { "percent": 35, "atLeast": false }], "total": 13, "expected": [2, 5, 4] },
+    { "name": "TSA AC 103: Đúng 90, Ít nhất 15 trên 13 (tổng 14)", "shares": [{ "percent": 90, "atLeast": false }, { "percent": 15, "atLeast": true }], "total": 13, "expected": [12, 2] },
+    { "name": "Đúng 50, Ít nhất 50 trên 13 (tổng 14)", "shares": [{ "percent": 50, "atLeast": false }, { "percent": 50, "atLeast": true }], "total": 13, "expected": [7, 7] },
+    { "name": "chỉ một mục Ít nhất", "shares": [{ "percent": 10, "atLeast": true }], "total": 13, "expected": [2] },
+    { "name": "tổng Đúng 105 % không quy đổi", "shares": [{ "percent": 60, "atLeast": false }, { "percent": 45, "atLeast": false }, { "percent": 1, "atLeast": true }], "total": 13, "error": "EXACT_OVER_100" }
+  ],
+  "resolve": [
+    {
+      "name": "TSA AC 101: ba dòng tỷ lệ 60/30/10, mục tiêu 10",
+      "section": { "id": "s", "subjectCode": "TOAN", "questionCount": 10, "blocks": [
+        { "id": "a", "questionType": "SINGLE_CHOICE", "questionPercent": 60 },
+        { "id": "b", "questionType": "SHORT_ANSWER", "questionPercent": 30 },
+        { "id": "c", "questionType": "TRUE_FALSE", "questionPercent": 10 } ] },
+      "expected": { "counts": { "a": 6, "b": 3, "c": 1 }, "allocated": 10, "form": "PERCENT", "percentTotal": 100 }
+    },
+    {
+      "name": "TSA AC 101: mục tiêu đổi sang 20 qua countOverride",
+      "section": { "id": "s", "subjectCode": "TOAN", "questionCount": 10, "blocks": [
+        { "id": "a", "questionType": "SINGLE_CHOICE", "questionPercent": 60 },
+        { "id": "b", "questionType": "SHORT_ANSWER", "questionPercent": 30 },
+        { "id": "c", "questionType": "TRUE_FALSE", "questionPercent": 10 } ] },
+      "countOverride": 20,
+      "expected": { "counts": { "a": 12, "b": 6, "c": 2 }, "allocated": 20, "form": "PERCENT", "percentTotal": 100 }
+    },
+    {
+      "name": "TSA AC 101: hai dòng cùng dạng 50/50 trên 9",
+      "section": { "id": "s", "subjectCode": "TOAN", "questionCount": 9, "blocks": [
+        { "id": "a", "questionType": "SINGLE_CHOICE", "questionPercent": 50 },
+        { "id": "b", "questionType": "SINGLE_CHOICE", "questionPercent": 50 } ] },
+      "expected": { "counts": { "a": 5, "b": 4 }, "allocated": 9, "form": "PERCENT", "percentTotal": 100 }
+    },
+    {
+      "name": "đổi thứ tự hai dòng thì dòng đứng đầu mới nhận 5",
+      "section": { "id": "s", "subjectCode": "TOAN", "questionCount": 9, "blocks": [
+        { "id": "b", "questionType": "SINGLE_CHOICE", "questionPercent": 50 },
+        { "id": "a", "questionType": "SINGLE_CHOICE", "questionPercent": 50 } ] },
+      "expected": { "counts": { "b": 5, "a": 4 }, "allocated": 9, "form": "PERCENT", "percentTotal": 100 }
+    },
+    {
+      "name": "TSA AC 101: tổng tỷ lệ 90 % không quy đổi, không ném lỗi",
+      "section": { "id": "s", "subjectCode": "TOAN", "questionCount": 10, "blocks": [
+        { "id": "a", "questionType": "SINGLE_CHOICE", "questionPercent": 60 },
+        { "id": "b", "questionType": "SHORT_ANSWER", "questionPercent": 30 } ] },
+      "expected": { "counts": { "a": null, "b": null }, "allocated": null, "form": "PERCENT", "percentTotal": 90 }
+    },
+    {
+      "name": "TSA AC 101: tổng tỷ lệ 110 %",
+      "section": { "id": "s", "subjectCode": "TOAN", "questionCount": 10, "blocks": [
+        { "id": "a", "questionType": "SINGLE_CHOICE", "questionPercent": 60 },
+        { "id": "b", "questionType": "SHORT_ANSWER", "questionPercent": 30 },
+        { "id": "c", "questionType": "TRUE_FALSE", "questionPercent": 10 },
+        { "id": "d", "questionType": "TRUE_FALSE", "questionPercent": 10 } ] },
+      "expected": { "counts": { "a": null, "b": null, "c": null, "d": null }, "allocated": null, "form": "PERCENT", "percentTotal": 110 }
+    },
+    {
+      "name": "dòng tỷ lệ không có mục tiêu",
+      "section": { "id": "s", "subjectCode": "TOAN", "blocks": [
+        { "id": "a", "questionType": "SINGLE_CHOICE", "questionPercent": 100 } ] },
+      "expected": { "counts": { "a": null }, "allocated": null, "form": "PERCENT", "percentTotal": 100 }
+    },
+    {
+      "name": "kỳ cũ: dòng số và dòng lấy phần còn lại",
+      "section": { "id": "s", "subjectCode": "TOAN", "questionCount": 10, "blocks": [
+        { "id": "a", "questionType": "SINGLE_CHOICE", "questionCount": 4 },
+        { "id": "b", "questionType": "SINGLE_CHOICE" } ] },
+      "expected": { "counts": { "a": 4, "b": 6 }, "allocated": 10, "form": "REMAINDER" }
+    },
+    {
+      "name": "kỳ cũ: hai dòng lấy phần còn lại không xác định",
+      "section": { "id": "s", "subjectCode": "TOAN", "questionCount": 10, "blocks": [
+        { "id": "a", "questionType": "SINGLE_CHOICE" },
+        { "id": "b", "questionType": "SINGLE_CHOICE" } ] },
+      "expected": { "counts": { "a": null, "b": null }, "allocated": null, "form": "REMAINDER" }
+    },
+    {
+      "name": "đối chứng TSA AC 101: chùm 2 × 3 và dòng bỏ qua, tổng 6",
+      "section": { "id": "s", "subjectCode": "VAN", "questionCount": 6, "blocks": [
+        { "id": "set", "questionType": "QUESTION_SET", "questionCount": 9, "setCount": 2, "setSize": 3 },
+        { "id": "essay", "questionType": "ESSAY", "questionCount": 1, "omitted": true } ] },
+      "expected": { "counts": { "set": 6, "essay": 0 }, "allocated": 6, "form": "COUNT" }
+    },
+    {
+      "name": "chùm cỡ linh hoạt lấy tổng câu con",
+      "section": { "id": "s", "subjectCode": "LY", "questionCount": 12, "blocks": [
+        { "id": "set", "questionType": "QUESTION_SET", "questionCount": 12 } ] },
+      "expected": { "counts": { "set": 12 }, "allocated": 12, "form": "COUNT" }
+    },
+    {
+      "name": "chùm trong khoảng lấy tổng câu con",
+      "section": { "id": "s", "subjectCode": "LY", "questionCount": 14, "blocks": [
+        { "id": "set", "questionType": "QUESTION_SET", "questionCount": 14, "setCountRange": { "min": 3, "max": 3 }, "setSizeRange": { "min": 4, "max": 5 } } ] },
+      "expected": { "counts": { "set": 14 }, "allocated": 14, "form": "COUNT" }
+    },
+    {
+      "name": "dòng câu đơn có số câu",
+      "section": { "id": "s", "subjectCode": "TOAN", "questionCount": 7, "blocks": [
+        { "id": "a", "questionType": "SINGLE_CHOICE", "questionCount": 5 },
+        { "id": "b", "questionType": "TRUE_FALSE", "questionCount": 2 } ] },
+      "expected": { "counts": { "a": 5, "b": 2 }, "allocated": 7, "form": "COUNT" }
+    }
+  ]
+}

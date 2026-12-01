@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "answer-quotas.schema.json",
+  "title": "Ca chỉ tiêu dạng trả lời (AnswerQuotaRoute.of, AnswerQuotaPlan.resolve, AnswerTerm.matches)",
+  "description": "route và resolve: AnswerQuotaPlanCasesTest (máy chủ), answer-quota-plan.test.ts (web). matches: AnswerTermCasesTest (máy chủ), answer-quota-plan.test.ts (web).",
+  "type": "object",
+  "required": ["route", "resolve", "matches"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "route": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "kindHasRules", "answerQuotas", "expected"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "kindHasRules": { "type": "boolean", "description": "Kỳ của bài có structure_rules." },
+          "answerQuotas": {
+            "type": "object",
+            "required": ["unit", "items"],
+            "properties": { "unit": { "$ref": "#/$defs/unit" }, "items": { "type": "array", "items": { "$ref": "#/$defs/item" } } }
+          },
+          "expected": {
+            "type": "object",
+            "required": ["hasTerms", "needsNewResolution"],
+            "additionalProperties": false,
+            "properties": { "hasTerms": { "type": "boolean" }, "needsNewResolution": { "type": "boolean" } }
+          }
+        }
+      }
+    },
+    "resolve": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "unit", "count", "items", "expected"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "unit": { "$ref": "#/$defs/unit" },
+          "count": { "type": "integer", "minimum": 0 },
+          "items": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+          "expected": {
+            "type": "object",
+            "required": ["items", "error"],
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["key", "operator", "required"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "key": { "type": "string", "description": "Tên dạng, hoặc tên dạng + {định dạng sắp theo tên, nối bằng dấu phẩy}." },
+                    "operator": { "enum": ["EXACT", "AT_LEAST"] },
+                    "required": { "type": "integer", "minimum": 0 }
+                  }
+                }
+              },
+              "error": {
+                "type": ["object", "null"],
+                "required": ["code"],
+                "additionalProperties": false,
+                "properties": {
+                  "code": { "enum": ["ANSWER_QUOTA_DUPLICATE", "PERCENT_TOTAL_INVALID", "ANSWER_QUOTA_TOTAL_MISMATCH"] },
+                  "required": { "type": "integer" },
+                  "available": { "type": "number" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "matches": {
+      "description": "Số đơn vị đánh số (câu đơn hoặc câu con) khớp mục: cùng dạng và (tập rỗng hoặc định dạng của đơn vị trong tập).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "item", "units", "expectedCount"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "item": { "$ref": "#/$defs/item" },
+          "units": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["quotaType", "format"],
+              "additionalProperties": false,
+              "properties": {
+                "quotaType": { "type": "string" },
+                "format": { "type": ["string", "null"] },
+                "child": { "type": "boolean" }
+              }
+            }
+          },
+          "expectedCount": { "type": "integer", "minimum": 0 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "unit": { "enum": ["COUNT", "PERCENT", null] },
+    "item": {
+      "type": "object",
+      "required": ["answerType"],
+      "additionalProperties": false,
+      "properties": {
+        "answerType": { "type": "string" },
+        "value": { "type": "number", "minimum": 0 },
+        "operator": { "enum": ["EXACT", "AT_LEAST"] },
+        "answerFormats": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
+      }
+    }
+  }
+}

@@ -29,6 +29,7 @@ import vn.unicom.thi360.exam.api.ExamKindOption;
 import vn.unicom.thi360.exam.api.KnowledgeNode;
 import vn.unicom.thi360.exam.api.QuestionTypeOption;
 import vn.unicom.thi360.exam.domain.ExamKindProfile;
+import vn.unicom.thi360.exam.domain.ExamKindStructureRules;
 import vn.unicom.thi360.exam.infrastructure.ExamKindProfileRepository;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
 import vn.unicom.thi360.shared.web.LocaleConfig;
@@ -48,7 +49,7 @@ public class ContentReferenceService {
 
     // Khóa có hậu tố phiên bản: đổi hậu tố mỗi khi hình dạng payload hoặc logic dựng cache
     // thay đổi — bản cache của builder cũ không được code mới phục vụ (R2-1).
-    public static final String CACHE_KEY = "exam:content-reference:v3";
+    public static final String CACHE_KEY = "exam:content-reference:v4";
     private static final long CACHE_TTL_SECONDS = 6 * 3600L;
     private static final String SUBJECT_GROUP = "SUBJECT";
     private static final String EXAM_GROUP = "EXAM";
@@ -167,7 +168,9 @@ public class ContentReferenceService {
                             p == null ? null : p.getReferenceMax(),
                             p == null ? null : p.getPracticeScoring(),
                             p == null ? null : p.getTfScoring(),
-                            p == null ? null : p.getMultipleChoiceRule(), p != null);
+                            p == null ? null : p.getMultipleChoiceRule(),
+                            p != null,
+                            p == null ? null : p.getStructureRules());
                 }).toList();
 
         return new CachedReference(
@@ -305,7 +308,7 @@ public class ContentReferenceService {
                         k.itemId(), k.name().code(), k.name().pick(english), k.scopes(),
                         k.templateBy(), k.timing(), k.maxScore(), k.referenceMax(),
                         k.practiceScoring(), k.trueFalseScoring(), k.multipleChoiceRule(),
-                        k.profileSet())).toList(),
+                        k.profileSet(), k.structureRules())).toList(),
                 cached.combinations().stream()
                         .map(c -> new CombinationOption(
                                 c.code(), c.name().pick(english), c.subjectCodes(), c.examKindCode()))
@@ -402,7 +405,7 @@ public class ContentReferenceService {
     public record CachedExamKind(UUID itemId, NamePair name, List<String> scopes,
             String templateBy, String timing, BigDecimal maxScore, BigDecimal referenceMax,
             String practiceScoring, JsonNode trueFalseScoring, String multipleChoiceRule,
-            boolean profileSet) {
+            boolean profileSet, ExamKindStructureRules structureRules) {
     }
 
     public record CachedCombination(

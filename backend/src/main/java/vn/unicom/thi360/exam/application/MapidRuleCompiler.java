@@ -104,7 +104,8 @@ public final class MapidRuleCompiler {
         ExamSection effective = new ExamSection(section.id(), section.subjectCode(), section.questionCount(),
                 scope(section.knowledgeScope(), matrix), section.answerQuotas(),
                 section.matrix(), section.choiceGroup(), effectiveBlocks, sectionQuotas,
-                section.audioRequirement(), section.mapidMode(), section.mapidRules(), section.mixBlocks());
+                section.audioRequirement(), section.mapidMode(), section.mapidRules(), section.mixBlocks(),
+                section.layoutMode(), section.topicMatrix());
         Map<String, List<UUID>> compiledExclusions = new LinkedHashMap<>();
         exclusions.forEach((blockId, nodes) -> compiledExclusions.put(blockId, List.copyOf(nodes)));
         return new CompiledMapidRules(effective, caps, compiledExclusions, subjectSources, groupSources);
@@ -197,6 +198,7 @@ public final class MapidRuleCompiler {
                 scope, b.matrix(), b.childAnswerType(), b.templateGroupCode(), b.answerTypeLocked(),
                 b.requiredPointsPerQuestion(), b.tagCodes(), b.expectedScoring(), b.shuffleUnits(),
                 b.shuffleEditable(), b.slots(), b.childConditions(), b.itemShape(), b.answerFormats(), b.omitted(),
-                quotas, b.positionRange());
+                quotas, b.positionRange(), b.questionPercent(), b.setCountRange(), b.setSizeRange(), b.positionRow(),
+                b.topicLabel());
     }
 }

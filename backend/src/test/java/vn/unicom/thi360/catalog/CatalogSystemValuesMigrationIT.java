@@ -1,12 +1,20 @@
 package vn.unicom.thi360.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redis.testcontainers.RedisContainer;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,13 +26,16 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.support.EncodedResource;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.security.TestSecurity;
 
 /**
@@ -39,7 +50,9 @@ import vn.unicom.thi360.shared.security.TestSecurity;
 class CatalogSystemValuesMigrationIT {
 
     private static final String MIGRATION_SCRIPT = "db/migration/catalog/V202611191822__catalog_system_values.sql";
+    private static final String TSA_MIGRATION_SCRIPT = "db/migration/catalog/V202612011600__tsa_exam_kind.sql";
     private static final String CATALOG_SEED = "db/devdata/R__seed_catalog_dev_data.sql";
+    private static final UUID TSA_ID = UUID.fromString("00000000-0000-7000-8400-000000000110");
 
     private static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>(DockerImageName.parse("postgres:16-alpine"));
     private static final RedisContainer REDIS = new RedisContainer(DockerImageName.parse("redis:7-alpine"));
@@ -72,9 +85,9 @@ class CatalogSystemValuesMigrationIT {
     private static final String QDA_ADMIN_NAME_VI = "Kỳ thi QDA do admin đặt tên";
     private static final String QDA_ADMIN_NAME_EN = "QDA exam named by an admin";
 
-    // The 52 listed values by group; G11 and G12 stay under the codes admins gave them (in use).
+    // The 53 listed values by group; G11 and G12 stay under the codes admins gave them (in use).
     private static final Map<String, List<String>> LISTED_CODES = Map.of(
-            EXAM, List.of("HSA", "QDA", "BCA", "VACT", "SPT", "SP2E", "THPTQG", "HSCA", "VSAT"),
+            EXAM, List.of("HSA", "QDA", "BCA", "VACT", "SPT", "SP2E", "THPTQG", "HSCA", "VSAT", "TSA"),
             SUBJECT, List.of("TOAN", "VAN", "ANH", "LY", "HOA", "SINH", "SU", "DIA", "TIN", "GDKTPL", "CNCN", "CNNN",
                     "VIETNAMESE", "ECON_LAW", "INFORMATICS", "TECH_INDUSTRY", "TECH_AGRICULTURE", "SCIENTIFIC_THINKING"),
             GRADE, List.of("G10", "GRADE_MIXED"),
@@ -143,6 +156,15 @@ class CatalogSystemValuesMigrationIT {
     @Autowired
     private DataSource dataSource;
 
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private TestSecurity.TestSecuritySupport testSecuritySupport;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
     @Test
     void everyListedValueIsSystemWithItsCanonicalCode() {
         int checked = 0;
@@ -155,14 +177,14 @@ class CatalogSystemValuesMigrationIT {
                 checked++;
             }
         }
-        // G11 and G12 are system under their current codes: 50 by code + 2 by id = the 52 listed values.
-        assertThat(checked).isEqualTo(50);
+        // G11 and G12 are system under their current codes: 51 by code + 2 by id = the 53 listed values.
+        assertThat(checked).isEqualTo(51);
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM catalog.catalog_item WHERE id IN (?::uuid, ?::uuid) AND is_system",
                 Integer.class, G11_ID, G12_ID)).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM catalog.catalog_item WHERE is_system", Integer.class))
-                .isEqualTo(52);
-        Map<String, Integer> perGroup = Map.of(EXAM, 9, SUBJECT, 18, GRADE, 4, LEVEL, 4, FORMAT, 8, TASK, 9);
+                .isEqualTo(53);
+        Map<String, Integer> perGroup = Map.of(EXAM, 10, SUBJECT, 18, GRADE, 4, LEVEL, 4, FORMAT, 8, TASK, 9);
         perGroup.forEach((group, expected) -> assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM catalog.catalog_item WHERE group_id = ?::uuid AND is_system",
                 Integer.class, group)).as(group).isEqualTo(expected));
@@ -270,6 +292,9 @@ class CatalogSystemValuesMigrationIT {
                 "SELECT value FROM catalog.catalog_item WHERE id = '00000000-0000-7000-8400-000000000109'::uuid",
                 Integer.class)).as("EXAM VSAT").isEqualTo(9);
         assertThat(jdbc.queryForObject(
+                "SELECT value FROM catalog.catalog_item WHERE id = ?::uuid",
+                Integer.class, TSA_ID.toString())).as("EXAM TSA").isEqualTo(10);
+        assertThat(jdbc.queryForObject(
                 "SELECT value FROM catalog.catalog_item WHERE id = '5b100b3c-4336-51b7-8277-3cc4223367ae'::uuid",
                 Integer.class)).as("TASK_TYPE SENTENCE_COMPLETION").isEqualTo(9);
         assertThat(jdbc.queryForObject(
@@ -290,7 +315,7 @@ class CatalogSystemValuesMigrationIT {
         }
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM catalog.catalog_item WHERE is_system", Integer.class))
-                .isEqualTo(52);
+                .isEqualTo(53);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM catalog.catalog_item", Integer.class)).isEqualTo(before);
         assertThat(state()).isEqualTo(stateBefore);
     }
@@ -300,11 +325,96 @@ class CatalogSystemValuesMigrationIT {
         String stateBefore = state();
         int before = jdbc.queryForObject("SELECT count(*) FROM catalog.catalog_item", Integer.class);
 
-        jdbc.execute(new String(new ClassPathResource(MIGRATION_SCRIPT).getInputStream().readAllBytes(),
-                StandardCharsets.UTF_8));
+        try (var in = new ClassPathResource(MIGRATION_SCRIPT).getInputStream()) {
+            jdbc.execute(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        try (var in = new ClassPathResource(TSA_MIGRATION_SCRIPT).getInputStream()) {
+            jdbc.execute(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        }
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM catalog.catalog_item", Integer.class)).isEqualTo(before);
         assertThat(state()).isEqualTo(stateBefore);
+    }
+
+    @Test
+    void tsaSystemValueRejectsCodeChangeAndDeleteButAllowsRename() throws Exception {
+        JsonNode initial = readItem(TSA_ID);
+        assertThat(initial.get("code").asText()).isEqualTo("TSA");
+        assertThat(initial.get("system").asBoolean()).isTrue();
+        long version = initial.get("version").asLong();
+        String originalNameVi = initial.get("nameVi").asText();
+        String originalNameEn = initial.get("nameEn").asText();
+
+        mockMvc.perform(patch("/api/v1/admin/catalog/items/{id}", TSA_ID)
+                        .with(TestSecurity.asUser(testSecuritySupport, Permissions.CATALOG_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("code", "TSA_CHANGED", "version", version))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CATALOG_ITEM_SYSTEM"));
+        assertThat(readItem(TSA_ID).get("code").asText()).isEqualTo("TSA");
+
+        mockMvc.perform(delete("/api/v1/admin/catalog/items/{id}", TSA_ID)
+                        .param("reason", "test")
+                        .with(TestSecurity.asUser(testSecuritySupport, Permissions.CATALOG_MODIFY)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CATALOG_ITEM_SYSTEM"));
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM catalog.catalog_item WHERE id = ?", Integer.class, TSA_ID)).isEqualTo(1);
+
+        try {
+            mockMvc.perform(patch("/api/v1/admin/catalog/items/{id}", TSA_ID)
+                            .with(TestSecurity.asUser(testSecuritySupport, Permissions.CATALOG_MODIFY))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "nameVi", "Đánh giá tư duy TSA (đổi tên)",
+                                    "nameEn", "HUST TSA (renamed)",
+                                    "version", version))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("TSA"))
+                    .andExpect(jsonPath("$.system").value(true))
+                    .andExpect(jsonPath("$.nameVi").value("Đánh giá tư duy TSA (đổi tên)"))
+                    .andExpect(jsonPath("$.nameEn").value("HUST TSA (renamed)"));
+
+            String viJson = mockMvc.perform(get("/api/v1/admin/exam-kinds")
+                            .with(TestSecurity.asUser(testSecuritySupport, Permissions.EXAM_VIEW)))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+            assertThat(findExamKindName(viJson, "TSA")).isEqualTo("Đánh giá tư duy TSA (đổi tên)");
+
+            String enJson = mockMvc.perform(get("/api/v1/admin/exam-kinds")
+                            .header("Accept-Language", "en")
+                            .with(TestSecurity.asUser(testSecuritySupport, Permissions.EXAM_VIEW)))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+            assertThat(findExamKindName(enJson, "TSA")).isEqualTo("HUST TSA (renamed)");
+        } finally {
+            long latestVersion = readItem(TSA_ID).get("version").asLong();
+            mockMvc.perform(patch("/api/v1/admin/catalog/items/{id}", TSA_ID)
+                            .with(TestSecurity.asUser(testSecuritySupport, Permissions.CATALOG_MODIFY))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "nameVi", originalNameVi,
+                                    "nameEn", originalNameEn,
+                                    "version", latestVersion))))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    private JsonNode readItem(UUID id) throws Exception {
+        String json = mockMvc.perform(get("/api/v1/admin/catalog/items/{id}", id)
+                        .with(TestSecurity.asUser(testSecuritySupport, Permissions.CATALOG_VIEW)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        return objectMapper.readTree(json);
+    }
+
+    private String findExamKindName(String json, String code) throws Exception {
+        for (JsonNode node : objectMapper.readTree(json)) {
+            if (code.equals(node.path("code").asText())) {
+                return node.path("name").asText();
+            }
+        }
+        throw new AssertionError("Missing exam kind " + code);
     }
 
     /** id, code, name, value and flag of every system value, in a stable order. */

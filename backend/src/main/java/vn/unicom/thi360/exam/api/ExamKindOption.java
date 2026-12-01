@@ -1,9 +1,11 @@
 package vn.unicom.thi360.exam.api;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.util.List;
+import vn.unicom.thi360.exam.domain.ExamKindStructureRules;
 
 @Schema(description = "Một kỳ thi trong danh mục EXAM kèm hồ sơ (spec 6)")
 public record ExamKindOption(
@@ -33,7 +35,10 @@ public record ExamKindOption(
         @Schema(description = "Quy tắc đa lựa chọn: ALL_OR_NOTHING | PARTIAL")
         String multipleChoiceRule,
         @Schema(description = "Đã có hồ sơ (PUT) hay chưa", requiredMode = Schema.RequiredMode.REQUIRED)
-        boolean profileSet
+        boolean profileSet,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "Luật cấu trúc riêng của kỳ thi; bỏ trống khi kỳ thi dùng luật mặc định")
+        ExamKindStructureRules structureRules
 ) {
     public ExamKindOption {
         scopes = scopes == null ? List.of() : List.copyOf(scopes);
