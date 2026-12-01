@@ -613,23 +613,6 @@
         }
       }
     },
-    "orders.detail.fields.expiresAt": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Price held until"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Giữ giá tới"
-          }
-        }
-      }
-    },
     "orders.detail.fields.fulfilledAt": {
       "extractionState": "manual",
       "localizations": {

@@ -355,12 +355,6 @@ struct OrderDetailView: View {
                     value: PaymentFormatters.formatDateTime(order.createdAt),
                     identifier: "orderDetail.field.createdAt"
                 )
-                if let expiresAt = order.expiresAt {
-                    PaymentKeyValueRow(
-                        label: PaymentStrings.text("orders.detail.fields.expiresAt", locale: locale),
-                        value: PaymentFormatters.formatDateTime(expiresAt)
-                    )
-                }
                 if let paidAt = order.paidAt {
                     PaymentKeyValueRow(
                         label: PaymentStrings.text("orders.detail.fields.paidAt", locale: locale),
