@@ -4,12 +4,14 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import vn.unicom.thi360.exam.domain.BlockCounts;
 import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
 import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 import vn.unicom.thi360.exam.domain.OptionKind;
 import vn.unicom.thi360.exam.domain.QuestionBlock;
+import vn.unicom.thi360.exam.domain.ResolvedCounts;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
 
 /**
@@ -143,11 +145,9 @@ final class MiniStructure {
     }
 
     private static int blockUnits(List<QuestionBlock> blocks) {
-        int units = 0;
-        for (QuestionBlock block : blocks) {
-            units += fixed(block);
-        }
-        return units;
+        Integer allocated = BlockCounts.resolve(
+                new ExamSection("_mini", null, null, null, null, null, null, blocks), null).allocated();
+        return allocated == null ? 0 : allocated;
     }
 
     private static List<SectionResult> sections(List<ExamSection> sections, Map<String, Integer> plan) {
@@ -166,11 +166,15 @@ final class MiniStructure {
         if (targetUnits != null && targetUnits > units) {
             int extra = targetUnits - units;
             list = new ArrayList<>(list);
+            ResolvedCounts counts = BlockCounts.resolve(
+                    new ExamSection("_mini", null, null, null, null, null, null, list), null);
             for (int i = 0; i < list.size(); i++) {
                 QuestionBlock block = list.get(i);
-                if (!Boolean.TRUE.equals(block.omitted()) && !isSet(block) && block.questionCount() != null
+                Integer current = counts.of(block.id());
+                if (!Boolean.TRUE.equals(block.omitted()) && !BlockCounts.isSet(block)
+                        && !BlockCounts.isRemainder(block) && current != null
                         && block.questionType() == QuestionType.SINGLE_CHOICE) {
-                    list.set(i, withCount(block, block.questionCount() + extra));
+                    list.set(i, withCount(block, current + extra));
                     BigDecimal rate = block.requiredPointsPerQuestion() == null ? BigDecimal.ZERO
                             : block.requiredPointsPerQuestion();
                     points = points.add(rate.multiply(BigDecimal.valueOf(extra)));
@@ -191,12 +195,9 @@ final class MiniStructure {
 
     /** {@code sectionCount} is the section's own count, to size a remainder group; null for option-level blocks. */
     private static BlocksResult blocks(List<QuestionBlock> blocks, Integer sectionCount, boolean allowRemainder) {
-        int fixedOriginal = 0;
-        for (QuestionBlock block : blocks) {
-            if (!Boolean.TRUE.equals(block.omitted()) && (block.questionCount() != null || isSet(block))) {
-                fixedOriginal += fixed(block);
-            }
-        }
+        ResolvedCounts resolved = BlockCounts.resolve(
+                new ExamSection("_mini", null, allowRemainder ? sectionCount : null, null, null, null, null, blocks),
+                null);
         List<QuestionBlock> result = new ArrayList<>();
         int units = 0;
         BigDecimal points = BigDecimal.ZERO;
@@ -207,7 +208,8 @@ final class MiniStructure {
             }
             QuestionBlock shrunk;
             int count;
-            if (isSet(block)) {
+            Integer resolvedCount = resolved.of(block.id());
+            if (BlockCounts.isSet(block)) {
                 int setSize = block.setSize() == null ? 0 : block.setSize();
                 int setCount = block.setCount() == null ? 0 : block.setCount();
                 if (setCount > 0 && setSize > 0) {
@@ -215,23 +217,21 @@ final class MiniStructure {
                             block.slots().isEmpty() ? block.slots() : block.slots().subList(0, 1));
                     count = setSize;
                 } else {
-                    // A flexible set group: any mix of whole sets that fills the count. The smallest mini is one set.
-                    int flexible = block.questionCount() == null ? 0 : Math.min(block.questionCount(), 3);
+                    int flexible = resolvedCount == null ? 0 : Math.min(resolvedCount, 3);
                     shrunk = copy(block, flexible, block.setCount(), block.setSize(), block.slots());
                     count = flexible;
                 }
-            } else if (block.questionCount() == null) {
-                if (!allowRemainder || sectionCount == null) {
+            } else if (BlockCounts.isRemainder(block)) {
+                if (!allowRemainder || resolvedCount == null) {
                     shrunk = block;
                     count = 0;
                 } else {
-                    int remainder = Math.max(0, sectionCount - fixedOriginal);
                     shrunk = copy(block, null, null, null, block.slots());
-                    count = Math.min(remainder, 1);
+                    count = Math.min(Math.max(0, resolvedCount), 1);
                 }
             } else {
-                count = Math.min(block.questionCount(), 1);
-                shrunk = copy(block, count, block.setCount(), block.setSize(), block.slots());
+                count = resolvedCount == null ? 0 : Math.min(resolvedCount, 1);
+                shrunk = copy(block, count, null, null, block.slots());
             }
             result.add(shrunk);
             units += count;
@@ -243,7 +243,7 @@ final class MiniStructure {
     }
 
     private static QuestionBlock withCount(QuestionBlock block, int count) {
-        return copy(block, count, block.setCount(), block.setSize(), block.slots());
+        return copy(block, count, null, null, block.slots());
     }
 
     private static QuestionBlock copy(QuestionBlock b, Integer questionCount, Integer setCount, Integer setSize,
@@ -252,19 +252,5 @@ final class MiniStructure {
                 b.knowledgeScope(), null, b.childAnswerType(), b.templateGroupCode(), b.answerTypeLocked(),
                 b.requiredPointsPerQuestion(), b.tagCodes(), b.expectedScoring(), b.shuffleUnits(), b.shuffleEditable(),
                 slots, b.childConditions(), b.itemShape(), b.answerFormats(), b.omitted(), List.of(), null);
-    }
-
-    private static boolean isSet(QuestionBlock block) {
-        return block.questionType() == QuestionType.QUESTION_SET || block.questionType() == QuestionType.CLOZE;
-    }
-
-    private static int fixed(QuestionBlock block) {
-        if (Boolean.TRUE.equals(block.omitted())) {
-            return 0;
-        }
-        if (block.questionCount() != null) {
-            return block.questionCount();
-        }
-        return block.setCount() == null || block.setSize() == null ? 0 : block.setCount() * block.setSize();
     }
 }
