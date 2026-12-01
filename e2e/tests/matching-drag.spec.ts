@@ -1,0 +1,259 @@
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+
+const WEB_URL = (process.env.THI360_WEB_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+const DEV_PASSWORD = process.env.THI360_DEV_PASSWORD ?? "Thi360@dev";
+
+test.skip(process.env.E2E_USE_BUILT === "1", "trang thử chỉ có khi chạy dev");
+
+let browser: Browser;
+let sessionState: Awaited<ReturnType<BrowserContext["storageState"]>>;
+
+async function loginStudent(page: Page): Promise<void> {
+  await page.goto(`${WEB_URL}/login`);
+  await page.getByLabel(/Tên đăng nhập hoặc email|Username or email/).fill("student01");
+  await page.getByLabel(/Mật khẩu|Password/).fill(DEV_PASSWORD);
+  await page.getByRole("button", { name: /^(Đăng nhập|Sign in)$/ }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+}
+
+test.beforeAll(async ({ browser: sharedBrowser }) => {
+  browser = sharedBrowser;
+  const context = await browser.newContext();
+  try {
+    await loginStudent(await context.newPage());
+    sessionState = await context.storageState();
+  } finally {
+    await context.close();
+  }
+});
+
+async function openDragKit(options: {
+  viewport: { width: number; height: number };
+  hasTouch?: boolean;
+}): Promise<{ context: BrowserContext; page: Page }> {
+  const context = await browser.newContext({
+    viewport: options.viewport,
+    hasTouch: options.hasTouch ?? false,
+    locale: "vi-VN",
+  });
+  await context.addCookies(sessionState.cookies);
+  await context.addCookies([
+    { name: "thi360_theme", value: "light", url: WEB_URL },
+    { name: "thi360_locale", value: "vi", url: WEB_URL },
+  ]);
+  const page = await context.newPage();
+  await page.goto(`${WEB_URL}/dev/question-kit`);
+  await page.getByRole("button", { name: "Kéo thả", exact: true }).click();
+  await expect(page.locator('[data-sample="matching"] [data-matching-slot]')).toHaveCount(4);
+  await expect(page.locator('[data-sample="matchingRich"] [data-matching-slot]')).toHaveCount(6);
+  await page.evaluate(() => document.fonts.ready);
+  return { context, page };
+}
+
+async function boxCenter(locator: Locator): Promise<{ x: number; y: number }> {
+  await locator.scrollIntoViewIfNeeded();
+  const box = await locator.boundingBox();
+  expect(box, "phần tử phải có kích thước hiển thị").not.toBeNull();
+  return { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 };
+}
+
+async function dragByMouse(page: Page, from: Locator, to: { x: number; y: number }): Promise<void> {
+  const start = await boxCenter(from);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 12, start.y, { steps: 3 });
+  await page.mouse.move(to.x, to.y, { steps: 10 });
+  await page.mouse.up();
+}
+
+async function readPairs(page: Page, sampleKey: string): Promise<Record<string, string | null>> {
+  const raw = await page.getByTestId(`value-${sampleKey}`).textContent();
+  return ((JSON.parse(raw ?? "{}") as { pairs?: Record<string, string | null> }).pairs ?? {});
+}
+
+test.describe("Ghép đôi kéo thả trên trang thử (T3)", () => {
+  test("kéo chuột thật: đặt vào ô, thay thế, đổi chỗ, thả ra ngoài và kéo về khay (AC-1, AC-6)", async () => {
+    const { context, page } = await openDragKit({ viewport: { width: 1280, height: 900 } });
+    try {
+      const sample = page.locator('[data-sample="matching"]');
+      const slot1 = sample.locator('[data-matching-slot="l1"]');
+      const slot2 = sample.locator('[data-matching-slot="l2"]');
+
+      await dragByMouse(page, sample.locator('[data-matching-card="r2"]'), await boxCenter(slot1));
+      expect(await readPairs(page, "matching")).toEqual({ l1: "r2", l2: null, l3: null, l4: null });
+
+      await dragByMouse(page, sample.locator('[data-matching-card="r1"]'), await boxCenter(slot1));
+      expect(await readPairs(page, "matching")).toEqual({ l1: "r1", l2: null, l3: null, l4: null });
+      await expect(sample.locator('[data-matching-card="r2"]')).toBeVisible();
+
+      await dragByMouse(page, sample.locator('[data-matching-card="r2"]'), await boxCenter(slot2));
+      expect(await readPairs(page, "matching")).toEqual({ l1: "r1", l2: "r2", l3: null, l4: null });
+
+      await dragByMouse(page, sample.locator('[data-matching-slot-button="l1"]'), await boxCenter(slot2));
+      expect(await readPairs(page, "matching")).toEqual({ l1: "r2", l2: "r1", l3: null, l4: null });
+
+      // Thả ra ngoài mọi ô và ngoài khay giữ nguyên giá trị
+      await dragByMouse(page, sample.locator('[data-matching-slot-button="l1"]'), { x: 8, y: 8 });
+      expect(await readPairs(page, "matching")).toEqual({ l1: "r2", l2: "r1", l3: null, l4: null });
+
+      // Kéo từ ô về khay bỏ ghép
+      const tray = sample.locator("[data-matching-tray]");
+      await dragByMouse(page, sample.locator('[data-matching-slot-button="l1"]'), await boxCenter(tray));
+      expect(await readPairs(page, "matching")).toEqual({ l1: null, l2: "r1", l3: null, l4: null });
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("ngữ cảnh cảm ứng hasTouch: bấm hai lượt và giữ 150 ms để kéo (AC-2, AC-4)", async () => {
+    const { context, page } = await openDragKit({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    try {
+      const sample = page.locator('[data-sample="matching"]');
+
+      // Bấm hai lượt (AC-69)
+      await sample.locator('[data-matching-card="r4"]').tap();
+      await sample.locator('[data-matching-slot-button="l3"]').tap();
+      expect(await readPairs(page, "matching")).toEqual({ l1: null, l2: null, l3: "r4", l4: null });
+
+      // Kéo bằng ngón tay sau khi giữ > 150 ms
+      const from = await boxCenter(sample.locator('[data-matching-card="r1"]'));
+      const to = await boxCenter(sample.locator('[data-matching-slot="l1"]'));
+      const cdp = await context.newCDPSession(page);
+      try {
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchStart",
+          touchPoints: [{ x: from.x, y: from.y, id: 1 }],
+        });
+        await page.waitForTimeout(200);
+        const steps = 8;
+        for (let i = 1; i <= steps; i += 1) {
+          const x = from.x + ((to.x - from.x) * i) / steps;
+          const y = from.y + ((to.y - from.y) * i) / steps;
+          await cdp.send("Input.dispatchTouchEvent", {
+            type: "touchMove",
+            touchPoints: [{ x, y, id: 1 }],
+          });
+          await page.waitForTimeout(20);
+        }
+        await expect(page.locator("[data-matching-drag-overlay]")).toBeVisible();
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+      } finally {
+        await cdp.detach();
+      }
+      expect(await readPairs(page, "matching")).toEqual({ l1: "r1", l2: null, l3: "r4", l4: null });
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("320 px và cỡ chữ 200 %: không cuộn ngang, mục tiêu chạm >= 44 px, khay ghim khi cuộn (AC-4)", async () => {
+    const { context, page } = await openDragKit({ viewport: { width: 320, height: 640 }, hasTouch: true });
+    try {
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%";
+      });
+      await page.evaluate(() => document.fonts.ready);
+
+      const rich = page.locator('[data-sample="matchingRich"]');
+      await rich.locator('[data-matching-card="mr-r1"]').tap();
+      await rich.locator('[data-matching-slot-button="mr-l1"]').tap();
+
+      const overflow = await page.evaluate(() => ({
+        scrollWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
+        clientWidth: document.documentElement.clientWidth,
+      }));
+      expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+
+      const buttons = rich.locator("button");
+      const count = await buttons.count();
+      expect(count).toBeGreaterThan(0);
+      for (let i = 0; i < count; i += 1) {
+        const box = await buttons.nth(i).boundingBox();
+        expect(box, `nút thứ ${i} có kích thước`).not.toBeNull();
+        expect(box!.width).toBeGreaterThanOrEqual(44);
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+      }
+
+      const tray = rich.locator("[data-matching-tray]");
+      expect(await tray.evaluate((el) => getComputedStyle(el).position)).toBe("sticky");
+
+      // Cuộn qua phần trên của câu rich để xác nhận khay vẫn ghim trong vùng nhìn thấy
+      const richBox = (await rich.boundingBox())!;
+      await page.evaluate((y) => window.scrollTo(0, y), richBox.y + 180);
+      const trayBox = (await tray.boundingBox())!;
+      expect(trayBox.y).toBeGreaterThanOrEqual(0);
+      expect(trayBox.y).toBeLessThan(120);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("tự cuộn khi kéo thẻ sát mép dưới khung nhìn (AC-4)", async () => {
+    const { context, page } = await openDragKit({ viewport: { width: 1280, height: 420 } });
+    try {
+      const rich = page.locator('[data-sample="matchingRich"]');
+      await rich.scrollIntoViewIfNeeded();
+      const start = await boxCenter(rich.locator('[data-matching-card="mr-r1"]'));
+      const beforeY = await page.evaluate(() => window.scrollY);
+
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      await page.mouse.move(start.x + 10, start.y, { steps: 3 });
+      await page.mouse.move(start.x, 412, { steps: 8 });
+      await page.waitForTimeout(350);
+      await page.mouse.up();
+
+      const afterY = await page.evaluate(() => window.scrollY);
+      expect(afterY).toBeGreaterThan(beforeY);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("công thức hóa học \\ce{H2SO4} và ảnh vẽ đủ ở khay, lúc kéo và trong ô (AC-5)", async () => {
+    const { context, page } = await openDragKit({ viewport: { width: 1280, height: 900 } });
+    try {
+      const rich = page.locator('[data-sample="matchingRich"]');
+      const cardMath = rich.locator('[data-matching-card="mr-r1"]');
+      const cardImg = rich.locator('[data-matching-card="mr-r2"]');
+      const slot1 = rich.locator('[data-matching-slot="mr-l1"]');
+      const slot2 = rich.locator('[data-matching-slot="mr-l2"]');
+
+      await expect(cardMath.locator(".katex")).toHaveCount(1);
+      await expect(rich).not.toContainText("\\ce{H2SO4}");
+      await expect(cardImg.locator('img[src="/logo.svg"]')).toHaveCount(1);
+      expect(
+        await cardImg.locator('img[src="/logo.svg"]').evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0),
+      ).toBe(true);
+
+      // Giữ chuột khi kéo công thức để kiểm tra DragOverlay
+      const fromMath = await boxCenter(cardMath);
+      const toSlot1 = await boxCenter(slot1);
+      await page.mouse.move(fromMath.x, fromMath.y);
+      await page.mouse.down();
+      await page.mouse.move(fromMath.x + 12, fromMath.y, { steps: 3 });
+      await page.mouse.move(toSlot1.x, toSlot1.y, { steps: 8 });
+      await expect(page.locator("[data-matching-drag-overlay] .katex")).toHaveCount(1);
+      await page.mouse.up();
+      await expect(slot1.locator(".katex")).toHaveCount(1);
+
+      // Giữ chuột khi kéo ảnh để kiểm tra DragOverlay
+      const fromImg = await boxCenter(cardImg);
+      const toSlot2 = await boxCenter(slot2);
+      await page.mouse.move(fromImg.x, fromImg.y);
+      await page.mouse.down();
+      await page.mouse.move(fromImg.x + 12, fromImg.y, { steps: 3 });
+      await page.mouse.move(toSlot2.x, toSlot2.y, { steps: 8 });
+      const overlayImg = page.locator('[data-matching-drag-overlay] img[src="/logo.svg"]');
+      await expect(overlayImg).toHaveCount(1);
+      expect(await overlayImg.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+      await page.mouse.up();
+      await expect(slot2.locator('img[src="/logo.svg"]')).toHaveCount(1);
+    } finally {
+      await context.close();
+    }
+  });
+});

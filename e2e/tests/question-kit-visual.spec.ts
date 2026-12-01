@@ -16,7 +16,7 @@ import {
 
 const WEB_URL = (process.env.THI360_WEB_URL ?? "http://localhost:3000").replace(/\/+$/, "");
 const DEV_PASSWORD = process.env.THI360_DEV_PASSWORD ?? "Thi360@dev";
-const SAMPLE_COUNT = 11;
+const SAMPLE_COUNT = 12;
 
 // Trang thử `/dev/question-kit` là 404 ở bản build (AC-18): spec chạy bằng `next dev`.
 test.skip(process.env.E2E_USE_BUILT === "1", "trang thử chỉ có khi chạy dev");
@@ -25,6 +25,7 @@ let browser: Browser;
 let sessionState: Awaited<ReturnType<BrowserContext["storageState"]>>;
 
 const REVIEW_LABEL = { vi: "Xem lại", en: "Review" } as const;
+const DRAG_LABEL = { vi: "Kéo thả", en: "Drag and drop" } as const;
 
 async function loginStudent(page: Page): Promise<void> {
   await page.goto(`${WEB_URL}/login`);
@@ -86,6 +87,40 @@ for (const cell of matrixCells()) {
     }
   });
 }
+
+test.describe("Ghép đôi chế độ kéo thả (T3)", () => {
+  for (const cell of matrixCells()) {
+    test(`kéo thả Ghép đôi: ${cellLabel(cell)}`, async () => {
+      test.setTimeout(120_000);
+      const { context, page, errors } = await openCell(cell);
+      try {
+        await page.getByRole("button", { name: DRAG_LABEL[cell.lang], exact: true }).click();
+        await expect(page.locator('[data-sample="matching"] [data-matching-slot]')).toHaveCount(4);
+        await expect(page.locator('[data-sample="matchingRich"] [data-matching-slot]')).toHaveCount(6);
+        await expect(page.locator('[data-sample="matchingRich"] .katex')).toHaveCount(3);
+        await expect
+          .poll(() =>
+            page
+              .locator('[data-sample="matchingRich"] img')
+              .evaluateAll((imgs) => imgs.every((img) => (img as HTMLImageElement).complete)),
+          )
+          .toBe(true);
+        await page.evaluate(() => document.fonts.ready);
+
+        for (const key of ["matching", "matchingRich"] as const) {
+          const scope = `[data-sample="${key}"]`;
+          await page.locator(scope).screenshot({
+            path: path.join(visualDir(), `question-kit-drag-${key}-${cell.width}-${cell.mode}-${cell.lang}.png`),
+          });
+        }
+        await expectMatrixClean(page, "question-kit-drag", cell, { elementOverflow: true });
+        expect(errors, "không có lỗi console (key React, hydrate…)").toEqual([]);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+});
 
 test.describe("bố cục Bộ câu hỏi (AC-14)", () => {
   test("ngữ liệu ghim cạnh câu con ở 1280px, xếp dọc ở 390px", async () => {
