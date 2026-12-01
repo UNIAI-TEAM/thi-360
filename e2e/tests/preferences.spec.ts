@@ -304,7 +304,7 @@ test.describe("Đa ngôn ngữ (vi/en) và chế độ sáng/tối theo từng n
       await adminPage.getByRole("button", { name: toggleName }).click();
       await expect(adminPage.locator("html")).toHaveAttribute("data-theme", chosenMode);
 
-      await adminPage.getByRole("button", { name: /Xanh hải quân & Ngọc lam/ }).click();
+      await adminPage.getByRole("button", { name: /Hải quân trầm & Đất nung/ }).click();
       await adminPage
         .getByRole("radio", { name: savedDefaultMode === "light" ? "Sáng" : "Tối" })
         .click();
@@ -314,9 +314,10 @@ test.describe("Đa ngôn ngữ (vi/en) và chế độ sáng/tối theo từng n
         adminPage.getByText("Đã lưu và áp dụng giao diện mới cho toàn hệ thống."),
       ).toBeVisible();
       await expect(adminPage.locator("html")).toHaveAttribute("data-theme", chosenMode);
+      // navy-balanced: nút chính Sáng #133870 (DESIGN.md mục 9.1).
       await expect
-        .poll(() => adminPage.locator("#thi360-theme-vars").textContent())
-        .toContain("#0f3c6e");
+        .poll(async () => (await adminPage.locator("#thi360-theme-vars").textContent())?.toLowerCase())
+        .toContain("--color-primary-fill: #133870;");
 
       const afterSaveCookies = await adminContext.cookies(ADMIN_URL);
       expect(cookieValue(afterSaveCookies, "thi360_theme")).toBe(chosenMode);
