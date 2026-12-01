@@ -140,7 +140,6 @@ private fun MyExamsRoute(
         }
         if (messageRes != null) {
             messageJob?.cancel()
-            snackbarHostState.currentSnackbarData?.dismiss()
             messageJob = scope.launch { snackbarHostState.showSnackbar(resources.getString(messageRes)) }
         }
     }
