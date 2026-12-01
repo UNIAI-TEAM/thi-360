@@ -2,11 +2,12 @@
 
 import { Badge, Button, cn, IconButton } from "@thi360/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { Lock, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Lock, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { flushSync } from "react-dom";
 import { Fragment, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import type { QuestionType } from "@/features/content/types";
+import { answerQuotaKey } from "../answer-quota-plan";
 import { AudioChip, sectionAudio } from "../components/block-row-metrics";
 import { ExamName, labelBeforeName, richNodes } from "../components/exam-review-shared";
 import { KnowledgeScopeField } from "../components/knowledge-scope-field";
@@ -17,19 +18,25 @@ import { AddRowButton } from "../components/add-row-button";
 import { findSection } from "../components/exam-structure-draft";
 import { addLiteratureRow, newLiteratureRow, omittedWhenSaved, removableRow, removeLiteratureRow, rowAddState } from "../literature-rows";
 import { MAPID_RULE_TARGET_EVENT, mapidViewMode } from "../mapid-rules";
-import { isFlexibleSet, isSetBlock } from "../matrix";
+import { isFlexibleSet, isSetBlock, type MatrixOrder } from "../matrix";
+import { configuredCount, configuredSets, resolveCounts } from "../row-counts";
+import { lockedCount, maxPartRows } from "../structure-rules";
 import { sectionCaseCounts, subjectAllocation } from "../subject-matrix";
 import type { ExamDetail, ExamTemplate, QuestionBlock } from "../types";
 import type { SubjectFormRendererProps } from "./form-renderers";
+import { KIND_PANELS, panelsFor } from "./kind-panels";
+import type { KindPanelProps } from "./kind-panel-types";
 import { ROW_TARGET_EVENT } from "./navigation";
 import { LockReason } from "./lock-reason";
 import { ReferenceBlock } from "./reference-block";
 import { RowEditor } from "./row-editor";
 import { COUNT_FIELD, SPLIT_FIELD } from "./row-fields";
 import { conditionSummary, lockReasonsOf, readRow, rowAnswerType, rowFigures, rowLocks, rowsLockedOf, writeRow, type RowContext } from "./row-list-model";
+import { addFullRow, canRemoveFullRow, duplicateFullRow, moveFullRow, newFullRow, partRowLimitReached, removeFullRow } from "./row-operations";
 import { replaceWithSplit, splitBlock, splitState } from "./row-split";
-import { subjectFormFor } from "./registry";
+import { followsKindRules, subjectFormFor } from "./registry";
 import { SubjectFormHeader } from "./subject-form-header";
+import { SubjectTargetField } from "./subject-target-field";
 
 export function RowListForm({
   context,
@@ -40,6 +47,7 @@ export function RowListForm({
   onChange,
   headerAction,
   examId,
+  template: propTemplate,
   templateLocked = false,
   topicError = null,
   examKind = null,
@@ -47,17 +55,24 @@ export function RowListForm({
   onExamQuotas,
   rawInputs,
   baselineParts,
+  rules = null,
+  scope,
+  onTarget,
+  kindPanels = KIND_PANELS,
 }: SubjectFormRendererProps) {
   const t = useTranslations("exams.subjectForm.rows");
+  const tTsa = useTranslations("exams.tsa.rows");
   const tSubject = useTranslations("exams.structure.subject");
   const tContent = useTranslations("content");
   const tForm = useTranslations("exams.structure.blockForm");
+  const tFormat = useTranslations("exams.structure.blockForm.conditions.answerFormats.format");
   const tBlock = useTranslations("exams.structure.block");
   const queryClient = useQueryClient();
   const rootRef = useRef<HTMLDivElement>(null);
   const tableId = useId();
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const closeFocusRafRef = useRef<number | null>(null);
+  const moveFocusRafRef = useRef<number | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [focusNonce, setFocusNonce] = useState(0);
   const [focusField, setFocusField] = useState<string | null>(null);
@@ -75,9 +90,14 @@ export function RowListForm({
 
   // Bài và mẫu đã nằm trong bộ nhớ đệm của khung (view tải trước khi vẽ môn): đọc thẳng, không đăng ký truy vấn nên mở môn không thêm request.
   const exam = queryClient.getQueryData<ExamDetail>(EXAMS_QUERY_KEYS.detail(examId));
-  const template = queryClient.getQueryData<ExamTemplate[]>(EXAMS_QUERY_KEYS.templates())?.find((item) => item.code === exam?.templateCode) ?? null;
+  const template =
+    propTemplate ??
+    queryClient.getQueryData<ExamTemplate[]>(EXAMS_QUERY_KEYS.templates())?.find((item) => item.code === exam?.templateCode) ??
+    null;
+  const effectiveScope = scope ?? exam?.scope ?? "FULL";
   const addRemove = entry?.rowsEditable === "ADD_AND_REMOVE" && exam?.buildMode !== "REVIEW";
-  const rowContext: RowContext = { scope: exam?.scope ?? "FULL", reviewMode: exam?.buildMode === "REVIEW", template: addRemove && template ? { ...template, fixedBlockCounts: false } : template };
+  const kindRules = entry ? followsKindRules(entry) : false;
+  const rowContext: RowContext = { scope: effectiveScope, reviewMode: exam?.buildMode === "REVIEW", template: addRemove && template ? { ...template, fixedBlockCounts: false } : template };
 
   const openRow = useEffectEvent((blockId: string, field: string | null) => {
     if (!readRow(section, blockId)) return false;
@@ -101,6 +121,10 @@ export function RowListForm({
         cancelAnimationFrame(closeFocusRafRef.current);
         closeFocusRafRef.current = null;
       }
+      if (moveFocusRafRef.current !== null) {
+        cancelAnimationFrame(moveFocusRafRef.current);
+        moveFocusRafRef.current = null;
+      }
     };
   }, []);
 
@@ -123,11 +147,37 @@ export function RowListForm({
   const cases = sectionCaseCounts(section, option);
   const count = cases[0] ?? null;
   const budgetCount = cases.at(-1) ?? null;
+  const order: MatrixOrder = kindRules ? "stored" : "axes";
+  const counts = resolveCounts(section, count);
   // Ngữ văn: số câu của môn là tổng các dòng đang tính nên dòng tạm bỏ qua cũng không vào số đã phân bổ (T-3).
-  const allocation = subjectAllocation(addRemove ? { ...section, blocks: section.blocks.filter((block) => block.omitted !== true) } : section, axes, count);
+  const allocation = subjectAllocation(
+    addRemove ? { ...section, blocks: section.blocks.filter((block) => block.omitted !== true) } : section,
+    axes,
+    count,
+    kindRules ? { kindHasRules: true, order } : undefined,
+  );
   const audio = sectionAudio(section);
   const rowsLocked = rowsLockedOf(rowContext);
-  const typeLabel = (type: QuestionType) => tContent(`questionType.${type}`);
+  const fullEditable = kindRules && exam?.buildMode !== "REVIEW" && !rowsLocked;
+  const panels = panelsFor(kindPanels, kindCode, section.subjectCode);
+  const panelProps: KindPanelProps | null = panels
+    ? {
+        section,
+        part,
+        scope: effectiveScope,
+        entry,
+        subjectName,
+        count,
+        counts,
+        rules,
+        axes,
+        labels,
+        reference,
+        rawInputs,
+        onChange,
+      }
+    : null;
+  const typeLabel = (type: QuestionType) => (kindRules && type === "MATCHING" ? tTsa("matchingLabel") : tContent(`questionType.${type}`));
   const tagName = (code: string) => reference.tags.find((tag) => tag.code === code)?.name ?? code;
   const segments = part.displaySegments ?? [];
   const editing = openId === null ? null : readRow(section, openId);
@@ -162,13 +212,26 @@ export function RowListForm({
     return type ? t(`table.kind.${kind}Of`, { type: typeLabel(type) }) : t(`table.kind.${kind}`);
   };
   const quantityText = (block: QuestionBlock) => {
-    const questions = block.questionCount ?? 0;
-    if (!isSetBlock(block)) return t("table.quantity.single", { count: questions });
-    if (isFlexibleSet(block)) return t("table.quantity.flexible", { count: questions });
-    return t("table.quantity.sets", { sets: block.setCount ?? 0, size: block.setSize ?? 0, count: questions });
+    const resolved = block.omitted === true ? (configuredCount(block) ?? 0) : counts.of(block.id);
+    if (resolved === null) return "—";
+    if (!isSetBlock(block)) return t("table.quantity.single", { count: resolved });
+    const sets = configuredSets(block);
+    if (block.setCountRange || block.setSizeRange) {
+      return tTsa("setRangeQuantity", {
+        countMin: block.setCountRange?.min ?? sets.count ?? 0,
+        countMax: block.setCountRange?.max ?? sets.count ?? 0,
+        sizeMin: block.setSizeRange?.min ?? sets.size ?? 0,
+        sizeMax: block.setSizeRange?.max ?? sets.size ?? 0,
+        total: resolved,
+      });
+    }
+    if (isFlexibleSet(block)) return t("table.quantity.flexible", { count: resolved });
+    return t("table.quantity.sets", { sets: sets.count ?? 0, size: sets.size ?? 0, count: resolved });
   };
   const figuresText = (block: QuestionBlock) => {
-    const figures = rowFigures(block);
+    const resolved = block.omitted === true ? (configuredCount(block) ?? 0) : counts.of(block.id);
+    if (resolved === null) return null;
+    const figures = rowFigures({ ...block, questionCount: resolved });
     if (figures.trueFalse) return t("table.figures.trueFalse", { count: figures.questions, statements: figures.statements ?? 0, hasStatements: figures.statements === null ? "no" : "yes", points: figures.points ?? 0, hasPoints: figures.points === null ? "no" : "yes" });
     return figures.points === null ? null : t("table.figures.plainPoints", { count: figures.questions, points: figures.points });
   };
@@ -182,11 +245,30 @@ export function RowListForm({
   };
 
   const addState = addRemove ? rowAddState(part, section) : "HIDDEN";
+  const fullLimit = maxPartRows(rules);
+  const fullPartReached = fullEditable && partRowLimitReached(part, rules);
   const addRow = () => {
     const row = newLiteratureRow(section, t("newRowName", { index: section.blocks.length + 1 }));
     cancelCloseFocus();
     onChange((current) => addLiteratureRow(current, row));
     setOpenId(row.id);
+    setFocusField(null);
+  };
+  const addFull = () => {
+    if (fullPartReached) return;
+    const row = newFullRow(section, t("newRowName", { index: section.blocks.length + 1 }), rules);
+    cancelCloseFocus();
+    onChange((current) => addFullRow(current, row));
+    setOpenId(row.id);
+    setFocusField(null);
+  };
+  const duplicateRow = (blockId: string) => {
+    if (fullPartReached) return;
+    const result = duplicateFullRow(section, blockId, (name) => tTsa("copyName", { name: name || t("table.untitled") }));
+    if (!result) return;
+    cancelCloseFocus();
+    onChange(() => result.section);
+    setOpenId(result.copy.id);
     setFocusField(null);
   };
   const removeRow = (blockId: string) => {
@@ -197,6 +279,66 @@ export function RowListForm({
     if (openId === blockId) setOpenId(null);
     addButtonRef.current?.focus();
   };
+  const removeFull = (blockId: string) => {
+    if (!canRemoveFullRow(section, blockId)) return;
+    const index = section.blocks.findIndex((block) => block.id === blockId);
+    const nextBlocks = section.blocks.filter((block) => block.id !== blockId);
+    const neighbor = nextBlocks[Math.min(index, nextBlocks.length - 1)];
+    for (const raw of rawInputs.list()) {
+      if (raw.sectionId === section.id && raw.blockId === blockId) rawInputs.clear(raw.sectionId, raw.blockId, raw.field);
+    }
+    onChange((current) => removeFullRow(current, blockId));
+    if (openId === blockId) setOpenId(null);
+    requestAnimationFrame(() => {
+      const fallback = neighbor ? rootRef.current?.querySelector<HTMLElement>(`[data-form-row="${CSS.escape(neighbor.id)}"] button`) : null;
+      (fallback ?? addButtonRef.current)?.focus();
+    });
+  };
+  const moveRow = (blockId: string, offset: -1 | 1) => {
+    const index = section.blocks.findIndex((block) => block.id === blockId);
+    const target = index + offset;
+    if (index < 0 || target < 0 || target >= section.blocks.length) return;
+    onChange((current) => moveFullRow(current, blockId, offset));
+    if (moveFocusRafRef.current !== null) cancelAnimationFrame(moveFocusRafRef.current);
+    moveFocusRafRef.current = requestAnimationFrame(() => {
+      moveFocusRafRef.current = null;
+      const selector = offset === -1 ? `[data-row-move-up="${CSS.escape(blockId)}"]` : `[data-row-move-down="${CSS.escape(blockId)}"]`;
+      rootRef.current?.querySelector<HTMLElement>(selector)?.focus();
+    });
+  };
+
+  const quotaKeys = new Set((section.answerQuotas?.items ?? []).map((item) => answerQuotaKey(item)));
+  const headerQuotaRows =
+    kindRules && count !== null && allocation.answerTypes
+      ? allocation.answerTypes.filter((row) => row.term !== undefined || quotaKeys.has(row.key))
+      : [];
+  const answerQuotaRows =
+    headerQuotaRows.length > 0 && count !== null ? (
+      <ul aria-label={tTsa("answerQuotasLabel")} data-subject-answer-quotas className="flex flex-wrap gap-2 pl-3">
+        {headerQuotaRows.map((row) => {
+          const answerType = row.term?.answerType ?? (row.key as QuestionType);
+          const formats = row.term?.answerFormats ?? [];
+          const operator = row.term?.operator ?? "EXACT";
+          const formatText = formats.length > 0 ? ` (${formats.map((format) => tFormat(format)).join(", ")})` : "";
+          return (
+            <li
+              key={row.key}
+              data-answer-quota-key={row.key}
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-subtle/60 px-2.5 py-1 text-caption text-text"
+            >
+              <span className="font-medium">
+                {typeLabel(answerType)}
+                {formatText}
+              </span>
+              <span aria-hidden className="text-text-muted">·</span>
+              <span className="font-semibold tabular-nums">
+                {tTsa(operator === "AT_LEAST" ? "quotaAtLeast" : "quotaExact", { required: row.quota, count })}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    ) : undefined;
 
   const columns = 5;
 
@@ -207,6 +349,19 @@ export function RowListForm({
         choiceGroupLabel={section.choiceGroup ? tSubject(`choiceGroup.${section.choiceGroup}`) : null}
         count={count}
         allocated={allocation.allocated}
+        allocatedUnresolved={allocation.unresolved}
+        targetControl={
+          fullEditable ? (
+            <SubjectTargetField
+              sectionId={section.id}
+              value={count}
+              lockedValue={lockedCount(rules, section.subjectCode, effectiveScope)}
+              rawInputs={rawInputs}
+              onChange={(target) => onTarget?.(target)}
+            />
+          ) : undefined
+        }
+        answerQuotaRows={answerQuotaRows}
         examId={examId}
         templateLocked={templateLocked}
         action={headerAction}
@@ -216,6 +371,7 @@ export function RowListForm({
             <h3 className="text-title font-semibold text-text">{t("table.title")}</h3>
             {audio && <AudioChip audio={audio} />}
           </div>
+          {panels && panelProps && <panels.SectionHeaderPanel {...panelProps} />}
           {rowsLocked && <LockReason code="rowCounts" />}
           {section.blocks.length === 0 ? (
             <p className="text-body text-text-muted">{t("table.empty")}</p>
@@ -252,8 +408,12 @@ export function RowListForm({
                     const slots = (block.slots ?? []).filter((slot) => (slot.tagCodes?.length ?? 0) > 0 || (slot.knowledgeScope?.nodeIds.length ?? 0) > 0);
                     const name = block.name || t("table.untitled");
                     const figures = figuresText(block);
+                    const rowType = rowAnswerType(block);
                     const rowNameId = `${tableId}-row-${index}`;
                     const editBtnId = `${tableId}-edit-${index}`;
+                    const upBtnId = `${tableId}-up-${index}`;
+                    const downBtnId = `${tableId}-down-${index}`;
+                    const dupBtnId = `${tableId}-dup-${index}`;
                     const deleteBtnId = `${tableId}-delete-${index}`;
                     const slotsListId = `${tableId}-slots-${index}`;
                     const isOpen = openId === block.id && editing !== null;
@@ -279,6 +439,11 @@ export function RowListForm({
                               {audio && <AudioChip audio={audio} />}
                             </span>
                             <div className="mt-0.5 text-caption font-normal text-text-muted">{kindText(block)}</div>
+                            {kindRules && (rowType === "TRUE_FALSE" || rowType === "MATCHING") && (
+                              <div data-whole-item-note className="mt-0.5 text-caption font-normal text-text-muted">
+                                {tTsa("wholeItemNote")}
+                              </div>
+                            )}
                             {rowReasons.map((code) => (
                               <LockReason key={code} code={code} className="mt-1 flex" />
                             ))}
@@ -314,6 +479,55 @@ export function RowListForm({
                               >
                                 {t("table.edit")}
                               </Button>
+                              {fullEditable && (
+                                <>
+                                  <IconButton
+                                    icon={<ArrowUp />}
+                                    id={upBtnId}
+                                    data-row-move-up={block.id}
+                                    aria-label={labelBeforeName(tTsa, "moveUpAria", "name")}
+                                    aria-labelledby={`${upBtnId} ${rowNameId}`}
+                                    tooltip={tTsa("moveUpTooltip")}
+                                    disabled={index === 0}
+                                    className="size-8"
+                                    onClick={() => moveRow(block.id, -1)}
+                                  />
+                                  <IconButton
+                                    icon={<ArrowDown />}
+                                    id={downBtnId}
+                                    data-row-move-down={block.id}
+                                    aria-label={labelBeforeName(tTsa, "moveDownAria", "name")}
+                                    aria-labelledby={`${downBtnId} ${rowNameId}`}
+                                    tooltip={tTsa("moveDownTooltip")}
+                                    disabled={index === section.blocks.length - 1}
+                                    className="size-8"
+                                    onClick={() => moveRow(block.id, 1)}
+                                  />
+                                  <IconButton
+                                    icon={<Copy />}
+                                    id={dupBtnId}
+                                    data-row-duplicate={block.id}
+                                    aria-label={labelBeforeName(tTsa, "duplicateAria", "name")}
+                                    aria-labelledby={`${dupBtnId} ${rowNameId}`}
+                                    tooltip={fullPartReached ? t("rowLimit", { count: fullLimit }) : tTsa("duplicateTooltip")}
+                                    disabled={fullPartReached}
+                                    className="size-8"
+                                    onClick={() => duplicateRow(block.id)}
+                                  />
+                                  <IconButton
+                                    tone="danger"
+                                    icon={<X />}
+                                    id={deleteBtnId}
+                                    data-row-delete={block.id}
+                                    aria-label={labelBeforeName(t, "deleteAria", "name")}
+                                    aria-labelledby={`${deleteBtnId} ${rowNameId}`}
+                                    tooltip={canRemoveFullRow(section, block.id) ? labelBeforeName(t, "deleteAria", "name") : tTsa("deleteLast")}
+                                    disabled={!canRemoveFullRow(section, block.id)}
+                                    className="size-8"
+                                    onClick={() => removeFull(block.id)}
+                                  />
+                                </>
+                              )}
                               {addRemove && (
                                 <IconButton
                                   tone="danger"
@@ -384,6 +598,10 @@ export function RowListForm({
                                 budgetCount={budgetCount}
                                 rawInputs={rawInputs}
                                 split={splitState(editing, section, entry, rowContext)}
+                                counts={counts}
+                                rules={rules}
+                                RowPanel={panels?.RowPanel}
+                                panelProps={panelProps ?? undefined}
                                 onSplit={(parts) => {
                                   rawInputs.clear(section.id, editing.id, COUNT_FIELD);
                                   rawInputs.clear(section.id, editing.id, SPLIT_FIELD);
@@ -404,6 +622,8 @@ export function RowListForm({
             </ScrollableTable>
           )}
           {addState !== "HIDDEN" && <AddRowButton buttonRef={addButtonRef} label={t("addRow")} full={addState === "FULL"} onAdd={addRow} />}
+          {fullEditable && <AddRowButton buttonRef={addButtonRef} label={t("addRow")} full={fullPartReached} limit={fullLimit} onAdd={addFull} />}
+          {panels && panelProps && <panels.AnswerQuotas {...panelProps} />}
         </section>
 
         {mapidMode === null ? (
@@ -437,6 +657,8 @@ export function RowListForm({
           examQuotas={examQuotas}
           onExamQuotas={onExamQuotas}
           topicError={topicError}
+          unitSwitch={kindRules ? "none" : "inline"}
+          matrixUnitSlot={panels && panelProps ? <panels.MatrixUnit {...panelProps} /> : undefined}
           onChange={onChange}
         />
       </SubjectFormHeader>

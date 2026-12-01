@@ -27,9 +27,10 @@ import { DISPLAY_NUMBER_FORMAT, roundForDisplay } from "../display-number";
 import { examTabFromPathname, examTabHref, isFromReview, reviewReturnHref } from "../editor-tabs";
 import { addPoolSection } from "../coded-part";
 import type { MatrixAxes } from "../matrix";
-import { useExam, useExamStructure, useExamStructureSummary, useExamTemplates, useUpdateExamStructure } from "../queries";
+import { useExam, useExamKindRules, useExamStructure, useExamStructureSummary, useExamTemplates, useUpdateExamStructure } from "../queries";
+import { withSectionTarget } from "../structure-rules";
 import { ExamsApiError } from "../errors";
-import type { ExamDetail, ExamPart, ExamQuota, ExamSection, ExamStructure, ExamTemplate } from "../types";
+import type { ExamDetail, ExamKindStructureRules, ExamPart, ExamQuota, ExamSection, ExamStructure, ExamTemplate } from "../types";
 import { requestBlockFieldFocus } from "./block-field-focus";
 import { BlockEditor } from "./block-editor";
 import { blockCountsLocked } from "./block-form";
@@ -86,6 +87,7 @@ import { focusFormTarget, formTarget, type FormTarget } from "../subject-forms/n
 import { createRawInputStore } from "../subject-forms/raw-input-store";
 import { isLiteratureSection, newLiteratureRow, omittedWhenSaved, removableRow, removeLiteratureRow, rowAddState, scaleChange, syncLiterature } from "../literature-rows";
 import { sectionCaseCounts } from "../subject-matrix";
+import { KIND_PANELS } from "../subject-forms/kind-panels";
 import { pinnedForm, selectAllSubjectForms, type SubjectFormPins } from "../subject-forms/selection";
 
 const SELECTION_PARAMS = { exam: "exam", part: "part", option: "option", section: "section", block: "block", rule: "rule", quota: "quota", field: "field" } as const;
@@ -130,12 +132,13 @@ export function ExamStructureView({ examId }: { examId: string }) {
   const common = useTranslations("common");
   const structureQuery = useExamStructure(examId);
   const examQuery = useExam(examId);
+  const kindRulesQuery = useExamKindRules(examQuery.data?.kind ?? "");
   const referenceQuery = useContentReference();
   // Mẫu cấu trúc quyết định `fixedCounts` (khóa số câu) và bài ôn (màn rút gọn): chưa tải xong hoặc lỗi thì chưa cho sửa, kẻo
   // người dùng sửa số câu bị khóa hoặc thấy màn đầy đủ của bài ôn rồi bị máy chủ từ chối (R1-27).
   const templatesQuery = useExamTemplates();
 
-  if (structureQuery.isPending || referenceQuery.isPending || examQuery.isPending || templatesQuery.isPending) {
+  if (structureQuery.isPending || referenceQuery.isPending || examQuery.isPending || templatesQuery.isPending || kindRulesQuery.isLoading) {
     return (
       <div role="status" aria-label={common("loading")} className="grid grid-cols-1 gap-4 lg:grid-cols-[18.75rem_minmax(0,1fr)]">
         <Skeleton className="h-96" />
@@ -201,6 +204,11 @@ export function ExamStructureView({ examId }: { examId: string }) {
         reference={referenceQuery.data}
         templates={templatesQuery.data ?? []}
         template={templatesQuery.data?.find((item) => item.code === examQuery.data.templateCode) ?? null}
+        kindRules={kindRulesQuery.data ?? null}
+        kindRulesError={kindRulesQuery.isError && kindRulesQuery.data === undefined}
+        onRetryKindRules={() => {
+          void kindRulesQuery.refetch();
+        }}
       />
     </HsaExamContext.Provider>
   );
@@ -213,6 +221,9 @@ function StructureEditor({
   reference,
   templates,
   template,
+  kindRules,
+  kindRulesError,
+  onRetryKindRules,
 }: {
   exam: ExamDetail;
   structure: ExamStructure;
@@ -220,6 +231,9 @@ function StructureEditor({
   reference: ContentReference;
   templates: readonly ExamTemplate[];
   template: ExamTemplate | null;
+  kindRules: ExamKindStructureRules | null;
+  kindRulesError: boolean;
+  onRetryKindRules: () => void;
 }) {
   const reviewMode = exam.buildMode === "REVIEW";
   // H42, R-135: mẫu `fixedBlockCounts` khóa số câu của bài phạm vi `SUBJECT`; bài `PART` và bài ôn từ cùng mẫu vẫn sửa được.
@@ -231,14 +245,18 @@ function StructureEditor({
     [loadedStructure, reviewMode],
   );
   const t = useTranslations("exams.structure");
+  const common = useTranslations("common");
   const commonT = useTranslations("exams.subjectForm.common");
   const rowsT = useTranslations("exams.subjectForm.rows");
   const matrixErrorsT = useTranslations("exams.subjectForm.matrix.errors");
+  const tsaT = useTranslations("exams.tsa");
   const examsT = useTranslations("exams");
   const format = useFormatter();
   const lookup = useReferenceLookup(reference);
   const mapidText = useMapidRuleText(reference);
   const save = useUpdateExamStructure(exam.id);
+  const savingRef = useRef(false);
+  const [saveFailure, setSaveFailure] = useState<{ message: string; retryable: boolean; retryOptions: { onSaved?: () => void; onFailed?: (message: string) => void } } | null>(null);
   const summaryQuery = useExamStructureSummary(exam.id);
   const [quickCheckOpen, setQuickCheckOpen] = useState(false);
   const [fromReview] = useState(() => (typeof window !== "undefined" ? isFromReview(window.location.search) : false));
@@ -408,10 +426,18 @@ function StructureEditor({
     }
   };
   const [pendingBlockedIssue, setPendingBlockedIssue] = useState<BlockingIssue | null>(null);
+  const blockingMessage = useCallback(
+    (issue: BlockingIssue) => {
+      if (issue.message && tsaT.has(issue.message.key)) return tsaT(issue.message.key, issue.message.values);
+      if (issue.code === "targetInvalid") return tsaT("rows.targetMin");
+      return commonT("blocked");
+    },
+    [commonT, tsaT],
+  );
   const blockedByForm = (onFailed?: (message: string) => void): boolean => {
-    const issue = formBlockingIssues({ exam: selectionExam, draft, pinnedForms, rawInputs: rawEntries })[0];
+    const issue = formBlockingIssues({ exam: selectionExam, draft, pinnedForms, rawInputs: rawEntries, scope: exam.scope, rules: kindRules, panels: KIND_PANELS })[0];
     if (!issue) return false;
-    const message = commonT("blocked");
+    const message = blockingMessage(issue);
     if (onFailed) setPendingBlockedIssue(issue);
     else goToIssue(issue);
     if (!onFailed) notify.error(message);
@@ -423,6 +449,7 @@ function StructureEditor({
     setDraft(JSON.parse(baseline) as ExamPart[]);
     setQuotas(JSON.parse(quotaBaseline) as ExamQuota[]);
     setTopicFailure(null);
+    setSaveFailure(null);
     // Bỏ thay đổi bỏ cả nhập thô và ghim lại biểu mẫu theo bản đã lưu (R-2, R-15): không còn lỗi chặn nào từ `id` cũ.
     rawInputs.clearAll();
     setFormEpoch((epoch) => epoch + 1);
@@ -445,6 +472,14 @@ function StructureEditor({
   );
 
   const runSave = (options: { onSaved?: () => void; onFailed?: (message: string) => void } = {}) => {
+    if (savingRef.current || save.isPending) return;
+    if (kindRulesError) {
+      const message = tsaT("rows.rulesLoadError");
+      if (!options.onFailed) notify.error(message);
+      announce(message);
+      options.onFailed?.(message);
+      return;
+    }
     if (blockedByForm(options.onFailed)) return;
     if (rateInvalid) {
       const message = t("rateBlocked");
@@ -466,10 +501,14 @@ function StructureEditor({
       options.onFailed?.(message);
       return;
     }
+    savingRef.current = true;
+    setSaveFailure(null);
     save.mutate(
       { parts: draft, examQuotas: quotas, expectedRevision: exam.revision },
       {
         onSuccess: () => {
+          savingRef.current = false;
+          setSaveFailure(null);
           setBaseline(draftJson);
           setQuotaBaseline(JSON.stringify(quotas));
           setTopicFailure(null);
@@ -484,6 +523,8 @@ function StructureEditor({
           options.onSaved?.();
         },
         onError: (error) => {
+          savingRef.current = false;
+          const status = getErrorStatus(error);
           const message = saveErrorText(error);
           // 422 của khối chỉ tiêu chủ đề hiện ngay ở khối đó (H20), không chỉ ở thông báo nổi: mở nhóm, môn đang quá hạn mức.
           const topic = (error instanceof ExamsApiError ? error.fieldErrors : []).find((item) => /topicQuotas/.test(item.field));
@@ -497,7 +538,10 @@ function StructureEditor({
             selectNow({ kind: "exam" });
           }
           // Có `onFailed` thì nơi gọi tự hiện lỗi (ví dụ `role="alert"` trong hộp thoại chuyển mục); không toast kẻo trùng.
-          if (!options.onFailed) notify.error(message);
+          if (!options.onFailed) {
+            setSaveFailure({ message, retryable: status !== 422, retryOptions: options });
+            notify.error(message);
+          }
           announce(message);
           options.onFailed?.(message);
         },
@@ -506,8 +550,8 @@ function StructureEditor({
   };
 
   const blockingIssues = useMemo(
-    () => formBlockingIssues({ exam: selectionExam, draft, pinnedForms, rawInputs: rawEntries }),
-    [selectionExam, draft, pinnedForms, rawEntries],
+    () => formBlockingIssues({ exam: selectionExam, draft, pinnedForms, rawInputs: rawEntries, scope: exam.scope, rules: kindRules, panels: KIND_PANELS }),
+    [selectionExam, draft, pinnedForms, rawEntries, exam.scope, kindRules],
   );
 
   const computeQuickCheckItems = useCallback(
@@ -523,6 +567,9 @@ function StructureEditor({
         subjectName: lookup.subject,
         issueText,
         blockingText: (issue, subjectLabel) => {
+          if (issue.message && tsaT.has(issue.message.key)) {
+            return `${subjectLabel}: ${tsaT(issue.message.key, issue.message.values)}`;
+          }
           const section = findSection(draft, issue.sectionId)?.section;
           const limits = section ? subjectFormLimits(exam.kind, section.subjectCode) : null;
           const storedRaw = rawEntries.find(
@@ -544,6 +591,8 @@ function StructureEditor({
               return `${subjectLabel}: ${matrixErrorsT("percentTotal", { total: storedRaw?.text ?? "" })}`;
             case "ROW_COUNT_NOT_POSITIVE":
               return `${subjectLabel}: ${t("issues.block.countNotPositive")}`;
+            case "targetInvalid":
+              return `${subjectLabel}: ${tsaT("rows.targetMin")}`;
             default:
               return `${subjectLabel}: ${commonT("blocked")}`;
           }
@@ -553,7 +602,7 @@ function StructureEditor({
         rateBlockedText: t("rateBlocked"),
         overviewLabel: t("list.overview"),
       }),
-    [draft, quotas, axes, issues, blockingIssues, rateInvalid, current, lookup, issueText, exam.kind, rawEntries, matrixErrorsT, t, commonT, ruleBlockedText],
+    [draft, quotas, axes, issues, blockingIssues, rateInvalid, current, lookup, issueText, exam.kind, rawEntries, matrixErrorsT, t, commonT, tsaT, ruleBlockedText],
   );
 
   // Chỉ tính danh sách kiểm tra nhanh khi panel đang mở để tránh quét toàn bài ở mỗi phím gõ.
@@ -588,6 +637,7 @@ function StructureEditor({
 
   /** "Tiếp tục: Thông tin bán" (hoặc "Lưu và quay lại kiểm tra" khi đến từ bước 4): lưu toàn bộ thay đổi một lần rồi chuyển bước sau khi máy chủ xác nhận. */
   const handleContinue = () => {
+    if (savingRef.current || save.isPending) return;
     const nextHref = fromReview
       ? hasUnsavedChanges
         ? reviewReturnHref(exam.id)
@@ -601,6 +651,7 @@ function StructureEditor({
   };
 
   const handleSaveDraftAndExit = () => {
+    if (savingRef.current || save.isPending) return;
     if (hasUnsavedChanges) {
       runSave({ onSaved: () => guard.leaveTo("/exams") });
       return;
@@ -762,6 +813,40 @@ function StructureEditor({
           onOpenCell={goToIssue}
         />
 
+        {kindRulesError && (
+          <div
+            role="alert"
+            data-testid="kind-rules-error"
+            className="flex flex-wrap items-center justify-between gap-3 border-b border-danger/30 bg-danger-bg px-4 py-3 text-body text-text sm:px-5"
+          >
+            <span className="inline-flex min-w-0 flex-1 items-center gap-2">
+              <TriangleAlert aria-hidden className="size-4 shrink-0 text-danger" />
+              <span>{tsaT("rows.rulesLoadError")}</span>
+            </span>
+            <Button type="button" variant="secondary" size="sm" onClick={onRetryKindRules}>
+              {common("retry")}
+            </Button>
+          </div>
+        )}
+
+        {saveFailure && (
+          <div
+            role="alert"
+            data-testid="structure-save-error"
+            className="flex flex-wrap items-center justify-between gap-3 border-b border-danger/30 bg-danger-bg px-4 py-3 text-body text-text sm:px-5"
+          >
+            <span className="inline-flex min-w-0 flex-1 items-center gap-2">
+              <TriangleAlert aria-hidden className="size-4 shrink-0 text-danger" />
+              <span>{saveFailure.message}</span>
+            </span>
+            {saveFailure.retryable && (
+              <Button type="button" variant="secondary" size="sm" loading={save.isPending} onClick={() => runSave(saveFailure.retryOptions)}>
+                {common("retry")}
+              </Button>
+            )}
+          </div>
+        )}
+
         {/* Vùng `aria-live` luôn có mặt để trình đọc màn hình đọc được chữ vừa hiện. */}
         <p
           aria-live="polite"
@@ -788,6 +873,7 @@ function StructureEditor({
                   setQuotaBaseline(loaded.quotas);
                   setQuotas(JSON.parse(loaded.quotas) as ExamQuota[]);
                   setTopicFailure(null);
+                  setSaveFailure(null);
                   rawInputs.clearAll();
                   setFormEpoch((epoch) => epoch + 1);
                   setPinnedForms(pinForms(parts));
@@ -887,6 +973,13 @@ function StructureEditor({
                 labels={{ grade: lookup.grade, difficulty: lookup.difficulty }}
                 reference={reference}
                 onChange={(update) => editDraft((parts) => updateSection(parts, sectionContext.location, update))}
+                onTarget={(target) =>
+                  editDraft((parts) =>
+                    updatePart(parts, sectionContext.part.id, (part) => withSectionTarget(part, sectionContext.section.id, target)),
+                  )
+                }
+                rules={kindRules}
+                scope={exam.scope}
                 headerAction={undefined}
                 examId={exam.id}
                 templateLocked={templateLocked && !literature(sectionContext.section)}

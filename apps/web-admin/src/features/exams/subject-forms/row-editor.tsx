@@ -1,11 +1,11 @@
 "use client";
 
-import { Button, FormField, Input } from "@thi360/ui";
+import { Button, FormField, Input, Select } from "@thi360/ui";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ContentReference, QuestionType } from "@/features/content/types";
 import { type BlockField, blockFieldAnchor } from "../components/block-form-fields";
-import { isFlexibleSet, isSetBlock, type MatrixAxes, validateBlock } from "../matrix";
+import { isFlexibleSet, isSetBlock, type MatrixAxes, type MatrixOrder, validateBlock } from "../matrix";
 import { resizeSets } from "../components/block-form";
 import { BlockConditions, type ExtraCondition } from "../components/block-conditions";
 import { BlockMatrixEditor, type MatrixLabels } from "../components/block-matrix-editor";
@@ -21,7 +21,10 @@ import { MapidRulesTable } from "../components/mapid-rules-table";
 import { LOCKED_FIELD } from "../components/locked-field";
 import { TopicQuotaTable, type TopicQuotaServerError } from "../components/topic-quota-table";
 import { mapidViewMode } from "../mapid-rules";
-import type { BlockMatrix, ExamSection, ExamTemplate, MapidRule, QuestionBlock } from "../types";
+import { configuredCount, configuredSets, resolveCounts, rowMatrixBlock, type ResolvedCounts } from "../row-counts";
+import { allowedAnswerTypes } from "../structure-rules";
+import type { BlockMatrix, ExamKindStructureRules, ExamSection, ExamTemplate, MapidRule, QuestionBlock } from "../types";
+import type { KindPanelProps, KindRowPanel } from "./kind-panel-types";
 import { LockReason } from "./lock-reason";
 import { CountPercentInput } from "./count-percent-input";
 import { percentToCount } from "./percent";
@@ -29,7 +32,7 @@ import type { RawInputStore } from "./raw-input-store";
 import { COUNT_FIELD, SPLIT_FIELD } from "./row-fields";
 import { RowSplitPanel } from "./row-split-panel";
 import type { SplitState } from "./row-split";
-import type { SubjectFormEntry } from "./registry";
+import { followsKindRules, type SubjectFormEntry } from "./registry";
 import {
   blankMatrix,
   dimensionDeclared,
@@ -77,10 +80,15 @@ interface RowEditorProps {
   onSplit: (parts: number[]) => void;
   /** Ô của màn sửa nhận focus khi điều hướng báo lỗi tại ô (`data-form-field`); `null`: tiêu đề của màn. */
   focusField: string | null;
+  counts?: ResolvedCounts;
+  rules?: ExamKindStructureRules | null;
+  RowPanel?: KindRowPanel;
+  panelProps?: KindPanelProps;
 }
 
-export function RowEditor({ block, section, kindCode, entry, position, total, context, template, axes, labels, reference, topicError, onChange, onRules, onClose, focusNonce, sectionCount, budgetCount, rawInputs, split, onSplit, focusField }: RowEditorProps) {
+export function RowEditor({ block, section, kindCode, entry, position, total, context, template, axes, labels, reference, topicError, onChange, onRules, onClose, focusNonce, sectionCount, budgetCount, rawInputs, split, onSplit, focusField, counts, rules = null, RowPanel, panelProps }: RowEditorProps) {
   const t = useTranslations("exams.subjectForm.rows.editor");
+  const tTsa = useTranslations("exams.tsa.rows");
   const tBlock = useTranslations("exams.structure.block");
   const tForm = useTranslations("exams.structure.blockForm");
   const tContent = useTranslations("content");
@@ -119,17 +127,25 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
   const locks = rowLocks(block, context);
   const reasons = lockReasonsOf(locks);
   const modeLocked = modeReadOnly(locks);
+  const kindRules = followsKindRules(entry);
+  const order: MatrixOrder = kindRules ? "stored" : "axes";
+  const singleTypes = allowedAnswerTypes(rules).filter((type) => type !== "QUESTION_SET" && type !== "CLOZE");
   // Dòng người dùng thêm (R-17): không có trường do mẫu đặt, điểm mỗi câu sửa được.
   const added = entry.rowsEditable === "ADD_AND_REMOVE" && block.templateGroupCode === null;
   const isSet = isSetBlock(block);
   const flexible = isFlexibleSet(block);
-  const questionCount = block.questionCount ?? 0;
+  const resolvedCounts = counts ?? resolveCounts(section, sectionCount);
+  const resolvedCount = resolvedCounts.of(block.id);
+  const configured = configuredCount(block);
+  const sets = configuredSets(block);
+  const hasPercent = block.questionPercent !== undefined;
+  const questionCount = resolvedCount ?? configured ?? 0;
   const audio = sectionAudio(section);
   const issues = validateBlock(block, axes);
   const countError = issues.some((issue) => issue.code === "COUNT_NOT_POSITIVE") ? tBlock("errors.countPositive") : undefined;
   const setIssue = issues.find((issue) => issue.code === "SET_SIZE_MISMATCH");
   const lockProps = locks.counts ? { readOnly: true, "aria-readonly": true as const, className: LOCKED_FIELD, "aria-describedby": lockId } : {};
-  const typeLabel = (type: QuestionType) => tContent(`questionType.${type}`);
+  const typeLabel = (type: QuestionType) => (kindRules && type === "MATCHING" ? tTsa("matchingLabel") : tContent(`questionType.${type}`));
   const answerType = rowAnswerType(block);
   const range = block.positionRange;
 
@@ -163,7 +179,8 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
       body: (
         <BlockMatrixEditor
           key={`${block.id}-${key}`}
-          block={{ ...block, matrix: block.matrix ?? blankMatrix(), questionCount }}
+          block={rowMatrixBlock(block, block.matrix ?? blankMatrix(), resolvedCounts)}
+          order={order}
           axes={axes}
           labels={labels}
           competencies={[]}
@@ -179,7 +196,7 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
     };
   };
 
-  const positionKind = POSITION_PAIRS[`${kindCode}:${section.subjectCode}`];
+  const positionKind = kindRules ? "EDITABLE" : POSITION_PAIRS[`${kindCode}:${section.subjectCode}`];
   const positionsLocked = positionKind === "TEMPLATE" || (locks.counts && (block.childConditions ?? []).some((item) => item.answerType !== undefined));
   const mapidMode = mapidViewMode(section);
   const rowRules = entry.mapidFlow === "ROW_RULES";
@@ -252,23 +269,34 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
             onRemove: () => {
               if (!positionsLocked) onChange({ childConditions: undefined });
             },
-            body: <BlockSetConditions block={block} reference={reference} subjectCode={section.subjectCode} onChange={onChange} locked={locks.counts || positionKind === "TEMPLATE"} show="positions" />,
+            body: (
+              <BlockSetConditions
+                block={block}
+                reference={reference}
+                subjectCode={section.subjectCode}
+                onChange={onChange}
+                locked={locks.counts || positionKind === "TEMPLATE"}
+                show="positions"
+                allowedTypes={kindRules ? singleTypes : undefined}
+                typeLabel={kindRules ? typeLabel : undefined}
+              />
+            ),
           } satisfies ExtraCondition,
         ]
       : []),
   ];
 
-  // Nhập theo tỷ lệ (R-9): kỳ cho nhập % hiện ô Số câu / Tỷ lệ; số quy ra là số nguyên trên số câu của mục, lưu số câu (không giữ %). Ngữ văn không nhập % vì số câu của mục là tổng các dòng.
-  const percentRows = entry.percentEntry === "COUNT_OR_PERCENT" && !locks.counts && entry.rowsEditable !== "ADD_AND_REMOVE";
+  // Nhập theo tỷ lệ (R-9): kỳ cho nhập % hiện ô Số câu / Tỷ lệ; số quy ra là số nguyên trên số câu của mục, lưu số câu (không giữ %). Ngữ văn và cặp FULL không dùng ô quy đổi % này.
+  const percentRows = entry.percentEntry === "COUNT_OR_PERCENT" && !locks.counts && entry.rowsEditable !== "ADD_AND_REMOVE" && !kindRules;
   const tCount = useTranslations("exams.subjectForm.common.countPercent");
   const rawCount = rawInputs.get(section.id, block.id, COUNT_FIELD);
   const rawSource = rawCount?.code.startsWith("PERCENT:") || rawCount?.code === "setNotWhole" ? "PERCENT" : "COUNT";
   const rawCode = rawCount?.code.replace(/^PERCENT:/, "");
   const countRawError = rawCount
     ? rawCode === "setCountNotWhole"
-      ? t("countNotWhole", { count: Number(rawCount.text), size: block.setSize ?? 0 })
+      ? t("countNotWhole", { count: Number(rawCount.text), size: sets.size ?? 0 })
       : rawCode === "setNotWhole"
-        ? tCount("setNotWhole", { count: percentToCount(Number(rawCount.text.replace(",", ".")), sectionCount ?? 0), size: block.setSize ?? 0 })
+        ? tCount("setNotWhole", { count: percentToCount(Number(rawCount.text.replace(",", ".")), sectionCount ?? 0), size: sets.size ?? 0 })
         : tCount("invalidNumber")
     : undefined;
   const trackRaw = (raw: { text: string; code: string; source?: "COUNT" | "PERCENT" } | null) => {
@@ -290,7 +318,8 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
   const table = block.expectedScoring?.trueFalseTable;
   if (table && table.length > 0) factParts.push(t("facts.trueFalseTable", { table: table.map(number).join(" · ") }));
   if (block.expectedScoring?.multipleChoiceRule) factParts.push(t(`facts.rule.${block.expectedScoring.multipleChoiceRule}`));
-  const facts = !added && factParts.length > 0 ? t("facts.line", { facts: factParts.join(" · ") }) : null;
+  const facts = !added && !(kindRules && block.templateGroupCode === null) && factParts.length > 0 ? t("facts.line", { facts: factParts.join(" · ") }) : null;
+  const showWholeItemNote = kindRules && (answerType === "TRUE_FALSE" || answerType === "MATCHING");
 
   const setDescribedBy = (base?: string) =>
     [base, locks.counts ? lockId : null, isSet && countError ? countErrId : null, setIssue?.code === "SET_SIZE_MISMATCH" ? setErrId : null].filter(Boolean).join(" ") || undefined;
@@ -374,9 +403,47 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
           ]}
           onChange={(mode) => {
             clearRowRaw();
-            onChange(modePatch(block, mode));
+            const patch = modePatch(block, mode);
+            onChange(
+              mode === "single" && kindRules && singleTypes.length > 0 && !singleTypes.includes("SINGLE_CHOICE")
+                ? { ...patch, questionType: singleTypes[0] }
+                : patch,
+            );
           }}
         />
+        {kindRules && !isSet && (
+          <FormField label={tTsa("answerTypeLabel")}>
+            {(controlProps) => (
+              <Select
+                {...controlProps}
+                data-field={anchor("questionType")}
+                data-form-field="QUESTION_TYPE"
+                disabled={modeLocked}
+                value={block.questionType ?? singleTypes[0] ?? "SINGLE_CHOICE"}
+                options={singleTypes.map((type) => ({ value: type, label: typeLabel(type) }))}
+                onValueChange={(value) => onChange({ questionType: value as QuestionType })}
+              />
+            )}
+          </FormField>
+        )}
+        {kindRules && isSet && (
+          <FormField label={tTsa("childAnswerTypeLabel")}>
+            {(controlProps) => (
+              <Select
+                {...controlProps}
+                data-field={anchor("childAnswerType")}
+                data-form-field="CHILD_ANSWER_TYPE"
+                disabled={modeLocked}
+                value={block.childAnswerType ?? "__ANY__"}
+                options={[
+                  { value: "__ANY__", label: tTsa("childAnswerTypeAny") },
+                  ...singleTypes.map((type) => ({ value: type, label: typeLabel(type) })),
+                ]}
+                onValueChange={(value) => onChange({ childAnswerType: value === "__ANY__" ? null : (value as QuestionType) })}
+              />
+            )}
+          </FormField>
+        )}
         {isSet && !flexible ? (
           <>
             <FormField label={tBlock("setCount")} required>
@@ -388,8 +455,8 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
                   data-form-field={percentRows ? undefined : COUNT_FIELD}
                   aria-invalid={countError || setIssue?.code === "SET_SIZE_MISMATCH" ? true : undefined}
                   aria-describedby={setDescribedBy(controlProps["aria-describedby"])}
-                  value={block.setCount ?? 0}
-                  onValueChange={(value) => setSets(value, block.setSize ?? 0)}
+                  value={sets.count ?? 0}
+                  onValueChange={(value) => setSets(value, sets.size ?? 0)}
                 />
               )}
             </FormField>
@@ -401,8 +468,8 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
                   data-field={anchor("setSize")}
                   aria-invalid={countError || setIssue?.code === "SET_SIZE_MISMATCH" ? true : undefined}
                   aria-describedby={setDescribedBy(controlProps["aria-describedby"])}
-                  value={block.setSize ?? 0}
-                  onValueChange={(value) => setSets(block.setCount ?? 0, value)}
+                  value={sets.size ?? 0}
+                  onValueChange={(value) => setSets(sets.count ?? 0, value)}
                 />
               )}
             </FormField>
@@ -412,20 +479,28 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
                 entry={countEntry}
                 total={sectionCount ?? 0}
                 count={questionCount}
-                setSize={block.setSize}
+                setSize={sets.size}
                 fieldName={COUNT_FIELD}
                 error={countRawError}
                 rawText={rawCount?.text}
                 rawSource={rawSource}
                 onRawInput={trackRaw}
                 onChange={({ count }) => {
-                  const size = block.setSize ?? 0;
+                  const size = sets.size ?? 0;
                   if (size > 0 && count % size === 0) setSets(count / size, size);
                   else trackRaw({ text: String(count), code: "setCountNotWhole" });
                 }}
               />
             )}
           </>
+        ) : hasPercent ? (
+          <div data-form-field={COUNT_FIELD} data-testid="row-resolved-count" className="flex flex-col gap-1.5">
+            <span className="text-field-label font-medium text-text-secondary">{tTsa("resolvedCountLabel")}</span>
+            <p className="flex h-9 items-center rounded-md border border-border bg-subtle px-3 text-body font-medium tabular-nums text-text">
+              {resolvedCount === null ? "—" : tTsa("resolvedCountValue", { count: resolvedCount })}
+            </p>
+            <p className="text-caption text-text-muted">{tTsa("resolvedCountHint", { percent: block.questionPercent! })}</p>
+          </div>
         ) : (
           percentRows ? (
             <CountPercentInput
@@ -450,7 +525,7 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
                   data-field={anchor("questionCount")}
                   data-form-field={COUNT_FIELD}
                   aria-describedby={[controlProps["aria-describedby"], locks.counts ? lockId : null].filter(Boolean).join(" ") || undefined}
-                  value={questionCount}
+                  value={configured ?? 0}
                   rawText={rawCount?.code === "invalidNumber" ? rawCount.text : undefined}
                   // Chữ không phải số (R-15): giữ như lỗi nhập thô để chặn lưu, giống ô Số câu / Tỷ lệ.
                   onInvalidChange={(invalid, text) => trackRaw(invalid ? { text, code: "invalidNumber" } : null)}
@@ -473,20 +548,35 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
       )}
       {droppedSlots.length > 0 && (
         <p role="status" className="rounded-md border border-info/30 bg-info-bg px-3 py-2 text-body text-info">
-          {tForm("slots.dropped", { sets: block.setCount ?? 0, list: droppedSlots.join(", ") })}
+          {tForm("slots.dropped", { sets: sets.count ?? 0, list: droppedSlots.join(", ") })}
         </p>
       )}
 
       {facts && <p className="text-body text-text-secondary" data-template-facts>{facts}</p>}
+      {showWholeItemNote && (
+        <p data-whole-item-note className="text-caption text-text-secondary">
+          {tTsa("wholeItemNote")}
+        </p>
+      )}
 
       <BlockSwitches block={block} onChange={onChange} template={template} lockedOmittedAsText />
+
+      {RowPanel && panelProps && <RowPanel {...panelProps} block={block} onBlockChange={onChange} />}
 
       {rowRules && mapidMode === "MATRIX" && (
         <MapidRulesTable section={section} groups={section.blocks} subjectName={block.name} reference={reference} scope={block.id} onChange={onRules} />
       )}
       {rowRules && mapidMode === "ALL" && <p className="text-caption text-text-muted">{tMapid("allMode")}</p>}
 
-      <BlockConditions block={block} reference={reference} onChange={onChange} onAddMapid={() => undefined} kinds={added ? ["POINTS", "TAGS"] : ["TAGS"]} extras={extras} />
+      <BlockConditions
+        block={block}
+        reference={reference}
+        onChange={onChange}
+        onAddMapid={() => undefined}
+        kinds={added ? ["POINTS", "TAGS"] : ["TAGS"]}
+        extras={extras}
+        matchingNote={kindRules ? tTsa("wholeItemNote") : undefined}
+      />
     </div>
   );
 }
