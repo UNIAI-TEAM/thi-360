@@ -6,7 +6,6 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -287,59 +286,18 @@ class AnswerQuotaAchievedTest {
     private static ExamCheckPathPresenter createPresenter(Exam exam, ExamStructureDocument document,
             ExamCheckIssues issues, ExamCheckSolverIssues solverIssues, ExamCheckSources sources,
             ExamKindStructureRules rules) {
-        try {
-            var ctor = ExamCheckPathPresenter.class.getDeclaredConstructor(ObjectMapper.class, Exam.class,
-                    ExamStructureDocument.class, ExamCheckIssues.class, ExamCheckSolverIssues.class,
-                    ExamCheckSources.class, ExamKindStructureRules.class);
-            ctor.setAccessible(true);
-            return ctor.newInstance(MAPPER, exam, document, issues, solverIssues, sources, rules);
-        } catch (NoSuchMethodException ex) {
-            return new ExamCheckPathPresenter(MAPPER, exam, document, issues, solverIssues, sources);
-        } catch (ReflectiveOperationException ex) {
-            if (ex.getCause() instanceof RuntimeException runtime) throw runtime;
-            throw new IllegalStateException(ex);
-        }
+        return new ExamCheckPathPresenter(MAPPER, exam, document, issues, solverIssues, sources, rules);
     }
 
     private static SubjectAllocation invokePreviewSubject(ExamSection section, Integer count, String optionId,
             List<QuestionSourcePort.Unit> units, List<String> quotaTypes, ExamKindStructureRules rules) {
-        try {
-            Method m = ExamPreviewService.class.getDeclaredMethod("subject", ExamSection.class, Integer.class,
-                    String.class, List.class, List.class, ExamKindStructureRules.class);
-            m.setAccessible(true);
-            return (SubjectAllocation) m.invoke(null, section, count, optionId, units, quotaTypes, rules);
-        } catch (NoSuchMethodException ex) {
-            try {
-                Class<?> builderClass = Class.forName(ExamPreviewService.class.getName() + "$PaperBuilder");
-                Method old = builderClass.getDeclaredMethod("subject", ExamSection.class, Integer.class,
-                        String.class, List.class, List.class);
-                old.setAccessible(true);
-                return (SubjectAllocation) old.invoke(null, section, count, optionId, units, quotaTypes);
-            } catch (ReflectiveOperationException inner) {
-                if (inner.getCause() instanceof RuntimeException runtime) throw runtime;
-                throw new IllegalStateException(inner);
-            }
-        } catch (ReflectiveOperationException ex) {
-            if (ex.getCause() instanceof RuntimeException runtime) throw runtime;
-            throw new IllegalStateException(ex);
-        }
+        return ExamPreviewService.subject(section, count, optionId, units, quotaTypes, rules);
     }
 
-    @SuppressWarnings("unchecked")
     private static List<Compliance> invokeComplianceEvaluate(ExamStructureDocument document, SolvePath path,
             Map<String, GroupWitness> witnesses,
             Map<QuestionSourcePort.VersionKey, QuestionSourcePort.Candidate> candidates,
             ExamKindStructureRules rules) {
-        try {
-            Method m = PreviewCompliance.class.getDeclaredMethod("evaluate", ExamStructureDocument.class, SolvePath.class,
-                    Map.class, Map.class, List.class, List.class, ExamKindStructureRules.class);
-            m.setAccessible(true);
-            return (List<Compliance>) m.invoke(null, document, path, witnesses, candidates, List.of(), List.of(), rules);
-        } catch (NoSuchMethodException ex) {
-            return PreviewCompliance.evaluate(document, path, witnesses, candidates, List.of(), List.of());
-        } catch (ReflectiveOperationException ex) {
-            if (ex.getCause() instanceof RuntimeException runtime) throw runtime;
-            throw new IllegalStateException(ex);
-        }
+        return PreviewCompliance.evaluate(document, path, witnesses, candidates, List.of(), List.of(), rules);
     }
 }

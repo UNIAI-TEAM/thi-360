@@ -244,16 +244,6 @@ class ExamVersionSnapshotTest {
 
     private static JsonNode resolveQuotas(ExamVersionSnapshot snapshot, JsonNode document, Set<String> selectedPaths,
             ExamKindStructureRules rules) {
-        try {
-            var method = ExamVersionSnapshot.class.getDeclaredMethod("resolvedQuotas",
-                    JsonNode.class, Set.class, ExamKindStructureRules.class);
-            method.setAccessible(true);
-            return (JsonNode) method.invoke(snapshot, document, selectedPaths, rules);
-        } catch (NoSuchMethodException ex) {
-            return snapshot.resolvedQuotas(document, selectedPaths, null);
-        } catch (ReflectiveOperationException ex) {
-            if (ex.getCause() instanceof RuntimeException runtime) throw runtime;
-            throw new IllegalStateException(ex);
-        }
+        return snapshot.resolvedQuotas(document, selectedPaths, rules);
     }
 }

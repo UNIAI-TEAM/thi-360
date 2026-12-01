@@ -1653,26 +1653,29 @@ public final class ExamCheckRules {
         }
     }
 
+    /**
+     * The list is resolved at every count the subject can take: each count of a subject-choice option (the solver
+     * ignores the section count there), else the section count. No count at all is an incomplete section.
+     */
     private void resolveQuotasPreCheck(List<ObjectNode> found, SectionContext context,
             ExamSection section, AnswerQuotas quotas) {
-        if (section.questionCount() != null) {
-            if (section.questionCount() < 0) {
+        ExamPartOption option = context.optionId == null ? null : options.get(context.optionId);
+        if (option != null && option.kind() == OptionKind.SUBJECT_CHOICE) {
+            if (option.countsByPick() == null || option.countsByPick().isEmpty()
+                    || option.countsByPick().stream().anyMatch(count -> count == null || count < 0)) {
                 found.add(sectionIssue("SECTION_INCOMPLETE", "STRUCTURE", context, null));
                 return;
             }
-            addResolvedQuotaError(found, context, quotas, section.questionCount(), null);
-            return;
-        }
-        ExamPartOption option = context.optionId == null ? null : options.get(context.optionId);
-        if (option != null && option.kind() == OptionKind.SUBJECT_CHOICE
-                && option.countsByPick() != null && !option.countsByPick().isEmpty()
-                && option.countsByPick().stream().noneMatch(Objects::isNull)) {
             for (Integer pickCount : option.countsByPick().stream().distinct().toList()) {
                 addResolvedQuotaError(found, context, quotas, pickCount, pickCount);
             }
             return;
         }
-        found.add(sectionIssue("SECTION_INCOMPLETE", "STRUCTURE", context, null));
+        if (section.questionCount() == null || section.questionCount() < 0) {
+            found.add(sectionIssue("SECTION_INCOMPLETE", "STRUCTURE", context, null));
+            return;
+        }
+        addResolvedQuotaError(found, context, quotas, section.questionCount(), null);
     }
 
     private void addResolvedQuotaError(List<ObjectNode> found, SectionContext context,

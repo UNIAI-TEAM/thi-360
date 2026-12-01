@@ -26,9 +26,11 @@ import vn.unicom.thi360.exam.domain.Exam;
 import vn.unicom.thi360.exam.domain.ExamContext;
 import vn.unicom.thi360.exam.domain.ExamKindStructureRules;
 import vn.unicom.thi360.exam.domain.ExamPart;
+import vn.unicom.thi360.exam.domain.ExamPartOption;
 import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 import vn.unicom.thi360.exam.domain.MatrixUnit;
+import vn.unicom.thi360.exam.domain.OptionKind;
 import vn.unicom.thi360.exam.domain.PartParticipation;
 import vn.unicom.thi360.exam.domain.ParticipationMode;
 import vn.unicom.thi360.exam.domain.QuestionBlock;
@@ -148,6 +150,38 @@ class MixedQuotaCheckRulesTest {
         List<ObjectNode> missingTargetIssues = tsaRules(null, mixed).unrepresentable();
         assertThat(missingTargetIssues).extracting(issue -> issue.path("code").asText())
                 .contains("SECTION_INCOMPLETE");
+    }
+
+    @Test
+    void subjectChoiceResolvesTheListAtEveryPickCount() {
+        AnswerQuotas mixed = new AnswerQuotas(MatrixUnit.PERCENT, List.of(
+                new AnswerQuota(QuestionType.SINGLE_CHOICE, new BigDecimal("50")),
+                new AnswerQuota(QuestionType.SHORT_ANSWER, new BigDecimal("50"), AnswerQuotaOperator.AT_LEAST, null)));
+        List<ExamSection> subjects = new ArrayList<>();
+        for (String code : List.of("LY", "HOA", "SU", "DIA")) {
+            QuestionBlock block = new QuestionBlock("b-" + code, "Đơn", QuestionType.SINGLE_CHOICE, null, null, null,
+                    null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,
+                    false, null, null);
+            subjects.add(new ExamSection("s-" + code, code, 18, null, mixed, null, null, List.of(block)));
+        }
+        ExamPartOption choice = new ExamPartOption("opt", OptionKind.SUBJECT_CHOICE, "SC", "Tự chọn", 3,
+                List.of(18, 18, 17), subjects, List.of(), true);
+        ExamPart part = new ExamPart("p", 1, "Tự chọn", 60, 53, 53, 53,
+                new PartParticipation(ParticipationMode.CHOICE, 1), BigDecimal.valueOf(53), List.of(), List.of(choice));
+        Exam exam = new Exam(UUID.randomUUID(), "TSA-SC", "TSA SC", null, "FULL", "PER_PART", 60,
+                BigDecimal.valueOf(53), "RAW", Instant.EPOCH, UUID.randomUUID());
+        exam.applyStructureSummary(53, false, false, 0);
+        ExamCheckRules rules = new ExamCheckRules(mapper, exam, new ExamStructureDocument(List.of(part)), Map.of(),
+                Map.of(), ExamCheckRules.TemplateFacts.NONE, "TSA",
+                new ExamCheckRules.KindHook(new KindCheckRules(), ExamContext.of(exam, "TSA", null), TSA_RULES));
+
+        assertThat(rules.unrepresentable()).filteredOn(issue ->
+                        AnswerQuotaPlan.TOTAL_MISMATCH.equals(issue.path("code").asText()))
+                .isNotEmpty()
+                .allSatisfy(issue -> {
+                    assertThat(issue.path("required").asInt()).isEqualTo(17);
+                    assertThat(issue.path("available").asInt()).isEqualTo(18);
+                });
     }
 
     @Test
@@ -334,7 +368,7 @@ class MixedQuotaCheckRulesTest {
                 BigDecimal.valueOf(count), "RAW", clock.instant(), UUID.randomUUID());
         ExamCheckIssues issues = new ExamCheckIssues(mapper);
         ExamCheckPathPresenter presenter = new ExamCheckPathPresenter(mapper, exam, doc, issues,
-                new ExamCheckSolverIssues(issues, doc, 30), sources);
+                new ExamCheckSolverIssues(issues, doc, 30), sources, TSA_RULES);
         ObjectNode rendered = presenter.render(result, List.of());
         return rendered.path("subjects").get(0).path("answerQuotas");
     }

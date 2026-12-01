@@ -20,6 +20,7 @@ import vn.unicom.thi360.exam.domain.BlockCounts;
 import vn.unicom.thi360.exam.domain.Exam;
 import vn.unicom.thi360.exam.domain.ExamContext;
 import vn.unicom.thi360.exam.domain.ExamKindProfile;
+import vn.unicom.thi360.exam.domain.ExamKindStructureRules;
 import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
 import vn.unicom.thi360.exam.domain.ExamSection;
@@ -83,9 +84,14 @@ public class DefaultExamChecker implements ExamChecker {
         if (kindCheckRules == null) return null;
         String subjectCode = exam.getSubjectItemId() == null ? null
                 : catalog.findItem(exam.getSubjectItemId()).map(CatalogItemView::code).orElse(null);
-        var structureRules = exam.getKindItemId() == null ? null
+        return new ExamCheckRules.KindHook(kindCheckRules, ExamContext.of(exam, kindCode, subjectCode),
+                structureRules(exam));
+    }
+
+    /** Structure rules of the exam's kind; null for a kind without them or a checker built without profiles. */
+    private ExamKindStructureRules structureRules(Exam exam) {
+        return profiles == null || exam.getKindItemId() == null ? null
                 : profiles.findById(exam.getKindItemId()).map(ExamKindProfile::getStructureRules).orElse(null);
-        return new ExamCheckRules.KindHook(kindCheckRules, ExamContext.of(exam, kindCode, subjectCode), structureRules);
     }
 
     @Override
@@ -98,7 +104,7 @@ public class DefaultExamChecker implements ExamChecker {
         Set<String> requested = scope.sections(snapshot.structure());
         List<ObjectNode> common = new ArrayList<>(rules.common().stream()
                 .filter(issue -> inScope(issue, scope, requested)).toList());
-        var assembler = new ExamCheckAssembler(mapper, clock, limits);
+        var assembler = new ExamCheckAssembler(mapper, clock, limits, structureRules(snapshot.exam()));
         // ADV:CR-4:21: a stored node id equal to the "{option}:blocks" holder name of any option makes the draft
         // ambiguous. Nothing is certifiable then, whatever the scope: one exam-level blocking structure error, no
         // solving, no unit proof read or written, and (assembled without proofs) no rules stamp.

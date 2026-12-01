@@ -61,7 +61,9 @@ final class ExamCheckQuantities {
             if (item == null || item.answerType() == null || item.value() == null || item.value().signum() < 0) {
                 return null;
             }
-            if (quotas.unit() != MatrixUnit.PERCENT) {
+            if (quotas.unit() == MatrixUnit.PERCENT) {
+                if (item.value().stripTrailingZeros().scale() > 1) return null;
+            } else {
                 try {
                     item.value().intValueExact();
                 } catch (ArithmeticException ex) {

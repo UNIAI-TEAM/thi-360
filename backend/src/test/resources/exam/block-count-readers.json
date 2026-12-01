@@ -247,9 +247,10 @@
   {
     "file": "vn/unicom/thi360/exam/application/MapidRuleCompiler.java",
     "method": "takesTheRemainder",
-    "kind": "b",
+    "kind": "a",
     "owner": "T7",
-    "reason": "compares questionCount with null"
+    "until": "T7",
+    "reason": "remainder branch of units() before BlockCounts.resolve"
   },
   {
     "file": "vn/unicom/thi360/exam/application/MapidRuleCompiler.java",
@@ -277,9 +278,8 @@
   {
     "file": "vn/unicom/thi360/exam/application/SolverInputBuilder.java",
     "method": "sections",
-    "kind": "a",
+    "kind": "b",
     "owner": "T7",
-    "until": "T7",
-    "reason": "slot count of a set group"
+    "reason": "witness slots of the configured setCount"
   }
 ]

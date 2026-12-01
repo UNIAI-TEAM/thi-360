@@ -9,7 +9,6 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -49,6 +48,10 @@ import vn.unicom.thi360.exam.domain.solver.QuestionPick;
 import vn.unicom.thi360.exam.domain.solver.SectionOnPath;
 import vn.unicom.thi360.exam.domain.solver.SolvePath;
 import vn.unicom.thi360.exam.domain.solver.SolveStatus;
+import vn.unicom.thi360.exam.domain.solver.SolverLimits;
+import vn.unicom.thi360.exam.domain.solver.SolveStats;
+import vn.unicom.thi360.exam.domain.solver.SolvePart;
+import vn.unicom.thi360.exam.domain.solver.SolveOutcome;
 import vn.unicom.thi360.exam.domain.solver.SubjectWitness;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
@@ -179,10 +182,29 @@ class AnswerQuotaRouteIsolationTest {
             assertThat(preCheck).noneMatch(issue -> "MATRIX_NON_INTEGER".equals(issue.path("code").asText()));
             planMock.verify(() -> AnswerQuotaPlan.resolve(eq(quotas.items()), eq(MatrixUnit.PERCENT), eq(40)), times(1));
 
-            int[] rows = invokeQuantitiesRows(
-                    List.of(BigDecimal.valueOf(50), new BigDecimal("27.5"), new BigDecimal("17.5"), BigDecimal.valueOf(5)),
-                    MatrixUnit.PERCENT, 40, rules);
-            assertThat(rows).containsExactly(20, 11, 7, 2);
+            assertThat(ExamCheckQuantities.answerQuotas(quotas, AnswerQuotaRoute.of(quotas, rules), 40))
+                    .containsExactly(20, 11, 7, 2);
+            planMock.verify(() -> AnswerQuotaPlan.resolve(eq(quotas.items()), eq(MatrixUnit.PERCENT), eq(40)), times(2));
+
+            GroupQuota group = GroupQuota.single("b", 40);
+            SectionOnPath onPath = new SectionOnPath("TOAN", "toan", 40, null, List.of(group));
+            SolverInputBuilder.SolverCandidates candidates = Mockito.mock(SolverInputBuilder.SolverCandidates.class);
+            Mockito.when(candidates.candidatesFor(group)).thenReturn(List.of());
+            Mockito.when(candidates.loadedCandidates()).thenReturn(Map.of());
+            PathResult result = new PathResult(SolvePath.of(0, List.of(onPath)), SolveStatus.VALID, null, null, null,
+                    List.of(new SubjectWitness("TOAN", 40, List.of(new GroupWitness("b", List.of())))), List.of(), null);
+            var issues = new ExamCheckIssues(MAPPER);
+            JsonNode rows = new ExamCheckAssembler(MAPPER, CLOCK, SolverLimits.defaults(), rules)
+                    .assemble(exam, doc, new SolverInputBuilder.SolverInput(
+                                    List.of(new SolvePart.Fixed("p", List.of(onPath))), candidates),
+                            new SolveOutcome(SolveStatus.VALID, null, List.of(result), SolveStats.EMPTY),
+                            CLOCK.instant().plusSeconds(30), java.time.Duration.ofSeconds(30), List.of(), path -> List.of())
+                    .result().at("/paths/0/subjects/0/answerQuotas");
+            assertThat(rows).hasSize(4);
+            assertThat(rows.findValuesAsText("required")).containsExactly("20", "11", "7", "2");
+            assertThat(rows.findValues("key")).isEmpty();
+            assertThat(rows.findValues("operator")).isEmpty();
+            planMock.verify(() -> AnswerQuotaPlan.resolve(eq(quotas.items()), eq(MatrixUnit.PERCENT), eq(40)), times(3));
 
             termMock.verifyNoInteractions();
         }
@@ -316,73 +338,18 @@ class AnswerQuotaRouteIsolationTest {
 
     private static SubjectAllocation invokePreviewSubject(ExamSection section, Integer count, String optionId,
             List<QuestionSourcePort.Unit> units, List<String> quotaTypes, ExamKindStructureRules rules) {
-        try {
-            Method m = ExamPreviewService.class.getDeclaredMethod("subject", ExamSection.class, Integer.class,
-                    String.class, List.class, List.class, ExamKindStructureRules.class);
-            m.setAccessible(true);
-            return (SubjectAllocation) m.invoke(null, section, count, optionId, units, quotaTypes, rules);
-        } catch (NoSuchMethodException ex) {
-            try {
-                Class<?> builderClass = Class.forName(ExamPreviewService.class.getName() + "$PaperBuilder");
-                Method old = builderClass.getDeclaredMethod("subject", ExamSection.class, Integer.class,
-                        String.class, List.class, List.class);
-                old.setAccessible(true);
-                return (SubjectAllocation) old.invoke(null, section, count, optionId, units, quotaTypes);
-            } catch (ReflectiveOperationException inner) {
-                if (inner.getCause() instanceof RuntimeException runtime) throw runtime;
-                throw new IllegalStateException(inner);
-            }
-        } catch (ReflectiveOperationException ex) {
-            if (ex.getCause() instanceof RuntimeException runtime) throw runtime;
-            throw new IllegalStateException(ex);
-        }
+        return ExamPreviewService.subject(section, count, optionId, units, quotaTypes, rules);
     }
 
-    @SuppressWarnings("unchecked")
     private static List<Compliance> invokeComplianceEvaluate(ExamStructureDocument document, SolvePath path,
             Map<String, GroupWitness> witnesses,
             Map<QuestionSourcePort.VersionKey, QuestionSourcePort.Candidate> candidates,
             ExamKindStructureRules rules) {
-        try {
-            Method m = PreviewCompliance.class.getDeclaredMethod("evaluate", ExamStructureDocument.class, SolvePath.class,
-                    Map.class, Map.class, List.class, List.class, ExamKindStructureRules.class);
-            m.setAccessible(true);
-            return (List<Compliance>) m.invoke(null, document, path, witnesses, candidates, List.of(), List.of(), rules);
-        } catch (NoSuchMethodException ex) {
-            return PreviewCompliance.evaluate(document, path, witnesses, candidates, List.of(), List.of());
-        } catch (ReflectiveOperationException ex) {
-            if (ex.getCause() instanceof RuntimeException runtime) throw runtime;
-            throw new IllegalStateException(ex);
-        }
+        return PreviewCompliance.evaluate(document, path, witnesses, candidates, List.of(), List.of(), rules);
     }
 
     private static JsonNode invokeResolvedQuotas(ExamVersionSnapshot snapshot, JsonNode document,
             Set<String> selectedPaths, ExamKindStructureRules rules) {
-        try {
-            Method m = ExamVersionSnapshot.class.getDeclaredMethod("resolvedQuotas",
-                    JsonNode.class, Set.class, ExamKindStructureRules.class);
-            m.setAccessible(true);
-            return (JsonNode) m.invoke(snapshot, document, selectedPaths, rules);
-        } catch (NoSuchMethodException ex) {
-            return snapshot.resolvedQuotas(document, selectedPaths, null);
-        } catch (ReflectiveOperationException ex) {
-            if (ex.getCause() instanceof RuntimeException runtime) throw runtime;
-            throw new IllegalStateException(ex);
-        }
-    }
-
-    private static int[] invokeQuantitiesRows(List<BigDecimal> values, MatrixUnit unit, int total,
-            ExamKindStructureRules rules) {
-        try {
-            Method m = ExamCheckQuantities.class.getDeclaredMethod("rows", List.class, MatrixUnit.class, int.class,
-                    ExamKindStructureRules.class);
-            m.setAccessible(true);
-            return (int[]) m.invoke(null, values, unit, total, rules);
-        } catch (NoSuchMethodException ex) {
-            return ExamCheckQuantities.rows(values, unit, total);
-        } catch (ReflectiveOperationException ex) {
-            if (ex.getCause() instanceof RuntimeException runtime) throw runtime;
-            throw new IllegalStateException(ex);
-        }
+        return snapshot.resolvedQuotas(document, selectedPaths, rules);
     }
 }
