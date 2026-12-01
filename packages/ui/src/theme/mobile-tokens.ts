@@ -1,5 +1,5 @@
-import type { PresetId, ThemeMode } from "./palettes";
-import { deriveTokens, type DerivedTokens } from "./scale";
+import type { AppearancePalette, PresetId, ThemeMode } from "./palettes";
+import { type DerivedTokens, resolveThemeTokens } from "./scale";
 
 export interface MobilePalette {
   primaryFill: string;
@@ -34,13 +34,11 @@ export interface MobileAppearanceTokens {
 export interface MobileAppearanceTokensInput {
   version: number;
   mode: ThemeMode;
-  presetId: PresetId | "custom";
-  primary: string;
-  accent: string;
+  palette: AppearancePalette;
 }
 
 export function toMobilePalette(tokens: DerivedTokens): MobilePalette {
-  return {
+  const palette: MobilePalette = {
     primaryFill: tokens.primaryFill,
     onPrimary: tokens.onPrimary,
     primaryText: tokens.primaryText,
@@ -59,6 +57,10 @@ export function toMobilePalette(tokens: DerivedTokens): MobilePalette {
     dangerText: tokens.danger,
     dangerBg: tokens.dangerBg,
   };
+  // Hợp đồng app (`contracts/mobile/appearance`) dùng hex chữ thường; giữ nguyên định dạng cho app đang chạy.
+  return Object.fromEntries(
+    Object.entries(palette).map(([key, value]) => [key, value.toLowerCase()]),
+  ) as unknown as MobilePalette;
 }
 
 export function buildMobileAppearanceTokens(
@@ -67,12 +69,8 @@ export function buildMobileAppearanceTokens(
   return {
     version: input.version,
     mode: input.mode,
-    presetId: input.presetId,
-    light: toMobilePalette(
-      deriveTokens({ primary: input.primary, accent: input.accent, mode: "light" }),
-    ),
-    dark: toMobilePalette(
-      deriveTokens({ primary: input.primary, accent: input.accent, mode: "dark" }),
-    ),
+    presetId: input.palette.presetId,
+    light: toMobilePalette(resolveThemeTokens(input.palette, "light")),
+    dark: toMobilePalette(resolveThemeTokens(input.palette, "dark")),
   };
 }

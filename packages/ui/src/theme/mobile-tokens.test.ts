@@ -2,15 +2,15 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   buildMobileAppearanceTokens,
+  type AppearancePalette,
   DEFAULT_PRESET_ID,
-  deriveTokens,
   getContrastRatio,
   PRESET_PALETTES,
+  resolveThemeTokens,
   TEXT_CONTRAST_RATIO,
   toMobilePalette,
   UI_CONTRAST_RATIO,
   type MobilePalette,
-  type PresetId,
   type ThemeMode,
 } from "./index";
 
@@ -75,13 +75,9 @@ const UI_CONTRAST_PAIRS: readonly (readonly [keyof MobilePalette, keyof MobilePa
 
 const MODES: readonly ThemeMode[] = ["light", "dark"];
 
-const ALL_CONFIGS: readonly { id: PresetId | "custom"; primary: string; accent: string }[] = [
-  ...PRESET_PALETTES.map((preset) => ({
-    id: preset.id,
-    primary: preset.primary,
-    accent: preset.accent,
-  })),
-  { id: "custom", primary: "#1d4ed8", accent: "#d97706" },
+const ALL_CONFIGS: readonly { id: string; palette: AppearancePalette }[] = [
+  ...PRESET_PALETTES.map((preset) => ({ id: preset.id, palette: { presetId: preset.id } })),
+  { id: "custom", palette: { presetId: "custom", custom: { primary: "#1d4ed8", accent: "#d97706" } } },
 ];
 
 const tokensCss = readFileSync("src/styles/tokens.css", "utf8");
@@ -109,25 +105,19 @@ function cssToken(name: string, mode: ThemeMode): string {
 }
 
 describe("thương hiệu", () => {
-  it("ánh xạ đủ 17 màu #RRGGBB và khớp toàn bộ vai màu thương hiệu với deriveTokens cho 9 bộ cố định và custom", () => {
-    expect(PRESET_PALETTES).toHaveLength(9);
-    expect(ALL_CONFIGS).toHaveLength(10);
+  it("ánh xạ đủ 17 màu #RRGGBB và khớp toàn bộ vai màu thương hiệu với resolveThemeTokens cho 18 bộ cố định và custom", () => {
+    expect(PRESET_PALETTES).toHaveLength(18);
+    expect(ALL_CONFIGS).toHaveLength(19);
 
     for (const config of ALL_CONFIGS) {
-      const built = buildMobileAppearanceTokens({
-        version: 4,
-        mode: "dark",
-        presetId: config.id,
-        primary: config.primary,
-        accent: config.accent,
-      });
+      const built = buildMobileAppearanceTokens({ version: 4, mode: "dark", palette: config.palette });
 
       expect(built.version).toBe(4);
       expect(built.mode).toBe("dark");
       expect(built.presetId).toBe(config.id);
 
       for (const mode of MODES) {
-        const derived = deriveTokens({ primary: config.primary, accent: config.accent, mode });
+        const derived = resolveThemeTokens(config.palette, mode);
         const palette = toMobilePalette(derived);
 
         expect(built[mode]).toEqual(palette);
@@ -137,15 +127,15 @@ describe("thương hiệu", () => {
           expect(palette[key], `${config.id} [${mode}] ${key}`).toMatch(LOWERCASE_HEX);
         }
 
-        expect(palette.primaryFill, `${config.id} [${mode}] primaryFill`).toBe(derived.primaryFill);
-        expect(palette.onPrimary, `${config.id} [${mode}] onPrimary`).toBe(derived.onPrimary);
-        expect(palette.primaryText, `${config.id} [${mode}] primaryText`).toBe(derived.primaryText);
-        expect(palette.primaryContainer, `${config.id} [${mode}] primaryContainer`).toBe(derived.primary50);
+        expect(palette.primaryFill, `${config.id} [${mode}] primaryFill`).toBe(derived.primaryFill.toLowerCase());
+        expect(palette.onPrimary, `${config.id} [${mode}] onPrimary`).toBe(derived.onPrimary.toLowerCase());
+        expect(palette.primaryText, `${config.id} [${mode}] primaryText`).toBe(derived.primaryText.toLowerCase());
+        expect(palette.primaryContainer, `${config.id} [${mode}] primaryContainer`).toBe(derived.primary50.toLowerCase());
         expect(palette.primaryContainerStrong, `${config.id} [${mode}] primaryContainerStrong`).toBe(
-          derived.primary100,
+          derived.primary100.toLowerCase(),
         );
-        expect(palette.accent, `${config.id} [${mode}] accent`).toBe(derived.accent500);
-        expect(palette.onAccent, `${config.id} [${mode}] onAccent`).toBe(derived.onAccent);
+        expect(palette.accent, `${config.id} [${mode}] accent`).toBe(derived.accent500.toLowerCase());
+        expect(palette.onAccent, `${config.id} [${mode}] onAccent`).toBe(derived.onAccent.toLowerCase());
       }
     }
   });
@@ -158,9 +148,7 @@ describe("trung tính", () => {
     );
 
     for (const config of ALL_CONFIGS) {
-      const palette = toMobilePalette(
-        deriveTokens({ primary: config.primary, accent: config.accent, mode }),
-      );
+      const palette = toMobilePalette(resolveThemeTokens(config.palette, mode));
       const actual = Object.fromEntries(
         NEUTRAL_CSS_MAPPING.map(([field]) => [field, palette[field]]),
       );
@@ -170,13 +158,11 @@ describe("trung tính", () => {
 });
 
 describe("tương phản", () => {
-  it.each(MODES)("mọi cặp chữ đạt >= 4.5:1 và thành phần không phải chữ đạt >= 3:1 cho cả 10 cấu hình ở chế độ %s", (mode) => {
+  it.each(MODES)("mọi cặp chữ đạt >= 4.5:1 và thành phần không phải chữ đạt >= 3:1 cho cả 19 cấu hình ở chế độ %s", (mode) => {
     const failures: string[] = [];
 
     for (const config of ALL_CONFIGS) {
-      const palette = toMobilePalette(
-        deriveTokens({ primary: config.primary, accent: config.accent, mode }),
-      );
+      const palette = toMobilePalette(resolveThemeTokens(config.palette, mode));
 
       for (const [fgKey, bgKey] of TEXT_CONTRAST_PAIRS) {
         const ratio = getContrastRatio(palette[fgKey], palette[bgKey]);
@@ -202,19 +188,16 @@ describe("tương phản", () => {
 });
 
 describe("hợp đồng", () => {
-  it("tệp contracts/mobile/appearance/tokens-thi360-green.json khớp kết quả mặc định", () => {
+  it("tệp contracts/mobile/appearance/tokens-ocean-balanced.json khớp kết quả mặc định", () => {
     const rawContract = readFileSync(
-      "../../contracts/mobile/appearance/tokens-thi360-green.json",
+      "../../contracts/mobile/appearance/tokens-ocean-balanced.json",
       "utf8",
     );
     const contract = JSON.parse(rawContract) as Record<string, unknown>;
-    const defaultPreset = PRESET_PALETTES.find((preset) => preset.id === DEFAULT_PRESET_ID)!;
     const expected = buildMobileAppearanceTokens({
       version: 0,
       mode: "light",
-      presetId: DEFAULT_PRESET_ID,
-      primary: defaultPreset.primary,
-      accent: defaultPreset.accent,
+      palette: { presetId: DEFAULT_PRESET_ID },
     });
 
     expect(contract).toEqual(expected);

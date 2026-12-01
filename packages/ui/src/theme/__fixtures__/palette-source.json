@@ -1,0 +1,2002 @@
+{
+  "generatedBy": "reports/THEME/extract-palette-source.mjs",
+  "sources": {
+    "man-tuy-chinh-giao-dien-admin-18-bo.html": "69d99c40bf0e549e34545793ab2fc1a609d16b52e0b8339a863df37bfc3f214a",
+    "phoi-mau-sau-khi-ra-9d2e.html": "29ab850b69ca8f3be81d8033ecf37106da0b0f05c992b68ee618670387da2abc"
+  },
+  "groupOrder": [
+    "balanced",
+    "harmonious",
+    "tonal"
+  ],
+  "groupRule": {
+    "balanced": "r2",
+    "harmonious": "r1",
+    "tonal": "r3"
+  },
+  "defaultPresetId": "ocean-balanced",
+  "defaultMode": "light",
+  "customDefaults": {
+    "primary": "#386682",
+    "accent": "#795832"
+  },
+  "previewScaleSteps": [
+    50,
+    100,
+    200,
+    500,
+    600,
+    700,
+    800,
+    900
+  ],
+  "presets": [
+    {
+      "order": 1,
+      "id": "ocean-balanced",
+      "group": "balanced",
+      "groupLabel": {
+        "vi": "Tương phản ấm – lạnh",
+        "en": "Warm–Cool Contrast"
+      },
+      "baseKey": "ocean",
+      "toneName": "1. Nordic Ocean (Biển Bắc Âu)",
+      "name": {
+        "vi": "Biển Bắc Âu & Gỗ lũa",
+        "en": "Nordic Ocean & Driftwood"
+      },
+      "isDefault": true,
+      "scale": {
+        "50": "#EAF5FF",
+        "100": "#CDE9FF",
+        "200": "#A7D5F5",
+        "300": "#8CB9D8",
+        "400": "#6E9BB9",
+        "500": "#527F9C",
+        "600": "#386682",
+        "700": "#1F506B",
+        "800": "#003B55",
+        "900": "#00293C"
+      },
+      "lightStep": 700,
+      "darkStep": 300,
+      "primary": {
+        "light": "#1F506B",
+        "dark": "#8CB9D8"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#1F506B",
+        "dark": "#8CB9D8"
+      },
+      "adjusted": [],
+      "darkPrimary50": "#00293C",
+      "darkPrimary100": "#00344C",
+      "darkPrimary200": "#00405B",
+      "accent": {
+        "light": {
+          "bg": "#7B5734",
+          "fg": "#FFFFFF"
+        },
+        "dark": {
+          "bg": "#EEBD92",
+          "fg": "#472A0A"
+        }
+      },
+      "accentRule": {
+        "rule": "M3 Complement (C=24)",
+        "name": "Gỗ lũa ấm (Driftwood)"
+      },
+      "ratioStated": {
+        "accentLight": 6.5,
+        "accentDark": 7.7
+      },
+      "ratioComputed": {
+        "onPrimaryLight": 8.68,
+        "onPrimaryDark": 8.58,
+        "onAccentLight": 6.45,
+        "onAccentDark": 7.69
+      }
+    },
+    {
+      "order": 2,
+      "id": "navy-balanced",
+      "group": "balanced",
+      "groupLabel": {
+        "vi": "Tương phản ấm – lạnh",
+        "en": "Warm–Cool Contrast"
+      },
+      "baseKey": "navy",
+      "toneName": "2. Deep Navy (Hải quân trầm)",
+      "name": {
+        "vi": "Hải quân trầm & Đất nung",
+        "en": "Deep Navy & Terracotta"
+      },
+      "isDefault": false,
+      "scale": {
+        "50": "#F1F3FF",
+        "100": "#DCE5FF",
+        "200": "#B6CCFF",
+        "300": "#92B0F1",
+        "400": "#7290CF",
+        "500": "#5371AE",
+        "600": "#34548E",
+        "700": "#133870",
+        "800": "#00285D",
+        "900": "#001C45"
+      },
+      "lightStep": 700,
+      "darkStep": 300,
+      "primary": {
+        "light": "#133870",
+        "dark": "#92B0F1"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#133870",
+        "dark": "#92B0F1"
+      },
+      "adjusted": [],
+      "darkPrimary50": "#002454",
+      "darkPrimary100": "#002E69",
+      "darkPrimary200": "#00397E",
+      "accent": {
+        "light": {
+          "bg": "#775930",
+          "fg": "#FFFFFF"
+        },
+        "dark": {
+          "bg": "#E7C08E",
+          "fg": "#432C06"
+        }
+      },
+      "accentRule": {
+        "rule": "M3 Complement (C=24)",
+        "name": "Đất nung trầm (Terracotta)"
+      },
+      "ratioStated": {
+        "accentLight": 6.4,
+        "accentDark": 7.7
+      },
+      "ratioComputed": {
+        "onPrimaryLight": 11.49,
+        "onPrimaryDark": 8.28,
+        "onAccentLight": 6.45,
+        "onAccentDark": 7.7
+      }
+    },
+    {
+      "order": 3,
+      "id": "mint-balanced",
+      "group": "balanced",
+      "groupLabel": {
+        "vi": "Tương phản ấm – lạnh",
+        "en": "Warm–Cool Contrast"
+      },
+      "baseKey": "mint",
+      "toneName": "3. Mint Breeze (Lục bạc hà)",
+      "name": {
+        "vi": "Lục bạc hà & Gỗ hồng",
+        "en": "Mint Emerald & Rosewood"
+      },
+      "isDefault": false,
+      "scale": {
+        "50": "#E6FFF1",
+        "100": "#CFFEE0",
+        "200": "#A7FAD2",
+        "300": "#B6F7D4",
+        "400": "#86EFAC",
+        "500": "#4DE880",
+        "600": "#22C55E",
+        "700": "#16A34A",
+        "800": "#15803D",
+        "900": "#14532A"
+      },
+      "lightStep": 800,
+      "darkStep": 400,
+      "primary": {
+        "light": "#15803D",
+        "dark": "#86EFAC"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#15803D",
+        "dark": "#B6F7D4"
+      },
+      "adjusted": [
+        {
+          "field": "primaryText.light",
+          "design": "#15803D",
+          "value": "#14532A",
+          "reason": "D-61 (người yêu cầu chọn phương án a): giữ cơ chế chọn bậc của thiết kế, xét thêm các nền chữ thật sự nằm trên (bậc 100, page #F7F8F9, subtle #F1F2F4); giá trị thiết kế dưới 4,5:1 trên một trong các nền này"
+        }
+      ],
+      "darkPrimary50": "#002D0F",
+      "darkPrimary100": "#003915",
+      "darkPrimary200": "#00461B",
+      "accent": {
+        "light": {
+          "bg": "#82524B",
+          "fg": "#FFFFFF"
+        },
+        "dark": {
+          "bg": "#F5B8AF",
+          "fg": "#4C2520"
+        }
+      },
+      "accentRule": {
+        "rule": "M3 Complement (C=24)",
+        "name": "Gỗ hồng mộc (Rosewood)"
+      },
+      "ratioStated": {
+        "accentLight": 6.4,
+        "accentDark": 7.8
+      },
+      "ratioComputed": {
+        "onPrimaryLight": 5.02,
+        "onPrimaryDark": 12.77,
+        "onAccentLight": 6.45,
+        "onAccentDark": 7.76
+      }
+    },
+    {
+      "order": 4,
+      "id": "rose-balanced",
+      "group": "balanced",
+      "groupLabel": {
+        "vi": "Tương phản ấm – lạnh",
+        "en": "Warm–Cool Contrast"
+      },
+      "baseKey": "rose",
+      "toneName": "4. Rose Blush (Hồng mận)",
+      "name": {
+        "vi": "Hồng mận & Rêu xô thơm",
+        "en": "Rose Berry & Forest Sage"
+      },
+      "isDefault": false,
+      "scale": {
+        "50": "#FEF2F6",
+        "100": "#FDE1EC",
+        "200": "#FCCADC",
+        "300": "#F9A8C4",
+        "400": "#F482A9",
+        "500": "#EC5E94",
+        "600": "#DC3D7C",
+        "700": "#C92866",
+        "800": "#A91F54",
+        "900": "#86193F"
+      },
+      "lightStep": 700,
+      "darkStep": 400,
+      "primary": {
+        "light": "#C92866",
+        "dark": "#F482A9"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#C92866",
+        "dark": "#F9A8C4"
+      },
+      "adjusted": [
+        {
+          "field": "primaryText.light",
+          "design": "#C92866",
+          "value": "#A91F54",
+          "reason": "D-61 (người yêu cầu chọn phương án a): giữ cơ chế chọn bậc của thiết kế, xét thêm các nền chữ thật sự nằm trên (bậc 100, page #F7F8F9, subtle #F1F2F4); giá trị thiết kế dưới 4,5:1 trên một trong các nền này"
+        }
+      ],
+      "darkPrimary50": "#510026",
+      "darkPrimary100": "#650030",
+      "darkPrimary200": "#79003B",
+      "accent": {
+        "light": {
+          "bg": "#496547",
+          "fg": "#FFFFFF"
+        },
+        "dark": {
+          "bg": "#B0CFAA",
+          "fg": "#1C361C"
+        }
+      },
+      "accentRule": {
+        "rule": "M3 Complement (C=24)",
+        "name": "Rêu xô thơm (Forest Sage)"
+      },
+      "ratioStated": {
+        "accentLight": 6.5,
+        "accentDark": 7.7
+      },
+      "ratioComputed": {
+        "onPrimaryLight": 5.28,
+        "onPrimaryDark": 7.35,
+        "onAccentLight": 6.49,
+        "onAccentDark": 7.75
+      }
+    },
+    {
+      "order": 5,
+      "id": "lavender-balanced",
+      "group": "balanced",
+      "groupLabel": {
+        "vi": "Tương phản ấm – lạnh",
+        "en": "Warm–Cool Contrast"
+      },
+      "baseKey": "lavender",
+      "toneName": "5. Lavender Mist (Tím oải hương)",
+      "name": {
+        "vi": "Tím oải hương & Đồng trầm",
+        "en": "Lavender Mist & Warm Bronze"
+      },
+      "isDefault": false,
+      "scale": {
+        "50": "#F6F3FF",
+        "100": "#EDE6FF",
+        "200": "#E0D4FF",
+        "300": "#D8C8FF",
+        "400": "#C7B4FA",
+        "500": "#B496F5",
+        "600": "#9F7BEF",
+        "700": "#875FE6",
+        "800": "#6D43DE",
+        "900": "#5327CC"
+      },
+      "lightStep": 800,
+      "darkStep": 400,
+      "primary": {
+        "light": "#6D43DE",
+        "dark": "#C7B4FA"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#6D43DE",
+        "dark": "#D8C8FF"
+      },
+      "adjusted": [],
+      "darkPrimary50": "#300074",
+      "darkPrimary100": "#3C0B88",
+      "darkPrimary200": "#481E93",
+      "accent": {
+        "light": {
+          "bg": "#6A5E2F",
+          "fg": "#FFFFFF"
+        },
+        "dark": {
+          "bg": "#D7C68D",
+          "fg": "#3A3005"
+        }
+      },
+      "accentRule": {
+        "rule": "M3 Complement (C=24)",
+        "name": "Đồng trầm (Warm Bronze)"
+      },
+      "ratioStated": {
+        "accentLight": 6.5,
+        "accentDark": 7.7
+      },
+      "ratioComputed": {
+        "onPrimaryLight": 5.99,
+        "onPrimaryDark": 9.68,
+        "onAccentLight": 6.45,
+        "onAccentDark": 7.7
+      }
+    },
+    {
+      "order": 6,
+      "id": "amber-balanced",
+      "group": "balanced",
+      "groupLabel": {
+        "vi": "Tương phản ấm – lạnh",
+        "en": "Warm–Cool Contrast"
+      },
+      "baseKey": "amber",
+      "toneName": "6. Amber Glow (Vàng hổ phách)",
+      "name": {
+        "vi": "Vàng hổ phách & Xanh đá",
+        "en": "Amber Glow & Slate Blue"
+      },
+      "isDefault": false,
+      "scale": {
+        "50": "#FFF9EB",
+        "100": "#FFF1D6",
+        "200": "#FFE7B8",
+        "300": "#FFD28A",
+        "400": "#FFC464",
+        "500": "#FFB340",
+        "600": "#F59E2B",
+        "700": "#E6891D",
+        "800": "#C97415",
+        "900": "#9B5A0E"
+      },
+      "lightStep": 900,
+      "darkStep": 400,
+      "primary": {
+        "light": "#9B5A0E",
+        "dark": "#FFC464"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#9B5A0E",
+        "dark": "#FFD28A"
+      },
+      "adjusted": [],
+      "darkPrimary50": "#3A2000",
+      "darkPrimary100": "#482900",
+      "darkPrimary200": "#573300",
+      "accent": {
+        "light": {
+          "bg": "#3F6375",
+          "fg": "#FFFFFF"
+        },
+        "dark": {
+          "bg": "#A7CCE0",
+          "fg": "#0A3445"
+        }
+      },
+      "accentRule": {
+        "rule": "M3 Complement (C=24)",
+        "name": "Xanh đá (Slate Blue)"
+      },
+      "ratioStated": {
+        "accentLight": 6.5,
+        "accentDark": 7.8
+      },
+      "ratioComputed": {
+        "onPrimaryLight": 5.44,
+        "onPrimaryDark": 11.38,
+        "onAccentLight": 6.46,
+        "onAccentDark": 7.77
+      }
+    },
+    {
+      "order": 7,
+      "id": "ocean-harmonious",
+      "group": "harmonious",
+      "groupLabel": {
+        "vi": "Chuyển sắc đồng điệu",
+        "en": "Analogous Harmony"
+      },
+      "baseKey": "ocean",
+      "toneName": "1. Nordic Ocean (Biển Bắc Âu)",
+      "name": {
+        "vi": "Biển Bắc Âu & Mây chiều",
+        "en": "Nordic Ocean & Storm Dusk"
+      },
+      "isDefault": false,
+      "scale": {
+        "50": "#EAF5FF",
+        "100": "#CDE9FF",
+        "200": "#A7D5F5",
+        "300": "#8CB9D8",
+        "400": "#6E9BB9",
+        "500": "#527F9C",
+        "600": "#386682",
+        "700": "#1F506B",
+        "800": "#003B55",
+        "900": "#00293C"
+      },
+      "lightStep": 700,
+      "darkStep": 300,
+      "primary": {
+        "light": "#1F506B",
+        "dark": "#8CB9D8"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#1F506B",
+        "dark": "#8CB9D8"
+      },
+      "adjusted": [],
+      "darkPrimary50": "#00293C",
+      "darkPrimary100": "#00344C",
+      "darkPrimary200": "#00405B",
+      "accent": {
+        "light": {
+          "bg": "#62597C",
+          "fg": "#FFFFFF"
+        },
+        "dark": {
+          "bg": "#CCC1E9",
+          "fg": "#342B4B"
+        }
+      },
+      "accentRule": {
+        "rule": "M3 Tertiary (+60°, C=24)",
+        "name": "Mây chiều (Storm Dusk)"
+      },
+      "ratioStated": {
+        "accentLight": 6.5,
+        "accentDark": 7.8
+      },
+      "ratioComputed": {
+        "onPrimaryLight": 8.68,
+        "onPrimaryDark": 8.58,
+        "onAccentLight": 6.48,
+        "onAccentDark": 7.77
+      }
+    },
+    {
+      "order": 8,
+      "id": "navy-harmonious",
+      "group": "harmonious",
+      "groupLabel": {
+        "vi": "Chuyển sắc đồng điệu",
+        "en": "Analogous Harmony"
+      },
+      "baseKey": "navy",
+      "toneName": "2. Deep Navy (Hải quân trầm)",
+      "name": {
+        "vi": "Hải quân trầm & Tím mận",
+        "en": "Deep Navy & Muted Plum"
+      },
+      "isDefault": false,
+      "scale": {
+        "50": "#F1F3FF",
+        "100": "#DCE5FF",
+        "200": "#B6CCFF",
+        "300": "#92B0F1",
+        "400": "#7290CF",
+        "500": "#5371AE",
+        "600": "#34548E",
+        "700": "#133870",
+        "800": "#00285D",
+        "900": "#001C45"
+      },
+      "lightStep": 700,
+      "darkStep": 300,
+      "primary": {
+        "light": "#133870",
+        "dark": "#92B0F1"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#133870",
+        "dark": "#92B0F1"
+      },
+      "adjusted": [],
+      "darkPrimary50": "#002454",
+      "darkPrimary100": "#002E69",
+      "darkPrimary200": "#00397E",
+      "accent": {
+        "light": {
+          "bg": "#715574",
+          "fg": "#FFFFFF"
+        },
+        "dark": {
+          "bg": "#DEBCDF",
+          "fg": "#402843"
+        }
+      },
+      "accentRule": {
+        "rule": "M3 Tertiary (+60°, C=24)",
+        "name": "Tím mận khói (Muted Plum)"
+      },
+      "ratioStated": {
+        "accentLight": 6.5,
+        "accentDark": 7.7
+      },
+      "ratioComputed": {
+        "onPrimaryLight": 11.49,
+        "onPrimaryDark": 8.28,
+        "onAccentLight": 6.45,
+        "onAccentDark": 7.72
+      }
+    },
+    {
+      "order": 9,
+      "id": "mint-harmonious",
+      "group": "harmonious",
+      "groupLabel": {
+        "vi": "Chuyển sắc đồng điệu",
+        "en": "Analogous Harmony"
+      },
+      "baseKey": "mint",
+      "toneName": "3. Mint Breeze (Lục bạc hà)",
+      "name": {
+        "vi": "Lục bạc hà & Lam vịnh",
+        "en": "Mint Emerald & Fjord Teal"
+      },
+      "isDefault": false,
+      "scale": {
+        "50": "#E6FFF1",
+        "100": "#CFFEE0",
+        "200": "#A7FAD2",
+        "300": "#B6F7D4",
+        "400": "#86EFAC",
+        "500": "#4DE880",
+        "600": "#22C55E",
+        "700": "#16A34A",
+        "800": "#15803D",
+        "900": "#14532A"
+      },
+      "lightStep": 800,
+      "darkStep": 400,
+      "primary": {
+        "light": "#15803D",
+        "dark": "#86EFAC"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#15803D",
+        "dark": "#B6F7D4"
+      },
+      "adjusted": [
+        {
+          "field": "primaryText.light",
+          "design": "#15803D",
+          "value": "#14532A",
+          "reason": "D-61 (người yêu cầu chọn phương án a): giữ cơ chế chọn bậc của thiết kế, xét thêm các nền chữ thật sự nằm trên (bậc 100, page #F7F8F9, subtle #F1F2F4); giá trị thiết kế dưới 4,5:1 trên một trong các nền này"
+        }
+      ],
+      "darkPrimary50": "#002D0F",
+      "darkPrimary100": "#003915",
+      "darkPrimary200": "#00461B",
+      "accent": {
+        "light": {
+          "bg": "#39656D",
+          "fg": "#FFFFFF"
+        },
+        "dark": {
+          "bg": "#A1CED7",
+          "fg": "#00363D"
+        }
+      },
+      "accentRule": {
+        "rule": "M3 Tertiary (+60°, C=24)",
+        "name": "Lam vịnh (Fjord Teal)"
+      },
+      "ratioStated": {
+        "accentLight": 6.4,
+        "accentDark": 7.7
+      },
+      "ratioComputed": {
+        "onPrimaryLight": 5.02,
+        "onPrimaryDark": 12.77,
+        "onAccentLight": 6.45,
+        "onAccentDark": 7.73
+      }
+    },
+    {
+      "order": 10,
+      "id": "rose-harmonious",
+      "group": "harmonious",
+      "groupLabel": {
+        "vi": "Chuyển sắc đồng điệu",
+        "en": "Analogous Harmony"
+      },
+      "baseKey": "rose",
+      "toneName": "4. Rose Blush (Hồng mận)",
+      "name": {
+        "vi": "Hồng mận & Nâu mật",
+        "en": "Rose Berry & Caramel"
+      },
+      "isDefault": false,
+      "scale": {
+        "50": "#FEF2F6",
+        "100": "#FDE1EC",
+        "200": "#FCCADC",
+        "300": "#F9A8C4",
+        "400": "#F482A9",
+        "500": "#EC5E94",
+        "600": "#DC3D7C",
+        "700": "#C92866",
+        "800": "#A91F54",
+        "900": "#86193F"
+      },
+      "lightStep": 700,
+      "darkStep": 400,
+      "primary": {
+        "light": "#C92866",
+        "dark": "#F482A9"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#C92866",
+        "dark": "#F9A8C4"
+      },
+      "adjusted": [
+        {
+          "field": "primaryText.light",
+          "design": "#C92866",
+          "value": "#A91F54",
+          "reason": "D-61 (người yêu cầu chọn phương án a): giữ cơ chế chọn bậc của thiết kế, xét thêm các nền chữ thật sự nằm trên (bậc 100, page #F7F8F9, subtle #F1F2F4); giá trị thiết kế dưới 4,5:1 trên một trong các nền này"
+        }
+      ],
+      "darkPrimary50": "#510026",
+      "darkPrimary100": "#650030",
+      "darkPrimary200": "#79003B",
+      "accent": {
+        "light": {
+          "bg": "#7C5734",
+          "fg": "#FFFFFF"
+        },
+        "dark": {
+          "bg": "#EEBD93",
+          "fg": "#47290B"
+        }
+      },
+      "accentRule": {
+        "rule": "M3 Tertiary (+60°, C=24)",
+        "name": "Nâu mật (Caramel)"
+      },
+      "ratioStated": {
+        "accentLight": 6.4,
+        "accentDark": 7.8
+      },
+      "ratioComputed": {
+        "onPrimaryLight": 5.28,
+        "onPrimaryDark": 7.35,
+        "onAccentLight": 6.42,
+        "onAccentDark": 7.76
+      }
+    },
+    {
+      "order": 11,
+      "id": "lavender-harmonious",
+      "group": "harmonious",
+      "groupLabel": {
+        "vi": "Chuyển sắc đồng điệu",
+        "en": "Analogous Harmony"
+      },
+      "baseKey": "lavender",
+      "toneName": "5. Lavender Mist (Tím oải hương)",
+      "name": {
+        "vi": "Tím oải hương & Hồng khói",
+        "en": "Lavender Mist & Dusty Rose"
+      },
+      "isDefault": false,
+      "scale": {
+        "50": "#F6F3FF",
+        "100": "#EDE6FF",
+        "200": "#E0D4FF",
+        "300": "#D8C8FF",
+        "400": "#C7B4FA",
+        "500": "#B496F5",
+        "600": "#9F7BEF",
+        "700": "#875FE6",
+        "800": "#6D43DE",
+        "900": "#5327CC"
+      },
+      "lightStep": 800,
+      "darkStep": 400,
+      "primary": {
+        "light": "#6D43DE",
+        "dark": "#C7B4FA"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#6D43DE",
+        "dark": "#D8C8FF"
+      },
+      "adjusted": [],
+      "darkPrimary50": "#300074",
+      "darkPrimary100": "#3C0B88",
+      "darkPrimary200": "#481E93",
+      "accent": {
+        "light": {
+          "bg": "#7E525F",
+          "fg": "#FFFFFF"
+        },
+        "dark": {
+          "bg": "#F0B8C6",
+          "fg": "#4A2531"
+        }
+      },
+      "accentRule": {
+        "rule": "M3 Tertiary (+60°, C=24)",
+        "name": "Hồng khói (Dusty Rose)"
+      },
+      "ratioStated": {
+        "accentLight": 6.4,
+        "accentDark": 7.7
+      },
+      "ratioComputed": {
+        "onPrimaryLight": 5.99,
+        "onPrimaryDark": 9.68,
+        "onAccentLight": 6.44,
+        "onAccentDark": 7.73
+      }
+    },
+    {
+      "order": 12,
+      "id": "amber-harmonious",
+      "group": "harmonious",
+      "groupLabel": {
+        "vi": "Chuyển sắc đồng điệu",
+        "en": "Analogous Harmony"
+      },
+      "baseKey": "amber",
+      "toneName": "6. Amber Glow (Vàng hổ phách)",
+      "name": {
+        "vi": "Vàng hổ phách & Rêu ô-liu",
+        "en": "Amber Glow & Olive Moss"
+      },
+      "isDefault": false,
+      "scale": {
+        "50": "#FFF9EB",
+        "100": "#FFF1D6",
+        "200": "#FFE7B8",
+        "300": "#FFD28A",
+        "400": "#FFC464",
+        "500": "#FFB340",
+        "600": "#F59E2B",
+        "700": "#E6891D",
+        "800": "#C97415",
+        "900": "#9B5A0E"
+      },
+      "lightStep": 900,
+      "darkStep": 400,
+      "primary": {
+        "light": "#9B5A0E",
+        "dark": "#FFC464"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#9B5A0E",
+        "dark": "#FFD28A"
+      },
+      "adjusted": [],
+      "darkPrimary50": "#3A2000",
+      "darkPrimary100": "#482900",
+      "darkPrimary200": "#573300",
+      "accent": {
+        "light": {
+          "bg": "#56633B",
+          "fg": "#FFFFFF"
+        },
+        "dark": {
+          "bg": "#BDCC9C",
+          "fg": "#293411"
+        }
+      },
+      "accentRule": {
+        "rule": "M3 Tertiary (+60°, C=24)",
+        "name": "Rêu ô-liu (Olive Moss)"
+      },
+      "ratioStated": {
+        "accentLight": 6.5,
+        "accentDark": 7.7
+      },
+      "ratioComputed": {
+        "onPrimaryLight": 5.44,
+        "onPrimaryDark": 11.38,
+        "onAccentLight": 6.47,
+        "onAccentDark": 7.71
+      }
+    },
+    {
+      "order": 13,
+      "id": "ocean-tonal",
+      "group": "tonal",
+      "groupLabel": {
+        "vi": "Đồng tông tối giản",
+        "en": "Minimal Tonal"
+      },
+      "baseKey": "ocean",
+      "toneName": "1. Nordic Ocean (Biển Bắc Âu)",
+      "name": {
+        "vi": "Biển Bắc Âu · Đồng tông",
+        "en": "Nordic Ocean · Tonal"
+      },
+      "isDefault": false,
+      "scale": {
+        "50": "#EAF5FF",
+        "100": "#CDE9FF",
+        "200": "#A7D5F5",
+        "300": "#8CB9D8",
+        "400": "#6E9BB9",
+        "500": "#527F9C",
+        "600": "#386682",
+        "700": "#1F506B",
+        "800": "#003B55",
+        "900": "#00293C"
+      },
+      "lightStep": 700,
+      "darkStep": 300,
+      "primary": {
+        "light": "#1F506B",
+        "dark": "#8CB9D8"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#1F506B",
+        "dark": "#8CB9D8"
+      },
+      "adjusted": [],
+      "darkPrimary50": "#00293C",
+      "darkPrimary100": "#00344C",
+      "darkPrimary200": "#00405B",
+      "accent": {
+        "light": {
+          "bg": "#D2E5F5",
+          "fg": "#0B1D29"
+        },
+        "dark": {
+          "bg": "#374955",
+          "fg": "#D2E5F5"
+        }
+      },
+      "accentRule": {
+        "rule": "M3 Secondary Tonal (Cùng H=238°, C=16)",
+        "name": "FilledTonalButton"
+      },
+      "ratioStated": {
+        "accentLight": 13.3,
+        "accentDark": 7.2
+      },
+      "ratioComputed": {
+        "onPrimaryLight": 8.68,
+        "onPrimaryDark": 8.58,
+        "onAccentLight": 13.31,
+        "onAccentDark": 7.24
+      }
+    },
+    {
+      "order": 14,
+      "id": "navy-tonal",
+      "group": "tonal",
+      "groupLabel": {
+        "vi": "Đồng tông tối giản",
+        "en": "Minimal Tonal"
+      },
+      "baseKey": "navy",
+      "toneName": "2. Deep Navy (Hải quân trầm)",
+      "name": {
+        "vi": "Hải quân trầm · Đồng tông",
+        "en": "Deep Navy · Tonal"
+      },
+      "isDefault": false,
+      "scale": {
+        "50": "#F1F3FF",
+        "100": "#DCE5FF",
+        "200": "#B6CCFF",
+        "300": "#92B0F1",
+        "400": "#7290CF",
+        "500": "#5371AE",
+        "600": "#34548E",
+        "700": "#133870",
+        "800": "#00285D",
+        "900": "#001C45"
+      },
+      "lightStep": 700,
+      "darkStep": 300,
+      "primary": {
+        "light": "#133870",
+        "dark": "#92B0F1"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#133870",
+        "dark": "#92B0F1"
+      },
+      "adjusted": [],
+      "darkPrimary50": "#002454",
+      "darkPrimary100": "#002E69",
+      "darkPrimary200": "#00397E",
+      "accent": {
+        "light": {
+          "bg": "#DBE2F9",
+          "fg": "#141B2C"
+        },
+        "dark": {
+          "bg": "#3F4759",
+          "fg": "#DBE2F9"
+        }
+      },
+      "accentRule": {
+        "rule": "M3 Secondary Tonal (Cùng H=266°, C=16)",
+        "name": "FilledTonalButton"
+      },
+      "ratioStated": {
+        "accentLight": 13.3,
+        "accentDark": 7.2
+      },
+      "ratioComputed": {
+        "onPrimaryLight": 11.49,
+        "onPrimaryDark": 8.28,
+        "onAccentLight": 13.3,
+        "onAccentDark": 7.2
+      }
+    },
+    {
+      "order": 15,
+      "id": "mint-tonal",
+      "group": "tonal",
+      "groupLabel": {
+        "vi": "Đồng tông tối giản",
+        "en": "Minimal Tonal"
+      },
+      "baseKey": "mint",
+      "toneName": "3. Mint Breeze (Lục bạc hà)",
+      "name": {
+        "vi": "Lục bạc hà · Đồng tông",
+        "en": "Mint Emerald · Tonal"
+      },
+      "isDefault": false,
+      "scale": {
+        "50": "#E6FFF1",
+        "100": "#CFFEE0",
+        "200": "#A7FAD2",
+        "300": "#B6F7D4",
+        "400": "#86EFAC",
+        "500": "#4DE880",
+        "600": "#22C55E",
+        "700": "#16A34A",
+        "800": "#15803D",
+        "900": "#14532A"
+      },
+      "lightStep": 800,
+      "darkStep": 400,
+      "primary": {
+        "light": "#15803D",
+        "dark": "#86EFAC"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#15803D",
+        "dark": "#B6F7D4"
+      },
+      "adjusted": [
+        {
+          "field": "primaryText.light",
+          "design": "#15803D",
+          "value": "#14532A",
+          "reason": "D-61 (người yêu cầu chọn phương án a): giữ cơ chế chọn bậc của thiết kế, xét thêm các nền chữ thật sự nằm trên (bậc 100, page #F7F8F9, subtle #F1F2F4); giá trị thiết kế dưới 4,5:1 trên một trong các nền này"
+        }
+      ],
+      "darkPrimary50": "#002D0F",
+      "darkPrimary100": "#003915",
+      "darkPrimary200": "#00461B",
+      "accent": {
+        "light": {
+          "bg": "#D4E8D1",
+          "fg": "#0F1F11"
+        },
+        "dark": {
+          "bg": "#394B3A",
+          "fg": "#D4E8D1"
+        }
+      },
+      "accentRule": {
+        "rule": "M3 Secondary Tonal (Cùng H=151°, C=16)",
+        "name": "FilledTonalButton"
+      },
+      "ratioStated": {
+        "accentLight": 13.3,
+        "accentDark": 7.3
+      },
+      "ratioComputed": {
+        "onPrimaryLight": 5.02,
+        "onPrimaryDark": 12.77,
+        "onAccentLight": 13.28,
+        "onAccentDark": 7.26
+      }
+    },
+    {
+      "order": 16,
+      "id": "rose-tonal",
+      "group": "tonal",
+      "groupLabel": {
+        "vi": "Đồng tông tối giản",
+        "en": "Minimal Tonal"
+      },
+      "baseKey": "rose",
+      "toneName": "4. Rose Blush (Hồng mận)",
+      "name": {
+        "vi": "Hồng mận · Đồng tông",
+        "en": "Rose Berry · Tonal"
+      },
+      "isDefault": false,
+      "scale": {
+        "50": "#FEF2F6",
+        "100": "#FDE1EC",
+        "200": "#FCCADC",
+        "300": "#F9A8C4",
+        "400": "#F482A9",
+        "500": "#EC5E94",
+        "600": "#DC3D7C",
+        "700": "#C92866",
+        "800": "#A91F54",
+        "900": "#86193F"
+      },
+      "lightStep": 700,
+      "darkStep": 400,
+      "primary": {
+        "light": "#C92866",
+        "dark": "#F482A9"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#C92866",
+        "dark": "#F9A8C4"
+      },
+      "adjusted": [
+        {
+          "field": "primaryText.light",
+          "design": "#C92866",
+          "value": "#A91F54",
+          "reason": "D-61 (người yêu cầu chọn phương án a): giữ cơ chế chọn bậc của thiết kế, xét thêm các nền chữ thật sự nằm trên (bậc 100, page #F7F8F9, subtle #F1F2F4); giá trị thiết kế dưới 4,5:1 trên một trong các nền này"
+        }
+      ],
+      "darkPrimary50": "#510026",
+      "darkPrimary100": "#650030",
+      "darkPrimary200": "#79003B",
+      "accent": {
+        "light": {
+          "bg": "#FFD9E1",
+          "fg": "#2B151B"
+        },
+        "dark": {
+          "bg": "#5B3F46",
+          "fg": "#FFD9E1"
+        }
+      },
+      "accentRule": {
+        "rule": "M3 Secondary Tonal (Cùng H=2°, C=16)",
+        "name": "FilledTonalButton"
+      },
+      "ratioStated": {
+        "accentLight": 13.3,
+        "accentDark": 7.2
+      },
+      "ratioComputed": {
+        "onPrimaryLight": 5.28,
+        "onPrimaryDark": 7.35,
+        "onAccentLight": 13.27,
+        "onAccentDark": 7.25
+      }
+    },
+    {
+      "order": 17,
+      "id": "lavender-tonal",
+      "group": "tonal",
+      "groupLabel": {
+        "vi": "Đồng tông tối giản",
+        "en": "Minimal Tonal"
+      },
+      "baseKey": "lavender",
+      "toneName": "5. Lavender Mist (Tím oải hương)",
+      "name": {
+        "vi": "Tím oải hương · Đồng tông",
+        "en": "Lavender Mist · Tonal"
+      },
+      "isDefault": false,
+      "scale": {
+        "50": "#F6F3FF",
+        "100": "#EDE6FF",
+        "200": "#E0D4FF",
+        "300": "#D8C8FF",
+        "400": "#C7B4FA",
+        "500": "#B496F5",
+        "600": "#9F7BEF",
+        "700": "#875FE6",
+        "800": "#6D43DE",
+        "900": "#5327CC"
+      },
+      "lightStep": 800,
+      "darkStep": 400,
+      "primary": {
+        "light": "#6D43DE",
+        "dark": "#C7B4FA"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#6D43DE",
+        "dark": "#D8C8FF"
+      },
+      "adjusted": [],
+      "darkPrimary50": "#300074",
+      "darkPrimary100": "#3C0B88",
+      "darkPrimary200": "#481E93",
+      "accent": {
+        "light": {
+          "bg": "#E9DEF8",
+          "fg": "#1E192B"
+        },
+        "dark": {
+          "bg": "#4A4358",
+          "fg": "#E9DEF8"
+        }
+      },
+      "accentRule": {
+        "rule": "M3 Secondary Tonal (Cùng H=301°, C=16)",
+        "name": "FilledTonalButton"
+      },
+      "ratioStated": {
+        "accentLight": 13.2,
+        "accentDark": 7.3
+      },
+      "ratioComputed": {
+        "onPrimaryLight": 5.99,
+        "onPrimaryDark": 9.68,
+        "onAccentLight": 13.24,
+        "onAccentDark": 7.28
+      }
+    },
+    {
+      "order": 18,
+      "id": "amber-tonal",
+      "group": "tonal",
+      "groupLabel": {
+        "vi": "Đồng tông tối giản",
+        "en": "Minimal Tonal"
+      },
+      "baseKey": "amber",
+      "toneName": "6. Amber Glow (Vàng hổ phách)",
+      "name": {
+        "vi": "Vàng hổ phách · Đồng tông",
+        "en": "Amber Glow · Tonal"
+      },
+      "isDefault": false,
+      "scale": {
+        "50": "#FFF9EB",
+        "100": "#FFF1D6",
+        "200": "#FFE7B8",
+        "300": "#FFD28A",
+        "400": "#FFC464",
+        "500": "#FFB340",
+        "600": "#F59E2B",
+        "700": "#E6891D",
+        "800": "#C97415",
+        "900": "#9B5A0E"
+      },
+      "lightStep": 900,
+      "darkStep": 400,
+      "primary": {
+        "light": "#9B5A0E",
+        "dark": "#FFC464"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#9B5A0E",
+        "dark": "#FFD28A"
+      },
+      "adjusted": [],
+      "darkPrimary50": "#3A2000",
+      "darkPrimary100": "#482900",
+      "darkPrimary200": "#573300",
+      "accent": {
+        "light": {
+          "bg": "#FEDDBD",
+          "fg": "#281805"
+        },
+        "dark": {
+          "bg": "#58432C",
+          "fg": "#FEDDBD"
+        }
+      },
+      "accentRule": {
+        "rule": "M3 Secondary Tonal (Cùng H=67°, C=16)",
+        "name": "FilledTonalButton"
+      },
+      "ratioStated": {
+        "accentLight": 13.3,
+        "accentDark": 7.2
+      },
+      "ratioComputed": {
+        "onPrimaryLight": 5.44,
+        "onPrimaryDark": 11.38,
+        "onAccentLight": 13.32,
+        "onAccentDark": 7.23
+      }
+    }
+  ],
+  "tones": [
+    {
+      "name": "1. Nordic Ocean (Biển Bắc Âu)",
+      "tag": "Từ ảnh biển · Mặc định",
+      "scale": {
+        "50": "#EAF5FF",
+        "100": "#CDE9FF",
+        "200": "#A7D5F5",
+        "300": "#8CB9D8",
+        "400": "#6E9BB9",
+        "500": "#527F9C",
+        "600": "#386682",
+        "700": "#1F506B",
+        "800": "#003B55",
+        "900": "#00293C"
+      },
+      "lightStep": 700,
+      "darkStep": 300,
+      "primary": {
+        "light": "#1F506B",
+        "dark": "#8CB9D8"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#1F506B",
+        "dark": "#8CB9D8"
+      },
+      "p50": {
+        "light": "#EAF5FF",
+        "dark": "#0E1C26"
+      },
+      "p600": {
+        "light": "#386682",
+        "dark": "#527F9C"
+      },
+      "hero": {
+        "light": [
+          "#003B55",
+          "#1F506B"
+        ],
+        "dark": [
+          "#0C222F",
+          "#163749"
+        ]
+      },
+      "rules": {
+        "r1": {
+          "rule": "M3 Tertiary (+60°, C=24)",
+          "name": "Mây chiều (Storm Dusk)",
+          "light": {
+            "bg": "#62597C",
+            "fg": "#FFFFFF",
+            "ratioStated": 6.5
+          },
+          "dark": {
+            "bg": "#CCC1E9",
+            "fg": "#342B4B",
+            "ratioStated": 7.8
+          }
+        },
+        "r2": {
+          "rule": "M3 Complement (C=24)",
+          "name": "Gỗ lũa ấm (Driftwood)",
+          "light": {
+            "bg": "#7B5734",
+            "fg": "#FFFFFF",
+            "ratioStated": 6.5
+          },
+          "dark": {
+            "bg": "#EEBD92",
+            "fg": "#472A0A",
+            "ratioStated": 7.7
+          }
+        },
+        "r3": {
+          "rule": "M3 Secondary Tonal (Cùng H=238°, C=16)",
+          "name": "FilledTonalButton",
+          "light": {
+            "bg": "#D2E5F5",
+            "fg": "#0B1D29",
+            "ratioStated": 13.3
+          },
+          "dark": {
+            "bg": "#374955",
+            "fg": "#D2E5F5",
+            "ratioStated": 7.2
+          }
+        }
+      }
+    },
+    {
+      "name": "2. Deep Navy (Hải quân trầm)",
+      "tag": "Đã hạ về Dark Navy",
+      "scale": {
+        "50": "#F1F3FF",
+        "100": "#DCE5FF",
+        "200": "#B6CCFF",
+        "300": "#92B0F1",
+        "400": "#7290CF",
+        "500": "#5371AE",
+        "600": "#34548E",
+        "700": "#133870",
+        "800": "#00285D",
+        "900": "#001C45"
+      },
+      "lightStep": 700,
+      "darkStep": 300,
+      "primary": {
+        "light": "#133870",
+        "dark": "#92B0F1"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#133870",
+        "dark": "#92B0F1"
+      },
+      "p50": {
+        "light": "#F1F3FF",
+        "dark": "#101A2E"
+      },
+      "p600": {
+        "light": "#34548E",
+        "dark": "#5371AE"
+      },
+      "hero": {
+        "light": [
+          "#00285D",
+          "#133870"
+        ],
+        "dark": [
+          "#0F1E3A",
+          "#1C325A"
+        ]
+      },
+      "rules": {
+        "r1": {
+          "rule": "M3 Tertiary (+60°, C=24)",
+          "name": "Tím mận khói (Muted Plum)",
+          "light": {
+            "bg": "#715574",
+            "fg": "#FFFFFF",
+            "ratioStated": 6.5
+          },
+          "dark": {
+            "bg": "#DEBCDF",
+            "fg": "#402843",
+            "ratioStated": 7.7
+          }
+        },
+        "r2": {
+          "rule": "M3 Complement (C=24)",
+          "name": "Đất nung trầm (Terracotta)",
+          "light": {
+            "bg": "#775930",
+            "fg": "#FFFFFF",
+            "ratioStated": 6.4
+          },
+          "dark": {
+            "bg": "#E7C08E",
+            "fg": "#432C06",
+            "ratioStated": 7.7
+          }
+        },
+        "r3": {
+          "rule": "M3 Secondary Tonal (Cùng H=266°, C=16)",
+          "name": "FilledTonalButton",
+          "light": {
+            "bg": "#DBE2F9",
+            "fg": "#141B2C",
+            "ratioStated": 13.3
+          },
+          "dark": {
+            "bg": "#3F4759",
+            "fg": "#DBE2F9",
+            "ratioStated": 7.2
+          }
+        }
+      }
+    },
+    {
+      "name": "3. Mint Breeze (Lục bạc hà)",
+      "tag": "Giữ #3 · 05/10",
+      "scale": {
+        "50": "#E6FFF1",
+        "100": "#CFFEE0",
+        "200": "#A7FAD2",
+        "300": "#B6F7D4",
+        "400": "#86EFAC",
+        "500": "#4DE880",
+        "600": "#22C55E",
+        "700": "#16A34A",
+        "800": "#15803D",
+        "900": "#14532A"
+      },
+      "lightStep": 800,
+      "darkStep": 400,
+      "primary": {
+        "light": "#15803D",
+        "dark": "#86EFAC"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#15803D",
+        "dark": "#B6F7D4"
+      },
+      "p50": {
+        "light": "#E6FFF1",
+        "dark": "#01220A"
+      },
+      "p600": {
+        "light": "#16A34A",
+        "dark": "#4DE880"
+      },
+      "hero": {
+        "light": [
+          "#14532A",
+          "#15803D"
+        ],
+        "dark": [
+          "#00270C",
+          "#003F17"
+        ]
+      },
+      "rules": {
+        "r1": {
+          "rule": "M3 Tertiary (+60°, C=24)",
+          "name": "Lam vịnh (Fjord Teal)",
+          "light": {
+            "bg": "#39656D",
+            "fg": "#FFFFFF",
+            "ratioStated": 6.4
+          },
+          "dark": {
+            "bg": "#A1CED7",
+            "fg": "#00363D",
+            "ratioStated": 7.7
+          }
+        },
+        "r2": {
+          "rule": "M3 Complement (C=24)",
+          "name": "Gỗ hồng mộc (Rosewood)",
+          "light": {
+            "bg": "#82524B",
+            "fg": "#FFFFFF",
+            "ratioStated": 6.4
+          },
+          "dark": {
+            "bg": "#F5B8AF",
+            "fg": "#4C2520",
+            "ratioStated": 7.8
+          }
+        },
+        "r3": {
+          "rule": "M3 Secondary Tonal (Cùng H=151°, C=16)",
+          "name": "FilledTonalButton",
+          "light": {
+            "bg": "#D4E8D1",
+            "fg": "#0F1F11",
+            "ratioStated": 13.3
+          },
+          "dark": {
+            "bg": "#394B3A",
+            "fg": "#D4E8D1",
+            "ratioStated": 7.3
+          }
+        }
+      }
+    },
+    {
+      "name": "4. Rose Blush (Hồng mận)",
+      "tag": "Giữ #4 · 06/10",
+      "scale": {
+        "50": "#FEF2F6",
+        "100": "#FDE1EC",
+        "200": "#FCCADC",
+        "300": "#F9A8C4",
+        "400": "#F482A9",
+        "500": "#EC5E94",
+        "600": "#DC3D7C",
+        "700": "#C92866",
+        "800": "#A91F54",
+        "900": "#86193F"
+      },
+      "lightStep": 700,
+      "darkStep": 400,
+      "primary": {
+        "light": "#C92866",
+        "dark": "#F482A9"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#C92866",
+        "dark": "#F9A8C4"
+      },
+      "p50": {
+        "light": "#FEF2F6",
+        "dark": "#300C19"
+      },
+      "p600": {
+        "light": "#DC3D7C",
+        "dark": "#EC5E94"
+      },
+      "hero": {
+        "light": [
+          "#A91F54",
+          "#C92866"
+        ],
+        "dark": [
+          "#3B091D",
+          "#5C102F"
+        ]
+      },
+      "rules": {
+        "r1": {
+          "rule": "M3 Tertiary (+60°, C=24)",
+          "name": "Nâu mật (Caramel)",
+          "light": {
+            "bg": "#7C5734",
+            "fg": "#FFFFFF",
+            "ratioStated": 6.4
+          },
+          "dark": {
+            "bg": "#EEBD93",
+            "fg": "#47290B",
+            "ratioStated": 7.8
+          }
+        },
+        "r2": {
+          "rule": "M3 Complement (C=24)",
+          "name": "Rêu xô thơm (Forest Sage)",
+          "light": {
+            "bg": "#496547",
+            "fg": "#FFFFFF",
+            "ratioStated": 6.5
+          },
+          "dark": {
+            "bg": "#B0CFAA",
+            "fg": "#1C361C",
+            "ratioStated": 7.7
+          }
+        },
+        "r3": {
+          "rule": "M3 Secondary Tonal (Cùng H=2°, C=16)",
+          "name": "FilledTonalButton",
+          "light": {
+            "bg": "#FFD9E1",
+            "fg": "#2B151B",
+            "ratioStated": 13.3
+          },
+          "dark": {
+            "bg": "#5B3F46",
+            "fg": "#FFD9E1",
+            "ratioStated": 7.2
+          }
+        }
+      }
+    },
+    {
+      "name": "5. Lavender Mist (Tím oải hương)",
+      "tag": "Thay Indigo Dusk · 03/10",
+      "scale": {
+        "50": "#F6F3FF",
+        "100": "#EDE6FF",
+        "200": "#E0D4FF",
+        "300": "#D8C8FF",
+        "400": "#C7B4FA",
+        "500": "#B496F5",
+        "600": "#9F7BEF",
+        "700": "#875FE6",
+        "800": "#6D43DE",
+        "900": "#5327CC"
+      },
+      "lightStep": 800,
+      "darkStep": 400,
+      "primary": {
+        "light": "#6D43DE",
+        "dark": "#C7B4FA"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#6D43DE",
+        "dark": "#D8C8FF"
+      },
+      "p50": {
+        "light": "#F6F3FF",
+        "dark": "#1D1333"
+      },
+      "p600": {
+        "light": "#9F7BEF",
+        "dark": "#B496F5"
+      },
+      "hero": {
+        "light": [
+          "#5327CC",
+          "#6D43DE"
+        ],
+        "dark": [
+          "#231440",
+          "#392263"
+        ]
+      },
+      "rules": {
+        "r1": {
+          "rule": "M3 Tertiary (+60°, C=24)",
+          "name": "Hồng khói (Dusty Rose)",
+          "light": {
+            "bg": "#7E525F",
+            "fg": "#FFFFFF",
+            "ratioStated": 6.4
+          },
+          "dark": {
+            "bg": "#F0B8C6",
+            "fg": "#4A2531",
+            "ratioStated": 7.7
+          }
+        },
+        "r2": {
+          "rule": "M3 Complement (C=24)",
+          "name": "Đồng trầm (Warm Bronze)",
+          "light": {
+            "bg": "#6A5E2F",
+            "fg": "#FFFFFF",
+            "ratioStated": 6.5
+          },
+          "dark": {
+            "bg": "#D7C68D",
+            "fg": "#3A3005",
+            "ratioStated": 7.7
+          }
+        },
+        "r3": {
+          "rule": "M3 Secondary Tonal (Cùng H=301°, C=16)",
+          "name": "FilledTonalButton",
+          "light": {
+            "bg": "#E9DEF8",
+            "fg": "#1E192B",
+            "ratioStated": 13.2
+          },
+          "dark": {
+            "bg": "#4A4358",
+            "fg": "#E9DEF8",
+            "ratioStated": 7.3
+          }
+        }
+      }
+    },
+    {
+      "name": "6. Amber Glow (Vàng hổ phách)",
+      "tag": "Giữ #6 · 10/10",
+      "scale": {
+        "50": "#FFF9EB",
+        "100": "#FFF1D6",
+        "200": "#FFE7B8",
+        "300": "#FFD28A",
+        "400": "#FFC464",
+        "500": "#FFB340",
+        "600": "#F59E2B",
+        "700": "#E6891D",
+        "800": "#C97415",
+        "900": "#9B5A0E"
+      },
+      "lightStep": 900,
+      "darkStep": 400,
+      "primary": {
+        "light": "#9B5A0E",
+        "dark": "#FFC464"
+      },
+      "onPrimary": {
+        "light": "#FFFFFF",
+        "dark": "#11181C"
+      },
+      "primaryText": {
+        "light": "#9B5A0E",
+        "dark": "#FFD28A"
+      },
+      "p50": {
+        "light": "#FFF9EB",
+        "dark": "#291500"
+      },
+      "p600": {
+        "light": "#C97415",
+        "dark": "#FFB340"
+      },
+      "hero": {
+        "light": [
+          "#9B5A0E",
+          "#9B5A0E"
+        ],
+        "dark": [
+          "#2F1900",
+          "#4A2B00"
+        ]
+      },
+      "rules": {
+        "r1": {
+          "rule": "M3 Tertiary (+60°, C=24)",
+          "name": "Rêu ô-liu (Olive Moss)",
+          "light": {
+            "bg": "#56633B",
+            "fg": "#FFFFFF",
+            "ratioStated": 6.5
+          },
+          "dark": {
+            "bg": "#BDCC9C",
+            "fg": "#293411",
+            "ratioStated": 7.7
+          }
+        },
+        "r2": {
+          "rule": "M3 Complement (C=24)",
+          "name": "Xanh đá (Slate Blue)",
+          "light": {
+            "bg": "#3F6375",
+            "fg": "#FFFFFF",
+            "ratioStated": 6.5
+          },
+          "dark": {
+            "bg": "#A7CCE0",
+            "fg": "#0A3445",
+            "ratioStated": 7.8
+          }
+        },
+        "r3": {
+          "rule": "M3 Secondary Tonal (Cùng H=67°, C=16)",
+          "name": "FilledTonalButton",
+          "light": {
+            "bg": "#FEDDBD",
+            "fg": "#281805",
+            "ratioStated": 13.3
+          },
+          "dark": {
+            "bg": "#58432C",
+            "fg": "#FEDDBD",
+            "ratioStated": 7.2
+          }
+        }
+      }
+    }
+  ],
+  "discrepancies": [
+    {
+      "preset": "ocean-balanced",
+      "field": "primary50.dark",
+      "man-tuy-chinh-giao-dien-admin-18-bo.html": "#00293C",
+      "phoi-mau-sau-khi-ra-9d2e.html": "#0E1C26"
+    },
+    {
+      "preset": "navy-balanced",
+      "field": "primary50.dark",
+      "man-tuy-chinh-giao-dien-admin-18-bo.html": "#002454",
+      "phoi-mau-sau-khi-ra-9d2e.html": "#101A2E"
+    },
+    {
+      "preset": "mint-balanced",
+      "field": "primary50.dark",
+      "man-tuy-chinh-giao-dien-admin-18-bo.html": "#002D0F",
+      "phoi-mau-sau-khi-ra-9d2e.html": "#01220A"
+    },
+    {
+      "preset": "rose-balanced",
+      "field": "primary50.dark",
+      "man-tuy-chinh-giao-dien-admin-18-bo.html": "#510026",
+      "phoi-mau-sau-khi-ra-9d2e.html": "#300C19"
+    },
+    {
+      "preset": "lavender-balanced",
+      "field": "primary50.dark",
+      "man-tuy-chinh-giao-dien-admin-18-bo.html": "#300074",
+      "phoi-mau-sau-khi-ra-9d2e.html": "#1D1333"
+    },
+    {
+      "preset": "amber-balanced",
+      "field": "primary50.dark",
+      "man-tuy-chinh-giao-dien-admin-18-bo.html": "#3A2000",
+      "phoi-mau-sau-khi-ra-9d2e.html": "#291500"
+    },
+    {
+      "preset": "ocean-harmonious",
+      "field": "primary50.dark",
+      "man-tuy-chinh-giao-dien-admin-18-bo.html": "#00293C",
+      "phoi-mau-sau-khi-ra-9d2e.html": "#0E1C26"
+    },
+    {
+      "preset": "navy-harmonious",
+      "field": "primary50.dark",
+      "man-tuy-chinh-giao-dien-admin-18-bo.html": "#002454",
+      "phoi-mau-sau-khi-ra-9d2e.html": "#101A2E"
+    },
+    {
+      "preset": "mint-harmonious",
+      "field": "primary50.dark",
+      "man-tuy-chinh-giao-dien-admin-18-bo.html": "#002D0F",
+      "phoi-mau-sau-khi-ra-9d2e.html": "#01220A"
+    },
+    {
+      "preset": "rose-harmonious",
+      "field": "primary50.dark",
+      "man-tuy-chinh-giao-dien-admin-18-bo.html": "#510026",
+      "phoi-mau-sau-khi-ra-9d2e.html": "#300C19"
+    },
+    {
+      "preset": "lavender-harmonious",
+      "field": "primary50.dark",
+      "man-tuy-chinh-giao-dien-admin-18-bo.html": "#300074",
+      "phoi-mau-sau-khi-ra-9d2e.html": "#1D1333"
+    },
+    {
+      "preset": "amber-harmonious",
+      "field": "primary50.dark",
+      "man-tuy-chinh-giao-dien-admin-18-bo.html": "#3A2000",
+      "phoi-mau-sau-khi-ra-9d2e.html": "#291500"
+    },
+    {
+      "preset": "ocean-tonal",
+      "field": "primary50.dark",
+      "man-tuy-chinh-giao-dien-admin-18-bo.html": "#00293C",
+      "phoi-mau-sau-khi-ra-9d2e.html": "#0E1C26"
+    },
+    {
+      "preset": "navy-tonal",
+      "field": "primary50.dark",
+      "man-tuy-chinh-giao-dien-admin-18-bo.html": "#002454",
+      "phoi-mau-sau-khi-ra-9d2e.html": "#101A2E"
+    },
+    {
+      "preset": "mint-tonal",
+      "field": "primary50.dark",
+      "man-tuy-chinh-giao-dien-admin-18-bo.html": "#002D0F",
+      "phoi-mau-sau-khi-ra-9d2e.html": "#01220A"
+    },
+    {
+      "preset": "rose-tonal",
+      "field": "primary50.dark",
+      "man-tuy-chinh-giao-dien-admin-18-bo.html": "#510026",
+      "phoi-mau-sau-khi-ra-9d2e.html": "#300C19"
+    },
+    {
+      "preset": "lavender-tonal",
+      "field": "primary50.dark",
+      "man-tuy-chinh-giao-dien-admin-18-bo.html": "#300074",
+      "phoi-mau-sau-khi-ra-9d2e.html": "#1D1333"
+    },
+    {
+      "preset": "amber-tonal",
+      "field": "primary50.dark",
+      "man-tuy-chinh-giao-dien-admin-18-bo.html": "#3A2000",
+      "phoi-mau-sau-khi-ra-9d2e.html": "#291500"
+    }
+  ],
+  "designScript": "var PRESETS = [{\"id\":\"ocean-balanced\",\"group\":\"balanced\",\"baseKey\":\"ocean\",\"isDefault\":true,\"nameVi\":\"Biển Bắc Âu & Gỗ lũa\",\"nameEn\":\"Nordic Ocean & Driftwood\",\"scale\":{\"50\":\"#EAF5FF\",\"100\":\"#CDE9FF\",\"200\":\"#A7D5F5\",\"300\":\"#8CB9D8\",\"400\":\"#6E9BB9\",\"500\":\"#527F9C\",\"600\":\"#386682\",\"700\":\"#1F506B\",\"800\":\"#003B55\",\"900\":\"#00293C\"},\"lightStep\":700,\"darkStep\":300,\"dP50\":\"#00293C\",\"dP100\":\"#00344C\",\"dP200\":\"#00405B\",\"acc\":{\"lBg\":\"#7B5734\",\"lFg\":\"#FFFFFF\",\"dBg\":\"#EEBD92\",\"dFg\":\"#472A0A\"}},{\"id\":\"navy-balanced\",\"group\":\"balanced\",\"baseKey\":\"navy\",\"isDefault\":false,\"nameVi\":\"Hải quân trầm & Đất nung\",\"nameEn\":\"Deep Navy & Terracotta\",\"scale\":{\"50\":\"#F1F3FF\",\"100\":\"#DCE5FF\",\"200\":\"#B6CCFF\",\"300\":\"#92B0F1\",\"400\":\"#7290CF\",\"500\":\"#5371AE\",\"600\":\"#34548E\",\"700\":\"#133870\",\"800\":\"#00285D\",\"900\":\"#001C45\"},\"lightStep\":700,\"darkStep\":300,\"dP50\":\"#002454\",\"dP100\":\"#002E69\",\"dP200\":\"#00397E\",\"acc\":{\"lBg\":\"#775930\",\"lFg\":\"#FFFFFF\",\"dBg\":\"#E7C08E\",\"dFg\":\"#432C06\"}},{\"id\":\"mint-balanced\",\"group\":\"balanced\",\"baseKey\":\"mint\",\"isDefault\":false,\"nameVi\":\"Lục bạc hà & Gỗ hồng\",\"nameEn\":\"Mint Emerald & Rosewood\",\"scale\":{\"50\":\"#E6FFF1\",\"100\":\"#CFFEE0\",\"200\":\"#A7FAD2\",\"300\":\"#B6F7D4\",\"400\":\"#86EFAC\",\"500\":\"#4DE880\",\"600\":\"#22C55E\",\"700\":\"#16A34A\",\"800\":\"#15803D\",\"900\":\"#14532A\"},\"lightStep\":800,\"darkStep\":400,\"dP50\":\"#002D0F\",\"dP100\":\"#003915\",\"dP200\":\"#00461B\",\"acc\":{\"lBg\":\"#82524B\",\"lFg\":\"#FFFFFF\",\"dBg\":\"#F5B8AF\",\"dFg\":\"#4C2520\"}},{\"id\":\"rose-balanced\",\"group\":\"balanced\",\"baseKey\":\"rose\",\"isDefault\":false,\"nameVi\":\"Hồng mận & Rêu xô thơm\",\"nameEn\":\"Rose Berry & Forest Sage\",\"scale\":{\"50\":\"#FEF2F6\",\"100\":\"#FDE1EC\",\"200\":\"#FCCADC\",\"300\":\"#F9A8C4\",\"400\":\"#F482A9\",\"500\":\"#EC5E94\",\"600\":\"#DC3D7C\",\"700\":\"#C92866\",\"800\":\"#A91F54\",\"900\":\"#86193F\"},\"lightStep\":700,\"darkStep\":400,\"dP50\":\"#510026\",\"dP100\":\"#650030\",\"dP200\":\"#79003B\",\"acc\":{\"lBg\":\"#496547\",\"lFg\":\"#FFFFFF\",\"dBg\":\"#B0CFAA\",\"dFg\":\"#1C361C\"}},{\"id\":\"lavender-balanced\",\"group\":\"balanced\",\"baseKey\":\"lavender\",\"isDefault\":false,\"nameVi\":\"Tím oải hương & Đồng trầm\",\"nameEn\":\"Lavender Mist & Warm Bronze\",\"scale\":{\"50\":\"#F6F3FF\",\"100\":\"#EDE6FF\",\"200\":\"#E0D4FF\",\"300\":\"#D8C8FF\",\"400\":\"#C7B4FA\",\"500\":\"#B496F5\",\"600\":\"#9F7BEF\",\"700\":\"#875FE6\",\"800\":\"#6D43DE\",\"900\":\"#5327CC\"},\"lightStep\":800,\"darkStep\":400,\"dP50\":\"#300074\",\"dP100\":\"#3C0B88\",\"dP200\":\"#481E93\",\"acc\":{\"lBg\":\"#6A5E2F\",\"lFg\":\"#FFFFFF\",\"dBg\":\"#D7C68D\",\"dFg\":\"#3A3005\"}},{\"id\":\"amber-balanced\",\"group\":\"balanced\",\"baseKey\":\"amber\",\"isDefault\":false,\"nameVi\":\"Vàng hổ phách & Xanh đá\",\"nameEn\":\"Amber Glow & Slate Blue\",\"scale\":{\"50\":\"#FFF9EB\",\"100\":\"#FFF1D6\",\"200\":\"#FFE7B8\",\"300\":\"#FFD28A\",\"400\":\"#FFC464\",\"500\":\"#FFB340\",\"600\":\"#F59E2B\",\"700\":\"#E6891D\",\"800\":\"#C97415\",\"900\":\"#9B5A0E\"},\"lightStep\":900,\"darkStep\":400,\"dP50\":\"#3A2000\",\"dP100\":\"#482900\",\"dP200\":\"#573300\",\"acc\":{\"lBg\":\"#3F6375\",\"lFg\":\"#FFFFFF\",\"dBg\":\"#A7CCE0\",\"dFg\":\"#0A3445\"}},{\"id\":\"ocean-harmonious\",\"group\":\"harmonious\",\"baseKey\":\"ocean\",\"isDefault\":false,\"nameVi\":\"Biển Bắc Âu & Mây chiều\",\"nameEn\":\"Nordic Ocean & Storm Dusk\",\"scale\":{\"50\":\"#EAF5FF\",\"100\":\"#CDE9FF\",\"200\":\"#A7D5F5\",\"300\":\"#8CB9D8\",\"400\":\"#6E9BB9\",\"500\":\"#527F9C\",\"600\":\"#386682\",\"700\":\"#1F506B\",\"800\":\"#003B55\",\"900\":\"#00293C\"},\"lightStep\":700,\"darkStep\":300,\"dP50\":\"#00293C\",\"dP100\":\"#00344C\",\"dP200\":\"#00405B\",\"acc\":{\"lBg\":\"#62597C\",\"lFg\":\"#FFFFFF\",\"dBg\":\"#CCC1E9\",\"dFg\":\"#342B4B\"}},{\"id\":\"navy-harmonious\",\"group\":\"harmonious\",\"baseKey\":\"navy\",\"isDefault\":false,\"nameVi\":\"Hải quân trầm & Tím mận\",\"nameEn\":\"Deep Navy & Muted Plum\",\"scale\":{\"50\":\"#F1F3FF\",\"100\":\"#DCE5FF\",\"200\":\"#B6CCFF\",\"300\":\"#92B0F1\",\"400\":\"#7290CF\",\"500\":\"#5371AE\",\"600\":\"#34548E\",\"700\":\"#133870\",\"800\":\"#00285D\",\"900\":\"#001C45\"},\"lightStep\":700,\"darkStep\":300,\"dP50\":\"#002454\",\"dP100\":\"#002E69\",\"dP200\":\"#00397E\",\"acc\":{\"lBg\":\"#715574\",\"lFg\":\"#FFFFFF\",\"dBg\":\"#DEBCDF\",\"dFg\":\"#402843\"}},{\"id\":\"mint-harmonious\",\"group\":\"harmonious\",\"baseKey\":\"mint\",\"isDefault\":false,\"nameVi\":\"Lục bạc hà & Lam vịnh\",\"nameEn\":\"Mint Emerald & Fjord Teal\",\"scale\":{\"50\":\"#E6FFF1\",\"100\":\"#CFFEE0\",\"200\":\"#A7FAD2\",\"300\":\"#B6F7D4\",\"400\":\"#86EFAC\",\"500\":\"#4DE880\",\"600\":\"#22C55E\",\"700\":\"#16A34A\",\"800\":\"#15803D\",\"900\":\"#14532A\"},\"lightStep\":800,\"darkStep\":400,\"dP50\":\"#002D0F\",\"dP100\":\"#003915\",\"dP200\":\"#00461B\",\"acc\":{\"lBg\":\"#39656D\",\"lFg\":\"#FFFFFF\",\"dBg\":\"#A1CED7\",\"dFg\":\"#00363D\"}},{\"id\":\"rose-harmonious\",\"group\":\"harmonious\",\"baseKey\":\"rose\",\"isDefault\":false,\"nameVi\":\"Hồng mận & Nâu mật\",\"nameEn\":\"Rose Berry & Caramel\",\"scale\":{\"50\":\"#FEF2F6\",\"100\":\"#FDE1EC\",\"200\":\"#FCCADC\",\"300\":\"#F9A8C4\",\"400\":\"#F482A9\",\"500\":\"#EC5E94\",\"600\":\"#DC3D7C\",\"700\":\"#C92866\",\"800\":\"#A91F54\",\"900\":\"#86193F\"},\"lightStep\":700,\"darkStep\":400,\"dP50\":\"#510026\",\"dP100\":\"#650030\",\"dP200\":\"#79003B\",\"acc\":{\"lBg\":\"#7C5734\",\"lFg\":\"#FFFFFF\",\"dBg\":\"#EEBD93\",\"dFg\":\"#47290B\"}},{\"id\":\"lavender-harmonious\",\"group\":\"harmonious\",\"baseKey\":\"lavender\",\"isDefault\":false,\"nameVi\":\"Tím oải hương & Hồng khói\",\"nameEn\":\"Lavender Mist & Dusty Rose\",\"scale\":{\"50\":\"#F6F3FF\",\"100\":\"#EDE6FF\",\"200\":\"#E0D4FF\",\"300\":\"#D8C8FF\",\"400\":\"#C7B4FA\",\"500\":\"#B496F5\",\"600\":\"#9F7BEF\",\"700\":\"#875FE6\",\"800\":\"#6D43DE\",\"900\":\"#5327CC\"},\"lightStep\":800,\"darkStep\":400,\"dP50\":\"#300074\",\"dP100\":\"#3C0B88\",\"dP200\":\"#481E93\",\"acc\":{\"lBg\":\"#7E525F\",\"lFg\":\"#FFFFFF\",\"dBg\":\"#F0B8C6\",\"dFg\":\"#4A2531\"}},{\"id\":\"amber-harmonious\",\"group\":\"harmonious\",\"baseKey\":\"amber\",\"isDefault\":false,\"nameVi\":\"Vàng hổ phách & Rêu ô-liu\",\"nameEn\":\"Amber Glow & Olive Moss\",\"scale\":{\"50\":\"#FFF9EB\",\"100\":\"#FFF1D6\",\"200\":\"#FFE7B8\",\"300\":\"#FFD28A\",\"400\":\"#FFC464\",\"500\":\"#FFB340\",\"600\":\"#F59E2B\",\"700\":\"#E6891D\",\"800\":\"#C97415\",\"900\":\"#9B5A0E\"},\"lightStep\":900,\"darkStep\":400,\"dP50\":\"#3A2000\",\"dP100\":\"#482900\",\"dP200\":\"#573300\",\"acc\":{\"lBg\":\"#56633B\",\"lFg\":\"#FFFFFF\",\"dBg\":\"#BDCC9C\",\"dFg\":\"#293411\"}},{\"id\":\"ocean-tonal\",\"group\":\"tonal\",\"baseKey\":\"ocean\",\"isDefault\":false,\"nameVi\":\"Biển Bắc Âu · Đồng tông\",\"nameEn\":\"Nordic Ocean · Tonal\",\"scale\":{\"50\":\"#EAF5FF\",\"100\":\"#CDE9FF\",\"200\":\"#A7D5F5\",\"300\":\"#8CB9D8\",\"400\":\"#6E9BB9\",\"500\":\"#527F9C\",\"600\":\"#386682\",\"700\":\"#1F506B\",\"800\":\"#003B55\",\"900\":\"#00293C\"},\"lightStep\":700,\"darkStep\":300,\"dP50\":\"#00293C\",\"dP100\":\"#00344C\",\"dP200\":\"#00405B\",\"acc\":{\"lBg\":\"#D2E5F5\",\"lFg\":\"#0B1D29\",\"dBg\":\"#374955\",\"dFg\":\"#D2E5F5\"}},{\"id\":\"navy-tonal\",\"group\":\"tonal\",\"baseKey\":\"navy\",\"isDefault\":false,\"nameVi\":\"Hải quân trầm · Đồng tông\",\"nameEn\":\"Deep Navy · Tonal\",\"scale\":{\"50\":\"#F1F3FF\",\"100\":\"#DCE5FF\",\"200\":\"#B6CCFF\",\"300\":\"#92B0F1\",\"400\":\"#7290CF\",\"500\":\"#5371AE\",\"600\":\"#34548E\",\"700\":\"#133870\",\"800\":\"#00285D\",\"900\":\"#001C45\"},\"lightStep\":700,\"darkStep\":300,\"dP50\":\"#002454\",\"dP100\":\"#002E69\",\"dP200\":\"#00397E\",\"acc\":{\"lBg\":\"#DBE2F9\",\"lFg\":\"#141B2C\",\"dBg\":\"#3F4759\",\"dFg\":\"#DBE2F9\"}},{\"id\":\"mint-tonal\",\"group\":\"tonal\",\"baseKey\":\"mint\",\"isDefault\":false,\"nameVi\":\"Lục bạc hà · Đồng tông\",\"nameEn\":\"Mint Emerald · Tonal\",\"scale\":{\"50\":\"#E6FFF1\",\"100\":\"#CFFEE0\",\"200\":\"#A7FAD2\",\"300\":\"#B6F7D4\",\"400\":\"#86EFAC\",\"500\":\"#4DE880\",\"600\":\"#22C55E\",\"700\":\"#16A34A\",\"800\":\"#15803D\",\"900\":\"#14532A\"},\"lightStep\":800,\"darkStep\":400,\"dP50\":\"#002D0F\",\"dP100\":\"#003915\",\"dP200\":\"#00461B\",\"acc\":{\"lBg\":\"#D4E8D1\",\"lFg\":\"#0F1F11\",\"dBg\":\"#394B3A\",\"dFg\":\"#D4E8D1\"}},{\"id\":\"rose-tonal\",\"group\":\"tonal\",\"baseKey\":\"rose\",\"isDefault\":false,\"nameVi\":\"Hồng mận · Đồng tông\",\"nameEn\":\"Rose Berry · Tonal\",\"scale\":{\"50\":\"#FEF2F6\",\"100\":\"#FDE1EC\",\"200\":\"#FCCADC\",\"300\":\"#F9A8C4\",\"400\":\"#F482A9\",\"500\":\"#EC5E94\",\"600\":\"#DC3D7C\",\"700\":\"#C92866\",\"800\":\"#A91F54\",\"900\":\"#86193F\"},\"lightStep\":700,\"darkStep\":400,\"dP50\":\"#510026\",\"dP100\":\"#650030\",\"dP200\":\"#79003B\",\"acc\":{\"lBg\":\"#FFD9E1\",\"lFg\":\"#2B151B\",\"dBg\":\"#5B3F46\",\"dFg\":\"#FFD9E1\"}},{\"id\":\"lavender-tonal\",\"group\":\"tonal\",\"baseKey\":\"lavender\",\"isDefault\":false,\"nameVi\":\"Tím oải hương · Đồng tông\",\"nameEn\":\"Lavender Mist · Tonal\",\"scale\":{\"50\":\"#F6F3FF\",\"100\":\"#EDE6FF\",\"200\":\"#E0D4FF\",\"300\":\"#D8C8FF\",\"400\":\"#C7B4FA\",\"500\":\"#B496F5\",\"600\":\"#9F7BEF\",\"700\":\"#875FE6\",\"800\":\"#6D43DE\",\"900\":\"#5327CC\"},\"lightStep\":800,\"darkStep\":400,\"dP50\":\"#300074\",\"dP100\":\"#3C0B88\",\"dP200\":\"#481E93\",\"acc\":{\"lBg\":\"#E9DEF8\",\"lFg\":\"#1E192B\",\"dBg\":\"#4A4358\",\"dFg\":\"#E9DEF8\"}},{\"id\":\"amber-tonal\",\"group\":\"tonal\",\"baseKey\":\"amber\",\"isDefault\":false,\"nameVi\":\"Vàng hổ phách · Đồng tông\",\"nameEn\":\"Amber Glow · Tonal\",\"scale\":{\"50\":\"#FFF9EB\",\"100\":\"#FFF1D6\",\"200\":\"#FFE7B8\",\"300\":\"#FFD28A\",\"400\":\"#FFC464\",\"500\":\"#FFB340\",\"600\":\"#F59E2B\",\"700\":\"#E6891D\",\"800\":\"#C97415\",\"900\":\"#9B5A0E\"},\"lightStep\":900,\"darkStep\":400,\"dP50\":\"#3A2000\",\"dP100\":\"#482900\",\"dP200\":\"#573300\",\"acc\":{\"lBg\":\"#FEDDBD\",\"lFg\":\"#281805\",\"dBg\":\"#58432C\",\"dFg\":\"#FEDDBD\"}}];\n  var SCALE_STEPS = [50, 100, 200, 500, 600, 700, 800, 900];\n  var HEX_RE = /^#[0-9A-Fa-f]{6}$/;\n\n  var state = {\n    lang: \"vi\",\n    shellTheme: \"light\",\n    activeTab: \"balanced\",\n    draftMode: \"light\",\n    draftPresetId: \"ocean-balanced\",\n    customPrimary: \"#386682\",\n    customAccent: \"#795832\",\n    touched: { primary: false, accent: false },\n    saved: { mode: \"light\", presetId: \"ocean-balanced\", customPrimary: \"#386682\", customAccent: \"#795832\" }\n  };\n\n  function hexToRgb(hex) {\n    var c = hex.trim().replace(/^#/, \"\");\n    return [parseInt(c.slice(0, 2), 16), parseInt(c.slice(2, 4), 16), parseInt(c.slice(4, 6), 16)];\n  }\n  function toLin(v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }\n  function toSrgb(v) { return v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; }\n  function rgbHex(r, g, b) {\n    return \"#\" + [r, g, b].map(function (x) { return Math.max(0, Math.min(255, Math.round(x * 255))).toString(16).padStart(2, \"0\"); }).join(\"\").toUpperCase();\n  }\n  function lum(hex) { var a = hexToRgb(hex); return 0.2126 * toLin(a[0]) + 0.7152 * toLin(a[1]) + 0.0722 * toLin(a[2]); }\n  function contrast(fg, bg) { var l1 = lum(fg), l2 = lum(bg); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); }\n  function pickOn(bg) { return contrast(\"#FFFFFF\", bg) >= 4.5 ? \"#FFFFFF\" : \"#11181C\"; }\n  function hexToOklab(hex) {\n    var rgb = hexToRgb(hex), r = toLin(rgb[0]), g = toLin(rgb[1]), b = toLin(rgb[2]);\n    var l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);\n    var m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);\n    var s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);\n    return { L: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, a: 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, b: 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s };\n  }\n  function deltaE(h1, h2) { var a = hexToOklab(h1), b = hexToOklab(h2); return 100 * Math.hypot(a.L - b.L, a.a - b.a, a.b - b.b); }\n  function buildCustomScale(hex) {\n    var lab = hexToOklab(hex), L = lab.L, C = Math.hypot(lab.a, lab.b), H = Math.atan2(lab.b, lab.a);\n    function okHex(lVal, cVal) {\n      var a = cVal * Math.cos(H), b = cVal * Math.sin(H);\n      var l_ = Math.pow(lVal + 0.3963377774 * a + 0.2158037573 * b, 3);\n      var m_ = Math.pow(lVal - 0.1055613458 * a - 0.0638541728 * b, 3);\n      var s_ = Math.pow(lVal - 0.0894841775 * a - 1.291485548 * b, 3);\n      return rgbHex(\n        toSrgb(Math.max(0, Math.min(1, +4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_))),\n        toSrgb(Math.max(0, Math.min(1, -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_))),\n        toSrgb(Math.max(0, Math.min(1, -0.0041960863 * l_ - 0.7034186147 * m_ + 1.707614701 * s_)))\n      );\n    }\n    var Ltop = Math.max(0.978, L + (1 - L) * 0.92), Lbot = Math.min(0.24, L * 0.6);\n    return {\n      50: okHex(L + (Ltop - L) * 0.95, C * 0.16),\n      100: okHex(L + (Ltop - L) * 0.88, C * 0.32),\n      200: okHex(L + (Ltop - L) * 0.76, C * 0.52),\n      300: okHex(L + (Ltop - L) * 0.60, C * 0.72),\n      400: okHex(L + (Ltop - L) * 0.42, C * 0.88),\n      500: okHex(L + (Ltop - L) * 0.24, C),\n      600: hex.toUpperCase(),\n      700: okHex(L - (L - Lbot) * 0.28, C * 0.95),\n      800: okHex(L - (L - Lbot) * 0.58, C * 0.88),\n      900: okHex(L - (L - Lbot) * 0.92, C * 0.78)\n    };\n  }\n\n  function resolveTokens(presetId, mode, cPrim, cAcc) {\n    var p = PRESETS.find(function (x) { return x.id === presetId; });\n    if (!p) {\n      var sc = buildCustomScale(HEX_RE.test(cPrim) ? cPrim : \"#386682\");\n      var accHex = (HEX_RE.test(cAcc) ? cAcc : \"#795832\").toUpperCase();\n      var lFill = sc[700];\n      var dFill = sc[300];\n      return {\n        scale: sc,\n        pFill: mode === \"light\" ? lFill : dFill,\n        pHover: mode === \"light\" ? sc[800] : sc[200],\n        onP: mode === \"light\" ? pickOn(lFill) : \"#11181C\",\n        pText: mode === \"light\" ? sc[800] : sc[300],\n        p50: mode === \"light\" ? sc[50] : \"#13202B\",\n        p600: mode === \"light\" ? sc[600] : sc[400],\n        p900: mode === \"light\" ? sc[900] : sc[200],\n        h1: mode === \"light\" ? sc[800] : \"#162634\",\n        h2: mode === \"light\" ? sc[600] : \"#243D52\",\n        acc: accHex,\n        onAcc: pickOn(accHex)\n      };\n    }\n    var s = p.scale;\n    var lf = s[p.lightStep];\n    var df = s[p.darkStep];\n    var lTextStep = [700, 800, 900].find(function (st) { return contrast(s[st], s[50]) >= 4.5 && contrast(s[st], \"#FFFFFF\") >= 4.5; }) || 900;\n    var lBorderStep = [600, 700, 800].find(function (st) { return contrast(s[st], \"#FFFFFF\") >= 3.0; }) || 700;\n    return {\n      scale: s,\n      pFill: mode === \"light\" ? lf : df,\n      pHover: mode === \"light\" ? s[Math.min(900, p.lightStep + 100)] : s[Math.max(200, p.darkStep - 100)],\n      onP: mode === \"light\" ? \"#FFFFFF\" : \"#11181C\",\n      pText: mode === \"light\" ? s[lTextStep] : s[300],\n      p50: mode === \"light\" ? s[50] : p.dP50,\n      p600: mode === \"light\" ? s[lBorderStep] : s[400],\n      p900: mode === \"light\" ? s[900] : s[200],\n      h1: mode === \"light\" ? s[Math.min(900, p.lightStep + 100)] : p.dP100,\n      h2: mode === \"light\" ? lf : p.dP200,\n      acc: mode === \"light\" ? p.acc.lBg : p.acc.dBg,\n      onAcc: mode === \"light\" ? p.acc.lFg : p.acc.dFg\n    };\n  }"
+}

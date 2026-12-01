@@ -123,18 +123,13 @@ export function getReadableOnColor(theme: ThemeContrastInput, background: string
 }
 
 /**
- * Chọn chữ trên nền màu đặc theo spec §13.1 C: ưu tiên trắng (#ffffff) hoặc chữ tối (#11181c)
- * nếu đạt >= 4.5:1; ở dải độ sáng trung bình nơi #11181c chưa chạm 4.5:1, dùng #000000 (>= 4.58:1).
+ * Chữ trên nền màu đặc theo `pickOn` của tệp màn UNI-2966: trắng nếu đạt 4,5:1, không thì `#11181C`.
+ * Khi cả hai không đạt (dải độ sáng giữa) dùng `#000000`, luôn từ 4,58:1 trở lên (D-59).
  */
 export function pickOnColor(backgroundHex: string): string {
-  const cWhite = safeContrastRatio("#ffffff", backgroundHex);
-  const cInk = safeContrastRatio("#11181c", backgroundHex);
-  const preferred = cWhite >= cInk ? "#ffffff" : "#11181c";
-  if (safeContrastRatio(preferred, backgroundHex) >= TEXT_CONTRAST_RATIO) {
-    return preferred;
-  }
-  const cBlack = safeContrastRatio("#000000", backgroundHex);
-  return cBlack >= cWhite ? "#000000" : "#ffffff";
+  if (safeContrastRatio("#FFFFFF", backgroundHex) >= TEXT_CONTRAST_RATIO) return "#FFFFFF";
+  if (safeContrastRatio("#11181C", backgroundHex) >= TEXT_CONTRAST_RATIO) return "#11181C";
+  return "#000000";
 }
 
 export function formatContrastRatio(ratio: number, locale = "vi"): string {
