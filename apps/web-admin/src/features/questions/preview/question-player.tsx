@@ -1,11 +1,11 @@
 "use client";
 
-import { Checkbox, cn, Input, Select, Textarea } from "@thi360/ui";
+import { Checkbox, cn, Input, Textarea } from "@thi360/ui";
 import { CircleCheck, CircleMinus, CircleX, Paperclip } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
-import { MatchOptionContent } from "@thi360/ui/question";
-import { questionHtmlText, RichTextView } from "@thi360/ui/rich-text";
+import { MatchingQuestion, type QuestionProps } from "@thi360/ui/question";
+import { RichTextView } from "@thi360/ui/rich-text";
 import { ClozePassage } from "../components/cloze-passage";
 import { optionLetter, statementLetter } from "../components/question-editor-shared";
 import { blankNumberStartOf, type QuestionDetail } from "../types";
@@ -18,7 +18,8 @@ import { roundScore, useScoreFormat } from "./score-format";
  * chỉ màu). Thứ tự phương án giữ như lúc soạn: đảo thứ tự chỉ có ở lượt thi.
  */
 
-const BLANK_PICK = "__blank__";
+/** Quay lui giao diện Ghép đôi của màn xem trước: đổi về "select". */
+const MATCHING_UI: NonNullable<QuestionProps["matchUi"]> = "drag";
 
 export interface QuestionPlayerProps {
   question: QuestionDetail;
@@ -27,9 +28,11 @@ export interface QuestionPlayerProps {
   /** `null`: chưa chấm thử, không hiện đáp án đúng. */
   result: QuestionResult | null;
   headingLevel?: 3 | 4;
+  /** Số câu con trong chùm; câu đơn là 1. */
+  number?: number;
 }
 
-export function QuestionPlayer({ question, answer, onChange, result, headingLevel = 3 }: QuestionPlayerProps) {
+export function QuestionPlayer({ question, answer, onChange, result, headingLevel = 3, number = 1 }: QuestionPlayerProps) {
   const t = useTranslations("questions.preview");
   const body = question.body;
   const passage = body.type === "QUESTION_SET" ? body.passage || question.content : question.content;
@@ -51,12 +54,12 @@ export function QuestionPlayer({ question, answer, onChange, result, headingLeve
           {t("attachments", { count: question.attachmentIds.length })}
         </p>
       )}
-      <Controls question={question} answer={answer} onChange={onChange} result={result} headingLevel={headingLevel} />
+      <Controls question={question} answer={answer} onChange={onChange} result={result} headingLevel={headingLevel} number={number} />
     </div>
   );
 }
 
-function Controls({ question, answer, onChange, result, headingLevel }: QuestionPlayerProps) {
+function Controls({ question, answer, onChange, result, headingLevel, number = 1 }: QuestionPlayerProps) {
   const body = question.body;
   switch (body.type) {
     case "SINGLE_CHOICE":
@@ -116,12 +119,21 @@ function Controls({ question, answer, onChange, result, headingLevel }: Question
       );
     case "MATCHING":
       return (
-        <MatchingInputs
-          body={body}
-          picks={answer.type === "MATCHING" ? answer.picks : {}}
-          onChange={(picks) => onChange({ type: "MATCHING", picks })}
-          result={result}
-        />
+        <div className="flex flex-col gap-3">
+          <MatchingQuestion
+            mode="answer"
+            question={{
+              id: question.id,
+              displayNo: number,
+              body: { type: "MATCHING", left: body.left, right: body.right, reuseRight: body.reuseRight },
+            }}
+            value={{ pairs: answer.type === "MATCHING" ? answer.picks : {} }}
+            onChange={({ pairs }) => onChange({ type: "MATCHING", picks: pairs })}
+            matchUi={MATCHING_UI}
+            className="[&>div:first-child]:hidden"
+          />
+          {result && <MatchingResult body={body} result={result} />}
+        </div>
       );
     case "QUESTION_SET":
       return (
@@ -395,67 +407,34 @@ function TrueFalseInputs({
   );
 }
 
-function MatchingInputs({
+function MatchingResult({
   body,
-  picks,
-  onChange,
   result,
 }: {
   body: Extract<QuestionDetail["body"], { type: "MATCHING" }>;
-  picks: Record<string, string | null>;
-  onChange: (picks: Record<string, string | null>) => void;
-  result: QuestionResult | null;
+  result: QuestionResult;
 }) {
   const t = useTranslations("questions.preview");
   const contentOf = new Map(body.right.map((item) => [item.id, item.content]));
-  const taken = new Set(Object.values(picks).filter((id): id is string => id !== null));
   return (
-    <div className="flex flex-col gap-2">
-      <p className="text-caption text-text-secondary">{body.reuseRight ? t("matchReuse") : t("matchOnce")}</p>
-      <ol className="m-0 flex list-none flex-col gap-2 p-0">
-        {body.left.map((item, index) => {
-          const part = partOf(result, item.id);
-          const pick = picks[item.id] ?? null;
-          const key = body.pairs.find((pair) => pair.leftId === item.id)?.rightId;
-          const options = [
-            { value: BLANK_PICK, label: t("matchPlaceholder") },
-            ...body.right.map((right, rightIndex) => ({
-              value: right.id,
-              // Nội dung lựa chọn có thể chứa công thức, ảnh, nhiều đoạn: nhãn một dòng cắt ngắn như ô chọn của học viên;
-              // chữ thuần chỉ để gõ tìm (UNI-2920).
-              label: <MatchOptionContent letter={String(rightIndex + 1)} html={right.content} />,
-              textValue: `${rightIndex + 1}. ${questionHtmlText(right.content)}`,
-              disabled: !body.reuseRight && taken.has(right.id) && pick !== right.id,
-            })),
-          ];
-          return (
-            <li key={item.id} className="flex flex-col gap-2 rounded-lg border border-border px-3.5 py-2.5">
-              <div className="flex gap-3">
-                <span className="text-caption font-semibold text-text-muted">{t("matchItem", { number: index + 1 })}</span>
-                <RichTextView className="min-w-0 flex-1 wrap-break-word text-text" html={item.content} />
-              </div>
-              <Select
-                aria-label={t("matchSelectLabel", { number: index + 1 })}
-                options={options}
-                value={pick ?? BLANK_PICK}
-                onValueChange={(value) => onChange({ ...picks, [item.id]: value === BLANK_PICK ? null : value })}
-              />
-              {part && (
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <ResultMark part={part} state={part.state} />
-                  {part.state !== "correct" && key !== undefined && (
-                    <span className="flex max-w-full min-w-0 items-baseline gap-1 text-caption text-text-secondary">
-                      <span className="shrink-0">{t("result.matchKeyLabel")}</span>
-                      <RichTextView className="min-w-0 wrap-break-word" html={contentOf.get(key) ?? ""} />
-                    </span>
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    </div>
+    <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+      {body.left.map((item, index) => {
+        const part = partOf(result, item.id);
+        const key = body.pairs.find((pair) => pair.leftId === item.id)?.rightId;
+        return (
+          <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="text-caption font-semibold text-text">{t("matchItem", { number: index + 1 })}</span>
+            {part && <ResultMark part={part} state={part.state} />}
+            {part?.state !== "correct" && key !== undefined && (
+              <span className="flex max-w-full min-w-0 items-baseline gap-1 text-caption text-text-secondary">
+                <span className="shrink-0">{t("result.matchKeyLabel")}</span>
+                <RichTextView className="min-w-0 wrap-break-word" html={contentOf.get(key) ?? ""} />
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -492,6 +471,7 @@ function QuestionSetPlayer({
               onChange={(next) => onChange({ ...answers, [child.id]: next })}
               result={childResult}
               headingLevel={4}
+              number={index + 1}
             />
           </li>
         );
