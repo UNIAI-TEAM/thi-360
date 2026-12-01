@@ -1,5 +1,6 @@
 package vn.unicom.thi360.attempt.api;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -58,7 +59,12 @@ public record AttemptPrepareResponse(
         @Schema(description = "Các định dạng đáp án có trong đề", requiredMode = Schema.RequiredMode.REQUIRED)
         List<String> answerFormats,
         @Schema(description = "Chính sách nghe khi đề có phần audio; null nếu đề không có audio", nullable = true)
-        ListeningPolicyView listeningPolicy) {
+        ListeningPolicyView listeningPolicy,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(
+                description = "Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả; không có với kỳ thi chấm thông thường",
+                nullable = true)
+        ScoringPresentation scoringPresentation) {
 
     public AttemptPrepareResponse {
         omittedGroups = omittedGroups == null ? List.of() : List.copyOf(omittedGroups);

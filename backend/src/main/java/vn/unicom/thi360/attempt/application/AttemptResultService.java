@@ -54,6 +54,7 @@ import vn.unicom.thi360.attempt.api.AttemptReviewResponse.ReviewQuestionBody;
 import vn.unicom.thi360.attempt.api.AttemptReviewResponse.ReviewStatementResult;
 import vn.unicom.thi360.attempt.api.AttemptReviewResponse.ReviewStatementView;
 import vn.unicom.thi360.attempt.api.AttemptReviewResponse.ReviewTrueFalseKey;
+import vn.unicom.thi360.attempt.api.ScoringPresentation;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptEventType;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
@@ -181,6 +182,7 @@ public class AttemptResultService {
 
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId);
         Map<String, AttemptChoiceSummary> choices = AttemptChoiceViews.merge(attempt, parts);
+        ScoringPresentation scoringPresentation = ScoringPresentation.forKind(attempt.getExamKindCode());
 
         if (attempt.getState() == AttemptState.GRADING || attempt.getState() == AttemptState.GRADING_ERROR) {
             String statusMessage = attempt.getState() == AttemptState.GRADING_ERROR
@@ -226,7 +228,8 @@ public class AttemptResultService {
                     List.of(),
                     List.of(),
                     null,
-                    null);
+                    null,
+                    scoringPresentation);
         }
 
         List<AttemptItem> items = loadItemsInPaperOrder(attemptId, parts);
@@ -329,7 +332,8 @@ public class AttemptResultService {
                 partViews,
                 subjectViews,
                 vactViews,
-                segmentViews);
+                segmentViews,
+                scoringPresentation);
     }
 
     public AttemptReviewResponse getReview(UUID attemptId, String partFilter) {
@@ -437,7 +441,8 @@ public class AttemptResultService {
                 effectiveResultView,
                 selectedPartCode,
                 partViews,
-                itemViews);
+                itemViews,
+                ScoringPresentation.forKind(attempt.getExamKindCode()));
     }
 
     static boolean allowsReview(String resultView) {

@@ -34,6 +34,7 @@ import vn.unicom.thi360.attempt.api.PreviewTrialPaperResponse.PreviewPaperQuesti
 import vn.unicom.thi360.attempt.api.PreviewTrialPaperResponse.PreviewPaperQuestionView;
 import vn.unicom.thi360.attempt.api.PreviewTrialPaperResponse.PreviewPaperSegmentView;
 import vn.unicom.thi360.attempt.api.PreviewTrialResponse;
+import vn.unicom.thi360.attempt.api.ScoringPresentation;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
 import vn.unicom.thi360.attempt.domain.PartState;
 import vn.unicom.thi360.attempt.domain.grading.GradingPolicies;
@@ -125,7 +126,8 @@ public class PreviewGradingService {
                 paper.kindCode(),
                 paper.timing(),
                 paper.durationMinutes(),
-                parts);
+                parts,
+                ScoringPresentation.forKind(paper.kindCode()));
     }
 
     /**

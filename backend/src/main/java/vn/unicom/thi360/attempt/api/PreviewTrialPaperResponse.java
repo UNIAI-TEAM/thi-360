@@ -19,7 +19,12 @@ public record PreviewTrialPaperResponse(
         String kindCode,
         String timing,
         int durationMinutes,
-        List<PreviewPaperPartView> parts) {
+        List<PreviewPaperPartView> parts,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(
+                description = "Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả; không có với kỳ thi chấm thông thường",
+                nullable = true)
+        ScoringPresentation scoringPresentation) {
 
     @Schema(name = "PreviewTrialPart")
     public record PreviewPaperPartView(

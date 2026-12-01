@@ -52,7 +52,12 @@ public record AttemptResultResponse(
         List<PartResultView> parts,
         List<SubjectResultView> subjects,
         List<VactComponentView> vactComponents,
-        List<SegmentResultView> segments) {
+        List<SegmentResultView> segments,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(
+                description = "Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả; không có với kỳ thi chấm thông thường",
+                nullable = true)
+        ScoringPresentation scoringPresentation) {
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(name = "AttemptResultUnitStats")

@@ -37,6 +37,7 @@ import vn.unicom.thi360.attempt.api.AttemptStateResponse.AttemptDisplaySegmentVi
 import vn.unicom.thi360.attempt.api.AttemptStateResponse.AttemptItemView;
 import vn.unicom.thi360.attempt.api.AttemptStateResponse.AttemptPartStateView;
 import vn.unicom.thi360.attempt.api.AttemptStateResponse.AudioPolicyView;
+import vn.unicom.thi360.attempt.api.ScoringPresentation;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptAudioPlay;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
@@ -296,7 +297,8 @@ public class AttemptStateService {
                 attempt.getMaxScore(),
                 audioPolicy,
                 audioPlayViews,
-                partViews);
+                partViews,
+                ScoringPresentation.forKind(attempt.getExamKindCode()));
     }
 
     private Map<String, List<AttemptDisplaySegmentView>> loadDisplaySegmentsByPartCode(

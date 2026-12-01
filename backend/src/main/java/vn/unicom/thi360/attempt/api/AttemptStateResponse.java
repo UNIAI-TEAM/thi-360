@@ -49,7 +49,12 @@ public record AttemptStateResponse(
         @Schema(description = "Trạng thái phát từng tệp audio của lượt thi; không có khi STARTING hoặc ABORTED", nullable = true)
         List<AttemptAudioPlayView> audioPlays,
         @Schema(description = "Các phần của lượt thi; không có khi STARTING hoặc ABORTED", nullable = true)
-        List<AttemptPartStateView> parts) {
+        List<AttemptPartStateView> parts,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(
+                description = "Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả; không có khi STARTING, ABORTED hoặc kỳ thi chấm thông thường",
+                nullable = true)
+        ScoringPresentation scoringPresentation) {
 
     public AttemptStateResponse {
         audioPlays = audioPlays == null ? null : List.copyOf(audioPlays);
@@ -79,6 +84,7 @@ public record AttemptStateResponse(
                 null,
                 null,
                 null,
+                null,
                 null);
     }
 
@@ -90,6 +96,7 @@ public record AttemptStateResponse(
                 AttemptState.ABORTED,
                 abortReason,
                 Boolean.TRUE,
+                null,
                 null,
                 null,
                 null,

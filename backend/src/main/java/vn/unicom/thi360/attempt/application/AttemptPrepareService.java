@@ -21,6 +21,7 @@ import vn.unicom.thi360.attempt.api.AttemptPrepareResponse.ListeningPolicyView;
 import vn.unicom.thi360.attempt.api.AttemptPrepareResponse.OmittedGroupView;
 import vn.unicom.thi360.attempt.api.AttemptPrepareResponse.OpenAttemptView;
 import vn.unicom.thi360.attempt.api.AttemptPrepareResponse.SubjectView;
+import vn.unicom.thi360.attempt.api.ScoringPresentation;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptAudioPlay;
 import vn.unicom.thi360.attempt.domain.AttemptState;
@@ -181,7 +182,8 @@ public class AttemptPrepareService {
                 structure.preChoice(),
                 structure.afterStartChoices(),
                 answerFormats,
-                listeningPolicy);
+                listeningPolicy,
+                ScoringPresentation.forKind(version.kindCode()));
     }
 
     private record AllowedOptions(

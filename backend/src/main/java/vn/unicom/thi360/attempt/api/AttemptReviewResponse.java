@@ -19,7 +19,12 @@ public record AttemptReviewResponse(
         String resultView,
         String selectedPartCode,
         List<ReviewPartView> parts,
-        List<ReviewItemView> items) {
+        List<ReviewItemView> items,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(
+                description = "Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả; không có với kỳ thi chấm thông thường",
+                nullable = true)
+        ScoringPresentation scoringPresentation) {
 
     @Schema(name = "AttemptReviewPart")
     public record ReviewPartView(
@@ -95,7 +100,12 @@ public record AttemptReviewResponse(
     public record ReviewStatementResult(String id, boolean answered, boolean matched) {}
 
     @Schema(name = "ReviewMatchingPairResult")
-    public record ReviewMatchingPairResult(String leftId, boolean matched, BigDecimal pointsEarned) {}
+    public record ReviewMatchingPairResult(
+            String leftId,
+            boolean matched,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(nullable = true)
+            BigDecimal pointsEarned) {}
 
     @Schema(name = "AttemptReviewAttachment")
     public record ReviewAttachmentView(UUID id, String name, String mime, String downloadUrl) {}
