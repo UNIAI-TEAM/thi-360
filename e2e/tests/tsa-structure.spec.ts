@@ -20,7 +20,6 @@ test.afterEach(async () => {
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "../..");
-const EXAM_KINDS_GROUP_ID = "00000000-0000-7000-8100-000000000001";
 const TSA_KIND_ITEM_ID = "00000000-0000-7000-8400-000000000110";
 
 const CONFLICT_TEXT =
@@ -137,11 +136,10 @@ async function editFirstRowName(page: Page, examId: string, sectionId: string, s
 }
 
 async function fetchTsaCatalogItem(api: APIRequestContext, headers: Record<string, string>): Promise<CatalogItem> {
-  const response = await api.get(`${ADMIN_URL}/api/v1/admin/catalog/groups/${EXAM_KINDS_GROUP_ID}/items`, { headers });
+  const response = await api.get(`${ADMIN_URL}/api/v1/admin/catalog/items/${TSA_KIND_ITEM_ID}`, { headers });
   expect(response.status(), await response.text()).toBe(200);
-  const items = (await response.json()) as CatalogItem[];
-  const item = items.find((entry) => entry.id === TSA_KIND_ITEM_ID || entry.code === "TSA");
-  if (!item) throw new Error("TSA item not found in catalog");
+  const item = (await response.json()) as CatalogItem;
+  expect(item.code).toBe("TSA");
   return item;
 }
 
@@ -351,6 +349,7 @@ test("TSA ma trận ảnh màn hình 8 ô: Bước 1 và trang môn cấu trúc 
     ignore: "pre,input,textarea,select,.katex-display,nav.overflow-x-auto",
   };
 
+  const failures: string[] = [];
   try {
     for (const cell of matrixCells()) {
       const context = await openMatrixContext(browser, cell, ADMIN_URL);
@@ -363,12 +362,12 @@ test("TSA ma trận ảnh màn hình 8 ô: Bước 1 và trang môn cấu trúc 
         await page.goto(`${ADMIN_URL}/exams/${id}`);
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 20_000 });
         await waitForSettled(page);
-        await expectMatrixClean(page, "tsa-step1", cell, { allowLanguage, elementOverflow });
+        await expectMatrixClean(page, "tsa-step1", cell, { allowLanguage, elementOverflow }).catch((error: Error) => failures.push(error.message));
 
         await page.goto(`${ADMIN_URL}/exams/${id}/structure?section=${firstSectionId}`);
         await expect(page.locator("[data-form-row]").first()).toBeVisible({ timeout: 20_000 });
         await waitForSettled(page);
-        await expectMatrixClean(page, "tsa-subject", cell, { allowLanguage, elementOverflow });
+        await expectMatrixClean(page, "tsa-subject", cell, { allowLanguage, elementOverflow }).catch((error: Error) => failures.push(error.message));
       } finally {
         await context.close();
       }
@@ -376,4 +375,5 @@ test("TSA ma trận ảnh màn hình 8 ô: Bước 1 và trang môn cấu trúc 
   } finally {
     await browser.close();
   }
+  expect(failures, "mọi ô của ma trận phải sạch").toEqual([]);
 });
