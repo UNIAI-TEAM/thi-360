@@ -45,22 +45,14 @@ function parseMobileAppearancePayload(raw: unknown): MobileAppearanceTokens | nu
     return buildMobileAppearanceTokens({
       version,
       mode,
-      presetId: "custom",
-      primary,
-      accent,
+      palette: { presetId: "custom", custom: { primary, accent } },
     });
   }
 
   const preset = findPresetPalette(palette.presetId);
   if (!preset) return null;
 
-  return buildMobileAppearanceTokens({
-    version,
-    mode,
-    presetId: preset.id,
-    primary: preset.primary,
-    accent: preset.accent,
-  });
+  return buildMobileAppearanceTokens({ version, mode, palette: { presetId: preset.id } });
 }
 
 export function formatAppearanceEtag(version: number): string {
