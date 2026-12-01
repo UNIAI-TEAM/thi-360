@@ -72,7 +72,6 @@ describe("Ghép đôi chế độ kéo thả (T3)", () => {
     render(<Live question={tsaMatching} matchUi="drag" onValue={onValue} />);
     await waitForDragBoard();
 
-    // TSA AC 64: đặt b vào mục 1
     await user.click(trayCard("b"));
     expect(trayCard("b")).toHaveAttribute("aria-pressed", "true");
     await user.click(slotButton("m1"));
@@ -84,7 +83,6 @@ describe("Ghép đôi chế độ kéo thả (T3)", () => {
     expect(onValue).toHaveBeenCalledTimes(1);
     expect(onValue).toHaveBeenLastCalledWith({ pairs: { m1: "b", m2: null, m3: null } });
 
-    // TSA AC 65: đặt c vào mục 1 -> b về khay
     await user.click(trayCard("c"));
     await user.click(slotButton("m1"));
     expect(within(slotBox("m1")).getByText("c.")).toBeInTheDocument();
@@ -92,7 +90,6 @@ describe("Ghép đôi chế độ kéo thả (T3)", () => {
     expect(onValue).toHaveBeenCalledTimes(2);
     expect(onValue).toHaveBeenLastCalledWith({ pairs: { m1: "c", m2: null, m3: null } });
 
-    // Đặt b vào mục 2, rồi kéo/chuyển từ mục 1 sang mục 2 -> đổi chỗ
     await user.click(trayCard("b"));
     await user.click(slotButton("m2"));
     expect(onValue).toHaveBeenCalledTimes(3);
@@ -204,7 +201,6 @@ describe("Ghép đôi chế độ kéo thả (T3)", () => {
     );
     await waitForDragBoard();
 
-    // Tab từ đầu tới thẻ a, Enter, tới ô 2, Enter
     await user.tab();
     expect(trayCard("a")).toHaveFocus();
     await user.keyboard("{Enter}");
@@ -224,7 +220,6 @@ describe("Ghép đôi chế độ kéo thả (T3)", () => {
     expect(live).toHaveAttribute("aria-live", "polite");
     expect(live).toHaveTextContent("Đã đặt a vào mục 2");
 
-    // Esc khi đang cầm hủy thao tác
     trayCard("b").focus();
     await user.keyboard("{Enter}");
     await user.keyboard("{Escape}");
@@ -232,7 +227,6 @@ describe("Ghép đôi chế độ kéo thả (T3)", () => {
     expect(onValue).toHaveBeenCalledTimes(1);
     expect(live).toHaveTextContent(t.drag.announcedCancelled);
 
-    // TSA AC 69: bấm hai lượt d -> mục 3; bấm lại thẻ đang cầm bỏ cầm
     await user.click(trayCard("c"));
     await user.click(trayCard("c"));
     expect(trayCard("c")).toHaveAttribute("aria-pressed", "false");
@@ -242,7 +236,6 @@ describe("Ghép đôi chế độ kéo thả (T3)", () => {
     await user.click(slotButton("m3"));
     expect(within(slotBox("m3")).getByText("d.")).toBeInTheDocument();
 
-    // Phiên bản tiếng Anh vùng thông báo
     const en = UI_STRINGS_BY_LOCALE.en.question;
     rerender(
       <UiStringsProvider locale="en">
@@ -280,7 +273,6 @@ describe("Ghép đôi chế độ kéo thả (T3)", () => {
   it("AC-3 (TSA AC 72, 96): khóa khi đang cầm bằng bấm, Enter, đang kéo con trỏ và khóa từ đầu", async () => {
     const user = userEvent.setup();
 
-    // Cách 1: cầm bằng bấm rồi khóa
     const onValueClick = vi.fn();
     const view1 = render(<Live question={tsaMatching} matchUi="drag" onValue={onValueClick} />);
     await waitForDragBoard();
@@ -294,7 +286,6 @@ describe("Ghép đôi chế độ kéo thả (T3)", () => {
     expect(within(slotBox("m2")).queryByText("a.")).toBeNull();
     view1.unmount();
 
-    // Cách 2: cầm bằng Enter rồi khóa
     const onValueKey = vi.fn();
     const view2 = render(<Live question={tsaMatching} matchUi="drag" onValue={onValueKey} />);
     await waitForDragBoard();
@@ -307,7 +298,6 @@ describe("Ghép đôi chế độ kéo thả (T3)", () => {
     expect(within(slotBox("m2")).queryByText("a.")).toBeNull();
     view2.unmount();
 
-    // Cách 3: đang kéo bằng con trỏ rồi khóa giữa chừng
     const onValueDrag = vi.fn();
     const view3 = render(<Live question={tsaMatching} matchUi="drag" onValue={onValueDrag} />);
     await waitForDragBoard();
@@ -322,7 +312,6 @@ describe("Ghép đôi chế độ kéo thả (T3)", () => {
     expect(within(slotBox("m2")).queryByText("a.")).toBeNull();
     view3.unmount();
 
-    // Khóa ngay từ đầu với cặp đã ghép sẵn
     const onValueLocked = vi.fn();
     render(
       <Live

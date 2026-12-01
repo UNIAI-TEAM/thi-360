@@ -92,11 +92,9 @@ test.describe("Ghép đôi kéo thả trên trang thử (T3)", () => {
       await dragByMouse(page, sample.locator('[data-matching-slot-button="l1"]'), await boxCenter(slot2));
       expect(await readPairs(page, "matching")).toEqual({ l1: "r2", l2: "r1", l3: null, l4: null });
 
-      // Thả ra ngoài mọi ô và ngoài khay giữ nguyên giá trị
       await dragByMouse(page, sample.locator('[data-matching-slot-button="l1"]'), { x: 8, y: 8 });
       expect(await readPairs(page, "matching")).toEqual({ l1: "r2", l2: "r1", l3: null, l4: null });
 
-      // Kéo từ ô về khay bỏ ghép
       const tray = sample.locator("[data-matching-tray]");
       await dragByMouse(page, sample.locator('[data-matching-slot-button="l1"]'), await boxCenter(tray));
       expect(await readPairs(page, "matching")).toEqual({ l1: null, l2: "r1", l3: null, l4: null });
@@ -110,12 +108,10 @@ test.describe("Ghép đôi kéo thả trên trang thử (T3)", () => {
     try {
       const sample = page.locator('[data-sample="matching"]');
 
-      // Bấm hai lượt (AC-69)
       await sample.locator('[data-matching-card="r4"]').tap();
       await sample.locator('[data-matching-slot-button="l3"]').tap();
       expect(await readPairs(page, "matching")).toEqual({ l1: null, l2: null, l3: "r4", l4: null });
 
-      // Kéo bằng ngón tay sau khi giữ > 150 ms
       const from = await boxCenter(sample.locator('[data-matching-card="r1"]'));
       const to = await boxCenter(sample.locator('[data-matching-slot="l1"]'));
       const cdp = await context.newCDPSession(page);
@@ -180,7 +176,6 @@ test.describe("Ghép đôi kéo thả trên trang thử (T3)", () => {
       const tray = rich.locator("[data-matching-tray]");
       expect(await tray.evaluate((el) => getComputedStyle(el).position)).toBe("sticky");
 
-      // Cuộn qua phần trên của câu rich để xác nhận khay vẫn ghim trong vùng nhìn thấy
       const richBox = (await rich.boundingBox())!;
       await page.evaluate((y) => window.scrollTo(0, y), richBox.y + 180);
       const trayBox = (await tray.boundingBox())!;
@@ -223,13 +218,13 @@ test.describe("Ghép đôi kéo thả trên trang thử (T3)", () => {
       const slot2 = rich.locator('[data-matching-slot="mr-l2"]');
 
       await expect(cardMath.locator(".katex")).toHaveCount(1);
-      await expect(rich).not.toContainText("\\ce{H2SO4}");
+      await expect(rich.locator(".math-error")).toHaveCount(0);
+      await expect(rich).not.toContainText("\\(\\ce{H2SO4}\\)");
       await expect(cardImg.locator('img[src="/logo.svg"]')).toHaveCount(1);
       expect(
         await cardImg.locator('img[src="/logo.svg"]').evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0),
       ).toBe(true);
 
-      // Giữ chuột khi kéo công thức để kiểm tra DragOverlay
       const fromMath = await boxCenter(cardMath);
       const toSlot1 = await boxCenter(slot1);
       await page.mouse.move(fromMath.x, fromMath.y);
@@ -240,7 +235,6 @@ test.describe("Ghép đôi kéo thả trên trang thử (T3)", () => {
       await page.mouse.up();
       await expect(slot1.locator(".katex")).toHaveCount(1);
 
-      // Giữ chuột khi kéo ảnh để kiểm tra DragOverlay
       const fromImg = await boxCenter(cardImg);
       const toSlot2 = await boxCenter(slot2);
       await page.mouse.move(fromImg.x, fromImg.y);

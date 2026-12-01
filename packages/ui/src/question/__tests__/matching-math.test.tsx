@@ -78,7 +78,8 @@ describe("Ghép đôi: mục phải có công thức (R1-9)", () => {
       expect(container.querySelector('[data-matching-card="r1"] .katex')).toBeTruthy();
       expect(container.querySelector('[data-matching-card="r2"] img[src="/logo.svg"]')).toBeTruthy();
     });
-    expect(container.textContent).not.toContain("\\ce{H2SO4}");
+    expect(container.querySelector(".math-error")).toBeNull();
+    expect(container.textContent).not.toContain("\\(\\ce{H2SO4}\\)");
 
     await user.click(container.querySelector('[data-matching-card="r1"]')!);
     await user.click(container.querySelector('[data-matching-slot-button="l1"]')!);
@@ -87,6 +88,7 @@ describe("Ghép đôi: mục phải có công thức (R1-9)", () => {
     await user.click(container.querySelector('[data-matching-card="r2"]')!);
     await user.click(container.querySelector('[data-matching-slot-button="l2"]')!);
     await waitFor(() => expect(container.querySelector('[data-matching-slot="l2"] img[src="/logo.svg"]')).toBeTruthy());
-    expect(container.textContent).not.toContain("\\ce{H2SO4}");
+    expect(container.querySelector(".math-error")).toBeNull();
+    expect(container.textContent).not.toContain("\\(\\ce{H2SO4}\\)");
   });
 });
