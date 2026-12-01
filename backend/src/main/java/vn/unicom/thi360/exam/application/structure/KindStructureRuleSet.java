@@ -93,7 +93,7 @@ public final class KindStructureRuleSet {
         return ctx.durationMinutes() == null || ctx.durationMinutes() <= 0;
     }
 
-    /** One-to-one pairing: ids first, then an unmatched section with the single unmatched saved section of the subject. */
+    /** One-to-one pairing: equal id and subject first, then when exactly one unmatched section of the subject remains on both sides. */
     private static KindSections.Located[] pair(List<KindSections.Located> before, List<KindSections.Located> after) {
         KindSections.Located[] paired = new KindSections.Located[after.size()];
         boolean[] used = new boolean[before.size()];
@@ -101,7 +101,8 @@ public final class KindStructureRuleSet {
             String id = after.get(i).section().id();
             if (id == null) continue;
             for (int j = 0; j < before.size(); j++) {
-                if (!used[j] && id.equals(before.get(j).section().id())) {
+                if (!used[j] && id.equals(before.get(j).section().id())
+                        && Objects.equals(after.get(i).section().subjectCode(), before.get(j).section().subjectCode())) {
                     paired[i] = before.get(j);
                     used[j] = true;
                     break;
@@ -112,15 +113,22 @@ public final class KindStructureRuleSet {
             if (paired[i] != null) continue;
             String subject = after.get(i).section().subjectCode();
             if (subject == null) continue;
+            int afterMatches = 0;
+            for (int k = 0; k < after.size(); k++) {
+                if (paired[k] == null && subject.equals(after.get(k).section().subjectCode())) {
+                    afterMatches++;
+                }
+            }
+            if (afterMatches != 1) continue;
             int match = -1;
-            int matches = 0;
+            int beforeMatches = 0;
             for (int j = 0; j < before.size(); j++) {
                 if (!used[j] && subject.equals(before.get(j).section().subjectCode())) {
                     match = j;
-                    matches++;
+                    beforeMatches++;
                 }
             }
-            if (matches == 1) {
+            if (beforeMatches == 1) {
                 paired[i] = before.get(match);
                 used[match] = true;
             }

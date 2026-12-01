@@ -556,14 +556,19 @@ public final class ExamStructureValidator {
             if (row == null || row.id() == null || row.id().isBlank() || !rowIds.add(row.id())) {
                 invalid(field, "topic matrix row needs a unique non-blank id");
             }
+            if (row.gradeCode() == null || row.gradeCode().isBlank()) {
+                invalid(field, "topic matrix row needs a grade code");
+            }
             if (row.nodeIds().stream().anyMatch(java.util.Objects::isNull)) {
                 invalid(field, "topic matrix row nodeIds must not contain null");
             }
             validateUnresolved(row.unresolved(), field, rules);
+            Set<String> difficulties = new HashSet<>();
             for (TopicMatrixRow.Cell cell : row.cells()) {
                 if (cell == null || cell.difficultyCode() == null || cell.difficultyCode().isBlank()
+                        || !difficulties.add(cell.difficultyCode())
                         || cell.count() == null || cell.count() < 0) {
-                    invalid(field, "topic matrix cell needs a difficulty code and non-negative count");
+                    invalid(field, "topic matrix cell needs a unique difficulty code and non-negative count");
                 }
             }
         }
