@@ -14,13 +14,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.exam.domain.*;
 import vn.unicom.thi360.exam.domain.solver.*;
+import vn.unicom.thi360.questionbank.spi.AnswerFormat;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
 
@@ -640,5 +643,401 @@ class SolverInputBuilderTest {
             out.add(new QuestionSourcePort.Candidate(id, 1, null, List.of(unit), null, null));
         }
         return List.copyOf(out);
+    }
+
+    @Test
+    void answerFormatReachesCountingUnit() {
+        var catalog = mock(CatalogLookup.class);
+        var source = mock(QuestionSourcePort.class);
+        var subject = mock(CatalogItemView.class);
+        when(subject.id()).thenReturn(UUID.randomUUID());
+        when(catalog.findActiveItem("SUBJECT", "HOA")).thenReturn(Optional.of(subject));
+        UUID setId = UUID.randomUUID();
+        var decimalChild = new QuestionSourcePort.Unit(UUID.randomUUID(), null, QuestionType.SHORT_ANSWER,
+                "G11", "NB", List.of(), List.of(), BigDecimal.ONE, null, null, 1, null, null, null,
+                AnswerFormat.DECIMAL, false);
+        var plainChild = new QuestionSourcePort.Unit(UUID.randomUUID(), null, QuestionType.SHORT_ANSWER,
+                "G11", "NB", List.of(), List.of(), BigDecimal.ONE, null, null, 1, null, null, null,
+                null, false);
+        when(source.findCandidates(any(), eq(20001))).thenReturn(List.of(
+                new QuestionSourcePort.Candidate(setId, 1, setId, List.of(decimalChild, plainChild), null, null)));
+        var block = new QuestionBlock("set", "Set", QuestionType.QUESTION_SET, null, 1, 2,
+                null, null, null, null, false, BigDecimal.ONE, List.of(), null,
+                true, false, List.of(), List.of(), null, List.of(), false, List.of(), null);
+        var doc = singleSectionDocument("HOA", 2, null, null, null, List.of(block));
+        var input = new SolverInputBuilder(catalog, source, SolverLimits.defaults())
+                .build(UUID.randomUUID(), doc);
+        GroupQuota group = ((SolvePart.Fixed) input.parts().getFirst()).sections().getFirst().groups().getFirst();
+        List<PathCandidate> candidates = input.candidates().candidatesFor(group);
+        assertThat(candidates).singleElement().satisfies(candidate -> {
+            assertThat(candidate.units()).hasSize(2);
+            assertThat(candidate.units().get(0).answerFormat()).isEqualTo("DECIMAL");
+            assertThat(candidate.units().get(1).answerFormat()).isNull();
+        });
+    }
+
+    @Test
+    void exactFormatListsBecomeTerms() {
+        var catalog = mock(CatalogLookup.class);
+        var source = mock(QuestionSourcePort.class);
+        var subject = mock(CatalogItemView.class);
+        when(subject.id()).thenReturn(UUID.randomUUID());
+        when(catalog.findActiveItem("SUBJECT", "TOAN")).thenReturn(Optional.of(subject));
+        var answerQuotas = new AnswerQuotas(MatrixUnit.PERCENT, List.of(
+                new AnswerQuota(QuestionType.SHORT_ANSWER, BigDecimal.valueOf(50),
+                        AnswerQuotaOperator.EXACT, Set.of(AnswerFormat.INTEGER)),
+                new AnswerQuota(QuestionType.SHORT_ANSWER, BigDecimal.valueOf(50),
+                        AnswerQuotaOperator.EXACT, Set.of(AnswerFormat.DECIMAL))));
+        var openBlock = singleBlock("open", null, 10);
+        var doc = singleSectionDocument("TOAN", 10, answerQuotas, null, SectionLayout.CUSTOM, List.of(openBlock));
+        var input = new SolverInputBuilder(catalog, source, SolverLimits.defaults())
+                .build(UUID.randomUUID(), tsaRules(), doc, SolverLimits.defaults());
+        SubjectQuota.AnswerQuotas answers = ((SolvePart.Fixed) input.parts().getFirst()).sections().getFirst()
+                .subjectQuota().answerQuotas();
+        assertThat(answers).isNotNull();
+        assertThat(answers.unit()).isEqualTo(QuotaUnit.COUNT);
+        assertThat(answers.items()).containsExactly(
+                new DimensionQuota("SHORT_ANSWER", 5),
+                new DimensionQuota("SHORT_ANSWER", 5));
+        assertThat(answers.hasTerms()).isTrue();
+        assertThat(answers.terms()).containsExactly(
+                new AnswerTerm(Set.of("INTEGER"), false),
+                new AnswerTerm(Set.of("DECIMAL"), false));
+    }
+
+    @Test
+    void legacyQuotaNeverTakesNewPath() {
+        var catalog = mock(CatalogLookup.class);
+        var source = mock(QuestionSourcePort.class);
+        UUID kindId = UUID.randomUUID();
+        var kindItem = mock(CatalogItemView.class);
+        when(kindItem.code()).thenReturn("BCA");
+        when(catalog.findItem(kindId)).thenReturn(Optional.of(kindItem));
+        var subject = mock(CatalogItemView.class);
+        when(subject.id()).thenReturn(UUID.randomUUID());
+        when(catalog.findActiveItem("SUBJECT", "TOAN")).thenReturn(Optional.of(subject));
+        when(source.findCandidates(any(), eq(20001))).thenAnswer(ignored -> {
+            List<QuestionSourcePort.Candidate> list = new java.util.ArrayList<>();
+            for (int i = 0; i < 10; i++) {
+                UUID qid = UUID.randomUUID();
+                list.add(new QuestionSourcePort.Candidate(qid, 1, null, List.of(
+                        new QuestionSourcePort.Unit(qid, null, QuestionType.SINGLE_CHOICE,
+                                "G12", "NB", List.of(), List.of(), BigDecimal.ONE)), null, null));
+            }
+            return List.copyOf(list);
+        });
+        var openBlock = singleBlock("open", null, 10);
+        var countDoc = singleSectionDocument("TOAN", 10,
+                new AnswerQuotas(MatrixUnit.COUNT, List.of(
+                        new AnswerQuota(QuestionType.SINGLE_CHOICE, BigDecimal.valueOf(7)),
+                        new AnswerQuota(QuestionType.SHORT_ANSWER, BigDecimal.valueOf(3)))),
+                null, null, List.of(openBlock));
+        var percentDoc = singleSectionDocument("TOAN", 10,
+                new AnswerQuotas(MatrixUnit.PERCENT, List.of(
+                        new AnswerQuota(QuestionType.SINGLE_CHOICE, BigDecimal.valueOf(70)),
+                        new AnswerQuota(QuestionType.SHORT_ANSWER, BigDecimal.valueOf(30)))),
+                null, null, List.of(openBlock));
+        var builder = new SolverInputBuilder(catalog, source, SolverLimits.defaults());
+        try (var ignored = Mockito.mockStatic(AnswerQuotaPlan.class, invocation -> {
+            throw new AssertionError("Legacy quota must not call AnswerQuotaPlan: " + invocation.getMethod());
+        })) {
+            var countInput = builder.build(kindId, null, countDoc, SolverLimits.defaults());
+            SubjectQuota.AnswerQuotas countAnswers = ((SolvePart.Fixed) countInput.parts().getFirst())
+                    .sections().getFirst().subjectQuota().answerQuotas();
+            assertThat(countAnswers).isEqualTo(new SubjectQuota.AnswerQuotas(List.of(
+                    new DimensionQuota("SINGLE_CHOICE", 7),
+                    new DimensionQuota("SHORT_ANSWER", 3)), QuotaUnit.COUNT));
+            assertThat(countAnswers.hasTerms()).isFalse();
+            assertThat(countAnswers.terms()).containsExactly(AnswerTerm.EXACT_ANY, AnswerTerm.EXACT_ANY);
+            for (int i = 0; i < countAnswers.items().size(); i++) {
+                assertThat("ans:" + AnswerTerm.key(
+                        countAnswers.items().get(i).code(), countAnswers.terms().get(i).formats()))
+                        .isEqualTo("ans:" + countAnswers.items().get(i).code());
+            }
+            var outcome = new PaperSolver().solveAll(countInput.parts(), countInput.candidates(), SolveMode.check());
+            assertThat(outcome.status()).isEqualTo(SolveStatus.INVALID);
+            assertThat(outcome.results().getFirst().failingQuota())
+                    .isEqualTo(new QuotaRef("TOAN", "s", "ANSWER", "SHORT_ANSWER"));
+
+            var percentInput = builder.build(kindId, null, percentDoc, SolverLimits.defaults());
+            SubjectQuota.AnswerQuotas percentAnswers = ((SolvePart.Fixed) percentInput.parts().getFirst())
+                    .sections().getFirst().subjectQuota().answerQuotas();
+            assertThat(percentAnswers).isEqualTo(new SubjectQuota.AnswerQuotas(List.of(
+                    new DimensionQuota("SINGLE_CHOICE", 70),
+                    new DimensionQuota("SHORT_ANSWER", 30)), QuotaUnit.PERCENT));
+            assertThat(percentAnswers.hasTerms()).isFalse();
+            assertThat(percentAnswers.terms()).containsExactly(AnswerTerm.EXACT_ANY, AnswerTerm.EXACT_ANY);
+        }
+    }
+
+    @Test
+    void atLeastAnswerQuotasDoNotRestrictOpenBlockFilterTypes() {
+        var catalog = mock(CatalogLookup.class);
+        var source = mock(QuestionSourcePort.class);
+        var hoa = mock(CatalogItemView.class);
+        when(hoa.id()).thenReturn(UUID.randomUUID());
+        when(catalog.findActiveItem("SUBJECT", "HOA")).thenReturn(Optional.of(hoa));
+        var toan = mock(CatalogItemView.class);
+        when(toan.id()).thenReturn(UUID.randomUUID());
+        when(catalog.findActiveItem("SUBJECT", "TOAN")).thenReturn(Optional.of(toan));
+        var builder = new SolverInputBuilder(catalog, source, SolverLimits.defaults());
+
+        var mixedDoc = singleSectionDocument("HOA", 13,
+                new AnswerQuotas(MatrixUnit.COUNT, List.of(
+                        new AnswerQuota(QuestionType.SINGLE_CHOICE, BigDecimal.valueOf(5)),
+                        new AnswerQuota(QuestionType.SHORT_ANSWER, BigDecimal.ONE, AnswerQuotaOperator.AT_LEAST,
+                                Set.of(AnswerFormat.INTEGER, AnswerFormat.DECIMAL, AnswerFormat.FRACTION)))),
+                null, null, List.of(singleBlock("open-mixed", null, 13)));
+        var mixedInput = builder.build(UUID.randomUUID(), tsaRules(), mixedDoc, SolverLimits.defaults());
+        GroupQuota mixedGroup = ((SolvePart.Fixed) mixedInput.parts().getFirst())
+                .sections().getFirst().groups().getFirst();
+        mixedInput.candidates().candidatesFor(mixedGroup);
+
+        var exactDoc = singleSectionDocument("TOAN", 10,
+                new AnswerQuotas(MatrixUnit.COUNT, List.of(
+                        new AnswerQuota(QuestionType.SINGLE_CHOICE, BigDecimal.valueOf(7)),
+                        new AnswerQuota(QuestionType.SHORT_ANSWER, BigDecimal.valueOf(3)))),
+                null, SectionLayout.CUSTOM, List.of(singleBlock("open-exact", null, 10)));
+        var exactInput = builder.build(UUID.randomUUID(), tsaRules(), exactDoc, SolverLimits.defaults());
+        GroupQuota exactGroup = ((SolvePart.Fixed) exactInput.parts().getFirst())
+                .sections().getFirst().groups().getFirst();
+        exactInput.candidates().candidatesFor(exactGroup);
+
+        var filters = ArgumentCaptor.forClass(QuestionSourcePort.Filter.class);
+        verify(source, Mockito.times(2)).findCandidates(filters.capture(), eq(20001));
+        assertThat(filters.getAllValues().get(0).answerTypes()).isEmpty();
+        assertThat(filters.getAllValues().get(1).answerTypes())
+                .containsExactly(QuestionType.SINGLE_CHOICE, QuestionType.SHORT_ANSWER);
+    }
+
+    @Test
+    void percentRowsFeedResolvedCounts() {
+        var catalog = mock(CatalogLookup.class);
+        var source = mock(QuestionSourcePort.class);
+        var subject = mock(CatalogItemView.class);
+        when(subject.id()).thenReturn(UUID.randomUUID());
+        when(catalog.findActiveItem("SUBJECT", "TOAN")).thenReturn(Optional.of(subject));
+        var rowA = percentBlock("row-a", QuestionType.SINGLE_CHOICE, BigDecimal.valueOf(50), null);
+        var rowB = percentBlock("row-b", QuestionType.SINGLE_CHOICE, BigDecimal.valueOf(50), null);
+        var builder = new SolverInputBuilder(catalog, source, SolverLimits.defaults());
+        ExamKindStructureRules rules = tsaRules();
+
+        var firstInput = builder.build(UUID.randomUUID(), rules,
+                singleSectionDocument("TOAN", 9, null, null, SectionLayout.CUSTOM, List.of(rowA, rowB)),
+                SolverLimits.defaults());
+        Map<String, GroupQuota> firstById = ((SolvePart.Fixed) firstInput.parts().getFirst())
+                .sections().getFirst().groups().stream()
+                .collect(java.util.stream.Collectors.toMap(GroupQuota::groupId, g -> g));
+        assertThat(firstById.get("row-a").questionCount()).isEqualTo(5);
+        assertThat(firstById.get("row-b").questionCount()).isEqualTo(4);
+
+        var reversedInput = builder.build(UUID.randomUUID(), rules,
+                singleSectionDocument("TOAN", 9, null, null, SectionLayout.CUSTOM, List.of(rowB, rowA)),
+                SolverLimits.defaults());
+        Map<String, GroupQuota> reversedById = ((SolvePart.Fixed) reversedInput.parts().getFirst())
+                .sections().getFirst().groups().stream()
+                .collect(java.util.stream.Collectors.toMap(GroupQuota::groupId, g -> g));
+        assertThat(reversedById.get("row-b").questionCount()).isEqualTo(5);
+        assertThat(reversedById.get("row-a").questionCount()).isEqualTo(4);
+    }
+
+    @Test
+    void integerPercentMatricesStayPercent() {
+        var catalog = mock(CatalogLookup.class);
+        var source = mock(QuestionSourcePort.class);
+        var subject = mock(CatalogItemView.class);
+        when(subject.id()).thenReturn(UUID.randomUUID());
+        when(catalog.findActiveItem("SUBJECT", "TOAN")).thenReturn(Optional.of(subject));
+        var wholeMatrix = new BlockMatrix(MatrixMode.SEPARATE, MatrixUnit.PERCENT, List.of(),
+                List.of(new MatrixDimensionValue("G10", BigDecimal.valueOf(20)),
+                        new MatrixDimensionValue("G11", BigDecimal.valueOf(30)),
+                        new MatrixDimensionValue("G12", BigDecimal.valueOf(50))),
+                List.of(new MatrixDimensionValue("NB", BigDecimal.valueOf(10)),
+                        new MatrixDimensionValue("TH", BigDecimal.valueOf(40)),
+                        new MatrixDimensionValue("VD", BigDecimal.valueOf(40)),
+                        new MatrixDimensionValue("VDC", BigDecimal.valueOf(10))),
+                List.of());
+        var doc = singleSectionDocument("TOAN", 10, null, wholeMatrix, SectionLayout.CUSTOM,
+                List.of(singleBlock("b", QuestionType.SINGLE_CHOICE, 10)));
+        var builder = new SolverInputBuilder(catalog, source, SolverLimits.defaults());
+        for (ExamKindStructureRules rules : java.util.Arrays.asList(tsaRules(), null)) {
+            var input = builder.build(UUID.randomUUID(), rules, doc, SolverLimits.defaults());
+            var matrix = (MatrixQuota.Separate) ((SolvePart.Fixed) input.parts().getFirst())
+                    .sections().getFirst().subjectQuota().matrix();
+            assertThat(matrix.unit()).isEqualTo(QuotaUnit.PERCENT);
+            assertThat(matrix.grades()).containsExactly(
+                    new DimensionQuota("G10", 20),
+                    new DimensionQuota("G11", 30),
+                    new DimensionQuota("G12", 50));
+            assertThat(matrix.difficulties()).containsExactly(
+                    new DimensionQuota("NB", 10),
+                    new DimensionQuota("TH", 40),
+                    new DimensionQuota("VD", 40),
+                    new DimensionQuota("VDC", 10));
+        }
+    }
+
+    @Test
+    void decimalPercentQuotasBecomeCounts() {
+        var catalog = mock(CatalogLookup.class);
+        var source = mock(QuestionSourcePort.class);
+        var subject = mock(CatalogItemView.class);
+        when(subject.id()).thenReturn(UUID.randomUUID());
+        when(catalog.findActiveItem("SUBJECT", "TOAN")).thenReturn(Optional.of(subject));
+        var builder = new SolverInputBuilder(catalog, source, SolverLimits.defaults());
+        ExamKindStructureRules rules = tsaRules();
+
+        var subjectDiffMatrix = new BlockMatrix(MatrixMode.SEPARATE, MatrixUnit.PERCENT, List.of(),
+                List.of(),
+                List.of(new MatrixDimensionValue("NB", new BigDecimal("10")),
+                        new MatrixDimensionValue("TH", new BigDecimal("42.5")),
+                        new MatrixDimensionValue("VD", new BigDecimal("35")),
+                        new MatrixDimensionValue("VDC", new BigDecimal("12.5"))),
+                List.of(), QuotaEnforcement.REFERENCE, QuotaEnforcement.REQUIRED, QuotaBasis.QUESTION);
+
+        var input40 = builder.build(UUID.randomUUID(), rules,
+                singleSectionDocument("TOAN", 40, null, subjectDiffMatrix, SectionLayout.CUSTOM,
+                        List.of(singleBlock("b40", QuestionType.SINGLE_CHOICE, 40))),
+                SolverLimits.defaults());
+        var matrix40 = (MatrixQuota.Separate) ((SolvePart.Fixed) input40.parts().getFirst())
+                .sections().getFirst().subjectQuota().matrix();
+        assertThat(matrix40.unit()).isEqualTo(QuotaUnit.COUNT);
+        assertThat(matrix40.grades()).isEmpty();
+        assertThat(matrix40.difficulties()).containsExactly(
+                new DimensionQuota("NB", 4),
+                new DimensionQuota("TH", 17),
+                new DimensionQuota("VD", 14),
+                new DimensionQuota("VDC", 5));
+
+        var input30 = builder.build(UUID.randomUUID(), rules,
+                singleSectionDocument("TOAN", 30, null, subjectDiffMatrix, SectionLayout.CUSTOM,
+                        List.of(singleBlock("b30", QuestionType.SINGLE_CHOICE, 30))),
+                SolverLimits.defaults());
+        var matrix30 = (MatrixQuota.Separate) ((SolvePart.Fixed) input30.parts().getFirst())
+                .sections().getFirst().subjectQuota().matrix();
+        assertThat(matrix30.unit()).isEqualTo(QuotaUnit.COUNT);
+        assertThat(matrix30.difficulties()).containsExactly(
+                new DimensionQuota("NB", 3),
+                new DimensionQuota("TH", 13),
+                new DimensionQuota("VD", 10),
+                new DimensionQuota("VDC", 4));
+
+        var mixedDimMatrix = new BlockMatrix(MatrixMode.SEPARATE, MatrixUnit.PERCENT, List.of(),
+                List.of(new MatrixDimensionValue("G10", BigDecimal.valueOf(20)),
+                        new MatrixDimensionValue("G11", BigDecimal.valueOf(30)),
+                        new MatrixDimensionValue("G12", BigDecimal.valueOf(50))),
+                List.of(new MatrixDimensionValue("NB", new BigDecimal("12.5")),
+                        new MatrixDimensionValue("TH", new BigDecimal("37.5")),
+                        new MatrixDimensionValue("VD", new BigDecimal("37.5")),
+                        new MatrixDimensionValue("VDC", new BigDecimal("12.5"))),
+                List.of(), QuotaEnforcement.REQUIRED, QuotaEnforcement.REQUIRED, QuotaBasis.QUESTION);
+        var input10 = builder.build(UUID.randomUUID(), rules,
+                singleSectionDocument("TOAN", 10, null, mixedDimMatrix, SectionLayout.CUSTOM,
+                        List.of(singleBlock("b10", QuestionType.SINGLE_CHOICE, 10))),
+                SolverLimits.defaults());
+        var matrix10 = (MatrixQuota.Separate) ((SolvePart.Fixed) input10.parts().getFirst())
+                .sections().getFirst().subjectQuota().matrix();
+        assertThat(matrix10.unit()).isEqualTo(QuotaUnit.COUNT);
+        assertThat(matrix10.grades()).containsExactly(
+                new DimensionQuota("G10", 2),
+                new DimensionQuota("G11", 3),
+                new DimensionQuota("G12", 5));
+        assertThat(matrix10.difficulties()).containsExactly(
+                new DimensionQuota("NB", 1),
+                new DimensionQuota("TH", 4),
+                new DimensionQuota("VD", 4),
+                new DimensionQuota("VDC", 1));
+
+        var rowMatrix = new BlockMatrix(MatrixMode.SEPARATE, MatrixUnit.PERCENT, List.of(),
+                List.of(),
+                List.of(new MatrixDimensionValue("NB", new BigDecimal("30.5")),
+                        new MatrixDimensionValue("TH", new BigDecimal("69.5"))),
+                List.of(new MatrixDimensionValue("C1", BigDecimal.valueOf(40)),
+                        new MatrixDimensionValue("C2", BigDecimal.valueOf(60))),
+                QuotaEnforcement.REFERENCE, QuotaEnforcement.REQUIRED, QuotaBasis.QUESTION);
+        var rowA = percentBlock("row-a", QuestionType.SINGLE_CHOICE, BigDecimal.valueOf(50), rowMatrix);
+        var rowB = percentBlock("row-b", QuestionType.SINGLE_CHOICE, BigDecimal.valueOf(50), null);
+        var rowInput = builder.build(UUID.randomUUID(), rules,
+                singleSectionDocument("TOAN", 9, null, null, SectionLayout.CUSTOM, List.of(rowA, rowB)),
+                SolverLimits.defaults());
+        GroupQuota groupA = ((SolvePart.Fixed) rowInput.parts().getFirst()).sections().getFirst()
+                .groups().getFirst();
+        var groupMatrix = (MatrixQuota.Separate) groupA.matrix();
+        assertThat(groupMatrix.unit()).isEqualTo(QuotaUnit.COUNT);
+        assertThat(groupMatrix.difficulties()).containsExactly(
+                new DimensionQuota("NB", 2),
+                new DimensionQuota("TH", 3));
+        assertThat(groupA.competencies()).containsExactly(
+                new CompetencyQuota("C1", 2, QuotaUnit.COUNT),
+                new CompetencyQuota("C2", 3, QuotaUnit.COUNT));
+    }
+
+    @Test
+    void exactFractionalListResolvesWithoutTerms() {
+        var catalog = mock(CatalogLookup.class);
+        var source = mock(QuestionSourcePort.class);
+        var subject = mock(CatalogItemView.class);
+        when(subject.id()).thenReturn(UUID.randomUUID());
+        when(catalog.findActiveItem("SUBJECT", "TOAN")).thenReturn(Optional.of(subject));
+        var answerQuotas = new AnswerQuotas(MatrixUnit.PERCENT, List.of(
+                new AnswerQuota(QuestionType.SINGLE_CHOICE, new BigDecimal("50")),
+                new AnswerQuota(QuestionType.SHORT_ANSWER, new BigDecimal("27.5")),
+                new AnswerQuota(QuestionType.TRUE_FALSE, new BigDecimal("17.5")),
+                new AnswerQuota(QuestionType.MATCHING, new BigDecimal("5"))));
+        var doc = singleSectionDocument("TOAN", 40, answerQuotas, null, SectionLayout.CUSTOM,
+                List.of(singleBlock("open", null, 40)));
+        var input = new SolverInputBuilder(catalog, source, SolverLimits.defaults())
+                .build(UUID.randomUUID(), tsaRules(), doc, SolverLimits.defaults());
+        SubjectQuota.AnswerQuotas answers = ((SolvePart.Fixed) input.parts().getFirst())
+                .sections().getFirst().subjectQuota().answerQuotas();
+        assertThat(answers).isEqualTo(new SubjectQuota.AnswerQuotas(List.of(
+                new DimensionQuota("SINGLE_CHOICE", 20),
+                new DimensionQuota("SHORT_ANSWER", 11),
+                new DimensionQuota("TRUE_FALSE", 7),
+                new DimensionQuota("MATCHING", 2)), QuotaUnit.COUNT));
+        assertThat(answers.unit()).isEqualTo(QuotaUnit.COUNT);
+        assertThat(answers.hasTerms()).isFalse();
+        assertThat(answers.terms()).containsExactly(
+                AnswerTerm.EXACT_ANY, AnswerTerm.EXACT_ANY, AnswerTerm.EXACT_ANY, AnswerTerm.EXACT_ANY);
+        for (int i = 0; i < answers.items().size(); i++) {
+            assertThat("ans:" + AnswerTerm.key(answers.items().get(i).code(), answers.terms().get(i).formats()))
+                    .isEqualTo("ans:" + answers.items().get(i).code());
+        }
+    }
+
+    private static ExamKindStructureRules tsaRules() {
+        var scienceRule = new ExamKindStructureRules.SectionRules(
+                List.of(2, 3), List.of(3, 5), 1, Map.of("FULL", 13, "PART", 13));
+        var physicsRule = new ExamKindStructureRules.SectionRules(
+                List.of(2, 3), List.of(3, 5), 1, Map.of("FULL", 14, "PART", 14));
+        return new ExamKindStructureRules(
+                60, 20, 1,
+                List.of(QuestionType.SINGLE_CHOICE, QuestionType.TRUE_FALSE,
+                        QuestionType.SHORT_ANSWER, QuestionType.MATCHING),
+                Map.of(QuestionType.SINGLE_CHOICE, new ExamKindStructureRules.UnitShape(List.of(4), null),
+                        QuestionType.TRUE_FALSE, new ExamKindStructureRules.UnitShape(null, List.of(3, 4))),
+                true, true,
+                List.of("TOAN"), List.of("TOAN"), true,
+                Map.of("LY", physicsRule, "HOA", scienceRule, "SINH", scienceRule));
+    }
+
+    private static ExamStructureDocument singleSectionDocument(String subjectCode, int questionCount,
+            AnswerQuotas answerQuotas, BlockMatrix matrix, SectionLayout layoutMode, List<QuestionBlock> blocks) {
+        var section = new ExamSection("s", subjectCode, questionCount, null, answerQuotas, matrix, null,
+                blocks, List.of(), null, null, List.of(), null, layoutMode, List.of());
+        var part = new ExamPart("p", 1, "Part", null, null, null, null, null, null, List.of(section), List.of());
+        return new ExamStructureDocument(List.of(part));
+    }
+
+    private static QuestionBlock singleBlock(String id, QuestionType type, Integer count) {
+        return new QuestionBlock(id, id, type, count, null, null, null, null, null, null, false,
+                BigDecimal.ONE, List.of(), null, true, false, List.of(), List.of(), null, List.of(),
+                false, List.of(), null);
+    }
+
+    private static QuestionBlock percentBlock(String id, QuestionType type, BigDecimal percent, BlockMatrix matrix) {
+        return new QuestionBlock(id, id, type, null, null, null, null, matrix, null, null, false,
+                BigDecimal.ONE, List.of(), null, true, false, List.of(), List.of(), null, List.of(),
+                false, List.of(), null, percent, null, null, null, null);
     }
 }
