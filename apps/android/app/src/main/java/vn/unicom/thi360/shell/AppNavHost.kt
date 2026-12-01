@@ -751,12 +751,13 @@ internal fun AppSessionContent(
 
     key(sessionGeneration) {
         shellSaveableStateHolder.SaveableStateProvider("shell_$sessionGeneration") {
+        val shellGraphVersion = LocalShellGraphVersion.current
         val shellNavController = navController ?: rememberShellNavController()
         if (navController == null) {
             val bundleToRestore = savedShellNavState
             if (bundleToRestore != null) {
                 remember(shellNavController, bundleToRestore) {
-                    shellNavController.restoreShellState(bundleToRestore)
+                    shellNavController.restoreShellState(bundleToRestore, shellGraphVersion)
                     savedShellNavState = null
                     true
                 }
@@ -799,7 +800,7 @@ internal fun AppSessionContent(
                         }
                     }
                 } else if (nextState !is SessionState.SignedOut && sameGeneration) {
-                    savedShellNavState = shellNavController.saveShellState()
+                    savedShellNavState = shellNavController.saveShellState(shellGraphVersion)
                 }
             }
         }
