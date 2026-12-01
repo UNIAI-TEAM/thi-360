@@ -40,6 +40,7 @@ import vn.unicom.thi360.commerce.storefront.api.SubjectRef;
 import vn.unicom.thi360.commerce.storefront.domain.SaleState;
 import vn.unicom.thi360.commerce.storefront.domain.StorefrontRow;
 import vn.unicom.thi360.commerce.storefront.domain.StorefrontSearchText;
+import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.BlockSummary;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.Combination;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.CombinationSubject;
@@ -57,8 +58,8 @@ import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingPathPart;
  * Builds the storefront row of an exam from what {@code PublishedExamPort.findServing} returns (TM 10.1, E24): sale data
  * of the latest serving version, totals read from the serving paths (a range when the paths differ), the subjects,
  * parts and choices of every serving version (each path is read from the version that serves it), and the prebuilt card
- * and detail. It reads nothing but its arguments and the catalog, and never carries questions, answers, question
- * sources, witness papers or previews: the port has none.
+ * and detail. It reads nothing but its arguments, the catalog and the port's {@code cardDetails} flag, and never carries
+ * questions, answers, question sources, witness papers or previews: the port has none.
  */
 @Component
 public class StorefrontProjector {
@@ -70,10 +71,12 @@ public class StorefrontProjector {
 
     private final CatalogLookup catalog;
     private final ObjectMapper mapper;
+    private final PublishedExamPort exams;
 
-    public StorefrontProjector(CatalogLookup catalog, ObjectMapper mapper) {
+    public StorefrontProjector(CatalogLookup catalog, ObjectMapper mapper, PublishedExamPort exams) {
         this.catalog = catalog;
         this.mapper = mapper;
+        this.exams = exams;
     }
 
     /**
@@ -120,9 +123,12 @@ public class StorefrontProjector {
         String buildMode = "REVIEW".equals(version.buildMode()) ? "REVIEW" : "STANDARD";
         long listPrice = listing.listPriceVnd();
 
+        boolean cardDetails = exams.cardDetails(serving.examId());
         ProductCard card = new ProductCard(version.code(), version.name(), listing.summary(), coverUrl, kind,
                 version.scope(), scopeLabel, buildMode, questions, minutes, listing.attemptsGranted(), listPrice,
-                listPrice, null, version.versionNo());
+                listPrice, null, version.versionNo(), null,
+                cardDetails && points != null ? points.max() : null,
+                cardDetails ? cardParts(paths) : null);
         ProductDetail detail = new ProductDetail(version.code(), version.name(), listing.summary(), coverUrl, kind,
                 version.scope(), scopeLabel, buildMode, questions, minutes, points, listing.attemptsGranted(),
                 listPrice, listPrice, null, version.versionNo(),
@@ -145,6 +151,17 @@ public class StorefrontProjector {
                 points == null ? null : points.max(), buildMode, listPrice, listing.attemptsGranted(),
                 listing.coverAssetId(), json(card), json(detail), "", version.publishedAt());
         return Optional.of(withHash(unhashed));
+    }
+
+    /**
+     * The parts the card lists (plan P-15), in order, as the first serving path puts them together; null when no path
+     * serves.
+     */
+    private static List<ProductCard.Part> cardParts(List<ServingPath> paths) {
+        if (paths.isEmpty()) return null;
+        return paths.getFirst().parts().stream()
+                .map(part -> new ProductCard.Part(part.name(), part.questionCount(), part.durationMinutes()))
+                .toList();
     }
 
     /** A serving version with the paths it serves (E24): what memberships and choices are read from (R1-5). */
