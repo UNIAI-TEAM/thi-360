@@ -120,7 +120,10 @@ public class ExamBlockRefProjector {
                 null));
     }
 
-    /** Các dạng câu có trong khối: questionType + dạng con của bộ câu; khối chưa ghi → quota của section. */
+    /**
+     * Các dạng câu khối thật sự khóa: questionType + dạng con của bộ câu; khối chưa ghi → dạng của chỉ tiêu môn khi
+     * danh sách toàn "Đúng" (danh sách có mục "Ít nhất" không khóa dạng nào, kế hoạch B1), cùng luật với bộ lọc sinh đề.
+     */
     private static List<String> answerTypes(QuestionBlock block, ExamSection section) {
         Set<String> types = new LinkedHashSet<>();
         if (block.questionType() != null) {
@@ -129,12 +132,8 @@ public class ExamBlockRefProjector {
         if (block.childAnswerType() != null) {
             types.add(block.childAnswerType().name());
         }
-        if (types.isEmpty() && section != null && section.answerQuotas() != null) {
-            section.answerQuotas().items().forEach(q -> {
-                if (q.answerType() != null) {
-                    types.add(q.answerType().name());
-                }
-            });
+        if (types.isEmpty()) {
+            SolverInputBuilder.lockedAnswerTypes(section).forEach(type -> types.add(type.name()));
         }
         return List.copyOf(types);
     }

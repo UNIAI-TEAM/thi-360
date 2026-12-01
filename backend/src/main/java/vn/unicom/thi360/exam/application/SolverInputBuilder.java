@@ -3,48 +3,73 @@ package vn.unicom.thi360.exam.application;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
+import vn.unicom.thi360.exam.domain.AnswerQuota;
+import vn.unicom.thi360.exam.domain.AnswerQuotaOperator;
+import vn.unicom.thi360.exam.domain.AnswerQuotaPlan;
+import vn.unicom.thi360.exam.domain.AnswerQuotaRoute;
+import vn.unicom.thi360.exam.domain.AnswerQuotas;
 import vn.unicom.thi360.exam.domain.AudioRequirement;
+import vn.unicom.thi360.exam.domain.BlockCounts;
 import vn.unicom.thi360.exam.domain.BlockMatrix;
-import vn.unicom.thi360.exam.domain.ExamPart;
-import vn.unicom.thi360.exam.domain.ExamPartOption;
+import vn.unicom.thi360.exam.domain.BlockSlot;
+import vn.unicom.thi360.exam.domain.CountRange;
 import vn.unicom.thi360.exam.domain.ExamKindProfile;
 import vn.unicom.thi360.exam.domain.ExamKindStructureRules;
+import vn.unicom.thi360.exam.domain.ExamPart;
+import vn.unicom.thi360.exam.domain.ExamPartOption;
 import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 import vn.unicom.thi360.exam.domain.KnowledgeScope;
+import vn.unicom.thi360.exam.domain.MapidMode;
+import vn.unicom.thi360.exam.domain.MatrixCell;
+import vn.unicom.thi360.exam.domain.MatrixDimensionValue;
+import vn.unicom.thi360.exam.domain.MatrixUnit;
 import vn.unicom.thi360.exam.domain.OptionKind;
 import vn.unicom.thi360.exam.domain.ParticipationMode;
-import vn.unicom.thi360.exam.domain.QuotaEnforcement;
+import vn.unicom.thi360.exam.domain.Percentages;
 import vn.unicom.thi360.exam.domain.QuestionBlock;
+import vn.unicom.thi360.exam.domain.QuotaEnforcement;
+import vn.unicom.thi360.exam.domain.ResolvedCounts;
+import vn.unicom.thi360.exam.domain.RowForm;
+import vn.unicom.thi360.exam.domain.TopicMatrixRow;
+import vn.unicom.thi360.exam.domain.solver.AnswerTerm;
 import vn.unicom.thi360.exam.domain.solver.CandidateSource;
 import vn.unicom.thi360.exam.domain.solver.CellQuota;
 import vn.unicom.thi360.exam.domain.solver.CompetencyQuota;
 import vn.unicom.thi360.exam.domain.solver.CountingUnit;
 import vn.unicom.thi360.exam.domain.solver.DimensionQuota;
+import vn.unicom.thi360.exam.domain.solver.ExamDimensionQuota;
 import vn.unicom.thi360.exam.domain.solver.GroupQuota;
 import vn.unicom.thi360.exam.domain.solver.MatrixQuota;
 import vn.unicom.thi360.exam.domain.solver.PathCandidate;
 import vn.unicom.thi360.exam.domain.solver.QuotaUnit;
 import vn.unicom.thi360.exam.domain.solver.SectionOnPath;
+import vn.unicom.thi360.exam.domain.solver.SlotParentQuota;
 import vn.unicom.thi360.exam.domain.solver.SolveOption;
 import vn.unicom.thi360.exam.domain.solver.SolvePart;
-import vn.unicom.thi360.exam.domain.solver.SlotParentQuota;
 import vn.unicom.thi360.exam.domain.solver.SolverLimits;
 import vn.unicom.thi360.exam.domain.solver.SubjectChoice;
 import vn.unicom.thi360.exam.domain.solver.SubjectQuota;
 import vn.unicom.thi360.exam.domain.solver.TopicCap;
+import vn.unicom.thi360.exam.domain.solver.TopicCell;
+import vn.unicom.thi360.exam.domain.solver.TopicQuota;
 import vn.unicom.thi360.exam.infrastructure.ExamKindProfileRepository;
-import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.questionbank.spi.AnswerFormat;
+import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
 
 /** Translates a working exam structure into the shared checker/preview solver input. */
@@ -217,19 +242,19 @@ public class SolverInputBuilder {
                             : filter.audioRequirement(),
                     filter.excludedKnowledge(), filter.everyChildSameNode(),
                     filter.additionalEveryChildSameNode(),
-                    dimension == FilterDimension.POINTS ? null : filter.statementPoints());
+                    dimension == FilterDimension.POINTS ? null : filter.statementPoints(), filter.unitRules());
         }
 
         /**
          * Eligible supply in the units the checker compares: candidate roots for SINGLE and SET
-         * groups, counting units for FLEXIBLE_SET. A flexible pool only counts the largest subset
+         * groups, counting units for FLEXIBLE_SET and RANGED_SET. A flexible pool only counts the largest subset
          * sum of whole set sizes up to {@code required}, so a shortage is attributed to a filter
          * only when the relaxed pool can actually compose the target.
          */
         private static long eligibleUnits(GroupQuota group, List<QuestionSourcePort.Candidate> candidates,
                 int required, boolean checkPoints, java.util.function.BooleanSupplier stop) {
             if (stop.getAsBoolean()) throw new DiagnosticStopped();
-            if (group.kind() != GroupQuota.GroupKind.FLEXIBLE_SET) {
+            if (group.kind() != GroupQuota.GroupKind.FLEXIBLE_SET && group.kind() != GroupQuota.GroupKind.RANGED_SET) {
                 return candidates.stream().filter(candidate -> eligible(group, candidate, checkPoints)).count();
             }
             long supply = 0;
@@ -260,6 +285,8 @@ public class SolverInputBuilder {
             if (units.isEmpty()) return false;
             if (group.kind() == GroupQuota.GroupKind.SET && units.size() != group.setSize()) return false;
             if (group.kind() == GroupQuota.GroupKind.SINGLE && units.size() != 1) return false;
+            if (group.kind() == GroupQuota.GroupKind.RANGED_SET && (units.size() < group.setRange().minSize()
+                    || units.size() > group.setRange().maxSize())) return false;
             if (group.expectedScoringRule() != null
                     && !group.expectedScoringRule().equals(candidate.scoringRule())) return false;
             for (var unit : units) {
@@ -279,46 +306,40 @@ public class SolverInputBuilder {
 
     /** As {@link #build(UUID, ExamStructureDocument)}, with the candidate fetch limit of {@code buildLimits}. */
     public SolverInput build(UUID examKindId, ExamStructureDocument document, SolverLimits buildLimits) {
-        ExamKindStructureRules rules = examKindId == null || profiles == null ? null
-                : profiles.findById(examKindId).map(ExamKindProfile::getStructureRules).orElse(null);
-        return build(examKindId, rules, document, buildLimits);
+        return build(examKindId, kindRules(examKindId), document, buildLimits);
     }
 
-    /** As {@link #build(UUID, ExamStructureDocument, SolverLimits)}, under the given kind structure rules. */
+    /**
+     * As {@link #build(UUID, ExamStructureDocument, SolverLimits)}, under the structure rules of the exam kind
+     * ({@code null}: a kind without them, which builds exactly as before plan B1).
+     */
     public SolverInput build(UUID examKindId, ExamKindStructureRules rules, ExamStructureDocument document,
             SolverLimits buildLimits) {
-        String kindCode = examKindId == null ? null
-                : catalog.findItem(examKindId).map(CatalogItemView::code).orElse(null);
-        List<CatalogItemView> knowledge = catalog.listActiveGroupItems("KNOWLEDGE");
-        Map<UUID, CatalogItemView> knowledgeById = new HashMap<>();
-        for (var item : knowledge) knowledgeById.put(item.id(), item);
-        Map<UUID, List<UUID>> descendants = new HashMap<>();
+        Sources sources = new Sources(kindCode(examKindId), rules, catalog.listActiveGroupItems("KNOWLEDGE"));
         Map<String, UUID> subjects = new HashMap<>();
         Map<GroupQuota, QuestionSourcePort.Filter> filters = new LinkedHashMap<>();
-        java.util.Set<GroupQuota> setRowGroups = new java.util.HashSet<>();
+        Set<GroupQuota> setRowGroups = new HashSet<>();
         List<SolvePart> parts = new ArrayList<>();
         Map<String, CompiledMapidRules> mapid = new LinkedHashMap<>();
-        Map<String, List<vn.unicom.thi360.exam.domain.solver.ExamDimensionQuota>> examQuotas = new HashMap<>();
+        Map<String, List<ExamDimensionQuota>> examQuotas = new HashMap<>();
         for (var quota : document.examQuotas()) {
             if (quota.enforcement() != QuotaEnforcement.REQUIRED || quota.subjectCodes().size() != 1) continue;
             String subject = quota.subjectCodes().getFirst();
             if (quota.excludeSubjectCodes().contains(subject)) continue;
-            var converted = new vn.unicom.thi360.exam.domain.solver.ExamDimensionQuota(quota.id(),
-                    vn.unicom.thi360.exam.domain.solver.ExamDimensionQuota.Dimension.valueOf(quota.dimension().name()),
-                    quota.buckets().stream().map(b -> new vn.unicom.thi360.exam.domain.solver.ExamDimensionQuota.Bucket(
+            var converted = new ExamDimensionQuota(quota.id(),
+                    ExamDimensionQuota.Dimension.valueOf(quota.dimension().name()),
+                    quota.buckets().stream().map(b -> new ExamDimensionQuota.Bucket(
                             b.codes(), b.count(), b.percent())).toList());
             examQuotas.computeIfAbsent(subject, ignored -> new ArrayList<>()).add(converted);
         }
+        SectionReader reader = new SectionReader(sources, subjects, examQuotas, filters, setRowGroups, mapid);
         for (ExamPart part : document.parts().stream()
-                .sorted(java.util.Comparator.comparing(ExamPart::order,
-                        java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+                .sorted(Comparator.comparing(ExamPart::order, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList()) {
-            List<SectionOnPath> common = sections(part.sections(), false, filters, knowledge,
-                    knowledgeById, descendants, subjects, examQuotas, setRowGroups, kindCode, mapid);
+            List<SectionOnPath> common = reader.sections(part.sections(), false);
             if (part.codeSource() != null) {
                 Map<String, SectionOnPath> pool = new LinkedHashMap<>();
-                for (SectionOnPath section : sections(part.subjectPool(), false, filters, knowledge,
-                        knowledgeById, descendants, subjects, examQuotas, setRowGroups, kindCode, mapid)) {
+                for (SectionOnPath section : reader.sections(part.subjectPool(), false)) {
                     pool.put(section.subjectCode(), section);
                 }
                 List<SolveOption> codeOptions = new ArrayList<>();
@@ -343,17 +364,12 @@ public class SolverInputBuilder {
             List<SolveOption> options = new ArrayList<>();
             for (ExamPartOption option : part.options()) {
                 boolean choice = option.kind() == OptionKind.SUBJECT_CHOICE;
-                List<SectionOnPath> optionSections = new ArrayList<>(sections(option.sections(), choice,
-                        filters, knowledge, knowledgeById, descendants, subjects, examQuotas, setRowGroups, kindCode, mapid));
+                List<SectionOnPath> optionSections = new ArrayList<>(reader.sections(option.sections(), choice));
                 if (!option.blocks().isEmpty()) {
                     if (choice || option.kind() != OptionKind.SUBJECT) {
                         throw new IllegalArgumentException("Option-level blocks require a subject option");
                     }
-                    int count = option.blocks().stream().mapToInt(SolverInputBuilder::fixedBlockCount).sum();
-                    ExamSection synthetic = new ExamSection(option.id() + ":blocks", option.code(), count,
-                            null, null, null, null, option.blocks());
-                    optionSections.addAll(sections(List.of(synthetic), false, filters, knowledge,
-                            knowledgeById, descendants, subjects, examQuotas, setRowGroups, kindCode, mapid));
+                    optionSections.addAll(reader.sections(List.of(optionSection(option)), false));
                 }
                 if (choice) {
                     if (option.chooseSubjects() == null || option.countsByPick() == null) {
@@ -374,87 +390,404 @@ public class SolverInputBuilder {
                 limit == Integer.MAX_VALUE ? limit : limit + 1), mapid);
     }
 
-    private List<SectionOnPath> sections(List<ExamSection> sections, boolean choice,
-            Map<GroupQuota, QuestionSourcePort.Filter> filters, List<CatalogItemView> knowledge,
-            Map<UUID, CatalogItemView> knowledgeById, Map<UUID, List<UUID>> descendants,
-            Map<String, UUID> subjects,
-            Map<String, List<vn.unicom.thi360.exam.domain.solver.ExamDimensionQuota>> examQuotas,
-            java.util.Set<GroupQuota> setRowGroups, String kindCode,
-            Map<String, CompiledMapidRules> mapid) {
-        List<SectionOnPath> result = new ArrayList<>();
-        for (ExamSection declared : sections) {
-            CompiledMapidRules compiled = MapidRuleCompiler.compile(declared);
-            if (declared.mapidMode() != null) mapid.put(declared.id(), compiled);
-            ExamSection section = compiled.effectiveSection();
-            boolean matrix = section.mapidMode() == vn.unicom.thi360.exam.domain.MapidMode.MATRIX;
-            UUID subject = subjects.computeIfAbsent(section.subjectCode(), code ->
-                    catalog.findActiveItem("SUBJECT", code).map(CatalogItemView::id).orElse(null));
-            List<GroupQuota> groups = new ArrayList<>();
-            for (QuestionBlock block : section.blocks()) {
-                if (Boolean.TRUE.equals(block.omitted())) continue;
-                GroupQuota parent = group(block, knowledge, knowledgeById, descendants, matrix);
-                int count = block.slots().isEmpty() ? 1 : block.setCount();
-                SlotParentQuota shared = block.slots().isEmpty() ? null
-                        : new SlotParentQuota(block.id(), parent.matrix(), parent.competencies(),
-                                parent.mapidGroups(), parent.topicQuotas());
-                for (int index = 1; index <= count; index++) {
-                    final int slotIndex = index;
-                    var slot = block.slots().stream().filter(s -> s.index() == slotIndex).findFirst().orElse(null);
-                    GroupQuota group = shared == null ? parent : new GroupQuota(
-                            block.id() + ":slot:" + index, GroupQuota.GroupKind.SET, null, null,
-                            1, parent.setSize(), parent.childAnswerType(), null, List.of(), List.of(),
-                            parent.requiredPointsPerUnit(), null, shared);
-                    if (AnswerQuotaCounting.countsInSetRow(section, block)) setRowGroups.add(group);
-                    KnowledgeScope scope = EffectiveKnowledgeScope.of(block.knowledgeScope(), section.knowledgeScope());
-                    // SOURCE rules (BA 3, "chỉ lấy"): every rule of the subject and of the group must match, A|B|C inside
-                    // one rule stays an OR. The first rule rides in knowledgeGroups, the others in additional groups.
-                    List<List<UUID>> allSources = compiled.sourcesOf(block.id());
-                    List<List<UUID>> subtrees = allSources.isEmpty()
-                            ? expandScope(scope, knowledge, knowledgeById, descendants)
-                            : expandNodes(allSources.getFirst(), knowledge, knowledgeById, descendants);
-                    List<List<List<UUID>>> slotScopes = slot == null || slot.knowledgeScope() == null
-                            || slot.knowledgeScope().nodeIds().isEmpty() ? List.of()
-                            : List.of(expandScope(slot.knowledgeScope(), knowledge, knowledgeById, descendants));
-                    List<QuestionType> answerTypes = block.questionType() == null && section.answerQuotas() != null
-                            ? section.answerQuotas().items().stream().map(a -> a.answerType()).filter(a -> a != null).toList()
-                            : List.of();
-                    var shape = shape(block.itemShape());
-                    var conditions = childConditions(block);
-                    List<List<String>> slotTags = slot == null || slot.tagCodes().isEmpty()
-                            ? List.of() : List.of(slot.tagCodes());
-                    List<List<String>> slotCompetencies = slot == null || slot.knowledgeScope() == null
-                            || slot.knowledgeScope().competencyCodes().isEmpty() ? List.of()
-                            : List.of(slot.knowledgeScope().competencyCodes());
-                    List<List<List<UUID>>> additionalKnowledge = new ArrayList<>(slotScopes);
-                    List<Boolean> additionalEvery = new ArrayList<>(
-                            slotScopes.isEmpty() ? List.of() : List.of(Boolean.TRUE.equals(slot.knowledgeScope().everyChildInScope())));
-                    List<Boolean> additionalSameNode = new ArrayList<>(Collections.nCopies(slotScopes.size(), Boolean.FALSE));
-                    for (int s = 1; s < allSources.size(); s++) {
-                        additionalKnowledge.add(expandNodes(allSources.get(s), knowledge, knowledgeById, descendants));
-                        additionalEvery.add(Boolean.TRUE);
-                        additionalSameNode.add(Boolean.TRUE);
+    /**
+     * The source filters generation applies under the rules of one exam kind, for a reader of the question usage
+     * index ({@link ExamQuestionUsageProvider}) that must select exactly what generation selects.
+     */
+    public SourceFilters sourceFilters(UUID examKindId) {
+        return new SourceFilters(new Sources(kindCode(examKindId), kindRules(examKindId),
+                catalog.listActiveGroupItems("KNOWLEDGE")));
+    }
+
+    /** The source filters of one exam kind; see {@link #sourceFilters}. */
+    public static final class SourceFilters {
+        private final Sources sources;
+
+        private SourceFilters(Sources sources) {
+            this.sources = sources;
+        }
+
+        /**
+         * One filter per solver group of {@code block} (one per set slot index, else one), as {@link #build} hands
+         * them to the source for subject {@code subjectId}. Throws IllegalArgumentException where {@link #build}
+         * rejects the section or the block.
+         */
+        public List<QuestionSourcePort.Filter> of(ExamSection section, QuestionBlock block, UUID subjectId) {
+            CompiledMapidRules compiled = MapidRuleCompiler.compile(section);
+            ExamSection effective = compiled.effectiveSection();
+            QuestionBlock effectiveBlock = effective.blocks().stream()
+                    .filter(candidate -> Objects.equals(candidate.id(), block.id())).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Block is not in its section: " + block.id()));
+            List<QuestionSourcePort.Filter> result = new ArrayList<>();
+            for (int index = 1; index <= groupsOf(effectiveBlock); index++) {
+                result.add(sources.filter(effective, compiled, effectiveBlock, slot(effectiveBlock, index), subjectId));
+            }
+            return List.copyOf(result);
+        }
+    }
+
+    /** The section {@link #build} reads for the blocks declared directly on a subject option. */
+    public static ExamSection optionSection(ExamPartOption option) {
+        int count = option.blocks().stream().mapToInt(SolverInputBuilder::fixedBlockCount).sum();
+        return new ExamSection(option.id() + ":blocks", option.code(), count, null, null, null, null, option.blocks());
+    }
+
+    /**
+     * The answer types an open group (no {@code questionType}) may draw: the types of the subject's answer quota when
+     * every item is EXACT. A list with an AT_LEAST item locks no type (plan B1): a question outside the declared items
+     * may still fill the free share.
+     */
+    static List<QuestionType> lockedAnswerTypes(ExamSection section) {
+        if (section == null || section.answerQuotas() == null
+                || section.answerQuotas().items().stream().anyMatch(AnswerQuota::atLeast)) return List.of();
+        return section.answerQuotas().items().stream().map(AnswerQuota::answerType).filter(Objects::nonNull).toList();
+    }
+
+    private String kindCode(UUID examKindId) {
+        return examKindId == null ? null : catalog.findItem(examKindId).map(CatalogItemView::code).orElse(null);
+    }
+
+    private ExamKindStructureRules kindRules(UUID examKindId) {
+        return examKindId == null || profiles == null ? null
+                : profiles.findById(examKindId).map(ExamKindProfile::getStructureRules).orElse(null);
+    }
+
+    /** Solver groups of a block: one per set slot index when the block has slots, else one. */
+    private static int groupsOf(QuestionBlock block) {
+        if (block.slots().isEmpty()) return 1;
+        if (block.setCount() == null) throw new IllegalArgumentException("Set slots need a set count");
+        return block.setCount();
+    }
+
+    private static BlockSlot slot(QuestionBlock block, int index) {
+        return block.slots().stream().filter(s -> s.index() != null && s.index() == index).findFirst().orElse(null);
+    }
+
+    /** Reads the sections of one build into solver sections, collecting their source filters. */
+    private final class SectionReader {
+        private final Sources sources;
+        private final Map<String, UUID> subjects;
+        private final Map<String, List<ExamDimensionQuota>> examQuotas;
+        private final Map<GroupQuota, QuestionSourcePort.Filter> filters;
+        private final Set<GroupQuota> setRowGroups;
+        private final Map<String, CompiledMapidRules> mapid;
+
+        SectionReader(Sources sources, Map<String, UUID> subjects, Map<String, List<ExamDimensionQuota>> examQuotas,
+                Map<GroupQuota, QuestionSourcePort.Filter> filters, Set<GroupQuota> setRowGroups,
+                Map<String, CompiledMapidRules> mapid) {
+            this.sources = sources;
+            this.subjects = subjects;
+            this.examQuotas = examQuotas;
+            this.filters = filters;
+            this.setRowGroups = setRowGroups;
+            this.mapid = mapid;
+        }
+
+        List<SectionOnPath> sections(List<ExamSection> sections, boolean choice) {
+            List<SectionOnPath> result = new ArrayList<>();
+            for (ExamSection declared : sections) {
+                CompiledMapidRules compiled = MapidRuleCompiler.compile(declared);
+                if (declared.mapidMode() != null) mapid.put(declared.id(), compiled);
+                ExamSection section = compiled.effectiveSection();
+                boolean matrix = section.mapidMode() == MapidMode.MATRIX;
+                UUID subject = subjects.computeIfAbsent(section.subjectCode(), code ->
+                        catalog.findActiveItem("SUBJECT", code).map(CatalogItemView::id).orElse(null));
+                ResolvedCounts counts = BlockCounts.resolve(section, null);
+                List<GroupQuota> groups = new ArrayList<>();
+                for (QuestionBlock block : section.blocks()) {
+                    if (Boolean.TRUE.equals(block.omitted())) continue;
+                    GroupQuota parent = sources.group(block, counts, matrix);
+                    SlotParentQuota shared = block.slots().isEmpty() ? null
+                            : new SlotParentQuota(block.id(), parent.matrix(), parent.competencies(),
+                                    parent.mapidGroups(), parent.topicQuotas());
+                    for (int index = 1; index <= groupsOf(block); index++) {
+                        GroupQuota group = shared == null ? parent : new GroupQuota(
+                                block.id() + ":slot:" + index, GroupQuota.GroupKind.SET, null, null,
+                                1, parent.setSize(), parent.childAnswerType(), null, List.of(), List.of(),
+                                parent.requiredPointsPerUnit(), null, shared);
+                        if (AnswerQuotaCounting.countsInSetRow(section, block)) setRowGroups.add(group);
+                        filters.put(group, sources.filter(section, compiled, block, slot(block, index), subject));
+                        groups.add(group);
                     }
-                    List<UUID> excluded = withDescendants(compiled.exclusions().getOrDefault(block.id(), List.of()),
-                            knowledge, knowledgeById, descendants);
-                    filters.put(group, new QuestionSourcePort.Filter(subject, subtrees,
-                            answerTypes, block.questionType(), null, block.childAnswerType(), block.tagCodes(),
-                            scope == null ? List.of() : scope.competencyCodes(), block.requiredPointsPerQuestion(),
-                            shape, answerFormats(block), conditions,
-                            slotTags, additionalKnowledge, slotCompetencies, scope == null ? null : scope.everyChildInScope(),
-                            additionalEvery, audio(section.audioRequirement()), excluded,
-                            // BA 5: a set counts for a SOURCE rule when all its children carry the SAME code of it.
-                            allSources.isEmpty() ? null : Boolean.TRUE, additionalSameNode,
-                            evenStatementPoints(kindCode, block) ? SP2E_STATEMENT_POINTS : null));
-                    groups.add(group);
+                }
+                result.add(new SectionOnPath(section.subjectCode(), section.id(),
+                        choice ? null : section.questionCount(),
+                        sources.subjectQuota(section, examQuotas.getOrDefault(section.subjectCode(), List.of()),
+                                compiled.caps(), matrix),
+                        groups, section.choiceGroup() == null ? null : section.choiceGroup().name(),
+                        sources.setTotal(section)));
+            }
+            return result;
+        }
+    }
+
+    /** The knowledge catalog and the kind rules one build (or one usage lookup) reads its source conditions with. */
+    private static final class Sources {
+        private final String kindCode;
+        private final ExamKindStructureRules rules;
+        private final QuestionSourcePort.UnitRules unitRules;
+        private final List<CatalogItemView> knowledge;
+        private final Map<UUID, CatalogItemView> knowledgeById = new HashMap<>();
+        private final Map<UUID, List<UUID>> descendants = new HashMap<>();
+
+        Sources(String kindCode, ExamKindStructureRules rules, List<CatalogItemView> knowledge) {
+            this.kindCode = kindCode;
+            this.rules = rules;
+            this.unitRules = unitRules(rules);
+            this.knowledge = knowledge;
+            for (var item : knowledge) knowledgeById.put(item.id(), item);
+        }
+
+        QuestionSourcePort.Filter filter(ExamSection section, CompiledMapidRules compiled, QuestionBlock block,
+                BlockSlot slot, UUID subject) {
+            KnowledgeScope scope = EffectiveKnowledgeScope.of(block.knowledgeScope(), section.knowledgeScope());
+            // SOURCE rules (BA 3, "chỉ lấy"): every rule of the subject and of the group must match, A|B|C inside
+            // one rule stays an OR. The first rule rides in knowledgeGroups, the others in additional groups.
+            List<List<UUID>> allSources = compiled.sourcesOf(block.id());
+            List<List<UUID>> subtrees = allSources.isEmpty()
+                    ? subtrees(scope == null ? List.of() : scope.nodeIds())
+                    : sourceGroup(allSources.getFirst());
+            List<List<List<UUID>>> slotScopes = slot == null || slot.knowledgeScope() == null
+                    || slot.knowledgeScope().nodeIds().isEmpty() ? List.of()
+                    : List.of(subtrees(slot.knowledgeScope().nodeIds()));
+            List<List<String>> slotTags = slot == null || slot.tagCodes().isEmpty()
+                    ? List.of() : List.of(slot.tagCodes());
+            List<List<String>> slotCompetencies = slot == null || slot.knowledgeScope() == null
+                    || slot.knowledgeScope().competencyCodes().isEmpty() ? List.of()
+                    : List.of(slot.knowledgeScope().competencyCodes());
+            List<List<List<UUID>>> additionalKnowledge = new ArrayList<>(slotScopes);
+            List<Boolean> additionalEvery = new ArrayList<>(slotScopes.isEmpty() ? List.of()
+                    : List.of(Boolean.TRUE.equals(slot.knowledgeScope().everyChildInScope())));
+            List<Boolean> additionalSameNode = new ArrayList<>(Collections.nCopies(slotScopes.size(), Boolean.FALSE));
+            for (int s = 1; s < allSources.size(); s++) {
+                additionalKnowledge.add(sourceGroup(allSources.get(s)));
+                additionalEvery.add(Boolean.TRUE);
+                additionalSameNode.add(Boolean.TRUE);
+            }
+            List<UUID> excluded = withDescendants(compiled.exclusions().getOrDefault(block.id(), List.of()));
+            return new QuestionSourcePort.Filter(subject, subtrees,
+                    block.questionType() == null ? lockedAnswerTypes(section) : List.of(), block.questionType(), null,
+                    block.childAnswerType(), block.tagCodes(), scope == null ? List.of() : scope.competencyCodes(),
+                    points(block), shape(block.itemShape()), answerFormats(block), childConditions(block),
+                    slotTags, additionalKnowledge, slotCompetencies, scope == null ? null : scope.everyChildInScope(),
+                    additionalEvery, audio(section.audioRequirement()), excluded,
+                    // BA 5: a set counts for a SOURCE rule when all its children carry the SAME code of it.
+                    allSources.isEmpty() ? null : Boolean.TRUE, additionalSameNode,
+                    evenStatementPoints(kindCode, block) ? SP2E_STATEMENT_POINTS : null, unitRules);
+        }
+
+        /** Points every numbered unit of the group must carry: the block's own, else 1 on a kind with pointsPerQuestion (P-6). */
+        private BigDecimal points(QuestionBlock block) {
+            if (block.requiredPointsPerQuestion() != null) return block.requiredPointsPerQuestion();
+            return rules == null || rules.pointsPerQuestion() == null ? null
+                    : BigDecimal.valueOf(rules.pointsPerQuestion());
+        }
+
+        GroupQuota group(QuestionBlock block, ResolvedCounts counts, boolean mapid) {
+            // expectedScoring is NOT a source filter: SCORING_MISMATCH is a warning, it never blocks solve/preview.
+            Integer count = counts.of(block.id());
+            Matrix matrix = Matrix.of(block.matrix(), count, true);
+            List<TopicQuota> topics = topics(block.topicQuotas(), mapid);
+            if (!BlockCounts.isSet(block)) {
+                if (BlockCounts.rowForm(block) == RowForm.PERCENT && count == null) {
+                    throw new IllegalArgumentException("Row percents do not resolve to a count: " + block.id());
+                }
+                return new GroupQuota(block.id(), GroupQuota.GroupKind.SINGLE,
+                        BlockCounts.rowForm(block) == RowForm.REMAINDER ? null : count,
+                        block.questionType() == null ? null : block.questionType().name(), null, null, null,
+                        matrix.quota(), matrix.competencies(), List.of(), points(block), null, null, topics);
+            }
+            String childType = block.childAnswerType() == null ? null : block.childAnswerType().name();
+            return switch (BlockCounts.setForm(block)) {
+                case FIXED -> new GroupQuota(block.id(), GroupQuota.GroupKind.SET, null, null, block.setCount(),
+                        block.setSize(), childType, matrix.quota(), matrix.competencies(), List.of(), points(block),
+                        null, null, topics);
+                case FLEXIBLE -> new GroupQuota(block.id(), GroupQuota.GroupKind.FLEXIBLE_SET, count, null, null,
+                        null, childType, matrix.quota(), matrix.competencies(), List.of(), points(block), null, null,
+                        topics);
+                case RANGED -> new GroupQuota(block.id(), GroupQuota.GroupKind.RANGED_SET, count, null, null, null,
+                        childType, matrix.quota(), matrix.competencies(), List.of(), points(block), null, null,
+                        topics, setRange(block));
+            };
+        }
+
+        SubjectQuota subjectQuota(ExamSection section, List<ExamDimensionQuota> examQuotas,
+                List<CompiledMapidRules.Cap> caps, boolean mapid) {
+            return new SubjectQuota(answerQuotas(section), Matrix.of(section.matrix(), section.questionCount(), false).quota(),
+                    topics(section.topicQuotas(), mapid), examQuotas,
+                    caps.stream().map(cap -> new TopicCap(cap.ruleId(),
+                            cap.scope() == CompiledMapidRules.Cap.Scope.GROUP ? cap.groupId() : null,
+                            withDescendants(cap.nodeIds()).stream().map(UUID::toString).toList(), cap.max())).toList(),
+                    mapid, topicCells(section));
+        }
+
+        /**
+         * The answer-type quota by its route (plan B1): a list without a flag goes exactly as before; a list that
+         * {@code needsNewResolution} is resolved by {@link AnswerQuotaPlan} to counts on the subject count, with
+         * {@code terms} only when it {@code hasTerms}.
+         */
+        private SubjectQuota.AnswerQuotas answerQuotas(ExamSection section) {
+            AnswerQuotas declared = section.answerQuotas();
+            if (declared == null) return null;
+            AnswerQuotaRoute route = AnswerQuotaRoute.of(declared, rules);
+            if (!route.needsNewResolution()) {
+                return new SubjectQuota.AnswerQuotas(declared.items().stream()
+                        .map(a -> new DimensionQuota(a.answerType().name(), integer(a.value()))).toList(),
+                        declared.unit() == null ? QuotaUnit.COUNT : QuotaUnit.valueOf(declared.unit().name()));
+            }
+            if (section.questionCount() == null) {
+                throw new IllegalArgumentException("Answer quotas need the subject question count: " + section.id());
+            }
+            var plan = AnswerQuotaPlan.resolve(declared.items(), declared.unit(), section.questionCount());
+            if (plan.error() != null) {
+                throw new IllegalArgumentException("Answer quotas do not resolve: " + plan.error().code());
+            }
+            List<DimensionQuota> items = plan.items().stream()
+                    .map(item -> new DimensionQuota(item.answerType().name(), item.required())).toList();
+            if (!route.hasTerms()) return new SubjectQuota.AnswerQuotas(items, QuotaUnit.COUNT);
+            return new SubjectQuota.AnswerQuotas(items, QuotaUnit.COUNT, plan.items().stream()
+                    .map(item -> new AnswerTerm(item.formats().stream().map(Enum::name).collect(Collectors.toSet()),
+                            item.operator() == AnswerQuotaOperator.AT_LEAST)).toList());
+        }
+
+        /** The kind's limit on the sets of the whole subject (spec R-5), null when the kind sets none. */
+        SectionOnPath.SetTotal setTotal(ExamSection section) {
+            if (rules == null) return null;
+            var subject = rules.sections().get(section.subjectCode());
+            if (subject == null || subject.sets() == null || subject.sets().size() != 2) return null;
+            return new SectionOnPath.SetTotal(subject.sets().get(0), subject.sets().get(1));
+        }
+
+        /** One cell per positive count of a required topic row (spec R-5, D-16); a reference row is no constraint. */
+        private List<TopicCell> topicCells(ExamSection section) {
+            List<TopicCell> cells = new ArrayList<>();
+            for (TopicMatrixRow row : section.topicMatrix()) {
+                if (row.enforcement() == QuotaEnforcement.REFERENCE) continue;
+                Set<String> nodes = withDescendants(row.nodeIds()).stream().map(UUID::toString)
+                        .collect(Collectors.toSet());
+                for (TopicMatrixRow.Cell cell : row.cells()) {
+                    if (cell.count() == null || cell.count() <= 0) continue;
+                    cells.add(new TopicCell(row.id(), nodes, row.gradeCode(), cell.difficultyCode(), cell.count()));
                 }
             }
-            result.add(new SectionOnPath(section.subjectCode(), section.id(), choice ? null : section.questionCount(),
-                    subjectQuota(section, knowledge, knowledgeById, descendants,
-                            examQuotas.getOrDefault(section.subjectCode(), List.of()), compiled.caps(),
-                            matrix), groups,
-                    section.choiceGroup() == null ? null : section.choiceGroup().name()));
+            return cells;
         }
-        return result;
+
+        private List<TopicQuota> topics(List<vn.unicom.thi360.exam.domain.TopicQuota> quotas, boolean mapid) {
+            return quotas.stream().filter(q -> q.enforcement() != QuotaEnforcement.REFERENCE)
+                    .map(q -> new TopicQuota(q.id(),
+                            withDescendants(q.nodeIds()).stream().map(UUID::toString).toList(),
+                            q.count(), q.gradeCodes(), q.difficultyCodes(), q.groupIds(), mapid)).toList();
+        }
+
+        /** One subtree (the node and its descendants) per node; an unknown node is an empty subtree. */
+        private List<List<UUID>> subtrees(List<UUID> nodes) {
+            return nodes.stream().map(this::subtree).toList();
+        }
+
+        /**
+         * One OR-group of a SOURCE rule. A rule left with unresolved codes only has no node and matches no question
+         * (plan P-5): it is one empty subtree, never an absent condition.
+         */
+        private List<List<UUID>> sourceGroup(List<UUID> nodes) {
+            return nodes.isEmpty() ? List.of(List.of()) : subtrees(nodes);
+        }
+
+        /** The nodes and every descendant of each, without duplicates; unknown nodes stay out, as for topic quotas. */
+        private List<UUID> withDescendants(List<UUID> nodes) {
+            return nodes.stream().flatMap(id -> subtree(id).stream()).distinct().toList();
+        }
+
+        private List<UUID> subtree(UUID id) {
+            return descendants.computeIfAbsent(id, key -> {
+                CatalogItemView root = knowledgeById.get(key);
+                if (root == null) return List.of();
+                return knowledge.stream().filter(node -> node.path().startsWith(root.path()))
+                        .map(CatalogItemView::id).toList();
+            });
+        }
+
+        private static QuestionSourcePort.UnitRules unitRules(ExamKindStructureRules rules) {
+            if (rules == null) return null;
+            var choice = rules.unitShapes().get(QuestionType.SINGLE_CHOICE);
+            var trueFalse = rules.unitShapes().get(QuestionType.TRUE_FALSE);
+            return new QuestionSourcePort.UnitRules(rules.answerTypes(), choice == null ? null : choice.options(),
+                    trueFalse == null ? null : trueFalse.statements());
+        }
+
+        private static GroupQuota.SetRange setRange(QuestionBlock block) {
+            CountRange sets = block.setCountRange();
+            CountRange sizes = block.setSizeRange();
+            if (sets == null || sizes == null || sets.min() == null || sets.max() == null || sizes.min() == null
+                    || sizes.max() == null) {
+                throw new IllegalArgumentException("Ranged set needs both ranges: " + block.id());
+            }
+            return new GroupQuota.SetRange(sets.min(), sets.max(), sizes.min(), sizes.max());
+        }
+    }
+
+    /**
+     * The solver form of one grade x difficulty matrix with the competencies it carries (a block's; a section reads none). The unit is decided per
+     * matrix (plan P8-3): a PERCENT matrix with a fractional value in any required dimension goes to the solver as
+     * COUNT, every required dimension apportioned on the same {@code denominator}; a whole-number one keeps PERCENT
+     * and its values, as for every legacy kind.
+     */
+    private record Matrix(MatrixQuota quota, List<CompetencyQuota> competencies) {
+        static Matrix of(BlockMatrix matrix, Integer denominator, boolean withCompetencies) {
+            if (matrix == null) return new Matrix(null, List.of());
+            boolean gradeRequired = matrix.gradeEnforcement() == QuotaEnforcement.REQUIRED;
+            boolean difficultyRequired = matrix.difficultyEnforcement() == QuotaEnforcement.REQUIRED;
+            boolean combined = matrix.mode() != null && matrix.mode().name().equals("COMBINED");
+            List<MatrixDimensionValue> declaredCompetencies = withCompetencies ? matrix.byCompetency() : List.of();
+            List<BigDecimal> read = new ArrayList<>(declaredCompetencies.stream().map(MatrixDimensionValue::value).toList());
+            if (combined) read.addAll(matrix.cells().stream().map(MatrixCell::value).toList());
+            if (!combined && gradeRequired) read.addAll(matrix.byGrade().stream().map(MatrixDimensionValue::value).toList());
+            if (!combined && difficultyRequired) {
+                read.addAll(matrix.byDifficulty().stream().map(MatrixDimensionValue::value).toList());
+            }
+            boolean counts = matrix.unit() == MatrixUnit.PERCENT
+                    && read.stream().anyMatch(value -> value != null && value.stripTrailingZeros().scale() > 0);
+            if (counts && denominator == null) {
+                throw new IllegalArgumentException("A fractional percent matrix needs a question count");
+            }
+            QuotaUnit unit = counts ? QuotaUnit.COUNT
+                    : matrix.unit() == null ? QuotaUnit.COUNT : QuotaUnit.valueOf(matrix.unit().name());
+            java.util.function.Function<List<BigDecimal>, int[]> values = list -> {
+                if (list.contains(null)) throw new IllegalArgumentException("Quota value is missing");
+                return counts ? Percentages.apportion(list, denominator)
+                        : list.stream().mapToInt(SolverInputBuilder::integer).toArray();
+            };
+            int[] competency = values.apply(declaredCompetencies.stream().map(MatrixDimensionValue::value).toList());
+            List<CompetencyQuota> competencies = new ArrayList<>();
+            for (int i = 0; i < competency.length; i++) {
+                competencies.add(new CompetencyQuota(declaredCompetencies.get(i).code(), competency[i], unit));
+            }
+            if (!gradeRequired && !difficultyRequired) return new Matrix(null, competencies);
+            if (matrix.mode() == null) throw new IllegalArgumentException("Matrix mode is missing");
+            if (combined) {
+                if (!gradeRequired || !difficultyRequired) {
+                    throw new IllegalArgumentException("Combined matrix enforcement must match");
+                }
+                int[] cells = values.apply(matrix.cells().stream().map(MatrixCell::value).toList());
+                List<CellQuota> quotas = new ArrayList<>();
+                for (int i = 0; i < cells.length; i++) {
+                    MatrixCell cell = matrix.cells().get(i);
+                    quotas.add(new CellQuota(cell.gradeCode(), cell.difficultyCode(), cells[i]));
+                }
+                return new Matrix(new MatrixQuota.Combined(quotas, unit), competencies);
+            }
+            return new Matrix(new MatrixQuota.Separate(
+                    gradeRequired ? dimension(matrix.byGrade(), values) : List.of(),
+                    difficultyRequired ? dimension(matrix.byDifficulty(), values) : List.of(), unit), competencies);
+        }
+
+        private static List<DimensionQuota> dimension(List<MatrixDimensionValue> declared,
+                java.util.function.Function<List<BigDecimal>, int[]> values) {
+            int[] counts = values.apply(declared.stream().map(MatrixDimensionValue::value).toList());
+            List<DimensionQuota> result = new ArrayList<>();
+            for (int i = 0; i < counts.length; i++) result.add(new DimensionQuota(declared.get(i).code(), counts[i]));
+            return result;
+        }
     }
 
     /** SP2E scores a True/False question 0.2 a statement (UNI-2700, FU-BE9-2): the points each statement must carry. */
@@ -472,8 +805,8 @@ public class SolverInputBuilder {
     }
 
     /** The ids of the blocks of a draft that take statements of equal points (see {@link #evenStatementPoints}); empty off SP2E. */
-    static java.util.Set<String> evenStatementBlockIds(String kindCode, ExamStructureDocument document) {
-        java.util.Set<String> ids = new java.util.HashSet<>();
+    static Set<String> evenStatementBlockIds(String kindCode, ExamStructureDocument document) {
+        Set<String> ids = new HashSet<>();
         if (!"SP2E".equals(kindCode)) return ids;
         for (ExamPart part : document.parts()) {
             List<ExamSection> sections = new ArrayList<>(part.sections());
@@ -495,7 +828,7 @@ public class SolverInputBuilder {
 
     static QuestionSourcePort.ItemShape shape(vn.unicom.thi360.exam.domain.ItemShape shape) {
         return shape == null ? null : new QuestionSourcePort.ItemShape(shape.statements(), shape.leftItems(),
-                shape.rightItems(), shape.options());
+                shape.rightItems(), shape.options(), shape.statementsIn(), shape.optionsIn());
     }
 
     /** Positional child conditions of a block as the source filter states them. */
@@ -505,7 +838,7 @@ public class SolverInputBuilder {
                 throw new IllegalArgumentException("Child condition requires both from and to bounds");
             }
             return new QuestionSourcePort.ChildCondition(c.from(), c.to(), c.nodeIds(), c.answerType(),
-                    shape(c.itemShape()));
+                    shape(c.itemShape()), c.difficultyCode());
         }).toList();
     }
 
@@ -519,114 +852,6 @@ public class SolverInputBuilder {
                 : QuestionSourcePort.AudioRequirement.valueOf(requirement.name());
     }
 
-    private static List<List<UUID>> expandScope(KnowledgeScope scope, List<CatalogItemView> knowledge,
-            Map<UUID, CatalogItemView> knowledgeById, Map<UUID, List<UUID>> descendants) {
-        if (scope == null) return List.of();
-        return scope.nodeIds().stream().map(id -> descendants.computeIfAbsent(id, key -> {
-            CatalogItemView root = knowledgeById.get(key);
-            if (root == null) return List.of();
-            return knowledge.stream().filter(node -> node.path().startsWith(root.path()))
-                    .map(CatalogItemView::id).toList();
-        })).toList();
-    }
-
-    /** One OR-group of a SOURCE rule: every node with its descendants (an unknown node is an empty subtree). */
-    static List<List<UUID>> expandNodes(List<UUID> nodes, List<CatalogItemView> knowledge,
-            Map<UUID, CatalogItemView> knowledgeById, Map<UUID, List<UUID>> descendants) {
-        return expandScope(new KnowledgeScope(nodes, List.of(), null), knowledge, knowledgeById, descendants);
-    }
-
-    private static GroupQuota group(QuestionBlock block, List<CatalogItemView> knowledge,
-            Map<UUID, CatalogItemView> knowledgeById, Map<UUID, List<UUID>> descendants,
-            boolean mapid) {
-        boolean set = block.questionType() == QuestionType.QUESTION_SET || block.questionType() == QuestionType.CLOZE;
-        List<CompetencyQuota> competencies = new ArrayList<>();
-        if (block.matrix() != null) {
-            for (var item : block.matrix().byCompetency()) {
-                competencies.add(new CompetencyQuota(item.code(), integer(item.value()), unit(block.matrix())));
-            }
-        }
-        // expectedScoring is NOT a source filter: SCORING_MISMATCH is a warning, it never blocks solve/preview.
-        boolean flexibleSet = set && block.setCount() == null && block.setSize() == null;
-        return new GroupQuota(block.id(), flexibleSet ? GroupQuota.GroupKind.FLEXIBLE_SET
-                        : set ? GroupQuota.GroupKind.SET : GroupQuota.GroupKind.SINGLE,
-                !set || flexibleSet ? block.questionCount() : null,
-                set || block.questionType() == null ? null : block.questionType().name(),
-                set ? block.setCount() : null, set ? block.setSize() : null,
-                set && block.childAnswerType() != null ? block.childAnswerType().name() : null,
-                matrix(block.matrix()), competencies, List.of(), block.requiredPointsPerQuestion(), null,
-                null, topics(block.topicQuotas(), knowledge, knowledgeById, descendants, mapid));
-    }
-
-    private static SubjectQuota subjectQuota(ExamSection section, List<CatalogItemView> knowledge,
-            Map<UUID, CatalogItemView> knowledgeById, Map<UUID, List<UUID>> descendants,
-            List<vn.unicom.thi360.exam.domain.solver.ExamDimensionQuota> examQuotas,
-            List<CompiledMapidRules.Cap> caps, boolean mapid) {
-        SubjectQuota.AnswerQuotas answers = null;
-        if (section.answerQuotas() != null) {
-            answers = new SubjectQuota.AnswerQuotas(section.answerQuotas().items().stream()
-                    .map(a -> new DimensionQuota(a.answerType().name(), integer(a.value()))).toList(),
-                    section.answerQuotas().unit() == null ? QuotaUnit.COUNT
-                            : QuotaUnit.valueOf(section.answerQuotas().unit().name()));
-        }
-        return new SubjectQuota(answers, matrix(section.matrix()),
-                topics(section.topicQuotas(), knowledge, knowledgeById, descendants, mapid), examQuotas,
-                caps.stream().map(cap -> new TopicCap(cap.ruleId(),
-                        cap.scope() == CompiledMapidRules.Cap.Scope.GROUP ? cap.groupId() : null,
-                        withDescendants(cap.nodeIds(), knowledge, knowledgeById, descendants).stream()
-                                .map(UUID::toString).toList(), cap.max())).toList(),
-                mapid);
-    }
-
-    /** The nodes and every descendant of each, without duplicates; unknown nodes stay out, as for topic quotas. */
-    private static List<UUID> withDescendants(List<UUID> nodes, List<CatalogItemView> knowledge,
-            Map<UUID, CatalogItemView> knowledgeById, Map<UUID, List<UUID>> descendants) {
-        return nodes.stream().flatMap(id -> descendants.computeIfAbsent(id, key -> {
-            CatalogItemView root = knowledgeById.get(key);
-            if (root == null) return List.of();
-            return knowledge.stream().filter(node -> node.path().startsWith(root.path()))
-                    .map(CatalogItemView::id).toList();
-        }).stream()).distinct().toList();
-    }
-
-    private static List<vn.unicom.thi360.exam.domain.solver.TopicQuota> topics(
-            List<vn.unicom.thi360.exam.domain.TopicQuota> quotas, List<CatalogItemView> knowledge,
-            Map<UUID, CatalogItemView> knowledgeById, Map<UUID, List<UUID>> descendants,
-            boolean mapid) {
-        return quotas.stream().filter(q -> q.enforcement() != QuotaEnforcement.REFERENCE)
-                .map(q -> new vn.unicom.thi360.exam.domain.solver.TopicQuota(q.id(),
-                        q.nodeIds().stream().flatMap(id -> descendants.computeIfAbsent(id, key -> {
-                            CatalogItemView root = knowledgeById.get(key);
-                            if (root == null) return List.of();
-                            return knowledge.stream().filter(node -> node.path().startsWith(root.path()))
-                                    .map(CatalogItemView::id).toList();
-                        }).stream()).map(UUID::toString).distinct().toList(),
-                        q.count(), q.gradeCodes(), q.difficultyCodes(), q.groupIds(), mapid)).toList();
-    }
-
-    private static MatrixQuota matrix(BlockMatrix matrix) {
-        if (matrix == null) return null;
-        boolean gradeRequired = matrix.gradeEnforcement() == QuotaEnforcement.REQUIRED;
-        boolean difficultyRequired = matrix.difficultyEnforcement() == QuotaEnforcement.REQUIRED;
-        if (!gradeRequired && !difficultyRequired) return null;
-        if (matrix.mode() == null) throw new IllegalArgumentException("Matrix mode is missing");
-        if (matrix.mode().name().equals("COMBINED")) {
-            if (!gradeRequired || !difficultyRequired) {
-                throw new IllegalArgumentException("Combined matrix enforcement must match");
-            }
-            return new MatrixQuota.Combined(matrix.cells().stream()
-                    .map(c -> new CellQuota(c.gradeCode(), c.difficultyCode(), integer(c.value()))).toList(), unit(matrix));
-        }
-        return new MatrixQuota.Separate(
-                gradeRequired ? matrix.byGrade().stream().map(v -> new DimensionQuota(v.code(), integer(v.value()))).toList() : List.of(),
-                difficultyRequired ? matrix.byDifficulty().stream().map(v -> new DimensionQuota(v.code(), integer(v.value()))).toList() : List.of(),
-                unit(matrix));
-    }
-
-    private static QuotaUnit unit(BlockMatrix matrix) {
-        return matrix.unit() == null ? QuotaUnit.COUNT : QuotaUnit.valueOf(matrix.unit().name());
-    }
-
     private static int integer(BigDecimal value) {
         if (value == null) throw new IllegalArgumentException("Quota value is missing");
         try {
@@ -637,17 +862,17 @@ public class SolverInputBuilder {
     }
 
     private static int fixedBlockCount(QuestionBlock block) {
-        Integer count = vn.unicom.thi360.exam.domain.BlockCounts.declared(block);
+        Integer count = BlockCounts.declared(block);
         if (count == null) {
-            throw new IllegalArgumentException(
-                    vn.unicom.thi360.exam.domain.BlockCounts.isSet(block) ? "Set size is missing" : "Group count is missing");
+            throw new IllegalArgumentException(BlockCounts.isSet(block) ? "Set size is missing" : "Group count is missing");
         }
         return count;
     }
 
     /**
      * {@code setRow}: the group belongs to a subject whose answer quota has a QUESTION_SET row, so every child unit
-     * counts toward that row. The unit keeps its real answer type for the group filters.
+     * counts toward that row. The unit keeps its real answer type for the group filters, and its own answer format,
+     * grade and difficulty for the answer terms and the topic table (plan B1).
      */
     private static PathCandidate toPathCandidate(QuestionSourcePort.Candidate candidate, boolean setRow) {
         List<CountingUnit> units = new ArrayList<>(candidate.units().size());
@@ -659,7 +884,9 @@ public class SolverInputBuilder {
             }
             units.add(new CountingUnit(child, item.answerType().name(), item.gradeCode(), item.difficultyCode(),
                     item.mapidIds() == null ? List.of() : item.mapidIds().stream().map(UUID::toString).toList(),
-                    item.competencyCodes(), item.points(), setRow ? AnswerQuotaCounting.QUESTION_SET : null));
+                    item.competencyCodes(), item.points(), setRow ? AnswerQuotaCounting.QUESTION_SET : null,
+                    item.answerFormat() == null ? null : item.answerFormat().name(), item.ownGradeCode(),
+                    item.ownDifficultyCode()));
         }
         return new PathCandidate(candidate.questionId().toString(), candidate.versionNo(),
                 candidate.setId() == null ? null : candidate.setId().toString(),

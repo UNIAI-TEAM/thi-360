@@ -19,7 +19,6 @@ import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
 import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.ExamStructureCodec;
-import vn.unicom.thi360.exam.domain.KnowledgeScope;
 import vn.unicom.thi360.exam.domain.QuestionBlock;
 import vn.unicom.thi360.exam.infrastructure.ExamBlockRefRepository;
 import vn.unicom.thi360.exam.infrastructure.ExamRepository;
@@ -39,16 +38,18 @@ public class ExamQuestionUsageProvider implements QuestionUsageProvider, ExamUsa
     private final QuestionSourcePort source;
     private final ExamStructureCodec codec;
     private final NamedParameterJdbcTemplate jdbc;
+    private final SolverInputBuilder generation;
 
     public ExamQuestionUsageProvider(ExamBlockRefRepository refs, ExamRepository exams,
             ExamStructureRepository structures, CatalogLookup catalog, QuestionSourcePort source,
-            ObjectMapper mapper, NamedParameterJdbcTemplate jdbc) {
+            ObjectMapper mapper, NamedParameterJdbcTemplate jdbc, SolverInputBuilder generation) {
         this.refs = refs;
         this.exams = exams;
         this.structures = structures;
         this.catalog = catalog;
         this.source = source;
         this.jdbc = jdbc;
+        this.generation = generation;
         this.codec = new ExamStructureCodec(mapper);
     }
 
@@ -79,6 +80,7 @@ public class ExamQuestionUsageProvider implements QuestionUsageProvider, ExamUsa
                     List.of((String[]) rs.getArray(4).getArray())));
         });
         Map<QuestionSourcePort.Filter, Boolean> matches = new HashMap<>();
+        Map<UUID, SolverInputBuilder.SourceFilters> filtersByKind = new HashMap<>();
         List<ExamUsageRef> result = new ArrayList<>();
         for (ExamBlockRef ref : blocks.stream()
                 .sorted(java.util.Comparator.comparing(ref -> ref.getVersionNo() != null)).toList()) {
@@ -89,24 +91,22 @@ public class ExamQuestionUsageProvider implements QuestionUsageProvider, ExamUsa
             if (ref.getVersionNo() != null && snapshot == null) continue;
             List<ExamPart> parts = snapshot == null ? partsByExam.getOrDefault(ref.getExamId(), List.of())
                     : snapshot.parts();
+            SolverInputBuilder.SourceFilters filters = filtersByKind.computeIfAbsent(exam.getKindItemId(),
+                    generation::sourceFilters);
             for (ExamPart part : parts) {
                 if (part == null || !Objects.equals(part.id(), ref.getPartId())) continue;
                 if (ref.getOptionCode() == null) {
-                    addSections(result, questionId, exam, part, null, part.sections(), ref,
-                            knowledge, knowledgeById, descendants, matches);
-                    addSections(result, questionId, exam, part, null, part.subjectPool(), ref,
-                            knowledge, knowledgeById, descendants, matches);
+                    addSections(result, questionId, exam, part, null, part.sections(), ref, filters, matches);
+                    addSections(result, questionId, exam, part, null, part.subjectPool(), ref, filters, matches);
                 }
                 for (ExamPartOption option : part.options()) {
                     if (option == null || !Objects.equals(option.code(), ref.getOptionCode())) continue;
                     if (snapshot != null && snapshot.paths().stream().noneMatch(path ->
                             List.of(path.split("\\+", -1)).contains(option.id()))) continue;
-                    addSections(result, questionId, exam, part, option, option.sections(), ref,
-                            knowledge, knowledgeById, descendants, matches);
+                    addSections(result, questionId, exam, part, option, option.sections(), ref, filters, matches);
                     if (ref.getSectionId() == null) {
                         for (QuestionBlock block : option.blocks()) {
-                            addBlock(result, questionId, exam, part, option, null, block, ref,
-                                    knowledge, knowledgeById, descendants, matches);
+                            addBlock(result, questionId, exam, part, option, null, block, ref, filters, matches);
                         }
                     }
                 }
@@ -150,131 +150,38 @@ public class ExamQuestionUsageProvider implements QuestionUsageProvider, ExamUsa
 
     private void addSections(List<ExamUsageRef> result, UUID questionId, Exam exam, ExamPart part,
             ExamPartOption option, List<ExamSection> sections, ExamBlockRef ref,
-            List<CatalogItemView> knowledge, Map<UUID, CatalogItemView> knowledgeById,
-            Map<UUID, List<UUID>> descendants, Map<QuestionSourcePort.Filter, Boolean> matches) {
+            SolverInputBuilder.SourceFilters filters, Map<QuestionSourcePort.Filter, Boolean> matches) {
         for (ExamSection section : sections) {
             if (section == null || !Objects.equals(section.id(), ref.getSectionId())) continue;
             for (QuestionBlock block : section.blocks()) {
-                addBlock(result, questionId, exam, part, option, section, block, ref,
-                        knowledge, knowledgeById, descendants, matches);
+                addBlock(result, questionId, exam, part, option, section, block, ref, filters, matches);
             }
         }
     }
 
+    /**
+     * Lists the block when generation could draw the question for it: the filters are the ones generation builds for
+     * the block (one per set slot), so usage and generation never disagree. A section or block generation rejects
+     * selects nothing.
+     */
     private void addBlock(List<ExamUsageRef> result, UUID questionId, Exam exam, ExamPart part,
             ExamPartOption option, ExamSection section, QuestionBlock block, ExamBlockRef ref,
-            List<CatalogItemView> knowledge, Map<UUID, CatalogItemView> knowledgeById,
-            Map<UUID, List<UUID>> descendants, Map<QuestionSourcePort.Filter, Boolean> matches) {
+            SolverInputBuilder.SourceFilters filters, Map<QuestionSourcePort.Filter, Boolean> matches) {
         if (block == null || !Objects.equals(block.id(), ref.getBlockId())) return;
-        // The section's MAPID rules, not its legacy scope, decide what generation draws (UNI-2758).
-        CompiledMapidRules compiled;
+        List<QuestionSourcePort.Filter> generated;
         try {
-            compiled = section == null ? null : MapidRuleCompiler.compile(section);
+            generated = filters.of(section == null ? SolverInputBuilder.optionSection(option) : section, block,
+                    ref.getSubjectItemId());
         } catch (IllegalArgumentException malformed) {
-            return; // generation rejects this section as well: it selects nothing
+            return;
         }
-        QuestionBlock sourceBlock = compiled == null ? block : compiled.effectiveSection().blocks().stream()
-                .filter(candidate -> Objects.equals(candidate.id(), block.id())).findFirst().orElse(block);
-        KnowledgeScope scope = EffectiveKnowledgeScope.of(sourceBlock.knowledgeScope(),
-                compiled == null ? null : compiled.effectiveSection().knowledgeScope());
-        List<UUID> excluded = compiled == null ? List.of() : compiled.exclusions().getOrDefault(block.id(), List.<UUID>of())
-                .stream().flatMap(id -> descendants.computeIfAbsent(id, key -> {
-                    CatalogItemView root = knowledgeById.get(key);
-                    if (root == null) return List.<UUID>of();
-                    return knowledge.stream().filter(node -> node.path().startsWith(root.path()))
-                            .map(CatalogItemView::id).toList();
-                }).stream()).distinct().toList();
-        java.util.function.Function<UUID, List<UUID>> subtree = id -> descendants.computeIfAbsent(id, key -> {
-            CatalogItemView root = knowledgeById.get(key);
-            if (root == null) return List.<UUID>of();
-            return knowledge.stream().filter(node -> node.path().startsWith(root.path()))
-                    .map(CatalogItemView::id).toList();
-        });
-        // Every SOURCE rule of the subject and of the group must match; the first one rides in the first group.
-        List<List<UUID>> sources = compiled == null ? List.of() : compiled.sourcesOf(block.id());
-        List<List<UUID>> groups = !sources.isEmpty() ? sources.getFirst().stream().map(subtree).toList()
-                : scope == null ? List.of() : scope.nodeIds().stream().map(subtree).toList();
-        List<QuestionType> answers = block.questionType() == null && section != null && section.answerQuotas() != null
-                ? section.answerQuotas().items().stream().map(a -> a.answerType()).filter(Objects::nonNull).toList()
-                : List.of();
-        BlockFilters generated = BlockFilters.of(block, section);
-        if (generated == null) return;
-        var slots = effectiveSlots(block);
-        boolean included = slots.stream().anyMatch(slot -> {
-            KnowledgeScope slotScope = slot == null ? null : slot.knowledgeScope();
-            List<List<List<UUID>>> slotGroups = slotScope == null || slotScope.nodeIds().isEmpty()
-                    ? List.of() : List.of(slotScope.nodeIds().stream().map(id ->
-                            descendants.computeIfAbsent(id, key -> {
-                                CatalogItemView root = knowledgeById.get(key);
-                                if (root == null) return List.of();
-                                return knowledge.stream().filter(node -> node.path().startsWith(root.path()))
-                                        .map(CatalogItemView::id).toList();
-                            })).toList());
-            List<List<List<UUID>>> additionalGroups = new ArrayList<>(slotGroups);
-            List<Boolean> additionalEvery = new ArrayList<>(slotGroups.isEmpty() ? List.of()
-                    : List.of(Boolean.TRUE.equals(slotScope.everyChildInScope())));
-            List<Boolean> additionalSameNode = new ArrayList<>(java.util.Collections.nCopies(slotGroups.size(), Boolean.FALSE));
-            for (int s = 1; s < sources.size(); s++) {
-                additionalGroups.add(sources.get(s).stream().map(subtree).toList());
-                additionalEvery.add(Boolean.TRUE);
-                additionalSameNode.add(Boolean.TRUE);
-            }
-            var filter = new QuestionSourcePort.Filter(ref.getSubjectItemId(), groups, answers,
-                    block.questionType(), null, block.childAnswerType(), block.tagCodes(),
-                    scope == null ? List.of() : scope.competencyCodes(), block.requiredPointsPerQuestion(),
-                    generated.itemShape(), generated.answerFormats(), generated.childConditions(),
-                    slot == null || slot.tagCodes().isEmpty() ? List.of() : List.of(slot.tagCodes()),
-                    additionalGroups,
-                    slotScope == null || slotScope.competencyCodes().isEmpty()
-                            ? List.of() : List.of(slotScope.competencyCodes()),
-                    scope == null ? null : scope.everyChildInScope(),
-                    additionalEvery,
-                    generated.audio(), excluded, sources.isEmpty() ? null : Boolean.TRUE, additionalSameNode);
-            return matches.computeIfAbsent(filter,
-                    key -> source.matching(key, List.of(questionId)).contains(questionId));
-        });
+        boolean included = generated.stream().distinct().anyMatch(filter -> matches.computeIfAbsent(filter,
+                key -> source.matching(key, List.of(questionId)).contains(questionId)));
         if (included) {
             result.add(new ExamUsageRef(exam.getId(), exam.getCode(), exam.getName(), exam.getStatus(),
                     part.id(), part.name(), option == null ? null : option.id(),
                     option == null ? null : option.code(), option == null ? null : option.name(),
                     section == null ? null : section.id(), block.id(), block.name()));
-        }
-    }
-
-    /**
-     * Declared slot indices in 1..setCount (first declaration wins), plus one null entry, the group's
-     * own conditions, when any valid index is undeclared. Never sized by the nominal setCount.
-     */
-    private static List<vn.unicom.thi360.exam.domain.BlockSlot> effectiveSlots(QuestionBlock block) {
-        if (block.slots().isEmpty()) return java.util.Collections.singletonList(null);
-        if (block.setCount() == null) return block.slots();
-        int setCount = block.setCount();
-        java.util.Map<Integer, vn.unicom.thi360.exam.domain.BlockSlot> declared = new java.util.LinkedHashMap<>();
-        for (var slot : block.slots()) {
-            if (slot.index() != null && slot.index() >= 1 && slot.index() <= setCount) {
-                declared.putIfAbsent(slot.index(), slot);
-            }
-        }
-        List<vn.unicom.thi360.exam.domain.BlockSlot> result = new ArrayList<>(declared.values());
-        if (declared.size() < setCount) result.add(null);
-        return result;
-    }
-
-    /**
-     * The block-level source filters generation applies, taken from the same mapping as
-     * {@link SolverInputBuilder} so that usage never lists a block that cannot select the question.
-     * A block generation rejects as malformed (null child bounds, unknown answer format) selects nothing.
-     */
-    private record BlockFilters(QuestionSourcePort.ItemShape itemShape, List<vn.unicom.thi360.questionbank.spi.AnswerFormat> answerFormats,
-            List<QuestionSourcePort.ChildCondition> childConditions, QuestionSourcePort.AudioRequirement audio) {
-        static BlockFilters of(QuestionBlock block, ExamSection section) {
-            try {
-                return new BlockFilters(SolverInputBuilder.shape(block.itemShape()),
-                        SolverInputBuilder.answerFormats(block), SolverInputBuilder.childConditions(block),
-                        SolverInputBuilder.audio(section == null ? null : section.audioRequirement()));
-            } catch (IllegalArgumentException e) {
-                return null;
-            }
         }
     }
 
