@@ -26,6 +26,13 @@ public interface PublishedExamPort {
     /** One version as it was published; empty when the exam has no such version. */
     Optional<PublishedVersion> loadVersion(UUID examId, int versionNo);
 
+    /**
+     * Whether a product card of the exam carries its maximum points and parts (plan P-15): true when the exam kind has
+     * structure rules ({@code exam_kind_profile.structure_rules}), read now, at projection time. False for an exam that
+     * does not exist.
+     */
+    boolean cardDetails(UUID examId);
+
     /** Every exam that is on sale or was discontinued (never a draft), for rebuilding the storefront projection. */
     List<UUID> listPublishedExamIds();
 

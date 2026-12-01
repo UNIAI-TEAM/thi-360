@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import vn.unicom.thi360.exam.domain.Exam;
+import vn.unicom.thi360.exam.domain.ExamKindStructureRules;
 import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 import vn.unicom.thi360.exam.domain.solver.PathResult;
@@ -23,11 +24,14 @@ final class ExamCheckAssembler {
     private final ObjectMapper mapper;
     private final Clock clock;
     private final SolverLimits limits;
+    private final ExamKindStructureRules structureRules;
 
-    ExamCheckAssembler(ObjectMapper mapper, Clock clock, SolverLimits limits) {
+    /** {@code structureRules}: of the exam's kind, null for a kind without them (plan B1 route). */
+    ExamCheckAssembler(ObjectMapper mapper, Clock clock, SolverLimits limits, ExamKindStructureRules structureRules) {
         this.mapper = mapper;
         this.clock = clock;
         this.limits = limits;
+        this.structureRules = structureRules;
     }
 
     ExamChecker.Evaluation assemble(Exam exam, ExamStructureDocument document,
@@ -50,7 +54,7 @@ final class ExamCheckAssembler {
             ExamCheckSources sources = new ExamCheckSources(input.candidates(), clock, deadline,
                     limits.maxCandidatesPerBlock());
             ExamCheckPathPresenter presenter = new ExamCheckPathPresenter(mapper, exam, document,
-                    issueFactory, solverIssues, sources);
+                    issueFactory, solverIssues, sources, structureRules);
             for (PathResult path : outcome.results()) {
                 var current = new java.util.ArrayList<>(commonIssues);
                 current.addAll(pathIssues.apply(path));

@@ -1,0 +1,5 @@
+package vn.unicom.thi360.commerce.storefront.application;
+
+class QualifiedInternal {
+    vn.unicom.thi360.exam.domain.ExamKindProfile profile;
+}

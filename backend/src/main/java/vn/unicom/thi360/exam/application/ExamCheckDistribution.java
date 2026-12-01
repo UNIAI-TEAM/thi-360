@@ -12,6 +12,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import vn.unicom.thi360.exam.domain.AnswerQuota;
+import vn.unicom.thi360.exam.domain.AnswerQuotaPlan;
+import vn.unicom.thi360.exam.domain.AnswerQuotaRoute;
+import vn.unicom.thi360.exam.domain.AnswerQuotas;
 import vn.unicom.thi360.exam.domain.BlockMatrix;
 import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
@@ -20,12 +24,13 @@ import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 import vn.unicom.thi360.exam.domain.MatrixMode;
 import vn.unicom.thi360.exam.domain.MatrixUnit;
+import vn.unicom.thi360.exam.domain.Percentages;
 import vn.unicom.thi360.exam.domain.QuotaBasis;
 import vn.unicom.thi360.exam.domain.QuotaEnforcement;
 import vn.unicom.thi360.exam.domain.QuestionBlock;
+import vn.unicom.thi360.exam.domain.solver.AnswerTerm;
 import vn.unicom.thi360.exam.domain.solver.GroupQuota;
 import vn.unicom.thi360.exam.domain.solver.GroupWitness;
-import vn.unicom.thi360.exam.domain.solver.LargestRemainderApportioner;
 import vn.unicom.thi360.exam.domain.solver.PathResult;
 import vn.unicom.thi360.exam.domain.solver.QuestionPick;
 import vn.unicom.thi360.exam.domain.solver.SectionOnPath;
@@ -42,7 +47,6 @@ import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
  * each subject ({@code achieved}).
  */
 final class ExamCheckDistribution {
-    private static final LargestRemainderApportioner APPORTIONER = new LargestRemainderApportioner();
 
     /**
      * One question placed on the proof paper, attributed to its block and section. {@code quotaAnswerType} is the
@@ -113,14 +117,7 @@ final class ExamCheckDistribution {
             for (ExamPartOption option : part.options()) {
                 for (ExamSection section : option.sections()) index(part, option.id(), section);
                 if (!option.blocks().isEmpty()) {
-                    int count = option.blocks().stream()
-                            .mapToInt(b -> {
-                                Integer n = vn.unicom.thi360.exam.domain.BlockCounts.declared(b);
-                                return n == null ? 0 : n;
-                            })
-                            .sum();
-                    index(part, option.id(), new ExamSection(option.id() + ":blocks", option.code(),
-                            count, null, null, null, null, option.blocks()));
+                    index(part, option.id(), ExamCheckRules.syntheticDirectSection(option));
                 }
             }
         }
@@ -220,8 +217,9 @@ final class ExamCheckDistribution {
                     .computeIfAbsent(unit.sectionCount(), ignored -> new ArrayList<>()).add(unit);
         }
         bySectionCount.forEach((sectionId, variants) -> {
+            ExamSection section = sections.get(sectionId);
             Map<Integer, BasisCounts> counts = new LinkedHashMap<>();
-            variants.forEach((count, units) -> counts.put(count, counts(units)));
+            variants.forEach((count, units) -> counts.put(count, counts(section, units)));
             sectionActuals.put(sectionId, counts);
         });
         // Section and block reference distributions, once per (section, resolved count).
@@ -263,7 +261,7 @@ final class ExamCheckDistribution {
                                  QuestionBlock block, PathEvidence evidence, List<PickedUnit> units) {
         if (matrix == null || matrix.mode() == null) return;
         QuotaBasis basis = matrix.basis() == null ? QuotaBasis.QUESTION : matrix.basis();
-        DimensionCounts actual = counts(units).basis(basis);
+        DimensionCounts actual = counts(null, units).basis(basis);
         BigDecimal total = actual.total();
         if (matrix.mode() == MatrixMode.COMBINED) {
             if (matrix.gradeEnforcement() == QuotaEnforcement.REFERENCE
@@ -322,7 +320,7 @@ final class ExamCheckDistribution {
                 .toList();
         if (applicable.isEmpty()) return;
         QuotaBasis basis = quota.basis() == null ? QuotaBasis.QUESTION : quota.basis();
-        DimensionCounts actual = counts(applicable).basis(basis);
+        DimensionCounts actual = counts(null, applicable).basis(basis);
         BigDecimal total = actual.total();
         if (quota.buckets().isEmpty()) return;
         BigDecimal[] required = new BigDecimal[quota.buckets().size()];
@@ -392,7 +390,9 @@ final class ExamCheckDistribution {
         return issue;
     }
 
-    private static BasisCounts counts(List<PickedUnit> units) {
+    private static BasisCounts counts(ExamSection section, List<PickedUnit> units) {
+        AnswerQuotas quotas = section == null ? null : section.answerQuotas();
+        boolean hasTerms = quotas != null && AnswerQuotaRoute.of(quotas, null).hasTerms();
         Map<QuotaBasis, DimensionCounts> out = new LinkedHashMap<>();
         for (QuotaBasis basis : QuotaBasis.values()) {
             Map<String, BigDecimal> grade = new LinkedHashMap<>();
@@ -410,8 +410,20 @@ final class ExamCheckDistribution {
                     cells.merge(List.of(u.gradeCode(), u.difficultyCode()), weight, BigDecimal::add);
                 }
                 if (u.answerType() != null) {
-                    answers.merge(unit.quotaAnswerType() == null ? u.answerType().name() : unit.quotaAnswerType(),
-                            weight, BigDecimal::add);
+                    String unitQuotaType = unit.quotaAnswerType() == null ? u.answerType().name() : unit.quotaAnswerType();
+                    if (hasTerms) {
+                        String unitFormat = u.answerFormat() == null ? null : u.answerFormat().name();
+                        for (AnswerQuota item : quotas.items()) {
+                            Set<String> formats = new LinkedHashSet<>();
+                            item.answerFormats().forEach(format -> formats.add(format.name()));
+                            if (AnswerTerm.matches(item.answerType().name(), formats, unitQuotaType, unitFormat)) {
+                                answers.merge(AnswerQuotaPlan.key(item.answerType(), item.answerFormats()),
+                                        weight, BigDecimal::add);
+                            }
+                        }
+                    } else {
+                        answers.merge(unitQuotaType, weight, BigDecimal::add);
+                    }
                 }
             }
             out.put(basis, new DimensionCounts(grade, difficulty, cells, answers, total));
@@ -435,12 +447,16 @@ final class ExamCheckDistribution {
         if (basis == QuotaBasis.POINTS) {
             return values.stream().map(value -> value.multiply(total).movePointLeft(2)).toArray(BigDecimal[]::new);
         }
-        List<Integer> percents = new ArrayList<>(values.size());
         for (BigDecimal value : values) {
-            try { percents.add(value.intValueExact()); }
-            catch (ArithmeticException e) { return null; }
+            if (value.signum() < 0) return null;
         }
-        int[] counts = APPORTIONER.apportion(percents, total.intValueExact());
+        int totalInt;
+        try {
+            totalInt = total.intValueExact();
+        } catch (ArithmeticException e) {
+            return null;
+        }
+        int[] counts = Percentages.apportion(values, totalInt);
         return java.util.Arrays.stream(counts).mapToObj(BigDecimal::valueOf).toArray(BigDecimal[]::new);
     }
 

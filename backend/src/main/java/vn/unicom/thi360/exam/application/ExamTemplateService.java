@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.exam.api.ExamTemplateResponse;
+import vn.unicom.thi360.exam.domain.BlockCounts;
 import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
 import vn.unicom.thi360.exam.domain.ExamSection;
@@ -18,6 +19,8 @@ import vn.unicom.thi360.exam.domain.ExamStructureCodec;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 import vn.unicom.thi360.exam.domain.ExamTemplate;
 import vn.unicom.thi360.exam.domain.ExamTemplateCheckFacts;
+import vn.unicom.thi360.exam.domain.QuestionBlock;
+import vn.unicom.thi360.exam.domain.ResolvedCounts;
 import vn.unicom.thi360.exam.infrastructure.ExamTemplateRepository;
 
 /** Đọc nguyên mẫu cấu trúc (exam_template) và chọn mẫu khớp phạm vi (spec 5.2). */
@@ -250,53 +253,41 @@ public class ExamTemplateService {
     }
 
     private static void addSectionBlockCounts(JsonNode sections, java.util.Map<String, Integer> counts) {
-        for (JsonNode section : sections) {
-            JsonNode blocks = section.path("blocks");
-            int fixedInSection = 0;
-            int remainderBlocks = 0;
-            for (JsonNode block : blocks) {
-                if (block.path("omitted").asBoolean(false)) continue;
-                String type = block.path("questionType").asText("ANY");
-                if (isRemainderBlock(block, type)) {
-                    remainderBlocks++;
-                } else {
-                    fixedInSection += fixedBlockCount(block, type);
+        if (!sections.isArray()) return;
+        ExamStructureCodec codec = new ExamStructureCodec(new ObjectMapper());
+        for (JsonNode sectionNode : sections) {
+            if (!sectionNode.isObject()) continue;
+            var wrapper = new ObjectMapper().createObjectNode();
+            wrapper.putArray("parts").addObject().putArray("sections").add(sectionNode);
+            ExamSection section = codec.read(wrapper).parts().getFirst().sections().getFirst();
+            ResolvedCounts resolved = BlockCounts.resolve(section, null);
+            for (QuestionBlock block : section.blocks()) {
+                if (Boolean.TRUE.equals(block.omitted())) continue;
+                Integer count = resolved.of(block.id());
+                if (count != null && count > 0) {
+                    String type = block.questionType() == null ? "ANY" : block.questionType().name();
+                    counts.merge(type, count, Integer::sum);
                 }
-            }
-            int remainderCount = remainderBlocks == 1 && section.hasNonNull("questionCount")
-                    ? Math.max(0, section.path("questionCount").asInt() - fixedInSection)
-                    : 0;
-            for (JsonNode block : blocks) {
-                if (block.path("omitted").asBoolean(false)) continue;
-                String type = block.path("questionType").asText("ANY");
-                int count = isRemainderBlock(block, type) ? remainderCount : fixedBlockCount(block, type);
-                if (count > 0) counts.merge(type, count, Integer::sum);
             }
         }
     }
 
     private static void addDirectBlockCounts(JsonNode blocks, java.util.Map<String, Integer> counts) {
-        for (JsonNode block : blocks) {
-            if (block.path("omitted").asBoolean(false)) continue;
-            String type = block.path("questionType").asText("ANY");
-            int count = fixedBlockCount(block, type);
-            if (count > 0) counts.merge(type, count, Integer::sum);
-        }
-    }
-
-    private static boolean isRemainderBlock(JsonNode block, String type) {
-        return !"QUESTION_SET".equals(type) && !"CLOZE".equals(type) && !block.hasNonNull("questionCount");
-    }
-
-    private static int fixedBlockCount(JsonNode block, String type) {
-        if ("QUESTION_SET".equals(type) || "CLOZE".equals(type)) {
-            int setCount = block.path("setCount").asInt(0);
-            int setSize = block.path("setSize").asInt(0);
-            if (setCount > 0 && setSize > 0) {
-                long product = (long) setCount * setSize;
-                return product > Integer.MAX_VALUE ? 0 : (int) product;
+        if (!blocks.isArray() || blocks.isEmpty()) return;
+        ObjectMapper mapper = new ObjectMapper();
+        var wrapper = mapper.createObjectNode();
+        var sectionNode = wrapper.putArray("parts").addObject().putArray("sections").addObject();
+        sectionNode.put("id", "_direct");
+        sectionNode.set("blocks", blocks);
+        ExamSection section = new ExamStructureCodec(mapper).read(wrapper).parts().getFirst().sections().getFirst();
+        ResolvedCounts resolved = BlockCounts.resolve(section, null);
+        for (QuestionBlock block : section.blocks()) {
+            if (Boolean.TRUE.equals(block.omitted())) continue;
+            Integer count = resolved.of(block.id());
+            if (count != null && count > 0) {
+                String type = block.questionType() == null ? "ANY" : block.questionType().name();
+                counts.merge(type, count, Integer::sum);
             }
         }
-        return block.hasNonNull("questionCount") ? block.path("questionCount").asInt(0) : 0;
     }
 }

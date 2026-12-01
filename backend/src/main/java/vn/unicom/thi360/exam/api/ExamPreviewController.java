@@ -1,5 +1,5 @@
 package vn.unicom.thi360.exam.api;
-
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.Operation;
@@ -160,9 +160,24 @@ public class ExamPreviewController {
                                 int count) {
     }
 
-    /** Chỉ tiêu cấp môn: yêu cầu đã quy ra số câu và đạt được trên đề sinh. */
+    /**
+     * Chỉ tiêu cấp môn: yêu cầu đã quy ra số câu và đạt được trên đề sinh. {@code key}, {@code operator},
+     * {@code answerFormats} as on {@code ExamCheckAnswerQuota}: only on a list with terms.
+     */
     @Schema(name = "ExamPreviewSubjectQuotaRow")
-    public record SubjectQuotaRow(String answerType, int required, int achieved) {
+    public record SubjectQuotaRow(String answerType, int required, int achieved,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, description = "Identity of the item: the answer type, then the sorted formats in braces")
+            String key,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, allowableValues = {"AT_LEAST"})
+            String operator,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+            List<String> answerFormats) {
+        public SubjectQuotaRow(String answerType, int required, int achieved) {
+            this(answerType, required, achieved, null, null, null);
+        }
     }
 
     @Schema(name = "ExamPreviewSubjectDimensionRow")
@@ -208,10 +223,19 @@ public class ExamPreviewController {
                              @Schema(types = {"number", "null"}, description = "Required count before the contribution of the dropped question was removed from required; null when nothing was dropped on this row")
                              BigDecimal originalRequired,
                              @Schema(types = {"string", "null"}, description = "Topic name of a TOPIC row: the quota name, else the Vietnamese names of its knowledge nodes; null on other rows")
-                             String topicName) {
+                             String topicName,
+                             @JsonInclude(JsonInclude.Include.NON_NULL)
+                             @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, allowableValues = {"AT_LEAST"}, description = "AT_LEAST on the row of an \"at least\" answer-type item; absent elsewhere")
+                             String operator) {
         public Compliance(String criterion, String scope, BigDecimal required, BigDecimal actual,
                           String enforcement, String basis, String note) {
-            this(criterion, scope, required, actual, enforcement, basis, note, null, null);
+            this(criterion, scope, required, actual, enforcement, basis, note, null, null, null);
+        }
+
+        public Compliance(String criterion, String scope, BigDecimal required, BigDecimal actual,
+                          String enforcement, String basis, String note, BigDecimal originalRequired,
+                          String topicName) {
+            this(criterion, scope, required, actual, enforcement, basis, note, originalRequired, topicName, null);
         }
     }
 

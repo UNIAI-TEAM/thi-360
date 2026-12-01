@@ -17,7 +17,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
+import vn.unicom.thi360.exam.domain.BlockCounts;
+import vn.unicom.thi360.exam.domain.ExamPart;
+import vn.unicom.thi360.exam.domain.ExamPartOption;
+import vn.unicom.thi360.exam.domain.ExamSection;
+import vn.unicom.thi360.exam.domain.ExamStructureCodec;
+import vn.unicom.thi360.exam.domain.QuestionBlock;
+import vn.unicom.thi360.exam.domain.ResolvedCounts;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
+import vn.unicom.thi360.questionbank.spi.QuestionType;
 
 /**
  * {@link PublishedExamPort} over {@code exam.exam_version}. Everything comes from the frozen snapshot (config and
@@ -32,12 +40,14 @@ public class PublishedExamReader implements PublishedExamPort {
     private final ObjectMapper mapper;
     private final CatalogLookup catalog;
     private final ExamCoverService covers;
+    private final ExamStructureCodec codec;
 
     public PublishedExamReader(JdbcTemplate jdbc, ObjectMapper mapper, CatalogLookup catalog, ExamCoverService covers) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.catalog = catalog;
         this.covers = covers;
+        this.codec = new ExamStructureCodec(mapper);
     }
 
     private record Row(int version, String state, String status, Instant publishedAt, String config, String parts,
@@ -112,6 +122,14 @@ public class PublishedExamReader implements PublishedExamPort {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean cardDetails(UUID examId) {
+        return Boolean.TRUE.equals(jdbc.query("SELECT p.structure_rules IS NOT NULL FROM exam.exam e "
+                + "JOIN exam.exam_kind_profile p ON p.exam_item_id = e.kind_item_id WHERE e.id = ?",
+                rs -> rs.next() ? rs.getBoolean(1) : Boolean.FALSE, examId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<UUID> listPublishedExamIds() {
         return jdbc.queryForList("SELECT e.id FROM exam.exam e WHERE e.status IN ('PUBLISHED', 'DISCONTINUED') "
                 + "AND EXISTS (SELECT 1 FROM exam.exam_version v WHERE v.exam_id = e.id) ORDER BY e.code", UUID.class);
@@ -134,13 +152,15 @@ public class PublishedExamReader implements PublishedExamPort {
 
     private PublishedVersion version(UUID examId, Row row) {
         JsonNode config = json(row.config());
-        JsonNode parts = json(row.parts()).path("parts");
+        JsonNode snapshot = json(row.parts());
+        JsonNode parts = snapshot.path("parts");
+        List<ExamPart> structure = codec.read(snapshot).parts();
         UUID kind = uuid(config, "kindItemId");
         // Frozen at publish; only a version published before that falls back to the catalog.
         String kindCode = config.hasNonNull("kindCode") ? config.path("kindCode").asText()
                 : kind == null ? null : catalog.findItem(kind).map(CatalogItemView::code).orElse(null);
         List<Part> mappedParts = new ArrayList<>();
-        for (JsonNode part : parts) mappedParts.add(part(part));
+        for (int i = 0; i < parts.size(); i++) mappedParts.add(part(parts.get(i), structure.get(i)));
         List<Combination> combinations = new ArrayList<>();
         for (JsonNode combination : config.path("combinations")) combinations.add(combination(combination));
         List<OmittedGroup> omitted = new ArrayList<>();
@@ -165,7 +185,7 @@ public class PublishedExamReader implements PublishedExamPort {
                 uuid(listing, "coverAssetId"));
     }
 
-    private Part part(JsonNode part) {
+    private Part part(JsonNode part, ExamPart structure) {
         List<Segment> segments = new ArrayList<>();
         for (JsonNode segment : part.path("displaySegments")) {
             segments.add(new Segment(text(segment, "code"), text(segment, "name"), integer(segment, "fromPosition"),
@@ -182,12 +202,11 @@ public class PublishedExamReader implements PublishedExamPort {
                     integer(option, "chooseSubjects"), counts == null ? null : List.copyOf(counts), sections(option.path("sections"))));
         }
         List<BlockSummary> blocks = new ArrayList<>();
-        for (JsonNode section : part.path("sections")) addSectionBlocks(blocks, section, null);
-        for (JsonNode section : part.path("subjectPool")) addSectionBlocks(blocks, section, null);
-        for (JsonNode option : part.path("options")) {
-            String optionId = text(option, "id");
-            addBlocks(blocks, option.path("blocks"), null, optionId, null);
-            for (JsonNode section : option.path("sections")) addSectionBlocks(blocks, section, optionId);
+        for (ExamSection section : structure.sections()) addBlocks(blocks, section, null, section.id());
+        for (ExamSection section : structure.subjectPool()) addBlocks(blocks, section, null, section.id());
+        for (ExamPartOption option : structure.options()) {
+            addBlocks(blocks, optionBlocks(option), option.id(), null);
+            for (ExamSection section : option.sections()) addBlocks(blocks, section, option.id(), section.id());
         }
         List<PartPath> paths = new ArrayList<>();
         for (JsonNode path : part.path("paths")) {
@@ -203,52 +222,29 @@ public class PublishedExamReader implements PublishedExamPort {
     }
 
     /**
-     * The blocks of one section (or of one option, with no section) as answer-type rows (AD-77, AD-78). The count is the
-     * frozen allocation: the block's own {@code questionCount}, else {@code setCount * setSize}, else (a "take the
-     * remainder" block) the section's target minus the fixed blocks. A block whose count cannot be derived is left out,
-     * never guessed. An omitted block is carried with {@code omitted = true} and its configured count, so the reader of
-     * the port can leave it out of what the learner answers; it never counts as fixed for the remainder.
+     * The blocks of one section (or of one option, with no section) as answer-type rows (AD-77, AD-78, plan P-17): a
+     * block carries the questions it takes ({@link BlockCounts#resolve}); an omitted block is carried with
+     * {@code omitted = true} and its configured count, so the reader of the port can leave it out of what the learner
+     * answers. A block whose count the structure leaves undetermined is left out, never guessed.
      */
-    private static void addBlocks(List<BlockSummary> target, JsonNode blocks, Integer sectionTarget, String optionId,
-            String sectionId) {
-        int fixed = 0;
-        int remainders = 0;
-        for (JsonNode block : blocks) {
-            if (block.path("omitted").asBoolean(false)) continue;
-            Integer own = ownCount(block);
-            if (own != null) fixed += own; else if (!isSet(block)) remainders++;
-        }
-        for (JsonNode block : blocks) {
-            boolean omitted = block.path("omitted").asBoolean(false);
-            Integer count = ownCount(block);
-            if (count == null && !omitted && !isSet(block) && remainders == 1 && sectionTarget != null) {
-                count = Math.max(0, sectionTarget - fixed);
-            }
+    private static void addBlocks(List<BlockSummary> target, ExamSection section, String optionId, String sectionId) {
+        ResolvedCounts counts = BlockCounts.resolve(section, null);
+        for (QuestionBlock block : section.blocks()) {
+            boolean omitted = Boolean.TRUE.equals(block.omitted());
+            Integer count = omitted ? BlockCounts.configured(block) : counts.of(block.id());
             if (count == null || count <= 0) continue;
-            target.add(new BlockSummary(text(block, "questionType"), count, text(block, "childAnswerType"), optionId,
+            target.add(new BlockSummary(name(block.questionType()), count, name(block.childAnswerType()), optionId,
                     sectionId, omitted));
         }
     }
 
-    private static void addSectionBlocks(List<BlockSummary> target, JsonNode section, String optionId) {
-        addBlocks(target, section.path("blocks"), integer(section, "questionCount"), optionId, text(section, "id"));
+    /** The blocks an option holds directly, in a section built only to count them: no target, no remainder guessed. */
+    private static ExamSection optionBlocks(ExamPartOption option) {
+        return new ExamSection(null, null, null, null, null, null, null, option.blocks());
     }
 
-    /**
-     * The count a block states itself, by the rule of {@code BlockCounts.configured}: {@code setCount * setSize} for a
-     * set that has a set shape, else {@code questionCount}; null when it states none.
-     */
-    private static Integer ownCount(JsonNode block) {
-        if (isSet(block) && (block.path("setCount").isIntegralNumber() || block.path("setSize").isIntegralNumber())) {
-            if (!block.path("setCount").isIntegralNumber() || !block.path("setSize").isIntegralNumber()) return null;
-            return block.path("setCount").intValue() * block.path("setSize").intValue();
-        }
-        return block.path("questionCount").isIntegralNumber() ? block.path("questionCount").intValue() : null;
-    }
-
-    private static boolean isSet(JsonNode block) {
-        String type = block.path("questionType").asText("");
-        return "QUESTION_SET".equals(type) || "CLOZE".equals(type);
+    private static String name(QuestionType type) {
+        return type == null ? null : type.name();
     }
 
     private static List<Section> sections(JsonNode sections) {

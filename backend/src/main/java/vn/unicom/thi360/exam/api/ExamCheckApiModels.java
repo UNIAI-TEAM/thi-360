@@ -1,4 +1,5 @@
 package vn.unicom.thi360.exam.api;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -53,8 +54,26 @@ public final class ExamCheckApiModels {
                         String subjectCode, String optionId, String blockId, String blockName,
                         String questionType, int required, Integer setCount, Integer setSize,
                         Long available, Long availableSets, Requirement requirement, String result, List<Issue> issues) { }
+    /**
+     * {@code key}, {@code operator}, {@code answerFormats} only on a list that has terms (plan B1 "Khóa của mục"):
+     * {@code key} on every row, {@code operator} only on an {@code AT_LEAST} row, {@code answerFormats} only when not
+     * empty; a list without terms carries none of them.
+     */
     @Schema(name = "ExamCheckAnswerQuota")
-    public record AnswerQuota(String answerType, int required, Integer achieved) { }
+    public record AnswerQuota(String answerType, int required, Integer achieved,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, description = "Identity of the item: the answer type, then the sorted formats in braces")
+            String key,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, allowableValues = {"AT_LEAST"})
+            String operator,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+            List<String> answerFormats) {
+        public AnswerQuota(String answerType, int required, Integer achieved) {
+            this(answerType, required, achieved, null, null, null);
+        }
+    }
     @Schema(name = "ExamCheckSubjectDimension")
     public record SubjectDimension(String code, @Schema(format = "decimal") BigDecimal required,
                                    @Schema(format = "decimal") BigDecimal achieved) { }

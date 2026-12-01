@@ -1,0 +1,285 @@
+[
+  {
+    "file": "vn/unicom/thi360/exam/domain/BlockCounts.java",
+    "method": "configured",
+    "kind": "p",
+    "owner": "T1",
+    "reason": "canonical: setCount x setSize, else questionCount"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/domain/BlockCounts.java",
+    "method": "isRemainder",
+    "kind": "p",
+    "owner": "T1",
+    "reason": "canonical: a remainder row states no count"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/domain/BlockCounts.java",
+    "method": "resolve",
+    "kind": "p",
+    "owner": "T1",
+    "reason": "canonical: questions every group takes"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/domain/BlockCounts.java",
+    "method": "rowForm",
+    "kind": "b",
+    "owner": "T1",
+    "reason": "compares questionCount with null to name the row form"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/domain/BlockCounts.java",
+    "method": "setForm",
+    "kind": "b",
+    "owner": "T1",
+    "reason": "compares setCount, setSize with null to name the set form"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/LiteratureScale.java",
+    "method": "isRest",
+    "kind": "p",
+    "owner": "T5",
+    "reason": "literature rows keep their own count (P-16)"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/ExamVersionSnapshot.java",
+    "method": "legacyCounts",
+    "kind": "p",
+    "owner": "T5",
+    "reason": "quota counting of today for sections without percent rows (P7-5)"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/ExamVersionSnapshot.java",
+    "method": "add",
+    "kind": "c",
+    "owner": "T5",
+    "reason": "group counts of the solver proof"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/ExamVersionSnapshot.java",
+    "method": "collectOmitted",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "configured count of an omitted group (P-17)"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/ExamVersionSnapshot.java",
+    "method": "sections",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "section target from the document"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/ExamCheckPathPresenter.java",
+    "method": "block",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "copies setCount, setSize to the check result"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/ExamCheckPathPresenter.java",
+    "method": "render",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "matches a set candidate against the configured setSize"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/ExamCheckRules.java",
+    "method": "blockChange",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "compares locked and current configuration"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/ExamCheckRules.java",
+    "method": "childTypes",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "configured setSize bounds the child positions"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/ExamCheckRules.java",
+    "method": "lockedRows",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "reports the locked configured count"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/ExamCheckRules.java",
+    "method": "section",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "checks questionCount against setCount x setSize as entered"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/ExamCheckRules.java",
+    "method": "subjectFormLimits",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "compares configured sets with the subject form limits"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/ExamCheckRules.java",
+    "method": "unrepresentable",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "rejects a missing or non-positive set shape"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/ExamCheckUnitSummary.java",
+    "method": "block",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "configured setCount of the unit summary"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/ExamCheckUnitSummary.java",
+    "method": "typedSetCommands",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "child conditions within the configured setSize"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/ExamPreviewService.java",
+    "method": "appendSection",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "witness slots of the configured setCount; copies the shape to the preview block"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/ExamPreviewStore.java",
+    "method": "loadVersionSnapshot",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "part count of a published version"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/ExamStructurePresentation.java",
+    "method": "withPositionRange",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "copies the block with its position range"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/ExamTemplateService.java",
+    "method": "partSummaries",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "part count of a template"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/ExamVersionChanges.java",
+    "method": "compare",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "has(\"setCount\") tells a group node"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/PreviewPartIndex.java",
+    "method": "indexBlocks",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "witness slots of the configured setCount"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/PublishedExamReader.java",
+    "method": "part",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "part and path counts of the snapshot"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/PublishedExamReader.java",
+    "method": "sections",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "section count of the snapshot"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/PublishedExamReader.java",
+    "method": "servingPath",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "path count of the snapshot"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/devdata/MiniStructure.java",
+    "method": "blocks",
+    "kind": "b",
+    "owner": "T5",
+    "reason": "shrinks the configured set shape of a dev structure"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/domain/ExamStructureOps.java",
+    "method": "mapBlock",
+    "kind": "b",
+    "owner": "T1",
+    "reason": "copies the block"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/domain/ExamStructureOps.java",
+    "method": "restoreBlock",
+    "kind": "b",
+    "owner": "T1",
+    "reason": "copies the block"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/domain/ExamStructureValidator.java",
+    "method": "validateBlock",
+    "kind": "b",
+    "owner": "T6",
+    "reason": "checks the entered values"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/domain/ExamStructureValidator.java",
+    "method": "validateTypedChildConditions",
+    "kind": "b",
+    "owner": "T6",
+    "reason": "child conditions within the entered setSize"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/ExamQuestionUsageProvider.java",
+    "method": "effectiveSlots",
+    "kind": "b",
+    "owner": "T7",
+    "reason": "witness slots of the configured setCount"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/MapidRuleCompiler.java",
+    "method": "takesTheRemainder",
+    "kind": "a",
+    "owner": "T7",
+    "until": "T7",
+    "reason": "remainder branch of units() before BlockCounts.resolve"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/MapidRuleCompiler.java",
+    "method": "withScopeAndQuotas",
+    "kind": "b",
+    "owner": "T7",
+    "reason": "copies the block"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/MapidRuleCompiler.java",
+    "method": "units",
+    "kind": "a",
+    "owner": "T7",
+    "until": "T7",
+    "reason": "questions a group takes for the MAPID budget"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/SolverInputBuilder.java",
+    "method": "group",
+    "kind": "a",
+    "owner": "T7",
+    "until": "T7",
+    "reason": "group size of the solver input"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/SolverInputBuilder.java",
+    "method": "sections",
+    "kind": "b",
+    "owner": "T7",
+    "reason": "witness slots of the configured setCount"
+  }
+]

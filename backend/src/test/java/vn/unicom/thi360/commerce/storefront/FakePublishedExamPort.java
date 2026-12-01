@@ -20,6 +20,7 @@ public class FakePublishedExamPort implements PublishedExamPort {
     private final Map<UUID, Map<Integer, PublishedVersion>> versions = new ConcurrentHashMap<>();
     private final Map<UUID, CoverImage> covers = new ConcurrentHashMap<>();
     private final Set<UUID> failing = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> cardDetails = ConcurrentHashMap.newKeySet();
 
     /** From now on the exam is served as given (a newer version, a discontinued exam, a stale read ...). */
     public void serve(ServingExam exam) {
@@ -65,6 +66,16 @@ public class FakePublishedExamPort implements PublishedExamPort {
     @Override
     public Optional<PublishedVersion> loadVersion(UUID examId, int versionNo) {
         return Optional.ofNullable(versions.get(examId)).map(byNumber -> byNumber.get(versionNo));
+    }
+
+    @Override
+    public boolean cardDetails(UUID examId) {
+        return cardDetails.contains(examId);
+    }
+
+    /** Whether the exam's kind has structure rules, as {@link #cardDetails} reports it from now on. */
+    public void cardDetails(UUID examId, boolean enabled) {
+        if (enabled) cardDetails.add(examId); else cardDetails.remove(examId);
     }
 
     @Override

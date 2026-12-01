@@ -54,7 +54,7 @@ class PublishedExamPortIT extends AbstractExamPublishIT {
               "questionCountRequired":30,"participation":{"mode":"ALL"},"maxPoints":600,
               "displaySegments":[{"code":"S1","name":"Doan 1","fromPosition":1,"toPosition":10,"commandCount":10,"maxPoints":100}],
               "sections":[{"id":"s1","subjectCode":"ANH","questionCount":30,"audioRequirement":"REQUIRED",
-                "knowledgeScope":{"nodeIds":["x"]},"matrix":{"unit":"PERCENT"},
+                "knowledgeScope":{"nodeIds":["00000000-0000-7000-8000-0000000000aa"]},"matrix":{"unit":"PERCENT"},
                 "blocks":[{"id":"b1","questionType":"SINGLE_CHOICE","questionCount":30,"slots":[{"id":"sl"}],"requiredPointsPerQuestion":1}]}],
               "options":[{"id":"o1","kind":"SUBJECT","code":"ANH","name":"Tieng Anh","chooseSubjects":1,"countsByPick":[17,16],
                 "sections":[{"id":"s2","subjectCode":"ANH","questionCount":17}]}],

@@ -8,11 +8,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import vn.unicom.thi360.exam.domain.BlockCounts;
 import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.MapidMode;
 import vn.unicom.thi360.exam.domain.MapidRule;
 import vn.unicom.thi360.exam.domain.MapidRuleType;
 import vn.unicom.thi360.exam.domain.QuestionBlock;
+import vn.unicom.thi360.exam.domain.ResolvedCounts;
 import vn.unicom.thi360.exam.domain.TopicQuota;
 
 /**
@@ -85,9 +87,10 @@ final class MapidRuleConflicts {
             int minimum = minimums.getOrDefault(rule.id(), 0);
             rules.add(new Resolved(rule, order, minimum, exacts.get(rule.id())));
         }
+        ResolvedCounts counts = BlockCounts.resolve(section, null);
         Map<String, Conflict> found = new LinkedHashMap<>();
         for (Resolved rule : rules) {
-            Integer units = rule.groupId() == null ? null : units(section, rule.groupId());
+            Integer units = rule.groupId() == null ? null : units(section, counts, rule.groupId());
             if (units != null && rule.minimum() > units) {
                 add(found, new Conflict(GROUP_MINIMUM_ABOVE_GROUP_UNITS, List.of(rule.rule().id()), rule.groupId(),
                         rule.minimum(), units));
@@ -116,7 +119,7 @@ final class MapidRuleConflicts {
                         other.groupId(), other.minimum(), 0));
             }
             // Decision 2026-11-26 point 5: the whole subject cannot ask for more of the node than group A holds.
-            Integer units = units(section, only.groupId());
+            Integer units = units(section, counts, only.groupId());
             if (units == null) continue;
             for (Resolved subject : rules) {
                 if (subject.groupId() != null || subject.minimum() <= units || !covers(only, subject)) continue;
@@ -206,26 +209,13 @@ final class MapidRuleConflicts {
         return false;
     }
 
-    /** Units the group draws (a set counts its children); null when the size cannot be known. */
-    private static Integer units(ExamSection section, String groupId) {
-        QuestionBlock target = null;
-        int fixed = 0;
+    /** Units the group draws through {@link BlockCounts#resolve}; null when omitted or undetermined. */
+    private static Integer units(ExamSection section, ResolvedCounts counts, String groupId) {
         for (QuestionBlock block : section.blocks()) {
-            if (Boolean.TRUE.equals(block.omitted())) continue;
-            if (block.id().equals(groupId)) target = block;
-            fixed += fixedUnits(block);
+            if (!Boolean.TRUE.equals(block.omitted()) && block.id().equals(groupId)) {
+                return counts.of(groupId);
+            }
         }
-        if (target == null) return null;
-        if (target.setCount() != null && target.setSize() != null || target.questionCount() != null) {
-            return fixedUnits(target);
-        }
-        if (section.questionCount() == null) return null;
-        // A "take the remainder" group: what the other groups leave of the section.
-        return Math.max(0, section.questionCount() - fixed);
-    }
-
-    private static int fixedUnits(QuestionBlock block) {
-        if (block.setCount() != null && block.setSize() != null) return Math.multiplyExact(block.setCount(), block.setSize());
-        return block.questionCount() == null ? 0 : block.questionCount();
+        return null;
     }
 }

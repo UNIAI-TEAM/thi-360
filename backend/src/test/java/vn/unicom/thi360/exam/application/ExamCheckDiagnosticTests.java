@@ -23,8 +23,10 @@ class ExamCheckDiagnosticTests {
     void percentagesAreApportionedAtTheActualCountAndFractionsRejected() {
         assertThat(ExamCheckQuantities.resolve(List.of(new BigDecimal("50"), new BigDecimal("50")),
                 MatrixUnit.PERCENT, 11)).containsExactly(6, 5);
-        assertThat(ExamCheckQuantities.resolve(List.of(new BigDecimal("50.5"), new BigDecimal("49.5")),
+        assertThat(ExamCheckQuantities.resolve(List.of(new BigDecimal("37.55"), new BigDecimal("62.45")),
                 MatrixUnit.PERCENT, 11)).isNull();
+        assertThat(ExamCheckQuantities.resolve(List.of(new BigDecimal("50.5"), new BigDecimal("49.5")),
+                MatrixUnit.PERCENT, 11)).containsExactly(6, 5);
     }
 
     @Test

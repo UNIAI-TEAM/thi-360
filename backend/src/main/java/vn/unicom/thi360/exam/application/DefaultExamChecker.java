@@ -16,13 +16,17 @@ import org.springframework.stereotype.Service;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.exam.application.structure.KindCheckRules;
+import vn.unicom.thi360.exam.domain.BlockCounts;
 import vn.unicom.thi360.exam.domain.Exam;
 import vn.unicom.thi360.exam.domain.ExamContext;
 import vn.unicom.thi360.exam.domain.ExamKindProfile;
+import vn.unicom.thi360.exam.domain.ExamKindStructureRules;
 import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
+import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 import vn.unicom.thi360.exam.domain.OptionKind;
+import vn.unicom.thi360.exam.domain.ResolvedCounts;
 import vn.unicom.thi360.exam.domain.solver.ChosenOption;
 import vn.unicom.thi360.exam.domain.solver.PathResult;
 import vn.unicom.thi360.exam.domain.solver.SolveOption;
@@ -80,9 +84,14 @@ public class DefaultExamChecker implements ExamChecker {
         if (kindCheckRules == null) return null;
         String subjectCode = exam.getSubjectItemId() == null ? null
                 : catalog.findItem(exam.getSubjectItemId()).map(CatalogItemView::code).orElse(null);
-        var structureRules = exam.getKindItemId() == null ? null
+        return new ExamCheckRules.KindHook(kindCheckRules, ExamContext.of(exam, kindCode, subjectCode),
+                structureRules(exam));
+    }
+
+    /** Structure rules of the exam's kind; null for a kind without them or a checker built without profiles. */
+    private ExamKindStructureRules structureRules(Exam exam) {
+        return profiles == null || exam.getKindItemId() == null ? null
                 : profiles.findById(exam.getKindItemId()).map(ExamKindProfile::getStructureRules).orElse(null);
-        return new ExamCheckRules.KindHook(kindCheckRules, ExamContext.of(exam, kindCode, subjectCode), structureRules);
     }
 
     @Override
@@ -95,7 +104,7 @@ public class DefaultExamChecker implements ExamChecker {
         Set<String> requested = scope.sections(snapshot.structure());
         List<ObjectNode> common = new ArrayList<>(rules.common().stream()
                 .filter(issue -> inScope(issue, scope, requested)).toList());
-        var assembler = new ExamCheckAssembler(mapper, clock, limits);
+        var assembler = new ExamCheckAssembler(mapper, clock, limits, structureRules(snapshot.exam()));
         // ADV:CR-4:21: a stored node id equal to the "{option}:blocks" holder name of any option makes the draft
         // ambiguous. Nothing is certifiable then, whatever the scope: one exam-level blocking structure error, no
         // solving, no unit proof read or written, and (assembled without proofs) no rules stamp.
@@ -356,16 +365,13 @@ public class DefaultExamChecker implements ExamChecker {
                     || candidate.options().stream().anyMatch(option -> (option.id() + ":blocks").equals(section.sectionId())))
                     .findFirst().orElse(null);
             if (part == null) continue;
+            ExamSection declaredSection = declaredSection(part, section);
+            ResolvedCounts resolved = declaredSection == null ? null
+                    : BlockCounts.resolve(declaredSection, section.questionCount());
             int fixed = section.groups().stream().mapToInt(group -> group.kind() == vn.unicom.thi360.exam.domain.solver.GroupQuota.GroupKind.SET
                     ? group.setCount() * group.setSize() : group.questionCount() == null ? 0 : group.questionCount()).sum();
             for (var group : section.groups()) {
                 if (!seen.add(section.sectionId() + "|" + group.groupId())) continue;
-                int required = group.kind() == vn.unicom.thi360.exam.domain.solver.GroupQuota.GroupKind.SET
-                        ? group.setCount() : group.questionCount() != null ? group.questionCount()
-                        : section.questionCount() == null ? 0 : Math.max(0, section.questionCount() - fixed);
-                String cacheKey = section.sectionId() + "|" + group.groupId() + "|" + required;
-                var counts = cache.computeIfAbsent(cacheKey, ignored -> candidates.filterCounts(group, required, stop));
-                if (counts.isEmpty()) continue;
                 String blockId = group.groupId();
                 Integer slot = null;
                 int marker = blockId.lastIndexOf(":slot:");
@@ -373,19 +379,19 @@ public class DefaultExamChecker implements ExamChecker {
                     slot = Integer.valueOf(blockId.substring(marker + 6));
                     blockId = blockId.substring(0, marker);
                 }
+                Integer resolvedRequired = slot == null && resolved != null ? resolved.of(blockId) : null;
+                int required = group.kind() == vn.unicom.thi360.exam.domain.solver.GroupQuota.GroupKind.SET
+                        ? group.setCount()
+                        : resolvedRequired != null ? resolvedRequired
+                        : group.questionCount() != null ? group.questionCount()
+                        : section.questionCount() == null ? 0 : Math.max(0, section.questionCount() - fixed);
+                String cacheKey = section.sectionId() + "|" + group.groupId() + "|" + required;
+                var counts = cache.computeIfAbsent(cacheKey, ignored -> candidates.filterCounts(group, required, stop));
+                if (counts.isEmpty()) continue;
                 String sourceBlockId = blockId;
-                var declaredBlock = java.util.stream.Stream.concat(
-                        java.util.stream.Stream.concat(part.sections().stream(), part.subjectPool().stream()),
-                        part.options().stream().flatMap(option -> option.sections().stream()))
-                        .filter(item -> item.id().equals(section.sectionId()))
-                        .flatMap(item -> item.blocks().stream())
-                        .filter(block -> sourceBlockId.equals(block.id())).findFirst().orElse(null);
-                if (declaredBlock == null) {
-                    declaredBlock = part.options().stream()
-                            .filter(option -> (option.id() + ":blocks").equals(section.sectionId()))
-                            .flatMap(option -> option.blocks().stream())
-                            .filter(block -> sourceBlockId.equals(block.id())).findFirst().orElse(null);
-                }
+                var declaredBlock = declaredSection == null ? null
+                        : declaredSection.blocks().stream().filter(block -> sourceBlockId.equals(block.id()))
+                                .findFirst().orElse(null);
                 List<String> affected = new ArrayList<>();
                 for (var choice : result.path().chosen()) {
                     String prefix = choice.partId() + ":";
@@ -410,6 +416,25 @@ public class DefaultExamChecker implements ExamChecker {
             }
         }
         return evidence;
+    }
+
+    private static ExamSection declaredSection(ExamPart part, vn.unicom.thi360.exam.domain.solver.SectionOnPath section) {
+        for (ExamSection item : part.sections()) {
+            if (item.id().equals(section.sectionId())) return item;
+        }
+        for (ExamSection item : part.subjectPool()) {
+            if (item.id().equals(section.sectionId())) return item;
+        }
+        for (ExamPartOption option : part.options()) {
+            for (ExamSection item : option.sections()) {
+                if (item.id().equals(section.sectionId())) return item;
+            }
+            if ((option.id() + ":blocks").equals(section.sectionId())) {
+                return new ExamSection(section.sectionId(), option.code(), section.questionCount(),
+                        null, null, null, null, option.blocks());
+            }
+        }
+        return null;
     }
 
     static SolverInputBuilder.SolverInput buildWithMissingCodes(ExamCheckSnapshotReader.Snapshot snapshot,

@@ -12,7 +12,9 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
@@ -20,6 +22,7 @@ import vn.unicom.thi360.shared.web.LocaleConfig;
 import vn.unicom.thi360.exam.api.ExamPreviewController.*;
 import vn.unicom.thi360.exam.domain.*;
 import vn.unicom.thi360.exam.domain.solver.*;
+import vn.unicom.thi360.exam.infrastructure.ExamKindProfileRepository;
 import vn.unicom.thi360.questionbank.spi.QuestionAttachmentPort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.shared.api.BusinessRuleException;
@@ -36,10 +39,11 @@ public class ExamPreviewService {
     private final ObjectMapper mapper;
     private final Clock clock;
     private final CatalogLookup catalog;
+    private final ExamKindProfileRepository profiles;
 
     public ExamPreviewService(ExamPreviewStore store, PreviewSnapshotStore previewSnapshots,
             SolverInputBuilder builder, SolverLimits limits, ObjectMapper mapper, Clock clock, CatalogLookup catalog,
-            QuestionAttachmentPort attachmentPort) {
+            QuestionAttachmentPort attachmentPort, ExamKindProfileRepository profiles) {
         this.store = store;
         this.previewSnapshots = previewSnapshots;
         this.builder = builder;
@@ -48,6 +52,12 @@ public class ExamPreviewService {
         this.clock = clock;
         this.catalog = catalog;
         this.attachmentPort = attachmentPort;
+        this.profiles = profiles;
+    }
+
+    private ExamKindStructureRules structureRules(Exam exam) {
+        if (exam == null || exam.getKindItemId() == null) return null;
+        return profiles.findById(exam.getKindItemId()).map(ExamKindProfile::getStructureRules).orElse(null);
     }
 
     /** Normalized preview request: the controller derives path and subjects from the explicit target. */
@@ -84,10 +94,14 @@ public class ExamPreviewService {
         }
         // An option belongs to (partId, optionId): an option of another part may share the id (a generated "partId:CODE"
         // option and an authored one), so neither the issue filter nor the masking below may match the bare id.
+        ExamKindStructureRules structureRules = structureRules(snapshot.exam());
         java.util.Set<ChosenOption> chosen = selectedOptions(document, request.pathId());
         if (draftIssues.isEmpty()) {
+            ExamCheckRules.KindHook kindHook = structureRules == null ? null
+                    : new ExamCheckRules.KindHook(null, null, structureRules);
             new ExamCheckRules(mapper, snapshot.exam(), validationDocument, combinations,
-                    ExamCheckUnitCombinations.topicParents(catalog, validationDocument)).unrepresentable()
+                    ExamCheckUnitCombinations.topicParents(catalog, validationDocument),
+                    ExamCheckRules.TemplateFacts.NONE, null, kindHook).unrepresentable()
                     .stream().filter(issue -> {
                         String optionId = issue.path("optionId").asText(null);
                         return optionId == null
@@ -174,7 +188,7 @@ public class ExamPreviewService {
         Map<String, SectionOnPath> sections = pathSections(actualPath);
         List<CatalogItemView> knowledge = catalog.listGroupItems("KNOWLEDGE");
         PaperBuilder paperBuilder = new PaperBuilder(groups, candidates, versions, sections, knowledge,
-                withFiles.isEmpty() ? Map.of() : attachmentPort.attachments(withFiles, false));
+                withFiles.isEmpty() ? Map.of() : attachmentPort.attachments(withFiles, false), structureRules);
         PreviewPaper paper = PreviewPaperOrdering.order(paperBuilder.build(snapshot, document, actualPath),
                 document, request.seed(), mapper, regeneration == null ? Map.of() : regeneration.retained());
         if (sectionTarget != null) paper = segmentsOfCompletePartsOnly(paper, sourceDocument);
@@ -226,7 +240,8 @@ public class ExamPreviewService {
                     kept.groups(), kept.candidates(), kept.versions(), kept.droppedQuestions(),
                     finalParts.getOrDefault(partId, kept.presentation()), kept.allocations())));
         }
-        List<Compliance> compliance = PreviewCompliance.evaluate(document, actualPath, groups, candidates, allDropped, knowledge);
+        List<Compliance> compliance = PreviewCompliance.evaluate(document, actualPath, groups, candidates, allDropped,
+                knowledge, structureRules);
         // BS 9: the trial extension reads the duration from here, never from the draft. SHARED is the exam's own
         // duration; PER_PART (or a SHARED exam with none) is the sum of the parts this path generated.
         int generatedPartMinutes = selectedParts.values().stream().filter(part -> part.presentation() != null)
@@ -475,6 +490,51 @@ public class ExamPreviewService {
         return mapper.convertValue(issue, PreviewIssue.class);
     }
 
+    static SubjectAllocation subject(ExamSection section, Integer count, String optionId,
+            List<QuestionSourcePort.Unit> units, List<String> quotaTypes, ExamKindStructureRules rules) {
+        List<SubjectQuotaRow> answers = new ArrayList<>();
+        if (section.answerQuotas() != null) {
+            var quotas = section.answerQuotas();
+            AnswerQuotaRoute route = AnswerQuotaRoute.of(quotas, rules);
+            List<Integer> values = PercentQuotaCounts.answerQuotas(quotas, route, units.size());
+            for (int i = 0; i < quotas.items().size(); i++) {
+                AnswerQuota item = quotas.items().get(i);
+                String code = item.answerType().name();
+                if (route.hasTerms()) {
+                    Set<String> formats = item.answerFormats().stream().map(Enum::name).collect(Collectors.toSet());
+                    int achieved = 0;
+                    for (int u = 0; u < units.size(); u++) {
+                        var unitFormat = units.get(u).answerFormat();
+                        if (AnswerTerm.matches(code, formats, quotaTypes.get(u),
+                                unitFormat == null ? null : unitFormat.name())) {
+                            achieved++;
+                        }
+                    }
+                    String key = AnswerQuotaPlan.key(item.answerType(), item.answerFormats());
+                    String operator = item.atLeast() ? AnswerQuotaOperator.AT_LEAST.name() : null;
+                    List<String> answerFormats = item.answerFormats().isEmpty() ? null
+                            : item.answerFormats().stream().map(Enum::name).sorted().toList();
+                    answers.add(new SubjectQuotaRow(code, values.get(i), achieved, key, operator, answerFormats));
+                } else {
+                    answers.add(new SubjectQuotaRow(code, values.get(i),
+                            (int) quotaTypes.stream().filter(code::equals).count()));
+                }
+            }
+        }
+        List<SubjectDimensionRow> grades = new ArrayList<>();
+        List<SubjectDimensionRow> difficulties = new ArrayList<>();
+        List<AllocationCell> cells = List.of();
+        if (section.matrix() != null) {
+            BlockRequirement req = PaperBuilder.requirement(section.matrix(), units);
+            for (var dim : req.byGrade()) grades.add(new SubjectDimensionRow(dim.code(), dim.required(),
+                    (int) units.stream().filter(u -> dim.code().equals(u.gradeCode())).count()));
+            for (var dim : req.byDifficulty()) difficulties.add(new SubjectDimensionRow(dim.code(), dim.required(),
+                    (int) units.stream().filter(u -> dim.code().equals(u.difficultyCode())).count()));
+            cells = PaperBuilder.allocation(req, units);
+        }
+        return new SubjectAllocation(section.id(), section.subjectCode(), optionId, count, answers, grades, difficulties, cells);
+    }
+
     private static final class PaperBuilder {
         private final Map<String, GroupWitness> witnesses;
         private final Map<QuestionSourcePort.VersionKey, QuestionSourcePort.Candidate> candidates;
@@ -482,6 +542,7 @@ public class ExamPreviewService {
         private final Map<String, SectionOnPath> sections;
         private final List<SubjectAllocation> subjects = new ArrayList<>();
         private final Map<QuestionSourcePort.VersionKey, List<QuestionAttachmentPort.Attachment>> files;
+        private final ExamKindStructureRules rules;
         private final Map<String, List<UnitFact>> unitFacts = new HashMap<>();
         private final Map<UUID, CatalogItemView> knowledge;
         private final Map<UUID, KnowledgeStat> knowledgeStats = new LinkedHashMap<>();
@@ -494,12 +555,14 @@ public class ExamPreviewService {
                 Map<QuestionSourcePort.VersionKey, QuestionSourcePort.Candidate> candidates,
                 Map<QuestionSourcePort.VersionKey, QuestionSourcePort.Version> versions,
                 Map<String, SectionOnPath> sections, List<CatalogItemView> knowledge,
-                Map<QuestionSourcePort.VersionKey, List<QuestionAttachmentPort.Attachment>> files) {
+                Map<QuestionSourcePort.VersionKey, List<QuestionAttachmentPort.Attachment>> files,
+                ExamKindStructureRules rules) {
             this.witnesses = witnesses;
             this.candidates = candidates;
             this.versions = versions;
             this.sections = sections;
             this.files = files;
+            this.rules = rules;
             this.knowledge = new HashMap<>();
             for (CatalogItemView node : knowledge) this.knowledge.put(node.id(), node);
         }
@@ -621,7 +684,8 @@ public class ExamPreviewService {
                         firstBlockPoints == null ? BigDecimal.ONE : firstBlockPoints,
                         sectionFirst, number - 1, sectionUnits.size(), null, null, null, List.of(), mixedItems));
             }
-            subjects.add(subject(section, resolved.questionCount(), optionId, sectionUnits, sectionQuotaTypes));
+            subjects.add(ExamPreviewService.subject(section, resolved.questionCount(), optionId,
+                    sectionUnits, sectionQuotaTypes, rules));
         }
 
         private PreviewItem item(QuestionSourcePort.Version version, QuestionSourcePort.Candidate candidate,
@@ -781,47 +845,16 @@ public class ExamPreviewService {
             return generated.entrySet().stream().map(e -> new AllocationCell(e.getKey().get(0), e.getKey().get(1), null, e.getValue())).toList();
         }
 
-        private static SubjectAllocation subject(ExamSection section, Integer count, String optionId,
-                List<QuestionSourcePort.Unit> units, List<String> quotaTypes) {
-            List<SubjectQuotaRow> answers = new ArrayList<>();
-            if (section.answerQuotas() != null) {
-                var quotas = section.answerQuotas();
-                List<Integer> values = resolve(quotas.items().stream().map(AnswerQuota::value).toList(), quotas.unit(), units.size());
-                for (int i = 0; i < quotas.items().size(); i++) {
-                    String code = quotas.items().get(i).answerType().name();
-                    answers.add(new SubjectQuotaRow(code, values.get(i),
-                            (int) quotaTypes.stream().filter(code::equals).count()));
-                }
-            }
-            List<SubjectDimensionRow> grades = new ArrayList<>();
-            List<SubjectDimensionRow> difficulties = new ArrayList<>();
-            List<AllocationCell> cells = List.of();
-            if (section.matrix() != null) {
-                BlockRequirement req = requirement(section.matrix(), units);
-                for (var dim : req.byGrade()) grades.add(new SubjectDimensionRow(dim.code(), dim.required(),
-                        (int) units.stream().filter(u -> dim.code().equals(u.gradeCode())).count()));
-                for (var dim : req.byDifficulty()) difficulties.add(new SubjectDimensionRow(dim.code(), dim.required(),
-                        (int) units.stream().filter(u -> dim.code().equals(u.difficultyCode())).count()));
-                cells = allocation(req, units);
-            }
-            return new SubjectAllocation(section.id(), section.subjectCode(), optionId, count, answers, grades, difficulties, cells);
-        }
-
         private static List<RequirementDimension> dimensions(List<MatrixDimensionValue> values, MatrixUnit unit, int total) {
-            List<Integer> resolved = resolve(values.stream().map(MatrixDimensionValue::value).toList(), unit, total);
+            List<Integer> resolved = PercentQuotaCounts.counts(
+                    values.stream().map(MatrixDimensionValue::value).toList(), unit, total);
             List<RequirementDimension> result = new ArrayList<>();
             for (int i = 0; i < values.size(); i++) result.add(new RequirementDimension(values.get(i).code(), resolved.get(i)));
             return result;
         }
 
         private static List<Integer> resolve(List<BigDecimal> values, MatrixUnit unit, int total) {
-            if (values.isEmpty()) return List.of();
-            List<Integer> ints = values.stream().map(BigDecimal::intValueExact).toList();
-            if (unit != MatrixUnit.PERCENT) return ints;
-            int[] counts = new LargestRemainderApportioner().apportion(ints, total);
-            List<Integer> result = new ArrayList<>(counts.length);
-            for (int count : counts) result.add(count);
-            return result;
+            return PercentQuotaCounts.counts(values, unit, total);
         }
 
         private static <K> Map<K, Integer> counts(List<QuestionSourcePort.Unit> units,

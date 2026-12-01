@@ -1,25 +1,41 @@
 package vn.unicom.thi360.exam.application;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import vn.unicom.thi360.catalog.spi.CatalogCombinationView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
-import vn.unicom.thi360.exam.domain.solver.LargestRemainderApportioner;
+import vn.unicom.thi360.exam.domain.AnswerQuotaPlan;
+import vn.unicom.thi360.exam.domain.AnswerQuotaRoute;
+import vn.unicom.thi360.exam.domain.AnswerQuotas;
+import vn.unicom.thi360.exam.domain.BlockCounts;
+import vn.unicom.thi360.exam.domain.ExamKindStructureRules;
+import vn.unicom.thi360.exam.domain.ExamSection;
+import vn.unicom.thi360.exam.domain.ExamStructureCodec;
+import vn.unicom.thi360.exam.domain.ExamStructureDocument;
+import vn.unicom.thi360.exam.domain.Percentages;
+import vn.unicom.thi360.exam.domain.ResolvedCounts;
 
 /** Records integer quota allocations alongside the unchanged structure snapshot. */
 final class ExamVersionSnapshot {
     private final ObjectMapper mapper;
-    private final LargestRemainderApportioner apportioner = new LargestRemainderApportioner();
+    private final ExamStructureCodec codec;
 
-    ExamVersionSnapshot(ObjectMapper mapper) { this.mapper = mapper; }
+    ExamVersionSnapshot(ObjectMapper mapper) {
+        this.mapper = mapper;
+        this.codec = new ExamStructureCodec(mapper);
+    }
 
     /** Whether a catalog combination belongs to a codeSource part; shared by the snapshot and the version list. */
     static boolean inBranch(JsonNode part, CatalogCombinationView definition) {
@@ -77,6 +93,7 @@ final class ExamVersionSnapshot {
     ObjectNode parts(JsonNode document, JsonNode checkResult, JsonNode witnesses, Set<String> selectedPaths,
                      String timing, Integer durationMinutes) {
         ObjectNode snapshot = document.deepCopy();
+        Map<String, JsonNode> sectionNodes = indexSectionNodes(document);
         for (JsonNode part : snapshot.path("parts")) {
             Set<String> sectionIds = new LinkedHashSet<>();
             part.path("sections").forEach(section -> sectionIds.add(section.path("id").asText()));
@@ -105,7 +122,9 @@ final class ExamVersionSnapshot {
                     totals.points = null;
                 } else {
                     for (JsonNode section : proof.path("sections")) {
-                        if (sectionIds.contains(section.path("sectionId").asText())) totals.add(section, null);
+                        if (sectionIds.contains(section.path("sectionId").asText())) {
+                            totals.add(section, null, sectionNodes, codec);
+                        }
                     }
                     for (JsonNode choices : proof.path("picks")) {
                         if (choices.isEmpty()) continue;
@@ -118,7 +137,7 @@ final class ExamVersionSnapshot {
                         int i = 0;
                         for (JsonNode section : pick.path("sections")) {
                             JsonNode count = pick.path("counts").path(i++);
-                            totals.add(section, count.isIntegralNumber() ? count.intValue() : null);
+                            totals.add(section, count.isIntegralNumber() ? count.intValue() : null, sectionNodes, codec);
                         }
                         totals.trim(pick, option);
                     }
@@ -135,23 +154,54 @@ final class ExamVersionSnapshot {
         return snapshot;
     }
 
+    private Map<String, JsonNode> indexSectionNodes(JsonNode document) {
+        Map<String, JsonNode> map = new LinkedHashMap<>();
+        for (JsonNode part : document.path("parts")) {
+            for (JsonNode section : part.path("sections")) map.put(section.path("id").asText(), section);
+            for (JsonNode section : part.path("subjectPool")) map.put(section.path("id").asText(), section);
+            for (JsonNode option : part.path("options")) {
+                for (JsonNode section : option.path("sections")) map.put(section.path("id").asText(), section);
+                if (option.path("blocks").isArray() && !option.path("blocks").isEmpty()) {
+                    ObjectNode synthetic = mapper.createObjectNode();
+                    synthetic.put("id", option.path("id").asText() + ":blocks");
+                    synthetic.set("blocks", option.path("blocks"));
+                    map.put(synthetic.path("id").asText(), synthetic);
+                }
+            }
+        }
+        return map;
+    }
+
     private static final class Totals {
         Integer questions = 0;
         BigDecimal points = BigDecimal.ZERO;
 
-        void add(JsonNode section, Integer selectedCount) {
+        void add(JsonNode section, Integer selectedCount, Map<String, JsonNode> sectionNodes,
+                ExamStructureCodec codec) {
             Integer sectionCount = selectedCount != null ? selectedCount
                     : section.path("questionCount").isIntegralNumber() ? section.path("questionCount").intValue() : null;
+            ResolvedCounts resolved = null;
+            JsonNode sourceSection = sectionNodes.get(section.path("sectionId").asText());
+            if (sourceSection != null) {
+                ExamSection decoded = decodeSection(codec, sourceSection);
+                if (decoded != null) resolved = BlockCounts.resolve(decoded, sectionCount);
+            }
             int fixed = 0;
             for (JsonNode group : section.path("groups")) {
                 if ("SET".equals(group.path("kind").asText())) fixed += group.path("setCount").asInt() * group.path("setSize").asInt();
                 else if (group.path("questionCount").isIntegralNumber()) fixed += group.path("questionCount").intValue();
             }
             for (JsonNode group : section.path("groups")) {
-                Integer count = "SET".equals(group.path("kind").asText())
-                        ? group.path("setCount").asInt() * group.path("setSize").asInt()
-                        : group.path("questionCount").isIntegralNumber() ? group.path("questionCount").intValue()
-                        : sectionCount == null ? null : Math.max(0, sectionCount - fixed);
+                Integer count;
+                if ("SET".equals(group.path("kind").asText())) {
+                    count = group.path("setCount").asInt() * group.path("setSize").asInt();
+                } else if (group.path("questionCount").isIntegralNumber()) {
+                    count = group.path("questionCount").intValue();
+                } else {
+                    String groupId = group.path("groupId").asText(null);
+                    Integer byId = resolved == null || groupId == null ? null : resolved.of(groupId);
+                    count = byId != null ? byId : sectionCount == null ? null : Math.max(0, sectionCount - fixed);
+                }
                 if (count == null) {
                     questions = null;
                     points = null;
@@ -218,62 +268,123 @@ final class ExamVersionSnapshot {
         }
     }
 
-    ObjectNode resolvedQuotas(JsonNode document, Set<String> selectedPaths) {
+    ObjectNode resolvedQuotas(JsonNode document, Set<String> selectedPaths, ExamKindStructureRules rules) {
         Set<String> selectedOptions = new LinkedHashSet<>();
         for (String path : selectedPaths) {
             if (!"default".equals(path)) selectedOptions.addAll(List.of(path.split("\\+")));
         }
         ObjectNode resolved = mapper.createObjectNode();
         for (JsonNode part : document.path("parts")) {
-            sections(part.path("sections"), Set.of(), resolved);
+            sections(part.path("sections"), Set.of(), resolved, rules);
             for (JsonNode option : part.path("options")) {
                 if (!selectedOptions.contains(option.path("id").asText())) continue;
                 Set<Integer> counts = new LinkedHashSet<>();
                 for (JsonNode count : option.path("countsByPick")) counts.add(count.intValue());
-                sections(option.path("sections"), counts, resolved);
+                sections(option.path("sections"), counts, resolved, rules);
                 if (option.path("blocks").isArray() && !option.path("blocks").isEmpty()) {
-                    int total = 0;
-                    for (JsonNode block : option.path("blocks")) {
-                        if (block.path("questionCount").isIntegralNumber()) total += block.path("questionCount").intValue();
-                        else if (block.path("setCount").isIntegralNumber() && block.path("setSize").isIntegralNumber())
-                            total += block.path("setCount").intValue() * block.path("setSize").intValue();
-                    }
+                    int total = Arrays.stream(legacyCounts(option.path("blocks"), null)).sum();
                     ObjectNode synthetic = mapper.createObjectNode();
                     synthetic.put("id", option.path("id").asText() + ":blocks");
                     synthetic.put("questionCount", total);
                     synthetic.set("blocks", option.path("blocks"));
-                    sections(mapper.createArrayNode().add(synthetic), Set.of(), resolved);
+                    sections(mapper.createArrayNode().add(synthetic), Set.of(), resolved, rules);
                 }
             }
         }
         return resolved;
     }
 
-    private void sections(JsonNode sections, Set<Integer> choiceCounts, ObjectNode output) {
+    private void sections(JsonNode sections, Set<Integer> choiceCounts, ObjectNode output,
+            ExamKindStructureRules rules) {
         for (JsonNode section : sections) {
             Set<Integer> totals = new LinkedHashSet<>();
             if (section.path("questionCount").isIntegralNumber()) totals.add(section.path("questionCount").intValue());
             else totals.addAll(choiceCounts);
             ObjectNode byCount = output.putObject(section.path("id").asText());
+            boolean usePercentResolve = hasQuestionPercent(section.path("blocks"));
+            ExamSection decoded = usePercentResolve ? decodeSection(codec, stripNonDomainMatrices(section)) : null;
             for (int total : totals) {
                 ObjectNode row = byCount.putObject(Integer.toString(total));
-                row.set("answerQuotas", quota(section.path("answerQuotas"), "items", total));
+                row.set("answerQuotas", answerQuotas(section.path("answerQuotas"), total, rules));
                 row.set("matrix", matrix(section.path("matrix"), total));
-                int fixed = 0;
-                for (JsonNode block : section.path("blocks")) {
-                    if (block.path("questionCount").isIntegralNumber()) fixed += block.path("questionCount").intValue();
-                    else if (block.path("setCount").isIntegralNumber() && block.path("setSize").isIntegralNumber())
-                        fixed += block.path("setCount").intValue() * block.path("setSize").intValue();
-                }
+                JsonNode blockNodes = section.path("blocks");
                 ObjectNode blocks = row.putObject("blocks");
-                for (JsonNode block : section.path("blocks")) {
-                    int count = block.path("questionCount").isIntegralNumber() ? block.path("questionCount").intValue()
-                            : block.path("setCount").isIntegralNumber() && block.path("setSize").isIntegralNumber()
-                            ? block.path("setCount").intValue() * block.path("setSize").intValue() : total - fixed;
-                    blocks.set(block.path("id").asText(), matrix(block.path("matrix"), count));
+                if (decoded != null) {
+                    ResolvedCounts counts = BlockCounts.resolve(decoded, total);
+                    for (JsonNode block : blockNodes) {
+                        Integer count = counts.of(block.path("id").asText());
+                        blocks.set(block.path("id").asText(), count == null
+                                ? com.fasterxml.jackson.databind.node.NullNode.instance
+                                : matrix(block.path("matrix"), count));
+                    }
+                } else {
+                    int[] counts = legacyCounts(blockNodes, total);
+                    for (int i = 0; i < blockNodes.size(); i++) {
+                        blocks.set(blockNodes.get(i).path("id").asText(),
+                                matrix(blockNodes.get(i).path("matrix"), counts[i]));
+                    }
                 }
             }
         }
+    }
+
+    /** Legacy group counting preserved byte-for-byte for sections without {@code questionPercent} (plan B5, P7-5). */
+    private static int[] legacyCounts(JsonNode blocks, Integer total) {
+        int size = blocks.size();
+        int[] counts = new int[size];
+        if (total == null) {
+            for (int i = 0; i < size; i++) {
+                JsonNode block = blocks.get(i);
+                if (block.path("questionCount").isIntegralNumber()) counts[i] = block.path("questionCount").intValue();
+                else if (block.path("setCount").isIntegralNumber() && block.path("setSize").isIntegralNumber())
+                    counts[i] = block.path("setCount").intValue() * block.path("setSize").intValue();
+            }
+            return counts;
+        }
+        int fixed = 0;
+        for (int i = 0; i < size; i++) {
+            JsonNode block = blocks.get(i);
+            if (block.path("questionCount").isIntegralNumber()) fixed += block.path("questionCount").intValue();
+            else if (block.path("setCount").isIntegralNumber() && block.path("setSize").isIntegralNumber())
+                fixed += block.path("setCount").intValue() * block.path("setSize").intValue();
+        }
+        for (int i = 0; i < size; i++) {
+            JsonNode block = blocks.get(i);
+            counts[i] = block.path("questionCount").isIntegralNumber() ? block.path("questionCount").intValue()
+                    : block.path("setCount").isIntegralNumber() && block.path("setSize").isIntegralNumber()
+                    ? block.path("setCount").intValue() * block.path("setSize").intValue() : total - fixed;
+        }
+        return counts;
+    }
+
+    private static boolean hasQuestionPercent(JsonNode blocks) {
+        for (JsonNode block : blocks) {
+            if (block.hasNonNull("questionPercent")) return true;
+        }
+        return false;
+    }
+
+    private static ExamSection decodeSection(ExamStructureCodec codec, JsonNode sectionNode) {
+        if (!sectionNode.isObject()) return null;
+        try {
+            ObjectNode wrapper = codec.write(new ExamStructureDocument(List.of())).deepCopy();
+            wrapper.putArray("parts").addObject().putArray("sections").add(sectionNode);
+            ExamStructureDocument doc = codec.read(wrapper);
+            return doc.parts().getFirst().sections().getFirst();
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    private JsonNode stripNonDomainMatrices(JsonNode section) {
+        if (!(section instanceof ObjectNode copySource)) return section;
+        ObjectNode copy = copySource.deepCopy();
+        copy.remove("matrix");
+        copy.remove("answerQuotas");
+        for (JsonNode block : copy.path("blocks")) {
+            if (block instanceof ObjectNode blockNode) blockNode.remove("matrix");
+        }
+        return copy;
     }
 
     private JsonNode matrix(JsonNode matrix, int total) {
@@ -285,15 +396,46 @@ final class ExamVersionSnapshot {
         return result;
     }
 
+    private JsonNode answerQuotas(JsonNode source, int total, ExamKindStructureRules rules) {
+        if (!source.isObject()) return com.fasterxml.jackson.databind.node.NullNode.instance;
+        JsonNode rows = source.path("items");
+        if (!rows.isArray() || rows.isEmpty()) return mapper.createArrayNode();
+        AnswerQuotas parsed;
+        try {
+            parsed = mapper.treeToValue(source, AnswerQuotas.class);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalArgumentException("invalid answer quotas JSON", ex);
+        }
+        AnswerQuotaRoute route = AnswerQuotaRoute.of(parsed, rules);
+        if (!route.needsNewResolution()) return quota(source, "items", total);
+        AnswerQuotaPlan.Result resolved = AnswerQuotaPlan.resolve(parsed.items(), parsed.unit(), total);
+        if (resolved.items().size() != rows.size()) {
+            throw new IllegalArgumentException(resolved.error() == null ? "invalid answer quotas" : resolved.error().code());
+        }
+        ArrayNode out = mapper.createArrayNode();
+        for (int i = 0; i < rows.size(); i++) {
+            ObjectNode row = rows.get(i).deepCopy();
+            row.put("value", resolved.items().get(i).required());
+            out.add(row);
+        }
+        return out;
+    }
+
     private JsonNode quota(JsonNode source, String key, int total) {
         if (!source.isObject()) return com.fasterxml.jackson.databind.node.NullNode.instance;
         ArrayNode out = mapper.createArrayNode();
         JsonNode rows = source.path(key);
         if (!rows.isArray() || rows.isEmpty()) return out;
-        List<Integer> values = new ArrayList<>();
-        for (JsonNode row : rows) values.add(row.path("value").decimalValue().intValueExact());
-        int[] counts = "PERCENT".equals(source.path("unit").asText())
-                ? apportioner.apportion(values, total) : values.stream().mapToInt(Integer::intValue).toArray();
+        boolean percent = "PERCENT".equals(source.path("unit").asText());
+        int[] counts;
+        if (percent) {
+            List<BigDecimal> values = new ArrayList<>();
+            for (JsonNode row : rows) values.add(row.path("value").decimalValue());
+            counts = Percentages.apportion(values, total);
+        } else {
+            counts = new int[rows.size()];
+            for (int i = 0; i < rows.size(); i++) counts[i] = rows.get(i).path("value").decimalValue().intValueExact();
+        }
         for (int i = 0; i < rows.size(); i++) {
             ObjectNode row = rows.get(i).deepCopy();
             row.put("value", counts[i]);

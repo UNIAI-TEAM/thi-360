@@ -163,6 +163,32 @@ class SectionRowDifficultyTest {
         assertThat(issues("REVIEW", document)).as("a review exam keeps its own screen").isEmpty();
     }
 
+    @Test
+    void percentRowsResolveTheirDenominatorsInOrderAndIgnoreIncompleteTotals() throws Exception {
+        assertThat(find(9, matrix("NB=5,TH=4"),
+                percentRow("50", percent("NB=100")),
+                percentRow("50", percent("TH=100")))).isEmpty();
+        assertThat(find(9, matrix("NB=5,TH=4"),
+                percentRow("50", percent("TH=100")),
+                percentRow("50", percent("NB=100"))))
+                .containsExactlyInAnyOrder("NB 5 4", "TH 4 5");
+        assertThat(find(9, matrix("NB=5,TH=4"),
+                percentRow("50", percent("NB=100")),
+                percentRow("40", percent("TH=100")))).isEmpty();
+        assertThat(find(9, matrix("NB=5,TH=4"),
+                percentRow("60", percent("NB=100")),
+                percentRow("50", percent("TH=100")))).isEmpty();
+    }
+
+    @Test
+    void fractionalSubjectPercentagesEnforceRowDifficultyCap() throws Exception {
+        String subject = percent("NB=10,TH=42.5,VD=35,VDC=12.5");
+        assertThat(find(40, subject, row(18, matrix("TH=18")), row(22, null)))
+                .containsExactly("TH 17 18");
+        assertThat(find(40, subject, row(17, matrix("TH=17")), row(23, null)))
+                .isEmpty();
+    }
+
     private List<ObjectNode> issues(String buildMode, ExamStructureDocument document) {
         Exam exam = new Exam(UUID.randomUUID(), "EXAM", "Exam", UUID.randomUUID(), "FULL", "SHARED", 60, null, "RAW",
                 Instant.EPOCH, UUID.randomUUID());
@@ -194,6 +220,11 @@ class SectionRowDifficultyTest {
     private static String row(Integer count, String matrix) {
         return "{\"id\":\"" + UUID.randomUUID() + "\",\"questionType\":\"SINGLE_CHOICE\",\"questionCount\":" + count
                 + ",\"matrix\":" + matrix + "}";
+    }
+
+    private static String percentRow(String percent, String matrix) {
+        return "{\"id\":\"" + UUID.randomUUID() + "\",\"questionType\":\"SINGLE_CHOICE\",\"questionPercent\":"
+                + percent + ",\"matrix\":" + matrix + "}";
     }
 
     private static String set(int sets, int size, String matrix) {

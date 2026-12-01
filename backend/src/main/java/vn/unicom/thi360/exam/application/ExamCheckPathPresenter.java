@@ -6,11 +6,18 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import vn.unicom.thi360.exam.domain.AnswerQuotaOperator;
+import vn.unicom.thi360.exam.domain.AnswerQuotaPlan;
+import vn.unicom.thi360.exam.domain.AnswerQuotaRoute;
+import vn.unicom.thi360.exam.domain.BlockCounts;
 import vn.unicom.thi360.exam.domain.BlockMatrix;
 import vn.unicom.thi360.exam.domain.Exam;
+import vn.unicom.thi360.exam.domain.ExamKindStructureRules;
 import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
 import vn.unicom.thi360.exam.domain.ExamSection;
@@ -19,6 +26,8 @@ import vn.unicom.thi360.exam.domain.MatrixMode;
 import vn.unicom.thi360.exam.domain.QuestionBlock;
 import vn.unicom.thi360.exam.domain.QuotaBasis;
 import vn.unicom.thi360.exam.domain.QuotaEnforcement;
+import vn.unicom.thi360.exam.domain.ResolvedCounts;
+import vn.unicom.thi360.exam.domain.solver.AnswerTerm;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.exam.domain.solver.CountingUnit;
 import vn.unicom.thi360.exam.domain.solver.GroupQuota;
@@ -36,6 +45,7 @@ final class ExamCheckPathPresenter {
     private final ExamCheckIssues issues;
     private final ExamCheckSolverIssues solverIssues;
     private final ExamCheckSources sources;
+    private final ExamKindStructureRules structureRules;
     private final Map<String, SectionInfo> sections = new LinkedHashMap<>();
     private final Map<String, ExamPart> parts = new LinkedHashMap<>();
     private final Map<String, ExamPartOption> options = new LinkedHashMap<>();
@@ -43,12 +53,19 @@ final class ExamCheckPathPresenter {
     ExamCheckPathPresenter(ObjectMapper mapper, Exam exam, ExamStructureDocument document,
                            ExamCheckIssues issues, ExamCheckSolverIssues solverIssues,
                            ExamCheckSources sources) {
+        this(mapper, exam, document, issues, solverIssues, sources, null);
+    }
+
+    ExamCheckPathPresenter(ObjectMapper mapper, Exam exam, ExamStructureDocument document,
+                           ExamCheckIssues issues, ExamCheckSolverIssues solverIssues,
+                           ExamCheckSources sources, ExamKindStructureRules structureRules) {
         this.mapper = mapper;
         this.exam = exam;
         this.document = document;
         this.issues = issues;
         this.solverIssues = solverIssues;
         this.sources = sources;
+        this.structureRules = structureRules;
         for (ExamPart part : document.parts()) {
             parts.put(part.id(), part);
             for (ExamSection section : part.subjectPool()) sections.put(section.id(), new SectionInfo(part, null, section));
@@ -57,9 +74,7 @@ final class ExamCheckPathPresenter {
                 options.put(option.id(), option);
                 for (ExamSection section : option.sections()) sections.put(section.id(), new SectionInfo(part, option.id(), section));
                 if (!option.blocks().isEmpty()) {
-                    int count = option.blocks().stream().mapToInt(ExamCheckPathPresenter::fixedCount).sum();
-                    ExamSection synthetic = new ExamSection(option.id() + ":blocks", option.code(), count,
-                            null, null, null, null, option.blocks());
+                    ExamSection synthetic = ExamCheckRules.syntheticDirectSection(option);
                     sections.put(synthetic.id(), new SectionInfo(part, option.id(), synthetic));
                 }
             }
@@ -237,12 +252,11 @@ final class ExamCheckPathPresenter {
             ExamPartOption option = info.optionId == null ? null : options.get(info.optionId);
             boolean subjectChoice = option != null && option.kind() == vn.unicom.thi360.exam.domain.OptionKind.SUBJECT_CHOICE;
             if (subjectChoice) totalQuestions += section.questionCount() == null ? 0 : section.questionCount();
-            int fixed = section.groups().stream().mapToInt(ExamCheckPathPresenter::fixedCount).sum();
+            ResolvedCounts resolved = BlockCounts.resolve(info.section, section.questionCount());
             for (QuestionBlock block : info.section.blocks()) {
                 if (Boolean.TRUE.equals(block.omitted())) continue;
-                int count = vn.unicom.thi360.exam.domain.BlockCounts.isRemainder(block)
-                        ? Math.max(0, (section.questionCount() == null ? 0 : section.questionCount()) - fixed)
-                        : fixedCount(block);
+                Integer resolvedCount = resolved.of(block.id());
+                int count = resolvedCount == null ? 0 : resolvedCount;
                 if (!subjectChoice) totalQuestions += count;
                 if (block.requiredPointsPerQuestion() != null) {
                     totalPoints = totalPoints.add(block.requiredPointsPerQuestion().multiply(BigDecimal.valueOf(count)));
@@ -410,14 +424,39 @@ final class ExamCheckPathPresenter {
                 : distribution.sectionActuals().getOrDefault(section.sectionId(), Map.of()).get(count);
         var quota = info.section.answerQuotas();
         if (quota != null) {
-            int[] values = ExamCheckQuantities.resolve(quota.items().stream().map(item -> item.value()).toList(), quota.unit(), count);
-            if (values != null) for (int i = 0; i < values.length; i++) {
-                String type = quota.items().get(i).answerType().name();
-                BigDecimal witnessHave = paper == null ? null : paper.basis(QuotaBasis.QUESTION).answerTypes().getOrDefault(type, BigDecimal.ZERO);
-                ObjectNode entry = answers.addObject(); entry.put("answerType", type); entry.put("required", values[i]);
-                if (witnessHave != null) entry.put("achieved", witnessHave);
-                else if (complete) entry.put("achieved", Math.min(values[i], rowHave(type, section, units)));
-                else entry.putNull("achieved");
+            AnswerQuotaRoute route = AnswerQuotaRoute.of(quota, structureRules);
+            if (route.hasTerms()) {
+                AnswerQuotaPlan.Result resolved = ExamCheckQuantities.resolveAnswerQuotas(quota, route, count);
+                if (resolved != null && resolved.error() == null) {
+                    for (AnswerQuotaPlan.ResolvedAnswerQuota item : resolved.items()) {
+                        BigDecimal witnessHave = paper == null ? null
+                                : paper.basis(QuotaBasis.QUESTION).answerTypes().getOrDefault(item.key(), BigDecimal.ZERO);
+                        ObjectNode entry = answers.addObject();
+                        entry.put("answerType", item.answerType().name());
+                        entry.put("required", item.required());
+                        if (witnessHave != null) entry.put("achieved", witnessHave);
+                        else if (complete) entry.put("achieved", Math.min(item.required(), rowHave(item, section, units)));
+                        else entry.putNull("achieved");
+                        entry.put("key", item.key());
+                        if (item.operator() == AnswerQuotaOperator.AT_LEAST) {
+                            entry.put("operator", item.operator().name());
+                        }
+                        if (!item.formats().isEmpty()) {
+                            ArrayNode formats = entry.putArray("answerFormats");
+                            item.formats().stream().map(Enum::name).sorted().forEach(formats::add);
+                        }
+                    }
+                }
+            } else {
+                int[] values = ExamCheckQuantities.answerQuotas(quota, route, count);
+                if (values != null) for (int i = 0; i < values.length; i++) {
+                    String type = quota.items().get(i).answerType().name();
+                    BigDecimal witnessHave = paper == null ? null : paper.basis(QuotaBasis.QUESTION).answerTypes().getOrDefault(type, BigDecimal.ZERO);
+                    ObjectNode entry = answers.addObject(); entry.put("answerType", type); entry.put("required", values[i]);
+                    if (witnessHave != null) entry.put("achieved", witnessHave);
+                    else if (complete) entry.put("achieved", Math.min(values[i], rowHave(type, section, units)));
+                    else entry.putNull("achieved");
+                }
             }
         }
         ObjectNode matrix = requirement(info.section.matrix(), count, paper);
@@ -451,6 +490,18 @@ final class ExamCheckPathPresenter {
         return AnswerQuotaCounting.QUESTION_SET.equals(type)
                 ? sources.setRowCapacity(section.groups())
                 : units.stream().filter(unit -> type.equals(unit.quotaAnswerType())).count();
+    }
+
+    private long rowHave(AnswerQuotaPlan.ResolvedAnswerQuota item, SectionOnPath section, List<CountingUnit> units) {
+        if (AnswerQuotaCounting.QUESTION_SET.equals(item.answerType().name()) && item.formats().isEmpty()) {
+            return sources.setRowCapacity(section.groups());
+        }
+        Set<String> formats = new LinkedHashSet<>();
+        item.formats().forEach(format -> formats.add(format.name()));
+        return units.stream()
+                .filter(unit -> AnswerTerm.matches(item.answerType().name(), formats,
+                        unit.quotaAnswerType(), unit.answerFormat()))
+                .count();
     }
 
     private void dimensions(ArrayNode out, Map<String, BigDecimal> values, List<CountingUnit> units,
@@ -600,10 +651,6 @@ final class ExamCheckPathPresenter {
     private static void product(List<List<SubjectPick>> choices, int index, List<SubjectPick> prefix, List<List<SubjectPick>> out) {
         if (index == choices.size()) { out.add(List.copyOf(prefix)); return; }
         for (SubjectPick pick : choices.get(index)) { prefix.add(pick); product(choices, index + 1, prefix, out); prefix.removeLast(); }
-    }
-    private static int fixedCount(QuestionBlock block) {
-        Integer count = vn.unicom.thi360.exam.domain.BlockCounts.configured(block);
-        return count == null ? 0 : count;
     }
     private static int fixedCount(GroupQuota group) {
         if (group.kind() == GroupQuota.GroupKind.SET) return group.setCount() * group.setSize();

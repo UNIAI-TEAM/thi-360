@@ -1,6 +1,9 @@
 package vn.unicom.thi360.commerce.storefront.api;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.math.BigDecimal;
+import java.util.List;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.PriceResult;
 
 @Schema(description = "Thẻ sản phẩm ở danh mục (TM 10.2). Giá khuyến mãi tính lúc đọc, phần còn lại dựng sẵn.")
@@ -27,7 +30,34 @@ public record ProductCard(
         @Schema(description = "Khuyến mãi tự động đang áp; null nếu không có", nullable = true) PromotionBadge promotion,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int versionNo,
         @Schema(description = "EXAM hoặc BUNDLE", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
-        String productType) {
+        String productType,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "Điểm tối đa của bài (P-15); chỉ có khi kỳ có luật cấu trúc", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+        BigDecimal maxPoints,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "Các phần của bài theo thứ tự (P-15); chỉ có khi kỳ có luật cấu trúc", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+        List<Part> parts) {
+
+    public ProductCard(
+            String code,
+            String name,
+            String summary,
+            String coverUrl,
+            ExamKindRef examKind,
+            String format,
+            LocalizedName scopeLabel,
+            String buildMode,
+            IntRange questionCount,
+            IntRange durationMinutes,
+            int attemptsGranted,
+            long listPrice,
+            long price,
+            PromotionBadge promotion,
+            int versionNo,
+            String productType) {
+        this(code, name, summary, coverUrl, examKind, format, scopeLabel, buildMode, questionCount, durationMinutes,
+                attemptsGranted, listPrice, price, promotion, versionNo, productType, null, null);
+    }
 
     public ProductCard(
             String code,
@@ -51,6 +81,7 @@ public record ProductCard(
 
     public ProductCard {
         productType = (productType == null || productType.isBlank()) ? "EXAM" : productType;
+        parts = parts == null || parts.isEmpty() ? null : List.copyOf(parts);
     }
 
     /** The same card with the price computed for now. */
@@ -58,6 +89,13 @@ public record ProductCard(
         PromotionBadge badge = result.promotion() == null
                 ? null : new PromotionBadge(result.promotion().name(), result.promotion().endsAt());
         return new ProductCard(code, name, summary, coverUrl, examKind, format, scopeLabel, buildMode, questionCount,
-                durationMinutes, attemptsGranted, result.listPrice(), result.price(), badge, versionNo, productType);
+                durationMinutes, attemptsGranted, result.listPrice(), result.price(), badge, versionNo, productType,
+                maxPoints, parts);
     }
+
+    @Schema(name = "ProductCardPart", description = "Một phần của bài trên thẻ (P-15)")
+    public record Part(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
+            @Schema(nullable = true) Integer questionCount,
+            @Schema(nullable = true) Integer durationMinutes) { }
 }

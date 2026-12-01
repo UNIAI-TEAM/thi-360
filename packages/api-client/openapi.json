@@ -7145,7 +7145,21 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "answerFormats" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "answerType" : {
+            "type" : "string"
+          },
+          "key" : {
+            "description" : "Identity of the item: the answer type, then the sorted formats in braces",
+            "type" : "string"
+          },
+          "operator" : {
+            "enum" : [ "AT_LEAST" ],
             "type" : "string"
           },
           "required" : {
@@ -8566,6 +8580,11 @@
           "note" : {
             "type" : "string"
           },
+          "operator" : {
+            "description" : "AT_LEAST on the row of an \"at least\" answer-type item; absent elsewhere",
+            "enum" : [ "AT_LEAST" ],
+            "type" : "string"
+          },
           "originalRequired" : {
             "description" : "Required count before the contribution of the dropped question was removed from required; null when nothing was dropped on this row",
             "type" : [ "number", "null" ]
@@ -9180,7 +9199,21 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "answerFormats" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "answerType" : {
+            "type" : "string"
+          },
+          "key" : {
+            "description" : "Identity of the item: the answer type, then the sorted formats in braces",
+            "type" : "string"
+          },
+          "operator" : {
+            "enum" : [ "AT_LEAST" ],
             "type" : "string"
           },
           "required" : {
@@ -14030,8 +14063,19 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "maxPoints" : {
+            "description" : "Điểm tối đa của bài (P-15); chỉ có khi kỳ có luật cấu trúc",
+            "type" : "number"
+          },
           "name" : {
             "type" : "string"
+          },
+          "parts" : {
+            "description" : "Các phần của bài theo thứ tự (P-15); chỉ có khi kỳ có luật cấu trúc",
+            "items" : {
+              "$ref" : "#/components/schemas/ProductCardPart"
+            },
+            "type" : "array"
           },
           "price" : {
             "description" : "Giá phải trả sau khuyến mãi tự động, đồng",
@@ -14064,6 +14108,24 @@
           }
         },
         "required" : [ "attemptsGranted", "buildMode", "code", "examKind", "format", "listPrice", "name", "price", "versionNo" ],
+        "type" : "object"
+      },
+      "ProductCardPart" : {
+        "description" : "Một phần của bài trên thẻ (P-15)",
+        "properties" : {
+          "durationMinutes" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "questionCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "name" ],
         "type" : "object"
       },
       "ProductDetail" : {

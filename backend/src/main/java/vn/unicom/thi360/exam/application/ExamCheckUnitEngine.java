@@ -275,11 +275,7 @@ public class ExamCheckUnitEngine {
             for (var option : part.options()) {
                 for (var section : option.sections()) result.put(section.id(), section);
                 if (!option.blocks().isEmpty()) {
-                    int count = option.blocks().stream().mapToInt(block -> Boolean.TRUE.equals(block.omitted()) ? 0
-                            : block.questionCount() != null ? block.questionCount()
-                            : block.setCount() == null || block.setSize() == null ? 0 : block.setCount() * block.setSize()).sum();
-                    var synthetic = new ExamSection(option.id() + ":blocks", option.code(), count,
-                            null, null, null, null, option.blocks());
+                    var synthetic = ExamCheckRules.syntheticDirectSection(option);
                     result.put(synthetic.id(), synthetic);
                 }
             }

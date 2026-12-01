@@ -8,12 +8,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.exam.api.ExamPreviewController.Compliance;
 import vn.unicom.thi360.exam.domain.*;
+import vn.unicom.thi360.exam.domain.solver.AnswerTerm;
 import vn.unicom.thi360.exam.domain.solver.GroupWitness;
-import vn.unicom.thi360.exam.domain.solver.LargestRemainderApportioner;
 import vn.unicom.thi360.exam.domain.solver.QuestionPick;
 import vn.unicom.thi360.exam.domain.solver.SectionOnPath;
 import vn.unicom.thi360.exam.domain.solver.SolvePath;
@@ -31,6 +33,14 @@ final class PreviewCompliance {
             Map<String, GroupWitness> witnesses,
             Map<QuestionSourcePort.VersionKey, QuestionSourcePort.Candidate> candidates,
             List<PreviewSnapshotStore.Dropped> dropped, List<CatalogItemView> knowledge) {
+        return evaluate(document, path, witnesses, candidates, dropped, knowledge, null);
+    }
+
+    static List<Compliance> evaluate(ExamStructureDocument document, SolvePath path,
+            Map<String, GroupWitness> witnesses,
+            Map<QuestionSourcePort.VersionKey, QuestionSourcePort.Candidate> candidates,
+            List<PreviewSnapshotStore.Dropped> dropped, List<CatalogItemView> knowledge,
+            ExamKindStructureRules rules) {
         Map<String, ExamSection> sections = new HashMap<>();
         Map<String, QuestionBlock> blocks = new HashMap<>();
         for (ExamPart part : document.parts()) {
@@ -83,14 +93,29 @@ final class PreviewCompliance {
             List<Datum> units = perSection.getOrDefault(section.id(), List.of());
             if (section.answerQuotas() != null) {
                 var quotas = section.answerQuotas();
-                List<BigDecimal> required = requirements(quotas.items().stream().map(AnswerQuota::value).toList(),
-                        quotas.unit(), QuotaBasis.QUESTION, units);
+                AnswerQuotaRoute route = AnswerQuotaRoute.of(quotas, rules);
+                List<Integer> required = PercentQuotaCounts.answerQuotas(quotas, route, units.size());
                 for (int i = 0; i < quotas.items().size(); i++) {
-                    String type = quotas.items().get(i).answerType().name();
-                    addRow(result, "ANSWER_TYPE:" + type, "SECTION:" + section.id(), required.get(i),
-                            QuotaEnforcement.REQUIRED, QuotaBasis.QUESTION, units,
-                            datum -> type.equals(AnswerQuotaCounting.key(section, blocks.get(datum.blockId()),
-                                    datum.unit().answerType())));
+                    AnswerQuota item = quotas.items().get(i);
+                    String type = item.answerType().name();
+                    BigDecimal rowRequired = BigDecimal.valueOf(required.get(i));
+                    if (route.hasTerms()) {
+                        String key = AnswerQuotaPlan.key(item.answerType(), item.answerFormats());
+                        Set<String> formats = item.answerFormats().stream().map(Enum::name).collect(Collectors.toSet());
+                        String operator = item.atLeast() ? AnswerQuotaOperator.AT_LEAST.name() : null;
+                        addRow(result, "ANSWER_TYPE:" + key, "SECTION:" + section.id(), rowRequired,
+                                QuotaEnforcement.REQUIRED, QuotaBasis.QUESTION, units,
+                                datum -> AnswerTerm.matches(type, formats,
+                                        AnswerQuotaCounting.key(section, blocks.get(datum.blockId()),
+                                                datum.unit().answerType()),
+                                        datum.unit().answerFormat() == null ? null : datum.unit().answerFormat().name()),
+                                operator);
+                    } else {
+                        addRow(result, "ANSWER_TYPE:" + type, "SECTION:" + section.id(), rowRequired,
+                                QuotaEnforcement.REQUIRED, QuotaBasis.QUESTION, units,
+                                datum -> type.equals(AnswerQuotaCounting.key(section, blocks.get(datum.blockId()),
+                                        datum.unit().answerType())));
+                    }
                 }
             }
             matrix(result, "SECTION:" + section.id(), section.matrix(), units);
@@ -364,19 +389,22 @@ final class PreviewCompliance {
         BigDecimal total = sum(data, basis, ignored -> true);
         if (basis == QuotaBasis.POINTS) return values.stream().map(value -> total.multiply(value)
                 .divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP)).toList();
-        int[] counts = new LargestRemainderApportioner().apportion(values.stream().map(BigDecimal::intValueExact).toList(), total.intValueExact());
-        List<BigDecimal> result = new ArrayList<>(counts.length);
-        for (int count : counts) result.add(BigDecimal.valueOf(count));
-        return result;
+        return PercentQuotaCounts.counts(values, unit, total.intValueExact()).stream()
+                .map(BigDecimal::valueOf).toList();
     }
 
     private static void addRow(List<Compliance> result, String criterion, String scope, BigDecimal required,
             QuotaEnforcement enforcement, QuotaBasis basis, List<Datum> data, Predicate<Datum> matches) {
+        addRow(result, criterion, scope, required, enforcement, basis, data, matches, null);
+    }
+
+    private static void addRow(List<Compliance> result, String criterion, String scope, BigDecimal required,
+            QuotaEnforcement enforcement, QuotaBasis basis, List<Datum> data, Predicate<Datum> matches, String operator) {
         BigDecimal removed = sum(data, basis, datum -> datum.dropped() && matches.test(datum));
         BigDecimal actual = sum(data, basis, datum -> !datum.dropped() && matches.test(datum));
         result.add(new Compliance(criterion, scope, required.subtract(removed), actual,
                 enforcement.name(), basis.name(), data.stream().anyMatch(Datum::dropped) ? "dropped 1" : null,
-                removed.signum() > 0 ? required : null, null));
+                removed.signum() > 0 ? required : null, null, operator));
     }
 
     private static BigDecimal sum(List<Datum> data, QuotaBasis basis, Predicate<Datum> filter) {
