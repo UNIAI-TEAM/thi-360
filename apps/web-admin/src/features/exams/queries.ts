@@ -10,6 +10,7 @@ import {
   discontinueExam,
   duplicateExam,
   getExam,
+  getExamKindRules,
   getExamStructure,
   getExamStructureSummary,
   listExams,
@@ -19,6 +20,7 @@ import {
   updateExamStructure,
 } from "./api";
 import { EXAM_REVIEW_QUERY_KEYS, EXAMS_QUERY_KEYS } from "./keys";
+import { KIND_PANELS } from "./subject-forms/kind-panels";
 import { useTemplateLabel } from "./template-name";
 import type {
   ApplyExamTemplateRequest,
@@ -56,6 +58,17 @@ export function useExamTemplates() {
     staleTime: 5 * 60_000,
     select: (templates) =>
       templates.map((template) => (template.name ? template : { ...template, name: label(template) })),
+  });
+}
+
+/** Luật cấu trúc của kỳ; chỉ hỏi máy chủ khi kỳ có biểu mẫu dùng luật riêng (TSA), kỳ khác không thêm yêu cầu nào. */
+export function useExamKindRules(kindCode: string) {
+  return useQuery({
+    queryKey: EXAMS_QUERY_KEYS.kindRules(),
+    queryFn: getExamKindRules,
+    staleTime: 5 * 60_000,
+    enabled: kindCode in KIND_PANELS,
+    select: (rules) => rules[kindCode] ?? null,
   });
 }
 

@@ -9,6 +9,7 @@ export const EXAMS_QUERY_KEYS = {
   structure: (id: string) => ["exams", "structure", id] as const,
   structureSummary: (id: string) => ["exams", "structure", id, "summary"] as const,
   templates: () => ["exams", "templates"] as const,
+  kindRules: () => ["exams", "kind-rules"] as const,
   suggestedCode: (query: SuggestExamCodeQuery) => ["exams", "suggested-code", query] as const,
   available: (query: AvailableQuestionsQuery) => ["exams", "available-questions", query] as const,
   subjectAvailable: (query: SubjectAvailableQuestionsQuery) => ["exams", "available-questions", "subject", query] as const,

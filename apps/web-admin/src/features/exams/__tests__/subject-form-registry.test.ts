@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { supportsMapidRules } from "../hsa-enforcement";
+import { isLiteratureSection } from "../literature-rows";
 import { subjectFormLimits } from "../subject-forms/limits";
 import { listSubjectFormPairs, subjectFormFor } from "../subject-forms/registry";
 
@@ -28,20 +29,36 @@ const TABLE: ReadonlyArray<readonly [string, string, "M" | "D"]> = [
   ["VSAT", "DIA", "D"], ["VSAT", "VAN", "D"], ["VSAT", "ANH", "D"],
 ];
 
+/** Năm cặp của kỳ TSA (TSA R-9), nối sau 75 cặp. */
+const TSA_TABLE: typeof TABLE = [["TSA", "TOAN", "D"], ["TSA", "VAN", "D"], ["TSA", "LY", "D"], ["TSA", "HOA", "D"], ["TSA", "SINH", "D"]];
+
 describe("Bảng đăng ký biểu mẫu theo môn (FTM R-1)", () => {
-  it("bảng viết tay có đúng 75 cặp, không trùng", () => {
+  it("bảng viết tay có đúng 80 cặp (75 cặp cũ và năm cặp TSA), không trùng", () => {
     expect(TABLE).toHaveLength(75);
     expect(new Set(TABLE.map(([kind, subject]) => `${kind}:${subject}`)).size).toBe(75);
+    expect(new Set([...TABLE, ...TSA_TABLE].map(([kind, subject]) => `${kind}:${subject}`)).size).toBe(80);
   });
 
-  it("subjectFormFor trả đúng dạng cho đúng 75 cặp canonical", () => {
-    for (const [kind, subject, form] of TABLE) {
+  it("subjectFormFor trả đúng dạng cho đúng 80 cặp canonical", () => {
+    for (const [kind, subject, form] of [...TABLE, ...TSA_TABLE]) {
       const entry = subjectFormFor(kind, subject);
       expect(entry, `${kind}:${subject}`).not.toBeNull();
       expect(entry!.form, `${kind}:${subject}`).toBe(form === "M" ? "MATRIX" : "ROWS");
     }
     const listed = listSubjectFormPairs().map(({ kindCode, subjectCode }) => `${kindCode}:${subjectCode}`);
-    expect(listed.toSorted()).toEqual(TABLE.map(([kind, subject]) => `${kind}:${subject}`).toSorted());
+    expect(listed.toSorted()).toEqual([...TABLE, ...TSA_TABLE].map(([kind, subject]) => `${kind}:${subject}`).toSorted());
+  });
+
+  it("năm cặp TSA: DS, FULL kể cả Đọc hiểu, nhập %, quy tắc riêng từng dòng; Đọc hiểu không phải môn Ngữ văn tự cộng thang (TSA R-9, D-7)", () => {
+    for (const [kind, subject] of TSA_TABLE) {
+      expect(subjectFormFor(kind, subject), subject).toMatchObject({ form: "ROWS", rowsEditable: "FULL", percentEntry: "COUNT_OR_PERCENT", combinedMatrix: "NONE", hideGrade: false, mapidFlow: "ROW_RULES" });
+    }
+    expect(isLiteratureSection("TSA", "VAN")).toBe(false);
+    for (const kind of ["BCA", "THPTQG"]) {
+      expect(subjectFormFor(kind, "VAN")!.rowsEditable, kind).toBe("ADD_AND_REMOVE");
+      expect(isLiteratureSection(kind, "VAN"), kind).toBe(true);
+    }
+    expect(TABLE.filter(([kind, subject]) => subjectFormFor(kind, subject)!.rowsEditable === "FULL")).toEqual([]);
   });
 
   it("cấu hình theo kỳ: nhập %, mức áp dụng, bảng kết hợp (R-1, R-8, R-9, R-10, UNI-1729, UNI-1731)", () => {

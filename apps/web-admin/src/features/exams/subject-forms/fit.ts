@@ -41,7 +41,7 @@ export interface FitContext {
 
 const FITS: FitResult = { fits: true };
 
-const CHILD_CONDITION_PAIRS: readonly string[] = ["SP2E:ANH", "VSAT:ANH"];
+const CHILD_CONDITION_PAIRS: readonly string[] = ["SP2E:ANH", "VSAT:ANH", "TSA:VAN"];
 
 const unfit = (reason: FitReason): FitResult => ({ fits: false, reason });
 
@@ -84,7 +84,7 @@ function commonReason(section: ExamSection, entry: SubjectFormEntry): FitReason 
   if (sectionReason) return sectionReason;
   if (section.answerQuotas?.unit === "PERCENT" && entry.percentEntry === "NONE") return "PERCENT_ENTRY";
   for (const block of section.blocks) {
-    if (block.questionCount === null) return "COUNT_NULL";
+    if (block.questionCount === null && block.questionPercent === undefined) return "COUNT_NULL";
     const reason = matrixReason(block.matrix, entry, true) ?? topicQuotaReason(block.topicQuotas, entry);
     if (reason) return reason;
   }

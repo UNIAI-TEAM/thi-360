@@ -161,12 +161,13 @@ export function hasCompetencyDimension(matrix: BlockMatrix): boolean {
   return (matrix.byCompetency?.length ?? 0) > 0;
 }
 
-function competencyAllocation(matrix: BlockMatrix, questionCount: number): BlockAllocation["competency"] {
+function competencyAllocation(matrix: BlockMatrix, questionCount: number | null): BlockAllocation["competency"] {
   if (!hasCompetencyDimension(matrix)) return null;
   const values = matrix.byCompetency ?? [];
   const input = values.map((item) => item.value);
-  const conversion = matrix.unit === "PERCENT" ? apportionByPercent(input, questionCount) : null;
-  const counts = conversion ? conversion.results : input;
+  const percent = matrix.unit === "PERCENT";
+  const conversion = percent && questionCount !== null ? apportionByPercent(input, questionCount) : null;
+  const counts = conversion ? conversion.results : percent ? input.map(() => 0) : input;
   return {
     codes: values.map((item) => item.code),
     input,
@@ -185,17 +186,44 @@ export function isFlexibleSet(block: Pick<QuestionBlock, "questionType" | "setCo
   return block.questionType === "QUESTION_SET" && block.setCount === null && block.setSize === null;
 }
 
+/** Thứ tự chia phần dư khi hòa: theo trục hiển thị, hoặc theo thứ tự lưu như máy chủ và ngân sách độ khó (TSA, spike S2). */
+export type MatrixOrder = "axes" | "stored";
+
+/** Vị trí trên trục theo thứ tự lưu; mã không lưu đứng sau, mã ngoài trục bỏ qua (màn không vẽ ô đó). */
+function storedPositions<T>(items: readonly T[], codes: readonly string[], codeOf: (item: T) => string): number[] {
+  const stored = items.map((item) => codes.indexOf(codeOf(item))).filter((index, at, all) => index >= 0 && all.indexOf(index) === at);
+  return [...stored, ...codes.map((_, index) => index).filter((index) => !stored.includes(index))];
+}
+
+/** Chia theo `positions` (bỏ trống: thứ tự trục) rồi trả kết quả về thứ tự trục. */
+function apportionInOrder(values: readonly number[], positions: readonly number[] | null, total: number): Apportionment {
+  if (!positions) return apportionByPercent(values, total);
+  const split = apportionByPercent(positions.map((index) => values[index]!), total);
+  const back = <T>(items: readonly T[]) => values.map((_, index) => items[positions.indexOf(index)]!);
+  return { ...split, theoretical: back(split.theoretical), results: back(split.results), bonus: back(split.bonus) };
+}
+
 export function computeAllocation(
   block: { questionCount: number | null; matrix: BlockMatrix | null },
   axes: MatrixAxes,
+  order: MatrixOrder = "axes",
 ): BlockAllocation {
   const matrix = block.matrix ?? emptyMatrix();
-  const questionCount = block.questionCount ?? 0;
+  const { questionCount } = block;
+  const convert = (values: readonly number[], stored: readonly number[]) =>
+    percent && questionCount !== null ? apportionInOrder(values, order === "stored" ? stored : null, questionCount) : null;
   const percent = matrix.unit === "PERCENT";
   if (matrix.mode === "COMBINED") {
     const input = combinedGrid(matrix, axes);
-    const conversion = percent ? apportionByPercent(input.flat(), questionCount) : null;
-    const grid = conversion ? chunk(conversion.results, axes.difficulties.length) : input;
+    const conversion = convert(
+      input.flat(),
+      storedPositions(
+        matrix.cells,
+        axes.grades.flatMap((grade) => axes.difficulties.map((difficulty) => `${grade}|${difficulty}`)),
+        (cell) => `${cell.gradeCode}|${cell.difficultyCode}`,
+      ),
+    );
+    const grid = conversion ? chunk(conversion.results, axes.difficulties.length) : percent ? input.map((row) => row.map(() => 0)) : input;
     const rows = rowTotals(grid);
     return {
       mode: "COMBINED",
@@ -221,10 +249,11 @@ export function computeAllocation(
   }
   const gradeInput = dimensionValues(matrix.byGrade, axes.grades);
   const difficultyInput = dimensionValues(matrix.byDifficulty, axes.difficulties);
-  const gradeConversion = percent ? apportionByPercent(gradeInput, questionCount) : null;
-  const difficultyConversion = percent ? apportionByPercent(difficultyInput, questionCount) : null;
-  const byGrade = gradeConversion ? gradeConversion.results : gradeInput;
-  const byDifficulty = difficultyConversion ? difficultyConversion.results : difficultyInput;
+  const gradeConversion = convert(gradeInput, storedPositions(matrix.byGrade, axes.grades, (item) => item.code));
+  const difficultyConversion = convert(difficultyInput, storedPositions(matrix.byDifficulty, axes.difficulties, (item) => item.code));
+  const unresolved = (values: readonly number[]) => (percent ? values.map(() => 0) : [...values]);
+  const byGrade = gradeConversion ? gradeConversion.results : unresolved(gradeInput);
+  const byDifficulty = difficultyConversion ? difficultyConversion.results : unresolved(difficultyInput);
   return {
     mode: "SEPARATE",
     unit: matrix.unit,

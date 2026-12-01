@@ -16,7 +16,7 @@ export type { ExamBuildMode, ExamScope, ExamTiming, PracticeScoring } from "@/fe
 type Schema = components["schemas"];
 
 export type ExamKind = string;
-export const EXAM_KINDS = ["HSA", "QDA", "BCA", "VACT", "SPT", "SP2E", "THPTQG", "HSCA", "VSAT"] as const;
+export const EXAM_KINDS = ["HSA", "QDA", "BCA", "VACT", "SPT", "SP2E", "THPTQG", "HSCA", "VSAT", "TSA"] as const;
 export type ExamStatus = "DRAFT" | "PUBLISHED" | "DISCONTINUED";
 export type ExamCheckStatus = "UNCHECKED" | "VALID" | "INVALID" | "NEEDS_RECHECK";
 
@@ -70,6 +70,9 @@ export type ItemShape = Schema["ItemShape"];
 export type DisplaySegment = Schema["DisplaySegment"];
 export type ExamOverviewRow = Schema["ExamOverviewRow"];
 export type DuplicateExamRequest = Schema["DuplicateExamRequest"];
+export type CountRange = Required<Schema["CountRange"]>;
+export type UnresolvedNode = Required<Schema["UnresolvedNode"]>;
+export type ExamKindStructureRules = Schema["ExamKindStructureRules"];
 export type MatrixCell = Required<Schema["MatrixCell"]>;
 export type MatrixDimensionValue = Required<Schema["MatrixDimensionValue"]>;
 
@@ -79,6 +82,8 @@ export interface ChildCondition {
   nodeIds: string[];
   answerType?: QuestionType;
   itemShape?: ItemShape;
+  difficultyCode?: string;
+  label?: string;
 }
 
 export type MatrixMode = "COMBINED" | "SEPARATE";
@@ -154,12 +159,42 @@ export interface QuestionBlock {
   /** Chỉ có ở phản hồi; không gửi lại khi lưu cấu trúc. */
   positionRange?: { from: number; to: number } | null;
   topicQuotas?: TopicQuota[];
+  /** Số câu của dòng theo tỷ lệ của mục tiêu môn (R-3); dòng có trường này không có `questionCount`. */
+  questionPercent?: number;
+  setCountRange?: CountRange;
+  setSizeRange?: CountRange;
+  positionRow?: boolean;
+  topicLabel?: string;
+}
+
+export type AnswerFormat = NonNullable<Schema["AnswerQuota"]["answerFormats"]>[number];
+export type AnswerQuotaOperator = NonNullable<Schema["AnswerQuota"]["operator"]>;
+
+export interface AnswerQuota {
+  answerType: QuestionType;
+  value: number;
+  /** Bỏ trống: "đúng". */
+  operator?: AnswerQuotaOperator;
+  /** Bỏ trống: mọi định dạng đáp án. */
+  answerFormats?: AnswerFormat[];
 }
 
 export interface AnswerQuotas {
   unit: MatrixUnit;
-  items: Array<{ answerType: QuestionType; value: number }>;
+  items: AnswerQuota[];
 }
+
+export interface TopicMatrixRow {
+  id: string;
+  name: string;
+  gradeCode?: string;
+  nodeIds: string[];
+  unresolved?: UnresolvedNode[];
+  cells: Array<{ difficultyCode: string; count: number }>;
+  enforcement?: QuotaEnforcement;
+}
+
+export type LayoutMode = NonNullable<Schema["ExamSection"]["layoutMode"]>;
 
 export type ChoiceGroup = "NATURAL" | "SOCIAL";
 export type AudioRequirement = "ANY" | "REQUIRED" | "FORBIDDEN";
@@ -177,6 +212,8 @@ export interface MapidRule {
   percent?: number | null;
   /** Tên nhóm đã bị xóa khỏi bản nháp; chỉ giữ ở client, không gửi lên máy chủ. */
   deletedGroupName?: string;
+  /** Mã MAPID của mẫu chưa có nút ở môi trường đang chạy (R-6). */
+  unresolved?: UnresolvedNode[];
 }
 
 export interface ExamSection {
@@ -193,6 +230,8 @@ export interface ExamSection {
   mapidMode?: MapidMode;
   mapidRules?: MapidRule[];
   mixBlocks?: boolean;
+  layoutMode?: LayoutMode;
+  topicMatrix?: TopicMatrixRow[];
 }
 
 export interface ExamPartOption {
@@ -326,6 +365,8 @@ export interface ExamTemplateSection {
   answerQuotas?: AnswerQuotas | null;
   matrix?: BlockMatrix | null;
   choiceGroup?: ChoiceGroup | null;
+  layoutMode?: LayoutMode;
+  topicMatrix?: TopicMatrixRow[];
 }
 
 export interface TemplateSubjectChoice {
@@ -350,6 +391,11 @@ export interface ExamTemplateBlock {
   matrix?: BlockMatrix | null;
   childConditions?: ChildCondition[];
   itemShape?: ItemShape | null;
+  questionPercent?: number;
+  setCountRange?: CountRange;
+  setSizeRange?: CountRange;
+  positionRow?: boolean;
+  topicLabel?: string;
 }
 
 export interface CreateExamRequest {

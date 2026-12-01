@@ -21,6 +21,7 @@ import type {
   DiscontinueExamRequest,
   DuplicateExamRequest,
   ExamDetail,
+  ExamKindStructureRules,
   ExamListPage,
   ExamStructure,
   ExamStructureSummary,
@@ -74,6 +75,14 @@ export async function listExamTemplates(): Promise<ExamTemplate[]> {
   const { data, error, response } = await client.GET("/api/v1/admin/exam-templates", { params: { query: {} } });
   if (!response.ok || !data) throw toExamsApiError(response.status, error);
   return data.map(mapExamTemplate);
+}
+
+/** Luật cấu trúc riêng của từng kỳ (`GET /exam-kinds`); kỳ không có luật riêng không có mục. */
+export async function getExamKindRules(): Promise<Record<string, ExamKindStructureRules>> {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.GET("/api/v1/admin/exam-kinds");
+  if (!response.ok || !data) throw toExamsApiError(response.status, error);
+  return Object.fromEntries(data.flatMap((kind) => (kind.structureRules ? [[kind.code, kind.structureRules]] : [])));
 }
 
 export async function getExamStructure(id: string): Promise<ExamStructure> {

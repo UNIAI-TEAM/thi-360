@@ -2,6 +2,7 @@ import type { components } from "@thi360/api-client";
 import type { ExamScope, ExamTiming, PracticeScoring } from "@/features/content/types";
 import type {
   AnswerQuotas,
+  CountRange,
   AvailableQuestionCounts,
   BlockExpectedScoring,
   BlockMatrix,
@@ -27,8 +28,10 @@ import type {
   MapidRule,
   MatrixDimensionValue,
   QuestionBlock,
+  TopicMatrixRow,
   TopicQuota,
   TypeCount,
+  UnresolvedNode,
 } from "./types";
 
 type Schemas = components["schemas"];
@@ -163,9 +166,38 @@ function mapQuotas(quotas: Schemas["AnswerQuotas"] | null | undefined): AnswerQu
   return {
     unit: quotas.unit ?? "COUNT",
     items: (quotas.items ?? []).flatMap((item) =>
-      item.answerType ? [{ answerType: item.answerType, value: item.value ?? 0 }] : [],
+      item.answerType
+        ? [
+            {
+              answerType: item.answerType,
+              value: item.value ?? 0,
+              ...(item.operator ? { operator: item.operator } : {}),
+              ...(item.answerFormats?.length ? { answerFormats: item.answerFormats } : {}),
+            },
+          ]
+        : [],
     ),
   };
+}
+
+function mapRange(range: Schemas["CountRange"]): CountRange {
+  return { min: range.min ?? 0, max: range.max ?? 0 };
+}
+
+function mapUnresolved(nodes: readonly Schemas["UnresolvedNode"][]): UnresolvedNode[] {
+  return nodes.map((node) => ({ code: node.code ?? "", name: node.name ?? "" }));
+}
+
+function mapTopicMatrix(rows: readonly Schemas["TopicMatrixRow"][]): TopicMatrixRow[] {
+  return rows.map((row) => ({
+    id: row.id ?? "",
+    name: row.name ?? "",
+    ...(row.gradeCode ? { gradeCode: row.gradeCode } : {}),
+    nodeIds: row.nodeIds ?? [],
+    ...(row.unresolved?.length ? { unresolved: mapUnresolved(row.unresolved) } : {}),
+    cells: (row.cells ?? []).map((cell) => ({ difficultyCode: cell.difficultyCode ?? "", count: cell.count ?? 0 })),
+    ...(row.enforcement ? { enforcement: row.enforcement } : {}),
+  }));
 }
 
 function mapExpectedScoring(scoring: Schemas["BlockExpectedScoring"] | null | undefined): BlockExpectedScoring | undefined {
@@ -183,6 +215,8 @@ function mapItemShape(shape: Schemas["ItemShape"]): ItemShape {
     ...(shape.leftItems !== undefined ? { leftItems: shape.leftItems } : {}),
     ...(shape.rightItems !== undefined ? { rightItems: shape.rightItems } : {}),
     ...(shape.options !== undefined ? { options: shape.options } : {}),
+    ...(shape.statementsIn?.length ? { statementsIn: shape.statementsIn } : {}),
+    ...(shape.optionsIn?.length ? { optionsIn: shape.optionsIn } : {}),
   };
 }
 
@@ -237,6 +271,8 @@ export function mapBlock(block: ApiBlock): QuestionBlock {
             nodeIds: condition.nodeIds ?? [],
             ...(condition.answerType ? { answerType: condition.answerType } : {}),
             ...(condition.itemShape ? { itemShape: mapItemShape(condition.itemShape) } : {}),
+            ...(condition.difficultyCode ? { difficultyCode: condition.difficultyCode } : {}),
+            ...(condition.label ? { label: condition.label } : {}),
           })),
         }
       : {}),
@@ -246,6 +282,11 @@ export function mapBlock(block: ApiBlock): QuestionBlock {
     ...(block.positionRange
       ? { positionRange: { from: block.positionRange.from ?? 0, to: block.positionRange.to ?? 0 } }
       : {}),
+    ...(block.questionPercent !== undefined && block.questionPercent !== null ? { questionPercent: block.questionPercent } : {}),
+    ...(block.setCountRange ? { setCountRange: mapRange(block.setCountRange) } : {}),
+    ...(block.setSizeRange ? { setSizeRange: mapRange(block.setSizeRange) } : {}),
+    ...(block.positionRow === true ? { positionRow: true } : {}),
+    ...(block.topicLabel ? { topicLabel: block.topicLabel } : {}),
   };
 }
 
@@ -258,6 +299,7 @@ function mapMapidRules(rules: readonly Schemas["MapidRule"][]): MapidRule[] {
     ...(rule.comparator ? { comparator: rule.comparator } : {}),
     ...(rule.count !== undefined && rule.count !== null ? { count: rule.count } : {}),
     ...(rule.percent !== undefined && rule.percent !== null ? { percent: rule.percent } : {}),
+    ...(rule.unresolved?.length ? { unresolved: mapUnresolved(rule.unresolved) } : {}),
   }));
 }
 
@@ -276,6 +318,8 @@ export function mapSection(section: ApiSection): ExamSection {
     ...(section.mapidMode ? { mapidMode: section.mapidMode } : {}),
     ...(section.mapidRules?.length ? { mapidRules: mapMapidRules(section.mapidRules) } : {}),
     ...(section.mixBlocks === true ? { mixBlocks: true } : {}),
+    ...(section.layoutMode ? { layoutMode: section.layoutMode } : {}),
+    ...(section.topicMatrix?.length ? { topicMatrix: mapTopicMatrix(section.topicMatrix) } : {}),
   };
 }
 
@@ -447,6 +491,11 @@ function templateBlock(block: QuestionBlock): ExamTemplateBlock {
     matrix: block.matrix,
     ...(block.childConditions?.length ? { childConditions: structuredClone(block.childConditions) } : {}),
     ...(block.itemShape ? { itemShape: { ...block.itemShape } } : {}),
+    ...(block.questionPercent !== undefined ? { questionPercent: block.questionPercent } : {}),
+    ...(block.setCountRange ? { setCountRange: { ...block.setCountRange } } : {}),
+    ...(block.setSizeRange ? { setSizeRange: { ...block.setSizeRange } } : {}),
+    ...(block.positionRow ? { positionRow: true } : {}),
+    ...(block.topicLabel ? { topicLabel: block.topicLabel } : {}),
   };
 }
 
@@ -461,6 +510,8 @@ function templateSection(section: ExamSection): ExamTemplateSection {
     matrix: section.matrix,
     choiceGroup: section.choiceGroup,
     ...(section.audioRequirement ? { audioRequirement: section.audioRequirement } : {}),
+    ...(section.layoutMode ? { layoutMode: section.layoutMode } : {}),
+    ...(section.topicMatrix?.length ? { topicMatrix: structuredClone(section.topicMatrix) } : {}),
   };
 }
 

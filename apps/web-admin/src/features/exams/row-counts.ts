@@ -1,0 +1,90 @@
+import { apportion, percentSum } from "./percentages";
+import type { BlockMatrix, ExamSection, QuestionBlock } from "./types";
+
+/**
+ * Nơi duy nhất đọc số câu của dòng (plan B5), bản TypeScript của `BlockCounts`. Dòng bỏ qua 0 câu; chùm có số chùm và
+ * cỡ chùm lấy tích, chùm khác lấy tổng câu con; dòng tỷ lệ chia mục tiêu khi tổng tỷ lệ là 100 %; dòng không khai số
+ * lấy phần còn lại. Ngữ văn giữ cách đếm riêng (`literature-rows.ts`, P-16).
+ */
+
+export type RowForm = "COUNT" | "PERCENT" | "REMAINDER";
+
+export interface ResolvedCounts {
+  /** Số câu của dòng; `null`: chưa xác định. */
+  of: (blockId: string) => number | null;
+  /** Tổng mọi dòng; `null` khi có dòng chưa xác định. */
+  allocated: number | null;
+  form: RowForm;
+  /** Tổng tỷ lệ của các dòng tỷ lệ; `null` khi môn không có dòng tỷ lệ. */
+  percentTotal: number | null;
+}
+
+type CountedSection = Pick<ExamSection, "questionCount" | "blocks">;
+type CountedBlock = Pick<QuestionBlock, "questionType" | "questionCount" | "setCount" | "setSize">;
+
+const isSet = (block: Pick<QuestionBlock, "questionType">): boolean => block.questionType === "QUESTION_SET" || block.questionType === "CLOZE";
+
+/** Số câu khai ở dòng, kể cả dòng bỏ qua; `null`: không khai hoặc chùm khai thiếu. Dùng cho ô nhập và chỗ cần cấu hình. */
+export function configuredCount(block: CountedBlock): number | null {
+  if (isSet(block) && (block.setCount !== null || block.setSize !== null)) {
+    return block.setCount === null || block.setSize === null ? null : block.setCount * block.setSize;
+  }
+  return block.questionCount;
+}
+
+/** Số chùm và cỡ chùm khai ở dòng, đúng như đã nhập. */
+export function configuredSets(block: Pick<QuestionBlock, "setCount" | "setSize">): { count: number | null; size: number | null } {
+  return { count: block.setCount, size: block.setSize };
+}
+
+/** Số câu từng dòng trên `countOverride`, bỏ trống thì trên số câu của môn. */
+export function resolveCounts(section: CountedSection, countOverride: number | null = null): ResolvedCounts {
+  const total = countOverride ?? section.questionCount;
+  const active = section.blocks.filter((block) => block.omitted !== true);
+  const formOf = (block: QuestionBlock): RowForm =>
+    isSet(block) ? "COUNT" : block.questionPercent != null ? "PERCENT" : block.questionCount !== null ? "COUNT" : "REMAINDER";
+  const percentRows = active.filter((block) => formOf(block) === "PERCENT");
+  const remainderRows = active.filter((block) => formOf(block) === "REMAINDER");
+  const percentTotal = percentRows.length > 0 ? percentSum(percentRows.map((block) => block.questionPercent!)) : null;
+  const shares = percentTotal === 100 && total !== null ? apportion(percentRows.map((block) => block.questionPercent!), total) : null;
+
+  const remainder = (): number | null => {
+    if (total === null || remainderRows.length !== 1) return null;
+    let left = total;
+    for (const block of active) {
+      if (block === remainderRows[0]) continue;
+      const count = configuredCount(block);
+      if (count === null) return null;
+      left -= count;
+    }
+    return left < 0 ? null : left;
+  };
+
+  const counts = new Map<string, number | null>();
+  for (const block of section.blocks) {
+    const form = formOf(block);
+    if (block.omitted === true) counts.set(block.id, 0);
+    else if (form === "PERCENT") counts.set(block.id, shares?.[percentRows.indexOf(block)] ?? null);
+    else if (form === "REMAINDER") counts.set(block.id, remainder());
+    else counts.set(block.id, configuredCount(block));
+  }
+  const values = [...counts.values()];
+  return {
+    of: (blockId) => counts.get(blockId) ?? null,
+    allocated: values.includes(null) ? null : values.reduce<number>((sum, count) => sum + (count ?? 0), 0),
+    form: percentRows.length > 0 ? "PERCENT" : remainderRows.length > 0 ? "REMAINDER" : "COUNT",
+    percentTotal,
+  };
+}
+
+export type MatrixEditorBlock = Omit<QuestionBlock, "matrix"> & { matrix: BlockMatrix };
+
+/** Ma trận dòng: mẫu số là số câu đã giải của dòng (`null`: chưa xác định). */
+export function rowMatrixBlock(block: QuestionBlock, matrix: BlockMatrix, counts: ResolvedCounts): MatrixEditorBlock {
+  return { ...block, matrix, questionCount: counts.of(block.id) };
+}
+
+/** Ma trận môn: mẫu số là số câu của môn. */
+export function subjectMatrixBlock(block: QuestionBlock, matrix: BlockMatrix, sectionCount: number | null): MatrixEditorBlock {
+  return { ...block, matrix, questionCount: sectionCount };
+}

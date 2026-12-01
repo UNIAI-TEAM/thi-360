@@ -14,11 +14,12 @@ export interface SubjectFormEntry {
   /** `ROW_RULES`: như `HSA_RULES`, thêm bảng quy tắc riêng ở màn sửa từng dòng (R-18). */
   mapidFlow: "HSA_RULES" | "ROW_RULES";
   setSource: boolean;
-  rowsEditable: "NONE" | "ADD_AND_SPLIT" | "ADD_AND_REMOVE";
+  /** `FULL`: thêm, nhân bản, xóa, đổi thứ tự dòng; mục tiêu của môn nhập riêng (TSA). */
+  rowsEditable: "NONE" | "ADD_AND_SPLIT" | "ADD_AND_REMOVE" | "FULL";
 }
 
 /** Mã kỳ trong bảng đăng ký (cùng mã với `EXAM_KINDS`). */
-type SubjectFormExamKind = "HSA" | "QDA" | "BCA" | "VACT" | "SP2E" | "SPT" | "THPTQG" | "HSCA" | "VSAT";
+type SubjectFormExamKind = "HSA" | "QDA" | "BCA" | "VACT" | "SP2E" | "SPT" | "THPTQG" | "HSCA" | "VSAT" | "TSA";
 
 /** Bí danh môn → mã canonical (D-3, AD-35). Chỉ dùng để tra; chỉ có tác dụng ở kỳ có mã canonical đó. */
 const SUBJECT_CODE_ALIASES: Readonly<Record<string, string>> = {
@@ -127,6 +128,14 @@ const KIND_RULES: Readonly<Record<SubjectFormExamKind, KindRule>> = {
     matrix: [],
     rows: ["TOAN", "LY", "HOA", "SINH", "SU", "DIA", "VAN", "ANH"],
   },
+  TSA: {
+    enforcement: "REFERENCE_WITH_APPLY",
+    combinedMatrix: "NONE",
+    percent: { MATRIX: "NONE", ROWS: "COUNT_OR_PERCENT" },
+    hideGrade: [],
+    matrix: [],
+    rows: ["TOAN", "VAN", "LY", "HOA", "SINH"],
+  },
 };
 
 const SCIENCE_SET_COUNT = { min: 1, max: 2, size: 3 } as const;
@@ -149,10 +158,10 @@ function buildEntry(kind: SubjectFormExamKind, subject: string, form: SubjectFor
     gradeMixedColumn: kind === "VACT" && subject === "TOAN",
     ...(limited ? { setCount: { ...SCIENCE_SET_COUNT }, shortAnswerMin: SCIENCE_LIMITS[subject]! } : {}),
     flexibleSets: kind === "VACT" && subject === "TOAN",
-    mapidFlow: !matrix && ROW_RULE_SUBJECTS.includes(subject) ? "ROW_RULES" : "HSA_RULES",
+    mapidFlow: !matrix && (kind === "TSA" || ROW_RULE_SUBJECTS.includes(subject)) ? "ROW_RULES" : "HSA_RULES",
     setSource: matrix && (kind === "VACT" || (kind === "BCA" && subject === "SU")),
     rowsEditable:
-      subject === "VAN" ? "ADD_AND_REMOVE" : (kind === "HSCA" && subject === "ANH") || (kind === "VACT" && subject === "SCIENTIFIC_THINKING") ? "ADD_AND_SPLIT" : "NONE",
+      kind === "TSA" ? "FULL" : subject === "VAN" ? "ADD_AND_REMOVE" : (kind === "HSCA" && subject === "ANH") || (kind === "VACT" && subject === "SCIENTIFIC_THINKING") ? "ADD_AND_SPLIT" : "NONE",
   };
 }
 
@@ -167,6 +176,9 @@ const REGISTRY: ReadonlyMap<string, SubjectFormEntry> = (() => {
   return map;
 })();
 
+/** Cặp theo luật cấu trúc của kỳ (TSA): mục tiêu nhập riêng, danh sách dạng theo kỳ, ma trận chia dư theo thứ tự lưu. */
+export const followsKindRules = (entry: Pick<SubjectFormEntry, "rowsEditable">): boolean => entry.rowsEditable === "FULL";
+
 export function subjectFormFor(kindCode: string, subjectCode: string): SubjectFormEntry | null {
   const direct = REGISTRY.get(pairKey(kindCode, subjectCode));
   if (direct) return direct;
@@ -174,7 +186,7 @@ export function subjectFormFor(kindCode: string, subjectCode: string): SubjectFo
   return canonical ? (REGISTRY.get(pairKey(kindCode, canonical)) ?? null) : null;
 }
 
-/** Mọi cặp canonical của bảng đăng ký (75 cặp), theo thứ tự kỳ rồi MT trước DS. Dùng để dựng bảng phủ và kiểm thử. */
+/** Mọi cặp canonical của bảng đăng ký (80 cặp), theo thứ tự kỳ rồi MT trước DS. Dùng để dựng bảng phủ và kiểm thử. */
 export function listSubjectFormPairs(): Array<{ kindCode: string; subjectCode: string; entry: SubjectFormEntry }> {
   return [...REGISTRY.entries()].map(([key, entry]) => {
     const [kindCode, subjectCode] = key.split(":") as [string, string];
