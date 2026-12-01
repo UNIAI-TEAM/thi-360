@@ -7941,16 +7941,6 @@
         }
       }
     },
-    "tsa": {
-      "rows": {
-        "partName": {
-          "MATH": "Mathematical Thinking",
-          "READING": "Reading Comprehension",
-          "SCIENCE": "Scientific Thinking"
-        },
-        "replaceRemoved": "Parts that will be removed: {parts}."
-      }
-    },
     "trial": {
       "audio": {
         "fileOf": "File {index, number}/{total, number}",
@@ -8080,6 +8070,12 @@
     },
     "tsa": {
       "rows": {
+        "partName": {
+          "MATH": "Mathematical Thinking",
+          "READING": "Reading Comprehension",
+          "SCIENCE": "Scientific Thinking"
+        },
+        "replaceRemoved": "Parts that will be removed: {parts}.",
         "copyName": "{name} (copy)",
         "duplicateAria": "Duplicate row {name}",
         "duplicateTooltip": "Duplicate row",

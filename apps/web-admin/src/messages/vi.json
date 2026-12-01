@@ -7941,16 +7941,6 @@
         }
       }
     },
-    "tsa": {
-      "rows": {
-        "partName": {
-          "MATH": "Tư duy Toán học",
-          "READING": "Tư duy Đọc hiểu",
-          "SCIENCE": "Tư duy Khoa học"
-        },
-        "replaceRemoved": "Các phần sẽ bị bỏ: {parts}."
-      }
-    },
     "trial": {
       "audio": {
         "fileOf": "Tệp {index, number}/{total, number}",
@@ -8080,6 +8070,12 @@
     },
     "tsa": {
       "rows": {
+        "partName": {
+          "MATH": "Tư duy Toán học",
+          "READING": "Tư duy Đọc hiểu",
+          "SCIENCE": "Tư duy Khoa học"
+        },
+        "replaceRemoved": "Các phần sẽ bị bỏ: {parts}.",
         "copyName": "{name} (bản sao)",
         "duplicateAria": "Nhân bản dòng {name}",
         "duplicateTooltip": "Nhân bản dòng",
