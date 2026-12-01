@@ -84,7 +84,6 @@ class PrepareScreenshotTest {
                             onToggleSubject = {},
                             onStartAttempt = {},
                             onContinueAttempt = {},
-                            onBuyMoreAttempts = {},
                             onRetryWaiting = {},
                             onLeaveWaiting = {},
                         )

@@ -290,13 +290,13 @@ enum PlayerViewTestHost {
         return (window, controller)
     }
 
-    static func findNode(id: String, in view: UIView, window: UIWindow) -> CatalogViewInspector.Node? {
+    static func findNode(id: String, in view: UIView, window: UIWindow) -> HostedViewInspector.Node? {
         if let node = sinks.object(forKey: view)?.nodes[id] {
             var traits: UIAccessibilityTraits = []
             if node.isButton { traits.insert(.button) }
             if !node.isEnabled { traits.insert(.notEnabled) }
             if node.isSelected { traits.insert(.selected) }
-            return CatalogViewInspector.Node(
+            return HostedViewInspector.Node(
                 identifier: node.identifier,
                 label: node.label,
                 value: node.value ?? "",
@@ -305,7 +305,7 @@ enum PlayerViewTestHost {
                 isEnabled: node.isEnabled
             )
         }
-        return CatalogViewInspector.collectNodes(in: view, window: window).first { $0.identifier == id }
+        return HostedViewInspector.collectNodes(in: view, window: window).first { $0.identifier == id }
     }
 
     static func allText(in view: UIView, window: UIWindow) -> [String] {
@@ -314,7 +314,7 @@ enum PlayerViewTestHost {
             result.append(contentsOf: recorded)
         }
         result.append(
-            contentsOf: CatalogViewInspector.collectNodes(in: view, window: window)
+            contentsOf: HostedViewInspector.collectNodes(in: view, window: window)
                 .map(\.label)
                 .filter { !$0.isEmpty }
         )

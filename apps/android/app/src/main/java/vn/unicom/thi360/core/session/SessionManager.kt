@@ -65,7 +65,6 @@ class SessionManager(
     val sessionGeneration: StateFlow<Long> = _sessionGeneration.asStateFlow()
 
     private val _currentAccountId = MutableStateFlow(initialTokens?.accountId)
-    val currentAccountId: StateFlow<String?> = _currentAccountId.asStateFlow()
 
     fun currentAccessToken(): String? = tokenStore.read()?.accessToken
 

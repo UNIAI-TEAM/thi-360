@@ -317,18 +317,6 @@ final class MyExamsNavigationHandler {
         self.debouncer = MyExamsNavigationDebouncer(clock: clock)
     }
 
-    func openExploreCatalog() {
-        guard debouncer.shouldAllow(key: "tab:home") else { return }
-        router.switchTab(.home)
-    }
-
-    func openBundleDetail(code: String) {
-        let target = AppRoute.product(code: code)
-        guard debouncer.shouldAllow(key: "product:\(code)") else { return }
-        if router.path(for: router.selectedDestination).last == target { return }
-        router.openProduct(code: code)
-    }
-
     func openOrderDetail(orderCode: String) {
         let target = AppRoute.order(orderCode: orderCode)
         guard debouncer.shouldAllow(key: "order:\(orderCode)") else { return }
@@ -349,12 +337,6 @@ final class MyExamsNavigationHandler {
             if router.path(for: router.selectedDestination).last == target { return }
             router.openPrepare(entitlementId: entitlementId)
 
-        case let .rebuy(code):
-            let target = AppRoute.checkout(code: code)
-            guard debouncer.shouldAllow(key: "checkout:\(code)") else { return }
-            if router.path(for: router.selectedDestination).last == target { return }
-            router.openCheckout(code: code)
-
         case let .viewResult(attemptId):
             let target = AppRoute.result(attemptId: attemptId)
             guard debouncer.shouldAllow(key: "result:\(attemptId)") else { return }
@@ -364,12 +346,6 @@ final class MyExamsNavigationHandler {
         case .history:
             guard debouncer.shouldAllow(key: "history:reset") else { return }
             router.openHistory(resetFilters: true)
-
-        case let .buyMore(code):
-            let target = AppRoute.checkout(code: code)
-            guard debouncer.shouldAllow(key: "checkout:\(code)") else { return }
-            if router.path(for: router.selectedDestination).last == target { return }
-            router.openCheckout(code: code)
         }
     }
 }

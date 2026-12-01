@@ -1,0 +1,19 @@
+outbox attempt.finished pending=0
+== late-answers
+ late_answers 
+--------------
+            0
+(1 row)
+
+== grading-lag
+ timed_out | graded | max_lag_sec | p95_lag_sec | p50_lag_sec 
+-----------+--------+-------------+-------------+-------------
+      1000 |   1000 |        10.1 |         2.7 |         1.7
+(1 row)
+
+== ungraded
+ ungraded | stuck_overdue_in_progress 
+----------+---------------------------
+        0 |                         0
+(1 row)
+

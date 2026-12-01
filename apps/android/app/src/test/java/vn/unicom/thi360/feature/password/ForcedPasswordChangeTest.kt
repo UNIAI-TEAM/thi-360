@@ -101,7 +101,7 @@ class ForcedPasswordChangeTest {
         composeRule.onNodeWithTag(PasswordTestTags.LOGOUT_BUTTON).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag(ShellTestTags.BOTTOM_BAR).assertDoesNotExist()
         composeRule.onNodeWithTag(ShellTestTags.NAV_RAIL).assertDoesNotExist()
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Home)).assertDoesNotExist()
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).assertDoesNotExist()
 
         composeRule.onNodeWithTag(PasswordTestTags.OLD_PASSWORD_FIELD).performScrollTo().performTextInput("TempPass1!")
         composeRule.onNodeWithTag(PasswordTestTags.NEW_PASSWORD_FIELD).performScrollTo().performTextInput("BrandNew1!")
@@ -113,7 +113,7 @@ class ForcedPasswordChangeTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.Home)).assertIsDisplayed()
+        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.MyExams)).assertIsDisplayed()
         composeRule.onNodeWithTag(ShellTestTags.BOTTOM_BAR).assertIsDisplayed()
         assertEquals(false, tokenStore.read()?.mustChangePassword)
     }

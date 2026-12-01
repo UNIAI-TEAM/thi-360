@@ -28,18 +28,6 @@ extension AppRouter {
         reloadTokens[destination] ?? 0
     }
 
-    func openProduct(code: String) {
-        push(.product(code: code))
-    }
-
-    func openCheckout(code: String, seenVersionNo: Int? = nil, seenPrice: Int? = nil) {
-        push(.checkout(code: code, seenVersionNo: seenVersionNo, seenPrice: seenPrice))
-    }
-
-    func openPaymentResult(_ target: PaymentResultTarget) {
-        push(.paymentResult(target))
-    }
-
     func openOrders() {
         push(.orders)
     }

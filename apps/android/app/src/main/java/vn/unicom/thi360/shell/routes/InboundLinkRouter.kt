@@ -27,13 +27,10 @@ class InboundLinkRouter(
 
     private val lock = Any()
     private val parsers = CopyOnWriteArrayList<RegisteredParser>()
-    private val appStartedHooks = CopyOnWriteArrayList<() -> Unit>()
     private val foregroundHooks = CopyOnWriteArrayList<() -> Unit>()
     private val pendingActions = ArrayDeque<() -> Unit>()
 
     private var currentSessionState: SessionState = SessionState.SignedOut()
-    private var appStartPending = false
-    private var appStartDispatched = false
     private var foregroundPending = false
 
     private val _activeResetOverlay = MutableStateFlow<ActiveResetOverlay?>(null)
@@ -63,11 +60,6 @@ class InboundLinkRouter(
         val entry = RegisteredParser(parser = parser, requiresUnlockedSession = requiresUnlockedSession)
         parsers.add(entry)
         return AutoCloseable { parsers.remove(entry) }
-    }
-
-    fun onAppStarted(action: () -> Unit): AutoCloseable {
-        appStartedHooks.add(action)
-        return AutoCloseable { appStartedHooks.remove(action) }
     }
 
     fun onForeground(action: () -> Unit): AutoCloseable {
@@ -131,7 +123,6 @@ class InboundLinkRouter(
 
     fun onSessionStateChanged(state: SessionState) {
         val actionsToRun = mutableListOf<() -> Unit>()
-        var dispatchAppStart = false
         var dispatchForeground = false
 
         synchronized(lock) {
@@ -140,11 +131,6 @@ class InboundLinkRouter(
                 is SessionState.Active -> {
                     while (pendingActions.isNotEmpty()) {
                         actionsToRun.add(pendingActions.removeFirst())
-                    }
-                    if (appStartPending && !appStartDispatched) {
-                        appStartDispatched = true
-                        appStartPending = false
-                        dispatchAppStart = true
                     }
                     if (foregroundPending) {
                         foregroundPending = false
@@ -159,29 +145,8 @@ class InboundLinkRouter(
         }
 
         actionsToRun.forEach { it() }
-        if (dispatchAppStart) {
-            appStartedHooks.forEach { it() }
-        }
         if (dispatchForeground) {
             foregroundHooks.forEach { it() }
-        }
-    }
-
-    fun notifyAppStarted() {
-        val shouldDispatchNow = synchronized(lock) {
-            if (appStartDispatched) {
-                false
-            } else if (currentSessionState is SessionState.Active) {
-                appStartDispatched = true
-                appStartPending = false
-                true
-            } else {
-                appStartPending = true
-                false
-            }
-        }
-        if (shouldDispatchNow) {
-            appStartedHooks.forEach { it() }
         }
     }
 

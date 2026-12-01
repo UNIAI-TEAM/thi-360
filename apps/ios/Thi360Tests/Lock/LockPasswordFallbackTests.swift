@@ -130,7 +130,7 @@ final class LockPasswordFallbackTests: XCTestCase {
         await fallbackLoginVM.submit()
 
         XCTAssertEqual(stack.sessionStore.state, .active)
-        XCTAssertEqual(router.selectedDestination, .home, "Re-login from lock must navigate to Home")
+        XCTAssertEqual(router.selectedDestination, .myExams, "Re-login from lock must navigate to My Exams")
         XCTAssertEqual(try stack.tokenStore.read()?.accessToken, "new-session-access")
         XCTAssertEqual(try stack.tokenStore.read()?.refreshToken, "new-session-refresh")
 

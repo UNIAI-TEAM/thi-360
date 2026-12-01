@@ -26,14 +26,13 @@ final class CardNotesTests: XCTestCase {
             MyExamsStrings.text(notesWithHistory.middleNotes[0].localizationKey, locale: .vi),
             "Đã hết lượt được giao cho bài thi này. Kết quả và lịch sử vẫn xem được."
         )
-        XCTAssertNil(CardButtons.of(cards[0]).rebuyCode)
-        XCTAssertTrue(CardButtons.of(cards[0]).showsHistory)
+        XCTAssertEqual(CardButtons.of(cards[0]).orderedActions, [.history])
 
         let notesWithoutHistory = CardNotes.of(cards[1])
         XCTAssertEqual(notesWithoutHistory.middleNotes, [.classExhausted])
     }
 
-    func testDiscontinuedCanStartAndExhaustedNotes() throws {
+    func testUnavailableCanStartHasNoNoteAndExhaustedNotesIgnoreSaleState() throws {
         let unavailableCanStartJSON = try MyExamsTestFixtures.cloneMyExamCardJSON(templateState: "CAN_START") { item in
             item["entitlementId"] = "ent-unavail"
             item["code"] = "UNAVAIL-1"
@@ -41,26 +40,59 @@ final class CardNotesTests: XCTestCase {
             item["entitlementSource"] = "PURCHASE"
             item["actions"] = ["START"]
         }
+        let onSaleExhaustedJSON = try MyExamsTestFixtures.cloneMyExamCardJSON(templateState: "EXHAUSTED") { item in
+            item["code"] = "SALE-EXH"
+            item["saleState"] = "ON_SALE"
+            item["entitlementSource"] = "PURCHASE"
+            item["resultAttemptId"] = "att-res-1"
+            item["actions"] = ["VIEW_RESULT", "HISTORY"]
+        }
         let discontinuedExhaustedJSON = try MyExamsTestFixtures.cloneMyExamCardJSON(templateState: "EXHAUSTED") { item in
             item["code"] = "DISC-EXH"
             item["saleState"] = "DISCONTINUED"
             item["entitlementSource"] = "PURCHASE"
-            item["actions"] = ["HISTORY"]
+            item["resultAttemptId"] = "att-res-2"
+            item["actions"] = ["VIEW_RESULT", "HISTORY"]
+        }
+        let exhaustedNoHistoryJSON = try MyExamsTestFixtures.cloneMyExamCardJSON(templateState: "EXHAUSTED") { item in
+            item["code"] = "SALE-NONE"
+            item["saleState"] = "ON_SALE"
+            item["entitlementSource"] = "PURCHASE"
+            item["resultAttemptId"] = NSNull()
+            item["actions"] = []
         }
         let cards = try MyExamsTestFixtures.decodeMyExamCards(
-            from: try MyExamsTestFixtures.makeMyExamsPayload(items: [unavailableCanStartJSON, discontinuedExhaustedJSON])
+            from: try MyExamsTestFixtures.makeMyExamsPayload(
+                items: [unavailableCanStartJSON, onSaleExhaustedJSON, discontinuedExhaustedJSON, exhaustedNoHistoryJSON]
+            )
         )
 
-        let n1 = CardNotes.of(cards[0])
-        XCTAssertEqual(n1.middleNotes, [.discontinuedCanStart])
-        XCTAssertEqual(
-            MyExamsStrings.text(n1.middleNotes[0].localizationKey, locale: .vi),
-            "Bài thi đã ngừng bán. Bạn vẫn dùng được các lượt còn lại."
-        )
+        XCTAssertEqual(CardNotes.of(cards[0]).middleNotes, [])
         XCTAssertEqual(CardButtons.of(cards[0]).startEntitlementId, "ent-unavail")
 
-        let n2 = CardNotes.of(cards[1])
-        XCTAssertEqual(n2.middleNotes, [.discontinuedExhaustedWithHistory])
+        for card in [cards[1], cards[2]] {
+            let notes = CardNotes.of(card)
+            XCTAssertEqual(notes.middleNotes, [.exhaustedWithHistory], card.code)
+            XCTAssertEqual(
+                MyExamsStrings.text(notes.middleNotes[0].localizationKey, locale: .vi),
+                "Đã hết lượt của bài thi này. Kết quả và lịch sử vẫn xem được."
+            )
+            XCTAssertEqual(
+                MyExamsStrings.text(notes.middleNotes[0].localizationKey, locale: .en),
+                "All attempts for this exam have been used. Results and history are still available."
+            )
+        }
+
+        let noHistory = CardNotes.of(cards[3])
+        XCTAssertEqual(noHistory.middleNotes, [.exhausted])
+        XCTAssertEqual(
+            MyExamsStrings.text(noHistory.middleNotes[0].localizationKey, locale: .vi),
+            "Đã hết lượt của bài thi này."
+        )
+        XCTAssertEqual(
+            MyExamsStrings.text(noHistory.middleNotes[0].localizationKey, locale: .en),
+            "All attempts for this exam have been used."
+        )
     }
 
     func testInProgressLastAttemptAndPendingTopUpNote() throws {
@@ -84,7 +116,6 @@ final class CardNotesTests: XCTestCase {
             "Bạn đang làm lượt cuối cùng của bài này."
         )
         XCTAssertEqual(notes.pendingTopUpOrderCode, "DH002")
-        XCTAssertEqual(buttons.continueAttemptId, "att-last")
-        XCTAssertNil(buttons.buyMoreCode)
+        XCTAssertEqual(buttons.orderedActions, [.continue(attemptId: "att-last")])
     }
 }

@@ -33,18 +33,6 @@ final class MyExamsNavigationTests: XCTestCase {
         router.back()
 
         clock.advance(by: 1.0)
-        nav.handleCardAction(.rebuy(code: "EXAM-REBUY"))
-        nav.handleCardAction(.rebuy(code: "EXAM-REBUY"))
-        XCTAssertEqual(router.path(for: .myExams), [.checkout(code: "EXAM-REBUY")])
-        router.back()
-
-        clock.advance(by: 1.0)
-        nav.handleCardAction(.buyMore(code: "EXAM-MORE"))
-        nav.handleCardAction(.buyMore(code: "EXAM-MORE"))
-        XCTAssertEqual(router.path(for: .myExams), [.checkout(code: "EXAM-MORE")])
-        router.back()
-
-        clock.advance(by: 1.0)
         nav.handleCardAction(.history)
         XCTAssertEqual(router.selectedDestination, .history)
         XCTAssertTrue(router.historyResetFilters)
@@ -94,7 +82,7 @@ final class MyExamsNavigationTests: XCTestCase {
         clock.advance(by: 1.0)
         screen.triggerCardAction(.viewResult(attemptId: "att-1"))
         clock.advance(by: 0.2)
-        screen.triggerCardAction(.buyMore(code: "EXAM-2"))
+        screen.triggerCardAction(.start(entitlementId: "ent-2"))
         XCTAssertEqual(router.path(for: .myExams), [.result(attemptId: "att-1")], "Rapid tap on second button within 600ms must be debounced")
     }
 }

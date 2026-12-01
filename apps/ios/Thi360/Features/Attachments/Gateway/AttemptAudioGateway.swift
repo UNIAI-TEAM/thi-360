@@ -270,6 +270,10 @@ final class OpenAPIAttemptAudioGateway: AttemptAudioGateway, Sendable {
                     throw AudioError.other(statusCode: 200, code: nil, message: "Empty audio payload")
                 }
                 return data
+            case .partialContent:
+                throw AudioError.other(statusCode: 206, code: nil, message: "Unexpected partial audio payload")
+            case .rangeNotSatisfiable:
+                throw AudioError.other(statusCode: 416, code: nil, message: nil)
             case .unauthorized:
                 throw AudioError.unauthorized
             case let .conflict(response):

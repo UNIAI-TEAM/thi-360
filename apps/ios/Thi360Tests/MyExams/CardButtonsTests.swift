@@ -22,8 +22,7 @@ final class CardButtonsTests: XCTestCase {
             [
                 .continue(attemptId: "att-active"),
                 .viewResult(attemptId: "att-result"),
-                .history,
-                .buyMore(code: "EX-1")
+                .history
             ]
         )
         XCTAssertNil(buttons.startEntitlementId, "START must not show when CONTINUE is active")
@@ -44,7 +43,14 @@ final class CardButtonsTests: XCTestCase {
         XCTAssertEqual(buttons.startEntitlementId, "ent-fallback")
     }
 
-    func testClassDiscontinuedAndPendingFulfillmentHideBuyButtons() throws {
+    func testRebuyAndBuyMoreActionsNeverRenderPurchaseButtonsInAnySaleState() throws {
+        let onSaleJSON = try MyExamsTestFixtures.cloneMyExamCardJSON(templateState: "EXHAUSTED") { item in
+            item["code"] = "SALE-1"
+            item["saleState"] = "ON_SALE"
+            item["hasPendingFulfillment"] = false
+            item["entitlementSource"] = "PURCHASE"
+            item["actions"] = ["REBUY", "BUY_MORE", "HISTORY"]
+        }
         let classCardJSON = try MyExamsTestFixtures.cloneMyExamCardJSON(templateState: "EXHAUSTED") { item in
             item["code"] = "CLS-1"
             item["saleState"] = "ON_SALE"
@@ -59,22 +65,29 @@ final class CardButtonsTests: XCTestCase {
             item["entitlementSource"] = "PURCHASE"
             item["actions"] = ["REBUY", "BUY_MORE", "HISTORY"]
         }
-        let pendingJSON = try MyExamsTestFixtures.cloneMyExamCardJSON(templateState: "CAN_START") { item in
-            item["entitlementId"] = "ent-pend"
-            item["code"] = "PEND-1"
+        let canStartJSON = try MyExamsTestFixtures.cloneMyExamCardJSON(templateState: "CAN_START") { item in
+            item["entitlementId"] = "ent-start"
+            item["code"] = "START-1"
             item["saleState"] = "ON_SALE"
-            item["hasPendingFulfillment"] = true
-            item["pendingOrderCode"] = "DH002"
+            item["hasPendingFulfillment"] = false
             item["entitlementSource"] = "PURCHASE"
             item["actions"] = ["START", "REBUY", "BUY_MORE"]
         }
         let cards = try MyExamsTestFixtures.decodeMyExamCards(
-            from: try MyExamsTestFixtures.makeMyExamsPayload(items: [classCardJSON, discontinuedJSON, pendingJSON])
+            from: try MyExamsTestFixtures.makeMyExamsPayload(items: [onSaleJSON, classCardJSON, discontinuedJSON, canStartJSON])
         )
+        let purchaseTexts: Set<String> = ["Mua lại", "Mua thêm lượt", "Buy again", "Buy more attempts"]
         for card in cards {
-            let buttons = CardButtons.of(card)
-            XCTAssertNil(buttons.rebuyCode, "Card \(card.code) must hide REBUY")
-            XCTAssertNil(buttons.buyMoreCode, "Card \(card.code) must hide BUY_MORE")
+            let actions = CardButtons.of(card).orderedActions
+            if card.code == "START-1" {
+                XCTAssertEqual(actions, [.start(entitlementId: "ent-start")])
+            } else {
+                XCTAssertEqual(actions, [.history], card.code)
+            }
+            for locale in [AppLocale.vi, .en] {
+                let rendered = MyExamCardView(card: card, locale: locale, onAction: { _ in }).renderedStrings
+                XCTAssertTrue(purchaseTexts.isDisjoint(with: rendered), "Card \(card.code) must not render purchase buttons")
+            }
         }
     }
 }

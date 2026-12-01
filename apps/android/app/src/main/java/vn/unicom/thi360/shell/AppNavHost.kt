@@ -106,10 +106,8 @@ import vn.unicom.thi360.feature.register.RegistrationFlowScreen
 import vn.unicom.thi360.shell.routes.AppNavigator
 import vn.unicom.thi360.shell.routes.AppRoute
 import vn.unicom.thi360.shell.routes.InboundLinkRouter
-import vn.unicom.thi360.shell.routes.PaymentRoutesEffect
 import vn.unicom.thi360.shell.routes.attemptGraph
 import vn.unicom.thi360.shell.routes.authLegalGraph
-import vn.unicom.thi360.shell.routes.catalogGraph
 import vn.unicom.thi360.shell.routes.legalGraph
 import vn.unicom.thi360.shell.routes.myExamsGraph
 import vn.unicom.thi360.shell.routes.paymentGraph
@@ -156,7 +154,7 @@ fun AppRoot(
     inboundLinkRouter: InboundLinkRouter? = null,
     legalRepository: LegalRepository? = null,
     navigator: AppNavigator? = null,
-    homeExtraRoutes: NavGraphBuilder.() -> Unit = {},
+    myExamsExtraRoutes: NavGraphBuilder.() -> Unit = {},
     accountDeletionGateway: AccountDeletionGateway? = null,
     profileStore: AccountProfileStore? = null,
     imageLoader: ImageLoader? = null,
@@ -173,11 +171,11 @@ fun AppRoot(
             brandPalette = brandPalette,
             onSelectLocale = onSelectLocale,
             onSelectThemeMode = onSelectThemeMode,
-            navController = navController ?: rememberNavController(),
+            navController = navController ?: rememberShellNavController(),
             startDestination = startDestination,
             accountContent = accountContent,
             extraDestinations = extraDestinations,
-            homeExtraRoutes = homeExtraRoutes,
+            myExamsExtraRoutes = myExamsExtraRoutes,
             navigator = navigator,
             legalRepository = legalRepository,
         )
@@ -333,7 +331,7 @@ fun AppRoot(
         isAppBackgrounded = isAppBackgrounded,
         legalRepository = activeLegalRepository,
         navigator = navigator,
-        homeExtraRoutes = homeExtraRoutes,
+        myExamsExtraRoutes = myExamsExtraRoutes,
     )
 }
 
@@ -375,7 +373,7 @@ internal fun AppSessionContent(
     isAppBackgrounded: Boolean = false,
     legalRepository: LegalRepository? = null,
     navigator: AppNavigator? = null,
-    homeExtraRoutes: NavGraphBuilder.() -> Unit = {},
+    myExamsExtraRoutes: NavGraphBuilder.() -> Unit = {},
 ) {
     val context = LocalContext.current
     val latestSelectLocale by rememberUpdatedState(onSelectLocale)
@@ -753,12 +751,13 @@ internal fun AppSessionContent(
 
     key(sessionGeneration) {
         shellSaveableStateHolder.SaveableStateProvider("shell_$sessionGeneration") {
-        val shellNavController = navController ?: rememberNavController()
+        val shellGraphVersion = LocalShellGraphVersion.current
+        val shellNavController = navController ?: rememberShellNavController()
         if (navController == null) {
             val bundleToRestore = savedShellNavState
             if (bundleToRestore != null) {
                 remember(shellNavController, bundleToRestore) {
-                    shellNavController.restoreState(bundleToRestore)
+                    shellNavController.restoreShellState(bundleToRestore, shellGraphVersion)
                     savedShellNavState = null
                     true
                 }
@@ -801,7 +800,7 @@ internal fun AppSessionContent(
                         }
                     }
                 } else if (nextState !is SessionState.SignedOut && sameGeneration) {
-                    savedShellNavState = shellNavController.saveState()
+                    savedShellNavState = shellNavController.saveShellState(shellGraphVersion)
                 }
             }
         }
@@ -899,10 +898,10 @@ internal fun AppSessionContent(
                             onSelectLocale = onSelectLocale,
                             onSelectThemeMode = onSelectThemeMode,
                             navController = shellNavController,
-                            startDestination = startDestination ?: Destination.Home.route,
+                            startDestination = startDestination ?: Destination.MyExams.route,
                             accountContent = resolvedAccountContent,
                             extraDestinations = extraDestinations,
-                            homeExtraRoutes = homeExtraRoutes,
+                            myExamsExtraRoutes = myExamsExtraRoutes,
                             navigator = navigator,
                             legalRepository = legalRepository,
                         )
@@ -983,36 +982,20 @@ fun AppNavHost(
     onSelectLocale: (AppLocale) -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     modifier: Modifier = Modifier,
-    startDestination: String = Destination.Home.route,
+    startDestination: String = Destination.MyExams.route,
     accountContent: (@Composable (isTwoPaneWidth: Boolean) -> Unit)? = null,
     extraDestinations: NavGraphBuilder.() -> Unit = {},
-    homeExtraRoutes: NavGraphBuilder.() -> Unit = {},
+    myExamsExtraRoutes: NavGraphBuilder.() -> Unit = {},
     navigator: AppNavigator = remember(navController) { AppNavigator(navController) },
     legalRepository: LegalRepository? = null,
 ) {
     val showCompactBrandHeader = navLayout == NavLayout.BottomBar
-    PaymentRoutesEffect(navigator = navigator)
 
     NavHost(
         navController = navController,
         startDestination = startDestination,
         modifier = modifier,
     ) {
-        navigation(
-            route = Destination.Home.route,
-            startDestination = AppRoute.rootRouteFor(Destination.Home),
-        ) {
-            catalogGraph(
-                tab = Destination.Home,
-                navigator = navigator,
-                showCompactBrandHeader = showCompactBrandHeader,
-            )
-            paymentGraph(tab = Destination.Home, navigator = navigator)
-            prepareGraph(tab = Destination.Home, navigator = navigator)
-            resultGraph(tab = Destination.Home, navigator = navigator)
-            homeExtraRoutes()
-        }
-
         navigation(
             route = Destination.MyExams.route,
             startDestination = AppRoute.rootRouteFor(Destination.MyExams),
@@ -1022,14 +1005,10 @@ fun AppNavHost(
                 navigator = navigator,
                 showCompactBrandHeader = showCompactBrandHeader,
             )
-            catalogGraph(
-                tab = Destination.MyExams,
-                navigator = navigator,
-                showCompactBrandHeader = showCompactBrandHeader,
-            )
             paymentGraph(tab = Destination.MyExams, navigator = navigator)
             prepareGraph(tab = Destination.MyExams, navigator = navigator)
             resultGraph(tab = Destination.MyExams, navigator = navigator)
+            myExamsExtraRoutes()
         }
 
         navigation(
@@ -1037,11 +1016,6 @@ fun AppNavHost(
             startDestination = AppRoute.rootRouteFor(Destination.History),
         ) {
             myExamsGraph(
-                tab = Destination.History,
-                navigator = navigator,
-                showCompactBrandHeader = showCompactBrandHeader,
-            )
-            catalogGraph(
                 tab = Destination.History,
                 navigator = navigator,
                 showCompactBrandHeader = showCompactBrandHeader,
@@ -1068,11 +1042,6 @@ fun AppNavHost(
                 }
             }
             profileGraph(tab = Destination.Account, navigator = navigator)
-            catalogGraph(
-                tab = Destination.Account,
-                navigator = navigator,
-                showCompactBrandHeader = showCompactBrandHeader,
-            )
             paymentGraph(tab = Destination.Account, navigator = navigator)
             prepareGraph(tab = Destination.Account, navigator = navigator)
             resultGraph(tab = Destination.Account, navigator = navigator)

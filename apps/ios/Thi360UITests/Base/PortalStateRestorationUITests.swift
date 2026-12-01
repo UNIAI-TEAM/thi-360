@@ -42,7 +42,7 @@ final class PortalStateRestorationUITests: XCTestCase {
             "-uitest-reset-preferences",
             "-uitest-state-probe",
             "-uitest-authenticated",
-            "-uitest-destination", "home",
+            "-uitest-destination", "myExams",
             "-uitest-route", "attempt/\(attemptId)",
             "-uitest-api-base-url", "http://127.0.0.1:\(server.port)"
         ]

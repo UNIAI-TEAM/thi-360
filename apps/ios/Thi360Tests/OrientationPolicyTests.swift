@@ -39,10 +39,6 @@ final class OrientationPolicyTests: XCTestCase {
     @MainActor
     func testPortalRoutesKeepPolicy() throws {
         let routes: [AppRoute] = [
-            .catalog,
-            .product(code: "ielts-01"),
-            .checkout(code: "ielts-01", seenVersionNo: 2, seenPrice: 199_000),
-            .paymentResult(.byOrder(orderCode: "ORD-1")),
             .orders,
             .order(orderCode: "ORD-1"),
             .myExams,

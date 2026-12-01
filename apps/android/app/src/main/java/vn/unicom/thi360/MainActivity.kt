@@ -53,7 +53,6 @@ class MainActivity : FragmentActivity() {
         )
 
         app.inboundLinkRouter.onSessionStateChanged(sessionStack.sessionManager.state.value)
-        app.inboundLinkRouter.notifyAppStarted()
 
         if (savedInstanceState == null) {
             lifecycleScope.launch {

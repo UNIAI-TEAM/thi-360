@@ -94,7 +94,7 @@ final class CheckingCardTests: XCTestCase {
             onReload: {}
         )
 
-        let (win1, _) = CatalogViewInspector.host(
+        let (win1, _) = HostedViewInspector.host(
             withOrderView
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light)
@@ -122,7 +122,7 @@ final class CheckingCardTests: XCTestCase {
             onReload: {}
         )
 
-        let (win2, _) = CatalogViewInspector.host(
+        let (win2, _) = HostedViewInspector.host(
             noOrderView
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light)
@@ -212,9 +212,18 @@ final class CheckingCardTests: XCTestCase {
             return current as? String
         }
 
+        let appOnlyMessages: [String: [String: String]] = [
+            "home.emptyDescription": [
+                "vi": "Bài thi bạn đã mua và bài được giao theo lớp sẽ hiện ở đây.",
+                "en": "Exams you have purchased and exams assigned by your class will appear here."
+            ]
+        ]
+
         var comparedCount = 0
         for (key, entry) in strings {
-            guard let localizations = entry["localizations"] as? [String: [String: Any]] else { continue }
+            guard appOnlyMessages[key] == nil,
+                  let localizations = entry["localizations"] as? [String: [String: Any]]
+            else { continue }
             for (lang, webTree) in [("vi", viWeb), ("en", enWeb)] {
                 guard let webVal = lookup(webTree, dottedKey: key),
                       let stringUnit = localizations[lang]?["stringUnit"] as? [String: Any],
@@ -232,5 +241,13 @@ final class CheckingCardTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(comparedCount, 120)
+
+        for (key, messages) in appOnlyMessages {
+            let localizations = strings[key]?["localizations"] as? [String: [String: Any]]
+            for (lang, expected) in messages {
+                let stringUnit = localizations?[lang]?["stringUnit"] as? [String: Any]
+                XCTAssertEqual(stringUnit?["value"] as? String, expected, "App-only message \(key) [\(lang)]")
+            }
+        }
     }
 }

@@ -120,7 +120,7 @@ final class SmokeAgainstBackendUITests: XCTestCase {
         scrollUntilHittable(otpSubmit, in: app)
         otpSubmit.tap()
 
-        waitForAuthenticatedHome(in: app)
+        waitForAuthenticatedMyExams(in: app)
 
         openAccountTab(in: app)
         let profileLoaded = app.descendants(matching: .any).matching(identifier: "account.profile.loaded").firstMatch
@@ -195,7 +195,7 @@ final class SmokeAgainstBackendUITests: XCTestCase {
         logoutFromAccount(in: app)
 
         login(identifier: username, password: password2, in: app)
-        waitForAuthenticatedHome(in: app)
+        waitForAuthenticatedMyExams(in: app)
         openAccountTab(in: app)
         logoutFromAccount(in: app)
 
@@ -294,7 +294,7 @@ final class SmokeAgainstBackendUITests: XCTestCase {
         )
 
         login(identifier: username, password: password3, in: resetApp)
-        waitForAuthenticatedHome(in: resetApp)
+        waitForAuthenticatedMyExams(in: resetApp)
         openAccountTab(in: resetApp)
         logoutFromAccount(in: resetApp)
 
@@ -339,14 +339,14 @@ final class SmokeAgainstBackendUITests: XCTestCase {
         submitButton.tap()
     }
 
-    private func waitForAuthenticatedHome(in app: XCUIApplication) {
-        let homeHeading = app.staticTexts["catalog.heading"].firstMatch
-        let homeTitle = app.staticTexts["Chọn bài thi"].firstMatch
+    private func waitForAuthenticatedMyExams(in app: XCUIApplication) {
+        let myExamsHeading = app.staticTexts["myExams.heading"].firstMatch
+        let myExamsTitle = app.staticTexts["Bài thi của tôi"].firstMatch
         let bioLater = app.buttons["biometric.enable.laterButton"].firstMatch
         let deadline = Date().addingTimeInterval(networkTimeout)
 
         while Date() < deadline {
-            if homeHeading.exists || homeTitle.exists {
+            if myExamsHeading.exists || myExamsTitle.exists {
                 return
             }
             if bioLater.exists && bioLater.isHittable {
@@ -354,7 +354,7 @@ final class SmokeAgainstBackendUITests: XCTestCase {
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.25))
         }
-        XCTAssertTrue(homeHeading.exists || homeTitle.exists, "Expected authenticated Home screen")
+        XCTAssertTrue(myExamsHeading.exists || myExamsTitle.exists, "Expected authenticated My Exams screen")
     }
 
     private func openAccountTab(in app: XCUIApplication) {

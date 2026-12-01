@@ -1,17 +1,30 @@
 package vn.unicom.thi360.shell.routes
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import vn.unicom.thi360.R
 import vn.unicom.thi360.Thi360Application
 import vn.unicom.thi360.core.config.AppEnvironment
 import vn.unicom.thi360.core.config.SupportContact
@@ -19,6 +32,8 @@ import vn.unicom.thi360.core.network.MutableConnectivityMonitor
 import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.session.SessionState
 import vn.unicom.thi360.feature.history.HistoryScreen
+import vn.unicom.thi360.feature.myexams.MoreExamsLink
+import vn.unicom.thi360.feature.myexams.MoreExamsOpenResult
 import vn.unicom.thi360.feature.myexams.MyExamsScreen
 import vn.unicom.thi360.feature.myexams.MyExamsSessionMemory
 import vn.unicom.thi360.feature.myexams.NavigationClickGuard
@@ -90,7 +105,13 @@ private fun MyExamsRoute(
     val myExamsReloadCounter = reloadCounters[Destination.MyExams] ?: 0L
     val feedState by memory.myExamsFeed.state.collectAsStateWithLifecycle()
     val greetingIdentity by memory.greetingIdentity.collectAsStateWithLifecycle()
-    val clickGuard = remember { NavigationClickGuard() }
+    val clickGuard = remember(clockOverride) {
+        clockOverride?.let { NavigationClickGuard(clockMillis = it) } ?: NavigationClickGuard()
+    }
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var messageJob by remember { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(memory, isActiveSession, sessionGeneration, myExamsReloadCounter) {
         memory.syncAccountScope()
@@ -105,34 +126,56 @@ private fun MyExamsRoute(
         username = greetingIdentity.username ?: (sessionState as? SessionState.Active)?.username,
     )
 
-    MyExamsScreen(
-        feedState = feedState,
-        greetingName = greetingName,
-        supportContact = supportContact,
-        showCompactBrandHeader = showCompactBrandHeader,
-        onPullToRefresh = {
-            if (sessionState is SessionState.Active) {
-                memory.myExamsFeed.pullToRefresh()
-            }
-        },
-        onRetry = {
-            if (sessionState is SessionState.Active) {
-                memory.myExamsFeed.retry()
-            }
-        },
-        onExploreExams = { navigator.switchTab(Destination.Home, reload = false) },
-        onOpenOrder = { orderCode -> navigator.openOrder(orderCode) },
-        onOpenProduct = { code -> navigator.openProduct(code) },
-        onContinueAttempt = { attemptId -> navigator.openAttempt(attemptId) },
-        onStartPrepare = { entitlementId -> navigator.openPrepare(entitlementId) },
-        onOpenResult = { attemptId -> navigator.openResult(attemptId) },
-        onOpenHistoryReset = {
-            memory.historyFeed.requestFilterReset()
-            navigator.switchTab(Destination.History, reload = true)
-        },
-        onOpenCheckout = { code -> navigator.openCheckout(code) },
-        clickGuard = clickGuard,
-    )
+    val openMoreExams: () -> Unit = {
+        val messageRes = when (
+            MoreExamsLink.open(
+                context = context,
+                webBaseUrl = AppEnvironment.webBaseUrl,
+                online = connectivityMonitor.online.value,
+            )
+        ) {
+            MoreExamsOpenResult.Opened -> null
+            MoreExamsOpenResult.Offline -> R.string.home_moreExams_offline
+            MoreExamsOpenResult.OpenFailed -> R.string.home_moreExams_openFailed
+        }
+        if (messageRes != null) {
+            messageJob?.cancel()
+            messageJob = scope.launch { snackbarHostState.showSnackbar(resources.getString(messageRes)) }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        MyExamsScreen(
+            feedState = feedState,
+            greetingName = greetingName,
+            supportContact = supportContact,
+            showCompactBrandHeader = showCompactBrandHeader,
+            onPullToRefresh = {
+                if (sessionState is SessionState.Active) {
+                    memory.myExamsFeed.pullToRefresh()
+                }
+            },
+            onRetry = {
+                if (sessionState is SessionState.Active) {
+                    memory.myExamsFeed.retry()
+                }
+            },
+            onOpenMoreExams = openMoreExams,
+            onOpenOrder = { orderCode -> navigator.openOrder(orderCode) },
+            onContinueAttempt = { attemptId -> navigator.openAttempt(attemptId) },
+            onStartPrepare = { entitlementId -> navigator.openPrepare(entitlementId) },
+            onOpenResult = { attemptId -> navigator.openResult(attemptId) },
+            onOpenHistoryReset = {
+                memory.historyFeed.requestFilterReset()
+                navigator.switchTab(Destination.History, reload = true)
+            },
+            clickGuard = clickGuard,
+        )
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
 }
 
 @Composable

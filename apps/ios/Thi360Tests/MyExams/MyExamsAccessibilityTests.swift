@@ -55,7 +55,7 @@ final class MyExamsAccessibilityTests: XCTestCase {
                 screen: "MyExams@\(scale.label)",
                 scale: scale,
                 expectedControlIDs: [
-                    "myExams.exploreExamsButton",
+                    "myExams.moreExamsButton",
                     "myExams.checkingCard.viewOrder.DH261126000001",
                     "myExams.checkingCard.reload.EXAM-DEMO-01"
                 ],
@@ -112,7 +112,7 @@ final class MyExamsAccessibilityTests: XCTestCase {
             .environment(\.dynamicTypeSize, scale.dynamicType)
             .environment(\.myExamsLayoutFrameObserver, { id, frame in reportedFrames[id] = frame })
 
-        let (window, controller) = CatalogViewInspector.host(
+        let (window, controller) = HostedViewInspector.host(
             wrapped,
             size: phoneSize,
             uiCategory: scale.uiCategory,
@@ -143,7 +143,7 @@ final class MyExamsAccessibilityTests: XCTestCase {
             )
         }
 
-        let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: phoneSize)
+        let (_, png) = try HostedViewInspector.renderPNG(window: window, size: phoneSize)
         XCTAssertGreaterThan(png.count, 2048, "\(screen) rendered snapshot unexpectedly empty")
     }
 }

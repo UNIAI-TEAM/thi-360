@@ -2,7 +2,9 @@ package vn.unicom.thi360.identity.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.sql.SQLException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -13,7 +15,11 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -30,6 +36,18 @@ import vn.unicom.thi360.shared.ids.Ids;
 
 @Service
 public class PermissionCatalogSync implements SmartInitializingSingleton {
+
+    private static final Logger log = LoggerFactory.getLogger(PermissionCatalogSync.class);
+
+    /**
+     * Hai khóa của khóa tư vấn phải giữ nguyên qua mọi bản phát hành: khi triển khai cuốn chiếu, bản cũ và bản mới
+     * chạy cùng lúc chỉ chờ nhau nếu khóa cùng một cặp giá trị.
+     */
+    private static final String TRY_SYNC_LOCK =
+            "SELECT pg_try_advisory_xact_lock(hashtext('identity.permission_catalog'), hashtext('sync'))";
+    private static final String SYNC_LOCK =
+            "SELECT pg_advisory_xact_lock(hashtext('identity.permission_catalog'), hashtext('sync'))";
+    private static final String LOCK_NOT_AVAILABLE = "55P03";
 
     /**
      * Khóa một lần trong {@code shared.system_setting}: trên DB đợt 2 đã tồn tại, mọi dòng quyền
@@ -93,6 +111,7 @@ public class PermissionCatalogSync implements SmartInitializingSingleton {
     private final JdbcTemplate jdbc;
     private final Clock clock;
     private final ObjectMapper objectMapper;
+    private final Duration lockTimeout;
 
     public PermissionCatalogSync(
             PermissionRepository permissionRepository,
@@ -102,7 +121,8 @@ public class PermissionCatalogSync implements SmartInitializingSingleton {
             AuthzSnapshotService authzSnapshotService,
             JdbcTemplate jdbc,
             ObjectMapper objectMapper,
-            Clock clock) {
+            Clock clock,
+            @Value("${thi360.identity.permission-sync.lock-timeout:PT60S}") Duration lockTimeout) {
         this.permissionRepository = Objects.requireNonNull(permissionRepository);
         this.roleRepository = Objects.requireNonNull(roleRepository);
         this.rolePermissionRepository = Objects.requireNonNull(rolePermissionRepository);
@@ -111,6 +131,7 @@ public class PermissionCatalogSync implements SmartInitializingSingleton {
         this.jdbc = Objects.requireNonNull(jdbc);
         this.clock = Objects.requireNonNull(clock);
         this.objectMapper = Objects.requireNonNull(objectMapper);
+        this.lockTimeout = Objects.requireNonNull(lockTimeout);
     }
 
     @Override
@@ -120,6 +141,7 @@ public class PermissionCatalogSync implements SmartInitializingSingleton {
 
     public void sync() {
         transactionTemplate.executeWithoutResult(status -> {
+            lockAgainstConcurrentSync();
             Instant now = Instant.now(clock);
             Map<String, PermissionEntity> existingByCode = new HashMap<>();
             Map<Integer, PermissionEntity> existingByBit = new HashMap<>();
@@ -181,6 +203,29 @@ public class PermissionCatalogSync implements SmartInitializingSingleton {
             upgradeContentAdminDefaultsOnce(idByCode, now);
             grantNewPermissionsToSystemRoles(createdPermissions, idByCode, now);
         });
+    }
+
+    /**
+     * Nhiều tiến trình khởi động cùng lúc trên cơ sở dữ liệu thiếu mã quyền sẽ cùng insert và tiến trình sau chết vì
+     * trùng {@code permission_code_key} (UNI-2905, AC-57). Khóa tư vấn cấp giao dịch xếp hàng các lần đồng bộ và tự nhả
+     * khi giao dịch kết thúc, kể cả khi lỗi; {@code lock_timeout} cũng chỉ sống trong giao dịch này.
+     */
+    private void lockAgainstConcurrentSync() {
+        jdbc.query("SELECT set_config('lock_timeout', ?, true)", rs -> null, lockTimeout.toMillis() + "ms");
+        if (Boolean.TRUE.equals(jdbc.queryForObject(TRY_SYNC_LOCK, Boolean.class))) {
+            return;
+        }
+        log.info("Đang chờ tiến trình khác đồng bộ mã quyền");
+        try {
+            jdbc.query(SYNC_LOCK, rs -> null);
+        } catch (DataAccessException ex) {
+            // PostgreSQL báo hết lock_timeout bằng SQLSTATE 55P03; Spring không xếp mã này vào lỗi khóa.
+            if (ex.getMostSpecificCause() instanceof SQLException sql && LOCK_NOT_AVAILABLE.equals(sql.getSQLState())) {
+                throw new IllegalStateException("Hết lock_timeout " + lockTimeout.toMillis()
+                        + " ms khi chờ khóa đồng bộ mã quyền do tiến trình khác giữ", ex);
+            }
+            throw ex;
+        }
     }
 
     /**

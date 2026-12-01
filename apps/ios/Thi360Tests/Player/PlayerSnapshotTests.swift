@@ -217,7 +217,7 @@ final class PlayerSnapshotTests: XCTestCase {
             )
             defer { win.isHidden = true }
 
-            let nodes = CatalogViewInspector.collectNodes(in: vc.view, window: win)
+            let nodes = HostedViewInspector.collectNodes(in: vc.view, window: win)
             for button in nodes.filter({ $0.traits.contains(.button) }) {
                 XCTAssertFalse(
                     button.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -230,7 +230,7 @@ final class PlayerSnapshotTests: XCTestCase {
             let scrollViews = RecoveryViewTestHelper.findViews(ofType: UIScrollView.self, in: vc.view)
             XCTAssertFalse(scrollViews.isEmpty, "\(scale.suffix) player content must be vertically scrollable")
 
-            let (img, png) = try CatalogViewInspector.renderPNG(window: win, size: size)
+            let (img, png) = try HostedViewInspector.renderPNG(window: win, size: size)
             XCTAssertGreaterThan(png.count, 2048)
             persistSnapshot(image: img, png: png, name: "player-active-\(scale.suffix)")
             pngs.append(png)
@@ -263,7 +263,7 @@ final class PlayerSnapshotTests: XCTestCase {
             settleSeconds: name.hasPrefix("player-active-question-set") ? 0.25 : 0.08
         )
         defer { win.isHidden = true }
-        let (img, png) = try CatalogViewInspector.renderPNG(window: win, size: viewport.size)
+        let (img, png) = try HostedViewInspector.renderPNG(window: win, size: viewport.size)
         XCTAssertGreaterThan(png.count, 2048, "Snapshot \(name) unexpectedly empty")
         persistSnapshot(image: img, png: png, name: name)
         return png

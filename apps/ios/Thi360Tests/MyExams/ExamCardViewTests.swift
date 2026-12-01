@@ -66,7 +66,7 @@ final class ExamCardViewTests: XCTestCase {
         let reviewCard = decodedCards[1]
 
         let view1 = MyExamCardView(card: classCard, locale: .vi, onAction: { _ in })
-        let (win1, ctrl1) = CatalogViewInspector.host(
+        let (win1, ctrl1) = HostedViewInspector.host(
             view1
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light),
@@ -84,11 +84,11 @@ final class ExamCardViewTests: XCTestCase {
         let largeImages = RecoveryViewTestHelper.findViews(ofType: UIImageView.self, in: ctrl1.view)
             .filter { $0.bounds.width >= 60 || $0.bounds.height >= 60 }
         XCTAssertTrue(largeImages.isEmpty, "MyExamCardView must not render a cover image")
-        let (_, png1) = try CatalogViewInspector.renderPNG(window: win1, size: CGSize(width: 390, height: 520))
+        let (_, png1) = try HostedViewInspector.renderPNG(window: win1, size: CGSize(width: 390, height: 520))
         XCTAssertGreaterThan(png1.count, 2048)
 
         let view2 = MyExamCardView(card: reviewCard, locale: .vi, onAction: { _ in })
-        let (win2, _) = CatalogViewInspector.host(
+        let (win2, _) = HostedViewInspector.host(
             view2
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light),
@@ -135,7 +135,7 @@ final class ExamCardViewTests: XCTestCase {
 
         var frames: [String: CGRect] = [:]
         let cardView = MyExamCardView(card: card, locale: .vi, onAction: { _ in })
-        let (window, _) = CatalogViewInspector.host(
+        let (window, _) = HostedViewInspector.host(
             cardView
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light)
@@ -149,7 +149,6 @@ final class ExamCardViewTests: XCTestCase {
         let historyRect = try XCTUnwrap(frames["myExams.card.action.history.NOTE-01"])
         let pendingRect = try XCTUnwrap(frames["myExams.card.note.pendingTopUp.NOTE-01"])
 
-        XCTAssertNil(frames["myExams.card.action.buyMore.NOTE-01"], "Pending fulfillment must hide buyMore button")
         XCTAssertLessThan(continueRect.maxY, lastAttemptRect.minY, "Last-attempt note must sit below primary Continue button")
         XCTAssertLessThan(lastAttemptRect.maxY, historyRect.minY, "Last-attempt note must sit above secondary row")
         XCTAssertLessThan(historyRect.maxY, pendingRect.minY, "Pending top-up warning note must sit below secondary row")

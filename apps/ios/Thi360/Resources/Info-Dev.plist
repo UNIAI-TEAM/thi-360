@@ -11,6 +11,8 @@
 		<string>vi</string>
 		<string>en</string>
 	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Thi360 sử dụng Face ID để mở khóa ứng dụng nhanh và an toàn.</string>
 	<key>NSCameraUsageDescription</key>

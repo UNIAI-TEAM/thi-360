@@ -9,11 +9,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
-import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -30,9 +28,6 @@ import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.storage.Tokens
 import vn.unicom.thi360.shell.AppRoot
-import vn.unicom.thi360.shell.Destination
-import vn.unicom.thi360.shell.ShellTestTags
-import vn.unicom.thi360.shell.routes.AppRoute
 import vn.unicom.thi360.testing.ContractFakeServer
 
 @RunWith(RobolectricTestRunner::class)
@@ -87,11 +82,9 @@ class BundleGroupTest {
             localeProvider = { AppLocale.VI },
         )
         AppSessionContainer.setTestStack(app, stack)
-        var capturedNavController: NavHostController? = null
 
         composeRule.setContent {
             val navController = rememberNavController()
-            capturedNavController = navController
             AppRoot(
                 preferences = AppPreferences(locale = AppLocale.VI),
                 onSelectLocale = {},
@@ -102,7 +95,6 @@ class BundleGroupTest {
             )
         }
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runCatching {
                 composeRule.onNodeWithTag(MyExamsTestTags.bundleHeading(bundleX.bundleId)).assertIsDisplayed()
@@ -117,32 +109,12 @@ class BundleGroupTest {
         composeRule.onNodeWithTag(MyExamsTestTags.bundleFootnote(bundleX.bundleId)).assertIsDisplayed()
 
         composeRule.onNodeWithTag(MyExamsTestTags.LIST)
-            .performScrollToNode(hasTestTag(MyExamsTestTags.bundleViewButton(bundleX.bundleId)))
-        composeRule.onNodeWithTag(MyExamsTestTags.bundleViewButton(bundleX.bundleId)).performClick()
-        composeRule.waitForIdle()
-        val routeX = checkNotNull(capturedNavController).currentBackStackEntry?.arguments
-            ?.getString(AppRoute.ARG_CODE)
-        assertEquals("BUNDLE-CODE-X", routeX)
-
-        composeRule.runOnIdle { checkNotNull(capturedNavController).popBackStack() }
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag(MyExamsTestTags.LIST)
             .performScrollToNode(hasTestTag(MyExamsTestTags.bundleGroup(bundleY.bundleId)))
         composeRule.onNodeWithTag(MyExamsTestTags.bundleHeading(bundleY.bundleId)).assertTextEquals("Bộ đề Y")
         composeRule.onNodeWithTag(MyExamsTestTags.bundleCount(bundleY.bundleId)).assertTextEquals("1 bài")
         composeRule.onNodeWithTag(MyExamsTestTags.bundleFootnote(bundleY.bundleId)).assertIsDisplayed()
         composeRule.onNodeWithTag(MyExamsTestTags.bundleCrossRef(bundleY.bundleId, "EXAM-F"))
             .assertIsDisplayed()
-
-        composeRule.onNodeWithTag(MyExamsTestTags.bundleViewButton(bundleY.bundleId)).performClick()
-        composeRule.waitForIdle()
-        val routeY = checkNotNull(capturedNavController).currentBackStackEntry?.arguments
-            ?.getString(AppRoute.ARG_CODE)
-        assertEquals("BUNDLE-CODE-Y", routeY)
-
-        composeRule.runOnIdle { checkNotNull(capturedNavController).popBackStack() }
-        composeRule.waitForIdle()
 
         composeRule.onNodeWithTag(MyExamsTestTags.LIST)
             .performScrollToNode(hasTestTag(MyExamsTestTags.bundleCrossRef(bundleY.bundleId, "EXAM-F")))

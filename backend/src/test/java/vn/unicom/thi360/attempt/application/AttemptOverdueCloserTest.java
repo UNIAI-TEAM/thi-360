@@ -29,6 +29,7 @@ import vn.unicom.thi360.attempt.domain.AttemptTiming;
 import vn.unicom.thi360.attempt.domain.NavigationMode;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptRepository;
+import vn.unicom.thi360.shared.metrics.Thi360Metrics.CloseSource;
 
 /** Unit tests for {@link AttemptOverdueCloser} timeout and outer-transaction selection (R2-10). */
 class AttemptOverdueCloserTest {
@@ -115,7 +116,7 @@ class AttemptOverdueCloserTest {
         assertThat(capturedDefs.get(1).getPropagationBehavior())
                 .isEqualTo(TransactionDefinition.PROPAGATION_REQUIRED);
 
-        verify(lifecycleService, times(2)).advanceOverdueInLock(attempt, List.of(), NOW);
+        verify(lifecycleService, times(2)).advanceOverdueInLock(attempt, List.of(), NOW, CloseSource.REQUEST);
     }
 
     private static Attempt openAttempt(UUID attemptId) {

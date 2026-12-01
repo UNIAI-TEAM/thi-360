@@ -52,7 +52,7 @@ final class WaitingViewTests: XCTestCase {
         XCTAssertFalse(p1.reassureFullText.contains("trang"), "A-87 wording must not mention 'trang'")
 
         let (window1, _) = PrepareViewInspector.host(perPartView)
-        let (_, pollingPNG) = try CatalogViewInspector.renderPNG(window: window1, size: CGSize(width: 390, height: 844))
+        let (_, pollingPNG) = try HostedViewInspector.renderPNG(window: window1, size: CGSize(width: 390, height: 844))
         window1.isHidden = true
         XCTAssertGreaterThan(pollingPNG.count, 2048)
 
@@ -92,7 +92,7 @@ final class WaitingViewTests: XCTestCase {
         XCTAssertEqual(p2.backToMyExamsTitle, "Về Bài thi của tôi")
 
         let (window2, _) = PrepareViewInspector.host(sharedBusyView)
-        let (_, busyPNG) = try CatalogViewInspector.renderPNG(window: window2, size: CGSize(width: 390, height: 844))
+        let (_, busyPNG) = try HostedViewInspector.renderPNG(window: window2, size: CGSize(width: 390, height: 844))
         window2.isHidden = true
         XCTAssertNotEqual(pollingPNG, busyPNG)
 
@@ -153,7 +153,7 @@ final class WaitingViewTests: XCTestCase {
 
             if entry.code == "STALE_STARTING" {
                 let (window, _) = PrepareViewInspector.host(view)
-                let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+                let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
                 window.isHidden = true
                 XCTAssertGreaterThan(png.count, 2048)
             }
@@ -265,7 +265,7 @@ final class WaitingViewTests: XCTestCase {
             XCTAssertTrue(loadedContext, "Uncontrolled AttemptWaitingView must load persisted StartContext from disk when context == nil")
             XCTAssertEqual(firstController.resolvedContext, persistedContext)
 
-            let (_, failedPNG) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+            let (_, failedPNG) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
 
             firstController.retry()
 
@@ -274,7 +274,8 @@ final class WaitingViewTests: XCTestCase {
             XCTAssertEqual(restartedIds, ["att-player-new"])
             XCTAssertEqual(hostModel.attemptId, "att-player-new")
 
-            try? await Task.sleep(nanoseconds: 140_000_000)
+            let rebound = await clock.waitUntil { controllers.count == 2 }
+            XCTAssertTrue(rebound)
             window.setNeedsLayout()
             window.layoutIfNeeded()
 
@@ -286,10 +287,17 @@ final class WaitingViewTests: XCTestCase {
             }
             XCTAssertEqual(secondController.resolvedContext, persistedContext)
 
-            let (_, pollingPNG) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+            let (_, pollingPNG) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
             XCTAssertNotEqual(failedPNG, pollingPNG, "UI must visibly transition from failed/retrying to polling on in-place restart")
 
+            let newPollerParked = await clock.waitUntil { clock.activeSleeperCount == 2 }
+            XCTAssertTrue(newPollerParked, "New poller must park on its 1 s poll sleep and 90 s busy sleep")
             await clock.advance(by: 1.0)
+            let firstNewPollSettled = await clock.waitUntil {
+                stack.transport.requests(method: .get, path: "/api/v1/me/attempts/att-player-new").count == 1
+                    && clock.activeSleeperCount == 2
+            }
+            XCTAssertTrue(firstNewPollSettled)
             XCTAssertEqual(
                 stack.transport.requests(method: .get, path: "/api/v1/me/attempts/att-player-old").count,
                 0,
@@ -303,6 +311,8 @@ final class WaitingViewTests: XCTestCase {
             XCTAssertTrue(readyIds.isEmpty)
 
             await clock.advance(by: 1.0)
+            let becameReady = await clock.waitUntil { !readyIds.isEmpty }
+            XCTAssertTrue(becameReady)
             XCTAssertEqual(readyIds, ["att-player-new"], "Polling newAttemptId to IN_PROGRESS must invoke onReady")
         }
 
@@ -346,7 +356,14 @@ final class WaitingViewTests: XCTestCase {
             }
 
             let activeController = try XCTUnwrap(capturedController)
+            let pollerParked = await clock.waitUntil { clock.activeSleeperCount == 2 }
+            XCTAssertTrue(pollerParked)
             await clock.advance(by: 1.0)
+            let firstPollSettled = await clock.waitUntil {
+                stack.transport.requests(method: .get, path: "/api/v1/me/attempts/att-back-stop").count == 1
+                    && clock.activeSleeperCount == 2
+            }
+            XCTAssertTrue(firstPollSettled)
             let pollsBeforeBack = stack.transport.requests(method: .get, path: "/api/v1/me/attempts/att-back-stop").count
             XCTAssertEqual(pollsBeforeBack, 1)
 

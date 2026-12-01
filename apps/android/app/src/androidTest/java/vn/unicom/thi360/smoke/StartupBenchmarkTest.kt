@@ -126,7 +126,7 @@ class StartupBenchmarkTest {
     }
 
     private fun isHomeInteractive(): Boolean = runCatching {
-        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.Home)).assertIsDisplayed()
+        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.MyExams)).assertIsDisplayed()
         composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Account))
             .assertIsDisplayed()
             .assertIsEnabled()

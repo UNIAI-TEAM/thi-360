@@ -171,6 +171,17 @@ export const PALETTE_GLYPH_LATEX: Readonly<Record<string, string>> = {
   product: "\\displaystyle\\prod_{k=1}^{n}",
 };
 
+/**
+ * Khoảng cách (UNI-2878): LaTeX bỏ qua dấu cách gõ thường nên chèn lệnh. `\ ` rộng một dấu cách chữ, `\quad` rộng một
+ * chữ M để tách hai công thức đặt cạnh nhau. Không nằm trong bảng mẫu: hai nút chữ nhỏ ở góc ô soạn trực quan.
+ */
+export const SPACING_LATEX = {
+  space: "\\ ",
+  wideSpace: "\\quad",
+} as const;
+
+export type SpacingId = keyof typeof SPACING_LATEX;
+
 export const PALETTE_TABS: readonly PaletteTab[] = [
   {
     id: "common",

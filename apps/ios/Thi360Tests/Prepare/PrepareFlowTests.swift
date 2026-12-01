@@ -85,12 +85,11 @@ final class PrepareFlowTests: XCTestCase {
                 locale: .vi,
                 usesNavigationBarChrome: false,
                 onOpenAttempt: { openedAttemptIds.append($0) },
-                onOpenCheckout: { _ in },
                 onOpenMyExams: {}
             )
             XCTAssertTrue(view.isShowingWaiting)
             let (window, _) = PrepareViewInspector.host(view)
-            let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+            let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
             window.isHidden = true
             XCTAssertGreaterThan(png.count, 2048)
         }
@@ -144,12 +143,11 @@ final class PrepareFlowTests: XCTestCase {
                 locale: .vi,
                 usesNavigationBarChrome: false,
                 onOpenAttempt: { _ in },
-                onOpenCheckout: { _ in },
                 onOpenMyExams: {}
             )
             XCTAssertTrue(view.isShowingWaiting)
             let (window, _) = PrepareViewInspector.host(view)
-            let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+            let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
             window.isHidden = true
             XCTAssertGreaterThan(png.count, 2048)
         }
@@ -208,10 +206,10 @@ final class PrepareFlowTests: XCTestCase {
                 onOpenAttempt: { _ in }
             )
             XCTAssertEqual(stack.transport.requests(method: .get, path: "/api/v1/me/entitlements/ent-buy/prepare").count, 1)
-            XCTAssertEqual(vm1.state.gate, .exhausted(.published, canBuyMore: true), "Initial prepare route must display exhausted state")
-            let (_, exhaustedPNG) = try CatalogViewInspector.renderPNG(window: window1, size: CGSize(width: 390, height: 844))
+            XCTAssertEqual(vm1.state.gate, .exhausted(isClassAssigned: false), "Initial prepare route must display exhausted state")
+            let (_, exhaustedPNG) = try HostedViewInspector.renderPNG(window: window1, size: CGSize(width: 390, height: 844))
 
-            router.openCheckout(code: "HSA-01")
+            router.switchTab(.account)
             window1.isHidden = true
             window1.rootViewController = nil
             try? await Task.sleep(nanoseconds: 60_000_000)
@@ -238,14 +236,14 @@ final class PrepareFlowTests: XCTestCase {
                 localeProvider: { .vi },
                 onOpenAttempt: { _ in }
             )
-            XCTAssertFalse(vm2 === vm1, "Off-screen stack clear after checkout must evict cached PrepareViewModel")
+            XCTAssertFalse(vm2 === vm1, "Off-screen stack clear after attempts are replenished must evict cached PrepareViewModel")
             XCTAssertEqual(
                 stack.transport.requests(method: .get, path: "/api/v1/me/entitlements/ent-buy/prepare").count,
                 2,
-                "Re-opening prepare after checkout -> switchTab(.myExams, reload: true) must evict stale VM and re-fetch GET /prepare"
+                "Re-opening prepare after replenishment -> switchTab(.myExams, reload: true) must evict stale VM and re-fetch GET /prepare"
             )
             XCTAssertEqual(vm2.state.gate, .open, "Replenished prepare screen must unlock Start gate")
-            let (_, replenishedPNG) = try CatalogViewInspector.renderPNG(window: window2, size: CGSize(width: 390, height: 844))
+            let (_, replenishedPNG) = try HostedViewInspector.renderPNG(window: window2, size: CGSize(width: 390, height: 844))
             XCTAssertNotEqual(exhaustedPNG, replenishedPNG)
 
             router.openResultFromAttempt(attemptId: "att-finished")

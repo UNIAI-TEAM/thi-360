@@ -274,9 +274,6 @@ final class PrepareUITests: XCTestCase {
         let refreshData = try loadIndexedFixture(contractsMobileDir: contractsDir, operationId: "mobileRefresh", status: 200)
         let profileData = try loadIndexedFixture(contractsMobileDir: contractsDir, operationId: "getMyProfile", status: 200, variant: "")
         let meData = try loadIndexedFixture(contractsMobileDir: contractsDir, operationId: "me", status: 200)
-        let filtersData = try loadIndexedFixture(contractsMobileDir: contractsDir, operationId: "getStorefrontFilters", status: 200)
-        let productsData = try loadIndexedFixture(contractsMobileDir: contractsDir, operationId: "listStorefrontProducts", status: 200, variant: "")
-        let accessData = try loadIndexedFixture(contractsMobileDir: contractsDir, operationId: "queryMyExamAccess", status: 200)
 
         return try PrepareFixtureHTTPServer { method, fullTarget in
             let components = URLComponents(string: "http://127.0.0.1\(fullTarget)")
@@ -285,9 +282,6 @@ final class PrepareUITests: XCTestCase {
             if method == "POST", path == "/api/v1/auth/mobile/refresh" { return (200, refreshData) }
             if method == "GET", path == "/api/v1/me" { return (200, meData) }
             if method == "GET", path == "/api/v1/me/profile" { return (200, profileData) }
-            if method == "GET", path == "/api/v1/public/storefront/filters" { return (200, filtersData) }
-            if method == "GET", path == "/api/v1/public/storefront/products" { return (200, productsData) }
-            if method == "POST", path == "/api/v1/me/exam-access/query" { return (200, accessData) }
             return handler(method, path)
         }
     }

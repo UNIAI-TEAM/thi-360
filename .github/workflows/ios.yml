@@ -2,10 +2,10 @@ name: iOS
 
 on:
   push:
-    branches: [develop, integration/app-hoc-vien, integration/app-hoc-vien-cong-thi]
+    branches: [develop]
     paths: ["apps/ios/**", "contracts/mobile/**", ".github/workflows/ios.yml"]
   pull_request:
-    branches: [develop, integration/app-hoc-vien, integration/app-hoc-vien-cong-thi]
+    branches: [develop]
     paths: ["apps/ios/**", "contracts/mobile/**", ".github/workflows/ios.yml"]
 
 permissions:
@@ -20,6 +20,11 @@ jobs:
         working-directory: apps/ios
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check privacy manifest and export-compliance declarations
+        run: |
+          node tools/check-store-declarations.mjs
+          node --test tools/check-store-declarations.test.mjs
 
       - name: Show Xcode and Swift versions
         run: |
@@ -108,7 +113,6 @@ jobs:
             -only-testing:Thi360Tests/BiometricInvalidationStateTests \
             -only-testing:Thi360Tests/AttemptLogRedactionTests \
             -only-testing:Thi360Tests/PaymentLogRedactionTests \
-            -only-testing:Thi360Tests/PaymentReturnLinkTests \
             -only-testing:Thi360Tests/ResultLogRedactionTests
 
   unit-test:

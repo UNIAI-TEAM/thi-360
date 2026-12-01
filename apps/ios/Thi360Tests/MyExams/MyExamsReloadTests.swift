@@ -53,7 +53,7 @@ final class MyExamsReloadTests: XCTestCase {
             .environment(\.brandPalette, .defaultLight)
             .environment(\.statusPalette, .light)
 
-        let (window, controller) = CatalogViewInspector.host(screen, settleSeconds: 0.12)
+        let (window, controller) = HostedViewInspector.host(screen, settleSeconds: 0.12)
         defer { window.isHidden = true }
 
         try await MyExamsTestStackFactory.waitUntil(window: window) {
@@ -62,12 +62,12 @@ final class MyExamsReloadTests: XCTestCase {
         }
         XCTAssertEqual(stack.transport.callCount(method: .get, path: "/api/v1/me/exams"), 1)
 
-        router.switchTab(.home)
-        CatalogViewInspector.settle(window: window, seconds: 0.06)
+        router.switchTab(.account)
+        HostedViewInspector.settle(window: window, seconds: 0.06)
         router.switchTab(.myExams)
 
         await reloadGate.waitUntilEntered()
-        CatalogViewInspector.settle(window: window, seconds: 0.05)
+        HostedViewInspector.settle(window: window, seconds: 0.05)
 
         if case let .loaded(duringWaitItems, stale) = feed.loadState {
             XCTAssertFalse(stale)
@@ -75,7 +75,7 @@ final class MyExamsReloadTests: XCTestCase {
         } else {
             XCTFail("Reload after tab switch must not reset loadState to .loading skeleton; got \(feed.loadState)")
         }
-        let duringWaitNodes = CatalogViewInspector.collectNodes(in: controller.view, window: window)
+        let duringWaitNodes = HostedViewInspector.collectNodes(in: controller.view, window: window)
         XCTAssertFalse(duringWaitNodes.contains(where: { $0.identifier == "myExams.loadingSkeleton" }))
 
         await reloadGate.release()
@@ -85,15 +85,15 @@ final class MyExamsReloadTests: XCTestCase {
         }
         XCTAssertEqual(stack.transport.callCount(method: .get, path: "/api/v1/me/exams"), 2)
 
-        router.openCheckout(code: "EXAM-INIT")
-        CatalogViewInspector.settle(window: window, seconds: 0.05)
+        router.openPrepare(entitlementId: "ent-init")
+        HostedViewInspector.settle(window: window, seconds: 0.05)
         router.back()
         try await MyExamsTestStackFactory.waitUntil(window: window) {
             stack.transport.callCount(method: .get, path: "/api/v1/me/exams") == 3
         }
 
         router.openAttempt(attemptId: "att-1")
-        CatalogViewInspector.settle(window: window, seconds: 0.05)
+        HostedViewInspector.settle(window: window, seconds: 0.05)
         router.closeAttempt()
         try await MyExamsTestStackFactory.waitUntil(window: window) {
             stack.transport.callCount(method: .get, path: "/api/v1/me/exams") == 4
@@ -145,7 +145,7 @@ final class MyExamsReloadTests: XCTestCase {
         .environment(\.brandPalette, .defaultLight)
         .environment(\.statusPalette, .light)
 
-        let (window, _) = CatalogViewInspector.host(
+        let (window, _) = HostedViewInspector.host(
             rootView,
             size: CGSize(width: 1180, height: 820),
             sizeClass: .regular,
@@ -161,9 +161,9 @@ final class MyExamsReloadTests: XCTestCase {
         XCTAssertEqual(stack.transport.callCount(method: .get, path: "/api/v1/me/exams"), 1)
 
         router.openAttempt(attemptId: "att-shell-unmount")
-        CatalogViewInspector.settle(window: window, seconds: 0.12)
+        HostedViewInspector.settle(window: window, seconds: 0.12)
         router.closeAttempt()
-        CatalogViewInspector.settle(window: window, seconds: 0.08)
+        HostedViewInspector.settle(window: window, seconds: 0.08)
 
         await reloadGate.waitUntilEntered()
         if case let .loaded(duringWaitItems, _) = feed.loadState {
@@ -180,7 +180,7 @@ final class MyExamsReloadTests: XCTestCase {
         XCTAssertEqual(stack.transport.callCount(method: .get, path: "/api/v1/me/exams"), 2)
 
         router.switchTab(.account)
-        CatalogViewInspector.settle(window: window, seconds: 0.1)
+        HostedViewInspector.settle(window: window, seconds: 0.1)
         router.switchTab(.myExams)
         try await MyExamsTestStackFactory.waitUntil(window: window) {
             stack.transport.callCount(method: .get, path: "/api/v1/me/exams") == 3
@@ -202,7 +202,7 @@ final class MyExamsReloadTests: XCTestCase {
         .environment(\.brandPalette, .defaultLight)
         .environment(\.statusPalette, .light)
 
-        let (phoneWindow, _) = CatalogViewInspector.host(
+        let (phoneWindow, _) = HostedViewInspector.host(
             phoneRoot,
             size: CGSize(width: 390, height: 844),
             sizeClass: .compact,
@@ -214,7 +214,7 @@ final class MyExamsReloadTests: XCTestCase {
             stack.transport.callCount(method: .get, path: "/api/v1/me/exams") == 1
         }
         phoneRouter.openAttempt(attemptId: "att-phone-unmount")
-        CatalogViewInspector.settle(window: phoneWindow, seconds: 0.12)
+        HostedViewInspector.settle(window: phoneWindow, seconds: 0.12)
         phoneRouter.closeAttempt()
         try await MyExamsTestStackFactory.waitUntil(window: phoneWindow) {
             stack.transport.callCount(method: .get, path: "/api/v1/me/exams") == 2

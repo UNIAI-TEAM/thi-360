@@ -16,7 +16,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -38,8 +37,6 @@ import vn.unicom.thi360.core.storage.Tokens
 import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.shell.AppRoot
-import vn.unicom.thi360.shell.Destination
-import vn.unicom.thi360.shell.ShellTestTags
 import vn.unicom.thi360.shell.routes.AppRoute
 import vn.unicom.thi360.shell.routes.LocalSupportContactOverride
 import vn.unicom.thi360.testing.ContractFakeServer
@@ -134,7 +131,6 @@ class CheckingCardTest {
             }
         }
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runCatching {
                 composeRule.onNodeWithTag(MyExamsTestTags.checkingCard("CHK-01")).assertIsDisplayed()
@@ -201,14 +197,12 @@ class CheckingCardTest {
                     showCompactBrandHeader = false,
                     onPullToRefresh = {},
                     onRetry = {},
-                    onExploreExams = {},
+                    onOpenMoreExams = {},
                     onOpenOrder = {},
-                    onOpenProduct = {},
                     onContinueAttempt = {},
                     onStartPrepare = {},
                     onOpenResult = {},
                     onOpenHistoryReset = {},
-                    onOpenCheckout = {},
                 )
             }
         }

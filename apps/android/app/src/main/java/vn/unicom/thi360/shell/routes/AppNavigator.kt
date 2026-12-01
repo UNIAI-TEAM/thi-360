@@ -14,11 +14,10 @@ val LocalAppNavigator = staticCompositionLocalOf<AppNavigator?> { null }
 
 class AppNavigator(
     val navController: NavHostController,
-    val linkStore: PaymentReturnLinkStore = PaymentReturnLinkStore.Default,
     private val authLegalOnly: Boolean = false,
 ) {
     private var attemptOriginTab: Destination? = null
-    private var lastKnownTab: Destination = Destination.Home
+    private var lastKnownTab: Destination = Destination.MyExams
 
     private val _reloadCounters = MutableStateFlow<Map<Destination, Long>>(emptyMap())
     val reloadCounters: StateFlow<Map<Destination, Long>> = _reloadCounters.asStateFlow()
@@ -29,28 +28,6 @@ class AppNavigator(
             ?: lastKnownTab
         lastKnownTab = resolved
         return resolved
-    }
-
-    fun openProduct(code: String) {
-        val route = AppRoute.Product(code)
-        navigateInTab(currentTab(), route)
-    }
-
-    fun openCheckout(
-        code: String,
-        seenVersionNo: Int? = null,
-        seenPrice: Long? = null,
-    ) {
-        val route = AppRoute.Checkout(
-            code = code,
-            seenVersionNo = seenVersionNo,
-            seenPrice = seenPrice,
-        )
-        navigateInTab(currentTab(), route)
-    }
-
-    fun openPaymentResult(result: AppRoute.PaymentResult) {
-        navigateInTab(currentTab(), result)
     }
 
     fun openOrders() {
@@ -88,7 +65,7 @@ class AppNavigator(
     fun openLegal(id: LegalId) {
         val route = AppRoute.Legal(id)
         if (authLegalOnly) {
-            navController.navigate(AppRoute.buildSubPath(route, linkStore)) {
+            navController.navigate(AppRoute.buildSubPath(route)) {
                 launchSingleTop = true
             }
         } else {
@@ -99,7 +76,7 @@ class AppNavigator(
     fun openAttempt(attemptId: String) {
         val route = AppRoute.Attempt(attemptId)
         attemptOriginTab = currentTab()
-        navController.navigate(AppRoute.buildSubPath(route, linkStore)) {
+        navController.navigate(AppRoute.buildSubPath(route)) {
             launchSingleTop = false
         }
     }
@@ -109,7 +86,7 @@ class AppNavigator(
         val originTab = currentTab()
         attemptOriginTab = originTab
         popPrepareRoutesInCurrentTab(originTab)
-        navController.navigate(AppRoute.buildSubPath(route, linkStore)) {
+        navController.navigate(AppRoute.buildSubPath(route)) {
             launchSingleTop = false
         }
     }
@@ -119,7 +96,7 @@ class AppNavigator(
         if (attemptOriginTab == null) {
             attemptOriginTab = inferOriginTabFromBackStack()
         }
-        val target = AppRoute.buildSubPath(route, linkStore)
+        val target = AppRoute.buildSubPath(route)
         if (isCurrentRouteAttempt()) {
             navController.navigate(target) {
                 popUpTo(AppRoute.ATTEMPT_PATTERN) {
@@ -216,7 +193,7 @@ class AppNavigator(
             switchTab(tab, reload = false)
         }
         lastKnownTab = tab
-        val target = AppRoute.tabRoute(tab, AppRoute.buildSubPath(route, linkStore))
+        val target = AppRoute.tabRoute(tab, AppRoute.buildSubPath(route))
         navController.navigate(target)
     }
 

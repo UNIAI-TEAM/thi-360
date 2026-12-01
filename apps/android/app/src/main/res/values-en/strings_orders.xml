@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="orders_pageTitle">My orders</string>
+    <string name="orders_detailPageTitle">Order details</string>
+    <string name="orders_backToList">My orders</string>
+    <string name="orders_bundleBadge">Bundle</string>
+    <string name="orders_subtitle">Exam orders for account %1$s, newest first. Include your order code when contacting support.</string>
+    <string name="orders_tableLabel">My orders table</string>
+    <string name="orders_emptyTitle">You have no orders yet</string>
+    <string name="orders_emptyDescription">Your account\'s orders will appear here.</string>
+    <string name="orders_errorTitle">Unable to load orders</string>
+    <string name="orders_errorDescription">Check your internet connection and try again.</string>
+    <string name="orders_staleTitle">Data may be out of date.</string>
+    <string name="orders_staleDescription">Could not refresh data; showing the version loaded at %1$s.</string>
+    <string name="orders_staleDescriptionNoTime">Could not refresh data; showing the previously loaded version.</string>
+    <string name="orders_replacedBy">Replaced by order %1$s</string>
+    <string name="orders_paidChecking">Payment received for order %1$s. The exam is being granted to your account.</string>
+    <string name="orders_paidCheckingSupport">If it takes too long, contact support via %1$s and include order code %2$s.</string>
+    <string name="orders_paidCheckingSupportPending">If it takes too long, contact support and include order code %1$s. %2$s</string>
+    <string name="orders_stateSubtext_PAID">Payment received, granting exam</string>
+
+    <string name="orders_actions_cancel">Cancel order</string>
+    <string name="orders_actions_goMyExams">Go to My exams</string>
+    <string name="orders_actions_viewDetail">View details</string>
+    <string name="orders_actions_viewReplacement">View replacement order %1$s</string>
+
+    <string name="orders_amount_discountSummary">%1$s off</string>
+    <string name="orders_amount_free">Free</string>
+    <string name="orders_amount_freeAmount">0 VND</string>
+    <string name="orders_amount_freeVoucher">0 VND (voucher applied)</string>
+    <string name="orders_amount_freeVoucherNote">Free with voucher</string>
+    <string name="orders_amount_vnpay">VNPAY</string>
+
+    <string name="orders_cancelDialog_title">Cancel order %1$s?</string>
+    <string name="orders_cancelDialog_description">Pending order %1$s will be cancelled. Any discount code used on this order will be released.</string>
+    <string name="orders_cancelDialog_confirm">Cancel order</string>
+    <string name="orders_cancelDialog_keep">Keep order</string>
+    <string name="orders_cancelDialog_success">Order %1$s cancelled.</string>
+
+    <string name="orders_notFound_title">Order not found</string>
+    <string name="orders_notFound_description">Order not found in the signed-in account. Please check that you are signed in with the account used to purchase.</string>
+    <string name="orders_notFound_otherAccount">Sign in with another account</string>
+    <string name="orders_notFound_backToOrders">Back to My orders</string>
+
+    <string name="orders_states_CANCELLED">Cancelled</string>
+    <string name="orders_states_EXPIRED">Expired</string>
+    <string name="orders_states_FULFILLED">Exam granted</string>
+    <string name="orders_states_PAID">Checking</string>
+    <string name="orders_states_PENDING_PAYMENT">Awaiting payment</string>
+    <string name="orders_states_REFUNDED">Refunded</string>
+    <string name="orders_states_REPLACED">Replaced</string>
+
+    <string name="orders_errors_ORDER_NOT_FOUND">Order not found in the signed-in account. Please check that you are signed in with the account used to purchase.</string>
+    <string name="orders_errors_ORDER_NOT_PENDING">This order is no longer awaiting payment.</string>
+    <string name="orders_errors_RATE_LIMITED">Too many requests. Please wait a moment and try again.</string>
+    <string name="orders_errors_generic">Unable to complete the action. Please try again.</string>
+
+    <string name="orders_detail_heading">Order %1$s</string>
+    <string name="orders_detail_errorTitle">Unable to load order details</string>
+    <string name="orders_detail_snapshotTitle">Order summary</string>
+    <string name="orders_detail_itemsTitle">Exams in order (%1$d)</string>
+    <string name="orders_detail_selectPrompt">Select an order to view details.</string>
+    <plurals name="orders_detail_attemptsValue">
+        <item quantity="one">%1$d attempt</item>
+        <item quantity="other">%1$d attempts</item>
+    </plurals>
+    <string name="orders_detail_fields_buyer">Buyer account</string>
+    <string name="orders_detail_fields_product">Product</string>
+    <string name="orders_detail_fields_version">Purchased version</string>
+    <string name="orders_detail_fields_listPrice">List price</string>
+    <string name="orders_detail_fields_promotion">Automatic promotion</string>
+    <string name="orders_detail_fields_voucher">Discount code</string>
+    <string name="orders_detail_fields_amountDue">Amount due</string>
+    <string name="orders_detail_fields_attempts">Attempts granted</string>
+    <string name="orders_detail_fields_createdAt">Created at</string>
+    <string name="orders_detail_fields_paidAt">Paid at</string>
+    <string name="orders_detail_fields_fulfilledAt">Granted at</string>
+    <string name="orders_detail_fields_benefits">Benefits</string>
+    <string name="orders_detail_benefits_resultView">Result view</string>
+    <string name="orders_detail_benefits_ai">AI explanations</string>
+    <string name="orders_detail_benefits_strengths">Strengths and weaknesses</string>
+    <string name="orders_detail_benefits_practice">Extra practice</string>
+    <string name="orders_detail_benefits_yes">Yes</string>
+    <string name="orders_detail_benefits_no">No</string>
+
+    <string name="orders_detail_payments_title">Payment attempts</string>
+    <string name="orders_detail_payments_empty">Free order; no VNPAY payment attempts.</string>
+    <string name="orders_detail_payments_emptyVnpay">No payment attempts yet.</string>
+    <string name="orders_detail_payments_amount">Amount</string>
+    <string name="orders_detail_payments_attemptSeq">Attempt</string>
+    <string name="orders_detail_payments_bank">Bank</string>
+    <string name="orders_detail_payments_createdAt">Time</string>
+    <string name="orders_detail_payments_duplicate">Duplicate</string>
+    <string name="orders_detail_payments_reason">Details</string>
+    <string name="orders_detail_payments_status">Status</string>
+    <string name="orders_detail_payments_txnRef">Reference</string>
+    <string name="orders_detail_payments_states_CREATED">Created</string>
+    <string name="orders_detail_payments_states_FAILED">Failed</string>
+    <string name="orders_detail_payments_states_SUCCEEDED">Succeeded</string>
+    <string name="orders_detail_payments_states_UNKNOWN">Unknown</string>
+
+    <string name="orders_detail_history_title">Order history</string>
+    <string name="orders_detail_history_empty">No history events yet.</string>
+    <string name="orders_detail_history_created">Order created</string>
+    <string name="orders_detail_history_transition">%1$s → %2$s</string>
+    <string name="orders_detail_history_actors_ADMIN">Administrator</string>
+    <string name="orders_detail_history_actors_LEARNER">Learner</string>
+    <string name="orders_detail_history_actors_SYSTEM">System</string>
+    <string name="orders_detail_history_actors_VNPAY_IPN">VNPAY gateway</string>
+    <string name="orders_detail_history_actors_unknown">System</string>
+    <string name="orders_detail_history_reasons_AUTO_EXCESS_AFTER_COUNTED">Transaction %1$s automatically recorded as excess after counted payment</string>
+    <string name="orders_detail_history_reasons_CANCELLED_BY_USER">Cancelled by learner</string>
+    <string name="orders_detail_history_reasons_DOUBLE_CHARGE_REPLACED_ORDER">Duplicate charge flagged on replacement order chain (%1$s)</string>
+    <string name="orders_detail_history_reasons_DOUBLE_CHARGE_REVIEW">Duplicate charge pending review (%1$s)</string>
+    <string name="orders_detail_history_reasons_EXCESS_AFTER_COUNTED">Excess payment %1$s received after order was already paid</string>
+    <string name="orders_detail_history_reasons_EXPIRED">Order payment window expired</string>
+    <string name="orders_detail_history_reasons_FREE_ORDER_PAID">Zero-amount order confirmed immediately</string>
+    <string name="orders_detail_history_reasons_FULFILLED">Exam access granted</string>
+    <string name="orders_detail_history_reasons_LATE_PAYMENT_RECLAIMED">Late payment %1$s received and reconciled for fulfillment</string>
+    <string name="orders_detail_history_reasons_LATE_PAYMENT_REPLACED_DOUBLE_CHARGE">Late payment %1$s on replaced order (duplicate charge review)</string>
+    <string name="orders_detail_history_reasons_LATE_PAYMENT_REPLACED_RECLAIMED">Late payment %1$s received on replaced order</string>
+    <string name="orders_detail_history_reasons_LATE_SUCCESS_PENDING_REVIEW">Late success on transaction %1$s, pending review</string>
+    <string name="orders_detail_history_reasons_ORDER_CREATED">Created order awaiting payment</string>
+    <string name="orders_detail_history_reasons_PAYMENT_ATTEMPT_CREATED">Created payment attempt %1$s</string>
+    <string name="orders_detail_history_reasons_PAYMENT_SUCCEEDED">Payment succeeded for transaction %1$s</string>
+    <string name="orders_detail_history_reasons_REFUNDED">Order refunded</string>
+    <string name="orders_detail_history_reasons_REPLACED_BY">Replaced by order %1$s</string>
+    <string name="orders_detail_history_reasons_REUSE_PENDING_PAYMENT">Reused pending order with payment attempt %1$s</string>
+    <string name="orders_detail_history_reasons_unknown">Order status updated</string>
+
+    <string name="orders_vnpayReasons_07">Amount deducted, but the transaction is flagged for review.</string>
+    <string name="orders_vnpayReasons_09">Your card or account is not registered for Internet Banking.</string>
+    <string name="orders_vnpayReasons_10">Card or account authentication failed more than 3 times.</string>
+    <string name="orders_vnpayReasons_11">The payment session timed out.</string>
+    <string name="orders_vnpayReasons_12">Your card or account is locked.</string>
+    <string name="orders_vnpayReasons_13">You entered an incorrect authentication password (OTP).</string>
+    <string name="orders_vnpayReasons_24">You cancelled the payment on VNPAY.</string>
+    <string name="orders_vnpayReasons_51">Insufficient bank balance for this payment.</string>
+    <string name="orders_vnpayReasons_65">Your account has exceeded the daily transaction limit.</string>
+    <string name="orders_vnpayReasons_75">The payment bank is under maintenance.</string>
+    <string name="orders_vnpayReasons_79">Authentication failed too many times.</string>
+    <string name="orders_vnpayReasons_99">Final result from the payment gateway is not available yet.</string>
+    <string name="orders_vnpayReasons_generic">The bank or VNPAY declined the transaction.</string>
+
+    <string name="payment_price">%1$s VND</string>
+    <string name="payment_detail_resultViews_SCORE">Score only</string>
+    <string name="payment_detail_resultViews_SCORE_AND_ANSWERS">Score and answers</string>
+    <string name="payment_detail_resultViews_FULL_SOLUTION">Score, answers and solutions</string>
+    <string name="payment_back">Back</string>
+</resources>

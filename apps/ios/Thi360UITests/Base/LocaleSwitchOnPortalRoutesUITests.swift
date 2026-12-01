@@ -7,10 +7,8 @@ final class LocaleSwitchOnPortalRoutesUITests: XCTestCase {
         continueAfterFailure = false
         let fixtureServer = try ContractFixtureHTTPServer()
         try fixtureServer.registerStandardAuthFixtures()
-        try fixtureServer.registerFixture(method: "GET", path: "/api/v1/public/storefront/filters", relativePath: "api/storefront-filters-200.json")
-        try fixtureServer.registerFixture(method: "GET", path: "/api/v1/public/storefront/products", relativePath: "api/storefront-products-list-200.json")
-        try fixtureServer.registerFixture(method: "GET", path: "/api/v1/public/storefront/products/EXAM-DEMO-01", relativePath: "api/storefront-products-detail-200-exam.json")
-        try fixtureServer.registerFixture(method: "POST", path: "/api/v1/me/exam-access/query", relativePath: "api/exam-access-query-200.json")
+        try fixtureServer.registerFixture(method: "GET", path: "/api/v1/me/exams", relativePath: "api/my-exams-list-200.json")
+        try fixtureServer.registerFixture(method: "GET", path: "/api/v1/me/orders/DH261126000001", relativePath: "api/orders-detail-200-fulfilled.json")
         try fixtureServer.start()
         self.server = fixtureServer
     }
@@ -30,15 +28,14 @@ final class LocaleSwitchOnPortalRoutesUITests: XCTestCase {
             "-uitest-reset-preferences",
             "-uitest-authenticated",
             "-uitest-api-base-url", baseURL,
-            "-uitest-destination", "home",
-            "-uitest-route", "product/EXAM-DEMO-01"
+            "-uitest-destination", "myExams",
+            "-uitest-route", "order/DH261126000001"
         ]
         app.launch()
 
-        let codeLabel = app.staticTexts["productDetail.code"].firstMatch
-        XCTAssertTrue(codeLabel.waitForExistence(timeout: 8))
-        XCTAssertEqual(codeLabel.label, "Mã sản phẩm EXAM-DEMO-01")
-        XCTAssertTrue(app.staticTexts["Cấu trúc bài thi"].firstMatch.waitForExistence(timeout: 5))
+        let heading = app.staticTexts["orderDetail.heading"].firstMatch
+        XCTAssertTrue(heading.waitForExistence(timeout: 8))
+        XCTAssertEqual(heading.label, "Đơn DH261126000001")
 
         openDestination(titled: "Tài khoản", identifier: "shell.dest.account", in: app)
         let englishButton = app.buttons["shell.account.locale.en"].firstMatch
@@ -48,16 +45,15 @@ final class LocaleSwitchOnPortalRoutesUITests: XCTestCase {
         }
         englishButton.tap()
 
-        openDestination(titled: "Home", identifier: "shell.dest.home", in: app)
+        openDestination(titled: "My exams", identifier: "shell.dest.myExams", in: app)
 
-        let updatedCodeLabel = app.staticTexts["productDetail.code"].firstMatch
-        XCTAssertTrue(updatedCodeLabel.waitForExistence(timeout: 8))
+        let updatedHeading = app.staticTexts["orderDetail.heading"].firstMatch
+        XCTAssertTrue(updatedHeading.waitForExistence(timeout: 8))
         XCTAssertEqual(
-            updatedCodeLabel.label,
-            "Product code EXAM-DEMO-01",
-            "Locale switch must update ProductDetailView immediately while keeping server product code unchanged"
+            updatedHeading.label,
+            "Order DH261126000001",
+            "Locale switch must update OrderDetailView immediately while keeping the server order code unchanged"
         )
-        XCTAssertTrue(app.staticTexts["Exam structure"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.textFields["login.identifierField"].exists, "Locale switch must not sign out")
     }
 

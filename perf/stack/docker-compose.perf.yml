@@ -1,0 +1,243 @@
+# Stack đo tải thi360-perf. Dựng bằng perf/stack/up.sh, gỡ bằng perf/stack/down.sh.
+# Chỉ cổng 18360 mở ra ngoài máy; cổng số đo (9464, 9000, 9113, cAdvisor 8080) chỉ trong mạng của stack.
+name: thi360-perf
+
+x-backend-env: &backend-env
+  THI360_DB_URL: jdbc:postgresql://postgres:5432/thi360_perf
+  THI360_DB_USER: thi360
+  THI360_DB_PASSWORD: ${THI360_DB_PASSWORD:?chạy perf/stack/up.sh}
+  THI360_REDIS_HOST: redis
+  THI360_REDIS_PORT: "6379"
+  THI360_KC_URL: http://keycloak:8080
+  THI360_KC_REALM: thi-360
+  THI360_KC_CLIENT_SECRET: ${THI360_KC_CLIENT_SECRET:?chạy perf/stack/up.sh}
+  THI360_KC_MOBILE_CLIENT_SECRET: ${THI360_KC_MOBILE_CLIENT_SECRET:?chạy perf/stack/up.sh}
+  THI360_KC_PLATFORM_CLIENT_SECRET: ${THI360_KC_PLATFORM_CLIENT_SECRET:?chạy perf/stack/up.sh}
+  THI360_CTX_SECRET: ${THI360_CTX_SECRET:?chạy perf/stack/up.sh}
+  THI360_FILE_ENC_KEY: ${THI360_FILE_ENC_KEY:?chạy perf/stack/up.sh}
+  THI360_TOKEN_PEPPER: ${THI360_TOKEN_PEPPER:?chạy perf/stack/up.sh}
+  THI360_S3_MODE: s3
+  THI360_S3_ENDPOINT: http://minio:9000
+  THI360_S3_BUCKET: thi360-perf
+  THI360_S3_ACCESS_KEY: thi360perf
+  THI360_S3_SECRET_KEY: ${THI360_S3_SECRET_KEY:?chạy perf/stack/up.sh}
+  THI360_S3_AUTO_CREATE_BUCKET: "true"
+  # VnpayModeStartupGuard cho MOCK ngoài dev/test/e2e khi không đặt TMN_CODE/HASH_SECRET.
+  THI360_VNPAY_MODE: MOCK
+  THI360_COOKIE_SECURE: "false"
+  THI360_ADMIN_URL: http://127.0.0.1:18361
+  THI360_WEB_URL: http://127.0.0.1:18360
+  # Sai khác của môi trường đo (A-7): 1000 người đăng nhập từ một IP của máy chạy k6.
+  THI360_SECURITY_RATELIMIT_LOGINPERIPLIMIT: "2000"
+  THI360_METRICS_PORT: "9464"
+
+x-backend: &backend
+  image: thi360-perf-backend
+  # Ba tiến trình backend khởi động cùng lúc, chờ đúng những gì api-1 chờ: Flyway tự khóa bảng lịch sử, còn
+  # PermissionCatalogSync xếp hàng bằng khóa tư vấn (AC-57, UNI-2905); trước đây chỉ sync() là chưa an toàn.
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    minio: { condition: service_healthy }
+    keycloak-init: { condition: service_completed_successfully }
+
+x-api-healthcheck: &api-healthcheck
+  test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]
+  interval: 10s
+  timeout: 5s
+  retries: 30
+  start_period: 60s
+
+services:
+  postgres:
+    image: postgres:16.16-alpine
+    environment:
+      POSTGRES_USER: thi360
+      POSTGRES_PASSWORD: ${THI360_DB_PASSWORD:?chạy perf/stack/up.sh}
+      POSTGRES_DB: thi360_perf
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../../infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U thi360 -d thi360_perf"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7.4.12-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  minio:
+    # MinIO không còn phát hành ảnh công khai có tag phiên bản; ghim bản Chainguard theo digest.
+    image: cgr.dev/chainguard/minio@sha256:7618b82bba99aadd77fcf59eb6cfd89b4b8b8e01ac796c474d57a1c1abf17e79
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: thi360perf
+      MINIO_ROOT_PASSWORD: ${THI360_S3_SECRET_KEY:?chạy perf/stack/up.sh}
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.7
+    command: ["start", "--import-realm", "--http-enabled=true", "--hostname=http://keycloak:8080"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${THI360_KC_ADMIN_PASSWORD:?chạy perf/stack/up.sh}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: thi360
+      KC_DB_PASSWORD: ${THI360_DB_PASSWORD:?chạy perf/stack/up.sh}
+      KC_HEALTH_ENABLED: "true"
+      KC_METRICS_ENABLED: "true"
+      KC_DB_POOL_MAX_SIZE: "30"
+      THI360_KC_CLIENT_SECRET: ${THI360_KC_CLIENT_SECRET:?chạy perf/stack/up.sh}
+      THI360_KC_MOBILE_CLIENT_SECRET: ${THI360_KC_MOBILE_CLIENT_SECRET:?chạy perf/stack/up.sh}
+    volumes:
+      - ../../infra/keycloak:/opt/keycloak/data/import:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\": \"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 40
+      start_period: 60s
+
+  keycloak-init:
+    image: quay.io/keycloak/keycloak:26.4.7
+    entrypoint: ["/bin/bash", "/opt/keycloak/init-master.sh"]
+    environment:
+      KC_URL: http://keycloak:8080
+      THI360_KC_ADMIN_USER: admin
+      THI360_KC_ADMIN_PASSWORD: ${THI360_KC_ADMIN_PASSWORD:?chạy perf/stack/up.sh}
+      THI360_KC_PLATFORM_CLIENT_SECRET: ${THI360_KC_PLATFORM_CLIENT_SECRET:?chạy perf/stack/up.sh}
+      THI360_DEV_PLATFORM_PASSWORD: ${THI360_PLATFORM_PASSWORD:?chạy perf/stack/up.sh}
+    volumes:
+      - ../../infra/keycloak/init-master.sh:/opt/keycloak/init-master.sh:ro
+    depends_on:
+      keycloak: { condition: service_healthy }
+    restart: "no"
+
+  api-1:
+    image: thi360-perf-backend
+    build:
+      context: ../..
+      dockerfile: perf/stack/backend.Dockerfile
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      minio: { condition: service_healthy }
+      keycloak-init: { condition: service_completed_successfully }
+    environment:
+      <<: *backend-env
+      SPRING_PROFILES_ACTIVE: api
+    healthcheck: *api-healthcheck
+
+  api-2:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      SPRING_PROFILES_ACTIVE: api
+    healthcheck: *api-healthcheck
+
+  worker:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      SPRING_PROFILES_ACTIVE: worker
+    # Profile worker không có máy chủ web (web-application-type: none) nên không có /actuator/health;
+    # application_ready_time_seconds chỉ xuất hiện trên cổng số đo sau ApplicationReadyEvent.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9464 && printf 'GET /metrics HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '^application_ready_time_seconds' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  web-student:
+    image: thi360-perf-web-student
+    build:
+      context: ../..
+      dockerfile: perf/stack/web-student.Dockerfile
+    environment:
+      THI360_API_URL: http://nginx:8081
+      THI360_TRUST_REAL_IP: "1"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.status<500?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 8s
+      retries: 30
+      start_period: 30s
+
+  nginx:
+    image: nginx:1.30.8-alpine
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./.netprobe:/srv/netprobe:ro
+    ports:
+      - "18360:80"
+      - "127.0.0.1:18361:81"
+    depends_on:
+      web-student: { condition: service_healthy }
+      api-1: { condition: service_healthy }
+      api-2: { condition: service_healthy }
+
+  nginx-exporter:
+    image: nginx/nginx-prometheus-exporter:1.5.3
+    command: ["--nginx.scrape-uri=http://nginx:8080/stub_status", "--web.listen-address=:9113"]
+    depends_on:
+      - nginx
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.55.1
+    command: ["--docker_only=true", "--housekeeping_interval=5s"]
+    privileged: true
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ../observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:18363:9090"
+
+  grafana:
+    image: grafana/grafana:12.4.16
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?chạy perf/stack/up.sh}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ../observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:18362:3000"
+    depends_on:
+      - prometheus
+
+volumes:
+  pgdata:
+  miniodata:
+  prometheus-data:
+  grafana-data:

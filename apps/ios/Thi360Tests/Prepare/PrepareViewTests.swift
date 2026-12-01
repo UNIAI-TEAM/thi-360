@@ -32,7 +32,6 @@ final class PrepareViewTests: XCTestCase {
                 locale: .vi,
                 usesNavigationBarChrome: false,
                 onOpenAttempt: { _ in },
-                onOpenCheckout: { _ in },
                 onOpenMyExams: {}
             )
             XCTAssertTrue(view.isShowingLoading)
@@ -44,7 +43,7 @@ final class PrepareViewTests: XCTestCase {
             XCTAssertTrue(view.isShowingLoading)
             XCTAssertNil(view.renderedError, "Loading view must not turn into 404")
             XCTAssertFalse(view.showsStartButton, "Start button must NOT render while loading")
-            let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+            let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
             loadingPNG = png
             XCTAssertGreaterThan(loadingPNG.count, 2048)
         }
@@ -65,7 +64,7 @@ final class PrepareViewTests: XCTestCase {
             }
             defer { PrepareTestStackFactory.cleanup(stack) }
 
-            let router = AppRouter(initialDestination: .home, initialRoute: .prepare(entitlementId: "ent-404"))
+            let router = AppRouter(initialDestination: .myExams, initialRoute: .prepare(entitlementId: "ent-404"))
             let vm = PrepareViewModel(entitlementId: "ent-404", api: stack.api)
             await vm.loadIfNeeded()
 
@@ -77,7 +76,6 @@ final class PrepareViewTests: XCTestCase {
                 locale: .vi,
                 usesNavigationBarChrome: false,
                 onOpenAttempt: { _ in },
-                onOpenCheckout: { _ in },
                 onOpenMyExams: { router.switchTab(.myExams, reload: false) }
             )
             let err = try XCTUnwrap(view.renderedError)
@@ -87,7 +85,7 @@ final class PrepareViewTests: XCTestCase {
             XCTAssertNil(err.retryTitle, "404 error must not offer Retry")
 
             let (window, _) = await PrepareViewInspector.hostAsync(view, settleNanoseconds: 80_000_000)
-            let (_, notFoundPNG) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+            let (_, notFoundPNG) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
             window.isHidden = true
             XCTAssertGreaterThan(notFoundPNG.count, 2048)
             XCTAssertNotEqual(loadingPNG, notFoundPNG, "Loading skeleton snapshot must differ from 404 Not Found snapshot")
@@ -136,7 +134,6 @@ final class PrepareViewTests: XCTestCase {
                 locale: .vi,
                 usesNavigationBarChrome: false,
                 onOpenAttempt: { _ in },
-                onOpenCheckout: { _ in },
                 onOpenMyExams: {}
             )
             let err = try XCTUnwrap(view.renderedError)
@@ -146,7 +143,7 @@ final class PrepareViewTests: XCTestCase {
             XCTAssertEqual(err.retryTitle, "Thử lại")
 
             let (window, _) = PrepareViewInspector.host(view)
-            let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+            let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
             window.isHidden = true
             XCTAssertGreaterThan(png.count, 2048)
 
@@ -172,7 +169,7 @@ final class PrepareViewTests: XCTestCase {
             XCTAssertEqual(h.summary, "3 phần · 37 câu · 15 phút · 37 điểm")
 
             let (window, _) = PrepareViewInspector.host(view)
-            let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 260))
+            let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 260))
             window.isHidden = true
             XCTAssertGreaterThan(png.count, 1024)
         }
@@ -262,7 +259,7 @@ final class PrepareViewTests: XCTestCase {
             XCTAssertEqual(s.omittedGroups, ["Nhóm tự luận có điểm · 2,5 điểm", "Nhóm tự luận không điểm"])
 
             let (window, _) = PrepareViewInspector.host(ScrollView { section })
-            let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+            let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
             window.isHidden = true
             XCTAssertGreaterThan(png.count, 2048)
         }
@@ -303,7 +300,7 @@ final class PrepareViewTests: XCTestCase {
         XCTAssertEqual(r.timerNote, "Đồng hồ của phần tự chọn chỉ chạy khi bộ câu hỏi đã sẵn sàng.")
 
         let (window, _) = PrepareViewInspector.host(ScrollView { section })
-        let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 600))
+        let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 600))
         window.isHidden = true
         XCTAssertGreaterThan(png.count, 2048)
     }
@@ -372,7 +369,6 @@ final class PrepareViewTests: XCTestCase {
                 showsActionsInline: true,
                 onStart: {},
                 onContinue: { _ in },
-                onBuyMore: { _ in },
                 onBackToMyExams: {}
             )
             let r = view.rendered
@@ -407,7 +403,6 @@ final class PrepareViewTests: XCTestCase {
             showsActionsInline: true,
             onStart: {},
             onContinue: { _ in },
-            onBuyMore: { _ in },
             onBackToMyExams: {}
         )
         let rEmpty = viewEmpty.rendered
@@ -510,7 +505,6 @@ final class PrepareViewTests: XCTestCase {
             supportContact: support,
             usesNavigationBarChrome: false,
             onOpenAttempt: { _ in },
-            onOpenCheckout: { _ in },
             onOpenMyExams: {}
         )
         let actionNeedOpt = try XCTUnwrap(viewNeedOpt.renderedAction)
@@ -554,7 +548,6 @@ final class PrepareViewTests: XCTestCase {
             supportContact: support,
             usesNavigationBarChrome: false,
             onOpenAttempt: { _ in },
-            onOpenCheckout: { _ in },
             onOpenMyExams: {}
         )
         let preWithContact = try XCTUnwrap(viewWithContact.renderedPreChoice)
@@ -571,7 +564,6 @@ final class PrepareViewTests: XCTestCase {
             supportContact: .empty,
             usesNavigationBarChrome: false,
             onOpenAttempt: { _ in },
-            onOpenCheckout: { _ in },
             onOpenMyExams: {}
         )
         let prePending = try XCTUnwrap(viewPending.renderedPreChoice)
@@ -601,7 +593,6 @@ final class PrepareViewTests: XCTestCase {
             locale: .vi,
             usesNavigationBarChrome: false,
             onOpenAttempt: { attemptId in router.openAttemptAfterStart(attemptId: attemptId) },
-            onOpenCheckout: { _ in },
             onOpenMyExams: {}
         )
         XCTAssertFalse(view1.showsPreChoice, "IN_PROGRESS openAttempt must hide preChoice block")
@@ -641,36 +632,22 @@ final class PrepareViewTests: XCTestCase {
             locale: .vi,
             usesNavigationBarChrome: false,
             onOpenAttempt: { _ in },
-            onOpenCheckout: { _ in },
             onOpenMyExams: {}
         )
         XCTAssertTrue(view2.isShowingWaiting)
     }
 
     func testExhausted() async throws {
-        let cases: [(source: String, servingStatus: String, expectedDesc: String, expectsBuyMore: Bool)] = [
-            (
-                "CLASS",
-                "PUBLISHED",
-                "Bạn đã dùng hết số lượt được giao cho bài thi này.",
-                false
-            ),
-            (
-                "PURCHASE",
-                "PUBLISHED",
-                "Bạn có thể mua thêm lượt để tiếp tục luyện tập bài thi này.",
-                true
-            ),
-            (
-                "PURCHASE",
-                "DISCONTINUED",
-                "Bài thi này đã ngừng mở bán nên không thể mua thêm lượt.",
-                false
-            )
+        let cases: [(source: String, servingStatus: String, expectedDesc: String?)] = [
+            ("CLASS", "PUBLISHED", "Bạn đã dùng hết số lượt được giao cho bài thi này."),
+            ("CLASS", "DISCONTINUED", "Bạn đã dùng hết số lượt được giao cho bài thi này."),
+            ("PURCHASE", "PUBLISHED", nil),
+            ("PURCHASE", "DISCONTINUED", nil),
+            ("COMPENSATION", "PUBLISHED", nil)
         ]
 
         for entry in cases {
-            let (data, response) = try PrepareTestFixtures.makeExhaustedPrepareData(
+            let (data, _) = try PrepareTestFixtures.makeExhaustedPrepareData(
                 source: entry.source,
                 servingStatus: entry.servingStatus
             )
@@ -679,7 +656,6 @@ final class PrepareViewTests: XCTestCase {
             }
             defer { PrepareTestStackFactory.cleanup(stack) }
 
-            let router = AppRouter(initialDestination: .myExams, initialRoute: .prepare(entitlementId: "ent-ex"))
             let vm = PrepareViewModel(entitlementId: "ent-ex", api: stack.api)
             await vm.loadIfNeeded()
 
@@ -688,25 +664,14 @@ final class PrepareViewTests: XCTestCase {
                 locale: .vi,
                 usesNavigationBarChrome: false,
                 onOpenAttempt: { _ in },
-                onOpenCheckout: { code in router.openCheckout(code: code) },
                 onOpenMyExams: {}
             )
+            let label = "\(entry.source)/\(entry.servingStatus)"
             let action = try XCTUnwrap(view.renderedAction)
-            XCTAssertEqual(action.exhaustedTitle, "Bạn đã dùng hết lượt của bài này.")
-            XCTAssertEqual(action.exhaustedDescription, entry.expectedDesc)
+            XCTAssertEqual(vm.state.gate, .exhausted(isClassAssigned: entry.source == "CLASS"), label)
+            XCTAssertEqual(action.exhaustedTitle, "Bạn đã dùng hết lượt của bài này.", label)
+            XCTAssertEqual(action.exhaustedDescription, entry.expectedDesc, label)
             XCTAssertFalse(action.startEnabled, "Start button must be disabled when exhausted")
-            XCTAssertEqual(action.showsBuyMore, entry.expectsBuyMore)
-
-            if entry.expectsBuyMore {
-                XCTAssertEqual(action.buyMoreTitle, "Mua thêm lượt")
-                view.onOpenCheckout(response.examCode)
-                XCTAssertTrue(
-                    router.path(for: .myExams).contains(.checkout(code: response.examCode)),
-                    "Buy more must open checkout/{code} route"
-                )
-            } else {
-                XCTAssertNil(action.buyMoreTitle)
-            }
         }
     }
 
@@ -779,7 +744,6 @@ final class PrepareViewTests: XCTestCase {
                 supportContact: support,
                 usesNavigationBarChrome: false,
                 onOpenAttempt: { _ in },
-                onOpenCheckout: { _ in },
                 onOpenMyExams: {}
             )
             let action = try XCTUnwrap(view.renderedAction)

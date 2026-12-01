@@ -162,7 +162,9 @@ class ReviewAssetsTest {
         composeRule.waitUntil(5_000L) {
             server.requestCount("GET", stemAssetPath) >= 1 &&
                 server.requestCount("GET", solAssetPath) >= 1 &&
-                server.requestCount("GET", missingAssetPath) >= 1
+                server.requestCount("GET", missingAssetPath) >= 1 &&
+                // The server records a request before the client has read the body and cached it.
+                assetSource.memoryCacheEntryCount() >= 2
         }
 
         val stemReq = server.lastRequest("GET", stemAssetPath)

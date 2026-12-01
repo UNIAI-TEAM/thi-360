@@ -1,8 +1,6 @@
 package vn.unicom.thi360.shell
 
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.navigation.compose.rememberNavController
@@ -14,9 +12,6 @@ import org.robolectric.annotation.Config
 import vn.unicom.thi360.core.legal.LegalId
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
-import vn.unicom.thi360.feature.catalog.CatalogTestFixtures
-import vn.unicom.thi360.feature.catalog.LocalCatalogDependencies
-import vn.unicom.thi360.feature.catalog.ProductDetailTestTags
 import vn.unicom.thi360.shell.routes.AppNavigator
 import vn.unicom.thi360.shell.routes.AppRoute
 
@@ -30,47 +25,25 @@ class RoutePlaceholderTest {
     @Config(qualifiers = "w412dp-h915dp")
     fun everyRouteOpenedViaAppNavigatorRendersPlaceholderWithTypedParams() {
         var navigator: AppNavigator? = null
-        val catalogDeps = CatalogTestFixtures.createDeterministicFixtureDependencies()
 
         composeRule.setContent {
             val navController = rememberNavController()
             val appNav = AppNavigator(navController)
             navigator = appNav
-            CompositionLocalProvider(LocalCatalogDependencies provides catalogDeps) {
-                Thi360App(
-                    preferences = AppPreferences(locale = AppLocale.VI),
-                    navController = navController,
-                    navigator = appNav,
-                )
-            }
+            Thi360App(
+                preferences = AppPreferences(locale = AppLocale.VI),
+                navController = navController,
+                navigator = appNav,
+            )
         }
 
         val nav = checkNotNull(navigator)
 
-        composeRule.runOnIdle { nav.openProduct("TOEIC-2026") }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(ProductDetailTestTags.SCREEN).assertIsDisplayed()
-        composeRule.onNodeWithTag(ProductDetailTestTags.PRODUCT_CODE)
-            .assertTextContains("TOEIC-2026", substring = true)
-
-        composeRule.runOnIdle { nav.openCheckout("TOEIC-2026", seenVersionNo = 2, seenPrice = 150_000L) }
-        composeRule.onNodeWithTag(vn.unicom.thi360.feature.payment.ui.PaymentTestTags.CHECKOUT_SCREEN).assertIsDisplayed()
-
-        composeRule.runOnIdle { nav.openPaymentResult(AppRoute.PaymentResult.ByOrder("ORD-77")) }
-        composeRule.onNodeWithTag(vn.unicom.thi360.feature.payment.ui.PaymentTestTags.RESULT_SCREEN).assertIsDisplayed()
-
-        composeRule.runOnIdle {
-            nav.openPaymentResult(
-                AppRoute.PaymentResult.ByReturnLink("https://thi360.zone17.click/return?vnp_ResponseCode=00"),
-            )
-        }
-        composeRule.onNodeWithTag(vn.unicom.thi360.feature.payment.ui.PaymentTestTags.RESULT_SCREEN).assertIsDisplayed()
-
         composeRule.runOnIdle { nav.openOrders() }
-        composeRule.onNodeWithTag(vn.unicom.thi360.feature.payment.ui.PaymentTestTags.ORDERS_SCREEN).assertIsDisplayed()
+        composeRule.onNodeWithTag(vn.unicom.thi360.feature.orders.ui.PaymentTestTags.ORDERS_SCREEN).assertIsDisplayed()
 
         composeRule.runOnIdle { nav.openOrder("ORD-88") }
-        composeRule.onNodeWithTag(vn.unicom.thi360.feature.payment.ui.PaymentTestTags.ORDER_DETAIL_SCREEN).assertIsDisplayed()
+        composeRule.onNodeWithTag(vn.unicom.thi360.feature.orders.ui.PaymentTestTags.ORDER_DETAIL_SCREEN).assertIsDisplayed()
 
         composeRule.runOnIdle { nav.openPrepare("ent-99") }
         composeRule.onNodeWithTag(vn.unicom.thi360.feature.prepare.PrepareTestTags.SCREEN).assertIsDisplayed()

@@ -228,13 +228,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HSA & QDA Aptitude Exam Preparation"
+            "value" : "Practice for aptitude, admission and high school graduation exams"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Luyện thi đánh giá năng lực HSA và QDA"
+            "value" : "Luyện thi đánh giá năng lực, tuyển sinh và tốt nghiệp THPT"
           }
         }
       }

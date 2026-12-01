@@ -19,6 +19,14 @@ export {
   type StartAttemptRequest,
   type StartAttemptResponse,
 } from "./api";
+export {
+  type AutoRestartOutcome,
+  type AutoRetryChain,
+  carryAutoRetryChain,
+  clearCarriedAutoRetryChain,
+  NEW_AUTO_RETRY_CHAIN,
+  readCarriedAutoRetryChain,
+} from "./auto-retry";
 export { resolveSelectedPathMetrics, type SelectedPathMetrics } from "./metrics";
 export { PreparePageClient, PrepareView, type PrepareViewProps } from "./prepare-view";
 export {

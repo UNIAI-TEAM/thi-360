@@ -1,0 +1,4 @@
+/thi360-perf-api-1-1 sha256:dd7e283989e07fd8acaeeaab017651e49d2c8bb8d516cf0ab4c14d8faf9b3831
+/thi360-perf-worker-1 sha256:dd7e283989e07fd8acaeeaab017651e49d2c8bb8d516cf0ab4c14d8faf9b3831
+/thi360-perf-web-student-1 sha256:51e83f43c7642d156ad7b52d6f824cc60a14482ecbf04ebdfc67d3fe88f5ff2e
+SPRING_PROFILES_ACTIVE=worker

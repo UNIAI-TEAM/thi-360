@@ -17,9 +17,7 @@ final class LoginFlowUITests: XCTestCase {
         let apiDir = repoRoot.appendingPathComponent("contracts/mobile/api", isDirectory: true)
         let loginBody = try Data(contentsOf: authDir.appendingPathComponent("login-200.json"))
         let refreshBody = try Data(contentsOf: authDir.appendingPathComponent("refresh-200.json"))
-        let filtersBody = try Data(contentsOf: apiDir.appendingPathComponent("storefront-filters-200.json"))
-        let productsBody = try Data(contentsOf: apiDir.appendingPathComponent("storefront-products-list-200.json"))
-        let accessBody = try Data(contentsOf: apiDir.appendingPathComponent("exam-access-query-200.json"))
+        let myExamsBody = try Data(contentsOf: apiDir.appendingPathComponent("my-exams-list-200.json"))
 
         let mockServer = try LocalFixtureHTTPServer { method, path in
             if method == "POST", path == "/api/v1/auth/mobile/login" {
@@ -28,14 +26,8 @@ final class LoginFlowUITests: XCTestCase {
             if method == "POST", path == "/api/v1/auth/mobile/refresh" {
                 return (200, refreshBody)
             }
-            if method == "GET", path == "/api/v1/public/storefront/filters" {
-                return (200, filtersBody)
-            }
-            if method == "GET", path == "/api/v1/public/storefront/products" {
-                return (200, productsBody)
-            }
-            if method == "POST", path == "/api/v1/me/exam-access/query" {
-                return (200, accessBody)
+            if method == "GET", path == "/api/v1/me/exams" {
+                return (200, myExamsBody)
             }
             return (404, Data(#"{"code":"NOT_FOUND","message":"Not found","fieldErrors":[],"traceId":"0"}"#.utf8))
         }
@@ -100,12 +92,12 @@ final class LoginFlowUITests: XCTestCase {
 
         submitButton.tap()
 
-        let homeHeading = app.staticTexts["catalog.heading"].firstMatch
+        let myExamsHeading = app.staticTexts["myExams.heading"].firstMatch
         XCTAssertTrue(
-            homeHeading.waitForExistence(timeout: 8),
-            "Successful login must navigate to Home catalog destination"
+            myExamsHeading.waitForExistence(timeout: 8),
+            "Successful login must navigate to My Exams"
         )
-        XCTAssertEqual(homeHeading.label, "Chọn bài thi")
+        XCTAssertEqual(myExamsHeading.label, "Bài thi của tôi")
         XCTAssertTrue(
             server.recordedPaths.contains("POST /api/v1/auth/mobile/login"),
             "Expected login call to local fixture server, got: \(server.recordedPaths)"
@@ -121,12 +113,12 @@ final class LoginFlowUITests: XCTestCase {
         ]
         relaunched.launch()
 
-        let relaunchedHeading = relaunched.staticTexts["catalog.heading"].firstMatch
+        let relaunchedHeading = relaunched.staticTexts["myExams.heading"].firstMatch
         XCTAssertTrue(
             relaunchedHeading.waitForExistence(timeout: 8),
-            "Relaunching after successful login must open directly into Home without showing Login screen"
+            "Relaunching after successful login must open directly into My Exams without showing Login screen"
         )
-        XCTAssertEqual(relaunchedHeading.label, "Chọn bài thi")
+        XCTAssertEqual(relaunchedHeading.label, "Bài thi của tôi")
         XCTAssertFalse(relaunched.textFields["login.identifierField"].exists)
     }
 }

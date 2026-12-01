@@ -30,6 +30,9 @@ class TrustedProxyTomcatIT extends AbstractIntegrationTest {
     @Autowired
     private StringRedisTemplate redisTemplate;
 
+    @Autowired
+    private SecurityProperties securityProperties;
+
     @BeforeEach
     @AfterEach
     void cleanupRateLimitBuckets() {
@@ -42,7 +45,7 @@ class TrustedProxyTomcatIT extends AbstractIntegrationTest {
     void remoteIpValveAndRateLimitFilterAgreeOnRealTomcatPort() {
         String clientA = CLIENT_A;
         String clientB = CLIENT_B;
-        for (int i = 1; i <= 20; i++) {
+        for (int i = 1; i <= securityProperties.rateLimit().loginPerIpLimit(); i++) {
             ResponseEntity<String> res = postLogin(clientA + ", 172.18.0.5");
             assertThat(res.getStatusCode()).isNotEqualTo(HttpStatus.TOO_MANY_REQUESTS);
         }

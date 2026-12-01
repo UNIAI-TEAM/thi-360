@@ -72,7 +72,7 @@ class BrandMarkUsageTest {
         composeRule.setContent {
             Thi360App(
                 preferences = AppPreferences(locale = AppLocale.VI),
-                startDestination = Destination.Home.route,
+                startDestination = Destination.MyExams.route,
             )
         }
         composeRule.onNodeWithTag(BrandMarkTestTags.CONTAINER).assertIsDisplayed()

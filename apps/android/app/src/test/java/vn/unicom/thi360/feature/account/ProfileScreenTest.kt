@@ -412,7 +412,7 @@ class ProfileScreenTest {
 
         composeRule.onNodeWithTag(ProfileTestTags.FULL_NAME_FIELD).performScrollTo().performTextClearance()
         composeRule.onNodeWithTag(ProfileTestTags.FULL_NAME_FIELD).performTextInput("Tab Draft Name")
-        composeRule.onNodeWithTag(vn.unicom.thi360.shell.ShellTestTags.navItem(Destination.Home)).performClick()
+        composeRule.onNodeWithTag(vn.unicom.thi360.shell.ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.onNodeWithTag(vn.unicom.thi360.shell.ShellTestTags.navItem(Destination.Account)).performClick()
         composeRule.waitUntil(timeoutMillis = 10_000) {
             runCatching {

@@ -12,6 +12,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.TextView
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -22,7 +23,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,9 +35,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -48,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import vn.unicom.thi360.R
 import vn.unicom.thi360.feature.richcontent.assets.AttemptAssetSource
@@ -60,6 +67,12 @@ import vn.unicom.thi360.feature.richcontent.model.RichDocument
 import vn.unicom.thi360.feature.richcontent.model.RichInline
 
 private const val MAX_VISUAL_LIST_DEPTH = 6
+private val FORMULA_INLINE_OVERFLOW_MARGIN_DP = 130.dp
+private val FORMULA_BLOCK_OVERFLOW_MARGIN_DP = 80.dp
+private val FORMULA_MIN_INLINE_THRESHOLD_DP = 100.dp
+private val FORMULA_MIN_BLOCK_THRESHOLD_DP = 140.dp
+private val WIDE_SCREEN_MIN_DP = 600.dp
+private val WIDE_PANE_SAFE_WIDTH_DP = 340.dp
 
 @Composable
 fun RichContentView(
@@ -76,22 +89,53 @@ fun RichContentView(
     val resolvedEngine = formulaEngine ?: rememberDefaultFormulaEngine()
     val effectiveBlankStart = if (blankNumberStart != 1) blankNumberStart else document.blankNumberStart
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag(RichContentTestTags.ROOT),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        RichBlocksColumn(
-            blocks = document.blocks,
-            assets = assets,
-            mode = mode,
-            slots = slots,
-            effectiveBlankStart = effectiveBlankStart,
-            formulaEngine = resolvedEngine,
-            palette = palette,
-            textSizeSp = textSizeSp,
-        )
+    if (document.blocks.size == 1) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag(RichContentTestTags.ROOT),
+        ) {
+            RichBlockItem(
+                block = document.blocks[0],
+                assets = assets,
+                mode = mode,
+                slots = slots,
+                effectiveBlankStart = effectiveBlankStart,
+                formulaEngine = resolvedEngine,
+                palette = palette,
+                textSizeSp = textSizeSp,
+                listDepth = 0,
+                forceBold = false,
+                alignEnd = false,
+                tabularNums = false,
+                insideTableCell = false,
+            )
+        }
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag(RichContentTestTags.ROOT),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            document.blocks.forEach { block ->
+                RichBlockItem(
+                    block = block,
+                    assets = assets,
+                    mode = mode,
+                    slots = slots,
+                    effectiveBlankStart = effectiveBlankStart,
+                    formulaEngine = resolvedEngine,
+                    palette = palette,
+                    textSizeSp = textSizeSp,
+                    listDepth = 0,
+                    forceBold = false,
+                    alignEnd = false,
+                    tabularNums = false,
+                    insideTableCell = false,
+                )
+            }
+        }
     }
 }
 
@@ -172,7 +216,7 @@ private fun RichBlockItem(
             val density = LocalDensity.current
             val textSizePx = textSizeSp * density.density * density.fontScale
             val result = remember(block.formula, textSizePx, palette.text, formulaEngine) {
-                formulaEngine.render(block.formula, textSizePx, palette.text.toArgb())
+                FormulaRenderCache.render(formulaEngine, block.formula, textSizePx, palette.text.toArgb())
             }
             RichFormulaBlockView(
                 formula = block.formula,
@@ -550,7 +594,6 @@ internal fun RichFormulaBlockView(
     insideTableCell: Boolean = false,
 ) {
     val delimited = formula.delimitedSource()
-    val scrollState = rememberScrollState()
     val scrollDesc = stringResource(R.string.richcontent_formula_scroll_region)
     val baseModifier = (if (insideTableCell) Modifier else Modifier.fillMaxWidth())
         .semantics {
@@ -573,9 +616,9 @@ internal fun RichFormulaBlockView(
                 is FormulaRenderResult.Rendered -> {
                     AndroidView(
                         factory = { ctx -> FormulaDrawableView(ctx) },
+                        onReset = { view -> view.clearRendered() },
                         update = { view ->
-                            view.updateRendered(result)
-                            view.contentDescription = delimited
+                            view.updateRendered(result, delimited)
                         },
                     )
                 }
@@ -601,6 +644,36 @@ internal fun RichFormulaBlockView(
         return
     }
 
+    val density = LocalDensity.current
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
+    val effectiveContainerDp = if (screenWidthDp >= WIDE_SCREEN_MIN_DP) {
+        minOf(screenWidthDp, WIDE_PANE_SAFE_WIDTH_DP)
+    } else {
+        screenWidthDp
+    }
+    val blockThresholdDp = (effectiveContainerDp - FORMULA_BLOCK_OVERFLOW_MARGIN_DP)
+        .coerceAtLeast(FORMULA_MIN_BLOCK_THRESHOLD_DP)
+    val overflowThresholdPx = with(density) { blockThresholdDp.roundToPx() }
+    if (result is FormulaRenderResult.Rendered && result.width <= overflowThresholdPx) {
+        val widthDp = with(density) { max(1, result.width).toDp() }
+        val heightDp = with(density) { max(1, result.ascent + result.descent).toDp() }
+        Box(
+            modifier = baseModifier.padding(vertical = 4.dp),
+            contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart,
+        ) {
+            Canvas(
+                modifier = Modifier.size(width = widthDp, height = heightDp),
+            ) {
+                drawIntoCanvas { canvas ->
+                    result.drawable.setBounds(0, 0, result.width, result.ascent + result.descent)
+                    result.drawable.draw(canvas.nativeCanvas)
+                }
+            }
+        }
+        return
+    }
+
+    val scrollState = rememberScrollState()
     BoxWithConstraints(modifier = baseModifier) {
         val availableWidthPx = constraints.maxWidth.takeIf { it != Constraints.Infinity } ?: Int.MAX_VALUE
         when (result) {
@@ -621,13 +694,26 @@ internal fun RichFormulaBlockView(
                     modifier = scrollModifier.padding(vertical = 4.dp),
                     contentAlignment = alignment,
                 ) {
-                    AndroidView(
-                        factory = { ctx -> FormulaDrawableView(ctx) },
-                        update = { view ->
-                            view.updateRendered(result)
-                            view.contentDescription = delimited
-                        },
-                    )
+                    if (overflows) {
+                        AndroidView(
+                            factory = { ctx -> FormulaDrawableView(ctx) },
+                            onReset = { view -> view.clearRendered() },
+                            update = { view ->
+                                view.updateRendered(result, delimited)
+                            },
+                        )
+                    } else {
+                        val widthDp = with(density) { max(1, result.width).toDp() }
+                        val heightDp = with(density) { max(1, result.ascent + result.descent).toDp() }
+                        Canvas(
+                            modifier = Modifier.size(width = widthDp, height = heightDp),
+                        ) {
+                            drawIntoCanvas { canvas ->
+                                result.drawable.setBounds(0, 0, result.width, result.ascent + result.descent)
+                                result.drawable.draw(canvas.nativeCanvas)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -663,10 +749,19 @@ internal fun RichFormulaBlockView(
 private class FormulaDrawableView(context: android.content.Context) : View(context) {
     private var rendered: FormulaRenderResult.Rendered? = null
 
-    fun updateRendered(value: FormulaRenderResult.Rendered) {
+    fun updateRendered(value: FormulaRenderResult.Rendered, accessibleLabel: String) {
+        if (contentDescription != accessibleLabel) {
+            contentDescription = accessibleLabel
+        }
+        if (rendered == value) return
         rendered = value
         requestLayout()
         invalidate()
+    }
+
+    fun clearRendered() {
+        rendered = null
+        contentDescription = null
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -706,30 +801,92 @@ internal fun RichParagraphView(
     val density = LocalDensity.current
     val textSizePx = textSizeSp * density.density * density.fontScale
 
-    if (insideTableCell) {
-        RichParagraphSegments(
+    val unboundedPlan = remember(
+        inlines,
+        palette,
+        density.density,
+        effectiveBlankStart,
+        formulaEngine,
+        textSizePx,
+        textColorArgb,
+    ) {
+        RichInlineLayoutPlanner.planUnboundedParagraph(
             inlines = inlines,
-            availableWidthPx = 0,
-            assets = assets,
-            slots = slots,
+            palette = palette,
+            density = density.density,
             effectiveBlankStart = effectiveBlankStart,
             formulaEngine = formulaEngine,
-            palette = palette,
-            textSizeSp = textSizeSp,
             textSizePx = textSizePx,
-            textColorArgb = textColorArgb,
-            forceBold = forceBold,
-            gravity = gravity,
-            tabularNums = tabularNums,
-            lineSpacingMultiplier = lineSpacingMultiplier,
-            insideTableCell = true,
+            baseTextColorArgb = textColorArgb,
         )
+    }
+
+    val minThresholdPx = with(density) { FORMULA_MIN_INLINE_THRESHOLD_DP.roundToPx() }
+    val needsOverflowMeasure = if (insideTableCell || unboundedPlan.maxFormulaWidthPx <= minThresholdPx) {
+        false
+    } else {
+        val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
+        val effectiveContainerDp = if (screenWidthDp >= WIDE_SCREEN_MIN_DP) {
+            minOf(screenWidthDp, WIDE_PANE_SAFE_WIDTH_DP)
+        } else {
+            screenWidthDp
+        }
+        val inlineThresholdDp = (effectiveContainerDp - FORMULA_INLINE_OVERFLOW_MARGIN_DP)
+            .coerceAtLeast(FORMULA_MIN_INLINE_THRESHOLD_DP)
+        unboundedPlan.maxFormulaWidthPx > with(density) { inlineThresholdDp.roundToPx() }
+    }
+
+    if (!needsOverflowMeasure) {
+        val singleFormula = if (!insideTableCell && slots.isEmpty()) unboundedPlan.singleRenderedFormula else null
+        if (singleFormula != null) {
+            RichSingleFormulaParagraph(
+                formula = singleFormula.first,
+                rendered = singleFormula.second,
+                textSizePx = textSizePx,
+                forceBold = forceBold,
+                gravity = gravity,
+            )
+            return
+        }
+        val fastBuilt = if (slots.isEmpty()) unboundedPlan.singleTextBuilt else null
+        if (fastBuilt != null) {
+            RichNativeTextView(
+                built = fastBuilt,
+                textSizePx = textSizePx,
+                textColorArgb = textColorArgb,
+                forceBold = forceBold,
+                gravity = gravity,
+                tabularNums = tabularNums,
+                lineSpacingMultiplier = lineSpacingMultiplier,
+                fillMaxWidth = true,
+            )
+        } else {
+            RichParagraphSegments(
+                inlines = inlines,
+                availableWidthPx = 0,
+                precomputedSegments = unboundedPlan.segments,
+                assets = assets,
+                slots = slots,
+                effectiveBlankStart = effectiveBlankStart,
+                formulaEngine = formulaEngine,
+                palette = palette,
+                textSizeSp = textSizeSp,
+                textSizePx = textSizePx,
+                textColorArgb = textColorArgb,
+                forceBold = forceBold,
+                gravity = gravity,
+                tabularNums = tabularNums,
+                lineSpacingMultiplier = lineSpacingMultiplier,
+                insideTableCell = insideTableCell,
+            )
+        }
     } else {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val availableWidthPx = if (constraints.hasBoundedWidth) constraints.maxWidth else 0
             RichParagraphSegments(
                 inlines = inlines,
                 availableWidthPx = availableWidthPx,
+                precomputedSegments = null,
                 assets = assets,
                 slots = slots,
                 effectiveBlankStart = effectiveBlankStart,
@@ -752,6 +909,7 @@ internal fun RichParagraphView(
 private fun RichParagraphSegments(
     inlines: List<RichInline>,
     availableWidthPx: Int,
+    precomputedSegments: List<ParagraphSegment>?,
     assets: AttemptAssetSource?,
     slots: Map<String, @Composable () -> Unit>,
     effectiveBlankStart: Int,
@@ -767,7 +925,7 @@ private fun RichParagraphSegments(
     insideTableCell: Boolean,
 ) {
     val density = LocalDensity.current
-    val segments = remember(inlines, availableWidthPx, textSizePx, palette, formulaEngine) {
+    val segments = precomputedSegments ?: remember(inlines, availableWidthPx, textSizePx, palette, formulaEngine, textColorArgb) {
         RichInlineLayoutPlanner.splitIntoSegments(
             inlines = inlines,
             availableWidthPx = availableWidthPx,
@@ -775,95 +933,345 @@ private fun RichParagraphSegments(
             palette = palette,
             density = density.density,
             formulaEngine = formulaEngine,
+            textColorArgb = textColorArgb,
         )
     }
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        segments.forEach { segment ->
-            when (segment) {
-                is ParagraphSegment.OverflowFormula -> {
-                    RichFormulaBlockView(
-                        formula = segment.formula,
-                        result = segment.result,
-                        palette = palette,
-                        textSizeSp = textSizeSp,
-                        centered = false,
-                        insideTableCell = insideTableCell,
-                    )
-                }
+    if (segments.size == 1) {
+        RichParagraphSegmentItem(
+            segment = segments[0],
+            assets = assets,
+            slots = slots,
+            effectiveBlankStart = effectiveBlankStart,
+            formulaEngine = formulaEngine,
+            palette = palette,
+            density = density.density,
+            textSizeSp = textSizeSp,
+            textSizePx = textSizePx,
+            textColorArgb = textColorArgb,
+            forceBold = forceBold,
+            gravity = gravity,
+            tabularNums = tabularNums,
+            lineSpacingMultiplier = lineSpacingMultiplier,
+            insideTableCell = insideTableCell,
+        )
+    } else if (segments.isNotEmpty()) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            segments.forEach { segment ->
+                RichParagraphSegmentItem(
+                    segment = segment,
+                    assets = assets,
+                    slots = slots,
+                    effectiveBlankStart = effectiveBlankStart,
+                    formulaEngine = formulaEngine,
+                    palette = palette,
+                    density = density.density,
+                    textSizeSp = textSizeSp,
+                    textSizePx = textSizePx,
+                    textColorArgb = textColorArgb,
+                    forceBold = forceBold,
+                    gravity = gravity,
+                    tabularNums = tabularNums,
+                    lineSpacingMultiplier = lineSpacingMultiplier,
+                    insideTableCell = insideTableCell,
+                )
+            }
+        }
+    }
+}
 
-                is ParagraphSegment.InlineImage -> {
-                    RichImageView(
-                        image = segment.image,
-                        figureWidth = FigureWidth.Full,
-                        zoomable = false,
-                        captionText = null,
-                        assets = assets,
-                        palette = palette,
-                    )
-                }
+@Composable
+private fun RichParagraphSegmentItem(
+    segment: ParagraphSegment,
+    assets: AttemptAssetSource?,
+    slots: Map<String, @Composable () -> Unit>,
+    effectiveBlankStart: Int,
+    formulaEngine: FormulaEngine,
+    palette: RichContentPalette,
+    density: Float,
+    textSizeSp: Float,
+    textSizePx: Float,
+    textColorArgb: Int,
+    forceBold: Boolean,
+    gravity: Int,
+    tabularNums: Boolean,
+    lineSpacingMultiplier: Float,
+    insideTableCell: Boolean,
+) {
+    when (segment) {
+        is ParagraphSegment.OverflowFormula -> {
+            RichFormulaBlockView(
+                formula = segment.formula,
+                result = segment.result,
+                palette = palette,
+                textSizeSp = textSizeSp,
+                centered = false,
+                insideTableCell = insideTableCell,
+            )
+        }
 
-                is ParagraphSegment.TextRun -> {
-                    val activeSlots = segment.inlines
+        is ParagraphSegment.InlineImage -> {
+            RichImageView(
+                image = segment.image,
+                figureWidth = FigureWidth.Full,
+                zoomable = false,
+                captionText = null,
+                assets = assets,
+                palette = palette,
+            )
+        }
+
+        is ParagraphSegment.TextRun -> {
+            val activeSlots = remember(segment.inlines, slots) {
+                if (slots.isEmpty()) {
+                    emptyList()
+                } else {
+                    segment.inlines
                         .filterIsInstance<RichInline.Slot>()
                         .map { it.id }
                         .filter { it in slots }
                         .distinct()
-
-                    if (activeSlots.isEmpty()) {
-                        val built = remember(
-                            segment,
-                            palette,
-                            density.density,
-                            effectiveBlankStart,
-                            formulaEngine,
-                            textSizePx,
-                            textColorArgb,
-                        ) {
-                            RichInlineLayoutPlanner.buildSpannable(
-                                inlines = segment.inlines,
-                                preRenderedFormulas = segment.preRenderedFormulas,
-                                palette = palette,
-                                density = density.density,
-                                effectiveBlankStart = effectiveBlankStart,
-                                slotSizes = emptyMap(),
-                                formulaEngine = formulaEngine,
-                                textSizePx = textSizePx,
-                                baseTextColorArgb = textColorArgb,
-                            )
-                        }
-                        RichNativeTextView(
-                            built = built,
-                            textSizePx = textSizePx,
-                            textColorArgb = textColorArgb,
-                            forceBold = forceBold,
-                            gravity = gravity,
-                            tabularNums = tabularNums,
-                            lineSpacingMultiplier = lineSpacingMultiplier,
-                            fillMaxWidth = true,
-                        )
-                    } else {
-                        RichParagraphWithSlots(
-                            segment = segment,
-                            activeSlotIds = activeSlots,
-                            slots = slots,
-                            palette = palette,
-                            density = density.density,
-                            effectiveBlankStart = effectiveBlankStart,
-                            formulaEngine = formulaEngine,
-                            textSizePx = textSizePx,
-                            textColorArgb = textColorArgb,
-                            forceBold = forceBold,
-                            gravity = gravity,
-                            tabularNums = tabularNums,
-                            lineSpacingMultiplier = lineSpacingMultiplier,
-                        )
-                    }
                 }
             }
+
+            if (activeSlots.isEmpty()) {
+                val built = remember(
+                    segment,
+                    palette,
+                    density,
+                    effectiveBlankStart,
+                    formulaEngine,
+                    textSizePx,
+                    textColorArgb,
+                ) {
+                    RichInlineLayoutPlanner.buildSpannable(
+                        inlines = segment.inlines,
+                        preRenderedFormulas = segment.preRenderedFormulas,
+                        palette = palette,
+                        density = density,
+                        effectiveBlankStart = effectiveBlankStart,
+                        slotSizes = emptyMap(),
+                        formulaEngine = formulaEngine,
+                        textSizePx = textSizePx,
+                        baseTextColorArgb = textColorArgb,
+                    )
+                }
+                RichNativeTextView(
+                    built = built,
+                    textSizePx = textSizePx,
+                    textColorArgb = textColorArgb,
+                    forceBold = forceBold,
+                    gravity = gravity,
+                    tabularNums = tabularNums,
+                    lineSpacingMultiplier = lineSpacingMultiplier,
+                    fillMaxWidth = true,
+                )
+            } else {
+                RichParagraphWithSlots(
+                    segment = segment,
+                    activeSlotIds = activeSlots,
+                    slots = slots,
+                    palette = palette,
+                    density = density,
+                    effectiveBlankStart = effectiveBlankStart,
+                    formulaEngine = formulaEngine,
+                    textSizePx = textSizePx,
+                    textColorArgb = textColorArgb,
+                    forceBold = forceBold,
+                    gravity = gravity,
+                    tabularNums = tabularNums,
+                    lineSpacingMultiplier = lineSpacingMultiplier,
+                )
+            }
+        }
+    }
+}
+
+private class RichParagraphTextView(context: android.content.Context) : TextView(context) {
+    private var lastTextSizePx: Float = Float.NaN
+    private var lastTextColorArgb: Int? = null
+    private var lastForceBold: Boolean? = null
+    private var lastGravity: Int? = null
+    private var lastTabularNums: Boolean? = null
+    private var lastLineSpacingMultiplier: Float = Float.NaN
+    private var lastSpannable: android.text.Spanned? = null
+    private var lastAccessibleText: String? = null
+    private var cachedMetricsParams: Any? = null
+
+    init {
+        isClickable = false
+        isLongClickable = false
+        isFocusable = false
+        isSaveEnabled = false
+        isSaveFromParentEnabled = false
+        linksClickable = false
+        autoLinkMask = 0
+        textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
+        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO
+        }
+        includeFontPadding = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            breakStrategy = LineBreaker.BREAK_STRATEGY_SIMPLE
+        }
+        hyphenationFrequency = AndroidLayout.HYPHENATION_FREQUENCY_NONE
+    }
+
+    fun bind(
+        built: BuiltSpannable,
+        textSizePx: Float,
+        textColorArgb: Int,
+        forceBold: Boolean,
+        gravity: Int,
+        tabularNums: Boolean,
+        lineSpacingMultiplier: Float,
+    ) {
+        var metricsChanged = false
+        if (lastTextSizePx != textSizePx) {
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, textSizePx)
+            lastTextSizePx = textSizePx
+            metricsChanged = true
+        }
+        if (lastTextColorArgb != textColorArgb) {
+            setTextColor(textColorArgb)
+            lastTextColorArgb = textColorArgb
+        }
+        if (lastForceBold != forceBold) {
+            typeface = if (forceBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            lastForceBold = forceBold
+            metricsChanged = true
+        }
+        if (lastGravity != gravity) {
+            this.gravity = gravity
+            lastGravity = gravity
+        }
+        if (lastTabularNums != tabularNums) {
+            fontFeatureSettings = if (tabularNums) "tnum" else null
+            lastTabularNums = tabularNums
+            metricsChanged = true
+        }
+        if (lastLineSpacingMultiplier != lineSpacingMultiplier) {
+            setLineSpacing(0f, lineSpacingMultiplier)
+            lastLineSpacingMultiplier = lineSpacingMultiplier
+        }
+        if (metricsChanged) {
+            cachedMetricsParams = null
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !forceBold && !tabularNums) {
+            if (cachedMetricsParams == null) {
+                val params = textMetricsParams
+                cachedMetricsParams = params
+                ParagraphPrecomputer.captureDefaultParams(params, textSizePx)
+            }
+        }
+        if (lastSpannable !== built.spannable) {
+            val appliedPrecomputed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !forceBold && !tabularNums) {
+                val precomputed = built.precomputedText
+                val localParams = cachedMetricsParams as? android.text.PrecomputedText.Params
+                if (precomputed != null && localParams != null && precomputed.params == localParams) {
+                    try {
+                        text = precomputed
+                        true
+                    } catch (_: IllegalArgumentException) {
+                        false
+                    }
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+            if (!appliedPrecomputed) {
+                text = built.spannable
+            }
+            lastSpannable = built.spannable
+        }
+        if (lastAccessibleText != built.accessibleText) {
+            contentDescription = built.accessibleText
+            lastAccessibleText = built.accessibleText
+        }
+    }
+
+    fun resetForReuse() = Unit
+
+    fun release() {
+        text = ""
+        contentDescription = null
+        lastSpannable = null
+        lastAccessibleText = null
+    }
+}
+
+private object SingleFormulaBaseMetrics {
+    private data class Key(val textSizePxBits: Int, val forceBold: Boolean)
+
+    private val lock = Any()
+    private val cache = HashMap<Key, Paint.FontMetricsInt>()
+
+    fun forStyle(textSizePx: Float, forceBold: Boolean): Paint.FontMetricsInt {
+        val key = Key(textSizePx.toRawBits(), forceBold)
+        synchronized(lock) {
+            cache[key]?.let { return it }
+        }
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = textSizePx
+            typeface = if (forceBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        }
+        val fm = paint.fontMetricsInt
+        synchronized(lock) {
+            cache[key]?.let { return it }
+            if (cache.size < 32) {
+                cache[key] = fm
+            }
+        }
+        return fm
+    }
+}
+
+@Composable
+private fun RichSingleFormulaParagraph(
+    formula: RichInline.Formula,
+    rendered: FormulaRenderResult.Rendered,
+    textSizePx: Float,
+    forceBold: Boolean,
+    gravity: Int,
+) {
+    val density = LocalDensity.current
+    val delimited = remember(formula) { formula.delimitedSource() }
+    val baseFm = remember(textSizePx, forceBold) {
+        SingleFormulaBaseMetrics.forStyle(textSizePx, forceBold)
+    }
+    val fmAscent = min(baseFm.ascent, -rendered.ascent)
+    val fmDescent = max(baseFm.descent, rendered.descent)
+    val fmTop = min(baseFm.top, fmAscent)
+    val fmBottom = max(baseFm.bottom, fmDescent)
+    val heightPx = max(1, fmBottom - fmTop)
+    val drawTopY = (-fmTop - rendered.ascent).toFloat()
+    val heightDp = with(density) { heightPx.toDp() }
+
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(heightDp)
+            .semantics { contentDescription = delimited }
+            .testTag(RichContentTestTags.PARAGRAPH),
+    ) {
+        val drawX = when (gravity) {
+            Gravity.END -> (size.width - rendered.width).coerceAtLeast(0f)
+            Gravity.CENTER_HORIZONTAL -> ((size.width - rendered.width) / 2f).coerceAtLeast(0f)
+            else -> 0f
+        }
+        drawIntoCanvas { canvas ->
+            val native = canvas.nativeCanvas
+            val save = native.save()
+            native.translate(drawX, drawTopY)
+            rendered.drawable.setBounds(0, 0, rendered.width, rendered.ascent + rendered.descent)
+            rendered.drawable.draw(native)
+            native.restoreToCount(save)
         }
     }
 }
@@ -885,29 +1293,19 @@ private fun RichNativeTextView(
             .then(if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier)
             .semantics { contentDescription = built.accessibleText }
             .testTag(RichContentTestTags.PARAGRAPH),
-        factory = { ctx ->
-            TextView(ctx).apply {
-                isClickable = false
-                isLongClickable = false
-                isFocusable = false
-                linksClickable = false
-                autoLinkMask = 0
-                includeFontPadding = true
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    breakStrategy = LineBreaker.BREAK_STRATEGY_SIMPLE
-                }
-                hyphenationFrequency = AndroidLayout.HYPHENATION_FREQUENCY_NONE
-            }
-        },
+        factory = { ctx -> RichParagraphTextView(ctx) },
+        onReset = { tv -> tv.resetForReuse() },
+        onRelease = { tv -> tv.release() },
         update = { tv ->
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, textSizePx)
-            tv.setTextColor(textColorArgb)
-            tv.typeface = if (forceBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            tv.gravity = gravity
-            tv.fontFeatureSettings = if (tabularNums) "tnum" else null
-            tv.setLineSpacing(0f, lineSpacingMultiplier)
-            tv.text = built.spannable
-            tv.contentDescription = built.accessibleText
+            tv.bind(
+                built = built,
+                textSizePx = textSizePx,
+                textColorArgb = textColorArgb,
+                forceBold = forceBold,
+                gravity = gravity,
+                tabularNums = tabularNums,
+                lineSpacingMultiplier = lineSpacingMultiplier,
+            )
         },
     )
 }
@@ -979,13 +1377,15 @@ private fun RichParagraphWithSlots(
             typeface = if (forceBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             fontFeatureSettings = if (tabularNums) "tnum" else null
         }
-        val staticLayout = StaticLayout.Builder
+        val staticLayoutBuilder = StaticLayout.Builder
             .obtain(built.spannable, 0, built.spannable.length, textPaint, layoutWidth)
             .setIncludePad(true)
             .setLineSpacing(0f, lineSpacingMultiplier)
-            .setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE)
             .setHyphenationFrequency(AndroidLayout.HYPHENATION_FREQUENCY_NONE)
-            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            staticLayoutBuilder.setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE)
+        }
+        val staticLayout = staticLayoutBuilder.build()
 
         val placedOffsets = built.slotRanges.map { range ->
             val line = staticLayout.getLineForOffset(range.start)

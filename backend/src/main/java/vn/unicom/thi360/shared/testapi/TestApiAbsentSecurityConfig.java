@@ -1,5 +1,6 @@
 package vn.unicom.thi360.shared.testapi;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -20,9 +21,13 @@ import org.springframework.security.web.SecurityFilterChain;
  *
  * <p>Khi bật {@code e2e}, chuỗi này không đăng ký; chuỗi chính cho phép ẩn danh (xem
  * {@code SecurityConfig}) và {@link TestApiController} tự trả lời.
+ *
+ * <p>Tiến trình không có máy chủ web (profile {@code worker} riêng) không có đường nào để chặn, và
+ * {@code MvcRequestMatcher} của chuỗi cần {@code HandlerMappingIntrospector} của MVC.
  */
 @Configuration(proxyBeanMethods = false)
 @Profile("!" + TestApiPaths.E2E_PROFILE)
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class TestApiAbsentSecurityConfig {
 
     @Bean

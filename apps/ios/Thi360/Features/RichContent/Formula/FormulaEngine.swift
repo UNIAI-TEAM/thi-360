@@ -166,19 +166,20 @@ final class SwaTexFormulaEngine: FormulaEngine, @unchecked Sendable {
         }
         let style: MathStyle = (formula.display == .block) ? .display : .text
         do {
-            let list = try SwaTexEngine.displayList(
-                for: formula.source,
-                style: style,
-                color: swaColor
-            )
+            let chargeLayout = try selectChargeSigns(source: formula.source, style: style, color: swaColor)
+            let list = chargeLayout.list
             guard !list.truncated else {
                 return .unsupported(source: formula.delimitedSource)
             }
             let options = RenderOptions(fontSize: pointSize, padding: 0, backgroundColor: nil)
             let metrics = DisplayListRenderer.metrics(for: list, options: options)
-            guard let cgImage = ImageRenderer.image(
-                for: list,
+            let boldGlyphs = chargeLayout.boldGlyphs(options: options)
+            let canvas = FormulaBitmap.canvas(metrics: metrics, boldGlyphs: boldGlyphs, displayScale: displayScale)
+            guard let cgImage = FormulaBitmap.image(
+                list,
                 options: options,
+                boldGlyphs: boldGlyphs,
+                canvas: canvas,
                 displayScale: displayScale
             ) else {
                 return .unsupported(source: formula.delimitedSource)
@@ -187,9 +188,9 @@ final class SwaTexFormulaEngine: FormulaEngine, @unchecked Sendable {
             let image = UIImage(cgImage: cgImage, scale: displayScale, orientation: .up)
             let width = CGFloat(cgImage.width) / displayScale
             let imageHeight = CGFloat(cgImage.height) / displayScale
-            // DisplayListRenderer flips around metrics.height from CG bottom-left origin,
-            // so the math baseline sits exactly `descent` points above the image bottom edge.
-            let descent = max(metrics.height - metrics.baseline, 0)
+            // The formula is bottom-aligned at canvas.maxY, so the math baseline sits exactly
+            // `descent` points above the image bottom edge.
+            let descent = max(canvas.maxY - metrics.baseline, 0)
             let ascent = max(imageHeight - descent, 0)
             return .rendered(image: image, width: width, ascent: ascent, descent: descent)
         } catch {

@@ -92,7 +92,6 @@ fun PrepareScreen(
     onToggleSubject: (String) -> Unit,
     onStartAttempt: () -> Unit,
     onContinueAttempt: (UUID) -> Unit,
-    onBuyMoreAttempts: (String) -> Unit,
     onRetryWaiting: () -> Unit,
     onLeaveWaiting: () -> Unit,
     modifier: Modifier = Modifier,
@@ -168,7 +167,6 @@ fun PrepareScreen(
                 onToggleSubject = onToggleSubject,
                 onStartAttempt = onStartAttempt,
                 onContinueAttempt = onContinueAttempt,
-                onBuyMoreAttempts = onBuyMoreAttempts,
                 formulaEngine = formulaEngine,
             )
         }
@@ -352,7 +350,6 @@ private fun PrepareLoadedBody(
     onToggleSubject: (String) -> Unit,
     onStartAttempt: () -> Unit,
     onContinueAttempt: (UUID) -> Unit,
-    onBuyMoreAttempts: (String) -> Unit,
     formulaEngine: FormulaEngine?,
 ) {
     val shellWidth = LocalShellWidth.current
@@ -434,7 +431,6 @@ private fun PrepareLoadedBody(
                             locale = locale,
                             onStartAttempt = onStartAttempt,
                             onContinueAttempt = onContinueAttempt,
-                            onBuyMoreAttempts = onBuyMoreAttempts,
                             onMyExams = onMyExams,
                         )
                     },
@@ -465,7 +461,6 @@ private fun PrepareLoadedBody(
                     locale = locale,
                     onStartAttempt = onStartAttempt,
                     onContinueAttempt = onContinueAttempt,
-                    onBuyMoreAttempts = onBuyMoreAttempts,
                     onMyExams = onMyExams,
                 )
             }
@@ -970,7 +965,6 @@ private fun ReadyColumnCard(
     locale: AppLocale,
     onStartAttempt: () -> Unit,
     onContinueAttempt: (UUID) -> Unit,
-    onBuyMoreAttempts: (String) -> Unit,
     onMyExams: () -> Unit,
 ) {
     val colors = Thi360Theme.colors
@@ -1109,11 +1103,6 @@ private fun ReadyColumnCard(
                 }
             } else {
                 if (gate is StartGate.Exhausted) {
-                    val descRes = when (gate.descriptionKind) {
-                        DescriptionKind.Class -> R.string.prepare_exhaustedDescriptionClass
-                        DescriptionKind.Published -> R.string.prepare_exhaustedDescription
-                        DescriptionKind.Discontinued -> R.string.prepare_exhaustedDescriptionDiscontinued
-                    }
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = colors.dangerBg,
@@ -1147,29 +1136,14 @@ private fun ReadyColumnCard(
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = colors.dangerText,
                                 )
-                                Text(
-                                    text = stringResource(descRes),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.textSecondary,
-                                )
+                                if (gate.isClassAssigned) {
+                                    Text(
+                                        text = stringResource(R.string.prepare_exhaustedDescriptionClass),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.textSecondary,
+                                    )
+                                }
                             }
-                        }
-                    }
-
-                    if (gate.canBuyMore) {
-                        OutlinedButton(
-                            onClick = { onBuyMoreAttempts(response.examCode) },
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, colors.borderStrong),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag(PrepareTestTags.BUY_MORE_BUTTON),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.prepare_buyMoreAttempts),
-                                color = colors.text,
-                            )
                         }
                     }
                 }

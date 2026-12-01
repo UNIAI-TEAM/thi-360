@@ -95,7 +95,7 @@ class AttemptDeadlineWorkerTest {
                             return Optional.of(openAttempt(id));
                         });
 
-        when(attemptLifecycleService.advanceOverdueInLock(any(), any(), any()))
+        when(attemptLifecycleService.advanceOverdueInLock(any(), any(), any(), any()))
                 .thenAnswer(
                         inv -> {
                             Attempt attempt = inv.getArgument(0);
@@ -113,7 +113,7 @@ class AttemptDeadlineWorkerTest {
         assertThat(capturedExcluded.get(0)).isEmpty();
         assertThat(capturedExcluded.get(1)).containsExactlyInAnyOrderElementsOf(batch0);
         verify(attemptLifecycleService)
-                .advanceOverdueInLock(argThat(a -> remainingId.equals(a.getId())), any(), any());
+                .advanceOverdueInLock(argThat(a -> remainingId.equals(a.getId())), any(), any(), any());
     }
 
     @Test
@@ -137,7 +137,7 @@ class AttemptDeadlineWorkerTest {
 
         when(attemptRepository.lockInProgressByIdSkipLocked(any()))
                 .thenAnswer(inv -> Optional.of(openAttempt(inv.getArgument(0))));
-        when(attemptLifecycleService.advanceOverdueInLock(any(), any(), any())).thenReturn(true);
+        when(attemptLifecycleService.advanceOverdueInLock(any(), any(), any(), any())).thenReturn(true);
 
         int progressed = worker.sweepOverdue();
 

@@ -97,10 +97,7 @@
     <string name="prepare_continueAttempt">Continue</string>
 
     <string name="prepare_exhaustedTitle">You have used all attempts for this exam.</string>
-    <string name="prepare_exhaustedDescription">You can buy more attempts to keep practicing this exam.</string>
     <string name="prepare_exhaustedDescriptionClass">You have used all assigned attempts for this exam.</string>
-    <string name="prepare_exhaustedDescriptionDiscontinued">This exam is no longer on sale, so more attempts cannot be purchased.</string>
-    <string name="prepare_buyMoreAttempts">Buy more attempts</string>
 
     <string name="prepare_startCta">Start exam</string>
     <string name="prepare_startErrors_NO_ATTEMPTS_LEFT">You have no attempts left for this exam.</string>

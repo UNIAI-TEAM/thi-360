@@ -105,12 +105,16 @@ class TokenStoreUpgradeTest {
         stack.sessionManager.validateSessionOnLaunch()
         val resolvedId = tokenStore.read()?.accountId
         assertEquals("019320a0-0000-7000-8000-000000000001", resolvedId)
-        assertEquals(resolvedId, stack.sessionManager.currentAccountId.value)
 
         // Once resolved, AccountScopedStoreProvider returns a working store scoped to that accountId.
         val store = storeProvider.current()
         assertNotNull(store)
         assertTrue(store!!.writeString("drafts", "k1", "saved"))
         assertEquals("saved", store.readString("drafts", "k1"))
+
+        // With the stored record gone, only the id the session keeps in memory can answer.
+        tokenStore.clear()
+        assertNull(tokenStore.read())
+        assertEquals(resolvedId, stack.sessionManager.currentAccountIdOrNull())
     }
 }

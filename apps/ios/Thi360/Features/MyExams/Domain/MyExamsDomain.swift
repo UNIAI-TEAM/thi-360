@@ -66,19 +66,15 @@ enum MyExamsLayout {
 enum MyExamCardButtonAction: Equatable, Hashable, Sendable {
     case `continue`(attemptId: String)
     case start(entitlementId: String)
-    case rebuy(code: String)
     case viewResult(attemptId: String)
     case history
-    case buyMore(code: String)
 }
 
 struct MyExamCardButtons: Equatable, Sendable {
     let continueAttemptId: String?
     let startEntitlementId: String?
-    let rebuyCode: String?
     let viewResultAttemptId: String?
     let showsHistory: Bool
-    let buyMoreCode: String?
 
     var hasSecondaryRow: Bool {
         viewResultAttemptId != nil || showsHistory
@@ -91,17 +87,11 @@ struct MyExamCardButtons: Equatable, Sendable {
         } else if let startEntitlementId {
             result.append(.start(entitlementId: startEntitlementId))
         }
-        if let rebuyCode {
-            result.append(.rebuy(code: rebuyCode))
-        }
         if let viewResultAttemptId {
             result.append(.viewResult(attemptId: viewResultAttemptId))
         }
         if showsHistory {
             result.append(.history)
-        }
-        if let buyMoreCode {
-            result.append(.buyMore(code: buyMoreCode))
         }
         return result
     }
@@ -110,8 +100,6 @@ struct MyExamCardButtons: Equatable, Sendable {
 enum CardButtons {
     static func of(_ card: MyExamCard) -> MyExamCardButtons {
         let actionSet = Set(card.actions)
-        let isOnSale = card.saleState == "ON_SALE"
-        let canPurchase = !card.isClassAssigned && isOnSale && !card.hasPendingFulfillment
 
         let activeAttemptId = trimmedNonEmpty(card.activeAttemptId)
         let entitlementId = trimmedNonEmpty(card.entitlementId)
@@ -119,18 +107,14 @@ enum CardButtons {
 
         let continueAttemptId = (actionSet.contains("CONTINUE") ? activeAttemptId : nil)
         let startEntitlementId = (continueAttemptId == nil && actionSet.contains("START")) ? entitlementId : nil
-        let rebuyCode = (canPurchase && actionSet.contains("REBUY")) ? card.code : nil
         let viewResultAttemptId = (actionSet.contains("VIEW_RESULT") ? resultAttemptId : nil)
         let showsHistory = actionSet.contains("HISTORY")
-        let buyMoreCode = (canPurchase && actionSet.contains("BUY_MORE")) ? card.code : nil
 
         return MyExamCardButtons(
             continueAttemptId: continueAttemptId,
             startEntitlementId: startEntitlementId,
-            rebuyCode: rebuyCode,
             viewResultAttemptId: viewResultAttemptId,
-            showsHistory: showsHistory,
-            buyMoreCode: buyMoreCode
+            showsHistory: showsHistory
         )
     }
 
@@ -146,18 +130,16 @@ enum MyExamMiddleNote: Equatable, Hashable, Sendable {
     case lastAttempt
     case classExhaustedWithHistory
     case classExhausted
-    case discontinuedExhaustedWithHistory
-    case discontinuedExhausted
-    case discontinuedCanStart
+    case exhaustedWithHistory
+    case exhausted
 
     var localizationKey: String {
         switch self {
         case .lastAttempt: "home.notes.lastAttempt"
         case .classExhaustedWithHistory: "home.notes.classExhaustedWithHistory"
         case .classExhausted: "home.notes.classExhausted"
-        case .discontinuedExhaustedWithHistory: "home.notes.discontinuedExhaustedWithHistory"
-        case .discontinuedExhausted: "home.notes.discontinuedExhausted"
-        case .discontinuedCanStart: "home.notes.discontinuedCanStart"
+        case .exhaustedWithHistory: "home.notes.exhaustedWithHistory"
+        case .exhausted: "home.notes.exhausted"
         }
     }
 }
@@ -171,20 +153,17 @@ enum CardNotes {
     static func of(_ card: MyExamCard) -> MyExamCardNotes {
         let buttons = CardButtons.of(card)
         let hasResultOrHistory = buttons.hasSecondaryRow
-        let isOnSale = card.saleState == "ON_SALE"
 
         var middle: [MyExamMiddleNote] = []
         if card.state == "IN_PROGRESS" && card.attemptsLeft == 0 {
             middle.append(.lastAttempt)
         }
-        if card.isClassAssigned && card.state == "EXHAUSTED" {
-            middle.append(hasResultOrHistory ? .classExhaustedWithHistory : .classExhausted)
-        }
-        if !card.isClassAssigned && !isOnSale && card.state == "EXHAUSTED" {
-            middle.append(hasResultOrHistory ? .discontinuedExhaustedWithHistory : .discontinuedExhausted)
-        }
-        if !card.isClassAssigned && !isOnSale && (card.state == "CAN_START" || card.state == "IN_PROGRESS") {
-            middle.append(.discontinuedCanStart)
+        if card.state == "EXHAUSTED" {
+            if card.isClassAssigned {
+                middle.append(hasResultOrHistory ? .classExhaustedWithHistory : .classExhausted)
+            } else {
+                middle.append(hasResultOrHistory ? .exhaustedWithHistory : .exhausted)
+            }
         }
 
         let pendingTopUpOrderCode: String?

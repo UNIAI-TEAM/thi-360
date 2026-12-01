@@ -10,6 +10,11 @@ spring:
     username: ${THI360_DB_USER:thi360}
     password: ${THI360_DB_PASSWORD:thi360-dev-only}
     driver-class-name: org.postgresql.Driver
+    # R-2: cỡ pool mỗi tiến trình và thời gian chờ lấy kết nối (mili giây, >= 250); công thức chọn cỡ ở README.
+    # Giá trị sai làm ứng dụng dừng khởi động (shared/config/DataSourcePoolConfig).
+    hikari:
+      maximum-pool-size: ${THI360_DB_POOL_MAX:20}
+      connection-timeout: ${THI360_DB_POOL_TIMEOUT:30000}
   jpa:
     open-in-view: false
     hibernate:
@@ -60,6 +65,9 @@ server:
   tomcat:
     # Không swallow body vượt giới hạn thay vì cắt kết nối: multipart 413 trả về đúng JSON lỗi.
     max-swallow-size: -1
+    # Số luồng Tomcat đang bận (tomcat.threads.busy) chỉ có khi bật registry MBean (R-7, AC-44).
+    mbeanregistry:
+      enabled: true
 
 # Log: bố cục và mức log nằm ở logback-spring.xml. Dòng dưới thêm tên dịch vụ vào mỗi bản ghi JSON.
 logging:
@@ -77,6 +85,10 @@ management:
     health:
       probes:
         enabled: true
+    # Số đo chỉ xuất qua cổng THI360_METRICS_PORT (D-9, AC-43): endpoint actuator không tồn tại dù ai
+    # thêm "prometheus" vào exposure.
+    prometheus:
+      access: none
   health:
     mail:
       enabled: false
@@ -86,6 +98,9 @@ springdoc:
     path: /v3/api-docs
 
 thi360:
+  # Cổng số đo Prometheus của API và worker (R-7). Để trống thì không mở cổng.
+  metrics:
+    port: ${THI360_METRICS_PORT:}
   keycloak:
     url: ${THI360_KC_URL:http://localhost:${THI360_KC_PORT:8360}}
     realm: ${THI360_KC_REALM:}
@@ -135,6 +150,8 @@ thi360:
     secret-key: ${THI360_S3_SECRET_KEY:}
     region: ${THI360_S3_REGION:us-east-1}
     auto-create-bucket: ${THI360_S3_AUTO_CREATE_BUCKET:false}
+    pool-max: ${THI360_S3_POOL_MAX:200}
+    pool-acquire-timeout: ${THI360_S3_POOL_ACQUIRE_TIMEOUT:10s}
   file:
     enc-key: ${THI360_FILE_ENC_KEY:}
   outbox:
@@ -195,13 +212,19 @@ thi360:
         deadline: ${THI360_EXAM_SOLVER_GENERATE_DEADLINE:30s}
   attempt:
     generation:
-      threads: ${THI360_ATTEMPT_GEN_THREADS:4}
-      queue-capacity: ${THI360_ATTEMPT_GEN_QUEUE_CAPACITY:32}
+      threads: ${THI360_ATTEMPT_GEN_THREADS:8}
+      queue-capacity: ${THI360_ATTEMPT_GEN_QUEUE_CAPACITY:256}
       max-queue-wait: ${THI360_ATTEMPT_GEN_MAX_QUEUE_WAIT:PT60S}
       stale-starting-after: ${THI360_ATTEMPT_STALE_STARTING_AFTER:PT2M}
     audio:
       lease-duration: ${THI360_ATTEMPT_AUDIO_LEASE_DURATION:PT45S}
       seek-tolerance: ${THI360_ATTEMPT_AUDIO_SEEK_TOLERANCE:PT3S}
+    assets:
+      # Spec R-5, R-6: max-age trần của ảnh lượt đang làm, hạn khóa tập tài sản theo phần khi lượt không có hạn,
+      # thời gian tối đa một lần đọc/ghi bộ đệm trước khi tính quyền từ cơ sở dữ liệu.
+      max-age: PT1H
+      set-ttl-without-deadline: PT24H
+      cache-timeout: PT0.2S
     scheduling:
       enabled: true
       stale-starting-interval-ms: 30000

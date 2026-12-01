@@ -1,7 +1,6 @@
 package vn.unicom.thi360.smoke
 
 import android.graphics.Bitmap
-import android.os.Looper
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -16,7 +15,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -33,7 +31,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import vn.unicom.thi360.core.biometric.BiometricState
@@ -47,9 +44,6 @@ import vn.unicom.thi360.feature.account.AccountDetailPane
 import vn.unicom.thi360.feature.account.AccountScreenContent
 import vn.unicom.thi360.feature.account.AccountTestTags
 import vn.unicom.thi360.feature.account.UserProfile
-import vn.unicom.thi360.feature.catalog.CatalogTestFixtures
-import vn.unicom.thi360.feature.catalog.CatalogTestTags
-import vn.unicom.thi360.feature.catalog.LocalCatalogDependencies
 import vn.unicom.thi360.feature.lock.LockScreenContent
 import vn.unicom.thi360.feature.lock.LockTestTags
 import vn.unicom.thi360.feature.login.LoginScreenContent
@@ -205,37 +199,34 @@ class AccessibilityAndFontScaleTest {
     }
 
     @Test
-    fun homeScreenAccessibilityAndTouchTargets() {
+    fun myExamsScreenAccessibilityAndTouchTargets() {
         renderAtScale(1.0f) {
-            HomeSurface()
+            MyExamsSurface()
         }
-        waitForHomeCatalogLoaded()
 
-        assertHasHeading("Home")
-        assertInteractiveNodesHaveAccessibleLabel("Home")
+        assertHasHeading("MyExams")
+        assertInteractiveNodesHaveAccessibleLabel("MyExams")
         assertTouchTargetsAtLeast48Dp(
-            screenName = "Home",
-            tags = listOf(CatalogTestTags.FILTER_BUTTON) + Destination.entries.map(ShellTestTags::navItem),
+            screenName = "MyExams",
+            tags = Destination.entries.map(ShellTestTags::navItem),
         )
         assertTopToBottomOrder(
-            screenName = "Home",
+            screenName = "MyExams",
             orderedTags = listOf(
-                ShellTestTags.screenTitle(Destination.Home),
-                CatalogTestTags.SEARCH_FIELD,
-                CatalogTestTags.LIST,
+                ShellTestTags.screenTitle(Destination.MyExams),
                 ShellTestTags.BOTTOM_BAR,
             ),
         )
     }
 
     @Test
-    fun homeScreenFontScale130() {
-        verifyHomeAtScale(scale = 1.3f, snapshotName = "home-130")
+    fun myExamsScreenFontScale130() {
+        verifyMyExamsAtScale(scale = 1.3f, snapshotName = "my-exams-130")
     }
 
     @Test
-    fun homeScreenFontScale200() {
-        verifyHomeAtScale(scale = 2.0f, snapshotName = "home-200")
+    fun myExamsScreenFontScale200() {
+        verifyMyExamsAtScale(scale = 2.0f, snapshotName = "my-exams-200")
     }
 
     @Test
@@ -255,7 +246,7 @@ class AccessibilityAndFontScaleTest {
                 AccountTestTags.THEME_OPTION_LIGHT,
                 AccountTestTags.THEME_OPTION_DARK,
                 AccountTestTags.LOGOUT_BUTTON,
-                ShellTestTags.navItem(Destination.Home),
+                ShellTestTags.navItem(Destination.MyExams),
                 ShellTestTags.navItem(Destination.Account),
             ),
             scrollableTags = setOf(
@@ -401,28 +392,25 @@ class AccessibilityAndFontScaleTest {
         assertTrue("Lock password fallback CTA must remain clickable at fontScale=$scale", passwordFallback)
     }
 
-    private fun verifyHomeAtScale(scale: Float, snapshotName: String) {
+    private fun verifyMyExamsAtScale(scale: Float, snapshotName: String) {
         renderAtScale(scale) {
-            HomeSurface()
+            MyExamsSurface()
         }
-        waitForHomeCatalogLoaded()
         exportSnapshotIfRequested(snapshotName)
 
         assertNoHorizontalClipping(
-            screenName = "Home@$scale",
+            screenName = "MyExams@$scale",
             tags = listOf(
-                ShellTestTags.screenTitle(Destination.Home),
-                CatalogTestTags.FILTER_BUTTON,
-                CatalogTestTags.SEARCH_FIELD,
+                ShellTestTags.screenTitle(Destination.MyExams),
                 ShellTestTags.BOTTOM_BAR,
             ) + Destination.entries.map(ShellTestTags::navItem),
         )
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams))
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.History))
             .assertIsDisplayed()
             .assertHasClickAction()
             .performClick()
-        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.MyExams))
+        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.History))
             .assertIsDisplayed()
     }
 
@@ -670,25 +658,12 @@ class AccessibilityAndFontScaleTest {
         }
     }
 
-    private fun waitForHomeCatalogLoaded() {
-        composeRule.waitUntil(10_000) {
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            composeRule.onAllNodesWithTag(CatalogTestTags.LIST).fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.waitForIdle()
-    }
-
     @Composable
-    private fun HomeSurface() {
-        val deps = androidx.compose.runtime.remember {
-            CatalogTestFixtures.createDeterministicFixtureDependencies()
-        }
-        CompositionLocalProvider(LocalCatalogDependencies provides deps) {
-            Thi360App(
-                preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT),
-                startDestination = Destination.Home.route,
-            )
-        }
+    private fun MyExamsSurface() {
+        Thi360App(
+            preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT),
+            startDestination = Destination.MyExams.route,
+        )
     }
 
     @Composable

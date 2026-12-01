@@ -1,8 +1,8 @@
 import SwiftUI
 
 enum MyExamsRoutes {
-    @MainActor static var myExamsSpansBothPanesOnPhoneBook: Bool = true
-    @MainActor static var historySpansBothPanesOnPhoneBook: Bool = true
+    static let myExamsSpansBothPanesOnPhoneBook = true
+    static let historySpansBothPanesOnPhoneBook = true
 
     @MainActor
     static func myExamsRoot(

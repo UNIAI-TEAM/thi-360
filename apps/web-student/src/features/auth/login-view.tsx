@@ -238,7 +238,7 @@ export function LoginView({
             <BrandWordmark alt={common("appName")} className="h-10" />
           </div>
 
-          <h2 className="text-h2 font-bold text-primary-900">{t("headline")}</h2>
+          <h2 className="text-h2 font-bold wrap-break-word text-primary-900">{t("headline")}</h2>
           <p className="text-body text-text-secondary">{t("subtitle")}</p>
 
           <ul className="flex flex-col gap-3.5">

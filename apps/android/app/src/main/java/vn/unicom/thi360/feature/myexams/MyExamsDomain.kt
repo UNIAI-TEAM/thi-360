@@ -102,10 +102,8 @@ object MyExamsLayout {
 data class CardButtons(
     val continueAttemptId: String?,
     val startEntitlementId: String?,
-    val showRebuy: Boolean,
     val resultAttemptId: String?,
     val showHistory: Boolean,
-    val showBuyMore: Boolean,
 ) {
     val hasSecondaryRow: Boolean
         get() = resultAttemptId != null || showHistory
@@ -113,10 +111,6 @@ data class CardButtons(
     companion object {
         fun of(card: MyExamCard): CardButtons {
             val actions = card.actions
-            val isClassAssigned = card.entitlementSource == ENTITLEMENT_SOURCE_CLASS
-            val isOnSale = card.saleState == MyExamCard.SaleState.ON_SALE
-            val canPurchase = !isClassAssigned && isOnSale && !card.hasPendingFulfillment
-
             val continueAttemptId = if (MyExamCard.Actions.CONTINUE in actions) {
                 card.activeAttemptId?.toString()
             } else {
@@ -137,10 +131,8 @@ data class CardButtons(
             return CardButtons(
                 continueAttemptId = continueAttemptId,
                 startEntitlementId = startEntitlementId,
-                showRebuy = canPurchase && MyExamCard.Actions.REBUY in actions,
                 resultAttemptId = resultAttemptId,
                 showHistory = showHistory,
-                showBuyMore = canPurchase && MyExamCard.Actions.BUY_MORE in actions,
             )
         }
     }
@@ -150,9 +142,8 @@ enum class CardNote {
     LAST_ATTEMPT,
     CLASS_EXHAUSTED,
     CLASS_EXHAUSTED_WITH_HISTORY,
-    DISCONTINUED_EXHAUSTED,
-    DISCONTINUED_EXHAUSTED_WITH_HISTORY,
-    DISCONTINUED_CAN_START,
+    EXHAUSTED,
+    EXHAUSTED_WITH_HISTORY,
 }
 
 data class CardNotes(
@@ -163,7 +154,6 @@ data class CardNotes(
         fun of(card: MyExamCard): CardNotes {
             val buttons = CardButtons.of(card)
             val isClassAssigned = card.entitlementSource == ENTITLEMENT_SOURCE_CLASS
-            val isOnSale = card.saleState == MyExamCard.SaleState.ON_SALE
             val hasHistoryOrResult = buttons.hasSecondaryRow
 
             val middle = buildList {
@@ -179,19 +169,14 @@ data class CardNotes(
                         },
                     )
                 }
-                if (!isClassAssigned && !isOnSale && card.state == MyExamCard.State.EXHAUSTED) {
+                if (!isClassAssigned && card.state == MyExamCard.State.EXHAUSTED) {
                     add(
                         if (hasHistoryOrResult) {
-                            CardNote.DISCONTINUED_EXHAUSTED_WITH_HISTORY
+                            CardNote.EXHAUSTED_WITH_HISTORY
                         } else {
-                            CardNote.DISCONTINUED_EXHAUSTED
+                            CardNote.EXHAUSTED
                         },
                     )
-                }
-                if (!isClassAssigned && !isOnSale &&
-                    (card.state == MyExamCard.State.CAN_START || card.state == MyExamCard.State.IN_PROGRESS)
-                ) {
-                    add(CardNote.DISCONTINUED_CAN_START)
                 }
             }
 

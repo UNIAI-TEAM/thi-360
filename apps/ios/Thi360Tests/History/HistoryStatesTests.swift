@@ -46,7 +46,7 @@ final class HistoryStatesTests: XCTestCase {
 
             var frames: [String: CGRect] = [:]
             let screen = HistoryScreen(feed: feed, router: router, resetFilters: false, locale: .vi, showsBrandHeader: false)
-            let (window, controller) = CatalogViewInspector.host(
+            let (window, controller) = HostedViewInspector.host(
                 screen
                     .environment(\.brandPalette, .defaultLight)
                     .environment(\.statusPalette, .light)
@@ -56,7 +56,7 @@ final class HistoryStatesTests: XCTestCase {
             defer { window.isHidden = true }
 
             await initialGate.waitUntilEntered()
-            CatalogViewInspector.settle(window: window, seconds: 0.05)
+            HostedViewInspector.settle(window: window, seconds: 0.05)
 
             XCTAssertNotNil(frames["history.loadingSkeleton"])
             XCTAssertEqual(HistorySkeletonView(locale: .vi).accessibilityLoadingLabel, "Đang tải lịch sử luyện thi")
@@ -67,7 +67,7 @@ final class HistoryStatesTests: XCTestCase {
                 if case .failed(.server, true, nil) = feed.loadState { return true }
                 return false
             }
-            CatalogViewInspector.settle(window: window, seconds: 0.06)
+            HostedViewInspector.settle(window: window, seconds: 0.06)
             XCTAssertEqual(stack.transport.callCount(method: .get, path: "/api/v1/me/attempts"), 1, "History initial error must NOT auto-retry")
             let errText = screen.renderedStrings.joined(separator: "\n")
             XCTAssertTrue(errText.contains("Không tải được lịch sử luyện thi"))
@@ -124,7 +124,7 @@ final class HistoryStatesTests: XCTestCase {
             stack.connectivityMonitor.applyUpdate(false)
             await feed.reloadWithCurrentFilter()
             XCTAssertEqual(feed.loadState, .failed(kind: .offline, canRetry: true, retryAfter: nil))
-            CatalogViewInspector.settle(window: window, seconds: 0.08)
+            HostedViewInspector.settle(window: window, seconds: 0.08)
             let offText = screen.renderedStrings.joined(separator: "\n")
             XCTAssertTrue(offText.contains("Không có kết nối"))
             XCTAssertTrue(offText.contains("Thử lại"))

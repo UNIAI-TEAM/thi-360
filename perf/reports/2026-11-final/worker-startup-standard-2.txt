@@ -1,0 +1,2 @@
+{"@timestamp":"2026-12-01T05:22:22.149571199Z","@version":"1","message":"The following 1 profile is active: \"worker\"","logger_name":"vn.unicom.thi360.Thi360Application","thread_name":"main","level":"INFO","level_value":20000,"service":"thi360-api"}
+{"@timestamp":"2026-12-01T05:22:49.580197218Z","@version":"1","message":"Started Thi360Application in 28.58 seconds (process running for 30.011)","logger_name":"vn.unicom.thi360.Thi360Application","thread_name":"main","level":"INFO","level_value":20000,"service":"thi360-api"}

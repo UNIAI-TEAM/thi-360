@@ -1,0 +1,55 @@
+{
+ "from": "2026-12-01T08:26:40Z",
+ "to": "2026-12-01T08:36:53Z",
+ "groups": {
+  "POST /api/v1/me/attempts/{id}/heartbeat": {
+   "n": 10546,
+   "edgeP95": 0.6,
+   "edgeMax": 15.272,
+   "apiP95": 0.038,
+   "proxyOverheadP95": 0.5619999999999999
+  },
+  "PUT /api/v1/me/attempts/{id}/answers": {
+   "n": 100757,
+   "edgeP95": 0.621,
+   "edgeMax": 20.867,
+   "apiP95": 0.046,
+   "proxyOverheadP95": 0.571
+  },
+  "GET /api/v1/me/attempts/{id}": {
+   "n": 3722,
+   "edgeP95": 0.478,
+   "edgeMax": 20.959,
+   "apiP95": 0.044,
+   "proxyOverheadP95": 0.435
+  },
+  "GET /api/v1/me/entitlements/{id}/prepare": {
+   "n": 2000,
+   "edgeP95": 0.406,
+   "edgeMax": 1.339,
+   "apiP95": 0.026,
+   "proxyOverheadP95": 0.379
+  },
+  "POST /api/v1/auth/mobile/refresh": {
+   "n": 201,
+   "edgeP95": 0.577,
+   "edgeMax": 2.686,
+   "apiP95": 0.051,
+   "proxyOverheadP95": 0.5319999999999999
+  },
+  "POST /api/v1/me/attempts/{id}/parts/{id}/choice": {
+   "n": 1001,
+   "edgeP95": 0.496,
+   "edgeMax": 12.341,
+   "apiP95": 0.041,
+   "proxyOverheadP95": 0.46099999999999997
+  },
+  "GET /api/v1/me/attempts/{id}/result": {
+   "n": 1937,
+   "edgeP95": 0.393,
+   "edgeMax": 18.183,
+   "apiP95": 0.031,
+   "proxyOverheadP95": 0.37
+  }
+ }
+}

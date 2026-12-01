@@ -75,6 +75,8 @@ describe("math dialog (mathlive mocked)", () => {
     expect(MockMathfield.fontsDirectory).toBe("/mathlive/fonts/");
     expect(MockMathfield.soundsDirectory).toBeNull();
     expect(MockMathfield.current.mathVirtualKeyboardPolicy).toBe("manual");
+    // 2^12: mũ nhiều chữ số không bị đẩy ra ngoài sau chữ số đầu (UNI-2878).
+    expect(MockMathfield.current.smartSuperscript).toBe(false);
     expect(MockMathfield.current.menuItems).toEqual([]);
     expect(MockMathfield.current.getAttribute("aria-label")).toBe("Formula editing area");
   });
@@ -140,6 +142,20 @@ describe("math dialog (mathlive mocked)", () => {
     expect(screen.getByText("Valid")).toBeInTheDocument();
     expect(screen.queryByText("Syntax error")).toBeNull();
     expect(insertButton()).toBeEnabled();
+  });
+
+  it("inserts a space or a wide space from the two small buttons in the corner of the visual field (UNI-2878)", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    const dialog = await openDialog(user);
+    const spacing = within(dialog).getByRole("group", { name: "Insert spacing" });
+
+    expect(within(spacing).getAllByRole("button").map((button) => button.textContent)).toEqual(["Space", "Wide space"]);
+    await user.click(within(spacing).getByRole("button", { name: "Insert a space" }));
+    await user.click(within(spacing).getByRole("button", { name: "Insert a wide space to separate two formulas" }));
+
+    expect(MockMathfield.inserts.map((insert) => insert.latex)).toEqual(["\\ ", "\\quad"]);
+    expect(within(dialog).queryByRole("button", { name: /^Space$|Wide space \(/ })).toBeNull();
   });
 
   it("disables Insert while a placeholder slot is left, then enables it once filled", async () => {

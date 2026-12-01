@@ -31,7 +31,7 @@ class CardNotesTest {
     }
 
     @Test
-    fun discontinuedAndUnavailablePurchasedCardsProduceExpectedNotes() {
+    fun discontinuedAndUnavailablePurchasedCardsProduceNeutralNotes() {
         val unavailableCanStart = MyExamsTestFixtures.makeCard(
             code = "UNAVAIL-START",
             saleState = MyExamCard.SaleState.UNAVAILABLE,
@@ -52,16 +52,13 @@ class CardNotesTest {
             actions = emptyList(),
         )
 
+        assertTrue(CardNotes.of(unavailableCanStart).middleNotes.isEmpty())
         assertEquals(
-            listOf(CardNote.DISCONTINUED_CAN_START),
-            CardNotes.of(unavailableCanStart).middleNotes,
-        )
-        assertEquals(
-            listOf(CardNote.DISCONTINUED_EXHAUSTED_WITH_HISTORY),
+            listOf(CardNote.EXHAUSTED_WITH_HISTORY),
             CardNotes.of(discontinuedExhaustedWithResult).middleNotes,
         )
         assertEquals(
-            listOf(CardNote.DISCONTINUED_EXHAUSTED),
+            listOf(CardNote.EXHAUSTED),
             CardNotes.of(discontinuedExhaustedNoHistory).middleNotes,
         )
     }

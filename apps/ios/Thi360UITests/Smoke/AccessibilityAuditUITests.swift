@@ -21,9 +21,7 @@ final class AccessibilityAuditUITests: XCTestCase {
         let loginBody = try Data(contentsOf: authDir.appendingPathComponent("login-200.json"))
         let refreshBody = try Data(contentsOf: authDir.appendingPathComponent("refresh-200.json"))
         let profileBody = try Data(contentsOf: apiDir.appendingPathComponent("me-profile-200.json"))
-        let filtersBody = try Data(contentsOf: apiDir.appendingPathComponent("storefront-filters-200.json"))
-        let productsBody = try Data(contentsOf: apiDir.appendingPathComponent("storefront-products-list-200.json"))
-        let accessBody = try Data(contentsOf: apiDir.appendingPathComponent("exam-access-query-200.json"))
+        let myExamsBody = try Data(contentsOf: apiDir.appendingPathComponent("my-exams-list-200.json"))
 
         let mockServer = try RecoveryFixtureHTTPServer { method, path, _ in
             if method == "POST", path == "/api/v1/auth/mobile/login" {
@@ -35,14 +33,8 @@ final class AccessibilityAuditUITests: XCTestCase {
             if method == "GET", path == "/api/v1/me/profile" {
                 return (200, profileBody)
             }
-            if method == "GET", path == "/api/v1/public/storefront/filters" {
-                return (200, filtersBody)
-            }
-            if method == "GET", path == "/api/v1/public/storefront/products" {
-                return (200, productsBody)
-            }
-            if method == "POST", path == "/api/v1/me/exam-access/query" {
-                return (200, accessBody)
+            if method == "GET", path == "/api/v1/me/exams" {
+                return (200, myExamsBody)
             }
             if method == "POST", path == "/api/v1/auth/mobile/logout" {
                 return (204, Data())
@@ -144,23 +136,31 @@ final class AccessibilityAuditUITests: XCTestCase {
         scrollUntilHittable(submitButton, in: app)
         submitButton.tap()
 
-        waitForHome(in: app)
+        waitForMyExams(in: app)
 
-        let homeHeading = app.staticTexts["catalog.heading"].firstMatch
-        XCTAssertTrue(homeHeading.waitForExistence(timeout: uiTimeout), "Home heading must exist")
-        assertNonEmptyLabel(homeHeading, context: "Home heading")
+        let myExamsHeading = app.staticTexts["myExams.heading"].firstMatch
+        XCTAssertTrue(myExamsHeading.waitForExistence(timeout: uiTimeout), "My Exams heading must exist")
+        assertNonEmptyLabel(myExamsHeading, context: "My Exams heading")
 
-        let tabTitles = ["Trang chủ", "Bài thi của tôi", "Lịch sử", "Tài khoản"]
+        let tabTitles = ["Bài thi của tôi", "Lịch sử", "Tài khoản"]
         for title in tabTitles {
             let tabButton = app.tabBars.buttons[title].firstMatch
-            assertInteractiveTarget(tabButton, context: "Home tab '\(title)'")
+            assertInteractiveTarget(tabButton, context: "Tab '\(title)'")
         }
 
         let accountTab = app.tabBars.buttons["Tài khoản"].firstMatch
         XCTAssertLessThan(
-            homeHeading.frame.minY,
+            myExamsHeading.frame.minY,
             accountTab.frame.minY,
-            "Home heading must precede bottom navigation actions in top-to-bottom VoiceOver order"
+            "My Exams heading must precede bottom navigation actions in top-to-bottom VoiceOver order"
+        )
+
+        let moreExamsButton = app.buttons["myExams.moreExamsButton"].firstMatch
+        scrollUntilHittable(moreExamsButton, in: app)
+        assertInteractiveTarget(moreExamsButton, context: "My Exams moreExamsButton")
+        XCTAssertFalse(
+            app.links["myExams.moreExamsButton"].exists,
+            "See more exams must be announced as a button, not a link"
         )
         accountTab.tap()
 
@@ -266,13 +266,13 @@ final class AccessibilityAuditUITests: XCTestCase {
         return app
     }
 
-    private func waitForHome(in app: XCUIApplication) {
-        let homeHeading = app.staticTexts["catalog.heading"].firstMatch
+    private func waitForMyExams(in app: XCUIApplication) {
+        let myExamsHeading = app.staticTexts["myExams.heading"].firstMatch
         let bioLater = app.buttons["biometric.enable.laterButton"].firstMatch
         let deadline = Date().addingTimeInterval(uiTimeout)
 
         while Date() < deadline {
-            if homeHeading.exists {
+            if myExamsHeading.exists {
                 return
             }
             if bioLater.exists && bioLater.isHittable {
@@ -280,7 +280,7 @@ final class AccessibilityAuditUITests: XCTestCase {
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
-        XCTAssertTrue(homeHeading.exists, "Expected authenticated Home screen")
+        XCTAssertTrue(myExamsHeading.exists, "Expected authenticated My Exams screen")
     }
 
     private func existingElement(identifier: String, in app: XCUIApplication) -> XCUIElement {

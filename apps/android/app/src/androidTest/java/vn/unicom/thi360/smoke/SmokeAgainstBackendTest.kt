@@ -273,13 +273,13 @@ class SmokeAgainstBackendTest {
 
     private fun waitForAuthenticatedHome() {
         composeRule.waitUntil(timeoutMillis = NETWORK_TIMEOUT_MS) {
-            isTagDisplayed(ShellTestTags.screenTitle(Destination.Home)) ||
+            isTagDisplayed(ShellTestTags.screenTitle(Destination.MyExams)) ||
                 isTagDisplayed(LockTestTags.ENABLE_PROMPT_LATER)
         }
         if (isTagDisplayed(LockTestTags.ENABLE_PROMPT_LATER)) {
             composeRule.onNodeWithTag(LockTestTags.ENABLE_PROMPT_LATER).performClick()
         }
-        waitForTag(ShellTestTags.screenTitle(Destination.Home))
+        waitForTag(ShellTestTags.screenTitle(Destination.MyExams))
     }
 
     private fun logoutFromAccount() {

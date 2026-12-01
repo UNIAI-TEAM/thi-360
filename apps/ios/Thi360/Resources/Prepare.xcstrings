@@ -630,23 +630,6 @@
         }
       }
     },
-    "prepare.buyMoreAttempts" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buy more attempts"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mua thêm lượt"
-          }
-        }
-      }
-    },
     "prepare.continueAttempt" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -664,23 +647,6 @@
         }
       }
     },
-    "prepare.exhaustedDescription" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You can buy more attempts to keep practicing this exam."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bạn có thể mua thêm lượt để tiếp tục luyện tập bài thi này."
-          }
-        }
-      }
-    },
     "prepare.exhaustedDescriptionClass" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -694,23 +660,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bạn đã dùng hết số lượt được giao cho bài thi này."
-          }
-        }
-      }
-    },
-    "prepare.exhaustedDescriptionDiscontinued" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This exam is no longer on sale, so more attempts cannot be purchased."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bài thi này đã ngừng mở bán nên không thể mua thêm lượt."
           }
         }
       }

@@ -98,8 +98,8 @@ class LockOnPortalRoutesTest {
                 validateOnLaunch = false,
                 biometricController = controller,
                 biometricAuthenticator = FakeBiometricAuthenticator(BiometricPromptResult.Success(null)),
-                homeExtraRoutes = {
-                    composable("home/lock_draft/{code}") { entry ->
+                myExamsExtraRoutes = {
+                    composable("my_exams/lock_draft/{code}") { entry ->
                         val code = entry.arguments?.getString("code").orEmpty()
                         var answer by rememberSaveable { mutableStateOf("") }
                         Column {
@@ -116,7 +116,7 @@ class LockOnPortalRoutesTest {
         }
 
         val nav = checkNotNull(navigator)
-        composeRule.runOnIdle { nav.navController.navigate("home/lock_draft/P-42") }
+        composeRule.runOnIdle { nav.navController.navigate("my_exams/lock_draft/P-42") }
         composeRule.onNodeWithTag("lock_sub_param").assertTextContains("draft:P-42")
         composeRule.onNodeWithTag("lock_sub_input").performTextInput("dap-an-dang-go")
 

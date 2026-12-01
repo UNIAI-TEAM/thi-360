@@ -42,12 +42,9 @@ class ShellNavigationInstrumentedTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun authenticatedShellNavigatesAllFourDestinations() {
+    fun authenticatedShellNavigatesAllThreeDestinations() {
         composeRule.setContent { Thi360App() }
 
-        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.Home)).assertIsDisplayed()
-
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.MyExams)).assertIsDisplayed()
 
         composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.History)).performClick()

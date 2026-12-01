@@ -216,7 +216,7 @@ class ReviewScreenStatesTest {
             composeRule.onAllNodes(hasTestTag(ReviewTestTags.NOT_FOUND))
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("MÃ LỖI 404").assertIsDisplayed()
+        composeRule.onNodeWithText("Không tìm thấy").assertIsDisplayed()
         composeRule.onNodeWithText("Không tìm thấy bài làm").assertIsDisplayed()
         composeRule.onNodeWithTag(ReviewTestTags.MY_EXAMS_BUTTON).assertIsDisplayed()
         composeRule.onNodeWithTag(ReviewTestTags.HISTORY_BUTTON).assertIsDisplayed()

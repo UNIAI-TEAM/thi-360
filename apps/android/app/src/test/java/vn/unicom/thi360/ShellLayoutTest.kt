@@ -52,7 +52,7 @@ class ShellLayoutTest {
         assertTrue(isTwoPaneWidthDp(840))
         assertTrue(isTwoPaneWidthDp(1280))
 
-        assertEquals(Destination.Home, Destination.fromRouteOrNull("home"))
+        assertEquals(Destination.MyExams, Destination.fromRouteOrNull("my_exams"))
         assertNull(Destination.fromRouteOrNull("login"))
         assertNull(Destination.fromRouteOrNull("lock"))
         assertNull(Destination.fromRouteOrNull(null))
@@ -60,7 +60,7 @@ class ShellLayoutTest {
 
     @Test
     @Config(qualifiers = "w360dp-h640dp")
-    fun compactPhoneWidthShowsBottomBarWithFourDestinations() {
+    fun compactPhoneWidthShowsBottomBarWithThreeDestinations() {
         composeRule.setContent { Thi360App() }
 
         composeRule.onNodeWithTag(ShellTestTags.BOTTOM_BAR).assertIsDisplayed()
@@ -68,7 +68,7 @@ class ShellLayoutTest {
         Destination.entries.forEach { destination ->
             composeRule.onNodeWithTag(ShellTestTags.navItem(destination)).assertIsDisplayed()
         }
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Home)).assertIsSelected()
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).assertIsSelected()
     }
 
     @Test
@@ -112,7 +112,7 @@ class ShellLayoutTest {
 
     @Test
     @Config(qualifiers = "w360dp-h640dp")
-    fun chromelessExtraDestinationHidesNavigationChromeOnCompactAndTransitionsToHome() {
+    fun chromelessExtraDestinationHidesNavigationChromeOnCompactAndTransitionsToMyExams() {
         composeRule.setContent {
             val navController = rememberNavController()
             Thi360App(
@@ -121,7 +121,7 @@ class ShellLayoutTest {
                 extraDestinations = {
                     composable("login") {
                         Button(
-                            onClick = { navController.navigate(Destination.Home.route) },
+                            onClick = { navController.navigate(Destination.MyExams.route) },
                             modifier = Modifier.testTag("standalone_login_enter"),
                         ) {
                             Text("Sign in")
@@ -137,7 +137,7 @@ class ShellLayoutTest {
 
         composeRule.onNodeWithTag("standalone_login_enter").performClick()
         composeRule.onNodeWithTag(ShellTestTags.BOTTOM_BAR).assertIsDisplayed()
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Home)).assertIsSelected()
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).assertIsSelected()
     }
 
     @Test
@@ -164,7 +164,7 @@ class ShellLayoutTest {
 
     @Test
     @Config(qualifiers = "w412dp-h915dp")
-    fun navigatingFromNonHomeTabToHomeNeverDropsClick() {
+    fun navigatingFromAnotherTabToMyExamsNeverDropsClick() {
         composeRule.setContent {
             AppRoot(
                 preferences = AppPreferences(),
@@ -175,10 +175,10 @@ class ShellLayoutTest {
         }
 
         composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Account)).assertIsSelected()
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Home)).assertIsNotSelected()
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).assertIsNotSelected()
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Home)).performClick()
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Home)).assertIsSelected()
-        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.Home)).assertIsDisplayed()
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).assertIsSelected()
+        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.MyExams)).assertIsDisplayed()
     }
 }

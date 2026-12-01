@@ -26,7 +26,7 @@ final class MyExamsViewTests: XCTestCase {
         )
 
         let screen = MyExamsScreen(feed: feed, router: router, locale: .vi, showsBrandHeader: true)
-        let (window, controller) = CatalogViewInspector.host(
+        let (window, controller) = HostedViewInspector.host(
             screen
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light),
@@ -41,7 +41,7 @@ final class MyExamsViewTests: XCTestCase {
             }
             return false
         }
-        CatalogViewInspector.settle(window: window, seconds: 0.08)
+        HostedViewInspector.settle(window: window, seconds: 0.08)
 
         let calls = stack.transport.requests(method: .get, path: "/api/v1/me/exams")
         XCTAssertEqual(calls.count, 1, "Opening MyExams must call GET /api/v1/me/exams strictly once")
@@ -54,7 +54,7 @@ final class MyExamsViewTests: XCTestCase {
         XCTAssertFalse(allText.contains("Chào    Nguyễn Minh Anh"), "Full name must be trimmed")
 
         XCTAssertFalse(RecoveryViewTestHelper.findViews(ofType: UIScrollView.self, in: controller.view).isEmpty)
-        let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+        let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
         XCTAssertGreaterThan(png.count, 4096)
     }
 
@@ -78,7 +78,7 @@ final class MyExamsViewTests: XCTestCase {
         )
 
         let screen = MyExamsScreen(feed: feed, router: router, locale: .vi, showsBrandHeader: false)
-        let (window, _) = CatalogViewInspector.host(
+        let (window, _) = HostedViewInspector.host(
             screen
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light),
@@ -131,7 +131,7 @@ final class MyExamsViewTests: XCTestCase {
         )
 
         let screen = MyExamsScreen(feed: feed, router: router, locale: .en, showsBrandHeader: false)
-        let (window, _) = CatalogViewInspector.host(
+        let (window, _) = HostedViewInspector.host(
             screen
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light),
@@ -147,10 +147,10 @@ final class MyExamsViewTests: XCTestCase {
         XCTAssertTrue(oneText.contains("My exams"))
         XCTAssertTrue(oneText.contains("Hello Alice."))
         XCTAssertTrue(oneText.contains("1 exam"))
-        XCTAssertTrue(oneText.contains("Explore exams"))
+        XCTAssertTrue(oneText.contains("See more exams"))
 
         await feed.reloadKeepingExisting()
-        CatalogViewInspector.settle(window: window, seconds: 0.08)
+        HostedViewInspector.settle(window: window, seconds: 0.08)
         let threeText = screen.renderedStrings.joined(separator: "\n")
         XCTAssertTrue(threeText.contains("3 exams"))
     }
@@ -208,7 +208,7 @@ final class MyExamsViewTests: XCTestCase {
         await feed.loadOnAppear()
 
         let screen = MyExamsScreen(feed: feed, router: router, locale: .vi, showsBrandHeader: false)
-        let (window, _) = CatalogViewInspector.host(
+        let (window, _) = HostedViewInspector.host(
             screen
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light),
@@ -231,7 +231,7 @@ final class MyExamsViewTests: XCTestCase {
         XCTAssertTrue(text.contains("Đề D thuộc Y"))
         XCTAssertTrue(text.contains("Đề C mua lẻ"))
 
-        let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 1200))
+        let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 1200))
         XCTAssertGreaterThan(png.count, 4096)
     }
 }

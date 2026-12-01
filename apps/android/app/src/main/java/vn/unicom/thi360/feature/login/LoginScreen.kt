@@ -443,7 +443,7 @@ private fun TabletLoginLayout(
 
         Column(
             modifier = Modifier
-                .weight(1f)
+                .weight(0.56f)
                 .fillMaxHeight()
                 .padding(24.dp),
         ) {

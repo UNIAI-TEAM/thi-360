@@ -32,7 +32,7 @@ final class HistoryViewTests: XCTestCase {
         )
 
         let screen = HistoryScreen(feed: feed, router: router, resetFilters: false, locale: .vi, showsBrandHeader: true)
-        let (window, controller) = CatalogViewInspector.host(
+        let (window, controller) = HostedViewInspector.host(
             screen
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light),
@@ -46,7 +46,7 @@ final class HistoryViewTests: XCTestCase {
             }
             return false
         }
-        CatalogViewInspector.settle(window: window, seconds: 0.08)
+        HostedViewInspector.settle(window: window, seconds: 0.08)
 
         let attemptCalls = stack.transport.requests(method: .get, path: "/api/v1/me/attempts")
         XCTAssertEqual(attemptCalls.count, 1)
@@ -90,7 +90,7 @@ final class HistoryViewTests: XCTestCase {
         await fallbackFeed.loadOnAppear(resetFilters: false, reloadToken: 0)
 
         let fallbackScreen = HistoryScreen(feed: fallbackFeed, router: fallbackRouter, resetFilters: false, locale: .vi, showsBrandHeader: false)
-        let (fbWin, _) = CatalogViewInspector.host(
+        let (fbWin, _) = HostedViewInspector.host(
             fallbackScreen
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light),

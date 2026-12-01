@@ -800,7 +800,6 @@ struct PrepareReadySection: View {
     let showsActionsInline: Bool
     let onStart: () -> Void
     let onContinue: (String) -> Void
-    let onBuyMore: (String) -> Void
     let onBackToMyExams: () -> Void
 
     @Environment(\.brandPalette) private var palette
@@ -862,8 +861,7 @@ struct PrepareReadySection: View {
                     locale: locale,
                     supportContact: supportContact,
                     onStart: onStart,
-                    onContinue: onContinue,
-                    onBuyMore: onBuyMore
+                    onContinue: onContinue
                 )
             }
 
@@ -939,7 +937,6 @@ struct PrepareActionBlock: View {
     let supportContact: SupportContact
     let onStart: () -> Void
     let onContinue: (String) -> Void
-    let onBuyMore: (String) -> Void
 
     @Environment(\.brandPalette) private var palette
     @Environment(\.statusPalette) private var statusPalette
@@ -1004,11 +1001,13 @@ struct PrepareActionBlock: View {
                                 .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityIdentifier("prepare.exhaustedTitle")
 
-                            Text(model.exhaustedDescription ?? "")
-                                .font(.footnote)
-                                .foregroundStyle(palette.textSecondaryColor)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityIdentifier("prepare.exhaustedDescription")
+                            if let description = model.exhaustedDescription {
+                                Text(description)
+                                    .font(.footnote)
+                                    .foregroundStyle(palette.textSecondaryColor)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityIdentifier("prepare.exhaustedDescription")
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1021,29 +1020,6 @@ struct PrepareActionBlock: View {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .strokeBorder(palette.dangerTextColor.opacity(0.45), lineWidth: 1)
                     )
-
-                    if model.showsBuyMore, let buyTitle = model.buyMoreTitle {
-                        Button {
-                            onBuyMore(response.examCode)
-                        } label: {
-                            Text(buyTitle)
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(palette.primaryTextColor)
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 8)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .fill(palette.bgSurfaceColor)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .strokeBorder(palette.primaryFillColor, lineWidth: 1.5)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("prepare.buyMoreButton")
-                    }
 
                     startButton(title: model.startTitle, enabled: model.startEnabled, sending: false)
                 }
@@ -1113,17 +1089,6 @@ struct PrepareActionBlock: View {
             )
         default:
             return nil
-        }
-    }
-
-    private func exhaustedDescription(for kind: DescriptionKind) -> String {
-        switch kind {
-        case .class:
-            return PrepareStrings.text("prepare.exhaustedDescriptionClass", locale: locale)
-        case .published:
-            return PrepareStrings.text("prepare.exhaustedDescription", locale: locale)
-        case .discontinued:
-            return PrepareStrings.text("prepare.exhaustedDescriptionDiscontinued", locale: locale)
         }
     }
 
@@ -1487,8 +1452,6 @@ struct PrepareActionPresentation: Equatable {
     let continueTitle: String?
     let exhaustedTitle: String?
     let exhaustedDescription: String?
-    let showsBuyMore: Bool
-    let buyMoreTitle: String?
     let startError: StartErrorDisplay?
     let showsStartButton: Bool
     let startEnabled: Bool
@@ -1506,22 +1469,20 @@ extension PrepareActionBlock {
                 continueTitle: PrepareStrings.text("prepare.continueAttempt", locale: locale),
                 exhaustedTitle: nil,
                 exhaustedDescription: nil,
-                showsBuyMore: false,
-                buyMoreTitle: nil,
                 startError: nil,
                 showsStartButton: false,
                 startEnabled: false,
                 startTitle: startTitle,
                 blockedHint: nil
             )
-        case let .exhausted(kind, canBuyMore):
+        case let .exhausted(isClassAssigned):
             return PrepareActionPresentation(
                 inProgressBanner: nil,
                 continueTitle: nil,
                 exhaustedTitle: PrepareStrings.text("prepare.exhaustedTitle", locale: locale),
-                exhaustedDescription: exhaustedDescription(for: kind),
-                showsBuyMore: canBuyMore,
-                buyMoreTitle: canBuyMore ? PrepareStrings.text("prepare.buyMoreAttempts", locale: locale) : nil,
+                exhaustedDescription: isClassAssigned
+                    ? PrepareStrings.text("prepare.exhaustedDescriptionClass", locale: locale)
+                    : nil,
                 startError: nil,
                 showsStartButton: true,
                 startEnabled: false,
@@ -1541,8 +1502,6 @@ extension PrepareActionBlock {
                 continueTitle: nil,
                 exhaustedTitle: nil,
                 exhaustedDescription: nil,
-                showsBuyMore: false,
-                buyMoreTitle: nil,
                 startError: errDisplay,
                 showsStartButton: true,
                 startEnabled: (gate == .open) && !isSending,

@@ -40,6 +40,9 @@ class RateLimitFilterIT extends AbstractIntegrationTest {
     @Autowired
     private StringRedisTemplate redisTemplate;
 
+    @Autowired
+    private SecurityProperties securityProperties;
+
     @BeforeEach
     @AfterEach
     void cleanupRateLimitBuckets() {
@@ -50,9 +53,9 @@ class RateLimitFilterIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void ignoresSpoofedXffFromUntrustedPeer_andTripsAt21stAttemptOnRemoteAddr() throws Exception {
+    void ignoresSpoofedXffFromUntrustedPeer_andTripsAfterTheLoginLimitOnRemoteAddr() throws Exception {
         String untrustedPeer = UNTRUSTED_PEER;
-        for (int i = 1; i <= 20; i++) {
+        for (int i = 1; i <= securityProperties.rateLimit().loginPerIpLimit(); i++) {
             mockMvc.perform(post("/api/v1/auth/login")
                             .with(req -> {
                                 req.setRemoteAddr(untrustedPeer);
@@ -81,7 +84,7 @@ class RateLimitFilterIT extends AbstractIntegrationTest {
     void usesUntrustedClientAddressFromTrustedPeer_andIsolatesDifferentClients() throws Exception {
         String clientA = CLIENT_A;
         String clientB = CLIENT_B;
-        for (int i = 1; i <= 20; i++) {
+        for (int i = 1; i <= securityProperties.rateLimit().loginPerIpLimit(); i++) {
             mockMvc.perform(post("/api/v1/auth/login")
                             .with(req -> {
                                 req.setRemoteAddr("127.0.0.1");

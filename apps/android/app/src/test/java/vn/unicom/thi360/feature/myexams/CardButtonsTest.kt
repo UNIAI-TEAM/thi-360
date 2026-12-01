@@ -2,7 +2,6 @@ package vn.unicom.thi360.feature.myexams
 
 import java.util.UUID
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,7 +14,7 @@ class CardButtonsTest {
     private val resultId = UUID.fromString("00000000-0000-7000-8000-000000000103")
 
     @Test
-    fun inProgressPurchasedCardShowsContinueResultHistoryBuyMoreAndNoStart() {
+    fun inProgressPurchasedCardShowsContinueResultHistoryAndNoStart() {
         val card = MyExamsTestFixtures.makeCard(
             code = "EX-1",
             entitlementId = entId,
@@ -37,10 +36,8 @@ class CardButtonsTest {
 
         assertEquals(activeId.toString(), buttons.continueAttemptId)
         assertNull(buttons.startEntitlementId)
-        assertFalse(buttons.showRebuy)
         assertEquals(resultId.toString(), buttons.resultAttemptId)
         assertTrue(buttons.showHistory)
-        assertTrue(buttons.showBuyMore)
     }
 
     @Test
@@ -59,56 +56,6 @@ class CardButtonsTest {
     }
 
     @Test
-    fun classCardNeverShowsPurchaseButtonsEvenIfActionsContainThem() {
-        val card = MyExamsTestFixtures.makeCard(
-            code = "EX-CLASS",
-            entitlementSource = ENTITLEMENT_SOURCE_CLASS,
-            saleState = MyExamCard.SaleState.ON_SALE,
-            hasPendingFulfillment = false,
-            actions = listOf(
-                MyExamCard.Actions.START,
-                MyExamCard.Actions.REBUY,
-                MyExamCard.Actions.BUY_MORE,
-                MyExamCard.Actions.HISTORY,
-            ),
-        )
-
-        val buttons = CardButtons.of(card)
-
-        assertFalse(buttons.showRebuy)
-        assertFalse(buttons.showBuyMore)
-        assertTrue(buttons.showHistory)
-    }
-
-    @Test
-    fun discontinuedUnavailableAndPendingFulfillmentHidePurchaseButtons() {
-        val discontinued = MyExamsTestFixtures.makeCard(
-            code = "EX-DISC",
-            saleState = MyExamCard.SaleState.DISCONTINUED,
-            actions = listOf(MyExamCard.Actions.REBUY, MyExamCard.Actions.BUY_MORE),
-        )
-        val unavailable = MyExamsTestFixtures.makeCard(
-            code = "EX-UNAVAIL",
-            saleState = MyExamCard.SaleState.UNAVAILABLE,
-            actions = listOf(MyExamCard.Actions.REBUY, MyExamCard.Actions.BUY_MORE),
-        )
-        val pending = MyExamsTestFixtures.makeCard(
-            code = "EX-PEND",
-            saleState = MyExamCard.SaleState.ON_SALE,
-            hasPendingFulfillment = true,
-            pendingOrderCode = "DH009",
-            actions = listOf(MyExamCard.Actions.REBUY, MyExamCard.Actions.BUY_MORE),
-        )
-
-        assertFalse(CardButtons.of(discontinued).showRebuy)
-        assertFalse(CardButtons.of(discontinued).showBuyMore)
-        assertFalse(CardButtons.of(unavailable).showRebuy)
-        assertFalse(CardButtons.of(unavailable).showBuyMore)
-        assertFalse(CardButtons.of(pending).showRebuy)
-        assertFalse(CardButtons.of(pending).showBuyMore)
-    }
-
-    @Test
     fun viewResultHiddenWhenResultAttemptIdMissing() {
         val card = MyExamsTestFixtures.makeCard(
             code = "EX-NORES",
@@ -119,6 +66,32 @@ class CardButtonsTest {
         val buttons = CardButtons.of(card)
 
         assertNull(buttons.resultAttemptId)
-        assertTrue(buttons.showRebuy)
+    }
+
+    @Test
+    fun rebuyAndBuyMoreActionsNeverStartOrContinue() {
+        val actionLists = listOf(
+            listOf(MyExamCard.Actions.VIEW_RESULT, MyExamCard.Actions.HISTORY, MyExamCard.Actions.REBUY),
+            listOf(MyExamCard.Actions.VIEW_RESULT, MyExamCard.Actions.HISTORY, MyExamCard.Actions.BUY_MORE),
+            listOf(MyExamCard.Actions.REBUY, MyExamCard.Actions.BUY_MORE, MyExamCard.Actions.HISTORY),
+        )
+        for (source in listOf("PURCHASE", ENTITLEMENT_SOURCE_CLASS)) {
+            for (actions in actionLists) {
+                val card = MyExamsTestFixtures.makeCard(
+                    code = "EX-BUY",
+                    entitlementId = entId,
+                    activeAttemptId = activeId,
+                    resultAttemptId = resultId,
+                    state = MyExamCard.State.EXHAUSTED,
+                    actions = actions,
+                    entitlementSource = source,
+                )
+
+                val buttons = CardButtons.of(card)
+
+                assertNull("R-56: $source $actions must not start", buttons.startEntitlementId)
+                assertNull("R-56: $source $actions must not continue", buttons.continueAttemptId)
+            }
+        }
     }
 }

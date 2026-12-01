@@ -10,30 +10,10 @@ struct AppRouteView: View {
 
     var body: some View {
         switch route {
-        case .catalog:
-            CatalogRoutes.homeRoot(router: router, preferences: preferences, showsBrandHeader: true)
-        case let .product(code):
-            CatalogRoutes.product(code: code, destination: destination, router: router, preferences: preferences)
-        case let .checkout(code, seenVersionNo, seenPrice):
-            PaymentRoutes.checkout(
-                code: code,
-                seenVersionNo: seenVersionNo,
-                seenPrice: seenPrice,
-                destination: destination,
-                router: router,
-                preferences: preferences
-            )
-        case let .paymentResult(target):
-            PaymentRoutes.paymentResult(
-                target: target,
-                destination: destination,
-                router: router,
-                preferences: preferences
-            )
         case .orders:
-            PaymentRoutes.orders(destination: destination, router: router, preferences: preferences)
+            OrderRoutes.orders(destination: destination, router: router, preferences: preferences)
         case let .order(orderCode):
-            PaymentRoutes.order(
+            OrderRoutes.order(
                 orderCode: orderCode,
                 destination: destination,
                 router: router,

@@ -4,9 +4,7 @@ import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
 import java.util.Locale
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,7 +23,9 @@ class SupportContactConfigTest {
                 assertEquals("", BuildConfig.SUPPORT_PHONE)
                 assertEquals("", BuildConfig.SUPPORT_EMAIL)
                 assertEquals("", BuildConfig.SUPPORT_HOURS)
-                assertFalse("Empty dev support fields must report hasAnyChannel = false", contact.hasAnyChannel)
+                assertNull(contact.normalizedPhone)
+                assertNull(contact.normalizedEmail)
+                assertNull(contact.normalizedHours)
                 assertNull(contact.formattedSummary())
             }
             "demo" -> {
@@ -33,7 +33,9 @@ class SupportContactConfigTest {
                 assertEquals(BuildConfig.SUPPORT_EMAIL, contact.email)
                 assertEquals(BuildConfig.SUPPORT_HOURS, contact.hours)
                 if (contact.phone.isBlank() && contact.email.isBlank() && contact.hours.isBlank()) {
-                    assertFalse(contact.hasAnyChannel)
+                    assertNull(contact.normalizedPhone)
+                    assertNull(contact.normalizedEmail)
+                    assertNull(contact.normalizedHours)
                     assertNull(contact.formattedSummary())
                 }
             }
@@ -41,11 +43,15 @@ class SupportContactConfigTest {
         }
 
         val populated = SupportContact(phone = "1900 1234", email = "hotro@thi360.vn", hours = "8:00–17:30")
-        assertTrue(populated.hasAnyChannel)
+        assertEquals("1900 1234", populated.normalizedPhone)
+        assertEquals("hotro@thi360.vn", populated.normalizedEmail)
+        assertEquals("8:00–17:30", populated.normalizedHours)
         assertEquals("1900 1234 · hotro@thi360.vn · 8:00–17:30", populated.formattedSummary())
 
         val blank = SupportContact(phone = "   ", email = "", hours = "  ")
-        assertFalse(blank.hasAnyChannel)
+        assertNull(blank.normalizedPhone)
+        assertNull(blank.normalizedEmail)
+        assertNull(blank.normalizedHours)
         assertNull(blank.formattedSummary())
 
         val context = ApplicationProvider.getApplicationContext<Thi360Application>()

@@ -39,7 +39,7 @@ final class MyExamsStatesTests: XCTestCase {
 
         var recordedFrames: [String: CGRect] = [:]
         let screen = MyExamsScreen(feed: feed, router: router, locale: .vi, showsBrandHeader: false)
-        let (window, _) = CatalogViewInspector.host(
+        let (window, _) = HostedViewInspector.host(
             screen
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light)
@@ -49,19 +49,19 @@ final class MyExamsStatesTests: XCTestCase {
         defer { window.isHidden = true }
 
         await loadingGate.waitUntilEntered()
-        CatalogViewInspector.settle(window: window, seconds: 0.05)
+        HostedViewInspector.settle(window: window, seconds: 0.05)
 
         XCTAssertNotNil(recordedFrames["myExams.loadingSkeleton"], "Initial load must display 3-card loading skeleton")
         XCTAssertEqual(MyExamsSkeletonView(locale: .vi, isRegularWidth: false).accessibilityLoadingLabel, "Đang tải")
         XCTAssertTrue(screen.renderedStrings.contains("Đang tải"))
-        let (_, loadingPNG) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+        let (_, loadingPNG) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
 
         await loadingGate.release()
         try await MyExamsTestStackFactory.waitUntil(window: window) {
             if case .failed(.server, true, nil) = feed.loadState { return true }
             return false
         }
-        CatalogViewInspector.settle(window: window, seconds: 0.06)
+        HostedViewInspector.settle(window: window, seconds: 0.06)
 
         XCTAssertEqual(stack.transport.callCount(method: .get, path: "/api/v1/me/exams"), 3, "Initial network/5xx error must auto-retry at most 2 times (3 total calls)")
         XCTAssertEqual(sleeper.recordedAttempts, [0, 1])
@@ -70,7 +70,7 @@ final class MyExamsStatesTests: XCTestCase {
         XCTAssertTrue(errText.contains("Không tải được danh sách bài thi"))
         XCTAssertTrue(errText.contains("Kiểm tra kết nối mạng rồi thử lại."))
         XCTAssertTrue(errText.contains("Thử lại"))
-        let (_, errorPNG) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+        let (_, errorPNG) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
         XCTAssertNotEqual(loadingPNG, errorPNG)
 
         await feed.retryFromError()
@@ -153,7 +153,7 @@ final class MyExamsStatesTests: XCTestCase {
             XCTAssertEqual(staleItems.first?.name, "Đề bản cũ")
 
             let screen = MyExamsScreen(feed: feed, router: router, locale: .vi, showsBrandHeader: false)
-            let (window, _) = CatalogViewInspector.host(
+            let (window, _) = HostedViewInspector.host(
                 screen
                     .environment(\.brandPalette, .defaultLight)
                     .environment(\.statusPalette, .light),
@@ -208,7 +208,7 @@ final class MyExamsStatesTests: XCTestCase {
             XCTAssertEqual(offlineFeed.loadState, .failed(kind: .offline, canRetry: true, retryAfter: nil))
 
             let offlineScreen = MyExamsScreen(feed: offlineFeed, router: router, locale: .vi, showsBrandHeader: false)
-            let (offWin, _) = CatalogViewInspector.host(
+            let (offWin, _) = HostedViewInspector.host(
                 offlineScreen
                     .environment(\.brandPalette, .defaultLight)
                     .environment(\.statusPalette, .light),
@@ -245,7 +245,7 @@ final class MyExamsStatesTests: XCTestCase {
         XCTAssertEqual(feed.loadState, .empty)
 
         let screen = MyExamsScreen(feed: feed, router: router, locale: .vi, showsBrandHeader: false)
-        let (window, _) = CatalogViewInspector.host(
+        let (window, _) = HostedViewInspector.host(
             screen
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light),
@@ -255,11 +255,9 @@ final class MyExamsStatesTests: XCTestCase {
 
         let text = screen.renderedStrings.joined(separator: "\n")
         XCTAssertTrue(text.contains("Bạn chưa có bài thi nào"))
-        XCTAssertTrue(text.contains("Chọn bài thi phù hợp trong danh mục để bắt đầu luyện tập."))
-        XCTAssertTrue(text.contains("Khám phá bài thi"))
-
-        let nav = MyExamsNavigationHandler(router: router, clock: stack.clock)
-        nav.openExploreCatalog()
-        XCTAssertEqual(router.selectedDestination, .home)
+        XCTAssertTrue(text.contains("Bài thi bạn đã mua và bài được giao theo lớp sẽ hiện ở đây."))
+        XCTAssertTrue(text.contains("Xem thêm bài thi"))
+        XCTAssertFalse(text.contains("Khám phá bài thi"))
+        XCTAssertEqual(router.selectedDestination, .myExams)
     }
 }

@@ -21,9 +21,6 @@ final class LockUITests: XCTestCase {
         let myExamsBody = try Data(contentsOf: apiDir.appendingPathComponent("my-exams-list-200.json"))
         let attemptsBody = try Data(contentsOf: apiDir.appendingPathComponent("attempts-list-200.json"))
         let catalogOptionsBody = try Data(contentsOf: apiDir.appendingPathComponent("catalog-options-200-exam.json"))
-        let filtersBody = try Data(contentsOf: apiDir.appendingPathComponent("storefront-filters-200.json"))
-        let productsBody = try Data(contentsOf: apiDir.appendingPathComponent("storefront-products-list-200.json"))
-        let accessBody = try Data(contentsOf: apiDir.appendingPathComponent("exam-access-query-200.json"))
 
         let mockServer = try RecoveryFixtureHTTPServer { method, path, _ in
             if method == "POST", path == "/api/v1/auth/mobile/login" {
@@ -46,15 +43,6 @@ final class LockUITests: XCTestCase {
             }
             if method == "GET", path == "/api/v1/catalog/options" {
                 return (200, catalogOptionsBody)
-            }
-            if method == "GET", path == "/api/v1/public/storefront/filters" {
-                return (200, filtersBody)
-            }
-            if method == "GET", path == "/api/v1/public/storefront/products" {
-                return (200, productsBody)
-            }
-            if method == "POST", path == "/api/v1/me/exam-access/query" {
-                return (200, accessBody)
             }
             if method == "POST", path == "/api/v1/auth/mobile/logout" {
                 return (204, Data())
@@ -107,9 +95,9 @@ final class LockUITests: XCTestCase {
         enableButton.tap()
 
         SimulatorBiometricHelper.acceptFaceIDPermissionIfPresent(timeout: 2.5)
-        let homeHeading = app.staticTexts["catalog.heading"].firstMatch
-        waitForBiometricMatch(until: homeHeading, timeout: 10)
-        XCTAssertTrue(homeHeading.exists, "Successful biometric enable must enter Home")
+        let myExamsHeading = app.staticTexts["myExams.heading"].firstMatch
+        waitForBiometricMatch(until: myExamsHeading, timeout: 10)
+        XCTAssertTrue(myExamsHeading.exists, "Successful biometric enable must enter My Exams")
 
         // Switch to History destination before backgrounding so we verify unlock returns to exact screen.
         openDestination(titled: "Lịch sử", identifier: "shell.dest.history", in: app)

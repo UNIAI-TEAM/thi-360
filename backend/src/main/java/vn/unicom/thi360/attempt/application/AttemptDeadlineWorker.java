@@ -22,6 +22,7 @@ import vn.unicom.thi360.attempt.domain.AttemptPart;
 import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptRepository;
+import vn.unicom.thi360.shared.metrics.Thi360Metrics.CloseSource;
 
 /**
  * Worker sweeping overdue {@code IN_PROGRESS} attempts and parts using
@@ -110,7 +111,8 @@ public class AttemptDeadlineWorker {
         }
         List<AttemptPart> parts =
                 attemptPartRepository.findByAttemptIdOrderByOrdAscForUpdate(attemptId);
-        return attemptLifecycleService.advanceOverdueInLock(attempt, parts, clock.instant());
+        return attemptLifecycleService.advanceOverdueInLock(
+                attempt, parts, clock.instant(), CloseSource.WORKER);
     }
 
     /** Scheduled runner active in {@code worker} profile unless disabled (plan B5, disabled in {@code test}). */

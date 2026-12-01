@@ -553,7 +553,7 @@ export function AttemptResultView({
     <div className="min-h-screen bg-page text-text">
       <StudentHeader account={account} />
 
-      <main className="mx-auto flex max-w-[1170px] flex-col gap-6 px-4 py-8 sm:px-6 sm:py-10">
+      <main className="mx-auto flex max-w-[1440px] flex-col gap-6 px-4 py-8 sm:px-6 sm:py-10">
         <Link
           href="/history"
           className={cn(
@@ -782,7 +782,9 @@ function LoadedResultContent({
     : "—";
   const endReasonText = isKnownEndReason(result.endReason)
     ? t(`endReasons.${result.endReason}`)
-    : (result.endReason ?? "—");
+    : result.endReason
+      ? t("endReasonUnknown")
+      : "—";
 
   const showSystemFaultBanner =
     result.compensated === true || result.faultFlag === "SYSTEM_FAULT" || result.endReason === "FAULT_CLOSED";

@@ -34,7 +34,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -93,14 +92,12 @@ fun MyExamsScreen(
     showCompactBrandHeader: Boolean,
     onPullToRefresh: () -> Unit,
     onRetry: () -> Unit,
-    onExploreExams: () -> Unit,
+    onOpenMoreExams: () -> Unit,
     onOpenOrder: (String) -> Unit,
-    onOpenProduct: (String) -> Unit,
     onContinueAttempt: (String) -> Unit,
     onStartPrepare: (String) -> Unit,
     onOpenResult: (String) -> Unit,
     onOpenHistoryReset: () -> Unit,
-    onOpenCheckout: (String) -> Unit,
     modifier: Modifier = Modifier,
     clickGuard: NavigationClickGuard = remember { NavigationClickGuard() },
 ) {
@@ -202,7 +199,7 @@ fun MyExamsScreen(
                 LoadState.Empty -> {
                     item(key = "my_exams_empty") {
                         MyExamsEmptyCard(
-                            onExplore = { clickGuard.run(onExploreExams) },
+                            onOpenMoreExams = { clickGuard.run(onOpenMoreExams) },
                         )
                     }
                 }
@@ -222,15 +219,12 @@ fun MyExamsScreen(
                     if (data.count == 0) {
                         item(key = "my_exams_empty_stale") {
                             MyExamsEmptyCard(
-                                onExplore = { clickGuard.run(onExploreExams) },
+                                onOpenMoreExams = { clickGuard.run(onOpenMoreExams) },
                             )
                         }
                     } else {
                         item(key = "my_exams_section_header") {
-                            MyExamsSectionHeader(
-                                totalCount = data.count,
-                                onExplore = { clickGuard.run(onExploreExams) },
-                            )
+                            MyExamsSectionHeader(totalCount = data.count)
                         }
 
                         if (data.checking.isNotEmpty()) {
@@ -273,13 +267,11 @@ fun MyExamsScreen(
                                 shellWidth = shellWidth,
                                 locale = locale,
                                 headingFocusRequester = focusRequester,
-                                onViewBundle = { code -> clickGuard.run { onOpenProduct(code) } },
                                 onCrossRefClick = onJumpToBundle,
                                 onContinueAttempt = { id -> clickGuard.run { onContinueAttempt(id) } },
                                 onStartPrepare = { id -> clickGuard.run { onStartPrepare(id) } },
                                 onOpenResult = { id -> clickGuard.run { onOpenResult(id) } },
                                 onOpenHistoryReset = { clickGuard.run(onOpenHistoryReset) },
-                                onOpenCheckout = { code -> clickGuard.run { onOpenCheckout(code) } },
                             )
                         }
 
@@ -304,8 +296,16 @@ fun MyExamsScreen(
                                     onStartPrepare = { id -> clickGuard.run { onStartPrepare(id) } },
                                     onOpenResult = { id -> clickGuard.run { onOpenResult(id) } },
                                     onOpenHistoryReset = { clickGuard.run(onOpenHistoryReset) },
-                                    onOpenCheckout = { code -> clickGuard.run { onOpenCheckout(code) } },
                                 )
+                            }
+                        }
+
+                        item(key = "my_exams_more_exams") {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                MoreExamsButton(onClick = { clickGuard.run(onOpenMoreExams) })
                             }
                         }
                     }
@@ -528,7 +528,7 @@ private fun MyExamsFailedCard(
 }
 
 @Composable
-private fun MyExamsEmptyCard(onExplore: () -> Unit) {
+private fun MyExamsEmptyCard(onOpenMoreExams: () -> Unit) {
     val colors = Thi360Theme.colors
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -565,19 +565,7 @@ private fun MyExamsEmptyCard(onExplore: () -> Unit) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = 360.dp),
             )
-            Button(
-                onClick = onExplore,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.primaryFill,
-                    contentColor = colors.onPrimary,
-                ),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag(MyExamsTestTags.EMPTY_EXPLORE_BUTTON),
-            ) {
-                Text(text = stringResource(R.string.home_exploreExams))
-            }
+            MoreExamsButton(onClick = onOpenMoreExams)
         }
     }
 }
@@ -669,58 +657,55 @@ private fun MyExamsStaleBanner(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MyExamsSectionHeader(
-    totalCount: Int,
-    onExplore: () -> Unit,
-) {
+private fun MyExamsSectionHeader(totalCount: Int) {
     val colors = Thi360Theme.colors
     FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(MyExamsTestTags.SECTION_HEADER),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f, fill = true),
-        ) {
-            Text(
-                text = stringResource(R.string.home_sectionTitle),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = colors.text,
-                modifier = Modifier.semantics { heading() },
-            )
-            ChipPill(
-                text = pluralStringResource(R.plurals.home_examCount, totalCount, totalCount),
-                containerColor = colors.bgSubtle,
-                contentColor = colors.textSecondary,
-                modifier = Modifier.testTag(MyExamsTestTags.SECTION_COUNT),
-            )
-        }
-        OutlinedButton(
-            onClick = onExplore,
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, colors.borderStrong),
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .testTag(MyExamsTestTags.EXPLORE_BUTTON),
-        ) {
-            Icon(
-                imageVector = MyExamsIcons.Compass,
-                contentDescription = null,
-                tint = colors.text,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = stringResource(R.string.home_exploreExams),
-                color = colors.text,
-            )
-        }
+        Text(
+            text = stringResource(R.string.home_sectionTitle),
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            color = colors.text,
+            modifier = Modifier.semantics { heading() },
+        )
+        ChipPill(
+            text = pluralStringResource(R.plurals.home_examCount, totalCount, totalCount),
+            containerColor = colors.bgSubtle,
+            contentColor = colors.textSecondary,
+            modifier = Modifier.testTag(MyExamsTestTags.SECTION_COUNT),
+        )
+    }
+}
+
+@Composable
+private fun MoreExamsButton(onClick: () -> Unit) {
+    val colors = Thi360Theme.colors
+    val label = stringResource(R.string.home_moreExams_accessibilityLabel)
+    OutlinedButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, colors.borderStrong),
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .semantics { contentDescription = label }
+            .testTag(MyExamsTestTags.MORE_EXAMS_BUTTON),
+    ) {
+        Icon(
+            imageVector = MyExamsIcons.ExternalLink,
+            contentDescription = null,
+            tint = colors.text,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = stringResource(R.string.home_moreExams_action),
+            color = colors.text,
+        )
     }
 }
 
@@ -896,13 +881,11 @@ private fun BundleGroupSection(
     shellWidth: ShellWidth,
     locale: AppLocale,
     headingFocusRequester: FocusRequester,
-    onViewBundle: (String) -> Unit,
     onCrossRefClick: (UUID, String) -> Unit,
     onContinueAttempt: (String) -> Unit,
     onStartPrepare: (String) -> Unit,
     onOpenResult: (String) -> Unit,
     onOpenHistoryReset: () -> Unit,
-    onOpenCheckout: (String) -> Unit,
 ) {
     val colors = Thi360Theme.colors
 
@@ -920,82 +903,63 @@ private fun BundleGroupSection(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            FlowRow(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f, fill = true),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(colors.primaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = MyExamsIcons.Package,
-                            contentDescription = null,
-                            tint = colors.primaryText,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = group.ref.name,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                color = colors.text,
-                                modifier = Modifier
-                                    .focusRequester(headingFocusRequester)
-                                    .focusable()
-                                    .semantics { heading() }
-                                    .testTag(MyExamsTestTags.bundleHeading(group.ref.bundleId)),
-                            )
-                            ChipPill(
-                                text = pluralStringResource(
-                                    R.plurals.home_examCount,
-                                    group.totalItemCount,
-                                    group.totalItemCount,
-                                ),
-                                containerColor = colors.bgSubtle,
-                                contentColor = colors.textSecondary,
-                                modifier = Modifier.testTag(
-                                    MyExamsTestTags.bundleCount(group.ref.bundleId),
-                                ),
-                            )
-                        }
-                        Text(
-                            text = group.ref.code,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textMuted,
-                        )
-                    }
-                }
-                TextButton(
-                    onClick = { onViewBundle(group.ref.code) },
+                Box(
                     modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag(MyExamsTestTags.bundleViewButton(group.ref.bundleId)),
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.primaryContainer),
+                    contentAlignment = Alignment.Center,
                 ) {
+                    Icon(
+                        imageVector = MyExamsIcons.Package,
+                        contentDescription = null,
+                        tint = colors.primaryText,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = group.ref.name,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = colors.text,
+                            modifier = Modifier
+                                .focusRequester(headingFocusRequester)
+                                .focusable()
+                                .semantics { heading() }
+                                .testTag(MyExamsTestTags.bundleHeading(group.ref.bundleId)),
+                        )
+                        ChipPill(
+                            text = pluralStringResource(
+                                R.plurals.home_examCount,
+                                group.totalItemCount,
+                                group.totalItemCount,
+                            ),
+                            containerColor = colors.bgSubtle,
+                            contentColor = colors.textSecondary,
+                            modifier = Modifier.testTag(
+                                MyExamsTestTags.bundleCount(group.ref.bundleId),
+                            ),
+                        )
+                    }
                     Text(
-                        text = stringResource(R.string.bundle_home_viewBundle),
-                        color = colors.primaryText,
-                        fontWeight = FontWeight.SemiBold,
+                        text = group.ref.code,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textMuted,
                     )
                 }
             }
@@ -1012,7 +976,6 @@ private fun BundleGroupSection(
                             onStartPrepare = onStartPrepare,
                             onOpenResult = onOpenResult,
                             onOpenHistoryReset = onOpenHistoryReset,
-                            onOpenCheckout = onOpenCheckout,
                         )
                     }
                 }
@@ -1121,7 +1084,6 @@ private fun ResponsiveExamCardRow(
     onStartPrepare: (String) -> Unit,
     onOpenResult: (String) -> Unit,
     onOpenHistoryReset: () -> Unit,
-    onOpenCheckout: (String) -> Unit,
 ) {
     when (shellWidth) {
         ShellWidth.Narrow -> {
@@ -1132,7 +1094,6 @@ private fun ResponsiveExamCardRow(
                 onStartPrepare = onStartPrepare,
                 onOpenResult = onOpenResult,
                 onOpenHistoryReset = onOpenHistoryReset,
-                onOpenCheckout = onOpenCheckout,
             )
         }
 
@@ -1149,7 +1110,6 @@ private fun ResponsiveExamCardRow(
                         onStartPrepare = onStartPrepare,
                         onOpenResult = onOpenResult,
                         onOpenHistoryReset = onOpenHistoryReset,
-                        onOpenCheckout = onOpenCheckout,
                     )
                 }
                 Box(modifier = Modifier.weight(1f)) {
@@ -1161,7 +1121,6 @@ private fun ResponsiveExamCardRow(
                             onStartPrepare = onStartPrepare,
                             onOpenResult = onOpenResult,
                             onOpenHistoryReset = onOpenHistoryReset,
-                            onOpenCheckout = onOpenCheckout,
                         )
                     } else {
                         Spacer(modifier = Modifier.fillMaxWidth())
@@ -1180,7 +1139,6 @@ private fun ResponsiveExamCardRow(
                         onStartPrepare = onStartPrepare,
                         onOpenResult = onOpenResult,
                         onOpenHistoryReset = onOpenHistoryReset,
-                        onOpenCheckout = onOpenCheckout,
                     )
                 },
                 end = {
@@ -1192,7 +1150,6 @@ private fun ResponsiveExamCardRow(
                             onStartPrepare = onStartPrepare,
                             onOpenResult = onOpenResult,
                             onOpenHistoryReset = onOpenHistoryReset,
-                            onOpenCheckout = onOpenCheckout,
                         )
                     } else {
                         Spacer(modifier = Modifier.fillMaxWidth())
@@ -1212,7 +1169,6 @@ private fun MyExamCardItem(
     onStartPrepare: (String) -> Unit,
     onOpenResult: (String) -> Unit,
     onOpenHistoryReset: () -> Unit,
-    onOpenCheckout: (String) -> Unit,
 ) {
     val colors = Thi360Theme.colors
     val statusColors = Thi360Theme.statusColors
@@ -1406,23 +1362,6 @@ private fun MyExamCardItem(
                     }
                 }
 
-                if (buttons.showRebuy) {
-                    Button(
-                        onClick = { onOpenCheckout(card.code) },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.primaryFill,
-                            contentColor = colors.onPrimary,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag(MyExamsTestTags.examCardRebuy(card.code)),
-                    ) {
-                        Text(text = stringResource(R.string.home_actions_rebuy))
-                    }
-                }
-
                 for (note in notes.middleNotes) {
                     Text(
                         text = noteString(note),
@@ -1493,23 +1432,6 @@ private fun MyExamCardItem(
                         modifier = Modifier.testTag(MyExamsTestTags.examCardPendingTopUpNote(card.code)),
                     )
                 }
-
-                if (buttons.showBuyMore) {
-                    OutlinedButton(
-                        onClick = { onOpenCheckout(card.code) },
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, colors.borderStrong),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag(MyExamsTestTags.examCardBuyMore(card.code)),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.home_actions_buyMore),
-                            color = colors.text,
-                        )
-                    }
-                }
             }
         }
     }
@@ -1520,10 +1442,8 @@ private fun noteString(note: CardNote): String = when (note) {
     CardNote.LAST_ATTEMPT -> stringResource(R.string.home_notes_lastAttempt)
     CardNote.CLASS_EXHAUSTED -> stringResource(R.string.home_notes_classExhausted)
     CardNote.CLASS_EXHAUSTED_WITH_HISTORY -> stringResource(R.string.home_notes_classExhaustedWithHistory)
-    CardNote.DISCONTINUED_EXHAUSTED -> stringResource(R.string.home_notes_discontinuedExhausted)
-    CardNote.DISCONTINUED_EXHAUSTED_WITH_HISTORY ->
-        stringResource(R.string.home_notes_discontinuedExhaustedWithHistory)
-    CardNote.DISCONTINUED_CAN_START -> stringResource(R.string.home_notes_discontinuedCanStart)
+    CardNote.EXHAUSTED -> stringResource(R.string.home_notes_exhausted)
+    CardNote.EXHAUSTED_WITH_HISTORY -> stringResource(R.string.home_notes_exhaustedWithHistory)
 }
 
 @Composable

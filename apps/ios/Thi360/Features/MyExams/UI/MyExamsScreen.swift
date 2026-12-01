@@ -8,8 +8,11 @@ struct MyExamsScreen: View {
     let showsBrandHeader: Bool
     var supportContact: SupportContact = AppEnvironment.current.supportContact
     var onFocusBundleGroup: ((String) -> Void)? = nil
+    var webBaseURL: URL = AppEnvironment.current.webBaseURL
+    var openExternalURL: @MainActor (URL) async -> Bool = { await UIApplication.shared.open($0) }
 
     @Environment(\.brandPalette) private var palette
+    @Environment(\.connectivityMonitor) private var connectivityMonitor
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.shellWidth) private var shellWidth
     @AccessibilityFocusState private var focusedBundleId: String?
@@ -26,16 +29,26 @@ struct MyExamsScreen: View {
         navigationHandler.handleCardAction(action)
     }
 
-    func triggerExploreCatalog() {
-        navigationHandler.openExploreCatalog()
-    }
-
-    func triggerBundleDetail(code: String) {
-        navigationHandler.openBundleDetail(code: code)
-    }
-
     func triggerOrderDetail(orderCode: String) {
         navigationHandler.openOrderDetail(orderCode: orderCode)
+    }
+
+    func moreExamsLink(isOnline: @escaping @MainActor () -> Bool) -> MoreExamsLink {
+        MoreExamsLink(
+            webBaseURL: webBaseURL,
+            debouncer: feed.navigationDebouncer,
+            isOnline: isOnline,
+            open: openExternalURL
+        )
+    }
+
+    private func moreExamsButton(identifier: String) -> some View {
+        let monitor = connectivityMonitor
+        return MoreExamsButton(
+            link: moreExamsLink(isOnline: { monitor?.isOnline ?? true }),
+            locale: locale,
+            identifier: identifier
+        )
     }
 
     private var gridColumns: [GridItem] {
@@ -138,7 +151,7 @@ struct MyExamsScreen: View {
         case .empty:
             out.append(MyExamsStrings.text("home.emptyTitle", locale: locale))
             out.append(MyExamsStrings.text("home.emptyDescription", locale: locale))
-            out.append(MyExamsStrings.text("home.exploreExams", locale: locale))
+            out.append(MyExamsStrings.text("home.moreExams.action", locale: locale))
         case let .failed(kind, _, _):
             if kind == .offline {
                 out.append(AppStrings.common("common.offline.title", locale: locale))
@@ -162,7 +175,6 @@ struct MyExamsScreen: View {
             let grouped = MyExamsLayout.group(cards)
             out.append(MyExamsStrings.text("home.sectionTitle", locale: locale))
             out.append(MyExamsStrings.plural("home.examCount", count: grouped.count, locale: locale))
-            out.append(MyExamsStrings.text("home.exploreExams", locale: locale))
             if !grouped.checking.isEmpty {
                 out.append(MyExamsStrings.text("home.checking.sectionTitle", locale: locale))
                 for card in grouped.checking {
@@ -182,7 +194,6 @@ struct MyExamsScreen: View {
                 out.append(group.ref.name)
                 out.append(MyExamsStrings.plural("home.examCount", count: group.totalCount, locale: locale))
                 out.append(group.ref.code)
-                out.append(MyExamsStrings.text("bundle.home.viewBundle", locale: locale))
                 for card in group.cards {
                     out.append(contentsOf: MyExamCardView(card: card, locale: locale, onAction: { _ in }).renderedStrings)
                 }
@@ -205,6 +216,7 @@ struct MyExamsScreen: View {
                     out.append(contentsOf: MyExamCardView(card: card, locale: locale, onAction: { _ in }).renderedStrings)
                 }
             }
+            out.append(MyExamsStrings.text("home.moreExams.action", locale: locale))
         }
         return out
     }
@@ -285,9 +297,6 @@ struct MyExamsScreen: View {
                                 isRegularWidth: isRegularWidth,
                                 locale: locale,
                                 focusedBundleId: $focusedBundleId,
-                                onViewBundle: { code in
-                                    navigationHandler.openBundleDetail(code: code)
-                                },
                                 onCardAction: { action in
                                     navigationHandler.handleCardAction(action)
                                 },
@@ -329,27 +338,14 @@ struct MyExamsScreen: View {
                         }
                     }
                 }
+
+                moreExamsButton(identifier: "myExams.moreExamsButton")
+                    .padding(.top, 8)
             }
         }
     }
 
     private func sectionHeader(count: Int) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 8) {
-                sectionTitleAndCount(count: count)
-                Spacer(minLength: 8)
-                exploreButton
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                sectionTitleAndCount(count: count)
-                exploreButton
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("myExams.sectionHeader")
-    }
-
-    private func sectionTitleAndCount(count: Int) -> some View {
         HStack(spacing: 8) {
             Text(MyExamsStrings.text("home.sectionTitle", locale: locale))
                 .font(.title3.weight(.bold))
@@ -363,23 +359,8 @@ struct MyExamsScreen: View {
             )
             .accessibilityIdentifier("myExams.sectionCount")
         }
-    }
-
-    private var exploreButton: some View {
-        Button {
-            navigationHandler.openExploreCatalog()
-        } label: {
-            Text(MyExamsStrings.text("home.exploreExams", locale: locale))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(palette.primaryTextColor)
-                .padding(.horizontal, 6)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(MyExamsStrings.text("home.exploreExams", locale: locale))
-        .accessibilityIdentifier("myExams.exploreExamsButton")
-        .reportMyExamsFrame("myExams.exploreExamsButton")
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("myExams.sectionHeader")
     }
 
     private var emptyStateCard: some View {
@@ -407,23 +388,7 @@ struct MyExamsScreen: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Button {
-                navigationHandler.openExploreCatalog()
-            } label: {
-                Text(MyExamsStrings.text("home.exploreExams", locale: locale))
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(palette.onPrimaryColor)
-                    .padding(.horizontal, 24)
-                    .frame(minWidth: 140, minHeight: 44)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(palette.primaryFillColor)
-                    )
-                    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(MyExamsStrings.text("home.exploreExams", locale: locale))
-            .accessibilityIdentifier("myExams.empty.exploreButton")
+            moreExamsButton(identifier: "myExams.empty.moreExamsButton")
         }
         .frame(maxWidth: .infinity)
         .padding(24)

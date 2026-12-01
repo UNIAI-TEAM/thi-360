@@ -198,7 +198,7 @@ class HistoryScreenTest {
         }
 
         fakeClock.addAndGet(299_000L)
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Home)).performClick()
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.History)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             server.requestCount("GET", "/api/v1/me/attempts") == 3

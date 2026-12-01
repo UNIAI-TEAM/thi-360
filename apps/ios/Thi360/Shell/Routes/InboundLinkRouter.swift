@@ -16,10 +16,7 @@ final class InboundLinkRouter {
     private var parsers: [RegisteredParser] = []
     private var pendingLink: PendingLink?
 
-    private var appStartedHooks: [(id: String, action: @MainActor () async -> Void)] = []
     private var foregroundHooks: [(id: String, action: @MainActor () async -> Void)] = []
-    private var hasRunAppStartedHooks = false
-    private var pendingAppStarted = false
     private var pendingForeground = false
     private var hasEnteredNonActivePhase = false
     private var currentSessionState: SessionState = .signedOut(reason: .none)
@@ -37,11 +34,6 @@ final class InboundLinkRouter {
                 parse: parser
             )
         )
-    }
-
-    func onAppStarted(id: String, action: @escaping @MainActor () async -> Void) {
-        appStartedHooks.removeAll { $0.id == id }
-        appStartedHooks.append((id: id, action: action))
     }
 
     func onForeground(id: String, action: @escaping @MainActor () async -> Void) {
@@ -90,9 +82,6 @@ final class InboundLinkRouter {
 
     func notifyAppStarted(sessionState: SessionState) async {
         currentSessionState = sessionState
-        if !hasRunAppStartedHooks {
-            pendingAppStarted = true
-        }
         await flushEligibleWork()
     }
 
@@ -136,15 +125,6 @@ final class InboundLinkRouter {
         if let pending = pendingLink {
             pendingLink = nil
             pending.action()
-        }
-
-        if pendingAppStarted && !hasRunAppStartedHooks {
-            pendingAppStarted = false
-            hasRunAppStartedHooks = true
-            let hooks = appStartedHooks
-            for hook in hooks {
-                await hook.action()
-            }
         }
 
         if pendingForeground {

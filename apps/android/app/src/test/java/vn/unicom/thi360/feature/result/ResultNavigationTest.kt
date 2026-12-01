@@ -92,7 +92,6 @@ class ResultNavigationTest {
         }
         val nav = checkNotNull(navigator)
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitForIdle()
         composeRule.runOnIdle { nav.openAttempt(attemptId) }
         composeRule.waitForIdle()

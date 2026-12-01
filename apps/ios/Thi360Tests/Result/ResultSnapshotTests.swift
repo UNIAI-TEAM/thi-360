@@ -163,7 +163,7 @@ final class ResultSnapshotTests: XCTestCase {
         .environment(\.statusPalette, statusPalette)
         .environment(\.shellWidth, viewport.shellWidth)
 
-        let (window, controller) = CatalogViewInspector.host(
+        let (window, controller) = HostedViewInspector.host(
             content,
             size: viewport.size,
             style: style,
@@ -181,7 +181,7 @@ final class ResultSnapshotTests: XCTestCase {
             )
         }
 
-        let (image, png) = try CatalogViewInspector.renderPNG(window: window, size: viewport.size)
+        let (image, png) = try HostedViewInspector.renderPNG(window: window, size: viewport.size)
         XCTAssertGreaterThan(png.count, 2048, "Snapshot \(name) unexpectedly empty")
 
         let attachment = XCTAttachment(image: image)

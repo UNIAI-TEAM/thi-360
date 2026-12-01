@@ -24,7 +24,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -43,7 +42,6 @@ import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.storage.Tokens
 import vn.unicom.thi360.shell.AppRoot
 import vn.unicom.thi360.shell.Destination
-import vn.unicom.thi360.shell.ShellTestTags
 import vn.unicom.thi360.shell.routes.AppNavigator
 import vn.unicom.thi360.testing.ContractFakeServer
 
@@ -124,7 +122,6 @@ class MyExamsReloadTest {
             )
         }
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runCatching {
                 composeRule.onNodeWithText("Bài thi phiên bản 1").assertIsDisplayed()
@@ -187,7 +184,6 @@ class MyExamsReloadTest {
             }
         }
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runCatching {
                 composeRule.onNodeWithText("Bài lần chạy 1").assertIsDisplayed()
@@ -200,7 +196,6 @@ class MyExamsReloadTest {
         launchGeneration = 2
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) { secondRunArrived.count == 0L }
         composeRule.onNodeWithTag(MyExamsTestTags.LOADING_SKELETON).assertIsDisplayed()
         composeRule.onNodeWithText("Bài lần chạy 1").assertDoesNotExist()
@@ -248,7 +243,6 @@ class MyExamsReloadTest {
             }
         }
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runCatching {
                 composeRule.onNodeWithText("Bài nền A26").assertIsDisplayed()

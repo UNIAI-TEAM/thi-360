@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="orders_pageTitle">Đơn của tôi</string>
+    <string name="orders_detailPageTitle">Chi tiết đơn hàng</string>
+    <string name="orders_backToList">Đơn của tôi</string>
+    <string name="orders_bundleBadge">Bộ đề</string>
+    <string name="orders_subtitle">Các đơn mua bài thi của tài khoản %1$s, mới nhất trước. Khi cần hỗ trợ, hãy gửi kèm mã đơn.</string>
+    <string name="orders_tableLabel">Danh sách đơn hàng của tôi</string>
+    <string name="orders_emptyTitle">Bạn chưa có đơn nào</string>
+    <string name="orders_emptyDescription">Các đơn hàng của tài khoản sẽ hiện ở đây.</string>
+    <string name="orders_errorTitle">Không tải được danh sách đơn</string>
+    <string name="orders_errorDescription">Kiểm tra kết nối mạng rồi thử lại.</string>
+    <string name="orders_staleTitle">Dữ liệu chưa được cập nhật.</string>
+    <string name="orders_staleDescription">Không tải lại được dữ liệu; đang hiện bản đã tải lúc %1$s.</string>
+    <string name="orders_staleDescriptionNoTime">Không tải lại được dữ liệu; đang hiện bản đã tải trước đó.</string>
+    <string name="orders_replacedBy">Thay bằng đơn %1$s</string>
+    <string name="orders_paidChecking">Đã nhận thanh toán cho đơn %1$s. Bài thi đang được cấp cho tài khoản của bạn.</string>
+    <string name="orders_paidCheckingSupport">Nếu chờ quá lâu, liên hệ hỗ trợ qua %1$s và gửi kèm mã đơn %2$s.</string>
+    <string name="orders_paidCheckingSupportPending">Nếu chờ quá lâu, hãy liên hệ hỗ trợ kèm mã đơn %1$s. %2$s</string>
+    <string name="orders_stateSubtext_PAID">Đã nhận tiền, đang cấp bài thi</string>
+
+    <string name="orders_actions_cancel">Hủy đơn</string>
+    <string name="orders_actions_goMyExams">Vào Bài thi của tôi</string>
+    <string name="orders_actions_viewDetail">Xem chi tiết</string>
+    <string name="orders_actions_viewReplacement">Xem đơn thay thế %1$s</string>
+
+    <string name="orders_amount_discountSummary">đã giảm %1$s</string>
+    <string name="orders_amount_free">Miễn phí</string>
+    <string name="orders_amount_freeAmount">0 đ</string>
+    <string name="orders_amount_freeVoucher">0 đ (đã áp dụng voucher)</string>
+    <string name="orders_amount_freeVoucherNote">Miễn phí nhờ voucher</string>
+    <string name="orders_amount_vnpay">VNPAY</string>
+
+    <string name="orders_cancelDialog_title">Hủy đơn %1$s?</string>
+    <string name="orders_cancelDialog_description">Đơn chờ thanh toán %1$s sẽ bị hủy. Mã giảm giá đã dùng cho đơn này được trả lại.</string>
+    <string name="orders_cancelDialog_confirm">Hủy đơn</string>
+    <string name="orders_cancelDialog_keep">Giữ đơn</string>
+    <string name="orders_cancelDialog_success">Đã hủy đơn %1$s.</string>
+
+    <string name="orders_notFound_title">Không tìm thấy đơn hàng</string>
+    <string name="orders_notFound_description">Không tìm thấy đơn trong tài khoản đang đăng nhập. Hãy kiểm tra bạn đã đăng nhập đúng tài khoản dùng để mua chưa.</string>
+    <string name="orders_notFound_otherAccount">Đăng nhập bằng tài khoản khác</string>
+    <string name="orders_notFound_backToOrders">Quay lại đơn của tôi</string>
+
+    <string name="orders_states_CANCELLED">Đã hủy</string>
+    <string name="orders_states_EXPIRED">Hết hạn</string>
+    <string name="orders_states_FULFILLED">Đã cấp bài thi</string>
+    <string name="orders_states_PAID">Đang kiểm tra</string>
+    <string name="orders_states_PENDING_PAYMENT">Chờ thanh toán</string>
+    <string name="orders_states_REFUNDED">Đã hoàn tiền</string>
+    <string name="orders_states_REPLACED">Đã thay thế</string>
+
+    <string name="orders_errors_ORDER_NOT_FOUND">Không tìm thấy đơn trong tài khoản đang đăng nhập. Hãy kiểm tra bạn đã đăng nhập đúng tài khoản dùng để mua chưa.</string>
+    <string name="orders_errors_ORDER_NOT_PENDING">Đơn không còn ở trạng thái chờ thanh toán.</string>
+    <string name="orders_errors_RATE_LIMITED">Bạn thao tác quá nhanh. Vui lòng chờ một lát rồi thử lại.</string>
+    <string name="orders_errors_generic">Không thực hiện được thao tác. Vui lòng thử lại.</string>
+
+    <string name="orders_detail_heading">Đơn %1$s</string>
+    <string name="orders_detail_errorTitle">Không tải được chi tiết đơn hàng</string>
+    <string name="orders_detail_snapshotTitle">Thông tin đơn hàng</string>
+    <string name="orders_detail_itemsTitle">Bài thi trong đơn (%1$d)</string>
+    <string name="orders_detail_selectPrompt">Chọn một đơn hàng để xem chi tiết.</string>
+    <plurals name="orders_detail_attemptsValue">
+        <item quantity="other">%1$d lượt</item>
+    </plurals>
+    <string name="orders_detail_fields_buyer">Tài khoản mua</string>
+    <string name="orders_detail_fields_product">Sản phẩm</string>
+    <string name="orders_detail_fields_version">Phiên bản lúc mua</string>
+    <string name="orders_detail_fields_listPrice">Giá gốc</string>
+    <string name="orders_detail_fields_promotion">Khuyến mãi tự động</string>
+    <string name="orders_detail_fields_voucher">Mã giảm giá</string>
+    <string name="orders_detail_fields_amountDue">Số tiền phải trả</string>
+    <string name="orders_detail_fields_attempts">Số lượt được cấp</string>
+    <string name="orders_detail_fields_createdAt">Tạo lúc</string>
+    <string name="orders_detail_fields_paidAt">Thanh toán lúc</string>
+    <string name="orders_detail_fields_fulfilledAt">Cấp bài thi lúc</string>
+    <string name="orders_detail_fields_benefits">Quyền lợi</string>
+    <string name="orders_detail_benefits_resultView">Xem kết quả</string>
+    <string name="orders_detail_benefits_ai">Giải thích bằng AI</string>
+    <string name="orders_detail_benefits_strengths">Đánh giá điểm mạnh, điểm yếu</string>
+    <string name="orders_detail_benefits_practice">Ôn luyện bổ sung</string>
+    <string name="orders_detail_benefits_yes">Có</string>
+    <string name="orders_detail_benefits_no">Không</string>
+
+    <string name="orders_detail_payments_title">Giao dịch thanh toán</string>
+    <string name="orders_detail_payments_empty">Đơn miễn phí, không phát sinh giao dịch VNPAY.</string>
+    <string name="orders_detail_payments_emptyVnpay">Chưa có giao dịch thanh toán.</string>
+    <string name="orders_detail_payments_amount">Số tiền</string>
+    <string name="orders_detail_payments_attemptSeq">Lần</string>
+    <string name="orders_detail_payments_bank">Ngân hàng</string>
+    <string name="orders_detail_payments_createdAt">Thời điểm</string>
+    <string name="orders_detail_payments_duplicate">Thu trùng</string>
+    <string name="orders_detail_payments_reason">Chi tiết</string>
+    <string name="orders_detail_payments_status">Trạng thái</string>
+    <string name="orders_detail_payments_txnRef">Mã tham chiếu</string>
+    <string name="orders_detail_payments_states_CREATED">Khởi tạo</string>
+    <string name="orders_detail_payments_states_FAILED">Thất bại</string>
+    <string name="orders_detail_payments_states_SUCCEEDED">Thành công</string>
+    <string name="orders_detail_payments_states_UNKNOWN">Chưa rõ</string>
+
+    <string name="orders_detail_history_title">Lịch sử xử lý</string>
+    <string name="orders_detail_history_empty">Chưa có lịch sử xử lý.</string>
+    <string name="orders_detail_history_created">Tạo đơn</string>
+    <string name="orders_detail_history_transition">%1$s → %2$s</string>
+    <string name="orders_detail_history_actors_ADMIN">Quản trị viên</string>
+    <string name="orders_detail_history_actors_LEARNER">Học viên</string>
+    <string name="orders_detail_history_actors_SYSTEM">Hệ thống</string>
+    <string name="orders_detail_history_actors_VNPAY_IPN">Cổng thanh toán VNPAY</string>
+    <string name="orders_detail_history_actors_unknown">Hệ thống</string>
+    <string name="orders_detail_history_reasons_AUTO_EXCESS_AFTER_COUNTED">Giao dịch %1$s tự động ghi nhận thu thừa sau khoản đã tính</string>
+    <string name="orders_detail_history_reasons_CANCELLED_BY_USER">Học viên đã hủy đơn hàng</string>
+    <string name="orders_detail_history_reasons_DOUBLE_CHARGE_REPLACED_ORDER">Cảnh báo thu trùng trên chuỗi đơn thay thế (%1$s)</string>
+    <string name="orders_detail_history_reasons_DOUBLE_CHARGE_REVIEW">Cần đối soát thu trùng (%1$s)</string>
+    <string name="orders_detail_history_reasons_EXCESS_AFTER_COUNTED">Giao dịch %1$s thu thừa sau khi đơn đã thanh toán</string>
+    <string name="orders_detail_history_reasons_EXPIRED">Đơn hàng đã hết hạn thanh toán</string>
+    <string name="orders_detail_history_reasons_FREE_ORDER_PAID">Đơn hàng 0 đồng được xác nhận ngay</string>
+    <string name="orders_detail_history_reasons_FULFILLED">Đã cấp quyền vào bài thi</string>
+    <string name="orders_detail_history_reasons_LATE_PAYMENT_RECLAIMED">Nhận thanh toán muộn (%1$s) và đã đối soát cấp quyền</string>
+    <string name="orders_detail_history_reasons_LATE_PAYMENT_REPLACED_DOUBLE_CHARGE">Nhận thanh toán muộn (%1$s) trên đơn đã thay thế (cần kiểm tra thu trùng)</string>
+    <string name="orders_detail_history_reasons_LATE_PAYMENT_REPLACED_RECLAIMED">Nhận thanh toán muộn (%1$s) trên đơn đã thay thế</string>
+    <string name="orders_detail_history_reasons_LATE_SUCCESS_PENDING_REVIEW">Giao dịch %1$s báo thành công muộn, đang chờ đối soát</string>
+    <string name="orders_detail_history_reasons_ORDER_CREATED">Khởi tạo đơn hàng chờ thanh toán</string>
+    <string name="orders_detail_history_reasons_PAYMENT_ATTEMPT_CREATED">Khởi tạo giao dịch thanh toán %1$s</string>
+    <string name="orders_detail_history_reasons_PAYMENT_SUCCEEDED">Thanh toán thành công qua giao dịch %1$s</string>
+    <string name="orders_detail_history_reasons_REFUNDED">Đơn hàng đã được hoàn tiền</string>
+    <string name="orders_detail_history_reasons_REPLACED_BY">Đã thay thế bằng đơn %1$s</string>
+    <string name="orders_detail_history_reasons_REUSE_PENDING_PAYMENT">Tạo lại liên kết thanh toán %1$s trên đơn đang chờ</string>
+    <string name="orders_detail_history_reasons_unknown">Cập nhật trạng thái đơn hàng</string>
+
+    <string name="orders_vnpayReasons_07">Trừ tiền thành công nhưng giao dịch bị nghi ngờ.</string>
+    <string name="orders_vnpayReasons_09">Thẻ hoặc tài khoản chưa đăng ký dịch vụ Internet Banking.</string>
+    <string name="orders_vnpayReasons_10">Xác thực thông tin thẻ hoặc tài khoản không đúng quá 3 lần.</string>
+    <string name="orders_vnpayReasons_11">Giao dịch đã hết thời gian chờ thanh toán.</string>
+    <string name="orders_vnpayReasons_12">Thẻ hoặc tài khoản đang bị khóa.</string>
+    <string name="orders_vnpayReasons_13">Bạn đã nhập sai mật khẩu xác thực giao dịch (OTP).</string>
+    <string name="orders_vnpayReasons_24">Bạn đã hủy giao dịch trên VNPAY.</string>
+    <string name="orders_vnpayReasons_51">Tài khoản ngân hàng không đủ số dư để thanh toán.</string>
+    <string name="orders_vnpayReasons_65">Tài khoản đã vượt quá hạn mức giao dịch trong ngày.</string>
+    <string name="orders_vnpayReasons_75">Ngân hàng thanh toán đang bảo trì.</string>
+    <string name="orders_vnpayReasons_79">Bạn đã nhập sai thông tin xác thực quá số lần cho phép.</string>
+    <string name="orders_vnpayReasons_99">Chưa nhận được kết quả cuối từ cổng thanh toán.</string>
+    <string name="orders_vnpayReasons_generic">Ngân hàng hoặc VNPAY từ chối giao dịch.</string>
+
+    <string name="payment_price">%1$s đ</string>
+    <string name="payment_detail_resultViews_SCORE">Chỉ điểm</string>
+    <string name="payment_detail_resultViews_SCORE_AND_ANSWERS">Điểm và đáp án</string>
+    <string name="payment_detail_resultViews_FULL_SOLUTION">Điểm, đáp án và lời giải</string>
+    <string name="payment_back">Quay lại</string>
+</resources>

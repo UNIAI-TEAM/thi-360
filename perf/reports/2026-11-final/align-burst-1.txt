@@ -1,0 +1,3 @@
+[deadline-align] chờ tới 2026-12-01T06:08:44.022Z
+{"expected":1000,"attemptsAligned":1000,"attemptRowsMoved":0,"partRowsMoved":1000,"windowStart":"2026-12-01T06:10:14.371Z","windowEnd":"2026-12-01T06:10:24.361Z","committedAt":"2026-12-01T06:08:44.400Z","leadAfterCommitSec":89.971}
+align exit 0

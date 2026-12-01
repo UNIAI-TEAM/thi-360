@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="login_title">Sign in</string>
-    <string name="login_headline">HSA &amp; QDA Aptitude Exam Preparation</string>
+    <string name="login_headline">Practice for aptitude, admission and high school graduation exams</string>
     <string name="login_feature_1">Practice exams matching official structure</string>
     <string name="login_feature_2">Instant scoring upon submission</string>
     <string name="login_feature_3">Detailed solutions and weak-area focus</string>

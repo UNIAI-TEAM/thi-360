@@ -13,11 +13,6 @@ final class RoutePlaceholderTests: XCTestCase {
         let router = AppRouter()
 
         let routes: [AppRoute] = [
-            .catalog,
-            .product(code: "ielts-2026"),
-            .checkout(code: "ielts-2026", seenVersionNo: 3, seenPrice: 150_000),
-            .paymentResult(.byOrder(orderCode: "ORD-123")),
-            .paymentResult(.byReturnLink(URL(string: "https://student.thi360.test/payment/return")!)),
             .orders,
             .order(orderCode: "ORD-123"),
             .myExams,
@@ -40,7 +35,7 @@ final class RoutePlaceholderTests: XCTestCase {
             let view = NavigationStack {
                 AppRouteView(
                     route: route,
-                    destination: .home,
+                    destination: .myExams,
                     router: router,
                     preferences: preferences
                 )
@@ -57,10 +52,6 @@ final class RoutePlaceholderTests: XCTestCase {
             XCTAssertGreaterThan(controller.view.bounds.width, 0, "Route \(route.logicalName) must lay out")
         }
 
-        XCTAssertEqual(
-            AppRoute.checkout(code: "ielts-2026", seenVersionNo: 3, seenPrice: 150_000).parameterSummary.map(\.value),
-            ["ielts-2026", "3", "150000"]
-        )
         XCTAssertEqual(
             AppRoute.prepare(entitlementId: "ent-99").parameterSummary.map(\.value),
             ["ent-99"]

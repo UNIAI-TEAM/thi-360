@@ -3,6 +3,7 @@ package vn.unicom.thi360.shell.routes
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -57,6 +58,8 @@ import vn.unicom.thi360.feature.player.PlayerScreen
 import vn.unicom.thi360.feature.prepare.OpenApiPrepareApi
 import vn.unicom.thi360.feature.prepare.PrepareApi
 import vn.unicom.thi360.feature.prepare.StartContextStore
+import vn.unicom.thi360.feature.prepare.waiting.handOffAutoRetry
+import vn.unicom.thi360.feature.prepare.waiting.rememberHandedOffAutoRetry
 import vn.unicom.thi360.feature.richcontent.assets.AttemptAssetSource
 import vn.unicom.thi360.feature.richcontent.formula.FormulaEngine
 import vn.unicom.thi360.feature.richcontent.ui.LocalFormulaEngine
@@ -230,6 +233,8 @@ private fun PlayerRoute(
             ),
         )[PlayerAttachmentHostViewModel::class.java]
     }
+    val autoRetryChain = rememberHandedOffAutoRetry(backStackEntry)
+    val hostActivity = LocalActivity.current
     val liveAttachmentHost = attachmentHostViewModel.attachmentHost
     val assetSource = attachmentHostViewModel.assetSource
     val effectiveAttachmentHost = existingAttachmentHost ?: overrides?.attachmentHost ?: liveAttachmentHost
@@ -277,8 +282,12 @@ private fun PlayerRoute(
             onCloseAttempt = { navigator.closeAttempt() },
             onBackToMyExams = { navigator.switchTab(Destination.MyExams, reload = true) },
             onViewResult = { navigator.openResultFromAttempt(attemptId) },
-            onReplaceAttempt = { newAttemptId -> navigator.replaceAttempt(newAttemptId) },
+            onReplaceAttempt = { restart ->
+                navigator.replaceAttempt(restart.attemptId)
+                navigator.navController.currentBackStackEntry?.let { handOffAutoRetry(it, restart.chain, hostActivity) }
+            },
             onOpenPrepare = { entitlementId -> navigator.openPrepare(entitlementId) },
+            autoRetryChain = autoRetryChain,
             partChoiceLoader = partChoiceLoader,
             prepareApi = prepareApi,
             startContextStore = startContextStore,

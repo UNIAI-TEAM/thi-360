@@ -42,6 +42,7 @@ services:
       KC_DB_USERNAME: ${THI360_DB_USER:-thi360}
       KC_DB_PASSWORD: ${THI360_DB_PASSWORD:-thi360-dev-only}
       KC_HEALTH_ENABLED: "true"
+      KC_DB_POOL_MAX_SIZE: "50"
       # Được thay vào infra/keycloak/thi-360-realm.json khi import.
       THI360_KC_CLIENT_SECRET: ${THI360_KC_CLIENT_SECRET:-thi360-api-dev-only}
     ports:

@@ -116,14 +116,6 @@ final class ContractFakeTransport: ClientTransport, @unchecked Sendable {
         }
     }
 
-    func registerUnauthorized(
-        method: HTTPRequest.Method,
-        path: String,
-        relativeFixturePath: String = "api/me-401-unauthenticated.json"
-    ) throws {
-        try registerFixture(method: method, path: path, statusCode: 401, relativeFixturePath: relativeFixturePath)
-    }
-
     func registerRateLimited(
         method: HTTPRequest.Method,
         path: String,

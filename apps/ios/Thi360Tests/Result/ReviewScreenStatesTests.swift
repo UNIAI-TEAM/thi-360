@@ -194,7 +194,7 @@ final class ReviewScreenStatesTests: XCTestCase {
                 autoLoadOnAppear: false
             )
         )
-        XCTAssertEqual(sink404.nodes["review.state.notFound.eyebrow"]?.label, "MÃ LỖI 404")
+        XCTAssertEqual(sink404.nodes["review.state.notFound.eyebrow"]?.label, "Không tìm thấy")
         XCTAssertEqual(sink404.nodes["review.state.notFound.title"]?.label, "Không tìm thấy bài làm")
         XCTAssertEqual(sink404.nodes["review.notFound.toHistory"]?.label, "Lịch sử luyện thi")
         XCTAssertEqual(sink404.nodes["review.notFound.toHome"]?.label, "Bài thi của tôi")

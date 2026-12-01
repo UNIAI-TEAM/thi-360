@@ -6,10 +6,10 @@ import XCTest
 final class RouteStateStoreTests: XCTestCase {
     func testPersistsDraftAndScrollPerDestinationAndRouteAndClearsOnPopOrSessionChange() {
         let router = AppRouter()
-        router.selectedDestination = .home
-        router.openProduct(code: "ielts-01")
-        router.routeStateStore.setDraftText("draft note", for: .home, route: .product(code: "ielts-01"))
-        router.routeStateStore.setScrollRowIndex(14, for: .home, route: .product(code: "ielts-01"))
+        router.selectedDestination = .account
+        router.openOrder(orderCode: "ORD-1")
+        router.routeStateStore.setDraftText("draft note", for: .account, route: .order(orderCode: "ORD-1"))
+        router.routeStateStore.setScrollRowIndex(14, for: .account, route: .order(orderCode: "ORD-1"))
 
         router.switchTab(.myExams)
         router.openResult(attemptId: "att-1")
@@ -19,8 +19,8 @@ final class RouteStateStoreTests: XCTestCase {
         router.openResult(attemptId: "att-1")
         router.routeStateStore.setDraftText("history result", for: .history, route: .result(attemptId: "att-1"))
 
-        router.switchTab(.home)
-        let restored = router.routeStateStore.state(for: .home, route: .product(code: "ielts-01"))
+        router.switchTab(.account)
+        let restored = router.routeStateStore.state(for: .account, route: .order(orderCode: "ORD-1"))
         XCTAssertEqual(restored.draftText, "draft note")
         XCTAssertEqual(restored.scrollRowIndex, 14)
 
@@ -34,8 +34,8 @@ final class RouteStateStoreTests: XCTestCase {
         )
 
         router.back()
-        XCTAssertEqual(router.routeStateStore.state(for: .home, route: .product(code: "ielts-01")).draftText, "")
-        XCTAssertEqual(router.routeStateStore.state(for: .home, route: .product(code: "ielts-01")).scrollRowIndex, 0)
+        XCTAssertEqual(router.routeStateStore.state(for: .account, route: .order(orderCode: "ORD-1")).draftText, "")
+        XCTAssertEqual(router.routeStateStore.state(for: .account, route: .order(orderCode: "ORD-1")).scrollRowIndex, 0)
 
         router.resetForSessionCleared()
         XCTAssertEqual(router.routeStateStore.count, 0)

@@ -85,14 +85,12 @@ class ExamCardTest {
                     showCompactBrandHeader = false,
                     onPullToRefresh = {},
                     onRetry = {},
-                    onExploreExams = {},
+                    onOpenMoreExams = {},
                     onOpenOrder = {},
-                    onOpenProduct = {},
                     onContinueAttempt = {},
                     onStartPrepare = {},
                     onOpenResult = {},
                     onOpenHistoryReset = {},
-                    onOpenCheckout = {},
                 )
             }
         }
@@ -138,14 +136,12 @@ class ExamCardTest {
                     showCompactBrandHeader = false,
                     onPullToRefresh = {},
                     onRetry = {},
-                    onExploreExams = {},
+                    onOpenMoreExams = {},
                     onOpenOrder = {},
-                    onOpenProduct = {},
                     onContinueAttempt = {},
                     onStartPrepare = {},
                     onOpenResult = {},
                     onOpenHistoryReset = {},
-                    onOpenCheckout = {},
                 )
             }
         }
@@ -200,14 +196,12 @@ class ExamCardTest {
                     showCompactBrandHeader = false,
                     onPullToRefresh = {},
                     onRetry = {},
-                    onExploreExams = {},
+                    onOpenMoreExams = {},
                     onOpenOrder = {},
-                    onOpenProduct = {},
                     onContinueAttempt = {},
                     onStartPrepare = {},
                     onOpenResult = {},
                     onOpenHistoryReset = {},
-                    onOpenCheckout = {},
                 )
             }
         }
@@ -216,15 +210,10 @@ class ExamCardTest {
             "Đã hết lượt được giao cho bài thi này. Kết quả và lịch sử vẫn xem được.",
         ).assertIsDisplayed()
         composeRule.onNodeWithTag(MyExamsTestTags.examCardHistory("CLS-EXH")).assertIsDisplayed()
-        composeRule.onNodeWithTag(MyExamsTestTags.examCardRebuy("CLS-EXH")).assertDoesNotExist()
 
         composeRule.onNodeWithTag(MyExamsTestTags.LIST)
             .performScrollToNode(hasTestTag(MyExamsTestTags.examCard("UNAVAIL-1")))
         composeRule.onNodeWithTag(MyExamsTestTags.examCardStart("UNAVAIL-1")).assertIsDisplayed()
-        composeRule.onNodeWithText(
-            "Bài thi đã ngừng bán. Bạn vẫn dùng được các lượt còn lại.",
-        ).assertIsDisplayed()
-
         composeRule.onNodeWithTag(MyExamsTestTags.LIST)
             .performScrollToNode(hasTestTag(MyExamsTestTags.examCard("LAST-1")))
         val continueBounds = composeRule.onNodeWithTag(MyExamsTestTags.examCardContinue("LAST-1"))
@@ -245,7 +234,6 @@ class ExamCardTest {
         composeRule.onNodeWithText(
             "Đơn mua thêm lượt DH002 đang được kiểm tra. Bạn không cần thanh toán lại.",
         ).assertIsDisplayed()
-        composeRule.onNodeWithTag(MyExamsTestTags.examCardBuyMore("LAST-1")).assertDoesNotExist()
 
         assertTrue(
             "Last-attempt note must sit below Continue and above History row",

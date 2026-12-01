@@ -26,7 +26,7 @@ final class HistoryNavigationTests: XCTestCase {
         .environment(\.brandPalette, .defaultLight)
         .environment(\.statusPalette, .light)
 
-        let (window, controller) = CatalogViewInspector.host(shell, size: CGSize(width: 390, height: 844), settleSeconds: 0.15)
+        let (window, controller) = HostedViewInspector.host(shell, size: CGSize(width: 390, height: 844), settleSeconds: 0.15)
         defer { window.isHidden = true }
 
         let feed = try XCTUnwrap(HistoryFeedRegistry.shared.existingFeed(for: router))
@@ -42,7 +42,7 @@ final class HistoryNavigationTests: XCTestCase {
         XCTAssertEqual(feed.filter.scope, .part)
 
         router.switchTab(.myExams)
-        CatalogViewInspector.settle(window: window, seconds: 0.08)
+        HostedViewInspector.settle(window: window, seconds: 0.08)
         stack.transport.resetRecordedRequests()
 
         let myExamsNav = MyExamsNavigationHandler(router: router, clock: stack.clock)
@@ -51,7 +51,7 @@ final class HistoryNavigationTests: XCTestCase {
         try await MyExamsTestStackFactory.waitUntil(window: window) {
             feed.filter.isEmpty && stack.transport.callCount(method: .get, path: "/api/v1/me/attempts") >= 1
         }
-        CatalogViewInspector.settle(window: window, seconds: 0.1)
+        HostedViewInspector.settle(window: window, seconds: 0.1)
 
         XCTAssertEqual(router.selectedDestination, .history)
         XCTAssertEqual(feed.searchText, "")
@@ -69,12 +69,12 @@ final class HistoryNavigationTests: XCTestCase {
         XCTAssertNil(query["to"])
         XCTAssertNil(query["examId"])
 
-        let nodes = CatalogViewInspector.collectNodes(in: controller.view, window: window)
+        let nodes = HostedViewInspector.collectNodes(in: controller.view, window: window)
         XCTAssertFalse(nodes.contains(where: { $0.identifier == "history.filter.clearButton" }), "Clear button must disappear when reset to empty")
 
         await feed.selectScope(.subject)
-        router.switchTab(.home)
-        CatalogViewInspector.settle(window: window, seconds: 0.06)
+        router.switchTab(.account)
+        HostedViewInspector.settle(window: window, seconds: 0.06)
         stack.transport.resetRecordedRequests()
 
         router.switchTab(.history, reload: true)
@@ -152,7 +152,7 @@ final class HistoryNavigationTests: XCTestCase {
         .environment(\.brandPalette, .defaultLight)
         .environment(\.statusPalette, .light)
 
-        let (window, _) = CatalogViewInspector.host(
+        let (window, _) = HostedViewInspector.host(
             rootView,
             size: CGSize(width: 1180, height: 820),
             sizeClass: .regular,
@@ -170,7 +170,7 @@ final class HistoryNavigationTests: XCTestCase {
         stack.transport.resetRecordedRequests()
 
         router.openAttempt(attemptId: "att-hist-unmount")
-        CatalogViewInspector.settle(window: window, seconds: 0.12)
+        HostedViewInspector.settle(window: window, seconds: 0.12)
         router.closeAttempt()
         try await MyExamsTestStackFactory.waitUntil(window: window) {
             stack.transport.callCount(method: .get, path: "/api/v1/me/attempts") >= 1
@@ -183,7 +183,7 @@ final class HistoryNavigationTests: XCTestCase {
 
         stack.transport.resetRecordedRequests()
         router.switchTab(.account)
-        CatalogViewInspector.settle(window: window, seconds: 0.1)
+        HostedViewInspector.settle(window: window, seconds: 0.1)
         router.switchTab(.history)
         try await MyExamsTestStackFactory.waitUntil(window: window) {
             stack.transport.callCount(method: .get, path: "/api/v1/me/attempts") >= 1
@@ -210,7 +210,7 @@ final class HistoryNavigationTests: XCTestCase {
         .environment(\.brandPalette, .defaultLight)
         .environment(\.statusPalette, .light)
 
-        let (phoneWindow, _) = CatalogViewInspector.host(
+        let (phoneWindow, _) = HostedViewInspector.host(
             phoneRoot,
             size: CGSize(width: 390, height: 844),
             sizeClass: .compact,
@@ -227,7 +227,7 @@ final class HistoryNavigationTests: XCTestCase {
         stack.transport.resetRecordedRequests()
 
         phoneRouter.openAttempt(attemptId: "att-hist-phone-unmount")
-        CatalogViewInspector.settle(window: phoneWindow, seconds: 0.12)
+        HostedViewInspector.settle(window: phoneWindow, seconds: 0.12)
         phoneRouter.closeAttempt()
         try await MyExamsTestStackFactory.waitUntil(window: phoneWindow) {
             stack.transport.callCount(method: .get, path: "/api/v1/me/attempts") >= 1

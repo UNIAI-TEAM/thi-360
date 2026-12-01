@@ -17,7 +17,7 @@ enum RecoveryOverlay: Equatable, Sendable {
 @Observable
 @MainActor
 final class AppRouter {
-    var selectedDestination: Destination = .home {
+    var selectedDestination: Destination = .myExams {
         didSet {
             if oldValue == .history && selectedDestination != .history {
                 historyResetFilters = false
@@ -47,7 +47,7 @@ final class AppRouter {
     @ObservationIgnored private var cachedRegisterVM: RegisterViewModel?
 
     init(
-        initialDestination: Destination = .home,
+        initialDestination: Destination = .myExams,
         initialRoute: AppRoute? = nil,
         stateProbeEnabled: Bool = false,
         initialResetLink: ResetLink? = nil,
@@ -60,8 +60,6 @@ final class AppRouter {
 
         if let initialRoute {
             switch initialRoute {
-            case .catalog:
-                self.selectedDestination = .home
             case .myExams:
                 self.selectedDestination = .myExams
             case let .history(resetFilters):
@@ -86,6 +84,16 @@ final class AppRouter {
             }
             return { [weak self] in
                 self?.openResetLink(resetLink)
+            }
+        }
+
+        self.inboundLinkRouter.register(id: "legacy.paymentReturn") { [weak self] url, environment in
+            guard LegacyPaymentReturnLink.matches(url, environment: environment) else {
+                return nil
+            }
+            return { [weak self] in
+                self?.switchTab(.myExams)
+                self?.setPath([], for: .myExams)
             }
         }
     }
@@ -256,7 +264,7 @@ final class AppRouter {
         signedOutPath.removeAll()
         routeStateStore.removeAll()
         inboundLinkRouter.resetPendingWorkForSignOut()
-        selectedDestination = .home
+        selectedDestination = .myExams
     }
 
     func resetForSessionReplaced() {
@@ -272,7 +280,7 @@ final class AppRouter {
         historyResetFilters = false
         signedOutPath.removeAll()
         routeStateStore.removeAll()
-        selectedDestination = .home
+        selectedDestination = .myExams
     }
 
     static func makeForCurrentProcess(
@@ -284,7 +292,7 @@ final class AppRouter {
         }
 
         let probeEnabled = arguments.contains("-uitest-state-probe")
-        var initialDestination: Destination = .home
+        var initialDestination: Destination = .myExams
         if let index = arguments.firstIndex(of: "-uitest-destination"),
            index + 1 < arguments.count,
            let parsed = Destination(rawValue: arguments[index + 1])
@@ -722,7 +730,7 @@ private struct SignedOutFlowHostView: View {
                 .navigationDestination(for: AppRoute.self) { route in
                     AppRouteView(
                         route: route,
-                        destination: .home,
+                        destination: .myExams,
                         router: router,
                         preferences: preferences,
                         legalRepository: legalRepository,

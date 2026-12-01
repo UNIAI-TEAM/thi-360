@@ -95,7 +95,7 @@ final class ResultScreenStatesTests: XCTestCase {
                 autoLoadOnAppear: false
             )
         )
-        XCTAssertEqual(sink404.nodes["result.notFound.eyebrow"]?.label, "MÃ LỖI 404")
+        XCTAssertEqual(sink404.nodes["result.notFound.eyebrow"]?.label, "Không tìm thấy")
         XCTAssertEqual(sink404.nodes["result.notFound.title"]?.label, "Không tìm thấy kết quả lượt thi")
         XCTAssertTrue(sink404.performAction(for: "result.notFound.toHistory"))
         XCTAssertEqual(historyTapped, 1)
@@ -227,7 +227,7 @@ final class ResultScreenStatesTests: XCTestCase {
                 autoLoadOnAppear: false
             )
         )
-        let (_, freshPNG) = try CatalogViewInspector.renderPNG(window: freshWindow, size: CGSize(width: 390, height: 844))
+        let (_, freshPNG) = try HostedViewInspector.renderPNG(window: freshWindow, size: CGSize(width: 390, height: 844))
         freshWindow.isHidden = true
 
         await vm.loadResultNow()
@@ -253,7 +253,7 @@ final class ResultScreenStatesTests: XCTestCase {
 
         XCTAssertEqual(sink.nodes["result.total.scoreValue"]?.label, "1/5")
         XCTAssertEqual(ResultStrings.text("result.errorTitle", locale: .vi), "Không tải được kết quả lượt thi")
-        let (_, stalePNG) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+        let (_, stalePNG) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
         XCTAssertNotEqual(freshPNG, stalePNG, "Stale state must visibly render StaleBanner above preserved result")
 
         vm.retry()

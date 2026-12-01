@@ -2,10 +2,10 @@ name: Web
 
 on:
   push:
-    branches: [develop, "integration/**"]
+    branches: [develop]
     paths: ["apps/web-admin/**", "apps/web-student/**", "packages/**", "contracts/mobile/**", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "turbo.json", ".github/workflows/web.yml"]
   pull_request:
-    branches: [develop, "integration/**"]
+    branches: [develop]
     paths: ["apps/web-admin/**", "apps/web-student/**", "packages/**", "contracts/mobile/**", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "turbo.json", ".github/workflows/web.yml"]
 
 permissions:

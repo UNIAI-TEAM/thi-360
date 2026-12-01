@@ -6,7 +6,7 @@ import XCTest
 
 @MainActor
 final class BundleGroupTests: XCTestCase {
-    func testBundleGroupCountsCodeFootnoteViewBundleAndCrossRefJump() async throws {
+    func testBundleGroupCountsCodeFootnoteNoBundleLinkAndCrossRefJump() async throws {
         let bundleX = try MyExamsTestFixtures.cloneBundleRefTemplate(bundleId: "bundle-x", code: "BX-100", name: "Bộ đề X")
         let bundleY = try MyExamsTestFixtures.cloneBundleRefTemplate(bundleId: "bundle-y", code: "BY-200", name: "Bộ đề Y")
         let bundleZ = try MyExamsTestFixtures.cloneBundleRefTemplate(bundleId: "bundle-z", code: "BZ-300", name: "Bộ đề Z")
@@ -69,7 +69,7 @@ final class BundleGroupTests: XCTestCase {
             showsBrandHeader: false,
             onFocusBundleGroup: { focusedTargetBundleId = $0 }
         )
-        let (window, _) = CatalogViewInspector.host(
+        let (window, _) = HostedViewInspector.host(
             screen
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light)
@@ -88,27 +88,18 @@ final class BundleGroupTests: XCTestCase {
         XCTAssertTrue(text.contains(MyExamsStrings.text("bundle.home.groupFootnote", locale: .vi)))
 
         XCTAssertNotNil(reportedFrames["myExams.crossRef.bundle-y.EXAM-2"], "Cross-ref row for EXAM-2 in cross-ref-only group Y must lay out")
-        XCTAssertNotNil(reportedFrames["myExams.bundleGroup.viewBundle.bundle-y"], "View bundle button for cross-ref-only group Y must lay out")
-
-        let nav = MyExamsNavigationHandler(router: router, clock: stack.clock)
-        nav.openBundleDetail(code: groupY.ref.code)
-        XCTAssertEqual(router.path(for: .myExams), [.product(code: "BY-200")])
-
-        router.back()
-        stack.clock.advance(by: 1.0)
-        nav.openBundleDetail(code: groupX.ref.code)
-        XCTAssertEqual(router.path(for: .myExams), [.product(code: "BX-100")])
+        XCTAssertNil(reportedFrames["myExams.bundleGroup.viewBundle.bundle-y"], "Bundle group header must not offer a bundle detail link")
+        XCTAssertFalse(text.contains("Xem bộ đề"))
 
         let ySection = BundleGroupSectionView(
             group: groupY,
             isRegularWidth: false,
             locale: .vi,
             focusedBundleId: AccessibilityFocusState<String?>().projectedValue,
-            onViewBundle: { router.openProduct(code: $0) },
             onCardAction: { _ in },
             onJumpToBundle: { focusedTargetBundleId = $0 }
         )
-        let (yWindow, _) = CatalogViewInspector.host(
+        let (yWindow, _) = HostedViewInspector.host(
             ySection
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light),

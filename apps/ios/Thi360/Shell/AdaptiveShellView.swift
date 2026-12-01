@@ -72,7 +72,7 @@ struct AdaptiveShellView: View {
         TabView(selection: $router.selectedDestination) {
             ForEach(Destination.allCases) { destination in
                 NavigationStack(path: router.pathBinding(for: destination)) {
-                    destinationContent(for: destination, showsBrandHeader: destination == .home)
+                    destinationContent(for: destination, showsBrandHeader: destination == .myExams)
                         .id(router.reloadCount(for: destination))
                         .navigationDestination(for: AppRoute.self) { route in
                             AppRouteView(
@@ -173,8 +173,6 @@ struct AdaptiveShellView: View {
 
     private func destinationSpansBothPanesOnPhoneBook(_ destination: Destination) -> Bool {
         switch destination {
-        case .home:
-            CatalogRoutes.spansBothPanesOnPhoneBook
         case .myExams:
             MyExamsRoutes.myExamsSpansBothPanesOnPhoneBook
         case .history:
@@ -340,7 +338,7 @@ struct AdaptiveShellView: View {
                     showsInlineProbe: false
                 )
             }
-        case .home, .myExams, .history:
+        case .myExams, .history:
             destinationContent(for: router.selectedDestination, showsBrandHeader: true)
         }
     }
@@ -366,8 +364,6 @@ struct AdaptiveShellView: View {
                     effectiveSizeClass: effectiveSizeClass
                 )
             }
-        case .home:
-            CatalogRoutes.homeEmptyDetail(router: router, preferences: preferences)
         case .myExams:
             MyExamsRoutes.myExamsEmptyDetail(router: router, preferences: preferences)
         case .history:
@@ -378,8 +374,6 @@ struct AdaptiveShellView: View {
     @ViewBuilder
     private func destinationContent(for destination: Destination, showsBrandHeader: Bool) -> some View {
         switch destination {
-        case .home:
-            CatalogRoutes.homeRoot(router: router, preferences: preferences, showsBrandHeader: showsBrandHeader)
         case .myExams:
             MyExamsRoutes.myExamsRoot(router: router, preferences: preferences, showsBrandHeader: showsBrandHeader)
         case .history:

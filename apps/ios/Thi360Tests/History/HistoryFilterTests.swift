@@ -177,7 +177,7 @@ final class HistoryFilterTests: XCTestCase {
         .environment(\.statusPalette, .light)
         .environment(\.myExamsLayoutFrameObserver, { id, frame in reportedFrames[id] = frame })
 
-        let (window, controller) = CatalogViewInspector.host(
+        let (window, controller) = HostedViewInspector.host(
             shell,
             size: CGSize(width: 466, height: 678),
             sizeClass: .compact,
@@ -199,29 +199,29 @@ final class HistoryFilterTests: XCTestCase {
         await feed.selectKind("HSA")
         await feed.selectScope(.subject)
         await feed.selectFromDate(HistoryCalendarDate(year: 2026, month: 11, day: 1))
-        CatalogViewInspector.settle(window: window, seconds: 0.1)
+        HostedViewInspector.settle(window: window, seconds: 0.1)
 
         XCTAssertFalse(feed.filter.isEmpty)
         XCTAssertNotNil(reportedFrames["history.filter.clearButton"])
 
         controller.traitOverrides.horizontalSizeClass = .regular
         window.frame = CGRect(origin: .zero, size: CGSize(width: 669, height: 951))
-        CatalogViewInspector.settle(window: window, seconds: 0.15)
+        HostedViewInspector.settle(window: window, seconds: 0.15)
         XCTAssertEqual(feed.filter.scope, .subject)
         XCTAssertEqual(feed.filter.kind, "HSA")
         XCTAssertEqual(feed.searchText, "hsa")
 
-        router.switchTab(.home)
-        CatalogViewInspector.settle(window: window, seconds: 0.08)
+        router.switchTab(.account)
+        HostedViewInspector.settle(window: window, seconds: 0.08)
         router.switchTab(.history)
-        CatalogViewInspector.settle(window: window, seconds: 0.12)
+        HostedViewInspector.settle(window: window, seconds: 0.12)
         XCTAssertEqual(feed.filter.scope, .subject)
         XCTAssertEqual(feed.filter.kind, "HSA")
         XCTAssertEqual(feed.filter.from, HistoryCalendarDate(year: 2026, month: 11, day: 1))
 
         stack.transport.resetRecordedRequests()
         router.openResult(attemptId: "att-1")
-        CatalogViewInspector.settle(window: window, seconds: 0.06)
+        HostedViewInspector.settle(window: window, seconds: 0.06)
         router.back()
         try await MyExamsTestStackFactory.waitUntil(window: window) {
             stack.transport.callCount(method: .get, path: "/api/v1/me/attempts") >= 1

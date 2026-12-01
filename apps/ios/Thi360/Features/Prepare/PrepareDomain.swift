@@ -4,7 +4,6 @@ typealias AttemptPrepareResponse = Components.Schemas.AttemptPrepareResponse
 
 enum PrepareConstants {
     static let reviewBuildMode = "REVIEW"
-    static let servingStatusPublished = "PUBLISHED"
     static let subjectChoiceOptionKind = "SUBJECT_CHOICE"
 }
 
@@ -126,16 +125,10 @@ struct PreChoiceSelection: Equatable, Hashable, Sendable {
     }
 }
 
-enum DescriptionKind: Equatable, Sendable {
-    case `class`
-    case published
-    case discontinued
-}
-
 enum StartGate: Equatable, Sendable {
     case open
     case inProgress(attemptId: String)
-    case exhausted(DescriptionKind, canBuyMore: Bool)
+    case exhausted(isClassAssigned: Bool)
     case noServingOption
     case needOption
     case needSubjects(count: Int)
@@ -153,17 +146,7 @@ enum StartGate: Equatable, Sendable {
         }
 
         if response.attemptsLeft <= 0 {
-            let isClass = response.grantSource?.source == .CLASS
-            let isPublished = response.servingStatus == PrepareConstants.servingStatusPublished
-            let kind: DescriptionKind
-            if isClass {
-                kind = .class
-            } else if isPublished {
-                kind = .published
-            } else {
-                kind = .discontinued
-            }
-            return .exhausted(kind, canBuyMore: isPublished && !isClass)
+            return .exhausted(isClassAssigned: response.grantSource?.source == .CLASS)
         }
 
         if let preChoice = response.preChoice {
@@ -214,6 +197,7 @@ enum StartOutcome: Equatable, Sendable {
 enum WaitingPhase: Equatable, Sendable {
     case polling(elapsed: TimeInterval)
     case busy
+    case autoRetrying(used: Int)
     case failed(abortReason: String?)
     case retrying
     case retryRefused(StartRefusal)
