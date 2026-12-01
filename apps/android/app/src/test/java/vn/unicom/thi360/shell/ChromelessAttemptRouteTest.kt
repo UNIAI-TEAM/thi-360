@@ -2,7 +2,6 @@ package vn.unicom.thi360.shell
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -15,7 +14,6 @@ import org.robolectric.annotation.Config
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.shell.routes.AppNavigator
-import vn.unicom.thi360.shell.routes.RoutePlaceholderTestTags
 
 @RunWith(RobolectricTestRunner::class)
 class ChromelessAttemptRouteTest {
@@ -42,8 +40,7 @@ class ChromelessAttemptRouteTest {
         val nav = checkNotNull(navigator)
         composeRule.onNodeWithTag(ShellTestTags.BOTTOM_BAR).assertIsDisplayed()
 
-        // Navigate to MyExams, open attempt -> bottom bar and rail disappear.
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
+        // Open attempt from MyExams -> bottom bar and rail disappear.
         composeRule.waitForIdle()
         composeRule.runOnIdle { nav.openAttempt("att-compact-1") }
         composeRule.waitForIdle()

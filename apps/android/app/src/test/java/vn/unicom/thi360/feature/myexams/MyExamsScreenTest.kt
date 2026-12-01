@@ -81,7 +81,6 @@ class MyExamsScreenTest {
             )
         }
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runCatching {
                 composeRule.onNodeWithTag(MyExamsTestTags.SECTION_HEADER).assertIsDisplayed()
@@ -121,7 +120,6 @@ class MyExamsScreenTest {
             )
         }
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runCatching {
                 composeRule.onNodeWithTag(MyExamsTestTags.SECTION_HEADER).assertIsDisplayed()
@@ -162,7 +160,6 @@ class MyExamsScreenTest {
             )
         }
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runCatching {
                 composeRule.onNodeWithTag(MyExamsTestTags.SECTION_COUNT).assertTextEquals("1 exam")
@@ -221,7 +218,6 @@ class MyExamsScreenTest {
             )
         }
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runCatching {
                 composeRule.onNodeWithTag(MyExamsTestTags.SECTION_COUNT).assertTextEquals("5 bài")
@@ -286,7 +282,6 @@ class MyExamsScreenTest {
             )
         }
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runCatching {
                 composeRule.onNodeWithTag(MyExamsTestTags.examCard("SOLO-1")).assertIsDisplayed()

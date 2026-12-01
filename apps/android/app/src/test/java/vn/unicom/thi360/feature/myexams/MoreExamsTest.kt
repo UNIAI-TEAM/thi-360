@@ -33,7 +33,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowSystemClock
 import vn.unicom.thi360.BuildConfig
 import vn.unicom.thi360.core.config.AppEnvironment
 import vn.unicom.thi360.core.preferences.AppLocale
@@ -72,17 +71,15 @@ class MoreExamsTest {
         harness.close()
     }
 
-    private fun mountEmpty(locale: AppLocale = AppLocale.VI) {
+    private fun mountEmpty(locale: AppLocale = AppLocale.VI, clockMillis: (() -> Long)? = null) {
         harness.server.respondIndexed("listMyExams", 200, fixtureNameFilter = "empty")
-        harness.mount(locale)
-        harness.openTab(Destination.MyExams)
+        harness.mount(locale, clockMillis = clockMillis)
         harness.awaitTag(MyExamsTestTags.EMPTY_STATE)
     }
 
     private fun mountList(locale: AppLocale = AppLocale.VI) {
         harness.server.respondJson("GET", EXAMS_PATH, 200, MyExamsTestFixtures.encodeResponse(listCards()))
         harness.mount(locale)
-        harness.openTab(Destination.MyExams)
         harness.awaitTag(MyExamsTestTags.SECTION_HEADER)
     }
 
@@ -190,14 +187,15 @@ class MoreExamsTest {
 
     @Test
     fun ac796DoubleTapOpensOnceAndGuardReleasesAfterInterval() {
-        mountEmpty()
+        var nowMillis = 1_000L
+        mountEmpty(clockMillis = { nowMillis })
 
         button().performClick()
         button().performClick()
         composeRule.waitForIdle()
         assertEquals("AC-796: rapid double tap must open once", 1, startedIntents().size)
 
-        ShadowSystemClock.advanceBy(NavigationClickGuard.DEFAULT_GUARD_INTERVAL_MS + 100, TimeUnit.MILLISECONDS)
+        nowMillis += NavigationClickGuard.DEFAULT_GUARD_INTERVAL_MS + 100
         button().performClick()
         composeRule.waitForIdle()
         assertEquals("AC-796: a later tap must open again", 1, startedIntents().size)
@@ -237,7 +235,6 @@ class MoreExamsTest {
             { ContractFakeServer.jsonResponse(500, """{"code":"INTERNAL_ERROR","message":"fail"}""") },
         )
         harness.mount()
-        harness.openTab(Destination.MyExams)
         harness.awaitTag(MyExamsTestTags.SECTION_HEADER)
         harness.openTab(Destination.History)
         harness.openTab(Destination.MyExams)
@@ -275,7 +272,6 @@ class MoreExamsTest {
             ContractFakeServer.jsonResponse(500, """{"code":"INTERNAL_ERROR","message":"fail"}""")
         }
         harness.mount()
-        harness.openTab(Destination.MyExams)
         harness.awaitTag(MyExamsTestTags.LOADING_SKELETON)
         button().assertDoesNotExist()
 

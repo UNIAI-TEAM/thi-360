@@ -29,8 +29,6 @@ import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.storage.Tokens
 import vn.unicom.thi360.shell.AppRoot
-import vn.unicom.thi360.shell.Destination
-import vn.unicom.thi360.shell.ShellTestTags
 import vn.unicom.thi360.testing.ContractFakeServer
 
 @RunWith(RobolectricTestRunner::class)
@@ -100,7 +98,6 @@ class BundleGroupTest {
             )
         }
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runCatching {
                 composeRule.onNodeWithTag(MyExamsTestTags.bundleHeading(bundleX.bundleId)).assertIsDisplayed()

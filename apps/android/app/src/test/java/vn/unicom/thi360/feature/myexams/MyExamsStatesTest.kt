@@ -103,7 +103,6 @@ class MyExamsStatesTest {
             )
         }
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) { firstRequestArrived.count == 0L }
         composeRule.onNodeWithTag(MyExamsTestTags.LOADING_SKELETON)
             .assertIsDisplayed()
@@ -147,7 +146,6 @@ class MyExamsStatesTest {
             )
         }
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runCatching {
                 composeRule.onNodeWithTag(MyExamsTestTags.ERROR_STATE).assertIsDisplayed()
@@ -195,7 +193,6 @@ class MyExamsStatesTest {
             }
         }
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runCatching {
                 composeRule.onNodeWithText("Bài cũ").assertIsDisplayed()
@@ -263,7 +260,6 @@ class MyExamsStatesTest {
             )
         }
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runCatching {
                 composeRule.onNodeWithTag(MyExamsTestTags.OFFLINE_STATE).assertIsDisplayed()
@@ -328,7 +324,6 @@ class MyExamsStatesTest {
             )
         }
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runCatching {
                 composeRule.onNodeWithTag(MyExamsTestTags.EMPTY_STATE).assertIsDisplayed()

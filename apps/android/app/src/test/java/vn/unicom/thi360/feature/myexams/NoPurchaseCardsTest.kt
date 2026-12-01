@@ -22,7 +22,6 @@ import vn.unicom.thi360.core.network.generated.model.MyExamCard
 import vn.unicom.thi360.core.network.generated.model.MyExamCard.Actions
 import vn.unicom.thi360.core.network.generated.model.MyExamCard.SaleState
 import vn.unicom.thi360.core.network.generated.model.MyExamCard.State
-import vn.unicom.thi360.shell.Destination
 import vn.unicom.thi360.testing.AppRootTestHarness
 import vn.unicom.thi360.testing.purchaseInvitations
 
@@ -57,7 +56,6 @@ class NoPurchaseCardsTest {
             MyExamsTestFixtures.encodeResponse(cards.toList()),
         )
         harness.mount()
-        harness.openTab(Destination.MyExams)
         harness.awaitTag(MyExamsTestTags.SECTION_HEADER)
         cards.forEach { composeRule.onNodeWithTag(MyExamsTestTags.examCard(it.code)).assertIsDisplayed() }
     }
@@ -122,7 +120,6 @@ class NoPurchaseCardsTest {
         }
         harness.server.respondJson("GET", "/api/v1/me/exams", 200, MyExamsTestFixtures.encodeResponse(cards))
         harness.mount()
-        harness.openTab(Destination.MyExams)
         harness.awaitTag(MyExamsTestTags.SECTION_HEADER)
 
         val violations = cards.mapNotNull { card ->
