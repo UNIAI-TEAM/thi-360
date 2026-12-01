@@ -45,7 +45,7 @@ describe("RootLayout appearance SSR", () => {
   it("chèn <style> cho cả sáng và tối trong <head> và data-theme lên <html>, không đặt inline style", async () => {
     const fetchMock = vi.fn(async () =>
       Response.json({
-        palette: { presetId: "navy-teal" },
+        palette: { presetId: "navy-balanced" },
         mode: "dark",
         version: 7,
       }),
@@ -66,7 +66,8 @@ describe("RootLayout appearance SSR", () => {
     const css = styleEl.props.dangerouslySetInnerHTML.__html;
     expect(css).toContain(':root[data-theme="light"]');
     expect(css).toContain(':root[data-theme="dark"]');
-    expect(css).toContain("--color-primary-600: #0f3c6e;");
+    expect(css).toMatch(/--color-primary-600: #34548e;/i);
+    expect(css).toMatch(/--color-primary-fill: #133870;/i);
     expect(css).toContain("--color-page: #f7f8f9;");
     expect(css).toContain("--color-page: #0f1418;");
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -94,7 +95,8 @@ describe("RootLayout appearance SSR", () => {
       children: ReactElement<{ dangerouslySetInnerHTML: { __html: string } }>;
     }>;
     const css = headEl.props.children.props.dangerouslySetInnerHTML.__html;
-    expect(css).toContain("--color-primary-600: #059669;");
+    expect(css).toMatch(/--color-primary-600: #386682;/i);
+    expect(css).toMatch(/--color-primary-fill: #1f506b;/i);
   });
 
   it("ưu tiên cookie thi360_theme hợp lệ trên chế độ mặc định và bỏ qua cookie sai giá trị", async () => {
@@ -102,7 +104,7 @@ describe("RootLayout appearance SSR", () => {
       "fetch",
       vi.fn(async () =>
         Response.json({
-          palette: { presetId: "thi360-green" },
+          palette: { presetId: "ocean-balanced" },
           mode: "light",
           version: 1,
         }),
@@ -119,7 +121,7 @@ describe("RootLayout appearance SSR", () => {
   });
 
   it("đặt <html lang> theo uiLocale đã chuẩn hóa (kể cả khi getLocale trả en-GB)", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ palette: { presetId: "thi360-green" }, mode: "light", version: 1 })));
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ palette: { presetId: "ocean-balanced" }, mode: "light", version: 1 })));
     ssrState.locale = "en";
     const enTree = await RootLayout({ children: "ok" });
     expect(enTree.props.lang).toBe("en");
