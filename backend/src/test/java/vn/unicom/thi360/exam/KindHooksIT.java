@@ -2,6 +2,7 @@ package vn.unicom.thi360.exam;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
@@ -32,6 +33,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.exam.application.TemplateMapidResolver;
 import vn.unicom.thi360.exam.application.structure.KindCheckRules;
+import vn.unicom.thi360.exam.application.structure.KindRuleViolation;
 import vn.unicom.thi360.exam.application.structure.KindSaveGate;
 import vn.unicom.thi360.exam.domain.ExamContext;
 import vn.unicom.thi360.exam.domain.ExamKindStructureRules;
@@ -130,6 +132,32 @@ class KindHooksIT extends AbstractIntegrationTest {
                         .content("{\"target\":{\"kind\":\"EXAM\"},\"seed\":1}"))
                 .andExpect(status().isOk());
         verifyNoInteractions(kindCheckRules);
+    }
+
+    @Test
+    void everyCheckRuleViolationIsABlockingIssueEvenWithinOneRuleAndSection() throws Exception {
+        UUID examId = trackExam(TsaStructureFixtures.insertSubjectExam(jdbc, "TOAN", 60, new BigDecimal("40")));
+        saveAndCaptureContext(examId, List.of(
+                TsaStructureFixtures.partOf("hook-part", 1, "Toán", 60, TsaStructureFixtures.mathSection())));
+        reset(kindSaveGate, kindCheckRules, mapidResolver);
+        doReturn(List.of(
+                new KindRuleViolation("TSA_HOOK_PROBE", KindRuleViolation.Severity.CHECK,
+                        new KindRuleViolation.Target("tsa-toan", null, "row-1", null, null)),
+                new KindRuleViolation("TSA_HOOK_PROBE", KindRuleViolation.Severity.CHECK,
+                        new KindRuleViolation.Target("tsa-toan", null, "row-2", null, null))))
+                .when(kindCheckRules).check(any(), any(), any());
+
+        JsonNode result = mapper.readTree(mockMvc.perform(post("/api/v1/admin/exams/{id}/check", examId)
+                        .with(asUser(Permissions.EXAM_MODIFY)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("INVALID"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+
+        long probes = result.findValues("issues").stream()
+                .flatMap(issues -> java.util.stream.StreamSupport.stream(issues.spliterator(), false))
+                .filter(issue -> "TSA_HOOK_PROBE".equals(issue.path("code").asText()))
+                .map(issue -> issue.path("key").asText(issue.toString()))
+                .distinct().count();
+        assertThat(probes).as("two violations of one rule in one section stay two issues").isEqualTo(2);
     }
 
     @Test

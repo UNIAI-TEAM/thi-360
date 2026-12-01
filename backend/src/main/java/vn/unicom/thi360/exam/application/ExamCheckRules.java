@@ -185,7 +185,13 @@ public final class ExamCheckRules {
                 if (target.position() != null) issue.put("position", target.position());
                 if (target.field() != null) issue.put("field", target.field());
             }
-            found.add(issues.key(issue));
+            issues.key(issue);
+            // The shared key ignores row, position and field: without them two violations of one rule would merge.
+            if (target != null) {
+                issue.put("key", issue.path("key").asText() + "|row:" + Objects.toString(target.rowId(), "")
+                        + "|pos:" + Objects.toString(target.position(), "") + "|field:" + Objects.toString(target.field(), ""));
+            }
+            found.add(issue);
         }
         return found;
     }

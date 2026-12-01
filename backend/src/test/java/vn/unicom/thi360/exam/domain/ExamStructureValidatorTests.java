@@ -177,6 +177,8 @@ class ExamStructureValidatorTests {
         assertField(TSA, sectionWithQuotas(MatrixUnit.PERCENT, q(QuestionType.SINGLE_CHOICE, "101")), "sections.answerQuotas");
         assertField(TSA, sectionWithQuotas(MatrixUnit.PERCENT, q(QuestionType.SINGLE_CHOICE, "-5")), "sections.answerQuotas");
         assertField(TSA, sectionWithQuotas(MatrixUnit.COUNT, q(QuestionType.SINGLE_CHOICE, "0")), "sections.answerQuotas");
+        assertField(TSA, sectionWithQuotas(MatrixUnit.COUNT, q(QuestionType.SINGLE_CHOICE, "9999999999")),
+                "sections.answerQuotas");
         assertField(TSA, sectionWithMatrix(percentMatrix(QuotaBasis.QUESTION, List.of(),
                 List.of(d("NB", "37.55"), d("TH", "62.45")))), "sections.matrix.byDifficulty");
         assertField(TSA, sectionWithMatrix(new BlockMatrix(MatrixMode.SEPARATE, MatrixUnit.COUNT, List.of(), List.of(),

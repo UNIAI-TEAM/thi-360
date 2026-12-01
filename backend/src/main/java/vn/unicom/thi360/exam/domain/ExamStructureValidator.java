@@ -13,6 +13,7 @@ public final class ExamStructureValidator {
     public static final int MAX_PATHS = 200;
     public static final int DEFAULT_MAX_TOPIC_QUOTAS = 8;
     private static final BigDecimal ONE_HUNDRED = BigDecimal.valueOf(100);
+    private static final BigDecimal MAX_COUNT = BigDecimal.valueOf(Integer.MAX_VALUE);
     /** Not legal as a question-set child (QuestionBodyValidator, QUESTION_CHILD_TYPE_NOT_ALLOWED). */
     private static final Set<QuestionType> NOT_CHILD_TYPES = EnumSet.of(QuestionType.QUESTION_SET, QuestionType.CLOZE);
 
@@ -175,8 +176,8 @@ public final class ExamStructureValidator {
                 requirePercent(quota.value(), field);
             } else {
                 requireInteger(quota.value(), field);
-                if (quota.value().signum() == 0) {
-                    invalid(field, "count quota must be at least 1");
+                if (quota.value().signum() == 0 || quota.value().compareTo(MAX_COUNT) > 0) {
+                    invalid(field, "count quota must be between 1 and the largest question count");
                 }
             }
         }
