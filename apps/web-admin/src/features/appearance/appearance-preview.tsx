@@ -157,8 +157,8 @@ export function AppearancePreview({ paletteLabel, mode, tokens }: AppearancePrev
             </div>
             <div className="flex flex-col gap-2 p-3">
               <div className="text-field-label font-bold text-text">{t("studentExamTitle")}</div>
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(135px,1fr))] gap-2">
-                <Button type="button" size="sm" tabIndex={-1} className="w-full px-2.5 text-caption">
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" tabIndex={-1} className="flex-1 px-2.5 text-caption">
                   {t("studentBuyBtn")}
                 </Button>
                 <Button
@@ -166,7 +166,7 @@ export function AppearancePreview({ paletteLabel, mode, tokens }: AppearancePrev
                   variant="exam"
                   size="sm"
                   tabIndex={-1}
-                  className="w-full px-2.5 text-caption"
+                  className="flex-1 px-2.5 text-caption"
                 >
                   {t("studentStartBtn")}
                 </Button>

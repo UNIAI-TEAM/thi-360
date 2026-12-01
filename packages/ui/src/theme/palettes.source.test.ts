@@ -185,7 +185,7 @@ describe("Tự tùy chỉnh · lưới 4096 màu (D-59)", () => {
   });
 
   it("0 cặp dưới 4,5:1; màu thiết kế đã đạt thì đầu ra trùng thiết kế; số màu rẽ dự phòng đúng như đã báo", () => {
-    const fallback = { lightOnPrimary: 0, lightHover: 0, darkFill: 0, darkLink: 0, lightOnAccent: 0, darkOnAccent: 0 };
+    const fallback = { lightOnPrimary: 0, lightHover: 0, darkFill: 0, lightText: 0, darkText: 0, lightOnAccent: 0, darkOnAccent: 0 };
     for (const color of grid) {
       for (const mode of MODES) {
         const t = resolveThemeTokens({ presetId: "custom", custom: { primary: color, accent: color } }, mode);
@@ -208,8 +208,12 @@ describe("Tự tùy chỉnh · lưới 4096 màu (D-59)", () => {
         if (readable(d.onAcc, d.acc)) expect(t.onAccent, color).toBe(d.onAcc);
         else fallback[mode === "light" ? "lightOnAccent" : "darkOnAccent"]++;
 
-        if (readable(d.pText, surface)) expect(t.primaryText, color).toBe(d.pText);
-        else if (mode === "dark") fallback.darkLink++;
+        const textBackgrounds = [surface, t.page, t.subtle, t.primary50, t.primary100];
+        for (const bg of textBackgrounds) {
+          expect(getContrastRatio(t.primaryText, bg), `${color} ${mode} chữ màu chính trên ${bg}`).toBeGreaterThanOrEqual(4.5);
+        }
+        if (textBackgrounds.every((bg) => readable(d.pText, bg))) expect(t.primaryText, color).toBe(d.pText);
+        else fallback[mode === "light" ? "lightText" : "darkText"]++;
 
         expect(
           { p50: t.primary50, p600: t.primary600, p900: t.primary900, h1: t.heroStart, h2: t.heroEnd, acc: t.accent500 },
@@ -223,7 +227,8 @@ describe("Tự tùy chỉnh · lưới 4096 màu (D-59)", () => {
       lightOnPrimary: 264,
       lightHover: 1357,
       darkFill: 1,
-      darkLink: 1,
+      lightText: 186,
+      darkText: 5,
       lightOnAccent: 238,
       darkOnAccent: 238,
     });

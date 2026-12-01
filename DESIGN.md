@@ -637,7 +637,8 @@ Nguồn sự thật: hai tệp thiết kế UNI-2966 (`phoi-mau-sau-khi-ra-9d2e.
 | Ca | Dự phòng | Số màu |
 |---|---|---|
 | Tối, chữ `#11181C` trên nút `scale[300]` không đạt | nút lên `scale[200]` | 1 (quét mịn gần đen: 7) |
-| Tối, liên kết `scale[300]` trên `surface` không đạt | liên kết lên `scale[200]` | 1 |
+| Sáng, chữ màu chính `scale[800]` không đạt trên trắng, bậc 50, bậc 100, `page` hoặc `subtle` | lên `scale[900]` | 186 |
+| Tối, chữ màu chính `scale[300]` không đạt trên `surface`, `page`, `subtle`, `primary-50` hoặc `primary-100` | lên `scale[200]` | 5 |
 | Chữ trên nút nhấn: trắng và `#11181C` đều không đạt | chữ `#000000` | 238 mỗi chế độ |
 | Sáng, chữ trên nút chính: trắng và `#11181C` đều không đạt | chữ `#000000` | 264 |
 | Sáng, chữ trên nút không đạt trên hover `scale[800]` | hover và bấm đổi chiều (nhạt dần) | 1357 |

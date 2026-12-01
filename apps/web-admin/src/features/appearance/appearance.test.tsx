@@ -383,10 +383,10 @@ describe("AppearanceView", () => {
     expect(screen.getByText("Nút nhấn sẽ không nổi bật so với nút chính")).toBeInTheDocument();
   });
 
-  it("lưu và áp dụng gửi đúng body, hiện toast, xử lý 412/409 và khôi phục mặc định qua hộp thoại", async () => {
+  it.each([412, 409])("lưu và áp dụng gửi đúng body, hiện toast, xử lý xung đột %i và khôi phục mặc định qua hộp thoại", async (conflictStatus) => {
     const saveMock = vi
       .fn<AppearanceSaver>()
-      .mockRejectedValueOnce(new ApiStatusError(409))
+      .mockRejectedValueOnce(new ApiStatusError(conflictStatus))
       .mockResolvedValueOnce({
         palette: { presetId: "navy-balanced" },
         mode: "dark",

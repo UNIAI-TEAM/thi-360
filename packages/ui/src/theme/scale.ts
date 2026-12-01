@@ -316,6 +316,10 @@ interface DesignTokens {
   onAcc: string;
 }
 
+function isReadableOnAll(fg: string, backgrounds: readonly string[]): boolean {
+  return backgrounds.every((bg) => getContrastRatio(fg, bg) >= TEXT_CONTRAST_RATIO);
+}
+
 /**
  * Nền mà chữ màu chính (Sáng) phải đạt 4,5:1 khi chọn bậc 700/800/900. Thiết kế chỉ xét trắng và bậc 50; D-61 (người
  * yêu cầu chọn phương án a) xét thêm bậc 100, page, subtle vì chữ thật sự nằm trên các nền này: Lục bạc hà ra bậc 900
@@ -329,14 +333,17 @@ const LIGHT_TEXT_BACKGROUNDS: readonly (ScaleStep | string)[] = [
   LIGHT_NEUTRAL_AND_STATUS.subtle,
 ];
 
+function lightTextBackgrounds(scale: ColorScale): string[] {
+  return LIGHT_TEXT_BACKGROUNDS.map((bg) => (typeof bg === "number" ? scale[bg] : bg));
+}
+
 function presetDesignTokens(p: PresetPalette, mode: ThemeMode): DesignTokens {
   const s = p.scale;
   const lightFill = s[p.lightStep];
   const darkFill = s[p.darkStep];
-  const lightTextBackgrounds = LIGHT_TEXT_BACKGROUNDS.map((bg) => (typeof bg === "number" ? s[bg] : bg));
   const lightTextStep =
     ([700, 800, 900] as const).find((st) =>
-      lightTextBackgrounds.every((bg) => getContrastRatio(s[st], bg) >= TEXT_CONTRAST_RATIO),
+      isReadableOnAll(s[st], lightTextBackgrounds(s)),
     ) ?? 900;
   const lightBorderStep = ([600, 700, 800] as const).find((st) => getContrastRatio(s[st], "#FFFFFF") >= 3) ?? 700;
   const light = mode === "light";
@@ -371,7 +378,7 @@ function customDesignTokens({ primary, accent }: CustomPaletteColors, mode: Them
       pFill: sc[700],
       pHover: sc[800],
       onP: pickOnColor(sc[700]),
-      pText: sc[800],
+      pText: isReadableOnAll(sc[800], lightTextBackgrounds(sc)) ? sc[800] : sc[900],
       p50: sc[50],
       p600: sc[600],
       p900: sc[900],
@@ -381,17 +388,19 @@ function customDesignTokens({ primary, accent }: CustomPaletteColors, mode: Them
       onAcc,
     };
   }
-  const readable = (fg: string, bg: string) => getContrastRatio(fg, bg) >= TEXT_CONTRAST_RATIO;
+  const p50 = "#13202B";
+  const h1 = "#162634";
+  const { surface, page, subtle } = DARK_NEUTRAL_AND_STATUS;
   return {
     scale: sc,
-    pFill: readable(DARK_INK, sc[300]) ? sc[300] : sc[200],
+    pFill: isReadableOnAll(DARK_INK, [sc[300]]) ? sc[300] : sc[200],
     pHover: sc[200],
     onP: DARK_INK,
-    pText: readable(sc[300], DARK_NEUTRAL_AND_STATUS.surface) ? sc[300] : sc[200],
-    p50: "#13202B",
+    pText: isReadableOnAll(sc[300], [surface, page, subtle, p50, h1]) ? sc[300] : sc[200],
+    p50,
     p600: sc[400],
     p900: sc[200],
-    h1: "#162634",
+    h1,
     h2: "#243D52",
     acc,
     onAcc,
