@@ -52,12 +52,29 @@ public interface QuestionSourcePort {
             List<UUID> excludedKnowledge,
             Boolean everyChildSameNode,
             List<Boolean> additionalEveryChildSameNode,
-            BigDecimal statementPoints) {
+            BigDecimal statementPoints,
+            UnitRules unitRules) {
         public Filter {
             audioRequirement = audioRequirement == null ? AudioRequirement.ANY : audioRequirement;
             excludedKnowledge = excludedKnowledge == null ? List.of() : List.copyOf(excludedKnowledge);
             additionalEveryChildSameNode = additionalEveryChildSameNode == null
                     ? List.of() : List.copyOf(additionalEveryChildSameNode);
+        }
+        /** Without kind unit rules. */
+        public Filter(UUID subjectId, List<List<UUID>> knowledgeGroups, List<QuestionType> answerTypes,
+                QuestionType questionType, String taskTypeCode, QuestionType childAnswerType,
+                List<String> tagCodes, List<String> competencyCodes, BigDecimal requiredPointsPerQuestion,
+                ItemShape itemShape, List<AnswerFormat> answerFormats, List<ChildCondition> childConditions,
+                List<List<String>> additionalTagGroups, List<List<List<UUID>>> additionalKnowledgeGroups,
+                List<List<String>> additionalCompetencyGroups, Boolean everyChildInScope,
+                List<Boolean> additionalEveryChildInScope, AudioRequirement audioRequirement,
+                List<UUID> excludedKnowledge, Boolean everyChildSameNode,
+                List<Boolean> additionalEveryChildSameNode, BigDecimal statementPoints) {
+            this(subjectId, knowledgeGroups, answerTypes, questionType, taskTypeCode, childAnswerType,
+                    tagCodes, competencyCodes, requiredPointsPerQuestion, itemShape, answerFormats,
+                    childConditions, additionalTagGroups, additionalKnowledgeGroups, additionalCompetencyGroups,
+                    everyChildInScope, additionalEveryChildInScope, audioRequirement, excludedKnowledge,
+                    everyChildSameNode, additionalEveryChildSameNode, statementPoints, null);
         }
         /** Without a statement-points requirement: {@code statementPoints} is the points every statement of a TRUE_FALSE question must carry (FU-BE9-2), null = no condition. */
         public Filter(UUID subjectId, List<List<UUID>> knowledgeGroups, List<QuestionType> answerTypes,
@@ -183,8 +200,35 @@ public interface QuestionSourcePort {
         }
     }
 
-    /** {@code options} counts the answer options of a single- or multiple-choice question. */
-    record ItemShape(Integer statements, Integer leftItems, Integer rightItems, Integer options) {
+    /**
+     * Kind rules (plan B1) every numbered unit meets by its own real type: a single question and each live child of a
+     * set. The type is one of {@code answerTypes} (empty: any type); a SINGLE_CHOICE unit has a number of options in
+     * {@code optionsIn}, a TRUE_FALSE unit a number of statements in {@code statementsIn} (empty: no condition). A set
+     * with one failing child is dropped as a whole.
+     */
+    record UnitRules(List<QuestionType> answerTypes, List<Integer> optionsIn, List<Integer> statementsIn) {
+        public UnitRules {
+            answerTypes = answerTypes == null ? List.of() : List.copyOf(answerTypes);
+            optionsIn = optionsIn == null ? List.of() : List.copyOf(optionsIn);
+            statementsIn = statementsIn == null ? List.of() : List.copyOf(statementsIn);
+        }
+    }
+
+    /**
+     * {@code options} counts the answer options of a single- or multiple-choice question. {@code statementsIn} and
+     * {@code optionsIn} accept a set of values (empty: no condition) and exclude the single-value field of the same name.
+     */
+    record ItemShape(Integer statements, Integer leftItems, Integer rightItems, Integer options,
+            List<Integer> statementsIn, List<Integer> optionsIn) {
+        public ItemShape {
+            statementsIn = statementsIn == null ? List.of() : List.copyOf(statementsIn);
+            optionsIn = optionsIn == null ? List.of() : List.copyOf(optionsIn);
+        }
+
+        public ItemShape(Integer statements, Integer leftItems, Integer rightItems, Integer options) {
+            this(statements, leftItems, rightItems, options, null, null);
+        }
+
         public ItemShape(Integer statements, Integer leftItems, Integer rightItems) {
             this(statements, leftItems, rightItems, null);
         }
@@ -192,9 +236,11 @@ public interface QuestionSourcePort {
 
     /**
      * Condition on the children at positions {@code from}..{@code to}. A non-empty {@code nodeIds}, an
-     * {@code answerType} and an {@code itemShape} are ANDed per position; with all three empty nothing matches.
+     * {@code answerType}, an {@code itemShape} and a {@code difficultyCode} (QUESTION_LEVEL code, read on the child's
+     * own level, never the set's) are ANDed per position; with all four empty nothing matches.
      */
-    record ChildCondition(int from, int to, List<UUID> nodeIds, QuestionType answerType, ItemShape itemShape) {
+    record ChildCondition(int from, int to, List<UUID> nodeIds, QuestionType answerType, ItemShape itemShape,
+            String difficultyCode) {
         public ChildCondition {
             if (from < 1 || to < from || to > MAX_SET_CHILDREN) {
                 throw new IllegalArgumentException("Child positions must be an ordered range within 1.." + MAX_SET_CHILDREN);
@@ -202,11 +248,26 @@ public interface QuestionSourcePort {
             nodeIds = nodeIds == null ? List.of() : List.copyOf(nodeIds);
         }
 
+        public ChildCondition(int from, int to, List<UUID> nodeIds, QuestionType answerType, ItemShape itemShape) {
+            this(from, to, nodeIds, answerType, itemShape, null);
+        }
+
         public ChildCondition(int from, int to, List<UUID> nodeIds) {
             this(from, to, nodeIds, null, null);
         }
     }
 
+    /** The condition of a filter a set fails at one child position (plan B1). */
+    enum RejectionDimension { ANSWER_TYPE, DIFFICULTY, KNOWLEDGE, STATEMENTS, OPTIONS, LEFT_ITEMS, RIGHT_ITEMS,
+        UNIT_TYPE, POINTS }
+
+    /**
+     * Why a READY set is rejected (plan B1): the child at {@code position} (1-based, authored order) of the set with
+     * question code {@code code} fails {@code dimension}, which wants {@code expected} and finds {@code actual}. Values
+     * are codes (enum names, catalog codes, counts; several joined with {@code ,}), {@code actual} null when the child
+     * declares nothing. No answer content.
+     */
+    record SetRejection(String code, int position, RejectionDimension dimension, String expected, String actual) {}
 
     record CellCount(String gradeCode, String difficultyCode, long value) {}
     record AnswerTypeCount(QuestionType answerType, long value) {}
@@ -227,11 +288,26 @@ public interface QuestionSourcePort {
         }
     }
 
+    /**
+     * One numbered unit of a candidate. {@code gradeCode} and {@code difficultyCode} fall back to the set's for a child
+     * that declares none (every legacy criterion); {@code ownGradeCode} and {@code ownDifficultyCode} are the unit's
+     * own values, null when a child declares none (plan B1, P-12).
+     */
     record Unit(UUID questionId, String reference, QuestionType answerType, String gradeCode,
                 String difficultyCode, List<UUID> mapidIds, List<String> competencyCodes,
                 BigDecimal points, ScoringDetails scoring, String code, int commandCount,
                 Integer statementCount, Integer leftCount, Integer rightCount,
-                AnswerFormat answerFormat, boolean hasAttachment) {
+                AnswerFormat answerFormat, boolean hasAttachment, String ownGradeCode, String ownDifficultyCode) {
+        public Unit(UUID questionId, String reference, QuestionType answerType, String gradeCode,
+                    String difficultyCode, List<UUID> mapidIds, List<String> competencyCodes,
+                    BigDecimal points, ScoringDetails scoring, String code, int commandCount,
+                    Integer statementCount, Integer leftCount, Integer rightCount,
+                    AnswerFormat answerFormat, boolean hasAttachment) {
+            this(questionId, reference, answerType, gradeCode, difficultyCode, mapidIds, competencyCodes, points,
+                    scoring, code, commandCount, statementCount, leftCount, rightCount, answerFormat, hasAttachment,
+                    null, null);
+        }
+
         public Unit(UUID questionId, String reference, QuestionType answerType, String gradeCode,
                     String difficultyCode, List<UUID> mapidIds, List<String> competencyCodes,
                     BigDecimal points, ScoringDetails scoring, String code) {
@@ -299,6 +375,13 @@ public interface QuestionSourcePort {
 
     /** Requested root or child IDs belonging to candidates selected by the filter. */
     Set<UUID> matching(Filter filter, Collection<UUID> questionIds);
+
+    /**
+     * Why sets are rejected (plan B1): every READY set of the filter's subject that meets the filter except its child
+     * conditions, unit rules and points, with one entry per failing (position, dimension); a set that passes gives none.
+     * At most {@code limit} sets are examined, in question id order.
+     */
+    List<SetRejection> explainSets(Filter filter, int limit);
 
     List<Version> loadVersions(List<VersionKey> versions);
 

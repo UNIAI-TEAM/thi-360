@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
@@ -15,6 +16,8 @@ import vn.unicom.thi360.exam.domain.AudioRequirement;
 import vn.unicom.thi360.exam.domain.BlockMatrix;
 import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
+import vn.unicom.thi360.exam.domain.ExamKindProfile;
+import vn.unicom.thi360.exam.domain.ExamKindStructureRules;
 import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 import vn.unicom.thi360.exam.domain.KnowledgeScope;
@@ -39,6 +42,7 @@ import vn.unicom.thi360.exam.domain.solver.SolverLimits;
 import vn.unicom.thi360.exam.domain.solver.SubjectChoice;
 import vn.unicom.thi360.exam.domain.solver.SubjectQuota;
 import vn.unicom.thi360.exam.domain.solver.TopicCap;
+import vn.unicom.thi360.exam.infrastructure.ExamKindProfileRepository;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.questionbank.spi.AnswerFormat;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
@@ -49,11 +53,20 @@ public class SolverInputBuilder {
     private final CatalogLookup catalog;
     private final QuestionSourcePort source;
     private final SolverLimits limits;
+    private final ExamKindProfileRepository profiles;
 
-    public SolverInputBuilder(CatalogLookup catalog, QuestionSourcePort source, SolverLimits limits) {
+    @Autowired
+    public SolverInputBuilder(CatalogLookup catalog, QuestionSourcePort source, SolverLimits limits,
+            ExamKindProfileRepository profiles) {
         this.catalog = catalog;
         this.source = source;
         this.limits = limits;
+        this.profiles = profiles;
+    }
+
+    /** Without kind structure rules: every kind builds as one without a profile rule. */
+    public SolverInputBuilder(CatalogLookup catalog, QuestionSourcePort source, SolverLimits limits) {
+        this(catalog, source, limits, null);
     }
 
     /**
@@ -266,6 +279,14 @@ public class SolverInputBuilder {
 
     /** As {@link #build(UUID, ExamStructureDocument)}, with the candidate fetch limit of {@code buildLimits}. */
     public SolverInput build(UUID examKindId, ExamStructureDocument document, SolverLimits buildLimits) {
+        ExamKindStructureRules rules = examKindId == null || profiles == null ? null
+                : profiles.findById(examKindId).map(ExamKindProfile::getStructureRules).orElse(null);
+        return build(examKindId, rules, document, buildLimits);
+    }
+
+    /** As {@link #build(UUID, ExamStructureDocument, SolverLimits)}, under the given kind structure rules. */
+    public SolverInput build(UUID examKindId, ExamKindStructureRules rules, ExamStructureDocument document,
+            SolverLimits buildLimits) {
         String kindCode = examKindId == null ? null
                 : catalog.findItem(examKindId).map(CatalogItemView::code).orElse(null);
         List<CatalogItemView> knowledge = catalog.listActiveGroupItems("KNOWLEDGE");

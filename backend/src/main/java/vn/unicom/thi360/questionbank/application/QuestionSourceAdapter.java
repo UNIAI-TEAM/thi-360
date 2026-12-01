@@ -190,6 +190,12 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
         return Set.copyOf(jdbc.queryForList(sql, params, UUID.class));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<SetRejection> explainSets(Filter filter, int limit) {
+        return List.of();
+    }
+
     private ScoringDetails scoring(String method, String tableJson, String multipleChoiceRule) throws SQLException {
         List<BigDecimal> table = null;
         if (tableJson != null) {
