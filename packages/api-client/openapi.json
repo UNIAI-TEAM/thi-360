@@ -11511,7 +11511,7 @@
           "examId" : {
             "description" : "Định danh bài thi dùng để lọc lịch sử theo đúng bài",
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "examKind" : {
             "$ref" : "#/components/schemas/ExamKindRef"

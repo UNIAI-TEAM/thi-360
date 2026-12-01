@@ -8839,7 +8839,7 @@ export interface components {
              * Format: uuid
              * @description Định danh bài thi dùng để lọc lịch sử theo đúng bài
              */
-            examId?: string;
+            examId?: string | null;
             examKind: components["schemas"]["ExamKindRef"];
             /** @description Hình thức (E4): FULL, PART hay SUBJECT */
             format: string;

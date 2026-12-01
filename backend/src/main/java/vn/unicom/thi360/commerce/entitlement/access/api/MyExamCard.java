@@ -73,7 +73,8 @@ public record MyExamCard(
                 types = {"string", "null"},
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED)
         String className,
-        @Schema(description = "Định danh bài thi dùng để lọc lịch sử theo đúng bài") UUID examId) {
+        @Schema(description = "Định danh bài thi dùng để lọc lịch sử theo đúng bài",
+                types = {"string", "null"}, format = "uuid") UUID examId) {
 
     public MyExamCard(
             UUID entitlementId,
