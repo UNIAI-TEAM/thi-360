@@ -1,0 +1,147 @@
+{
+  "questionSet": {
+    "passage": "<p>Ngữ liệu chùm đối chiếu TSA AC-87</p>",
+    "content": "<p>Câu chùm 3 câu con: Đúng/Sai, Ghép đôi, Một lựa chọn</p>",
+    "points": 3,
+    "children": [
+      {
+        "key": "tf",
+        "type": "TRUE_FALSE",
+        "points": 1,
+        "content": "<p>Câu con Đúng/Sai 4 mệnh đề</p>",
+        "body": {
+          "type": "TRUE_FALSE",
+          "scoringMethod": "PER_STATEMENT",
+          "statements": [
+            { "id": "s1", "content": "<p>Mệnh đề 1</p>", "answer": true, "points": 0.25 },
+            { "id": "s2", "content": "<p>Mệnh đề 2</p>", "answer": false, "points": 0.25 },
+            { "id": "s3", "content": "<p>Mệnh đề 3</p>", "answer": true, "points": 0.25 },
+            { "id": "s4", "content": "<p>Mệnh đề 4</p>", "answer": false, "points": 0.25 }
+          ]
+        }
+      },
+      {
+        "key": "match",
+        "type": "MATCHING",
+        "points": 1,
+        "content": "<p>Câu con Ghép đôi 3 cặp</p>",
+        "body": {
+          "type": "MATCHING",
+          "reuseRight": false,
+          "left": [
+            { "id": "l1", "content": "<p>Trái 1</p>" },
+            { "id": "l2", "content": "<p>Trái 2</p>" },
+            { "id": "l3", "content": "<p>Trái 3</p>" }
+          ],
+          "right": [
+            { "id": "r1", "content": "<p>Phải 1</p>" },
+            { "id": "r2", "content": "<p>Phải 2</p>" },
+            { "id": "r3", "content": "<p>Phải 3</p>" },
+            { "id": "r4", "content": "<p>Nhiễu 4</p>" }
+          ],
+          "pairs": [
+            { "leftId": "l1", "rightId": "r1", "points": 0.33 },
+            { "leftId": "l2", "rightId": "r2", "points": 0.33 },
+            { "leftId": "l3", "rightId": "r3", "points": 0.34 }
+          ]
+        }
+      },
+      {
+        "key": "sc",
+        "type": "SINGLE_CHOICE",
+        "points": 1,
+        "content": "<p>Câu con Một lựa chọn</p>",
+        "body": {
+          "type": "SINGLE_CHOICE",
+          "options": [
+            { "id": "a", "content": "<p>Đáp án A</p>", "correct": true },
+            { "id": "b", "content": "<p>Đáp án B</p>", "correct": false },
+            { "id": "c", "content": "<p>Đáp án C</p>", "correct": false },
+            { "id": "d", "content": "<p>Đáp án D</p>", "correct": false }
+          ]
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "a_tf_wrong_one_statement",
+      "expectedTotal": 2,
+      "answers": {
+        "tf": {
+          "type": "TRUE_FALSE",
+          "statements": { "s1": true, "s2": false, "s3": true, "s4": true }
+        },
+        "match": {
+          "type": "MATCHING",
+          "pairs": { "l1": "r1", "l2": "r2", "l3": "r3" }
+        },
+        "sc": {
+          "type": "SINGLE_CHOICE",
+          "optionId": "a"
+        }
+      },
+      "expected": {
+        "tf": { "points": 0, "outcome": "WRONG" },
+        "match": { "points": 1, "outcome": "CORRECT" },
+        "sc": { "points": 1, "outcome": "CORRECT" }
+      }
+    },
+    {
+      "name": "b_matching_wrong_one_pair",
+      "expectedTotal": 2,
+      "answers": {
+        "tf": {
+          "type": "TRUE_FALSE",
+          "statements": { "s1": true, "s2": false, "s3": true, "s4": false }
+        },
+        "match": {
+          "type": "MATCHING",
+          "pairs": { "l1": "r1", "l2": "r2", "l3": "r4" }
+        },
+        "sc": {
+          "type": "SINGLE_CHOICE",
+          "optionId": "a"
+        }
+      },
+      "expected": {
+        "tf": { "points": 1, "outcome": "CORRECT" },
+        "match": { "points": 0, "outcome": "WRONG" },
+        "sc": { "points": 1, "outcome": "CORRECT" }
+      }
+    },
+    {
+      "name": "c_all_blank",
+      "expectedTotal": 0,
+      "answers": {},
+      "expected": {
+        "tf": { "points": 0, "outcome": "BLANK" },
+        "match": { "points": 0, "outcome": "BLANK" },
+        "sc": { "points": 0, "outcome": "BLANK" }
+      }
+    },
+    {
+      "name": "d_all_correct",
+      "expectedTotal": 3,
+      "answers": {
+        "tf": {
+          "type": "TRUE_FALSE",
+          "statements": { "s1": true, "s2": false, "s3": true, "s4": false }
+        },
+        "match": {
+          "type": "MATCHING",
+          "pairs": { "l1": "r1", "l2": "r2", "l3": "r3" }
+        },
+        "sc": {
+          "type": "SINGLE_CHOICE",
+          "optionId": "a"
+        }
+      },
+      "expected": {
+        "tf": { "points": 1, "outcome": "CORRECT" },
+        "match": { "points": 1, "outcome": "CORRECT" },
+        "sc": { "points": 1, "outcome": "CORRECT" }
+      }
+    }
+  ]
+}
