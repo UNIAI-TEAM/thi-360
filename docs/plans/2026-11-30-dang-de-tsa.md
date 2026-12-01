@@ -1,8 +1,8 @@
 # Plan triển khai: Dạng đề TSA
 
-> **Trạng thái:** vòng review đóng, chờ G2 · **Phiên bản:** 5 (sửa theo review vòng 4) · **Đặc tả:** `docs/specs/2026-11-30-dang-de-tsa.md` (TSA) phiên bản 8, G1 đạt 2026-11-30
+> **Trạng thái:** G2 đạt 2026-12-01 (bản 5 `35228685`); bản 6 rà lệch theo `develop` @ `0a118dd2` theo lệnh G2, chờ G3 · **Phiên bản:** 6 (rà theo develop `0a118dd2`) · **Đặc tả:** `docs/specs/2026-11-30-dang-de-tsa.md` (TSA) phiên bản 8, G1 đạt 2026-11-30
 >
-> **Theo dõi:** issue cha `UNI-2921`. Sub-issue cho từng task mở sau G2, khi M.Trường cho phép. Dừng ở G2: chưa có G3 thì không mở lane, không viết mã.
+> **Theo dõi:** issue cha `UNI-2921`. Sub-issue cho từng task mở khi M.Trường cho phép. Chưa có G3 thì không mở lane, không viết mã.
 >
 > **Cách đọc mã:** ở Phần A–C, `R-n`, `AC-n`, `D-n` là của đặc tả TSA. Trong Phần D, `AC-n` là tiêu chí của task; tiêu chí của đặc tả viết `TSA AC n` (không gạch nối). Nhắc tiêu chí của task khác thì viết `T6 tiêu chí 2`. FTM là `docs/specs/2026-11-19-form-theo-mon.md`. Quyết định `P-n` ở B8 do Author tự lấy ở bước kế hoạch, ghi kèm trong `decisions.md` của đợt chạy.
 
@@ -11,34 +11,33 @@
 ## A1. Kho mã và nhánh
 
 - Kho `UNIAI-TEAM/thi-360`, nhánh đích `develop`.
-- Nhánh tích hợp 1: `integration/tsa`, tách từ `develop` sau khi PR #295 (`UNI-2915`) đã merge. Mốc lúc viết plan: `origin/develop` @ `734bd7a2`, đầu PR #295 @ `01bfe644`. SHA gốc thật ghi vào `run-manifest.json` lúc G3. **SHA đối chứng** là commit đầu tiên của `integration/tsa` (sau PR #295, trước mọi task); T0 chụp bộ đối chứng 9 kỳ trên đúng SHA này (gọi là `B`).
+- Nhánh tích hợp 1: `integration/tsa`, tách từ `origin/develop` @ `0a118dd2` hoặc commit mới hơn của `develop`. `0a118dd2` đã có PR #295 (`UNI-2915`, squash), #299, #300. Mốc lúc viết bản 1–5: `origin/develop` @ `734bd7a2`, đầu PR #295 @ `01bfe644`; bản 6 rà lại trên `0a118dd2` (`reviews/plan-rebase-check.md` của thư mục đợt chạy). SHA gốc thật ghi vào `run-manifest.json` lúc G3. **SHA đối chứng** là commit đầu tiên của `integration/tsa` (sau PR #295, trước mọi task); T0 chụp bộ đối chứng 9 kỳ trên đúng SHA này (gọi là `B`).
 - Nhánh tích hợp 2: `integration/tsa-app`. Chỉ tạo **sau** khi `G-2820` đạt và T2, T3, T5, T12 đã vào `integration/tsa`: tách từ đầu `integration/tsa`, rồi merge commit `develop` ghi ở `G-2820`. Commit riêng của đợt trên nhánh này chỉ thuộc A1, AND, IOS. `integration/tsa` có thêm commit thì merge sang `integration/tsa-app` ở mỗi cổng wave.
 - **Ghép trước QA:** QA1 đạt ở SHA `Q` của `integration/tsa` thì merge `Q` vào `integration/tsa-app`. QA chỉ mở khi `git merge-base --is-ancestor Q integration/tsa-app` trả 0. Hai PR vào `develop` bằng merge commit; nếu PR 1 bị squash thì merge `develop` vào `integration/tsa-app` và đòi `git diff Q origin/develop -- backend packages apps/web-admin apps/web-student e2e contracts` rỗng, trừ tệp do PR khác của `develop` đổi (liệt kê trong báo cáo).
 - Nhánh task: `feature/UNI-<issue>-<ten-ngan>`, PR vào nhánh tích hợp của task.
 - **Hai PR cuối vào `develop`** (P-9): PR 1 từ `integration/tsa` sau QA1 (web và máy chủ); PR 2 từ `integration/tsa-app` sau QA, chỉ **mở** khi PR 1 đã ở `develop` và `develop` đã merge vào `integration/tsa-app`, nên diff của PR 2 chỉ còn phần app; trước đó PR 2 ở trạng thái "sẵn sàng mở". **Trước khi mở PR 2:** `tested_sha` trong gói bằng chứng phải bằng HEAD của PR 2. Nếu lần merge `develop` sau QA tạo HEAD mới thì chạy lại phần có tệp đổi (tối thiểu bộ hợp đồng, `AND-UT`, `IOS-ALL` và mọi dòng Ảnh hưởng chạm tệp đổi) trên HEAD đó; `git diff --name-only origin/develop...HEAD` chỉ được nằm trong phạm vi sửa của A1, AND, IOS, kể cả khi PR 1 bị squash. PR 1 không chờ PR 2 (R-12, R-14 cho phép). Không PR nào vào `develop` do agent merge.
-- Đợt chạy forward-merge `develop` vào `integration/tsa` ở mỗi cổng wave. Các PR đang mở cùng vùng (`#300` `UNI-2924` danh mục, `#299` `UNI-2925` tên H-SCA) có thể vào trước.
+- Đợt chạy forward-merge `develop` vào `integration/tsa` ở mỗi cổng wave. `#299` (`UNI-2925` tên H-SCA, `f37599c0`) và `#300` (`UNI-2924` danh mục, `e9cb77f6`) đã vào `develop` trước `0a118dd2`.
 
 ## A2. Cổng chặn
 
 | Gate | Điều kiện | Trạng thái |
 |---|---|---|
 | G1 | Đặc tả được duyệt | đạt, 2026-11-30, M.Trường: "duyệt" |
-| G2 | M.Trường duyệt plan này; `plan-lint` 0 lỗi; vòng review đóng | chờ |
+| G2 | M.Trường duyệt plan này; `plan-lint` 0 lỗi; vòng review đóng | đạt, 2026-12-01, M.Trường: "duyệt G2, Q-P1 theo đề xuất, rà lại plan" (bản 5 `35228685`; bản 6 là bản rà theo lệnh đó) |
 | G3 | M.Trường cho lệnh bắt đầu; roster xác nhận; SHA gốc đã kiểm | chờ |
-| G-2915 | PR #295 (`UNI-2915`) đã merge vào `develop` và `integration/tsa` tách từ mốc có nó | chờ (PR đang mở, 2026-11-30) |
-| G-2820 | `UNI-2820` (app học viên) đã có trong `develop`; SHA của commit đó ghi ở `run-manifest.json`. Tạo và ghép nhánh app là việc sau cổng (A1) | chờ; nhánh hiện tại `integration/app-hoc-vien-cong-thi` @ `813fee67` |
+| G-2915 | PR #295 (`UNI-2915`) đã merge vào `develop` và `integration/tsa` tách từ mốc có nó | đạt: PR #295 vào `develop` ở `0a118dd2` (squash, 2026-11-30) |
+| G-2820 | `UNI-2820` (app học viên) đã có trong `develop`; SHA của commit đó ghi ở `run-manifest.json`. Tạo và ghép nhánh app là việc sau cổng (A1) | chờ; `develop` @ `0a118dd2` chỉ có app giai đoạn 1; nhánh app `integration/app-hoc-vien-cong-thi` @ `59bef92f` (2026-12-01), chưa có `7acc4cd8..0a118dd2` |
 
-Không task nào mở trước G3. Ở wave 1, T2, T3, T4 không chạm tệp của `UNI-2915` (đã đối chiếu `git diff --stat origin/develop...`) nên chỉ chờ G3; T0 và T1 chờ thêm `G-2915`. Nếu G3 có trước `G-2915`, ba task đó tách tạm từ `develop` và rebase lên `integration/tsa` khi nhánh này có PR #295.
+Không task nào mở trước G3. `G-2915` đã đạt nên mọi task wave 1 chỉ chờ G3 và tách từ `integration/tsa`.
 
 ## A3. Ủy quyền
 
 Lane được: commit, đẩy nhánh task, mở PR vào nhánh tích hợp, cập nhật trạng thái issue tới `in_review`. Không tự chuyển `done`, không merge vào `develop`, không deploy, không đụng CSDL demo. Ngoài danh sách này phải hỏi.
 
-**Merge PR task vào nhánh tích hợp:** mặc định **người merge** (`RULES.md` "Agent đề xuất qua PR, người merge"). Orchestrator chỉ merge vào `integration/tsa`, `integration/tsa-app` khi lệnh G3 ghi rõ điều đó; lời của M.Trường chép nguyên văn vào `builder-state.json`. Chỉ nói "bắt đầu" là chưa đủ.
+**Merge PR task vào nhánh tích hợp (Q-P1 = phương án B, M.Trường chọn ở G2, 2026-12-01, `decisions.md` D-36):** Orchestrator merge PR task vào `integration/tsa`, `integration/tsa-app` và ghép `develop`, `integration/tsa` giữa hai nhánh tích hợp khi đủ ba điều kiện trên đúng SHA đầu PR: CI xanh trên một máy bất kỳ (A5), Reviewer clear, Tester đạt. Lời của M.Trường chép nguyên văn vào `builder-state.json`.
 
-- **Phương án A (đang áp dụng):** người merge mọi PR task và mọi lần ghép nhánh tích hợp.
-- **Phương án B (chờ M.Trường xác nhận ở G3, Q-P1):** Orchestrator merge PR task và ghép `develop`, `integration/tsa` giữa hai nhánh tích hợp, sau khi nghiệm thu; `develop` vẫn do người. Tiền lệ đợt `UNI-2820` không tự áp dụng.
-- Đổi A sang B chỉ sửa mục này; không task nào ở Phần D nói ai merge.
+- Hai PR cuối vào `develop` (A1) chỉ **mở**, không merge; `develop` do người merge (G4).
+- Thiếu một trong ba điều kiện thì không merge. Không task nào ở Phần D nói ai merge.
 
 ## A4. Theo dõi
 
@@ -70,7 +69,8 @@ Node ≥ 22, pnpm 10, JDK 21, Docker (Testcontainers). Cài: `pnpm install --fro
 | `IOS-ALL` | `cd apps/ios && xcodegen generate && xcodebuild test -project Thi360.xcodeproj -scheme Thi360Dev -destination 'platform=iOS Simulator,id=<dest>'`, chạy đủ một lượt iPhone và một lượt iPad (gồm `Thi360Tests` và `Thi360UITests`) |
 
 - Biên nhận của mỗi lệnh kiểm thử phải có tên **từng** lớp hoặc tệp nêu ở ô Kiểm thử, kèm số ca > 0. Thiếu một tên là chưa có bằng chứng, dù mã thoát là 0.
-- Bộ đầy đủ chạy trên cloud runner, profile `thi360`. E2E chạy trên stack riêng của lane (compose project `thi360-<task>`), CSDL và cổng riêng.
+- **CI** (`decisions.md` D-37, 2026-12-01): chạy trên máy Devin Linux qua Tailscale, gồm các job `backend`, `web`, các mảnh `e2e`, `android-verify`, `android-emu`; máy dự phòng là `oracle`, `cty`. GitHub Actions không phải cổng. "CI xanh" ở A3 là các job liên quan xanh trên đúng SHA, ở máy bất kỳ, log nằm trong gói bằng chứng. "Cloud runner" ở Phần C, D là các máy CI này.
+- Bộ đầy đủ chạy trên máy CI. E2E chạy trên stack riêng của lane (compose project `thi360-<task>`), CSDL và cổng riêng.
 - Máy `local` thiếu RAM: chỉ chạy lệnh web một tệp và lane Android; không Docker, không `BE-ALL`; không đụng `emulator-5554` của lane khác, không `gradlew --stop`, không `orca worktree rm`.
 
 ## A6. Nghiệm thu chung cho mọi task
@@ -118,7 +118,14 @@ Mọi trường JSON dưới đây là **tùy chọn**; cấu trúc của 9 kỳ
 
 Cách chấm **không** đọc cột này: `GradingPolicies.forKind("TSA")` theo mã kỳ chụp ở lượt (T2), nên lượt cũ không đổi khi luật cấu trúc đổi.
 
-**Hàm đếm chung (T1 chốt chữ ký và cài đặt, T5 chuyển mọi nơi đọc):** `BlockCounts.resolve(ExamSection, countOverride?) → ResolvedCounts { Integer of(blockId); Integer allocated(); RowForm form; PercentState percentState }`. Thứ tự: `omitted` → 0; chùm `setCount × setSize`; chùm trong khoảng → `questionCount`; dòng tỷ lệ → phần dư lớn nhất; còn lại như hôm nay. `Percentages.apportion(List<BigDecimal>, int)` (một chữ số thập phân, hòa theo thứ tự), `Percentages.ceil`, `Percentages.mixed` (D-27). Kết quả với tỷ lệ nguyên phải bằng `LargestRemainderApportioner` hôm nay.
+**Hàm đếm chung (T1 chốt chữ ký và cài đặt, T5 chuyển mọi nơi đọc):** `BlockCounts.resolve(ExamSection, countOverride?) → ResolvedCounts { Integer of(blockId); Integer allocated(); RowForm form; PercentState percentState }`. Thứ tự: `omitted` → 0; chùm `setCount × setSize`; chùm trong khoảng → `questionCount`; dòng tỷ lệ → phần dư lớn nhất; còn lại như hôm nay. `Percentages.apportion(List<BigDecimal>, int)` (một chữ số thập phân, hòa theo thứ tự), `Percentages.ceil`, `Percentages.mixed` (D-27). Kết quả với tỷ lệ nguyên phải bằng `LargestRemainderApportioner` hôm nay. `resolve` thêm vào lớp `BlockCounts` đang có; các hàm sẵn có `isSet`, `isRemainder`, `configured`, `declared`, `remainder` giữ chữ ký và kết quả.
+
+**Ngoại lệ Ngữ văn (P-16):** `resolve` không thay cách đếm riêng của Ngữ văn trên `develop` (FTM R-17, ES-D-10, ES-D-11, R2-21): dòng "lấy phần còn lại" đang lược vẫn giữ chỗ số câu của nó trong số câu của môn, khác "`omitted` → 0". Cách đếm đó giữ nguyên, không gọi `resolve`, `ResolvedCounts` không có trường giữ chỗ:
+
+- máy chủ: `LiteratureScale` `isRest`, `isHeld`, `count`, `moved`, `skip`;
+- web: `literature-rows.ts` `isRest`, `rowCount`, `heldCount`, `switchedCount`, `literatureCount`, `comparedPoints`, `numbered`, `countsOf`, `knownPoints`.
+
+Các hàm này có tên **từng hàm** (không phải cả tệp) trong danh sách cho phép của `BlockCountReadersTest` và `row-counts-readers.test.ts` (B5). TSA không bao giờ đi qua chúng: `LiteratureScale` chỉ áp tám kỳ có sẵn (không có `TSA`), `isLiteratureSection` chỉ nhận cặp `rowsEditable = ADD_AND_REMOVE` (năm cặp TSA là `FULL`), và các hình thức mới không có ở môn `VAN` (`rowPercentSubjects`, `positionRowSubjects` chỉ `TOAN`; chùm trong khoảng chỉ `LY`, `HOA`, `SINH`; `questionPercent` ở kỳ khác bị từ chối theo đặc tả R-3).
 
 **Điểm 1 (P-6):** kỳ có `pointsPerQuestion` thì thiếu hoặc `null` `requiredPointsPerQuestion` nghĩa là 1; mọi đường dựng bộ lọc (T7) đòi điểm **từng câu đánh số**, kể cả câu con, bằng 1. `PUT` có giá trị khác 1 bị từ chối (T6). Kỳ khác: thiếu trường vẫn là không lọc.
 
@@ -159,7 +166,7 @@ T6 điền thân hai lớp đầu, T8 điền thân lớp thứ ba; không task 
 | `attempt/domain/grading/**`, `AttemptStateResponse`, kết quả, xem lại, làm thử | T2 | T12 thêm `shortage` sau T2 |
 | `packages/api-client/openapi.json`, `src/schema.d.ts` | task có đổi API sinh lại bằng `OPENAPI` | xung đột thì **sinh lại** từ mã đã rebase, không sửa tay |
 | `contracts/mobile/openapi-mobile.json` | T12; T5 chỉ khi endpoint thẻ đã có trên nhánh; A1 sinh lại sau `G-2820` (qua `MobileOpenApiExportIT`, chỉ khi API mobile có trường tùy chọn), A1 | — |
-| `apps/web-admin/src/features/exams/{types,api-mapping}.ts`, `subject-forms/{registry,row-list-form,row-list-model,row-editor,fit,navigation}`, `exam-structure-view.tsx`, `exam-structure-quick-check.ts` | T9 | T13, T14, T15 gắn phần của mình qua điểm cắm T9 tạo (B3); chỉ thêm tệp mới trong thư mục riêng |
+| `apps/web-admin/src/features/exams/{types,api-mapping}.ts`, `subject-forms/{registry,row-list-form,row-list-model,row-editor,fit,navigation}`, `exam-structure-view.tsx`, `exam-structure-quick-check.ts`, `components/exam-structure-subject-panel.tsx` | T9 | T13, T14, T15 gắn phần của mình qua điểm cắm T9 tạo (B3); chỉ thêm tệp mới trong thư mục riêng |
 | `apps/web-admin/src/features/exams/{mapid-rules,mapid-rule-budget,mapid-rule-form-conflicts,difficulty-budget,matrix}.ts` | T9 | T13 chỉ gọi |
 | `subject-forms/tsa/set-fields/**` (ô khoảng số chùm, cỡ chùm, tổng; fixture và API), `__tests__/tsa-payload-harness.ts` | T9 | T14, T15 chỉ dùng; thiếu thì yêu cầu T9 thêm |
 | `__tests__/tsa-payload-{math,reading,science}.test.tsx` | T13; T14; T15 | mỗi task một tệp |
@@ -172,7 +179,7 @@ T6 điền thân hai lớp đầu, T8 điền thân lớp thứ ba; không task 
 
 ## B3. Migration, mã sinh và quy ước
 
-- Ba migration, mỗi cái một chủ: danh mục `TSA` (T1, `db/migration/catalog/`), cột `structure_rules` cùng hồ sơ TSA (T1, `db/migration/exam/`), 9 mẫu (T8, sinh bằng `build.mjs`, `db/migration/exam/`). Dấu thời gian lấy lúc mở PR, muộn hơn mọi migration trên `develop`; không `outOfOrder`; không sửa migration đã merge.
+- Ba migration, mỗi cái một chủ: danh mục `TSA` (T1, `db/migration/catalog/`), cột `structure_rules` cùng hồ sơ TSA (T1, `db/migration/exam/`), 9 mẫu (T8, sinh bằng `build.mjs`, `db/migration/exam/`). Dấu thời gian lấy lúc mở PR, muộn hơn mọi migration trên `develop` (mốc ở `0a118dd2`: danh mục `V202611301900__hsca_official_name.sql` của #299, exam `V202611200713`); không `outOfOrder`; không sửa migration đã merge.
 - Migration hồ sơ: chèn hồ sơ TSA khi chưa có (`ON CONFLICT DO NOTHING`), rồi chỉ đặt `structure_rules` khi đang `NULL`. Cột của 9 kỳ để `NULL`.
 - Điểm cắm ở form (T9): `row-editor.tsx` và `row-list-form.tsx` gọi `kindPanels[kind][subject]` gồm `SectionHeaderPanel`, `RowPanel`, `rowRules`. T9 đăng ký sẵn năm cặp TSA với thành phần rỗng đặt ở `subject-forms/tsa/{math,reading,science}/index.ts`; T13, T14, T15 mỗi task chỉ sửa thư mục của mình.
 - Luật web của bước 2 là phần tử thêm vào `formBlockingIssues` qua `rowRules`, chạy trên bản đang soạn của mọi môn (D-25); cùng bộ ca với máy chủ.
@@ -185,8 +192,11 @@ T6 điền thân hai lớp đầu, T8 điền thân lớp thứ ba; không task 
 
 | Kiểm thử | Xử lý | Task |
 |---|---|---|
-| `CatalogSystemValuesMigrationIT`, `ExamKindProfileIT`, `ExamKindSeedUpgradeIT` | Đổi số kỳ 9 → 10, thêm ca TSA; ca của 9 kỳ giữ assert | T1 |
-| `ExamTemplateTotalsIT`, `ExamTemplateExtendedContractIT`, `ExamTemplateOrderIT`, `SectionRowDifficultyTemplatesIT` | Thêm 9 mẫu `TSA_*` vào danh sách kỳ vọng; mẫu cũ giữ nguyên | T8 |
+| `CatalogSystemValuesMigrationIT`, `ExamKindProfileIT`, `ExamKindSeedUpgradeIT` | Đổi số kỳ 9 → 10, thêm ca TSA; ca của 9 kỳ giữ assert, gồm hai ca H-SCA của #299 trong `ExamKindSeedUpgradeIT` | T1 |
+| `ExamMapidRulesIT` | Thêm hàng `tsa,<môn>` vào `@CsvSource` (dòng 561, đã đủ 9 kỳ); hàng cũ giữ | T1 |
+| `ExamTemplateTotalsIT`, `ExamTemplateExtendedContractIT`, `ExamTemplateOrderIT` | Thêm 9 mẫu `TSA_*` vào danh sách kỳ vọng; mẫu cũ giữ nguyên | T8 |
+| `SectionRowDifficultyTemplatesIT` | Tự quét mọi mẫu `STANDARD` và đòi `SectionRowDifficulty.find` rỗng, nên 9 mẫu TSA tự vào và phải đạt R-16; chỉ thêm `TSA` vào `.contains(...)` | T8 |
+| `LiteratureScaleTest`, `ExamLiteratureRowsIT`, `literature-rows.test.ts`, `literature-rows-form.test.tsx`, `exam-subject-row-form.spec.ts` | **Không sửa** (xanh trước); P-16 | T1, T5, T9 |
 | `subject-form-registry.test.ts` ("75 cặp") | 75 → 80 cặp; 75 cặp cũ giữ từng dòng | T9 |
 | `exam-structure` và `subject-*` còn lại của web-admin | Giữ nguyên, xanh trước và sau | T9, T13–T15 |
 | `matching.test.tsx`, `matching-math.test.tsx`, `keyboard-a11y.test.tsx`, `touch-targets.test.tsx` | Phần `select` và xem lại giữ assert; thay ca `pick` bằng ca kéo thả | T3 |
@@ -201,10 +211,10 @@ T6 điền thân hai lớp đầu, T8 điền thân lớp thứ ba; không task 
 
 ## B5. Nơi đọc số câu của dòng phải chuyển (T5, T7, T9)
 
-- T5: `ExamCheckRules` (các chỗ quanh dòng 422, 576, 820–881, 1228, 1329, 1355–1361, 1442 trên PR #295), `ExamCheckUnitEngine` 279, `ExamCheckPathPresenter`, `ExamCheckUnitSummary`, `ExamCheckDistribution`, `ExamStructurePresentation`, `SectionRowDifficulty`, `LiteratureScale` (chỉ đọc qua hàm, không đổi kết quả), `MapidRuleConflicts` 219–229, `PublishedExamReader`, `ExamPreviewService`, `PreviewPaperOrdering`, `PreviewCompliance`, `DefaultExamChecker` 331–335, `ExamOverview`, `exam/devdata/MiniStructure`.
+- T5: `ExamCheckRules` (các chỗ quanh dòng 422, 576, 820–881, 1228, 1329, 1355–1361, 1442 trên PR #295), `ExamCheckUnitEngine` 279, `ExamCheckPathPresenter`, `ExamCheckUnitSummary`, `ExamCheckDistribution`, `ExamStructurePresentation`, `SectionRowDifficulty`, `MapidRuleConflicts` 219–229, `PublishedExamReader`, `ExamPreviewService`, `PreviewPaperOrdering`, `PreviewCompliance`, `DefaultExamChecker` 331–335, `ExamOverview` (chỗ đọc số câu chung; phần Ngữ văn gọi `LiteratureScale.change`, `matchesRows`, `followsRows`, `literature` và `Change.literatureCount` kiểu `Integer` giữ nguyên), `exam/devdata/MiniStructure`. `LiteratureScale` **không** chuyển: các hàm ở ngoại lệ Ngữ văn (B1, P-16) vào danh sách cho phép.
 - T7: `SolverInputBuilder` 528–534, 619; `MapidRuleCompiler` 181–196.
-- T9 (web): `allocation.ts`, `exam-overview.ts`, `create-exam-overview*.ts`, `mapid-rules.ts`, `mapid-rule-budget.ts`, `mapid-rule-form-conflicts.ts`, `difficulty-budget.ts`, `matrix.ts`, `row-list-model.ts`, `exam-structure-draft.ts`, `exam-structure-quick-check.ts`, `part-type-counts.ts`, `exam-preview-allocation.tsx` đọc qua `row-counts.ts`.
-- Kiểm thử quét nguồn `BlockCountReadersTest` (T5) và `row-counts-readers.test.ts` (T9): liệt kê mọi chỗ đọc thẳng `questionCount()`/`setCount()` của `QuestionBlock` ngoài danh sách cho phép; thêm chỗ mới thì đỏ.
+- T9 (web): `allocation.ts`, `exam-overview.ts`, `create-exam-overview*.ts`, `mapid-rules.ts`, `mapid-rule-budget.ts`, `mapid-rule-form-conflicts.ts`, `difficulty-budget.ts`, `matrix.ts`, `row-list-model.ts`, `exam-structure-draft.ts`, `exam-structure-quick-check.ts`, `part-type-counts.ts`, `exam-preview-allocation.tsx`, `components/exam-structure-subject-panel.tsx` đọc qua `row-counts.ts`. `literature-rows.ts` **không** chuyển: các hàm ở ngoại lệ Ngữ văn (B1, P-16) vào danh sách cho phép.
+- Kiểm thử quét nguồn `BlockCountReadersTest` (T5) và `row-counts-readers.test.ts` (T9): liệt kê mọi chỗ đọc thẳng `questionCount()`/`setCount()` của `QuestionBlock` ngoài danh sách cho phép; thêm chỗ mới thì đỏ. Danh sách cho phép ghi tên từng hàm, không ghi cả tệp.
 
 ## B6. Cấu hình bật
 
@@ -233,6 +243,7 @@ T4 đo bộ giải thuần (không CSDL) trên đề 100 câu dạng TSA FULL ng
 | P-13 | Điểm móc gọi do T1 đặt, thân rỗng; T6, T8 chỉ viết lớp cài đặt | Hai task không cùng sửa `ExamService`, `ExamCheckRules` |
 | P-14 | `matchUi` mặc định vẫn là `select` tới T10; T10 chuyển từng đường sang `drag` | Không để kéo thả lộ ra màn làm bài trước task nối luồng |
 | P-15 | Thẻ bài (`ProductCard`) có thêm `maxPoints` và `parts: [{name, questionCount, durationMinutes}]`, chỉ ghi khi kỳ có `structureRules`; kỳ khác không có khóa mới. Cờ đi từ exam sang commerce qua SPI (`PublishedExamPort`), không qua `config` đã công bố. Cờ phản ánh hồ sơ ở **lần chiếu gần nhất**; migration nào đổi `structure_rules` của kỳ đã có bài bán phải nêu rõ lúc chạy rebuild storefront | AC-41, AC-89 đòi thẻ hiện thang 13 và phần Toán 39 câu, 55 phút; thẻ hôm nay chỉ có hai khoảng tổng |
+| P-16 | Cách đếm giữ chỗ của Ngữ văn (R2-21, ES-D-10, ES-D-11) ở `LiteratureScale` và `literature-rows.ts` giữ nguyên, vào danh sách cho phép theo tên hàm; `ResolvedCounts` không thêm trường giữ chỗ (bản 6, B1) | Cách khác là thêm `ResolvedCounts.held(blockId)` rồi viết lại `LiteratureScale.count` và `literature-rows.ts` qua `resolve`: đổi hợp đồng T1 và viết lại mã Ngữ văn vừa vào `develop` (#295) mà TSA không cần, vì TSA không có môn `VAN` và hình thức mới không vào được môn `VAN`. Giữ nguyên thì kết quả Ngữ văn không đổi theo cách dựng, kiểm bằng kiểm thử Ngữ văn không sửa (B4) |
 
 # Phần C: Pipeline
 
@@ -297,7 +308,7 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 | `oracle` (`bro`) | T7, T8, T11, T12, T18 | IT và E2E nặng qua cloud runner |
 | `local` | AND; T3, T10, T14, T16, T19 khi rảnh RAM | Không Docker, không IT; E2E gửi cloud runner |
 | `devin-mac` | IOS | Tối đa hai lane iOS cùng lúc, tính cả lane của đợt app |
-| cloud runner `thi360` | `BE-ALL`, `WEB-ALL`, E2E của mọi lane, QA1 | — |
+| cloud runner (máy CI ở A5: Devin qua Tailscale; dự phòng `oracle`, `cty`) | `BE-ALL`, `WEB-ALL`, E2E của mọi lane, QA1 | — |
 
 ## C4. Phủ đặc tả
 
@@ -333,7 +344,7 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 
 **Sản phẩm:**
 
-- Bộ ca đóng băng cho **cả 9 kỳ** ở `backend/src/test/resources/baseline/` (cấu trúc, nguồn câu nạp bằng SQL riêng, không dùng `devdata`), cùng hash chuẩn chụp trên SHA đối chứng: JSON và `structure_hash`, kết quả kiểm (nội dung, thứ tự lỗi, dấu vân), đề theo hạt giống (ít nhất 5 hạt mỗi kỳ, gồm nhóm âm thanh, chùm linh hoạt, MAPID), điểm của bộ trả lời cố định; bản sao `openapi-mobile.json`.
+- Bộ ca đóng băng cho **cả 9 kỳ** ở `backend/src/test/resources/baseline/` (cấu trúc, nguồn câu nạp bằng SQL riêng, không dùng `devdata`), cùng hash chuẩn chụp trên SHA đối chứng: JSON và `structure_hash`, kết quả kiểm (nội dung, thứ tự lỗi, dấu vân), đề theo hạt giống (ít nhất 5 hạt mỗi kỳ, gồm nhóm âm thanh, chùm linh hoạt, MAPID), điểm của bộ trả lời cố định; với cấu trúc và kiểm, mỗi kỳ có môn `VAN` thêm ít nhất một ca Ngữ văn có dòng tạm bỏ qua và một ca dòng "lấy phần còn lại" đang tạm bỏ qua (mẫu THPTQG 5 + 1 + 1 của FTM R-17; ES-D-10, ES-D-11, R2-21), chụp `structure_hash`, kết quả kiểm và số câu, điểm của tổng quan (`ExamOverview`) trong `StructureByteStabilityIT`, `CheckResultStabilityIT`; bản sao `openapi-mobile.json` (trên `develop` bộ xuất mobile chỉ có auth và `/me`, `MobileOpenApiExportIT.java:196-208`, nên bản sao này không phủ lượt thi hay thẻ bài; xem T12 tiêu chí 5).
 - `StructureByteStabilityIT`, `CheckResultStabilityIT`, `PaperSeedStabilityIT`, `SolverSeedStabilityTest`, `GradingStabilityIT`; một ca legacy dùng `maxTopicQuotas` khác 8.
 - `BaselineAdapter.java`: chỗ duy nhất gọi API sản phẩm có thể đổi chữ ký (dựng tài liệu, kiểm, sinh, chấm). Task đổi chữ ký sửa tệp này cho biên dịch, không sửa kỳ vọng.
 - Quy trình trong `baseline/README`: (1) trên `B`, viết harness và ghi chuẩn bằng `-Dbaseline.record=true`; lớp ghi từ chối khi cây `backend/src/main` khác `B`; (2) chốt tất cả thành commit `H` (cha là `B`), gồm cả hash; manifest **không** ghi SHA của chính `H`; (3) `run-manifest.json` ngoài repo ghi `H` và SHA-256 của thư mục `baseline/`; (4) runner sạch: checkout `H`, kiểm `git diff B H -- backend/src/main backend/pom.xml` rỗng và SHA-256 khớp, rồi chạy **chỉ đọc**. `Q` dùng cùng corpus, cùng SHA-256, chỉ khác `BaselineAdapter.java` khi chữ ký sản phẩm đổi. PR của T0 đưa nguyên `H` vào `integration/tsa`.
@@ -412,20 +423,21 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 - Hash cấu trúc của bản kiểm đã lưu (`ExamCheckValidity`) → `ExamCheckValidityIT` [owner: T1]
 - Cấu hình phiên bản công bố (`ExamPublishService.configSql`) → `ExamPublishRulesChangedIT`, `ExamVersionChangesTest` xanh, không thêm khóa [owner: T1]
 - Hợp đồng mobile (`contracts/mobile/openapi-mobile.json`) → `MobileOpenApiExportIT` không có khác biệt [owner: T1]
+- Ngữ văn FTM R-17 (`LiteratureScale` gọi `BlockCounts.isRemainder`, `declared`, `remainder`; ngoại lệ P-16) → `BE-UT LiteratureScaleTest` không sửa [owner: T1]
 - Form web nhận trường mới (`apps/web-admin/.../api-mapping.ts`) → `api-mapping.test.ts` [owner: T9]
 
 **Kiểm thử:**
 
 - AC-1: `TsaKindMigrationIT` (mới: CSDL trống; CSDL có hồ sơ TSA tự tạo; CSDL có bài của 9 kỳ), tích hợp, `BE-IT TsaKindMigrationIT,CatalogSystemValuesMigrationIT,ExamKindProfileIT,ExamKindSeedUpgradeIT`
 - AC-2: `CatalogSystemValuesMigrationIT` ca TSA, tích hợp, `BE-IT CatalogSystemValuesMigrationIT`
-- AC-3: `ExamMapidRulesIT` ca TSA và kỳ tự thêm, tích hợp, `BE-IT ExamMapidRulesIT`
+- AC-3: `ExamMapidRulesIT` ca TSA và kỳ tự thêm (thêm hàng `tsa,<môn>` vào `@CsvSource` ở dòng 561, hàng cũ giữ), tích hợp, `BE-IT ExamMapidRulesIT`
 - AC-4: `TsaStructureFieldsIT` (mới), `ExamStructureFieldPassThroughTest`, `BE-IT TsaStructureFieldsIT,ExamStructureFieldChainIT` và `BE-UT ExamStructureFieldPassThroughTest`
 - AC-5: `StructureByteStabilityIT` (T0, không sửa), `BE-IT StructureByteStabilityIT`
 - AC-6: `PercentCasesTest`, `BlockCountsTest` (mới), đơn vị, `BE-UT PercentCasesTest,BlockCountsTest,ExamCheckDistributionTests,QuotaApportionerTest`
 - AC-7: `ExamKindProfileIT` ca giữ cột và 403, `BE-IT ExamKindProfileIT`
 - AC-8: `TsaUnresolvedRuleIT` (mới; tạo, đọc, nạp lại, `PUT`, kỳ đối chứng), `BE-IT TsaUnresolvedRuleIT` và `BE-UT ExamStructureValidatorTests`
 - AC-9: `KindHooksIT` (mới; đếm lần gọi bằng bean giả), `BE-IT KindHooksIT`
-- Hồi quy: `BE-IT ExamStructureFieldChainIT,ExamCheckValidityIT,ExamPublishRulesChangedIT,MobileOpenApiExportIT`, `BE-UT StorefrontQueryServiceTest,ExamVersionChangesTest`, `pnpm --filter @thi360/api-client typecheck`
+- Hồi quy: `BE-IT ExamStructureFieldChainIT,ExamCheckValidityIT,ExamPublishRulesChangedIT,MobileOpenApiExportIT`, `BE-UT StorefrontQueryServiceTest,ExamVersionChangesTest,LiteratureScaleTest`, `pnpm --filter @thi360/api-client typecheck`
 - Rủi ro: migration chạy hai lần và trên CSDL có dữ liệu giống demo (6.515 nút MAPID, 5 cấp); đỏ trước ở AC-1, AC-3, AC-4, AC-6, AC-8
 - Dữ liệu: Testcontainers, mỗi IT một CSDL; mã kỳ tự thêm là `ZZKIND`
 - Không kiểm: giao diện danh mục (không đổi)
@@ -468,7 +480,7 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 
 - Chấm H-SCA nửa điểm, V-SAT theo bảng (`GradingPolicies`, `ItemGrader`) → `HalfCreditMultipleChoiceTest`, `HscaVsatGradingIT`, `ItemGraderTest` không sửa assert [owner: T2]
 - Xem lại của web và app đọc trạng thái câu (`AttemptReviewResponse`) → `AttemptReviewIT`, `StudentApiForbiddenKeysIT` [owner: T2]
-- Hợp đồng mobile → `MobileOpenApiExportIT` chỉ thêm trường tùy chọn [owner: T12]
+- Hợp đồng mobile → `MobileOpenApiExportIT` chỉ thêm trường tùy chọn; trên `integration/tsa` bộ xuất chưa có `/me/attempts/**` nên phép so này không phủ `scoringPresentation`, bằng chứng ở A1 tiêu chí 2 [owner: T12]
 - Chấm tự luận và hàng chấm tay (`EssayGradingIT`) → `EssayGradingIT` xanh [owner: T2]
 
 **Kiểm thử:**
@@ -525,6 +537,7 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 - Câu Ghép đôi ở làm thử đề (`trial-paper-view.tsx`) → như trên, `trial-paper.test.tsx` xanh [owner: T3]
 - Gói web học viên (`@dnd-kit/core`) → `E2E dnd-bundle-boundary.spec.ts` (mới); `E2E ui-bundle-boundary.spec.ts` chỉ là hồi quy KaTeX [owner: T3]
 - Trang thử thành phần (`question-kit-demo.tsx`, `samples.ts`) → `E2E question-kit-visual.spec.ts` [owner: T3]
+- `MatchOptionContent` (`packages/ui/src/question/index.ts:39`, #297) dùng ở web quản trị (`question-editor-matching.tsx`, `question-player.tsx`) → giữ tên xuất và props; `WA src/features/questions`, `WA question-import` [owner: T3]
 
 **Kiểm thử:**
 
@@ -536,7 +549,7 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 - AC-6: `matching-reducer.test.ts` ca sinh ngẫu nhiên có hạt giống cố định, `UI matching-reducer`
 - AC-7: `matching.test.tsx`, `review-mode.test.tsx`, `review-part-results.test.tsx`, `UI matching.test`, `UI review-mode`, `UI review-part-results`
 - AC-8: `dnd-bundle-boundary.spec.ts` (mới, bắt mọi script được tải trên ba route), `E2E dnd-bundle-boundary.spec.ts`; số byte lấy từ `next build` trước và sau
-- Hồi quy: `WS attempt-player`, `WA trial-paper`, `E2E ui-bundle-boundary.spec.ts`, `E2E question-kit-visual.spec.ts`, `UI source-scan`
+- Hồi quy: `WS attempt-player`, `WA trial-paper`, `WA src/features/questions`, `WA question-import`, `E2E ui-bundle-boundary.spec.ts`, `E2E question-kit-visual.spec.ts`, `UI source-scan`
 - Rủi ro: đỏ trước ở AC-1, AC-3; hai sự kiện liên tiếp trong một khung hình chỉ phát đúng số thay đổi
 - Dữ liệu: fixture của `packages/ui`, không cần máy chủ
 - Không kiểm: đầu đọc màn hình thật (kiểm ở QA1 bằng NVDA một lượt); app
@@ -621,18 +634,18 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 - AC-2: quy tắc "đúng 5" ở dòng trần 4 là `MAPID_RULE_CONFLICT`; đưa dòng lên đầu thì hết (TSA AC 30, 101). (đỏ trước)
 - AC-3: ma trận 42,5 % quy đổi đúng ở kiểm toàn bài; tỷ lệ nguyên của kỳ khác cho cùng kết quả như trước (TSA AC 99). (xanh trước cho vế sau)
 - AC-4: kỳ cũ: dòng phần còn lại giữ `positionRange` rỗng, B 1–4; đối chứng chùm và dòng bỏ qua tổng 6 (TSA AC 101). Presenter vẫn đếm **theo từng phần**; dải toàn bài của TSA AC 89 không thuộc presenter mà kiểm ở T17, T18. (xanh trước)
-- AC-5: không còn chỗ đọc thẳng ngoài danh sách cho phép.
+- AC-5: không còn chỗ đọc thẳng ngoài danh sách cho phép; danh sách cho phép ghi tên từng hàm, không ghi cả tệp; các hàm Ngữ văn của P-16 có tên trong đó và không đổi.
 - AC-6: thẻ của bài TSA đã công bố trả từ API danh sách thật (TSA AC 41, 89): `SUBJECT_HOA` 13 câu, 20 phút, `maxPoints` 13; FULL đã sửa 99 câu, 145 phút, `maxPoints` 99 và phần Toán 39 câu, 55 phút. Công bố lại thì thẻ đổi theo; thẻ đã lưu từ trước (không có khóa mới) vẫn đọc được; thẻ của 9 kỳ giống từng byte. Hai hồ sơ cùng hình dạng số, một có `structureRules` một không: chỉ hồ sơ có mới ra khóa mới, đọc lại ở API sau tính giá và sau công bố lại. Thẻ JSON cũ thật (EXAM, BUNDLE) đọc lại không đổi. Cùng một bài đổi cờ hồ sơ: thẻ giữ hình dạng cũ tới lần chiếu lại, rebuild thì đổi. Bàn giao cho T16 phản hồi danh sách thật của ba phạm vi: FULL đã sửa, `TSA_PART_READING`, `TSA_SUBJECT_HOA`. (đỏ trước)
 - AC-7: đường chiếu thẻ của commerce lấy cờ và số liệu chỉ qua `exam.spi` (`RULES.md` "Ranh giới module").
 
 **Ảnh hưởng ngoài task:**
 
 - Kết quả kiểm của mọi bài kỳ cũ (`ExamCheckRules`, `ExamCheckUnitEngine`) → `ExamCheckRealTemplatesIT`, `ExamCheckCompletionIT`, `ExamCheckUnitReuseIT` [owner: T5]
-- Thang Ngữ văn FTM R-17 (`LiteratureScale`) → `LiteratureScaleTest`, `ExamLiteratureRowsIT` [owner: T5]
+- Thang và số câu Ngữ văn FTM R-17, R2-21 (`LiteratureScale`, không chuyển, P-16; `ExamOverview` gọi nó) → `LiteratureScaleTest`, `ExamLiteratureRowsIT`, `E2E exam-subject-row-form.spec.ts` không sửa [owner: T5]
 - Số câu ở danh sách bài, phiên bản, thẻ bán (`PublishedExamReader`, `ExamOverview`) → `PublishedExamPortIT`, `ExamOverviewIT`, `ExamPublishedTotalsIT` [owner: T5]
 - Thẻ bài ở cổng học viên và bộ đề (`StorefrontProjector`, `BundleStorefrontProjector` dựng `ProductCard`) → `StorefrontQueryServiceTest`, `BE-IT TsaProductCardIT` ca bộ đề [owner: T5]
 - Thẻ bài trên web → `WS product-card` [owner: T16]
-- App đọc thẻ → bộ xuất mobile của #295 **không** có endpoint thẻ (`MobileOpenApiExportIT.java:196`), nên không dùng làm bằng chứng; kiểm ở A1 tiêu chí 4 sau `G-2820` [owner: A1]
+- App đọc thẻ → bộ xuất mobile của `develop` @ `0a118dd2` **không** có endpoint thẻ (`MobileOpenApiExportIT.java:196-208`), nên không dùng làm bằng chứng; kiểm ở A1 tiêu chí 4 sau `G-2820` [owner: A1]
 - Bộ sinh đọc cùng số (`SolverInputBuilder`) → `SolverInputBuilderTest` ca tỷ lệ [owner: T7]
 
 **Kiểm thử:**
@@ -644,7 +657,7 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 - AC-5: `BlockCountReadersTest` (mới), `BE-UT BlockCountReadersTest`
 - AC-6: `TsaProductCardIT` (mới; công bố thật, gọi API danh sách; ca hai hồ sơ, thẻ cũ, bộ đề), `BE-IT TsaProductCardIT,OpenApiExportIT`: schema `ProductCard` trong bản full có `maxPoints`, `parts`, không bắt buộc
 - AC-7: `StorefrontModuleBoundaryTest` (mới; mã sản phẩm `commerce/**` chỉ dùng `exam.spi`, không import nội bộ exam, không SQL vào schema `exam`; có mẫu vi phạm chứng minh bộ kiểm bắt được), `BE-UT StorefrontModuleBoundaryTest`
-- Hồi quy: `BE-IT ExamCheckRealTemplatesIT,ExamCheckCompletionIT,ExamCheckUnitReuseIT,ExamLiteratureRowsIT,PublishedExamPortIT,ExamOverviewIT,ExamPublishedTotalsIT` và `BE-UT LiteratureScaleTest`
+- Hồi quy: `BE-IT ExamCheckRealTemplatesIT,ExamCheckCompletionIT,ExamCheckUnitReuseIT,ExamLiteratureRowsIT,PublishedExamPortIT,ExamOverviewIT,ExamPublishedTotalsIT` và `BE-UT LiteratureScaleTest`, `E2E exam-subject-row-form.spec.ts` (gồm ca ES-D-10)
 - Rủi ro: đỏ trước ở AC-1, AC-2, AC-6; tổng tỷ lệ 90 % và 110 % không ném lỗi ở đường đọc
 - Dữ liệu: cấu trúc dựng trong kiểm thử
 - Không kiểm: giao diện
@@ -803,7 +816,7 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 
 - Danh sách mẫu ở bước 1 (`ExamTemplateService.listExamTemplates`) → `ExamTemplateIT`, `ExamTemplateOrderIT` [owner: T8]
 - Nạp lại cấu trúc, đổi mẫu (`ExamTemplateReloadIT`) → xanh [owner: T8]
-- Kiểm thử quét mọi mẫu (`ExamCheckRealTemplatesIT`, `SectionRowDifficultyTemplatesIT`, `ExamTemplateIntegrityIT`, `ExamTemplateTotalsIT`) → thêm TSA, mẫu cũ xanh [owner: T8]
+- Kiểm thử quét mọi mẫu (`ExamCheckRealTemplatesIT`, `SectionRowDifficultyTemplatesIT`, `ExamTemplateIntegrityIT`, `ExamTemplateTotalsIT`) → thêm TSA, mẫu cũ xanh; `SectionRowDifficultyTemplatesIT` tự quét nên chỉ thêm `TSA` vào `.contains(...)` (B4) [owner: T8]
 - Fixture mẫu của web (`exam-templates-dot3.json`) → không đổi; T9 thêm fixture TSA riêng [owner: T9]
 
 **Kiểm thử:**
@@ -839,7 +852,7 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 - Mọi nơi đọc B5 (phần web) qua `row-counts.ts`.
 - Ô chùm dùng chung `tsa/set-fields` (khoảng số chùm, cỡ chùm, tổng) với fixture và API; bộ khung kiểm thử `tsa-payload-harness.ts` chỉ đọc cho T13, T14, T15.
 
-**Phạm vi sửa:** các tệp của T9 ở B2 và B5 (web); `apps/web-admin/src/features/exams/{create-exam-*,exam-overview.ts}`, `components/{exam-list-view,exam-general-form,create-exam-scope-fields,scoring-examples}.tsx`, `subject-forms/**` (trừ ruột `tsa/{math,reading,science}`), `messages/{vi,en}.json`, kiểm thử.
+**Phạm vi sửa:** các tệp của T9 ở B2 và B5 (web); `apps/web-admin/src/features/exams/{create-exam-*,exam-overview.ts}`, `components/{exam-list-view,exam-general-form,create-exam-scope-fields,scoring-examples,exam-structure-subject-panel}.tsx`, `subject-forms/**` (trừ ruột `tsa/{math,reading,science}`), `messages/{vi,en}.json`, kiểm thử.
 
 **Ngoài phạm vi:** ruột form của từng môn (T13, T14, T15), bước 4 và xem trước (T17).
 
@@ -850,7 +863,7 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 - AC-3: mục tiêu không tự đổi khi thêm, xóa, nhân bản dòng; 47/40 lưu nháp được và tải lại vẫn vậy (TSA AC 46).
 - AC-4: Kiểm tra cấu trúc phản ánh thay đổi chưa lưu ở hai môn, không `PUT`; Tiếp tục đúng một `PUT` (TSA AC 44); lỗi 500 giữ bản đang soạn và thử lại được (TSA AC 45); 412 không ghi đè, thử lại sau mất phản hồi vẫn 412 (TSA AC 90).
 - AC-5: mở và lưu không sửa cấu trúc có đủ trường B1 cho thân `PUT` giống bản nạp (TSA AC 47). (đỏ trước)
-- AC-6: mọi ca `percent.json` đúng ở TypeScript; 75 cặp cũ và thân `PUT` của mẫu cũ không đổi. (xanh trước cho vế sau)
+- AC-6: mọi ca `percent.json` đúng ở TypeScript; 75 cặp cũ và thân `PUT` của mẫu cũ không đổi; đầu môn "Đã phân bổ n/m" của Ngữ văn vẫn bỏ dòng tạm bỏ qua (T-3) ở cả `row-list-form.tsx` và `exam-structure-subject-panel.tsx`; các hàm Ngữ văn của P-16 trong `literature-rows.ts` không đổi. (xanh trước cho vế sau)
 - AC-7: danh sách dạng ở mọi ô chọn của TSA không có Nhiều đáp án, Điền khuyết, Tự luận (TSA AC 94); kỳ khác đủ như cũ.
 - AC-8: tổng quan bước 1 hiện số của chính bài, không phải số mẫu: FULL Toán 39 câu, 55 phút → 99 câu, 145 phút; `SUBJECT_HOA` 13 câu, 20 phút, thang 13 (TSA AC 41, 89). Bước 4 thuộc T17.
 - AC-9: đổi tên TSA ở danh mục rồi mở lại bước 1: ô chọn kỳ và bộ lọc hiện tên mới, không dùng nhãn tĩnh hay bộ đệm cũ (TSA AC 2).
@@ -860,7 +873,8 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 
 - 75 cặp form cũ (`subject-forms/**`) → `subject-form-registry.test.ts`, `subject-form-payload.test.tsx`, `subject-form-fit.test.ts`, `subject-row-form.test.tsx` [owner: T9]
 - Ngân sách MAPID và độ khó (`mapid-rule-budget.ts`, `difficulty-budget.ts`) → `mapid-rule-budget.test.ts`, `difficulty-budget.test.ts` [owner: T9]
-- Ngữ văn thêm, xóa dòng và thang (`literature-rows.ts`) → `literature-rows.test.ts`, `literature-rows-form.test.tsx` [owner: T9]
+- Ngữ văn thêm, xóa dòng và thang (`literature-rows.ts`, không chuyển, P-16) → `literature-rows.test.ts`, `literature-rows-form.test.tsx` không sửa [owner: T9]
+- Màn môn đầy đủ `MD` của 9 kỳ (`exam-structure-subject-panel.tsx`, đọc số câu qua `row-counts.ts`) → `E2E exam-subject-row-form.spec.ts`, `WA difficulty-budget-form` [owner: T9]
 - Bước 1 của 9 kỳ → `create-step1.test.tsx`, `create-hsca-vsat.test.tsx`, `E2E exam-create-step1.spec.ts` [owner: T9]
 - T14, T15 nhập `tsa/set-fields` → `WA tsa-set-fields` [owner: T9]
 - Ngân hàng câu hỏi, đơn hàng dùng `EXAM_KINDS` → tìm nơi nhập `EXAM_KINDS`, `WEB-ALL` [owner: T9]
@@ -877,7 +891,7 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 - AC-8: `tsa-overview.test.tsx` (mới), `WA tsa-overview`; `E2E tsa-structure.spec.ts` ca 39·55 và `SUBJECT_HOA`
 - AC-9: `E2E tsa-structure.spec.ts` ca đổi tên
 - AC-10: `tsa-set-fields.test.tsx` (mới), `WA tsa-set-fields`
-- Hồi quy: `WA subject-form`, `WA subject-row`, `WA mapid-rule-budget`, `WA difficulty-budget`, `WA literature-rows`, `WA create-`, `E2E exam-create-step1.spec.ts`, `E2E exam-subject-row-form.spec.ts`
+- Hồi quy: `WA subject-form`, `WA subject-row`, `WA mapid-rule-budget`, `WA difficulty-budget`, `WA difficulty-budget-form`, `WA literature-rows`, `WA create-`, `E2E exam-create-step1.spec.ts`, `E2E exam-subject-row-form.spec.ts`
 - Rủi ro: đỏ trước ở AC-2, AC-5; AC-8 có thể xanh sẵn, giữ biên nhận trước và sau, kèm kiểm độ nhạy (sửa kỳ vọng thì đỏ); bấm Tiếp tục hai lần liền gửi một `PUT`; hai tab
 - Dữ liệu: `fake-exams-server` và fixture TSA mới `fixtures/exam-templates-tsa.json`
 - Không kiểm: nội dung riêng của từng môn
@@ -905,7 +919,7 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 **Nghiệm thu:**
 
 - AC-1: cùng chuỗi ghép, thân gửi API của giao diện mới bằng giao diện ô chọn cũ, kể cả sau khi bỏ ghép; lượt dở bằng giao diện cũ tải lại hiện đúng cặp (TSA AC 67, 73). (đỏ trước)
-- AC-2: ba đường web quản trị đúng TSA AC 75: xem trước câu chấm thử như cũ; làm thử kéo thả, kể cả câu con, và khóa; xem đề tĩnh không có ô thả.
+- AC-2: ba đường web quản trị đúng TSA AC 75: xem trước câu chấm thử như cũ; làm thử kéo thả, kể cả câu con, và khóa; xem đề tĩnh không có ô thả. Bỏ `MatchingInputs` mà công thức ở vế trái, vế phải vẫn vẽ đúng (ca của `preview-matching-math.test.tsx`).
 - AC-3: hết giờ hoặc bị tiếp quản khi đang cầm thẻ: không có yêu cầu lưu nào sau thời điểm khóa (TSA AC 72, 96). (đỏ trước)
 - AC-4: mất mạng giữa hai lần đặt: hàng đợi lưu giữ giá trị cuối, nối lại gửi đúng giá trị.
 
@@ -1007,7 +1021,7 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 - AC-2: hết hạn: `GENERATION_TIMEOUT`, không `shortage`; lỗi CSDL và `UNCONFIRMED`: `GENERATION_FAILED` không `shortage`, log không có vị trí; ba thông điệp khác nhau, không trừ lượt. (đỏ trước)
 - AC-3: phản hồi không có UUID câu, nút, nhóm hay đáp án; người khác hỏi lượt nhận 403/404 như hôm nay.
 - AC-4: thiếu ở chùm, ở bảng chuyên đề, hoặc không khoanh được: nhãn tới mức biết được (môn, dòng) hoặc lý do chung, không bịa vị trí.
-- AC-5: hợp đồng mobile: so trước và sau, không trường bị bỏ, không đổi kiểu, không trường bắt buộc mới, không enum loại câu mới (TSA AC 60).
+- AC-5: hợp đồng mobile: so trước và sau, không trường bị bỏ, không đổi kiểu, không trường bắt buộc mới, không enum loại câu mới (TSA AC 60). Trên `integration/tsa`, bộ xuất mobile chưa có `/me/attempts/**` (`MobileOpenApiExportIT.java:196-208`): tiêu chí này chỉ chứng minh phần đang xuất không đổi; start, state với `shortage` kiểm ở A1 tiêu chí 1, 2.
 - AC-6: màn chuẩn bị vi, en, sáng, tối, 390 px; trình đọc màn hình đọc lý do; nút thử lại chạy.
 
 **Ảnh hưởng ngoài task:**
@@ -1066,6 +1080,7 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 - `block-matrix-editor.tsx` và `count-percent-input.tsx` dùng ở 9 kỳ → `block-matrix-editor.test.tsx`, `subject-row-count-percent.test.tsx`, `subject-form-percent.test.ts`, `matrix-form-model.test.ts` không sửa [owner: T13]
 - Hộp quy tắc MAPID (`mapid-rule-dialog.tsx`) → `mapid-rule-dialog-1707.test.tsx`, `mapid-rule-budget-ui.test.tsx` [owner: T13]
 - Cảnh báo rời trang khi còn nhập dở (`raw-input-store.ts`) → `subject-form-unsaved.test.tsx` thêm ca vùng soạn đơn vị [owner: T13]
+- Dòng phụ ngân sách độ khó ở tiêu đề cột của `block-matrix-editor.tsx` (`BudgetColumnNote`, dòng 289; `DESIGN.md` 5.14 "Độ khó hai mức": không làm cột rộng ra) → `difficulty-budget-form.test.tsx` không sửa [owner: T13]
 
 **Kiểm thử:**
 
@@ -1076,7 +1091,7 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 - AC-5: `tsa-math-budget.test.tsx` (mới), `WA tsa-math-budget`; `E2E tsa-math-form.spec.ts` ca 40 → 10 hai vế
 - AC-6: `tsa-pending-mapid.test.tsx` (mới), `WA tsa-pending-mapid`
 - AC-7: `tsa-payload-math.test.tsx` (mới, dùng `tsa-payload-harness.ts` của T9), `WA tsa-payload-math`; `E2E tsa-math-form.spec.ts` bàn phím và 390 px
-- Hồi quy: `WA block-matrix-editor`, `WA subject-row-count-percent`, `WA subject-form-percent`, `WA matrix-form-model`, `WA mapid-rule`, `WA subject-form-unsaved`, `E2E exam-subject-matrix-form.spec.ts`
+- Hồi quy: `WA block-matrix-editor`, `WA subject-row-count-percent`, `WA subject-form-percent`, `WA matrix-form-model`, `WA mapid-rule`, `WA subject-form-unsaved`, `WA difficulty-budget-form`, `WA difficulty-budget`, `E2E exam-subject-matrix-form.spec.ts`
 - Rủi ro: đỏ trước ở AC-2, AC-4; dấu phẩy và dấu chấm thập phân ở cả hai ngôn ngữ; bấm Áp dụng khi mục tiêu vừa đổi ở đầu môn
 - Dữ liệu: fixture TSA của T9; E2E dùng máy chủ thật của lane
 - Không kiểm: nguồn câu
@@ -1282,7 +1297,7 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 
 - Nguồn câu dev cho mọi ô phụ lục A, B (chùm trải lớp ở Hóa, Sinh; câu con Đọc hiểu gắn mã nhánh), bài TSA dev đã công bố và bán; IT sinh đề, lượt thi, số thật.
 
-**Phạm vi sửa:** `questionbank/devdata/**`, `exam/devdata/**`, `resources/devdata/published-exam-set.json`, `db/devdata/R__*.sql` (chỉ thêm), `backend/src/test/java/vn/unicom/thi360/{exam,attempt}/tsa/**`, `e2e/tests/helpers/**`, `e2e/tests/published-exam-set.spec.ts`.
+**Phạm vi sửa:** `questionbank/devdata/**`, `exam/devdata/**`, `resources/devdata/published-exam-set.json`, `db/devdata/R__*.sql` (chỉ thêm; thêm TSA vào khối 9b của `R__seed_catalog_dev_data.sql`, đã đổi ở #299, thì chạy `BE-IT ExamKindSeedUpgradeIT`), `backend/src/test/java/vn/unicom/thi360/{exam,attempt}/tsa/**`, `e2e/tests/helpers/**`, `e2e/tests/published-exam-set.spec.ts`.
 
 **Ngoài phạm vi:** sửa mã sản phẩm ngoài devdata (lỗi trả về task chủ).
 
@@ -1353,7 +1368,7 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 - AC-2: review tài liệu độc lập so với R-14
 - Không kiểm: không có mã
 
-**Thiết kế:** không.
+**Thiết kế:** không. Trước khi sửa, đọc bản trên `develop` mới nhất của `DESIGN.md` 5.14, FTM R-16 đến R-18 và `docs/specs/2026-11-16-be-pbi-03-04.md` dòng 519 (tên H-SCA, #299).
 
 ## QA1 · Nghiệm thu web và máy chủ, PR 1
 
@@ -1422,7 +1437,7 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 **Nghiệm thu:**
 
 - AC-1: ba phản hồi của bài TSA và HSA qua bộ kiểm lược đồ thật của hợp đồng đã ghim (TSA AC 61). (đỏ trước: fixture thiếu trường bắt buộc phải đỏ)
-- AC-2: fixture cũ và mục cũ của `api/index.json` không đổi một byte; mỗi fixture mới có mục đúng `operationId`, biến thể và được bộ giải mã của cả hai nền tảng đếm; `git diff --name-status <merge-base của task>..HEAD` chỉ nằm trong danh sách cho phép; so `openapi-mobile.json` có cấu trúc: không bỏ trường, không đổi kiểu, không trường bắt buộc mới, không enum mới; liên kết iOS vẫn mode 120000, cùng đích như ở `APP_BASE`; app hiện tại giải mã được fixture TSA.
+- AC-2: fixture cũ và mục cũ của `api/index.json` không đổi một byte; mỗi fixture mới có mục đúng `operationId`, biến thể và được bộ giải mã của cả hai nền tảng đếm; `git diff --name-status <merge-base của task>..HEAD` chỉ nằm trong danh sách cho phép; so `openapi-mobile.json` có cấu trúc: không bỏ trường, không đổi kiểu, không trường bắt buộc mới, không enum mới, gồm `shortage` ở start, state và `scoringPresentation` ở prepare, state, result, review: có mặt, không bắt buộc (bằng chứng TSA AC 60 cho lượt thi, xem T12 tiêu chí 5); liên kết iOS vẫn mode 120000, cùng đích như ở `APP_BASE`; app hiện tại giải mã được fixture TSA.
 - AC-3: thiết kế kéo thả hai nền tảng có điện thoại và tablet, sáng và tối, trạng thái khóa, đã được Orchestrator đưa người duyệt thiết kế của đợt app xem.
 - AC-4: sau `G-2820`, chạy `MobileOpenApiExportIT` trên `integration/tsa-app`, chép kết quả vào `contracts/mobile/openapi-mobile.json`, so có cấu trúc với `APP_BASE`: `ProductCard.maxPoints`, `ProductCard.parts` có mặt, không bắt buộc; fixture danh sách thẻ TSA có hai trường này giải mã được ở Android và iOS.
 
@@ -1583,14 +1598,14 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 | Rủi ro | Dấu hiệu | Hành động |
 |---|---|---|
 | Bộ giải không giải nổi đề 100 câu có bảng chuyên đề và chùm trong khoảng | `TsaSolverPerfTest` > 5 giây hoặc `UNCONFIRMED` trên bộ nguồn đủ | T4 dừng, báo Orchestrator kèm số đo và hồ sơ CPU; không tăng hạn 30 giây, không nới ràng buộc; phương án kế: mô hình luồng cho phần câu đơn, tìm kiếm chỉ trên chùm |
-| Merge PR task chưa có lời cho phép của G3 | Orchestrator định merge | Dừng, để người merge (A3, Q-P1) |
-| GitHub hủy các run của repo (lệnh dừng CI 2026-11-30) | Orchestrator chưa báo lại | Không push, không rerun, không mở PR, không gọi GitHub; CI của SHA ghi là "chưa có". Việc tại máy và cloud runner vẫn làm; cổng wave và cổng merge cần CI GitHub thì chờ người quyết |
-| PR #295 chậm hoặc đổi sau review | `G-2915` chưa đạt khi G3 có | Chạy T2, T3, T4 trước; T1 chờ. Tệp nào của #295 đổi sau mốc `01bfe644` thì đọc lại trước khi mở T5, T6, T9 |
+| Merge PR task thiếu một trong ba điều kiện của A3 | Orchestrator định merge khi CI chưa xanh, Reviewer chưa clear hoặc Tester chưa đạt | Không merge (A3, Q-P1 phương án B); PR vào `develop` không bao giờ do agent merge |
+| Máy CI không chạy được (máy Devin ngủ, mất Tailscale) | Job CI của SHA chưa có kết quả | Chạy cùng job trên máy dự phòng ở A5; chưa có CI xanh thì không merge. Lệnh dừng GitHub 2026-11-30 (D-32) đã gỡ ngày 2026-12-01 (D-37); GitHub Actions không thay cổng CI |
+| PR #295 đổi sau mốc `01bfe644` | Đã xảy ra: #295 vào `develop` ở `0a118dd2` với 21 tệp khác `01bfe644` | Đã rà ở bản 6; danh sách tệp và việc phải làm ở `reviews/plan-rebase-check.md` mục (c2). Lane T5, T9, T13 đọc lại các tệp đó trên `integration/tsa` trước khi mở |
 | Luật web và máy chủ lệch nhau | Một ca JSON đỏ ở một bên | Chủ ca là T6; sửa phía sai theo đặc tả, không đổi kỳ vọng để xanh |
 | Thay đổi làm bài của 9 kỳ hết hiệu lực kiểm hoặc đổi đề | `StructureByteStabilityIT`, `PaperSeedStabilityIT`, `CheckResultStabilityIT` đỏ | Dừng merge, sửa; không cập nhật ảnh chụp kỳ vọng |
 | Đặc tả thiếu hoặc mâu thuẫn khi cài đặt | Hai cách hiểu cho kết quả khác nhau | Lane dừng phần đó, gửi câu hỏi có ví dụ số; nghiệp vụ hỏi M.Trường, không tự chọn |
 | Chuyên môn sửa bảng ánh xạ giữa chừng | Có bảng mới | Sửa `tsa.templates.mjs` và migration mẫu nếu T8 chưa vào `develop`; sau đó là thay đổi riêng |
-| `UNI-2820` vào `develop` muộn hoặc đổi màn Ghép đôi | `G-2820` chưa đạt lúc QA1 xong | Đóng PR 1 trước; A1, AND, IOS chờ; không cắt yêu cầu app |
+| `UNI-2820` vào `develop` muộn hoặc đổi màn Ghép đôi | `G-2820` chưa đạt lúc QA1 xong; ghép `develop` vào nhánh app xung đột ở `messages*`, `DESIGN.md` | Đóng PR 1 trước; A1, AND, IOS chờ; không cắt yêu cầu app |
 | Máy `local` thiếu RAM | Trang đĩa, emulator treo | Chỉ giữ AND; lane web chuyển cty |
 | Ảnh hưởng dữ liệu demo | Có ai yêu cầu nạp TSA lên demo | Ngoài phạm vi; cần lệnh riêng |
 
@@ -1602,3 +1617,17 @@ Wave 6                                   QA nghiệm thu cuối → PR 2
 | 2 (delta, structure, prose) | 2026-11-30 | Codex `gpt-6.2-astra`, high, `customlocal` (nhật ký phiên `01a22c2c` đã mở kiểm) | 5, sửa cả 5 ở bản 3 | 6, sửa cả 6 ở bản 3 | 1, sửa ở bản 3 | 2 do reviewer tự bác (P2-13, P2-14) | `reviews/plan-round-2.md` |
 | 3 (delta) | 2026-11-30 | Codex `gpt-6.2-astra`, high, `customlocal` (nhật ký phiên `01a22c3a` đã mở kiểm) | 3, sửa cả 3 ở bản 4 | 2, sửa cả 2 ở bản 4 | 1, sửa ở bản 4 | 3 do reviewer tự bác (P3-7, P3-8, P3-9) | `reviews/plan-round-3.md` |
 | 4 (delta) | 2026-11-30 | Codex `gpt-6.2-astra`, high, `customlocal` (nhật ký phiên `01a22c45` đã mở kiểm) | 0 | 2, sửa cả 2 ở bản 5 | 1, sửa ở bản 5 | 1 do reviewer tự bác (P4-4). Vòng đóng; ba sửa ở bản 5 không qua review lại | `reviews/plan-round-4.md` |
+
+# Nhật ký phiên bản
+
+**Bản 6: rà theo develop `0a118dd2`** (2026-12-01, Author; nguồn `reviews/plan-rebase-check.md`, `decisions.md` D-35 đến D-38). Không đổi tiêu chí đặc tả, luật sản phẩm, số task (25), số wave (6), trọng số (139).
+
+- B-1: B1 thêm ngoại lệ Ngữ văn (P-16) và giữ các hàm sẵn có của `BlockCounts`; B5 bỏ `LiteratureScale` khỏi danh sách T5 chuyển, ghi `literature-rows.ts` không chuyển, danh sách cho phép theo tên hàm; B4 thêm hàng kiểm thử Ngữ văn không sửa; T1 thêm dòng ảnh hưởng và hồi quy `LiteratureScaleTest`; T5 tiêu chí 5, ảnh hưởng, hồi quy (`E2E exam-subject-row-form.spec.ts`).
+- S-1: Phần A: mốc `0a118dd2`, #295, #299, #300 đã vào, `G-2915` đạt, G2 đạt, bỏ câu T0, T1 chờ `G-2915`; Phần E dòng #295 ghi đã xảy ra.
+- S-2: B2, B5 và phạm vi T9 thêm `exam-structure-subject-panel.tsx`; T9 tiêu chí 6 giữ T-3 ở hai chỗ "Đã phân bổ"; ảnh hưởng và hồi quy thêm `WA difficulty-budget-form`. `literature-rows.ts` theo P-16, không chuyển.
+- S-3: T0 thêm ca Ngữ văn có dòng lược và dòng "lấy phần còn lại" đang lược, chụp cả tổng quan.
+- S-4: T13 thêm dòng ảnh hưởng `BudgetColumnNote`, hồi quy `WA difficulty-budget-form`, `WA difficulty-budget`.
+- S-5: T3 thêm dòng ảnh hưởng `MatchOptionContent` ở web quản trị, hồi quy `WA src/features/questions`, `WA question-import`.
+- S-7: T0, T2, T5, T12 tiêu chí 5 nêu giới hạn của bộ xuất mobile trên `develop`; A1 tiêu chí 2 thêm `shortage`, `scoringPresentation`.
+- M-1: B3 ghi mốc migration. M-2: B4, T1 kiểm thử tiêu chí 3: hai ca H-SCA, hàng TSA của `@CsvSource`. M-3: phạm vi T18 khối 9b. M-4: thiết kế T19. M-5: B4, ảnh hưởng T8 về `SectionRowDifficultyTemplatesIT`. M-6: T10 tiêu chí 2. M-7: A2 nhánh app `59bef92f`, Phần E dấu hiệu xung đột. M-8: B5 phần `ExamOverview`.
+- Quyết định sau bản 5: A2 G2 đạt (D-35); A3 Q-P1 phương án B (D-36); A5, C3, Phần E: CI trên máy Devin qua Tailscale, GitHub Actions không là cổng, gỡ lệnh dừng D-32 (D-37).
