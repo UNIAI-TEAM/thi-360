@@ -36,7 +36,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -62,7 +61,6 @@ import vn.unicom.thi360.core.ui.LocalShellWidth
 import vn.unicom.thi360.core.ui.RefreshableContainer
 import vn.unicom.thi360.core.ui.ShellWidth
 import vn.unicom.thi360.core.ui.StaleBanner
-import vn.unicom.thi360.feature.orders.domain.PaymentBrowser
 import vn.unicom.thi360.feature.orders.domain.PaymentFormatters
 import vn.unicom.thi360.feature.orders.domain.PaymentStatusTone
 import vn.unicom.thi360.feature.orders.viewmodel.OrdersListUiState
@@ -72,18 +70,14 @@ import vn.unicom.thi360.feature.orders.viewmodel.OrdersViewModel
 @Composable
 fun OrdersScreen(
     viewModel: OrdersViewModel,
-    paymentBrowser: PaymentBrowser,
     supportContact: SupportContact,
     onBack: (() -> Unit)?,
     onOpenOrder: (String) -> Unit,
     onOpenMyExams: () -> Unit,
-    onOpenCheckout: (String) -> Unit,
-    onOpenCatalog: () -> Unit,
     onSwitchAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val resources = LocalResources.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -102,19 +96,6 @@ fun OrdersScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-        }
-    }
-
-    LaunchedEffect(state.browserEvent) {
-        val event = state.browserEvent ?: return@LaunchedEffect
-        viewModel.consumeBrowserEvent()
-        val opened = paymentBrowser.open(context, event.resolvedUrl)
-        if (!opened) {
-            val productCode = (state.orders as? LoadState.Loaded)?.value
-                ?.firstOrNull { it.code == event.orderCode }
-                ?.productCode
-                .orEmpty()
-            viewModel.onBrowserOpenFailed(event.orderCode, productCode)
         }
     }
 
@@ -139,13 +120,10 @@ fun OrdersScreen(
         onSelectOrderInTwoPane = { code -> viewModel.selectOrder(code) },
         onOpenOrderSinglePane = onOpenOrder,
         onReloadSelectedDetail = viewModel::reloadSelectedDetail,
-        onPayOrder = viewModel::payOrder,
         onOpenCancelDialog = viewModel::openCancelDialog,
         onConfirmCancel = viewModel::confirmCancelOrder,
         onDismissCancelDialog = viewModel::dismissCancelDialog,
         onOpenMyExams = onOpenMyExams,
-        onOpenCheckout = onOpenCheckout,
-        onOpenCatalog = onOpenCatalog,
         onSwitchAccount = onSwitchAccount,
         modifier = modifier,
     )
@@ -163,13 +141,10 @@ fun OrdersScreenContent(
     onSelectOrderInTwoPane: (String?) -> Unit,
     onOpenOrderSinglePane: (String) -> Unit,
     onReloadSelectedDetail: () -> Unit,
-    onPayOrder: (orderCode: String, productCode: String) -> Unit,
     onOpenCancelDialog: (String) -> Unit,
     onConfirmCancel: () -> Unit,
     onDismissCancelDialog: () -> Unit,
     onOpenMyExams: () -> Unit,
-    onOpenCheckout: (String) -> Unit,
-    onOpenCatalog: () -> Unit,
     onSwitchAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -222,38 +197,22 @@ fun OrdersScreenContent(
                                     onOpenOrderSinglePane(order.code)
                                 }
                             },
-                            onPayOrder = onPayOrder,
                             onCancelOrder = onOpenCancelDialog,
                             onOpenMyExams = onOpenMyExams,
-                            onOpenCheckout = onOpenCheckout,
-                            onOpenCatalog = onOpenCatalog,
                         )
                     },
                     detail = { selectedCode ->
                         val detailState = state.selectedDetail ?: LoadState.Loading
-                        val loadedDetail = (detailState as? LoadState.Loaded)?.value
                         OrderDetailPaneContent(
                             orderState = detailState,
                             lastLoadedAtMillis = state.selectedDetailLastLoadedAtMillis,
                             supportContact = supportContact,
-                            paying = state.payingOrderCode == selectedCode,
                             actionsDisabled = state.anyActionInFlight,
-                            actionError = state.actionError,
                             onRetry = onReloadSelectedDetail,
-                            onPayOrder = {
-                                val productCode = loadedDetail?.productCode
-                                    ?: (state.orders as? LoadState.Loaded)?.value
-                                        ?.firstOrNull { it.code == selectedCode }
-                                        ?.productCode
-                                        .orEmpty()
-                                onPayOrder(selectedCode, productCode)
-                            },
                             onCancelOrder = { onOpenCancelDialog(selectedCode) },
                             onOpenMyExams = onOpenMyExams,
                             onOpenOrder = { nextCode -> onSelectOrderInTwoPane(nextCode) },
                             onOpenOrders = { onSelectOrderInTwoPane(null) },
-                            onOpenCheckout = onOpenCheckout,
-                            onOpenCatalog = onOpenCatalog,
                             onSwitchAccount = onSwitchAccount,
                         )
                     },
@@ -296,11 +255,8 @@ private fun OrdersListPane(
     onRefresh: () -> Unit,
     onLoadNextPage: () -> Unit,
     onOrderClick: (OrderSummary) -> Unit,
-    onPayOrder: (orderCode: String, productCode: String) -> Unit,
     onCancelOrder: (String) -> Unit,
     onOpenMyExams: () -> Unit,
-    onOpenCheckout: (String) -> Unit,
-    onOpenCatalog: () -> Unit,
 ) {
     val colors = Thi360Theme.colors
     val shouldLoadMore by remember(listState, state.hasMorePages, state.isLoadingMore) {
@@ -382,11 +338,6 @@ private fun OrdersListPane(
                                     color = colors.textMuted,
                                     textAlign = TextAlign.Center,
                                 )
-                                PaymentPrimaryButton(
-                                    text = stringResource(R.string.orders_exploreExams),
-                                    onClick = onOpenCatalog,
-                                    modifier = Modifier.testTag(PaymentTestTags.ORDERS_EXPLORE_BUTTON),
-                                )
                             }
                         }
                     }
@@ -457,18 +408,6 @@ private fun OrdersListPane(
                             }
                         }
 
-                        state.actionError?.let { errorBanner ->
-                            item(key = "action_error") {
-                                OrderActionErrorView(
-                                    banner = errorBanner,
-                                    showCreateNew = true,
-                                    onCreateNew = onOpenCheckout,
-                                    onToCatalog = onOpenCatalog,
-                                    modifier = Modifier.testTag(PaymentTestTags.ORDERS_ACTION_ERROR_BANNER),
-                                )
-                            }
-                        }
-
                         items(
                             items = ordersState.value,
                             key = { it.id },
@@ -476,11 +415,9 @@ private fun OrdersListPane(
                             OrderSummaryRowCard(
                                 order = order,
                                 selected = order.code == state.selectedOrderCode,
-                                isPaying = state.payingOrderCode == order.code,
                                 anyActionInFlight = state.anyActionInFlight,
                                 supportContact = supportContact,
                                 onClick = { onOrderClick(order) },
-                                onPay = { onPayOrder(order.code, order.productCode) },
                                 onCancel = { onCancelOrder(order.code) },
                                 onOpenMyExams = onOpenMyExams,
                             )
@@ -536,11 +473,9 @@ private fun OrdersHeader(
 private fun OrderSummaryRowCard(
     order: OrderSummary,
     selected: Boolean,
-    isPaying: Boolean,
     anyActionInFlight: Boolean,
     supportContact: SupportContact,
     onClick: () -> Unit,
-    onPay: () -> Unit,
     onCancel: () -> Unit,
     onOpenMyExams: () -> Unit,
 ) {
@@ -634,17 +569,6 @@ private fun OrderSummaryRowCard(
                 )
             }
 
-            if (order.state == OrderSummary.State.PENDING_PAYMENT && order.expiresAt != null) {
-                Text(
-                    text = stringResource(
-                        R.string.orders_pendingHoldUntil,
-                        PaymentFormatters.formatTimeOnlyVn(order.expiresAt),
-                    ),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = colors.textMuted,
-                )
-            }
-
             if (order.state == OrderSummary.State.PAID) {
                 Text(
                     text = stringResource(R.string.orders_stateSubtext_PAID),
@@ -670,24 +594,12 @@ private fun OrderSummaryRowCard(
 
             when (order.state) {
                 OrderSummary.State.PENDING_PAYMENT -> {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        PaymentPrimaryButton(
-                            text = stringResource(R.string.orders_actions_continuePayment),
-                            onClick = onPay,
-                            enabled = !anyActionInFlight,
-                            loading = isPaying,
-                            modifier = Modifier.testTag(PaymentTestTags.orderContinueButton(order.code)),
-                        )
-                        PaymentSecondaryButton(
-                            text = stringResource(R.string.orders_actions_cancel),
-                            onClick = onCancel,
-                            enabled = !anyActionInFlight,
-                            modifier = Modifier.testTag(PaymentTestTags.orderCancelButton(order.code)),
-                        )
-                    }
+                    PaymentSecondaryButton(
+                        text = stringResource(R.string.orders_actions_cancel),
+                        onClick = onCancel,
+                        enabled = !anyActionInFlight,
+                        modifier = Modifier.testTag(PaymentTestTags.orderCancelButton(order.code)),
+                    )
                 }
 
                 OrderSummary.State.FULFILLED -> {

@@ -18,13 +18,6 @@ import vn.unicom.thi360.core.ui.toLoadFailed
 import vn.unicom.thi360.feature.orders.data.PaymentGateway
 import vn.unicom.thi360.feature.orders.domain.OrderActionErrorKey
 import vn.unicom.thi360.feature.orders.domain.OrderActionErrorMapper
-import vn.unicom.thi360.feature.orders.domain.PaymentUrlResolver
-import vn.unicom.thi360.feature.orders.domain.PendingPaymentOrderStore
-
-data class OrderActionErrorBanner(
-    val errorKey: OrderActionErrorKey,
-    val productCode: String,
-)
 
 data class CancelDialogState(
     val orderCode: String,
@@ -43,23 +36,18 @@ data class OrdersListUiState(
     val selectedOrderCode: String? = null,
     val selectedDetail: LoadState<OrderDetail>? = null,
     val selectedDetailLastLoadedAtMillis: Long? = null,
-    val payingOrderCode: String? = null,
-    val actionError: OrderActionErrorBanner? = null,
     val cancelDialog: CancelDialogState? = null,
     val snackbarCancelledOrderCode: String? = null,
-    val browserEvent: PaymentBrowserEvent? = null,
 ) {
     val hasMorePages: Boolean
         get() = totalPages > 0 && currentPage + 1 < totalPages
 
     val anyActionInFlight: Boolean
-        get() = payingOrderCode != null || cancelDialog?.submitting == true
+        get() = cancelDialog?.submitting == true
 }
 
 class OrdersViewModel(
     private val gateway: PaymentGateway,
-    private val pendingOrderStore: PendingPaymentOrderStore,
-    private val apiBaseUrl: String,
     private val scope: CoroutineScope,
     private val usernameProvider: () -> String? = { null },
     private val clockMillis: () -> Long = System::currentTimeMillis,
@@ -68,15 +56,12 @@ class OrdersViewModel(
 ) {
     private val inFlightAction = AtomicBoolean(false)
     private val loadingNextPage = AtomicBoolean(false)
-    private val payCalls = mutableMapOf<String, IdempotentCall>()
     private val cancelCalls = mutableMapOf<String, IdempotentCall>()
 
     private val _state = MutableStateFlow(
         OrdersListUiState(username = usernameProvider().orEmpty()),
     )
     val state: StateFlow<OrdersListUiState> = _state.asStateFlow()
-
-    fun currentPayKey(orderCode: String): String? = payCalls[orderCode]?.currentKey
 
     fun currentCancelKey(orderCode: String): String? = cancelCalls[orderCode]?.currentKey
 
@@ -167,7 +152,6 @@ class OrdersViewModel(
             it.copy(
                 selectedOrderCode = orderCode,
                 selectedDetail = if (sameOrder) it.selectedDetail else LoadState.Loading,
-                actionError = if (sameOrder) it.actionError else null,
             )
         }
         scope.launch {
@@ -183,68 +167,6 @@ class OrdersViewModel(
                 _state.update { it.copy(selectedDetail = LoadState.Loading) }
             }
             loadSelectedDetailInternal(selected, keepExistingOnError = hasData)
-        }
-    }
-
-    fun payOrder(orderCode: String, productCode: String) {
-        if (!inFlightAction.compareAndSet(false, true)) return
-
-        val call = payCalls.getOrPut(orderCode) { IdempotentCall(keyGenerator = keyGenerator) }
-        _state.update {
-            it.copy(
-                payingOrderCode = orderCode,
-                actionError = null,
-            )
-        }
-        scope.launch {
-            var shouldReload = false
-            try {
-                val result = call.execute { idempotencyKey ->
-                    gateway.payOrder(orderCode, idempotencyKey)
-                } ?: return@launch
-
-                when (result) {
-                    is ApiResult.Success -> {
-                        val resolvedUrl = PaymentUrlResolver.resolve(result.data.paymentUrl, apiBaseUrl)
-                        pendingOrderStore.save(orderCode, clockMillis())
-                        syncOrderDetailIntoList(result.data.order)
-                        _state.update {
-                            it.copy(
-                                payingOrderCode = null,
-                                browserEvent = PaymentBrowserEvent(
-                                    orderCode = orderCode,
-                                    resolvedUrl = resolvedUrl,
-                                ),
-                            )
-                        }
-                    }
-
-                    is ApiResult.HttpFailure,
-                    is ApiResult.NetworkFailure,
-                    -> {
-                        val mapped = OrderActionErrorMapper.mapFailure(result)
-                        _state.update {
-                            it.copy(
-                                payingOrderCode = null,
-                                actionError = OrderActionErrorBanner(
-                                    errorKey = mapped,
-                                    productCode = productCode,
-                                ),
-                            )
-                        }
-                        shouldReload = true
-                    }
-                }
-            } finally {
-                inFlightAction.set(false)
-                _state.update { it.copy(payingOrderCode = null) }
-            }
-            if (shouldReload) {
-                loadFirstPage(isRefresh = true)
-                if (_state.value.selectedOrderCode == orderCode) {
-                    loadSelectedDetailInternal(orderCode, keepExistingOnError = true)
-                }
-            }
         }
     }
 
@@ -285,7 +207,6 @@ class OrdersViewModel(
                 when (result) {
                     is ApiResult.Success -> {
                         val updatedOrder = result.data
-                        pendingOrderStore.clearIfMatches(orderCode)
                         syncOrderDetailIntoList(updatedOrder)
                         _state.update {
                             it.copy(
@@ -323,23 +244,6 @@ class OrdersViewModel(
                 loadSelectedDetailInternal(orderCode, keepExistingOnError = true)
             }
         }
-    }
-
-    fun onBrowserOpenFailed(orderCode: String, productCode: String) {
-        pendingOrderStore.clearIfMatches(orderCode)
-        _state.update {
-            it.copy(
-                browserEvent = null,
-                actionError = OrderActionErrorBanner(
-                    errorKey = OrderActionErrorKey.GENERIC,
-                    productCode = productCode,
-                ),
-            )
-        }
-    }
-
-    fun consumeBrowserEvent() {
-        _state.update { it.copy(browserEvent = null) }
     }
 
     fun consumeSnackbar() {
@@ -505,38 +409,29 @@ data class OrderDetailUiState(
     val order: LoadState<OrderDetail> = LoadState.Loading,
     val lastLoadedAtMillis: Long? = null,
     val isRefreshing: Boolean = false,
-    val paying: Boolean = false,
-    val actionError: OrderActionErrorBanner? = null,
     val cancelDialog: CancelDialogState? = null,
     val snackbarCancelledOrderCode: String? = null,
-    val browserEvent: PaymentBrowserEvent? = null,
 ) {
     val loadedOrder: OrderDetail?
         get() = (order as? LoadState.Loaded)?.value
 
     val anyActionInFlight: Boolean
-        get() = paying || cancelDialog?.submitting == true
+        get() = cancelDialog?.submitting == true
 }
 
 class OrderDetailViewModel(
     val orderCode: String,
     private val gateway: PaymentGateway,
-    private val pendingOrderStore: PendingPaymentOrderStore,
-    private val apiBaseUrl: String,
     private val scope: CoroutineScope,
     private val clockMillis: () -> Long = System::currentTimeMillis,
     private val isOnline: () -> Boolean = { true },
     keyGenerator: () -> String = { UUID.randomUUID().toString() },
 ) {
     private val inFlightAction = AtomicBoolean(false)
-    private val payCall = IdempotentCall(keyGenerator = keyGenerator)
     private val cancelCall = IdempotentCall(keyGenerator = keyGenerator)
 
     private val _state = MutableStateFlow(OrderDetailUiState(orderCode = orderCode))
     val state: StateFlow<OrderDetailUiState> = _state.asStateFlow()
-
-    val currentPayKey: String?
-        get() = payCall.currentKey
 
     val currentCancelKey: String?
         get() = cancelCall.currentKey
@@ -550,61 +445,6 @@ class OrderDetailViewModel(
     fun refresh() {
         scope.launch {
             loadInternal(isRefresh = true)
-        }
-    }
-
-    fun payOrder() {
-        val loaded = _state.value.loadedOrder ?: return
-        if (!inFlightAction.compareAndSet(false, true)) return
-
-        _state.update { it.copy(paying = true, actionError = null) }
-        scope.launch {
-            var shouldReload = false
-            try {
-                val result = payCall.execute { idempotencyKey ->
-                    gateway.payOrder(loaded.code, idempotencyKey)
-                } ?: return@launch
-
-                when (result) {
-                    is ApiResult.Success -> {
-                        val resolvedUrl = PaymentUrlResolver.resolve(result.data.paymentUrl, apiBaseUrl)
-                        pendingOrderStore.save(loaded.code, clockMillis())
-                        _state.update {
-                            it.copy(
-                                order = LoadState.Loaded(result.data.order, stale = false),
-                                lastLoadedAtMillis = clockMillis(),
-                                paying = false,
-                                browserEvent = PaymentBrowserEvent(
-                                    orderCode = loaded.code,
-                                    resolvedUrl = resolvedUrl,
-                                ),
-                            )
-                        }
-                    }
-
-                    is ApiResult.HttpFailure,
-                    is ApiResult.NetworkFailure,
-                    -> {
-                        val mapped = OrderActionErrorMapper.mapFailure(result)
-                        _state.update {
-                            it.copy(
-                                paying = false,
-                                actionError = OrderActionErrorBanner(
-                                    errorKey = mapped,
-                                    productCode = loaded.productCode,
-                                ),
-                            )
-                        }
-                        shouldReload = true
-                    }
-                }
-            } finally {
-                inFlightAction.set(false)
-                _state.update { it.copy(paying = false) }
-            }
-            if (shouldReload) {
-                loadInternal(isRefresh = true)
-            }
         }
     }
 
@@ -641,7 +481,6 @@ class OrderDetailViewModel(
 
                 when (result) {
                     is ApiResult.Success -> {
-                        pendingOrderStore.clearIfMatches(orderCode)
                         _state.update {
                             it.copy(
                                 order = LoadState.Loaded(result.data, stale = false),
@@ -656,17 +495,12 @@ class OrderDetailViewModel(
                     is ApiResult.NetworkFailure,
                     -> {
                         val mapped = OrderActionErrorMapper.mapFailure(result)
-                        val productCode = _state.value.loadedOrder?.productCode.orEmpty()
                         _state.update {
                             it.copy(
                                 cancelDialog = CancelDialogState(
                                     orderCode = orderCode,
                                     submitting = false,
                                     errorKey = mapped,
-                                ),
-                                actionError = OrderActionErrorBanner(
-                                    errorKey = mapped,
-                                    productCode = productCode,
                                 ),
                             )
                         }
@@ -680,24 +514,6 @@ class OrderDetailViewModel(
                 loadInternal(isRefresh = true)
             }
         }
-    }
-
-    fun onBrowserOpenFailed(code: String) {
-        pendingOrderStore.clearIfMatches(code)
-        val productCode = _state.value.loadedOrder?.productCode.orEmpty()
-        _state.update {
-            it.copy(
-                browserEvent = null,
-                actionError = OrderActionErrorBanner(
-                    errorKey = OrderActionErrorKey.GENERIC,
-                    productCode = productCode,
-                ),
-            )
-        }
-    }
-
-    fun consumeBrowserEvent() {
-        _state.update { it.copy(browserEvent = null) }
     }
 
     fun consumeSnackbar() {

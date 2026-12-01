@@ -471,8 +471,6 @@ fun NavGraphBuilder.paymentGraph(
         val viewModel = remember(deps) {
             OrdersViewModel(
                 gateway = deps.gateway,
-                pendingOrderStore = deps.pendingOrderStore,
-                apiBaseUrl = deps.apiBaseUrl,
                 scope = scope,
                 usernameProvider = deps.usernameProvider,
                 clockMillis = deps.clockMillis,
@@ -486,13 +484,10 @@ fun NavGraphBuilder.paymentGraph(
 
         OrdersScreen(
             viewModel = viewModel,
-            paymentBrowser = deps.paymentBrowser,
             supportContact = deps.supportContact,
             onBack = { navigator.back() },
             onOpenOrder = { orderCode -> navigator.openOrder(orderCode) },
             onOpenMyExams = { navigator.switchTab(Destination.MyExams) },
-            onOpenCheckout = { productCode -> navigator.openCheckout(productCode) },
-            onOpenCatalog = { navigator.switchTab(Destination.Home) },
             onSwitchAccount = {
                 scope.launch { deps.switchAccount() }
             },
@@ -514,8 +509,6 @@ fun NavGraphBuilder.paymentGraph(
             OrderDetailViewModel(
                 orderCode = orderCode,
                 gateway = deps.gateway,
-                pendingOrderStore = deps.pendingOrderStore,
-                apiBaseUrl = deps.apiBaseUrl,
                 scope = scope,
                 clockMillis = deps.clockMillis,
                 isOnline = deps.isOnline,
@@ -528,14 +521,11 @@ fun NavGraphBuilder.paymentGraph(
 
         OrderDetailScreen(
             viewModel = viewModel,
-            paymentBrowser = deps.paymentBrowser,
             supportContact = deps.supportContact,
             onBack = { navigator.back() },
             onOpenOrders = { navigator.openOrders() },
             onOpenOrder = { nextCode -> navigator.openOrder(nextCode) },
             onOpenMyExams = { navigator.switchTab(Destination.MyExams) },
-            onOpenCheckout = { productCode -> navigator.openCheckout(productCode) },
-            onOpenCatalog = { navigator.switchTab(Destination.Home) },
             onSwitchAccount = {
                 scope.launch { deps.switchAccount() }
             },

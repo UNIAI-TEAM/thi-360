@@ -25,7 +25,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -50,41 +49,26 @@ import vn.unicom.thi360.core.ui.RefreshableContainer
 import vn.unicom.thi360.core.ui.StaleBanner
 import vn.unicom.thi360.feature.orders.domain.HistoryActorMapper
 import vn.unicom.thi360.feature.orders.domain.HistoryReasonParser
-import vn.unicom.thi360.feature.orders.domain.PaymentBrowser
 import vn.unicom.thi360.feature.orders.domain.PaymentFormatters
 import vn.unicom.thi360.feature.orders.domain.PaymentStatusTone
 import vn.unicom.thi360.feature.orders.domain.VnpayReasonMapper
-import vn.unicom.thi360.feature.orders.viewmodel.OrderActionErrorBanner
 import vn.unicom.thi360.feature.orders.viewmodel.OrderDetailViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OrderDetailScreen(
     viewModel: OrderDetailViewModel,
-    paymentBrowser: PaymentBrowser,
     supportContact: SupportContact,
     onBack: () -> Unit,
     onOpenOrders: () -> Unit,
     onOpenOrder: (String) -> Unit,
     onOpenMyExams: () -> Unit,
-    onOpenCheckout: (String) -> Unit,
-    onOpenCatalog: () -> Unit,
     onSwitchAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
-
-    LaunchedEffect(state.browserEvent) {
-        val event = state.browserEvent ?: return@LaunchedEffect
-        viewModel.consumeBrowserEvent()
-        val opened = paymentBrowser.open(context, event.resolvedUrl)
-        if (!opened) {
-            viewModel.onBrowserOpenFailed(event.orderCode)
-        }
-    }
 
     LaunchedEffect(state.snackbarCancelledOrderCode) {
         val cancelledCode = state.snackbarCancelledOrderCode ?: return@LaunchedEffect
@@ -102,19 +86,14 @@ fun OrderDetailScreen(
         isRefreshing = state.isRefreshing,
         lastLoadedAtMillis = state.lastLoadedAtMillis,
         supportContact = supportContact,
-        paying = state.paying,
         actionsDisabled = state.anyActionInFlight,
-        actionError = state.actionError,
         snackbarHostState = snackbarHostState,
         onBack = onBack,
         onRefresh = viewModel::refresh,
-        onPayOrder = viewModel::payOrder,
         onCancelOrder = viewModel::openCancelDialog,
         onOpenMyExams = onOpenMyExams,
         onOpenOrder = onOpenOrder,
         onOpenOrders = onOpenOrders,
-        onOpenCheckout = onOpenCheckout,
-        onOpenCatalog = onOpenCatalog,
         onSwitchAccount = onSwitchAccount,
         modifier = modifier,
     )
@@ -135,19 +114,14 @@ internal fun OrderDetailScreenContent(
     isRefreshing: Boolean,
     lastLoadedAtMillis: Long?,
     supportContact: SupportContact,
-    paying: Boolean,
     actionsDisabled: Boolean,
-    actionError: OrderActionErrorBanner?,
     snackbarHostState: SnackbarHostState,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
-    onPayOrder: () -> Unit,
     onCancelOrder: () -> Unit,
     onOpenMyExams: () -> Unit,
     onOpenOrder: (String) -> Unit,
     onOpenOrders: () -> Unit,
-    onOpenCheckout: (String) -> Unit,
-    onOpenCatalog: () -> Unit,
     onSwitchAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -182,17 +156,12 @@ internal fun OrderDetailScreenContent(
                     orderState = orderState,
                     lastLoadedAtMillis = lastLoadedAtMillis,
                     supportContact = supportContact,
-                    paying = paying,
                     actionsDisabled = actionsDisabled,
-                    actionError = actionError,
                     onRetry = onRefresh,
-                    onPayOrder = onPayOrder,
                     onCancelOrder = onCancelOrder,
                     onOpenMyExams = onOpenMyExams,
                     onOpenOrder = onOpenOrder,
                     onOpenOrders = onOpenOrders,
-                    onOpenCheckout = onOpenCheckout,
-                    onOpenCatalog = onOpenCatalog,
                     onSwitchAccount = onSwitchAccount,
                 )
             }
@@ -206,17 +175,12 @@ internal fun OrderDetailPaneContent(
     orderState: LoadState<OrderDetail>,
     lastLoadedAtMillis: Long?,
     supportContact: SupportContact,
-    paying: Boolean,
     actionsDisabled: Boolean,
-    actionError: OrderActionErrorBanner?,
     onRetry: () -> Unit,
-    onPayOrder: () -> Unit,
     onCancelOrder: () -> Unit,
     onOpenMyExams: () -> Unit,
     onOpenOrder: (String) -> Unit,
     onOpenOrders: () -> Unit,
-    onOpenCheckout: (String) -> Unit,
-    onOpenCatalog: () -> Unit,
     onSwitchAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -354,9 +318,7 @@ internal fun OrderDetailPaneContent(
 
                     OrderDetailActionsRow(
                         order = order,
-                        paying = paying,
                         actionsDisabled = actionsDisabled,
-                        onPayOrder = onPayOrder,
                         onCancelOrder = onCancelOrder,
                         onOpenMyExams = onOpenMyExams,
                         onOpenOrder = onOpenOrder,
@@ -373,18 +335,6 @@ internal fun OrderDetailPaneContent(
                     StaleBanner(
                         message = "${stringResource(R.string.orders_staleTitle)} $staleDescription",
                         onRetry = onRetry,
-                    )
-                }
-
-                if (actionError != null) {
-                    OrderActionErrorView(
-                        banner = actionError,
-                        showCreateNew = true,
-                        onCreateNew = onOpenCheckout,
-                        onToCatalog = onOpenCatalog,
-                        modifier = Modifier.testTag(PaymentTestTags.ORDER_DETAIL_ACTION_ERROR),
-                        createNewTestTag = PaymentTestTags.ORDER_DETAIL_CREATE_NEW_BUTTON,
-                        toCatalogTestTag = PaymentTestTags.ORDER_DETAIL_TO_CATALOG_BUTTON,
                     )
                 }
 
@@ -413,37 +363,22 @@ internal fun OrderDetailPaneContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OrderDetailActionsRow(
     order: OrderDetail,
-    paying: Boolean,
     actionsDisabled: Boolean,
-    onPayOrder: () -> Unit,
     onCancelOrder: () -> Unit,
     onOpenMyExams: () -> Unit,
     onOpenOrder: (String) -> Unit,
 ) {
     when (order.state) {
         OrderDetail.State.PENDING_PAYMENT -> {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                PaymentPrimaryButton(
-                    text = stringResource(R.string.orders_actions_continuePayment),
-                    onClick = onPayOrder,
-                    enabled = !actionsDisabled,
-                    loading = paying,
-                    modifier = Modifier.testTag(PaymentTestTags.ORDER_DETAIL_CONTINUE_BUTTON),
-                )
-                PaymentSecondaryButton(
-                    text = stringResource(R.string.orders_actions_cancel),
-                    onClick = onCancelOrder,
-                    enabled = !actionsDisabled,
-                    modifier = Modifier.testTag(PaymentTestTags.ORDER_DETAIL_CANCEL_BUTTON),
-                )
-            }
+            PaymentSecondaryButton(
+                text = stringResource(R.string.orders_actions_cancel),
+                onClick = onCancelOrder,
+                enabled = !actionsDisabled,
+                modifier = Modifier.testTag(PaymentTestTags.ORDER_DETAIL_CANCEL_BUTTON),
+            )
         }
 
         OrderDetail.State.FULFILLED -> {
@@ -547,12 +482,6 @@ private fun OrderSnapshotSection(
             label = stringResource(R.string.orders_detail_fields_createdAt),
             value = PaymentFormatters.formatDateTimeVn(order.createdAt),
         )
-        order.expiresAt?.let { expiresAt ->
-            OrderFieldRow(
-                label = stringResource(R.string.orders_detail_fields_expiresAt),
-                value = PaymentFormatters.formatDateTimeVn(expiresAt),
-            )
-        }
         order.paidAt?.let { paidAt ->
             OrderFieldRow(
                 label = stringResource(R.string.orders_detail_fields_paidAt),

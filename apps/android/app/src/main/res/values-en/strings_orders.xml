@@ -146,14 +146,12 @@
     <string name="orders_subtitle">Exam orders for account %1$s, newest first. Include your order code when contacting support.</string>
     <string name="orders_tableLabel">My orders table</string>
     <string name="orders_emptyTitle">You have no orders yet</string>
-    <string name="orders_emptyDescription">When you purchase an exam, your orders will appear here.</string>
-    <string name="orders_exploreExams">Explore exams</string>
+    <string name="orders_emptyDescription">Your account\'s orders will appear here.</string>
     <string name="orders_errorTitle">Unable to load orders</string>
     <string name="orders_errorDescription">Check your internet connection and try again.</string>
     <string name="orders_staleTitle">Data may be out of date.</string>
     <string name="orders_staleDescription">Could not refresh data; showing the version loaded at %1$s.</string>
     <string name="orders_staleDescriptionNoTime">Could not refresh data; showing the previously loaded version.</string>
-    <string name="orders_pendingHoldUntil">Price held until %1$s</string>
     <string name="orders_replacedBy">Replaced by order %1$s</string>
     <string name="orders_paidChecking">Payment received for order %1$s. The exam is being granted to your account.</string>
     <string name="orders_paidCheckingSupport">If it takes too long, contact support via %1$s and include order code %2$s.</string>
@@ -201,7 +199,7 @@
     <string name="orders_errors_PRODUCT_DISCONTINUED">This exam is no longer on sale. Payment cannot continue for this order.</string>
     <string name="orders_errors_PRODUCT_NOT_FOUND">The exam for this order could not be found.</string>
     <string name="orders_errors_RATE_LIMITED">Too many requests. Please wait a moment and try again.</string>
-    <string name="orders_errors_generic">Unable to complete the action. Please try again or create a new order.</string>
+    <string name="orders_errors_generic">Unable to complete the action. Please try again.</string>
 
     <string name="orders_detail_heading">Order %1$s</string>
     <string name="orders_detail_errorTitle">Unable to load order details</string>
@@ -221,7 +219,6 @@
     <string name="orders_detail_fields_amountDue">Amount due</string>
     <string name="orders_detail_fields_attempts">Attempts granted</string>
     <string name="orders_detail_fields_createdAt">Created at</string>
-    <string name="orders_detail_fields_expiresAt">Price held until</string>
     <string name="orders_detail_fields_paidAt">Paid at</string>
     <string name="orders_detail_fields_fulfilledAt">Granted at</string>
     <string name="orders_detail_fields_benefits">Benefits</string>

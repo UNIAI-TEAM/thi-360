@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,11 +46,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import vn.unicom.thi360.R
 import vn.unicom.thi360.core.theme.Thi360Theme
-import vn.unicom.thi360.feature.orders.domain.OrderActionErrorKey
 import vn.unicom.thi360.feature.orders.domain.OrderActionErrorMapper
 import vn.unicom.thi360.feature.orders.domain.PaymentStatusTone
 import vn.unicom.thi360.feature.orders.viewmodel.CancelDialogState
-import vn.unicom.thi360.feature.orders.viewmodel.OrderActionErrorBanner
 
 @Composable
 internal fun PaymentCard(
@@ -302,57 +298,6 @@ internal fun PaymentSecondaryButton(
             overflow = TextOverflow.Ellipsis,
         )
     }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun OrderActionErrorView(
-    banner: OrderActionErrorBanner,
-    showCreateNew: Boolean,
-    onCreateNew: (String) -> Unit,
-    onToCatalog: () -> Unit,
-    modifier: Modifier = Modifier,
-    createNewTestTag: String = PaymentTestTags.ORDERS_CREATE_NEW_BUTTON,
-    toCatalogTestTag: String = PaymentTestTags.ORDERS_TO_CATALOG_BUTTON,
-) {
-    val message = stringResource(OrderActionErrorMapper.stringRes(banner.errorKey))
-    val hasCreateNew = showCreateNew &&
-        (banner.errorKey == OrderActionErrorKey.ORDER_EXPIRED ||
-            banner.errorKey == OrderActionErrorKey.PAYMENT_ATTEMPTS_EXCEEDED)
-    val hasToCatalog = banner.errorKey == OrderActionErrorKey.PRODUCT_DISCONTINUED ||
-        banner.errorKey == OrderActionErrorKey.PRODUCT_NOT_FOUND
-
-    PaymentBanner(
-        tone = PaymentStatusTone.Danger,
-        title = null,
-        body = message,
-        modifier = modifier,
-        action = if (hasCreateNew || hasToCatalog) {
-            {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (hasCreateNew && banner.productCode.isNotBlank()) {
-                        PaymentSecondaryButton(
-                            text = stringResource(R.string.orders_actions_createNew),
-                            onClick = { onCreateNew(banner.productCode) },
-                            modifier = Modifier.testTag(createNewTestTag),
-                        )
-                    }
-                    if (hasToCatalog) {
-                        PaymentSecondaryButton(
-                            text = stringResource(R.string.orders_actions_toCatalog),
-                            onClick = onToCatalog,
-                            modifier = Modifier.testTag(toCatalogTestTag),
-                        )
-                    }
-                }
-            }
-        } else {
-            null
-        },
-    )
 }
 
 @Composable
