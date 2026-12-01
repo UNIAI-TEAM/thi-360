@@ -88,10 +88,10 @@ public class DefaultExamChecker implements ExamChecker {
     @Override
     public Evaluation check(ExamCheckSnapshotReader.Snapshot snapshot, Instant deadline, Duration budget, ExamCheckScope scope) {
         var combinations = ExamCheckUnitCombinations.forStructure(catalog, snapshot.exam().getKindItemId(), snapshot.structure());
-        String kindCode = templateFacts.kindCode(snapshot.exam());
+        String templateKind = templateFacts.kindCode(snapshot.exam());
         var rules = new ExamCheckRules(mapper, snapshot.exam(), snapshot.structure(), combinations,
                 ExamCheckUnitCombinations.topicParents(catalog, snapshot.structure()),
-                templateFacts.of(snapshot.exam()), kindCode, kindHook(snapshot.exam(), kindCode));
+                templateFacts.of(snapshot.exam()), templateKind, kindHook(snapshot.exam(), templateKind));
         Set<String> requested = scope.sections(snapshot.structure());
         List<ObjectNode> common = new ArrayList<>(rules.common().stream()
                 .filter(issue -> inScope(issue, scope, requested)).toList());
