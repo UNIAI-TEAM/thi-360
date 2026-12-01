@@ -102,11 +102,12 @@ class TsaPointsIT extends AbstractIntegrationTest {
         assertAllThreePathsFail(examId, "p-toan");
     }
 
+    // Đọc hiểu: Hóa TSA bắt 2–3 chùm cỡ 3–5 cho cả môn (R-5), chùm cỡ 2 của ca này chỉ hợp luật ở môn không có giới hạn đó.
     @Test
     void tsaExcludesQuestionSetWithTwoPointChildWhenRequiredPointsMissingAcrossAllThreePaths() throws Exception {
         UUID hoaNode = fixture.knowledgeRoot("HOA_AC11_SET", "Hóa AC-11 chùm");
         int setSize = 2;
-        TsaSourceFixture.SetBuilder onePtBuilder = fixture.set("HOA")
+        TsaSourceFixture.SetBuilder onePtBuilder = fixture.set("VAN")
                 .points(BigDecimal.valueOf(setSize))
                 .knowledge(hoaNode);
         for (int i = 0; i < setSize; i++) {
@@ -114,18 +115,18 @@ class TsaPointsIT extends AbstractIntegrationTest {
                     .points(BigDecimal.ONE).knowledge(hoaNode));
         }
         var onePointSet = onePtBuilder.insert();
-        var twoPointSet = fixture.insertTwoPointQuestionSet("HOA", List.of(hoaNode));
+        var twoPointSet = fixture.insertTwoPointQuestionSet("VAN", List.of(hoaNode));
         assertThat(twoPointSet.childIds()).hasSize(setSize);
 
         QuestionBlock setBlock = blockNoRequiredPoints("hoa-set", "Chùm Hóa", QuestionType.QUESTION_SET,
                 setSize, 1, setSize);
         ExamSection section = new ExamSection(
-                "tsa-hoa", "HOA", setSize, null, null, null, null, List.of(setBlock), List.of(), null,
+                "tsa-hoa", "VAN", setSize, null, null, null, null, List.of(setBlock), List.of(), null,
                 MapidMode.MATRIX,
                 List.of(new MapidRule("src-hoa", MapidRuleType.SOURCE, null, List.of(hoaNode), null, null, null)));
         List<ExamPart> parts = List.of(TsaStructureFixtures.partOf("p-hoa", 1, "Hóa học", 20, section));
 
-        UUID examId = TsaStructureFixtures.insertSubjectExam(jdbc, "HOA", 20, null);
+        UUID examId = TsaStructureFixtures.insertSubjectExam(jdbc, "VAN", 20, null);
         TsaStructureFixtures.putStructure(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY),
                         examId, structureRevision(examId), parts)
                 .andExpect(status().isOk());

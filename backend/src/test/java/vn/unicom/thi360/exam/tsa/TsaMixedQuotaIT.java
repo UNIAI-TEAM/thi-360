@@ -59,20 +59,21 @@ class TsaMixedQuotaIT extends AbstractIntegrationTest {
         for (int i = 0; i < 10; i++) {
             fixture.single("HOA").type(QuestionType.TRUE_FALSE).statements(4).knowledge(scope).insert();
         }
+        insertTwoSets(fixture, scope, "SC", "SC", "TF", "DEC");
 
         var quotas = new AnswerQuotas(MatrixUnit.COUNT, List.of(
                 new AnswerQuota(QuestionType.SINGLE_CHOICE, BigDecimal.valueOf(5)),
                 new AnswerQuota(QuestionType.SHORT_ANSWER, BigDecimal.ONE,
                         AnswerQuotaOperator.AT_LEAST, TsaStructureFixtures.NUMERIC_FORMATS)));
         UUID examId = saveSubjectSectionAndInsertVersion(fixture, "HOA", 13, quotas,
-                List.of(openBlock("hoa-open", 13)), scope, 1);
+                List.of(setBlock(), openBlock("hoa-open", 5)), scope, 1);
 
         GeneratedPaper paper = port.generate(examId, 1, List.of("p1"), List.of(), 101L, Set.of());
         List<DbUnit> units = loadUnitsFromDb(paper);
         assertThat(units).hasSize(13);
         assertThat(countType(units, QuestionType.SINGLE_CHOICE)).isEqualTo(5);
-        assertThat(countShortFormat(units, AnswerFormat.DECIMAL)).isEqualTo(1);
-        assertThat(countType(units, QuestionType.TRUE_FALSE)).isEqualTo(7);
+        assertThat(countShortFormat(units, AnswerFormat.DECIMAL)).isEqualTo(2);
+        assertThat(countType(units, QuestionType.TRUE_FALSE)).isEqualTo(6);
     }
 
     @Test
@@ -88,6 +89,7 @@ class TsaMixedQuotaIT extends AbstractIntegrationTest {
         for (int i = 0; i < 5; i++) {
             fixture.single("HOA").type(QuestionType.MATCHING).matching(3, 3).knowledge(scope).insert();
         }
+        insertTwoSets(fixture, scope, "SC", "TF", "DEC", "MT");
 
         var scFirstQuotas = new AnswerQuotas(MatrixUnit.PERCENT, List.of(
                 new AnswerQuota(QuestionType.SINGLE_CHOICE, BigDecimal.valueOf(35)),
@@ -96,7 +98,7 @@ class TsaMixedQuotaIT extends AbstractIntegrationTest {
                         AnswerQuotaOperator.AT_LEAST, TsaStructureFixtures.NUMERIC_FORMATS)));
         UUID examId = TsaStructureFixtures.insertSubjectExam(jdbc, "HOA", 60, BigDecimal.valueOf(13));
         putAndInsertVersion(fixture, examId, "HOA", 13, scFirstQuotas,
-                List.of(openBlock("hoa-open", 13)), scope, 1);
+                List.of(setBlock(), openBlock("hoa-open", 5)), scope, 1);
 
         for (long seed : SEEDS) {
             GeneratedPaper paper = port.generate(examId, 1, List.of("p1"), List.of(), seed, Set.of());
@@ -113,7 +115,7 @@ class TsaMixedQuotaIT extends AbstractIntegrationTest {
                 new AnswerQuota(QuestionType.SHORT_ANSWER, BigDecimal.TEN,
                         AnswerQuotaOperator.AT_LEAST, TsaStructureFixtures.NUMERIC_FORMATS)));
         putAndInsertVersion(fixture, examId, "HOA", 13, tfFirstQuotas,
-                List.of(openBlock("hoa-open", 13)), scope, 2);
+                List.of(setBlock(), openBlock("hoa-open", 5)), scope, 2);
 
         for (long seed : SEEDS) {
             GeneratedPaper paper = port.generate(examId, 2, List.of("p1"), List.of(), seed, Set.of());
@@ -190,8 +192,9 @@ class TsaMixedQuotaIT extends AbstractIntegrationTest {
         for (int i = 0; i < 15; i++) {
             fixture.single("HOA").type(QuestionType.TRUE_FALSE).statements(4).knowledge(scopeTf).insert();
         }
+        insertTwoSets(fixture, scopeTf, "TF", "TF", "TF", "TF");
         UUID okExamId = saveSubjectSectionAndInsertVersion(fixture, "HOA", 13, quotas,
-                List.of(openBlock("hoa-open", 13)), scopeTf, 1);
+                List.of(setBlock(), openBlock("hoa-open", 5)), scopeTf, 1);
 
         for (long seed : SEEDS) {
             GeneratedPaper paper = port.generate(okExamId, 1, List.of("p1"), List.of(), seed, Set.of());
@@ -215,8 +218,9 @@ class TsaMixedQuotaIT extends AbstractIntegrationTest {
             fixture.single("HOA").type(QuestionType.SHORT_ANSWER).answerFormat(AnswerFormat.TEXT)
                     .knowledge(scopeText).insert();
         }
+        insertTwoSets(fixture, scopeText, "TF", "TF", "TF", "TF");
         UUID failExamId = saveSubjectSectionAndInsertVersion(fixture, "HOA", 13, quotas,
-                List.of(openBlock("hoa-open", 13)), scopeText, 1);
+                List.of(setBlock(), openBlock("hoa-open", 5)), scopeText, 1);
 
         assertThatThrownBy(() -> port.generate(failExamId, 1, List.of("p1"), List.of(), 101L, Set.of()))
                 .isInstanceOfSatisfying(PaperGenerationException.class,
@@ -307,6 +311,33 @@ class TsaMixedQuotaIT extends AbstractIntegrationTest {
 
     private TsaSourceFixture newFixture(String tag) {
         return new TsaSourceFixture(jdbc, mapper, tag + "_" + UUID.randomUUID().toString().replace("-", "").substring(0, 6));
+    }
+
+    /** Hóa TSA needs 2–3 sets of 3–5 children over the whole subject (spec R-5, D-19): two sets of four. */
+    private static QuestionBlock setBlock() {
+        return new QuestionBlock("hoa-sets", "Chùm", QuestionType.QUESTION_SET, null, 2, 4,
+                null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null,
+                null, null, null, null, null);
+    }
+
+    /** Exactly two READY sets whose children have the given kinds: SC, TF, MT (matching) or DEC (numeric short answer). */
+    private static void insertTwoSets(TsaSourceFixture fixture, UUID scope, String... children) {
+        for (int set = 0; set < 2; set++) {
+            var builder = fixture.set("HOA").knowledge(scope);
+            for (String child : children) {
+                builder.addChild(c -> {
+                    c.knowledge(scope);
+                    switch (child) {
+                        case "SC" -> c.type(QuestionType.SINGLE_CHOICE).options(4);
+                        case "TF" -> c.type(QuestionType.TRUE_FALSE).statements(4);
+                        case "MT" -> c.type(QuestionType.MATCHING).matching(3, 3);
+                        case "DEC" -> c.type(QuestionType.SHORT_ANSWER).answerFormat(AnswerFormat.DECIMAL);
+                        default -> throw new IllegalArgumentException(child);
+                    }
+                });
+            }
+            builder.insert();
+        }
     }
 
     private static QuestionBlock openBlock(String id, int count) {

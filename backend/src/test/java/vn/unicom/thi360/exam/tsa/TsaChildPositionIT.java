@@ -170,7 +170,7 @@ class TsaChildPositionIT extends AbstractIntegrationTest {
         List<String> skillLabels = TsaStructureFixtures.readingChildConditions().stream()
                 .map(ChildCondition::label)
                 .toList();
-        assertThat(rejections).noneSatisfy(r -> {
+        assertThat(rejections).allSatisfy(r -> {
             for (String label : skillLabels) {
                 assertThat(r.expected()).doesNotContain(label);
                 if (r.actual() != null) {
