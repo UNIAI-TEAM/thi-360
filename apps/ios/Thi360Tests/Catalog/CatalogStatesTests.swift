@@ -42,10 +42,10 @@ final class CatalogStatesTests: XCTestCase {
             .environment(\.brandPalette, .defaultLight)
             .environment(\.statusPalette, .light)
 
-        let (loadingWindow, loadingController) = CatalogViewInspector.host(wrapped)
+        let (loadingWindow, loadingController) = HostedViewInspector.host(wrapped)
         let loadingFields = RecoveryViewTestHelper.findViews(ofType: UITextField.self, in: loadingController.view)
         XCTAssertEqual(loadingFields.count, 1, "Filter search field must remain usable during loading")
-        let (_, loadingPNG) = try CatalogViewInspector.renderPNG(window: loadingWindow, size: CGSize(width: 390, height: 844))
+        let (_, loadingPNG) = try HostedViewInspector.renderPNG(window: loadingWindow, size: CGSize(width: 390, height: 844))
         loadingWindow.isHidden = true
 
         await feed.loadInitialIfNeeded()
@@ -53,11 +53,11 @@ final class CatalogStatesTests: XCTestCase {
         XCTAssertFalse(listView.showsFilterHeader)
         XCTAssertEqual(listView.emptyCatalogMessage, "Hiện chưa có bài thi nào đang mở bán")
 
-        let (emptyWindow, emptyController) = CatalogViewInspector.host(wrapped)
+        let (emptyWindow, emptyController) = HostedViewInspector.host(wrapped)
         defer { emptyWindow.isHidden = true }
         let emptyFields = RecoveryViewTestHelper.findViews(ofType: UITextField.self, in: emptyController.view)
         XCTAssertEqual(emptyFields.count, 0, "Unfiltered empty catalog must hide filter bar")
-        let (_, emptyPNG) = try CatalogViewInspector.renderPNG(window: emptyWindow, size: CGSize(width: 390, height: 844))
+        let (_, emptyPNG) = try HostedViewInspector.renderPNG(window: emptyWindow, size: CGSize(width: 390, height: 844))
         XCTAssertNotEqual(loadingPNG, emptyPNG)
     }
 
@@ -116,7 +116,7 @@ final class CatalogStatesTests: XCTestCase {
         XCTAssertEqual(listView.noResultsMessages.description, "Thử từ khóa khác hoặc bỏ bớt bộ lọc.")
         XCTAssertEqual(listView.noResultsMessages.clearLabel, "Xóa bộ lọc")
 
-        let (window, controller) = CatalogViewInspector.host(
+        let (window, controller) = HostedViewInspector.host(
             listView
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light)
@@ -206,7 +206,7 @@ final class CatalogStatesTests: XCTestCase {
         XCTAssertEqual(listView.serverErrorMessages.retryLabel, "Thử lại")
         XCTAssertTrue(listView.isRetryBlocked)
 
-        let (window, controller) = CatalogViewInspector.host(
+        let (window, controller) = HostedViewInspector.host(
             listView
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light)
@@ -285,12 +285,12 @@ final class CatalogStatesTests: XCTestCase {
         XCTAssertEqual(listView.offlineErrorMessages.description, "Kiểm tra kết nối mạng rồi thử lại.")
         XCTAssertEqual(listView.offlineErrorMessages.retryLabel, "Thử lại")
 
-        let (offlineWindow, _) = CatalogViewInspector.host(
+        let (offlineWindow, _) = HostedViewInspector.host(
             listView
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light)
         )
-        let (_, offlinePNG) = try CatalogViewInspector.renderPNG(window: offlineWindow, size: CGSize(width: 390, height: 844))
+        let (_, offlinePNG) = try HostedViewInspector.renderPNG(window: offlineWindow, size: CGSize(width: 390, height: 844))
         offlineWindow.isHidden = true
 
         offline.set(false)
@@ -314,13 +314,13 @@ final class CatalogStatesTests: XCTestCase {
         XCTAssertEqual(preservedPage.cards[0].name, "Đề thi HSA tổng hợp DEMO")
         XCTAssertEqual(listView.staleBannerMessage, "Không có kết nối")
 
-        let (staleWindow, _) = CatalogViewInspector.host(
+        let (staleWindow, _) = HostedViewInspector.host(
             listView
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light)
         )
         defer { staleWindow.isHidden = true }
-        let (_, stalePNG) = try CatalogViewInspector.renderPNG(window: staleWindow, size: CGSize(width: 390, height: 844))
+        let (_, stalePNG) = try HostedViewInspector.renderPNG(window: staleWindow, size: CGSize(width: 390, height: 844))
         XCTAssertNotEqual(offlinePNG, stalePNG)
 
         offline.set(false)

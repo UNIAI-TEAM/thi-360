@@ -194,9 +194,9 @@ final class CatalogPagingTests: XCTestCase {
             .environment(\.brandPalette, .defaultLight)
             .environment(\.statusPalette, .light)
 
-        let (window, _) = CatalogViewInspector.host(hosted)
+        let (window, _) = HostedViewInspector.host(hosted)
         defer { window.isHidden = true }
-        let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+        let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
         XCTAssertGreaterThan(png.count, 4096)
 
         failPage1.set(false)

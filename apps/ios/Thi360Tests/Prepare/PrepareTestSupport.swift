@@ -423,7 +423,7 @@ enum PrepareViewInspector {
                 .environment(\.shellWidth, shellWidth)
                 .environment(\.dynamicTypeSize, dynamicType)
         )
-        return CatalogViewInspector.host(
+        return HostedViewInspector.host(
             wrapped,
             size: size,
             style: style,
@@ -477,15 +477,15 @@ enum PrepareViewInspector {
     }
 
     static func joinedText(in root: UIView, window: UIWindow) -> String {
-        CatalogViewInspector.allStrings(in: root, window: window).joined(separator: "\n")
+        HostedViewInspector.allStrings(in: root, window: window).joined(separator: "\n")
     }
 
     static func node(
         identifier: String,
         in root: UIView,
         window: UIWindow
-    ) -> CatalogViewInspector.Node? {
-        CatalogViewInspector.collectNodes(in: root, window: window)
+    ) -> HostedViewInspector.Node? {
+        HostedViewInspector.collectNodes(in: root, window: window)
             .first { $0.identifier == identifier }
     }
 }

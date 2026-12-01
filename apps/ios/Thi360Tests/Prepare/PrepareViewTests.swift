@@ -44,7 +44,7 @@ final class PrepareViewTests: XCTestCase {
             XCTAssertTrue(view.isShowingLoading)
             XCTAssertNil(view.renderedError, "Loading view must not turn into 404")
             XCTAssertFalse(view.showsStartButton, "Start button must NOT render while loading")
-            let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+            let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
             loadingPNG = png
             XCTAssertGreaterThan(loadingPNG.count, 2048)
         }
@@ -87,7 +87,7 @@ final class PrepareViewTests: XCTestCase {
             XCTAssertNil(err.retryTitle, "404 error must not offer Retry")
 
             let (window, _) = await PrepareViewInspector.hostAsync(view, settleNanoseconds: 80_000_000)
-            let (_, notFoundPNG) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+            let (_, notFoundPNG) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
             window.isHidden = true
             XCTAssertGreaterThan(notFoundPNG.count, 2048)
             XCTAssertNotEqual(loadingPNG, notFoundPNG, "Loading skeleton snapshot must differ from 404 Not Found snapshot")
@@ -146,7 +146,7 @@ final class PrepareViewTests: XCTestCase {
             XCTAssertEqual(err.retryTitle, "Thử lại")
 
             let (window, _) = PrepareViewInspector.host(view)
-            let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+            let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
             window.isHidden = true
             XCTAssertGreaterThan(png.count, 2048)
 
@@ -172,7 +172,7 @@ final class PrepareViewTests: XCTestCase {
             XCTAssertEqual(h.summary, "3 phần · 37 câu · 15 phút · 37 điểm")
 
             let (window, _) = PrepareViewInspector.host(view)
-            let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 260))
+            let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 260))
             window.isHidden = true
             XCTAssertGreaterThan(png.count, 1024)
         }
@@ -262,7 +262,7 @@ final class PrepareViewTests: XCTestCase {
             XCTAssertEqual(s.omittedGroups, ["Nhóm tự luận có điểm · 2,5 điểm", "Nhóm tự luận không điểm"])
 
             let (window, _) = PrepareViewInspector.host(ScrollView { section })
-            let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+            let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
             window.isHidden = true
             XCTAssertGreaterThan(png.count, 2048)
         }
@@ -303,7 +303,7 @@ final class PrepareViewTests: XCTestCase {
         XCTAssertEqual(r.timerNote, "Đồng hồ của phần tự chọn chỉ chạy khi bộ câu hỏi đã sẵn sàng.")
 
         let (window, _) = PrepareViewInspector.host(ScrollView { section })
-        let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 600))
+        let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 600))
         window.isHidden = true
         XCTAssertGreaterThan(png.count, 2048)
     }

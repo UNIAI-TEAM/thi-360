@@ -380,7 +380,7 @@ final class ReviewViewTests: XCTestCase {
             size: CGSize(width: 390, height: 600),
             settleSeconds: 0.08
         )
-        let (_, answeredTFPNG) = try CatalogViewInspector.renderPNG(window: answeredTFWindow.0, size: CGSize(width: 390, height: 600))
+        let (_, answeredTFPNG) = try HostedViewInspector.renderPNG(window: answeredTFWindow.0, size: CGSize(width: 390, height: 600))
         answeredTFWindow.0.isHidden = true
 
         let blankTFWindow = ResultViewTestHelper.host(
@@ -396,7 +396,7 @@ final class ReviewViewTests: XCTestCase {
             size: CGSize(width: 390, height: 600),
             settleSeconds: 0.08
         )
-        let (_, blankTFPNG) = try CatalogViewInspector.renderPNG(window: blankTFWindow.0, size: CGSize(width: 390, height: 600))
+        let (_, blankTFPNG) = try HostedViewInspector.renderPNG(window: blankTFWindow.0, size: CGSize(width: 390, height: 600))
         blankTFWindow.0.isHidden = true
         XCTAssertNotEqual(
             answeredTFPNG,

@@ -122,10 +122,10 @@ final class ExamDetailViewTests: XCTestCase {
         let hosted = ScrollView { detailView.padding(16) }
             .environment(\.brandPalette, .defaultLight)
             .environment(\.statusPalette, .light)
-        let (window, controller) = CatalogViewInspector.host(hosted, size: CGSize(width: 390, height: 844))
+        let (window, controller) = HostedViewInspector.host(hosted, size: CGSize(width: 390, height: 844))
         defer { window.isHidden = true }
         XCTAssertFalse(RecoveryViewTestHelper.findViews(ofType: UIScrollView.self, in: controller.view).isEmpty)
-        let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+        let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
         XCTAssertGreaterThan(png.count, 4096)
 
         let rate429 = try CatalogTestFixtures.makeRateLimited429Data()
@@ -184,12 +184,12 @@ final class ExamDetailViewTests: XCTestCase {
         XCTAssertEqual(cover.placeholderKindCode, "HSA")
         XCTAssertNotEqual(cover.placeholderKindCode, "360")
 
-        let (window, _) = CatalogViewInspector.host(
+        let (window, _) = HostedViewInspector.host(
             cover.environment(\.brandPalette, .defaultLight),
             size: CGSize(width: 390, height: 220)
         )
         defer { window.isHidden = true }
-        let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 220))
+        let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 220))
         XCTAssertGreaterThan(png.count, 2048)
     }
 
@@ -401,9 +401,9 @@ final class ExamDetailViewTests: XCTestCase {
         let hosted = screen
             .environment(\.brandPalette, .defaultLight)
             .environment(\.statusPalette, .light)
-        let (window, _) = CatalogViewInspector.host(hosted, size: CGSize(width: 390, height: 844))
+        let (window, _) = HostedViewInspector.host(hosted, size: CGSize(width: 390, height: 844))
         defer { window.isHidden = true }
-        let (_, freshPNG) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+        let (_, freshPNG) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
 
         mode.set(500)
         await vm.pullToRefresh()
@@ -412,8 +412,8 @@ final class ExamDetailViewTests: XCTestCase {
         }
         XCTAssertEqual(vm.staleFailureKind, .server)
         XCTAssertEqual(screen.staleMessage, AppStrings.common("errorPage.title", locale: .vi))
-        CatalogViewInspector.settle(window: window, seconds: 0.1)
-        let (_, stalePNG) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+        HostedViewInspector.settle(window: window, seconds: 0.1)
+        let (_, stalePNG) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
         XCTAssertNotEqual(freshPNG, stalePNG, "Stale detail screen must visibly render stale warning banner")
 
         mode.set(429)

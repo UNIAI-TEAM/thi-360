@@ -44,7 +44,7 @@ final class MyExamsWideLayoutTests: XCTestCase {
             .environment(\.shellWidth, .twoColumn)
             .environment(\.myExamsLayoutFrameObserver, { id, frame in reportedFrames[id] = frame })
 
-        let (gridWindow, _) = CatalogViewInspector.host(
+        let (gridWindow, _) = HostedViewInspector.host(
             screen,
             size: CGSize(width: 900, height: 1100),
             sizeClass: .regular,
@@ -79,7 +79,7 @@ final class MyExamsWideLayoutTests: XCTestCase {
         .environment(\.brandPalette, .defaultLight)
         .environment(\.statusPalette, .light)
 
-        let (padWindow, padController) = CatalogViewInspector.host(
+        let (padWindow, padController) = HostedViewInspector.host(
             padShell,
             size: CGSize(width: 1180, height: 820),
             sizeClass: .regular,
@@ -87,7 +87,7 @@ final class MyExamsWideLayoutTests: XCTestCase {
         )
         defer { padWindow.isHidden = true }
 
-        let padText = CatalogViewInspector.allStrings(in: padController.view, window: padWindow).joined(separator: "\n")
+        let padText = HostedViewInspector.allStrings(in: padController.view, window: padWindow).joined(separator: "\n")
         XCTAssertFalse(padText.contains("Chọn một bài thi để xem chi tiết."), "MyExams on iPad must not show a detail split placeholder")
 
         let duoRouter = AppRouter(initialDestination: .myExams)
@@ -107,7 +107,7 @@ final class MyExamsWideLayoutTests: XCTestCase {
         .environment(\.statusPalette, .light)
 
         let duoSize = CGSize(width: 669, height: 951)
-        let (duoWindow, duoController) = CatalogViewInspector.host(
+        let (duoWindow, duoController) = HostedViewInspector.host(
             duoShell,
             size: duoSize,
             sizeClass: .regular,
@@ -120,7 +120,7 @@ final class MyExamsWideLayoutTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(myExamsNavs.first?.view.bounds.width), duoSize.width, accuracy: 2.0)
 
         duoRouter.switchTab(.history)
-        CatalogViewInspector.settle(window: duoWindow, seconds: 0.2)
+        HostedViewInspector.settle(window: duoWindow, seconds: 0.2)
         let historyNavs = MyExamsTestStackFactory.findNavigationControllers(in: duoController)
         XCTAssertEqual(historyNavs.count, 1, "History on iPhone Duo unfolded must span both panes with 1 NavigationStack")
         XCTAssertEqual(try XCTUnwrap(historyNavs.first?.view.bounds.width), duoSize.width, accuracy: 2.0)

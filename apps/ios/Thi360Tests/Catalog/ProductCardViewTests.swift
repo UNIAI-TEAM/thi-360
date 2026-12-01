@@ -143,7 +143,7 @@ final class ProductCardViewTests: XCTestCase {
             .frame(width: 358)
             .environment(\.brandPalette, .defaultLight)
             .environment(\.statusPalette, .light)
-        let (window, controller) = CatalogViewInspector.host(hosted, size: CGSize(width: 390, height: 844), settleSeconds: 0.08)
+        let (window, controller) = HostedViewInspector.host(hosted, size: CGSize(width: 390, height: 844), settleSeconds: 0.08)
         defer { window.isHidden = true }
         controller.safeAreaRegions = []
         return controller.sizeThatFits(in: CGSize(width: 358, height: CGFloat.greatestFiniteMagnitude)).height

@@ -41,7 +41,7 @@ final class CoverImageTests: XCTestCase {
             .frame(width: 320)
             .environment(\.brandPalette, .defaultLight)
 
-        let (window, controller) = CatalogViewInspector.host(view, size: CGSize(width: 320, height: 220), settleSeconds: 0.2)
+        let (window, controller) = HostedViewInspector.host(view, size: CGSize(width: 320, height: 220), settleSeconds: 0.2)
         defer { window.isHidden = true }
 
         let requests = transport.requests(method: .get, path: "/api/v1/public/covers/exam-01.png")
@@ -51,7 +51,7 @@ final class CoverImageTests: XCTestCase {
             "Public cover image request MUST NOT attach Authorization Bearer header"
         )
 
-        let nodes = CatalogViewInspector.collectNodes(in: controller.view, window: window)
+        let nodes = HostedViewInspector.collectNodes(in: controller.view, window: window)
         XCTAssertTrue(nodes.isEmpty, "ProductCardCoverView must expose zero accessibility elements, got: \(nodes)")
 
         let detailModel = ProductDetailModel(
@@ -87,14 +87,14 @@ final class CoverImageTests: XCTestCase {
         let detailCoverView = ExamDetailCoverView(product: detailModel, locale: .vi, imageLoader: loader)
             .frame(width: 390)
             .environment(\.brandPalette, .defaultLight)
-        let (detailWindow, detailController) = CatalogViewInspector.host(
+        let (detailWindow, detailController) = HostedViewInspector.host(
             detailCoverView,
             size: CGSize(width: 390, height: 220),
             settleSeconds: 0.2
         )
         defer { detailWindow.isHidden = true }
 
-        let detailNodes = CatalogViewInspector.collectNodes(in: detailController.view, window: detailWindow)
+        let detailNodes = HostedViewInspector.collectNodes(in: detailController.view, window: detailWindow)
         XCTAssertTrue(detailNodes.isEmpty, "ExamDetailCoverView must expose zero accessibility elements, got: \(detailNodes)")
     }
 
@@ -120,15 +120,15 @@ final class CoverImageTests: XCTestCase {
             .frame(width: 320)
             .environment(\.brandPalette, .defaultLight)
 
-        let (window, controller) = CatalogViewInspector.host(view, size: CGSize(width: 320, height: 220), settleSeconds: 0.15)
+        let (window, controller) = HostedViewInspector.host(view, size: CGSize(width: 320, height: 220), settleSeconds: 0.15)
         defer { window.isHidden = true }
 
         XCTAssertEqual(transport.recordedRequests.count, 0, "Bundle cover MUST make zero image requests")
         XCTAssertTrue(
-            CatalogViewInspector.collectNodes(in: controller.view, window: window).isEmpty,
+            HostedViewInspector.collectNodes(in: controller.view, window: window).isEmpty,
             "Bundle cover must remain decorative (hidden from accessibility)"
         )
-        let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 320, height: 220))
+        let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 320, height: 220))
         XCTAssertGreaterThan(png.count, 2048)
     }
 
@@ -163,7 +163,7 @@ final class CoverImageTests: XCTestCase {
         let hosted = coverView
             .frame(width: 320)
             .environment(\.brandPalette, .defaultLight)
-        let (window, controller) = CatalogViewInspector.host(hosted, size: CGSize(width: 320, height: 220), settleSeconds: 0.15)
+        let (window, controller) = HostedViewInspector.host(hosted, size: CGSize(width: 320, height: 220), settleSeconds: 0.15)
         defer { window.isHidden = true }
         controller.safeAreaRegions = []
         return controller.sizeThatFits(in: CGSize(width: 320, height: CGFloat.greatestFiniteMagnitude))

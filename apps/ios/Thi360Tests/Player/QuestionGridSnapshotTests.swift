@@ -67,7 +67,7 @@ final class QuestionGridSnapshotTests: XCTestCase {
             style: .light
         )
         defer { lightWin.isHidden = true }
-        let (lightImage, lightPNG) = try CatalogViewInspector.renderPNG(window: lightWin, size: size)
+        let (lightImage, lightPNG) = try HostedViewInspector.renderPNG(window: lightWin, size: size)
 
         let (darkWin, _) = PlayerViewTestHost.host(
             QuestionGridBody(ui: ui, locale: .vi, showsCloseButton: true, onClose: {}, onSelectFilter: { _ in }, onSelectItem: { _ in }),
@@ -75,7 +75,7 @@ final class QuestionGridSnapshotTests: XCTestCase {
             style: .dark
         )
         defer { darkWin.isHidden = true }
-        let (darkImage, darkPNG) = try CatalogViewInspector.renderPNG(window: darkWin, size: size)
+        let (darkImage, darkPNG) = try HostedViewInspector.renderPNG(window: darkWin, size: size)
 
         XCTAssertGreaterThan(lightPNG.count, 2048)
         XCTAssertGreaterThan(darkPNG.count, 2048)

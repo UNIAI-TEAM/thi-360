@@ -396,7 +396,7 @@ final class PrepareSnapshotTests: XCTestCase {
 
         verifyAfterHost()
 
-        let nodes = CatalogViewInspector.collectNodes(in: controller.view, window: window)
+        let nodes = HostedViewInspector.collectNodes(in: controller.view, window: window)
         for button in nodes.filter({ $0.traits.contains(.button) }) {
             XCTAssertFalse(
                 button.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -418,7 +418,7 @@ final class PrepareSnapshotTests: XCTestCase {
             XCTAssertLessThanOrEqual(scrollView.contentSize.width, size.width + 1.0, "\(name) horizontal scroll overflow")
         }
 
-        let (image, png) = try CatalogViewInspector.renderPNG(window: window, size: size)
+        let (image, png) = try HostedViewInspector.renderPNG(window: window, size: size)
         XCTAssertGreaterThan(png.count, 2048, "Dynamic Type snapshot \(name) unexpectedly empty")
         try persistSnapshot(image: image, png: png, name: name)
         return png
@@ -477,7 +477,7 @@ final class PrepareSnapshotTests: XCTestCase {
             )
         }
 
-        let (image, png) = try CatalogViewInspector.renderPNG(window: window, size: viewport.size)
+        let (image, png) = try HostedViewInspector.renderPNG(window: window, size: viewport.size)
         XCTAssertGreaterThan(png.count, 2048, "Snapshot \(name) unexpectedly empty")
         try persistSnapshot(image: image, png: png, name: name)
         return png

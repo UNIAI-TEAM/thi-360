@@ -149,14 +149,14 @@ final class BundleDetailViewTests: XCTestCase {
         XCTAssertFalse(panelActions.contains("Tiếp tục"))
         XCTAssertFalse(panelActions.contains("Vào bài thi"))
 
-        let (window, _) = CatalogViewInspector.host(
+        let (window, _) = HostedViewInspector.host(
             ScrollView { readyView.padding(16) }
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light),
             size: CGSize(width: 390, height: 844)
         )
         defer { window.isHidden = true }
-        let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+        let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
         XCTAssertGreaterThan(png.count, 4096)
     }
 

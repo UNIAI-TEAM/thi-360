@@ -86,7 +86,7 @@ final class PlayerRouteTests: XCTestCase {
         )
         defer { abortWin.isHidden = true }
         XCTAssertNotNil(PlayerViewTestHost.findNode(id: "player.waiting", in: abortVC.view, window: abortWin))
-        let (_, abortPNG) = try CatalogViewInspector.renderPNG(window: abortWin, size: CGSize(width: 390, height: 844))
+        let (_, abortPNG) = try HostedViewInspector.renderPNG(window: abortWin, size: CGSize(width: 390, height: 844))
         XCTAssertGreaterThan(abortPNG.count, 2048)
         _ = closedTriggered
     }

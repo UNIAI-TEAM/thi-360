@@ -94,7 +94,7 @@ final class CheckingCardTests: XCTestCase {
             onReload: {}
         )
 
-        let (win1, _) = CatalogViewInspector.host(
+        let (win1, _) = HostedViewInspector.host(
             withOrderView
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light)
@@ -122,7 +122,7 @@ final class CheckingCardTests: XCTestCase {
             onReload: {}
         )
 
-        let (win2, _) = CatalogViewInspector.host(
+        let (win2, _) = HostedViewInspector.host(
             noOrderView
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light)

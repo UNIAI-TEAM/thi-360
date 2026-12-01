@@ -59,12 +59,12 @@ final class ExamAccessTests: XCTestCase {
         XCTAssertEqual(cardView.renderedAccessSection.renderedLoadingLabel, "Đang tải quyền")
         XCTAssertFalse(cardView.renderedAccessSection.renderedStrings.contains("Mua bài thi"))
 
-        let (window, _) = CatalogViewInspector.host(
+        let (window, _) = HostedViewInspector.host(
             cardView
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light)
         )
-        let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+        let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
         XCTAssertGreaterThan(png.count, 2048)
         window.isHidden = true
 
@@ -149,14 +149,14 @@ final class ExamAccessTests: XCTestCase {
             ["Chưa xác định được quyền của tài khoản.", "Tải lại quyền", "Xem chi tiết"]
         )
 
-        let (window, _) = CatalogViewInspector.host(
+        let (window, _) = HostedViewInspector.host(
             failedView
                 .padding(16)
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light),
             size: CGSize(width: 350, height: 220)
         )
-        let (_, failedPNG) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 350, height: 220))
+        let (_, failedPNG) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 350, height: 220))
         XCTAssertGreaterThan(failedPNG.count, 1024)
         window.isHidden = true
 

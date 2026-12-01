@@ -39,7 +39,7 @@ final class CatalogViewTests: XCTestCase {
         .environment(\.statusPalette, .light)
         .environment(\.shellWidth, .narrow)
 
-        let (window, controller) = CatalogViewInspector.host(view)
+        let (window, controller) = HostedViewInspector.host(view)
         defer { window.isHidden = true }
 
         let textFields = RecoveryViewTestHelper.findViews(ofType: UITextField.self, in: controller.view)
@@ -59,7 +59,7 @@ final class CatalogViewTests: XCTestCase {
         XCTAssertFalse(catalogStrings.contains("Vì sao chọn"))
         XCTAssertFalse(catalogStrings.contains("Câu hỏi thường gặp"))
 
-        let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+        let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
         XCTAssertGreaterThan(png.count, 4096)
     }
 }

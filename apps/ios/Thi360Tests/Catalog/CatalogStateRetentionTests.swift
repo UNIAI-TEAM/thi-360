@@ -81,7 +81,7 @@ final class CatalogStateRetentionTests: XCTestCase {
         .environment(\.brandPalette, .defaultLight)
         .environment(\.statusPalette, .light)
 
-        let (window, _) = CatalogViewInspector.host(
+        let (window, _) = HostedViewInspector.host(
             shell,
             size: CGSize(width: 390, height: 844),
             sizeClass: .compact,

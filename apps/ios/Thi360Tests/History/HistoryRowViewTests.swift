@@ -59,7 +59,7 @@ final class HistoryRowViewTests: XCTestCase {
                 onContinue: { _ in },
                 onViewResult: { _ in }
             )
-            let (win1, _) = CatalogViewInspector.host(
+            let (win1, _) = HostedViewInspector.host(
                 row1
                     .environment(\.brandPalette, .defaultLight)
                     .environment(\.statusPalette, .light)
@@ -91,7 +91,7 @@ final class HistoryRowViewTests: XCTestCase {
                 onContinue: { _ in },
                 onViewResult: { _ in }
             )
-            let (win2, _) = CatalogViewInspector.host(
+            let (win2, _) = HostedViewInspector.host(
                 row2
                     .environment(\.brandPalette, .defaultLight)
                     .environment(\.statusPalette, .light)

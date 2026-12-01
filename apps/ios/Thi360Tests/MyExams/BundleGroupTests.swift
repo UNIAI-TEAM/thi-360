@@ -69,7 +69,7 @@ final class BundleGroupTests: XCTestCase {
             showsBrandHeader: false,
             onFocusBundleGroup: { focusedTargetBundleId = $0 }
         )
-        let (window, _) = CatalogViewInspector.host(
+        let (window, _) = HostedViewInspector.host(
             screen
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light)
@@ -108,7 +108,7 @@ final class BundleGroupTests: XCTestCase {
             onCardAction: { _ in },
             onJumpToBundle: { focusedTargetBundleId = $0 }
         )
-        let (yWindow, _) = CatalogViewInspector.host(
+        let (yWindow, _) = HostedViewInspector.host(
             ySection
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light),

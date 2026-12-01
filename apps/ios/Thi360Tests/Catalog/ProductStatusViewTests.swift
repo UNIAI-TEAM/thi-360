@@ -47,13 +47,13 @@ final class ProductStatusViewTests: XCTestCase {
         XCTAssertFalse(joined.contains("Cấu trúc bài thi"))
         XCTAssertFalse(joined.contains("Mua bài thi"))
 
-        let (window, _) = CatalogViewInspector.host(
+        let (window, _) = HostedViewInspector.host(
             goneView
                 .padding(16)
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light)
         )
-        let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+        let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
         XCTAssertGreaterThan(png.count, 2048)
         window.isHidden = true
 
@@ -105,11 +105,11 @@ final class ProductStatusViewTests: XCTestCase {
         XCTAssertTrue(joined.contains("Về danh mục bài thi"))
         XCTAssertFalse(joined.contains("Mua bài thi"))
 
-        let (window, _) = CatalogViewInspector.host(
+        let (window, _) = HostedViewInspector.host(
             view.padding(16).environment(\.brandPalette, .defaultLight).environment(\.statusPalette, .light)
         )
         defer { window.isHidden = true }
-        let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+        let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
         XCTAssertGreaterThan(png.count, 2048)
     }
 
@@ -149,10 +149,10 @@ final class ProductStatusViewTests: XCTestCase {
         XCTAssertTrue(joinedA.contains("Một bài trong bộ đang được cập nhật. Bạn vẫn mua được từng bài lẻ."))
         XCTAssertTrue(joinedA.contains("Mua bộ đề"))
 
-        let (windowA, _) = CatalogViewInspector.host(
+        let (windowA, _) = HostedViewInspector.host(
             ScrollView { fullView.padding(16) }.environment(\.brandPalette, .defaultLight).environment(\.statusPalette, .light)
         )
-        let (_, pngA) = try CatalogViewInspector.renderPNG(window: windowA, size: CGSize(width: 390, height: 844))
+        let (_, pngA) = try HostedViewInspector.renderPNG(window: windowA, size: CGSize(width: 390, height: 844))
         XCTAssertGreaterThan(pngA.count, 4096)
         windowA.isHidden = true
 
@@ -169,11 +169,11 @@ final class ProductStatusViewTests: XCTestCase {
         XCTAssertTrue(joinedB.contains("Mua bộ đề"))
         XCTAssertTrue(joinedB.contains("Về danh mục bài thi"))
 
-        let (windowB, _) = CatalogViewInspector.host(
+        let (windowB, _) = HostedViewInspector.host(
             bareView.padding(16).environment(\.brandPalette, .defaultLight).environment(\.statusPalette, .light)
         )
         defer { windowB.isHidden = true }
-        let (_, pngB) = try CatalogViewInspector.renderPNG(window: windowB, size: CGSize(width: 390, height: 844))
+        let (_, pngB) = try HostedViewInspector.renderPNG(window: windowB, size: CGSize(width: 390, height: 844))
         XCTAssertGreaterThan(pngB.count, 2048)
     }
 
@@ -209,11 +209,11 @@ final class ProductStatusViewTests: XCTestCase {
         XCTAssertFalse(view.isBuyBundleButtonEnabled)
         XCTAssertTrue(view.renderedBuyPanelActionLabels.joined(separator: "\n").contains("Bộ đề tạm thời chưa bán được."))
 
-        let (window, _) = CatalogViewInspector.host(
+        let (window, _) = HostedViewInspector.host(
             ScrollView { view.padding(16) }.environment(\.brandPalette, .defaultLight).environment(\.statusPalette, .light)
         )
         defer { window.isHidden = true }
-        let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
+        let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
         XCTAssertGreaterThan(png.count, 4096)
     }
 }

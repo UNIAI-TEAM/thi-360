@@ -259,7 +259,7 @@ enum ResultViewTestHelper {
             .environment(\.resultInspector, resultSink)
             .environment(\.questionInspector, questionSink)
 
-        let (window, controller) = CatalogViewInspector.host(
+        let (window, controller) = HostedViewInspector.host(
             wrapped,
             size: size,
             style: style,

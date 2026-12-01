@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 final class PendingOrderWithoutPaymentTests: XCTestCase {
     private func identifiersAndStrings<V: View>(of view: V, height: CGFloat = 1400) -> (ids: [String], strings: [String]) {
-        let (window, controller) = CatalogViewInspector.host(
+        let (window, controller) = HostedViewInspector.host(
             view
                 .environment(\.brandPalette, .defaultLight)
                 .environment(\.statusPalette, .light),
@@ -13,8 +13,8 @@ final class PendingOrderWithoutPaymentTests: XCTestCase {
             settleSeconds: 0.12
         )
         defer { window.isHidden = true }
-        let nodes = CatalogViewInspector.collectNodes(in: controller.view, window: window)
-        return (nodes.map(\.identifier), CatalogViewInspector.allStrings(in: controller.view, window: window))
+        let nodes = HostedViewInspector.collectNodes(in: controller.view, window: window)
+        return (nodes.map(\.identifier), HostedViewInspector.allStrings(in: controller.view, window: window))
     }
 
     func testPendingOrderRowShowsOnlyCancelWithoutHoldLine() async throws {

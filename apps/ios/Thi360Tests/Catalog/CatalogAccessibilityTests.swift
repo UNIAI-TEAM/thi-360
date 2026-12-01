@@ -125,7 +125,7 @@ final class CatalogAccessibilityTests: XCTestCase {
             .environment(\.shellWidth, .narrow)
             .environment(\.dynamicTypeSize, scale.dynamicType)
 
-        let (window, controller) = CatalogViewInspector.host(
+        let (window, controller) = HostedViewInspector.host(
             wrapped,
             size: phoneSize,
             uiCategory: scale.uiCategory,
@@ -133,7 +133,7 @@ final class CatalogAccessibilityTests: XCTestCase {
         )
         defer { window.isHidden = true }
 
-        let nodes = CatalogViewInspector.collectNodes(in: controller.view, window: window)
+        let nodes = HostedViewInspector.collectNodes(in: controller.view, window: window)
         for button in nodes.filter({ $0.traits.contains(.button) }) {
             XCTAssertFalse(
                 button.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -159,7 +159,7 @@ final class CatalogAccessibilityTests: XCTestCase {
             )
         }
 
-        let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: phoneSize)
+        let (_, png) = try HostedViewInspector.renderPNG(window: window, size: phoneSize)
         XCTAssertGreaterThan(png.count, 2048, "\(screen) rendered snapshot unexpectedly empty")
     }
 }

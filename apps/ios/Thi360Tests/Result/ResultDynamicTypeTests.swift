@@ -116,7 +116,7 @@ final class ResultDynamicTypeTests: XCTestCase {
             .environment(\.dynamicTypeSize, scale.dynamicType)
             .environment(\.resultInspector, sink)
 
-        let (window, controller) = CatalogViewInspector.host(
+        let (window, controller) = HostedViewInspector.host(
             wrapped,
             size: phoneSize,
             uiCategory: scale.uiCategory,
@@ -155,7 +155,7 @@ final class ResultDynamicTypeTests: XCTestCase {
             }
         }
 
-        let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: phoneSize)
+        let (_, png) = try HostedViewInspector.renderPNG(window: window, size: phoneSize)
         XCTAssertGreaterThan(png.count, 2048, "\(screen) snapshot unexpectedly empty")
     }
 }

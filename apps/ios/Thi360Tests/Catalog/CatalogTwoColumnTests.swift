@@ -73,9 +73,9 @@ final class CatalogTwoColumnTests: XCTestCase {
         .environment(\.statusPalette, .light)
         .environment(\.shellWidth, .twoColumn)
 
-        let (window, _) = CatalogViewInspector.host(regularView, size: regularSize, sizeClass: .regular)
+        let (window, _) = HostedViewInspector.host(regularView, size: regularSize, sizeClass: .regular)
         defer { window.isHidden = true }
-        let (_, emptyPNG) = try CatalogViewInspector.renderPNG(window: window, size: regularSize)
+        let (_, emptyPNG) = try HostedViewInspector.renderPNG(window: window, size: regularSize)
 
         feed.selectedProductCode = "EXAM-DEMO-01"
         try await waitUntil(window: window) {
@@ -84,7 +84,7 @@ final class CatalogTwoColumnTests: XCTestCase {
         }
         try await Task.sleep(nanoseconds: 80_000_000)
         window.layoutIfNeeded()
-        let (_, examPNG) = try CatalogViewInspector.renderPNG(window: window, size: regularSize)
+        let (_, examPNG) = try HostedViewInspector.renderPNG(window: window, size: regularSize)
         XCTAssertNotEqual(emptyPNG, examPNG)
 
         feed.selectedProductCode = "BUNDLE-DEMO-01"
@@ -94,7 +94,7 @@ final class CatalogTwoColumnTests: XCTestCase {
         }
         try await Task.sleep(nanoseconds: 80_000_000)
         window.layoutIfNeeded()
-        let (_, bundlePNG) = try CatalogViewInspector.renderPNG(window: window, size: regularSize)
+        let (_, bundlePNG) = try HostedViewInspector.renderPNG(window: window, size: regularSize)
         XCTAssertNotEqual(examPNG, bundlePNG)
 
         await feed.selectKind("TSA")
@@ -112,13 +112,13 @@ final class CatalogTwoColumnTests: XCTestCase {
         .environment(\.shellWidth, .narrow)
 
         let compactSize = CGSize(width: 390, height: 844)
-        let (compactWindow, _) = CatalogViewInspector.host(compactView, size: compactSize, sizeClass: .compact, settleSeconds: 0.15)
+        let (compactWindow, _) = HostedViewInspector.host(compactView, size: compactSize, sizeClass: .compact, settleSeconds: 0.15)
         defer { compactWindow.isHidden = true }
-        let (_, compactDetailPNG) = try CatalogViewInspector.renderPNG(window: compactWindow, size: compactSize)
+        let (_, compactDetailPNG) = try HostedViewInspector.renderPNG(window: compactWindow, size: compactSize)
 
         feed.selectedProductCode = nil
-        CatalogViewInspector.settle(window: compactWindow, seconds: 0.15)
-        let (_, compactListPNG) = try CatalogViewInspector.renderPNG(window: compactWindow, size: compactSize)
+        HostedViewInspector.settle(window: compactWindow, seconds: 0.15)
+        let (_, compactListPNG) = try HostedViewInspector.renderPNG(window: compactWindow, size: compactSize)
         XCTAssertNotEqual(compactDetailPNG, compactListPNG)
         XCTAssertEqual(feed.query.kind, "TSA")
 
@@ -160,12 +160,12 @@ final class CatalogTwoColumnTests: XCTestCase {
         .environment(\.statusPalette, .light)
 
         let duoSize = CGSize(width: 669, height: 951)
-        let (window, controller) = CatalogViewInspector.host(shell, size: duoSize, sizeClass: .regular, settleSeconds: 0.2)
+        let (window, controller) = HostedViewInspector.host(shell, size: duoSize, sizeClass: .regular, settleSeconds: 0.2)
         defer { window.isHidden = true }
 
         let navCount = findNavigationControllers(in: controller).count
         XCTAssertEqual(navCount, 2)
-        let (_, beforeSelectPNG) = try CatalogViewInspector.renderPNG(window: window, size: duoSize)
+        let (_, beforeSelectPNG) = try HostedViewInspector.renderPNG(window: window, size: duoSize)
 
         let feed = try XCTUnwrap(CatalogFeedRegistry.shared.existingFeed(for: router))
         feed.selectedProductCode = "EXAM-DEMO-01"
@@ -176,12 +176,12 @@ final class CatalogTwoColumnTests: XCTestCase {
         try await Task.sleep(nanoseconds: 80_000_000)
         window.layoutIfNeeded()
 
-        let (_, afterSelectPNG) = try CatalogViewInspector.renderPNG(window: window, size: duoSize)
+        let (_, afterSelectPNG) = try HostedViewInspector.renderPNG(window: window, size: duoSize)
         XCTAssertNotEqual(beforeSelectPNG, afterSelectPNG, "Right Duo pane must visibly transition from placeholder to EXAM-DEMO-01 detail")
 
         stack.transport.resetRecordedRequests()
         router.switchTab(.history)
-        CatalogViewInspector.settle(window: window, seconds: 0.12)
+        HostedViewInspector.settle(window: window, seconds: 0.12)
         router.switchTab(.home)
         try await waitUntil(window: window) {
             let batches = stack.transport
@@ -229,7 +229,7 @@ final class CatalogTwoColumnTests: XCTestCase {
         .environment(\.statusPalette, .light)
 
         let padSize = CGSize(width: 1180, height: 820)
-        let (window, _) = CatalogViewInspector.host(shell, size: padSize, sizeClass: .regular, settleSeconds: 0.25)
+        let (window, _) = HostedViewInspector.host(shell, size: padSize, sizeClass: .regular, settleSeconds: 0.25)
         defer { window.isHidden = true }
 
         let feed = try XCTUnwrap(CatalogFeedRegistry.shared.existingFeed(for: router))
@@ -239,11 +239,11 @@ final class CatalogTwoColumnTests: XCTestCase {
         try await waitUntil(window: window) {
             stack.transport.callCount(method: .get, path: "/api/v1/public/storefront/products/EXAM-DEMO-01") == 1
         }
-        CatalogViewInspector.settle(window: window, seconds: 0.1)
+        HostedViewInspector.settle(window: window, seconds: 0.1)
 
         stack.transport.resetRecordedRequests()
         router.switchTab(.history)
-        CatalogViewInspector.settle(window: window, seconds: 0.12)
+        HostedViewInspector.settle(window: window, seconds: 0.12)
         router.switchTab(.home)
 
         try await waitUntil(window: window) {

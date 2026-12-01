@@ -33,7 +33,7 @@ final class PriceFormatTests: XCTestCase {
         XCTAssertEqual(priceView.renderedSalePriceText, "150.000 đ")
         XCTAssertEqual(priceView.renderedPromoEndsText, "Kết thúc 01/01")
 
-        let (window, _) = CatalogViewInspector.host(
+        let (window, _) = HostedViewInspector.host(
             priceView
                 .padding(16)
                 .environment(\.brandPalette, .defaultLight)
@@ -41,7 +41,7 @@ final class PriceFormatTests: XCTestCase {
             size: CGSize(width: 350, height: 140)
         )
         defer { window.isHidden = true }
-        let (_, png) = try CatalogViewInspector.renderPNG(window: window, size: CGSize(width: 350, height: 140))
+        let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 350, height: 140))
         XCTAssertGreaterThan(png.count, 1024)
     }
 
@@ -75,19 +75,19 @@ final class PriceFormatTests: XCTestCase {
             promotion: PromotionInfo(name: "Khuyến mãi", endsAt: endsAt),
             locale: .vi
         )
-        let (w1, _) = CatalogViewInspector.host(
+        let (w1, _) = HostedViewInspector.host(
             equalPriceView.padding(16).environment(\.brandPalette, .defaultLight).environment(\.statusPalette, .light),
             size: CGSize(width: 350, height: 140)
         )
-        let (_, eqPNG) = try CatalogViewInspector.renderPNG(window: w1, size: CGSize(width: 350, height: 140))
+        let (_, eqPNG) = try HostedViewInspector.renderPNG(window: w1, size: CGSize(width: 350, height: 140))
         w1.isHidden = true
 
-        let (w2, _) = CatalogViewInspector.host(
+        let (w2, _) = HostedViewInspector.host(
             discountedView.padding(16).environment(\.brandPalette, .defaultLight).environment(\.statusPalette, .light),
             size: CGSize(width: 350, height: 140)
         )
         defer { w2.isHidden = true }
-        let (_, discPNG) = try CatalogViewInspector.renderPNG(window: w2, size: CGSize(width: 350, height: 140))
+        let (_, discPNG) = try HostedViewInspector.renderPNG(window: w2, size: CGSize(width: 350, height: 140))
         XCTAssertNotEqual(eqPNG, discPNG)
     }
 
