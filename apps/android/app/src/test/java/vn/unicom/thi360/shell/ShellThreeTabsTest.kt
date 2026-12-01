@@ -182,8 +182,8 @@ class ShellThreeTabsTest {
         composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.MyExams)).assertIsDisplayed()
     }
 
-    /** Composes the previous graph, walks to a removed screen, then hands its saved state to [after]. */
-    private fun withStateOfRemovedGraph(leaf: String, after: @Composable (Bundle) -> Unit) {
+    /** Composes the previous graph, then hands its saved state to [after]. */
+    private fun withStateOfRemovedGraph(after: @Composable (Bundle) -> Unit) {
         var saved by mutableStateOf<Bundle?>(null)
         lateinit var oldController: NavHostController
         composeRule.setContent {
@@ -193,15 +193,12 @@ class ShellThreeTabsTest {
                 NavHost(oldController, startDestination = "home") {
                     navigation(route = "home", startDestination = "home/catalog") {
                         composable("home/catalog") { Text("catalog") }
-                        composable("home/removed-screen/{code}") { Text("removed") }
                     }
                 }
             } else {
                 after(state)
             }
         }
-        composeRule.waitForIdle()
-        composeRule.runOnIdle { if (leaf != "home/catalog") oldController.navigate(leaf) }
         composeRule.waitForIdle()
         var bundle: Bundle? = null
         composeRule.runOnIdle { bundle = oldController.saveState() }
@@ -270,7 +267,7 @@ class ShellThreeTabsTest {
 
     @Test
     fun ac803LockedShellStateFromRemovedHomeOpensMyExams() {
-        withStateOfRemovedGraph("home/catalog") { state ->
+        withStateOfRemovedGraph { state ->
             val controller = rememberNavController()
             remember(controller) { controller.restoreShellState(state); true }
             Thi360App(
