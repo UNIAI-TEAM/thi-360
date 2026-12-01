@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { describe, expect, it, vi } from "vitest";
@@ -55,6 +55,28 @@ function slotBox(leftId: string): HTMLElement {
   return el;
 }
 
+function makeRect(left: number, top: number, width: number, height: number): DOMRect {
+  return {
+    x: left,
+    y: top,
+    left,
+    top,
+    right: left + width,
+    bottom: top + height,
+    width,
+    height,
+    toJSON: () => ({}),
+  };
+}
+
+function mockDragGeometry() {
+  const tray = document.querySelector("[data-matching-tray]");
+  if (!(tray instanceof HTMLElement)) throw new Error("Missing tray");
+  vi.spyOn(tray, "getBoundingClientRect").mockReturnValue(makeRect(200, 0, 120, 160));
+  vi.spyOn(trayCard("a"), "getBoundingClientRect").mockReturnValue(makeRect(208, 16, 104, 44));
+  vi.spyOn(slotBox("m2"), "getBoundingClientRect").mockReturnValue(makeRect(10, 0, 100, 50));
+}
+
 async function waitForDragBoard() {
   await screen.findByRole("region", { name: t.drag.trayLabel });
 }
@@ -72,8 +94,11 @@ describe("Ghép đôi chế độ kéo thả (T3)", () => {
     render(<Live question={tsaMatching} matchUi="drag" onValue={onValue} />);
     await waitForDragBoard();
 
+    const expectedNameB = `${t.drag.choicePrefix} b. Phương án B`;
+    expect(trayCard("b")).toHaveAccessibleName(expectedNameB);
     await user.click(trayCard("b"));
     expect(trayCard("b")).toHaveAttribute("aria-pressed", "true");
+    expect(trayCard("b")).toHaveAccessibleName(expectedNameB);
     await user.click(slotButton("m1"));
 
     expect(within(slotBox("m1")).getByText("b.")).toBeInTheDocument();
@@ -298,16 +323,31 @@ describe("Ghép đôi chế độ kéo thả (T3)", () => {
     expect(within(slotBox("m2")).queryByText("a.")).toBeNull();
     view2.unmount();
 
+    const onValueDragControl = vi.fn();
+    const view3Control = render(<Live question={tsaMatching} matchUi="drag" onValue={onValueDragControl} />);
+    await waitForDragBoard();
+    mockDragGeometry();
+    fireEvent.mouseDown(trayCard("a"), { button: 0, clientX: 220, clientY: 20 });
+    fireEvent.mouseMove(document, { clientX: 230, clientY: 20 });
+    await waitFor(() => expect(document.querySelector("[data-matching-drag-overlay]")).toBeInTheDocument());
+    fireEvent.mouseMove(document, { clientX: 30, clientY: 10 });
+    fireEvent.mouseUp(document, { clientX: 30, clientY: 10 });
+    expect(onValueDragControl).toHaveBeenCalledTimes(1);
+    expect(onValueDragControl).toHaveBeenLastCalledWith({ pairs: { m1: null, m2: "a", m3: null } });
+    view3Control.unmount();
+
     const onValueDrag = vi.fn();
     const view3 = render(<Live question={tsaMatching} matchUi="drag" onValue={onValueDrag} />);
     await waitForDragBoard();
-    fireEvent.mouseDown(trayCard("a"), { button: 0, clientX: 0, clientY: 0 });
-    fireEvent.mouseMove(document, { clientX: 20, clientY: 0 });
+    mockDragGeometry();
+    fireEvent.mouseDown(trayCard("a"), { button: 0, clientX: 220, clientY: 20 });
+    fireEvent.mouseMove(document, { clientX: 230, clientY: 20 });
     await waitFor(() => expect(document.querySelector("[data-matching-drag-overlay]")).toBeInTheDocument());
+    fireEvent.mouseMove(document, { clientX: 30, clientY: 10 });
 
     view3.rerender(<Live question={tsaMatching} matchUi="drag" locked onValue={onValueDrag} />);
     expect(document.querySelector("[data-matching-drag-overlay]")).toBeNull();
-    fireEvent.mouseUp(document, { clientX: 20, clientY: 0 });
+    fireEvent.mouseUp(document, { clientX: 30, clientY: 10 });
     expect(onValueDrag).not.toHaveBeenCalled();
     expect(within(slotBox("m2")).queryByText("a.")).toBeNull();
     view3.unmount();
@@ -361,5 +401,91 @@ describe("Ghép đôi chế độ kéo thả (T3)", () => {
     rerender(<Live question={parentSet} children={[tsaMatching]} matchUi="drag" locked onValue={onValue} />);
     await user.click(trayCard("b"));
     expect(onValue).toHaveBeenCalledTimes(1);
+  });
+
+  it("AC-3 (TSA AC 72, 96): khóa khi đang giữ hoặc kéo bằng cảm ứng (ngón tay) hủy thao tác", async () => {
+    const onValueControl = vi.fn();
+    const controlView = render(<Live question={tsaMatching} matchUi="drag" onValue={onValueControl} />);
+    await waitForDragBoard();
+
+    vi.useFakeTimers();
+    try {
+      mockDragGeometry();
+      const cardControl = trayCard("a");
+      fireEvent.touchStart(cardControl, { touches: [{ clientX: 220, clientY: 20, identifier: 1 }] });
+      act(() => {
+        vi.advanceTimersByTime(160);
+      });
+      fireEvent.touchMove(cardControl, { touches: [{ clientX: 30, clientY: 10, identifier: 1 }] });
+      expect(document.querySelector("[data-matching-drag-overlay]")).toBeInTheDocument();
+      fireEvent.touchEnd(cardControl, { changedTouches: [{ clientX: 30, clientY: 10, identifier: 1 }], touches: [] });
+      act(() => {
+        vi.runOnlyPendingTimers();
+      });
+      expect(onValueControl).toHaveBeenCalledTimes(1);
+      expect(onValueControl).toHaveBeenLastCalledWith({ pairs: { m1: null, m2: "a", m3: null } });
+      controlView.unmount();
+
+      const onValueLockedDrag = vi.fn();
+      const dragView = render(<Live question={tsaMatching} matchUi="drag" onValue={onValueLockedDrag} />);
+      mockDragGeometry();
+      const cardDrag = trayCard("a");
+      fireEvent.touchStart(cardDrag, { touches: [{ clientX: 220, clientY: 20, identifier: 1 }] });
+      act(() => {
+        vi.advanceTimersByTime(160);
+      });
+      fireEvent.touchMove(cardDrag, { touches: [{ clientX: 30, clientY: 10, identifier: 1 }] });
+      expect(document.querySelector("[data-matching-drag-overlay]")).toBeInTheDocument();
+
+      dragView.rerender(<Live question={tsaMatching} matchUi="drag" locked onValue={onValueLockedDrag} />);
+      expect(document.querySelector("[data-matching-drag-overlay]")).toBeNull();
+      fireEvent.touchEnd(cardDrag, { changedTouches: [{ clientX: 30, clientY: 10, identifier: 1 }], touches: [] });
+      act(() => {
+        vi.runOnlyPendingTimers();
+      });
+      expect(onValueLockedDrag).not.toHaveBeenCalled();
+      expect(within(slotBox("m2")).queryByText("a.")).toBeNull();
+      dragView.unmount();
+
+      const onValueDelayLocked = vi.fn();
+      const delayView = render(<Live question={tsaMatching} matchUi="drag" onValue={onValueDelayLocked} />);
+      mockDragGeometry();
+      const cardDelay = trayCard("a");
+      fireEvent.touchStart(cardDelay, { touches: [{ clientX: 220, clientY: 20, identifier: 1 }] });
+      act(() => {
+        vi.advanceTimersByTime(50);
+      });
+      delayView.rerender(<Live question={tsaMatching} matchUi="drag" locked onValue={onValueDelayLocked} />);
+      act(() => {
+        vi.advanceTimersByTime(150);
+      });
+      fireEvent.touchMove(cardDelay, { touches: [{ clientX: 30, clientY: 10, identifier: 1 }] });
+      expect(document.querySelector("[data-matching-drag-overlay]")).toBeNull();
+      fireEvent.touchEnd(cardDelay, { changedTouches: [{ clientX: 30, clientY: 10, identifier: 1 }], touches: [] });
+      act(() => {
+        vi.runOnlyPendingTimers();
+      });
+      expect(onValueDelayLocked).not.toHaveBeenCalled();
+      expect(within(slotBox("m2")).queryByText("a.")).toBeNull();
+      delayView.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("R1-6: đổi câu hỏi tại chỗ đặt lại trạng thái đang cầm và thông báo", async () => {
+    const user = userEvent.setup();
+    const nextQuestion: KitQuestion = { ...tsaMatching, id: "q-tsa-match-next" };
+    const { rerender } = render(<Live question={tsaMatching} matchUi="drag" />);
+    await waitForDragBoard();
+
+    await user.click(trayCard("a"));
+    expect(trayCard("a")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("matching-drag-live")).not.toHaveTextContent(/^$/);
+
+    rerender(<Live question={nextQuestion} matchUi="drag" />);
+    await waitForDragBoard();
+    expect(trayCard("a")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("matching-drag-live")).toHaveTextContent(/^$/);
   });
 });

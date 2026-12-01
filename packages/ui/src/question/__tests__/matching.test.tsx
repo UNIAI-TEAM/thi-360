@@ -54,12 +54,13 @@ describe("Câu Ghép đôi (AC-12)", () => {
   });
 
   // R1-5: các thẻ lựa chọn ở khay phải có tên truy cập riêng biệt, không trùng tên.
-  it("kéo thả: các thẻ ở khay có tên khác nhau", async () => {
+  it("kéo thả: các thẻ ở khay có tên truy cập khác nhau", async () => {
     render(<Live question={matching} matchUi="drag" />);
-    await screen.findByRole("region", { name: t.drag.trayLabel });
-    const cards = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-matching-card]"));
-    const names = cards.map((card) => (card.textContent ?? "").replace(/\s+/g, " ").trim());
-    expect(names).toHaveLength(3);
-    expect(new Set(names).size).toBe(3);
+    const tray = await screen.findByRole("region", { name: t.drag.trayLabel });
+    const cards = within(tray).getAllByRole("button");
+    expect(cards).toHaveLength(3);
+    expect(cards[0]).toHaveAccessibleName(`${t.drag.choicePrefix} a. Áp suất`);
+    expect(cards[1]).toHaveAccessibleName(`${t.drag.choicePrefix} b. Năng lượng`);
+    expect(cards[2]).toHaveAccessibleName(`${t.drag.choicePrefix} c. Công suất`);
   });
 });

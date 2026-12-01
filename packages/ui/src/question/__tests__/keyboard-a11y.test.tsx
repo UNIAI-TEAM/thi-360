@@ -100,6 +100,26 @@ describe("Bàn phím và tên truy cập (AC-17)", () => {
     expect(card2).toHaveAttribute("aria-pressed", "false");
 
     slot1.focus();
+    await user.keyboard("{Enter}");
+    const returnButton = screen.getByRole("button", { name: t.drag.returnToTray });
+    const card2Button = document.querySelector('[data-matching-card="r2"]') as HTMLButtonElement;
+    const card3Button = document.querySelector('[data-matching-card="r3"]') as HTMLButtonElement;
+    const slot2Button = document.querySelector('[data-matching-slot-button="l2"]') as HTMLButtonElement;
+
+    await user.keyboard("{ArrowUp}");
+    expect(card3Button).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    expect(card2Button).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    expect(returnButton).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(card2Button).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    expect(returnButton).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    expect(slot2Button).toHaveFocus();
+
+    slot1.focus();
     await user.keyboard("{Delete}");
     expect(onValue).toHaveBeenLastCalledWith({ pairs: { l1: null, l2: null } });
   });
