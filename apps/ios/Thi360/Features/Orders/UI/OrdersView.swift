@@ -144,14 +144,18 @@ struct OrdersView<DetailPane: View>: View {
                     .accessibilityIdentifier("orders.loading")
 
                 case .empty:
+                    let emptyTitle = PaymentStrings.text("orders.emptyTitle", locale: locale)
+                    let emptyDescription = PaymentStrings.text("orders.emptyDescription", locale: locale)
                     PaymentCard(identifier: "orders.empty") {
-                        Text(PaymentStrings.text("orders.emptyTitle", locale: locale))
+                        Text(emptyTitle)
                             .font(.headline)
                             .foregroundStyle(palette.textColor)
-                        Text(PaymentStrings.text("orders.emptyDescription", locale: locale))
+                            .questionProbe(id: "orders.empty.title", label: emptyTitle)
+                        Text(emptyDescription)
                             .font(.subheadline)
                             .foregroundStyle(palette.textSecondaryColor)
                             .fixedSize(horizontal: false, vertical: true)
+                            .questionProbe(id: "orders.empty.description", label: emptyDescription)
                     }
 
                 case .failed:

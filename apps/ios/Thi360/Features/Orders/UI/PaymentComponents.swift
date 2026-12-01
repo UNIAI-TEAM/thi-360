@@ -43,7 +43,7 @@ struct PaymentStatusChip: View {
                     .strokeBorder(foreground.opacity(0.22), lineWidth: 1)
             )
             .fixedSize(horizontal: false, vertical: true)
-            .modifier(OptionalAccessibilityIdentifier(identifier: identifier))
+            .modifier(InspectableIdentifier(identifier: identifier, label: text))
     }
 }
 
@@ -68,7 +68,7 @@ struct PaymentCard<Content: View>: View {
                 .strokeBorder(palette.borderColor, lineWidth: 1)
         )
         .accessibilityElement(children: .contain)
-        .modifier(OptionalAccessibilityIdentifier(identifier: identifier))
+        .modifier(InspectableIdentifier(identifier: identifier))
     }
 }
 
@@ -139,7 +139,7 @@ struct PaymentBanner<Actions: View>: View {
                 .strokeBorder(foreground.opacity(0.28), lineWidth: 1)
         )
         .accessibilityElement(children: .contain)
-        .modifier(OptionalAccessibilityIdentifier(identifier: identifier))
+        .modifier(InspectableIdentifier(identifier: identifier))
     }
 }
 
@@ -186,7 +186,7 @@ struct PaymentPrimaryButton: View {
                 .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
-        .modifier(OptionalAccessibilityIdentifier(identifier: identifier))
+        .modifier(InspectableIdentifier(identifier: identifier, label: title))
     }
 }
 
@@ -226,7 +226,7 @@ struct PaymentSecondaryButton: View {
         }
         .buttonStyle(.plain)
         .disabled(isDisabled)
-        .modifier(OptionalAccessibilityIdentifier(identifier: identifier))
+        .modifier(InspectableIdentifier(identifier: identifier, label: title))
     }
 }
 
@@ -264,7 +264,7 @@ struct PaymentDestructiveButton: View {
         }
         .buttonStyle(.plain)
         .disabled(isDisabled || isLoading)
-        .modifier(OptionalAccessibilityIdentifier(identifier: identifier))
+        .modifier(InspectableIdentifier(identifier: identifier, label: title))
     }
 }
 
@@ -304,7 +304,7 @@ struct PaymentKeyValueRow: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(OptionalAccessibilityIdentifier(identifier: identifier))
+        .modifier(InspectableIdentifier(identifier: identifier, label: label))
     }
 }
 
@@ -484,12 +484,15 @@ struct PaymentToastBanner: View {
     }
 }
 
-private struct OptionalAccessibilityIdentifier: ViewModifier {
+private struct InspectableIdentifier: ViewModifier {
     let identifier: String?
+    var label = ""
 
     func body(content: Content) -> some View {
         if let identifier {
-            content.accessibilityIdentifier(identifier)
+            content
+                .accessibilityIdentifier(identifier)
+                .questionProbe(id: identifier, label: label)
         } else {
             content
         }

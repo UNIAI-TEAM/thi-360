@@ -4,17 +4,19 @@ import XCTest
 
 @MainActor
 final class PendingOrderWithoutPaymentTests: XCTestCase {
-    private func identifiersAndStrings<V: View>(of view: V, height: CGFloat = 1400) -> (ids: [String], strings: [String]) {
-        let (window, controller) = HostedViewInspector.host(
+    private func renderedNodes<V: View>(of view: V, height: CGFloat = 1400) -> [String: QuestionInspectedNode] {
+        let inspector = QuestionInspectionSink()
+        let (window, _) = HostedViewInspector.host(
             view
                 .environment(\.brandPalette, .defaultLight)
-                .environment(\.statusPalette, .light),
+                .environment(\.statusPalette, .light)
+                .environment(\.questionInspector, inspector),
             size: CGSize(width: 390, height: height),
             settleSeconds: 0.12
         )
-        defer { window.isHidden = true }
-        let nodes = HostedViewInspector.collectNodes(in: controller.view, window: window)
-        return (nodes.map(\.identifier), HostedViewInspector.allStrings(in: controller.view, window: window))
+        let nodes = inspector.nodes
+        window.isHidden = true
+        return nodes
     }
 
     func testPendingOrderRowShowsOnlyCancelWithoutHoldLine() async throws {
@@ -35,7 +37,7 @@ final class PendingOrderWithoutPaymentTests: XCTestCase {
         }
         XCTAssertEqual(order.state, .PENDING_PAYMENT)
 
-        let rendered = identifiersAndStrings(
+        let nodes = renderedNodes(
             of: OrdersView(
                 viewModel: vm,
                 locale: .vi,
@@ -45,11 +47,20 @@ final class PendingOrderWithoutPaymentTests: XCTestCase {
             )
         )
 
-        XCTAssertTrue(rendered.ids.contains("orders.row.\(order.code).cancelButton"))
-        XCTAssertFalse(rendered.ids.contains("orders.row.\(order.code).payButton"))
-        XCTAssertTrue(rendered.strings.contains("Chờ thanh toán"))
-        XCTAssertFalse(rendered.strings.contains { $0.hasPrefix("Giữ giá tới") })
-        XCTAssertFalse(rendered.strings.contains("Tiếp tục thanh toán"))
+        XCTAssertEqual(nodes["orders.row.\(order.code).state"]?.label, "Chờ thanh toán")
+        XCTAssertEqual(nodes["orders.row.\(order.code).cancelButton"]?.label, "Hủy đơn")
+        XCTAssertNil(nodes["orders.row.\(order.code).payButton"])
+        XCTAssertFalse(nodes.values.contains { $0.label == "Tiếp tục thanh toán" })
+
+        let ordersViewSource = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Thi360/Features/Orders/UI/OrdersView.swift"),
+            encoding: .utf8
+        )
+        XCTAssertFalse(ordersViewSource.contains("expiresAt"), "Order rows must not render the hold-until line")
     }
 
     func testPendingOrderDetailShowsOnlyCancel() async throws {
@@ -67,7 +78,7 @@ final class PendingOrderWithoutPaymentTests: XCTestCase {
         await vm.load(isRefresh: false)
         XCTAssertEqual(vm.loadedOrder?.state, .PENDING_PAYMENT)
 
-        let rendered = identifiersAndStrings(
+        let nodes = renderedNodes(
             of: OrderDetailView(
                 viewModel: vm,
                 locale: .vi,
@@ -80,9 +91,9 @@ final class PendingOrderWithoutPaymentTests: XCTestCase {
             height: 1800
         )
 
-        XCTAssertTrue(rendered.ids.contains("orderDetail.cancelButton"))
-        XCTAssertFalse(rendered.ids.contains("orderDetail.payButton"))
-        XCTAssertFalse(rendered.strings.contains("Tiếp tục thanh toán"))
+        XCTAssertEqual(nodes["orderDetail.cancelButton"]?.label, "Hủy đơn")
+        XCTAssertNil(nodes["orderDetail.payButton"])
+        XCTAssertFalse(nodes.values.contains { $0.label == "Tiếp tục thanh toán" })
     }
 
     func testEmptyOrdersHasNewDescriptionAndNoButton() async throws {
@@ -100,7 +111,7 @@ final class PendingOrderWithoutPaymentTests: XCTestCase {
         await vm.loadFirstPage(isRefresh: false)
         XCTAssertEqual(vm.state, .empty)
 
-        let rendered = identifiersAndStrings(
+        let nodes = renderedNodes(
             of: OrdersView(
                 viewModel: vm,
                 locale: .vi,
@@ -110,9 +121,9 @@ final class PendingOrderWithoutPaymentTests: XCTestCase {
             )
         )
 
-        XCTAssertTrue(rendered.strings.contains("Bạn chưa có đơn nào"))
-        XCTAssertTrue(rendered.strings.contains("Các đơn hàng của tài khoản sẽ hiện ở đây."))
-        XCTAssertFalse(rendered.ids.contains("orders.exploreExamsButton"))
+        XCTAssertEqual(nodes["orders.empty.title"]?.label, "Bạn chưa có đơn nào")
+        XCTAssertEqual(nodes["orders.empty.description"]?.label, "Các đơn hàng của tài khoản sẽ hiện ở đây.")
+        XCTAssertNil(nodes["orders.exploreExamsButton"])
         XCTAssertEqual(
             PaymentStrings.text("orders.emptyDescription", locale: .en),
             "Your account's orders will appear here."
