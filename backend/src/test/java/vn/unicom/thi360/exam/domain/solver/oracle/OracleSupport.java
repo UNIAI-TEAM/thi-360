@@ -147,6 +147,7 @@ final class OracleSupport {
         List<ResolvedAnswerItem> items = new ArrayList<>(rawItems.size());
         Set<String> exactCodes = new HashSet<>();
         int exactSum = 0;
+        boolean hasAtLeast = false;
         for (int i = 0; i < rawItems.size(); i++) {
             DimensionQuota dq = rawItems.get(i);
             AnswerTerm term = quotas.terms().get(i);
@@ -156,10 +157,13 @@ final class OracleSupport {
             if (!term.atLeast()) {
                 exactCodes.add(dq.code());
                 exactSum += values[i];
+            } else {
+                hasAtLeast = true;
             }
         }
-        return new ResolvedAnswerQuotas(List.copyOf(items), Set.copyOf(exactCodes), exactSum,
-                total - exactSum);
+        // Đặc tả R-5: danh sách chỉ có "Đúng" phải có tổng bằng số câu (REST = 0); lệch là bất khả thi (REST âm).
+        int restTarget = hasAtLeast ? total - exactSum : (exactSum == total ? 0 : -1);
+        return new ResolvedAnswerQuotas(List.copyOf(items), Set.copyOf(exactCodes), exactSum, restTarget);
     }
 
     static UnitAnswerClass classifyUnitForAnswer(ResolvedAnswerQuotas aq, CountingUnit unit) {

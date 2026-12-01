@@ -232,6 +232,30 @@ class TsaSolverOracleTest {
                 .contains("TOPIC_MATRIX_DOUBLE_ASSIGNED", "TOPIC_MATRIX_UNDER_MIN");
     }
 
+    @Test
+    @DisplayName("danh sách toàn \"Đúng\" (hai và ba tham số) có tổng nhỏ hơn số câu: oracle, bộ giải, validator cùng từ chối")
+    void exactOnlyListsBelowTotalAreInfeasibleEverywhere() {
+        List<PathCandidate> pool = List.of(sa("i1", "INTEGER"), sa("i2", "INTEGER"),
+                new PathCandidate("tf1", 1, null, null, List.of(CountingUnit.standalone("TRUE_FALSE", "G10", "NB", BigDecimal.ONE))),
+                new PathCandidate("tf2", 1, null, null, List.of(CountingUnit.standalone("TRUE_FALSE", "G10", "NB", BigDecimal.ONE))));
+        CandidateSource src = g -> pool;
+        List<SubjectQuota.AnswerQuotas> lists = List.of(
+                new SubjectQuota.AnswerQuotas(List.of(new DimensionQuota("SHORT_ANSWER", 2)), QuotaUnit.COUNT),
+                new SubjectQuota.AnswerQuotas(List.of(new DimensionQuota("SHORT_ANSWER", 2)), QuotaUnit.COUNT,
+                        List.of(new AnswerTerm(Set.of("INTEGER"), false))));
+        for (SubjectQuota.AnswerQuotas aq : lists) {
+            SectionOnPath sec = new SectionOnPath("MATH", "sec-x", 4, new SubjectQuota(aq, null),
+                    List.of(GroupQuota.single("g", 4)));
+            assertThat(oracle.solveSubpath(List.of(sec), src)).isFalse();
+            assertThat(solver.solvePath(SolvePath.of(0, List.of(sec)), src, SolveMode.check()).status())
+                    .isEqualTo(SolveStatus.INVALID);
+            PathResult forged = PathResult.valid(SolvePath.of(0, List.of(sec)), List.of(new SubjectWitness("MATH", 4,
+                    List.of(new GroupWitness("g", List.of(new QuestionPick("i1", 1), new QuestionPick("i2", 1),
+                            new QuestionPick("tf1", 1), new QuestionPick("tf2", 1)))))));
+            assertThat(codes(validator.validate(forged, src))).contains("SUBJECT_ANSWER_UNDECLARED");
+        }
+    }
+
     private static PathCandidate sa(String id, String format) {
         return new PathCandidate(id, 1, null, null, List.of(
                 new CountingUnit(null, "SHORT_ANSWER", "G10", "NB", List.of(), List.of(),

@@ -138,75 +138,91 @@ final class SubproblemSolver {
     }
 
     /**
-     * The TSA constraint that makes an infeasible section infeasible (R-5 diagnosis): the set total, then an
-     * "Ít nhất" item, then a topic matrix cell; each is named when ignoring it lets the search succeed (a single
-     * item or cell first, else the first of the kind). Null when none does, or when the deadline hit while
-     * diagnosing (the proof of infeasibility stands).
+     * The TSA constraint that makes an infeasible section infeasible (R-5 diagnosis): a set total, then an "Ít nhất"
+     * item, then a topic matrix cell, each family through {@link #blame}. Null when no family is to blame, or when
+     * the deadline hit while diagnosing (the proof of infeasibility stands).
      */
     private QuotaRef blamedTsaConstraint(Prep.SubproblemContext ctx) {
+        int nS = ctx.sections().size();
+        int rCount = ctx.reqs().size();
+        List<Integer> totals = new ArrayList<>();
+        for (int s = 0; s < nS; s++) {
+            if (ctx.sections().get(s).setTotal() != null) totals.add(s);
+        }
+        List<Integer> minimums = new ArrayList<>();
+        for (int r = 0; r < rCount; r++) {
+            if (ctx.reqs().get(r).minimum()) minimums.add(r);
+        }
+        List<int[]> cells = new ArrayList<>();
+        for (int s = 0; s < nS; s++) {
+            List<TopicCell> declared = ctx.sections().get(s).subjectQuota().topicMatrix();
+            for (int c = 0; c < declared.size(); c++) {
+                if (declared.get(c).min() > 0) cells.add(new int[]{s, c});
+            }
+        }
         try {
-            for (int s = 0; s < ctx.sections().size(); s++) {
-                if (ctx.sections().get(s).setTotal() != null) {
-                    if (new PathSearch(ctx, deadlineCheck, new PathSearch.Relaxation(null, true, null, null))
-                            .solve() != null) {
-                        return setTotalRef(ctx, s);
+            QuotaRef blamed = blame(ctx, totals.size(), mask -> {
+                boolean[] relaxed = new boolean[nS];
+                for (int i = 0; i < mask.length; i++) relaxed[totals.get(i)] = mask[i];
+                return new PathSearch.Relaxation(null, relaxed, null, null);
+            }, i -> setTotalRef(ctx, totals.get(i)));
+            if (blamed == null) {
+                blamed = blame(ctx, minimums.size(), mask -> {
+                    boolean[] relaxed = new boolean[rCount];
+                    for (int i = 0; i < mask.length; i++) relaxed[minimums.get(i)] = mask[i];
+                    return new PathSearch.Relaxation(null, null, relaxed, null);
+                }, i -> ctx.reqRefs().get(minimums.get(i)));
+            }
+            if (blamed == null) {
+                blamed = blame(ctx, cells.size(), mask -> {
+                    boolean[][] relaxed = new boolean[nS][];
+                    for (int s = 0; s < nS; s++) {
+                        relaxed[s] = new boolean[ctx.sections().get(s).subjectQuota().topicMatrix().size()];
                     }
-                    break;
-                }
+                    for (int i = 0; i < mask.length; i++) relaxed[cells.get(i)[0]][cells.get(i)[1]] = mask[i];
+                    return new PathSearch.Relaxation(null, null, null, relaxed);
+                }, i -> cellRef(ctx, cells.get(i)[0],
+                        ctx.sections().get(cells.get(i)[0]).subjectQuota().topicMatrix().get(cells.get(i)[1])));
             }
-            int rCount = ctx.reqs().size();
-            boolean[] allMinimums = new boolean[rCount];
-            int firstMinimum = -1;
-            for (int r = 0; r < rCount; r++) {
-                allMinimums[r] = ctx.reqs().get(r).minimum();
-                if (allMinimums[r] && firstMinimum < 0) firstMinimum = r;
-            }
-            if (firstMinimum >= 0
-                    && new PathSearch(ctx, deadlineCheck, new PathSearch.Relaxation(null, false, allMinimums, null))
-                            .solve() != null) {
-                for (int r = 0; r < rCount; r++) {
-                    if (!allMinimums[r]) continue;
-                    boolean[] one = new boolean[rCount];
-                    one[r] = true;
-                    if (new PathSearch(ctx, deadlineCheck, new PathSearch.Relaxation(null, false, one, null))
-                            .solve() != null) {
-                        return ctx.reqRefs().get(r);
-                    }
-                }
-                return ctx.reqRefs().get(firstMinimum);
-            }
-            int nS = ctx.sections().size();
-            boolean[][] allCells = new boolean[nS][];
-            boolean anyCell = false;
-            for (int s = 0; s < nS; s++) {
-                allCells[s] = new boolean[ctx.sections().get(s).subjectQuota().topicMatrix().size()];
-                java.util.Arrays.fill(allCells[s], true);
-                anyCell |= allCells[s].length > 0;
-            }
-            if (anyCell && new PathSearch(ctx, deadlineCheck, new PathSearch.Relaxation(null, false, null, allCells))
-                    .solve() != null) {
-                QuotaRef first = null;
-                for (int s = 0; s < nS; s++) {
-                    List<TopicCell> cells = ctx.sections().get(s).subjectQuota().topicMatrix();
-                    for (int c = 0; c < cells.size(); c++) {
-                        if (cells.get(c).min() <= 0) continue;
-                        QuotaRef ref = cellRef(ctx, s, cells.get(c));
-                        if (first == null) first = ref;
-                        boolean[][] one = new boolean[nS][];
-                        one[s] = new boolean[cells.size()];
-                        one[s][c] = true;
-                        if (new PathSearch(ctx, deadlineCheck, new PathSearch.Relaxation(null, false, null, one))
-                                .solve() != null) {
-                            return ref;
-                        }
-                    }
-                }
-                return first;
-            }
+            return blamed;
         } catch (DeadlineHit e) {
             return null;
         }
-        return null;
+    }
+
+    /**
+     * The one of {@code m} constraints of a family to blame, or null when ignoring all of them still leaves the
+     * section infeasible. First a constraint whose relaxation alone suffices; when two or more fail together, the
+     * earliest {@code i} such that relaxing constraints {@code i..m-1} suffices, so a constraint the section can
+     * still meet together with the others before it is never named.
+     */
+    private QuotaRef blame(Prep.SubproblemContext ctx, int m,
+            java.util.function.Function<boolean[], PathSearch.Relaxation> relax,
+            java.util.function.IntFunction<QuotaRef> ref) {
+        if (m == 0) {
+            return null;
+        }
+        boolean[] all = new boolean[m];
+        java.util.Arrays.fill(all, true);
+        if (new PathSearch(ctx, deadlineCheck, relax.apply(all)).solve() == null) {
+            return null;
+        }
+        for (int i = 0; i < m; i++) {
+            boolean[] one = new boolean[m];
+            one[i] = true;
+            if (new PathSearch(ctx, deadlineCheck, relax.apply(one)).solve() != null) {
+                return ref.apply(i);
+            }
+        }
+        boolean[] suffix = new boolean[m];
+        suffix[m - 1] = true;
+        for (int i = m - 2; i >= 1; i--) {
+            suffix[i] = true;
+            if (new PathSearch(ctx, deadlineCheck, relax.apply(suffix)).solve() != null) {
+                return ref.apply(i);
+            }
+        }
+        return ref.apply(0);
     }
 
     private static QuotaRef setTotalRef(Prep.SubproblemContext ctx, int s) {
@@ -291,6 +307,7 @@ final class SubproblemSolver {
         long[] supply = new long[rCount];
         java.util.Set<String> countedForSubject = new java.util.HashSet<>();
         int scans = 0;
+        boolean[][] setCounts = new boolean[nG][];
         for (int g = 0; g < nG; g++) {
             deadlineCheck.run();
             int groupUnits = ctx.groups().get(g).units();
@@ -353,7 +370,7 @@ final class SubproblemSolver {
             }
             if (ctx.groups().get(g).group().kind() == GroupQuota.GroupKind.RANGED_SET) {
                 GroupQuota.SetRange range = ctx.groups().get(g).group().setRange();
-                boolean[] counts = setCounts(ctx, g);
+                boolean[] counts = setCounts(ctx, g, setCounts);
                 boolean fits = false;
                 for (int k = range.minSets(); k <= range.maxSets() && k < counts.length; k++) {
                     fits |= counts[k];
@@ -382,7 +399,7 @@ final class SubproblemSolver {
                 return new Shortage(owner, ctx.reqRefs().get(r));
             }
         }
-        QuotaRef sets = setTotalShortage(ctx);
+        QuotaRef sets = setTotalShortage(ctx, setCounts);
         if (sets != null) {
             return new Shortage(null, sets);
         }
@@ -395,32 +412,45 @@ final class SubproblemSolver {
 
     /**
      * {@code counts[k]}: k usable candidates of set group {@code g} have exactly the group's units together, so the
-     * group can be filled with k sets on its own (0/1 knapsack over the candidates, identity ignored).
+     * group can be filled with k sets on its own (bounded knapsack over set sizes, identity ignored). Kept in
+     * {@code memo[g]}.
      */
-    private boolean[] setCounts(Prep.SubproblemContext ctx, int g) {
+    private boolean[] setCounts(Prep.SubproblemContext ctx, int g, boolean[][] memo) {
+        if (memo[g] != null) {
+            return memo[g];
+        }
         GroupQuota group = ctx.groups().get(g).group();
         int units = ctx.groups().get(g).units();
         int maxK = group.kind() == GroupQuota.GroupKind.SET ? group.setCount()
                 : group.kind() == GroupQuota.GroupKind.RANGED_SET ? Math.min(units, group.setRange().maxSets()) : units;
-        boolean[][] reach = new boolean[maxK + 1][units + 1];
-        reach[0][0] = true;
+        int[] freq = new int[units + 1];
         for (int i = 0; i < ctx.cands().get(g).size(); i++) {
             if ((i & 0x3FF) == 0) deadlineCheck.run();
-            if (!ctx.usable()[g][i]) continue;
             int size = ctx.units()[g][i];
-            for (int k = maxK; k >= 1; k--) {
-                for (int sum = units; sum >= size; sum--) {
-                    reach[k][sum] |= reach[k - 1][sum - size];
+            if (ctx.usable()[g][i] && size >= 1 && size <= units) freq[size]++;
+        }
+        boolean[][] reach = new boolean[maxK + 1][units + 1];
+        reach[0][0] = true;
+        int steps = 0;
+        for (int size = 1; size <= units; size++) {
+            int copies = Math.min(freq[size], Math.min(maxK, units / size));
+            for (int copy = 0; copy < copies; copy++) {
+                for (int k = maxK; k >= 1; k--) {
+                    for (int sum = units; sum >= size; sum--) {
+                        if ((steps++ & 0x3FF) == 0) deadlineCheck.run();
+                        reach[k][sum] |= reach[k - 1][sum - size];
+                    }
                 }
             }
         }
         boolean[] counts = new boolean[maxK + 1];
         for (int k = 0; k <= maxK; k++) counts[k] = reach[k][units];
+        memo[g] = counts;
         return counts;
     }
 
     /** A section whose set groups cannot together take a number of sets within its {@link SectionOnPath.SetTotal}. */
-    private QuotaRef setTotalShortage(Prep.SubproblemContext ctx) {
+    private QuotaRef setTotalShortage(Prep.SubproblemContext ctx, boolean[][] memo) {
         for (int s = 0; s < ctx.sections().size(); s++) {
             SectionOnPath.SetTotal total = ctx.sections().get(s).setTotal();
             if (total == null) continue;
@@ -428,7 +458,7 @@ final class SubproblemSolver {
             for (int g = 0; g < ctx.groups().size(); g++) {
                 GroupQuota group = ctx.groups().get(g).group();
                 if (ctx.sectionOf()[g] != s || group.kind() == GroupQuota.GroupKind.SINGLE) continue;
-                boolean[] counts = setCounts(ctx, g);
+                boolean[] counts = setCounts(ctx, g, memo).clone();
                 if (group.kind() == GroupQuota.GroupKind.RANGED_SET) {
                     for (int k = 0; k < counts.length; k++) {
                         counts[k] &= k >= group.setRange().minSets();
@@ -455,8 +485,9 @@ final class SubproblemSolver {
 
     /**
      * A topic matrix cell the usable source of its section cannot fill: alone (fewer matching units than its
-     * minimum), or jointly (every unit fills at most one cell, so the first cell the maximum assignment over the
-     * whole usable source leaves short is named). Each candidate counts once per section.
+     * minimum), or jointly (every unit fills at most one cell): then a cell whose removal lets the others fit, else
+     * the earliest {@code i} such that removing cells {@code i..m-1} does, as {@link #blame}. Each candidate counts
+     * once per section.
      */
     private QuotaRef cellShortage(Prep.SubproblemContext ctx) {
         for (int s = 0; s < ctx.sections().size(); s++) {
@@ -476,36 +507,56 @@ final class SubproblemSolver {
                     }
                 }
             }
-            int unitBase = 1;
-            int cellBase = unitBase + units.size();
-            int sink = cellBase + cells.size();
-            MaxFlow.Dinic flow = new MaxFlow.Dinic(sink + 1);
-            int[] cellEdges = new int[cells.size()];
-            for (int c = 0; c < cells.size(); c++) {
+            int m = cells.size();
+            boolean[][] matches = new boolean[m][units.size()];
+            int steps = 0;
+            for (int c = 0; c < m; c++) {
                 int supply = 0;
-                for (CountingUnit unit : units) {
-                    if (cells.get(c).matches(unit)) supply++;
+                for (int u = 0; u < units.size(); u++) {
+                    if ((steps++ & 0x3FF) == 0) deadlineCheck.run();
+                    matches[c][u] = cells.get(c).matches(units.get(u));
+                    if (matches[c][u]) supply++;
                 }
                 if (supply < cells.get(c).min()) {
                     return cellRef(ctx, s, cells.get(c));
                 }
-                cellEdges[c] = flow.addEdge(cellBase + c, sink, cells.get(c).min());
             }
-            for (int u = 0; u < units.size(); u++) {
-                if ((u & 0x3FF) == 0) deadlineCheck.run();
-                flow.addEdge(0, unitBase + u, 1);
-                for (int c = 0; c < cells.size(); c++) {
-                    if (cells.get(c).matches(units.get(u))) flow.addEdge(unitBase + u, cellBase + c, 1);
-                }
+            boolean[] dropped = new boolean[m];
+            if (cellsFit(cells, matches, units.size(), dropped)) continue;
+            int blamed = 0;
+            for (int c = 0; c < m && blamed == 0; c++) {
+                boolean[] one = new boolean[m];
+                one[c] = true;
+                if (cellsFit(cells, matches, units.size(), one)) blamed = c + 1;
             }
-            flow.maxFlow(0, sink, deadlineCheck);
-            for (int c = 0; c < cells.size(); c++) {
-                if (flow.flow(cellEdges[c]) < cells.get(c).min()) {
-                    return cellRef(ctx, s, cells.get(c));
-                }
+            for (int c = m - 1; c >= 1 && blamed == 0; c--) {
+                dropped[c] = true;
+                if (c < m - 1 && cellsFit(cells, matches, units.size(), dropped)) blamed = c + 1;
             }
+            return cellRef(ctx, s, cells.get(Math.max(blamed - 1, 0)));
         }
         return null;
+    }
+
+    /** The cells not {@code dropped} can all reach their minimum together, every unit filling at most one cell. */
+    private boolean cellsFit(List<TopicCell> cells, boolean[][] matches, int units, boolean[] dropped) {
+        int cellBase = 1 + units;
+        int sink = cellBase + cells.size();
+        MaxFlow.Dinic flow = new MaxFlow.Dinic(sink + 1);
+        long need = 0;
+        for (int c = 0; c < cells.size(); c++) {
+            if (dropped[c]) continue;
+            need += cells.get(c).min();
+            flow.addEdge(cellBase + c, sink, cells.get(c).min());
+        }
+        for (int u = 0; u < units; u++) {
+            if ((u & 0x3FF) == 0) deadlineCheck.run();
+            flow.addEdge(0, 1 + u, 1);
+            for (int c = 0; c < cells.size(); c++) {
+                if (!dropped[c] && matches[c][u]) flow.addEdge(1 + u, cellBase + c, 1);
+            }
+        }
+        return flow.maxFlow(0, sink, deadlineCheck) == need;
     }
 
     /** Nhóm g có ít nhất một chỉ tiêu riêng (ô, năng lực, nhóm MAPID, chủ đề) ngoài TỔNG/phân hoạch môn. */

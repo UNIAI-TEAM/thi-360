@@ -333,4 +333,49 @@ class RangedSetTest {
         assertThat(result.status()).isEqualTo(SolveStatus.UNCONFIRMED);
         assertThat(result.reason()).isEqualTo(SolveReason.DEADLINE_EXCEEDED);
     }
+
+    @Test
+    void mergedSectionsBlameTheSectionWhoseSetTotalFails() {
+        SectionOnPath ok = new SectionOnPath("LY", "LY-S0", 4, SubjectQuota.NONE,
+                List.of(GroupQuota.set("g0", 1, 4, null)), null, new SectionOnPath.SetTotal(1, 2));
+        SectionOnPath failing = new SectionOnPath("LY", "LY-S1", 4, SubjectQuota.NONE,
+                List.of(GroupQuota.rangedSet("g1", 4, new GroupQuota.SetRange(1, 2, 2, 4), null)), null,
+                new SectionOnPath.SetTotal(1, 1));
+        PathCandidate four = setOfSize("s4", 4);
+        Map<String, List<PathCandidate>> pools = Map.of(
+                "g0", List.of(four), "g1", List.of(four, setOfSize("s2a", 2), setOfSize("s2b", 2)));
+
+        PathResult result = new PaperSolver().solvePath(SolvePath.of(0, List.of(ok, failing)),
+                g -> pools.get(g.groupId()), SolveMode.check());
+
+        assertThat(result.status()).isEqualTo(SolveStatus.INVALID);
+        assertThat(result.failingQuota()).isEqualTo(new QuotaRef("LY", "LY-S1", "SET_TOTAL", "1-1"));
+    }
+
+    @Test
+    void deadlineInsideTheSetCountScanIsUnconfirmed() {
+        GroupQuota flexible = new GroupQuota("flex", GroupQuota.GroupKind.FLEXIBLE_SET, 200,
+                null, null, null, null, null, List.of(), List.of(), null, null);
+        SectionOnPath section = new SectionOnPath("LY", "LY-S", 200, SubjectQuota.NONE,
+                List.of(flexible), null, new SectionOnPath.SetTotal(201, 201));
+        List<PathCandidate> pool = IntStream.range(0, 500).mapToObj(i -> setOfSize("s" + i, 1)).toList();
+        int[] checks = {0};
+        java.time.Clock clock = new java.time.Clock() {
+            @Override public java.time.ZoneId getZone() { return java.time.ZoneId.of("UTC"); }
+            @Override public java.time.Clock withZone(java.time.ZoneId zone) { return this; }
+            @Override public java.time.Instant instant() {
+                boolean inScan = StackWalker.getInstance().walk(frames -> frames.anyMatch(f ->
+                        f.getClassName().equals(SubproblemSolver.class.getName())
+                                && f.getMethodName().equals("setCounts")));
+                return inScan && ++checks[0] >= 2 ? java.time.Instant.EPOCH.plusSeconds(60) : java.time.Instant.EPOCH;
+            }
+        };
+
+        PathResult result = new PaperSolver(SolverLimits.defaults(), clock)
+                .solvePath(path(section), g -> pool, SolveMode.check());
+
+        assertThat(checks[0]).isGreaterThanOrEqualTo(2);
+        assertThat(result.status()).isEqualTo(SolveStatus.UNCONFIRMED);
+        assertThat(result.reason()).isEqualTo(SolveReason.DEADLINE_EXCEEDED);
+    }
 }

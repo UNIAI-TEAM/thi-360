@@ -294,4 +294,31 @@ class TopicMatrixTest {
         assertThat(solver.solvePath(path(capAllowsTwo), source(twoX), SolveMode.check()).status())
                 .isEqualTo(SolveStatus.VALID);
     }
+
+    @Test
+    void jointFailureOfTwoLaterCellsNeverBlamesASatisfiedEarlierCell() {
+        List<TopicCell> cells = List.of(
+                new TopicCell("row-0", Set.of("n0"), "G10", "NB", 1),
+                new TopicCell("row-1", Set.of("n1"), "G10", "NB", 1),
+                new TopicCell("row-2", Set.of("n2"), "G10", "NB", 1));
+        SubjectQuota quota = new SubjectQuota(null, new MatrixQuota.Separate(
+                List.of(new DimensionQuota("G10", 1), new DimensionQuota("G11", 1)),
+                List.of(new DimensionQuota("NB", 2)), QuotaUnit.COUNT),
+                List.of(), List.of(), List.of(), false, cells);
+        SectionOnPath section = new SectionOnPath("HOA", "HOA-S", 2, quota,
+                List.of(GroupQuota.single("ga", 1), GroupQuota.single("gb", 1)));
+        java.util.Map<String, List<PathCandidate>> pools = java.util.Map.of(
+                "ga", List.of(ownUnit("q0", "G10", "n0")),
+                "gb", List.of(ownUnit("qOther", "G11", "nOther"), ownUnit("q1", "G10", "n1"), ownUnit("q2", "G10", "n2")));
+
+        PathResult result = new PaperSolver().solvePath(path(section), g -> pools.get(g.groupId()), SolveMode.check());
+
+        assertThat(result.status()).isEqualTo(SolveStatus.INVALID);
+        assertThat(result.failingQuota()).isEqualTo(new QuotaRef("HOA", "HOA-S", "TOPIC_CELL", "row-1/NB"));
+    }
+
+    private static PathCandidate ownUnit(String id, String grade, String node) {
+        return new PathCandidate(id, 1, null, null, List.of(new CountingUnit(null, "SINGLE_CHOICE", grade, "NB",
+                List.of(node), List.of(), null, null, null, grade, "NB")));
+    }
 }

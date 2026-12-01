@@ -720,4 +720,30 @@ class AnswerAtLeastTest {
                     List.of(exact(), atLeast(INTEGER, DECIMAL, FRACTION))));
         }
     }
+
+    @Test
+    void jointFailureOfTwoLaterAtLeastItemsNeverBlamesASatisfiedEarlierItem() {
+        SubjectQuota.AnswerQuotas answers = new SubjectQuota.AnswerQuotas(
+                List.of(dim(SC, 1), dim(SA, 1), dim(SA, 1), dim(SA, 1)), QuotaUnit.COUNT,
+                List.of(exact(), atLeast(INTEGER), atLeast(DECIMAL), atLeast(FRACTION)));
+        SubjectQuota quota = new SubjectQuota(answers, new MatrixQuota.Separate(
+                List.of(dim("G10", 2), dim("G11", 1)), List.of(dim("NB", 3)), QuotaUnit.COUNT));
+        SectionOnPath section = new SectionOnPath("HOA", "HOA-S", 3, quota,
+                List.of(GroupQuota.single("ga", 2), GroupQuota.single("gb", 1)));
+        Map<String, List<PathCandidate>> pools = Map.of(
+                "ga", List.of(graded("sc0", SC, null, "G10"), graded("saInt", SA, INTEGER, "G10")),
+                "gb", List.of(graded("tf0", "TRUE_FALSE", null, "G11"), graded("saDec", SA, DECIMAL, "G10"),
+                        graded("saFrac", SA, FRACTION, "G10")));
+
+        PathResult result = new PaperSolver().solvePath(path(section), g -> pools.get(g.groupId()), SolveMode.check());
+
+        assertThat(result.status()).isEqualTo(SolveStatus.INVALID);
+        assertThat(result.failingQuota())
+                .isEqualTo(new QuotaRef("HOA", "HOA-S", "ANSWER_AT_LEAST", "SHORT_ANSWER{DECIMAL}"));
+    }
+
+    private static PathCandidate graded(String id, String type, String format, String grade) {
+        return new PathCandidate(id, 1, null, null, List.of(new CountingUnit(null, type, grade, "NB", List.of(),
+                List.of(), null, null, format, null, null)));
+    }
 }

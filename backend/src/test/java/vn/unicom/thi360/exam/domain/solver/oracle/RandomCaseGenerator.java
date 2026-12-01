@@ -875,8 +875,10 @@ public final class RandomCaseGenerator {
         Set<String> saFormats = random.nextBoolean()
                 ? Set.of("INTEGER", "DECIMAL", "FRACTION")
                 : Set.of("DECIMAL", "FRACTION");
+        // một phần tư số ca là danh sách toàn "Đúng" có tập định dạng (REST = 0, tổng phải bằng số câu)
+        boolean allExact = random.nextInt(4) == 0;
         items.add(new DimensionQuota("SHORT_ANSWER", minSa));
-        terms.add(new AnswerTerm(saFormats, true));
+        terms.add(new AnswerTerm(saFormats, !allExact));
 
         boolean withSecondExact = random.nextBoolean() && total - exactQuota >= 2;
         if (withSecondExact) {

@@ -109,7 +109,7 @@ final class PathSearch {
 
     /** {@code relaxed[k]} true ignores cap k: only to tell which cap makes an infeasible section infeasible. */
     PathSearch(Prep.SubproblemContext ctx, Runnable deadlineCheck, boolean[] relaxed) {
-        this(ctx, deadlineCheck, new Relaxation(relaxed, false, null, null));
+        this(ctx, deadlineCheck, new Relaxation(relaxed, null, null, null));
     }
 
     /** A search that ignores the constraints {@code relaxation} names: only to tell which one makes a section infeasible. */
@@ -124,12 +124,16 @@ final class PathSearch {
      * Constraints a diagnostic search ignores. Each array is nullable (nothing relaxed).
      *
      * @param caps     {@code caps[k]}: cap k of {@link Prep.SubproblemContext#caps()}
-     * @param setTotal every section's {@link SectionOnPath.SetTotal}
+     * @param setTotals {@code setTotals[s]}: the {@link SectionOnPath.SetTotal} of section s
      * @param reqs     {@code reqs[r]}: the "Ít nhất" requirement r (only {@link Prep.Requirement#minimum()} ones)
      * @param cells    {@code cells[s][c]}: cell c of the topic matrix of section s
      */
-    record Relaxation(boolean[] caps, boolean setTotal, boolean[] reqs, boolean[][] cells) {
-        static final Relaxation NONE = new Relaxation(null, false, null, null);
+    record Relaxation(boolean[] caps, boolean[] setTotals, boolean[] reqs, boolean[][] cells) {
+        static final Relaxation NONE = new Relaxation(null, null, null, null);
+
+        boolean setTotal(int section) {
+            return setTotals != null && setTotals[section];
+        }
 
         boolean cell(int section, int cell) {
             return cells != null && cells[section] != null && cells[section][cell];
@@ -641,7 +645,7 @@ final class PathSearch {
             trackSets = ctx.groups().get(g).group().kind() == GroupQuota.GroupKind.RANGED_SET;
         }
         for (int s = 0; s < nS && !trackSets; s++) {
-            trackSets = !relaxation.setTotal() && ctx.sections().get(s).setTotal() != null;
+            trackSets = !relaxation.setTotal(s) && ctx.sections().get(s).setTotal() != null;
         }
         sets = NONE;
         secSets = NONE;
@@ -665,7 +669,7 @@ final class PathSearch {
         secMin = new int[nS];
         secMax = new int[nS];
         for (int s = 0; s < nS; s++) {
-            SectionOnPath.SetTotal total = relaxation.setTotal() ? null : ctx.sections().get(s).setTotal();
+            SectionOnPath.SetTotal total = relaxation.setTotal(s) ? null : ctx.sections().get(s).setTotal();
             secMin[s] = total == null ? 0 : total.min();
             secMax[s] = total == null ? Integer.MAX_VALUE : total.max();
         }

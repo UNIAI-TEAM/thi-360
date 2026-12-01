@@ -549,7 +549,7 @@ public final class WitnessValidator {
                             + ") banned from REST"));
                 } else {
                     restCount++;
-                    if (aq.restTarget() == 0) {
+                    if (aq.restTarget() <= 0) {
                         out.add(new Violation("SUBJECT_ANSWER_UNDECLARED", where
                                 + " picked unit of " + u.quotaAnswerType()
                                 + " outside declared EXACT quotas"));
