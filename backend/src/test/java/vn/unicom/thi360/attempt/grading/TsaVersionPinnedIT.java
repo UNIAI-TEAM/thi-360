@@ -129,9 +129,15 @@ class TsaVersionPinnedIT extends AbstractIntegrationTest {
         Attempt attempt1 = startAndAwaitOpen(student, grant.entitlementId());
         UUID session1 = claimSession(student, attempt1.getId(), false);
         Map<UUID, AttemptItem> items1 = itemsByQuestionId(attempt1.getId());
+        assertThat(items1.get(set.parentId()).getQuestionVersionNo()).isEqualTo(1);
         assertThat(items1.get(set.matchChildId()).getQuestionVersionNo()).isEqualTo(1);
 
         JsonNode stateBeforePublish = getStateOk(student, attempt1.getId());
+        assertThat(findStateItemByType(stateBeforePublish, "QUESTION_SET")
+                .path("questionBody")
+                .path("passage")
+                .asText())
+                .contains("Ngữ liệu dùng chung phiên bản A");
         JsonNode matchStateBefore = findStateItemByType(stateBeforePublish, "MATCHING");
         assertThat(matchStateBefore.path("content").asText()).contains("Ghép đôi phiên bản A");
 
@@ -155,6 +161,11 @@ class TsaVersionPinnedIT extends AbstractIntegrationTest {
         assertThat(session2).isNotEqualTo(session1);
 
         JsonNode stateAfterPublish = getStateOk(student, attempt1.getId());
+        assertThat(findStateItemByType(stateAfterPublish, "QUESTION_SET")
+                .path("questionBody")
+                .path("passage")
+                .asText())
+                .contains("Ngữ liệu dùng chung phiên bản A");
         JsonNode matchStateAfter = findStateItemByType(stateAfterPublish, "MATCHING");
         assertThat(matchStateAfter.path("content").asText()).contains("Ghép đôi phiên bản A");
         assertThat(matchStateAfter.path("questionBody").path("left").get(0).path("content").asText())
@@ -173,6 +184,11 @@ class TsaVersionPinnedIT extends AbstractIntegrationTest {
         JsonNode result1 = getResultOk(student, attempt1.getId());
         assertThat(result1.path("rawScore").decimalValue()).isEqualByComparingTo("3.00");
         JsonNode review1 = getReviewOk(student, attempt1.getId());
+        assertThat(findReviewItem(review1, items1.get(set.parentId()).getId())
+                .path("body")
+                .path("passage")
+                .asText())
+                .contains("Ngữ liệu dùng chung phiên bản A");
         JsonNode review1Match = findReviewItem(review1, items1.get(set.matchChildId()).getId());
         assertThat(review1Match.path("content").asText()).contains("Ghép đôi phiên bản A");
         assertThat(review1Match.path("solution").asText()).contains("Lời giải phiên bản A");
@@ -184,9 +200,15 @@ class TsaVersionPinnedIT extends AbstractIntegrationTest {
         Attempt attempt2 = startAndAwaitOpen(student, grant.entitlementId());
         UUID session2Attempt = claimSession(student, attempt2.getId(), false);
         Map<UUID, AttemptItem> items2 = itemsByQuestionId(attempt2.getId());
+        assertThat(items2.get(set.parentId()).getQuestionVersionNo()).isEqualTo(2);
         assertThat(items2.get(set.matchChildId()).getQuestionVersionNo()).isEqualTo(2);
 
         JsonNode state2 = getStateOk(student, attempt2.getId());
+        assertThat(findStateItemByType(state2, "QUESTION_SET")
+                .path("questionBody")
+                .path("passage")
+                .asText())
+                .contains("Ngữ liệu dùng chung phiên bản B");
         JsonNode state2Match = findStateItemByType(state2, "MATCHING");
         assertThat(state2Match.path("content").asText()).contains("Ghép đôi phiên bản B");
         assertThat(state2Match.path("questionBody").path("left").get(0).path("content").asText())
@@ -297,6 +319,11 @@ class TsaVersionPinnedIT extends AbstractIntegrationTest {
         assertThat(fullResultAfter.path("displayScore").decimalValue()).isEqualByComparingTo("2.00");
 
         JsonNode fullReviewAfter = getReviewOk(student, fullAttempt.getId());
+        assertThat(findReviewItem(fullReviewAfter, fullItems.get(set.parentId()).getId())
+                .path("body")
+                .path("passage")
+                .asText())
+                .contains("Ngữ liệu dùng chung phiên bản A");
         JsonNode tfRev = findReviewItem(fullReviewAfter, fullItems.get(set.tfChildId()).getId());
         JsonNode matchRev = findReviewItem(fullReviewAfter, fullItems.get(set.matchChildId()).getId());
         JsonNode scRev = findReviewItem(fullReviewAfter, fullItems.get(set.scChildId()).getId());
@@ -344,61 +371,46 @@ class TsaVersionPinnedIT extends AbstractIntegrationTest {
         insertChildRow(matchId, "TSA-VP-MA-" + matchId, "MATCHING", parentId, 1);
         insertChildRow(scId, "TSA-VP-SC-" + scId, "SINGLE_CHOICE", parentId, 2);
 
-        jdbc.update(
-                "INSERT INTO questionbank.question_version(question_id, version_no, snapshot) VALUES (?, 1, cast(? as jsonb))",
-                tfId, tfSnapshot());
-        jdbc.update(
-                "INSERT INTO questionbank.question_version(question_id, version_no, snapshot) VALUES (?, 1, cast(? as jsonb))",
-                matchId, matchingSnapshot("A", Map.of("l1", "r1", "l2", "r2", "l3", "r3")));
-        jdbc.update(
-                "INSERT INTO questionbank.question_version(question_id, version_no, snapshot) VALUES (?, 1, cast(? as jsonb))",
-                scId, scSnapshot());
-
-        String parentSnap = objectMapper.writeValueAsString(Map.of(
-                "content", "<p>Chùm TSA kiểm tra ghim phiên bản</p>",
-                "points", 3,
-                "body", Map.of(
-                        "type", "QUESTION_SET",
-                        "passage", "<p>Ngữ liệu dùng chung phiên bản A</p>",
-                        "children", List.of(
-                                Map.of("id", tfId.toString()),
-                                Map.of("id", matchId.toString()),
-                                Map.of("id", scId.toString())))));
-        jdbc.update(
-                "INSERT INTO questionbank.question_version(question_id, version_no, snapshot) VALUES (?, 1, cast(? as jsonb))",
-                parentId, parentSnap);
-
-        return new SetIds(parentId, tfId, matchId, scId);
+        SetIds set = new SetIds(parentId, tfId, matchId, scId);
+        insertSetVersion(set, 1, "A", Map.of("l1", "r1", "l2", "r2", "l3", "r3"));
+        return set;
     }
 
     private void publishVersionB(SetIds set) throws Exception {
-        jdbc.update(
-                "INSERT INTO questionbank.question_version(question_id, version_no, snapshot) VALUES (?, 2, cast(? as jsonb))",
-                set.tfChildId(), tfSnapshot());
-        jdbc.update(
-                "INSERT INTO questionbank.question_version(question_id, version_no, snapshot) VALUES (?, 2, cast(? as jsonb))",
-                set.matchChildId(), matchingSnapshot("B", Map.of("l1", "r2", "l2", "r3", "l3", "r1")));
-        jdbc.update(
-                "INSERT INTO questionbank.question_version(question_id, version_no, snapshot) VALUES (?, 2, cast(? as jsonb))",
-                set.scChildId(), scSnapshot());
-
-        String parentSnapV2 = objectMapper.writeValueAsString(Map.of(
-                "content", "<p>Chùm TSA kiểm tra ghim phiên bản</p>",
-                "points", 3,
-                "body", Map.of(
-                        "type", "QUESTION_SET",
-                        "passage", "<p>Ngữ liệu dùng chung phiên bản B</p>",
-                        "children", List.of(
-                                Map.of("id", set.tfChildId().toString()),
-                                Map.of("id", set.matchChildId().toString()),
-                                Map.of("id", set.scChildId().toString())))));
-        jdbc.update(
-                "INSERT INTO questionbank.question_version(question_id, version_no, snapshot) VALUES (?, 2, cast(? as jsonb))",
-                set.parentId(), parentSnapV2);
-
+        insertSetVersion(set, 2, "B", Map.of("l1", "r2", "l2", "r3", "l3", "r1"));
         for (UUID qId : List.of(set.parentId(), set.tfChildId(), set.matchChildId(), set.scChildId())) {
             jdbc.update("UPDATE questionbank.question SET current_version_no = 2 WHERE id = ?", qId);
         }
+    }
+
+    private void insertSetVersion(
+            SetIds set, int versionNo, String verLabel, Map<String, String> matchingPairs) throws Exception {
+        String tfContent = "<p>Đúng sai 4 mệnh đề</p>";
+        String matchContent = "<p>Ghép đôi phiên bản " + verLabel + "</p>";
+        String matchSolution = "<p>Lời giải phiên bản " + verLabel + "</p>";
+        String scContent = "<p>Một lựa chọn</p>";
+
+        Map<String, Object> tfBody = tfBody();
+        Map<String, Object> matchBody = matchingBody(verLabel, matchingPairs);
+        Map<String, Object> scBody = scBody();
+
+        insertQuestionVersion(set.tfChildId(), versionNo, childSnapshotJson(tfContent, null, tfBody));
+        insertQuestionVersion(set.matchChildId(), versionNo, childSnapshotJson(matchContent, matchSolution, matchBody));
+        insertQuestionVersion(set.scChildId(), versionNo, childSnapshotJson(scContent, null, scBody));
+
+        List<Map<String, Object>> embeddedChildren = List.of(
+                embeddedChild(set.tfChildId(), "TRUE_FALSE", tfContent, null, tfBody),
+                embeddedChild(set.matchChildId(), "MATCHING", matchContent, matchSolution, matchBody),
+                embeddedChild(set.scChildId(), "SINGLE_CHOICE", scContent, null, scBody));
+        insertQuestionVersion(set.parentId(), versionNo, parentSnapshotJson(verLabel, embeddedChildren));
+    }
+
+    private void insertQuestionVersion(UUID questionId, int versionNo, String snapshotJson) {
+        jdbc.update(
+                "INSERT INTO questionbank.question_version(question_id, version_no, snapshot) VALUES (?, ?, cast(? as jsonb))",
+                questionId,
+                versionNo,
+                snapshotJson);
     }
 
     private void insertChildRow(UUID id, String code, String type, UUID parentId, int position) {
@@ -408,54 +420,81 @@ class TsaVersionPinnedIT extends AbstractIntegrationTest {
                 id, code, type, parentId, position);
     }
 
-    private String tfSnapshot() throws Exception {
-        return objectMapper.writeValueAsString(Map.of(
-                "content", "<p>Đúng sai 4 mệnh đề</p>",
-                "points", 1,
-                "body", Map.of(
-                        "type", "TRUE_FALSE",
-                        "scoringMethod", "PER_STATEMENT",
-                        "statements", List.of(
-                                Map.of("id", "s1", "content", "S1", "answer", true, "points", 0.25),
-                                Map.of("id", "s2", "content", "S2", "answer", false, "points", 0.25),
-                                Map.of("id", "s3", "content", "S3", "answer", true, "points", 0.25),
-                                Map.of("id", "s4", "content", "S4", "answer", false, "points", 0.25)))));
+    private String childSnapshotJson(
+            String content, String solution, Map<String, Object> body) throws Exception {
+        Map<String, Object> snap = new LinkedHashMap<>();
+        snap.put("content", content);
+        if (solution != null) {
+            snap.put("solution", solution);
+        }
+        snap.put("points", 1);
+        snap.put("body", body);
+        return objectMapper.writeValueAsString(snap);
     }
 
-    private String matchingSnapshot(String verLabel, Map<String, String> expectedPairs) throws Exception {
+    private Map<String, Object> embeddedChild(
+            UUID id, String type, String content, String solution, Map<String, Object> body) {
+        Map<String, Object> child = new LinkedHashMap<>();
+        child.put("id", id.toString());
+        child.put("type", type);
+        child.put("content", content);
+        if (solution != null) {
+            child.put("solution", solution);
+        }
+        child.put("points", 1);
+        child.put("body", body);
+        return child;
+    }
+
+    private String parentSnapshotJson(String verLabel, List<Map<String, Object>> children) throws Exception {
+        return objectMapper.writeValueAsString(Map.of(
+                "content", "<p>Chùm TSA kiểm tra ghim phiên bản</p>",
+                "points", 3,
+                "body", Map.of(
+                        "type", "QUESTION_SET",
+                        "passage", "<p>Ngữ liệu dùng chung phiên bản " + verLabel + "</p>",
+                        "blankNumberStart", 1,
+                        "children", children)));
+    }
+
+    private static Map<String, Object> tfBody() {
+        return Map.of(
+                "type", "TRUE_FALSE",
+                "scoringMethod", "PER_STATEMENT",
+                "statements", List.of(
+                        Map.of("id", "s1", "content", "S1", "answer", true, "points", 0.25),
+                        Map.of("id", "s2", "content", "S2", "answer", false, "points", 0.25),
+                        Map.of("id", "s3", "content", "S3", "answer", true, "points", 0.25),
+                        Map.of("id", "s4", "content", "S4", "answer", false, "points", 0.25)));
+    }
+
+    private static Map<String, Object> matchingBody(String verLabel, Map<String, String> expectedPairs) {
         List<Map<String, Object>> pairs = List.of(
                 Map.of("leftId", "l1", "rightId", expectedPairs.get("l1"), "points", 0.33),
                 Map.of("leftId", "l2", "rightId", expectedPairs.get("l2"), "points", 0.33),
                 Map.of("leftId", "l3", "rightId", expectedPairs.get("l3"), "points", 0.34));
-        return objectMapper.writeValueAsString(Map.of(
-                "content", "<p>Ghép đôi phiên bản " + verLabel + "</p>",
-                "solution", "<p>Lời giải phiên bản " + verLabel + "</p>",
-                "points", 1,
-                "body", Map.of(
-                        "type", "MATCHING",
-                        "reuseRight", false,
-                        "left", List.of(
-                                Map.of("id", "l1", "content", "Trái " + verLabel + "1"),
-                                Map.of("id", "l2", "content", "Trái " + verLabel + "2"),
-                                Map.of("id", "l3", "content", "Trái " + verLabel + "3")),
-                        "right", List.of(
-                                Map.of("id", "r1", "content", "Phải " + verLabel + "1"),
-                                Map.of("id", "r2", "content", "Phải " + verLabel + "2"),
-                                Map.of("id", "r3", "content", "Phải " + verLabel + "3")),
-                        "pairs", pairs)));
+        return Map.of(
+                "type", "MATCHING",
+                "reuseRight", false,
+                "left", List.of(
+                        Map.of("id", "l1", "content", "Trái " + verLabel + "1"),
+                        Map.of("id", "l2", "content", "Trái " + verLabel + "2"),
+                        Map.of("id", "l3", "content", "Trái " + verLabel + "3")),
+                "right", List.of(
+                        Map.of("id", "r1", "content", "Phải " + verLabel + "1"),
+                        Map.of("id", "r2", "content", "Phải " + verLabel + "2"),
+                        Map.of("id", "r3", "content", "Phải " + verLabel + "3")),
+                "pairs", pairs);
     }
 
-    private String scSnapshot() throws Exception {
-        return objectMapper.writeValueAsString(Map.of(
-                "content", "<p>Một lựa chọn</p>",
-                "points", 1,
-                "body", Map.of(
-                        "type", "SINGLE_CHOICE",
-                        "options", List.of(
-                                Map.of("id", "a", "content", "A", "correct", true),
-                                Map.of("id", "b", "content", "B", "correct", false),
-                                Map.of("id", "c", "content", "C", "correct", false),
-                                Map.of("id", "d", "content", "D", "correct", false)))));
+    private static Map<String, Object> scBody() {
+        return Map.of(
+                "type", "SINGLE_CHOICE",
+                "options", List.of(
+                        Map.of("id", "a", "content", "A", "correct", true),
+                        Map.of("id", "b", "content", "B", "correct", false),
+                        Map.of("id", "c", "content", "C", "correct", false),
+                        Map.of("id", "d", "content", "D", "correct", false)));
     }
 
     private UUID publishTsaSetExam(UUID subjectId) throws Exception {

@@ -807,15 +807,27 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
                 setNode.path("points").decimalValue());
 
         Map<String, UUID> childIdByKey = new LinkedHashMap<>();
-        List<Map<String, String>> childRefs = new ArrayList<>();
+        List<Map<String, Object>> embeddedChildren = new ArrayList<>();
         int pos = 0;
         for (JsonNode child : setNode.path("children")) {
             UUID childId = UUID.randomUUID();
             String key = child.path("key").asText();
             String type = child.path("type").asText();
             BigDecimal pts = child.path("points").decimalValue();
+            String childContent = child.path("content").asText();
+            Object childBody = objectMapper.convertValue(child.path("body"), Object.class);
             childIdByKey.put(key, childId);
-            childRefs.add(Map.of("id", childId.toString()));
+
+            Map<String, Object> embeddedChild = new LinkedHashMap<>();
+            embeddedChild.put("id", childId.toString());
+            embeddedChild.put("type", type);
+            embeddedChild.put("content", childContent);
+            embeddedChild.put("points", pts);
+            embeddedChild.put("body", childBody);
+            if (child.hasNonNull("solution")) {
+                embeddedChild.put("solution", child.path("solution").asText());
+            }
+            embeddedChildren.add(embeddedChild);
 
             jdbc.update(
                     "INSERT INTO questionbank.question(id, code, type, status, parent_id, position, points) "
@@ -827,9 +839,9 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
                     pos++,
                     pts);
             String childSnap = objectMapper.writeValueAsString(Map.of(
-                    "content", child.path("content").asText(),
+                    "content", childContent,
                     "points", pts,
-                    "body", objectMapper.convertValue(child.path("body"), Object.class)));
+                    "body", childBody));
             jdbc.update(
                     "INSERT INTO questionbank.question_version(question_id, version_no, snapshot) VALUES (?, 1, cast(? as jsonb))",
                     childId,
@@ -842,7 +854,8 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
                 "body", Map.of(
                         "type", "QUESTION_SET",
                         "passage", setNode.path("passage").asText(),
-                        "children", childRefs)));
+                        "blankNumberStart", 1,
+                        "children", embeddedChildren)));
         jdbc.update(
                 "INSERT INTO questionbank.question_version(question_id, version_no, snapshot) VALUES (?, 1, cast(? as jsonb))",
                 parentId,
@@ -985,29 +998,47 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
         return id;
     }
 
-    private UUID insertTrueFalse(UUID subjectId, String method) {
+    private UUID insertTrueFalse(UUID subjectId, String method) throws Exception {
+        boolean countTable = "COUNT_TABLE".equals(method);
+        if (!countTable && !"PER_STATEMENT".equals(method)) {
+            throw new IllegalArgumentException("Unsupported TRUE_FALSE scoringMethod: " + method);
+        }
         UUID id = UUID.randomUUID();
         createdQuestionIds.add(id);
         jdbc.update(
                 "INSERT INTO questionbank.question(id, code, type, status, subject_item_id, current_version_no, points) "
                         + "VALUES (?,?,'TRUE_FALSE','READY',?,1,1)",
                 id, "TSA-TF-" + id, subjectId);
-        String snapshot = """
-                {
-                  "content": "<p>TSA TF</p>",
-                  "points": 1,
-                  "body": {
-                    "type": "TRUE_FALSE",
-                    "scoringMethod": "%s",
-                    "statements": [
-                      {"id": "s1", "content": "S1", "answer": true,  "points": 0.25},
-                      {"id": "s2", "content": "S2", "answer": false, "points": 0.25},
-                      {"id": "s3", "content": "S3", "answer": true,  "points": 0.25},
-                      {"id": "s4", "content": "S4", "answer": false, "points": 0.25}
-                    ]
-                  }
-                }
-                """.formatted(method);
+
+        boolean[] answers = {true, false, true, false};
+        List<Map<String, Object>> statements = new ArrayList<>(4);
+        for (int i = 0; i < 4; i++) {
+            Map<String, Object> stmt = new LinkedHashMap<>();
+            stmt.put("id", "s" + (i + 1));
+            stmt.put("content", "S" + (i + 1));
+            stmt.put("answer", answers[i]);
+            if (!countTable) {
+                stmt.put("points", new BigDecimal("0.25"));
+            }
+            statements.add(stmt);
+        }
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("type", "TRUE_FALSE");
+        body.put("scoringMethod", method);
+        if (countTable) {
+            body.put("scoreTable", List.of(
+                    new BigDecimal("0.1"),
+                    new BigDecimal("0.25"),
+                    new BigDecimal("0.5"),
+                    BigDecimal.ONE));
+        }
+        body.put("statements", statements);
+
+        String snapshot = objectMapper.writeValueAsString(Map.of(
+                "content", "<p>TSA TF</p>",
+                "points", 1,
+                "body", body));
         jdbc.update(
                 "INSERT INTO questionbank.question_version(question_id, version_no, snapshot) VALUES (?, 1, cast(? as jsonb))",
                 id, snapshot);
