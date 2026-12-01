@@ -319,9 +319,20 @@ test("TSA AC-9: đổi tên TSA trong danh mục cập nhật bước 1 và danh
     await page.getByRole("option", { name: renamedVi }).click();
     await expect(page.getByRole("region", { name: "Tóm tắt" })).toContainText(renamedVi);
 
-    await page.goto(`${ADMIN_URL}/exams?q=${encodeURIComponent(`TSA-AC9-${RUN_ID}`)}`);
-    const table = page.getByRole("table", { name: "Danh sách bài thi" });
-    await expect(table.locator('[data-col="kind"]').filter({ hasText: renamedVi }).first()).toBeVisible();
+    // Cột Kỳ thi của danh sách ẩn khi khung hẹp hơn 66rem (exam-list-view.tsx), nên kiểm ở khổ 1440.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${ADMIN_URL}/exams`);
+    await page.getByRole("combobox", { name: "Kỳ thi", exact: true }).click();
+    await expect(page.getByRole("option", { name: renamedVi, exact: true })).toBeVisible();
+    await expect(page.getByRole("option", { name: original.nameVi, exact: true })).toHaveCount(0);
+    await expect(page.getByRole("option", { name: "TSA", exact: true })).toHaveCount(0);
+    await page.getByRole("option", { name: renamedVi, exact: true }).click();
+
+    const row = page
+      .getByRole("table", { name: "Danh sách bài thi" })
+      .getByRole("row")
+      .filter({ hasText: `TSA Catalog Check ${RUN_ID}` });
+    await expect(row.locator('[data-col="kind"]').filter({ hasText: renamedVi })).toBeVisible();
   } finally {
     const latest = await fetchTsaCatalogItem(admin.api, admin.headers);
     const restored = await admin.api.patch(`${ADMIN_URL}/api/v1/admin/catalog/items/${latest.id}`, {
@@ -346,7 +357,7 @@ test("TSA ma trận ảnh màn hình 8 ô: Bước 1 và trang môn cấu trúc 
   const elementOverflow = {
     scope: "main",
     allowAccessibleScroller: true,
-    ignore: "pre,input,textarea,select,.katex-display,nav.overflow-x-auto",
+    ignore: "pre,input,textarea,select,.katex-display,nav ul.overflow-x-auto",
   };
 
   const failures: string[] = [];
