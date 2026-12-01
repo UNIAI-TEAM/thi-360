@@ -253,7 +253,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "palette": { "presetId": "indigo-amber" },
+                                  "palette": { "presetId": "lavender-balanced" },
                                   "mode": "light",
                                   "version": 1
                                 }
@@ -266,7 +266,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "palette": { "presetId": "indigo-amber" },
+                                  "palette": { "presetId": "lavender-balanced" },
                                   "mode": "dark",
                                   "version": 0
                                 }
@@ -279,7 +279,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "palette": { "presetId": "slate-crimson" },
+                                  "palette": { "presetId": "rose-balanced" },
                                   "mode": "light",
                                   "version": 0
                                 }
@@ -576,7 +576,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "palette": { "presetId": "indigo-amber" },
+                                  "palette": { "presetId": "lavender-balanced" },
                                   "mode": "light",
                                   "version": 0
                                 }
@@ -591,7 +591,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
                                         {
-                                          "palette": { "presetId": "slate-crimson" },
+                                          "palette": { "presetId": "rose-balanced" },
                                           "mode": "dark",
                                           "version": 1
                                         }
@@ -602,7 +602,7 @@ class AppearanceApiIT extends AbstractIntegrationTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
                                         {
-                                          "palette": { "presetId": "sky-orange" },
+                                          "palette": { "presetId": "amber-balanced" },
                                           "mode": "light",
                                           "version": 1
                                         }

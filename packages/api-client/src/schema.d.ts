@@ -3939,12 +3939,12 @@ export interface components {
         AppearanceCustomColorsDto: {
             /**
              * @description Mã màu nhấn định dạng #RRGGBB
-             * @example #F59223
+             * @example #795832
              */
             accent: string;
             /**
              * @description Mã màu chính định dạng #RRGGBB
-             * @example #059669
+             * @example #386682
              */
             primary: string;
         };
@@ -3954,10 +3954,10 @@ export interface components {
             custom?: components["schemas"]["AppearanceCustomColorsDto"];
             /**
              * @description Mã bộ phối màu cố định hoặc 'custom'
-             * @example thi360-green
+             * @example ocean-balanced
              * @enum {string}
              */
-            presetId: "thi360-green" | "emerald-gold" | "charcoal-teal" | "navy-teal" | "blue-silver" | "sky-orange" | "indigo-amber" | "indigo-coral" | "slate-crimson" | "custom";
+            presetId: "ocean-balanced" | "navy-balanced" | "mint-balanced" | "rose-balanced" | "lavender-balanced" | "amber-balanced" | "ocean-harmonious" | "navy-harmonious" | "mint-harmonious" | "rose-harmonious" | "lavender-harmonious" | "amber-harmonious" | "ocean-tonal" | "navy-tonal" | "mint-tonal" | "rose-tonal" | "lavender-tonal" | "amber-tonal" | "custom";
         };
         /** @description Cấu hình giao diện toàn hệ thống */
         AppearanceResponse: {
