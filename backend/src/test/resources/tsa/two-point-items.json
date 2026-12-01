@@ -1,0 +1,84 @@
+{
+  "standaloneTrueFalse": {
+    "type": "TRUE_FALSE",
+    "points": 2,
+    "content": "<p>Two-point standalone TRUE_FALSE question</p>",
+    "body": {
+      "type": "TRUE_FALSE",
+      "scoringMethod": "PER_STATEMENT",
+      "statements": [
+        { "id": "s1", "content": "<p>Statement 1</p>", "answer": true, "points": 0.5 },
+        { "id": "s2", "content": "<p>Statement 2</p>", "answer": false, "points": 0.5 },
+        { "id": "s3", "content": "<p>Statement 3</p>", "answer": true, "points": 0.5 },
+        { "id": "s4", "content": "<p>Statement 4</p>", "answer": false, "points": 0.5 }
+      ]
+    }
+  },
+  "standaloneMatching": {
+    "type": "MATCHING",
+    "points": 2,
+    "content": "<p>Two-point standalone MATCHING question</p>",
+    "body": {
+      "type": "MATCHING",
+      "reuseRight": false,
+      "left": [
+        { "id": "l1", "content": "<p>Left 1</p>" },
+        { "id": "l2", "content": "<p>Left 2</p>" },
+        { "id": "l3", "content": "<p>Left 3</p>" }
+      ],
+      "right": [
+        { "id": "r1", "content": "<p>Right 1</p>" },
+        { "id": "r2", "content": "<p>Right 2</p>" },
+        { "id": "r3", "content": "<p>Right 3</p>" },
+        { "id": "r4", "content": "<p>Right 4</p>" }
+      ],
+      "pairs": [
+        { "leftId": "l1", "rightId": "r1", "points": 0.5 },
+        { "leftId": "l2", "rightId": "r2", "points": 0.5 },
+        { "leftId": "l3", "rightId": "r3", "points": 1.0 }
+      ]
+    }
+  },
+  "questionSet": {
+    "type": "QUESTION_SET",
+    "points": 3,
+    "content": "<p>Question set with a two-point child</p>",
+    "body": {
+      "type": "QUESTION_SET",
+      "passage": "<p>Shared passage for two-point child test</p>",
+      "children": [
+        {
+          "id": "00000000-0000-7000-8900-000000000001",
+          "type": "TRUE_FALSE",
+          "points": 2,
+          "content": "<p>Two-point child TRUE_FALSE question</p>",
+          "body": {
+            "type": "TRUE_FALSE",
+            "scoringMethod": "COUNT_TABLE",
+            "statements": [
+              { "id": "a", "content": "<p>Statement A</p>", "answer": true },
+              { "id": "b", "content": "<p>Statement B</p>", "answer": false },
+              { "id": "c", "content": "<p>Statement C</p>", "answer": true },
+              { "id": "d", "content": "<p>Statement D</p>", "answer": false }
+            ]
+          }
+        },
+        {
+          "id": "00000000-0000-7000-8900-000000000002",
+          "type": "SINGLE_CHOICE",
+          "points": 1,
+          "content": "<p>One-point child SINGLE_CHOICE question</p>",
+          "body": {
+            "type": "SINGLE_CHOICE",
+            "options": [
+              { "id": "opt1", "content": "<p>Option 1</p>", "correct": true },
+              { "id": "opt2", "content": "<p>Option 2</p>", "correct": false },
+              { "id": "opt3", "content": "<p>Option 3</p>", "correct": false },
+              { "id": "opt4", "content": "<p>Option 4</p>", "correct": false }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
