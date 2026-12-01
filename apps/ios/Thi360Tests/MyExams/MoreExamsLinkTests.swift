@@ -184,4 +184,66 @@ final class MoreExamsLinkTests: XCTestCase {
             XCTAssertEqual(MyExamsStrings.text(key, locale: .en), texts.en, key)
         }
     }
+
+    private func tapEmptyStateButton(isOnline: Bool, opener: RecordingOpener) async throws -> String? {
+        let feed = MyExamsFeed(accountId: "acc-more", api: PreviewEmptyMyExamsAPI(), clock: MyExamsManualClock())
+        await feed.loadOnAppear()
+        XCTAssertEqual(feed.loadState, .empty)
+        let screen = MyExamsScreen(
+            feed: feed,
+            router: AppRouter(initialDestination: .myExams),
+            locale: .vi,
+            showsBrandHeader: false,
+            webBaseURL: demoWebBaseURL,
+            openExternalURL: opener.open
+        )
+        let monitor = ConnectivityMonitor(initialIsOnline: isOnline, observer: StubNetworkPathObserver(), autoStart: false)
+        let inspector = QuestionInspectionSink()
+        let (window, _) = HostedViewInspector.host(
+            screen
+                .environment(\.brandPalette, .defaultLight)
+                .environment(\.statusPalette, .light)
+                .environment(\.connectivityMonitor, monitor)
+                .environment(\.questionInspector, inspector),
+            settleSeconds: 0.12
+        )
+        defer { window.isHidden = true }
+
+        let buttonID = "myExams.empty.moreExamsButton"
+        XCTAssertEqual(inspector.nodes[buttonID]?.isButton, true, "Empty state must render the See more exams button")
+        XCTAssertTrue(inspector.performAction(for: buttonID))
+        try await MyExamsTestStackFactory.waitUntil(window: window) {
+            !opener.opened.isEmpty || inspector.nodes["\(buttonID).notice"] != nil
+        }
+        HostedViewInspector.settle(window: window, seconds: 0.08)
+        return inspector.nodes["\(buttonID).notice"]?.label
+    }
+
+    func testEmptyStateButtonOfflineShowsOfflineNoticeWithoutOpening() async throws {
+        let opener = RecordingOpener()
+
+        let notice = try await tapEmptyStateButton(isOnline: false, opener: opener)
+
+        XCTAssertEqual(notice, "Không có kết nối mạng. Kiểm tra kết nối rồi thử lại.")
+        XCTAssertTrue(opener.opened.isEmpty)
+    }
+
+    func testEmptyStateButtonSystemRefusalShowsOpenFailedNotice() async throws {
+        let opener = RecordingOpener()
+        opener.answer = false
+
+        let notice = try await tapEmptyStateButton(isOnline: true, opener: opener)
+
+        XCTAssertEqual(notice, "Không mở được trình duyệt. Vui lòng thử lại.")
+        XCTAssertEqual(opener.opened.count, 1)
+    }
+
+    func testEmptyStateButtonOnlineOpensWebCatalogOnceWithoutNotice() async throws {
+        let opener = RecordingOpener()
+
+        let notice = try await tapEmptyStateButton(isOnline: true, opener: opener)
+
+        XCTAssertNil(notice)
+        XCTAssertEqual(opener.opened, [URL(string: "https://thi360.zone17.click/#exams")!])
+    }
 }

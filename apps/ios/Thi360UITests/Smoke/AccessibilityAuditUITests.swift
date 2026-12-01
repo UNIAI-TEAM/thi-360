@@ -154,6 +154,14 @@ final class AccessibilityAuditUITests: XCTestCase {
             accountTab.frame.minY,
             "My Exams heading must precede bottom navigation actions in top-to-bottom VoiceOver order"
         )
+
+        let moreExamsButton = app.buttons["myExams.moreExamsButton"].firstMatch
+        scrollUntilHittable(moreExamsButton, in: app)
+        assertInteractiveTarget(moreExamsButton, context: "My Exams moreExamsButton")
+        XCTAssertFalse(
+            app.links["myExams.moreExamsButton"].exists,
+            "See more exams must be announced as a button, not a link"
+        )
         accountTab.tap()
 
         let accountHeading = app.staticTexts["shell.account.heading"].firstMatch
