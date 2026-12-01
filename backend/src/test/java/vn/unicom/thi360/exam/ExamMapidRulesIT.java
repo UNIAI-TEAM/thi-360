@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -28,6 +29,12 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
+import vn.unicom.thi360.exam.domain.ExamPart;
+import vn.unicom.thi360.exam.domain.ExamSection;
+import vn.unicom.thi360.exam.domain.MapidMode;
+import vn.unicom.thi360.exam.domain.MapidRule;
+import vn.unicom.thi360.exam.domain.MapidRuleType;
+import vn.unicom.thi360.exam.tsa.TsaStructureFixtures;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.questionbank.spi.QuestionUsageProvider;
 
@@ -474,6 +481,28 @@ class ExamMapidRulesIT extends AbstractIntegrationTest {
         putStructure(exam, subjectSection("TOAN")).andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.fieldErrors[0].code").value("MAPID_KIND_NOT_ALLOWED"));
         assertThat(structure(exam).path("parts")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"TOAN", "VAN", "LY", "HOA", "SINH"})
+    void tsaSavesMapidModeForEachOfItsSubjects(String subject) throws Exception {
+        arrange();
+        MapidRule present = new MapidRule("present", MapidRuleType.PRESENT, null, List.of(nodes.get(0)),
+                null, null, null, null);
+        ExamSection section = TsaStructureFixtures.sectionForSubject(subject, MapidMode.MATRIX, List.of(present));
+        ExamPart part = TsaStructureFixtures.partOf("tsa-part", 1, "TSA " + subject, 60, section);
+        UUID exam = TsaStructureFixtures.insertSubjectExam(jdbc, subject, 60,
+                BigDecimal.valueOf(section.questionCount()));
+        long revision = structure(exam).path("revision").asLong();
+        TsaStructureFixtures.putStructure(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), exam, revision,
+                List.of(part)).andExpect(status().isOk());
+        JsonNode saved = structure(exam).path("parts").get(0).path("sections").get(0);
+        assertThat(saved.path("subjectCode").asText()).isEqualTo(subject);
+        assertThat(saved.path("mapidMode").asText()).isEqualTo("MATRIX");
+        assertThat(saved.path("mapidRules")).hasSize(1);
+        assertThat(saved.path("mapidRules").get(0).path("id").asText()).isEqualTo("present");
+        assertThat(saved.path("mapidRules").get(0).path("type").asText()).isEqualTo("PRESENT");
+        assertThat(texts(saved.path("mapidRules").get(0).path("nodeIds"))).containsExactly(nodes.get(0).toString());
     }
 
     private String subjectSection(String subject) {
