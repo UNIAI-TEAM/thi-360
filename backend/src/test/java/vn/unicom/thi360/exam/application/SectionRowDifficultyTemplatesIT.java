@@ -30,7 +30,7 @@ class SectionRowDifficultyTemplatesIT extends AbstractIntegrationTest {
             if (!found.isEmpty()) failures.add(template.get("code") + " -> " + found);
         }
         assertThat(templates).extracting(template -> template.get("kind_code"))
-                .contains("HSA", "QDA", "BCA", "VACT", "SPT", "SP2E", "THPTQG", "HSCA", "VSAT");
+                .contains("HSA", "QDA", "BCA", "VACT", "SPT", "SP2E", "THPTQG", "HSCA", "VSAT", "TSA");
         assertThat(failures).isEmpty();
     }
 }

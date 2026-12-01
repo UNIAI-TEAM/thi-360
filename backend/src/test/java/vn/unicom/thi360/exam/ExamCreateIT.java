@@ -56,6 +56,19 @@ class ExamCreateIT extends AbstractIntegrationTest {
         }
     }
 
+    /** TSA AC 8: không có mẫu ôn, máy chủ tạo cấu trúc trống như mọi kỳ. */
+    @Test
+    void createsATsaReviewWithoutATemplate() throws Exception {
+        String body = "{\"kind\":\"TSA\",\"scope\":\"SUBJECT\",\"subjectCode\":\"LY\",\"buildMode\":\"REVIEW\","
+                + "\"name\":\"Draft\",\"code\":\"T-" + UUID.randomUUID().toString().substring(0, 8) + "\"}";
+        mockMvc.perform(post("/api/v1/admin/exams").with(asUser(Permissions.EXAM_MODIFY))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.templateCode").doesNotExist())
+                .andExpect(jsonPath("$.questionCount").value(0));
+    }
+
     @Test
     void createsHsaDraftFromLatestTemplate() throws Exception {
         String code = "HSA-F-" + UUID.randomUUID().toString().substring(0, 8);
