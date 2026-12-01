@@ -85,13 +85,16 @@ describe("xem trước câu hỏi", () => {
   it("Ghép đôi: điểm theo từng cặp đúng, lựa chọn đã dùng không chọn lại được khi mỗi lựa chọn dùng một lần", async () => {
     renderWithProviders(<QuestionPreviewView questionId="q-0009" />);
     await screen.findByRole("group", { name: "Xem trước trên trình duyệt máy tính" });
-    expect(screen.getByText("Mỗi lựa chọn chỉ dùng một lần.")).toBeInTheDocument();
+    const card = (text: string) => screen.queryByRole("button", { name: new RegExp(`^Lựa chọn.*${text}`) });
+    const slot = (number: number) => screen.getByRole("button", { name: new RegExp(`^Mục ${number},`) });
+    expect(await screen.findByRole("region", { name: "Khay lựa chọn" })).toBeInTheDocument();
+    expect(screen.getByText(/mỗi lựa chọn chỉ dùng một lần/i)).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("combobox", { name: "Lựa chọn ghép với mục 1" }));
-    await userEvent.click(await screen.findByRole("option", { name: "1. sin x + C" }));
-    await userEvent.click(screen.getByRole("combobox", { name: "Lựa chọn ghép với mục 2" }));
-    expect(await screen.findByRole("option", { name: "1. sin x + C" })).toHaveAttribute("aria-disabled", "true");
-    await userEvent.click(screen.getByRole("option", { name: "3. ln|x| + C" }));
+    await userEvent.click(card("sin x")!);
+    await userEvent.click(slot(1));
+    expect(card("sin x")).toBeNull();
+    await userEvent.click(card("ln")!);
+    await userEvent.click(slot(2));
     await userEvent.click(grade());
 
     expect(await screen.findByText(/^0,67\s*\/\s*2/)).toBeInTheDocument();

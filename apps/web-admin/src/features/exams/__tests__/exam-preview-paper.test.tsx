@@ -295,6 +295,7 @@ describe("tám dạng câu", () => {
     // Chế độ review: không có input/select/textarea/radio/checkbox chỉnh sửa được; mọi input phải readonly.
     expect(container.querySelectorAll("textarea, select, input[type=radio], input[type=checkbox]")).toHaveLength(0);
     expect(screen.queryAllByRole("combobox")).toHaveLength(0);
+    expect(container.querySelectorAll("[data-matching-slot], [data-matching-card]")).toHaveLength(0);
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
     expect(screen.queryAllByRole("radio")).toHaveLength(0);
     for (const input of container.querySelectorAll("input")) {
