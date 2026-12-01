@@ -648,29 +648,16 @@ final class PrepareViewTests: XCTestCase {
     }
 
     func testExhausted() async throws {
-        let cases: [(source: String, servingStatus: String, expectedDesc: String, expectsBuyMore: Bool)] = [
-            (
-                "CLASS",
-                "PUBLISHED",
-                "Bạn đã dùng hết số lượt được giao cho bài thi này.",
-                false
-            ),
-            (
-                "PURCHASE",
-                "PUBLISHED",
-                "Bạn có thể mua thêm lượt để tiếp tục luyện tập bài thi này.",
-                true
-            ),
-            (
-                "PURCHASE",
-                "DISCONTINUED",
-                "Bài thi này đã ngừng mở bán nên không thể mua thêm lượt.",
-                false
-            )
+        let cases: [(source: String, servingStatus: String, expectedDesc: String?)] = [
+            ("CLASS", "PUBLISHED", "Bạn đã dùng hết số lượt được giao cho bài thi này."),
+            ("CLASS", "DISCONTINUED", "Bạn đã dùng hết số lượt được giao cho bài thi này."),
+            ("PURCHASE", "PUBLISHED", nil),
+            ("PURCHASE", "DISCONTINUED", nil),
+            ("COMPENSATION", "PUBLISHED", nil)
         ]
 
         for entry in cases {
-            let (data, response) = try PrepareTestFixtures.makeExhaustedPrepareData(
+            let (data, _) = try PrepareTestFixtures.makeExhaustedPrepareData(
                 source: entry.source,
                 servingStatus: entry.servingStatus
             )
@@ -679,7 +666,6 @@ final class PrepareViewTests: XCTestCase {
             }
             defer { PrepareTestStackFactory.cleanup(stack) }
 
-            let router = AppRouter(initialDestination: .myExams, initialRoute: .prepare(entitlementId: "ent-ex"))
             let vm = PrepareViewModel(entitlementId: "ent-ex", api: stack.api)
             await vm.loadIfNeeded()
 
@@ -688,25 +674,14 @@ final class PrepareViewTests: XCTestCase {
                 locale: .vi,
                 usesNavigationBarChrome: false,
                 onOpenAttempt: { _ in },
-                onOpenCheckout: { code in router.openCheckout(code: code) },
                 onOpenMyExams: {}
             )
+            let label = "\(entry.source)/\(entry.servingStatus)"
             let action = try XCTUnwrap(view.renderedAction)
-            XCTAssertEqual(action.exhaustedTitle, "Bạn đã dùng hết lượt của bài này.")
-            XCTAssertEqual(action.exhaustedDescription, entry.expectedDesc)
+            XCTAssertEqual(vm.state.gate, .exhausted(isClassAssigned: entry.source == "CLASS"), label)
+            XCTAssertEqual(action.exhaustedTitle, "Bạn đã dùng hết lượt của bài này.", label)
+            XCTAssertEqual(action.exhaustedDescription, entry.expectedDesc, label)
             XCTAssertFalse(action.startEnabled, "Start button must be disabled when exhausted")
-            XCTAssertEqual(action.showsBuyMore, entry.expectsBuyMore)
-
-            if entry.expectsBuyMore {
-                XCTAssertEqual(action.buyMoreTitle, "Mua thêm lượt")
-                view.onOpenCheckout(response.examCode)
-                XCTAssertTrue(
-                    router.path(for: .myExams).contains(.checkout(code: response.examCode)),
-                    "Buy more must open checkout/{code} route"
-                )
-            } else {
-                XCTAssertNil(action.buyMoreTitle)
-            }
         }
     }
 
