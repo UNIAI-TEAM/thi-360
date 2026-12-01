@@ -654,7 +654,7 @@ function TrayCard({
         focusRing,
       )}
     >
-      <span className="sr-only">{dragStrings.choicePrefix} </span>
+      <span className="sr-only">{dragStrings.choicePrefix}</span>{" "}
       {!locked && <GripVertical aria-hidden className="size-4 shrink-0 text-text-muted @max-[16rem]:hidden" />}
       <MatchOptionContent
         letter={letter}
@@ -802,7 +802,7 @@ function MatchingSlotRow({
         >
           {picked ? (
             <>
-              <span className="sr-only">{dragStrings.slotFilledPrefix(index + 1)} </span>
+              <span className="sr-only">{dragStrings.slotFilledPrefix(index + 1)}</span>{" "}
               {!locked && <GripVertical aria-hidden className="size-4 shrink-0 text-text-muted @max-[16rem]:hidden" />}
               <MatchOptionContent
                 letter={picked.letter}
@@ -821,7 +821,7 @@ function MatchingSlotRow({
             </>
           ) : (
             <>
-              <span className="sr-only">{dragStrings.slotLabel(index + 1)}: </span>
+              <span className="sr-only">{dragStrings.slotLabel(index + 1)}:</span>{" "}
               <span className="min-w-0 wrap-break-word">{dragStrings.dropPlaceholder}</span>
             </>
           )}
