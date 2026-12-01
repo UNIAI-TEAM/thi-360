@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
-import { resolveThemeTokens, toMobilePalette } from "@thi360/ui";
+import { PRESET_PALETTES, resolveThemeTokens, toMobilePalette } from "@thi360/ui";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "./route";
@@ -111,6 +111,20 @@ describe("GET /mobile/appearance-tokens.json", () => {
       expect(await response.text()).toBe("");
     },
   );
+
+  it.each(PRESET_PALETTES.map((preset) => preset.id))("trả 200 cho bộ %s, đủ 17 màu ở cả hai chế độ", async (presetId) => {
+    fetchMock.mockResolvedValueOnce(Response.json({ version: 1, mode: "light", palette: { presetId } }));
+
+    const response = await GET(buildRequest());
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { presetId: string; light: Record<string, string>; dark: Record<string, string> };
+    expect(body.presetId).toBe(presetId);
+    expect(body.light).toEqual(toMobilePalette(resolveThemeTokens({ presetId }, "light")));
+    expect(body.dark).toEqual(toMobilePalette(resolveThemeTokens({ presetId }, "dark")));
+    expect(Object.keys(body.light)).toHaveLength(17);
+    expect(Object.keys(body.dark)).toHaveLength(17);
+  });
 
   it("trả 200 khi If-None-Match không khớp version hiện tại", async () => {
     fetchMock.mockResolvedValueOnce(
