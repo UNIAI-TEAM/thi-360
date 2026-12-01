@@ -8067,6 +8067,18 @@
       "discard": "Bỏ thay đổi và chuyển",
       "saveAndGo": "Lưu và chuyển",
       "close": "Đóng"
+    },
+    "tsa": {
+      "rows": {
+        "matrixAllocatedUnknown": "Đã phân bổ — / — câu",
+        "matrixAllocatedNoDenom": "Đã phân bổ {allocated, number} / — câu",
+        "matrixMeterUnknown": "— trên — câu",
+        "matrixMeterNoDenom": "{allocated, number} trên — câu",
+        "conversionTitleUnknown": "Quy đổi thành số câu · khối — câu",
+        "conversionCaptionUnknown": "Số câu sau quy đổi, khối — câu",
+        "conversionFloorUnknown": "Lấy phần nguyên: tổng được — câu, còn thiếu —.",
+        "conversionRemainderUnknown": "Phân phần còn thiếu cho mục có phần thập phân lớn nhất (—); bằng nhau thì theo thứ tự hiển thị."
+      }
     }
   },
   "grading": {

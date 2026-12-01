@@ -1,5 +1,6 @@
 import { draftId } from "../components/exam-structure-draft";
 import { isFlexibleSet, isSetBlock } from "../matrix";
+import { configuredCount, configuredSets } from "../row-counts";
 import type { ExamSection, QuestionBlock } from "../types";
 import type { LockReasonCode } from "./lock-reason";
 import type { SubjectFormEntry } from "./registry";
@@ -21,7 +22,7 @@ export function hasOwnConditions(block: QuestionBlock, section: Pick<ExamSection
 
 /** Số đơn vị chia được của dòng: số chùm của dòng chùm cỡ cố định, số câu của dòng câu đơn. */
 export function splitUnits(block: QuestionBlock): number {
-  return isSetBlock(block) ? (block.setCount ?? 0) : (block.questionCount ?? 0);
+  return isSetBlock(block) ? (configuredSets(block).count ?? 0) : (configuredCount(block) ?? 0);
 }
 
 /** Trạng thái nút tách của một dòng. Thứ tự lý do: khóa dòng, khóa dạng, rồi điều kiện riêng, cỡ linh hoạt, tạm bỏ qua. */
@@ -70,13 +71,14 @@ export function splitIssues(units: number, parts: readonly number[]): SplitIssue
 
 export function splitBlock(block: QuestionBlock, parts: readonly number[], newId: () => string = () => draftId("blk")): QuestionBlock[] {
   const set = isSetBlock(block);
+  const setSize = configuredSets(block).size;
   return parts.map((value, index) => ({
     id: index === 0 ? block.id : newId(),
     name: `${block.name} ${index + 1}`,
     questionType: block.questionType,
-    questionCount: set ? value * (block.setSize ?? 0) : value,
+    questionCount: set ? value * (setSize ?? 0) : value,
     setCount: set ? value : null,
-    setSize: set ? block.setSize : null,
+    setSize: set ? setSize : null,
     requiredPointsPerQuestion: block.requiredPointsPerQuestion,
     knowledgeScope: block.knowledgeScope,
     tagCodes: block.tagCodes,

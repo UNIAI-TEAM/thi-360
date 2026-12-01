@@ -1,4 +1,5 @@
 import { isSetBlock } from "../matrix";
+import { configuredCount } from "../row-counts";
 import type { QuestionType } from "@/features/content/types";
 import type { BlockSlot, ChildCondition, ExamScope, ExamTemplate, ItemShape, QuestionBlock } from "../types";
 
@@ -100,7 +101,7 @@ export function slotHasCondition(slot: BlockSlot | undefined): boolean {
 
 export function switchSetMode(block: QuestionBlock, mode: "total" | "sets"): Partial<QuestionBlock> {
   if (mode === "total") return { setCount: null, setSize: null, slots: undefined, childConditions: undefined };
-  const size = Math.max(block.questionCount ?? 0, 1);
+  const size = Math.max(configuredCount(block) ?? 0, 1);
   return { setCount: 1, setSize: size, questionCount: size };
 }
 

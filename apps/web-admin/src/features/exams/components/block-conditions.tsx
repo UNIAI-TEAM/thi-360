@@ -14,6 +14,7 @@ import { useTranslations } from "next-intl";
 import { useId, useState, type ReactNode } from "react";
 import type { ContentReference, QuestionType } from "@/features/content/types";
 import { roundForDisplay } from "../display-number";
+import { configuredCount } from "../row-counts";
 import type { ItemShape, QuestionBlock } from "../types";
 import { blockFieldAnchor, type BlockField } from "./block-form-fields";
 import { ANSWER_FORMATS, CONDITION_KINDS, conditionState, sourceType, type ConditionKind } from "./block-form";
@@ -47,6 +48,7 @@ interface BlockConditionsProps {
   extras?: readonly ExtraCondition[];
   /** MAPID của nhóm do bảng Quy tắc MAPID của môn quyết định (môn HSA dùng ma trận): menu không có mục MAPID. */
   mapidManaged?: boolean;
+  count?: number | null;
 }
 
 /** Điều kiện đang hiện: có giá trị, hoặc vừa thêm và chưa điền. MAPID nằm ở trường Phạm vi kiến thức, không ở đây. */
@@ -55,12 +57,12 @@ function initialShown(block: QuestionBlock): Set<ConditionKind> {
   return new Set(CONDITION_KINDS.filter((kind) => kind !== "MAPID" && conditionState(block, kind, none) === "added"));
 }
 
-export function BlockConditions({ block, reference, onChange, onAddMapid, kinds = CONDITION_KINDS, extras = [], mapidManaged = false }: BlockConditionsProps) {
+export function BlockConditions({ block, reference, onChange, onAddMapid, kinds = CONDITION_KINDS, extras = [], mapidManaged = false, count }: BlockConditionsProps) {
   const t = useTranslations("exams.structure.blockForm.conditions");
   const [shown, setShown] = useState(() => initialShown(block));
   const [shownExtras, setShownExtras] = useState<ReadonlySet<string>>(() => new Set(extras.filter((extra) => extra.state === "added").map((extra) => extra.key)));
   const type = sourceType(block);
-  const questionCount = block.questionCount ?? 0;
+  const questionCount = count ?? configuredCount(block) ?? 0;
   const anchor = (field: BlockField) => blockFieldAnchor(block.id, field);
 
   const stateOf = (kind: ConditionKind) => conditionState(block, kind, shown);

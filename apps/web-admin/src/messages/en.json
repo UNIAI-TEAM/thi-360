@@ -8067,6 +8067,18 @@
       "discard": "Discard changes and leave",
       "saveAndGo": "Save and continue",
       "close": "Close"
+    },
+    "tsa": {
+      "rows": {
+        "matrixAllocatedUnknown": "Allocated — / — questions",
+        "matrixAllocatedNoDenom": "Allocated {allocated, number} / — questions",
+        "matrixMeterUnknown": "— of — questions",
+        "matrixMeterNoDenom": "{allocated, number} of — questions",
+        "conversionTitleUnknown": "Converted to questions · block of —",
+        "conversionCaptionUnknown": "Questions after conversion, block of —",
+        "conversionFloorUnknown": "Take the whole parts: — questions in total, — missing.",
+        "conversionRemainderUnknown": "Give the missing questions to the items with the largest fractions (—); ties go by display order."
+      }
     }
   },
   "grading": {

@@ -5,6 +5,7 @@ import { useCallback, useMemo } from "react";
 import { useContentReference } from "@/features/content/queries";
 import { indexKnowledge } from "@/features/content/knowledge-tree";
 import { findSectionById, type BlockContext } from "../check";
+import { configuredSets } from "../row-counts";
 import type { CheckIssue } from "../review-types";
 import type { ExamDetail } from "../types";
 import { markExamContent } from "./exam-content-text";
@@ -37,7 +38,7 @@ export function useMapidIssueText(exam?: Pick<ExamDetail, "parts">, marked = fal
       const ruleIds = issue.ruleIds?.length ? issue.ruleIds : issue.ruleId ? [issue.ruleId] : [];
       // Danh mục chưa tải: không có mã để nêu, bỏ phần "(MAPID …)" thay vì in UUID của nút (R1-F9).
       const topics = reference ? (issue.nodeIds ?? []).map((nodeId) => knowledge.get(nodeId)?.node.code || t("topicRemoved")).join(", ") : "";
-      const setSize = where?.block.setSize ?? 0;
+      const setSize = where ? (configuredSets(where.block).size ?? 0) : 0;
       const values = {
         rule: issue.ruleId ? ruleLabel(issue.ruleId) : "",
         rules: format.list(ruleIds.map(ruleLabel), { type: "conjunction" }),

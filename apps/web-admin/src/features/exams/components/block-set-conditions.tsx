@@ -7,7 +7,8 @@ import { useId, useMemo, useState, type ReactNode } from "react";
 import { KnowledgePickerDialog } from "@/features/content/components/knowledge-picker-dialog";
 import { indexKnowledge } from "@/features/content/knowledge-tree";
 import { QUESTION_TYPES, type ContentReference, type KnowledgeRef, type QuestionType } from "@/features/content/types";
-import { blockPointsEach, countOf, isFlexibleSet } from "../matrix";
+import { blockPointsEach, isFlexibleSet } from "../matrix";
+import { configuredCount, configuredSets } from "../row-counts";
 import type { BlockSlot, ChildCondition, ItemShape, QuestionBlock } from "../types";
 import {
   childConditionIssue,
@@ -100,7 +101,7 @@ function SlotsEditor({ block, reference, subjectCode, onChange }: BlockSetCondit
   const refsOf = useKnowledgeRefs(reference);
   const [editing, setEditing] = useState<number | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const setCount = block.setCount ?? 0;
+  const setCount = configuredSets(block).count ?? 0;
   if (setCount < 1) return null;
 
   const tagName = (code: string) => reference?.tags.find((tag) => tag.code === code)?.name ?? code;
@@ -246,7 +247,7 @@ function ChildConditionsEditor({ block, reference, subjectCode, onChange, locked
   const refsOf = useKnowledgeRefs(reference);
   const [pickerFor, setPickerFor] = useState<number | null>(null);
   const conditions = block.childConditions ?? [];
-  const setSize = block.setSize ?? 0;
+  const setSize = configuredSets(block).size ?? 0;
 
   const replace = (next: ChildCondition[]) => onChange({ childConditions: next.length > 0 ? next : undefined });
   const patch = (index: number, change: Partial<ChildCondition>) =>
@@ -412,10 +413,11 @@ function PositionTable({ block, commandCount }: { block: QuestionBlock; commandC
   const captionId = useId();
   if (rows.length === 0) return null;
   const from = block.positionRange?.from;
-  const single = (block.setCount ?? 1) <= 1 && from !== undefined;
-  const questions = countOf(block);
+  const { count: rawSetCount } = configuredSets(block);
+  const single = (rawSetCount ?? 1) <= 1 && from !== undefined;
+  const questions = configuredCount(block) ?? 0;
   const points = Math.round(questions * blockPointsEach(block) * 10_000) / 10_000;
-  const sets = block.setCount ?? 1;
+  const sets = rawSetCount ?? 1;
   const shapeText = (row: (typeof rows)[number]) =>
     row.itemShape?.statements
       ? t("shape.statements", { count: row.itemShape.statements })

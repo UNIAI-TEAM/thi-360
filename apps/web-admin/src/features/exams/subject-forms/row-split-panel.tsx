@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import { ExamName, richNodes } from "../components/exam-review-shared";
 import { isSetBlock } from "../matrix";
+import { configuredSets } from "../row-counts";
 import type { QuestionBlock } from "../types";
 import type { RawInputStore } from "./raw-input-store";
 import { SPLIT_FIELD } from "./row-fields";
@@ -81,6 +82,7 @@ export function RowSplitPanel({ block, units, sectionId, rawInputs, onApply, onC
   };
   const totalIssue = issues.find((issue): issue is Extract<SplitIssue, { code: "TOTAL" }> => issue.code === "TOTAL");
 
+  const setSize = configuredSets(block).size ?? 0;
   return (
     <section aria-labelledby={titleId} data-form-field={SPLIT_FIELD} data-row-split className="flex flex-col gap-3 rounded-md border border-border bg-subtle/40 p-4">
       <div className="flex flex-col gap-0.5">
@@ -119,7 +121,7 @@ export function RowSplitPanel({ block, units, sectionId, rawInputs, onApply, onC
                   className="w-24 text-right tabular-nums"
                 />
                 <span className="text-caption text-text-muted">
-                  {set ? t("childSets", { size: block.setSize ?? 0, count: Number.isNaN(value) ? 0 : value * (block.setSize ?? 0) }) : t("childSingle")}
+                  {set ? t("childSets", { size: setSize, count: Number.isNaN(value) ? 0 : value * setSize }) : t("childSingle")}
                 </span>
               </span>
               {issue && (
