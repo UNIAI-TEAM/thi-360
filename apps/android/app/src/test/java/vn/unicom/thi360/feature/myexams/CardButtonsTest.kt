@@ -67,4 +67,31 @@ class CardButtonsTest {
 
         assertNull(buttons.resultAttemptId)
     }
+
+    @Test
+    fun rebuyAndBuyMoreActionsNeverStartOrContinue() {
+        val actionLists = listOf(
+            listOf(MyExamCard.Actions.VIEW_RESULT, MyExamCard.Actions.HISTORY, MyExamCard.Actions.REBUY),
+            listOf(MyExamCard.Actions.VIEW_RESULT, MyExamCard.Actions.HISTORY, MyExamCard.Actions.BUY_MORE),
+            listOf(MyExamCard.Actions.REBUY, MyExamCard.Actions.BUY_MORE, MyExamCard.Actions.HISTORY),
+        )
+        for (source in listOf("PURCHASE", ENTITLEMENT_SOURCE_CLASS)) {
+            for (actions in actionLists) {
+                val card = MyExamsTestFixtures.makeCard(
+                    code = "EX-BUY",
+                    entitlementId = entId,
+                    activeAttemptId = activeId,
+                    resultAttemptId = resultId,
+                    state = MyExamCard.State.EXHAUSTED,
+                    actions = actions,
+                    entitlementSource = source,
+                )
+
+                val buttons = CardButtons.of(card)
+
+                assertNull("R-56: $source $actions must not start", buttons.startEntitlementId)
+                assertNull("R-56: $source $actions must not continue", buttons.continueAttemptId)
+            }
+        }
+    }
 }
