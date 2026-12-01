@@ -24,7 +24,13 @@ import vn.unicom.thi360.exam.domain.solver.SolveStatus;
 import vn.unicom.thi360.exam.domain.solver.SubjectChoice;
 import vn.unicom.thi360.exam.domain.solver.SubjectPick;
 import vn.unicom.thi360.exam.domain.solver.SubjectWitness;
+import vn.unicom.thi360.exam.domain.solver.TopicAssignment;
+import vn.unicom.thi360.exam.domain.solver.TopicCap;
+import vn.unicom.thi360.exam.domain.solver.TopicCell;
+import vn.unicom.thi360.exam.domain.solver.oracle.OracleSupport.ResolvedAnswerItem;
+import vn.unicom.thi360.exam.domain.solver.oracle.OracleSupport.ResolvedAnswerQuotas;
 import vn.unicom.thi360.exam.domain.solver.oracle.OracleSupport.ResolvedQuota;
+import vn.unicom.thi360.exam.domain.solver.oracle.OracleSupport.UnitAnswerClass;
 
 /**
  * Kiểm tra lại một đề chứng minh ({@code witness}) mà bộ giải trả kèm đường VALID, độc lập với
@@ -287,9 +293,13 @@ public final class WitnessValidator {
         Set<String> occupied = new HashSet<>();
         Map<SectionOnPath, Map<String, Integer>> sectionCounts = new LinkedHashMap<>();
         Map<SectionOnPath, Integer> sectionUnits = new LinkedHashMap<>();
+        Map<SectionOnPath, Integer> sectionSets = new LinkedHashMap<>();
+        Map<SectionOnPath, List<PickedEntry>> sectionEntries = new LinkedHashMap<>();
         for (SectionOnPath s : inst.sections) {
             sectionCounts.put(s, new HashMap<>());
             sectionUnits.put(s, 0);
+            sectionSets.put(s, 0);
+            sectionEntries.put(s, new ArrayList<>());
         }
         for (GroupWitness gw : sw.groups()) {
             Integer gi = groupIndex.get(gw.groupId());
@@ -307,7 +317,8 @@ public final class WitnessValidator {
             }
             SectionOnPath owner = inst.owner.get(gi);
             out.addAll(checkGroup(inst, owner, inst.groups.get(gi), inst.required.get(gi), gw,
-                    source, occupied, sectionCounts.get(owner), sectionUnits));
+                    source, occupied, sectionCounts.get(owner), sectionUnits, sectionSets,
+                    sectionEntries.get(owner)));
         }
         Set<String> missing = new LinkedHashSet<>(expected);
         missing.removeAll(seen);
@@ -323,14 +334,19 @@ public final class WitnessValidator {
                 out.add(new Violation("SECTION_TOTAL_MISMATCH", "section " + s.sectionId()
                         + " has " + actual + " units, requires " + s.questionCount()));
             }
-            out.addAll(checkSubjectQuota(inst, s, inst.quotas.get(i), sectionCounts.get(s)));
+            out.addAll(checkSubjectQuota(inst, s, inst.quotas.get(i), sectionCounts.get(s),
+                    sectionSets.get(s), sectionEntries.get(s)));
         }
         return out;
     }
 
+    private record PickedEntry(GroupQuota group, QuestionPick pick, PathCandidate candidate) {
+    }
+
     private List<Violation> checkGroup(Instance inst, SectionOnPath section, GroupQuota group,
             int required, GroupWitness gw, CandidateSource source, Set<String> occupied,
-            Map<String, Integer> sectionCounts, Map<SectionOnPath, Integer> sectionUnits) {
+            Map<String, Integer> sectionCounts, Map<SectionOnPath, Integer> sectionUnits,
+            Map<SectionOnPath, Integer> sectionSets, List<PickedEntry> sectionEntries) {
         List<Violation> out = new ArrayList<>();
         List<PathCandidate> pool = source.candidatesFor(group);
         Map<String, PathCandidate> byPickKey = new HashMap<>();
@@ -347,6 +363,7 @@ public final class WitnessValidator {
                 continue;
             }
             picked.add(c);
+            sectionEntries.add(new PickedEntry(group, pick, c));
             // lặp định danh ngay bên trong ứng viên: kiểm trước khi gom id thành Set (R2-18)
             if (OracleSupport.hasInternalIdentityRepeat(c)) {
                 out.add(new Violation("INTERNAL_ID_REUSED", c.questionId()
@@ -362,6 +379,9 @@ public final class WitnessValidator {
         }
         int units = picked.stream().mapToInt(OracleSupport::unitCount).sum();
         sectionUnits.merge(section, units, Integer::sum);
+        if (OracleSupport.isSetGroup(group)) {
+            sectionSets.merge(section, gw.picks().size(), Integer::sum);
+        }
         switch (group.kind()) {
             case SINGLE, FLEXIBLE_SET -> {
                 if (units != required) {
@@ -379,6 +399,26 @@ public final class WitnessValidator {
                         out.add(new Violation("SET_SIZE_MISMATCH", c.questionId()
                                 + " has " + OracleSupport.unitCount(c) + " units, requires "
                                 + group.setSize()));
+                    }
+                }
+            }
+            case RANGED_SET -> {
+                if (units != required) {
+                    out.add(new Violation("GROUP_COUNT_MISMATCH", group.groupId() + " has "
+                            + units + " units, requires " + required));
+                }
+                GroupQuota.SetRange range = group.setRange();
+                if (picked.size() < range.minSets() || picked.size() > range.maxSets()) {
+                    out.add(new Violation("RANGED_SET_COUNT_MISMATCH", group.groupId()
+                            + " picked " + picked.size() + " sets, requires [" + range.minSets()
+                            + ".." + range.maxSets() + "]"));
+                }
+                for (PathCandidate c : picked) {
+                    int sz = OracleSupport.unitCount(c);
+                    if (sz < range.minSize() || sz > range.maxSize()) {
+                        out.add(new Violation("RANGED_SET_SIZE_MISMATCH", c.questionId()
+                                + " has " + sz + " units, requires [" + range.minSize() + ".."
+                                + range.maxSize() + "]"));
                     }
                 }
             }
@@ -459,22 +499,162 @@ public final class WitnessValidator {
     /**
      * Chỉ tiêu cấp môn của một mục phải khớp đúng trên các đơn vị của các nhóm thuộc chính mục
      * đó: vừa không thiếu từng mục đã khai, vừa không chứa giá trị ngoài phạm vi đã khai
-     * (mục không khai = chỉ tiêu 0).
+     * (mục không khai = chỉ tiêu 0), kèm tổng chùm, cận MAPID và bảng chuyên đề.
      */
     private List<Violation> checkSubjectQuota(Instance inst, SectionOnPath section,
-            ResolvedQuota q, Map<String, Integer> counts) {
+            ResolvedQuota q, Map<String, Integer> counts, int sectionSets,
+            List<PickedEntry> entries) {
         List<Violation> out = new ArrayList<>();
         String where = "subject " + inst.subjectCode + " section " + section.sectionId();
-        checkExact(out, "SUBJECT_ANSWER_QUOTA", q.answerTypes(), counts, "A:", where);
+        if (section.setTotal() != null) {
+            SectionOnPath.SetTotal st = section.setTotal();
+            if (sectionSets < st.min() || sectionSets > st.max()) {
+                out.add(new Violation("SECTION_SET_TOTAL", where + " has " + sectionSets
+                        + " sets, requires [" + st.min() + ".." + st.max() + "]"));
+            }
+        }
+        checkAnswerQuotas(out, where, q.answerQuotas(), entries);
         checkExact(out, "SUBJECT_GRADE_QUOTA", q.grades(), counts, "G:", where);
         checkExact(out, "SUBJECT_DIFFICULTY_QUOTA", q.difficulties(), counts, "D:", where);
         checkExact(out, "SUBJECT_CELL_QUOTA", q.cells(), counts, "C:", where);
-        checkOutOfScope(out, "SUBJECT_ANSWER_UNDECLARED", q.answerTypes(), counts, "A:", where);
         checkOutOfScope(out, "SUBJECT_GRADE_UNDECLARED", q.grades(), counts, "G:", where);
         checkOutOfScope(out, "SUBJECT_DIFFICULTY_UNDECLARED", q.difficulties(), counts, "D:",
                 where);
         checkOutOfScope(out, "SUBJECT_CELL_UNDECLARED", q.cells(), counts, "C:", where);
+        checkTopicCaps(out, where, section.subjectQuota().caps(), entries);
+        checkTopicMatrix(out, where, section, entries);
         return out;
+    }
+
+    private void checkAnswerQuotas(List<Violation> out, String where, ResolvedAnswerQuotas aq,
+            List<PickedEntry> entries) {
+        if (aq.isEmpty()) {
+            return;
+        }
+        if (aq.restTarget() < 0) {
+            out.add(new Violation("SUBJECT_ANSWER_REST", where + " has negative REST target "
+                    + aq.restTarget()));
+        }
+        int[] exactCounts = new int[aq.items().size()];
+        int[] atLeastCounts = new int[aq.items().size()];
+        int restCount = 0;
+        for (PickedEntry e : entries) {
+            for (CountingUnit u : e.candidate.units()) {
+                UnitAnswerClass cls = OracleSupport.classifyUnitForAnswer(aq, u);
+                if (cls.exactIndex() >= 0) {
+                    exactCounts[cls.exactIndex()]++;
+                } else if (!cls.eligibleForRest()) {
+                    out.add(new Violation("SUBJECT_ANSWER_INADMISSIBLE", where + " picked "
+                            + u.quotaAnswerType() + "(" + u.answerFormat()
+                            + ") banned from REST"));
+                } else {
+                    restCount++;
+                    if (aq.restTarget() == 0) {
+                        out.add(new Violation("SUBJECT_ANSWER_UNDECLARED", where
+                                + " picked unit of " + u.quotaAnswerType()
+                                + " outside declared EXACT quotas"));
+                    }
+                }
+                for (int idx : cls.matchedAtLeastIndices()) {
+                    atLeastCounts[idx]++;
+                }
+            }
+        }
+        for (ResolvedAnswerItem item : aq.items()) {
+            if (item.atLeast()) {
+                if (item.target() > 0 && atLeastCounts[item.index()] < item.target()) {
+                    out.add(new Violation("SUBJECT_ANSWER_AT_LEAST", where + " atLeast "
+                            + item.code() + " is " + atLeastCounts[item.index()]
+                            + ", requires >= " + item.target()));
+                }
+            } else if (exactCounts[item.index()] != item.target()) {
+                out.add(new Violation("SUBJECT_ANSWER_QUOTA", where + " quota "
+                        + item.code() + " is " + exactCounts[item.index()]
+                        + ", requires " + item.target()));
+            }
+        }
+        if (aq.restTarget() >= 0 && restCount != aq.restTarget()) {
+            out.add(new Violation("SUBJECT_ANSWER_REST", where + " REST is " + restCount
+                    + ", requires " + aq.restTarget()));
+        }
+    }
+
+    private void checkTopicCaps(List<Violation> out, String where, List<TopicCap> caps,
+            List<PickedEntry> entries) {
+        for (TopicCap cap : caps) {
+            int count = 0;
+            for (PickedEntry e : entries) {
+                if (!OracleSupport.capAppliesToGroup(cap, e.group)) {
+                    continue;
+                }
+                for (CountingUnit u : e.candidate.units()) {
+                    if (OracleSupport.unitMatchesCap(cap, u)) {
+                        count++;
+                    }
+                }
+            }
+            if (count > cap.max()) {
+                out.add(new Violation("SUBJECT_TOPIC_CAP", where + " cap " + cap.id()
+                        + " is " + count + ", max " + cap.max()));
+            }
+        }
+    }
+
+    private void checkTopicMatrix(List<Violation> out, String where, SectionOnPath section,
+            List<PickedEntry> entries) {
+        List<TopicCell> matrix = section.subjectQuota().topicMatrix();
+        Map<String, TopicCell> byId = new LinkedHashMap<>();
+        for (TopicCell cell : matrix) {
+            byId.put(cell.id(), cell);
+        }
+        Map<String, Integer> assignedPerCell = new HashMap<>();
+        for (PickedEntry e : entries) {
+            Set<Integer> assignedUnits = new HashSet<>();
+            List<CountingUnit> units = e.candidate.units();
+            for (TopicAssignment ta : e.pick.topicAssignments()) {
+                if (!"TOPIC_MATRIX".equals(ta.level())) {
+                    continue;
+                }
+                if (!section.sectionId().equals(ta.scopeId())) {
+                    out.add(new Violation("TOPIC_MATRIX_WRONG_SCOPE", where + " pick "
+                            + e.pick.questionId() + " has scopeId " + ta.scopeId()));
+                    continue;
+                }
+                if (ta.unitIndex() < 0 || ta.unitIndex() >= units.size()) {
+                    out.add(new Violation("TOPIC_MATRIX_BAD_UNIT_INDEX", where + " pick "
+                            + e.pick.questionId() + " bad unitIndex " + ta.unitIndex()));
+                    continue;
+                }
+                if (!assignedUnits.add(ta.unitIndex())) {
+                    out.add(new Violation("TOPIC_MATRIX_DOUBLE_ASSIGNED", where + " pick "
+                            + e.pick.questionId() + " unit " + ta.unitIndex()
+                            + " assigned more than once"));
+                    continue;
+                }
+                TopicCell cell = byId.get(ta.quotaId());
+                if (cell == null) {
+                    out.add(new Violation("TOPIC_MATRIX_UNKNOWN_CELL", where + " unknown cell "
+                            + ta.quotaId()));
+                    continue;
+                }
+                if (!OracleSupport.topicCellMatches(cell, units.get(ta.unitIndex()))) {
+                    out.add(new Violation("TOPIC_MATRIX_UNIT_MISMATCH", where + " pick "
+                            + e.pick.questionId() + " unit " + ta.unitIndex()
+                            + " does not match cell " + cell.id()));
+                    continue;
+                }
+                assignedPerCell.merge(cell.id(), 1, Integer::sum);
+            }
+        }
+        for (TopicCell cell : matrix) {
+            if (cell.min() > 0) {
+                int actual = assignedPerCell.getOrDefault(cell.id(), 0);
+                if (actual < cell.min()) {
+                    out.add(new Violation("TOPIC_MATRIX_UNDER_MIN", where + " cell " + cell.id()
+                            + " has " + actual + " assigned, requires >= " + cell.min()));
+                }
+            }
+        }
     }
 
     private void checkOutOfScope(List<Violation> out, String code, Map<String, Integer> declared,

@@ -37,7 +37,15 @@ public record OracleCase(
         /** Đường có SUBJECT_CHOICE — bắt buộc ≥ 100 ca. */
         SUBJECT_CHOICE,
         /** Hai nhóm tranh nhau cùng ứng viên (tính duy nhất trên đường). */
-        SHARED_SOURCE
+        SHARED_SOURCE,
+        /** Chùm trong khoảng (RANGED_SET) và giới hạn tổng số chùm (setTotal). */
+        TSA_RANGED_SET_TOTAL,
+        /** Chỉ tiêu dạng trả lời có terms (EXACT/AT_LEAST/formats/REST), gồm cả câu con. */
+        TSA_ANSWER_TERMS,
+        /** Bảng chuyên đề × độ khó (TopicCell) dùng ownGradeCode/ownDifficultyCode. */
+        TSA_TOPIC_MATRIX,
+        /** Kết hợp chùm trong khoảng, setTotal, AnswerTerms, TopicCell, ma trận và TopicCap. */
+        TSA_COMBINED
     }
 
     /** Nguồn ứng viên dạng {@link CandidateSource} của ca này. */

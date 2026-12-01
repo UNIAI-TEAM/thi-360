@@ -12,10 +12,10 @@ import java.util.Objects;
 import java.util.Set;
 import vn.unicom.thi360.exam.domain.solver.CandidateSource;
 import vn.unicom.thi360.exam.domain.solver.ChosenOption;
+import vn.unicom.thi360.exam.domain.solver.CompetencyQuota;
 import vn.unicom.thi360.exam.domain.solver.CountingUnit;
 import vn.unicom.thi360.exam.domain.solver.GroupQuota;
 import vn.unicom.thi360.exam.domain.solver.MapidGroupQuota;
-import vn.unicom.thi360.exam.domain.solver.CompetencyQuota;
 import vn.unicom.thi360.exam.domain.solver.PathCandidate;
 import vn.unicom.thi360.exam.domain.solver.SectionOnPath;
 import vn.unicom.thi360.exam.domain.solver.SolveOption;
@@ -24,7 +24,11 @@ import vn.unicom.thi360.exam.domain.solver.SolvePath;
 import vn.unicom.thi360.exam.domain.solver.SolveStatus;
 import vn.unicom.thi360.exam.domain.solver.SubjectChoice;
 import vn.unicom.thi360.exam.domain.solver.SubjectPick;
+import vn.unicom.thi360.exam.domain.solver.TopicCap;
+import vn.unicom.thi360.exam.domain.solver.TopicCell;
+import vn.unicom.thi360.exam.domain.solver.oracle.OracleSupport.ResolvedAnswerItem;
 import vn.unicom.thi360.exam.domain.solver.oracle.OracleSupport.ResolvedQuota;
+import vn.unicom.thi360.exam.domain.solver.oracle.OracleSupport.UnitAnswerClass;
 
 /**
  * Oracle độc lập của W-ORACLE: duyệt vét cạn mọi tổ hợp ứng viên cho các ca nhỏ (≤ 4 nhóm trên
@@ -372,6 +376,28 @@ public final class BruteForceOracle {
                     // thụ phần chênh; thiếu nó mà còn dư thì mục không thể đủ câu (R2-21)
                     feasible = false;
                 }
+                if (scope.quota.answerQuotas().restTarget() < 0) {
+                    feasible = false;
+                }
+                int topicCellMinSum = 0;
+                for (TopicCell cell : section.subjectQuota().topicMatrix()) {
+                    topicCellMinSum += cell.min();
+                }
+                if (topicCellMinSum > section.questionCount()) {
+                    feasible = false;
+                }
+                if (section.setTotal() != null && section.setTotal().min() > 0) {
+                    boolean hasSetGroup = false;
+                    for (GroupQuota group : section.groups()) {
+                        if (OracleSupport.isSetGroup(group)) {
+                            hasSetGroup = true;
+                            break;
+                        }
+                    }
+                    if (!hasSetGroup) {
+                        feasible = false;
+                    }
+                }
             }
             this.feasible = feasible;
         }
@@ -387,13 +413,13 @@ public final class BruteForceOracle {
                 }
                 pickSets.put(group, sets);
             }
-            Map<SectionScope, Map<String, Integer>> counters = new LinkedHashMap<>();
+            Map<SectionScope, SectionState> states = new LinkedHashMap<>();
             for (SubjectProblem problem : problems.values()) {
                 for (SectionScope scope : problem.scopes) {
-                    counters.put(scope, new HashMap<>());
+                    states.put(scope, new SectionState(scope));
                 }
             }
-            return dfs(0, new HashSet<>(), counters);
+            return dfs(0, new HashSet<>(), states);
         }
 
         private boolean uniqueGroupIds() {
@@ -413,6 +439,12 @@ public final class BruteForceOracle {
             SectionScope scope = groupScope.get(group);
             int req = problem.required.get(problem.groups.indexOf(group));
             ResolvedQuota groupQuota = OracleSupport.resolveGroupQuota(group, req);
+            List<TopicCap> applicableCaps = new ArrayList<>();
+            for (TopicCap cap : scope.section.subjectQuota().caps()) {
+                if (OracleSupport.capAppliesToGroup(cap, group)) {
+                    applicableCaps.add(cap);
+                }
+            }
             List<PathCandidate> eligible = new ArrayList<>();
             for (PathCandidate c : source.candidatesFor(group)) {
                 // ứng viên lặp định danh trong chính nó không bao giờ vào đề (spec 5.4, R2-18)
@@ -429,17 +461,36 @@ public final class BruteForceOracle {
                         break;
                     }
                 }
+                if (admissible && exceedsSingleCandidateCap(applicableCaps, c)) {
+                    admissible = false;
+                }
                 if (admissible) {
                     eligible.add(c);
                 }
             }
             List<Assignment> out = new ArrayList<>();
-            if (req == 0 && group.kind() != GroupQuota.GroupKind.SET) {
+            if (req == 0 && group.kind() != GroupQuota.GroupKind.SET
+                    && group.kind() != GroupQuota.GroupKind.RANGED_SET) {
                 out.add(new Assignment(List.of()));
                 return out;
             }
             enumerate(group, eligible, 0, req, 0, new HashSet<>(), new ArrayDeque<>(), out);
             return out;
+        }
+
+        private boolean exceedsSingleCandidateCap(List<TopicCap> caps, PathCandidate c) {
+            for (TopicCap cap : caps) {
+                int matched = 0;
+                for (CountingUnit u : c.units()) {
+                    if (OracleSupport.unitMatchesCap(cap, u)) {
+                        matched++;
+                    }
+                }
+                if (matched > cap.max()) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private void enumerate(GroupQuota group, List<PathCandidate> eligible, int idx, int req,
@@ -448,7 +499,18 @@ public final class BruteForceOracle {
             if (out.size() > 65_536) {
                 throw new IllegalStateException("pick-set enumeration over budget");
             }
-            if (group.kind() != GroupQuota.GroupKind.SET) {
+            if (group.kind() == GroupQuota.GroupKind.RANGED_SET) {
+                GroupQuota.SetRange range = group.setRange();
+                if (taken == req) {
+                    if (chosen.size() >= range.minSets() && chosen.size() <= range.maxSets()) {
+                        Assignment a = new Assignment(List.copyOf(chosen));
+                        if (satisfiesGroupQuotas(group, a)) {
+                            out.add(a);
+                        }
+                    }
+                    return;
+                }
+            } else if (group.kind() != GroupQuota.GroupKind.SET) {
                 if (taken == req) {
                     Assignment a = new Assignment(List.copyOf(chosen));
                     if (satisfiesGroupQuotas(group, a)) {
@@ -468,9 +530,12 @@ public final class BruteForceOracle {
             }
             PathCandidate c = eligible.get(idx);
             int units = OracleSupport.unitCount(c);
-            boolean fits = group.kind() != GroupQuota.GroupKind.SET
-                    ? taken + units <= req
-                    : taken + 1 <= group.setCount();
+            boolean fits = switch (group.kind()) {
+                case SET -> taken + 1 <= group.setCount();
+                case RANGED_SET -> taken + units <= req
+                        && chosen.size() + 1 <= group.setRange().maxSets();
+                case SINGLE, FLEXIBLE_SET -> taken + units <= req;
+            };
             if (fits) {
                 Set<String> ids = OracleSupport.occupiedIds(c);
                 if (usedIds.stream().noneMatch(ids::contains)) {
@@ -558,14 +623,13 @@ public final class BruteForceOracle {
         // ---- duyệt chung trên mọi nhóm của mọi môn
 
         private boolean dfs(int groupIdx, Set<String> usedIds,
-                Map<SectionScope, Map<String, Integer>> counters) {
+                Map<SectionScope, SectionState> states) {
             if (++nodes > MAX_NODES) {
                 throw new IllegalStateException("oracle search over budget (" + MAX_NODES + ")");
             }
             if (groupIdx == allGroups.size()) {
-                // chỉ tiêu của từng mục phải khớp đúng trên các nhóm của chính mục đó
-                for (Map.Entry<SectionScope, Map<String, Integer>> e : counters.entrySet()) {
-                    if (!countsMatch(e.getKey().quota, e.getValue())) {
+                for (SectionState state : states.values()) {
+                    if (!state.matchesAll()) {
                         return false;
                     }
                 }
@@ -573,7 +637,7 @@ public final class BruteForceOracle {
             }
             GroupQuota group = allGroups.get(groupIdx);
             SectionScope scope = groupScope.get(group);
-            Map<String, Integer> counts = counters.get(scope);
+            SectionState state = states.get(scope);
             for (Assignment a : pickSets.get(group)) {
                 Set<String> ids = new HashSet<>();
                 for (PathCandidate c : a.candidates()) {
@@ -582,29 +646,183 @@ public final class BruteForceOracle {
                 if (usedIds.stream().anyMatch(ids::contains)) {
                     continue;
                 }
-                Map<String, Integer> delta = contribution(a, group);
-                delta.forEach((k, v) -> counts.merge(k, v, Integer::sum));
-                if (!exceeds(List.of(scope.quota), counts)) {
+                int prevUnits = state.pickedUnits.size();
+                Map<String, Integer> delta = applyToState(state, group, a);
+                if (!state.exceeds()) {
                     usedIds.addAll(ids);
-                    if (dfs(groupIdx + 1, usedIds, counters)) {
+                    if (dfs(groupIdx + 1, usedIds, states)) {
                         return true;
                     }
                     ids.forEach(usedIds::remove);
                 }
-                delta.forEach((k, v) -> counts.merge(k, -v, Integer::sum));
+                revertState(state, group, a, delta, prevUnits);
             }
             return false;
         }
 
-        /** Chỉ tiêu đã khai vượt số câu khi bộ đếm đang lớn hơn mục tiêu (cắt nhánh). */
-        private boolean exceeds(List<ResolvedQuota> quotas, Map<String, Integer> counts) {
-            for (ResolvedQuota q : quotas) {
-                if (over(q.answerTypes(), counts, "A:") || over(q.grades(), counts, "G:")
-                        || over(q.difficulties(), counts, "D:") || over(q.cells(), counts, "C:")) {
-                    return true;
+        private Map<String, Integer> applyToState(SectionState state, GroupQuota group,
+                Assignment a) {
+            Map<String, Integer> delta = new HashMap<>();
+            if (OracleSupport.isSetGroup(group)) {
+                state.setCount += a.candidates().size();
+            }
+            List<TopicCap> caps = state.scope.section.subjectQuota().caps();
+            OracleSupport.ResolvedAnswerQuotas aq = state.scope.quota.answerQuotas();
+            for (PathCandidate c : a.candidates()) {
+                for (CountingUnit u : c.units()) {
+                    state.pickedUnits.add(u);
+                    if (u.gradeCode() != null) {
+                        delta.merge("G:" + u.gradeCode(), 1, Integer::sum);
+                    }
+                    if (u.difficultyCode() != null) {
+                        delta.merge("D:" + u.difficultyCode(), 1, Integer::sum);
+                    }
+                    if (u.gradeCode() != null && u.difficultyCode() != null) {
+                        delta.merge("C:" + OracleSupport.cellKey(u.gradeCode(),
+                                u.difficultyCode()), 1, Integer::sum);
+                    }
+                    if (!aq.isEmpty()) {
+                        UnitAnswerClass cls = OracleSupport.classifyUnitForAnswer(aq, u);
+                        if (cls.exactIndex() >= 0) {
+                            state.exactAnswerCounts[cls.exactIndex()]++;
+                        } else if (cls.eligibleForRest()) {
+                            state.restAnswerCount++;
+                        }
+                        for (int idx : cls.matchedAtLeastIndices()) {
+                            state.atLeastAnswerCounts[idx]++;
+                        }
+                    }
+                    for (int i = 0; i < caps.size(); i++) {
+                        TopicCap cap = caps.get(i);
+                        if (OracleSupport.capAppliesToGroup(cap, group)
+                                && OracleSupport.unitMatchesCap(cap, u)) {
+                            state.capCounts[i]++;
+                        }
+                    }
                 }
             }
-            return false;
+            delta.forEach((k, v) -> state.counts.merge(k, v, Integer::sum));
+            return delta;
+        }
+
+        private void revertState(SectionState state, GroupQuota group, Assignment a,
+                Map<String, Integer> delta, int prevUnits) {
+            delta.forEach((k, v) -> state.counts.merge(k, -v, Integer::sum));
+            while (state.pickedUnits.size() > prevUnits) {
+                state.pickedUnits.remove(state.pickedUnits.size() - 1);
+            }
+            if (OracleSupport.isSetGroup(group)) {
+                state.setCount -= a.candidates().size();
+            }
+            List<TopicCap> caps = state.scope.section.subjectQuota().caps();
+            OracleSupport.ResolvedAnswerQuotas aq = state.scope.quota.answerQuotas();
+            for (PathCandidate c : a.candidates()) {
+                for (CountingUnit u : c.units()) {
+                    if (!aq.isEmpty()) {
+                        UnitAnswerClass cls = OracleSupport.classifyUnitForAnswer(aq, u);
+                        if (cls.exactIndex() >= 0) {
+                            state.exactAnswerCounts[cls.exactIndex()]--;
+                        } else if (cls.eligibleForRest()) {
+                            state.restAnswerCount--;
+                        }
+                        for (int idx : cls.matchedAtLeastIndices()) {
+                            state.atLeastAnswerCounts[idx]--;
+                        }
+                    }
+                    for (int i = 0; i < caps.size(); i++) {
+                        TopicCap cap = caps.get(i);
+                        if (OracleSupport.capAppliesToGroup(cap, group)
+                                && OracleSupport.unitMatchesCap(cap, u)) {
+                            state.capCounts[i]--;
+                        }
+                    }
+                }
+            }
+        }
+
+        private final class SectionState {
+            final SectionScope scope;
+            final Map<String, Integer> counts = new HashMap<>();
+            final int[] exactAnswerCounts;
+            final int[] atLeastAnswerCounts;
+            final int[] capCounts;
+            final List<CountingUnit> pickedUnits = new ArrayList<>();
+            int restAnswerCount;
+            int setCount;
+
+            SectionState(SectionScope scope) {
+                this.scope = scope;
+                int aqSize = scope.quota.answerQuotas().items().size();
+                this.exactAnswerCounts = new int[aqSize];
+                this.atLeastAnswerCounts = new int[aqSize];
+                this.capCounts = new int[scope.section.subjectQuota().caps().size()];
+            }
+
+            boolean exceeds() {
+                ResolvedQuota q = scope.quota;
+                if (over(q.grades(), counts, "G:") || over(q.difficulties(), counts, "D:")
+                        || over(q.cells(), counts, "C:")) {
+                    return true;
+                }
+                SectionOnPath.SetTotal setTotal = scope.section.setTotal();
+                if (setTotal != null && setCount > setTotal.max()) {
+                    return true;
+                }
+                if (!q.answerQuotas().isEmpty()) {
+                    if (restAnswerCount > q.answerQuotas().restTarget()) {
+                        return true;
+                    }
+                    for (ResolvedAnswerItem item : q.answerQuotas().items()) {
+                        if (!item.atLeast()
+                                && exactAnswerCounts[item.index()] > item.target()) {
+                            return true;
+                        }
+                    }
+                }
+                List<TopicCap> caps = scope.section.subjectQuota().caps();
+                for (int i = 0; i < caps.size(); i++) {
+                    if (capCounts[i] > caps.get(i).max()) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            boolean matchesAll() {
+                ResolvedQuota q = scope.quota;
+                if (!exactCounts(q.grades(), counts, "G:")
+                        || !exactCounts(q.difficulties(), counts, "D:")
+                        || !exactCounts(q.cells(), counts, "C:")) {
+                    return false;
+                }
+                SectionOnPath.SetTotal setTotal = scope.section.setTotal();
+                if (setTotal != null && (setCount < setTotal.min() || setCount > setTotal.max())) {
+                    return false;
+                }
+                if (!q.answerQuotas().isEmpty()) {
+                    if (restAnswerCount != q.answerQuotas().restTarget()) {
+                        return false;
+                    }
+                    for (ResolvedAnswerItem item : q.answerQuotas().items()) {
+                        if (item.atLeast()) {
+                            if (item.target() > 0
+                                    && atLeastAnswerCounts[item.index()] < item.target()) {
+                                return false;
+                            }
+                        } else if (exactAnswerCounts[item.index()] != item.target()) {
+                            return false;
+                        }
+                    }
+                }
+                List<TopicCap> caps = scope.section.subjectQuota().caps();
+                for (int i = 0; i < caps.size(); i++) {
+                    if (capCounts[i] > caps.get(i).max()) {
+                        return false;
+                    }
+                }
+                return OracleSupport.satisfiesTopicMatrix(scope.section.subjectQuota().topicMatrix(),
+                        pickedUnits);
+            }
         }
 
         private boolean over(Map<String, Integer> target, Map<String, Integer> counts,
@@ -615,13 +833,6 @@ public final class BruteForceOracle {
                 }
             }
             return false;
-        }
-
-        private boolean countsMatch(ResolvedQuota q, Map<String, Integer> counts) {
-            return exactCounts(q.answerTypes(), counts, "A:")
-                    && exactCounts(q.grades(), counts, "G:")
-                    && exactCounts(q.difficulties(), counts, "D:")
-                    && exactCounts(q.cells(), counts, "C:");
         }
     }
 

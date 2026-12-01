@@ -2,10 +2,13 @@ package vn.unicom.thi360.exam.domain.solver.oracle;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
+import vn.unicom.thi360.exam.domain.solver.AnswerTerm;
 import vn.unicom.thi360.exam.domain.solver.CellQuota;
 import vn.unicom.thi360.exam.domain.solver.CountingUnit;
 import vn.unicom.thi360.exam.domain.solver.DimensionQuota;
@@ -17,6 +20,8 @@ import vn.unicom.thi360.exam.domain.solver.SectionOnPath;
 import vn.unicom.thi360.exam.domain.solver.SolvePart;
 import vn.unicom.thi360.exam.domain.solver.SubjectChoice;
 import vn.unicom.thi360.exam.domain.solver.SubjectQuota;
+import vn.unicom.thi360.exam.domain.solver.TopicCap;
+import vn.unicom.thi360.exam.domain.solver.TopicCell;
 import vn.unicom.thi360.exam.domain.solver.oracle.OracleCase.Category;
 
 /**
@@ -37,6 +42,8 @@ public final class RandomCaseGenerator {
     private static final String[] DIFFICULTIES = {"NB", "TH", "VD"};
     /** Quy tắc chấm giả lập cho bộ lọc {@code expectedScoringRule} của nhóm (R2-17). */
     private static final String[] SCORING_RULES = {"ALL_OR_NOTHING", "PARTIAL_CREDIT", "PER_ITEM"};
+    private static final String[] FORMATS = {"INTEGER", "DECIMAL", "FRACTION", "TEXT"};
+    private static final String[] NODES = {"nA", "nB", "nC", "nD"};
 
     private final Random random;
     private int nextId;
@@ -83,7 +90,37 @@ public final class RandomCaseGenerator {
             case SUBJECT_QUOTA_SETS -> subjectQuotaSets();
             case SUBJECT_CHOICE -> subjectChoice();
             case SHARED_SOURCE -> sharedSource();
+            case TSA_RANGED_SET_TOTAL -> tsaRangedSetTotal();
+            case TSA_ANSWER_TERMS -> tsaAnswerTerms();
+            case TSA_TOPIC_MATRIX -> tsaTopicMatrix();
+            case TSA_COMBINED -> tsaCombined();
         };
+    }
+
+    /**
+     * Đường sinh riêng cho kiểm thử oracle TSA (≥ 2.000 ca, mỗi loại TSA ít nhất
+     * {@code minPerCategory} ca), không đụng tới chuỗi ngẫu nhiên của {@link #generate(int, int, int)}.
+     */
+    public List<OracleCase> generateTsa(int count, int minPerCategory) {
+        Category[] tsaCats = {
+            Category.TSA_RANGED_SET_TOTAL,
+            Category.TSA_ANSWER_TERMS,
+            Category.TSA_TOPIC_MATRIX,
+            Category.TSA_COMBINED
+        };
+        List<OracleCase> out = new ArrayList<>(count);
+        for (Category cat : tsaCats) {
+            for (int i = 0; i < minPerCategory && out.size() < count; i++) {
+                out.add(generate(cat));
+            }
+        }
+        int idx = 0;
+        while (out.size() < count) {
+            out.add(generate(tsaCats[idx % tsaCats.length]));
+            idx++;
+        }
+        Collections.shuffle(out, random);
+        return out;
     }
 
     // ------------------------------------------------------------ các nhóm ca
@@ -434,7 +471,8 @@ public final class RandomCaseGenerator {
         }
         return new GroupQuota(group.groupId(), group.kind(), group.questionCount(),
                 group.answerType(), group.setCount(), group.setSize(), group.childAnswerType(),
-                group.matrix(), group.competencies(), group.mapidGroups(), points, rule);
+                group.matrix(), group.competencies(), group.mapidGroups(), points, rule,
+                group.slotParent(), group.topicQuotas(), group.setRange());
     }
 
     /**
@@ -485,7 +523,9 @@ public final class RandomCaseGenerator {
         List<CountingUnit> out = new ArrayList<>(c.units().size());
         for (CountingUnit u : c.units()) {
             out.add(new CountingUnit(u.childId(), u.answerType(), u.gradeCode(),
-                    u.difficultyCode(), u.mapidIds(), u.competencyCodes(), points));
+                    u.difficultyCode(), u.mapidIds(), u.competencyCodes(), points,
+                    u.quotaAnswerType(), u.answerFormat(), u.ownGradeCode(),
+                    u.ownDifficultyCode()));
         }
         return out;
     }
@@ -676,6 +716,587 @@ public final class RandomCaseGenerator {
             }
         }
         return pool[0];
+    }
+
+    // ------------------------------------------------------------ các nhóm ca TSA
+
+    private OracleCase tsaRangedSetTotal() {
+        int id = nextId++;
+        int minSets = 1 + random.nextInt(2);
+        int maxSets = minSets + random.nextInt(2);
+        int minSize = 2 + random.nextInt(2);
+        int maxSize = minSize + 1;
+        int totalRanged = minSets * minSize + random.nextInt(Math.max(1,
+                maxSets * maxSize - minSets * minSize + 1));
+        if (totalRanged > maxSets * maxSize) {
+            totalRanged = maxSets * maxSize;
+        }
+        String childType = random.nextInt(4) == 0 ? pick(ANSWER_TYPES) : null;
+        GroupQuota ranged = GroupQuota.rangedSet("rg-" + id, totalRanged,
+                new GroupQuota.SetRange(minSets, maxSets, minSize, maxSize), childType);
+        List<GroupQuota> groups = new ArrayList<>();
+        groups.add(ranged);
+        Map<GroupQuota, List<PathCandidate>> sources = new LinkedHashMap<>();
+
+        boolean withSecondGroup = random.nextBoolean();
+        int extraUnits = 0;
+        int extraMinSets = 0;
+        int extraMaxSets = 0;
+        GroupQuota secondGroup = null;
+        if (withSecondGroup) {
+            int kindPick = random.nextInt(3);
+            if (kindPick == 0) {
+                extraMinSets = 1;
+                extraMaxSets = 1;
+                int sSize = 2;
+                extraUnits = sSize;
+                secondGroup = GroupQuota.set("sg-" + id, 1, sSize, null);
+            } else if (kindPick == 1) {
+                extraUnits = 2 + random.nextInt(2); // 2..3 (1..2 chùm)
+                extraMinSets = 1;
+                extraMaxSets = extraUnits;
+                secondGroup = new GroupQuota("sg-" + id, GroupQuota.GroupKind.FLEXIBLE_SET,
+                        extraUnits, null, null, null, null, null, List.of(), List.of(),
+                        null, null);
+            } else {
+                extraUnits = 1 + random.nextInt(2);
+                secondGroup = random.nextBoolean()
+                        ? GroupQuota.single("sg-" + id, extraUnits)
+                        : GroupQuota.remainder("sg-" + id);
+            }
+            groups.add(secondGroup);
+        }
+
+        int total = totalRanged + extraUnits;
+        SectionOnPath.SetTotal setTotal = null;
+        if (random.nextInt(4) != 0) {
+            int stMin = Math.max(0, minSets + extraMinSets - random.nextInt(2));
+            int stMax = maxSets + extraMaxSets - (random.nextInt(3) == 0 ? 1 : 0);
+            if (stMax < stMin) {
+                stMax = stMin;
+            }
+            setTotal = new SectionOnPath.SetTotal(stMin, stMax);
+        }
+
+        boolean tryValid = random.nextInt(10) < 6;
+        List<PathCandidate> rangedPool = new ArrayList<>();
+        if (tryValid) {
+            int k = minSets + random.nextInt(maxSets - minSets + 1);
+            int[] sizes = partitionIntoRange(totalRanged, k, minSize, maxSize);
+            if (sizes != null) {
+                for (int i = 0; i < sizes.length; i++) {
+                    rangedPool.add(tsaSetCandidate("rs" + id + "-" + i, sizes[i], childType,
+                            false, false));
+                }
+            }
+        }
+        int noise = 3 + random.nextInt(4);
+        for (int i = 0; i < noise; i++) {
+            int sz = (minSize - 1) + random.nextInt(maxSize - minSize + 3);
+            if (sz < 1) {
+                sz = 1;
+            }
+            rangedPool.add(tsaSetCandidate("rn" + id + "-" + i, sz,
+                    random.nextInt(4) == 0 ? pick(ANSWER_TYPES) : childType, false, false));
+        }
+        if (!tryValid && rangedPool.size() > 2 && random.nextBoolean()) {
+            rangedPool = new ArrayList<>(rangedPool.subList(0, rangedPool.size() - 1));
+        }
+        Collections.shuffle(rangedPool, random);
+        capSmall(rangedPool, 10);
+        sources.put(ranged, rangedPool);
+
+        if (secondGroup != null) {
+            List<PathCandidate> p2 = new ArrayList<>();
+            if (secondGroup.kind() == GroupQuota.GroupKind.SET) {
+                int count = tryValid ? 1 + random.nextInt(2) : random.nextInt(2);
+                for (int i = 0; i < count; i++) {
+                    p2.add(tsaSetCandidate("s2-" + id + "-" + i, 2, null, false, false));
+                }
+                if (random.nextBoolean() && !rangedPool.isEmpty()) {
+                    p2.add(rangedPool.get(0));
+                }
+            } else if (secondGroup.kind() == GroupQuota.GroupKind.FLEXIBLE_SET) {
+                int count = tryValid ? 2 : random.nextInt(2);
+                for (int i = 0; i < count; i++) {
+                    int sz = i == 0 ? extraUnits : 1 + random.nextInt(2);
+                    p2.add(tsaSetCandidate("s2-" + id + "-" + i, sz, null, false, false));
+                }
+                if (tryValid) {
+                    p2.add(tsaSetCandidate("s2-" + id + "-alt", 1, null, false, false));
+                }
+                if (random.nextBoolean() && !rangedPool.isEmpty()) {
+                    p2.add(rangedPool.get(0));
+                }
+            } else {
+                int count = tryValid ? extraUnits + 2 : Math.max(0, extraUnits - random.nextInt(2));
+                for (int i = 0; i < count; i++) {
+                    p2.add(tsaStandalone("q2-" + id + "-" + i, pick(ANSWER_TYPES), null,
+                            pick(GRADES), pick(DIFFICULTIES), null, null, List.of(), null));
+                }
+            }
+            capSmall(p2, 10);
+            sources.put(secondGroup, p2);
+        }
+
+        SectionOnPath sec = new SectionOnPath("PHYS", "sec-" + id, total, SubjectQuota.NONE,
+                groups, null, setTotal);
+        return new OracleCase(id, Category.TSA_RANGED_SET_TOTAL,
+                List.of(SolvePart.Fixed.of("p1", sec)), sources);
+    }
+
+    private OracleCase tsaAnswerTerms() {
+        int id = nextId++;
+        int total = 4 + random.nextInt(3); // 4..6
+        boolean hasSet = random.nextBoolean();
+        List<GroupQuota> groups = new ArrayList<>();
+        Map<GroupQuota, List<PathCandidate>> sources = new LinkedHashMap<>();
+        int singles = total;
+        if (hasSet) {
+            int setSize = 2 + random.nextInt(2);
+            singles = total - setSize;
+            groups.add(GroupQuota.set("as-" + id, 1, setSize, null));
+        }
+        if (singles > 0) {
+            groups.add(random.nextBoolean()
+                    ? GroupQuota.single("ag-" + id, singles)
+                    : GroupQuota.remainder("ag-" + id));
+        }
+
+        // Các mã dạng phân biệt nhau để tương thích cả constructor trước và sau khi nới luật trùng
+        List<DimensionQuota> items = new ArrayList<>();
+        List<AnswerTerm> terms = new ArrayList<>();
+        int exactQuota = 1 + random.nextInt(2);
+        Set<String> exactFmt = random.nextBoolean() ? Set.of("INTEGER") : Set.of();
+        items.add(new DimensionQuota("SINGLE_CHOICE", exactQuota));
+        terms.add(new AnswerTerm(exactFmt, false));
+
+        int minSa = random.nextInt(4) == 0 ? 0 : 1 + random.nextInt(2);
+        Set<String> saFormats = random.nextBoolean()
+                ? Set.of("INTEGER", "DECIMAL", "FRACTION")
+                : Set.of("DECIMAL", "FRACTION");
+        items.add(new DimensionQuota("SHORT_ANSWER", minSa));
+        terms.add(new AnswerTerm(saFormats, true));
+
+        boolean withSecondExact = random.nextBoolean() && total - exactQuota >= 2;
+        if (withSecondExact) {
+            items.add(new DimensionQuota("TRUE_FALSE", 1));
+            terms.add(new AnswerTerm(Set.of(), false));
+        }
+        SubjectQuota.AnswerQuotas aq = new SubjectQuota.AnswerQuotas(items, QuotaUnit.COUNT, terms);
+        SubjectQuota quota = new SubjectQuota(aq, null);
+
+        boolean tryValid = random.nextInt(10) < 6;
+        boolean omitFormatInPool = !tryValid && random.nextBoolean();
+        boolean useQuestionSetAlias = random.nextInt(4) == 0;
+        for (GroupQuota g : groups) {
+            List<PathCandidate> pool = new ArrayList<>();
+            int poolCount = g.kind() == GroupQuota.GroupKind.SET ? 4 : singles + 4;
+            for (int i = 0; i < poolCount; i++) {
+                if (g.kind() == GroupQuota.GroupKind.SET) {
+                    int sz = g.setSize();
+                    List<CountingUnit> cu = new ArrayList<>(sz);
+                    for (int k = 0; k < sz; k++) {
+                        cu.add(randomAnswerUnit(id + "-s" + i + "-c" + k, omitFormatInPool,
+                                useQuestionSetAlias, true));
+                    }
+                    pool.add(new PathCandidate("aset-" + id + "-" + i, 1, "aset-" + id + "-" + i,
+                            null, cu));
+                } else {
+                    CountingUnit u = randomAnswerUnit(null, omitFormatInPool,
+                            useQuestionSetAlias && i == 0, false);
+                    pool.add(new PathCandidate("aq-" + id + "-" + i, 1, null, null, List.of(u)));
+                }
+            }
+            if (tryValid) {
+                ensureValidAnswerSupply(g, pool, aq, total, singles, exactQuota, minSa,
+                        withSecondExact);
+            }
+            Collections.shuffle(pool, random);
+            capSmall(pool, 10);
+            sources.put(g, pool);
+        }
+
+        SectionOnPath sec = new SectionOnPath("MATH", "sec-" + id, total, quota, groups);
+        return new OracleCase(id, Category.TSA_ANSWER_TERMS,
+                List.of(SolvePart.Fixed.of("p1", sec)), sources);
+    }
+
+    private OracleCase tsaTopicMatrix() {
+        int id = nextId++;
+        int total = 4 + random.nextInt(3); // 4..6
+        boolean withSet = random.nextBoolean();
+        List<GroupQuota> groups = new ArrayList<>();
+        if (withSet) {
+            groups.add(GroupQuota.set("ts-" + id, 1, 2, null));
+            groups.add(GroupQuota.single("tg-" + id, total - 2));
+        } else {
+            groups.add(GroupQuota.single("tg-" + id, total));
+        }
+
+        int cellCount = 2 + random.nextInt(3); // 2..4 ô
+        List<TopicCell> cells = new ArrayList<>();
+        int assignedMin = 0;
+        for (int c = 0; c < cellCount; c++) {
+            int min = (c == cellCount - 1 && random.nextInt(4) == 0) ? 0
+                    : Math.min(2, Math.max(0, total - assignedMin - (cellCount - 1 - c)));
+            if (min == 0 && c < 2) {
+                min = 1;
+            }
+            assignedMin += min;
+            Set<String> rowNodes = c == 0 ? Set.of("nA", "nB")
+                    : (c == 1 ? Set.of("nB", "nC") : Set.of("nC", "nD"));
+            String g = GRADES[c % 2];
+            String d = DIFFICULTIES[c % 3];
+            cells.add(new TopicCell("row" + c, rowNodes, g, d, min));
+        }
+        SubjectQuota quota = new SubjectQuota(null, null, List.of(), List.of(), List.of(), false,
+                cells);
+
+        boolean tryValid = random.nextInt(10) < 6;
+        boolean breakOwnDiff = !tryValid && random.nextBoolean();
+        Map<GroupQuota, List<PathCandidate>> sources = new LinkedHashMap<>();
+        int seq = 0;
+        List<CountingUnit> seedUnits = new ArrayList<>();
+        for (TopicCell cell : cells) {
+            for (int k = 0; k < cell.min(); k++) {
+                String node = cell.nodeIds().iterator().next();
+                String ownG = cell.gradeCode();
+                String ownD = breakOwnDiff && seq == 0 ? null : cell.difficultyCode();
+                String inhD = breakOwnDiff && seq == 0 ? cell.difficultyCode()
+                        : otherValue(cell.difficultyCode(), DIFFICULTIES);
+                seedUnits.add(new CountingUnit(null, "SINGLE_CHOICE",
+                        otherValue(ownG, GRADES), inhD, List.of(node), List.of(),
+                        BigDecimal.ONE, null, null, ownG, ownD));
+                seq++;
+            }
+        }
+        while (seedUnits.size() < total) {
+            seedUnits.add(tsaStandalone("pad", "SINGLE_CHOICE", null, pick(GRADES),
+                    pick(DIFFICULTIES), pick(GRADES), pick(DIFFICULTIES),
+                    List.of(pick(NODES)), null).units().get(0));
+        }
+
+        int cursor = 0;
+        for (GroupQuota g : groups) {
+            List<PathCandidate> pool = new ArrayList<>();
+            if (g.kind() == GroupQuota.GroupKind.SET) {
+                if (tryValid) {
+                    CountingUnit u0 = seedUnits.get(cursor++);
+                    CountingUnit u1 = seedUnits.get(cursor++);
+                    pool.add(new PathCandidate("ts-" + id + "-seed", 1, "ts-" + id + "-seed", null,
+                            List.of(withChildId(u0, "ts-c0-" + id),
+                                    withChildId(u1, "ts-c1-" + id))));
+                }
+                for (int i = 0; i < 4; i++) {
+                    pool.add(tsaSetCandidate("tn-" + id + "-" + i, 2, null, true, false));
+                }
+            } else {
+                int needed = g.questionCount();
+                if (tryValid || breakOwnDiff) {
+                    for (int i = 0; i < needed && cursor < seedUnits.size(); i++) {
+                        CountingUnit u = seedUnits.get(cursor++);
+                        pool.add(new PathCandidate("tq-" + id + "-seed-" + i, 1, null, null,
+                                List.of(u)));
+                    }
+                }
+                for (int i = 0; i < 4; i++) {
+                    String og = random.nextInt(4) == 0 ? null : pick(GRADES);
+                    String od = random.nextInt(4) == 0 ? null : pick(DIFFICULTIES);
+                    pool.add(tsaStandalone("tq-" + id + "-" + i, "SINGLE_CHOICE", null,
+                            pick(GRADES), pick(DIFFICULTIES), og, od, List.of(pick(NODES)), null));
+                }
+            }
+            Collections.shuffle(pool, random);
+            capSmall(pool, 10);
+            sources.put(g, pool);
+        }
+
+        SectionOnPath sec = new SectionOnPath("BIO", "sec-" + id, total, quota, groups);
+        return new OracleCase(id, Category.TSA_TOPIC_MATRIX,
+                List.of(SolvePart.Fixed.of("p1", sec)), sources);
+    }
+
+    private OracleCase tsaCombined() {
+        int id = nextId++;
+        int minSets = 2;
+        int maxSets = 2;
+        int minSize = 2;
+        int maxSize = 3;
+        int rangedTotal = 4 + random.nextInt(2); // 4..5 (hai chùm: 2+2 hoặc 2+3)
+        boolean withSingle = random.nextBoolean();
+        int singleCount = withSingle ? 1 + random.nextInt(2) : 0;
+        int total = rangedTotal + singleCount;
+
+        GroupQuota ranged = GroupQuota.rangedSet("cg-r-" + id, rangedTotal,
+                new GroupQuota.SetRange(minSets, maxSets, minSize, maxSize), null);
+        List<GroupQuota> groups = new ArrayList<>();
+        groups.add(ranged);
+        GroupQuota single = null;
+        if (withSingle) {
+            single = GroupQuota.single("cg-s-" + id, singleCount);
+            groups.add(single);
+        }
+
+        SectionOnPath.SetTotal setTotal = random.nextBoolean()
+                ? new SectionOnPath.SetTotal(2, 2)
+                : new SectionOnPath.SetTotal(1, 2);
+
+        List<DimensionQuota> aqItems = List.of(
+                new DimensionQuota("SINGLE_CHOICE", 1),
+                new DimensionQuota("SHORT_ANSWER", 1));
+        List<AnswerTerm> aqTerms = List.of(
+                new AnswerTerm(Set.of(), false),
+                new AnswerTerm(Set.of("INTEGER", "DECIMAL"), true));
+        SubjectQuota.AnswerQuotas aq = new SubjectQuota.AnswerQuotas(aqItems, QuotaUnit.COUNT,
+                aqTerms);
+
+        // Cấy sẵn nghiệm mẫu gồm `total` đơn vị phân loại đầy đủ để ma trận khớp tổng
+        List<CountingUnit> seed = new ArrayList<>(total);
+        for (int i = 0; i < total; i++) {
+            String at = i == 0 ? "SINGLE_CHOICE" : (i == 1 ? "SHORT_ANSWER" : "TRUE_FALSE");
+            String fmt = "SHORT_ANSWER".equals(at) ? "INTEGER" : null;
+            String g = i % 2 == 0 ? "G10" : "G11";
+            String d = i % 3 == 0 ? "NB" : (i % 3 == 1 ? "TH" : "VD");
+            List<String> nodes = i == 0 ? List.of("nA") : (i == 1 ? List.of("nB") : List.of("nC"));
+            seed.add(new CountingUnit(null, at, g, d, nodes, List.of(), BigDecimal.ONE, at, fmt,
+                    g, d));
+        }
+
+        MatrixQuota matrix;
+        if (random.nextInt(4) == 0) {
+            Map<String, Integer> cellCounts = new LinkedHashMap<>();
+            for (CountingUnit u : seed) {
+                cellCounts.merge(u.gradeCode() + "|" + u.difficultyCode(), 1, Integer::sum);
+            }
+            List<CellQuota> cq = new ArrayList<>();
+            for (Map.Entry<String, Integer> e : cellCounts.entrySet()) {
+                String[] parts = e.getKey().split("\\|");
+                cq.add(new CellQuota(parts[0], parts[1], e.getValue()));
+            }
+            matrix = new MatrixQuota.Combined(cq, QuotaUnit.COUNT);
+        } else {
+            int g10 = 0;
+            int g11 = 0;
+            int nb = 0;
+            int th = 0;
+            int vd = 0;
+            for (CountingUnit u : seed) {
+                if ("G10".equals(u.gradeCode())) g10++;
+                else g11++;
+                if ("NB".equals(u.difficultyCode())) nb++;
+                else if ("TH".equals(u.difficultyCode())) th++;
+                else vd++;
+            }
+            List<DimensionQuota> gs = new ArrayList<>();
+            if (g10 > 0) gs.add(new DimensionQuota("G10", g10));
+            if (g11 > 0) gs.add(new DimensionQuota("G11", g11));
+            List<DimensionQuota> ds = new ArrayList<>();
+            if (nb > 0) ds.add(new DimensionQuota("NB", nb));
+            if (th > 0) ds.add(new DimensionQuota("TH", th));
+            if (vd > 0) ds.add(new DimensionQuota("VD", vd));
+            matrix = new MatrixQuota.Separate(gs, ds, QuotaUnit.COUNT);
+        }
+
+        List<TopicCell> topicCells = List.of(
+                new TopicCell("rowA", Set.of("nA", "nB"), "G10", "NB", 1),
+                new TopicCell("rowB", Set.of("nB", "nC"), "G11", "TH", 1));
+        List<TopicCap> caps = List.of(
+                new TopicCap("capA", null, List.of("nA"), 2),
+                new TopicCap("capR", ranged.groupId(), List.of("nC"), 3));
+        SubjectQuota quota = new SubjectQuota(aq, matrix, List.of(), List.of(), caps, false,
+                topicCells);
+
+        boolean tryValid = random.nextInt(10) < 6;
+        boolean breakConstraint = !tryValid;
+        int breakMode = breakConstraint ? random.nextInt(4) : -1;
+
+        Map<GroupQuota, List<PathCandidate>> sources = new LinkedHashMap<>();
+        List<PathCandidate> rangedPool = new ArrayList<>();
+        int sz1 = 2;
+        int sz2 = rangedTotal - sz1;
+        if (breakMode != 0) {
+            List<CountingUnit> u1 = new ArrayList<>();
+            for (int k = 0; k < sz1; k++) {
+                CountingUnit base = seed.get(k);
+                u1.add(withChildId(maybeBreakCapOrMatrix(base, breakMode, k == 0),
+                        "cr1-" + id + "-" + k));
+            }
+            List<CountingUnit> u2 = new ArrayList<>();
+            for (int k = 0; k < sz2; k++) {
+                CountingUnit base = seed.get(sz1 + k);
+                u2.add(withChildId(base, "cr2-" + id + "-" + k));
+            }
+            rangedPool.add(new PathCandidate("cr1-" + id, 1, "cr1-" + id, null, u1));
+            rangedPool.add(new PathCandidate("cr2-" + id, 1, "cr2-" + id, null, u2));
+        }
+        for (int i = 0; i < 4; i++) {
+            int sz = 2 + random.nextInt(2);
+            List<CountingUnit> nu = new ArrayList<>(sz);
+            for (int k = 0; k < sz; k++) {
+                String at = pick(new String[] {"SINGLE_CHOICE", "SHORT_ANSWER", "TRUE_FALSE"});
+                String fmt = "SHORT_ANSWER".equals(at) ? pick(FORMATS) : null;
+                String g = pick(new String[] {"G10", "G11"});
+                String d = pick(DIFFICULTIES);
+                nu.add(new CountingUnit("crn-" + id + "-" + i + "-" + k, at, g, d,
+                        List.of(pick(NODES)), List.of(), BigDecimal.ONE, at, fmt, g, d));
+            }
+            rangedPool.add(new PathCandidate("crn-" + id + "-" + i, 1, "crn-" + id + "-" + i,
+                    null, nu));
+        }
+        Collections.shuffle(rangedPool, random);
+        capSmall(rangedPool, 10);
+        sources.put(ranged, rangedPool);
+
+        if (single != null) {
+            List<PathCandidate> sPool = new ArrayList<>();
+            if (breakMode != 1) {
+                for (int k = 0; k < singleCount; k++) {
+                    CountingUnit base = seed.get(rangedTotal + k);
+                    CountingUnit u = breakMode == 2 ? new CountingUnit(null, "SHORT_ANSWER",
+                            base.gradeCode(), base.difficultyCode(), base.mapidIds(), List.of(),
+                            BigDecimal.ONE, "SHORT_ANSWER", "TEXT", base.ownGradeCode(),
+                            base.ownDifficultyCode()) : base;
+                    sPool.add(new PathCandidate("cs-" + id + "-" + k, 1, null, null, List.of(u)));
+                }
+            }
+            for (int i = 0; i < 3; i++) {
+                String at = pick(new String[] {"SINGLE_CHOICE", "SHORT_ANSWER", "TRUE_FALSE"});
+                String fmt = "SHORT_ANSWER".equals(at) ? pick(FORMATS) : null;
+                String g = pick(new String[] {"G10", "G11"});
+                String d = pick(DIFFICULTIES);
+                sPool.add(tsaStandalone("csn-" + id + "-" + i, at, fmt, g, d, g, d,
+                        List.of(pick(NODES)), null));
+            }
+            Collections.shuffle(sPool, random);
+            capSmall(sPool, 10);
+            sources.put(single, sPool);
+        }
+
+        if (breakMode == 3) {
+            setTotal = new SectionOnPath.SetTotal(3, 3);
+        }
+
+        SectionOnPath sec = new SectionOnPath("CHEM", "sec-" + id, total, quota, groups, null,
+                setTotal);
+        return new OracleCase(id, Category.TSA_COMBINED,
+                List.of(SolvePart.Fixed.of("p1", sec)), sources);
+    }
+
+    private CountingUnit maybeBreakCapOrMatrix(CountingUnit u, int breakMode, boolean first) {
+        if (breakMode == 2 && first) {
+            return new CountingUnit(u.childId(), u.answerType(), u.gradeCode(), u.difficultyCode(),
+                    List.of("nD"), List.of(), u.points(), u.quotaAnswerType(), u.answerFormat(),
+                    null, null);
+        }
+        return u;
+    }
+
+    private CountingUnit randomAnswerUnit(String childId, boolean omitFormatInPool,
+            boolean questionSetAlias, boolean isSetChild) {
+        String at = pick(new String[] {"SINGLE_CHOICE", "SHORT_ANSWER", "TRUE_FALSE",
+                "MULTIPLE_CHOICE"});
+        String fmt = null;
+        if (!omitFormatInPool) {
+            if ("SHORT_ANSWER".equals(at)) {
+                fmt = pick(new String[] {"INTEGER", "DECIMAL", "FRACTION", "TEXT"});
+            } else if ("SINGLE_CHOICE".equals(at) && random.nextBoolean()) {
+                fmt = "INTEGER";
+            }
+        }
+        String qat = questionSetAlias && isSetChild ? "TRUE_FALSE" : at;
+        return new CountingUnit(childId, at, "G10", "NB", List.of(), List.of(), BigDecimal.ONE,
+                qat, fmt, "G10", "NB");
+    }
+
+    private void ensureValidAnswerSupply(GroupQuota g, List<PathCandidate> pool,
+            SubjectQuota.AnswerQuotas aq, int total, int singles, int exactQuota, int minSa,
+            boolean withSecondExact) {
+        List<CountingUnit> seed = new ArrayList<>(total);
+        for (int i = 0; i < exactQuota; i++) {
+            String fmt = aq.terms().get(0).formats().isEmpty() ? null : "INTEGER";
+            seed.add(new CountingUnit(null, "SINGLE_CHOICE", "G10", "NB", List.of(), List.of(),
+                    BigDecimal.ONE, "SINGLE_CHOICE", fmt, "G10", "NB"));
+        }
+        if (withSecondExact) {
+            seed.add(new CountingUnit(null, "TRUE_FALSE", "G10", "NB", List.of(), List.of(),
+                    BigDecimal.ONE, "TRUE_FALSE", null, "G10", "NB"));
+        }
+        for (int i = 0; i < Math.max(1, minSa) && seed.size() < total; i++) {
+            seed.add(new CountingUnit(null, "SHORT_ANSWER", "G10", "NB", List.of(), List.of(),
+                    BigDecimal.ONE, "SHORT_ANSWER", "DECIMAL", "G10", "NB"));
+        }
+        while (seed.size() < total) {
+            seed.add(new CountingUnit(null, "MULTIPLE_CHOICE", "G10", "NB", List.of(), List.of(),
+                    BigDecimal.ONE, "MULTIPLE_CHOICE", null, "G10", "NB"));
+        }
+        if (g.kind() == GroupQuota.GroupKind.SET) {
+            List<CountingUnit> cu = new ArrayList<>();
+            for (int i = 0; i < g.setSize() && i < seed.size(); i++) {
+                cu.add(withChildId(seed.get(i), g.groupId() + "-seed-c" + i));
+            }
+            pool.add(0, new PathCandidate(g.groupId() + "-seed-set", 1, g.groupId() + "-seed-set",
+                    null, cu));
+        } else {
+            int offset = total - singles;
+            for (int i = 0; i < singles && offset + i < seed.size(); i++) {
+                pool.add(0, new PathCandidate(g.groupId() + "-seed-" + i, 1, null, null,
+                        List.of(seed.get(offset + i))));
+            }
+        }
+    }
+
+    private int[] partitionIntoRange(int total, int k, int minSize, int maxSize) {
+        if (k * minSize > total || k * maxSize < total) {
+            return null;
+        }
+        int[] out = new int[k];
+        int rem = total - k * minSize;
+        for (int i = 0; i < k; i++) {
+            out[i] = minSize;
+        }
+        for (int i = 0; i < k && rem > 0; i++) {
+            int add = Math.min(rem, maxSize - out[i]);
+            out[i] += add;
+            rem -= add;
+        }
+        return out;
+    }
+
+    private PathCandidate tsaStandalone(String id, String answerType, String answerFormat,
+            String grade, String diff, String ownGrade, String ownDiff, List<String> mapids,
+            String quotaAnswerType) {
+        return new PathCandidate(id, 1, null, null, List.of(new CountingUnit(null, answerType,
+                grade, diff, mapids, List.of(), BigDecimal.ONE, quotaAnswerType, answerFormat,
+                ownGrade, ownDiff)));
+    }
+
+    private PathCandidate tsaSetCandidate(String setId, int size, String childType,
+            boolean withOwnMeta, boolean mismatchOwn) {
+        List<CountingUnit> units = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) {
+            String g = pick(GRADES);
+            String d = pick(DIFFICULTIES);
+            String og = withOwnMeta ? (mismatchOwn ? otherValue(g, GRADES) : g) : null;
+            String od = withOwnMeta ? (mismatchOwn ? otherValue(d, DIFFICULTIES) : d) : null;
+            List<String> nodes = withOwnMeta ? List.of(pick(NODES)) : List.of();
+            units.add(new CountingUnit(setId + "-c" + i,
+                    childType != null ? childType : pick(ANSWER_TYPES), g, d, nodes, List.of(),
+                    BigDecimal.ONE, null, null, og, od));
+        }
+        return new PathCandidate(setId, 1, setId, null, units);
+    }
+
+    private CountingUnit withChildId(CountingUnit u, String childId) {
+        return new CountingUnit(childId, u.answerType(), u.gradeCode(), u.difficultyCode(),
+                u.mapidIds(), u.competencyCodes(), u.points(), u.quotaAnswerType(),
+                u.answerFormat(), u.ownGradeCode(), u.ownDifficultyCode());
+    }
+
+    private void capSmall(List<PathCandidate> pool, int max) {
+        while (pool.size() > max) {
+            pool.remove(pool.size() - 1);
+        }
     }
 
     private void cap(List<PathCandidate> pool) {

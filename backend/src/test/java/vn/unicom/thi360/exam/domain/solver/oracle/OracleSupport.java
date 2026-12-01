@@ -1,11 +1,14 @@
 package vn.unicom.thi360.exam.domain.solver.oracle;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import vn.unicom.thi360.exam.domain.solver.AnswerTerm;
 import vn.unicom.thi360.exam.domain.solver.CellQuota;
 import vn.unicom.thi360.exam.domain.solver.CountingUnit;
 import vn.unicom.thi360.exam.domain.solver.DimensionQuota;
@@ -17,6 +20,8 @@ import vn.unicom.thi360.exam.domain.solver.SectionOnPath;
 import vn.unicom.thi360.exam.domain.solver.SubjectChoice;
 import vn.unicom.thi360.exam.domain.solver.SubjectPick;
 import vn.unicom.thi360.exam.domain.solver.SubjectQuota;
+import vn.unicom.thi360.exam.domain.solver.TopicCap;
+import vn.unicom.thi360.exam.domain.solver.TopicCell;
 
 /**
  * Quy tắc chung của oracle độc lập (W-ORACLE), suy ra từ spec
@@ -77,26 +82,111 @@ final class OracleSupport {
 
     // ------------------------------------------------------------ chỉ tiêu đã quy
 
+    record ResolvedAnswerItem(
+            int index,
+            String code,
+            Set<String> formats,
+            boolean atLeast,
+            int target) {
+    }
+
+    record ResolvedAnswerQuotas(
+            List<ResolvedAnswerItem> items,
+            Set<String> exactCodes,
+            int exactSum,
+            int restTarget) {
+
+        static final ResolvedAnswerQuotas EMPTY =
+                new ResolvedAnswerQuotas(List.of(), Set.of(), 0, 0);
+
+        boolean isEmpty() {
+            return items.isEmpty();
+        }
+    }
+
+    record UnitAnswerClass(
+            int exactIndex,
+            boolean eligibleForRest,
+            List<Integer> matchedAtLeastIndices) {
+    }
+
     /**
      * Chỉ tiêu đã quy ra số câu nguyên (PERCENT → COUNT bằng {@link #apportion}). Ô hoặc mã không
      * khai là chỉ tiêu 0 (javadoc {@link MatrixQuota}: đơn vị khớp vào đó không thể được chọn).
      */
     record ResolvedQuota(
-            Map<String, Integer> answerTypes,
+            ResolvedAnswerQuotas answerQuotas,
             Map<String, Integer> grades,
             Map<String, Integer> difficulties,
             Map<String, Integer> cells) {
 
         static final ResolvedQuota EMPTY =
-                new ResolvedQuota(Map.of(), Map.of(), Map.of(), Map.of());
+                new ResolvedQuota(ResolvedAnswerQuotas.EMPTY, Map.of(), Map.of(), Map.of());
+    }
+
+    static boolean answerTermMatches(String code, Set<String> formats, String unitQuotaType,
+            String unitFormat) {
+        if (!Objects.equals(code, unitQuotaType)) {
+            return false;
+        }
+        if (formats == null || formats.isEmpty()) {
+            return true;
+        }
+        return unitFormat != null && formats.contains(unitFormat);
     }
 
     /** Chỉ tiêu dạng trả lời của môn đã quy ({@link SubjectQuota.AnswerQuotas}); rỗng khi null. */
-    static Map<String, Integer> resolveAnswerQuotas(SubjectQuota.AnswerQuotas quotas, int total) {
-        if (quotas == null) {
-            return Map.of();
+    static ResolvedAnswerQuotas resolveAnswerQuotas(SubjectQuota.AnswerQuotas quotas, int total) {
+        if (quotas == null || quotas.items().isEmpty()) {
+            return ResolvedAnswerQuotas.EMPTY;
         }
-        return resolve(quotas.items(), quotas.unit(), total);
+        List<DimensionQuota> rawItems = quotas.items();
+        int[] values = quotas.unit() == QuotaUnit.PERCENT
+                ? apportion(rawItems.stream().map(DimensionQuota::quota).toList(), total)
+                : rawItems.stream().mapToInt(DimensionQuota::quota).toArray();
+        List<ResolvedAnswerItem> items = new ArrayList<>(rawItems.size());
+        Set<String> exactCodes = new HashSet<>();
+        int exactSum = 0;
+        for (int i = 0; i < rawItems.size(); i++) {
+            DimensionQuota dq = rawItems.get(i);
+            AnswerTerm term = quotas.terms().get(i);
+            ResolvedAnswerItem item = new ResolvedAnswerItem(
+                    i, dq.code(), term.formats(), term.atLeast(), values[i]);
+            items.add(item);
+            if (!term.atLeast()) {
+                exactCodes.add(dq.code());
+                exactSum += values[i];
+            }
+        }
+        return new ResolvedAnswerQuotas(List.copyOf(items), Set.copyOf(exactCodes), exactSum,
+                total - exactSum);
+    }
+
+    static UnitAnswerClass classifyUnitForAnswer(ResolvedAnswerQuotas aq, CountingUnit unit) {
+        if (aq.isEmpty()) {
+            return new UnitAnswerClass(-1, false, List.of());
+        }
+        int exactIndex = -1;
+        List<Integer> matchedAtLeast = new ArrayList<>();
+        for (ResolvedAnswerItem item : aq.items()) {
+            if (!answerTermMatches(item.code(), item.formats(), unit.quotaAnswerType(),
+                    unit.answerFormat())) {
+                continue;
+            }
+            if (!item.atLeast()) {
+                if (exactIndex < 0) {
+                    exactIndex = item.index();
+                }
+            } else {
+                matchedAtLeast.add(item.index());
+            }
+        }
+        boolean eligibleForRest = false;
+        if (exactIndex < 0) {
+            eligibleForRest = !matchedAtLeast.isEmpty()
+                    || !aq.exactCodes().contains(unit.quotaAnswerType());
+        }
+        return new UnitAnswerClass(exactIndex, eligibleForRest, List.copyOf(matchedAtLeast));
     }
 
     /** Ma trận đã quy: COMBINED → các ô; SEPARATE → hai chiều lớp và độ khó. */
@@ -105,9 +195,9 @@ final class OracleSupport {
             return ResolvedQuota.EMPTY;
         }
         return switch (matrix) {
-            case MatrixQuota.Combined c -> new ResolvedQuota(Map.of(), Map.of(), Map.of(),
-                    resolveCells(c.cells(), c.unit(), total));
-            case MatrixQuota.Separate s -> new ResolvedQuota(Map.of(),
+            case MatrixQuota.Combined c -> new ResolvedQuota(ResolvedAnswerQuotas.EMPTY, Map.of(),
+                    Map.of(), resolveCells(c.cells(), c.unit(), total));
+            case MatrixQuota.Separate s -> new ResolvedQuota(ResolvedAnswerQuotas.EMPTY,
                     resolve(s.grades(), s.unit(), total),
                     resolve(s.difficulties(), s.unit(), total), Map.of());
         };
@@ -259,14 +349,21 @@ final class OracleSupport {
 
     /**
      * Đơn vị có được phép nằm trong môn không: khi môn khai chỉ tiêu dạng trả lời thì mọi đơn vị
-     * phải mang dạng đã khai; khi khai ma trận thì mọi đơn vị phải rơi đúng ô/chỉ tiêu đã khai
-     * (ô không khai = chỉ tiêu 0). Kiểm theo từng mục chỉ tiêu đã khai của các môn trong bài toán
-     * con (môn có nhiều ExamSection thì mọi mục đều phải thỏa).
+     * phải khớp một mục EXACT hoặc đủ điều kiện vào REST (khi REST > 0); khi khai ma trận thì mọi
+     * đơn vị phải rơi đúng ô/chỉ tiêu đã khai (ô không khai = chỉ tiêu 0). Kiểm theo từng mục chỉ
+     * tiêu đã khai của các môn trong bài toán con.
      */
     static boolean admissibleInSubject(List<ResolvedQuota> quotas, CountingUnit unit) {
         for (ResolvedQuota q : quotas) {
-            if (!q.answerTypes().isEmpty() && !q.answerTypes().containsKey(unit.answerType())) {
-                return false;
+            if (!q.answerQuotas().isEmpty()) {
+                if (q.answerQuotas().restTarget() < 0) {
+                    return false;
+                }
+                UnitAnswerClass cls = classifyUnitForAnswer(q.answerQuotas(), unit);
+                if (cls.exactIndex() < 0
+                        && (!cls.eligibleForRest() || q.answerQuotas().restTarget() <= 0)) {
+                    return false;
+                }
             }
             if (!q.grades().isEmpty()
                     && (unit.gradeCode() == null || !q.grades().containsKey(unit.gradeCode()))) {
@@ -283,6 +380,118 @@ final class OracleSupport {
             }
         }
         return true;
+    }
+
+    static boolean isSetGroup(GroupQuota group) {
+        return group.kind() == GroupQuota.GroupKind.SET
+                || group.kind() == GroupQuota.GroupKind.FLEXIBLE_SET
+                || group.kind() == GroupQuota.GroupKind.RANGED_SET;
+    }
+
+    static boolean capAppliesToGroup(TopicCap cap, GroupQuota group) {
+        if (cap.groupId() == null || cap.groupId().equals(group.groupId())) {
+            return true;
+        }
+        return group.slotParent() != null
+                && cap.groupId().equals(group.slotParent().parentGroupId());
+    }
+
+    static boolean unitMatchesCap(TopicCap cap, CountingUnit unit) {
+        for (String id : unit.mapidIds()) {
+            if (cap.nodeIds().contains(id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean topicCellMatches(TopicCell cell, CountingUnit unit) {
+        if (unit.ownGradeCode() == null || !cell.gradeCode().equals(unit.ownGradeCode())) {
+            return false;
+        }
+        if (unit.ownDifficultyCode() == null
+                || !cell.difficultyCode().equals(unit.ownDifficultyCode())) {
+            return false;
+        }
+        for (String id : unit.mapidIds()) {
+            if (cell.nodeIds().contains(id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Bảng chuyên đề đạt khi tồn tại phép ghép cặp hai phía gán mỗi đơn vị cho tối đa một ô sao
+     * cho mọi ô {@code min > 0} đều nhận đủ {@code min} đơn vị khớp.
+     */
+    static boolean satisfiesTopicMatrix(List<TopicCell> cells, List<CountingUnit> units) {
+        if (cells == null || cells.isEmpty()) {
+            return true;
+        }
+        List<TopicCell> active = new ArrayList<>();
+        int totalRequired = 0;
+        for (TopicCell cell : cells) {
+            if (cell.min() > 0) {
+                active.add(cell);
+                totalRequired += cell.min();
+            }
+        }
+        if (active.isEmpty()) {
+            return true;
+        }
+        if (totalRequired > units.size()) {
+            return false;
+        }
+        int uCount = units.size();
+        boolean[][] adj = new boolean[active.size()][uCount];
+        for (int c = 0; c < active.size(); c++) {
+            TopicCell cell = active.get(c);
+            int matched = 0;
+            for (int u = 0; u < uCount; u++) {
+                if (topicCellMatches(cell, units.get(u))) {
+                    adj[c][u] = true;
+                    matched++;
+                }
+            }
+            if (matched < cell.min()) {
+                return false;
+            }
+        }
+        int[] slotToCell = new int[totalRequired];
+        int s = 0;
+        for (int c = 0; c < active.size(); c++) {
+            for (int k = 0; k < active.get(c).min(); k++) {
+                slotToCell[s++] = c;
+            }
+        }
+        int[] unitMatch = new int[uCount];
+        Arrays.fill(unitMatch, -1);
+        boolean[] visited = new boolean[uCount];
+        for (int slot = 0; slot < totalRequired; slot++) {
+            Arrays.fill(visited, false);
+            if (!augmentTopicSlot(slot, slotToCell, adj, unitMatch, visited)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean augmentTopicSlot(int slot, int[] slotToCell, boolean[][] adj,
+            int[] unitMatch, boolean[] visited) {
+        int cellIdx = slotToCell[slot];
+        for (int u = 0; u < unitMatch.length; u++) {
+            if (!adj[cellIdx][u] || visited[u]) {
+                continue;
+            }
+            visited[u] = true;
+            if (unitMatch[u] < 0
+                    || augmentTopicSlot(unitMatch[u], slotToCell, adj, unitMatch, visited)) {
+                unitMatch[u] = slot;
+                return true;
+            }
+        }
+        return false;
     }
 
     // ------------------------------------------------------------ số câu nhóm / cách chọn
