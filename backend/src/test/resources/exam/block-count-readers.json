@@ -238,6 +238,34 @@
     "reason": "child conditions within the entered setSize"
   },
   {
+    "file": "vn/unicom/thi360/exam/application/structure/KindStructureRuleSet.java",
+    "method": "childConditions",
+    "kind": "b",
+    "owner": "T6",
+    "reason": "checks child condition positions against the entered setSize"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/structure/KindStructureRuleSet.java",
+    "method": "percentRows",
+    "kind": "b",
+    "owner": "T6",
+    "reason": "rejects rows declaring both questionCount and questionPercent"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/structure/KindStructureRuleSet.java",
+    "method": "ranges",
+    "kind": "b",
+    "owner": "T6",
+    "reason": "checks ranged-set total and rejects mixing fixed setCount or setSize with ranges"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/structure/KindStructureRuleSet.java",
+    "method": "sectionLimits",
+    "kind": "b",
+    "owner": "T6",
+    "reason": "checks entered setCount and setSize against kind section limits and names error fields"
+  },
+  {
     "file": "vn/unicom/thi360/exam/application/MapidRuleCompiler.java",
     "method": "withScopeAndQuotas",
     "kind": "b",

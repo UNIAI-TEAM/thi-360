@@ -1886,6 +1886,346 @@
         ]
       },
       "result": "accept"
+    },
+    {
+      "name": "R1-4 (1a-i): ghép 1-1 không cho mục mới cùng môn hưởng phần vượt của mục đã lưu",
+      "kind": "TSA",
+      "scope": "PART",
+      "stored": {
+        "parts": [
+          {
+            "id": "p1",
+            "order": 1,
+            "name": "P1",
+            "durationMinutes": 60,
+            "questionCount": 20,
+            "questionCountOnPaper": 20,
+            "questionCountRequired": 20,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 20,
+            "sections": [
+              {
+                "id": "s1",
+                "subjectCode": "TOAN",
+                "questionCount": 20,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "TH", "value": 3}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION"
+                },
+                "blocks": [
+                  {
+                    "id": "b1",
+                    "name": "R1",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "parts": [
+          {
+            "id": "p1",
+            "order": 1,
+            "name": "P1",
+            "durationMinutes": 60,
+            "questionCount": 20,
+            "questionCountOnPaper": 20,
+            "questionCountRequired": 20,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 20,
+            "sections": [
+              {
+                "id": "s1",
+                "subjectCode": "TOAN",
+                "questionCount": 20,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "TH", "value": 3}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION"
+                },
+                "blocks": [
+                  {
+                    "id": "b1",
+                    "name": "R1",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "p2",
+            "order": 2,
+            "name": "P2",
+            "durationMinutes": 60,
+            "questionCount": 20,
+            "questionCountOnPaper": 20,
+            "questionCountRequired": 20,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 20,
+            "sections": [
+              {
+                "id": "s2-new",
+                "subjectCode": "TOAN",
+                "questionCount": 20,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "TH", "value": 3}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION"
+                },
+                "blocks": [
+                  {
+                    "id": "b2",
+                    "name": "R2",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": {"code": "SECTION_ROW_DIFFICULTY_MISMATCH", "target": {"sectionId": "s2-new", "field": "matrix.byDifficulty"}}
+    },
+    {
+      "name": "R1-4 (1a-ii): đổi id một trong hai mục cùng môn vẫn ghép 1-1 với mục chưa ghép còn lại và chặn bỏ trần",
+      "kind": "TSA",
+      "scope": "PART",
+      "stored": {
+        "parts": [
+          {
+            "id": "p1",
+            "order": 1,
+            "name": "P1",
+            "durationMinutes": 60,
+            "questionCount": 20,
+            "questionCountOnPaper": 20,
+            "questionCountRequired": 20,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 20,
+            "sections": [
+              {
+                "id": "s1",
+                "subjectCode": "TOAN",
+                "questionCount": 20,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byDifficulty": [{"code": "TH", "value": 17}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION"
+                },
+                "blocks": [
+                  {
+                    "id": "b1",
+                    "name": "R1",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "p2",
+            "order": 2,
+            "name": "P2",
+            "durationMinutes": 60,
+            "questionCount": 20,
+            "questionCountOnPaper": 20,
+            "questionCountRequired": 20,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 20,
+            "sections": [
+              {
+                "id": "s2",
+                "subjectCode": "TOAN",
+                "questionCount": 20,
+                "layoutMode": "CUSTOM",
+                "blocks": [
+                  {"id": "b2", "name": "R2", "questionType": "SINGLE_CHOICE", "questionCount": 20, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "parts": [
+          {
+            "id": "p1",
+            "order": 1,
+            "name": "P1",
+            "durationMinutes": 60,
+            "questionCount": 20,
+            "questionCountOnPaper": 20,
+            "questionCountRequired": 20,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 20,
+            "sections": [
+              {
+                "id": "s1-renamed",
+                "subjectCode": "TOAN",
+                "questionCount": 20,
+                "layoutMode": "CUSTOM",
+                "matrix": null,
+                "blocks": [
+                  {
+                    "id": "b1",
+                    "name": "R1",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 20,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "p2",
+            "order": 2,
+            "name": "P2",
+            "durationMinutes": 60,
+            "questionCount": 20,
+            "questionCountOnPaper": 20,
+            "questionCountRequired": 20,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 20,
+            "sections": [
+              {
+                "id": "s2",
+                "subjectCode": "TOAN",
+                "questionCount": 20,
+                "layoutMode": "CUSTOM",
+                "blocks": [
+                  {"id": "b2", "name": "R2", "questionType": "SINGLE_CHOICE", "questionCount": 20, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": {"code": "SECTION_ROW_DIFFICULTY_MISMATCH", "target": {"sectionId": "s1-renamed", "field": "matrix.byDifficulty"}}
+    },
+    {
+      "name": "R1-4 (3): questionCount bằng 0 với ma trận môn PERCENT 100 % không tham gia R-16",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "stored": null,
+      "sent": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 0,
+            "questionCountOnPaper": 0,
+            "questionCountRequired": 0,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 0,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "PERCENT",
+                  "byDifficulty": [{"code": "VD", "value": 100}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION"
+                },
+                "blocks": [
+                  {
+                    "id": "b1",
+                    "name": "R1",
+                    "questionType": "SINGLE_CHOICE",
+                    "questionCount": 5,
+                    "requiredPointsPerQuestion": 1,
+                    "matrix": {
+                      "mode": "SEPARATE",
+                      "unit": "COUNT",
+                      "byDifficulty": [{"code": "TH", "value": 5}],
+                      "gradeEnforcement": "REQUIRED",
+                      "difficultyEnforcement": "REQUIRED",
+                      "basis": "QUESTION"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": "accept"
     }
   ]
 }

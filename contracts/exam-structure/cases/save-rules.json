@@ -5155,6 +5155,296 @@
         ]
       },
       "result": {"code": "TOPIC_MATRIX_LIMIT", "target": {"sectionId": "s-hoa", "field": "topicMatrix"}}
+    },
+    {
+      "name": "R1-3: questionCount null với hai mục SHORT_ANSWER giao nhau bị từ chối ANSWER_QUOTA_DUPLICATE",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "sent": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": null,
+                "layoutMode": "CUSTOM",
+                "blocks": [
+                  {"id": "b-sc", "name": "Một lựa chọn", "questionType": "SINGLE_CHOICE", "questionCount": 40, "requiredPointsPerQuestion": 1}
+                ],
+                "answerQuotas": {
+                  "unit": "COUNT",
+                  "items": [
+                    {"answerType": "SHORT_ANSWER", "value": 1, "operator": "AT_LEAST", "answerFormats": ["DECIMAL"]},
+                    {"answerType": "SHORT_ANSWER", "value": 1, "operator": "AT_LEAST", "answerFormats": ["DECIMAL", "INTEGER"]}
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "result": {"code": "ANSWER_QUOTA_DUPLICATE", "target": {"sectionId": "s-toan", "field": "answerQuotas"}}
+    },
+    {
+      "name": "R1-3: questionCount null với PERCENT lẻ 50,5 % + 48,5 % bị từ chối PERCENT_TOTAL_INVALID",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "sent": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": null,
+                "layoutMode": "CUSTOM",
+                "blocks": [
+                  {"id": "b-sc", "name": "Một lựa chọn", "questionType": "SINGLE_CHOICE", "questionCount": 40, "requiredPointsPerQuestion": 1}
+                ],
+                "answerQuotas": {
+                  "unit": "PERCENT",
+                  "items": [
+                    {"answerType": "SINGLE_CHOICE", "value": 50.5},
+                    {"answerType": "TRUE_FALSE", "value": 48.5}
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "result": {"code": "PERCENT_TOTAL_INVALID", "target": {"sectionId": "s-toan", "field": "answerQuotas"}}
+    },
+    {
+      "name": "R1-3: questionCount null với Đúng 60 % + Đúng 45 % + Ít nhất 1 % bị từ chối PERCENT_TOTAL_INVALID",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "sent": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": null,
+                "layoutMode": "CUSTOM",
+                "blocks": [
+                  {"id": "b-sc", "name": "Một lựa chọn", "questionType": "SINGLE_CHOICE", "questionCount": 40, "requiredPointsPerQuestion": 1}
+                ],
+                "answerQuotas": {
+                  "unit": "PERCENT",
+                  "items": [
+                    {"answerType": "SINGLE_CHOICE", "value": 60},
+                    {"answerType": "TRUE_FALSE", "value": 45},
+                    {"answerType": "SHORT_ANSWER", "value": 1, "operator": "AT_LEAST", "answerFormats": ["INTEGER", "DECIMAL", "FRACTION"]}
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "result": {"code": "PERCENT_TOTAL_INVALID", "target": {"sectionId": "s-toan", "field": "answerQuotas"}}
+    },
+    {
+      "name": "R1-3: SUBJECT Hóa questionCount null với PERCENT mục câu số Ít nhất 10 % được nhận",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "sent": {
+        "parts": [
+          {
+            "id": "p-kh",
+            "order": 1,
+            "name": "p-kh",
+            "durationMinutes": 20,
+            "questionCount": 13,
+            "questionCountOnPaper": 13,
+            "questionCountRequired": 13,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 13,
+            "sections": [
+              {
+                "id": "s-hoa",
+                "subjectCode": "HOA",
+                "questionCount": null,
+                "blocks": [
+                  {
+                    "id": "b-hoa",
+                    "name": "HOA chùm",
+                    "questionType": "QUESTION_SET",
+                    "questionCount": 13,
+                    "setCountRange": {"min": 2, "max": 3},
+                    "setSizeRange": {"min": 3, "max": 5},
+                    "requiredPointsPerQuestion": 1
+                  }
+                ],
+                "answerQuotas": {
+                  "unit": "PERCENT",
+                  "items": [
+                    {"answerType": "SHORT_ANSWER", "value": 10, "operator": "AT_LEAST", "answerFormats": ["INTEGER", "DECIMAL", "FRACTION"]}
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "result": "accept"
+    },
+    {
+      "name": "R1-3: SUBJECT Hóa questionCount null với PERCENT mục câu số Ít nhất 0 % bị từ chối NUMERIC_ANSWER_REQUIRED",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "sent": {
+        "parts": [
+          {
+            "id": "p-kh",
+            "order": 1,
+            "name": "p-kh",
+            "durationMinutes": 20,
+            "questionCount": 13,
+            "questionCountOnPaper": 13,
+            "questionCountRequired": 13,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 13,
+            "sections": [
+              {
+                "id": "s-hoa",
+                "subjectCode": "HOA",
+                "questionCount": null,
+                "blocks": [
+                  {
+                    "id": "b-hoa",
+                    "name": "HOA chùm",
+                    "questionType": "QUESTION_SET",
+                    "questionCount": 13,
+                    "setCountRange": {"min": 2, "max": 3},
+                    "setSizeRange": {"min": 3, "max": 5},
+                    "requiredPointsPerQuestion": 1
+                  }
+                ],
+                "answerQuotas": {
+                  "unit": "PERCENT",
+                  "items": [
+                    {"answerType": "SHORT_ANSWER", "value": 0, "operator": "AT_LEAST", "answerFormats": ["INTEGER", "DECIMAL", "FRACTION"]}
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "result": {"code": "NUMERIC_ANSWER_REQUIRED", "target": {"sectionId": "s-hoa", "field": "answerQuotas"}}
+    },
+    {
+      "name": "R1-3: Toán tùy chỉnh questionCount null với dòng tỷ lệ 0 % và 100 % bị từ chối ROW_COUNT_NOT_POSITIVE",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "sent": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": null,
+                "layoutMode": "CUSTOM",
+                "blocks": [
+                  {"id": "b1", "name": "b1", "questionType": "SINGLE_CHOICE", "questionPercent": 0, "requiredPointsPerQuestion": 1},
+                  {"id": "b2", "name": "b2", "questionType": "SHORT_ANSWER", "questionPercent": 100, "requiredPointsPerQuestion": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": {"code": "ROW_COUNT_NOT_POSITIVE", "target": {"sectionId": "s-toan", "blockId": "b1", "field": "questionPercent"}}
+    },
+    {
+      "name": "Toán TSA 40 câu hai dạng PERCENT 42,5 % + 57,5 % tới được luật T6 và được nhận",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "sent": {
+        "parts": [
+          {
+            "id": "p-toan",
+            "order": 1,
+            "name": "p-toan",
+            "durationMinutes": 60,
+            "questionCount": 40,
+            "questionCountOnPaper": 40,
+            "questionCountRequired": 40,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 40,
+            "sections": [
+              {
+                "id": "s-toan",
+                "subjectCode": "TOAN",
+                "questionCount": 40,
+                "layoutMode": "CUSTOM",
+                "matrix": {
+                  "mode": "SEPARATE",
+                  "unit": "COUNT",
+                  "byGrade": [{"code": "G10", "value": 6}, {"code": "G11", "value": 15}, {"code": "G12", "value": 19}],
+                  "byDifficulty": [{"code": "NB", "value": 4}, {"code": "TH", "value": 17}, {"code": "VD", "value": 14}, {"code": "VDC", "value": 5}],
+                  "gradeEnforcement": "REQUIRED",
+                  "difficultyEnforcement": "REQUIRED",
+                  "basis": "QUESTION"
+                },
+                "blocks": [
+                  {"id": "b-sc", "name": "Một lựa chọn", "questionType": "SINGLE_CHOICE", "questionCount": 17, "requiredPointsPerQuestion": 1},
+                  {"id": "b-sa", "name": "Điền đáp án", "questionType": "SHORT_ANSWER", "questionCount": 23, "requiredPointsPerQuestion": 1}
+                ],
+                "answerQuotas": {
+                  "unit": "PERCENT",
+                  "items": [
+                    {"answerType": "SINGLE_CHOICE", "value": 42.5},
+                    {"answerType": "SHORT_ANSWER", "value": 57.5}
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "result": "accept"
     }
   ]
 }

@@ -8,20 +8,25 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.text.MessageFormat;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -34,6 +39,8 @@ import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.function.Executable;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import org.springframework.core.io.ClassPathResource;
+import vn.unicom.thi360.exam.application.SubjectFormLimits;
 import vn.unicom.thi360.exam.domain.AnswerQuota;
 import vn.unicom.thi360.exam.domain.AnswerQuotaOperator;
 import vn.unicom.thi360.exam.domain.AnswerQuotaPlan;
@@ -52,9 +59,11 @@ import vn.unicom.thi360.exam.domain.ExamStructureCodec;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 import vn.unicom.thi360.exam.domain.ExamStructureInvalidException;
 import vn.unicom.thi360.exam.domain.ExamStructureValidator;
+import vn.unicom.thi360.exam.domain.ItemShape;
 import vn.unicom.thi360.exam.domain.MapidMode;
 import vn.unicom.thi360.exam.domain.MapidRule;
 import vn.unicom.thi360.exam.domain.MapidRuleType;
+import vn.unicom.thi360.exam.domain.MatrixCell;
 import vn.unicom.thi360.exam.domain.MatrixDimensionValue;
 import vn.unicom.thi360.exam.domain.MatrixMode;
 import vn.unicom.thi360.exam.domain.MatrixUnit;
@@ -221,6 +230,180 @@ class KindStructureRuleCasesTest {
                         }));
     }
 
+    @Test
+    void questionCountNullDiagnosticsNeverLeakZeroOrLiteralNull() throws IOException {
+        JsonNode frac99 = findCase("50,5 % + 48,5 %");
+        ExamStructureDocument fracDoc = CODEC.read(frac99.path("sent"));
+        ExamContext fracCtx = contextFor(frac99);
+        assertThatThrownBy(() -> new KindSaveGate().check(fracCtx, null, fracDoc, TSA_RULES))
+                .isInstanceOf(ExamStructureInvalidException.class)
+                .satisfies(ex -> assertThat(((ExamStructureInvalidException) ex).details())
+                        .anySatisfy(d -> {
+                            assertThat(d.code()).isEqualTo("PERCENT_TOTAL_INVALID");
+                            assertThat(d.args()).containsExactly("100", "99.0");
+                            assertThat(d.args()).noneMatch(a -> "0".equals(a) || a.contains("null"));
+                        }));
+
+        JsonNode mixedOver = findCase("questionCount null với Đúng 60 % + Đúng 45 % + Ít nhất 1 %");
+        ExamStructureDocument mixedDoc = CODEC.read(mixedOver.path("sent"));
+        ExamContext mixedCtx = contextFor(mixedOver);
+        assertThatThrownBy(() -> new KindSaveGate().check(mixedCtx, null, mixedDoc, TSA_RULES))
+                .isInstanceOf(ExamStructureInvalidException.class)
+                .satisfies(ex -> assertThat(((ExamStructureInvalidException) ex).details())
+                        .anySatisfy(d -> {
+                            assertThat(d.code()).isEqualTo("PERCENT_TOTAL_INVALID");
+                            assertThat(d.args()).containsExactly("100", "105");
+                            assertThat(d.args()).noneMatch(a -> "0".equals(a) || a.contains("null"));
+                        }));
+
+        JsonNode zeroPercent = findCase("questionCount null với dòng tỷ lệ 0 %");
+        ExamStructureDocument zeroDoc = CODEC.read(zeroPercent.path("sent"));
+        ExamContext zeroCtx = contextFor(zeroPercent);
+        assertThatThrownBy(() -> new KindSaveGate().check(zeroCtx, null, zeroDoc, TSA_RULES))
+                .isInstanceOf(ExamStructureInvalidException.class)
+                .satisfies(ex -> {
+                    ExamStructureInvalidException.Detail detail = ((ExamStructureInvalidException) ex).details().stream()
+                            .filter(d -> "ROW_COUNT_NOT_POSITIVE".equals(d.code()))
+                            .findFirst()
+                            .orElseThrow();
+                    assertThat(detail.args()).isEmpty();
+                    assertThat(detail.messageKey()).isEqualTo("ROW_COUNT_NOT_POSITIVE_NO_TARGET");
+                    for (String resource : List.of("messages.properties", "messages_vi.properties", "messages_en.properties")) {
+                        Properties props = loadProperties(resource);
+                        String template = props.getProperty(detail.messageKey());
+                        assertThat(template).isNotBlank();
+                        String formatted = MessageFormat.format(template, detail.args().toArray());
+                        assertThat(formatted).doesNotContain("null").doesNotContain("{0}");
+                    }
+                });
+
+        AnswerQuotas countWithAtLeast = new AnswerQuotas(MatrixUnit.COUNT, List.of(
+                new AnswerQuota(QuestionType.SINGLE_CHOICE, BigDecimal.TEN),
+                new AnswerQuota(QuestionType.SHORT_ANSWER, BigDecimal.valueOf(4), AnswerQuotaOperator.AT_LEAST,
+                        Set.of(AnswerFormat.INTEGER))));
+        QuestionBlock block = new QuestionBlock("b1", "B1", QuestionType.SINGLE_CHOICE, 10, null, null, null, null,
+                null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null);
+        ExamSection nullSection = new ExamSection("s-toan", "TOAN", null, null, countWithAtLeast, null, null,
+                List.of(block), List.of(), null, null, List.of(), null, SectionLayout.CUSTOM, List.of());
+        ExamPart part = new ExamPart("p-toan", 1, "Toán", 60, 40, 40, 40,
+                new PartParticipation(ParticipationMode.ALL, null), BigDecimal.valueOf(40),
+                List.of(nullSection), List.of());
+        ExamStructureDocument countDoc = new ExamStructureDocument(List.of(part));
+        ExamContext countCtx = new ExamContext("TSA", "SUBJECT", null, "TOAN", "PER_PART", 60, "STANDARD",
+                BigDecimal.valueOf(40));
+        ExamStructureValidator.validate(countDoc, 8, TSA_RULES);
+        new KindSaveGate().check(countCtx, null, countDoc, TSA_RULES);
+    }
+
+    @Test
+    void tsaScienceStructuresNeverProduceHsaQdaLimits() {
+        for (String subject : List.of("LY", "HOA", "SINH")) {
+            assertThat(SubjectFormLimits.of("TSA", subject)).isEmpty();
+            QuestionBlock noShortAnswer = new QuestionBlock("b-" + subject, subject, QuestionType.QUESTION_SET, 13,
+                    null, null, null, null, QuestionType.SINGLE_CHOICE, null, null, BigDecimal.ONE, null, null,
+                    null, null, null, null, null, null, null, null, null, null,
+                    new CountRange(3, 3), new CountRange(4, 5), null, null);
+            ExamSection validSection = new ExamSection("s-" + subject, subject, 13, null,
+                    new AnswerQuotas(MatrixUnit.COUNT, List.of(new AnswerQuota(QuestionType.SHORT_ANSWER, BigDecimal.ONE,
+                            AnswerQuotaOperator.AT_LEAST, Set.of(AnswerFormat.INTEGER)))),
+                    null, null, List.of(noShortAnswer), List.of(), null, null, List.of(), null, null, List.of());
+            ExamPart validPart = new ExamPart("p-" + subject, 1, subject, 20, 13, 13, 13,
+                    new PartParticipation(ParticipationMode.ALL, null), BigDecimal.valueOf(13),
+                    List.of(validSection), List.of());
+            ExamStructureDocument validDoc = new ExamStructureDocument(List.of(validPart));
+            ExamContext ctx = new ExamContext("TSA", "SUBJECT", null, subject, "PER_PART", 20, "STANDARD",
+                    BigDecimal.valueOf(13));
+            assertThat(KindStructureRuleSet.check(ctx, TSA_RULES, validDoc, validDoc, n -> null)).isEmpty();
+
+            ExamSection invalidSection = new ExamSection("s-" + subject, subject, 13, null, null, null, null,
+                    List.of(new QuestionBlock("b-" + subject, subject, QuestionType.QUESTION_SET, 13,
+                            null, null, null, null, QuestionType.SINGLE_CHOICE, null, null, BigDecimal.ONE, null, null,
+                            null, null, null, null, null, null, null, null, null, null,
+                            new CountRange(1, 2), new CountRange(3, 3), null, null)),
+                    List.of(), null, null, List.of(), null, null, List.of());
+            ExamPart invalidPart = new ExamPart("p-" + subject, 1, subject, 20, 13, 13, 13,
+                    new PartParticipation(ParticipationMode.ALL, null), BigDecimal.valueOf(13),
+                    List.of(invalidSection), List.of());
+            ExamStructureDocument invalidDoc = new ExamStructureDocument(List.of(invalidPart));
+            List<KindRuleViolation> violations = KindStructureRuleSet.check(ctx, TSA_RULES, invalidDoc, invalidDoc,
+                    n -> null);
+            assertThat(violations).extracting(KindRuleViolation::code)
+                    .doesNotContain("SECTION_SET_COUNT_RANGE", "SHORT_ANSWER_MIN");
+        }
+    }
+
+    @Nested
+    class SubjectDurationRules {
+        @Test
+        void subjectPerPartRequiresPositiveDurationOnEveryPart() {
+            ExamStructureDocument missingPartDuration = scienceDoc(List.of(partOf("p1", null)));
+            ExamStructureDocument zeroPartDuration = scienceDoc(List.of(partOf("p1", 0)));
+            ExamStructureDocument emptyParts = scienceDoc(List.of());
+            ExamStructureDocument secondPartNull = scienceDoc(List.of(partOf("p1", 20), partOf("p2", null)));
+            ExamStructureDocument validPartDuration = scienceDoc(List.of(partOf("p1", 20)));
+
+            ExamContext perPartCtxNull = new ExamContext("TSA", "SUBJECT", null, "HOA", "PER_PART", null, "STANDARD",
+                    BigDecimal.valueOf(13));
+            ExamContext perPartCtx30 = new ExamContext("TSA", "SUBJECT", null, "HOA", "PER_PART", 30, "STANDARD",
+                    BigDecimal.valueOf(13));
+            ExamContext partScopeCtx = new ExamContext("TSA", "PART", "PART_3", null, "PER_PART", null, "STANDARD",
+                    BigDecimal.valueOf(13));
+
+            assertHasDurationError(perPartCtxNull, missingPartDuration);
+            assertHasDurationError(perPartCtxNull, zeroPartDuration);
+            assertHasDurationError(perPartCtx30, missingPartDuration);
+            assertHasDurationError(perPartCtxNull, emptyParts);
+            assertHasDurationError(perPartCtxNull, secondPartNull);
+            assertThat(KindStructureRuleSet.check(perPartCtxNull, TSA_RULES, validPartDuration, validPartDuration,
+                    n -> null)).isEmpty();
+            assertThat(KindStructureRuleSet.check(partScopeCtx, TSA_RULES, missingPartDuration, missingPartDuration,
+                    n -> null)).noneMatch(v -> "EXAM_DURATION_REQUIRED".equals(v.code()));
+        }
+
+        @Test
+        void subjectSharedTimingRequiresPositiveExamDuration() {
+            ExamStructureDocument docWithPart = scienceDoc(List.of(partOf("p1", 20)));
+            ExamStructureDocument docWithoutPart = scienceDoc(List.of(partOf("p1", null)));
+
+            ExamContext sharedNull = new ExamContext("TSA", "SUBJECT", null, "HOA", "SHARED", null, "STANDARD",
+                    BigDecimal.valueOf(13));
+            ExamContext sharedZero = new ExamContext("TSA", "SUBJECT", null, "HOA", "SHARED", 0, "STANDARD",
+                    BigDecimal.valueOf(13));
+            ExamContext sharedPositive = new ExamContext("TSA", "SUBJECT", null, "HOA", "SHARED", 30, "STANDARD",
+                    BigDecimal.valueOf(13));
+
+            assertHasDurationError(sharedNull, docWithPart);
+            assertHasDurationError(sharedZero, docWithPart);
+            assertThat(KindStructureRuleSet.check(sharedPositive, TSA_RULES, docWithoutPart, docWithoutPart,
+                    n -> null)).isEmpty();
+        }
+
+        private void assertHasDurationError(ExamContext ctx, ExamStructureDocument doc) {
+            List<KindRuleViolation> violations = KindStructureRuleSet.check(ctx, TSA_RULES, doc, doc, n -> null);
+            assertThat(violations).contains(new KindRuleViolation("EXAM_DURATION_REQUIRED",
+                    KindRuleViolation.Severity.CHECK,
+                    new KindRuleViolation.Target(null, null, null, null, "durationMinutes")));
+        }
+
+        private ExamPart partOf(String id, Integer durationMinutes) {
+            QuestionBlock block = new QuestionBlock("b-" + id, "Hóa", QuestionType.QUESTION_SET, 13, null, null, null,
+                    null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null,
+                    null, null, new CountRange(2, 3), new CountRange(3, 5), null, null);
+            ExamSection section = new ExamSection("s-" + id, "HOA", 13, null,
+                    new AnswerQuotas(MatrixUnit.COUNT, List.of(new AnswerQuota(QuestionType.SHORT_ANSWER, BigDecimal.ONE,
+                            AnswerQuotaOperator.AT_LEAST, Set.of(AnswerFormat.INTEGER)))),
+                    null, null, List.of(block), List.of(), null, null, List.of(), null, null, List.of());
+            return new ExamPart(id, 1, "Hóa", durationMinutes, 13, 13, 13,
+                    new PartParticipation(ParticipationMode.ALL, null), BigDecimal.valueOf(13),
+                    List.of(section), List.of());
+        }
+
+        private ExamStructureDocument scienceDoc(List<ExamPart> parts) {
+            return new ExamStructureDocument(parts);
+        }
+    }
+
     @Nested
     class TopicMatrixSourceConflicts {
         private final UUID root = UUID.fromString("00000000-0000-7000-8200-000000000001");
@@ -309,6 +492,36 @@ class KindStructureRuleCasesTest {
                     List.of(ly12_851), List.of(), List.of(new TopicMatrixRow.Cell("VD", 1)),
                     QuotaEnforcement.REFERENCE);
             assertThat(checkTopicMatrix(List.of(sourceRule("r1", ly12_834)), List.of(referenceRow))).isEmpty();
+        }
+
+        @Test
+        void cyclicParentOfTerminatesWithoutHang() {
+            UUID cycA = UUID.fromString("00000000-0000-7000-8200-0000000000a1");
+            UUID cycB = UUID.fromString("00000000-0000-7000-8200-0000000000b2");
+            UUID sourceC = UUID.fromString("00000000-0000-7000-8200-0000000000c3");
+            Map<UUID, UUID> cyclic = Map.of(cycA, cycB, cycB, cycA);
+            TopicMatrixRow row = new TopicMatrixRow("tm-cyc", "Vòng lặp", "12", List.of(cycA), List.of(),
+                    List.of(new TopicMatrixRow.Cell("NB", 1)), QuotaEnforcement.REQUIRED);
+            ExamSection ly = new ExamSection("s-ly", "LY", 14, null,
+                    new AnswerQuotas(MatrixUnit.COUNT, List.of(new AnswerQuota(QuestionType.SHORT_ANSWER,
+                            BigDecimal.ONE, AnswerQuotaOperator.AT_LEAST,
+                            Set.of(AnswerFormat.INTEGER, AnswerFormat.DECIMAL, AnswerFormat.FRACTION)))),
+                    null, null,
+                    List.of(new QuestionBlock("b-ly", "Vật lí chùm", QuestionType.QUESTION_SET, 14, null, null, null,
+                            null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null,
+                            null, null, null, null, null, new CountRange(3, 3), new CountRange(4, 5), null, null)),
+                    List.of(), null, MapidMode.MATRIX, List.of(sourceRule("r1", sourceC)), null, null, List.of(row));
+            ExamPart part = new ExamPart("p-kh", 1, "Khoa học", 60, 14, 14, 14,
+                    new PartParticipation(ParticipationMode.ALL, null), BigDecimal.valueOf(14), List.of(ly), List.of());
+            ExamStructureDocument doc = new ExamStructureDocument(List.of(part));
+            ExamContext ctx = new ExamContext("TSA", "SUBJECT", null, "LY", "PER_PART", 60, "STANDARD",
+                    BigDecimal.valueOf(14));
+
+            List<KindRuleViolation> violations = assertTimeoutPreemptively(Duration.ofSeconds(1),
+                    () -> KindStructureRuleSet.check(ctx, TSA_RULES, doc, doc, cyclic::get));
+            assertThat(violations).extracting(KindRuleViolation::code, KindRuleViolation::target)
+                    .containsExactly(tuple("TOPIC_MATRIX_SOURCE_CONFLICT",
+                            new KindRuleViolation.Target("s-ly", null, "tm-cyc", null, "topicMatrix")));
         }
 
         private MapidRule sourceRule(String id, UUID nodeId) {
@@ -425,12 +638,151 @@ class KindStructureRuleCasesTest {
                     List.of(), List.of(), java.util.Collections.singletonList((ExamSection) null),
                     new CodeSource("GLOBAL_LIST", "SCIENCE"))));
             docsWithNulls.put("topicMatrix=[null]", wrapSection(sectionWith(List.of(baseBlock), null, null, List.of(), List.of(),
-                    java.util.Collections.singletonList((TopicMatrixRow) null))));
+                    Collections.singletonList((TopicMatrixRow) null))));
 
             List<Executable> assertions = docsWithNulls.entrySet().stream()
                     .<Executable>map(entry -> () -> assertRejectedCleanly(entry.getValue(), "FULL", entry.getKey()))
                     .toList();
             assertAll(assertions);
+        }
+
+        @Test
+        void nullAndBlankMatrixCodesAreRejectedForTsaAndKeptForLegacyKinds() {
+            QuestionBlock validRow = row("b1", QuestionType.SINGLE_CHOICE, 40, null);
+            Map<String, ExamStructureDocument> invalidDocs = new LinkedHashMap<>();
+            invalidDocs.put("sections.matrix.byGrade", wrapSection(sectionWith(List.of(validRow), null,
+                    new BlockMatrix(MatrixMode.SEPARATE, MatrixUnit.COUNT, List.of(),
+                            List.of(new MatrixDimensionValue(null, BigDecimal.TEN)), List.of(), List.of()),
+                    List.of(), List.of(), List.of())));
+            invalidDocs.put("sections.matrix.byDifficulty", wrapSection(sectionWith(List.of(validRow), null,
+                    new BlockMatrix(MatrixMode.SEPARATE, MatrixUnit.COUNT, List.of(), List.of(),
+                            List.of(new MatrixDimensionValue("   ", BigDecimal.TEN)), List.of()),
+                    List.of(), List.of(), List.of())));
+            invalidDocs.put("sections.matrix.byCompetency", wrapSection(sectionWith(List.of(validRow), null,
+                    new BlockMatrix(MatrixMode.SEPARATE, MatrixUnit.COUNT, List.of(), List.of(), List.of(),
+                            List.of(new MatrixDimensionValue("", BigDecimal.TEN))),
+                    List.of(), List.of(), List.of())));
+            invalidDocs.put("sections.matrix.cells", wrapSection(sectionWith(List.of(validRow), null,
+                    new BlockMatrix(MatrixMode.COMBINED, MatrixUnit.COUNT,
+                            List.of(new MatrixCell(null, "NB", BigDecimal.TEN)), List.of(), List.of(), List.of()),
+                    List.of(), List.of(), List.of())));
+            invalidDocs.put("blocks.matrix.byDifficulty", wrapSection(sectionWith(
+                    List.of(row("b1", QuestionType.SINGLE_CHOICE, 40, new BlockMatrix(MatrixMode.SEPARATE,
+                            MatrixUnit.COUNT, List.of(), List.of(),
+                            List.of(new MatrixDimensionValue(null, BigDecimal.TEN)), List.of()))),
+                    null, null, List.of(), List.of(), List.of())));
+            invalidDocs.put("blocks.matrix.cells", wrapSection(sectionWith(
+                    List.of(row("b1", QuestionType.SINGLE_CHOICE, 40, new BlockMatrix(MatrixMode.COMBINED,
+                            MatrixUnit.COUNT, List.of(new MatrixCell("G12", " ", BigDecimal.TEN)),
+                            List.of(), List.of(), List.of()))),
+                    null, null, List.of(), List.of(), List.of())));
+
+            for (Map.Entry<String, ExamStructureDocument> entry : invalidDocs.entrySet()) {
+                assertFieldInvalid(entry.getValue(), entry.getKey());
+                ExamStructureValidator.validate(entry.getValue(), 8, null);
+            }
+        }
+
+        @Test
+        void halfNullChildConditionsTopicMatrixJunkAndNegativeItemShapeInListsAreRejectedOnlyWithRules() {
+            QuestionBlock halfNullTo = new QuestionBlock("b1", "B1", QuestionType.QUESTION_SET, 20, 2, 10, null,
+                    null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
+                    List.of(new ChildCondition(1, null, List.of())), null, null, null, null, null, null, null, null,
+                    null, null);
+            QuestionBlock halfNullFrom = new QuestionBlock("b1", "B1", QuestionType.QUESTION_SET, 20, 2, 10, null,
+                    null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
+                    List.of(new ChildCondition(null, 5, List.of())), null, null, null, null, null, null, null, null,
+                    null, null);
+            assertFieldInvalid(singlePartDoc("VAN", 20, List.of(halfNullTo), null, null), "blocks.childConditions");
+            assertFieldInvalid(singlePartDoc("VAN", 20, List.of(halfNullFrom), null, null), "blocks.childConditions");
+            ExamStructureValidator.validate(singlePartDoc("VAN", 20, List.of(halfNullTo), null, null), 8, null);
+
+            QuestionBlock validRow = row("b1", QuestionType.SINGLE_CHOICE, 40, null);
+            List<TopicMatrixRow> badRows = List.of(
+                    new TopicMatrixRow(null, "R", "G12", List.of(), List.of(), List.of(), QuotaEnforcement.REQUIRED),
+                    new TopicMatrixRow("  ", "R", "G12", List.of(), List.of(), List.of(), QuotaEnforcement.REQUIRED),
+                    new TopicMatrixRow("tm1", "R", "G12", Collections.singletonList((UUID) null), List.of(),
+                            List.of(), QuotaEnforcement.REQUIRED),
+                    new TopicMatrixRow("tm1", "R", "G12", List.of(),
+                            Collections.singletonList((UnresolvedNode) null), List.of(), QuotaEnforcement.REQUIRED),
+                    new TopicMatrixRow("tm1", "R", "G12", List.of(),
+                            List.of(new UnresolvedNode("  ", "Blank")), List.of(), QuotaEnforcement.REQUIRED),
+                    new TopicMatrixRow("tm1", "R", "G12", List.of(), List.of(),
+                            List.of(new TopicMatrixRow.Cell("  ", 1)), QuotaEnforcement.REQUIRED),
+                    new TopicMatrixRow("tm1", "R", "G12", List.of(), List.of(),
+                            List.of(new TopicMatrixRow.Cell("NB", null)), QuotaEnforcement.REQUIRED),
+                    new TopicMatrixRow("tm1", "R", "G12", List.of(), List.of(),
+                            List.of(new TopicMatrixRow.Cell("NB", -1)), QuotaEnforcement.REQUIRED)
+            );
+            for (TopicMatrixRow badRow : badRows) {
+                ExamStructureDocument badDoc = wrapSection(sectionWith(List.of(validRow), null, null, List.of(),
+                        List.of(), List.of(badRow)));
+                assertFieldInvalid(badDoc, "sections.topicMatrix");
+                ExamStructureValidator.validate(badDoc, 8, null);
+            }
+
+            ExamStructureDocument duplicateIdDoc = wrapSection(sectionWith(List.of(validRow), null, null, List.of(),
+                    List.of(), List.of(
+                            new TopicMatrixRow("dup", "R1", "G12", List.of(), List.of(),
+                                    List.of(new TopicMatrixRow.Cell("NB", 0)), QuotaEnforcement.REQUIRED),
+                            new TopicMatrixRow("dup", "R2", "G12", List.of(), List.of(),
+                                    List.of(new TopicMatrixRow.Cell("NB", 0)), QuotaEnforcement.REQUIRED))));
+            assertFieldInvalid(duplicateIdDoc, "sections.topicMatrix");
+
+            ExamKindStructureRules noUnresolved = new ExamKindStructureRules(60, 20, 1,
+                    List.of(QuestionType.SINGLE_CHOICE), Map.of(), true, true, List.of("TOAN"), List.of("TOAN"),
+                    false, Map.of());
+            ExamStructureDocument disallowedUnresolved = wrapSection(sectionWith(List.of(validRow), null, null,
+                    List.of(), List.of(), List.of(new TopicMatrixRow("tm1", "R", "G12", List.of(),
+                            List.of(new UnresolvedNode("CODE1", "Topic")), List.of(), QuotaEnforcement.REQUIRED))));
+            assertThatThrownBy(() -> ExamStructureValidator.validate(disallowedUnresolved, 8, noUnresolved))
+                    .isInstanceOf(ExamStructureInvalidException.class)
+                    .satisfies(ex -> assertThat(((ExamStructureInvalidException) ex).details())
+                            .anySatisfy(d -> {
+                                assertThat(d.code()).isEqualTo("STRUCTURE_FIELD_INVALID");
+                                assertThat(d.field()).isEqualTo("sections.topicMatrix");
+                            }));
+
+            ExamStructureDocument validZeroEmptyTopic = wrapSection(sectionWith(List.of(validRow), null, null,
+                    List.of(), List.of(), List.of(new TopicMatrixRow("tm-ok", "Ok", "G12", List.of(), List.of(),
+                            List.of(new TopicMatrixRow.Cell("NB", 0)), QuotaEnforcement.REQUIRED))));
+            ExamStructureValidator.validate(validZeroEmptyTopic, 8, TSA_RULES);
+
+            assertThatThrownBy(() -> MAPPER.readValue("""
+                    {"id":"tm1","name":"R","gradeCode":"G12","nodeIds":[],"cells":[null],"enforcement":"REQUIRED"}
+                    """, TopicMatrixRow.class)).isInstanceOf(JsonMappingException.class);
+
+            QuestionBlock negBlockStatementsIn = new QuestionBlock("b1", "B1", QuestionType.TRUE_FALSE, 40, null, null,
+                    null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null,
+                    new ItemShape(null, null, null, null, List.of(-5), null), null, null, null, null, null, null,
+                    null, null, null);
+            QuestionBlock negBlockOptionsIn = new QuestionBlock("b1", "B1", QuestionType.SINGLE_CHOICE, 40, null, null,
+                    null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null,
+                    new ItemShape(null, null, null, null, null, List.of(-1)), null, null, null, null, null, null,
+                    null, null, null);
+            QuestionBlock negCondStatementsIn = new QuestionBlock("b1", "B1", QuestionType.QUESTION_SET, 20, 2, 10,
+                    null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
+                    List.of(new ChildCondition(1, 10, List.of(), QuestionType.TRUE_FALSE,
+                            new ItemShape(null, null, null, null, List.of(-2), null), "NB", null)),
+                    null, null, null, null, null, null, null, null, null, null);
+            assertFieldInvalid(singlePartDoc("TOAN", 40, List.of(negBlockStatementsIn), null, null),
+                    "blocks.itemShape.statementsIn");
+            assertFieldInvalid(singlePartDoc("TOAN", 40, List.of(negBlockOptionsIn), null, null),
+                    "blocks.itemShape.optionsIn");
+            assertFieldInvalid(singlePartDoc("VAN", 20, List.of(negCondStatementsIn), null, null),
+                    "blocks.childConditions.itemShape.statementsIn");
+            ExamStructureValidator.validate(singlePartDoc("TOAN", 40, List.of(negBlockStatementsIn), null, null), 8,
+                    null);
+        }
+
+        private void assertFieldInvalid(ExamStructureDocument doc, String expectedField) {
+            assertThatThrownBy(() -> ExamStructureValidator.validate(doc, 8, TSA_RULES))
+                    .isInstanceOf(ExamStructureInvalidException.class)
+                    .satisfies(ex -> assertThat(((ExamStructureInvalidException) ex).details())
+                            .anySatisfy(d -> {
+                                assertThat(d.code()).isEqualTo("STRUCTURE_FIELD_INVALID");
+                                assertThat(d.field()).isEqualTo(expectedField);
+                            }));
         }
 
         private void assertRejectedCleanly(ExamStructureDocument doc, String scope) {
@@ -620,6 +972,15 @@ class KindStructureRuleCasesTest {
 
     private static String textOrNull(JsonNode node, String field) {
         return node.has(field) && !node.get(field).isNull() ? node.get(field).asText() : null;
+    }
+
+    private static Properties loadProperties(String resourceName) throws IOException {
+        Properties props = new Properties();
+        try (InputStreamReader reader = new InputStreamReader(
+                new ClassPathResource(resourceName).getInputStream(), StandardCharsets.UTF_8)) {
+            props.load(reader);
+        }
+        return props;
     }
 
     private static Path casesDir() {
