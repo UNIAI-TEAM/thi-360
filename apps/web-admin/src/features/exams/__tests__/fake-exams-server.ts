@@ -1,6 +1,7 @@
 import type { components } from "@thi360/api-client";
 import { vi } from "vitest";
 import type { ExamKindStructureRules } from "../types";
+import tsaTexts from "./fixtures/tsa-reference-texts.json";
 
 /**
  * Máy chủ giả cho test nhánh API thật của Bài thi: thay `fetch` toàn cục, ghi lại từng yêu cầu và trả
@@ -130,8 +131,6 @@ export const TSA_STRUCTURE_RULES: ExamKindStructureRules = {
 const BASE_EXAM_KINDS: ReadonlyArray<{
   itemId: string;
   code: string;
-  nameVi: string;
-  nameEn: string;
   scopes: string[];
   templateBy: "KIND" | "SUBJECT";
   timing: "PER_PART" | "SHARED";
@@ -139,23 +138,23 @@ const BASE_EXAM_KINDS: ReadonlyArray<{
   referenceMax?: number;
   practiceScoring: "RAW" | "LINEAR";
 }> = [
-  { itemId: "00000000-0000-7000-8200-000000000101", code: "HSA", nameVi: "Đánh giá năng lực ĐHQG Hà Nội (HSA)", nameEn: "VNU Hanoi Competency Assessment (HSA)", scopes: ["FULL", "PART", "SUBJECT"], templateBy: "KIND", timing: "PER_PART", maxScore: 150, practiceScoring: "RAW" },
-  { itemId: "00000000-0000-7000-8200-000000000102", code: "QDA", nameVi: "Đánh giá năng lực Bộ Quốc phòng (QDA)", nameEn: "Ministry of Defence Competency Assessment (QDA)", scopes: ["FULL", "PART", "SUBJECT"], templateBy: "KIND", timing: "PER_PART", maxScore: 150, practiceScoring: "RAW" },
-  { itemId: "00000000-0000-7000-8400-000000000103", code: "BCA", nameVi: "Đánh giá tuyển sinh Công an nhân dân (BCA)", nameEn: "People's Public Security Admission Assessment (BCA)", scopes: ["FULL", "PART", "SUBJECT"], templateBy: "KIND", timing: "SHARED", maxScore: 100, practiceScoring: "RAW" },
-  { itemId: "00000000-0000-7000-8400-000000000104", code: "VACT", nameVi: "Đánh giá năng lực ĐHQG TP.HCM (V-ACT)", nameEn: "VNU-HCM Competency Assessment (V-ACT)", scopes: ["FULL"], templateBy: "KIND", timing: "SHARED", maxScore: 1200, referenceMax: 1200, practiceScoring: "LINEAR" },
-  { itemId: "00000000-0000-7000-8400-000000000105", code: "SPT", nameVi: "Đánh giá năng lực ĐH Sư phạm Hà Nội (SPT)", nameEn: "HNUE competency assessment (SPT)", scopes: ["SUBJECT", "PART"], templateBy: "SUBJECT", timing: "PER_PART", maxScore: 10, practiceScoring: "RAW" },
-  { itemId: "00000000-0000-7000-8400-000000000106", code: "SP2E", nameVi: "Đánh giá năng lực ĐH Sư phạm Hà Nội 2 (SP2E)", nameEn: "HNUE2 competency assessment (SP2E)", scopes: ["SUBJECT", "PART"], templateBy: "SUBJECT", timing: "PER_PART", maxScore: 10, practiceScoring: "RAW" },
-  { itemId: "00000000-0000-7000-8400-000000000107", code: "THPTQG", nameVi: "Tốt nghiệp THPT (THPTQG)", nameEn: "National high school graduation exam (THPTQG)", scopes: ["SUBJECT"], templateBy: "SUBJECT", timing: "SHARED", maxScore: 10, practiceScoring: "RAW" },
-  { itemId: "00000000-0000-7000-8400-000000000108", code: "HSCA", nameVi: "Đánh giá năng lực H-SCA", nameEn: "H-SCA assessment", scopes: ["SUBJECT", "PART"], templateBy: "SUBJECT", timing: "SHARED", maxScore: 10, practiceScoring: "RAW" },
-  { itemId: "00000000-0000-7000-8400-000000000109", code: "VSAT", nameVi: "Đánh giá năng lực V-SAT", nameEn: "V-SAT assessment", scopes: ["SUBJECT", "PART"], templateBy: "SUBJECT", timing: "SHARED", maxScore: 150, practiceScoring: "RAW" },
-  { itemId: "00000000-0000-7000-8400-000000000110", code: "TSA", nameVi: "Đánh giá tư duy ĐH Bách khoa Hà Nội (TSA)", nameEn: "HUST Thinking Skills Assessment (TSA)", scopes: ["FULL", "PART", "SUBJECT"], templateBy: "KIND", timing: "PER_PART", maxScore: 100, practiceScoring: "RAW" },
+  { itemId: "00000000-0000-7000-8200-000000000101", code: "HSA", scopes: ["FULL", "PART", "SUBJECT"], templateBy: "KIND", timing: "PER_PART", maxScore: 150, practiceScoring: "RAW" },
+  { itemId: "00000000-0000-7000-8200-000000000102", code: "QDA", scopes: ["FULL", "PART", "SUBJECT"], templateBy: "KIND", timing: "PER_PART", maxScore: 150, practiceScoring: "RAW" },
+  { itemId: "00000000-0000-7000-8400-000000000103", code: "BCA", scopes: ["FULL", "PART", "SUBJECT"], templateBy: "KIND", timing: "SHARED", maxScore: 100, practiceScoring: "RAW" },
+  { itemId: "00000000-0000-7000-8400-000000000104", code: "VACT", scopes: ["FULL"], templateBy: "KIND", timing: "SHARED", maxScore: 1200, referenceMax: 1200, practiceScoring: "LINEAR" },
+  { itemId: "00000000-0000-7000-8400-000000000105", code: "SPT", scopes: ["SUBJECT", "PART"], templateBy: "SUBJECT", timing: "PER_PART", maxScore: 10, practiceScoring: "RAW" },
+  { itemId: "00000000-0000-7000-8400-000000000106", code: "SP2E", scopes: ["SUBJECT", "PART"], templateBy: "SUBJECT", timing: "PER_PART", maxScore: 10, practiceScoring: "RAW" },
+  { itemId: "00000000-0000-7000-8400-000000000107", code: "THPTQG", scopes: ["SUBJECT"], templateBy: "SUBJECT", timing: "SHARED", maxScore: 10, practiceScoring: "RAW" },
+  { itemId: "00000000-0000-7000-8400-000000000108", code: "HSCA", scopes: ["SUBJECT", "PART"], templateBy: "SUBJECT", timing: "SHARED", maxScore: 10, practiceScoring: "RAW" },
+  { itemId: "00000000-0000-7000-8400-000000000109", code: "VSAT", scopes: ["SUBJECT", "PART"], templateBy: "SUBJECT", timing: "SHARED", maxScore: 150, practiceScoring: "RAW" },
+  { itemId: "00000000-0000-7000-8400-000000000110", code: "TSA", scopes: ["FULL", "PART", "SUBJECT"], templateBy: "KIND", timing: "PER_PART", maxScore: 100, practiceScoring: "RAW" },
 ];
 
 export function examKindsWire(locale: "vi" | "en" = "vi"): ExamKindWire[] {
   return BASE_EXAM_KINDS.map((kind) => ({
     itemId: kind.itemId,
     code: kind.code,
-    name: locale === "en" ? kind.nameEn : kind.nameVi,
+    name: tsaTexts.examKinds[kind.code as keyof typeof tsaTexts.examKinds][locale],
     scopes: [...kind.scopes],
     templateBy: kind.templateBy,
     timing: kind.timing,

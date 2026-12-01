@@ -6,6 +6,7 @@ import type { CatalogOption, ContentReference } from "@/features/content/types";
 import { mapExamTemplate } from "../api-mapping";
 import type { ExamTemplate } from "../types";
 import { EXAM_KINDS_PATH, examKindsWire } from "./fake-exams-server";
+import tsaTexts from "./fixtures/tsa-reference-texts.json";
 import tsaTemplatesJson from "./fixtures/exam-templates-tsa.json";
 import { standardExam } from "./subject-form-builders";
 import { boot, openStructure, putCalls, type Wire, withoutMappingDefaults } from "./subject-form-harness";
@@ -31,7 +32,7 @@ export function tsaWireTemplates(): TsaTemplateWire[] {
 
 export function tsaTemplateWire(code: TsaTemplateCode): TsaTemplateWire {
   const found = RAW_TEMPLATES.find((item) => item.code === code);
-  if (!found) throw new Error(`Không tìm thấy mẫu TSA: ${code}`);
+  if (!found) throw new Error(`Missing TSA template: ${code}`);
   return structuredClone(found);
 }
 
@@ -39,26 +40,11 @@ export function tsaMappedTemplates(): ExamTemplate[] {
   return RAW_TEMPLATES.map(mapExamTemplate);
 }
 
-const TSA_SUBJECTS: ReadonlyArray<{ code: string; vi: string; en: string }> = [
-  { code: "TOAN", vi: "Toán học", en: "Mathematics" },
-  { code: "VAN", vi: "Ngữ văn", en: "Literature" },
-  { code: "LY", vi: "Vật lí", en: "Physics" },
-  { code: "HOA", vi: "Hóa học", en: "Chemistry" },
-  { code: "SINH", vi: "Sinh học", en: "Biology" },
-];
+const TSA_SUBJECTS = tsaTexts.subjects;
 
-const TSA_GRADES: ReadonlyArray<{ code: string; vi: string; en: string }> = [
-  { code: "G10", vi: "Lớp 10", en: "Grade 10" },
-  { code: "G11", vi: "Lớp 11", en: "Grade 11" },
-  { code: "G12", vi: "Lớp 12", en: "Grade 12" },
-];
+const TSA_GRADES = tsaTexts.grades;
 
-const TSA_DIFFICULTIES: ReadonlyArray<{ code: string; vi: string; en: string }> = [
-  { code: "NB", vi: "Nhận biết", en: "Remembering" },
-  { code: "TH", vi: "Thông hiểu", en: "Understanding" },
-  { code: "VD", vi: "Vận dụng", en: "Applying" },
-  { code: "VDC", vi: "Vận dụng cao", en: "High-level Applying" },
-];
+const TSA_DIFFICULTIES = tsaTexts.difficulties;
 
 function appendMissing(
   target: CatalogOption[],
@@ -80,7 +66,7 @@ export function patchTsaReference(
 ): ContentReference {
   const tsaName =
     options.tsaName ??
-    (locale === "en" ? "HUST Thinking Skills Assessment (TSA)" : "Đánh giá tư duy ĐH Bách khoa Hà Nội (TSA)");
+    tsaTexts.examKinds.TSA[locale];
   const existingKind = reference.examKinds.find((kind) => kind.code === "TSA");
   if (existingKind) {
     if (options.tsaName) existingKind.name = options.tsaName;
@@ -123,7 +109,7 @@ function findTargetSectionId(parts: readonly Wire[], sectionId?: string, subject
       }
     }
   }
-  throw new Error(`Không tìm thấy mục nào khớp subjectCode=${subjectCode ?? "(đầu tiên)"}`);
+  throw new Error(`No section matches subjectCode=${subjectCode ?? "(first)"}`);
 }
 
 export function bootTsa({
@@ -177,18 +163,18 @@ export async function openTsaRowsAndSaveUnchanged(options: OpenTsaRowsOptions = 
   const { server, state, wireParts } = bootTsa(options);
   const sectionId = findTargetSectionId(wireParts, options.sectionId, options.subjectCode);
   const view = openStructure(`?section=${sectionId}`);
-  await screen.findByRole("heading", { name: "Các dòng lấy câu" });
+  await screen.findByRole("heading", { name: tsaTexts.ui.rowsHeading });
   expect(screen.queryByTestId("full-form-notice")).toBeNull();
-  expect(screen.queryByText("Có thay đổi chưa lưu")).toBeNull();
+  expect(screen.queryByText(tsaTexts.ui.unsaved)).toBeNull();
 
   // Bản nháp sạch không gửi PUT: sửa tên dòng đầu qua form thật, lưu bằng nút thật rồi trả tên về để so sâu cả thân.
   const user = userEvent.setup({ delay: null });
   const row = document.querySelector<HTMLElement>("[data-form-row]")!;
   const rowId = row.dataset.formRow!;
   await user.click(row.querySelector<HTMLElement>("button")!);
-  const nameField = await screen.findByRole("textbox", { name: /Tên nhóm/ });
+  const nameField = await screen.findByRole("textbox", { name: new RegExp(tsaTexts.ui.rowName) });
   await user.type(nameField, "X");
-  await user.click(screen.getByRole("button", { name: "Tiếp tục: Thông tin bán" }));
+  await user.click(screen.getByRole("button", { name: tsaTexts.ui.save }));
   await waitFor(() => expect(putCalls(server)).toHaveLength(1));
   view.unmount();
 

@@ -1,0 +1,116 @@
+{
+  "examKinds": {
+    "HSA": {
+      "vi": "Đánh giá năng lực ĐHQG Hà Nội (HSA)",
+      "en": "VNU Hanoi Competency Assessment (HSA)"
+    },
+    "QDA": {
+      "vi": "Đánh giá năng lực Bộ Quốc phòng (QDA)",
+      "en": "Ministry of Defence Competency Assessment (QDA)"
+    },
+    "BCA": {
+      "vi": "Đánh giá tuyển sinh Công an nhân dân (BCA)",
+      "en": "People's Public Security Admission Assessment (BCA)"
+    },
+    "VACT": {
+      "vi": "Đánh giá năng lực ĐHQG TP.HCM (V-ACT)",
+      "en": "VNU-HCM Competency Assessment (V-ACT)"
+    },
+    "SPT": {
+      "vi": "Đánh giá năng lực ĐH Sư phạm Hà Nội (SPT)",
+      "en": "HNUE competency assessment (SPT)"
+    },
+    "SP2E": {
+      "vi": "Đánh giá năng lực ĐH Sư phạm Hà Nội 2 (SP2E)",
+      "en": "HNUE2 competency assessment (SP2E)"
+    },
+    "THPTQG": {
+      "vi": "Tốt nghiệp THPT (THPTQG)",
+      "en": "National high school graduation exam (THPTQG)"
+    },
+    "HSCA": {
+      "vi": "Đánh giá năng lực H-SCA",
+      "en": "H-SCA assessment"
+    },
+    "VSAT": {
+      "vi": "Đánh giá năng lực V-SAT",
+      "en": "V-SAT assessment"
+    },
+    "TSA": {
+      "vi": "Đánh giá tư duy ĐH Bách khoa Hà Nội (TSA)",
+      "en": "HUST Thinking Skills Assessment (TSA)"
+    }
+  },
+  "subjects": [
+    {
+      "code": "TOAN",
+      "vi": "Toán học",
+      "en": "Mathematics"
+    },
+    {
+      "code": "VAN",
+      "vi": "Ngữ văn",
+      "en": "Literature"
+    },
+    {
+      "code": "LY",
+      "vi": "Vật lí",
+      "en": "Physics"
+    },
+    {
+      "code": "HOA",
+      "vi": "Hóa học",
+      "en": "Chemistry"
+    },
+    {
+      "code": "SINH",
+      "vi": "Sinh học",
+      "en": "Biology"
+    }
+  ],
+  "grades": [
+    {
+      "code": "G10",
+      "vi": "Lớp 10",
+      "en": "Grade 10"
+    },
+    {
+      "code": "G11",
+      "vi": "Lớp 11",
+      "en": "Grade 11"
+    },
+    {
+      "code": "G12",
+      "vi": "Lớp 12",
+      "en": "Grade 12"
+    }
+  ],
+  "difficulties": [
+    {
+      "code": "NB",
+      "vi": "Nhận biết",
+      "en": "Remembering"
+    },
+    {
+      "code": "TH",
+      "vi": "Thông hiểu",
+      "en": "Understanding"
+    },
+    {
+      "code": "VD",
+      "vi": "Vận dụng",
+      "en": "Applying"
+    },
+    {
+      "code": "VDC",
+      "vi": "Vận dụng cao",
+      "en": "High-level Applying"
+    }
+  ],
+  "ui": {
+    "rowsHeading": "Các dòng lấy câu",
+    "unsaved": "Có thay đổi chưa lưu",
+    "rowName": "Tên nhóm",
+    "save": "Tiếp tục: Thông tin bán"
+  }
+}

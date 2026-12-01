@@ -28,6 +28,7 @@ import type {
 import type { ExamCheckResult } from "../review-types";
 import { EXAMS_FIXTURE, FIXTURE_TEMPLATES } from "./exam-fixture";
 import { EXAM_KINDS_PATH, examKindsWire, FakeServer, type Handler, type Recorded, type Reply } from "./fake-exams-server";
+import tsaTexts from "./fixtures/tsa-reference-texts.json";
 
 /**
  * Máy chủ giả có trạng thái cho nhánh API thật của Bài thi: giữ bài thi dưới dạng wire
@@ -290,7 +291,7 @@ export function toWireTemplate(template: ExamTemplate): WireTemplate {
 
 const TSA_FALLBACK_KIND: ExamKindOption = {
   code: "TSA",
-  name: "Đánh giá tư duy ĐH Bách khoa Hà Nội (TSA)",
+  name: tsaTexts.examKinds.TSA.vi,
   scopes: ["FULL", "PART", "SUBJECT"],
   templateBy: "KIND",
   timing: "PER_PART",
