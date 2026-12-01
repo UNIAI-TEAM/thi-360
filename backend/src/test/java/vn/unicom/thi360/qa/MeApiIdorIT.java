@@ -690,10 +690,20 @@ class MeApiIdorIT extends AbstractIntegrationTest {
 
         // ================= MIXED-TENANT IDOR: Bob owns his own attempt, supplies Alice's sub-resource IDs =================
         AttemptTestFixtures.bindJdbc(jdbc);
+        // Alice's attempts retain version 1; keep her fixture out of the pool from which Bob draws.
+        mockMvc.perform(post("/api/v1/admin/questions/bulk/retire")
+                        .with(asUser(Ids.newId(), "q-author-idor", Permissions.QUESTION_MODIFY))
+                        .header("Idempotency-Key", "qa-idor-retire-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new BulkQuestionStatusRequest(List.of(richQuestionId)))))
+                .andExpect(status().isOk());
         GrantOrderResult.Line bobGrant = AttemptTestFixtures.grantExam(
                 grantService, bob.id(), hsaFullMiniId, 2, List.of(), "FULL_SOLUTION", hsaServing.version().versionNo());
         Attempt bobAttempt = startAttempt(bob, bobGrant.entitlementId(), null);
         UUID bobAttemptId = bobAttempt.getId();
+        assertThat(attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(bobAttemptId))
+                .extracting(AttemptItem::getQuestionId)
+                .doesNotContain(richQuestionId);
         UUID bobSessionId = claimSession(bob, bobAttemptId, null, false);
         List<AttemptPart> bobParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(bobAttemptId);
 
