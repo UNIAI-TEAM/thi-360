@@ -50,12 +50,42 @@ final class PendingOrderUITests: XCTestCase {
         try verifyDetailHasNoHoldLine(locale: "en", createdAtLabel: "Created at", holdLabel: "Price held until")
     }
 
-    private func verifyDetailHasNoHoldLine(locale: String, createdAtLabel: String, holdLabel: String) throws {
-        let detailFixture = "api/orders-detail-200-pending-payment.json"
+    func testFulfilledOrderDetailHasNoHoldLine() throws {
+        try verifyDetailHasNoHoldLine(variant: "fulfilled", state: "FULFILLED")
+    }
+
+    func testPaidOrderDetailHasNoHoldLine() throws {
+        try verifyDetailHasNoHoldLine(variant: "paid", state: "PAID")
+    }
+
+    func testCancelledOrderDetailHasNoHoldLine() throws {
+        try verifyDetailHasNoHoldLine(variant: "cancelled", state: "CANCELLED")
+    }
+
+    func testExpiredOrderDetailHasNoHoldLine() throws {
+        try verifyDetailHasNoHoldLine(variant: "expired", state: "EXPIRED")
+    }
+
+    func testRefundedOrderDetailHasNoHoldLine() throws {
+        try verifyDetailHasNoHoldLine(variant: "refunded", state: "REFUNDED")
+    }
+
+    func testReplacedOrderDetailHasNoHoldLine() throws {
+        try verifyDetailHasNoHoldLine(variant: "replaced", state: "REPLACED")
+    }
+
+    private func verifyDetailHasNoHoldLine(
+        variant: String = "pending-payment",
+        state: String = "PENDING_PAYMENT",
+        locale: String = "vi",
+        createdAtLabel: String = "Tạo lúc",
+        holdLabel: String = "Giữ giá tới"
+    ) throws {
+        let detailFixture = "api/orders-detail-200-\(variant).json"
         let order = try XCTUnwrap(
             JSONSerialization.jsonObject(with: ContractFixtureHTTPServer.loadFixture(detailFixture)) as? [String: Any]
         )
-        XCTAssertEqual(order["state"] as? String, "PENDING_PAYMENT")
+        XCTAssertEqual(order["state"] as? String, state)
         XCTAssertNotNil(order["expiresAt"] as? String, "The fixture must carry expiresAt")
         try XCTUnwrap(server).registerFixture(
             method: "GET",
@@ -67,11 +97,11 @@ final class PendingOrderUITests: XCTestCase {
 
         XCTAssertTrue(
             elements(containing: createdAtLabel, in: app).firstMatch.waitForExistence(timeout: 12),
-            "Order detail must keep '\(createdAtLabel)'"
+            "\(state) order detail must keep '\(createdAtLabel)'"
         )
         XCTAssertFalse(
             elements(containing: holdLabel, in: app).firstMatch.exists,
-            "Order detail must not show '\(holdLabel)'"
+            "\(state) order detail must not show '\(holdLabel)'"
         )
     }
 
