@@ -539,7 +539,7 @@ function StructureEditor({
           }
           // Có `onFailed` thì nơi gọi tự hiện lỗi (ví dụ `role="alert"` trong hộp thoại chuyển mục); không toast kẻo trùng.
           if (!options.onFailed) {
-            setSaveFailure({ message, retryable: status !== 422, retryOptions: options });
+            if (exam.kind in KIND_PANELS) setSaveFailure({ message, retryable: status !== 422, retryOptions: options });
             notify.error(message);
           }
           announce(message);

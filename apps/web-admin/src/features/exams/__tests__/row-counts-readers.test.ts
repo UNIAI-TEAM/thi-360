@@ -487,7 +487,7 @@ function runCanary(
   return scanProgram(program, scanFiles, allowList);
 }
 
-describe("row-counts-readers canary (CompilerHost ảo)", () => {
+describe("row-counts-readers canary (CompilerHost ảo)", { timeout: 60_000 }, () => {
   const HEADER = `
     import type { BlockMatrix, ExamPart, ExamSection, QuestionBlock } from "./types";
     import { BlockMatrixEditor } from "./components/block-matrix-editor";

@@ -212,7 +212,7 @@ export function RowListForm({
     return type ? t(`table.kind.${kind}Of`, { type: typeLabel(type) }) : t(`table.kind.${kind}`);
   };
   const quantityText = (block: QuestionBlock) => {
-    const resolved = block.omitted === true ? (configuredCount(block) ?? 0) : counts.of(block.id);
+    const resolved = !kindRules || block.omitted === true ? (configuredCount(block) ?? 0) : counts.of(block.id);
     if (resolved === null) return "—";
     if (!isSetBlock(block)) return t("table.quantity.single", { count: resolved });
     const sets = configuredSets(block);
@@ -229,7 +229,7 @@ export function RowListForm({
     return t("table.quantity.sets", { sets: sets.count ?? 0, size: sets.size ?? 0, count: resolved });
   };
   const figuresText = (block: QuestionBlock) => {
-    const resolved = block.omitted === true ? (configuredCount(block) ?? 0) : counts.of(block.id);
+    const resolved = !kindRules || block.omitted === true ? (configuredCount(block) ?? 0) : counts.of(block.id);
     if (resolved === null) return null;
     const figures = rowFigures({ ...block, questionCount: resolved });
     if (figures.trueFalse) return t("table.figures.trueFalse", { count: figures.questions, statements: figures.statements ?? 0, hasStatements: figures.statements === null ? "no" : "yes", points: figures.points ?? 0, hasPoints: figures.points === null ? "no" : "yes" });

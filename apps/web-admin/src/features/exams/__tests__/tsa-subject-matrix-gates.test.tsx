@@ -274,8 +274,8 @@ describe("AC-12 (c, d): hòa phần dư theo thứ tự lưu ở TSA vs theo tr�
     const tsaDiff = document.querySelector<HTMLElement>('[data-condition="difficulty"]')!;
     const tsaRowA = within(tsaDiff).getByRole("rowheader", { name: "A" }).closest("tr")!;
     const tsaRowB = within(tsaDiff).getByRole("rowheader", { name: "B" }).closest("tr")!;
-    await waitFor(() => expect(tsaRowB).toHaveTextContent(/→\s*2\b/));
-    expect(tsaRowA).toHaveTextContent(/→\s*1\b/);
+    await waitFor(() => expect(tsaRowB).toHaveTextContent(/→\s*2(?!\d)/));
+    expect(tsaRowA).toHaveTextContent(/→\s*1(?!\d)/);
     tsaRender.unmount();
 
     const sp2eRender = renderWithProviders(
@@ -307,8 +307,8 @@ describe("AC-12 (c, d): hòa phần dư theo thứ tự lưu ở TSA vs theo tr�
     const sp2eDiff = document.querySelector<HTMLElement>('[data-condition="difficulty"]')!;
     const sp2eRowA = within(sp2eDiff).getByRole("rowheader", { name: "A" }).closest("tr")!;
     const sp2eRowB = within(sp2eDiff).getByRole("rowheader", { name: "B" }).closest("tr")!;
-    expect(sp2eRowA).toHaveTextContent(/→\s*2\b/);
-    expect(sp2eRowB).toHaveTextContent(/→\s*1\b/);
+    expect(sp2eRowA).toHaveTextContent(/→\s*2(?!\d)/);
+    expect(sp2eRowB).toHaveTextContent(/→\s*1(?!\d)/);
     sp2eRender.unmount();
   });
 });
