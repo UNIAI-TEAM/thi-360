@@ -274,13 +274,6 @@ final class ControllableHistoryDebounceSleeper: HistoryDebounceSleeper, @uncheck
         }
     }
 
-    func fireNext() {
-        lock.lock()
-        let next = pending.isEmpty ? nil : pending.removeFirst()
-        lock.unlock()
-        next?.continuation.resume()
-    }
-
     func fireAll() {
         lock.lock()
         let batch = pending

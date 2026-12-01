@@ -1,8 +1,4 @@
 import Foundation
-import HTTPTypes
-import OpenAPIRuntime
-import SwiftUI
-import UIKit
 import XCTest
 @testable import Thi360
 
@@ -42,20 +38,6 @@ enum PaymentFixtureHelper {
         var obj = try loadJSONObject(apiFixture: apiFixture)
         mutate(&obj)
         return try JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys])
-    }
-
-    static func decodeFixture<T: Decodable>(_ type: T.Type, apiFixture: String) throws -> T {
-        let data = try ContractFixtureLoader.loadApiFixture(apiFixture)
-        return try MobileAPIClient.makeJSONDecoder().decode(type, from: data)
-    }
-
-    static func decodeJSON<T: Decodable>(_ type: T.Type, data: Data) throws -> T {
-        try MobileAPIClient.makeJSONDecoder().decode(type, from: data)
-    }
-
-    static func requestBodyJSON(_ request: RecordedHTTPRequest) throws -> [String: Any] {
-        let data = try XCTUnwrap(request.bodyData)
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 }
 
