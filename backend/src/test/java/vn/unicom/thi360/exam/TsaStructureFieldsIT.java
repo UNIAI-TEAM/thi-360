@@ -201,7 +201,7 @@ class TsaStructureFieldsIT extends AbstractIntegrationTest {
         assertThat(mathSec.path("layoutMode").asText()).isEqualTo("CUSTOM");
         assertThat(mathSec.path("blocks").get(0).path("questionPercent").decimalValue())
                 .isEqualByComparingTo("40");
-        assertThat(mathSec.path("blocks").get(0).path("questionCount").isNull()).isTrue();
+        assertThat(mathSec.path("blocks").get(0).hasNonNull("questionCount")).isFalse();
         assertThat(mathSec.path("blocks").get(0).path("itemShape").path("optionsIn"))
                 .extracting(JsonNode::asInt).containsExactly(4);
         assertThat(mathSec.path("blocks").get(1).path("questionPercent").decimalValue())
