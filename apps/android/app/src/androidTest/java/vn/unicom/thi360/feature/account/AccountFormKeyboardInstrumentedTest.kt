@@ -1,40 +1,19 @@
 package vn.unicom.thi360.feature.account
 
-import android.content.ComponentName
-import android.graphics.Rect
-import android.os.ParcelFileDescriptor
-import android.os.SystemClock
-import android.view.View
-import android.view.ViewGroup
-import androidx.activity.ComponentActivity
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.ViewRootForTest
-import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.runner.lifecycle.ActivityLifecycleCallback
-import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
-import androidx.test.runner.lifecycle.Stage
-import org.junit.After
-import org.junit.AfterClass
-import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.BeforeClass
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
-import vn.unicom.thi360.MainActivity
 import vn.unicom.thi360.core.config.Environment
 import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.Thi360ApiFactory
@@ -43,134 +22,151 @@ import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.preferences.ThemeMode
 import vn.unicom.thi360.core.storage.TokenStore
 import vn.unicom.thi360.core.storage.Tokens
+import vn.unicom.thi360.core.ui.KeyboardInstrumentedTest
 import vn.unicom.thi360.feature.recovery.PasswordTestTags
 import vn.unicom.thi360.shell.AppRoot
 import vn.unicom.thi360.shell.Destination
+import vn.unicom.thi360.shell.routes.InboundLinkRouter
 
 @RunWith(Parameterized::class)
 class AccountFormKeyboardInstrumentedTest(
     private val locale: AppLocale,
     private val themeMode: ThemeMode,
     private val fontScale: Float,
-) {
-    @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
-
-    private var previousShowImeWithHardKeyboard = ""
-
-    @Before
-    fun enableSoftImeWithHardKeyboard() {
-        previousShowImeWithHardKeyboard = shell("settings get secure show_ime_with_hard_keyboard").trim()
-        shell("settings put secure show_ime_with_hard_keyboard 1")
-    }
-
-    @After
-    fun restoreSoftImeWithHardKeyboard() {
-        if (previousShowImeWithHardKeyboard.isEmpty() || previousShowImeWithHardKeyboard == "null") {
-            shell("settings delete secure show_ime_with_hard_keyboard")
-        } else {
-            shell("settings put secure show_ime_with_hard_keyboard $previousShowImeWithHardKeyboard")
-        }
-    }
-
+) : KeyboardInstrumentedTest() {
     @Test
-    fun profileFullNameKeepsTopBarAndFieldVisible() = assertVisibleAboveKeyboard(
-        rowTag = AccountTestTags.PROFILE_ROW,
+    fun profileFullNameAndSave() = assertFormAboveKeyboard(
+        open = listOf(AccountTestTags.PROFILE_ROW),
         topBarTag = ProfileTestTags.BACK_BUTTON,
         fieldTag = ProfileTestTags.FULL_NAME_FIELD,
+        actionTag = ProfileTestTags.INFO_SAVE_BUTTON,
     )
 
     @Test
-    fun profilePhoneKeepsTopBarAndFieldVisible() = assertVisibleAboveKeyboard(
-        rowTag = AccountTestTags.PROFILE_ROW,
+    fun profilePhoneAndSave() = assertFormAboveKeyboard(
+        open = listOf(AccountTestTags.PROFILE_ROW),
         topBarTag = ProfileTestTags.BACK_BUTTON,
         fieldTag = ProfileTestTags.PHONE_FIELD,
+        actionTag = ProfileTestTags.INFO_SAVE_BUTTON,
     )
 
     @Test
-    fun changePasswordOldKeepsTopBarAndFieldVisible() = assertVisibleAboveKeyboard(
-        rowTag = AccountTestTags.CHANGE_PASSWORD_ROW,
-        topBarTag = PasswordTestTags.CLOSE_BUTTON,
-        fieldTag = PasswordTestTags.OLD_PASSWORD_FIELD,
-    )
-
-    @Test
-    fun changePasswordConfirmKeepsTopBarAndFieldVisible() = assertVisibleAboveKeyboard(
-        rowTag = AccountTestTags.CHANGE_PASSWORD_ROW,
-        topBarTag = PasswordTestTags.CLOSE_BUTTON,
-        fieldTag = PasswordTestTags.CONFIRM_PASSWORD_FIELD,
-    )
-
-    @Test
-    fun changeEmailPasswordKeepsTopBarAndFieldVisible() = assertVisibleAboveKeyboard(
-        rowTag = AccountTestTags.PROFILE_ROW,
+    fun changeEmailPasswordAndSend() = assertFormAboveKeyboard(
+        open = listOf(AccountTestTags.PROFILE_ROW, ProfileTestTags.CHANGE_EMAIL_TOGGLE),
         topBarTag = ProfileTestTags.BACK_BUTTON,
         fieldTag = ProfileTestTags.CURRENT_PASSWORD_FIELD,
-        openTag = ProfileTestTags.CHANGE_EMAIL_TOGGLE,
+        actionTag = ProfileTestTags.CHANGE_EMAIL_SEND,
     )
 
     @Test
-    fun deleteAccountPasswordKeepsTopBarAndFieldVisible() = assertVisibleAboveKeyboard(
-        rowTag = AccountTestTags.DELETE_ACCOUNT_ROW,
-        topBarTag = DeleteAccountTestTags.BACK_BUTTON,
-        fieldTag = DeleteAccountTestTags.PASSWORD_FIELD,
+    fun verifyEmailCodeAndSubmit() = assertFormAboveKeyboard(
+        open = listOf(AccountTestTags.PROFILE_ROW, ProfileTestTags.VERIFY_EMAIL_BUTTON),
+        topBarTag = VerifyEmailTestTags.BACK_BUTTON,
+        fieldTag = VerifyEmailTestTags.CODE_FIELD,
+        actionTag = VerifyEmailTestTags.SUBMIT_BUTTON,
+        emailVerified = false,
     )
 
-    private fun assertVisibleAboveKeyboard(
-        rowTag: String,
-        topBarTag: String,
+    @Test
+    fun deleteAccountPasswordAndSubmit() = assertFormAboveKeyboard(
+        open = listOf(AccountTestTags.DELETE_ACCOUNT_ROW),
+        topBarTag = DeleteAccountTestTags.BACK_BUTTON,
+        fieldTag = DeleteAccountTestTags.PASSWORD_FIELD,
+        actionTag = DeleteAccountTestTags.SUBMIT_BUTTON,
+    )
+
+    @Test
+    fun changePasswordOldAndSubmit() = assertNewPasswordAboveKeyboard(
+        PasswordTestTags.OLD_PASSWORD_FIELD,
+        open = listOf(AccountTestTags.CHANGE_PASSWORD_ROW),
+    )
+
+    @Test
+    fun changePasswordConfirmAndSubmit() = assertNewPasswordAboveKeyboard(
+        PasswordTestTags.CONFIRM_PASSWORD_FIELD,
+        open = listOf(AccountTestTags.CHANGE_PASSWORD_ROW),
+    )
+
+    @Test
+    fun forcedPasswordOldAndSubmit() = assertNewPasswordAboveKeyboard(
+        PasswordTestTags.OLD_PASSWORD_FIELD,
+        tokens = TOKENS.copy(mustChangePassword = true),
+        topBarTag = null,
+    )
+
+    @Test
+    fun forcedPasswordConfirmAndSubmit() = assertNewPasswordAboveKeyboard(
+        PasswordTestTags.CONFIRM_PASSWORD_FIELD,
+        tokens = TOKENS.copy(mustChangePassword = true),
+        topBarTag = null,
+    )
+
+    @Test
+    fun resetLinkNewPasswordAndSubmit() = assertNewPasswordAboveKeyboard(
+        PasswordTestTags.NEW_PASSWORD_FIELD,
+        tokens = null,
+        intent = resetLink(),
+    )
+
+    @Test
+    fun resetLinkConfirmAndSubmit() = assertNewPasswordAboveKeyboard(
+        PasswordTestTags.CONFIRM_PASSWORD_FIELD,
+        tokens = null,
+        intent = resetLink(),
+    )
+
+    private fun assertNewPasswordAboveKeyboard(
         fieldTag: String,
-        openTag: String? = null,
+        open: List<String> = emptyList(),
+        tokens: Tokens? = TOKENS,
+        intent: Intent? = null,
+        topBarTag: String? = PasswordTestTags.CLOSE_BUTTON,
+    ) = assertFormAboveKeyboard(
+        open = open,
+        topBarTag = topBarTag,
+        fieldTag = fieldTag,
+        actionTag = PasswordTestTags.SUBMIT_BUTTON,
+        tokens = tokens,
+        intent = intent,
+    )
+
+    private fun assertFormAboveKeyboard(
+        open: List<String>,
+        topBarTag: String?,
+        fieldTag: String,
+        actionTag: String,
+        tokens: Tokens? = TOKENS,
+        intent: Intent? = null,
+        emailVerified: Boolean = true,
     ) {
-        mountAccount()
-        (listOf(rowTag) + listOfNotNull(openTag)).forEach { tag ->
-            composeRule.waitUntil(timeoutMillis = 15_000L) { exists(tag) }
+        mount(tokens, intent, emailVerified)
+        open.forEach { tag ->
+            awaitTag(tag)
             composeRule.onNodeWithTag(tag).performScrollTo().performClick()
         }
-        composeRule.waitUntil(timeoutMillis = 15_000L) { exists(fieldTag) }
+        awaitTag(fieldTag)
+        // Change password has no top bar when it is the detail pane of a wide screen.
+        val topBar = topBarTag?.takeIf(::exists)?.let { composeRule.onNodeWithTag(it) }
         val field = composeRule.onNodeWithTag(fieldTag)
-        field.performScrollTo()
-        composeRule.waitUntil(timeoutMillis = 15_000L) { composeRule.activity.hasWindowFocus() }
-        field.performClick()
-        composeRule.waitUntil(timeoutMillis = 15_000L) { imeBottom() > 0 }
-        awaitStable { listOf(imeBottom(), field.boundsInWindow()) }
+        focus(field)
+        assertAboveKeyboard("field", field, topBar)
 
-        val pan = composeRoot().locationInWindowY()
-        val statusBarBottom = insets(WindowInsetsCompat.Type.statusBars()).top
-        val keyboardTop = composeRule.activity.window.decorView.height - imeBottom()
-        val fieldBounds = field.boundsInWindow()
-        val topBarBounds = if (exists(topBarTag)) composeRule.onNodeWithTag(topBarTag).boundsInWindow() else null
-        val state = "field=$fieldBounds topBar=$topBarBounds statusBarBottom=$statusBarBottom " +
-            "keyboardTop=$keyboardTop pan=$pan"
-        assertTrue("Window panned: $state", pan == 0)
-        assertTrue("Top bar under status bar: $state", topBarBounds == null || topBarBounds.top >= statusBarBottom)
-        assertTrue(
-            "Field covered: $state",
-            fieldBounds.bottom <= keyboardTop && fieldBounds.top >= (topBarBounds?.bottom ?: statusBarBottom),
-        )
+        val action = composeRule.onNodeWithTag(actionTag)
+        action.performScrollTo()
+        assertAboveKeyboard("action", action, topBar)
     }
 
-    private fun awaitStable(read: () -> Any) {
-        var last: Any? = null
-        var changedAt = SystemClock.uptimeMillis()
-        composeRule.waitUntil(timeoutMillis = 20_000L) {
-            val current = read()
-            if (current != last) {
-                last = current
-                changedAt = SystemClock.uptimeMillis()
-            }
-            SystemClock.uptimeMillis() - changedAt >= 1_000L
-        }
-    }
+    private fun awaitTag(tag: String) = composeRule.waitUntil(timeoutMillis = 15_000L) { exists(tag) }
 
-    private fun mountAccount() {
+    private fun mount(tokens: Tokens?, intent: Intent?, emailVerified: Boolean) {
+        val profileGateway = FixedProfileGateway(emailVerified)
         val stack = Thi360ApiFactory.createSessionStack(
             baseUrl = "http://localhost/",
             environment = Environment.DEV,
-            tokenStore = SignedInTokenStore,
+            tokenStore = FixedTokenStore(tokens),
             localeProvider = { locale },
         )
-        val store = AccountProfileStore(FixedProfileGateway)
+        val store = AccountProfileStore(profileGateway)
         composeRule.activityRule.scenario.onActivity { activity ->
             activity.enableEdgeToEdge()
             activity.setContent {
@@ -183,7 +179,9 @@ class AccountFormKeyboardInstrumentedTest(
                         sessionManager = stack.sessionManager,
                         validateOnLaunch = false,
                         startDestination = Destination.Account.route,
-                        profileGateway = FixedProfileGateway,
+                        initialIntent = intent,
+                        inboundLinkRouter = InboundLinkRouter { RESET_HOST },
+                        profileGateway = profileGateway,
                         profileStore = store,
                         accountDeletionGateway = FixedDeletionGateway,
                         apiBaseUrl = "http://localhost/",
@@ -195,56 +193,18 @@ class AccountFormKeyboardInstrumentedTest(
 
     private fun exists(tag: String) = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
-    private fun SemanticsNodeInteraction.boundsInWindow(): Rect {
-        val node = fetchSemanticsNode()
-        val left = node.positionInRoot.x.toInt()
-        val top = node.positionInRoot.y.toInt() + composeRoot().locationInWindowY()
-        return Rect(left, top, left + node.size.width, top + node.size.height)
-    }
-
-    private fun composeRoot(): View = findComposeRoot(composeRule.activity.window.decorView)!!
-
-    private fun findComposeRoot(view: View): View? = when (view) {
-        is ViewRootForTest -> view
-        is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { findComposeRoot(view.getChildAt(it)) }
-        else -> null
-    }
-
-    // getLocationInWindow() includes the pan the window manager applies when it scrolls the whole window.
-    private fun View.locationInWindowY(): Int = IntArray(2).also(::getLocationInWindow)[1]
-
-    private fun insets(type: Int) =
-        ViewCompat.getRootWindowInsets(composeRule.activity.window.decorView)!!.getInsets(type)
-
-    private fun imeBottom(): Int = insets(WindowInsetsCompat.Type.ime()).bottom
-
-    private fun shell(command: String): String =
-        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).use { pfd ->
-            ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().use { it.readText() }
-        }
-
-    private object SignedInTokenStore : TokenStore {
-        private val tokens = Tokens(
-            accessToken = "test-access-token",
-            refreshToken = "test-refresh-token",
-            accessExpiresIn = 300,
-            refreshExpiresIn = 604_800,
-            mustChangePassword = false,
-            username = "minhanh.tran",
-            accountId = "019320a0-0000-7000-8000-000000000001",
-        )
-
-        override fun read(): Tokens = tokens
+    private class FixedTokenStore(private val tokens: Tokens?) : TokenStore {
+        override fun read(): Tokens? = tokens
         override fun write(tokens: Tokens) = Unit
         override fun clear() = Unit
     }
 
-    private object FixedProfileGateway : ProfileGateway {
+    private class FixedProfileGateway(emailVerified: Boolean) : ProfileGateway {
         private val profile = UserProfile(
             username = "minhanh.tran",
             fullName = "Trần Minh Anh",
             email = "minhanh@example.com",
-            emailVerified = true,
+            emailVerified = emailVerified,
             phone = "0912345678",
         )
 
@@ -252,7 +212,7 @@ class AccountFormKeyboardInstrumentedTest(
         override suspend fun update(fullName: String, phone: String?) = error("unused")
         override suspend fun uploadAvatar(avatar: PreparedAvatar) = error("unused")
         override suspend fun removeAvatar() = error("unused")
-        override suspend fun sendVerification() = error("unused")
+        override suspend fun sendVerification() = ProfileOperationResult.Success(Unit)
         override suspend fun verify(code: String) = error("unused")
         override suspend fun requestEmailChange(newEmail: String, currentPassword: String) = error("unused")
         override suspend fun confirmEmailChange(code: String) = error("unused")
@@ -266,26 +226,21 @@ class AccountFormKeyboardInstrumentedTest(
     }
 
     companion object {
-        // ViewRootImpl fixes the soft input mode when the window is attached, so the mode the app declares for
-        // MainActivity has to reach the host activity before that.
-        private val applyMainActivitySoftInputMode = ActivityLifecycleCallback { activity, stage ->
-            if (stage == Stage.PRE_ON_CREATE) {
-                val main = ComponentName(activity, MainActivity::class.java)
-                activity.window.setSoftInputMode(activity.packageManager.getActivityInfo(main, 0).softInputMode)
-            }
-        }
+        private const val RESET_HOST = "thi360.test"
 
-        @JvmStatic
-        @BeforeClass
-        fun hostLikeMainActivity() {
-            ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(applyMainActivitySoftInputMode)
-        }
+        // The app marks a link intent as consumed, so every test needs its own.
+        private fun resetLink() =
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://$RESET_HOST/reset-password?token=test-token"))
 
-        @JvmStatic
-        @AfterClass
-        fun stopHostingLikeMainActivity() {
-            ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(applyMainActivitySoftInputMode)
-        }
+        private val TOKENS = Tokens(
+            accessToken = "test-access-token",
+            refreshToken = "test-refresh-token",
+            accessExpiresIn = 300,
+            refreshExpiresIn = 604_800,
+            mustChangePassword = false,
+            username = "minhanh.tran",
+            accountId = "019320a0-0000-7000-8000-000000000001",
+        )
 
         @JvmStatic
         @Parameterized.Parameters(name = "{0}-{1}-{2}")

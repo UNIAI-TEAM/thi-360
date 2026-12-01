@@ -1,12 +1,5 @@
 package vn.unicom.thi360.feature.payment
 
-import android.content.ComponentName
-import android.graphics.Rect
-import android.os.ParcelFileDescriptor
-import android.os.SystemClock
-import android.view.View
-import android.view.ViewGroup
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
@@ -15,30 +8,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.ViewRootForTest
-import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.runner.lifecycle.ActivityLifecycleCallback
-import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
-import androidx.test.runner.lifecycle.Stage
-import org.junit.After
-import org.junit.AfterClass
-import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.BeforeClass
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
-import vn.unicom.thi360.MainActivity
 import vn.unicom.thi360.core.config.SupportContact
 import vn.unicom.thi360.core.network.generated.infrastructure.Serializer
 import vn.unicom.thi360.core.network.generated.model.MeResponse
@@ -46,6 +22,7 @@ import vn.unicom.thi360.core.network.generated.model.PriceQuote
 import vn.unicom.thi360.core.network.generated.model.ProductDetail
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
+import vn.unicom.thi360.core.ui.KeyboardInstrumentedTest
 import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.feature.payment.domain.SeenPrice
 import vn.unicom.thi360.feature.payment.ui.CheckoutScreenContent
@@ -59,56 +36,20 @@ import vn.unicom.thi360.shell.Thi360App
 class CheckoutKeyboardInstrumentedTest(
     private val widthDp: Int,
     private val fontScale: Float,
-) {
-    @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
-
-    private var previousShowImeWithHardKeyboard = ""
-
-    @Before
-    fun enableSoftImeWithHardKeyboard() {
-        previousShowImeWithHardKeyboard = shell("settings get secure show_ime_with_hard_keyboard").trim()
-        shell("settings put secure show_ime_with_hard_keyboard 1")
-    }
-
-    @After
-    fun restoreSoftImeWithHardKeyboard() {
-        if (previousShowImeWithHardKeyboard.isEmpty() || previousShowImeWithHardKeyboard == "null") {
-            shell("settings delete secure show_ime_with_hard_keyboard")
-        } else {
-            shell("settings put secure show_ime_with_hard_keyboard $previousShowImeWithHardKeyboard")
-        }
-    }
-
+) : KeyboardInstrumentedTest() {
     @Test
     fun voucherFieldAndApplyStayAboveKeyboard() {
         mountCheckout()
         val field = composeRule.onNodeWithTag(PaymentTestTags.CHECKOUT_VOUCHER_INPUT)
         val apply = composeRule.onNodeWithTag(PaymentTestTags.CHECKOUT_VOUCHER_APPLY)
-        field.performScrollTo()
-        composeRule.waitUntil(timeoutMillis = 15_000L) { composeRule.activity.hasWindowFocus() }
-        field.performClick()
-        composeRule.waitUntil(timeoutMillis = 15_000L) { imeBottom() > 0 }
-        awaitStable { listOf(imeBottom(), field.boundsInWindow()) }
+        focus(field)
         assertAboveKeyboard("focused field", field)
 
         field.performTextInput("A")
-        awaitStable { listOf(imeBottom(), field.boundsInWindow()) }
         assertAboveKeyboard("typed field", field)
 
         apply.performScrollTo()
-        awaitStable { listOf(imeBottom(), apply.boundsInWindow()) }
         assertAboveKeyboard("apply", apply)
-    }
-
-    private fun assertAboveKeyboard(what: String, node: SemanticsNodeInteraction) {
-        val pan = composeRoot().locationInWindowY()
-        val statusBarBottom = insets(WindowInsetsCompat.Type.statusBars()).top
-        val keyboardTop = composeRule.activity.window.decorView.height - imeBottom()
-        val bounds = node.boundsInWindow()
-        val state = "$what=$bounds statusBarBottom=$statusBarBottom keyboardTop=$keyboardTop pan=$pan"
-        assertTrue("Window panned: $state", pan == 0)
-        assertTrue("Covered: $state", bounds.top >= statusBarBottom && bounds.bottom <= keyboardTop)
     }
 
     private fun mountCheckout() {
@@ -150,69 +91,7 @@ class CheckoutKeyboardInstrumentedTest(
         }
     }
 
-    private fun awaitStable(read: () -> Any) {
-        var last: Any? = null
-        var changedAt = SystemClock.uptimeMillis()
-        composeRule.waitUntil(timeoutMillis = 20_000L) {
-            val current = read()
-            if (current != last) {
-                last = current
-                changedAt = SystemClock.uptimeMillis()
-            }
-            SystemClock.uptimeMillis() - changedAt >= 1_000L
-        }
-    }
-
-    private fun SemanticsNodeInteraction.boundsInWindow(): Rect {
-        val node = fetchSemanticsNode()
-        val left = node.positionInRoot.x.toInt()
-        val top = node.positionInRoot.y.toInt() + composeRoot().locationInWindowY()
-        return Rect(left, top, left + node.size.width, top + node.size.height)
-    }
-
-    private fun composeRoot(): View = findComposeRoot(composeRule.activity.window.decorView)!!
-
-    private fun findComposeRoot(view: View): View? = when (view) {
-        is ViewRootForTest -> view
-        is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { findComposeRoot(view.getChildAt(it)) }
-        else -> null
-    }
-
-    // getLocationInWindow() includes the pan the window manager applies when it scrolls the whole window.
-    private fun View.locationInWindowY(): Int = IntArray(2).also(::getLocationInWindow)[1]
-
-    private fun insets(type: Int) =
-        ViewCompat.getRootWindowInsets(composeRule.activity.window.decorView)!!.getInsets(type)
-
-    private fun imeBottom(): Int = insets(WindowInsetsCompat.Type.ime()).bottom
-
-    private fun shell(command: String): String =
-        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).use { pfd ->
-            ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().use { it.readText() }
-        }
-
     companion object {
-        // ViewRootImpl fixes the soft input mode when the window is attached, so the mode the app declares for
-        // MainActivity has to reach the host activity before that.
-        private val applyMainActivitySoftInputMode = ActivityLifecycleCallback { activity, stage ->
-            if (stage == Stage.PRE_ON_CREATE) {
-                val main = ComponentName(activity, MainActivity::class.java)
-                activity.window.setSoftInputMode(activity.packageManager.getActivityInfo(main, 0).softInputMode)
-            }
-        }
-
-        @JvmStatic
-        @BeforeClass
-        fun hostLikeMainActivity() {
-            ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(applyMainActivitySoftInputMode)
-        }
-
-        @JvmStatic
-        @AfterClass
-        fun stopHostingLikeMainActivity() {
-            ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(applyMainActivitySoftInputMode)
-        }
-
         @JvmStatic
         @Parameterized.Parameters(name = "{0}dp-{1}")
         fun cases(): List<Array<Any>> = listOf(411, 360).flatMap { width ->
