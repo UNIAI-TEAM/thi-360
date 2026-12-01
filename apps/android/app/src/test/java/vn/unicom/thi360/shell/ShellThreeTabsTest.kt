@@ -247,7 +247,7 @@ class ShellThreeTabsTest {
     fun ac803LockedShellStateFromRemovedHomeOpensMyExams() {
         withStateOfRemovedGraph("home/catalog") { state ->
             val controller = rememberNavController()
-            remember(controller) { controller.restoreShellState(state) }
+            remember(controller) { controller.restoreShellState(state); true }
             Thi360App(
                 preferences = AppPreferences(locale = AppLocale.VI),
                 navController = controller,
@@ -270,7 +270,7 @@ class ShellThreeTabsTest {
                 Thi360App(navController = first)
             } else {
                 val second = rememberShellNavController()
-                remember(second) { second.restoreShellState(checkNotNull(state)) }
+                remember(second) { second.restoreShellState(checkNotNull(state)); true }
                 Thi360App(navController = second)
             }
         }
