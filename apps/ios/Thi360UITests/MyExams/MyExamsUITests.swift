@@ -84,4 +84,62 @@ final class MyExamsUITests: XCTestCase {
         XCTAssertTrue(secondTitle.waitForExistence(timeout: 10), "Cold start must render newly fetched data once response arrives")
         XCTAssertEqual(secondTitle.label, "Đề lần chạy hai")
     }
+
+    func testMoreExamsButtonAtEndOfListOpensSafariAndReturnsToMyExams() throws {
+        try verifyMoreExamsOpensSafari(
+            fixture: "api/my-exams-list-200.json",
+            buttonID: "myExams.moreExamsButton"
+        )
+    }
+
+    func testMoreExamsButtonInEmptyStateOpensSafariAndReturnsToMyExams() throws {
+        try verifyMoreExamsOpensSafari(
+            fixture: "api/my-exams-list-200-empty.json",
+            buttonID: "myExams.empty.moreExamsButton"
+        )
+    }
+
+    private func verifyMoreExamsOpensSafari(fixture: String, buttonID: String) throws {
+        continueAfterFailure = false
+        let mockServer = try ContractFixtureHTTPServer()
+        try mockServer.registerStandardAuthFixtures()
+        try mockServer.registerFixture(method: "GET", path: "/api/v1/me/exams", relativePath: fixture)
+        try mockServer.start()
+        self.server = mockServer
+
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-uitest-defaults-suite", "vn.unicom.thi360.uitest.myexams.more.\(UUID().uuidString)",
+            "-uitest-reset-preferences",
+            "-uitest-authenticated",
+            "-uitest-destination", "myExams",
+            "-uitest-api-base-url", "http://127.0.0.1:\(mockServer.port)"
+        ]
+        app.launch()
+
+        let button = app.buttons[buttonID].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 12), "Expected \(buttonID) on My Exams")
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 5))
+        for _ in 0..<8 where !(button.isHittable && button.frame.maxY <= tabBar.frame.minY) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(button.isHittable, "\(buttonID) must be reachable by scrolling")
+
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCTAssertNotEqual(safari.state, .runningForeground, "Safari must not be in front before the tap")
+        button.tap()
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15), "\(buttonID) must open Safari")
+
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        XCTAssertTrue(
+            app.staticTexts["myExams.heading"].firstMatch.waitForExistence(timeout: 10),
+            "Returning from Safari must keep My Exams"
+        )
+        XCTAssertTrue(app.tabBars.buttons["Bài thi của tôi"].firstMatch.isSelected)
+        XCTAssertTrue(app.buttons[buttonID].firstMatch.exists)
+        XCTAssertFalse(app.staticTexts["\(buttonID).notice"].exists)
+        safari.terminate()
+    }
 }
