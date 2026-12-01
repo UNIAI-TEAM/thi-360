@@ -44,6 +44,7 @@ describe("Phủ bảng đăng ký và chọn DS trên mọi mẫu chuẩn", () =
         ...["LY", "HOA", "SINH", "SU", "DIA", "ECON_LAW", "TECH_INDUSTRY", "TECH_AGRICULTURE", "INFORMATICS", "ANH", "VAN"].map((subject) => `SPT:${subject}`),
         ...["TOAN", "LY", "HOA", "SINH", "VAN", "ANH"].map((subject) => `HSCA:${subject}`),
         ...["TOAN", "LY", "HOA", "SINH", "SU", "DIA", "VAN", "ANH"].map((subject) => `VSAT:${subject}`),
+        ...["TOAN", "VAN", "LY", "HOA", "SINH"].map((subject) => `TSA:${subject}`),
       ].toSorted(),
     );
     expect(matrixPairs.map(({ kindCode, subjectCode }) => `${kindCode}:${subjectCode}`).toSorted()).toEqual(

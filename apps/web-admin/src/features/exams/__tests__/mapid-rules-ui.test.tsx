@@ -374,7 +374,7 @@ describe("Cột Phạm vi nguồn của bảng nhóm", () => {
 
 describe("Môn và kỳ thi khác giữ nguyên", () => {
   it("kỳ thi không phải HSA: vẫn phạm vi Toàn môn / Theo chủ đề và Chỉ tiêu chủ đề", () => {
-    renderPanel(makeSection(), { hsa: false, kind: "TSA" });
+    renderPanel(makeSection(), { hsa: false, kind: "TEST_NEW" });
     expect(screen.getByRole("radio", { name: "Theo chủ đề" })).toBeInTheDocument();
     expect(screen.getByText("Chỉ tiêu chủ đề")).toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: "Theo ma trận MAPID" })).not.toBeInTheDocument();

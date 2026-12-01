@@ -148,7 +148,7 @@ describe("nhóm lấy câu của môn HSA dùng ma trận MAPID", () => {
       [legacy, "HSA"],
       [legacy, "VACT"],
       [makeSection({ subjectCode: "VAN", mapidMode: undefined, mapidRules: undefined, knowledgeScope: { nodeIds: ["kn-0D1"] } }), "HSA"],
-      [makeSection(), "TSA"],
+      [makeSection(), "TEST_NEW"],
     ] as const) {
       renderEditor(section, { examKind: kind });
       expect(scopeField()).toBeInTheDocument();
