@@ -935,8 +935,20 @@
       },
       "AnswerQuota" : {
         "properties" : {
+          "answerFormats" : {
+            "items" : {
+              "enum" : [ "INTEGER", "DECIMAL", "FRACTION", "TEXT", "CHEM_FORMULA", "CHEM_EQUATION" ],
+              "type" : "string"
+            },
+            "type" : "array",
+            "uniqueItems" : true
+          },
           "answerType" : {
             "enum" : [ "SINGLE_CHOICE", "MULTIPLE_CHOICE", "SHORT_ANSWER", "CLOZE", "QUESTION_SET", "TRUE_FALSE", "MATCHING", "ESSAY" ],
+            "type" : "string"
+          },
+          "operator" : {
+            "enum" : [ "EXACT", "AT_LEAST" ],
             "type" : "string"
           },
           "value" : {
@@ -4764,6 +4776,18 @@
         "required" : [ "blocking", "targetCode", "targetId", "totalCount", "usages" ],
         "type" : "object"
       },
+      "Cell" : {
+        "properties" : {
+          "count" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "difficultyCode" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ChangePasswordRequest" : {
         "description" : "Yêu cầu đổi mật khẩu",
         "properties" : {
@@ -4785,12 +4809,18 @@
             "enum" : [ "SINGLE_CHOICE", "MULTIPLE_CHOICE", "SHORT_ANSWER", "CLOZE", "QUESTION_SET", "TRUE_FALSE", "MATCHING", "ESSAY" ],
             "type" : "string"
           },
+          "difficultyCode" : {
+            "type" : "string"
+          },
           "from" : {
             "format" : "int32",
             "type" : "integer"
           },
           "itemShape" : {
             "$ref" : "#/components/schemas/ItemShape"
+          },
+          "label" : {
+            "type" : "string"
           },
           "nodeIds" : {
             "items" : {
@@ -5627,6 +5657,19 @@
           }
         },
         "required" : [ "combinations", "competencies", "difficulties", "examKinds", "grades", "knowledgeTree", "questionTypes", "subjects", "tags", "taskTypes" ],
+        "type" : "object"
+      },
+      "CountRange" : {
+        "properties" : {
+          "max" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "min" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
         "type" : "object"
       },
       "CreateBundleRequest" : {
@@ -7905,6 +7948,10 @@
             },
             "type" : "array"
           },
+          "structureRules" : {
+            "$ref" : "#/components/schemas/ExamKindStructureRules",
+            "description" : "Luật cấu trúc riêng của kỳ thi; bỏ trống khi kỳ thi dùng luật mặc định"
+          },
           "templateBy" : {
             "description" : "KIND: một mẫu cho cả kỳ thi; SUBJECT: mẫu theo môn",
             "type" : "string"
@@ -7937,6 +7984,63 @@
           }
         },
         "required" : [ "code", "nameEn", "nameVi" ],
+        "type" : "object"
+      },
+      "ExamKindStructureRules" : {
+        "properties" : {
+          "answerTypes" : {
+            "items" : {
+              "enum" : [ "SINGLE_CHOICE", "MULTIPLE_CHOICE", "SHORT_ANSWER", "CLOZE", "QUESTION_SET", "TRUE_FALSE", "MATCHING", "ESSAY" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "childDifficultyFullCoverage" : {
+            "type" : "boolean"
+          },
+          "mapidUnresolvedAllowed" : {
+            "type" : "boolean"
+          },
+          "maxBlocksPerPart" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "pointsPerQuestion" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "positionRowSubjects" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "rowDifficultyGateOnSave" : {
+            "type" : "boolean"
+          },
+          "rowPercentSubjects" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "sections" : {
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/SectionRules"
+            },
+            "type" : "object"
+          },
+          "topicMatrixMaxRows" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "unitShapes" : {
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/UnitShape"
+            },
+            "type" : "object"
+          }
+        },
         "type" : "object"
       },
       "ExamKindView" : {
@@ -9234,6 +9338,10 @@
           "knowledgeScope" : {
             "$ref" : "#/components/schemas/KnowledgeScope"
           },
+          "layoutMode" : {
+            "enum" : [ "POSITION", "CUSTOM" ],
+            "type" : "string"
+          },
           "mapidMode" : {
             "enum" : [ "ALL", "MATRIX" ],
             "type" : "string"
@@ -9256,6 +9364,12 @@
           },
           "subjectCode" : {
             "type" : "string"
+          },
+          "topicMatrix" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TopicMatrixRow"
+            },
+            "type" : "array"
           },
           "topicQuotas" : {
             "items" : {
@@ -10776,6 +10890,13 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "optionsIn" : {
+            "items" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
           "rightItems" : {
             "format" : "int32",
             "type" : "integer"
@@ -10783,6 +10904,13 @@
           "statements" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "statementsIn" : {
+            "items" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "array"
           }
         },
         "type" : "object"
@@ -11064,6 +11192,12 @@
           "type" : {
             "enum" : [ "PRESENT", "COUNT", "ONLY_IN_GROUP", "SOURCE" ],
             "type" : "string"
+          },
+          "unresolved" : {
+            "items" : {
+              "$ref" : "#/components/schemas/UnresolvedNode"
+            },
+            "type" : "array"
           }
         },
         "type" : "object"
@@ -14638,9 +14772,15 @@
           "positionRange" : {
             "$ref" : "#/components/schemas/PositionRange"
           },
+          "positionRow" : {
+            "type" : "boolean"
+          },
           "questionCount" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "questionPercent" : {
+            "type" : "number"
           },
           "questionType" : {
             "enum" : [ "SINGLE_CHOICE", "MULTIPLE_CHOICE", "SHORT_ANSWER", "CLOZE", "QUESTION_SET", "TRUE_FALSE", "MATCHING", "ESSAY" ],
@@ -14653,9 +14793,15 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "setCountRange" : {
+            "$ref" : "#/components/schemas/CountRange"
+          },
           "setSize" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "setSizeRange" : {
+            "$ref" : "#/components/schemas/CountRange"
           },
           "shuffleEditable" : {
             "type" : "boolean"
@@ -14676,6 +14822,9 @@
             "type" : "array"
           },
           "templateGroupCode" : {
+            "type" : "string"
+          },
+          "topicLabel" : {
             "type" : "string"
           },
           "topicQuotas" : {
@@ -16179,6 +16328,36 @@
         "required" : [ "wholeItem" ],
         "type" : "object"
       },
+      "SectionRules" : {
+        "properties" : {
+          "lockedCount" : {
+            "additionalProperties" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "object"
+          },
+          "numericAnswerMin" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "setSize" : {
+            "items" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "sets" : {
+            "items" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
       "ShortAnswer" : {
         "allOf" : [ {
           "$ref" : "#/components/schemas/AttemptQuestionBody"
@@ -16824,6 +17003,43 @@
         "required" : [ "code" ],
         "type" : "object"
       },
+      "TopicMatrixRow" : {
+        "properties" : {
+          "cells" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Cell"
+            },
+            "type" : "array"
+          },
+          "enforcement" : {
+            "enum" : [ "REQUIRED", "REFERENCE" ],
+            "type" : "string"
+          },
+          "gradeCode" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "nodeIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "unresolved" : {
+            "items" : {
+              "$ref" : "#/components/schemas/UnresolvedNode"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
       "TopicQuota" : {
         "properties" : {
           "basis" : {
@@ -16996,6 +17212,36 @@
           },
           "points" : {
             "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "UnitShape" : {
+        "properties" : {
+          "options" : {
+            "items" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "statements" : {
+            "items" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "UnresolvedNode" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
           }
         },
         "type" : "object"

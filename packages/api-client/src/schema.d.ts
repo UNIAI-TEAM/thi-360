@@ -3891,8 +3891,11 @@ export interface components {
             seq: number;
         };
         AnswerQuota: {
+            answerFormats?: ("INTEGER" | "DECIMAL" | "FRACTION" | "TEXT" | "CHEM_FORMULA" | "CHEM_EQUATION")[];
             /** @enum {string} */
             answerType?: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "SHORT_ANSWER" | "CLOZE" | "QUESTION_SET" | "TRUE_FALSE" | "MATCHING" | "ESSAY";
+            /** @enum {string} */
+            operator?: "EXACT" | "AT_LEAST";
             value?: number;
         };
         AnswerQuotas: {
@@ -5743,6 +5746,11 @@ export interface components {
             /** @description Danh sách nơi đang sử dụng theo từng nguồn */
             usages: components["schemas"]["CatalogUsageResponse"][];
         };
+        Cell: {
+            /** Format: int32 */
+            count?: number;
+            difficultyCode?: string;
+        };
         /** @description Yêu cầu đổi mật khẩu */
         ChangePasswordRequest: {
             /** @description Mật khẩu mới */
@@ -5753,9 +5761,11 @@ export interface components {
         ChildCondition: {
             /** @enum {string} */
             answerType?: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "SHORT_ANSWER" | "CLOZE" | "QUESTION_SET" | "TRUE_FALSE" | "MATCHING" | "ESSAY";
+            difficultyCode?: string;
             /** Format: int32 */
             from?: number;
             itemShape?: components["schemas"]["ItemShape"];
+            label?: string;
             nodeIds?: string[];
             /** Format: int32 */
             to?: number;
@@ -6195,6 +6205,12 @@ export interface components {
             tags: components["schemas"]["CatalogOption"][];
             /** @description Các dạng bài đang hoạt động */
             taskTypes: components["schemas"]["CatalogOption"][];
+        };
+        CountRange: {
+            /** Format: int32 */
+            max?: number;
+            /** Format: int32 */
+            min?: number;
         };
         /** @description Yêu cầu tạo mới bộ đề ở trạng thái nháp (TM 16.4) */
         CreateBundleRequest: {
@@ -7194,6 +7210,8 @@ export interface components {
             referenceMax?: number;
             /** @description Phạm vi bài thi được phép: FULL, PART, SUBJECT */
             scopes: string[];
+            /** @description Luật cấu trúc riêng của kỳ thi; bỏ trống khi kỳ thi dùng luật mặc định */
+            structureRules?: components["schemas"]["ExamKindStructureRules"];
             /** @description KIND: một mẫu cho cả kỳ thi; SUBJECT: mẫu theo môn */
             templateBy: string;
             /** @description PER_PART | SHARED */
@@ -7210,6 +7228,26 @@ export interface components {
             code: string;
             nameEn: string;
             nameVi: string;
+        };
+        ExamKindStructureRules: {
+            answerTypes?: ("SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "SHORT_ANSWER" | "CLOZE" | "QUESTION_SET" | "TRUE_FALSE" | "MATCHING" | "ESSAY")[];
+            childDifficultyFullCoverage?: boolean;
+            mapidUnresolvedAllowed?: boolean;
+            /** Format: int32 */
+            maxBlocksPerPart?: number;
+            /** Format: int32 */
+            pointsPerQuestion?: number;
+            positionRowSubjects?: string[];
+            rowDifficultyGateOnSave?: boolean;
+            rowPercentSubjects?: string[];
+            sections?: {
+                [key: string]: components["schemas"]["SectionRules"];
+            };
+            /** Format: int32 */
+            topicMatrixMaxRows?: number;
+            unitShapes?: {
+                [key: string]: components["schemas"]["UnitShape"];
+            };
         };
         ExamKindView: {
             code?: string;
@@ -7691,6 +7729,8 @@ export interface components {
             id?: string;
             knowledgeScope?: components["schemas"]["KnowledgeScope"];
             /** @enum {string} */
+            layoutMode?: "POSITION" | "CUSTOM";
+            /** @enum {string} */
             mapidMode?: "ALL" | "MATRIX";
             mapidRules?: components["schemas"]["MapidRule"][];
             matrix?: components["schemas"]["BlockMatrix"];
@@ -7698,6 +7738,7 @@ export interface components {
             /** Format: int32 */
             questionCount?: number;
             subjectCode?: string;
+            topicMatrix?: components["schemas"]["TopicMatrixRow"][];
             topicQuotas?: components["schemas"]["TopicQuota"][];
         };
         ExamSectionState: {
@@ -8450,10 +8491,12 @@ export interface components {
             leftItems?: number;
             /** Format: int32 */
             options?: number;
+            optionsIn?: number[];
             /** Format: int32 */
             rightItems?: number;
             /** Format: int32 */
             statements?: number;
+            statementsIn?: number[];
         };
         JsonNode: Record<string, never>;
         /** @description Kỳ thi; tham số kind của danh sách là code */
@@ -8578,6 +8621,7 @@ export interface components {
             percent?: number;
             /** @enum {string} */
             type?: "PRESENT" | "COUNT" | "ONLY_IN_GROUP" | "SOURCE";
+            unresolved?: components["schemas"]["UnresolvedNode"][];
         };
         MarkRefundFailedRequest: {
             evidenceRef: string;
@@ -10485,20 +10529,25 @@ export interface components {
             name?: string;
             omitted?: boolean;
             positionRange?: components["schemas"]["PositionRange"];
+            positionRow?: boolean;
             /** Format: int32 */
             questionCount?: number;
+            questionPercent?: number;
             /** @enum {string} */
             questionType?: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "SHORT_ANSWER" | "CLOZE" | "QUESTION_SET" | "TRUE_FALSE" | "MATCHING" | "ESSAY";
             requiredPointsPerQuestion?: number;
             /** Format: int32 */
             setCount?: number;
+            setCountRange?: components["schemas"]["CountRange"];
             /** Format: int32 */
             setSize?: number;
+            setSizeRange?: components["schemas"]["CountRange"];
             shuffleEditable?: boolean;
             shuffleUnits?: boolean;
             slots?: components["schemas"]["BlockSlot"][];
             tagCodes?: string[];
             templateGroupCode?: string;
+            topicLabel?: string;
             topicQuotas?: components["schemas"]["TopicQuota"][];
         };
         QuestionBody: {
@@ -11161,6 +11210,15 @@ export interface components {
             /** @description Các dạng câu áp dụng chấm trọn câu theo chính sách kỳ thi */
             wholeItem: ("SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "SHORT_ANSWER" | "CLOZE" | "QUESTION_SET" | "TRUE_FALSE" | "MATCHING" | "ESSAY")[];
         };
+        SectionRules: {
+            lockedCount?: {
+                [key: string]: number;
+            };
+            /** Format: int32 */
+            numericAnswerMin?: number;
+            setSize?: number[];
+            sets?: number[];
+        };
         ShortAnswer: components["schemas"]["AttemptQuestionBody"] & {
             answerFormat?: string;
             inputHint?: string;
@@ -11499,6 +11557,16 @@ export interface components {
         SuggestedCodeResponse: {
             code: string;
         };
+        TopicMatrixRow: {
+            cells?: components["schemas"]["Cell"][];
+            /** @enum {string} */
+            enforcement?: "REQUIRED" | "REFERENCE";
+            gradeCode?: string;
+            id?: string;
+            name?: string;
+            nodeIds?: string[];
+            unresolved?: components["schemas"]["UnresolvedNode"][];
+        };
         TopicQuota: {
             /** @enum {string} */
             basis?: "QUESTION" | "PROMPT" | "POINTS";
@@ -11578,6 +11646,14 @@ export interface components {
             content?: string;
             id?: string;
             points?: number;
+        };
+        UnitShape: {
+            options?: number[];
+            statements?: number[];
+        };
+        UnresolvedNode: {
+            code?: string;
+            name?: string;
         };
         /** @description Yêu cầu cập nhật cấu hình giao diện toàn hệ thống */
         UpdateAppearanceRequest: {
