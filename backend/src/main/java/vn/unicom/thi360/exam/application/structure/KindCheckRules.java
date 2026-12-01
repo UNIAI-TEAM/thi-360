@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.exam.domain.ExamContext;
@@ -19,6 +20,11 @@ import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 public class KindCheckRules {
     private final CatalogLookup catalog;
 
+    public KindCheckRules() {
+        this(null);
+    }
+
+    @Autowired
     public KindCheckRules(CatalogLookup catalog) {
         this.catalog = catalog;
     }
@@ -31,7 +37,7 @@ public class KindCheckRules {
 
     private Map<UUID, UUID> parents(ExamStructureDocument doc) {
         Map<UUID, UUID> parents = new HashMap<>();
-        if (KindSections.of(doc).stream().anyMatch(located -> !located.section().topicMatrix().isEmpty())) {
+        if (catalog != null && KindSections.of(doc).stream().anyMatch(located -> !located.section().topicMatrix().isEmpty())) {
             catalog.listGroupItems("KNOWLEDGE").forEach(node -> parents.put(node.id(), node.parentId()));
         }
         return parents;

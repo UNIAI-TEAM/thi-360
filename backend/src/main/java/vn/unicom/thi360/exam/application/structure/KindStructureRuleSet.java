@@ -2,6 +2,7 @@ package vn.unicom.thi360.exam.application.structure;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -66,28 +67,65 @@ public final class KindStructureRuleSet {
     public static List<KindRuleViolation> check(ExamContext ctx, ExamKindStructureRules rules,
             ExamStructureDocument stored, ExamStructureDocument doc, Function<UUID, UUID> parentOf) {
         KindStructureRuleSet run = new KindStructureRuleSet(ctx, rules, parentOf);
-        if ("SUBJECT".equals(ctx.scope()) && ctx.durationMinutes() == null) {
+        if ("SUBJECT".equals(ctx.scope()) && missingDuration(ctx, doc)) {
             run.found.add(new KindRuleViolation("EXAM_DURATION_REQUIRED", KindRuleViolation.Severity.CHECK,
                     new KindRuleViolation.Target(null, null, null, null, "durationMinutes")));
         }
         List<KindSections.Located> before = stored == null ? List.of() : KindSections.of(stored);
-        for (KindSections.Located located : KindSections.of(doc)) {
+        List<KindSections.Located> after = KindSections.of(doc);
+        KindSections.Located[] paired = rules.rowDifficultyGateOnSave() ? pair(before, after) : null;
+        for (int i = 0; i < after.size(); i++) {
+            KindSections.Located located = after.get(i);
             run.section(located);
-            if (rules.rowDifficultyGateOnSave()) {
-                run.rowDifficulty(counterpart(before, located), located);
+            if (paired != null) {
+                run.rowDifficulty(paired[i], located);
             }
         }
         return List.copyOf(run.found);
     }
 
-    /** By id, else the only saved section of the subject: a new id must not shed the bounds of the saved one. */
-    private static KindSections.Located counterpart(List<KindSections.Located> before, KindSections.Located after) {
-        for (KindSections.Located candidate : before) {
-            if (Objects.equals(candidate.section().id(), after.section().id())) return candidate;
+    private static boolean missingDuration(ExamContext ctx, ExamStructureDocument doc) {
+        if ("PER_PART".equals(ctx.timing())) {
+            return doc.parts().isEmpty()
+                    || doc.parts().stream().anyMatch(part -> part == null || part.durationMinutes() == null
+                            || part.durationMinutes() <= 0);
         }
-        List<KindSections.Located> sameSubject = before.stream().filter(candidate ->
-                Objects.equals(candidate.section().subjectCode(), after.section().subjectCode())).toList();
-        return sameSubject.size() == 1 ? sameSubject.getFirst() : null;
+        return ctx.durationMinutes() == null || ctx.durationMinutes() <= 0;
+    }
+
+    /** One-to-one pairing: ids first, then an unmatched section with the single unmatched saved section of the subject. */
+    private static KindSections.Located[] pair(List<KindSections.Located> before, List<KindSections.Located> after) {
+        KindSections.Located[] paired = new KindSections.Located[after.size()];
+        boolean[] used = new boolean[before.size()];
+        for (int i = 0; i < after.size(); i++) {
+            String id = after.get(i).section().id();
+            if (id == null) continue;
+            for (int j = 0; j < before.size(); j++) {
+                if (!used[j] && id.equals(before.get(j).section().id())) {
+                    paired[i] = before.get(j);
+                    used[j] = true;
+                    break;
+                }
+            }
+        }
+        for (int i = 0; i < after.size(); i++) {
+            if (paired[i] != null) continue;
+            String subject = after.get(i).section().subjectCode();
+            if (subject == null) continue;
+            int match = -1;
+            int matches = 0;
+            for (int j = 0; j < before.size(); j++) {
+                if (!used[j] && subject.equals(before.get(j).section().subjectCode())) {
+                    match = j;
+                    matches++;
+                }
+            }
+            if (matches == 1) {
+                paired[i] = before.get(match);
+                used[match] = true;
+            }
+        }
+        return paired;
     }
 
     private void section(KindSections.Located located) {
@@ -262,8 +300,12 @@ public final class KindStructureRuleSet {
         }
         for (QuestionBlock block : percent) {
             Integer count = counts.of(block.id());
-            if (count != null && count == 0) {
-                save("ROW_COUNT_NOT_POSITIVE", section, block, "questionPercent", String.valueOf(located.count()));
+            if (block.questionPercent().signum() == 0 || (count != null && count == 0)) {
+                if (located.count() == null) {
+                    save("ROW_COUNT_NOT_POSITIVE", section, block, "questionPercent");
+                } else {
+                    save("ROW_COUNT_NOT_POSITIVE", section, block, "questionPercent", String.valueOf(located.count()));
+                }
             }
         }
     }
@@ -280,8 +322,7 @@ public final class KindStructureRuleSet {
         }
         if (!items.isEmpty()) {
             AnswerQuotaPlan.Error error = AnswerQuotaRoute.of(quotas, rules).needsNewResolution()
-                    ? located.count() == null ? null
-                            : AnswerQuotaPlan.resolve(items, quotas.unit(), located.count()).error()
+                    ? resolveAnswerQuotas(items, quotas.unit(), located.count())
                     : exactError(quotas, located.count());
             if (error != null) {
                 save(error.code(), section, null, "answerQuotas", error.required() == null ? List.of()
@@ -293,6 +334,11 @@ public final class KindStructureRuleSet {
                 && items.stream().noneMatch(item -> numeric(item, quotas.unit(), located.count(), limits))) {
             save("NUMERIC_ANSWER_REQUIRED", section, null, "answerQuotas", limits.numericAnswerMin().toString());
         }
+    }
+
+    private static AnswerQuotaPlan.Error resolveAnswerQuotas(List<AnswerQuota> items, MatrixUnit unit, Integer count) {
+        AnswerQuotaPlan.Error error = AnswerQuotaPlan.resolve(items, unit, count == null ? 0 : count).error();
+        return count == null && error != null && AnswerQuotaPlan.TOTAL_MISMATCH.equals(error.code()) ? null : error;
     }
 
     /** A list of whole exact items, checked without the answer-quota plan (D-49). */
@@ -315,8 +361,11 @@ public final class KindStructureRuleSet {
                 || !NUMERIC.containsAll(item.answerFormats())) {
             return false;
         }
+        if (unit == MatrixUnit.PERCENT && count == null) {
+            return item.value().signum() > 0;
+        }
         BigDecimal resolved = unit == MatrixUnit.PERCENT
-                ? BigDecimal.valueOf(Percentages.ceil(item.value(), count == null ? 0 : count)) : item.value();
+                ? BigDecimal.valueOf(Percentages.ceil(item.value(), count)) : item.value();
         return resolved.compareTo(BigDecimal.valueOf(limits.numericAnswerMin())) >= 0;
     }
 
@@ -389,7 +438,8 @@ public final class KindStructureRuleSet {
     }
 
     private boolean under(UUID node, UUID ancestor) {
-        for (UUID at = node; at != null; at = parentOf.apply(at)) {
+        Set<UUID> seen = new HashSet<>();
+        for (UUID at = node; at != null && seen.add(at); at = parentOf.apply(at)) {
             if (at.equals(ancestor)) return true;
         }
         return false;

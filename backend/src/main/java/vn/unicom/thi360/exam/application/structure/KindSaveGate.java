@@ -26,7 +26,14 @@ public class KindSaveGate {
         List<KindSections.Located> sections = KindSections.of(effective);
         throw new ExamStructureInvalidException("kind structure rules: " + violations, violations.stream()
                 .map(violation -> new ExamStructureInvalidException.Detail(path(sections, violation.target()),
-                        violation.code(), violation.code(), violation.args())).toList());
+                        violation.code(), messageKey(violation), violation.args())).toList());
+    }
+
+    private static String messageKey(KindRuleViolation violation) {
+        if ("ROW_COUNT_NOT_POSITIVE".equals(violation.code()) && violation.args().isEmpty()) {
+            return "ROW_COUNT_NOT_POSITIVE_NO_TARGET";
+        }
+        return violation.code();
     }
 
     private static String path(List<KindSections.Located> sections, KindRuleViolation.Target target) {

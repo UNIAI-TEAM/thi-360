@@ -28,20 +28,17 @@ final class RowDifficultyGate {
     record Breach(String difficultyCode, int cap, int rows) {
     }
 
-    /** {@code caps} holds the bounded levels, {@code entered} the levels the subject states above zero. */
-    private record Budget(Map<String, Integer> caps, Set<String> entered, Map<String, Integer> taken) {
+    /** {@code caps} holds the bounded levels, {@code full} whether unstated levels get 0, {@code entered} levels above zero. */
+    private record Budget(Map<String, Integer> caps, boolean full, Set<String> entered, Map<String, Integer> taken) {
         int excess(String level) {
             Integer cap = cap(level);
             return cap == null ? 0 : Math.max(0, taken.getOrDefault(level, 0) - cap);
         }
 
         Integer cap(String level) {
-            return caps.containsKey(level) ? caps.get(level) : caps.get(EVERY_OTHER_LEVEL);
+            return caps.containsKey(level) ? caps.get(level) : full ? 0 : null;
         }
     }
-
-    /** Key of the zero bound a fully shared-out subject puts on every level it does not state. */
-    private static final String EVERY_OTHER_LEVEL = "";
 
     private static final BigDecimal MAX = BigDecimal.valueOf(Integer.MAX_VALUE);
 
@@ -50,7 +47,7 @@ final class RowDifficultyGate {
 
     /** {@code stored} is null for a subject the saved structure does not have. */
     static List<Breach> find(KindSections.Located stored, KindSections.Located effective) {
-        Budget before = stored == null ? new Budget(Map.of(), Set.of(), Map.of()) : budget(stored);
+        Budget before = stored == null ? new Budget(Map.of(), false, Set.of(), Map.of()) : budget(stored);
         Budget after = budget(effective);
         List<Breach> found = new ArrayList<>();
         for (Map.Entry<String, Integer> level : after.taken().entrySet()) {
@@ -74,9 +71,7 @@ final class RowDifficultyGate {
             if (value > 0) caps.put(code, value);
         });
         long total = subject.values().stream().mapToLong(Integer::longValue).sum();
-        if (!subject.isEmpty() && count != null && total == count) {
-            caps.put(EVERY_OTHER_LEVEL, 0);
-        }
+        boolean full = !subject.isEmpty() && count != null && total == count;
         Set<String> entered = new HashSet<>();
         declared(matrix).forEach(value -> {
             if (value.value().signum() > 0) entered.add(value.code());
@@ -87,7 +82,7 @@ final class RowDifficultyGate {
             if (Boolean.TRUE.equals(block.omitted())) continue;
             levels(block.matrix(), counts.of(block.id())).forEach((code, value) -> taken.merge(code, value, RowDifficultyGate::add));
         }
-        return new Budget(caps, entered, taken);
+        return new Budget(caps, full, entered, taken);
     }
 
     /** Question counts by level; empty when nothing is declared or a percent matrix cannot be converted yet. */
@@ -96,7 +91,7 @@ final class RowDifficultyGate {
         BigDecimal sum = values.stream().map(MatrixDimensionValue::value).reduce(BigDecimal.ZERO, BigDecimal::add);
         if (sum.signum() == 0) return Map.of();
         boolean percent = matrix.unit() == MatrixUnit.PERCENT;
-        if (percent && (count == null || sum.compareTo(BigDecimal.valueOf(100)) != 0)) return Map.of();
+        if (percent && (count == null || count <= 0 || sum.compareTo(BigDecimal.valueOf(100)) != 0)) return Map.of();
         int[] counts = percent
                 ? Percentages.apportion(values.stream().map(MatrixDimensionValue::value).toList(), count)
                 : values.stream().mapToInt(value -> value.value().min(MAX).intValue()).toArray();
