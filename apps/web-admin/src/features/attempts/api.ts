@@ -36,6 +36,8 @@ export async function listAdminAttempts(
   if (user) query.user = user;
   const exam = params.exam?.trim();
   if (exam) query.exam = exam;
+  if (params.submitted !== undefined) query.submitted = params.submitted;
+  if (params.kind) query.kind = params.kind;
   if (params.state) query.state = params.state;
   if (params.from) query.from = params.from;
   if (params.to) query.to = params.to;

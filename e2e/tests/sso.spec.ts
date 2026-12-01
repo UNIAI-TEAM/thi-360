@@ -17,7 +17,7 @@ test.describe("Đăng nhập một nơi (SSO) và điều hướng theo vai trò
     await submitLoginForm(page, "ops.admin", DEV_PASSWORD);
 
     await expect(page).toHaveURL(new RegExp(`^${ADMIN_URL}/?$`));
-    await expect(page.getByRole("heading", { name: /Xin chào/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tổng quan vận hành" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Menu tài khoản" })).toContainText("ops.admin");
   });
 
@@ -46,7 +46,7 @@ test.describe("Đăng nhập một nơi (SSO) và điều hướng theo vai trò
     await submitLoginForm(page, "ops.admin", DEV_PASSWORD);
 
     await expect(page).toHaveURL(new RegExp(`^${ADMIN_URL}/?$`));
-    await expect(page.getByRole("heading", { name: /Xin chào/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tổng quan vận hành" })).toBeVisible();
   });
 
   test("callbackUrl trỏ ra ngoài hệ thống bị bỏ qua: student01 tới /home", async ({ page }) => {

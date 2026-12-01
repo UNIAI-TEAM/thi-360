@@ -9,6 +9,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -33,6 +35,7 @@ import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository.
 import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.api.PageQuery;
+import vn.unicom.thi360.shared.api.ReportWindow;
 import vn.unicom.thi360.shared.security.RequirePermission;
 
 /**
@@ -67,6 +70,13 @@ public class AdminOrderController {
         this.lateSuccessReviewService = Objects.requireNonNull(lateSuccessReviewService);
     }
 
+    @Operation(operationId = "getOrderReceipts", summary = "Giá trị đơn đã thu theo ngày ghi nhận và sản phẩm")
+    @RequirePermission(Permissions.ORDER_VIEW)
+    @GetMapping("/orders/receipts-report")
+    public List<OrderReceiptDay> receipts(@RequestParam LocalDate end, @RequestParam int days) {
+        return queryService.receipts(ReportWindow.ending(end, days));
+    }
+
     @Operation(operationId = "listAdminOrders", summary = "Danh sách đơn hàng quản trị và số đếm dải Cần xử lý")
     @ApiResponse(responseCode = "200", description = "Danh sách đơn hàng phân trang",
             content = @Content(mediaType = "application/json",
@@ -78,6 +88,8 @@ public class AdminOrderController {
             @RequestParam(required = false) @Size(max = 200, message = "{validation.order.q.size}") String q,
             @Parameter(description = "Lọc theo bài thi")
             @RequestParam(required = false) UUID examId,
+            @RequestParam(defaultValue = "false") boolean collected,
+            @RequestParam(required = false) UUID productId,
             @Parameter(description = "Từ thời điểm tạo (ISO-8601 UTC)")
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @Parameter(description = "Đến thời điểm tạo (ISO-8601 UTC)")
@@ -95,7 +107,7 @@ public class AdminOrderController {
             @RequestParam(required = false) String sort) {
         PageQuery pageQuery = PageQuery.of(page, size, sort, ORDER_SORT_FIELDS, DEFAULT_ORDER_SORT);
         OrderFilter filter = new OrderFilter(
-                q, examId, from, to, paymentStatus, refundStatus, paymentMethod, attention);
+                q, examId, from, to, paymentStatus, refundStatus, paymentMethod, attention, collected, productId);
         return queryService.listOrders(filter, pageQuery);
     }
 

@@ -2,6 +2,12 @@
 
 > Cập nhật mỗi lần dừng việc. Trạng thái issue sống nằm trên UniAI; file này ghi **đã làm gì, vướng gì, làm gì tiếp**.
 
+### Dashboard quản trị theo thiết kế cuối (2026-12-01, `UNI-2977`)
+
+- Nhánh `feature/UNI-2977-admin-dashboard` triển khai [bản mẫu UNI-2975](https://share.orca.dev/a/qvnbdeHEi65d) bằng dữ liệu thật: báo cáo 7/30 ngày, đối chiếu kỳ trước, hàng đợi cấp quyền/đối soát/chấm, drill-down theo ngày, bài thi, sản phẩm, nhật ký theo quyền.
+- Tận dụng danh sách và hồ sơ lượt thi, đơn và chấm đang có. API theo module, không tải từng trang hồ sơ để cộng tổng; ngày thu tiền phân biệt với ngày tạo đơn, đơn bộ đề chỉ tính một lần.
+- OpenApiExportIT và 4 IT báo cáo/đơn hàng qua trên PostgreSQL; kiểm tra bổ sung và cổng Devin Cloud theo SHA ghi trên UNI-2977. Claude Fable điều phối nhận bàn giao merge/deploy sau CI.
+
 ### Nạp lại MAPID tổng hợp trên demo (2026-11-30, `UNI-2913`)
 
 - **Demo đã xong:** xóa hết dữ liệu test (giữ 12 tài khoản, vai trò, mẫu đề, danh mục nền), nâng nhóm `KNOWLEDGE` lên 5 cấp bằng migration `V202611301000`, nhập 6.515 nút MAPID (289/1.629/4.364/156/77 theo cấp; gộp/bỏ 715 mã trùng, gồm 25 nút trung gian của Địa, xem `gop.csv`). Văn, Anh, Sử, Địa không gán khối. Đối chiếu mã, tên, cha, cấp, môn, khối: 0 lệch.

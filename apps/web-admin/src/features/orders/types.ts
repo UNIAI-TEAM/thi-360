@@ -35,6 +35,8 @@ export type ExcessReason = NonNullable<PaymentDetailView["excessReason"]>;
 export type LateSuccessReviewStatus = NonNullable<PaymentDetailView["lateSuccessReview"]>;
 
 export interface OrdersListQueryParams {
+  collected?: boolean;
+  productId?: string;
   q: string;
   examId: string;
   fromDate: string;

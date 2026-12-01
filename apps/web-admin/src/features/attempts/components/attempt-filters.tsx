@@ -81,7 +81,9 @@ export function AttemptFiltersBar({
   }, [examInput, filters.exam, onChange]);
 
   const chip = (label: string, value: string) => t("chip", { label, value });
-  const candidates: Array<ActiveFilter | null | false | ""> = [
+  const candidates: Array<ActiveFilter | null | undefined | false | ""> = [
+    filters.kind && { key: "kind", label: chip(t("kind"), filters.kind), clear: { kind: undefined } },
+    filters.submitted !== undefined && { key: "submitted", label: t(filters.submitted ? "submitted" : "notSubmitted"), clear: { submitted: undefined } },
     filters.state && {
       key: "state",
       label: chip(t("statusLegend"), statusT(filters.state)),

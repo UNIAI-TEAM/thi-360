@@ -5,10 +5,11 @@ import { TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePermissions, useSession } from "@/features/session/session-provider";
+import { OperationsDashboard } from "./operations-dashboard";
 import { NAVIGATION, shortcutItems } from "@/lib/navigation";
 
 /**
- * Trang chủ quản trị: lời chào và lối tắt sinh từ `navigation.ts` theo quyền (BangDieuKhien.dc.html).
+ * Trang chủ quản trị: báo cáo theo quyền vận hành; vai trò khác giữ các lối tắt được phép.
  * Bốn trạng thái: đang tải, lỗi, rỗng (không có lối tắt nào: chỉ lời chào), có dữ liệu.
  */
 export function DashboardView() {
@@ -38,6 +39,10 @@ export function DashboardView() {
         action={<Button onClick={state.retry}>{t("common.retry")}</Button>}
       />
     );
+  }
+
+  if (["ATTEMPT.VIEW", "ORDER.VIEW", "GRADING.VIEW"].some((code) => permissions.has(code))) {
+    return <OperationsDashboard permissions={permissions} />;
   }
 
   const shortcuts = shortcutItems(NAVIGATION, permissions);

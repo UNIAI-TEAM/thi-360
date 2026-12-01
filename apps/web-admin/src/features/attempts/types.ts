@@ -75,6 +75,8 @@ export interface ExamKindCatalogOption {
 }
 
 export interface ListAdminAttemptsQuery {
+  submitted?: boolean;
+  kind?: string;
   user?: string;
   exam?: string;
   state?: AttemptState;

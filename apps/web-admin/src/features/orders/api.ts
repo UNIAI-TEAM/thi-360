@@ -33,11 +33,13 @@ export async function listAdminOrders(
 
   const trimmedQ = params.q.trim();
   if (trimmedQ) query.q = trimmedQ;
+  if (params.collected) query.collected = true;
+  if (params.productId) query.productId = params.productId;
   if (params.examId) query.examId = params.examId;
   const fromIso = params.fromDate ? vnDateStartToIso(params.fromDate) : undefined;
   const toIso = params.toDate ? vnDateEndToIso(params.toDate) : undefined;
   if (fromIso) query.from = fromIso;
-  if (toIso) query.to = toIso;
+  if (toIso) query.to = params.collected ? toIso.replace(".999Z", ".999999Z") : toIso;
   if (params.paymentStatus !== "ALL") query.paymentStatus = params.paymentStatus;
   if (params.refundStatus !== "ALL") query.refundStatus = params.refundStatus;
   if (params.paymentMethod !== "ALL") query.paymentMethod = params.paymentMethod;

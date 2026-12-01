@@ -12,12 +12,24 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import vn.unicom.thi360.attempt.api.AttemptActivityDay;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptState;
 
 @Repository
 public interface AttemptRepository
         extends JpaRepository<Attempt, UUID>, JpaSpecificationExecutor<Attempt> {
+
+    @Query(value = """
+            SELECT to_char(coalesce(started_at, created_at) AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS day,
+                   exam_id, max(exam_name), exam_kind_code, count(*),
+                   count(*) FILTER (WHERE end_reason IN ('SUBMITTED','TIME_UP','CHOICE_TIMEOUT'))
+              FROM attempt.attempt
+             WHERE coalesce(started_at, created_at) >= :from AND coalesce(started_at, created_at) < :until
+             GROUP BY day, exam_id, exam_kind_code
+             ORDER BY day, exam_id
+            """, nativeQuery = true)
+    List<AttemptActivityDay> activity(@Param("from") Instant from, @Param("until") Instant until);
 
     boolean existsByIdAndUserId(UUID id, UUID userId);
 

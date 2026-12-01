@@ -24,11 +24,12 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.attempt.api.AdminAttemptActionResponse;
-import vn.unicom.thi360.attempt.api.AdminAttemptDetailResponse;
 import vn.unicom.thi360.attempt.api.AdminAttemptDetailResponse.AdminAttemptEventView;
 import vn.unicom.thi360.attempt.api.AdminAttemptDetailResponse.AdminAttemptItemView;
 import vn.unicom.thi360.attempt.api.AdminAttemptDetailResponse.AdminAttemptPartView;
+import vn.unicom.thi360.attempt.api.AdminAttemptDetailResponse;
 import vn.unicom.thi360.attempt.api.AdminAttemptSummary;
+import vn.unicom.thi360.attempt.api.AttemptActivityDay;
 import vn.unicom.thi360.attempt.api.AttemptChoiceSummary;
 import vn.unicom.thi360.attempt.api.AttemptPosition;
 import vn.unicom.thi360.attempt.api.CompensateAttemptRequest;
@@ -54,12 +55,13 @@ import vn.unicom.thi360.audit.spi.AuditEvent;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
 import vn.unicom.thi360.commerce.spi.CompensationResult;
 import vn.unicom.thi360.commerce.spi.EntitlementPort;
-import vn.unicom.thi360.identity.spi.UserDirectory;
 import vn.unicom.thi360.identity.spi.UserDirectory.UserDetailSummary;
 import vn.unicom.thi360.identity.spi.UserDirectory.UserSummary;
+import vn.unicom.thi360.identity.spi.UserDirectory;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.api.PageResponse;
+import vn.unicom.thi360.shared.api.ReportWindow;
 import vn.unicom.thi360.shared.idempotency.IdempotentCommand;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.security.CurrentUser;
@@ -121,10 +123,17 @@ public class AttemptAdminService {
     }
 
     @Transactional(readOnly = true)
+    public List<AttemptActivityDay> activity(ReportWindow window) {
+        return attemptRepository.activity(window.from(), window.until());
+    }
+
+    @Transactional(readOnly = true)
     public PageResponse<AdminAttemptSummary> listAttempts(
             String user,
             String exam,
             AttemptState state,
+            Boolean submitted,
+            String kind,
             String from,
             String to,
             Integer page,
@@ -151,7 +160,7 @@ public class AttemptAdminService {
             }
         }
 
-        Specification<Attempt> spec = buildSpec(userIdFilter, exam, state, fromBound, toBound);
+        Specification<Attempt> spec = buildSpec(userIdFilter, exam, state, submitted, kind, fromBound, toBound);
         Page<Attempt> attemptPage = attemptRepository.findAll(spec, pageable);
         List<Attempt> rows = attemptPage.getContent();
         if (rows.isEmpty()) {
@@ -436,6 +445,8 @@ public class AttemptAdminService {
             UUID userIdFilter,
             String exam,
             AttemptState state,
+            Boolean submitted,
+            String kind,
             DateBound fromBound,
             DateBound toBound) {
         return (root, query, cb) -> {
@@ -455,6 +466,13 @@ public class AttemptAdminService {
             }
             if (state != null) {
                 predicates.add(cb.equal(root.get("state"), state));
+            }
+            if (kind != null && !kind.isBlank()) {
+                predicates.add(cb.equal(root.get("examKindCode"), kind));
+            }
+            if (submitted != null) {
+                Predicate completed = root.get("endReason").in(EndReason.SUBMITTED, EndReason.TIME_UP, EndReason.CHOICE_TIMEOUT);
+                predicates.add(submitted ? completed : cb.or(cb.isNull(root.get("endReason")), cb.not(completed)));
             }
             Expression<Instant> effectiveTime = cb.coalesce(root.get("startedAt"), root.get("createdAt"));
             if (fromBound != null) {

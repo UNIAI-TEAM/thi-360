@@ -98,7 +98,7 @@ test.describe("Đa ngôn ngữ (vi/en) và chế độ sáng/tối theo từng n
 
       await expect(page).toHaveURL(new RegExp(`^${ADMIN_URL}/?$`));
       await expect(page.locator("html")).toHaveAttribute("lang", "en");
-      await expect(page.getByRole("heading", { name: /Hello, / })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Operations overview" })).toBeVisible();
       await expect(page.getByRole("link", { name: "Dashboard" })).toBeVisible();
 
       // Đổi lại Tiếng Việt từ thanh trên của web-admin
@@ -110,7 +110,7 @@ test.describe("Đa ngôn ngữ (vi/en) và chế độ sáng/tối theo từng n
       await expect(adminEnItem).toBeFocused();
       await adminViItem.click();
       await expect(page.locator("html")).toHaveAttribute("lang", "vi");
-      await expect(page.getByRole("heading", { name: /Xin chào, / })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Tổng quan vận hành" })).toBeVisible();
       await expect(page.getByRole("link", { name: "Bảng điều khiển" })).toBeVisible();
       // Cookie sai giá trị -> rơi về tiếng Việt (dùng trình duyệt mới chưa đăng nhập để không bị chuyển hướng khỏi /login)
       const invalidLocaleContext = await browser.newContext();

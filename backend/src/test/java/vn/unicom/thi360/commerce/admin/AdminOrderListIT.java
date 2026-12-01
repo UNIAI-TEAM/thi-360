@@ -275,6 +275,27 @@ class AdminOrderListIT extends AbstractIntegrationTest {
         assertThat(actualCodes).containsExactlyInAnyOrderElementsOf(expectedCodes);
     }
 
+    @Test
+    void receiptsAndDrilldownUsePaymentDayRatherThanCreationDay() throws Exception {
+        var product = fixtures.insertOnSaleProduct("HSA", 200_000L, 1);
+        var buyer = fixtures.createLearner();
+        Instant paid = Instant.parse("2030-01-01T17:00:00Z"); // 02/01 midnight in Vietnam
+        var order = fixtures.insertStubOrder(buyer, product, OrderState.FULFILLED, PaymentMethod.VNPAY,
+                200_000L, null, paid.minusSeconds(86_400));
+        jdbc.update("UPDATE commerce.purchase_order SET paid_at=?,created_at=? WHERE id=?",
+                Timestamp.from(paid), Timestamp.from(paid.minusSeconds(86_400)), order.id());
+        var admin = asUser(UUID.randomUUID(), "viewer", Permissions.ORDER_VIEW);
+        mockMvc.perform(get("/api/v1/admin/orders/receipts-report?end=2030-01-02&days=7").with(admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].day").value("2030-01-02"))
+                .andExpect(jsonPath("$[0].amountVnd").value(200_000)).andExpect(jsonPath("$[0].orders").value(1));
+        mockMvc.perform(get("/api/v1/admin/orders").param("from", paid.toString())
+                        .param("collected", "true").with(admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].code").value(order.code()));
+        mockMvc.perform(get("/api/v1/admin/orders/receipts-report?end=2030-01-02&days=7")
+                        .with(asUser(UUID.randomUUID(), "grader", Permissions.GRADING_VIEW)))
+                .andExpect(status().isForbidden());
+    }
+
     private void setOrderTimestamps(UUID orderId, Instant createdAt) {
         jdbc.update("UPDATE commerce.purchase_order SET created_at = ?, updated_at = ? WHERE id = ?",
                 Timestamp.from(createdAt), Timestamp.from(createdAt), orderId);

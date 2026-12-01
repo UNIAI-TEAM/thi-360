@@ -5,6 +5,8 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.http.MediaType;
@@ -20,6 +22,7 @@ import vn.unicom.thi360.attempt.application.AttemptAdminService;
 import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.api.PageResponse;
+import vn.unicom.thi360.shared.api.ReportWindow;
 import vn.unicom.thi360.shared.security.RequirePermission;
 
 /**
@@ -37,6 +40,13 @@ public class AdminAttemptController {
         this.attemptAdminService = Objects.requireNonNull(attemptAdminService);
     }
 
+    @Operation(operationId = "getAttemptActivity", summary = "Hoạt động lượt thi theo ngày và bài thi")
+    @RequirePermission(Permissions.ATTEMPT_VIEW)
+    @GetMapping("/activity-report")
+    public List<AttemptActivityDay> activity(@RequestParam LocalDate end, @RequestParam int days) {
+        return attemptAdminService.activity(ReportWindow.ending(end, days));
+    }
+
     @Operation(operationId = "listAdminAttempts", summary = "Danh sách lượt thi cho vận hành")
     @RequirePermission(Permissions.ATTEMPT_VIEW)
     @GetMapping
@@ -47,11 +57,13 @@ public class AdminAttemptController {
             @RequestParam(required = false) String exam,
             @Parameter(description = "Trạng thái lượt thi")
             @RequestParam(required = false) AttemptState state,
+            @RequestParam(required = false) Boolean submitted,
+            @RequestParam(required = false) String kind,
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String to,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
-        return attemptAdminService.listAttempts(user, exam, state, from, to, page, size);
+        return attemptAdminService.listAttempts(user, exam, state, submitted, kind, from, to, page, size);
     }
 
     @Operation(operationId = "getAdminAttemptDetail", summary = "Chi tiết lượt thi, các phần, sự kiện và bài làm cuối")

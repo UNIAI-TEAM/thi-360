@@ -332,7 +332,10 @@
       "statusLegend": "Status",
       "to": "To date",
       "userSearch": "Learner",
-      "userSearchPlaceholder": "Username or UUID"
+      "userSearchPlaceholder": "Username or UUID",
+      "kind": "Exam type",
+      "submitted": "Submitted",
+      "notSubmitted": "Not submitted"
     },
     "list": {
       "description": "Inspect learner attempts and event timelines. Regrade failed attempts, mark system faults, and issue compensation.",
@@ -2145,7 +2148,9 @@
       "searchPlaceholder": "Search order code, username, full name, or txn ref...",
       "to": "To date",
       "more": "Filters",
-      "moreCount": "{count, plural, one {# filter} other {# filters}} applied"
+      "moreCount": "{count, plural, one {# filter} other {# filters}} applied",
+      "paidFrom": "Paid from",
+      "paidTo": "Paid through"
     },
     "grantStatuses": {
       "ACTIVE": "Active",
@@ -2301,7 +2306,9 @@
     "statusFallback": {
       "unknown": "Unknown"
     },
-    "title": "Orders"
+    "title": "Orders",
+    "receiptTitle": "Collected orders",
+    "receiptDescription": "Orders by payment date. Gross receipts exclude free orders; refunds are tracked separately."
   },
   "rbac": {
     "access": {
@@ -9826,5 +9833,64 @@
       "priceInvalid": "Bundle price must be a whole number of 0 VND or more.",
       "summaryMax": "Short summary can have at most {max, number} characters."
     }
+  },
+  "opsDashboard": {
+    "title": "Operations overview",
+    "range": "Report from {from} to {to} · UTC+7",
+    "period": "Reporting period",
+    "days": "Last {n} days",
+    "indicators": "Select a metric",
+    "starts": "Attempts started",
+    "submitted": "Attempts submitted",
+    "rate": "Submission rate",
+    "receipts": "Gross order receipts",
+    "percentChange": "{n}% vs previous period",
+    "pointsChange": "{n} pp vs previous period",
+    "noBaseline": "No comparable baseline",
+    "trend": "Trend · {metric}",
+    "daily": "Select a chart day to inspect the corresponding exams or orders.",
+    "current": "This period",
+    "previous": "Previous period",
+    "chartLabel": "Daily trend on a scale from 0 to {max}. Exact values are in the table below.",
+    "axis": "Scale: 0 – {max}",
+    "chooseDay": "Day",
+    "allDays": "Whole period",
+    "seeOrders": "View collected orders",
+    "seeAttempts": "View attempts",
+    "dailyTable": "Daily data table",
+    "day": "Day",
+    "empty": "No activity in this period.",
+    "byKind": "Attempts by exam type",
+    "kindIntro": "Attempts and change from the previous period.",
+    "submission": "Submission breakdown",
+    "cohort": "Based on attempts started in the period, including automatic submissions at timeout.",
+    "submittedCount": "{n, number} submitted",
+    "outstandingCount": "{n, number} not submitted",
+    "lowest": "Lowest submission rate:",
+    "byExam": "Activity by exam",
+    "examIntro": "Sorted by starts. Select an exam to inspect its attempts.",
+    "filterKind": "Filter by exam type",
+    "allKinds": "All exam types",
+    "exam": "Exam",
+    "more": "Show more exams",
+    "queue": "Work queue",
+    "asOf": "Updated at {time} · UTC+7",
+    "priority": "{n, number} paid orders awaiting access",
+    "oldest": "Oldest waiting order",
+    "openCase": "Open priority case",
+    "grant": "Orders awaiting access",
+    "grantHint": "Payment received; access not yet granted",
+    "reconcile": "Orders awaiting reconciliation",
+    "reconcileHint": "Late payments awaiting review",
+    "grade": "Essays awaiting grading",
+    "gradeHint": "Not yet claimed by a grader",
+    "loadFailed": "Could not load data",
+    "journal": "Operations journal",
+    "journalDesc": "Today's events in Vietnam time, newest first.",
+    "actionCode": "Action code",
+    "filter": "Filter",
+    "noEvents": "No matching events.",
+    "prevPage": "‹ Previous",
+    "nextPage": "Next ›"
   }
 }

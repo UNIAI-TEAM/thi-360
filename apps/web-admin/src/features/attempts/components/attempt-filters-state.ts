@@ -6,6 +6,8 @@ import { isValidCalendarDate } from "../format";
 import { ATTEMPT_STATES, type AttemptState, type ListAdminAttemptsQuery } from "../types";
 
 export interface AttemptFilters {
+  submitted?: boolean;
+  kind?: string;
   state: AttemptState | null;
   user: string;
   exam: string;
@@ -20,6 +22,8 @@ export const ATTEMPTS_PAGE_SIZES = [10, 20, 50] as const;
 export const DEFAULT_ATTEMPTS_PAGE_SIZE = 20;
 
 export const DEFAULT_ATTEMPT_FILTERS: AttemptFilters = {
+  submitted: undefined,
+  kind: undefined,
   state: null,
   user: "",
   exam: "",
@@ -29,7 +33,7 @@ export const DEFAULT_ATTEMPT_FILTERS: AttemptFilters = {
   size: DEFAULT_ATTEMPTS_PAGE_SIZE,
 };
 
-const PARAMS = ["state", "user", "exam", "from", "to", "page", "size"] as const;
+const PARAMS = ["kind", "submitted", "state", "user", "exam", "from", "to", "page", "size"] as const;
 
 export function parseAttemptFilters(search: string): AttemptFilters {
   const params = new URLSearchParams(search);
@@ -48,6 +52,8 @@ export function parseAttemptFilters(search: string): AttemptFilters {
   const size = Number.parseInt(params.get("size") ?? "", 10);
 
   return {
+    ...(params.get("kind") ? { kind: params.get("kind")! } : {}),
+    ...(["true", "false"].includes(params.get("submitted") ?? "") ? { submitted: params.get("submitted") === "true" } : {}),
     state,
     user: params.get("user")?.trim() ?? "",
     exam: params.get("exam")?.trim() ?? "",
@@ -67,6 +73,8 @@ export function serializeAttemptFilters(filters: AttemptFilters, baseSearch = ""
   const set = (name: string, value: string | null) => {
     if (value) params.set(name, value);
   };
+  set("kind", filters.kind ?? null);
+  set("submitted", filters.submitted === undefined ? null : String(filters.submitted));
   set("state", filters.state);
   set("user", filters.user.trim() || null);
   set("exam", filters.exam.trim() || null);
@@ -81,6 +89,8 @@ export function serializeAttemptFilters(filters: AttemptFilters, baseSearch = ""
 export function toListAttemptsQuery(filters: AttemptFilters): ListAdminAttemptsQuery {
   return {
     ...(filters.state ? { state: filters.state } : {}),
+    ...(filters.kind ? { kind: filters.kind } : {}),
+    ...(filters.submitted !== undefined ? { submitted: filters.submitted } : {}),
     ...(filters.user ? { user: filters.user } : {}),
     ...(filters.exam ? { exam: filters.exam } : {}),
     ...(filters.from ? { from: filters.from } : {}),
@@ -91,7 +101,7 @@ export function toListAttemptsQuery(filters: AttemptFilters): ListAdminAttemptsQ
 }
 
 export function hasActiveAttemptFilters(filters: AttemptFilters): boolean {
-  return Boolean(filters.state || filters.user || filters.exam || filters.from || filters.to);
+  return Boolean(filters.kind || filters.submitted !== undefined || filters.state || filters.user || filters.exam || filters.from || filters.to);
 }
 
 export function applyAttemptFiltersPatch(

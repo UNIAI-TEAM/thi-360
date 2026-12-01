@@ -332,7 +332,10 @@
       "statusLegend": "Trạng thái",
       "to": "Đến ngày",
       "userSearch": "Học viên",
-      "userSearchPlaceholder": "Tên đăng nhập hoặc mã UUID"
+      "userSearchPlaceholder": "Tên đăng nhập hoặc mã UUID",
+      "kind": "Kỳ thi",
+      "submitted": "Đã nộp",
+      "notSubmitted": "Chưa nộp"
     },
     "list": {
       "description": "Tra cứu lượt thi của học viên và dòng sự kiện của từng lượt. Xử lý lượt lỗi chấm, lượt hỏng vì lỗi hệ thống và cấp bù.",
@@ -2145,7 +2148,9 @@
       "searchPlaceholder": "Tìm mã đơn, tài khoản, họ tên hoặc mã giao dịch...",
       "to": "Đến ngày",
       "more": "Bộ lọc",
-      "moreCount": "{count, number} bộ lọc đang áp dụng"
+      "moreCount": "{count, number} bộ lọc đang áp dụng",
+      "paidFrom": "Ngày thu từ",
+      "paidTo": "Ngày thu đến"
     },
     "grantStatuses": {
       "ACTIVE": "Còn hiệu lực",
@@ -2301,7 +2306,9 @@
     "statusFallback": {
       "unknown": "Chưa rõ"
     },
-    "title": "Đơn hàng"
+    "title": "Đơn hàng",
+    "receiptTitle": "Sổ đơn đã thu tiền",
+    "receiptDescription": "Theo ngày ghi nhận tiền. Tổng thu loại đơn miễn phí; khoản hoàn tiền được theo dõi riêng."
   },
   "rbac": {
     "access": {
@@ -9826,5 +9833,64 @@
       "priceInvalid": "Giá bộ phải là số nguyên từ 0 đồng trở lên.",
       "summaryMax": "Mô tả ngắn tối đa {max, number} ký tự."
     }
+  },
+  "opsDashboard": {
+    "title": "Tổng quan vận hành",
+    "range": "Báo cáo từ {from} đến {to} · UTC+7",
+    "period": "Kỳ báo cáo",
+    "days": "{n} ngày qua",
+    "indicators": "Chọn chỉ số để theo dõi",
+    "starts": "Lượt bắt đầu",
+    "submitted": "Lượt đã nộp",
+    "rate": "Tỷ lệ nộp bài",
+    "receipts": "Giá trị đơn đã thu",
+    "percentChange": "{n}% so với kỳ trước",
+    "pointsChange": "{n} điểm % so với kỳ trước",
+    "noBaseline": "Chưa có cơ sở so sánh",
+    "trend": "Xu hướng · {metric}",
+    "daily": "Chọn ngày trên biểu đồ để xem các bài thi hoặc đơn tương ứng.",
+    "current": "Kỳ này",
+    "previous": "Kỳ trước",
+    "chartLabel": "Xu hướng theo ngày, trục từ 0 đến {max}. Số liệu chi tiết ở bảng bên dưới.",
+    "axis": "Thang: 0 – {max}",
+    "chooseDay": "Ngày",
+    "allDays": "Toàn kỳ",
+    "seeOrders": "Tra cứu đơn đã thu",
+    "seeAttempts": "Tra cứu lượt thi",
+    "dailyTable": "Bảng số liệu từng ngày",
+    "day": "Ngày",
+    "empty": "Không có dữ liệu trong kỳ này.",
+    "byKind": "Lượt thi theo kỳ thi",
+    "kindIntro": "Số lượt và thay đổi so với kỳ trước.",
+    "submission": "Kết quả nộp bài",
+    "cohort": "Tính trên các lượt bắt đầu trong kỳ, gồm nộp chủ động và tự động khi hết giờ.",
+    "submittedCount": "{n, number} đã nộp",
+    "outstandingCount": "{n, number} chưa nộp",
+    "lowest": "Tỷ lệ nộp thấp nhất:",
+    "byExam": "Hoạt động theo bài thi",
+    "examIntro": "Xếp theo lượt bắt đầu. Chọn tên bài để xem danh sách lượt.",
+    "filterKind": "Lọc theo kỳ thi",
+    "allKinds": "Tất cả kỳ thi",
+    "exam": "Bài thi",
+    "more": "Xem thêm bài thi",
+    "queue": "Việc cần xử lý",
+    "asOf": "Cập nhật lúc {time} · UTC+7",
+    "priority": "{n, number} đơn đã thu tiền chưa cấp quyền",
+    "oldest": "Đơn đã chờ lâu nhất",
+    "openCase": "Mở hồ sơ ưu tiên",
+    "grant": "Đơn chờ cấp quyền",
+    "grantHint": "Đã thu tiền, chưa hoàn tất cấp quyền làm bài",
+    "reconcile": "Đơn chờ đối soát",
+    "reconcileHint": "Tiền về muộn, cần đối chiếu giao dịch",
+    "grade": "Câu tự luận chờ chấm",
+    "gradeHint": "Chưa có người nhận chấm",
+    "loadFailed": "Không tải được số liệu",
+    "journal": "Nhật ký vận hành",
+    "journalDesc": "Sự kiện hôm nay theo giờ Việt Nam, mới nhất trước.",
+    "actionCode": "Mã hành động",
+    "filter": "Lọc",
+    "noEvents": "Không có sự kiện phù hợp.",
+    "prevPage": "‹ Trước",
+    "nextPage": "Sau ›"
   }
 }

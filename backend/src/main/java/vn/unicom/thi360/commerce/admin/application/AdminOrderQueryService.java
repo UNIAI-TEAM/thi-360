@@ -18,13 +18,13 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.audit.spi.AuditEventView;
 import vn.unicom.thi360.audit.spi.AuditQuery;
-import vn.unicom.thi360.commerce.admin.api.AdminOrderDetailResponse;
 import vn.unicom.thi360.commerce.admin.api.AdminOrderDetailResponse.AuditEventItem;
 import vn.unicom.thi360.commerce.admin.api.AdminOrderDetailResponse.BuyerInfo;
 import vn.unicom.thi360.commerce.admin.api.AdminOrderDetailResponse.GrantView;
 import vn.unicom.thi360.commerce.admin.api.AdminOrderDetailResponse.HistoryView;
 import vn.unicom.thi360.commerce.admin.api.AdminOrderDetailResponse.OrderItemView;
 import vn.unicom.thi360.commerce.admin.api.AdminOrderDetailResponse.PaymentDetailView;
+import vn.unicom.thi360.commerce.admin.api.AdminOrderDetailResponse;
 import vn.unicom.thi360.commerce.admin.api.AdminOrderListResponse;
 import vn.unicom.thi360.commerce.admin.api.AdminOrderSummary;
 import vn.unicom.thi360.commerce.admin.api.AdminOrderSummaryItem;
@@ -32,19 +32,20 @@ import vn.unicom.thi360.commerce.admin.api.ExamBuyerOrderRef;
 import vn.unicom.thi360.commerce.admin.api.ExamBuyerRow;
 import vn.unicom.thi360.commerce.admin.api.ExamBuyersResponse;
 import vn.unicom.thi360.commerce.admin.api.OrderAttentionSummary;
+import vn.unicom.thi360.commerce.admin.api.OrderReceiptDay;
 import vn.unicom.thi360.commerce.admin.domain.AdminPaymentStatus;
 import vn.unicom.thi360.commerce.admin.domain.AdminRefundStatus;
 import vn.unicom.thi360.commerce.admin.domain.OrderAttentionType;
-import vn.unicom.thi360.commerce.admin.domain.OrderStatusDeriver;
 import vn.unicom.thi360.commerce.admin.domain.OrderStatusDeriver.PaymentSnapshot;
 import vn.unicom.thi360.commerce.admin.domain.OrderStatusDeriver.RefundSnapshot;
-import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository;
+import vn.unicom.thi360.commerce.admin.domain.OrderStatusDeriver;
 import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository.BuyerEntitlementCounters;
 import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository.BuyerSummaryRow;
 import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository.OrderFilter;
 import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository.OrderRow;
 import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository.PagedBuyerRows;
 import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository.PagedOrderRows;
+import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository;
 import vn.unicom.thi360.commerce.order.domain.PurchaseOrder;
 import vn.unicom.thi360.commerce.order.domain.PurchaseOrderItem;
 import vn.unicom.thi360.commerce.order.infrastructure.OrderHistoryRepository;
@@ -60,6 +61,7 @@ import vn.unicom.thi360.commerce.refund.infrastructure.RefundRepository;
 import vn.unicom.thi360.shared.api.FieldError;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.api.PageQuery;
+import vn.unicom.thi360.shared.api.ReportWindow;
 import vn.unicom.thi360.shared.api.ValidationException;
 import vn.unicom.thi360.shared.web.AppMessages;
 
@@ -106,6 +108,10 @@ public class AdminOrderQueryService {
         ro.setReadOnly(true);
         this.readOnlyTx = ro;
         this.clock = Objects.requireNonNull(clock);
+    }
+
+    public List<OrderReceiptDay> receipts(ReportWindow window) {
+        return queryRepository.receipts(window);
     }
 
     public AdminOrderListResponse listOrders(OrderFilter filter, PageQuery pageQuery) {

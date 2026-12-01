@@ -23,6 +23,7 @@ import vn.unicom.thi360.commerce.admin.api.AdminOrderDetailResponse.GrantView;
 import vn.unicom.thi360.commerce.admin.api.AdminOrderSummaryItem;
 import vn.unicom.thi360.commerce.admin.api.ExamBuyerOrderRef;
 import vn.unicom.thi360.commerce.admin.api.OrderAttentionSummary;
+import vn.unicom.thi360.commerce.admin.api.OrderReceiptDay;
 import vn.unicom.thi360.commerce.admin.domain.AdminPaymentStatus;
 import vn.unicom.thi360.commerce.admin.domain.AdminRefundStatus;
 import vn.unicom.thi360.commerce.admin.domain.OrderAttentionType;
@@ -35,6 +36,7 @@ import vn.unicom.thi360.commerce.payment.domain.LateSuccessReview;
 import vn.unicom.thi360.commerce.payment.domain.PaymentState;
 import vn.unicom.thi360.commerce.refund.domain.RefundState;
 import vn.unicom.thi360.shared.api.PageQuery;
+import vn.unicom.thi360.shared.api.ReportWindow;
 
 /**
  * Truy vấn đọc chuyên biệt cho màn quản trị đơn hàng, dải "Cần xử lý", chi tiết đơn và người mua (TM 9.1–9.3, BS §14).
@@ -118,6 +120,19 @@ public class AdminOrderQueryRepository {
 
     public AdminOrderQueryRepository(NamedParameterJdbcTemplate jdbc) {
         this.jdbc = Objects.requireNonNull(jdbc);
+    }
+
+    public List<OrderReceiptDay> receipts(ReportWindow window) {
+        return jdbc.query("""
+                SELECT to_char(paid_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS day,
+                       coalesce(bundle_id, exam_id) AS product, max(product_name) AS name, product_type,
+                       count(*) AS orders, sum(amount_due_vnd) AS amount
+                FROM commerce.purchase_order
+                WHERE paid_at >= :start AND paid_at < :until AND amount_due_vnd > 0
+                GROUP BY day, product, product_type ORDER BY day, product
+                """, Map.of("start", Timestamp.from(window.from()), "until", Timestamp.from(window.until())),
+                (rs, n) -> new OrderReceiptDay(rs.getString("day"), rs.getObject("product", UUID.class),
+                        rs.getString("name"), rs.getString("product_type"), rs.getLong("orders"), rs.getLong("amount")));
     }
 
     public Optional<UUID> findOrderIdByCode(String code) {
@@ -460,12 +475,20 @@ public class AdminOrderQueryRepository {
                     """);
             params.addValue("examId", filter.examId());
         }
+        String timeColumn = filter.collected() ? "o.paid_at" : "o.created_at";
+        if (filter.collected()) {
+            predicates.add("o.paid_at IS NOT NULL AND o.amount_due_vnd > 0");
+        }
+        if (filter.productId() != null) {
+            predicates.add("coalesce(o.bundle_id, o.exam_id) = :productId");
+            params.addValue("productId", filter.productId());
+        }
         if (filter.from() != null) {
-            predicates.add("o.created_at >= :fromTs");
+            predicates.add(timeColumn + " >= :fromTs");
             params.addValue("fromTs", Timestamp.from(filter.from()));
         }
         if (filter.to() != null) {
-            predicates.add("o.created_at <= :toTs");
+            predicates.add(timeColumn + " <= :toTs");
             params.addValue("toTs", Timestamp.from(filter.to()));
         }
         if (filter.paymentMethod() != null) {
@@ -557,7 +580,9 @@ public class AdminOrderQueryRepository {
             AdminPaymentStatus paymentStatus,
             AdminRefundStatus refundStatus,
             PaymentMethod paymentMethod,
-            OrderAttentionType attention
+            OrderAttentionType attention,
+            boolean collected,
+            UUID productId
     ) {
     }
 

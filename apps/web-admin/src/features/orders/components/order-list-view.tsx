@@ -152,6 +152,8 @@ function parseQueryParams(sp: ReturnType<typeof useSearchParams>): OrdersListQue
   return {
     q,
     examId,
+    ...(sp.get("collected") === "true" ? { collected: true } : {}),
+    ...(sp.get("productId") ? { productId: sp.get("productId")! } : {}),
     fromDate,
     toDate,
     paymentStatus,
@@ -168,6 +170,8 @@ function buildSearchString(params: OrdersListQueryParams): string {
   const next = new URLSearchParams();
   if (params.q.trim()) next.set("q", params.q.trim());
   if (params.examId) next.set("examId", params.examId);
+  if (params.collected) next.set("collected", "true");
+  if (params.productId) next.set("productId", params.productId);
   if (params.fromDate) next.set("from", params.fromDate);
   if (params.toDate) next.set("to", params.toDate);
   if (params.paymentStatus !== "ALL") next.set("paymentStatus", params.paymentStatus);
@@ -327,7 +331,7 @@ export function OrderListView() {
   );
 
   const hasActiveFilters = Boolean(
-    params.q ||
+    params.collected || params.productId || params.q ||
       params.examId ||
       params.fromDate ||
       params.toDate ||
@@ -529,8 +533,8 @@ export function OrderListView() {
   return (
     <div className="@container flex flex-col gap-5">
       <PageHeader
-        title={t("title")}
-        description={t("description")}
+        title={t(params.collected ? "receiptTitle" : "title")}
+        description={t(params.collected ? "receiptDescription" : "description")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="secondary" size="sm" onClick={() => void listQuery.refetch()}>
@@ -632,7 +636,7 @@ export function OrderListView() {
 
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={fromId} className="text-field-label font-medium text-text-secondary">
-              {t("filters.from")}
+              {t(params.collected ? "filters.paidFrom" : "filters.from")}
             </label>
             <Input
               id={fromId}
@@ -640,13 +644,13 @@ export function OrderListView() {
               value={params.fromDate}
               max={params.toDate || undefined}
               onChange={(event) => updateUrlParams({ fromDate: event.target.value, page: 0 })}
-              aria-label={t("filters.from")}
+              aria-label={t(params.collected ? "filters.paidFrom" : "filters.from")}
             />
           </div>
 
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={toId} className="text-field-label font-medium text-text-secondary">
-              {t("filters.to")}
+              {t(params.collected ? "filters.paidTo" : "filters.to")}
             </label>
             <Input
               id={toId}
@@ -654,7 +658,7 @@ export function OrderListView() {
               value={params.toDate}
               min={params.fromDate || undefined}
               onChange={(event) => updateUrlParams({ toDate: event.target.value, page: 0 })}
-              aria-label={t("filters.to")}
+              aria-label={t(params.collected ? "filters.paidTo" : "filters.to")}
             />
           </div>
 
