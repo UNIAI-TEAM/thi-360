@@ -7,7 +7,8 @@ import { useId, useMemo, useState, type ReactNode } from "react";
 import { KnowledgePickerDialog } from "@/features/content/components/knowledge-picker-dialog";
 import { indexKnowledge } from "@/features/content/knowledge-tree";
 import { QUESTION_TYPES, type ContentReference, type KnowledgeRef, type QuestionType } from "@/features/content/types";
-import { blockPointsEach, countOf, isFlexibleSet } from "../matrix";
+import { blockPointsEach, isFlexibleSet } from "../matrix";
+import { configuredCount, configuredSets } from "../row-counts";
 import type { BlockSlot, ChildCondition, ItemShape, QuestionBlock } from "../types";
 import {
   childConditionIssue,
@@ -32,6 +33,10 @@ export interface BlockSetConditionsProps {
   locked?: boolean;
   /** Phần hiện: cả hai (màn nhóm của MD), chỉ điều kiện từng chùm, hoặc chỉ điều kiện theo vị trí câu con (mục riêng của "Thêm điều kiện" ở Danh sách dòng). */
   show?: "all" | "slots" | "positions";
+  /** Dạng câu con được phép của kỳ; bỏ trống dùng mọi dạng câu đơn. */
+  allowedTypes?: readonly QuestionType[];
+  /** Nhãn dạng câu theo kỳ (kỳ TSA đổi `MATCHING` thành "Kéo thả"). */
+  typeLabel?: (type: QuestionType) => string;
 }
 
 const ANY = "__ANY__";
@@ -48,14 +53,14 @@ function useKnowledgeRefs(reference: ContentReference | undefined) {
     });
 }
 
-export function BlockSetConditions({ block, reference, subjectCode, onChange, commandCount = null, locked = false, show = "all" }: BlockSetConditionsProps) {
+export function BlockSetConditions({ block, reference, subjectCode, onChange, commandCount = null, locked = false, show = "all", allowedTypes, typeLabel }: BlockSetConditionsProps) {
   const t = useTranslations("exams.structure.blockForm.childConditions");
   if (isFlexibleSet(block)) return <p className="text-caption text-text-muted">{t("flexibleNote")}</p>;
   return (
     <>
       {show !== "positions" && <SlotsEditor block={block} reference={reference} subjectCode={subjectCode} onChange={onChange} />}
-      {show !== "slots" && <ChildConditionsEditor block={block} reference={reference} subjectCode={subjectCode} onChange={onChange} locked={locked} />}
-      {show !== "slots" && <PositionTable block={block} commandCount={commandCount} />}
+      {show !== "slots" && <ChildConditionsEditor block={block} reference={reference} subjectCode={subjectCode} onChange={onChange} locked={locked} allowedTypes={allowedTypes} typeLabel={typeLabel} />}
+      {show !== "slots" && <PositionTable block={block} commandCount={commandCount} typeLabel={typeLabel} />}
     </>
   );
 }
@@ -100,7 +105,7 @@ function SlotsEditor({ block, reference, subjectCode, onChange }: BlockSetCondit
   const refsOf = useKnowledgeRefs(reference);
   const [editing, setEditing] = useState<number | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const setCount = block.setCount ?? 0;
+  const setCount = configuredSets(block).count ?? 0;
   if (setCount < 1) return null;
 
   const tagName = (code: string) => reference?.tags.find((tag) => tag.code === code)?.name ?? code;
@@ -241,17 +246,19 @@ function SlotsEditor({ block, reference, subjectCode, onChange }: BlockSetCondit
 }
 
 
-function ChildConditionsEditor({ block, reference, subjectCode, onChange, locked = false }: BlockSetConditionsProps) {
+function ChildConditionsEditor({ block, reference, subjectCode, onChange, locked = false, allowedTypes, typeLabel }: BlockSetConditionsProps) {
   const t = useTranslations("exams.structure.blockForm.childConditions");
   const refsOf = useKnowledgeRefs(reference);
   const [pickerFor, setPickerFor] = useState<number | null>(null);
   const conditions = block.childConditions ?? [];
-  const setSize = block.setSize ?? 0;
+  const setSize = configuredSets(block).size ?? 0;
 
   const replace = (next: ChildCondition[]) => onChange({ childConditions: next.length > 0 ? next : undefined });
   const patch = (index: number, change: Partial<ChildCondition>) =>
     replace(conditions.map((condition, position) => (position === index ? { ...condition, ...change } : condition)));
   const tContent = useTranslations("content");
+  const availableTypes = (allowedTypes ?? CHILD_TYPES).filter((type) => type !== "QUESTION_SET" && type !== "CLOZE");
+  const labelOf = typeLabel ?? ((type: QuestionType) => tContent(`questionType.${type}`));
   const frozen = (condition: ChildCondition) => locked && condition.answerType !== undefined;
   const setAnswerType = (index: number, answerType: QuestionType | undefined) =>
     replace(
@@ -309,7 +316,7 @@ function ChildConditionsEditor({ block, reference, subjectCode, onChange, locked
                       onValueChange={(value) => setAnswerType(index, value === ANY ? undefined : (value as QuestionType))}
                       options={[
                         { value: ANY, label: t("answerTypeAny") },
-                        ...CHILD_TYPES.map((type) => ({ value: type, label: tContent(`questionType.${type}`) })),
+                        ...availableTypes.map((type) => ({ value: type, label: labelOf(type) })),
                       ]}
                     />
                   )}
@@ -405,17 +412,18 @@ function ChildConditionsEditor({ block, reference, subjectCode, onChange, locked
   );
 }
 
-function PositionTable({ block, commandCount }: { block: QuestionBlock; commandCount: number | null }) {
+function PositionTable({ block, commandCount, typeLabel }: { block: QuestionBlock; commandCount: number | null; typeLabel?: (type: QuestionType) => string }) {
   const t = useTranslations("exams.structure.blockForm.positions");
   const tContent = useTranslations("content");
+  const labelOf = typeLabel ?? ((type: QuestionType) => tContent(`questionType.${type}`));
   const rows = positionRows(block, blockPointsEach(block));
   const captionId = useId();
   if (rows.length === 0) return null;
   const from = block.positionRange?.from;
-  const single = (block.setCount ?? 1) <= 1 && from !== undefined;
-  const questions = countOf(block);
+  const sets = configuredSets(block).count ?? 1;
+  const single = sets <= 1 && from !== undefined;
+  const questions = configuredCount(block) ?? 0;
   const points = Math.round(questions * blockPointsEach(block) * 10_000) / 10_000;
-  const sets = block.setCount ?? 1;
   const shapeText = (row: (typeof rows)[number]) =>
     row.itemShape?.statements
       ? t("shape.statements", { count: row.itemShape.statements })
@@ -450,7 +458,7 @@ function PositionTable({ block, commandCount }: { block: QuestionBlock; commandC
                 <td className={cell}>
                   {single ? t("onPaper", { from: from + row.from - 1, to: from + row.to - 1, same: row.from === row.to ? "yes" : "no" }) : "—"}
                 </td>
-                <td className={cell}>{tContent(`questionType.${row.answerType}`)}</td>
+                <td className={cell}>{labelOf(row.answerType)}</td>
                 <td className={cell}>{shapeText(row)}</td>
                 <td className={cn(cell, "text-right")}>{row.commands}</td>
                 <td className={cn(cell, "text-right")}>{row.points}</td>

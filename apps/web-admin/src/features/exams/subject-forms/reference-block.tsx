@@ -11,7 +11,7 @@ import {
 } from "@thi360/ui";
 import { ChevronRight, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { ContentReference } from "@/features/content/types";
 import { AllocationGap } from "../components/allocation-gap";
 import { BudgetHint, type DifficultyBudgetCells, useDifficultyBudget } from "../components/difficulty-budget-cells";
@@ -58,13 +58,17 @@ interface ReferenceBlockProps {
   topicError: TopicQuotaServerError;
   /** Môn còn dữ liệu MAPID cũ: hiện bảng chỉ tiêu chủ đề cũ. */
   legacy: boolean;
+  /** `"inline"` (mặc định): công tắc Số câu / Tỷ lệ; `"none"`: bỏ công tắc mặc định để dùng điểm cắm `matrixUnitSlot`. */
+  unitSwitch?: "inline" | "none";
+  /** Điểm cắm `MatrixUnit` cho cặp có quy định riêng (ví dụ TSA). */
+  matrixUnitSlot?: ReactNode;
   onChange: (update: (section: ExamSection) => ExamSection) => void;
 }
 
 /** Chỉ tiêu mạch theo lệnh (V-SAT, chỉ đối chiếu): màn vẽ riêng ở khung (bảng "Mạch đối chiếu theo lệnh"), không nằm trong bảng chỉ tiêu chủ đề của mục. */
 const isStrand = (quota: TopicQuota) => quota.basis === "PROMPT" && quota.enforcement === "REFERENCE";
 
-export function ReferenceBlock({ section, entry, axes, labels, subjectName, count, budgetCount, rawInputs, reference, examQuotas, onExamQuotas, topicError, legacy, onChange }: ReferenceBlockProps) {
+export function ReferenceBlock({ section, entry, axes, labels, subjectName, count, budgetCount, rawInputs, reference, examQuotas, onExamQuotas, topicError, legacy, unitSwitch = "inline", matrixUnitSlot, onChange }: ReferenceBlockProps) {
   const t = useTranslations("exams.subjectForm.rows.reference");
   const headingId = useId();
   const [userOpen, setUserOpen] = useState(false);
@@ -112,9 +116,11 @@ export function ReferenceBlock({ section, entry, axes, labels, subjectName, coun
         <span className="text-caption font-normal text-text-muted">{t("hint")}</span>
       </summary>
       <div className="flex flex-col gap-4 border-t border-border p-4">
-        {(percentable || entry.combinedMatrix === "PART_LEVEL") && (
+        {((percentable && (unitSwitch === "inline" || Boolean(matrixUnitSlot))) || entry.combinedMatrix === "PART_LEVEL") && (
           <div className="flex flex-wrap items-end justify-between gap-3">
-            {percentable && questionBasis ? (
+            {unitSwitch === "none" ? (
+              <>{matrixUnitSlot ?? <span />}</>
+            ) : percentable && questionBasis ? (
               <ChoiceCardGroup
                 variant="pill"
                 legend={t("unit.legend")}
