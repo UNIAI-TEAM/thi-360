@@ -346,7 +346,7 @@ Việc theo dõi sau (chưa tạo issue, ngoài phạm vi đặc tả chịu t�
 | `Clear-Site-Data` khi đăng xuất trên web | D-7 chấp nhận để ảnh đề trong bộ đệm riêng của trình duyệt tới hạn của phần; xóa khi đăng xuất là việc sau |
 | `UNI-2965`: thêm bản `web-student` và đo lại hết giờ dồn, chọn phần dồn | Lần đo cuối: qua một bản `web-student`, heartbeat và `GET state` chờ p95 8,7–10,1 s khi cả phòng hết giờ trong 10 giây, request tới 15–21 s khi cả phòng chọn phần; API dưới 0,11 s. Người yêu cầu chấp nhận là rủi ro (`P2-D-135`), `perf/reports/2026-11-final.md` mục 8.1 |
 | `UNI-2938`: lỗi 502 hiếm của proxy `web-student` | 0–6 request mỗi lượt N = 1000, không tới API; một lần rơi vào request bắt đầu lượt. `perf/reports/2026-11-final.md` mục 8.2 |
-| Pool cơ sở dữ liệu khi đóng bài trùng chọn phần | Một trong bốn lượt chọn phần dồn, một bản API dùng đủ 20 / 20 kết nối và có 10 request chờ (0 timeout). `perf/reports/2026-11-final.md` mục 3 |
+| Pool cơ sở dữ liệu khi đóng bài trùng chọn phần | Cả đợt 4 / 8 lượt chọn phần dồn có request chờ kết nối trong cửa sổ đóng bài (`PERF-5` đỉnh 3–8; lần đo cuối một lượt 10 chờ, 20 / 20 đang dùng), 0 timeout. `perf/reports/2026-11-final.md` mục 3 |
 
 ## Backlog
 
