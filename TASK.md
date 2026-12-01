@@ -320,6 +320,34 @@ Issue cha: **UNI-2785**. Đặc tả `docs/specs/2026-11-25-app-hoc-vien-khung-x
 | 4 | IOS-4 | UNI-2808 | iOS: Tài khoản, Face ID / Touch ID và màn khóa, giao diện theo cấu hình admin | 7 | in_review (merge PR #213, `f8b1d51d`) |
 | 5 | QA | UNI-2809 | Nghiệm thu đợt chạy | 4 | in_review (nhánh `feature/UNI-2809-qa-app-hoc-vien` → `integration/app-hoc-vien`; báo cáo `docs/acceptance/app-hoc-vien.md`) |
 
+## Chịu tải 1000 người thi cùng lúc (yêu cầu thay đổi của UNI-2820)
+
+Issue: **UNI-2880**, chạy trong đợt `UNI-2820` trên nhánh `integration/app-hoc-vien-cong-thi`. Đặc tả `docs/specs/2026-11-29-chiu-tai-1000-nguoi-thi.md` (bản 5), kế hoạch `docs/plans/2026-11-29-chiu-tai-1000-nguoi-thi.md` (bản 5, 10 task, 4 sóng, 54 điểm). Báo cáo đo: `perf/reports/2026-11-baseline.md`, `2026-11-tuning.md`, `2026-11-deadline.md`, `2026-11-final.md`.
+
+| Sóng | Task | Issue | Việc | Điểm | Trạng thái |
+|---|---|---|---|---:|---|
+| 1 | PERF-1 | UNI-2881 | Kịch bản k6, stack đo `thi360-perf`, lần đo nền | 8 | in_review (merge PR #281, `d769230e`) |
+| 1 | PERF-3A | UNI-2883 | Tài sản lượt thi đọc theo luồng từ kho, `Range`, pool S3 | 7 | in_review (merge PR #282, `cdf414c5`) |
+| 1 | PERF-4 | UNI-2884 | Số đo Prometheus qua cổng riêng, bảng Grafana, cảnh báo | 5 | in_review (merge PR #288, `17972741`) |
+| 1 | WEB-3 | UNI-2896 | Web học viên tự thử lại khi sinh đề bận | 3 | in_review (merge PR #285, `512a4927`) |
+| 1 | AND-NET | UNI-2887 | Android tự thử lại, tương thích header tài sản mới | 4 | in_review (merge PR #290, `a2bc75a9`) |
+| 1 | IOS-NET | UNI-2897 | iOS tự thử lại, tương thích header tài sản mới | 4 | in_review (merge PR #291, `76b66ec8`) |
+| 2 | PERF-3B | UNI-2898 | Cache ảnh theo hạn phần, kiểm quyền tài sản rẻ | 7 | in_review (merge PR #289, `47f9af20`) |
+| 2 | PERF-2 | UNI-2882 | Pool kết nối, sức chứa sinh đề, giới hạn đăng nhập, khóa đồng bộ mã quyền (`UNI-2905`) | 7 | in_review (merge PR #293, `813fee67`) |
+| 3 | PERF-5 | UNI-2885 | Hết giờ đồng loạt và chọn phần dồn: đo, không đổi mã đóng bài | 6 | in_review (merge PR #298, `8c538003`) |
+| 4 | PERF-QA | UNI-2899 | Lần đo cuối N = 1000, tài liệu, gỡ stack đo | 3 | in_progress (nhánh `feature/UNI-2899-perf-qa-lan-do-cuoi`) |
+
+Việc theo dõi sau (chưa tạo issue, ngoài phạm vi đặc tả chịu tải):
+
+| Việc | Ghi chú |
+|---|---|
+| Giới hạn đăng nhập theo tài khoản hoặc theo danh sách IP của điểm thi | D-11 chỉ nâng mặc định theo IP lên 100 lần mỗi phút; một điểm thi đông sau một IP vẫn có thể chạm ngưỡng (Q-5) |
+| Kết quả của Q-7 (cả phòng chọn phần cùng lúc) | Đã đo trong `PERF-5` và `PERF-QA` với đề HSA thu gọn (`perf/reports/2026-11-deadline.md` mục 6); đề HSA, QDA đầy đủ 195 phút chưa đo lặp được |
+| `Clear-Site-Data` khi đăng xuất trên web | D-7 chấp nhận để ảnh đề trong bộ đệm riêng của trình duyệt tới hạn của phần; xóa khi đăng xuất là việc sau |
+| `UNI-2965`: thêm bản `web-student` và đo lại hết giờ dồn, chọn phần dồn | Lần đo cuối: qua một bản `web-student`, heartbeat và `GET state` chờ p95 8,7–10,1 s khi cả phòng hết giờ trong 10 giây, request tới 15–21 s khi cả phòng chọn phần; API dưới 0,11 s. Người yêu cầu chấp nhận là rủi ro (`P2-D-135`), `perf/reports/2026-11-final.md` mục 8.1 |
+| `UNI-2938`: lỗi 502 hiếm của proxy `web-student` | 0–6 request mỗi lượt N = 1000, không tới API; một lần rơi vào request bắt đầu lượt. `perf/reports/2026-11-final.md` mục 8.2 |
+| Pool cơ sở dữ liệu khi đóng bài trùng chọn phần | Một trong bốn lượt chọn phần dồn, một bản API dùng đủ 20 / 20 kết nối và có 10 request chờ (0 timeout). `perf/reports/2026-11-final.md` mục 3 |
+
 ## Backlog
 
 | Issue | Việc | Ghi chú |
