@@ -141,6 +141,34 @@ export interface UiStrings {
       groupLabel: string;
       symbolNames: Record<string, string>;
     };
+    drag: {
+      helpExclusive: string;
+      helpReusable: string;
+      trayLabel: string;
+      slotsLabel: string;
+      dropPlaceholder: string;
+      returnToTray: string;
+      choicePrefix: string;
+      slotLabel: (leftNo: number) => string;
+      slotFilledPrefix: (leftNo: number) => string;
+      liftedBadge: string;
+      lockedBadge: string;
+      roleDescription: string;
+      screenReaderInstructions: string;
+      announcedLifted: (letter: string) => string;
+      announcedPlaced: (letter: string, leftNo: number, done: number, total: number) => string;
+      announcedSwapped: (
+        letterA: string,
+        leftNoA: number,
+        letterB: string,
+        leftNoB: number,
+        done: number,
+        total: number,
+      ) => string;
+      announcedUnpaired: (leftNo: number, done: number, total: number) => string;
+      announcedCancelled: string;
+      announcedReturned: (letter: string) => string;
+    };
   };
 }
 export const UI_STRINGS_VI: UiStrings = {
@@ -337,6 +365,33 @@ export const UI_STRINGS_VI: UiStrings = {
         "sub-4": "Chỉ số dưới 4",
         "arrow-right": "Mũi tên phản ứng (->)",
       },
+    },
+    drag: {
+      helpExclusive:
+        "Kéo thẻ lựa chọn từ khay vào từng mục, hoặc bấm thẻ rồi bấm ô đích. Dùng phím mũi tên, Enter hoặc Space để đặt, Esc để hủy, phím Del hoặc Backspace để bỏ ghép. Mỗi lựa chọn chỉ dùng một lần; đặt vào ô đã ghép sẽ trả thẻ cũ về khay hoặc đổi chỗ.",
+      helpReusable:
+        "Kéo thẻ lựa chọn từ khay vào từng mục, hoặc bấm thẻ rồi bấm ô đích. Dùng phím mũi tên, Enter hoặc Space để đặt, Esc để hủy, phím Del hoặc Backspace để bỏ ghép. Một lựa chọn có thể ghép với nhiều mục.",
+      trayLabel: "Khay lựa chọn",
+      slotsLabel: "Danh sách mục cần ghép",
+      dropPlaceholder: "Kéo lựa chọn vào đây",
+      returnToTray: "Trả về khay",
+      choicePrefix: "Lựa chọn",
+      slotLabel: (leftNo) => `Mục ${NUMBER_FORMATTERS.vi.format(leftNo)}, chưa ghép`,
+      slotFilledPrefix: (leftNo) => `Mục ${NUMBER_FORMATTERS.vi.format(leftNo)}, đang ghép`,
+      liftedBadge: "Đang cầm",
+      lockedBadge: "Đã khóa",
+      roleDescription: "Thẻ kéo thả",
+      screenReaderInstructions:
+        "Nhấn Enter hoặc Space để cầm hoặc đặt thẻ. Dùng Tab hoặc phím mũi tên để di chuyển giữa các thẻ và ô thả. Nhấn Esc để hủy thao tác cầm, hoặc phím Del hoặc Backspace trên ô đã ghép để bỏ ghép.",
+      announcedLifted: (letter) => `Đã cầm thẻ ${letter}. Chọn một ô thả để đặt hoặc nhấn Esc để hủy.`,
+      announcedPlaced: (letter, leftNo, done, total) =>
+        `Đã đặt ${letter} vào mục ${NUMBER_FORMATTERS.vi.format(leftNo)}. Đã ghép ${NUMBER_FORMATTERS.vi.format(done)}/${NUMBER_FORMATTERS.vi.format(total)} mục.`,
+      announcedSwapped: (letterA, leftNoA, letterB, leftNoB, done, total) =>
+        `Đã đặt ${letterA} vào mục ${NUMBER_FORMATTERS.vi.format(leftNoA)}, đổi chỗ với ${letterB} ở mục ${NUMBER_FORMATTERS.vi.format(leftNoB)}. Đã ghép ${NUMBER_FORMATTERS.vi.format(done)}/${NUMBER_FORMATTERS.vi.format(total)} mục.`,
+      announcedUnpaired: (leftNo, done, total) =>
+        `Đã bỏ ghép mục ${NUMBER_FORMATTERS.vi.format(leftNo)}. Đã ghép ${NUMBER_FORMATTERS.vi.format(done)}/${NUMBER_FORMATTERS.vi.format(total)} mục.`,
+      announcedCancelled: "Đã hủy cầm thẻ.",
+      announcedReturned: (letter) => `Thẻ ${letter} trở về chỗ cũ.`,
     },
   },
 };
@@ -536,6 +591,33 @@ export const UI_STRINGS_EN: UiStrings = {
         "sub-4": "Subscript 4",
         "arrow-right": "Reaction arrow (->)",
       },
+    },
+    drag: {
+      helpExclusive:
+        "Drag a choice card from the tray into each item, or click a card then click a slot. Use arrow keys and Enter or Space to place, Esc to cancel, and Delete or Backspace to unmatch. Each choice can be used once; dropping onto a filled slot returns the previous card to the tray or swaps them.",
+      helpReusable:
+        "Drag a choice card from the tray into each item, or click a card then click a slot. Use arrow keys and Enter or Space to place, Esc to cancel, and Delete or Backspace to unmatch. A choice can match multiple items.",
+      trayLabel: "Choice tray",
+      slotsLabel: "Matching items",
+      dropPlaceholder: "Drop a choice here",
+      returnToTray: "Return to tray",
+      choicePrefix: "Choice",
+      slotLabel: (leftNo) => `Item ${NUMBER_FORMATTERS.en.format(leftNo)}, empty`,
+      slotFilledPrefix: (leftNo) => `Item ${NUMBER_FORMATTERS.en.format(leftNo)}, matched`,
+      liftedBadge: "Picked up",
+      lockedBadge: "Locked",
+      roleDescription: "Draggable card",
+      screenReaderInstructions:
+        "Press Enter or Space to pick up or drop a card. Use Tab or arrow keys to move between cards and slots. Press Esc to cancel, or Delete or Backspace on a matched slot to unmatch.",
+      announcedLifted: (letter) => `Picked up card ${letter}. Choose a slot to place it or press Esc to cancel.`,
+      announcedPlaced: (letter, leftNo, done, total) =>
+        `Placed ${letter} in item ${NUMBER_FORMATTERS.en.format(leftNo)}. ${NUMBER_FORMATTERS.en.format(done)}/${NUMBER_FORMATTERS.en.format(total)} matched.`,
+      announcedSwapped: (letterA, leftNoA, letterB, leftNoB, done, total) =>
+        `Placed ${letterA} in item ${NUMBER_FORMATTERS.en.format(leftNoA)}, swapped with ${letterB} in item ${NUMBER_FORMATTERS.en.format(leftNoB)}. ${NUMBER_FORMATTERS.en.format(done)}/${NUMBER_FORMATTERS.en.format(total)} matched.`,
+      announcedUnpaired: (leftNo, done, total) =>
+        `Unmatched item ${NUMBER_FORMATTERS.en.format(leftNo)}. ${NUMBER_FORMATTERS.en.format(done)}/${NUMBER_FORMATTERS.en.format(total)} matched.`,
+      announcedCancelled: "Cancelled card selection.",
+      announcedReturned: (letter) => `Card ${letter} returned to its previous position.`,
     },
   },
 };
