@@ -400,6 +400,9 @@ class AdminApiForbiddenMatrixIT extends AbstractIntegrationTest {
         if (type == java.time.Instant.class) {
             return "2026-01-01T00:00:00Z";
         }
+        if (type == java.time.LocalDate.class) {
+            return "2026-01-01";
+        }
         throw new IllegalStateException("AdminApiForbiddenMatrixIT cannot build a sample value for " + type.getName()
                 + "; extend scalarSample");
     }
