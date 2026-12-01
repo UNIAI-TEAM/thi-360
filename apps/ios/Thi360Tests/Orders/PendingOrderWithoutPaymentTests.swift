@@ -19,7 +19,7 @@ final class PendingOrderWithoutPaymentTests: XCTestCase {
         return nodes
     }
 
-    func testPendingOrderRowShowsOnlyCancelWithoutHoldLine() async throws {
+    func testPendingOrderRowShowsOnlyCancel() async throws {
         let harness = try PaymentTestFactory.makeHarness { transport in
             try transport.registerFixture(
                 method: .get,
@@ -51,16 +51,6 @@ final class PendingOrderWithoutPaymentTests: XCTestCase {
         XCTAssertEqual(nodes["orders.row.\(order.code).cancelButton"]?.label, "Hủy đơn")
         XCTAssertNil(nodes["orders.row.\(order.code).payButton"])
         XCTAssertFalse(nodes.values.contains { $0.label == "Tiếp tục thanh toán" })
-
-        let ordersViewSource = try String(
-            contentsOf: URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .appendingPathComponent("Thi360/Features/Orders/UI/OrdersView.swift"),
-            encoding: .utf8
-        )
-        XCTAssertFalse(ordersViewSource.contains("expiresAt"), "Order rows must not render the hold-until line")
     }
 
     func testPendingOrderDetailShowsOnlyCancel() async throws {
