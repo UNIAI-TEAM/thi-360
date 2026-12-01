@@ -237,7 +237,7 @@ class LockPasswordFallbackTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag(LockTestTags.ENABLE_PROMPT_SCREEN).assertDoesNotExist()
-        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.Home)).assertIsDisplayed()
+        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.MyExams)).assertIsDisplayed()
         assertEquals("", activeDraft.oldPasswordState.text.toString())
         assertEquals("", activeDraft.newPasswordState.text.toString())
         assertEquals("", activeDraft.confirmPasswordState.text.toString())

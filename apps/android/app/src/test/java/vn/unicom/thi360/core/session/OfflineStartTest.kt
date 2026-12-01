@@ -76,7 +76,7 @@ class OfflineStartTest {
         composeRule.waitForIdle()
 
         assertNotNull("Offline cold start must preserve stored tokens", tokenStore.read())
-        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.Home)).assertIsDisplayed()
+        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.MyExams)).assertIsDisplayed()
         composeRule.onNodeWithTag(LoginTestTags.OFFLINE_BANNER).assertIsDisplayed()
         composeRule.onNodeWithTag(LoginTestTags.OFFLINE_RETRY_BUTTON)
             .assertIsDisplayed()

@@ -110,8 +110,8 @@ class LoginFlowTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.Home)).assertIsDisplayed()
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Home)).assertIsSelected()
+        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.MyExams)).assertIsDisplayed()
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).assertIsSelected()
         assertNotNull(persistentTokenStore.read())
 
         val loginReq = server.requests("POST", "/api/v1/auth/mobile/login").single()
@@ -121,7 +121,7 @@ class LoginFlowTest {
         composeRule.runOnIdle { launchGeneration = 2 }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.Home)).assertIsDisplayed()
+        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.MyExams)).assertIsDisplayed()
         composeRule.onNodeWithTag(LoginTestTags.IDENTIFIER_FIELD).assertDoesNotExist()
         assertNotNull(persistentTokenStore.read())
     }
@@ -233,7 +233,7 @@ class LoginFlowTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("account_draft_input").assertTextContains("alpha-draft-note")
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Home)).performClick()
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         composeRule.waitForIdle()
 
         val controller = checkNotNull(observedNavController)
@@ -244,7 +244,7 @@ class LoginFlowTest {
             routesAfterSwitching.distinct(),
             routesAfterSwitching,
         )
-        assertEquals(Destination.Home.route, controller.graph.startDestinationRoute)
+        assertEquals(Destination.MyExams.route, controller.graph.startDestinationRoute)
 
         runBlocking { stack.sessionManager.logout() }
         composeRule.waitUntil(timeoutMillis = 5_000) {

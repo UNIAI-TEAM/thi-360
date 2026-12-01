@@ -173,7 +173,7 @@ fun AppRoot(
             brandPalette = brandPalette,
             onSelectLocale = onSelectLocale,
             onSelectThemeMode = onSelectThemeMode,
-            navController = navController ?: rememberNavController(),
+            navController = navController ?: rememberShellNavController(),
             startDestination = startDestination,
             accountContent = accountContent,
             extraDestinations = extraDestinations,
@@ -753,12 +753,12 @@ internal fun AppSessionContent(
 
     key(sessionGeneration) {
         shellSaveableStateHolder.SaveableStateProvider("shell_$sessionGeneration") {
-        val shellNavController = navController ?: rememberNavController()
+        val shellNavController = navController ?: rememberShellNavController()
         if (navController == null) {
             val bundleToRestore = savedShellNavState
             if (bundleToRestore != null) {
                 remember(shellNavController, bundleToRestore) {
-                    shellNavController.restoreState(bundleToRestore)
+                    shellNavController.restoreShellState(bundleToRestore)
                     savedShellNavState = null
                     true
                 }
@@ -801,7 +801,7 @@ internal fun AppSessionContent(
                         }
                     }
                 } else if (nextState !is SessionState.SignedOut && sameGeneration) {
-                    savedShellNavState = shellNavController.saveState()
+                    savedShellNavState = shellNavController.saveShellState()
                 }
             }
         }

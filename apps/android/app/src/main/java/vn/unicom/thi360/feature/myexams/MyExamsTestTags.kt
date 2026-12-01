@@ -9,6 +9,7 @@ object MyExamsTestTags {
     const val SECTION_HEADER = "my_exams_section_header"
     const val SECTION_COUNT = "my_exams_section_count"
     const val EXPLORE_BUTTON = "my_exams_explore_button"
+    const val MORE_EXAMS_BUTTON = "my_exams_more_exams_button"
     const val EMPTY_STATE = "my_exams_empty_state"
     const val EMPTY_EXPLORE_BUTTON = "my_exams_empty_explore_button"
     const val ERROR_STATE = "my_exams_error_state"

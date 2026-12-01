@@ -147,7 +147,7 @@ class OtpScreenTest {
             stack.sessionManager.state.value is SessionState.Active
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.Home)).assertIsDisplayed()
+        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.MyExams)).assertIsDisplayed()
         assertNotNull(tokenStore.read())
     }
 

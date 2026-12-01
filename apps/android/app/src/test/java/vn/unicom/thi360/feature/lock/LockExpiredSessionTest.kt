@@ -162,7 +162,7 @@ class LockExpiredSessionTest {
         assertEquals(SessionState.Active(username = "student.offline", isOffline = true), sessionManager.state.value)
         assertEquals(BiometricState.On, controller.state.value)
         assertTrue(vault.hasWrappedToken())
-        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.Home)).assertIsDisplayed()
+        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.MyExams)).assertIsDisplayed()
         composeRule.onNodeWithTag(LoginTestTags.OFFLINE_BANNER).assertIsDisplayed()
     }
 }
