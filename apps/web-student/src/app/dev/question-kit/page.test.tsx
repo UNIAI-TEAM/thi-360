@@ -67,4 +67,17 @@ describe("trang thử /dev/question-kit", () => {
     expect(richSample.querySelector(".katex")).toBeTruthy();
     expect(richSample.querySelector('img[src="/logo.svg"]')).toBeTruthy();
   });
+
+  it("hỗ trợ lọc mẫu theo tham số truy vấn ?samples=", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    const prevUrl = `${window.location.pathname}${window.location.search}`;
+    window.history.replaceState(null, "", "/dev/question-kit?samples=matching,matchingRich");
+    try {
+      renderWithProviders(<QuestionKitPage />);
+      const keys = Array.from(document.querySelectorAll("[data-sample]")).map((el) => el.getAttribute("data-sample"));
+      expect(keys).toEqual(["matching", "matchingRich"]);
+    } finally {
+      window.history.replaceState(null, "", prevUrl);
+    }
+  });
 });

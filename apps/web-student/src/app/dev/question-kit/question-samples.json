@@ -544,6 +544,143 @@
       }
     },
     {
+      "key": "essay",
+      "question": {
+        "id": "demo-essay",
+        "displayNo": 27,
+        "points": 25,
+        "stem": "<p>Phân tích hình tượng người lính trong bài thơ đã học. Nêu rõ luận điểm và dẫn chứng.</p>",
+        "body": {
+          "type": "ESSAY",
+          "wordLimit": 20
+        }
+      },
+      "submitted": {
+        "html": "<p>Hình tượng người lính trong bài thơ hiện lên giản dị mà kiên cường. Trước hết, đó là những con người sinh ra từ làng quê nghèo, mang theo nỗi nhớ nhà nhưng vẫn lên đường vì lý tưởng chung.</p><p>Bên cạnh đó, tình đồng đội là điểm sáng xuyên suốt: cái nắm tay giữa những ngày giá rét đã trở thành sức mạnh nâng đỡ họ qua mọi gian khổ của chiến trường.</p><p>Tóm lại, người lính hiện lên như biểu tượng cho vẻ đẹp của tinh thần yêu nước và lòng nhân hậu của dân tộc.</p>",
+        "wordCount": 86
+      },
+      "review": {
+        "solutionHtml": "<p>Bài văn tốt nêu rõ luận điểm ở mở bài, mỗi đoạn thân bài có dẫn chứng cụ thể từ văn bản và kết bài khái quát lại vẻ đẹp của hình tượng người lính.</p>",
+        "outcome": "PARTIAL",
+        "earned": 20,
+        "max": 25,
+        "essay": {
+          "state": "GRADED",
+          "wordCount": 86,
+          "criteria": [
+            {
+              "description": "Nêu đúng luận điểm",
+              "earned": 8,
+              "max": 10
+            },
+            {
+              "description": "Dẫn chứng phù hợp",
+              "earned": 7,
+              "max": 10
+            },
+            {
+              "description": "Diễn đạt, trình bày",
+              "earned": 5,
+              "max": 5
+            }
+          ],
+          "comment": "Bài viết mạch lạc, cần thêm dẫn chứng cụ thể từ văn bản."
+        }
+      }
+    },
+    {
+      "key": "set",
+      "question": {
+        "id": "demo-set",
+        "displayNo": 31,
+        "points": 2,
+        "body": {
+          "type": "QUESTION_SET",
+          "blankNumberStart": 1,
+          "passage": "<p>Đọc đoạn trích và bảng số liệu dưới đây, rồi trả lời các câu hỏi.</p><figure class=\"data-table\"><figcaption>TRỊ GIÁ XUẤT, NHẬP KHẨU CỦA HOA KÌ</figcaption><table><thead><tr><th scope=\"col\">Năm</th><th scope=\"col\">2000</th><th scope=\"col\">2020</th></tr></thead><tbody><tr><th scope=\"row\">Xuất khẩu</th><td class=\"num\">1096,1</td><td class=\"num\">2148,6</td></tr><tr><th scope=\"row\">Nhập khẩu</th><td class=\"num\">1477,2</td><td class=\"num\">2776,1</td></tr></tbody></table><p class=\"figure-note\">Đơn vị: Tỉ USD</p><p class=\"figure-source\">Nguồn: World Bank, 2022</p></figure><p>Ngoại thương của Hoa Kì tăng đều trong hai thập kỷ, trong đó nhập khẩu luôn lớn hơn xuất khẩu.</p><p>Ngoại thương của Hoa Kì tăng đều trong hai thập kỷ, trong đó nhập khẩu luôn lớn hơn xuất khẩu.</p><p>Ngoại thương của Hoa Kì tăng đều trong hai thập kỷ, trong đó nhập khẩu luôn lớn hơn xuất khẩu.</p><p>Ngoại thương của Hoa Kì tăng đều trong hai thập kỷ, trong đó nhập khẩu luôn lớn hơn xuất khẩu.</p><p>Ngoại thương của Hoa Kì tăng đều trong hai thập kỷ, trong đó nhập khẩu luôn lớn hơn xuất khẩu.</p><p>Ngoại thương của Hoa Kì tăng đều trong hai thập kỷ, trong đó nhập khẩu luôn lớn hơn xuất khẩu.</p>",
+          "childIds": [
+            "demo-set-a",
+            "demo-set-b"
+          ]
+        }
+      },
+      "children": [
+        {
+          "id": "demo-set-a",
+          "displayNo": 31,
+          "points": 1,
+          "stem": "<p>Theo đoạn trích, nhận định nào đúng?</p>",
+          "body": {
+            "type": "SINGLE_CHOICE",
+            "options": [
+              {
+                "id": "s1",
+                "content": "<p><span class=\"math-inline\">\\(\\frac{3}{4}\\)</span></p>",
+                "correct": true
+              },
+              {
+                "id": "s2",
+                "content": "<p><span class=\"math-inline\">\\(\\frac{1}{2}\\)</span></p>"
+              },
+              {
+                "id": "s3",
+                "content": "<p><span class=\"math-inline\">\\(-\\frac{1}{4}\\)</span></p>"
+              },
+              {
+                "id": "s4",
+                "content": "<p>Không tồn tại giới hạn</p>"
+              }
+            ]
+          }
+        },
+        {
+          "id": "demo-set-b",
+          "displayNo": 32,
+          "points": 1,
+          "stem": "<p>Số liệu nào của năm 2020 được nêu trong bảng (đơn vị tỉ USD)?</p>",
+          "body": {
+            "type": "SHORT_ANSWER",
+            "answers": [
+              "56",
+              "56 phút"
+            ],
+            "inputHint": "Số nguyên, không ghi đơn vị",
+            "answerFormat": "INTEGER"
+          }
+        }
+      ],
+      "submitted": {
+        "children": {
+          "demo-set-a": {
+            "optionId": "s1"
+          },
+          "demo-set-b": {
+            "text": "2148,6"
+          }
+        }
+      },
+      "review": {
+        "solutionHtml": "<p>Đọc kỹ bảng số liệu rồi lần lượt đối chiếu từng câu con.</p>",
+        "outcome": "PARTIAL",
+        "earned": 1,
+        "max": 2,
+        "children": {
+          "demo-set-a": {
+            "solutionHtml": "<p>Nhận định đúng là phương án đầu tiên.</p>",
+            "outcome": "CORRECT",
+            "earned": 1,
+            "max": 1
+          },
+          "demo-set-b": {
+            "solutionHtml": "<p>Số liệu năm 2020 trong bảng: xuất khẩu 2148,6, nhập khẩu 2776,1 (tỉ USD).</p>",
+            "outcome": "WRONG",
+            "earned": 0,
+            "max": 1
+          }
+        }
+      }
+    },
+    {
       "key": "matchingRich",
       "question": {
         "id": "demo-match-rich",
@@ -688,143 +825,6 @@
             "outcome": "BLANK",
             "earned": 0,
             "max": 0.25
-          }
-        }
-      }
-    },
-    {
-      "key": "essay",
-      "question": {
-        "id": "demo-essay",
-        "displayNo": 27,
-        "points": 25,
-        "stem": "<p>Phân tích hình tượng người lính trong bài thơ đã học. Nêu rõ luận điểm và dẫn chứng.</p>",
-        "body": {
-          "type": "ESSAY",
-          "wordLimit": 20
-        }
-      },
-      "submitted": {
-        "html": "<p>Hình tượng người lính trong bài thơ hiện lên giản dị mà kiên cường. Trước hết, đó là những con người sinh ra từ làng quê nghèo, mang theo nỗi nhớ nhà nhưng vẫn lên đường vì lý tưởng chung.</p><p>Bên cạnh đó, tình đồng đội là điểm sáng xuyên suốt: cái nắm tay giữa những ngày giá rét đã trở thành sức mạnh nâng đỡ họ qua mọi gian khổ của chiến trường.</p><p>Tóm lại, người lính hiện lên như biểu tượng cho vẻ đẹp của tinh thần yêu nước và lòng nhân hậu của dân tộc.</p>",
-        "wordCount": 86
-      },
-      "review": {
-        "solutionHtml": "<p>Bài văn tốt nêu rõ luận điểm ở mở bài, mỗi đoạn thân bài có dẫn chứng cụ thể từ văn bản và kết bài khái quát lại vẻ đẹp của hình tượng người lính.</p>",
-        "outcome": "PARTIAL",
-        "earned": 20,
-        "max": 25,
-        "essay": {
-          "state": "GRADED",
-          "wordCount": 86,
-          "criteria": [
-            {
-              "description": "Nêu đúng luận điểm",
-              "earned": 8,
-              "max": 10
-            },
-            {
-              "description": "Dẫn chứng phù hợp",
-              "earned": 7,
-              "max": 10
-            },
-            {
-              "description": "Diễn đạt, trình bày",
-              "earned": 5,
-              "max": 5
-            }
-          ],
-          "comment": "Bài viết mạch lạc, cần thêm dẫn chứng cụ thể từ văn bản."
-        }
-      }
-    },
-    {
-      "key": "set",
-      "question": {
-        "id": "demo-set",
-        "displayNo": 31,
-        "points": 2,
-        "body": {
-          "type": "QUESTION_SET",
-          "blankNumberStart": 1,
-          "passage": "<p>Đọc đoạn trích và bảng số liệu dưới đây, rồi trả lời các câu hỏi.</p><figure class=\"data-table\"><figcaption>TRỊ GIÁ XUẤT, NHẬP KHẨU CỦA HOA KÌ</figcaption><table><thead><tr><th scope=\"col\">Năm</th><th scope=\"col\">2000</th><th scope=\"col\">2020</th></tr></thead><tbody><tr><th scope=\"row\">Xuất khẩu</th><td class=\"num\">1096,1</td><td class=\"num\">2148,6</td></tr><tr><th scope=\"row\">Nhập khẩu</th><td class=\"num\">1477,2</td><td class=\"num\">2776,1</td></tr></tbody></table><p class=\"figure-note\">Đơn vị: Tỉ USD</p><p class=\"figure-source\">Nguồn: World Bank, 2022</p></figure><p>Ngoại thương của Hoa Kì tăng đều trong hai thập kỷ, trong đó nhập khẩu luôn lớn hơn xuất khẩu.</p><p>Ngoại thương của Hoa Kì tăng đều trong hai thập kỷ, trong đó nhập khẩu luôn lớn hơn xuất khẩu.</p><p>Ngoại thương của Hoa Kì tăng đều trong hai thập kỷ, trong đó nhập khẩu luôn lớn hơn xuất khẩu.</p><p>Ngoại thương của Hoa Kì tăng đều trong hai thập kỷ, trong đó nhập khẩu luôn lớn hơn xuất khẩu.</p><p>Ngoại thương của Hoa Kì tăng đều trong hai thập kỷ, trong đó nhập khẩu luôn lớn hơn xuất khẩu.</p><p>Ngoại thương của Hoa Kì tăng đều trong hai thập kỷ, trong đó nhập khẩu luôn lớn hơn xuất khẩu.</p>",
-          "childIds": [
-            "demo-set-a",
-            "demo-set-b"
-          ]
-        }
-      },
-      "children": [
-        {
-          "id": "demo-set-a",
-          "displayNo": 31,
-          "points": 1,
-          "stem": "<p>Theo đoạn trích, nhận định nào đúng?</p>",
-          "body": {
-            "type": "SINGLE_CHOICE",
-            "options": [
-              {
-                "id": "s1",
-                "content": "<p><span class=\"math-inline\">\\(\\frac{3}{4}\\)</span></p>",
-                "correct": true
-              },
-              {
-                "id": "s2",
-                "content": "<p><span class=\"math-inline\">\\(\\frac{1}{2}\\)</span></p>"
-              },
-              {
-                "id": "s3",
-                "content": "<p><span class=\"math-inline\">\\(-\\frac{1}{4}\\)</span></p>"
-              },
-              {
-                "id": "s4",
-                "content": "<p>Không tồn tại giới hạn</p>"
-              }
-            ]
-          }
-        },
-        {
-          "id": "demo-set-b",
-          "displayNo": 32,
-          "points": 1,
-          "stem": "<p>Số liệu nào của năm 2020 được nêu trong bảng (đơn vị tỉ USD)?</p>",
-          "body": {
-            "type": "SHORT_ANSWER",
-            "answers": [
-              "56",
-              "56 phút"
-            ],
-            "inputHint": "Số nguyên, không ghi đơn vị",
-            "answerFormat": "INTEGER"
-          }
-        }
-      ],
-      "submitted": {
-        "children": {
-          "demo-set-a": {
-            "optionId": "s1"
-          },
-          "demo-set-b": {
-            "text": "2148,6"
-          }
-        }
-      },
-      "review": {
-        "solutionHtml": "<p>Đọc kỹ bảng số liệu rồi lần lượt đối chiếu từng câu con.</p>",
-        "outcome": "PARTIAL",
-        "earned": 1,
-        "max": 2,
-        "children": {
-          "demo-set-a": {
-            "solutionHtml": "<p>Nhận định đúng là phương án đầu tiên.</p>",
-            "outcome": "CORRECT",
-            "earned": 1,
-            "max": 1
-          },
-          "demo-set-b": {
-            "solutionHtml": "<p>Số liệu năm 2020 trong bảng: xuất khẩu 2148,6, nhập khẩu 2776,1 (tỉ USD).</p>",
-            "outcome": "WRONG",
-            "earned": 0,
-            "max": 1
           }
         }
       }

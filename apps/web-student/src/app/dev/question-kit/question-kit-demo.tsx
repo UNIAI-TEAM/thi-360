@@ -4,11 +4,33 @@ import { Card, cn, focusRing } from "@thi360/ui";
 import { Question, type AnswerValue, type QuestionProps } from "@thi360/ui/question";
 import { normalizeUiLocale } from "@thi360/web-kit/preferences";
 import { useLocale } from "next-intl";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { KIT_CHROME, KIT_SAMPLES } from "./samples";
 
 type Mode = "answer" | "review";
 type MatchUi = NonNullable<QuestionProps["matchUi"]>;
+
+function subscribeNoop() {
+  return () => {};
+}
+
+function getClientSearch(): string {
+  return typeof window === "undefined" ? "" : window.location.search;
+}
+
+function getServerSearch(): string {
+  return "";
+}
+
+function parseSampleKeys(search: string): Set<string> | null {
+  const raw = new URLSearchParams(search).get("samples");
+  if (!raw) return null;
+  const keys = raw
+    .split(",")
+    .map((key) => key.trim())
+    .filter(Boolean);
+  return keys.length > 0 ? new Set(keys) : null;
+}
 
 /**
  * Trang thử bộ thành phần câu hỏi `@thi360/ui/question`: đủ 8 dạng, hai chế độ (làm bài, xem lại).
@@ -21,9 +43,12 @@ export function QuestionKitDemo() {
   const [matchUi, setMatchUi] = useState<MatchUi>("select");
   const [answers, setAnswers] = useState<Record<string, AnswerValue | null>>({});
   const [flags, setFlags] = useState<Record<string, boolean>>({});
+  const search = useSyncExternalStore(subscribeNoop, getClientSearch, getServerSearch);
+  const allowedKeys = parseSampleKeys(search);
+  const samples = allowedKeys ? KIT_SAMPLES.filter((sample) => allowedKeys.has(sample.key)) : KIT_SAMPLES;
 
   return (
-    <main className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-6 py-6 max-[360px]:px-3">
+    <main className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-6 py-6 max-[360px]:px-2">
       <header className="flex flex-col gap-2">
         <h1 className="text-page-title font-bold text-text">{chrome.title}</h1>
         <p className="text-body text-text-secondary">{chrome.intro}</p>
@@ -48,10 +73,10 @@ export function QuestionKitDemo() {
           ]}
         />
       </div>
-      {KIT_SAMPLES.map((sample) => {
+      {samples.map((sample) => {
         const value = mode === "review" ? sample.submitted : (answers[sample.key] ?? null);
         return (
-          <Card key={sample.key} data-sample={sample.key} className="flex min-w-0 flex-col gap-4 max-[360px]:p-3">
+          <Card key={sample.key} data-sample={sample.key} className="flex min-w-0 flex-col gap-4 max-[360px]:p-2">
             <Question
               question={sample.question}
               mode={mode}
@@ -104,7 +129,7 @@ function Segmented<T extends string>({
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
           className={cn(
-            "h-10 rounded-lg border border-border bg-surface px-3.5 text-label font-semibold text-text-secondary hover:border-border-strong aria-pressed:border-primary-text aria-pressed:bg-success-bg aria-pressed:text-primary-text",
+            "min-h-10 rounded-lg border border-border bg-surface px-3.5 py-1.5 text-label font-semibold text-text-secondary hover:border-border-strong aria-pressed:border-primary-text aria-pressed:bg-success-bg aria-pressed:text-primary-text max-[360px]:px-2.5",
             focusRing,
           )}
         >
