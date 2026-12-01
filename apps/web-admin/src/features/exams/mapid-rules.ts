@@ -175,7 +175,18 @@ export function mapidViewMode(section: ExamSection): MapidMode | null {
 
 /** Số câu của một nhóm trong môn của nó: số cố định, tỷ lệ đã giải, hoặc phần còn lại với nhóm lấy phần còn lại. */
 function unitsInSection(section: Pick<ExamSection, "questionCount" | "blocks">, block: QuestionBlock): number | null {
-  return block.omitted === true ? configuredCount(block) : resolveCounts(section).of(block.id);
+  if (block.omitted === true) return configuredCount(block);
+  if (block.questionPercent === undefined && !isSetBlock(block) && configuredCount(block) === null) {
+    // 9 kỳ (R1-5): một nhóm lấy phần còn lại khác không bị trừ khỏi mẫu số của nhóm đang xét.
+    const isolated: Pick<ExamSection, "questionCount" | "blocks"> = {
+      questionCount: section.questionCount,
+      blocks: section.blocks.filter(
+        (other) => other.id === block.id || other.questionPercent !== undefined || isSetBlock(other) || configuredCount(other) !== null,
+      ),
+    };
+    return resolveCounts(isolated).of(block.id);
+  }
+  return resolveCounts(section).of(block.id);
 }
 
 interface GroupSize {

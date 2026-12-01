@@ -173,7 +173,7 @@ function isAssignmentTarget(expr: ts.Expression): boolean {
   // Ví dụ `({ a: block.questionCount } = rhs)` hoặc `[block.questionCount] = rhs`: bên trong destructuring assignment target.
   let ancestor: ts.Node | undefined = current;
   while (ancestor && ancestor.parent) {
-    const p = ancestor.parent;
+    const p: ts.Node = ancestor.parent;
     if (ts.isPropertyAssignment(p) && p.initializer === ancestor && ts.isObjectLiteralExpression(p.parent)) {
       ancestor = p.parent;
       continue;

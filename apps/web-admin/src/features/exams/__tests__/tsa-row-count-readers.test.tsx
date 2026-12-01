@@ -96,6 +96,11 @@ function makePart(section: ExamSection): ExamPart {
   };
 }
 
+function makeContext(section: ExamSection) {
+  const part = makePart(section);
+  return { part, option: null, section, location: { partId: part.id, optionId: null, sectionId: section.id } };
+}
+
 describe("AC-11 render trực tiếp các màn đọc số câu dòng", () => {
   it("BlockEditor SINGLE_CHOICE 50/50 trên 9: không hiện ownMatrixNeedsCount, mẫu số ma trận dòng là 5 và 4, không thêm nhãn điểm", async () => {
     const user = userEvent.setup();
@@ -229,7 +234,7 @@ describe("AC-11 render trực tiếp các màn đọc số câu dòng", () => {
     const full = makeTsaMathSection([makePercentBlock("a", 50), makePercentBlock("b", 50)], subjectMatrix);
     const fullRender = renderWithProviders(
       <ExamStructureSubjectPanel
-        context={{ part: makePart(full), option: null, section: full }}
+        context={makeContext(full)}
         subjectName="Toán"
         axes={AXES}
         labels={LABELS}
@@ -247,7 +252,7 @@ describe("AC-11 render trực tiếp các màn đọc số câu dòng", () => {
     const short = makeTsaMathSection([makePercentBlock("a", 50), makePercentBlock("b", 40)], subjectMatrix);
     renderWithProviders(
       <ExamStructureSubjectPanel
-        context={{ part: makePart(short), option: null, section: short }}
+        context={makeContext(short)}
         subjectName="Toán"
         axes={AXES}
         labels={LABELS}
@@ -298,7 +303,7 @@ describe("AC-11 render trực tiếp các màn đọc số câu dòng", () => {
     };
     renderWithProviders(
       <PracticeReviewSubjectPanel
-        context={{ part: makePart(section), option: null, section }}
+        context={makeContext(section)}
         subjectName="Toán"
         axes={AXES}
         labels={LABELS}
