@@ -6878,7 +6878,12 @@ export interface components {
         ExamCheckAnswerQuota: {
             /** Format: int32 */
             achieved?: number;
+            answerFormats?: string[];
             answerType?: string;
+            /** @description Identity of the item: the answer type, then the sorted formats in braces */
+            key?: string;
+            /** @enum {string} */
+            operator?: "AT_LEAST";
             /** Format: int32 */
             required?: number;
         };
@@ -7454,6 +7459,11 @@ export interface components {
             criterion?: string;
             enforcement?: string;
             note?: string;
+            /**
+             * @description AT_LEAST on the row of an "at least" answer-type item; absent elsewhere
+             * @enum {string}
+             */
+            operator?: "AT_LEAST";
             /** @description Required count before the contribution of the dropped question was removed from required; null when nothing was dropped on this row */
             originalRequired?: number | null;
             required?: number;
@@ -7674,7 +7684,12 @@ export interface components {
         ExamPreviewSubjectQuotaRow: {
             /** Format: int32 */
             achieved?: number;
+            answerFormats?: string[];
             answerType?: string;
+            /** @description Identity of the item: the answer type, then the sorted formats in braces */
+            key?: string;
+            /** @enum {string} */
+            operator?: "AT_LEAST";
             /** Format: int32 */
             required?: number;
         };
@@ -10202,7 +10217,11 @@ export interface components {
              * @description Giá gốc, đồng
              */
             listPrice: number;
+            /** @description Điểm tối đa của bài (P-15); chỉ có khi kỳ có luật cấu trúc */
+            maxPoints?: number;
             name: string;
+            /** @description Các phần của bài theo thứ tự (P-15); chỉ có khi kỳ có luật cấu trúc */
+            parts?: components["schemas"]["ProductCardPart"][];
             /**
              * Format: int64
              * @description Giá phải trả sau khuyến mãi tự động, đồng
@@ -10220,6 +10239,14 @@ export interface components {
             summary?: string;
             /** Format: int32 */
             versionNo: number;
+        };
+        /** @description Một phần của bài trên thẻ (P-15) */
+        ProductCardPart: {
+            /** Format: int32 */
+            durationMinutes?: number;
+            name: string;
+            /** Format: int32 */
+            questionCount?: number;
         };
         /** @description Chi tiết sản phẩm (TM 10.1, 10.2, 16.4). Không có id hay nội dung câu hỏi, đáp án, lời giải. */
         ProductDetail: {
