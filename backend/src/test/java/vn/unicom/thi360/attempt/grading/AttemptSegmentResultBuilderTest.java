@@ -382,6 +382,137 @@ class AttemptSegmentResultBuilderTest {
         assertThat(segments.get(6).stats().pendingReviewCount()).isEqualTo(1);
     }
 
+    @Test
+    void scienceSegmentsAcrossQuestionSetClustersSumToPartScoreWithWholeOutcomes() {
+        UUID attemptId = UUID.randomUUID();
+        UUID partId = UUID.randomUUID();
+        AttemptPart part = closedPart(partId, attemptId, "KHOA_HOC", "Tư duy Khoa học", 2, new BigDecimal("40.00"), 40);
+
+        List<ItemOutcome> outcomesByPos = List.of(
+                // LY (1..14): 9 CORRECT, 3 WRONG, 2 BLANK
+                ItemOutcome.CORRECT, ItemOutcome.CORRECT, ItemOutcome.CORRECT, ItemOutcome.WRONG, ItemOutcome.BLANK,
+                ItemOutcome.CORRECT, ItemOutcome.CORRECT, ItemOutcome.CORRECT, ItemOutcome.WRONG, ItemOutcome.BLANK,
+                ItemOutcome.CORRECT, ItemOutcome.CORRECT, ItemOutcome.CORRECT, ItemOutcome.WRONG,
+                // HOA (15..27): 8 CORRECT, 3 WRONG, 2 BLANK
+                ItemOutcome.CORRECT, ItemOutcome.WRONG,
+                ItemOutcome.CORRECT, ItemOutcome.CORRECT, ItemOutcome.CORRECT, ItemOutcome.WRONG, ItemOutcome.BLANK,
+                ItemOutcome.CORRECT, ItemOutcome.CORRECT, ItemOutcome.CORRECT, ItemOutcome.WRONG, ItemOutcome.BLANK,
+                ItemOutcome.CORRECT,
+                // SINH (28..40): 8 CORRECT, 4 WRONG, 1 BLANK
+                ItemOutcome.CORRECT, ItemOutcome.CORRECT, ItemOutcome.WRONG, ItemOutcome.WRONG,
+                ItemOutcome.CORRECT, ItemOutcome.CORRECT, ItemOutcome.CORRECT, ItemOutcome.WRONG, ItemOutcome.BLANK,
+                ItemOutcome.CORRECT, ItemOutcome.CORRECT, ItemOutcome.CORRECT, ItemOutcome.WRONG);
+        assertThat(outcomesByPos).hasSize(40);
+
+        // Cluster sizes cross 14|15 (pos 11..16) and 27|28 (pos 27..31)
+        int[] clusterSizes = {5, 5, 6, 5, 5, 5, 5, 4};
+        QuestionType[] childTypes = {
+                QuestionType.SINGLE_CHOICE,
+                QuestionType.TRUE_FALSE,
+                QuestionType.MATCHING,
+                QuestionType.SHORT_ANSWER
+        };
+
+        List<AttemptItem> items = new ArrayList<>();
+        BigDecimal expectedPartScore = BigDecimal.ZERO;
+        int ord = 1;
+        int pos = 0;
+        for (int size : clusterSizes) {
+            UUID clusterId = UUID.randomUUID();
+            int clusterCorrect = 0;
+            List<AttemptItem> children = new ArrayList<>(size);
+            for (int c = 0; c < size; c++) {
+                ItemOutcome outcome = outcomesByPos.get(pos);
+                BigDecimal earned = outcome == ItemOutcome.CORRECT ? BigDecimal.ONE : BigDecimal.ZERO;
+                expectedPartScore = expectedPartScore.add(earned);
+                if (outcome == ItemOutcome.CORRECT) {
+                    clusterCorrect++;
+                }
+                children.add(gradedItem(
+                        attemptId,
+                        partId,
+                        clusterId,
+                        ord++,
+                        childTypes[pos % childTypes.length],
+                        1,
+                        BigDecimal.ONE,
+                        earned,
+                        outcome,
+                        Map.of("exactFraction", outcome == ItemOutcome.CORRECT ? "1" : "0")));
+                pos++;
+            }
+            ItemOutcome parentOutcome = clusterCorrect == size
+                    ? ItemOutcome.CORRECT
+                    : (clusterCorrect == 0 ? ItemOutcome.WRONG : ItemOutcome.PARTIAL);
+            items.add(gradedItem(
+                    attemptId,
+                    partId,
+                    clusterId,
+                    null,
+                    ord++,
+                    QuestionType.QUESTION_SET,
+                    0,
+                    BigDecimal.valueOf(size),
+                    BigDecimal.valueOf(clusterCorrect),
+                    parentOutcome,
+                    Map.of()));
+            items.addAll(children);
+        }
+
+        PublishedVersion version = versionWithParts(List.of(partWithSegments("KHOA_HOC", List.of(
+                new Segment("LY", "Vật lí", 1, 14, 14, new BigDecimal("14.00")),
+                new Segment("HOA", "Hóa học", 15, 27, 13, new BigDecimal("13.00")),
+                new Segment("SINH", "Sinh học", 28, 40, 13, new BigDecimal("13.00"))))));
+
+        List<SegmentResultView> segments = builder.build(Optional.of(version), List.of(part), items);
+        assertThat(segments).hasSize(3);
+
+        SegmentResultView ly = segments.get(0);
+        assertThat(ly.code()).isEqualTo("LY");
+        assertThat(ly.fromPosition()).isEqualTo(1);
+        assertThat(ly.toPosition()).isEqualTo(14);
+        assertThat(ly.pendingReview()).isFalse();
+        assertThat(ly.score()).isEqualByComparingTo("9.00");
+        assertThat(ly.maxPoints()).isEqualByComparingTo("14.00");
+        assertThat(ly.stats().correctCount()).isEqualTo(9);
+        assertThat(ly.stats().partialCount()).isZero();
+        assertThat(ly.stats().wrongCount()).isEqualTo(3);
+        assertThat(ly.stats().blankCount()).isEqualTo(2);
+        assertThat(ly.stats().totalCount()).isEqualTo(14);
+
+        SegmentResultView hoa = segments.get(1);
+        assertThat(hoa.code()).isEqualTo("HOA");
+        assertThat(hoa.fromPosition()).isEqualTo(15);
+        assertThat(hoa.toPosition()).isEqualTo(27);
+        assertThat(hoa.pendingReview()).isFalse();
+        assertThat(hoa.score()).isEqualByComparingTo("8.00");
+        assertThat(hoa.maxPoints()).isEqualByComparingTo("13.00");
+        assertThat(hoa.stats().correctCount()).isEqualTo(8);
+        assertThat(hoa.stats().partialCount()).isZero();
+        assertThat(hoa.stats().wrongCount()).isEqualTo(3);
+        assertThat(hoa.stats().blankCount()).isEqualTo(2);
+        assertThat(hoa.stats().totalCount()).isEqualTo(13);
+
+        SegmentResultView sinh = segments.get(2);
+        assertThat(sinh.code()).isEqualTo("SINH");
+        assertThat(sinh.fromPosition()).isEqualTo(28);
+        assertThat(sinh.toPosition()).isEqualTo(40);
+        assertThat(sinh.pendingReview()).isFalse();
+        assertThat(sinh.score()).isEqualByComparingTo("8.00");
+        assertThat(sinh.maxPoints()).isEqualByComparingTo("13.00");
+        assertThat(sinh.stats().correctCount()).isEqualTo(8);
+        assertThat(sinh.stats().partialCount()).isZero();
+        assertThat(sinh.stats().wrongCount()).isEqualTo(4);
+        assertThat(sinh.stats().blankCount()).isEqualTo(1);
+        assertThat(sinh.stats().totalCount()).isEqualTo(13);
+
+        BigDecimal segmentScoreSum = ly.score().add(hoa.score()).add(sinh.score());
+        BigDecimal segmentMaxSum = ly.maxPoints().add(hoa.maxPoints()).add(sinh.maxPoints());
+        assertThat(segmentScoreSum).isEqualByComparingTo("25.00");
+        assertThat(segmentScoreSum).isEqualByComparingTo(expectedPartScore);
+        assertThat(segmentMaxSum).isEqualByComparingTo(part.getMaxPoints());
+    }
+
     private static AttemptPart closedPart(
             UUID partId, UUID attemptId, String code, String name, int ord, BigDecimal max, int reqCount) {
         AttemptPart p = AttemptPart.createPending(partId, attemptId, code, name, ord, 60, reqCount, max, 1L);
