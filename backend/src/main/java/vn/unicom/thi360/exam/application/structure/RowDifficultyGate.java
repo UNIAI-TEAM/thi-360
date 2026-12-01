@@ -47,19 +47,37 @@ final class RowDifficultyGate {
 
     /** {@code stored} is null for a subject the saved structure does not have. */
     static List<Breach> find(KindSections.Located stored, KindSections.Located effective) {
+        return find(stored, effective, Set.of(), Set.of());
+    }
+
+    static List<Breach> find(KindSections.Located stored, KindSections.Located effective,
+            Set<String> subjectDropped, Set<String> subjectStoredEntered) {
         Budget before = stored == null ? new Budget(Map.of(), false, Set.of(), Map.of()) : budget(stored);
         Budget after = budget(effective);
         List<Breach> found = new ArrayList<>();
         for (Map.Entry<String, Integer> level : after.taken().entrySet()) {
             String code = level.getKey();
             int rows = level.getValue();
-            if (rows > 0 && before.entered().contains(code) && !after.entered().contains(code)) {
+            boolean dropped = !after.entered().contains(code)
+                    && (before.entered().contains(code)
+                            || subjectDropped.contains(code)
+                            || (subjectStoredEntered.contains(code)
+                                    && rows > before.taken().getOrDefault(code, 0)));
+            if (rows > 0 && dropped) {
                 found.add(new Breach(code, 0, rows));
             } else if (after.excess(code) > before.excess(code)) {
                 found.add(new Breach(code, after.cap(code), rows));
             }
         }
         return found;
+    }
+
+    static Set<String> entered(KindSections.Located located) {
+        Set<String> entered = new HashSet<>();
+        declared(located.section().matrix()).forEach(value -> {
+            if (value.value().signum() > 0) entered.add(value.code());
+        });
+        return entered;
     }
 
     private static Budget budget(KindSections.Located located) {
@@ -72,10 +90,7 @@ final class RowDifficultyGate {
         });
         long total = subject.values().stream().mapToLong(Integer::longValue).sum();
         boolean full = !subject.isEmpty() && count != null && total == count;
-        Set<String> entered = new HashSet<>();
-        declared(matrix).forEach(value -> {
-            if (value.value().signum() > 0) entered.add(value.code());
-        });
+        Set<String> entered = entered(located);
         ResolvedCounts counts = BlockCounts.resolve(located.section(), count);
         Map<String, Integer> taken = new LinkedHashMap<>();
         for (QuestionBlock block : located.section().blocks()) {

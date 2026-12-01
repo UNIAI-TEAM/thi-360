@@ -2,8 +2,11 @@ package vn.unicom.thi360.exam.application.structure;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
@@ -73,15 +76,49 @@ public final class KindStructureRuleSet {
         }
         List<KindSections.Located> before = stored == null ? List.of() : KindSections.of(stored);
         List<KindSections.Located> after = KindSections.of(doc);
-        KindSections.Located[] paired = rules.rowDifficultyGateOnSave() ? pair(before, after) : null;
+        boolean gate = rules.rowDifficultyGateOnSave() && stored != doc;
+        KindSections.Located[] paired = gate ? pair(before, after) : null;
+        Map<String, Set<String>> storedBySubject = new HashMap<>();
+        Map<String, Set<String>> droppedBySubject = new HashMap<>();
+        if (gate) {
+            subjectDifficultyChanges(before, after, paired, storedBySubject, droppedBySubject);
+        }
         for (int i = 0; i < after.size(); i++) {
             KindSections.Located located = after.get(i);
             run.section(located);
-            if (paired != null) {
-                run.rowDifficulty(paired[i], located);
+            if (gate) {
+                String subject = located.section().subjectCode();
+                run.rowDifficulty(paired[i], located,
+                        subject == null ? Set.of() : droppedBySubject.getOrDefault(subject, Set.of()),
+                        subject == null ? Set.of() : storedBySubject.getOrDefault(subject, Set.of()));
             }
         }
         return List.copyOf(run.found);
+    }
+
+    private static void subjectDifficultyChanges(List<KindSections.Located> before, List<KindSections.Located> after,
+            KindSections.Located[] paired, Map<String, Set<String>> storedBySubject,
+            Map<String, Set<String>> droppedBySubject) {
+        Map<KindSections.Located, KindSections.Located> pairedAfter = new IdentityHashMap<>();
+        for (int i = 0; i < after.size(); i++) {
+            if (paired[i] != null) {
+                pairedAfter.put(paired[i], after.get(i));
+            }
+        }
+        for (KindSections.Located prev : before) {
+            String subject = prev.section().subjectCode();
+            if (subject == null) continue;
+            Set<String> prevEntered = RowDifficultyGate.entered(prev);
+            if (prevEntered.isEmpty()) continue;
+            storedBySubject.computeIfAbsent(subject, unused -> new HashSet<>()).addAll(prevEntered);
+            KindSections.Located matchedAfter = pairedAfter.get(prev);
+            Set<String> kept = matchedAfter == null ? Set.of() : RowDifficultyGate.entered(matchedAfter);
+            for (String code : prevEntered) {
+                if (!kept.contains(code)) {
+                    droppedBySubject.computeIfAbsent(subject, unused -> new HashSet<>()).add(code);
+                }
+            }
+        }
     }
 
     private static boolean missingDuration(ExamContext ctx, ExamStructureDocument doc) {
@@ -453,8 +490,9 @@ public final class KindStructureRuleSet {
         return false;
     }
 
-    private void rowDifficulty(KindSections.Located stored, KindSections.Located effective) {
-        for (RowDifficultyGate.Breach breach : RowDifficultyGate.find(stored, effective)) {
+    private void rowDifficulty(KindSections.Located stored, KindSections.Located effective,
+            Set<String> subjectDropped, Set<String> subjectStored) {
+        for (RowDifficultyGate.Breach breach : RowDifficultyGate.find(stored, effective, subjectDropped, subjectStored)) {
             save("SECTION_ROW_DIFFICULTY_MISMATCH", effective.section(), null, "matrix.byDifficulty",
                     breach.difficultyCode(), String.valueOf(breach.cap()), String.valueOf(breach.rows()));
         }
