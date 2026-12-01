@@ -1,0 +1,243 @@
+{
+  "sha": "462975a8",
+  "host": "http://nginx",
+  "users": 1000,
+  "scenario": "choice-burst",
+  "network": {
+    "rttMs": 0.130407,
+    "mbps": 1478.4361176844056
+  },
+  "steps": {
+    "login": {
+      "count": 1000,
+      "errorsByStatus": {},
+      "p50": 57.657274,
+      "p95": 84.99907739999999,
+      "p99": 100.90472201
+    },
+    "token_refresh": {
+      "count": 3434,
+      "errorsByStatus": {},
+      "p50": 31.727876000000002,
+      "p95": 553.8015878999998,
+      "p99": 816.3488162800002
+    },
+    "me_exams": {
+      "count": 1000,
+      "errorsByStatus": {},
+      "p50": 13.835943499999999,
+      "p95": 22.9936638,
+      "p99": 34.31890713999999
+    },
+    "prepare": {
+      "count": 2000,
+      "errorsByStatus": {},
+      "p50": 12.8323335,
+      "p95": 320.10521215,
+      "p99": 482.92298601
+    },
+    "start": {
+      "count": 1099,
+      "errorsByStatus": {
+        "401": 99
+      },
+      "p50": 23.588063,
+      "p95": 48.93956419999998,
+      "p99": 73.21339399999998
+    },
+    "state_poll": {
+      "count": 2000,
+      "errorsByStatus": {},
+      "p50": 12.752775499999998,
+      "p95": 24.7848528,
+      "p99": 35.99964554
+    },
+    "claim_session": {
+      "count": 1000,
+      "errorsByStatus": {},
+      "p50": 11.458515,
+      "p95": 20.935109149999995,
+      "p99": 32.30165954999999
+    },
+    "asset_image": {
+      "count": 0,
+      "errorsByStatus": {},
+      "p50": null,
+      "p95": null,
+      "p99": null
+    },
+    "audio_open": {
+      "count": 0,
+      "errorsByStatus": {},
+      "p50": null,
+      "p95": null,
+      "p99": null
+    },
+    "audio_full": {
+      "count": 0,
+      "errorsByStatus": {},
+      "p50": null,
+      "p95": null,
+      "p99": null
+    },
+    "audio_range": {
+      "count": 0,
+      "errorsByStatus": {},
+      "p50": null,
+      "p95": null,
+      "p99": null
+    },
+    "audio_progress": {
+      "count": 0,
+      "errorsByStatus": {},
+      "p50": null,
+      "p95": null,
+      "p99": null
+    },
+    "audio_end": {
+      "count": 0,
+      "errorsByStatus": {},
+      "p50": null,
+      "p95": null,
+      "p99": null
+    },
+    "save_answer": {
+      "count": 69116,
+      "errorsByStatus": {
+        "401": 164
+      },
+      "p50": 112.12189649999999,
+      "p95": 452.13508125,
+      "p99": 762.5234227000058
+    },
+    "save_position": {
+      "count": 72409,
+      "errorsByStatus": {
+        "401": 22
+      },
+      "p50": 116.351108,
+      "p95": 443.5418645999999,
+      "p99": 716.3120543199991
+    },
+    "heartbeat": {
+      "count": 28242,
+      "errorsByStatus": {
+        "401": 242,
+        "502": 6
+      },
+      "p50": 10.952554,
+      "p95": 355.1665679999998,
+      "p99": 572.11636302
+    },
+    "state_after_deadline": {
+      "count": 2022,
+      "errorsByStatus": {
+        "401": 22
+      },
+      "p50": 37.0385375,
+      "p95": 570.1306945499999,
+      "p99": 14249.78044721
+    },
+    "result": {
+      "count": 1958,
+      "errorsByStatus": {},
+      "p50": 20.2148,
+      "p95": 368.52334219999995,
+      "p99": 770.6704495400014
+    },
+    "uses_check": {
+      "count": 1000,
+      "errorsByStatus": {},
+      "p50": 15.196845,
+      "p95": 263.9447201,
+      "p99": 639.54864242
+    },
+    "choose_part": {
+      "count": 1000,
+      "errorsByStatus": {},
+      "p50": 34.91588,
+      "p95": 553.2271617499999,
+      "p99": 778.98846521
+    },
+    "part_poll": {
+      "count": 1678,
+      "errorsByStatus": {
+        "401": 2
+      },
+      "p50": 33.145430000000005,
+      "p95": 417.8027345999998,
+      "p99": 549.1146875800001
+    }
+  },
+  "auth": {
+    "cookie": {
+      "requests": 147990,
+      "errors": 4,
+      "outcomes": {
+        "completed": 800,
+        "login_failed": 0,
+        "no_entitlement": 0,
+        "prepare_failed": 0,
+        "start_failed": 0,
+        "gave_up_busy": 0,
+        "not_in_progress": 0,
+        "claim_failed": 0,
+        "grading_error": 0,
+        "no_result": 0,
+        "choice_failed": 0,
+        "part_not_open": 0
+      }
+    },
+    "bearer": {
+      "requests": 38085,
+      "errors": 553,
+      "outcomes": {
+        "completed": 200,
+        "login_failed": 0,
+        "no_entitlement": 0,
+        "prepare_failed": 0,
+        "start_failed": 0,
+        "gave_up_busy": 0,
+        "not_in_progress": 0,
+        "claim_failed": 0,
+        "grading_error": 0,
+        "no_result": 0,
+        "choice_failed": 0,
+        "part_not_open": 0
+      }
+    }
+  },
+  "generationBusy": {
+    "served": 0,
+    "gaveUp": 0
+  },
+  "startToInProgress": {
+    "count": 1000,
+    "p50": 1045,
+    "p95": 1079.05,
+    "p99": 1114.03
+  },
+  "usesConsumedPerUser": {
+    "expected": 1,
+    "checked": 1000,
+    "violations": 0
+  },
+  "choiceBurst": {
+    "examCode": "PERF-HSA-FULL",
+    "option": "ANH",
+    "combinations": null,
+    "reachedChoice": 1000,
+    "choiceToOpenMs": {
+      "count": 1000,
+      "p50": 1562,
+      "p95": 1852.05,
+      "p99": 2085.06,
+      "max": 13083
+    },
+    "openWithin60s": 1,
+    "generationFailures": 0,
+    "generationBusy": 0,
+    "partsWithFailure": 0,
+    "manualRetryNeeded": 0
+  }
+}

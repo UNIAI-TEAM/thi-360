@@ -1,0 +1,76 @@
+{
+ "from": "2026-12-01T06:30:04Z",
+ "to": "2026-12-01T06:33:24Z",
+ "groups": {
+  "POST /api/v1/me/attempts/{id}/heartbeat": {
+   "n": 551,
+   "edgeP95": 8.662,
+   "edgeMax": 9.668,
+   "apiP95": 0.037,
+   "proxyOverheadP95": 8.646
+  },
+  "PUT /api/v1/me/attempts/{id}/answers": {
+   "n": 1600,
+   "edgeP95": 0.481,
+   "edgeMax": 9.69,
+   "apiP95": 0.046,
+   "proxyOverheadP95": 0.434
+  },
+  "PUT /api/v1/me/attempts/{id}/audio/{id}/plays/{id}/progress": {
+   "n": 364,
+   "edgeP95": 3.597,
+   "edgeMax": 9.656,
+   "apiP95": 0.046,
+   "proxyOverheadP95": 3.508
+  },
+  "GET /api/v1/me/attempts/{id}/assets/{id}": {
+   "n": 414,
+   "edgeP95": 0.381,
+   "edgeMax": 9.608,
+   "apiP95": 0.069,
+   "proxyOverheadP95": 0.324
+  },
+  "POST /api/v1/me/attempts/{id}/audio/{id}/plays/{id}/end": {
+   "n": 23,
+   "edgeP95": 0.232,
+   "edgeMax": 1.006,
+   "apiP95": 0.02,
+   "proxyOverheadP95": 0.199
+  },
+  "POST /api/v1/me/attempts/{id}/audio/{id}/plays": {
+   "n": 19,
+   "edgeP95": 0.306,
+   "edgeMax": 0.306,
+   "apiP95": 0.086,
+   "proxyOverheadP95": 0.22
+  },
+  "POST /api/v1/auth/mobile/refresh": {
+   "n": 38,
+   "edgeP95": 0.383,
+   "edgeMax": 0.398,
+   "apiP95": 0.051,
+   "proxyOverheadP95": 0.34400000000000003
+  },
+  "GET /api/v1/me/attempts/{id}": {
+   "n": 1006,
+   "edgeP95": 9.618,
+   "edgeMax": 10.47,
+   "apiP95": 0.099,
+   "proxyOverheadP95": 9.604000000000001
+  },
+  "GET /api/v1/me/attempts/{id}/result": {
+   "n": 6470,
+   "edgeP95": 0.444,
+   "edgeMax": 10.078,
+   "apiP95": 0.046,
+   "proxyOverheadP95": 0.393
+  },
+  "GET /api/v1/me/entitlements/{id}/prepare": {
+   "n": 1000,
+   "edgeP95": 0.417,
+   "edgeMax": 0.689,
+   "apiP95": 0.054,
+   "proxyOverheadP95": 0.364
+  }
+ }
+}

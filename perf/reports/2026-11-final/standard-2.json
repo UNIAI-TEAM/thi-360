@@ -1,0 +1,212 @@
+{
+  "sha": "462975a8",
+  "host": "http://nginx",
+  "users": 1000,
+  "scenario": "standard",
+  "network": {
+    "rttMs": 0.168308,
+    "mbps": 1731.80571943746
+  },
+  "steps": {
+    "login": {
+      "count": 1000,
+      "errorsByStatus": {},
+      "p50": 57.248746499999996,
+      "p95": 82.3280787,
+      "p99": 101.73194754999999
+    },
+    "token_refresh": {
+      "count": 3429,
+      "errorsByStatus": {},
+      "p50": 25.987141,
+      "p95": 58.06657359999999,
+      "p99": 107.9094954399999
+    },
+    "me_exams": {
+      "count": 1000,
+      "errorsByStatus": {},
+      "p50": 11.847244,
+      "p95": 19.09962525,
+      "p99": 28.932233359999966
+    },
+    "prepare": {
+      "count": 1000,
+      "errorsByStatus": {},
+      "p50": 11.1471905,
+      "p95": 17.040097599999996,
+      "p99": 23.305435229999997
+    },
+    "start": {
+      "count": 1094,
+      "errorsByStatus": {
+        "401": 94
+      },
+      "p50": 25.500935499999997,
+      "p95": 59.847551099999976,
+      "p99": 86.19707458999981
+    },
+    "state_poll": {
+      "count": 2001,
+      "errorsByStatus": {
+        "401": 1
+      },
+      "p50": 15.475392,
+      "p95": 37.221701,
+      "p99": 53.308386
+    },
+    "claim_session": {
+      "count": 1000,
+      "errorsByStatus": {},
+      "p50": 12.878563,
+      "p95": 32.995159949999994,
+      "p99": 59.07554010999999
+    },
+    "asset_image": {
+      "count": 20001,
+      "errorsByStatus": {
+        "401": 1
+      },
+      "p50": 14.150333,
+      "p95": 34.733862,
+      "p99": 61.257103
+    },
+    "audio_open": {
+      "count": 1000,
+      "errorsByStatus": {},
+      "p50": 11.7470125,
+      "p95": 30.13894384999999,
+      "p99": 41.13387388999999
+    },
+    "audio_full": {
+      "count": 596,
+      "errorsByStatus": {},
+      "p50": 22.8696835,
+      "p95": 46.23476125,
+      "p99": 71.90213169999998
+    },
+    "audio_range": {
+      "count": 404,
+      "errorsByStatus": {},
+      "p50": 23.304738999999998,
+      "p95": 51.95276514999997,
+      "p99": 81.03566648999985
+    },
+    "audio_progress": {
+      "count": 17133,
+      "errorsByStatus": {
+        "401": 24
+      },
+      "p50": 10.88413,
+      "p95": 30.705904999999998,
+      "p99": 59.54001960000001
+    },
+    "audio_end": {
+      "count": 961,
+      "errorsByStatus": {
+        "401": 1
+      },
+      "p50": 10.822802,
+      "p95": 31.017953,
+      "p99": 54.15803979999992
+    },
+    "save_answer": {
+      "count": 40107,
+      "errorsByStatus": {
+        "401": 107
+      },
+      "p50": 12.839566,
+      "p95": 33.1089475,
+      "p99": 61.27651026000002
+    },
+    "save_position": {
+      "count": 40009,
+      "errorsByStatus": {
+        "401": 9
+      },
+      "p50": 11.686433,
+      "p95": 30.6797884,
+      "p99": 57.512661999999786
+    },
+    "heartbeat": {
+      "count": 29321,
+      "errorsByStatus": {
+        "401": 321
+      },
+      "p50": 10.3276,
+      "p95": 32.319981,
+      "p99": 66.12991419999993
+    },
+    "state_after_deadline": {
+      "count": 1000,
+      "errorsByStatus": {},
+      "p50": 18.539638500000002,
+      "p95": 38.009871449999956,
+      "p99": 56.25225492999999
+    },
+    "result": {
+      "count": 2004,
+      "errorsByStatus": {
+        "401": 4
+      },
+      "p50": 10.5582085,
+      "p95": 26.731604,
+      "p99": 41.61782100000001
+    },
+    "uses_check": {
+      "count": 1000,
+      "errorsByStatus": {},
+      "p50": 8.548314,
+      "p95": 13.357616199999995,
+      "p99": 19.189573409999994
+    }
+  },
+  "auth": {
+    "cookie": {
+      "requests": 128042,
+      "errors": 0,
+      "outcomes": {
+        "completed": 800,
+        "login_failed": 0,
+        "no_entitlement": 0,
+        "prepare_failed": 0,
+        "start_failed": 0,
+        "gave_up_busy": 0,
+        "not_in_progress": 0,
+        "claim_failed": 0,
+        "grading_error": 0,
+        "no_result": 0
+      }
+    },
+    "bearer": {
+      "requests": 33151,
+      "errors": 562,
+      "outcomes": {
+        "completed": 200,
+        "login_failed": 0,
+        "no_entitlement": 0,
+        "prepare_failed": 0,
+        "start_failed": 0,
+        "gave_up_busy": 0,
+        "not_in_progress": 0,
+        "claim_failed": 0,
+        "grading_error": 0,
+        "no_result": 0
+      }
+    }
+  },
+  "generationBusy": {
+    "served": 0,
+    "gaveUp": 0
+  },
+  "startToInProgress": {
+    "count": 1000,
+    "p50": 1051,
+    "p95": 1096,
+    "p99": 1141.05
+  },
+  "usesConsumedPerUser": {
+    "expected": 1,
+    "checked": 1000,
+    "violations": 0
+  }
+}

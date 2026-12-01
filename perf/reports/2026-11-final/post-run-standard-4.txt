@@ -1,0 +1,30 @@
+== lượt theo trạng thái, lý do kết thúc, lý do hủy
+ state  | end_reason | abort_reason | count 
+--------+------------+--------------+-------
+ SCORED | TIME_UP    |              |   999
+(1 row)
+
+== số lượt mỗi người (ABORTED không trừ lượt dùng; mọi trạng thái khác trừ một)
+ n_attempts | n_aborted | users 
+------------+-----------+-------
+          1 |         0 |   999
+(1 row)
+
+== tạo lượt -> IN_PROGRESS phía máy chủ (giây): p50, p95, p99, max
+                         p                          |   max    
+----------------------------------------------------+----------
+ {0.037001,0.08350129999999963,0.14442549999999996} | 0.244535
+(1 row)
+
+== chấm điểm sau hạn hiệu lực (giây) với lượt kết thúc: p50, p95, max; chưa chấm; lỗi chấm
+               p               |   max    | not_graded | grading_errors 
+-------------------------------+----------+------------+----------------
+ {1.531262,2.4612298999999997} | 2.551122 |          0 |              0
+(1 row)
+
+== đáp án nhận sau hạn hiệu lực của phần chứa câu
+ count 
+-------
+     0
+(1 row)
+
