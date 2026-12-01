@@ -5445,6 +5445,156 @@
         ]
       },
       "result": "accept"
+    },
+    {
+      "name": "TSA AC 83 (đối chứng kỳ khác): V-ACT danh sách chỉ tiêu Đúng cũ lưu không sửa vẫn được nhận",
+      "kind": "VACT",
+      "scope": "PART",
+      "stored": {
+        "parts": [
+          {
+            "id": "p-vact",
+            "order": 1,
+            "name": "p-vact",
+            "durationMinutes": 60,
+            "questionCount": 20,
+            "questionCountOnPaper": 20,
+            "questionCountRequired": 20,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 20,
+            "sections": [
+              {
+                "id": "s-vact",
+                "subjectCode": "VAN",
+                "questionCount": 20,
+                "answerQuotas": {
+                  "unit": "COUNT",
+                  "items": [
+                    {"answerType": "SINGLE_CHOICE", "value": 15},
+                    {"answerType": "SHORT_ANSWER", "value": 5}
+                  ]
+                },
+                "blocks": [
+                  {"id": "b-vact-sc", "name": "Trắc nghiệm", "questionType": "SINGLE_CHOICE", "questionCount": 15},
+                  {"id": "b-vact-sa", "name": "Trả lời ngắn", "questionType": "SHORT_ANSWER", "questionCount": 5}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "parts": [
+          {
+            "id": "p-vact",
+            "order": 1,
+            "name": "p-vact",
+            "durationMinutes": 60,
+            "questionCount": 20,
+            "questionCountOnPaper": 20,
+            "questionCountRequired": 20,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 20,
+            "sections": [
+              {
+                "id": "s-vact",
+                "subjectCode": "VAN",
+                "questionCount": 20,
+                "answerQuotas": {
+                  "unit": "COUNT",
+                  "items": [
+                    {"answerType": "SINGLE_CHOICE", "value": 15},
+                    {"answerType": "SHORT_ANSWER", "value": 5}
+                  ]
+                },
+                "blocks": [
+                  {"id": "b-vact-sc", "name": "Trắc nghiệm", "questionType": "SINGLE_CHOICE", "questionCount": 15},
+                  {"id": "b-vact-sa", "name": "Trả lời ngắn", "questionType": "SHORT_ANSWER", "questionCount": 5}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": "accept"
+    },
+    {
+      "name": "TSA AC 25 (giới hạn 20): số chùm 2–21 bị từ chối SET_RANGE_INVALID",
+      "kind": "TSA",
+      "scope": "PART",
+      "sent": {
+        "parts": [
+          {
+            "id": "p-van",
+            "order": 1,
+            "name": "p-van",
+            "durationMinutes": 30,
+            "questionCount": 20,
+            "questionCountOnPaper": 20,
+            "questionCountRequired": 20,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 20,
+            "sections": [
+              {
+                "id": "s-van",
+                "subjectCode": "VAN",
+                "questionCount": 20,
+                "blocks": [
+                  {
+                    "id": "b-van",
+                    "name": "Đọc hiểu tùy chỉnh",
+                    "questionType": "QUESTION_SET",
+                    "questionCount": 20,
+                    "setCountRange": {"min": 2, "max": 21},
+                    "setSizeRange": {"min": 3, "max": 5},
+                    "requiredPointsPerQuestion": 1
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": {"code": "SET_RANGE_INVALID", "target": {"sectionId": "s-van", "blockId": "b-van", "field": "setCountRange"}}
+    },
+    {
+      "name": "TSA AC 25 (giới hạn 20): cỡ chùm 2–21 bị từ chối SET_RANGE_INVALID",
+      "kind": "TSA",
+      "scope": "PART",
+      "sent": {
+        "parts": [
+          {
+            "id": "p-van",
+            "order": 1,
+            "name": "p-van",
+            "durationMinutes": 30,
+            "questionCount": 20,
+            "questionCountOnPaper": 20,
+            "questionCountRequired": 20,
+            "participation": {"mode": "ALL"},
+            "maxPoints": 20,
+            "sections": [
+              {
+                "id": "s-van",
+                "subjectCode": "VAN",
+                "questionCount": 20,
+                "blocks": [
+                  {
+                    "id": "b-van",
+                    "name": "Đọc hiểu tùy chỉnh",
+                    "questionType": "QUESTION_SET",
+                    "questionCount": 20,
+                    "setCountRange": {"min": 2, "max": 3},
+                    "setSizeRange": {"min": 2, "max": 21},
+                    "requiredPointsPerQuestion": 1
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "result": {"code": "SET_RANGE_INVALID", "target": {"sectionId": "s-van", "blockId": "b-van", "field": "setSizeRange"}}
     }
   ]
 }
