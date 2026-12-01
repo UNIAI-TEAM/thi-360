@@ -1691,6 +1691,10 @@
             "description" : "Phạm vi bài thi: FULL, PART hay SUBJECT",
             "type" : "string"
           },
+          "scoringPresentation" : {
+            "$ref" : "#/components/schemas/ScoringPresentation",
+            "description" : "Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả; không có với kỳ thi chấm thông thường"
+          },
           "servingStatus" : {
             "description" : "Trạng thái phục vụ hiện tại của bài: PUBLISHED hoặc DISCONTINUED",
             "type" : "string"
@@ -1866,6 +1870,10 @@
           },
           "scoreLabel" : {
             "type" : "string"
+          },
+          "scoringPresentation" : {
+            "$ref" : "#/components/schemas/ScoringPresentation",
+            "description" : "Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả; không có với kỳ thi chấm thông thường"
           },
           "segments" : {
             "items" : {
@@ -2424,6 +2432,10 @@
           "resultView" : {
             "type" : "string"
           },
+          "scoringPresentation" : {
+            "$ref" : "#/components/schemas/ScoringPresentation",
+            "description" : "Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả; không có với kỳ thi chấm thông thường"
+          },
           "selectedPartCode" : {
             "type" : "string"
           },
@@ -2565,6 +2577,10 @@
           },
           "scope" : {
             "type" : "string"
+          },
+          "scoringPresentation" : {
+            "$ref" : "#/components/schemas/ScoringPresentation",
+            "description" : "Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả; không có khi STARTING, ABORTED hoặc kỳ thi chấm thông thường"
           },
           "serverNow" : {
             "description" : "Giờ máy chủ hiện tại",
@@ -13513,6 +13529,10 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "scoringPresentation" : {
+            "$ref" : "#/components/schemas/ScoringPresentation",
+            "description" : "Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả; không có với kỳ thi chấm thông thường"
+          },
           "timing" : {
             "type" : "string"
           },
@@ -16137,6 +16157,26 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "ScoringPresentation" : {
+        "description" : "Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả theo chính sách kỳ thi",
+        "properties" : {
+          "matchingLabel" : {
+            "description" : "Nhãn hiển thị cho câu Ghép đôi khi áp dụng kéo thả",
+            "enum" : [ "DRAG_DROP" ],
+            "type" : "string"
+          },
+          "wholeItem" : {
+            "description" : "Các dạng câu áp dụng chấm trọn câu theo chính sách kỳ thi",
+            "items" : {
+              "enum" : [ "SINGLE_CHOICE", "MULTIPLE_CHOICE", "SHORT_ANSWER", "CLOZE", "QUESTION_SET", "TRUE_FALSE", "MATCHING", "ESSAY" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "wholeItem" ],
         "type" : "object"
       },
       "ShortAnswer" : {

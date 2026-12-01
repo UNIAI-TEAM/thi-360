@@ -4258,6 +4258,8 @@ export interface components {
             preChoice?: components["schemas"]["PreChoiceView"];
             /** @description Phạm vi bài thi: FULL, PART hay SUBJECT */
             scope: string;
+            /** @description Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả; không có với kỳ thi chấm thông thường */
+            scoringPresentation?: components["schemas"]["ScoringPresentation"];
             /** @description Trạng thái phục vụ hiện tại của bài: PUBLISHED hoặc DISCONTINUED */
             servingStatus: string;
             /** @description Môn nếu là bài theo môn */
@@ -4324,6 +4326,8 @@ export interface components {
             scaleMax?: number;
             scope?: string;
             scoreLabel?: string;
+            /** @description Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả; không có với kỳ thi chấm thông thường */
+            scoringPresentation?: components["schemas"]["ScoringPresentation"];
             segments?: components["schemas"]["AttemptResultSegment"][];
             /** Format: date-time */
             startedAt?: string;
@@ -4517,6 +4521,8 @@ export interface components {
             items?: components["schemas"]["AttemptReviewItem"][];
             parts?: components["schemas"]["AttemptReviewPart"][];
             resultView?: string;
+            /** @description Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả; không có với kỳ thi chấm thông thường */
+            scoringPresentation?: components["schemas"]["ScoringPresentation"];
             selectedPartCode?: string;
             /** @enum {string} */
             state?: "STARTING" | "IN_PROGRESS" | "GRADING" | "PENDING_REVIEW" | "SCORED" | "GRADING_ERROR" | "ABORTED";
@@ -4583,6 +4589,8 @@ export interface components {
             /** @description Có thể bắt đầu lại (true khi ABORTED) */
             retryable?: boolean;
             scope?: string;
+            /** @description Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả; không có khi STARTING, ABORTED hoặc kỳ thi chấm thông thường */
+            scoringPresentation?: components["schemas"]["ScoringPresentation"];
             /**
              * Format: date-time
              * @description Giờ máy chủ hiện tại
@@ -9989,6 +9997,8 @@ export interface components {
             parts?: components["schemas"]["PreviewTrialPart"][];
             /** Format: uuid */
             previewId?: string;
+            /** @description Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả; không có với kỳ thi chấm thông thường */
+            scoringPresentation?: components["schemas"]["ScoringPresentation"];
             timing?: string;
             /** Format: int32 */
             versionNo?: number;
@@ -11140,6 +11150,16 @@ export interface components {
             taskTypeCode?: string;
             /** @enum {string} */
             type?: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "SHORT_ANSWER" | "CLOZE" | "QUESTION_SET" | "TRUE_FALSE" | "MATCHING" | "ESSAY";
+        };
+        /** @description Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả theo chính sách kỳ thi */
+        ScoringPresentation: {
+            /**
+             * @description Nhãn hiển thị cho câu Ghép đôi khi áp dụng kéo thả
+             * @enum {string}
+             */
+            matchingLabel?: "DRAG_DROP";
+            /** @description Các dạng câu áp dụng chấm trọn câu theo chính sách kỳ thi */
+            wholeItem: ("SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "SHORT_ANSWER" | "CLOZE" | "QUESTION_SET" | "TRUE_FALSE" | "MATCHING" | "ESSAY")[];
         };
         ShortAnswer: components["schemas"]["AttemptQuestionBody"] & {
             answerFormat?: string;
