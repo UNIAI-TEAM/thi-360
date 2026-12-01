@@ -10,7 +10,7 @@ import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 
-/** Like StateRestorationTester, but lets a test change the app or the saved values before restoring. */
+/** Like StateRestorationTester, but lets a test change the app before restoring. */
 internal class SavedStateRestorer(private val composeRule: ComposeContentTestRule) {
     private var registry by mutableStateOf<SaveableStateRegistry?>(registryOf(null))
 
@@ -23,11 +23,8 @@ internal class SavedStateRestorer(private val composeRule: ComposeContentTestRul
         composeRule.waitForIdle()
     }
 
-    fun recreate(
-        transform: (Map<String, List<Any?>>) -> Map<String, List<Any?>> = { it },
-        beforeRestore: () -> Unit = {},
-    ) {
-        val saved = composeRule.runOnIdle { transform(checkNotNull(registry).performSave()).throughParcel() }
+    fun recreate(beforeRestore: () -> Unit = {}) {
+        val saved = composeRule.runOnIdle { checkNotNull(registry).performSave().throughParcel() }
         composeRule.runOnIdle { registry = null }
         composeRule.waitForIdle()
         composeRule.runOnIdle {
