@@ -8,12 +8,16 @@ import java.sql.Array;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -150,7 +154,9 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
                     (Integer) rs.getObject("statement_count"), (Integer) rs.getObject("left_count"),
                     (Integer) rs.getObject("right_count"),
                     answerFormat == null ? null : AnswerFormat.valueOf(answerFormat),
-                    rs.getBoolean("has_attachment"));
+                    rs.getBoolean("has_attachment"),
+                    codes.get(rs.getObject("own_grade_id", UUID.class)),
+                    codes.get(rs.getObject("own_level_id", UUID.class)));
             grouped.computeIfAbsent(root, ignored -> new ArrayList<>()).add(unit);
             if (!candidates.containsKey(root)) {
                 String type = rs.getString("root_type");
@@ -193,7 +199,229 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
     @Override
     @Transactional(readOnly = true)
     public List<SetRejection> explainSets(Filter filter, int limit) {
-        return List.of();
+        if (filter == null || limit <= 0 || filter.questionType() != QuestionType.QUESTION_SET) return List.of();
+        List<ChildCondition> conditions = filter.childConditions() == null ? List.of() : filter.childConditions();
+        UnitRules unitRules = filter.unitRules();
+        BigDecimal requiredPoints = filter.requiredPointsPerQuestion();
+        if (conditions.isEmpty() && !hasUnitRules(unitRules) && requiredPoints == null) return List.of();
+
+        Filter relaxed = new Filter(filter.subjectId(), filter.knowledgeGroups(), filter.answerTypes(),
+                filter.questionType(), filter.taskTypeCode(), filter.childAnswerType(), filter.tagCodes(),
+                filter.competencyCodes(), null, filter.itemShape(), filter.answerFormats(), List.of(),
+                filter.additionalTagGroups(), filter.additionalKnowledgeGroups(), filter.additionalCompetencyGroups(),
+                filter.everyChildInScope(), filter.additionalEveryChildInScope(), filter.audioRequirement(),
+                filter.excludedKnowledge(), filter.everyChildSameNode(), filter.additionalEveryChildSameNode(),
+                filter.statementPoints(), null);
+        var params = new MapSqlParameterSource();
+        String sql = roots(List.of(relaxed), params, limit, " and q.type = 'QUESTION_SET'") + """
+                children as (
+                  select r.id root_id, r.code root_code, c.id child_id, c.position, c.type child_type,
+                         c.level_item_id own_level_id, c.points,
+                         """ + jsonArrayLength("cv.snapshot", "{body,statements}") + " as statement_count,\n"
+                         + "         " + jsonArrayLength("cv.snapshot", "{body,options}") + " as option_count,\n"
+                         + "         " + jsonArrayLength("cv.snapshot", "{body,left}") + " as left_count,\n"
+                         + "         " + jsonArrayLength("cv.snapshot", "{body,right}") + " as right_count\n"
+                + """
+                  from roots r
+                  left join questionbank.question c on c.parent_id = r.id and c.deleted_at is null
+                  left join questionbank.question_version cv
+                    on cv.question_id = c.id and cv.version_no = r.current_version_no
+                ),
+                child_knowledge as (
+                  select k.question_id, array_agg(k.knowledge_item_id order by k.knowledge_item_id) knowledge_ids
+                  from questionbank.question_knowledge k
+                  join (select distinct child_id from children where child_id is not null) dc
+                    on dc.child_id = k.question_id
+                  group by k.question_id
+                )
+                select ch.*, ck.knowledge_ids
+                from children ch
+                left join child_knowledge ck on ck.question_id = ch.child_id
+                order by ch.root_id, ch.position nulls last
+                """;
+        Map<UUID, SetData> sets = new LinkedHashMap<>();
+        jdbc.query(sql, params, rs -> {
+            UUID rootId = rs.getObject("root_id", UUID.class);
+            String rootCode = rs.getString("root_code");
+            SetData set = sets.computeIfAbsent(rootId, ignored -> new SetData(rootCode, new TreeMap<>()));
+            UUID childId = rs.getObject("child_id", UUID.class);
+            if (childId != null) {
+                Array knowledgeArray = rs.getArray("knowledge_ids");
+                List<UUID> knowledgeIds = knowledgeArray == null
+                        ? List.of() : List.of((UUID[]) knowledgeArray.getArray());
+                set.children().put(rs.getInt("position") + 1, new ChildRow(
+                        QuestionType.valueOf(rs.getString("child_type")),
+                        rs.getObject("own_level_id", UUID.class),
+                        rs.getBigDecimal("points"),
+                        rs.getInt("statement_count"),
+                        rs.getInt("option_count"),
+                        rs.getInt("left_count"),
+                        rs.getInt("right_count"),
+                        knowledgeIds));
+            }
+        });
+        if (sets.isEmpty()) return List.of();
+
+        Map<UUID, String> levelCodes = new HashMap<>();
+        for (CatalogItemView item : catalog.listGroupItems("QUESTION_LEVEL")) {
+            levelCodes.put(item.id(), item.code());
+        }
+        List<Optional<UUID>> expectedLevels = conditions.stream()
+                .map(c -> c.difficultyCode() == null || c.difficultyCode().isBlank()
+                        ? Optional.<UUID>empty()
+                        : catalog.findActiveItem("QUESTION_LEVEL", c.difficultyCode()).map(CatalogItemView::id))
+                .toList();
+
+        List<SetRejection> rejections = new ArrayList<>();
+        for (SetData set : sets.values()) {
+            Map<Integer, Map<RejectionDimension, SetRejection>> byPos = new TreeMap<>();
+            for (int i = 0; i < conditions.size(); i++) {
+                ChildCondition condition = conditions.get(i);
+                recordChildConditionRejections(set, condition, expectedLevels.get(i), levelCodes, byPos);
+            }
+            if (hasUnitRules(unitRules)) {
+                for (var entry : set.children().entrySet()) {
+                    recordUnitRuleRejections(set.code(), entry.getKey(), entry.getValue(), unitRules,
+                            byPos.computeIfAbsent(entry.getKey(), ignored -> new LinkedHashMap<>()));
+                }
+            }
+            if (requiredPoints != null) {
+                for (var entry : set.children().entrySet()) {
+                    ChildRow child = entry.getValue();
+                    if (child.points() != null && child.points().compareTo(requiredPoints) != 0) {
+                        int pos = entry.getKey();
+                        byPos.computeIfAbsent(pos, ignored -> new LinkedHashMap<>())
+                                .putIfAbsent(RejectionDimension.POINTS, new SetRejection(
+                                        set.code(), pos, RejectionDimension.POINTS,
+                                        formatDecimal(requiredPoints), formatDecimal(child.points())));
+                    }
+                }
+            }
+            for (Map<RejectionDimension, SetRejection> byDim : byPos.values()) {
+                rejections.addAll(byDim.values());
+            }
+        }
+        return List.copyOf(rejections);
+    }
+
+    private record ChildRow(QuestionType type, UUID ownLevelId, BigDecimal points, int statementCount,
+            int optionCount, int leftCount, int rightCount, List<UUID> knowledgeIds) {}
+
+    private record SetData(String code, Map<Integer, ChildRow> children) {}
+
+    private static void recordChildConditionRejections(SetData set, ChildCondition cond,
+            Optional<UUID> expectedLevelId, Map<UUID, String> levelCodes,
+            Map<Integer, Map<RejectionDimension, SetRejection>> byPos) {
+        boolean nodes = !cond.nodeIds().isEmpty();
+        boolean shape = hasShape(cond.itemShape());
+        boolean difficulty = cond.difficultyCode() != null && !cond.difficultyCode().isBlank();
+        if (!nodes && cond.answerType() == null && !shape && !difficulty) return;
+        for (int pos = cond.from(); pos <= cond.to(); pos++) {
+            ChildRow child = set.children().get(pos);
+            Map<RejectionDimension, SetRejection> byDim = byPos.computeIfAbsent(pos, ignored -> new LinkedHashMap<>());
+            if (cond.answerType() != null && (child == null || child.type() != cond.answerType())) {
+                byDim.putIfAbsent(RejectionDimension.ANSWER_TYPE, new SetRejection(
+                        set.code(), pos, RejectionDimension.ANSWER_TYPE, cond.answerType().name(),
+                        child == null ? null : child.type().name()));
+            }
+            if (difficulty && (child == null || expectedLevelId.isEmpty()
+                    || !expectedLevelId.get().equals(child.ownLevelId()))) {
+                String actual = child == null || child.ownLevelId() == null ? null : levelCodes.get(child.ownLevelId());
+                byDim.putIfAbsent(RejectionDimension.DIFFICULTY, new SetRejection(
+                        set.code(), pos, RejectionDimension.DIFFICULTY, cond.difficultyCode(), actual));
+            }
+            if (nodes && (child == null || Collections.disjoint(child.knowledgeIds(), cond.nodeIds()))) {
+                String actual = child == null || child.knowledgeIds().isEmpty()
+                        ? null : joinCsv(child.knowledgeIds());
+                byDim.putIfAbsent(RejectionDimension.KNOWLEDGE, new SetRejection(
+                        set.code(), pos, RejectionDimension.KNOWLEDGE, joinCsv(cond.nodeIds()), actual));
+            }
+            if (shape) {
+                recordShapeRejections(set.code(), pos, child, cond.answerType(), cond.itemShape(), byDim);
+            }
+        }
+    }
+
+    private static void recordShapeRejections(String code, int pos, ChildRow child, QuestionType requiredType,
+            ItemShape shape, Map<RejectionDimension, SetRejection> byDim) {
+        // Khi câu con đã sai (hoặc thiếu) dạng trả lời của điều kiện vị trí thì bỏ qua kiểm hình dạng để tránh báo nhiễu.
+        if (requiredType != null && (child == null || child.type() != requiredType)) return;
+        boolean tf = child != null && child.type() == QuestionType.TRUE_FALSE;
+        if (shape.statements() != null) {
+            rejectIfNotMatchingCount(code, pos, tf, tf && child.statementCount() == shape.statements(),
+                    child == null ? 0 : child.statementCount(), String.valueOf(shape.statements()),
+                    RejectionDimension.STATEMENTS, byDim);
+        }
+        if (!shape.statementsIn().isEmpty()) {
+            rejectIfNotMatchingCount(code, pos, tf, tf && shape.statementsIn().contains(child.statementCount()),
+                    child == null ? 0 : child.statementCount(), joinCsv(shape.statementsIn()),
+                    RejectionDimension.STATEMENTS, byDim);
+        }
+        boolean choice = child != null && isChoice(child.type());
+        if (shape.options() != null) {
+            rejectIfNotMatchingCount(code, pos, choice, choice && child.optionCount() == shape.options(),
+                    child == null ? 0 : child.optionCount(), String.valueOf(shape.options()),
+                    RejectionDimension.OPTIONS, byDim);
+        }
+        if (!shape.optionsIn().isEmpty()) {
+            rejectIfNotMatchingCount(code, pos, choice, choice && shape.optionsIn().contains(child.optionCount()),
+                    child == null ? 0 : child.optionCount(), joinCsv(shape.optionsIn()),
+                    RejectionDimension.OPTIONS, byDim);
+        }
+        boolean matching = child != null && child.type() == QuestionType.MATCHING;
+        if (shape.leftItems() != null) {
+            rejectIfNotMatchingCount(code, pos, matching, matching && child.leftCount() == shape.leftItems(),
+                    child == null ? 0 : child.leftCount(), String.valueOf(shape.leftItems()),
+                    RejectionDimension.LEFT_ITEMS, byDim);
+        }
+        if (shape.rightItems() != null) {
+            rejectIfNotMatchingCount(code, pos, matching, matching && child.rightCount() == shape.rightItems(),
+                    child == null ? 0 : child.rightCount(), String.valueOf(shape.rightItems()),
+                    RejectionDimension.RIGHT_ITEMS, byDim);
+        }
+    }
+
+    private static void rejectIfNotMatchingCount(String code, int pos, boolean typeMatches, boolean countMatches,
+            int actualCount, String expected, RejectionDimension dim, Map<RejectionDimension, SetRejection> byDim) {
+        if (typeMatches && countMatches) return;
+        byDim.putIfAbsent(dim, new SetRejection(
+                code, pos, dim, expected, typeMatches ? String.valueOf(actualCount) : null));
+    }
+
+    private static void recordUnitRuleRejections(String code, int pos, ChildRow child, UnitRules rules,
+            Map<RejectionDimension, SetRejection> byDim) {
+        if (!rules.answerTypes().isEmpty() && !rules.answerTypes().contains(child.type())) {
+            byDim.putIfAbsent(RejectionDimension.UNIT_TYPE, new SetRejection(
+                    code, pos, RejectionDimension.UNIT_TYPE, joinEnums(rules.answerTypes()), child.type().name()));
+        }
+        if (!rules.optionsIn().isEmpty() && child.type() == QuestionType.SINGLE_CHOICE
+                && !rules.optionsIn().contains(child.optionCount())) {
+            byDim.putIfAbsent(RejectionDimension.OPTIONS, new SetRejection(
+                    code, pos, RejectionDimension.OPTIONS, joinCsv(rules.optionsIn()),
+                    String.valueOf(child.optionCount())));
+        }
+        if (!rules.statementsIn().isEmpty() && child.type() == QuestionType.TRUE_FALSE
+                && !rules.statementsIn().contains(child.statementCount())) {
+            byDim.putIfAbsent(RejectionDimension.STATEMENTS, new SetRejection(
+                    code, pos, RejectionDimension.STATEMENTS, joinCsv(rules.statementsIn()),
+                    String.valueOf(child.statementCount())));
+        }
+    }
+
+    private static boolean isChoice(QuestionType type) {
+        return type == QuestionType.SINGLE_CHOICE || type == QuestionType.MULTIPLE_CHOICE;
+    }
+
+    private static String joinCsv(List<?> values) {
+        return values.stream().map(String::valueOf).collect(Collectors.joining(","));
+    }
+
+    private static String joinEnums(List<QuestionType> values) {
+        return values.stream().map(Enum::name).collect(Collectors.joining(","));
+    }
+
+    private static String formatDecimal(BigDecimal value) {
+        return value.compareTo(BigDecimal.ZERO) == 0 ? "0" : value.stripTrailingZeros().toPlainString();
     }
 
     private ScoringDetails scoring(String method, String tableJson, String multipleChoiceRule) throws SQLException {
@@ -377,7 +605,7 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
             }
         }
         addExcludedKnowledge(parts, params, p + "excludedKnowledge", f.excludedKnowledge());
-        if (f.itemShape() != null) {
+        if (hasShape(f.itemShape())) {
             String rootShape = shapePredicate("q.type", "v.snapshot", p + "shape", f.itemShape(), params);
             String childShape = shapePredicate("c.type", "cv.snapshot", p + "childShape", f.itemShape(), params);
             parts.add("((q.type <> 'QUESTION_SET' and " + rootShape + ") or "
@@ -386,6 +614,9 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
                     + "join questionbank.question_version cv on cv.question_id=c.id "
                     + "and cv.version_no=q.current_version_no "
                     + "where c.parent_id=q.id and c.deleted_at is null and not (" + childShape + "))))");
+        }
+        if (hasUnitRules(f.unitRules())) {
+            addUnitRules(parts, params, p + "unit", f.unitRules());
         }
         if (f.answerFormats() != null && !f.answerFormats().isEmpty()) {
             params.addValue(p + "formats", f.answerFormats().stream().map(Enum::name).toList());
@@ -446,12 +677,18 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
     }
 
     /**
-     * Per-position child condition. Knowledge nodes, answer type and item shape are ANDed on the child at
-     * each position; a condition that states none of them matches nothing, as before.
+     * Per-position child condition. Knowledge nodes, answer type, item shape and own difficulty are ANDed on the
+     * child at each position; a condition that states none of them matches nothing, as before.
      */
     private String childConditionPredicate(ChildCondition condition, String p, int j, MapSqlParameterSource params) {
         boolean nodes = !condition.nodeIds().isEmpty();
-        if (!nodes && condition.answerType() == null && condition.itemShape() == null) return "false";
+        boolean shape = hasShape(condition.itemShape());
+        boolean difficulty = condition.difficultyCode() != null && !condition.difficultyCode().isBlank();
+        if (!nodes && condition.answerType() == null && !shape && !difficulty) return "false";
+        Optional<UUID> levelId = difficulty
+                ? catalog.findActiveItem("QUESTION_LEVEL", condition.difficultyCode()).map(CatalogItemView::id)
+                : Optional.empty();
+        if (difficulty && levelId.isEmpty()) return "false";
         String from = p + "childFrom" + j;
         String to = p + "childTo" + j;
         params.addValue(from, condition.from());
@@ -469,7 +706,12 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
             params.addValue(key, condition.answerType().name());
             where.add("c.type = :" + key);
         }
-        if (condition.itemShape() != null) {
+        if (difficulty) {
+            String key = p + "childLevel" + j;
+            params.addValue(key, levelId.get());
+            where.add("c.level_item_id = :" + key);
+        }
+        if (shape) {
             source.append(" join questionbank.question_version cv on cv.question_id=c.id "
                     + "and cv.version_no=q.current_version_no");
             where.add(shapePredicate("c.type", "cv.snapshot", p + "childCondShape" + j, condition.itemShape(), params));
@@ -561,28 +803,91 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
                 + "and k.knowledge_item_id in (:" + key + "))");
     }
 
+    private static boolean hasUnitRules(UnitRules rules) {
+        return rules != null && (!rules.answerTypes().isEmpty()
+                || !rules.optionsIn().isEmpty() || !rules.statementsIn().isEmpty());
+    }
+
+    private void addUnitRules(List<String> parts, MapSqlParameterSource params, String prefix, UnitRules rules) {
+        if (!rules.answerTypes().isEmpty()) {
+            params.addValue(prefix + "Types", rules.answerTypes().stream().map(Enum::name).toList());
+        }
+        if (!rules.optionsIn().isEmpty()) {
+            params.addValue(prefix + "Options", rules.optionsIn());
+        }
+        if (!rules.statementsIn().isEmpty()) {
+            params.addValue(prefix + "Statements", rules.statementsIn());
+        }
+        String rootExpr = unitRulesExpression("q.type", "v.snapshot", prefix, rules);
+        String childExpr = unitRulesExpression("c.type", "cv.snapshot", prefix, rules);
+        boolean needsChildSnapshot = !rules.optionsIn().isEmpty() || !rules.statementsIn().isEmpty();
+        String childJoin = needsChildSnapshot
+                ? " left join questionbank.question_version cv on cv.question_id=c.id and cv.version_no=q.current_version_no"
+                : "";
+        parts.add("((q.type <> 'QUESTION_SET' and " + rootExpr + ") or "
+                + "(q.type = 'QUESTION_SET' and not exists (select 1 from questionbank.question c" + childJoin
+                + " where c.parent_id=q.id and c.deleted_at is null and not (" + childExpr + "))))");
+    }
+
+    private static String unitRulesExpression(String typeCol, String snapshotCol, String prefix, UnitRules rules) {
+        List<String> checks = new ArrayList<>();
+        if (!rules.answerTypes().isEmpty()) {
+            checks.add(typeCol + " in (:" + prefix + "Types)");
+        }
+        if (!rules.optionsIn().isEmpty()) {
+            checks.add("(" + typeCol + " <> 'SINGLE_CHOICE' or "
+                    + jsonArrayLength(snapshotCol, "{body,options}") + " in (:" + prefix + "Options))");
+        }
+        if (!rules.statementsIn().isEmpty()) {
+            checks.add("(" + typeCol + " <> 'TRUE_FALSE' or "
+                    + jsonArrayLength(snapshotCol, "{body,statements}") + " in (:" + prefix + "Statements))");
+        }
+        return "(" + String.join(" and ", checks) + ")";
+    }
+
+    private static boolean hasShape(QuestionSourcePort.ItemShape shape) {
+        return shape != null && (shape.statements() != null || shape.leftItems() != null
+                || shape.rightItems() != null || shape.options() != null
+                || !shape.statementsIn().isEmpty() || !shape.optionsIn().isEmpty());
+    }
+
+    private static String jsonArrayLength(String snapshot, String path) {
+        return "case when jsonb_typeof(" + snapshot + " #> '" + path
+                + "') = 'array' then jsonb_array_length(" + snapshot + " #> '" + path + "') else 0 end";
+    }
+
     private String shapePredicate(String type, String snapshot, String prefix,
                                   QuestionSourcePort.ItemShape shape, MapSqlParameterSource params) {
         List<String> parts = new ArrayList<>();
         if (shape.statements() != null) {
             params.addValue(prefix + "statements", shape.statements());
-            parts.add(type + " = 'TRUE_FALSE' and coalesce(jsonb_array_length("
-                    + snapshot + " #> '{body,statements}'), 0) = :" + prefix + "statements");
+            parts.add(type + " = 'TRUE_FALSE' and " + jsonArrayLength(snapshot, "{body,statements}")
+                    + " = :" + prefix + "statements");
+        }
+        if (!shape.statementsIn().isEmpty()) {
+            params.addValue(prefix + "statementsIn", shape.statementsIn());
+            parts.add(type + " = 'TRUE_FALSE' and " + jsonArrayLength(snapshot, "{body,statements}")
+                    + " in (:" + prefix + "statementsIn)");
         }
         if (shape.leftItems() != null) {
             params.addValue(prefix + "left", shape.leftItems());
-            parts.add(type + " = 'MATCHING' and coalesce(jsonb_array_length("
-                    + snapshot + " #> '{body,left}'), 0) = :" + prefix + "left");
+            parts.add(type + " = 'MATCHING' and " + jsonArrayLength(snapshot, "{body,left}")
+                    + " = :" + prefix + "left");
         }
         if (shape.rightItems() != null) {
             params.addValue(prefix + "right", shape.rightItems());
-            parts.add(type + " = 'MATCHING' and coalesce(jsonb_array_length("
-                    + snapshot + " #> '{body,right}'), 0) = :" + prefix + "right");
+            parts.add(type + " = 'MATCHING' and " + jsonArrayLength(snapshot, "{body,right}")
+                    + " = :" + prefix + "right");
         }
         if (shape.options() != null) {
             params.addValue(prefix + "options", shape.options());
-            parts.add(type + " in ('SINGLE_CHOICE','MULTIPLE_CHOICE') and coalesce(jsonb_array_length("
-                    + snapshot + " #> '{body,options}'), 0) = :" + prefix + "options");
+            parts.add(type + " in ('SINGLE_CHOICE','MULTIPLE_CHOICE') and "
+                    + jsonArrayLength(snapshot, "{body,options}") + " = :" + prefix + "options");
+        }
+        if (!shape.optionsIn().isEmpty()) {
+            params.addValue(prefix + "optionsIn", shape.optionsIn());
+            parts.add(type + " in ('SINGLE_CHOICE','MULTIPLE_CHOICE') and "
+                    + jsonArrayLength(snapshot, "{body,options}") + " in (:" + prefix + "optionsIn)");
         }
         return parts.isEmpty() ? "true" : String.join(" and ", parts);
     }
@@ -593,12 +898,14 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
                   select r.id root_id, r.current_version_no version_no, r.type root_type,
                          r.id unit_id, null::text reference, r.type answer_type,
                          r.grade_item_id grade_id, r.level_item_id level_id,
+                         r.grade_item_id own_grade_id, r.level_item_id own_level_id,
                          r.competency_item_id competency_id, r.points, 0::bigint unit_order,
                          r.snapshot unit_snapshot
                   from roots r where r.type not in ('QUESTION_SET','CLOZE')
                   union all
                   select r.id, r.current_version_no, r.type, c.id, null::text, c.type,
                          coalesce(c.grade_item_id,r.grade_item_id), coalesce(c.level_item_id,r.level_item_id),
+                         c.grade_item_id, c.level_item_id,
                          coalesce(c.competency_item_id,r.competency_item_id), c.points, c.position::bigint,
                          coalesce(cv.snapshot, '{}'::jsonb)
                   from roots r join questionbank.question c on c.parent_id=r.id and c.deleted_at is null
@@ -607,7 +914,9 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
                   where r.type='QUESTION_SET'
                   union all
                   select r.id, r.current_version_no, r.type, r.id, b.value->>'id', 'CLOZE',
-                         r.grade_item_id, r.level_item_id, r.competency_item_id,
+                         r.grade_item_id, r.level_item_id,
+                         r.grade_item_id, r.level_item_id,
+                         r.competency_item_id,
                          (b.value->>'points')::numeric, b.ordinality, r.snapshot
                   from roots r cross join lateral jsonb_array_elements(r.snapshot #> '{body,blanks}') with ordinality b(value, ordinality)
                   where r.type='CLOZE'
@@ -663,6 +972,7 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
                   select r.id root_id, r.current_version_no version_no, r.type root_type,
                          r.id unit_id, null::text reference, r.type answer_type,
                          r.grade_item_id grade_id, r.level_item_id level_id,
+                         r.grade_item_id own_grade_id, r.level_item_id own_level_id,
                          r.competency_item_id competency_id, r.points, 0::bigint unit_order,
                          r.task_type_item_id, r.code root_code, r.code unit_code,
                          r.scoring_rule, r.root_tf_method, r.root_tf_table, r.root_mc_rule,
@@ -674,6 +984,7 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
                   union all
                   select r.id, r.current_version_no, r.type, c.id, null::text, c.type,
                          coalesce(c.grade_item_id, r.grade_item_id), coalesce(c.level_item_id, r.level_item_id),
+                         c.grade_item_id, c.level_item_id,
                          coalesce(c.competency_item_id, r.competency_item_id), c.points, c.position::bigint,
                          r.task_type_item_id, r.code, c.code,
                          r.scoring_rule, r.root_tf_method, r.root_tf_table, r.root_mc_rule,
@@ -697,7 +1008,9 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
                   where r.type = 'QUESTION_SET'
                   union all
                   select r.id, r.current_version_no, r.type, r.id, b.value->>'id', 'CLOZE',
-                         r.grade_item_id, r.level_item_id, r.competency_item_id,
+                         r.grade_item_id, r.level_item_id,
+                         r.grade_item_id, r.level_item_id,
+                         r.competency_item_id,
                          (b.value->>'points')::numeric, b.ordinality,
                          r.task_type_item_id, r.code, r.code,
                          r.scoring_rule, r.root_tf_method, r.root_tf_table, r.root_mc_rule,
