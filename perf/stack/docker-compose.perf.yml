@@ -154,10 +154,15 @@ services:
     <<: *backend
     environment:
       <<: *backend-env
-      # Profile `worker` riêng chưa khởi động được (TestApiAbsentSecurityConfig cần Spring MVC), nên tiến trình
-      # job nền chạy `api,worker` như mọi môi trường hiện có; nó không nằm trong upstream của nginx.
-      SPRING_PROFILES_ACTIVE: api,worker
-    healthcheck: *api-healthcheck
+      SPRING_PROFILES_ACTIVE: worker
+    # Profile worker không có máy chủ web (web-application-type: none) nên không có /actuator/health;
+    # application_ready_time_seconds chỉ xuất hiện trên cổng số đo sau ApplicationReadyEvent.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9464 && printf 'GET /metrics HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '^application_ready_time_seconds' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
 
   web-student:
     image: thi360-perf-web-student
