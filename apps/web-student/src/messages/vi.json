@@ -2047,7 +2047,7 @@
     "trend": {
       "title": "Điểm theo lượt",
       "exam": "Chọn bài để so điểm",
-      "option": "{exam} · V{version} · Thang {max}",
+      "option": "<examContent>{exam}</examContent> · V{version} · Thang {max}",
       "up": "Tăng {delta} điểm so với lượt trước trong danh sách.",
       "down": "Giảm {delta} điểm so với lượt trước trong danh sách.",
       "equal": "Điểm bằng lượt trước trong danh sách.",

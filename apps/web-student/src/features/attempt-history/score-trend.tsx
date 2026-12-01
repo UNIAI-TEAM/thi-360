@@ -72,8 +72,9 @@ export function ScoreTrend({ items }: { items: readonly AttemptHistoryItem[] }) 
             onValueChange={setSelection}
             options={sets.map(([value, row]) => ({
               value,
-              label: t("option", {
+              label: t.rich("option", {
                 exam: row.name,
+                examContent: (chunks) => <span data-exam-content>{chunks}</span>,
                 max: label(row.points[0]!.max),
                 version: row.version ?? "—",
               }),

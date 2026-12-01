@@ -115,7 +115,7 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
     await act(async () => {
       resolveDeferred({ items: [makeItem()], page: 0, size: 20, totalItems: 1, totalPages: 1 });
     });
-    expect(await screen.findByText("Đề HSA tổng hợp số 1")).toBeInTheDocument();
+    expect(await screen.findByRole("row", { name: /Đề HSA tổng hợp số 1/ })).toBeInTheDocument();
     loadingView.unmount();
 
     const failThenOk = vi
@@ -134,7 +134,7 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
     expect(screen.queryByText("Chưa có lượt thi phù hợp")).not.toBeInTheDocument();
     expect(screen.queryByText("Bạn chưa có lượt luyện thi nào")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Thử lại" }));
-    expect(await screen.findByText("Đề HSA tổng hợp số 1")).toBeInTheDocument();
+    expect(await screen.findByRole("row", { name: /Đề HSA tổng hợp số 1/ })).toBeInTheDocument();
     errView.unmount();
 
     // Stale-data banner when subsequent filter load rejects while keeping previous data (R1-30, R1-46)
@@ -150,12 +150,12 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
         loadSubjects={async () => SUBJECTS}
       />,
     );
-    expect(await screen.findByText("Đề cũ giữ lại")).toBeInTheDocument();
+    expect(await screen.findByRole("row", { name: /Đề cũ giữ lại/ })).toBeInTheDocument();
     await act(async () => {
       await staleView.client.refetchQueries();
     });
     expect(await screen.findByRole("alert")).toHaveTextContent("Dữ liệu chưa được cập nhật.");
-    expect(screen.getByText("Đề cũ giữ lại")).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /Đề cũ giữ lại/ })).toBeInTheDocument();
     staleView.unmount();
 
     // Offline cold load & offline filter change (R1-36)
@@ -609,8 +609,8 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
       />,
     );
 
-    expect(await screen.findByText("Đề HSA tổng hợp số 1")).toBeInTheDocument();
-    expect(screen.getByText("Đề HSA tổng hợp số 2")).toBeInTheDocument();
+    expect(await screen.findByRole("row", { name: /Đề HSA tổng hợp số 1/ })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /Đề HSA tổng hợp số 2/ })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("2 lượt");
 
     try {

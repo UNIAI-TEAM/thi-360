@@ -2047,7 +2047,7 @@
     "trend": {
       "title": "Score by attempt",
       "exam": "Choose an exam to compare",
-      "option": "{exam} · V{version} · Out of {max}",
+      "option": "<examContent>{exam}</examContent> · V{version} · Out of {max}",
       "up": "{delta} points higher than the previous listed attempt.",
       "down": "{delta} points lower than the previous listed attempt.",
       "equal": "Unchanged from the previous listed attempt.",
