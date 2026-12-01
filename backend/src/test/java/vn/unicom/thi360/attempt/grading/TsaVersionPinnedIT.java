@@ -311,14 +311,20 @@ class TsaVersionPinnedIT extends AbstractIntegrationTest {
 
         JsonNode fullResultBefore = getResultOk(student, fullAttempt.getId());
         assertThat(fullResultBefore.path("rawScore").decimalValue()).isEqualByComparingTo("2.00");
+        JsonNode fullReviewBefore = getReviewOk(student, fullAttempt.getId());
+        JsonNode scoreResultBefore = getResultOk(student, scoreOnlyAttempt.getId());
+        ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(scoreResultBefore);
 
         publishVersionB(set);
 
+        // Neither /result nor /review emits time-dependent fields at read time (timestamps come from persisted attempt state), so compare full JSON.
         JsonNode fullResultAfter = getResultOk(student, fullAttempt.getId());
+        assertThat(fullResultAfter).isEqualTo(fullResultBefore);
         assertThat(fullResultAfter.path("rawScore").decimalValue()).isEqualByComparingTo("2.00");
         assertThat(fullResultAfter.path("displayScore").decimalValue()).isEqualByComparingTo("2.00");
 
         JsonNode fullReviewAfter = getReviewOk(student, fullAttempt.getId());
+        assertThat(fullReviewAfter).isEqualTo(fullReviewBefore);
         assertThat(findReviewItem(fullReviewAfter, fullItems.get(set.parentId()).getId())
                 .path("body")
                 .path("passage")
@@ -338,6 +344,7 @@ class TsaVersionPinnedIT extends AbstractIntegrationTest {
 
         // SCORE entitlement keeps numeric score in /result while /review returns 403 REVIEW_NOT_INCLUDED
         JsonNode scoreResult = getResultOk(student, scoreOnlyAttempt.getId());
+        assertThat(scoreResult).isEqualTo(scoreResultBefore);
         ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(scoreResult);
         assertThat(scoreResult.path("rawScore").decimalValue()).isEqualByComparingTo("2.00");
         assertThat(scoreResult.path("displayScore").decimalValue()).isEqualByComparingTo("2.00");
