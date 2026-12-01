@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { sectionGroups } from "../components/exam-structure-draft";
 import { fitsForm } from "../subject-forms/fit";
 import { listSubjectFormPairs, subjectFormFor } from "../subject-forms/registry";
+import { selectSubjectForm } from "../subject-forms/selection";
 import type { BlockMatrix, ExamSection } from "../types";
-import { block, fixtureSource, scienceSection, section, setBlock, standardFixtureTemplates } from "./subject-form-builders";
+import { block, fixtureSource, part, scienceSection, section, setBlock, standardExam, standardFixtureTemplates } from "./subject-form-builders";
 
 /**
  * FTM R-2 (AC-5 phần hàm khớp, CR-1 AC-4): mỗi điều kiện không khớp, một mình, trả `fits: false` đúng lý do; chùm cỡ linh hoạt và
@@ -244,5 +245,57 @@ describe("Khớp biểu mẫu: mẫu chuẩn của fixture (plan B8, FTM AC 5)",
     // UNI-2876: Phần II "Dữ liệu tổng hợp" của SP2E Toán 2026 là nhóm câu đơn mang tag TOAN_DU_LIEU_TONG_HOP; MT không có chỗ xem/sửa tag
     // của nhóm câu đơn nên mục này mở MD (thiết lập đầy đủ), như mọi nhóm câu đơn có tag ở HSA, QDA, BCA.
     expect(failures).toEqual(["SP2E_MATH_2026 (SP2E/SUBJECT/2026) TOAN @sections: BLOCK_SCOPE_OR_TAGS"]);
+  });
+});
+
+describe("Đường vào form TSA (B9 W4, AC-11)", () => {
+  it("TSA Toán 50/50 không questionCount, ma trận độ khó lẻ % và Hóa danh sách trộn mở DS; dòng thiếu cả hai vẫn COUNT_NULL", () => {
+    const percentRows = [
+      block("r1", { questionCount: null, questionPercent: 50 }),
+      block("r2", { questionCount: null, questionPercent: 50 }),
+    ];
+    expect(verdict("TSA", "TOAN", section("s-pct", "TOAN", percentRows, { questionCount: 9 }))).toBe("FITS");
+
+    const fractionalMatrix = separate({
+      unit: "PERCENT",
+      byGrade: [],
+      byDifficulty: [
+        { code: "RECOGNITION", value: 10 },
+        { code: "COMPREHENSION", value: 42.5 },
+        { code: "APPLICATION", value: 35 },
+        { code: "HIGH_APPLICATION", value: 12.5 },
+      ],
+    });
+    expect(verdict("TSA", "TOAN", section("s-mat", "TOAN", [block("r1", { questionCount: 40 })], { matrix: fractionalMatrix }))).toBe("FITS");
+
+    const mixedQuotas = {
+      unit: "PERCENT" as const,
+      items: [
+        { answerType: "SINGLE_CHOICE" as const, value: 50 },
+        { answerType: "SHORT_ANSWER" as const, value: 10, operator: "AT_LEAST" as const, answerFormats: ["INTEGER" as const] },
+      ],
+    };
+    expect(verdict("TSA", "HOA", section("s-hoa", "HOA", [block("r1", { questionCount: 13 })], { answerQuotas: mixedQuotas }))).toBe("FITS");
+
+    expect(verdict("TSA", "TOAN", section("s-null", "TOAN", [block("r1", { questionCount: null })], { questionCount: 9 }))).toBe("COUNT_NULL");
+  });
+
+  it("TSA:VAN mẫu 2 × 10 có childConditions mở DS qua selectSubjectForm (cả khi có ma trận %); SPT:LY vẫn ROW_CONDITION_UNSUPPORTED", () => {
+    const readingSet = setBlock("van-read", 2, 10, {
+      childConditions: [{ from: 1, to: 1, answerType: "SINGLE_CHOICE", nodeIds: ["n1"] }],
+    });
+    const van = section("s-van", "VAN", [readingSet], {
+      questionCount: 20,
+      matrix: separate({ unit: "PERCENT", byGrade: [], byDifficulty: [{ code: "RECOGNITION", value: 100 }] }),
+    });
+    expect(selectSubjectForm(standardExam("TSA"), van, [part("p-van", [van])])).toEqual({ form: "ROWS", notice: false });
+
+    const sptLy = section("s-ly", "LY", [setBlock("ly-set", 1, 4, { childConditions: [{ from: 1, to: 2, nodeIds: ["n1"] }] })]);
+    expect(verdict("SPT", "LY", sptLy)).toBe("ROW_CONDITION_UNSUPPORTED");
+    expect(selectSubjectForm(standardExam("SPT"), sptLy, [part("p-ly", [sptLy])])).toEqual({
+      form: "DEFAULT",
+      notice: true,
+      reason: "ROW_CONDITION_UNSUPPORTED",
+    });
   });
 });
