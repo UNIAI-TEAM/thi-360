@@ -11,9 +11,6 @@ data class SupportContact(
     val normalizedEmail: String? = email.trim().takeIf { it.isNotEmpty() }
     val normalizedHours: String? = hours.trim().takeIf { it.isNotEmpty() }
 
-    val hasAnyChannel: Boolean
-        get() = normalizedPhone != null || normalizedEmail != null || normalizedHours != null
-
     fun formattedSummary(): String? {
         val parts = listOfNotNull(normalizedPhone, normalizedEmail, normalizedHours)
         return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")

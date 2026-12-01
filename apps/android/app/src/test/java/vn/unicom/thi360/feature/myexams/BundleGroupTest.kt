@@ -9,7 +9,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
@@ -83,11 +82,9 @@ class BundleGroupTest {
             localeProvider = { AppLocale.VI },
         )
         AppSessionContainer.setTestStack(app, stack)
-        var capturedNavController: NavHostController? = null
 
         composeRule.setContent {
             val navController = rememberNavController()
-            capturedNavController = navController
             AppRoot(
                 preferences = AppPreferences(locale = AppLocale.VI),
                 onSelectLocale = {},
