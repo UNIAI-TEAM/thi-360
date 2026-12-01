@@ -1,0 +1,1106 @@
+{
+  "$comment": "Bộ ca máy trạng thái kéo thả câu Ghép đôi (kế hoạch TSA B1, P-10). Chạy ở packages/ui (matching-reducer.test.ts), Android, iOS. pairs có đủ mọi mục trái, null là ô chờ; lifted: {source: tray, id: lựa chọn} hoặc {source: slot, id: mục trái}; changes: số lần phát thay đổi giá trị của cả chuỗi.",
+  "version": 1,
+  "cases": [
+    {
+      "id": "tray-to-empty-slot",
+      "spec": "TSA AC 64",
+      "initial": {
+        "pairs": {
+          "m1": null,
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "b"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m1"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": "b",
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "changes": 1
+    },
+    {
+      "id": "tray-onto-filled-slot-returns-old",
+      "spec": "TSA AC 65",
+      "initial": {
+        "pairs": {
+          "m1": "b",
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "c"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m1"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": "c",
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "changes": 1
+    },
+    {
+      "id": "ac65-full-sequence-ends-in-swap",
+      "spec": "TSA AC 64, 65",
+      "initial": {
+        "pairs": {
+          "m1": null,
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "b"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m1"
+        },
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "c"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m1"
+        },
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "b"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m2"
+        },
+        {
+          "type": "LIFT",
+          "source": "slot",
+          "id": "m1"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m2"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": "b",
+          "m2": "c",
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "changes": 4
+    },
+    {
+      "id": "swap-slot-to-filled-slot",
+      "spec": "TSA AC 65, 95",
+      "initial": {
+        "pairs": {
+          "m1": "b",
+          "m2": "c",
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "slot",
+          "id": "m1"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m2"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": "c",
+          "m2": "b",
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "changes": 1
+    },
+    {
+      "id": "swap-into-empty-slot-moves",
+      "spec": "R-14",
+      "initial": {
+        "pairs": {
+          "m1": "b",
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "slot",
+          "id": "m1"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m3"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": null,
+          "m2": null,
+          "m3": "b"
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "changes": 1
+    },
+    {
+      "id": "reuse-same-option-two-slots",
+      "spec": "TSA AC 66",
+      "initial": {
+        "pairs": {
+          "m1": null,
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": true
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "b"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m1"
+        },
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "b"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m2"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": "b",
+          "m2": "b",
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": true
+      },
+      "changes": 2
+    },
+    {
+      "id": "reuse-slot-to-filled-slot-empties-source",
+      "spec": "R-14",
+      "initial": {
+        "pairs": {
+          "m1": "b",
+          "m2": "c",
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": true
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "slot",
+          "id": "m1"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m2"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": null,
+          "m2": "b",
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": true
+      },
+      "changes": 1
+    },
+    {
+      "id": "unpair-by-drag-to-tray",
+      "spec": "TSA AC 67",
+      "initial": {
+        "pairs": {
+          "m1": "a",
+          "m2": "b",
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "slot",
+          "id": "m1"
+        },
+        {
+          "type": "DROP_ON_TRAY"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": null,
+          "m2": "b",
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "changes": 1
+    },
+    {
+      "id": "unpair-by-button-then-last",
+      "spec": "TSA AC 67",
+      "initial": {
+        "pairs": {
+          "m1": "a",
+          "m2": "b",
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "UNPAIR",
+          "leftId": "m1"
+        },
+        {
+          "type": "UNPAIR",
+          "leftId": "m2"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": null,
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "changes": 2
+    },
+    {
+      "id": "unpair-empty-slot-no-change",
+      "spec": "TSA AC 67",
+      "initial": {
+        "pairs": {
+          "m1": null,
+          "m2": "b",
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "UNPAIR",
+          "leftId": "m1"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": null,
+          "m2": "b",
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "changes": 0
+    },
+    {
+      "id": "unpair-lifted-slot-clears-lift",
+      "spec": "TSA AC 67",
+      "initial": {
+        "pairs": {
+          "m1": "a",
+          "m2": "b",
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "slot",
+          "id": "m1"
+        },
+        {
+          "type": "UNPAIR",
+          "leftId": "m1"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m3"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": null,
+          "m2": "b",
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "changes": 1
+    },
+    {
+      "id": "keyboard-place",
+      "spec": "TSA AC 68",
+      "initial": {
+        "pairs": {
+          "m1": null,
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "a"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m2"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": null,
+          "m2": "a",
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "changes": 1
+    },
+    {
+      "id": "keyboard-escape-no-change",
+      "spec": "TSA AC 68",
+      "initial": {
+        "pairs": {
+          "m1": null,
+          "m2": "b",
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "a"
+        },
+        {
+          "type": "CANCEL"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m1"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": null,
+          "m2": "b",
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "changes": 0
+    },
+    {
+      "id": "tap-twice-place",
+      "spec": "TSA AC 69",
+      "initial": {
+        "pairs": {
+          "m1": null,
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "d"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m3"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": null,
+          "m2": null,
+          "m3": "d"
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "changes": 1
+    },
+    {
+      "id": "tap-lifted-again-releases",
+      "spec": "R-14",
+      "initial": {
+        "pairs": {
+          "m1": null,
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "a"
+        },
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "a"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m1"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": null,
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "changes": 0
+    },
+    {
+      "id": "lift-other-replaces-lift",
+      "spec": "R-14",
+      "initial": {
+        "pairs": {
+          "m1": null,
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "a"
+        },
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "c"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m1"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": "c",
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "changes": 1
+    },
+    {
+      "id": "drop-outside-no-change",
+      "spec": "R-14",
+      "initial": {
+        "pairs": {
+          "m1": "a",
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "slot",
+          "id": "m1"
+        },
+        {
+          "type": "DROP_OUTSIDE"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": "a",
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "changes": 0
+    },
+    {
+      "id": "drop-tray-card-on-tray-no-change",
+      "spec": "R-14",
+      "initial": {
+        "pairs": {
+          "m1": null,
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "a"
+        },
+        {
+          "type": "DROP_ON_TRAY"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": null,
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "changes": 0
+    },
+    {
+      "id": "drop-on-own-slot-no-change",
+      "spec": "R-14",
+      "initial": {
+        "pairs": {
+          "m1": "a",
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "slot",
+          "id": "m1"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m1"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": "a",
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "changes": 0
+    },
+    {
+      "id": "reuse-drop-same-option-no-change",
+      "spec": "R-14",
+      "initial": {
+        "pairs": {
+          "m1": "b",
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": true
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "b"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m1"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": "b",
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": true
+      },
+      "changes": 0
+    },
+    {
+      "id": "used-option-not-liftable-without-reuse",
+      "spec": "R-14",
+      "initial": {
+        "pairs": {
+          "m1": "a",
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "a"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m2"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": "a",
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "changes": 0
+    },
+    {
+      "id": "empty-slot-not-liftable",
+      "spec": "R-14",
+      "initial": {
+        "pairs": {
+          "m1": null,
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "slot",
+          "id": "m1"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m2"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": null,
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "changes": 0
+    },
+    {
+      "id": "drop-without-lift-ignored",
+      "spec": "R-14",
+      "initial": {
+        "pairs": {
+          "m1": "a",
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m2"
+        },
+        {
+          "type": "DROP_ON_TRAY"
+        },
+        {
+          "type": "DROP_OUTSIDE"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": "a",
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "changes": 0
+    },
+    {
+      "id": "two-drops-same-frame-one-change",
+      "spec": "kế hoạch T3 Rủi ro",
+      "initial": {
+        "pairs": {
+          "m1": null,
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "b"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m1"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m2"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": "b",
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "changes": 1
+    },
+    {
+      "id": "lock-while-lifted-from-tray",
+      "spec": "TSA AC 96",
+      "initial": {
+        "pairs": {
+          "m1": null,
+          "m2": "b",
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "a"
+        },
+        {
+          "type": "LOCK"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m2"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": null,
+          "m2": "b",
+          "m3": null
+        },
+        "lifted": null,
+        "locked": true,
+        "reuseRight": false
+      },
+      "changes": 0
+    },
+    {
+      "id": "lock-while-dragging-from-slot",
+      "spec": "TSA AC 96",
+      "initial": {
+        "pairs": {
+          "m1": "a",
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "slot",
+          "id": "m1"
+        },
+        {
+          "type": "LOCK"
+        },
+        {
+          "type": "DROP_ON_TRAY"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m2"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": "a",
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": true,
+        "reuseRight": false
+      },
+      "changes": 0
+    },
+    {
+      "id": "lock-after-place-keeps-last-value",
+      "spec": "TSA AC 96",
+      "initial": {
+        "pairs": {
+          "m1": null,
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": false,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "a"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m1"
+        },
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "b"
+        },
+        {
+          "type": "LOCK"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m2"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": "a",
+          "m2": null,
+          "m3": null
+        },
+        "lifted": null,
+        "locked": true,
+        "reuseRight": false
+      },
+      "changes": 1
+    },
+    {
+      "id": "locked-ignores-every-event",
+      "spec": "TSA AC 72",
+      "initial": {
+        "pairs": {
+          "m1": "a",
+          "m2": "b",
+          "m3": null
+        },
+        "lifted": null,
+        "locked": true,
+        "reuseRight": false
+      },
+      "events": [
+        {
+          "type": "LIFT",
+          "source": "tray",
+          "id": "c"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m3"
+        },
+        {
+          "type": "LIFT",
+          "source": "slot",
+          "id": "m1"
+        },
+        {
+          "type": "DROP_ON_SLOT",
+          "leftId": "m2"
+        },
+        {
+          "type": "UNPAIR",
+          "leftId": "m2"
+        },
+        {
+          "type": "DROP_ON_TRAY"
+        },
+        {
+          "type": "DROP_OUTSIDE"
+        },
+        {
+          "type": "CANCEL"
+        }
+      ],
+      "expected": {
+        "pairs": {
+          "m1": "a",
+          "m2": "b",
+          "m3": null
+        },
+        "lifted": null,
+        "locked": true,
+        "reuseRight": false
+      },
+      "changes": 0
+    }
+  ]
+}
