@@ -104,7 +104,12 @@ public final class ForbiddenKeysAssert {
             Map.entry("shuffleUnits", "cờ trộn, không có dữ liệu câu"),
             Map.entry("shuffleEditable", "cờ trộn, không có dữ liệu câu"),
             Map.entry("omitted", "cờ phần tạm bỏ qua: TM 10.1 ghi chú nhóm tự luận bỏ qua"),
-            Map.entry("positionRange", "khoảng vị trí câu trong phần: thứ tự làm bài"));
+            Map.entry("positionRange", "khoảng vị trí câu trong phần: thứ tự làm bài"),
+            Map.entry("questionPercent", "tỷ lệ số câu của dòng (TSA): một dạng số câu"),
+            Map.entry("setCountRange", "khoảng số bộ câu (TSA): một dạng số câu"),
+            Map.entry("setSizeRange", "khoảng số câu mỗi bộ (TSA): một dạng số câu"),
+            Map.entry("positionRow", "cờ dòng theo vị trí của mẫu (TSA): cách bày dòng, không có dữ liệu câu"),
+            Map.entry("topicLabel", "nhãn chuyên đề hiển thị của dòng (TSA): chỉ là chữ, không lọc câu"));
 
     static {
         Set<String> storefront = new LinkedHashSet<>(ATTEMPT_FORBIDDEN_KEYS);
