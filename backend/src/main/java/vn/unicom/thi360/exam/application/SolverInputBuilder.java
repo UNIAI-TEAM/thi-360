@@ -408,9 +408,10 @@ public class SolverInputBuilder {
         }
 
         /**
-         * One filter per solver group of {@code block} (one per set slot index, else one), as {@link #build} hands
-         * them to the source for subject {@code subjectId}. Throws IllegalArgumentException where {@link #build}
-         * rejects the section or the block.
+         * The distinct filters {@link #build} hands to the source for the groups of {@code block}, subject
+         * {@code subjectId}: one per declared slot (first declaration of an index wins) and the block's own when an
+         * index is undeclared, never sized by the nominal set count. Throws IllegalArgumentException where
+         * {@link #build} rejects the section.
          */
         public List<QuestionSourcePort.Filter> of(ExamSection section, QuestionBlock block, UUID subjectId) {
             CompiledMapidRules compiled = MapidRuleCompiler.compile(section);
@@ -419,10 +420,24 @@ public class SolverInputBuilder {
                     .filter(candidate -> Objects.equals(candidate.id(), block.id())).findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("Block is not in its section: " + block.id()));
             List<QuestionSourcePort.Filter> result = new ArrayList<>();
-            for (int index = 1; index <= groupsOf(effectiveBlock); index++) {
-                result.add(sources.filter(effective, compiled, effectiveBlock, slot(effectiveBlock, index), subjectId));
+            for (BlockSlot slot : effectiveSlots(effectiveBlock)) {
+                result.add(sources.filter(effective, compiled, effectiveBlock, slot, subjectId));
             }
             return List.copyOf(result);
+        }
+
+        private static List<BlockSlot> effectiveSlots(QuestionBlock block) {
+            if (block.slots().isEmpty()) return Collections.singletonList(null);
+            if (block.setCount() == null) return block.slots();
+            Map<Integer, BlockSlot> declared = new LinkedHashMap<>();
+            for (BlockSlot slot : block.slots()) {
+                if (slot.index() != null && slot.index() >= 1 && slot.index() <= block.setCount()) {
+                    declared.putIfAbsent(slot.index(), slot);
+                }
+            }
+            List<BlockSlot> result = new ArrayList<>(declared.values());
+            if (declared.size() < block.setCount()) result.add(null);
+            return result;
         }
     }
 
