@@ -56,6 +56,12 @@ describe("palettes & resolveThemeTokens", () => {
   it("tokens.css là đúng token của bộ mặc định (sáng và tối)", () => {
     const light = resolveThemeTokens({ presetId: "ocean-balanced" }, "light");
     const dark = resolveThemeTokens({ presetId: "ocean-balanced" }, "dark");
+    expect(light.primaryText).toBe("#1F506B");
+    expect(light.primaryFill).toBe("#1F506B");
+    expect(light.onAccent).toBe("#FFFFFF");
+    expect(light.danger).toBe("#b91c1c");
+    expect(dark.primaryText).toBe("#8CB9D8");
+
     const same = (a: string | undefined, b: string) => a?.toLowerCase() === b.toLowerCase();
 
     for (const [name, value] of Object.entries(light.vars)) {
@@ -193,6 +199,7 @@ describe("checks & vars", () => {
     expect(styleLight).toContain("--color-primary-fill: #133870;");
     expect(styleLight).toContain("--color-primary-fill: #92B0F1;");
     expect(styleLight).toBe(styleDark);
+    expect(themeStyleTag({ palette: { presetId: "navy-tonal" }, mode: "light" })).toBe(styleLight);
 
     expect(formatContrastRatio(5.48)).toBe("5,5:1");
     expect(formatContrastRatio(5.48, "vi")).toBe("5,5:1");

@@ -226,6 +226,45 @@ describe("AppearanceView", () => {
     expect(tabs[3]).toHaveAttribute("aria-selected", "true");
   });
 
+  it("chế độ mặc định là nhóm radio có tên, thẻ bộ có vòng focus, vùng xem trước đổi theo chế độ nháp", async () => {
+    renderAppearance();
+    await screen.findByRole("heading", { name: "Tùy chỉnh giao diện" });
+    expect(screen.getByRole("heading", { name: "Chế độ mặc định" })).toBeInTheDocument();
+    expect(
+      screen.getByText("Áp dụng cho người chưa tự chọn chế độ ở thanh trên cùng"),
+    ).toBeInTheDocument();
+
+    const modeGroup = screen.getByRole("radiogroup", { name: "Chế độ mặc định" });
+    expect(within(modeGroup).queryByRole("tab")).toBeNull();
+    const light = within(modeGroup).getByRole("radio", { name: "Sáng" });
+    const dark = within(modeGroup).getByRole("radio", { name: "Tối" });
+    expect(within(modeGroup).getAllByRole("radio")).toHaveLength(2);
+    expect(light).toBeChecked();
+    expect(dark).not.toBeChecked();
+    expect(light).toHaveAttribute("name", dark.getAttribute("name")!);
+    expect(light.closest("label")).toHaveClass("after:border-b-2");
+    expect(dark.closest("label")).not.toHaveClass("after:border-b-2");
+
+    await userEvent.click(dark);
+    expect(dark).toBeChecked();
+    expect(light).not.toBeChecked();
+    expect(screen.getByTestId("appearance-preview")).toHaveAttribute("data-theme", "dark");
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+    expect(dark.closest("label")).toHaveClass("after:border-b-2");
+
+    await userEvent.click(screen.getByRole("tab", { name: "Tất cả (18)" }));
+    const cards = [
+      ...within(screen.getByRole("tabpanel")).getAllByRole("button"),
+      screen.getByRole("button", { name: /Tự tùy chỉnh/ }),
+    ];
+    expect(cards).toHaveLength(19);
+    expect(cards.filter((card) => card.getAttribute("aria-pressed") === "true")).toHaveLength(1);
+    for (const card of cards) expect(card).toHaveClass("focus-visible:ring-primary-text");
+    for (const name of Object.values(viMessages.appearance.presets)) {
+      expect(cards.some((card) => card.textContent?.includes(name)), name).toBe(true);
+    }
+  });
+
   it("chọn bộ và đổi chế độ Sáng/Tối chỉ cập nhật bản nháp và biến CSS xem trước, chưa gọi API", async () => {
     const saveMock = vi.fn<AppearanceSaver>();
     renderAppearance({ saveAppearance: saveMock });
@@ -324,6 +363,8 @@ describe("AppearanceView", () => {
     await userEvent.type(primaryInput, "#12G");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(primaryInput).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByText(/Mã màu phải có dạng #RRGGBB/)).toBeNull();
+    expect(screen.getByText(viMessages.appearance.primaryHelper)).toBeInTheDocument();
 
     await userEvent.tab();
     const hexError = screen.getByRole("alert");
@@ -333,6 +374,9 @@ describe("AppearanceView", () => {
 
     await userEvent.clear(primaryInput);
     await userEvent.type(primaryInput, "#123456");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect((screen.getByLabelText("Chọn màu chính") as HTMLInputElement).value).toBe("#123456");
+    await userEvent.type(primaryInput, "{Backspace}");
     expect(screen.queryByRole("alert")).toBeNull();
 
     await userEvent.clear(primaryInput);
@@ -355,11 +399,13 @@ describe("AppearanceView", () => {
 
     await userEvent.clear(accentInput);
     await userEvent.type(accentInput, "#795832");
+    expect((screen.getByLabelText("Chọn màu nhấn") as HTMLInputElement).value).toBe("#795832");
     expect(screen.getByText(/Hai màu dùng được/)).toBeInTheDocument();
 
     const primaryPicker = screen.getByLabelText("Chọn màu chính") as HTMLInputElement;
     fireEvent.change(primaryPicker, { target: { value: "#fde047" } });
     expect(primaryInput.value).toBe("#FDE047");
+    expect(screen.getByTestId("appearance-preview").style.getPropertyValue("--color-primary-600")).toBe("#FDE047");
     expect(screen.getByText(/Nút chính sẽ dùng chữ tối \(tương phản/)).toBeInTheDocument();
 
     await userEvent.clear(primaryInput);
@@ -381,6 +427,34 @@ describe("AppearanceView", () => {
     await userEvent.clear(accentInput);
     await userEvent.type(accentInput, "#22536E");
     expect(screen.getByText("Nút nhấn sẽ không nổi bật so với nút chính")).toBeInTheDocument();
+  });
+
+  it("D-65: bấm Tự tùy chỉnh từ một bộ luôn chép màu của bộ đó, kể cả khi đã có màu tự chọn lưu trước hoặc vừa nhập", async () => {
+    renderAppearance({
+      loadAppearance: async () => ({
+        palette: { presetId: "ocean-balanced", custom: { primary: "#0F3C6E", accent: "#00B4A6" } },
+        mode: "light",
+        version: 5,
+      }),
+    });
+    await screen.findByRole("heading", { name: "Tùy chỉnh giao diện" });
+    const expectColorsOf = (presetId: "ocean-balanced" | "navy-balanced") => {
+      const tokens = resolveThemeTokens({ presetId }, "light");
+      expect((screen.getByLabelText("Màu chính") as HTMLInputElement).value).toBe(tokens.scale[600]);
+      expect((screen.getByLabelText("Màu nhấn") as HTMLInputElement).value).toBe(tokens.accent500);
+    };
+
+    await userEvent.click(screen.getByRole("button", { name: /Tự tùy chỉnh/ }));
+    expectColorsOf("ocean-balanced");
+
+    const primaryInput = screen.getByLabelText("Màu chính");
+    await userEvent.clear(primaryInput);
+    await userEvent.type(primaryInput, "#7C3AED");
+    await userEvent.click(screen.getByRole("button", { name: /Hải quân trầm & Đất nung/ }));
+    expect(screen.queryByLabelText("Màu chính")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /Tự tùy chỉnh/ }));
+    expectColorsOf("navy-balanced");
   });
 
   it.each([412, 409])("lưu và áp dụng gửi đúng body, hiện toast, xử lý xung đột %i và khôi phục mặc định qua hộp thoại", async (conflictStatus) => {
@@ -454,6 +528,8 @@ describe("AppearanceView", () => {
     expect(
       getComputedStyle(document.documentElement).getPropertyValue("--color-primary-fill").trim(),
     ).toBe(darkNavyTokens.primaryFill);
+    expect(document.getElementById(THEME_STYLE_ELEMENT_ID)?.textContent).toContain(':root[data-theme="dark"]');
+    expect(screen.getByRole("region", { name: /Thông báo/ })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("tab", { name: /Đồng tông tối giản/ }));
     await userEvent.click(screen.getByRole("button", { name: "Khôi phục mặc định" }));
@@ -470,6 +546,9 @@ describe("AppearanceView", () => {
 
     await waitFor(() => expect(resetMock).toHaveBeenCalledWith({ version: 4 }));
     expect(document.documentElement.dataset.theme).toBe("light");
+    expect(
+      getComputedStyle(document.documentElement).getPropertyValue("--color-primary-600").trim().toUpperCase(),
+    ).toBe("#386682");
     expect(screen.getAllByRole("tab")[0]).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("button", { name: /Biển Bắc Âu & Gỗ lũa/ })).toHaveAttribute(
       "aria-pressed",
@@ -545,6 +624,7 @@ describe("AppearanceView", () => {
     await userEvent.click(screen.getByRole("button", { name: /Tự tùy chỉnh/ }));
 
     const viText = viContainer.textContent ?? "";
+    expect(screen.getAllByText(/tương phản \d+,\d:1/).length).toBeGreaterThan(0);
     expect(viText).toContain("Thẻ bài thi trên cổng học viên");
     for (const enPhrase of [
       "Appearance settings",
