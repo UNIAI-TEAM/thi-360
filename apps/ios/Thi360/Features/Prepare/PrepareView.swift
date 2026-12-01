@@ -6,7 +6,6 @@ struct PrepareView: View {
     var supportContact: SupportContact = AppEnvironment.current.supportContact
     var usesNavigationBarChrome: Bool = true
     let onOpenAttempt: (String) -> Void
-    let onOpenCheckout: (String) -> Void
     let onOpenMyExams: () -> Void
     var onBackFromWaiting: (() -> Void)? = nil
 
@@ -162,7 +161,6 @@ struct PrepareView: View {
                                 showsActionsInline: true,
                                 onStart: { viewModel.startAttempt() },
                                 onContinue: { attemptId in onOpenAttempt(attemptId) },
-                                onBuyMore: { code in onOpenCheckout(code) },
                                 onBackToMyExams: onOpenMyExams
                             )
                             .frame(width: min(360, max(280, proxy.size.width * 0.36)), alignment: .topLeading)
@@ -200,7 +198,6 @@ struct PrepareView: View {
                             showsActionsInline: !pinBottomActionBar,
                             onStart: { viewModel.startAttempt() },
                             onContinue: { attemptId in onOpenAttempt(attemptId) },
-                            onBuyMore: { code in onOpenCheckout(code) },
                             onBackToMyExams: onOpenMyExams
                         )
 
@@ -235,8 +232,7 @@ struct PrepareView: View {
                                 locale: locale,
                                 supportContact: supportContact,
                                 onStart: { viewModel.startAttempt() },
-                                onContinue: { attemptId in onOpenAttempt(attemptId) },
-                                onBuyMore: { code in onOpenCheckout(code) }
+                                onContinue: { attemptId in onOpenAttempt(attemptId) }
                             )
                             .frame(maxWidth: 640)
                             .frame(maxWidth: .infinity)
@@ -315,8 +311,7 @@ struct PrepareView: View {
             locale: locale,
             supportContact: supportContact,
             onStart: {},
-            onContinue: { _ in },
-            onBuyMore: { _ in }
+            onContinue: { _ in }
         ).rendered.showsStartButton
     }
 
@@ -334,8 +329,7 @@ struct PrepareView: View {
             locale: locale,
             supportContact: supportContact,
             onStart: {},
-            onContinue: { _ in },
-            onBuyMore: { _ in }
+            onContinue: { _ in }
         ).rendered
     }
 

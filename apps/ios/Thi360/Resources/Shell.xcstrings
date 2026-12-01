@@ -205,23 +205,6 @@
         }
       }
     },
-    "shell.placeholder.homeDescription" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exam catalog and tests will be added in a future release."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Danh mục và bài thi sẽ được bổ sung ở đợt sau."
-          }
-        }
-      }
-    },
     "shell.placeholder.myExamsDescription" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -375,40 +358,6 @@
         }
       }
     },
-    "shell.route.name.catalog" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exam catalog"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Danh mục bài thi"
-          }
-        }
-      }
-    },
-    "shell.route.name.checkout" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Checkout"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Xác nhận mua"
-          }
-        }
-      }
-    },
     "shell.route.name.deleteAccount" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -511,23 +460,6 @@
         }
       }
     },
-    "shell.route.name.paymentResult" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Payment result"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kết quả thanh toán"
-          }
-        }
-      }
-    },
     "shell.route.name.prepare" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -541,23 +473,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chuẩn bị làm bài"
-          }
-        }
-      }
-    },
-    "shell.route.name.product" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Product details"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chi tiết bài thi"
           }
         }
       }
@@ -694,23 +609,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lịch sử"
-          }
-        }
-      }
-    },
-    "shell.tab.home" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Home"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trang chủ"
           }
         }
       }

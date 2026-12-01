@@ -52,23 +52,6 @@
         }
       }
     },
-    "bundle.home.viewBundle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "View bundle"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Xem bộ đề"
-          }
-        }
-      }
-    },
     "history.actions.continue" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1157,23 +1140,6 @@
         }
       }
     },
-    "home.actions.buyMore" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buy more attempts"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mua thêm lượt"
-          }
-        }
-      }
-    },
     "home.actions.continue" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1204,23 +1170,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lịch sử"
-          }
-        }
-      }
-    },
-    "home.actions.rebuy" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buy again"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mua lại"
           }
         }
       }
@@ -1486,13 +1435,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose an exam from the catalog to start practicing."
+            "value" : "Exams you have purchased and exams assigned by your class will appear here."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chọn bài thi phù hợp trong danh mục để bắt đầu luyện tập."
+            "value" : "Bài thi bạn đã mua và bài được giao theo lớp sẽ hiện ở đây."
           }
         }
       }
@@ -1565,19 +1514,70 @@
         }
       }
     },
-    "home.exploreExams" : {
+    "home.moreExams.accessibilityLabel" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Explore exams"
+            "value" : "See more exams on the Thi360 website, opens in your browser"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Khám phá bài thi"
+            "value" : "Xem thêm bài thi trên web Thi360, mở trong trình duyệt"
+          }
+        }
+      }
+    },
+    "home.moreExams.action" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See more exams"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xem thêm bài thi"
+          }
+        }
+      }
+    },
+    "home.moreExams.offline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No internet connection. Check your connection and try again."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không có kết nối mạng. Kiểm tra kết nối rồi thử lại."
+          }
+        }
+      }
+    },
+    "home.moreExams.openFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't open your browser. Please try again."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không mở được trình duyệt. Vui lòng thử lại."
           }
         }
       }
@@ -1616,53 +1616,36 @@
         }
       }
     },
-    "home.notes.discontinuedCanStart" : {
+    "home.notes.exhausted" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This exam is no longer on sale. You can still use your remaining attempts."
+            "value" : "All attempts for this exam have been used."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bài thi đã ngừng bán. Bạn vẫn dùng được các lượt còn lại."
+            "value" : "Đã hết lượt của bài thi này."
           }
         }
       }
     },
-    "home.notes.discontinuedExhausted" : {
+    "home.notes.exhaustedWithHistory" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This exam is no longer on sale and cannot be bought again."
+            "value" : "All attempts for this exam have been used. Results and history are still available."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bài thi đã ngừng bán, không mua thêm được."
-          }
-        }
-      }
-    },
-    "home.notes.discontinuedExhaustedWithHistory" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This exam is no longer on sale and cannot be bought again. Results and history are still available."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bài thi đã ngừng bán, không mua thêm được. Kết quả và lịch sử vẫn xem được."
+            "value" : "Đã hết lượt của bài thi này. Kết quả và lịch sử vẫn xem được."
           }
         }
       }

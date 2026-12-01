@@ -66,49 +66,6 @@ enum PaymentFormatters {
         )
     }
 
-    static func formatIntRange(_ range: Components.Schemas.IntRange?) -> String? {
-        guard let range else { return nil }
-        if range.min == range.max {
-            return String(range.min)
-        }
-        return "\(range.min)–\(range.max)"
-    }
-
-    static func formatDecimalRange(_ range: Components.Schemas.DecimalRange?, locale: AppLocale) -> String? {
-        guard let range else { return nil }
-        let minText = formatDecimal(range.min, locale: locale)
-        let maxText = formatDecimal(range.max, locale: locale)
-        if minText == maxText {
-            return minText
-        }
-        return "\(minText)–\(maxText)"
-    }
-
-    static func formatDecimal(_ value: Double, locale: AppLocale) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.minimumFractionDigits = 0
-        formatter.maximumFractionDigits = 2
-        formatter.groupingSeparator = (locale == .vi) ? "." : ","
-        formatter.decimalSeparator = (locale == .vi) ? "," : "."
-        return formatter.string(from: NSNumber(value: value)) ?? String(value)
-    }
-
-    static func localizedName(_ name: Components.Schemas.LocalizedName?, locale: AppLocale) -> String? {
-        guard let name else { return nil }
-        let primary = (locale == .vi ? name.nameVi : name.nameEn).trimmingCharacters(in: .whitespacesAndNewlines)
-        if !primary.isEmpty { return primary }
-        let fallback = (locale == .vi ? name.nameEn : name.nameVi).trimmingCharacters(in: .whitespacesAndNewlines)
-        return fallback.isEmpty ? nil : fallback
-    }
-
-    static func examKindLabel(_ kind: Components.Schemas.ExamKindRef, locale: AppLocale) -> String {
-        let primary = (locale == .vi ? kind.nameVi : kind.nameEn).trimmingCharacters(in: .whitespacesAndNewlines)
-        if !primary.isEmpty { return primary }
-        let fallback = (locale == .vi ? kind.nameEn : kind.nameVi).trimmingCharacters(in: .whitespacesAndNewlines)
-        return fallback.isEmpty ? kind.code : fallback
-    }
-
     static func resultViewLabel(_ raw: String?, locale: AppLocale) -> String? {
         guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
             return nil
@@ -226,36 +183,6 @@ enum PaymentFormatters {
     static func formatAttemptSequence(_ seq: Int32) -> String {
         String(format: "%02d", Int(seq))
     }
-
-    static func latestPayment(in order: Components.Schemas.OrderDetail) -> Components.Schemas.OrderPaymentView? {
-        order.payments.max(by: { $0.attemptSeq < $1.attemptSeq })
-    }
-}
-
-enum VoucherErrorMapper {
-    private static let knownVoucherCodes: Set<String> = [
-        "RATE_LIMITED",
-        "VOUCHER_EXHAUSTED",
-        "VOUCHER_EXPIRED",
-        "VOUCHER_INVALID",
-        "VOUCHER_NOT_APPLICABLE",
-        "VOUCHER_NOT_ELIGIBLE",
-        "VOUCHER_USER_LIMIT"
-    ]
-
-    static func map(statusCode: Int?, apiCode: String?) -> VoucherErrorKey {
-        if statusCode == 429 || apiCode == "RATE_LIMITED" {
-            return .rateLimited
-        }
-        if let apiCode, knownVoucherCodes.contains(apiCode), let key = VoucherErrorKey(rawValue: apiCode) {
-            return key
-        }
-        return .generic
-    }
-
-    static func map(_ error: MobileApiError) -> VoucherErrorKey {
-        map(statusCode: error.statusCode, apiCode: error.apiCode)
-    }
 }
 
 enum OrderActionErrorMapper {
@@ -263,25 +190,13 @@ enum OrderActionErrorMapper {
         if statusCode == 429 || apiCode == "RATE_LIMITED" {
             return .rateLimited
         }
-        if statusCode == 410 || apiCode == "PRODUCT_DISCONTINUED" {
-            return .productDiscontinued
-        }
-        if statusCode == 404 && apiCode == "PRODUCT_NOT_FOUND" {
-            return .productNotFound
-        }
         if statusCode == 404 || apiCode == "ORDER_NOT_FOUND" {
             return .orderNotFound
         }
-        switch apiCode {
-        case "ORDER_EXPIRED":
-            return .orderExpired
-        case "ORDER_NOT_PENDING":
+        if apiCode == "ORDER_NOT_PENDING" {
             return .orderNotPending
-        case "PAYMENT_ATTEMPTS_EXCEEDED":
-            return .paymentAttemptsExceeded
-        default:
-            return .generic
         }
+        return .generic
     }
 
     static func map(_ error: MobileApiError) -> OrderActionErrorKey {

@@ -6,8 +6,6 @@ struct OrdersView<DetailPane: View>: View {
     var supportContact: SupportContact = .empty
     let onOpenOrderDetail: (String) -> Void
     let onGoMyExams: () -> Void
-    let onCreateNewOrder: (String) -> Void
-    let onOpenCatalog: () -> Void
     @ViewBuilder let detailPane: (String) -> DetailPane
 
     @Environment(\.brandPalette) private var palette
@@ -136,10 +134,6 @@ struct OrdersView<DetailPane: View>: View {
                     }
                 }
 
-                if let actionError = viewModel.actionError {
-                    actionErrorBanner(actionError)
-                }
-
                 switch viewModel.state {
                 case .loading:
                     VStack(spacing: 12) {
@@ -158,11 +152,6 @@ struct OrdersView<DetailPane: View>: View {
                             .font(.subheadline)
                             .foregroundStyle(palette.textSecondaryColor)
                             .fixedSize(horizontal: false, vertical: true)
-                        PaymentPrimaryButton(
-                            title: PaymentStrings.text("orders.exploreExams", locale: locale),
-                            identifier: "orders.exploreExamsButton",
-                            action: onOpenCatalog
-                        )
                     }
 
                 case .failed:
@@ -240,36 +229,6 @@ struct OrdersView<DetailPane: View>: View {
         }
     }
 
-    private func actionErrorBanner(_ error: OrdersActionError) -> some View {
-        PaymentBanner(
-            tone: .danger,
-            symbolName: "exclamationmark.circle.fill",
-            title: nil,
-            message: PaymentStrings.text(error.code.messageKey, locale: locale),
-            identifier: "orders.actionErrorBanner"
-        ) {
-            switch error.code {
-            case .orderExpired, .paymentAttemptsExceeded:
-                PaymentSecondaryButton(
-                    title: PaymentStrings.text("orders.actions.createNew", locale: locale),
-                    fullWidth: false,
-                    identifier: "orders.actionError.createNewButton"
-                ) {
-                    onCreateNewOrder(error.productCode)
-                }
-            case .productDiscontinued, .productNotFound:
-                PaymentSecondaryButton(
-                    title: PaymentStrings.text("orders.actions.toCatalog", locale: locale),
-                    fullWidth: false,
-                    identifier: "orders.actionError.toCatalogButton",
-                    action: onOpenCatalog
-                )
-            default:
-                EmptyView()
-            }
-        }
-    }
-
     private func orderCard(
         order: Components.Schemas.OrderSummary,
         isTwoColumn: Bool
@@ -339,18 +298,6 @@ struct OrdersView<DetailPane: View>: View {
                         }
                     }
 
-                    if order.state == .PENDING_PAYMENT, let expiresAt = order.expiresAt {
-                        Text(
-                            PaymentStrings.text(
-                                "orders.pendingHoldUntil",
-                                locale: locale,
-                                replacements: ["time": PaymentFormatters.formatTimeOnly(expiresAt)]
-                            )
-                        )
-                        .font(.caption)
-                        .foregroundStyle(statusPalette.warningColor)
-                    }
-
                     if order.state == .PAID {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(PaymentStrings.text("orders.stateSubtext.PAID", locale: locale))
@@ -370,47 +317,14 @@ struct OrdersView<DetailPane: View>: View {
             .accessibilityIdentifier("orders.row.\(order.code).open")
 
             if order.state == .PENDING_PAYMENT {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) {
-                        PaymentPrimaryButton(
-                            title: PaymentStrings.text("orders.actions.continuePayment", locale: locale),
-                            isLoading: viewModel.payingOrderCode == order.code,
-                            isDisabled: viewModel.anyActionRunning,
-                            identifier: "orders.row.\(order.code).payButton"
-                        ) {
-                            Task { await viewModel.continuePayment(for: order) }
-                        }
-
-                        PaymentSecondaryButton(
-                            title: PaymentStrings.text("orders.actions.cancel", locale: locale),
-                            isDisabled: viewModel.anyActionRunning,
-                            isDestructive: true,
-                            fullWidth: false,
-                            identifier: "orders.row.\(order.code).cancelButton"
-                        ) {
-                            viewModel.requestCancel(for: order)
-                        }
-                    }
-
-                    VStack(spacing: 8) {
-                        PaymentPrimaryButton(
-                            title: PaymentStrings.text("orders.actions.continuePayment", locale: locale),
-                            isLoading: viewModel.payingOrderCode == order.code,
-                            isDisabled: viewModel.anyActionRunning,
-                            identifier: "orders.row.\(order.code).payButton"
-                        ) {
-                            Task { await viewModel.continuePayment(for: order) }
-                        }
-
-                        PaymentSecondaryButton(
-                            title: PaymentStrings.text("orders.actions.cancel", locale: locale),
-                            isDisabled: viewModel.anyActionRunning,
-                            isDestructive: true,
-                            identifier: "orders.row.\(order.code).cancelButton"
-                        ) {
-                            viewModel.requestCancel(for: order)
-                        }
-                    }
+                PaymentSecondaryButton(
+                    title: PaymentStrings.text("orders.actions.cancel", locale: locale),
+                    isDisabled: viewModel.anyActionRunning,
+                    isDestructive: true,
+                    fullWidth: false,
+                    identifier: "orders.row.\(order.code).cancelButton"
+                ) {
+                    viewModel.requestCancel(for: order)
                 }
             } else if order.state == .FULFILLED {
                 PaymentSecondaryButton(

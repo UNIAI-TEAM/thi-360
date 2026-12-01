@@ -57,9 +57,6 @@ private struct PrepareRouteHostView: View {
                 )
                 router.openAttemptAfterStart(attemptId: attemptId)
             },
-            onOpenCheckout: { code in
-                router.openCheckout(code: code)
-            },
             onOpenMyExams: {
                 PrepareViewModelRegistry.shared.evict(
                     router: router,

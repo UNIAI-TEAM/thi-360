@@ -358,57 +358,6 @@
         }
       }
     },
-    "storefront.units.attempts" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "{count, plural, one {# attempt} other {# attempts}}"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "{count, plural, other {# lượt}}"
-          }
-        }
-      }
-    },
-    "storefront.units.attemptsPerExam" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "{count, plural, one {# attempt per exam} other {# attempts per exam}}"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "{count, plural, other {# lượt mỗi bài}}"
-          }
-        }
-      }
-    },
-    "storefront.units.minutes" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "{value} minutes"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "{value} phút"
-          }
-        }
-      }
-    },
     "storefront.units.questions" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -1809,13 +1809,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Until verified you can still buy and take exams, but this email cannot be used to reset your password. You can verify it again in your <profile>Profile</profile>. You can resend the code up to 5 times a day."
+            "value": "Until verified you can still take exams, but this email cannot be used to reset your password. You can verify it again in your <profile>Profile</profile>. You can resend the code up to 5 times a day."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chưa xác minh bạn vẫn mua bài và làm bài được, nhưng chưa dùng email này để đặt lại mật khẩu. Bạn có thể xác minh lại ở <profile>Hồ sơ</profile>. Gửi lại mã tối đa 5 lần mỗi ngày."
+            "value": "Chưa xác minh bạn vẫn làm bài được, nhưng chưa dùng email này để đặt lại mật khẩu. Bạn có thể xác minh lại ở <profile>Hồ sơ</profile>. Gửi lại mã tối đa 5 lần mỗi ngày."
           }
         }
       }

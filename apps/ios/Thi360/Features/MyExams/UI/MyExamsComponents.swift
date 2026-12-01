@@ -598,15 +598,6 @@ struct MyExamCardView: View {
                     }
                 }
 
-                if let rebuyCode = resolvedButtons.rebuyCode {
-                    primaryActionButton(
-                        title: MyExamsStrings.text("home.actions.rebuy", locale: locale),
-                        identifier: "myExams.card.action.rebuy.\(card.code)"
-                    ) {
-                        onAction(.rebuy(code: rebuyCode))
-                    }
-                }
-
                 ForEach(resolvedNotes.middleNotes, id: \.self) { note in
                     Text(MyExamsStrings.text(note.localizationKey, locale: locale))
                         .font(.footnote)
@@ -633,15 +624,6 @@ struct MyExamCardView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("myExams.card.note.pendingTopUp.\(card.code)")
                     .reportMyExamsFrame("myExams.card.note.pendingTopUp.\(card.code)")
-                }
-
-                if let buyMoreCode = resolvedButtons.buyMoreCode {
-                    secondaryActionButton(
-                        title: MyExamsStrings.text("home.actions.buyMore", locale: locale),
-                        identifier: "myExams.card.action.buyMore.\(card.code)"
-                    ) {
-                        onAction(.buyMore(code: buyMoreCode))
-                    }
                 }
             }
         }
@@ -765,9 +747,6 @@ struct MyExamCardView: View {
         } else if resolvedButtons.startEntitlementId != nil {
             out.append(MyExamsStrings.text("home.actions.start", locale: locale))
         }
-        if resolvedButtons.rebuyCode != nil {
-            out.append(MyExamsStrings.text("home.actions.rebuy", locale: locale))
-        }
         for note in resolvedNotes.middleNotes {
             out.append(MyExamsStrings.text(note.localizationKey, locale: locale))
         }
@@ -780,9 +759,6 @@ struct MyExamCardView: View {
         if let pendingOrderCode = resolvedNotes.pendingTopUpOrderCode {
             out.append(MyExamsStrings.text("home.notes.pendingTopUp", locale: locale, replacements: ["orderCode": pendingOrderCode]))
         }
-        if resolvedButtons.buyMoreCode != nil {
-            out.append(MyExamsStrings.text("home.actions.buyMore", locale: locale))
-        }
         return out
     }
 }
@@ -792,7 +768,6 @@ struct BundleGroupSectionView: View {
     let isRegularWidth: Bool
     let locale: AppLocale
     let focusedBundleId: AccessibilityFocusState<String?>.Binding
-    let onViewBundle: (String) -> Void
     let onCardAction: (MyExamCardButtonAction) -> Void
     let onJumpToBundle: (String) -> Void
 
@@ -838,22 +813,7 @@ struct BundleGroupSectionView: View {
                         .foregroundStyle(palette.textMutedColor)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    Spacer(minLength: 8)
-
-                    Button {
-                        onViewBundle(group.ref.code)
-                    } label: {
-                        Text(MyExamsStrings.text("bundle.home.viewBundle", locale: locale))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(palette.primaryTextColor)
-                            .padding(.horizontal, 6)
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(MyExamsStrings.text("bundle.home.viewBundle", locale: locale))
-                    .accessibilityIdentifier("myExams.bundleGroup.viewBundle.\(group.ref.bundleId)")
-                    .reportMyExamsFrame("myExams.bundleGroup.viewBundle.\(group.ref.bundleId)")
+                    Spacer(minLength: 0)
                 }
             }
             .padding(.horizontal, 4)
@@ -954,8 +914,7 @@ struct BundleGroupSectionView: View {
         var out: [String] = [
             group.ref.name,
             MyExamsStrings.plural("home.examCount", count: group.totalCount, locale: locale),
-            group.ref.code,
-            MyExamsStrings.text("bundle.home.viewBundle", locale: locale)
+            group.ref.code
         ]
         for card in group.cards {
             out.append(contentsOf: MyExamCardView(card: card, locale: locale, onAction: { _ in }).renderedStrings)

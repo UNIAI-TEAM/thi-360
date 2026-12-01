@@ -1,11 +1,6 @@
 import Foundation
 import Observation
 
-struct OrdersActionError: Equatable, Sendable {
-    let code: OrderActionErrorKey
-    let productCode: String
-}
-
 @Observable
 @MainActor
 final class OrdersViewModel {
@@ -19,8 +14,6 @@ final class OrdersViewModel {
     private(set) var totalPages: Int = 0
     private(set) var totalItems: Int64 = 0
 
-    private(set) var payingOrderCode: String?
-    private(set) var actionError: OrdersActionError?
     var cancelTarget: Components.Schemas.OrderSummary?
     private(set) var isCancelling: Bool = false
     private(set) var cancelErrorKey: OrderActionErrorKey?
@@ -30,40 +23,24 @@ final class OrdersViewModel {
     @ObservationIgnored private var cachedItems: [Components.Schemas.OrderSummary] = []
     @ObservationIgnored private var hasLoadedOnce = false
     @ObservationIgnored private var isActionInFlight = false
-    @ObservationIgnored private var payOperations: [String: IdempotentOperation] = [:]
     @ObservationIgnored private var cancelOperations: [String: IdempotentOperation] = [:]
     @ObservationIgnored private var toastDismissTask: Task<Void, Never>?
 
     private let gateway: any PaymentGateway
-    private let paymentBrowser: any PaymentBrowser
-    private let pendingOrderStore: PendingPaymentOrderStore
-    private let apiBaseURL: URL
     private let clock: any AppClock
     let usernameProvider: @MainActor () -> String?
     private let keyGenerator: @Sendable () -> String
-    private let onOpenPaymentResult: @MainActor (String) -> Void
-    private let onReturnCallback: @MainActor (URL) -> Void
 
     init(
         gateway: any PaymentGateway,
-        paymentBrowser: any PaymentBrowser,
-        pendingOrderStore: PendingPaymentOrderStore,
-        apiBaseURL: URL,
         clock: any AppClock = SystemClock(),
         usernameProvider: @escaping @MainActor () -> String? = { nil },
-        keyGenerator: @escaping @Sendable () -> String = { UUID().uuidString },
-        onOpenPaymentResult: @escaping @MainActor (String) -> Void = { _ in },
-        onReturnCallback: @escaping @MainActor (URL) -> Void = { _ in }
+        keyGenerator: @escaping @Sendable () -> String = { UUID().uuidString }
     ) {
         self.gateway = gateway
-        self.paymentBrowser = paymentBrowser
-        self.pendingOrderStore = pendingOrderStore
-        self.apiBaseURL = apiBaseURL
         self.clock = clock
         self.usernameProvider = usernameProvider
         self.keyGenerator = keyGenerator
-        self.onOpenPaymentResult = onOpenPaymentResult
-        self.onReturnCallback = onReturnCallback
     }
 
     var hasMorePages: Bool {
@@ -71,7 +48,7 @@ final class OrdersViewModel {
     }
 
     var anyActionRunning: Bool {
-        isActionInFlight || payingOrderCode != nil || isCancelling
+        isActionInFlight || isCancelling
     }
 
     var username: String {
@@ -139,48 +116,6 @@ final class OrdersViewModel {
             state = .loaded(value: cachedItems, stale: false)
         } catch {
             state = .loaded(value: cachedItems, stale: true)
-        }
-    }
-
-    func continuePayment(for order: Components.Schemas.OrderSummary) async {
-        guard !anyActionRunning else { return }
-        isActionInFlight = true
-        payingOrderCode = order.code
-        actionError = nil
-        defer {
-            isActionInFlight = false
-            payingOrderCode = nil
-        }
-
-        let operation = payOperation(for: order.code)
-        do {
-            guard let response = try await operation.run({ key in
-                try await self.gateway.payOrder(orderCode: order.code, idempotencyKey: key)
-            }) else {
-                return
-            }
-            applyUpdatedOrderDetail(response.order)
-            guard let resolvedURL = PaymentURLResolver.resolve(response.paymentUrl, apiBaseURL: apiBaseURL) else {
-                actionError = OrdersActionError(code: .generic, productCode: order.productCode)
-                return
-            }
-            await pendingOrderStore.save(orderCode: order.code, openedAt: clock.now)
-            let outcome = await paymentBrowser.open(resolvedURL)
-            switch outcome {
-            case let .callback(callbackURL):
-                onReturnCallback(callbackURL)
-            case .dismissed:
-                onOpenPaymentResult(order.code)
-            case .openedFallback:
-                break
-            case .failedToOpen:
-                await pendingOrderStore.clearIfMatches(orderCode: order.code)
-                actionError = OrdersActionError(code: .generic, productCode: order.productCode)
-            }
-        } catch {
-            let errKey = OrderActionErrorMapper.map(MobileApiError.classify(error))
-            actionError = OrdersActionError(code: errKey, productCode: order.productCode)
-            await loadFirstPage(isRefresh: true)
         }
     }
 
@@ -279,15 +214,6 @@ final class OrdersViewModel {
         }
     }
 
-    private func payOperation(for orderCode: String) -> IdempotentOperation {
-        if let existing = payOperations[orderCode] {
-            return existing
-        }
-        let created = IdempotentOperation(keyGenerator: keyGenerator)
-        payOperations[orderCode] = created
-        return created
-    }
-
     private func cancelOperation(for orderCode: String) -> IdempotentOperation {
         if let existing = cancelOperations[orderCode] {
             return existing
@@ -307,8 +233,6 @@ final class OrderDetailViewModel {
     private(set) var lastUpdatedAt: Date?
     private(set) var isRefreshing: Bool = false
     private(set) var isNotFound: Bool = false
-    private(set) var isPaying: Bool = false
-    private(set) var actionError: OrdersActionError?
     var isShowingCancelDialog: Bool = false
     private(set) var isCancelling: Bool = false
     private(set) var cancelErrorKey: OrderActionErrorKey?
@@ -317,42 +241,25 @@ final class OrderDetailViewModel {
     @ObservationIgnored private var cachedOrder: Components.Schemas.OrderDetail?
     @ObservationIgnored private var hasLoadedOnce = false
     @ObservationIgnored private var isActionInFlight = false
-    @ObservationIgnored private let payOperation: IdempotentOperation
     @ObservationIgnored private let cancelOperation: IdempotentOperation
     @ObservationIgnored private var toastDismissTask: Task<Void, Never>?
 
     private let gateway: any PaymentGateway
-    private let paymentBrowser: any PaymentBrowser
-    private let pendingOrderStore: PendingPaymentOrderStore
-    private let apiBaseURL: URL
     private let clock: any AppClock
     private let onOrderMutated: @MainActor (Components.Schemas.OrderDetail) -> Void
-    private let onOpenPaymentResult: @MainActor (String) -> Void
-    private let onReturnCallback: @MainActor (URL) -> Void
 
     init(
         orderCode: String,
         gateway: any PaymentGateway,
-        paymentBrowser: any PaymentBrowser,
-        pendingOrderStore: PendingPaymentOrderStore,
-        apiBaseURL: URL,
         clock: any AppClock = SystemClock(),
         keyGenerator: @escaping @Sendable () -> String = { UUID().uuidString },
-        onOrderMutated: @escaping @MainActor (Components.Schemas.OrderDetail) -> Void = { _ in },
-        onOpenPaymentResult: @escaping @MainActor (String) -> Void = { _ in },
-        onReturnCallback: @escaping @MainActor (URL) -> Void = { _ in }
+        onOrderMutated: @escaping @MainActor (Components.Schemas.OrderDetail) -> Void = { _ in }
     ) {
         self.orderCode = orderCode
         self.gateway = gateway
-        self.paymentBrowser = paymentBrowser
-        self.pendingOrderStore = pendingOrderStore
-        self.apiBaseURL = apiBaseURL
         self.clock = clock
-        self.payOperation = IdempotentOperation(keyGenerator: keyGenerator)
         self.cancelOperation = IdempotentOperation(keyGenerator: keyGenerator)
         self.onOrderMutated = onOrderMutated
-        self.onOpenPaymentResult = onOpenPaymentResult
-        self.onReturnCallback = onReturnCallback
     }
 
     var loadedOrder: Components.Schemas.OrderDetail? {
@@ -363,7 +270,7 @@ final class OrderDetailViewModel {
     }
 
     var anyActionRunning: Bool {
-        isActionInFlight || isPaying || isCancelling
+        isActionInFlight || isCancelling
     }
 
     func loadInitialIfNeeded() async {
@@ -409,50 +316,6 @@ final class OrderDetailViewModel {
         }
     }
 
-    func continuePayment() async {
-        guard let order = loadedOrder, !anyActionRunning else { return }
-        isActionInFlight = true
-        isPaying = true
-        actionError = nil
-        defer {
-            isActionInFlight = false
-            isPaying = false
-        }
-
-        do {
-            guard let response = try await payOperation.run({ key in
-                try await self.gateway.payOrder(orderCode: order.code, idempotencyKey: key)
-            }) else {
-                return
-            }
-            cachedOrder = response.order
-            state = .loaded(value: response.order, stale: false)
-            onOrderMutated(response.order)
-
-            guard let resolvedURL = PaymentURLResolver.resolve(response.paymentUrl, apiBaseURL: apiBaseURL) else {
-                actionError = OrdersActionError(code: .generic, productCode: order.productCode)
-                return
-            }
-            await pendingOrderStore.save(orderCode: order.code, openedAt: clock.now)
-            let outcome = await paymentBrowser.open(resolvedURL)
-            switch outcome {
-            case let .callback(callbackURL):
-                onReturnCallback(callbackURL)
-            case .dismissed:
-                onOpenPaymentResult(order.code)
-            case .openedFallback:
-                break
-            case .failedToOpen:
-                await pendingOrderStore.clearIfMatches(orderCode: order.code)
-                actionError = OrdersActionError(code: .generic, productCode: order.productCode)
-            }
-        } catch {
-            let errKey = OrderActionErrorMapper.map(MobileApiError.classify(error))
-            actionError = OrdersActionError(code: errKey, productCode: order.productCode)
-            await load(isRefresh: true)
-        }
-    }
-
     func requestCancel() {
         guard !anyActionRunning else { return }
         cancelErrorKey = nil
@@ -494,7 +357,6 @@ final class OrderDetailViewModel {
         } catch {
             let errKey = OrderActionErrorMapper.map(MobileApiError.classify(error))
             cancelErrorKey = errKey
-            actionError = OrdersActionError(code: errKey, productCode: order.productCode)
             await load(isRefresh: true)
         }
     }

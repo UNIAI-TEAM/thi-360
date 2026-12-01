@@ -1,26 +1,7 @@
 import Foundation
 import Observation
 
-enum PaymentResultTarget: Hashable, Sendable {
-    case byOrder(orderCode: String)
-    // In-memory only: never persisted across state restoration or disk.
-    case byReturnLink(URL)
-
-    var displayValue: String {
-        switch self {
-        case let .byOrder(orderCode):
-            "orderCode=\(orderCode)"
-        case let .byReturnLink(url):
-            "returnLink=\(url.path)"
-        }
-    }
-}
-
 enum AppRoute: Hashable, Sendable {
-    case catalog
-    case product(code: String)
-    case checkout(code: String, seenVersionNo: Int? = nil, seenPrice: Int? = nil)
-    case paymentResult(PaymentResultTarget)
     case orders
     case order(orderCode: String)
     case myExams
@@ -36,10 +17,6 @@ enum AppRoute: Hashable, Sendable {
 
     var nameKey: String {
         switch self {
-        case .catalog: "shell.route.name.catalog"
-        case .product: "shell.route.name.product"
-        case .checkout: "shell.route.name.checkout"
-        case .paymentResult: "shell.route.name.paymentResult"
         case .orders: "shell.route.name.orders"
         case .order: "shell.route.name.order"
         case .myExams: "shell.route.name.myExams"
@@ -57,10 +34,6 @@ enum AppRoute: Hashable, Sendable {
 
     var logicalName: String {
         switch self {
-        case .catalog: "catalog"
-        case .product: "product"
-        case .checkout: "checkout"
-        case .paymentResult: "payment-result"
         case .orders: "orders"
         case .order: "order"
         case .myExams: "my-exams"
@@ -78,26 +51,8 @@ enum AppRoute: Hashable, Sendable {
 
     var parameterSummary: [(key: String, value: String)] {
         switch self {
-        case .catalog, .orders, .myExams, .profile, .profileVerifyEmail, .deleteAccount:
+        case .orders, .myExams, .profile, .profileVerifyEmail, .deleteAccount:
             return []
-        case let .product(code):
-            return [("code", code)]
-        case let .checkout(code, seenVersionNo, seenPrice):
-            var items: [(String, String)] = [("code", code)]
-            if let seenVersionNo {
-                items.append(("seenVersionNo", String(seenVersionNo)))
-            }
-            if let seenPrice {
-                items.append(("seenPrice", String(seenPrice)))
-            }
-            return items
-        case let .paymentResult(target):
-            switch target {
-            case let .byOrder(orderCode):
-                return [("orderCode", orderCode)]
-            case let .byReturnLink(url):
-                return [("returnLink", url.host ?? url.path)]
-            }
         case let .order(orderCode):
             return [("orderCode", orderCode)]
         case let .history(resetFilters):
@@ -145,33 +100,6 @@ enum AppRoute: Hashable, Sendable {
         }
 
         switch (segments.count, segments.first, segments.count > 1 ? segments[1] : nil) {
-        case (1, "catalog", _):
-            return queryMap.isEmpty ? .catalog : nil
-        case (2, "product", let code?) where !code.isEmpty:
-            return .product(code: code)
-        case (2, "checkout", let code?) where !code.isEmpty:
-            let versionNo: Int?
-            if let raw = queryMap["seenVersionNo"] {
-                guard let parsed = Int(raw) else { return nil }
-                versionNo = parsed
-            } else {
-                versionNo = nil
-            }
-            let price: Int?
-            if let raw = queryMap["seenPrice"] {
-                guard let parsed = Int(raw) else { return nil }
-                price = parsed
-            } else {
-                price = nil
-            }
-            return .checkout(code: code, seenVersionNo: versionNo, seenPrice: price)
-        case (2, "payment-result", let orderCode?) where !orderCode.isEmpty:
-            return .paymentResult(.byOrder(orderCode: orderCode))
-        case (1, "payment-result", _):
-            if let orderCode = queryMap["orderCode"], !orderCode.isEmpty {
-                return .paymentResult(.byOrder(orderCode: orderCode))
-            }
-            return nil
         case (1, "orders", _):
             return .orders
         case (2, "order", let orderCode?) where !orderCode.isEmpty:

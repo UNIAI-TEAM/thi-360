@@ -164,8 +164,6 @@ extension PaymentBanner where Actions == EmptyView {
 
 struct PaymentPrimaryButton: View {
     let title: String
-    var isLoading: Bool = false
-    var isDisabled: Bool = false
     var identifier: String? = nil
     let action: () -> Void
 
@@ -173,29 +171,21 @@ struct PaymentPrimaryButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                if isLoading {
-                    ProgressView()
-                        .tint(palette.onPrimaryColor)
-                }
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .foregroundStyle(palette.onPrimaryColor)
-            .frame(maxWidth: .infinity, minHeight: 46)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(palette.primaryFillColor)
-                    .opacity(isDisabled || isLoading ? 0.5 : 1.0)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(palette.onPrimaryColor)
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(palette.primaryFillColor)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
-        .disabled(isDisabled || isLoading)
         .modifier(OptionalAccessibilityIdentifier(identifier: identifier))
     }
 }
