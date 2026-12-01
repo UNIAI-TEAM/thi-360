@@ -21,6 +21,7 @@ import java.util.Objects;
  * @param subjectQuota  chỉ tiêu cấp môn; {@link SubjectQuota#NONE} khi môn không khai chỉ tiêu
  * @param groups        các nhóm lấy câu của môn, theo thứ tự cấu trúc
  * @param choiceGroup   nhóm NATURAL hoặc SOCIAL của môn trong lựa chọn HSA; null với môn khác
+ * @param setTotal      giới hạn tổng số chùm của môn, cộng mọi nhóm chùm (TSA R-5); null = không giới hạn
  */
 public record SectionOnPath(
         String subjectCode,
@@ -28,7 +29,18 @@ public record SectionOnPath(
         Integer questionCount,
         SubjectQuota subjectQuota,
         List<GroupQuota> groups,
-        String choiceGroup) {
+        String choiceGroup,
+        SetTotal setTotal) {
+
+    /** Tổng số chùm được chọn trên mọi nhóm chùm (SET, FLEXIBLE_SET, RANGED_SET) của môn nằm trong [min, max]. */
+    public record SetTotal(int min, int max) {
+
+        public SetTotal {
+            if (min < 0 || max < min) {
+                throw new IllegalArgumentException("set total needs 0 <= min <= max");
+            }
+        }
+    }
 
     public SectionOnPath {
         Objects.requireNonNull(subjectCode, "subjectCode must not be null");
@@ -52,6 +64,12 @@ public record SectionOnPath(
         }
     }
 
+    /** Môn không giới hạn tổng số chùm. */
+    public SectionOnPath(String subjectCode, String sectionId, Integer questionCount,
+            SubjectQuota subjectQuota, List<GroupQuota> groups, String choiceGroup) {
+        this(subjectCode, sectionId, questionCount, subjectQuota, groups, choiceGroup, null);
+    }
+
     /** Môn không tham gia lựa chọn nhóm tự nhiên/xã hội. */
     public SectionOnPath(String subjectCode, String sectionId, Integer questionCount,
             SubjectQuota subjectQuota, List<GroupQuota> groups) {
@@ -61,6 +79,6 @@ public record SectionOnPath(
     /** Bản sao có số câu đã quyết (dùng khi mở {@link SubjectChoice} thành {@link SubjectPick}). */
     public SectionOnPath withQuestionCount(int resolvedCount) {
         return new SectionOnPath(subjectCode, sectionId, resolvedCount, subjectQuota, groups,
-                choiceGroup);
+                choiceGroup, setTotal);
     }
 }

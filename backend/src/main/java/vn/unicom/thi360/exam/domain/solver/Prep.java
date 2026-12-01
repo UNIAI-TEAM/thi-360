@@ -44,8 +44,15 @@ final class Prep {
 
     // ---------------------------------------------------------------- chỉ tiêu nội bộ
 
-    /** Một chỉ tiêu nội bộ đã dịch (phía môn hoặc phía nhóm). */
-    record Requirement(Kind kind, String key, int quota, Predicate<CountingUnit> matcher) {
+    /**
+     * Một chỉ tiêu nội bộ đã dịch (phía môn hoặc phía nhóm). {@code minimum} = cận dưới "Ít nhất N" (B1): ngoài
+     * phân hoạch, không giới hạn số lấy, chỉ đòi đủ {@code quota} ở đích.
+     */
+    record Requirement(Kind kind, String key, int quota, Predicate<CountingUnit> matcher, boolean minimum) {
+
+        Requirement(Kind kind, String key, int quota, Predicate<CountingUnit> matcher) {
+            this(kind, key, quota, matcher, false);
+        }
 
         enum Kind {
             SUBJECT_ANSWER, SUBJECT_CELL, SUBJECT_GRADE, SUBJECT_DIFFICULTY,

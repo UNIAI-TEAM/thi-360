@@ -24,6 +24,10 @@ import java.util.Objects;
  *                        {@code answerType} trừ câu con của bộ câu hỏi trong môn có dòng QUESTION_SET
  *                        (UNI-2754): đơn vị đó chỉ đếm vào dòng "Bộ câu hỏi". Bộ lọc của nhóm
  *                        ({@code childAnswerType}, {@code answerType}) luôn dùng {@code answerType} thật.
+ * @param answerFormat    định dạng nhập riêng của đơn vị đánh số (câu con xét riêng); null khi không khai
+ * @param ownGradeCode    khối lớp khai trên chính đơn vị (câu con không thừa kế từ ngữ liệu); null khi không khai.
+ *                        Chỉ bảng chuyên đề ({@link TopicCell}) đọc; {@code gradeCode} giữ cách thừa kế cũ
+ * @param ownDifficultyCode độ khó khai trên chính đơn vị; null khi không khai. Như {@code ownGradeCode}
  */
 public record CountingUnit(
         String childId,
@@ -33,13 +37,23 @@ public record CountingUnit(
         List<String> mapidIds,
         List<String> competencyCodes,
         BigDecimal points,
-        String quotaAnswerType) {
+        String quotaAnswerType,
+        String answerFormat,
+        String ownGradeCode,
+        String ownDifficultyCode) {
 
     public CountingUnit {
         Objects.requireNonNull(answerType, "answerType must not be null (D22)");
         mapidIds = mapidIds == null ? List.of() : List.copyOf(mapidIds);
         competencyCodes = competencyCodes == null ? List.of() : List.copyOf(competencyCodes);
         quotaAnswerType = quotaAnswerType == null ? answerType : quotaAnswerType;
+    }
+
+    /** Đơn vị không có định dạng nhập, khối lớp và độ khó riêng. */
+    public CountingUnit(String childId, String answerType, String gradeCode, String difficultyCode,
+            List<String> mapidIds, List<String> competencyCodes, BigDecimal points, String quotaAnswerType) {
+        this(childId, answerType, gradeCode, difficultyCode, mapidIds, competencyCodes, points, quotaAnswerType,
+                null, null, null);
     }
 
     /** Đơn vị đếm chỉ tiêu dạng trả lời theo đúng {@code answerType} của nó. */

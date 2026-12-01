@@ -1,5 +1,6 @@
 package vn.unicom.thi360.exam.domain.solver;
 
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -18,14 +19,22 @@ import java.util.Set;
  *                     đó là cứng, nên cắt 17 → 16 không được phá chúng; chỉ tiêu chủ đề cũ giữ cách dự phòng H3.
  *                     Là cờ mode của section, không phải bằng chứng có chỉ tiêu — PathSearch tự kiểm tra nội
  *                     dung qua {@link TopicQuota#mapid}
+ * @param topicMatrix  ô Bắt buộc của bảng chuyên đề × độ khó (TSA R-5): phạm vi gán riêng {@code TOPIC_MATRIX},
+ *                     độc lập với {@code topicQuotas}; rỗng khi môn không có bảng
  */
 public record SubjectQuota(AnswerQuotas answerQuotas, MatrixQuota matrix, List<TopicQuota> topicQuotas,
-        List<ExamDimensionQuota> examQuotas, List<TopicCap> caps, boolean mapidMatrix) {
+        List<ExamDimensionQuota> examQuotas, List<TopicCap> caps, boolean mapidMatrix, List<TopicCell> topicMatrix) {
 
     public SubjectQuota {
         topicQuotas = topicQuotas == null ? List.of() : List.copyOf(topicQuotas);
         examQuotas = examQuotas == null ? List.of() : List.copyOf(examQuotas);
         caps = caps == null ? List.of() : List.copyOf(caps);
+        topicMatrix = topicMatrix == null ? List.of() : List.copyOf(topicMatrix);
+    }
+
+    public SubjectQuota(AnswerQuotas answerQuotas, MatrixQuota matrix, List<TopicQuota> topicQuotas,
+            List<ExamDimensionQuota> examQuotas, List<TopicCap> caps, boolean mapidMatrix) {
+        this(answerQuotas, matrix, topicQuotas, examQuotas, caps, mapidMatrix, List.of());
     }
 
     public SubjectQuota(AnswerQuotas answerQuotas, MatrixQuota matrix, List<TopicQuota> topicQuotas,
@@ -57,13 +66,23 @@ public record SubjectQuota(AnswerQuotas answerQuotas, MatrixQuota matrix, List<T
      * @param items (answerType, giá trị) theo thứ tự khai báo; {@code code} của
      *              {@link DimensionQuota} mang mã dạng trả lời
      * @param unit  đơn vị của mọi giá trị
+     * @param terms toán tử và tập định dạng của từng mục, song song theo chỉ số với {@code items}
      */
-    public record AnswerQuotas(List<DimensionQuota> items, QuotaUnit unit) {
+    public record AnswerQuotas(List<DimensionQuota> items, QuotaUnit unit, List<AnswerTerm> terms) {
+
+        /** Mọi mục "Đúng N", mọi định dạng: đầu vào của mọi kỳ trước TSA. */
+        public AnswerQuotas(List<DimensionQuota> items, QuotaUnit unit) {
+            this(items, unit, null);
+        }
 
         public AnswerQuotas {
             Objects.requireNonNull(items, "items must not be null");
             items = List.copyOf(items);
             Objects.requireNonNull(unit, "unit must not be null");
+            terms = terms == null ? Collections.nCopies(items.size(), AnswerTerm.EXACT_ANY) : List.copyOf(terms);
+            if (terms.size() != items.size()) {
+                throw new IllegalArgumentException("terms must be index-aligned with items");
+            }
             Set<String> seen = new HashSet<>();
             for (DimensionQuota item : items) {
                 if (!seen.add(item.code())) {

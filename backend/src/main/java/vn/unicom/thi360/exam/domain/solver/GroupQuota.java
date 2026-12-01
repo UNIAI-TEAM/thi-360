@@ -21,6 +21,8 @@ import java.util.Set;
  *       câu con; {@code null} là không giới hạn.
  *   <li>{@link GroupKind#FLEXIBLE_SET} — lấy nguyên các chùm có tổng số câu con đúng
  *       {@code questionCount}, không cố định số chùm hay cỡ chùm.
+ *   <li>{@link GroupKind#RANGED_SET} — chùm trong khoảng (TSA R-5): lấy nguyên các chùm có tổng số
+ *       câu con đúng {@code questionCount}, số chùm và cỡ từng chùm nằm trong {@code setRange}.
  * </ul>
  *
  * <p>{@code matrix}, {@code competencies}, {@code mapidGroups} là chỉ tiêu riêng của nhóm (tùy
@@ -44,6 +46,8 @@ import java.util.Set;
  * @param requiredPointsPerUnit điểm bắt buộc của từng đơn vị; null = không lọc
  * @param expectedScoringRule   quy tắc chấm mong đợi; null = không so
  * @param slotParent            chỉ tiêu dùng chung của các slot cùng nhóm cha; null nếu không phải slot
+ * @param topicQuotas           chỉ tiêu chủ đề tối thiểu của nhóm; rỗng = không có
+ * @param setRange              khoảng số chùm và cỡ chùm (chỉ RANGED_SET); null với loại khác
  */
 public record GroupQuota(
         String groupId,
@@ -59,7 +63,27 @@ public record GroupQuota(
         BigDecimal requiredPointsPerUnit,
         String expectedScoringRule,
         SlotParentQuota slotParent,
-        List<TopicQuota> topicQuotas) {
+        List<TopicQuota> topicQuotas,
+        SetRange setRange) {
+
+    /** Khoảng số chùm [minSets, maxSets] và cỡ chùm [minSize, maxSize] của nhóm RANGED_SET. */
+    public record SetRange(int minSets, int maxSets, int minSize, int maxSize) {
+
+        public SetRange {
+            if (minSets < 1 || maxSets < minSets || minSize < 1 || maxSize < minSize) {
+                throw new IllegalArgumentException("set range needs 1 <= minSets <= maxSets and 1 <= minSize <= maxSize");
+            }
+        }
+    }
+
+    public GroupQuota(String groupId, GroupKind kind, Integer questionCount, String answerType,
+            Integer setCount, Integer setSize, String childAnswerType, MatrixQuota matrix,
+            List<CompetencyQuota> competencies, List<MapidGroupQuota> mapidGroups,
+            BigDecimal requiredPointsPerUnit, String expectedScoringRule, SlotParentQuota slotParent,
+            List<TopicQuota> topicQuotas) {
+        this(groupId, kind, questionCount, answerType, setCount, setSize, childAnswerType, matrix,
+                competencies, mapidGroups, requiredPointsPerUnit, expectedScoringRule, slotParent, topicQuotas, null);
+    }
 
     public GroupQuota(String groupId, GroupKind kind, Integer questionCount, String answerType,
             Integer setCount, Integer setSize, String childAnswerType, MatrixQuota matrix,
@@ -85,7 +109,9 @@ public record GroupQuota(
         /** Nhóm câu chùm: khai số chùm và số câu con mỗi chùm, luôn lấy nguyên chùm. */
         SET,
         /** Nhóm chùm có tổng số câu con cố định, cỡ chùm linh hoạt. */
-        FLEXIBLE_SET
+        FLEXIBLE_SET,
+        /** Nhóm chùm có tổng số câu con cố định, số chùm và cỡ chùm trong khoảng (TSA R-5). */
+        RANGED_SET
     }
 
     public GroupQuota {
@@ -118,6 +144,15 @@ public record GroupQuota(
                     throw new IllegalArgumentException("flexible SET requires only a non-negative questionCount");
                 }
             }
+            case RANGED_SET -> {
+                if (questionCount == null || questionCount < 0 || answerType != null
+                        || setCount != null || setSize != null) {
+                    throw new IllegalArgumentException("ranged SET requires only a non-negative questionCount");
+                }
+            }
+        }
+        if ((kind == GroupKind.RANGED_SET) != (setRange != null)) {
+            throw new IllegalArgumentException("setRange is required for RANGED_SET groups and only for them");
         }
         if (requiredPointsPerUnit != null && requiredPointsPerUnit.signum() <= 0) {
             throw new IllegalArgumentException("requiredPointsPerUnit must be positive");
@@ -147,7 +182,7 @@ public record GroupQuota(
         return switch (kind) {
             case SINGLE -> questionCount != null ? questionCount : remainder;
             case SET -> setCount * setSize;
-            case FLEXIBLE_SET -> questionCount;
+            case FLEXIBLE_SET, RANGED_SET -> questionCount;
         };
     }
 
@@ -167,5 +202,11 @@ public record GroupQuota(
     public static GroupQuota set(String groupId, int setCount, int setSize, String childAnswerType) {
         return new GroupQuota(groupId, GroupKind.SET, null, null, setCount, setSize, childAnswerType,
                 null, List.of(), List.of(), null, null);
+    }
+
+    /** Nhóm chùm trong khoảng: {@code total} câu con, không chỉ tiêu riêng. */
+    public static GroupQuota rangedSet(String groupId, int total, SetRange range, String childAnswerType) {
+        return new GroupQuota(groupId, GroupKind.RANGED_SET, total, null, null, null, childAnswerType,
+                null, List.of(), List.of(), null, null, null, List.of(), range);
     }
 }

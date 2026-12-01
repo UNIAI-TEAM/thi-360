@@ -236,10 +236,13 @@ final class OracleSupport {
                 }
                 yield true;
             }
-            case SET, FLEXIBLE_SET -> {
+            case SET, FLEXIBLE_SET, RANGED_SET -> {
                 if (candidate.setId() == null
                         || (group.kind() == GroupQuota.GroupKind.SET && unitCount(candidate) != group.setSize())
-                        || (group.kind() == GroupQuota.GroupKind.FLEXIBLE_SET && unitCount(candidate) > group.questionCount())) {
+                        || (group.kind() == GroupQuota.GroupKind.FLEXIBLE_SET && unitCount(candidate) > group.questionCount())
+                        || (group.kind() == GroupQuota.GroupKind.RANGED_SET
+                                && (unitCount(candidate) < group.setRange().minSize()
+                                        || unitCount(candidate) > group.setRange().maxSize()))) {
                     yield false;
                 }
                 if (group.childAnswerType() != null) {
