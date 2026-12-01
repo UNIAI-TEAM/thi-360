@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useState } from "react";
+import { Suspense, lazy } from "react";
 import { useUiLocale, useUiStrings } from "../components/ui-strings";
 import { cn } from "../lib/cn";
 import { focusRing } from "../lib/styles";
@@ -12,21 +12,25 @@ import { PartOutcome, QuestionFrame, ReviewPoints } from "./question-frame";
 import { ReviewBody, ReviewCell, ReviewHead, ReviewRow, ReviewTable, ReviewTh } from "./review-table";
 import type { KitQuestionProps } from "./shared";
 import { answersVisible, resolveReview, reviewSolution } from "./shared";
-import { coarseTarget } from "./touch";
 import type {
   KitQuestion,
   KitQuestionOf,
   MatchingAnswer,
   MatchingItem,
+  MatchUiMode,
   QuestionReview,
 } from "./types";
+
+const MatchingDragBoard = lazy(() =>
+  import("./matching-drag").then((mod) => ({ default: mod.MatchingDragBoard })),
+);
 
 type MatchingBody = Extract<KitQuestion["body"], { type: "MATCHING" }>;
 
 /**
  * Câu Ghép đôi: mỗi mục trái chọn một mục phải (LT 8, canvas `ThiGhepDoi`, `ThiMobileGhepDoi`).
- * `matchUi = "select"`: ô chọn ở mỗi hàng trái (mặc định, giống bản vẽ); `"pick"`: bấm mục trái
- * rồi bấm mục phải (cho màn cảm ứng). `reuseRight = true`: một mục phải dùng nhiều lần.
+ * `matchUi = "select"`: ô chọn ở mỗi hàng trái (mặc định); `"drag"`: kéo thả, bấm hai lượt và
+ * bàn phím (nạp trễ `@dnd-kit/core`). `reuseRight = true`: một mục phải dùng nhiều lần.
  * Review: bảng — mục trái, bạn chọn (kèm icon và chữ), cặp đúng, điểm từng cặp.
  */
 export function MatchingQuestion({
@@ -40,9 +44,12 @@ export function MatchingQuestion({
   headingLevel,
   className,
   matchUi = "select",
+  locked = false,
 }: KitQuestionProps<KitQuestionOf<MatchingBody>, MatchingAnswer> & {
-  /** Cách chọn ở chế độ làm bài: ô chọn ("select") hay bấm hai lượt ("pick"). */
-  matchUi?: "select" | "pick";
+  /** Cách chọn ở chế độ làm bài: ô chọn ("select", mặc định) hay kéo thả ("drag"). */
+  matchUi?: MatchUiMode;
+  /** Khóa thao tác ở chế độ kéo thả khi phần thi đã đóng, hết giờ hoặc chỉ đọc. */
+  locked?: boolean;
 }) {
   const strings = useUiStrings().question;
   const resolved = resolveReview(review);
@@ -79,13 +86,18 @@ export function MatchingQuestion({
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-caption text-text-secondary">
-              {matchUi === "pick"
-                ? `${strings.matchHelp} ${reuse ? strings.matchReusable : strings.matchExclusivePick}`
+              {matchUi === "drag"
+                ? reuse
+                  ? strings.drag.helpReusable
+                  : strings.drag.helpExclusive
                 : reuse
                   ? strings.matchReusable
                   : strings.matchExclusive}
             </p>
-            <p role="status" className="text-caption font-medium text-text-secondary tabular-nums">
+            <p
+              role={matchUi === "select" ? "status" : undefined}
+              className="text-caption font-medium text-text-secondary tabular-nums"
+            >
               {strings.matchDone(done, left.length)}
             </p>
           </div>
@@ -138,14 +150,16 @@ export function MatchingQuestion({
               })}
             </ul>
           ) : (
-            <MatchingPickBoard
-              left={left}
-              right={right}
-              pairs={pairs}
-              reuse={reuse}
-              rightUsedBy={rightUsedBy}
-              onChange={onChange}
-            />
+            <Suspense fallback={<div aria-busy="true" className="min-h-40 rounded-xl border border-border bg-subtle" />}>
+              <MatchingDragBoard
+                left={left}
+                right={right}
+                pairs={pairs}
+                reuse={reuse}
+                locked={locked}
+                onChange={onChange}
+              />
+            </Suspense>
           )}
         </div>
       )}
@@ -153,145 +167,6 @@ export function MatchingQuestion({
         <MatchingReviewTable question={question} left={left} right={right} value={value} review={resolved} />
       )}
     </QuestionFrame>
-  );
-}
-
-/** Bảng bấm-chọn của Ghép đôi: cột trái chọn trước, cột phải gán vào; bỏ ghép bằng nút X cạnh mục trái đã ghép. */
-function MatchingPickBoard({
-  left,
-  right,
-  pairs,
-  reuse,
-  rightUsedBy,
-  onChange,
-}: {
-  left: MatchingItem[];
-  right: MatchingItem[];
-  pairs: Record<string, string | null>;
-  reuse: boolean;
-  rightUsedBy: Map<string, string[]>;
-  onChange?: (value: MatchingAnswer) => void;
-}) {
-  const strings = useUiStrings().question;
-  const [pendingLeft, setPendingLeft] = useState<string | null>(null);
-  const leftIndex = new Map(left.map((item, index) => [item.id, index]));
-  return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <div className="flex flex-col gap-2.5">
-        <p className="text-caption font-semibold text-text-secondary">{strings.leftColumn}</p>
-        <ul className="flex flex-col gap-2.5">
-          {left.map((item, index) => {
-            const picked = pairs[item.id];
-            const active = pendingLeft === item.id;
-            return (
-              <li key={item.id} className="flex items-center gap-2">
-                <button
-                  type="button"
-                  aria-pressed={active}
-                  aria-label={strings.matchPickLeft(index + 1)}
-                  onClick={() => setPendingLeft(active ? null : item.id)}
-                  className={cn(
-                    "flex min-w-0 flex-1 items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors duration-150 motion-reduce:transition-none pointer-coarse:min-h-11",
-                    active ? "border-primary-600 bg-success-bg" : "border-border bg-surface hover:border-border-strong",
-                    focusRing,
-                  )}
-                >
-                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-50 text-label font-bold text-primary-text">
-                    {index + 1}
-                  </span>
-                  <span data-exam-content className="min-w-0 flex-1 wrap-break-word text-title text-text">
-                    <RichTextView html={item.content} />
-                  </span>
-                  {picked != null && (
-                    <span className="text-label font-semibold text-primary-text">
-                      {matchLetter(right.findIndex((option) => option.id === picked))}
-                    </span>
-                  )}
-                </button>
-                {picked != null && (
-                  <button
-                    type="button"
-                    aria-label={strings.matchClear(index + 1)}
-                    onClick={() => {
-                      onChange?.({ pairs: { ...pairs, [item.id]: null } });
-                      if (pendingLeft === item.id) setPendingLeft(null);
-                    }}
-                    className={cn(
-                      "grid size-8 shrink-0 place-items-center rounded-lg text-text-secondary hover:bg-subtle pointer-coarse:size-11",
-                      focusRing,
-                    )}
-                  >
-                    <X aria-hidden className="size-4" />
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-      <div className="flex flex-col gap-2.5">
-        <p className="text-caption font-semibold text-text-secondary">{strings.rightColumn}</p>
-        <ul className="flex flex-col gap-2.5">
-          {right.map((item, index) => {
-            const usedBy = rightUsedBy.get(item.id) ?? [];
-            const blocked = !reuse && usedBy.length > 0;
-            const pendingUsedByOther = pendingLeft != null && usedBy.length > 0 && usedBy[0] !== pendingLeft;
-            return (
-              <li key={item.id} className="flex flex-col gap-1.5">
-                <div
-                  className={cn(
-                    "flex items-center gap-3 rounded-lg border px-3 py-2.5",
-                    blocked ? "border-border bg-subtle" : "border-border bg-surface",
-                  )}
-                >
-                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-50 text-label font-bold text-primary-text">
-                    {matchLetter(index)}
-                  </span>
-                  <span data-exam-content className="min-w-0 flex-1 wrap-break-word text-title text-text">
-                    <RichTextView html={item.content} />
-                  </span>
-                  {!blocked && pendingLeft != null && (
-                    <button
-                      type="button"
-                      aria-label={strings.matchPickRight(
-                        matchLetter(index),
-                        usedBy.length > 0 ? usedBy.map((id) => String((leftIndex.get(id) ?? 0) + 1)).join(", ") : null,
-                      )}
-                      onClick={() => {
-                        onChange?.({ pairs: { ...pairs, [pendingLeft]: item.id } });
-                        setPendingLeft(null);
-                      }}
-                      className={cn(
-                        "shrink-0 rounded-md bg-primary-fill px-2.5 py-1 text-caption font-semibold text-surface",
-                        coarseTarget,
-                        focusRing,
-                      )}
-                    >
-                      {strings.matchWith}
-                    </button>
-                  )}
-                  {blocked && (
-                    <span className="text-caption font-semibold whitespace-nowrap text-text-muted">
-                      {strings.matchUsedTag(
-                        usedBy
-                          .map((id) => String((leftIndex.get(id) ?? 0) + 1))
-                          .join(", "),
-                      )}
-                    </span>
-                  )}
-                </div>
-                {pendingUsedByOther && usedBy[0] != null && pendingLeft != null && (
-                  <p className="rounded-md border border-warning/60 bg-warning-bg px-2.5 py-1.5 text-caption text-warning">
-                    {strings.matchUsedBy((leftIndex.get(usedBy[0]) ?? 0) + 1)}
-                  </p>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-        <p className="text-caption text-text-muted">{strings.matchDoneNote}</p>
-      </div>
-    </div>
   );
 }
 

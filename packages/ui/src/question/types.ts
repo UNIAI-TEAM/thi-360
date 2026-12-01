@@ -19,6 +19,8 @@ export type QuestionType =
 
 export type QuestionMode = "answer" | "review";
 
+export type MatchUiMode = "select" | "drag";
+
 /** Kết quả của một câu hoặc một ý (LT 4 `attempt_item.outcome`). */
 export type QuestionOutcome = "CORRECT" | "PARTIAL" | "WRONG" | "BLANK" | "PENDING_REVIEW";
 

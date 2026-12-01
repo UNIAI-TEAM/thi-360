@@ -13,6 +13,7 @@ import type {
   EssayAnswer,
   KitQuestion,
   KitQuestionOf,
+  MatchUiMode,
   QuestionBody,
   QuestionSetAnswer,
 } from "./types";
@@ -21,8 +22,10 @@ import type {
 export interface QuestionProps extends KitQuestionProps<KitQuestion, AnswerValue> {
   /** Câu con của `QUESTION_SET` theo `body.childIds` (bắt buộc với dạng chùm). */
   children?: KitQuestion[];
-  /** Ghép đôi: "select" (mặc định) hay "pick". */
-  matchUi?: "select" | "pick";
+  /** Ghép đôi: "select" (mặc định) hay "drag". */
+  matchUi?: MatchUiMode;
+  /** Ghép đôi kéo thả: khóa tương tác khi phần thi đã đóng, hết giờ hoặc chỉ đọc. */
+  locked?: boolean;
   /** Tự luận: lắp trình soạn thảo (Tiptap của FS-5). */
   renderEditor?: (props: EssayEditorProps) => React.ReactNode;
   /** Bộ câu hỏi: cờ đánh dấu của từng câu con theo id (cờ lưu theo từng `attempt_item`, LT 7.3). */
@@ -41,6 +44,7 @@ export function Question({
   question,
   children,
   matchUi,
+  locked,
   renderEditor,
   flaggedIds,
   onToggleChildFlag,
@@ -110,6 +114,7 @@ export function Question({
               | undefined
           }
           matchUi={matchUi}
+          locked={locked}
         />
       );
     case "ESSAY":
@@ -146,6 +151,7 @@ export function Question({
               flagged={childProps.flagged}
               onToggleFlag={childProps.onToggleFlag}
               matchUi={matchUi}
+              locked={locked}
               renderEditor={renderEditor}
               showSymbolBar={showSymbolBar}
             />
