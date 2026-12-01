@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-// Fails when app Swift code calls an Apple "required reason" API whose category is not
-// declared, with an Apple reason code, in the app's PrivacyInfo.xcprivacy.
+// Checks the App Store declarations that app code can silently invalidate:
+// 1. every Apple "required reason" API the app's Swift code calls is declared, with an Apple
+//    reason code, in PrivacyInfo.xcprivacy;
+// 2. ITSAppUsesNonExemptEncryption=false still holds (see checkExportCompliance).
 // Categories, symbols and reason codes: Apple "Describing use of required reason API" and
 // NSPrivacyAccessedAPIType reference, read 2026-12-01:
 // https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api
 // https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join, relative, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -42,6 +44,8 @@ export const REQUIRED_REASON_CATEGORIES = {
       /\bsystemFreeSize\b/,
       /\bsystemSize\b/,
       /\bf?statv?fs\s*\(/,
+      /\bf?getattrlist\b/,
+      /\bgetattrlistat\b/,
     ],
     reasons: ["85F4.1", "E174.1", "7D9E.1", "B728.1"],
   },
@@ -101,7 +105,7 @@ function swiftFiles(dir) {
 }
 
 function stripLineComments(source) {
-  return source.replace(/\/\/.*$/gm, "");
+  return source.replace(/^((?:[^"\n]|"(?:[^"\\\n]|\\.)*")*?)\/\/.*$/gm, "$1");
 }
 
 export function usedCategories(sourceDir) {
@@ -155,26 +159,30 @@ export function checkPrivacyManifest({ sourceDir, manifestPath }) {
 }
 
 // ITSAppUsesNonExemptEncryption=false holds only while the app uses encryption built into the OS
-// (URLSession HTTPS, Keychain, CryptoKit, CommonCrypto). Bundling one of these libraries makes
-// that declaration need a new review.
+// (URLSession HTTPS, Keychain, CryptoKit, CommonCrypto). These libraries ship their own
+// implementation (BoringSSL, OpenSSL, libsodium, pure Swift), so adding one needs a new review.
+// swift-crypto's `Crypto` module only re-exports CryptoKit on Apple platforms and is not listed;
+// its package is, because it also vends `_CryptoExtras` on BoringSSL.
 // https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations
 export const NON_OS_CRYPTO_MODULES = [
+  "_CryptoExtras",
+  "CCryptoBoringSSL",
+  "NIOSSL",
+  "CNIOBoringSSL",
+  "BoringSSL",
+  "OpenSSL",
+  "COpenSSL",
   "CryptoSwift",
   "Sodium",
   "Clibsodium",
-  "OpenSSL",
-  "COpenSSL",
-  "BoringSSL",
-  "CCryptoBoringSSL",
-  "Crypto",
-  "_CryptoExtras",
-  "RNCryptor",
-  "IDZSwiftCommonCrypto",
-  "SwiftyRSA",
   "Tink",
   "SQLCipher",
 ];
-export const NON_OS_CRYPTO_PACKAGES = ["cryptoswift", "swift-sodium", "openssl", "swift-crypto", "rncryptor", "swiftyrsa", "tink-objc", "sqlcipher"];
+export const NON_OS_CRYPTO_PACKAGES = ["swift-crypto", "swift-nio-ssl", "cryptoswift", "swift-sodium", "openssl", "tink-objc", "sqlcipher"];
+
+const IMPORT_PATTERN = new RegExp(
+  String.raw`^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|package|internal|fileprivate|private)\s+)?import\s+(?:\w+\s+)?(${NON_OS_CRYPTO_MODULES.join("|")})\b`,
+);
 
 export function checkExportCompliance({ sourceDir, infoPlistPaths, packageResolvedPath }) {
   const errors = [];
@@ -182,30 +190,32 @@ export function checkExportCompliance({ sourceDir, infoPlistPaths, packageResolv
     const value = parsePlist(readFileSync(path, "utf8")).ITSAppUsesNonExemptEncryption;
     if (value !== false) errors.push(`${path}: ITSAppUsesNonExemptEncryption must be false, found ${value}`);
   }
-  const importPattern = new RegExp(`^\\s*(?:@\\w+\\s+)*import\\s+(?:\\w+\\s+)?(${NON_OS_CRYPTO_MODULES.join("|")})(?:\\.|\\s|$)`);
   for (const file of swiftFiles(sourceDir)) {
     stripLineComments(readFileSync(file, "utf8"))
       .split("\n")
       .forEach((line, index) => {
-        const match = line.match(importPattern);
-        if (match) {
-          errors.push(
-            `${relative(sourceDir, file).replaceAll("\\", "/")}:${index + 1} imports ${match[1]}, a non-OS encryption library: review ITSAppUsesNonExemptEncryption=false`,
-          );
+        for (const statement of line.split(";")) {
+          const match = statement.match(IMPORT_PATTERN);
+          if (match) {
+            errors.push(
+              `${relative(sourceDir, file).replaceAll("\\", "/")}:${index + 1} imports ${match[1]}, a non-OS encryption library: review ITSAppUsesNonExemptEncryption=false`,
+            );
+          }
         }
       });
   }
   const pins = JSON.parse(readFileSync(packageResolvedPath, "utf8")).pins ?? [];
   for (const { identity } of pins) {
     if (NON_OS_CRYPTO_PACKAGES.includes(identity)) {
-      errors.push(`Package.resolved pins ${identity}, a non-OS encryption library: review ITSAppUsesNonExemptEncryption=false`);
+      errors.push(`Package.resolved pins ${identity}, which ships non-OS encryption: review ITSAppUsesNonExemptEncryption=false`);
     }
   }
   return errors;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const iosRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const scriptPath = fileURLToPath(import.meta.url);
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(scriptPath)) {
+  const iosRoot = resolve(dirname(scriptPath), "..");
   const sourceDir = join(iosRoot, "Thi360");
   const errors = [
     ...checkPrivacyManifest({ sourceDir, manifestPath: join(iosRoot, "Thi360/Resources/PrivacyInfo.xcprivacy") }),
@@ -216,10 +226,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     }),
   ];
   if (errors.length > 0) {
-    for (const error of errors) console.error(`check-privacy-manifest: ${error}`);
+    for (const error of errors) console.error(`check-store-declarations: ${error}`);
     process.exit(1);
   }
   console.log(
-    "check-privacy-manifest: every required-reason API used in Thi360/ is declared with an Apple reason code; export compliance declares only OS-provided encryption",
+    "check-store-declarations: every required-reason API used in Thi360/ is declared with an Apple reason code; export compliance declares only OS-provided encryption",
   );
 }

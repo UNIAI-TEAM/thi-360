@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkExportCompliance, checkPrivacyManifest } from "./check-privacy-manifest.mjs";
+import { checkExportCompliance, checkPrivacyManifest } from "./check-store-declarations.mjs";
 
 const iosRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const appManifest = join(iosRoot, "Thi360/Resources/PrivacyInfo.xcprivacy");
@@ -119,7 +119,23 @@ test("tracking must stay off", () => {
 });
 
 test("a symbol mentioned only in a line comment is not a use", () => {
-  assert.deepEqual(check({ "A.swift": "// UserDefaults is not used here\nlet x = 1\n" }, manifest([])), []);
+  assert.deepEqual(check({ "A.swift": "// UserDefaults is not used here\nlet x = 1 // systemUptime\n" }, manifest([])), []);
+});
+
+test("a use after a string containing // on the same line is still found", () => {
+  const errors = check(
+    { "A.swift": 'let u = URL(string: "https://x.vn")!; let d = UserDefaults.standard\n' },
+    manifest([]),
+  );
+  assert.deepEqual(errors, ["NSPrivacyAccessedAPICategoryUserDefaults is used but not declared in the privacy manifest: A.swift:1"]);
+});
+
+test("canary: getattrlist needs DiskSpace as well as FileTimestamp", () => {
+  const errors = check(
+    { "Attrs.swift": "let rc = getattrlist(path, &list, &buffer, size, 0)\n" },
+    manifest([["NSPrivacyAccessedAPICategoryFileTimestamp", ["C617.1"]]]),
+  );
+  assert.deepEqual(errors, ["NSPrivacyAccessedAPICategoryDiskSpace is used but not declared in the privacy manifest: Attrs.swift:1"]);
 });
 
 const appResources = join(iosRoot, "Thi360/Resources");
@@ -171,9 +187,12 @@ test("ITSAppUsesNonExemptEncryption=true fails", () => {
   assert.match(errors[0], /must be false, found true/);
 });
 
-test("OS-provided encryption imports pass", () => {
+test("OS-provided encryption imports pass, including swift-crypto's CryptoKit re-export", () => {
   assert.deepEqual(
-    exportCheck({ "A.swift": "import CryptoKit\nimport CommonCrypto\nimport Security\nimport CryptoTokenKit\n" }, infoPlist(exempt)),
+    exportCheck(
+      { "A.swift": "import CryptoKit\nimport CommonCrypto\nimport Security\nimport CryptoTokenKit\nimport struct Crypto.SHA256\n" },
+      infoPlist(exempt),
+    ),
     [],
   );
 });
@@ -182,18 +201,24 @@ test("canary: importing a non-OS encryption library fails and names the call sit
   const errors = exportCheck(
     {
       "Feature/Vault.swift": "import Foundation\n@preconcurrency import CryptoSwift\n",
-      "B.swift": "import struct Crypto.SHA256\n",
+      "B.swift": "import _CryptoExtras\n",
+      "C.swift": "internal import NIOSSL\n",
+      "D.swift": '@_spi(Internal) public import Sodium\nimport Foundation; import OpenSSL\nlet u = "https://x.vn" // import Tink\n',
     },
     infoPlist(exempt),
   );
   assert.deepEqual(errors.sort(), [
-    "B.swift:1 imports Crypto, a non-OS encryption library: review ITSAppUsesNonExemptEncryption=false",
+    "B.swift:1 imports _CryptoExtras, a non-OS encryption library: review ITSAppUsesNonExemptEncryption=false",
+    "C.swift:1 imports NIOSSL, a non-OS encryption library: review ITSAppUsesNonExemptEncryption=false",
+    "D.swift:1 imports Sodium, a non-OS encryption library: review ITSAppUsesNonExemptEncryption=false",
+    "D.swift:2 imports OpenSSL, a non-OS encryption library: review ITSAppUsesNonExemptEncryption=false",
     "Feature/Vault.swift:2 imports CryptoSwift, a non-OS encryption library: review ITSAppUsesNonExemptEncryption=false",
   ]);
 });
 
-test("canary: pinning a non-OS encryption package fails", () => {
-  assert.deepEqual(exportCheck({}, infoPlist(exempt), ["swiftsoup", "swift-crypto"]), [
-    "Package.resolved pins swift-crypto, a non-OS encryption library: review ITSAppUsesNonExemptEncryption=false",
+test("canary: pinning a package that ships non-OS encryption fails", () => {
+  assert.deepEqual(exportCheck({}, infoPlist(exempt), ["swiftsoup", "swift-crypto", "swift-nio-ssl"]), [
+    "Package.resolved pins swift-crypto, which ships non-OS encryption: review ITSAppUsesNonExemptEncryption=false",
+    "Package.resolved pins swift-nio-ssl, which ships non-OS encryption: review ITSAppUsesNonExemptEncryption=false",
   ]);
 });
