@@ -47,10 +47,11 @@ test.describe("Bài thi của tôi & Đơn của tôi", () => {
     const examTitle = page.locator("[data-exam-content]").first();
     await expect(examTitle).toBeVisible();
 
-    // The same four tab bar stays reachable while scrolling the real purchased library on mobile.
+    // The purchased library keeps all four destinations at the bottom on a small screen.
     await page.setViewportSize({ width: 390, height: 480 });
     const main = page.locator("#student-work");
     const header = page.getByRole("banner");
+    const navigation = header.getByRole("navigation");
     const dimensions = await main.evaluate(el => ({
       width: el.getBoundingClientRect().width,
       available: el.parentElement!.getBoundingClientRect().width,
@@ -61,14 +62,18 @@ test.describe("Bài thi của tôi & Đơn của tôi", () => {
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
     await expect.poll(() => header.evaluate(el => el.getBoundingClientRect().top)).toBe(0);
-    await expect(header.getByRole("navigation").getByRole("link")).toHaveCount(4);
+    await expect(navigation.getByRole("link")).toHaveCount(4);
+    await expect.poll(() => navigation.evaluate(el => window.innerHeight - el.getBoundingClientRect().bottom)).toBe(0);
 
     const startLink = page.getByRole("link", { name: "Bắt đầu" }).first();
     await expect(startLink).toHaveAttribute("href", /^\/prepare\/[0-9a-f-]+$/i);
-    await expect(page.getByRole("link", { name: "Mua thêm lượt" }).first()).toHaveAttribute(
+    const buyMore = main.getByRole("link", { name: "Mua thêm lượt" }).first();
+    await expect(buyMore).toHaveAttribute(
       "href",
       new RegExp(`/checkout/${exam.productCode}`),
     );
+    expect(await buyMore.evaluate(el => el.getBoundingClientRect().bottom))
+      .toBeLessThanOrEqual(await navigation.evaluate(el => el.getBoundingClientRect().top));
   });
 
   test("AC-20: Đơn của tôi — hủy đơn chờ và xem chi tiết đơn", async ({ context, page }) => {
