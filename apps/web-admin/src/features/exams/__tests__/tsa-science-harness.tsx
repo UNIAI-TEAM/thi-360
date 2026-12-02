@@ -106,7 +106,7 @@ export async function openScience({
 export async function openRowEditor(user: UserEvent, blockId: string) {
   const row = document.querySelector<HTMLElement>(`[data-form-row="${blockId}"]`);
   expect(row).not.toBeNull();
-  await user.click(within(row!).getByRole("button", { name: /^Sửa dòng/ }));
+  await user.click(row!.querySelector<HTMLElement>("button")!);
   const editorRoot = await waitFor(() => {
     const element = document.querySelector<HTMLElement>(`[data-form-row-editor="${blockId}"]`);
     expect(element).not.toBeNull();
