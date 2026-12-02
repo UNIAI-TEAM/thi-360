@@ -50,6 +50,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollDispatcher
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -58,12 +59,18 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsOwner
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -80,7 +87,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import java.math.BigDecimal
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import vn.unicom.thi360.R
@@ -125,6 +131,7 @@ private sealed interface DropTarget {
 private data class ActiveDrag(
     val source: Lifted,
     val optionId: String,
+    val startPointerInWindow: Offset,
     val pointerInWindow: Offset,
     val grabOffset: Offset,
     val cardSize: IntSize,
@@ -145,10 +152,11 @@ private class MatchingDragController(
     initialPairs: Map<String, String?>,
     initialLifted: Lifted?,
     initialLocked: Boolean,
-    initialExternalPairs: Map<String, String?>,
+    initialExternalPairs: Map<String, String>,
 ) {
     private var item: QuestionItem.Matching = initialItem
-    private var lastExternalPairs: Map<String, String?> = initialExternalPairs
+    private var lastExternalPairs: Map<String, String> = initialExternalPairs
+    private val pendingEmittedPairs = ArrayDeque<Map<String, String>>()
     private var letterByOptionId: Map<String, String> = emptyMap()
     private var leftIndexById: Map<String, Int> = emptyMap()
     private var locale: AppLocale = AppLocale.VI
@@ -182,7 +190,7 @@ private class MatchingDragController(
 
     fun sync(
         item: QuestionItem.Matching,
-        externalPairs: Map<String, String?>,
+        externalPairs: Map<String, String>,
         fullPairs: Map<String, String?>,
         validRightIds: Set<String>,
         locked: Boolean,
@@ -201,24 +209,41 @@ private class MatchingDragController(
         this.onAnswerCallback = onAnswer
         this.onSaveLiftedCallback = onSaveLifted
 
-        val externalChanged = externalPairs != lastExternalPairs ||
-            currentReducerState.reuseRight != item.reuseRight ||
-            currentReducerState.pairs.keys != fullPairs.keys
-        if (externalChanged) {
+        if (locked) {
+            pendingEmittedPairs.clear()
             lastExternalPairs = externalPairs
-            currentReducerState = currentReducerState.copy(
-                pairs = fullPairs,
-                lifted = sanitizeLifted(currentReducerState.lifted, fullPairs, item.reuseRight, validRightIds),
-                reuseRight = item.reuseRight,
-            )
+            // Run Lock synchronously during composition so late pointer/click events in the same frame see locked = true.
+            if (!currentReducerState.locked) {
+                val lockedState = MatchingReducer.reduce(currentReducerState, MatchingDragEvent.Lock).state
+                currentReducerState = lockedState.copy(
+                    pairs = fullPairs,
+                    reuseRight = item.reuseRight,
+                )
+                activePointerId = null
+                activeDrag = null
+                if (liveAnnouncement.isNotEmpty()) {
+                    liveAnnouncement = ""
+                }
+            } else if (
+                currentReducerState.pairs != fullPairs ||
+                currentReducerState.reuseRight != item.reuseRight ||
+                currentReducerState.lifted != null
+            ) {
+                currentReducerState = MatchingDragState(
+                    pairs = fullPairs,
+                    lifted = null,
+                    locked = true,
+                    reuseRight = item.reuseRight,
+                )
+                activePointerId = null
+                activeDrag = null
+            }
+            return
         }
 
-        // Run Lock synchronously during composition so late pointer/click events in the same frame see locked = true.
-        if (locked && !currentReducerState.locked) {
-            currentReducerState = MatchingReducer.reduce(currentReducerState, MatchingDragEvent.Lock).state
-            activePointerId = null
-            activeDrag = null
-        } else if (!locked && currentReducerState.locked) {
+        if (currentReducerState.locked) {
+            pendingEmittedPairs.clear()
+            lastExternalPairs = externalPairs
             currentReducerState = MatchingDragState(
                 pairs = fullPairs,
                 lifted = null,
@@ -227,6 +252,43 @@ private class MatchingDragController(
             )
             activePointerId = null
             activeDrag = null
+            if (liveAnnouncement.isNotEmpty()) {
+                liveAnnouncement = ""
+            }
+            return
+        }
+
+        val structureChanged = currentReducerState.reuseRight != item.reuseRight ||
+            currentReducerState.pairs.keys != fullPairs.keys
+        if (structureChanged) {
+            pendingEmittedPairs.clear()
+            lastExternalPairs = externalPairs
+            currentReducerState = currentReducerState.copy(
+                pairs = fullPairs,
+                lifted = sanitizeLifted(currentReducerState.lifted, fullPairs, item.reuseRight, validRightIds),
+                reuseRight = item.reuseRight,
+            )
+            return
+        }
+
+        if (externalPairs != lastExternalPairs) {
+            lastExternalPairs = externalPairs
+            val matchIndex = pendingEmittedPairs.indexOfFirst { it == externalPairs }
+            if (matchIndex >= 0) {
+                repeat(matchIndex + 1) { pendingEmittedPairs.removeFirst() }
+                if (pendingEmittedPairs.isEmpty() && currentReducerState.pairs != fullPairs) {
+                    currentReducerState = currentReducerState.copy(
+                        pairs = fullPairs,
+                        lifted = sanitizeLifted(currentReducerState.lifted, fullPairs, item.reuseRight, validRightIds),
+                    )
+                }
+            } else {
+                pendingEmittedPairs.clear()
+                currentReducerState = currentReducerState.copy(
+                    pairs = fullPairs,
+                    lifted = sanitizeLifted(currentReducerState.lifted, fullPairs, item.reuseRight, validRightIds),
+                )
+            }
         }
     }
 
@@ -238,7 +300,9 @@ private class MatchingDragController(
         uiRevision += 1
         onSaveLiftedCallback(encodeLifted(result.state.lifted))
         if (result.change != null) {
-            onAnswerCallback(AnswerValues.matching(item, result.change))
+            val emittedAnswer = AnswerValues.matching(item, result.change)
+            pendingEmittedPairs.addLast(emittedAnswer.pairs.orEmpty())
+            onAnswerCallback(emittedAnswer)
         }
         val announcement = buildAnnouncement(prev, event, result.state, result.change != null)
         if (announcement != null) {
@@ -263,6 +327,7 @@ private class MatchingDragController(
         activeDrag = ActiveDrag(
             source = source,
             optionId = optionId,
+            startPointerInWindow = pointerInWindow,
             pointerInWindow = pointerInWindow,
             grabOffset = grabOffset,
             cardSize = cardSize,
@@ -455,6 +520,7 @@ internal fun MatchingQuestionView(
     val status = Thi360Theme.statusColors
     val locale = LocalAppLocale.current
     val density = LocalDensity.current
+    val semanticsOwner = (LocalView.current as? RootForTest)?.semanticsOwner
 
     val orderedRight = remember(item.right, item.optionOrder) {
         OptionOrdering.orderById(item.right, item.optionOrder) { it.id }
@@ -502,7 +568,7 @@ internal fun MatchingQuestionView(
             return@QuestionFrame
         }
 
-        val externalPairs: Map<String, String?> = answer?.pairs.orEmpty()
+        val externalPairs: Map<String, String> = answer?.pairs.orEmpty()
         val fullPairs = remember(item.left, externalPairs, validRightIds) {
             buildFullPairs(item.left, answer?.pairs, validRightIds)
         }
@@ -567,6 +633,7 @@ internal fun MatchingQuestionView(
         val noOpNestedConnection = remember { object : NestedScrollConnection {} }
         val edgeThresholdPx = with(density) { AUTO_SCROLL_EDGE_DP.toPx() }
         val maxScrollStepPx = with(density) { AUTO_SCROLL_MAX_STEP_DP.toPx() }
+        val touchSlopPx = LocalViewConfiguration.current.touchSlop
 
         LaunchedEffect(activeDrag != null, isLocked) {
             if (activeDrag == null || isLocked) return@LaunchedEffect
@@ -575,12 +642,13 @@ internal fun MatchingQuestionView(
                 val viewport = controller.viewportWindowBounds
                 if (viewport.height > 0f) {
                     val pointerY = drag.pointerInWindow.y
+                    val startY = drag.startPointerInWindow.y
                     val scrollDelta = when {
-                        pointerY < viewport.top + edgeThresholdPx -> {
+                        pointerY < viewport.top + edgeThresholdPx && pointerY < startY - touchSlopPx -> {
                             val ratio = ((viewport.top + edgeThresholdPx - pointerY) / edgeThresholdPx).coerceIn(0f, 1f)
                             maxScrollStepPx * ratio
                         }
-                        pointerY > viewport.bottom - edgeThresholdPx -> {
+                        pointerY > viewport.bottom - edgeThresholdPx && pointerY > startY + touchSlopPx -> {
                             val ratio = ((pointerY - (viewport.bottom - edgeThresholdPx)) / edgeThresholdPx).coerceIn(0f, 1f)
                             -maxScrollStepPx * ratio
                         }
@@ -611,7 +679,7 @@ internal fun MatchingQuestionView(
                     stringResource(R.string.question_drag_carryingHint, liftedLetter)
                 else -> null
             }
-            val liveTextForSemantics = carryingStatusText ?: controller.liveAnnouncement
+            val liveTextForSemantics = if (isLocked) "" else (carryingStatusText ?: controller.liveAnnouncement)
 
             if (!isLocked) {
                 Box(modifier = Modifier.fillMaxWidth()) {
@@ -670,7 +738,7 @@ internal fun MatchingQuestionView(
                     )
                 }
 
-                if (carryingStatusText == null) {
+                if (!isLocked && carryingStatusText == null) {
                     Box(
                         modifier = Modifier
                             .size(1.dp)
@@ -697,34 +765,22 @@ internal fun MatchingQuestionView(
                         controller.boardOriginInWindow = coords.positionInWindow()
                         val rawTop = coords.positionInWindow().y
                         val clipped = coords.boundsInWindow()
-                        val measuredHeight = coords.size.height
-                        boardHeightPx = measuredHeight
+                        boardHeightPx = coords.size.height
 
-                        var ancestor = coords.parentLayoutCoordinates
-                        var smallestViewport = Int.MAX_VALUE
-                        var viewportRect = clipped
-                        while (ancestor != null) {
-                            val h = ancestor.size.height
-                            if (h in 1 until measuredHeight && h < smallestViewport) {
-                                smallestViewport = h
-                                viewportRect = ancestor.boundsInWindow()
-                            }
-                            ancestor = ancestor.parentLayoutCoordinates
-                        }
-                        if (smallestViewport != Int.MAX_VALUE) {
-                            visibleViewportHeightPx = smallestViewport
+                        val viewportRect = findScrollViewportBounds(coords, semanticsOwner)
+                        if (viewportRect != null) {
                             controller.viewportWindowBounds = viewportRect
-                        } else {
-                            val visibleHeight = clipped.height.roundToInt()
-                            if (visibleHeight > visibleViewportHeightPx) {
-                                visibleViewportHeightPx = visibleHeight
+                            visibleViewportHeightPx = viewportRect.height.roundToInt()
+                            if (clipped.height > 0f) {
+                                stickyRawOffsetPx = (maxOf(clipped.top, viewportRect.top) - rawTop)
+                                    .roundToInt()
+                                    .coerceAtLeast(0)
+                            } else if (rawTop >= viewportRect.top) {
+                                stickyRawOffsetPx = 0
                             }
-                            controller.viewportWindowBounds = clipped
-                        }
-
-                        if (clipped.height > 0f) {
-                            stickyRawOffsetPx = (clipped.top - rawTop).roundToInt().coerceAtLeast(0)
-                        } else if (rawTop >= 0f) {
+                        } else {
+                            controller.viewportWindowBounds = Rect.Zero
+                            visibleViewportHeightPx = 0
                             stickyRawOffsetPx = 0
                         }
                     },
@@ -735,7 +791,7 @@ internal fun MatchingQuestionView(
                 } else {
                     stringResource(R.string.question_drag_trayTitleActive, doneFmt, totalFmt)
                 }
-                val canPinPhoneTray = visibleViewportHeightPx == 0 ||
+                val canPinPhoneTray = visibleViewportHeightPx > 0 &&
                     trayHeightPx <= (visibleViewportHeightPx * PHONE_TRAY_STICKY_MAX_FRACTION).roundToInt()
                 val stickyMaxPx = (boardHeightPx - trayHeightPx).coerceAtLeast(0)
                 val stickyOffsetY = if (isWide || canPinPhoneTray) {
@@ -1455,7 +1511,7 @@ private suspend fun PointerInputScope.awaitHoldThenDrag(
 ) {
     val touchSlop = viewConfiguration.touchSlop
     awaitEachGesture {
-        if (controller.currentReducerState.locked || controller.isDragActive) return@awaitEachGesture
+        // Await down first; returning before awaitFirstDown spins awaitEachGesture in a tight CPU loop after cancel/up.
         val down = awaitFirstDown(requireUnconsumed = false)
         if (controller.currentReducerState.locked || controller.isDragActive) return@awaitEachGesture
 
@@ -1476,6 +1532,9 @@ private suspend fun PointerInputScope.awaitHoldThenDrag(
                 if (event == null) {
                     holdActivated = true
                     break
+                }
+                if (controller.currentReducerState.locked || controller.isDragActive || event.type == PointerEventType.Unknown) {
+                    return@awaitEachGesture
                 }
                 val change = event.changes.firstOrNull { it.id == down.id }
                 if (change == null || !change.pressed || change.isConsumed) {
@@ -1518,7 +1577,7 @@ private suspend fun PointerInputScope.awaitHoldThenDrag(
                     return@awaitEachGesture
                 }
                 val change = event.changes.firstOrNull { it.id == down.id }
-                if (change == null || change.isConsumed) {
+                if (change == null || change.isConsumed || event.type == PointerEventType.Unknown) {
                     controller.cancelDrag()
                     return@awaitEachGesture
                 }
@@ -1530,11 +1589,6 @@ private suspend fun PointerInputScope.awaitHoldThenDrag(
                     return@awaitEachGesture
                 }
             }
-        } catch (cancelled: CancellationException) {
-            if (dragged) {
-                controller.cancelDrag()
-            }
-            throw cancelled
         } finally {
             if (dragged && controller.activePointerId == down.id) {
                 controller.cancelDrag()
@@ -1767,4 +1821,45 @@ private fun MatchingReviewTable(
     }
 
     ResponsiveReviewTable(columns = columns, rows = rows)
+}
+
+private fun findScrollViewportBounds(
+    boardCoords: LayoutCoordinates,
+    semanticsOwner: SemanticsOwner?,
+): Rect? {
+    if (!boardCoords.isAttached || semanticsOwner == null) return null
+    val ancestorDepth = HashMap<LayoutCoordinates, Int>()
+    var depth = 0
+    var current = boardCoords.parentLayoutCoordinates
+    while (current != null) {
+        ancestorDepth[current] = depth++
+        current = current.parentLayoutCoordinates
+    }
+    if (ancestorDepth.isEmpty()) return null
+
+    var bestDepth = Int.MAX_VALUE
+    var bestRect: Rect? = null
+    val stack = ArrayDeque<SemanticsNode>()
+    stack.addLast(semanticsOwner.unmergedRootSemanticsNode)
+    while (stack.isNotEmpty()) {
+        val node = stack.removeLast()
+        val nodeDepth = ancestorDepth[node.layoutInfo.coordinates]
+        if (nodeDepth != null) {
+            if (nodeDepth < bestDepth && node.config.contains(SemanticsProperties.VerticalScrollAxisRange)) {
+                val rect = node.boundsInWindow
+                if (rect.width > 0f && rect.height > 0f) {
+                    bestDepth = nodeDepth
+                    bestRect = rect
+                }
+            }
+            for (child in node.children) {
+                stack.addLast(child)
+            }
+        } else if (node.isRoot) {
+            for (child in node.children) {
+                stack.addLast(child)
+            }
+        }
+    }
+    return bestRect
 }
