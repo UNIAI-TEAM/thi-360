@@ -21,7 +21,7 @@ Câu đánh số là câu đơn, hoặc từng câu con của một chùm. Ngữ
 - **Điểm:** mỗi câu đánh số 1 điểm. Đúng/Sai và Kéo thả **chấm trọn câu**: đúng hết mới được 1, sai hoặc bỏ trống một ý là 0, dù câu khai cách chấm khác ở ngân hàng. Cùng câu đó dùng ở kỳ khác vẫn chấm theo cách của kỳ đó.
 - **Điền đáp án** so khớp đúng cách viết đã khai. Muốn nhận cả "0,25" và "0.25" thì khai cả hai đáp án; ghi yêu cầu làm tròn trong hướng dẫn nhập.
 - **Tên dạng:** ở ngân hàng câu vẫn là "Ghép đôi"; trong bài TSA nhãn là "Kéo thả". Học viên trả lời mọi câu Ghép đôi bằng kéo thả.
-- **Câu con mang thuộc tính riêng.** Khối lớp, độ khó và MAPID được tính **theo từng câu con**. Câu con để trống thì kế thừa của bộ; khi chùm trải nhiều chương hay nhiều khối lớp (mục 3), khai riêng cho từng câu con.
+- **Khai thuộc tính trên từng câu con.** Ở bài TSA, MAPID, độ khó và (ở Khoa học) khối lớp phải gắn **trực tiếp trên mỗi câu con**, kể cả khi cả chùm cùng một khối lớp hay cùng độ khó. Quy tắc MAPID, điều kiện độ khó theo vị trí câu con (Đọc hiểu, mục 2) và bảng chuyên đề × độ khó (Khoa học, mục 3) chỉ đọc thuộc tính gắn riêng trên câu con, không lấy của bộ hay ngữ liệu. Câu con để trống thì không khớp: chùm bị loại ở vị trí đó (`SET_REJECTED_AT_POSITION`) hoặc thiếu câu ở ô bảng chuyên đề (`TOPIC_CELL_SHORTAGE`).
 - Câu phải ở trạng thái Sẵn sàng mới vào nguồn.
 
 ## 2. Tư duy Đọc hiểu: chùm 10 câu con theo vị trí
