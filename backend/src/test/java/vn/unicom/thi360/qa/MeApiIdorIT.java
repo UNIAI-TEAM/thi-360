@@ -24,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -1069,6 +1070,240 @@ class MeApiIdorIT extends AbstractIntegrationTest {
                 jdbc.update("DELETE FROM shared.idempotency_key WHERE key = ?", key);
             }
         }
+    }
+
+    @Test
+    void otherStudentCannotReadOrMutateActiveAndScoredTsaFullAttempt() throws Exception {
+        JsonNode devSet;
+        try (var in = new ClassPathResource("devdata/published-exam-set.json").getInputStream()) {
+            devSet = objectMapper.readTree(in);
+        }
+        JsonNode tsaBlock = devSet.path("tsa");
+        assertThat(tsaBlock.isObject()).as("published-exam-set.json contains tsa block").isTrue();
+        String tsaFullCode = tsaBlock.path("fullExam").asText();
+        assertThat(tsaFullCode).isNotBlank();
+
+        Student alice = createVerifiedStudent("alice.tsa");
+        Student bob = createVerifiedStudent("bob.tsa");
+
+        UUID tsaFullId = AttemptTestFixtures.dsExamId(jdbc, tsaFullCode);
+        var tsaServing = publishedExamPort.findServing(tsaFullId).orElseThrow();
+        UUID tsaOrderId = Ids.newId();
+        String tsaOrderCode = "DH261202" + tsaOrderId.toString().replace("-", "").substring(0, 6).toUpperCase();
+        CommerceTestFixtures.insertMinimalStubOrder(
+                jdbc, tsaOrderId, alice.id(), tsaFullId, tsaOrderCode, OrderState.FULFILLED);
+        jdbc.update(
+                "UPDATE commerce.purchase_order SET buyer_username = ?, buyer_full_name = ? WHERE id = ?",
+                alice.username(),
+                alice.fullName(),
+                tsaOrderId);
+        createdOrderIds.add(tsaOrderId);
+
+        GrantOrderResult.Line tsaGrant = grantService.grantForOrder(new GrantOrderCommand(
+                        tsaOrderId,
+                        tsaOrderCode,
+                        alice.id(),
+                        List.of(new GrantLine(
+                                tsaFullId,
+                                tsaServing.version().versionNo(),
+                                3,
+                                List.of(),
+                                Map.of(),
+                                "SCORE_AND_ANSWERS"))))
+                .lines()
+                .getFirst();
+        UUID tsaEntitlementId = tsaGrant.entitlementId();
+
+        // 1. Alice SCORED TSA attempt first so a second IN_PROGRESS attempt can coexist on the same entitlement
+        Attempt aliceScoredAttempt = startAttempt(alice, tsaEntitlementId, null);
+        UUID aliceScoredAttemptId = aliceScoredAttempt.getId();
+        UUID scoredSessionId = claimSession(alice, aliceScoredAttemptId, null, false);
+        List<AttemptPart> scoredParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(aliceScoredAttemptId);
+        assertThat(scoredParts).hasSize(3);
+
+        mockMvc.perform(post("/api/v1/me/attempts/{attemptId}/parts/{partId}/finish",
+                        aliceScoredAttemptId, scoredParts.get(0).getId())
+                        .with(asStudent(alice))
+                        .header("X-Attempt-Session", scoredSessionId.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new FinishPartRequest(List.of()))))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/me/attempts/{attemptId}/parts/{partId}/finish",
+                        aliceScoredAttemptId, scoredParts.get(1).getId())
+                        .with(asStudent(alice))
+                        .header("X-Attempt-Session", scoredSessionId.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new FinishPartRequest(List.of()))))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/me/attempts/{attemptId}/submit", aliceScoredAttemptId)
+                        .with(asStudent(alice))
+                        .header("Idempotency-Key", "qa-idor-tsa-sub-scored-" + UUID.randomUUID())
+                        .header("X-Attempt-Session", scoredSessionId.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new SubmitAttemptRequest(List.of()))))
+                .andExpect(status().isOk());
+        outboxRelay.relayBatch(500);
+
+        String resultBody = mockMvc.perform(get("/api/v1/me/attempts/{attemptId}/result", aliceScoredAttemptId)
+                        .with(asStudent(alice)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString(StandardCharsets.UTF_8);
+        JsonNode resultJson = objectMapper.readTree(resultBody);
+        assertThat(resultJson.path("state").asText()).isEqualTo("SCORED");
+        assertThat(resultJson.path("reviewAvailable").asBoolean()).isTrue();
+        mockMvc.perform(get("/api/v1/me/attempts/{attemptId}/review", aliceScoredAttemptId)
+                        .with(asStudent(alice)))
+                .andExpect(status().isOk());
+
+        // 2. Alice ACTIVE TSA attempt with private answer in Part 0 (Mathematics)
+        Attempt aliceActiveAttempt = startAttempt(alice, tsaEntitlementId, null);
+        UUID aliceActiveAttemptId = aliceActiveAttempt.getId();
+        UUID activeSessionId = claimSession(alice, aliceActiveAttemptId, null, false);
+        List<AttemptPart> activeParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(aliceActiveAttemptId);
+        assertThat(activeParts).hasSize(3);
+        AttemptPart activePart0 = activeParts.get(0);
+        AttemptItem shortAnswerItem = attemptItemRepository.findByPartIdOrderByOrdAsc(activePart0.getId())
+                .stream()
+                .filter(i -> i.getQuestionType() == QuestionType.SHORT_ANSWER)
+                .findFirst()
+                .orElseThrow();
+        String aliceTsaSentinel = "ALICE_TSA_PRIVATE_ANSWER_8842";
+
+        mockMvc.perform(put("/api/v1/me/attempts/{attemptId}/answers", aliceActiveAttemptId)
+                        .with(asStudent(alice))
+                        .header("X-Attempt-Session", activeSessionId.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new SaveAnswersRequest(
+                                List.of(new AnswerChange(
+                                        shortAnswerItem.getId(), 1L, new AnswerValue.ShortAnswer(aliceTsaSentinel))),
+                                null,
+                                null))))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/me/attempts/{attemptId}", aliceActiveAttemptId).with(asStudent(alice)))
+                .andExpect(status().isOk());
+
+        // 3. Cross-student IDOR assertions: Bob receives 404 with zero leakage across active & scored TSA attempts
+        List<String> forbiddenSubstrings = List.of(
+                tsaOrderCode,
+                alice.username(),
+                alice.fullName(),
+                aliceTsaSentinel,
+                aliceActiveAttemptId.toString(),
+                aliceScoredAttemptId.toString(),
+                tsaEntitlementId.toString(),
+                scoredSessionId.toString(),
+                activeSessionId.toString());
+
+        String randomAttempt404Code = objectMapper.readTree(
+                        mockMvc.perform(get("/api/v1/me/attempts/{attemptId}", UUID.randomUUID()).with(asStudent(bob)))
+                                .andExpect(status().isNotFound())
+                                .andReturn()
+                                .getResponse()
+                                .getContentAsString(StandardCharsets.UTF_8))
+                .path("code")
+                .asText();
+        assertThat(randomAttempt404Code).isEqualTo("NOT_FOUND");
+
+        assertBobGets404NoLeak(
+                get("/api/v1/me/entitlements/{entitlementId}/prepare", tsaEntitlementId),
+                bob,
+                randomAttempt404Code,
+                forbiddenSubstrings);
+        assertBobGets404NoLeak(
+                post("/api/v1/me/attempts")
+                        .header("Idempotency-Key", "qa-idor-tsa-bob-st-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new StartAttemptRequest(tsaEntitlementId, null))),
+                bob,
+                randomAttempt404Code,
+                forbiddenSubstrings);
+        assertBobGets404NoLeak(
+                get("/api/v1/me/attempts/{attemptId}", aliceActiveAttemptId),
+                bob,
+                randomAttempt404Code,
+                forbiddenSubstrings);
+        assertBobGets404NoLeak(
+                put("/api/v1/me/attempts/{attemptId}/answers", aliceActiveAttemptId)
+                        .header("X-Attempt-Session", activeSessionId.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new SaveAnswersRequest(
+                                List.of(new AnswerChange(
+                                        shortAnswerItem.getId(), 99L, new AnswerValue.ShortAnswer("bob-tsa-tamper"))),
+                                null,
+                                null))),
+                bob,
+                randomAttempt404Code,
+                forbiddenSubstrings);
+        assertBobGets404NoLeak(
+                post("/api/v1/me/attempts/{attemptId}/session", aliceActiveAttemptId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ClaimSessionRequest(UUID.randomUUID(), true))),
+                bob,
+                randomAttempt404Code,
+                forbiddenSubstrings);
+        assertBobGets404NoLeak(
+                post("/api/v1/me/attempts/{attemptId}/heartbeat", aliceActiveAttemptId)
+                        .header("X-Attempt-Session", activeSessionId.toString()),
+                bob,
+                randomAttempt404Code,
+                forbiddenSubstrings);
+        assertBobGets404NoLeak(
+                post("/api/v1/me/attempts/{attemptId}/parts/{partId}/finish",
+                        aliceActiveAttemptId, activePart0.getId())
+                        .header("X-Attempt-Session", activeSessionId.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new FinishPartRequest(List.of()))),
+                bob,
+                randomAttempt404Code,
+                forbiddenSubstrings);
+        assertBobGets404NoLeak(
+                post("/api/v1/me/attempts/{attemptId}/submit", aliceActiveAttemptId)
+                        .header("Idempotency-Key", "qa-idor-tsa-bob-sub-" + UUID.randomUUID())
+                        .header("X-Attempt-Session", activeSessionId.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new SubmitAttemptRequest(List.of()))),
+                bob,
+                randomAttempt404Code,
+                forbiddenSubstrings);
+        assertBobGets404NoLeak(
+                get("/api/v1/me/attempts/{attemptId}/result", aliceScoredAttemptId),
+                bob,
+                randomAttempt404Code,
+                forbiddenSubstrings);
+        assertBobGets404NoLeak(
+                get("/api/v1/me/attempts/{attemptId}/review", aliceScoredAttemptId),
+                bob,
+                randomAttempt404Code,
+                forbiddenSubstrings);
+
+        String bobAttemptsRaw = mockMvc.perform(get("/api/v1/me/attempts").with(asStudent(bob)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertThat(objectMapper.readTree(bobAttemptsRaw).path("items")).isEmpty();
+        assertThat(bobAttemptsRaw).doesNotContain(aliceActiveAttemptId.toString(), aliceScoredAttemptId.toString());
+
+        // 4. Integrity check: Bob's attempts left zero trace on Alice's answer or active edit session
+        String aliceStateRaw = mockMvc.perform(get("/api/v1/me/attempts/{attemptId}", aliceActiveAttemptId)
+                        .with(asStudent(alice)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString(StandardCharsets.UTF_8);
+        String savedText = null;
+        for (JsonNode part : objectMapper.readTree(aliceStateRaw).path("parts")) {
+            for (JsonNode item : part.path("items")) {
+                if (shortAnswerItem.getId().toString().equals(item.path("itemId").asText())) {
+                    savedText = item.path("answer").path("text").asText(null);
+                }
+            }
+        }
+        assertThat(savedText).isEqualTo(aliceTsaSentinel);
+        assertThat(attemptRepository.findById(aliceActiveAttemptId).orElseThrow().getEditSessionId())
+                .isEqualTo(activeSessionId);
     }
 
     private void assertAliceAttemptIntegrity(
