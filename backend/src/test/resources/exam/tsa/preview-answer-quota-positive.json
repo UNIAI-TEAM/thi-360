@@ -1,0 +1,61 @@
+{
+  "compliance" : [ {
+    "criterion" : "ANSWER_TYPE:SINGLE_CHOICE",
+    "scope" : "SECTION:tsa-hoa",
+    "required" : 5,
+    "actual" : 5,
+    "enforcement" : "REQUIRED",
+    "basis" : "QUESTION",
+    "note" : null,
+    "originalRequired" : null,
+    "topicName" : null
+  }, {
+    "criterion" : "ANSWER_TYPE:TRUE_FALSE",
+    "scope" : "SECTION:tsa-hoa",
+    "required" : 4,
+    "actual" : 4,
+    "enforcement" : "REQUIRED",
+    "basis" : "QUESTION",
+    "note" : null,
+    "originalRequired" : null,
+    "topicName" : null
+  }, {
+    "criterion" : "ANSWER_TYPE:SHORT_ANSWER{DECIMAL,FRACTION,INTEGER}",
+    "scope" : "SECTION:tsa-hoa",
+    "required" : 2,
+    "actual" : 3,
+    "enforcement" : "REQUIRED",
+    "basis" : "QUESTION",
+    "note" : null,
+    "originalRequired" : null,
+    "topicName" : null,
+    "operator" : "AT_LEAST"
+  } ],
+  "paperSubjects" : [ {
+    "sectionId" : "tsa-hoa",
+    "subjectCode" : "HOA",
+    "optionId" : null,
+    "questionCount" : 13,
+    "answerQuotas" : [ {
+      "answerType" : "SINGLE_CHOICE",
+      "required" : 5,
+      "achieved" : 5,
+      "key" : "SINGLE_CHOICE"
+    }, {
+      "answerType" : "TRUE_FALSE",
+      "required" : 4,
+      "achieved" : 4,
+      "key" : "TRUE_FALSE"
+    }, {
+      "answerType" : "SHORT_ANSWER",
+      "required" : 2,
+      "achieved" : 3,
+      "key" : "SHORT_ANSWER{DECIMAL,FRACTION,INTEGER}",
+      "operator" : "AT_LEAST",
+      "answerFormats" : [ "DECIMAL", "FRACTION", "INTEGER" ]
+    } ],
+    "byGrade" : [ ],
+    "byDifficulty" : [ ],
+    "cells" : [ ]
+  } ]
+}

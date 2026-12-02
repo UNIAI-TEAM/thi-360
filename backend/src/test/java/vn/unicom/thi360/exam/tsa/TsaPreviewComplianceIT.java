@@ -70,9 +70,10 @@ class TsaPreviewComplianceIT extends AbstractIntegrationTest {
         UUID node = fixture.knowledgeRoot("SINH11_12819", "Trao đổi chất");
         set("SINH", node, "G11", "NB", child -> child.type(QuestionType.SHORT_ANSWER).answerFormat(AnswerFormat.DECIMAL)
                 .grade("G11").level("TH"), 5);
-        // The set matches the Reference row (grade 12, Vận dụng); only its first child does on its own.
+        // The set is grade 12, Vận dụng like the Reference row; only its first child is so on its own.
+        Consumer<TsaSourceFixture.ChildBuilder> own = child -> child.type(QuestionType.SINGLE_CHOICE).options(4).grade("G10").level("NB");
         set("SINH", node, "G12", "VD", child -> child.type(QuestionType.SINGLE_CHOICE).options(4).grade("G12").level("VD"), 4,
-                child -> child.type(QuestionType.SINGLE_CHOICE).options(4).grade("G10").level("NB"));
+                own, own, own);
         set("SINH", node, "G11", "NB", child -> child.type(QuestionType.SINGLE_CHOICE).options(4).grade("G11").level("NB"), 4);
         List<TopicMatrixRow> rows = List.of(
                 new TopicMatrixRow("required", "Trao đổi chất ở thực vật", "G11", List.of(node), List.of(),
@@ -93,7 +94,7 @@ class TsaPreviewComplianceIT extends AbstractIntegrationTest {
                 .isEqualTo(assigned(preview, "required/TH"));
         JsonNode reference = row(preview, "TOPIC_MATRIX:reference/VD");
         assertThat(reference.path("enforcement").asText()).isEqualTo("REFERENCE");
-        assertThat(reference.path("actual").asInt()).as("the set and its second child are grade 12 VD only by inheritance")
+        assertThat(reference.path("actual").asInt()).as("the other children of that set are grade 12 VD only by inheritance")
                 .isEqualTo(1);
     }
 

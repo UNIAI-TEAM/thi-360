@@ -75,6 +75,23 @@ class ExamCheckDiagnosticTests {
                 .path("code").asText()).isEqualTo("SUBJECT_QUOTA_INFEASIBLE");
     }
 
+    /** T11 AC-6: a solver run that hits its deadline on a TSA quota is unconfirmed, never a shortage of that quota. */
+    @Test
+    void deadlineOnATsaQuotaIsUnconfirmedNotAShortage() {
+        ObjectMapper mapper = new ObjectMapper();
+        var issues = new ExamCheckSolverIssues(new ExamCheckIssues(mapper), new ExamStructureDocument(List.of()), 30);
+        for (var quota : List.of(new QuotaRef("LY", "tsa-ly", "TOPIC_CELL", "heat/VD"),
+                new QuotaRef("HOA", "tsa-hoa", "ANSWER_AT_LEAST", "SHORT_ANSWER{DECIMAL,FRACTION,INTEGER}"),
+                new QuotaRef("LY", "tsa-ly", "SET_TOTAL", "2-3"))) {
+            var issue = issues.failure(SolveReason.DEADLINE_EXCEEDED, quota.subjectCode(), null, quota, List.of());
+            assertThat(issue.path("code").asText()).isEqualTo("OVERLAP_UNCONFIRMED");
+            assertThat(issue.path("severity").asText()).isEqualTo("UNCONFIRMED");
+            assertThat(issue.path("timeLimitSeconds").asLong()).isEqualTo(30);
+        }
+        var expired = issues.failure(SolveReason.DEADLINE_EXCEEDED, "TOAN", "pos-26", null, List.of());
+        assertThat(expired.path("code").asText()).isEqualTo("OVERLAP_UNCONFIRMED");
+    }
+
     @Test
     void slotShortageIdentifiesParentBlockAndSlot() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
