@@ -27,13 +27,17 @@ export interface KindPanelProps {
   onChange: (update: (section: ExamSection) => ExamSection) => void;
 }
 
-export interface KindRowPanelProps extends KindPanelProps {
+export interface KindRowBadgesProps extends KindPanelProps {
   block: QuestionBlock;
+}
+
+export interface KindRowPanelProps extends KindRowBadgesProps {
   onBlockChange: (patch: Partial<QuestionBlock>) => void;
 }
 
 export type KindPanel = ComponentType<KindPanelProps>;
 export type KindRowPanel = ComponentType<KindRowPanelProps>;
+export type KindRowBadges = ComponentType<KindRowBadgesProps>;
 
 export interface SubjectPanels {
   /** Trên bảng dòng của màn môn. */
@@ -42,6 +46,10 @@ export interface SubjectPanels {
   RowPanel: KindRowPanel;
   /** Luật chặn lưu chạy trên bản đang soạn của mọi môn (D-25). */
   rowRules: readonly FormBlockingRule[];
+  /** Dòng chùm: `RowPanel` tự vẽ ô số chùm, cỡ chùm, tổng câu con và điều kiện theo vị trí câu con; màn sửa dòng ẩn bản chung của các ô đó. */
+  ownsSetEditor?: boolean;
+  /** Nhãn của dòng, cạnh tên dòng trong bảng dòng của màn môn. */
+  RowBadges?: KindRowBadges;
   /** Dưới bảng dòng: danh sách chỉ tiêu dạng. */
   AnswerQuotas: KindPanel;
   /** Chỗ của công tắc đơn vị ở bảng ma trận môn. */

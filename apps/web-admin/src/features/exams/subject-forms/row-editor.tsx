@@ -84,9 +84,11 @@ interface RowEditorProps {
   rules?: ExamKindStructureRules | null;
   RowPanel?: KindRowPanel;
   panelProps?: KindPanelProps;
+  /** `SubjectPanels.ownsSetEditor`: dòng chùm để `RowPanel` vẽ ô chùm và điều kiện theo vị trí câu con. */
+  ownsSetEditor?: boolean;
 }
 
-export function RowEditor({ block, section, kindCode, entry, position, total, context, template, axes, labels, reference, topicError, onChange, onRules, onClose, focusNonce, sectionCount, budgetCount, rawInputs, split, onSplit, focusField, counts, rules = null, RowPanel, panelProps }: RowEditorProps) {
+export function RowEditor({ block, section, kindCode, entry, position, total, context, template, axes, labels, reference, topicError, onChange, onRules, onClose, focusNonce, sectionCount, budgetCount, rawInputs, split, onSplit, focusField, counts, rules = null, RowPanel, panelProps, ownsSetEditor = false }: RowEditorProps) {
   const t = useTranslations("exams.subjectForm.rows.editor");
   const tTsa = useTranslations("exams.tsa.rows");
   const tBlock = useTranslations("exams.structure.block");
@@ -134,6 +136,7 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
   const added = entry.rowsEditable === "ADD_AND_REMOVE" && block.templateGroupCode === null;
   const isSet = isSetBlock(block);
   const flexible = isFlexibleSet(block);
+  const panelSet = isSet && ownsSetEditor;
   const resolvedCounts = counts ?? resolveCounts(section, sectionCount);
   const resolvedCount = resolvedCounts.of(block.id);
   const configured = configuredCount(block);
@@ -257,7 +260,7 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
       onRemove: () => onChange({ slots: undefined }),
       body: <BlockSetConditions block={block} reference={reference} subjectCode={section.subjectCode} onChange={onChange} locked={locks.counts} show="slots" />,
     },
-    ...(positionKind
+    ...(positionKind && !panelSet
       ? [
           {
             key: "positions",
@@ -444,7 +447,7 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
             )}
           </FormField>
         )}
-        {isSet && !flexible ? (
+        {panelSet ? null : isSet && !flexible ? (
           <>
             <FormField label={tBlock("setCount")} required>
               {(controlProps) => (
@@ -536,12 +539,12 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
           )
         )}
       </div>
-      {isSet && countError && (
+      {isSet && !panelSet && countError && (
         <p id={countErrId} role="alert" className="text-caption text-danger">
           {countError}
         </p>
       )}
-      {setIssue && setIssue.code === "SET_SIZE_MISMATCH" && (
+      {!panelSet && setIssue && setIssue.code === "SET_SIZE_MISMATCH" && (
         <p id={setErrId} role="alert" className="text-caption text-danger">
           {tBlock("errors.setMismatch", { expected: setIssue.expected })}
         </p>

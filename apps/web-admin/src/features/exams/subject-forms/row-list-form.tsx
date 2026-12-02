@@ -436,6 +436,7 @@ export function RowListForm({
                               <span id={rowNameId} data-exam-content>{name}</span>
                               {block.questionType === "ESSAY" && <Badge className="font-medium">{tBlock("manualGrading")}</Badge>}
                               {block.omitted === true && <Badge className="font-medium">{tForm("omittedBadge")}</Badge>}
+                              {panels?.RowBadges && panelProps && <panels.RowBadges {...panelProps} block={block} />}
                               {audio && <AudioChip audio={audio} />}
                             </span>
                             <div className="mt-0.5 text-caption font-normal text-text-muted">{kindText(block)}</div>
@@ -602,6 +603,7 @@ export function RowListForm({
                                 rules={rules}
                                 RowPanel={panels?.RowPanel}
                                 panelProps={panelProps ?? undefined}
+                                ownsSetEditor={panels?.ownsSetEditor}
                                 onSplit={(parts) => {
                                   rawInputs.clear(section.id, editing.id, COUNT_FIELD);
                                   rawInputs.clear(section.id, editing.id, SPLIT_FIELD);
