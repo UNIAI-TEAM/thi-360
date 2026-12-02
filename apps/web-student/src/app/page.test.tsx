@@ -127,6 +127,7 @@ describe("web-student landing page", () => {
       "THPTQG",
       "HSCA",
       "VSAT",
+      "TSA",
     ]);
     expect(within(kinds).getByRole("link", { name: "VSAT" })).toHaveAttribute("href", "/?kind=VSAT#exams");
   });
