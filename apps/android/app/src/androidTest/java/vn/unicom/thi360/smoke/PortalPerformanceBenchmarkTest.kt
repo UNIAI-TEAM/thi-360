@@ -63,12 +63,13 @@ import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.storage.KeystoreTokenStore
 import vn.unicom.thi360.core.storage.Tokens
-import vn.unicom.thi360.feature.catalog.CatalogTestTags
 import vn.unicom.thi360.feature.myexams.MyExamsSessionMemory
 import vn.unicom.thi360.feature.player.PlayerTestTags
 import vn.unicom.thi360.feature.prepare.PrepareTestTags
 import vn.unicom.thi360.feature.question.ui.QuestionTestTags
 import vn.unicom.thi360.shell.AppRoot
+import vn.unicom.thi360.shell.Destination
+import vn.unicom.thi360.shell.ShellTestTags
 import vn.unicom.thi360.shell.routes.AppNavigator
 
 @OptIn(ExperimentalTestApi::class)
@@ -197,33 +198,11 @@ class PortalPerformanceBenchmarkTest {
     }
 
     @Test
-    fun scrollSixtyCardCatalogForGfxInfo() {
-        val loopback = checkNotNull(server)
-        val (scenario, _) = launchLiveAuthenticatedActivity(loopback)
-        try {
-            waitForWindowText("Đề thi đánh giá năng lực HSA #1")
-
-            val summary = measureRealScrollGfxInfo(
-                scenario = scenario,
-                metricPrefix = "QA_ANDROID_GFXINFO_CATALOG60",
-                swipeCycles = CATALOG_SWIPE_CYCLES,
-            )
-            assertGfxInfoWithinBudget("catalog60", summary)
-            assertTrue(
-                "Expected 60-card catalog to remain displayed after scrolling",
-                windowContainsText("Đề thi đánh giá năng lực HSA #"),
-            )
-        } finally {
-            scenario.close()
-        }
-    }
-
-    @Test
     fun scrollFiftyItemSheetForGfxInfo() {
         val loopback = checkNotNull(server)
         val (scenario, navigatorRef) = launchLiveAuthenticatedActivity(loopback)
         try {
-            waitForWindowText("Đề thi đánh giá năng lực HSA #1")
+            waitForWindowText("Bài thi của tôi")
             scenario.onActivity { checkNotNull(navigatorRef.get()).openAttempt(ATTEMPT_50_ID) }
             waitForWindowText("Không tồn tại")
 
@@ -556,7 +535,7 @@ class PortalPerformanceBenchmarkTest {
                 sessionCleanup = app.sessionCleanup,
             )
         }
-        waitForTag(CatalogTestTags.SCREEN)
+        waitForTag(ShellTestTags.screenTitle(Destination.MyExams))
         return checkNotNull(navigatorRef.get())
     }
 
@@ -619,8 +598,6 @@ class PortalPerformanceBenchmarkTest {
         private var acceptThread: Thread? = null
         private val json = Json { ignoreUnknownKeys = true }
         private val attempt50Root: JsonObject = json.parseToJsonElement(rawAttempt50).jsonObject
-        private val catalog60Json: String = buildSixtyCardCatalogJson()
-        private val access60Json: String = buildSixtyCardAccessJson()
 
         val putDelayMs = AtomicLong(0L)
         val putStarted = AtomicBoolean(false)
@@ -705,14 +682,8 @@ class PortalPerformanceBenchmarkTest {
                 method == "GET" && path == "/api/v1/me" ->
                     "200 OK" to """{"id":"$PERF_ACCOUNT_ID","username":"qa.perf","fullName":"QA Perf","realm":"APP","access":"EXAM","permissions":[],"homeUrl":"http://localhost:3000/home"}"""
 
-                method == "GET" && path == "/api/v1/public/storefront/filters" ->
-                    "200 OK" to """{"kinds":[{"code":"HSA","nameVi":"HSA","nameEn":"HSA","count":60}],"formats":[{"code":"FULL","count":60}],"subjects":[],"parts":[],"catalogKinds":[{"code":"HSA","nameVi":"HSA","nameEn":"HSA"}]}"""
-
-                method == "GET" && path == "/api/v1/public/storefront/products" ->
-                    "200 OK" to catalog60Json
-
-                method == "POST" && path == "/api/v1/me/exam-access/query" ->
-                    "200 OK" to access60Json
+                method == "GET" && path == "/api/v1/me/exams" ->
+                    "200 OK" to """{"items":[]}"""
 
                 method == "GET" && path == "/api/v1/me/entitlements/$PERF_ENTITLEMENT_ID/prepare" ->
                     "200 OK" to """{
@@ -808,69 +779,6 @@ class PortalPerformanceBenchmarkTest {
             return updatedRoot.toString()
         }
 
-        private fun buildSixtyCardCatalogJson(): String {
-            val items = buildJsonArray {
-                for (i in 1..60) {
-                    val code = String.format(Locale.US, "PERF-EXAM-%02d", i)
-                    add(
-                        buildJsonObject {
-                            put("code", code)
-                            put("name", "Đề thi đánh giá năng lực HSA #$i")
-                            put("summary", "Đề chuẩn cấu trúc 50 câu phục vụ đo hiệu năng cuộn danh mục #$i")
-                            put("coverUrl", JsonPrimitive(null as String?))
-                            put(
-                                "examKind",
-                                buildJsonObject {
-                                    put("code", "HSA")
-                                    put("nameVi", "Đánh giá năng lực ĐHQGHN")
-                                    put("nameEn", "HSA")
-                                },
-                            )
-                            put("format", "FULL")
-                            put("scopeLabel", JsonPrimitive(null as String?))
-                            put("buildMode", "STANDARD")
-                            put("questionCount", buildJsonObject { put("min", 50); put("max", 50) })
-                            put("durationMinutes", buildJsonObject { put("min", 75); put("max", 75) })
-                            put("attemptsGranted", 3)
-                            put("listPrice", 200_000)
-                            put("price", 150_000)
-                            put("promotion", JsonPrimitive(null as String?))
-                            put("versionNo", 1)
-                            put("productType", "EXAM")
-                        },
-                    )
-                }
-            }
-            return buildJsonObject {
-                put("items", items)
-                put("page", 0)
-                put("size", 60)
-                put("totalItems", 60)
-                put("totalPages", 1)
-            }.toString()
-        }
-
-        private fun buildSixtyCardAccessJson(): String {
-            val items = buildJsonArray {
-                for (i in 1..60) {
-                    val code = String.format(Locale.US, "PERF-EXAM-%02d", i)
-                    add(
-                        buildJsonObject {
-                            put("code", code)
-                            put("state", "NONE")
-                            put("attemptsLeft", 0)
-                            put("entitlementId", JsonPrimitive(null as String?))
-                            put("activeAttemptId", JsonPrimitive(null as String?))
-                            put("hasPendingFulfillment", false)
-                            put("pendingOrderCode", JsonPrimitive(null as String?))
-                            put("items", JsonPrimitive(null as String?))
-                        },
-                    )
-                }
-            }
-            return buildJsonObject { put("items", items) }.toString()
-        }
-
         private fun readHeaders(input: BufferedInputStream): String? {
             val out = ByteArrayOutputStream()
             var state = 0
@@ -905,7 +813,6 @@ class PortalPerformanceBenchmarkTest {
         private const val LOG_TAG = "PortalPerformanceBench"
         private const val OPEN50_RUN_COUNT = 5
         private const val MAX_OPEN50_MEDIAN_MS = 2_000L
-        private const val CATALOG_SWIPE_CYCLES = 5
         private const val SHEET_SWIPE_CYCLES = 6
         private const val SWIPE_DURATION_MS = 350L
         private const val ACTIVITY_TRANSITION_SETTLE_MS = 400L

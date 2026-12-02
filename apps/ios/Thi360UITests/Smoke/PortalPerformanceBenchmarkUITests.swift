@@ -87,18 +87,12 @@ final class PortalPerformanceBenchmarkUITests: XCTestCase {
         let benchmarkState = BenchmarkState(attempt50Template: attempt50Template)
         self.state = benchmarkState
 
-        let catalog60Data = try Self.makeSixtyCardCatalogData()
-        let access60Data = try Self.makeSixtyCardAccessData()
         let myExamsData = Data(
             #"{"items":[{"entitlementId":"\#(Self.entitlementId)","code":"\#(Self.perfExamCode)","name":"Đề mẫu tổng hợp Thi360 · 50 câu","examKind":{"code":"HSA","nameVi":"HSA","nameEn":"HSA"},"format":"FULL","scopeLabel":null,"buildMode":"STANDARD","coverUrl":null,"questionCount":{"min":50,"max":50},"durationMinutes":{"min":90,"max":90},"attemptsLeft":5,"attemptsTotal":5,"saleState":"ON_SALE","state":"READY","activeAttemptId":null,"activeAttemptState":null,"resultAttemptId":null,"hasPendingFulfillment":false,"pendingOrderCode":null,"actions":["START"],"bundles":[],"entitlementSource":"PURCHASE","classId":null,"className":null}]}"#.utf8
         )
-        let filtersData = Data(#"{"kinds":[{"code":"HSA","nameVi":"HSA","nameEn":"HSA","count":60}],"formats":[{"code":"FULL","count":60}],"subjects":[],"parts":[],"catalogKinds":[{"code":"HSA","nameVi":"HSA","nameEn":"HSA"}]}"#.utf8)
 
         let httpServer = try ContractFixtureHTTPServer()
         try httpServer.registerStandardAuthFixtures()
-        httpServer.register(method: "GET", path: "/api/v1/public/storefront/filters", statusCode: 200, body: filtersData)
-        httpServer.register(method: "GET", path: "/api/v1/public/storefront/products", statusCode: 200, body: catalog60Data)
-        httpServer.register(method: "POST", path: "/api/v1/me/exam-access/query", statusCode: 200, body: access60Data)
         httpServer.register(method: "GET", path: "/api/v1/me/exams", statusCode: 200, body: myExamsData)
 
         let entitlementId = Self.entitlementId
@@ -306,46 +300,6 @@ final class PortalPerformanceBenchmarkUITests: XCTestCase {
         XCTAssertTrue(benchmarkState.putCompleted, "Delayed 3.0s PUT must complete cleanly")
     }
 
-    func testScrollSixtyCardCatalogJank() throws {
-        let server = try XCTUnwrap(server)
-        let suite = "vn.unicom.thi360.uitest.perf.cat60.\(UUID().uuidString)"
-        let keychainService = "vn.unicom.thi360.uitest.perf.cat60.kc.\(UUID().uuidString)"
-        let baseURL = "http://127.0.0.1:\(server.port)"
-
-        let app = XCUIApplication()
-        app.launchArguments = [
-            "-uitest-defaults-suite", suite,
-            "-uitest-reset-preferences",
-            "-uitest-keychain-service", keychainService,
-            "-uitest-reset-session",
-            "-uitest-authenticated",
-            "-uitest-destination", "home",
-            "-uitest-api-base-url", baseURL
-        ]
-        app.launch()
-
-        let firstCardTitle = app.buttons["catalog.card.title.PERF-EXAM-01"].firstMatch
-        let firstCard = app.descendants(matching: .any).matching(identifier: "catalog.card.PERF-EXAM-01").firstMatch
-        XCTAssertTrue(
-            firstCardTitle.waitForExistence(timeout: timeout) || firstCard.waitForExistence(timeout: 3),
-            "Expected catalog card PERF-EXAM-01 to appear"
-        )
-        let namedScroll = app.scrollViews["catalog.listScrollView"].firstMatch
-        let scrollView = namedScroll.exists ? namedScroll : app.scrollViews.firstMatch
-        XCTAssertTrue(scrollView.waitForExistence(timeout: timeout))
-
-        let options = XCTMeasureOptions()
-        options.iterationCount = 3
-        measure(metrics: [XCTOSSignpostMetric.scrollingAndDecelerationMetric], options: options) {
-            scrollView.swipeUp(velocity: .fast)
-            scrollView.swipeUp(velocity: .fast)
-            scrollView.swipeUp(velocity: .fast)
-            scrollView.swipeDown(velocity: .fast)
-            scrollView.swipeDown(velocity: .fast)
-            scrollView.swipeDown(velocity: .fast)
-        }
-    }
-
     func testScrollFiftyItemSheetJank() throws {
         let server = try XCTUnwrap(server)
         let suite = "vn.unicom.thi360.uitest.perf.sheet50.\(UUID().uuidString)"
@@ -380,58 +334,5 @@ final class PortalPerformanceBenchmarkUITests: XCTestCase {
             scrollTarget.swipeDown(velocity: .fast)
             scrollTarget.swipeDown(velocity: .fast)
         }
-    }
-
-    private static func makeSixtyCardCatalogData() throws -> Data {
-        var items: [[String: Any]] = []
-        items.reserveCapacity(60)
-        for i in 1...60 {
-            let code = String(format: "PERF-EXAM-%02d", i)
-            items.append([
-                "code": code,
-                "name": "Đề thi đánh giá năng lực HSA #\(i)",
-                "summary": "Đề chuẩn cấu trúc 50 câu phục vụ đo hiệu năng cuộn danh mục #\(i)",
-                "coverUrl": NSNull(),
-                "examKind": ["code": "HSA", "nameVi": "Đánh giá năng lực ĐHQGHN", "nameEn": "HSA"],
-                "format": "FULL",
-                "scopeLabel": NSNull(),
-                "buildMode": "STANDARD",
-                "questionCount": ["min": 50, "max": 50],
-                "durationMinutes": ["min": 75, "max": 75],
-                "attemptsGranted": 3,
-                "listPrice": 200_000,
-                "price": 150_000,
-                "promotion": NSNull(),
-                "versionNo": 1,
-                "productType": "EXAM"
-            ])
-        }
-        let payload: [String: Any] = [
-            "items": items,
-            "page": 0,
-            "size": 60,
-            "totalItems": 60,
-            "totalPages": 1
-        ]
-        return try JSONSerialization.data(withJSONObject: payload)
-    }
-
-    private static func makeSixtyCardAccessData() throws -> Data {
-        var items: [[String: Any]] = []
-        items.reserveCapacity(60)
-        for i in 1...60 {
-            let code = String(format: "PERF-EXAM-%02d", i)
-            items.append([
-                "code": code,
-                "state": "NONE",
-                "attemptsLeft": 0,
-                "entitlementId": NSNull(),
-                "activeAttemptId": NSNull(),
-                "hasPendingFulfillment": false,
-                "pendingOrderCode": NSNull(),
-                "items": NSNull()
-            ])
-        }
-        return try JSONSerialization.data(withJSONObject: ["items": items])
     }
 }
