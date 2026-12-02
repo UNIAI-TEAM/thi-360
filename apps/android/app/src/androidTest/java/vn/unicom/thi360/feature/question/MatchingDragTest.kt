@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -610,7 +611,7 @@ class MatchingDragTest {
                     state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(540.dp)
+                        .height(580.dp)
                         .testTag("drag_lazy_list"),
                 ) {
                     item { Box(Modifier.fillMaxWidth().height(120.dp)) }
@@ -631,8 +632,25 @@ class MatchingDragTest {
         }
         composeRule.waitForIdle()
 
+        val initialScrollPx = with(composeRule.density) { 80.dp.roundToPx() }
+        composeRule.runOnIdle { runBlocking { listState.scrollToItem(0, initialScrollPx) } }
+        composeRule.waitForIdle()
+        val initialIndex = listState.firstVisibleItemIndex
+        val initialOffset = listState.firstVisibleItemScrollOffset
+        assertTrue("Expected initial scroll offset > 0", initialOffset > 0)
+
+        val listBounds = composeRule.onNodeWithTag("drag_lazy_list").fetchSemanticsNode().boundsInRoot
+        val edgePx = with(composeRule.density) { 56.dp.toPx() }
         val card2Center = composeRule.onNodeWithTag(QuestionTestTags.matchCard("o2")).fetchSemanticsNode().boundsInRoot.center
         val slot1Center = composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m1")).fetchSemanticsNode().boundsInRoot.center
+        assertTrue(
+            "Expected card o2 inside middle viewport: ${card2Center.y} vs ${listBounds.top + edgePx}",
+            card2Center.y > listBounds.top + edgePx,
+        )
+        assertTrue(
+            "Expected slot m1 outside bottom auto-scroll edge: ${slot1Center.y} vs ${listBounds.bottom - edgePx}",
+            slot1Center.y < listBounds.bottom - edgePx,
+        )
         composeRule.onRoot().performTouchInput {
             down(card2Center)
             advanceEventTime(180L)
@@ -642,8 +660,8 @@ class MatchingDragTest {
         }
         composeRule.waitForIdle()
 
-        assertEquals(0, listState.firstVisibleItemIndex)
-        assertEquals(0, listState.firstVisibleItemScrollOffset)
+        assertEquals(initialIndex, listState.firstVisibleItemIndex)
+        assertEquals(initialOffset, listState.firstVisibleItemScrollOffset)
         assertEquals(1, emitted.size)
         assertEquals(MatchingAnswer(mapOf("m1" to "o2")), emitted.single())
     }
@@ -697,6 +715,7 @@ class MatchingDragTest {
             moveTo(topTouch + Offset(0f, 4f))
         }
         composeRule.waitForIdle()
+        Thread.sleep(250L)
         composeRule.mainClock.advanceTimeBy(350L)
         composeRule.waitForIdle()
         composeRule.onRoot().performTouchInput { up() }
@@ -720,7 +739,7 @@ class MatchingDragTest {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(420.dp)
+                        .height(480.dp)
                         .verticalScroll(scrollState)
                         .testTag("drag_scroll_box"),
                 ) {
@@ -738,12 +757,15 @@ class MatchingDragTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.runOnIdle { runBlocking { scrollState.scrollTo(220) } }
+        val boxBounds = composeRule.onNodeWithTag("drag_scroll_box").fetchSemanticsNode().boundsInWindow
+        val trayInitial = composeRule.onNodeWithTag(QuestionTestTags.MATCH_TRAY).fetchSemanticsNode().boundsInWindow
+        val extraPinPx = with(composeRule.density) { 120.dp.roundToPx() }
+        val targetScroll = ((trayInitial.top - boxBounds.top).roundToInt() + extraPinPx).coerceAtLeast(1)
+        composeRule.runOnIdle { runBlocking { scrollState.scrollTo(targetScroll) } }
         composeRule.waitForIdle()
         val initialScroll = scrollState.value
         assertTrue(initialScroll > 0)
 
-        val boxBounds = composeRule.onNodeWithTag("drag_scroll_box").fetchSemanticsNode().boundsInWindow
         val trayBounds = composeRule.onNodeWithTag(QuestionTestTags.MATCH_TRAY).fetchSemanticsNode().boundsInWindow
         assertTrue("Expected tray pinned near top of scroll box", trayBounds.top <= boxBounds.top + 24f)
 
@@ -755,6 +777,7 @@ class MatchingDragTest {
             moveTo(topTouch + Offset(0f, 4f))
         }
         composeRule.waitForIdle()
+        Thread.sleep(250L)
         composeRule.mainClock.advanceTimeBy(350L)
         composeRule.waitForIdle()
         composeRule.onRoot().performTouchInput { up() }
@@ -800,12 +823,14 @@ class MatchingDragTest {
         composeRule.waitForIdle()
 
         val listBounds = composeRule.onNodeWithTag("drag_lazy_list").fetchSemanticsNode().boundsInRoot
-        val initialSlot7 = runCatching {
-            composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m7")).fetchSemanticsNode().boundsInRoot
+        val initialSlot7Node = runCatching {
+            composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m7")).fetchSemanticsNode()
         }.getOrNull()
         assertTrue(
             "Expected slot m7 to start below viewport",
-            initialSlot7 == null || initialSlot7.top >= listBounds.bottom - 4f,
+            initialSlot7Node == null ||
+                initialSlot7Node.boundsInRoot.height <= 4f ||
+                initialSlot7Node.positionInRoot.y >= listBounds.bottom - 4f,
         )
 
         val cardBounds = composeRule.onNodeWithTag(QuestionTestTags.matchCard("o1")).fetchSemanticsNode().boundsInRoot
@@ -816,16 +841,25 @@ class MatchingDragTest {
         }
         composeRule.waitForIdle()
 
+        val minVisibleHeight = with(composeRule.density) { 40.dp.toPx() }
+        val bottomMarginPx = with(composeRule.density) { 60.dp.toPx() }
         var revealed = false
         repeat(120) {
-            val slot7 = runCatching {
-                composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m7")).fetchSemanticsNode().boundsInRoot
+            val slot7Node = runCatching {
+                composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m7")).fetchSemanticsNode()
             }.getOrNull()
-            if (slot7 != null && slot7.bottom <= listBounds.bottom - 12f) {
+            val clipped = slot7Node?.boundsInRoot
+            if (
+                clipped != null &&
+                clipped.height >= minVisibleHeight &&
+                clipped.top >= listBounds.top &&
+                clipped.bottom <= listBounds.bottom - bottomMarginPx
+            ) {
                 revealed = true
                 return@repeat
             }
-            composeRule.mainClock.advanceTimeBy(48L)
+            Thread.sleep(24L)
+            composeRule.mainClock.advanceTimeBy(24L)
             composeRule.waitForIdle()
         }
         assertTrue("Expected auto-scroll to reveal slot m7", revealed)
@@ -854,6 +888,7 @@ class MatchingDragTest {
             DragTestHost {
                 Box(
                     modifier = Modifier
+                        .widthIn(max = 390.dp)
                         .fillMaxWidth()
                         .height(540.dp)
                         .verticalScroll(scrollState)

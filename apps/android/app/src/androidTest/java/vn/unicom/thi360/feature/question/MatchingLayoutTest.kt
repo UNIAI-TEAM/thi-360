@@ -24,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -32,9 +34,11 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -95,30 +99,31 @@ class MatchingLayoutTest {
     fun narrow320dpAt200PercentFontScaleNoHorizontalOverflowAnd48dpTargets() {
         val item = layoutSampleItem()
         val initialAnswer = MatchingAnswer(mapOf("m1" to "o1"))
+        lateinit var hScroll: androidx.compose.foundation.ScrollState
 
         composeRule.setContent {
             val base = LocalDensity.current
+            hScroll = rememberScrollState()
+            val vScroll = rememberScrollState()
             CompositionLocalProvider(
                 LocalDensity provides Density(base.density, fontScale = 2.0f),
                 LocalFormulaEngine provides SourceBoxFormulaEngine(),
             ) {
                 Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
-                    Box(
-                        modifier = Modifier
-                            .horizontalScroll(rememberScrollState())
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(320.dp)
-                                .background(Thi360Theme.colors.bgPage)
-                                .padding(12.dp),
-                        ) {
-                            QuestionView(
-                                item = item,
-                                answer = initialAnswer,
-                                mode = QuestionMode.Answering,
-                            )
+                    Box(modifier = Modifier.horizontalScroll(hScroll)) {
+                        Box(modifier = Modifier.verticalScroll(vScroll)) {
+                            Box(
+                                modifier = Modifier
+                                    .width(320.dp)
+                                    .background(Thi360Theme.colors.bgPage)
+                                    .padding(12.dp),
+                            ) {
+                                QuestionView(
+                                    item = item,
+                                    answer = initialAnswer,
+                                    mode = QuestionMode.Answering,
+                                )
+                            }
                         }
                     }
                 }
@@ -126,11 +131,14 @@ class MatchingLayoutTest {
         }
         composeRule.waitForIdle()
 
-        val rootBounds = composeRule.onNodeWithTag(QuestionTestTags.FRAME_ROOT).fetchSemanticsNode().boundsInRoot
+        val rootNode = composeRule.onNodeWithTag(QuestionTestTags.FRAME_ROOT).fetchSemanticsNode()
+        val rootLeft = rootNode.positionInRoot.x
+        val rootRight = rootLeft + rootNode.size.width
         val maxWidthPx = with(composeRule.density) { 320.dp.toPx() } + 1f
         val minTargetPx = with(composeRule.density) { 48.dp.toPx() } - 0.5f
 
-        assertTrue("Expected root width <= 320dp, got ${rootBounds.width}", rootBounds.width <= maxWidthPx)
+        assertTrue("Expected root width <= 320dp, got ${rootNode.size.width}", rootNode.size.width <= maxWidthPx)
+        assertEquals("Expected no horizontal scroll at 320dp and 200% font scale", 0, hScroll.maxValue)
 
         val interactiveTags = listOf(
             QuestionTestTags.matchCard("o2"),
@@ -142,11 +150,17 @@ class MatchingLayoutTest {
             QuestionTestTags.matchClear("m1"),
         )
         for (tag in interactiveTags) {
-            val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
-            assertTrue("$tag overflowed left: ${bounds.left} < ${rootBounds.left}", bounds.left >= rootBounds.left - 1f)
-            assertTrue("$tag overflowed right: ${bounds.right} > ${rootBounds.right}", bounds.right <= rootBounds.right + 1f)
+            composeRule.onNodeWithTag(tag).performScrollTo()
+            composeRule.waitForIdle()
+            val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+            val bounds = node.boundsInRoot
+            assertTrue("$tag not visible after scroll: $bounds", bounds.width > 0f && bounds.height > 0f)
+            assertTrue("$tag overflowed left: ${bounds.left} < $rootLeft", bounds.left >= rootLeft - 1f)
+            assertTrue("$tag overflowed right: ${bounds.right} > $rootRight", bounds.right <= rootRight + 1f)
             assertTrue("$tag height < 48dp: ${bounds.height} < $minTargetPx", bounds.height >= minTargetPx)
             assertTrue("$tag width < 48dp: ${bounds.width} < $minTargetPx", bounds.width >= minTargetPx)
+            assertTrue("$tag layout height < 48dp: ${node.size.height} < $minTargetPx", node.size.height >= minTargetPx)
+            assertTrue("$tag layout width < 48dp: ${node.size.width} < $minTargetPx", node.size.width >= minTargetPx)
         }
     }
 
@@ -155,12 +169,14 @@ class MatchingLayoutTest {
         val item = layoutSampleItem()
 
         composeRule.setContent {
-            CompositionLocalProvider(LocalFormulaEngine provides SourceBoxFormulaEngine()) {
-                Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
-                    Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            DeviceConfigurationOverride(
+                DeviceConfigurationOverride.ForcedSize(DpSize(960.dp, 800.dp)),
+            ) {
+                CompositionLocalProvider(LocalFormulaEngine provides SourceBoxFormulaEngine()) {
+                    Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
                         Box(
                             modifier = Modifier
-                                .width(960.dp)
+                                .fillMaxSize()
                                 .background(Thi360Theme.colors.bgPage)
                                 .padding(24.dp),
                         ) {
@@ -180,6 +196,8 @@ class MatchingLayoutTest {
         val trayBounds = composeRule.onNodeWithTag(QuestionTestTags.MATCH_TRAY).fetchSemanticsNode().boundsInRoot
         val rootBounds = composeRule.onNodeWithTag(QuestionTestTags.FRAME_ROOT).fetchSemanticsNode().boundsInRoot
 
+        assertTrue("Expected slots width > 0", slotsBounds.width > 0f)
+        assertTrue("Expected tray width > 0", trayBounds.width > 0f)
         assertTrue(
             "Expected tray to sit to the right of slots on tablet (tray.left=${trayBounds.left}, slots.right=${slotsBounds.right})",
             trayBounds.left >= slotsBounds.right - 2f,

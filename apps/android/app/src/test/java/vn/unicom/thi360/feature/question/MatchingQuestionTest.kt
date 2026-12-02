@@ -1,22 +1,32 @@
 package vn.unicom.thi360.feature.question
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -33,6 +43,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -45,12 +57,18 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import vn.unicom.thi360.core.network.generated.model.AnswerValue
 import vn.unicom.thi360.core.network.generated.model.MatchingAnswer
+import vn.unicom.thi360.core.preferences.AppLocale
+import vn.unicom.thi360.core.preferences.AppPreferences
+import vn.unicom.thi360.core.preferences.ThemeMode
+import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.feature.question.logic.AnswerValues
 import vn.unicom.thi360.feature.question.model.MatchingSideItem
 import vn.unicom.thi360.feature.question.model.QuestionItem
 import vn.unicom.thi360.feature.question.model.QuestionMode
 import vn.unicom.thi360.feature.question.ui.QuestionTestTags
 import vn.unicom.thi360.feature.question.ui.QuestionView
+import vn.unicom.thi360.feature.richcontent.formula.SourceBoxFormulaEngine
+import vn.unicom.thi360.feature.richcontent.ui.LocalFormulaEngine
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h800dp-xhdpi")
@@ -730,5 +748,262 @@ class MatchingQuestionTest {
             "Expected auto-scroll at LazyColumn bottom edge, was index=${listState.firstVisibleItemIndex}, offset=${listState.firstVisibleItemScrollOffset}",
             listState.firstVisibleItemIndex > initialIndex || listState.firstVisibleItemScrollOffset > initialOffset,
         )
+    }
+
+    @Test
+    fun conflatedRoundTripEchoDoesNotSwallowSubsequentExternalUpdate() {
+        val item = QuestionItem.Matching(
+            id = "conflated-round-trip",
+            displayNo = 17,
+            stem = "<p>Ghép cặp</p>",
+            left = listOf(
+                MatchingSideItem("l1", "<p>Mục 1</p>"),
+                MatchingSideItem("l2", "<p>Mục 2</p>"),
+                MatchingSideItem("l3", "<p>Mục 3</p>"),
+            ),
+            right = listOf(
+                MatchingSideItem("r1", "<p>A</p>"),
+                MatchingSideItem("r2", "<p>B</p>"),
+                MatchingSideItem("r3", "<p>C</p>"),
+                MatchingSideItem("r4", "<p>D</p>"),
+            ),
+            reuseRight = false,
+        )
+        var answer by mutableStateOf<AnswerValue?>(null)
+        val emitted = mutableListOf<AnswerValue>()
+
+        composeRule.setContent {
+            QuestionTestHost {
+                QuestionView(
+                    item = item,
+                    answer = answer,
+                    mode = QuestionMode.Answering,
+                    onAnswer = { emitted.add(it) },
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        click(QuestionTestTags.matchCard("r1"))
+        click(QuestionTestTags.matchSlot("l1"))
+        click(QuestionTestTags.matchCard("r2"))
+        click(QuestionTestTags.matchSlot("l2"))
+        click(QuestionTestTags.matchClear("l2"))
+        assertEquals(3, emitted.size)
+        val stateA = emitted[0]
+        val stateB = emitted[1]
+        assertEquals(stateA, emitted[2])
+
+        composeRule.runOnIdle { answer = stateA }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_COUNTER).assertTextEquals("Đã ghép 1/3 mục")
+
+        composeRule.runOnIdle { answer = stateB }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_COUNTER).assertTextEquals("Đã ghép 2/3 mục")
+        composeRule.onNodeWithTag(QuestionTestTags.matchSlot("l1"))
+            .assert(hasContentDescription("Mục 1, đã ghép a", substring = true))
+        composeRule.onNodeWithTag(QuestionTestTags.matchSlot("l2"))
+            .assert(hasContentDescription("Mục 2, đã ghép b", substring = true))
+    }
+
+    @Test
+    fun unEchoedEditsBeyondQueueCapStillSyncWithLaterExternalAnswer() {
+        val item = QuestionItem.Matching(
+            id = "queue-cap",
+            displayNo = 18,
+            stem = "<p>Ghép cặp</p>",
+            left = listOf(
+                MatchingSideItem("l1", "<p>Mục 1</p>"),
+                MatchingSideItem("l2", "<p>Mục 2</p>"),
+                MatchingSideItem("l3", "<p>Mục 3</p>"),
+            ),
+            right = listOf(
+                MatchingSideItem("r1", "<p>A</p>"),
+                MatchingSideItem("r2", "<p>B</p>"),
+                MatchingSideItem("r3", "<p>C</p>"),
+                MatchingSideItem("r4", "<p>D</p>"),
+            ),
+            reuseRight = false,
+        )
+        var answer by mutableStateOf<AnswerValue?>(null)
+        val emitted = mutableListOf<AnswerValue>()
+
+        composeRule.setContent {
+            QuestionTestHost {
+                QuestionView(
+                    item = item,
+                    answer = answer,
+                    mode = QuestionMode.Answering,
+                    onAnswer = { emitted.add(it) },
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        repeat(10) {
+            click(QuestionTestTags.matchCard("r1"))
+            click(QuestionTestTags.matchSlot("l1"))
+            click(QuestionTestTags.matchClear("l1"))
+        }
+        click(QuestionTestTags.matchCard("r4"))
+        click(QuestionTestTags.matchSlot("l3"))
+        assertEquals(21, emitted.size)
+
+        composeRule.runOnIdle {
+            answer = MatchingAnswer(linkedMapOf("l1" to "r2", "l2" to "r3"))
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(21, emitted.size)
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_COUNTER).assertTextEquals("Đã ghép 2/3 mục")
+        composeRule.onNodeWithTag(QuestionTestTags.matchSlot("l1"))
+            .assert(hasContentDescription("Mục 1, đã ghép b", substring = true))
+        composeRule.onNodeWithTag(QuestionTestTags.matchSlot("l2"))
+            .assert(hasContentDescription("Mục 2, đã ghép c", substring = true))
+        composeRule.onNodeWithTag(QuestionTestTags.matchSlot("l3"))
+            .assert(hasContentDescription("Mục 3, chưa ghép", substring = true))
+    }
+
+    @Test
+    fun narrow320dpAt200PercentFontScaleFitsWithoutHorizontalOverflow() {
+        val item = QuestionItem.Matching(
+            id = "narrow-320-200",
+            displayNo = 61,
+            stem = "<p>Ghép mỗi chất ở cột trái với một ứng dụng phù hợp ở cột phải.</p>",
+            left = listOf(
+                MatchingSideItem("m1", "<p>Dung dịch H₂SO₄ đặc</p>"),
+                MatchingSideItem("m2", "<p>NaHCO₃</p>"),
+                MatchingSideItem("m3", "<p>Thạch cao nung CaSO₄·H₂O</p>"),
+            ),
+            right = listOf(
+                MatchingSideItem("o1", "<p>Sản xuất phân supephotphat</p>"),
+                MatchingSideItem("o2", "<p>Làm khô một số khí ẩm</p>"),
+                MatchingSideItem("o3", "<p>Bó bột khi gãy xương</p>"),
+                MatchingSideItem("o4", "<p>Làm thuốc giảm đau dạ dày</p>"),
+            ),
+            reuseRight = false,
+        )
+        val initialAnswer = MatchingAnswer(mapOf("m1" to "o1"))
+        lateinit var hScroll: ScrollState
+
+        composeRule.setContent {
+            val base = LocalDensity.current
+            hScroll = rememberScrollState()
+            val vScroll = rememberScrollState()
+            CompositionLocalProvider(
+                LocalDensity provides Density(base.density, fontScale = 2.0f),
+                LocalFormulaEngine provides SourceBoxFormulaEngine(),
+            ) {
+                Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                    Box(modifier = Modifier.horizontalScroll(hScroll)) {
+                        Box(modifier = Modifier.verticalScroll(vScroll)) {
+                            Box(
+                                modifier = Modifier
+                                    .width(320.dp)
+                                    .background(Thi360Theme.colors.bgPage)
+                                    .padding(12.dp),
+                            ) {
+                                QuestionView(
+                                    item = item,
+                                    answer = initialAnswer,
+                                    mode = QuestionMode.Answering,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootNode = composeRule.onNodeWithTag(QuestionTestTags.FRAME_ROOT).fetchSemanticsNode()
+        val rootLeft = rootNode.positionInRoot.x
+        val rootRight = rootLeft + rootNode.size.width
+        val maxWidthPx = with(composeRule.density) { 320.dp.toPx() } + 1f
+        val minTargetPx = with(composeRule.density) { 48.dp.toPx() } - 0.5f
+
+        assertTrue("Expected root width <= 320dp, got ${rootNode.size.width}", rootNode.size.width <= maxWidthPx)
+        assertEquals(0, hScroll.maxValue)
+
+        val interactiveTags = listOf(
+            QuestionTestTags.matchCard("o2"),
+            QuestionTestTags.matchCard("o3"),
+            QuestionTestTags.matchCard("o4"),
+            QuestionTestTags.matchSlot("m1"),
+            QuestionTestTags.matchSlot("m2"),
+            QuestionTestTags.matchSlot("m3"),
+            QuestionTestTags.matchClear("m1"),
+        )
+        for (tag in interactiveTags) {
+            composeRule.onNodeWithTag(tag).performScrollTo()
+            composeRule.waitForIdle()
+            val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+            val bounds = node.boundsInRoot
+            assertTrue("$tag not visible after scroll: $bounds", bounds.width > 0f && bounds.height > 0f)
+            assertTrue("$tag overflowed left: ${bounds.left} < $rootLeft", bounds.left >= rootLeft - 1f)
+            assertTrue("$tag overflowed right: ${bounds.right} > $rootRight", bounds.right <= rootRight + 1f)
+            assertTrue("$tag height < 48dp: ${bounds.height} < $minTargetPx", bounds.height >= minTargetPx)
+            assertTrue("$tag width < 48dp: ${bounds.width} < $minTargetPx", bounds.width >= minTargetPx)
+        }
+    }
+
+    @Test
+    fun tabletWideLayoutViaForcedSizePlacesTrayRightOfSlots() {
+        val item = QuestionItem.Matching(
+            id = "tablet-forced",
+            displayNo = 62,
+            stem = "<p>Ghép cặp.</p>",
+            left = listOf(
+                MatchingSideItem("m1", "<p>Mục 1</p>"),
+                MatchingSideItem("m2", "<p>Mục 2</p>"),
+                MatchingSideItem("m3", "<p>Mục 3</p>"),
+            ),
+            right = listOf(
+                MatchingSideItem("o1", "<p>A</p>"),
+                MatchingSideItem("o2", "<p>B</p>"),
+                MatchingSideItem("o3", "<p>C</p>"),
+                MatchingSideItem("o4", "<p>D</p>"),
+            ),
+            reuseRight = false,
+        )
+
+        composeRule.setContent {
+            DeviceConfigurationOverride(
+                DeviceConfigurationOverride.ForcedSize(DpSize(960.dp, 800.dp)),
+            ) {
+                CompositionLocalProvider(LocalFormulaEngine provides SourceBoxFormulaEngine()) {
+                    Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Thi360Theme.colors.bgPage)
+                                .padding(24.dp),
+                        ) {
+                            QuestionView(
+                                item = item,
+                                answer = null,
+                                mode = QuestionMode.Answering,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val slotsBounds = composeRule.onNodeWithTag(QuestionTestTags.MATCH_SLOTS).fetchSemanticsNode().boundsInRoot
+        val trayBounds = composeRule.onNodeWithTag(QuestionTestTags.MATCH_TRAY).fetchSemanticsNode().boundsInRoot
+        val rootBounds = composeRule.onNodeWithTag(QuestionTestTags.FRAME_ROOT).fetchSemanticsNode().boundsInRoot
+
+        assertTrue(slotsBounds.width > 0f)
+        assertTrue(trayBounds.width > 0f)
+        assertTrue(
+            "Expected tray to sit to the right of slots (tray.left=${trayBounds.left}, slots.right=${slotsBounds.right})",
+            trayBounds.left >= slotsBounds.right - 2f,
+        )
+        assertTrue(trayBounds.right <= rootBounds.right + 1f)
     }
 }

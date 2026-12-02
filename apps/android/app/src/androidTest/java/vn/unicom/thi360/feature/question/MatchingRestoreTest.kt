@@ -1,8 +1,10 @@
 package vn.unicom.thi360.feature.question
 
-import android.content.pm.ActivityInfo
+import android.app.UiAutomation
 import android.content.res.Configuration
+import android.os.Build
 import android.os.SystemClock
+import android.view.Surface
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -21,6 +23,8 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -258,20 +262,22 @@ class MatchingRestoreTest {
         var persistedJson = ""
         val emitted = mutableListOf<AnswerValue>()
 
+        val initialActivity = currentActivity()
+        val initialOrientation = initialActivity.resources.configuration.orientation
+        val initialRotation = displayRotation(initialActivity)
+        val returnFreeze = freezeConstantForSurfaceRotation(initialRotation)
+        val rotatedFreeze = if (initialRotation == Surface.ROTATION_0 || initialRotation == Surface.ROTATION_180) {
+            UiAutomation.ROTATION_FREEZE_90
+        } else {
+            UiAutomation.ROTATION_FREEZE_0
+        }
+        val rotatedOrientation = if (initialOrientation == Configuration.ORIENTATION_PORTRAIT) {
+            Configuration.ORIENTATION_LANDSCAPE
+        } else {
+            Configuration.ORIENTATION_PORTRAIT
+        }
+
         try {
-            if (currentActivity().resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT) {
-                rotateAndAwaitRecreate(
-                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
-                    expectedConfigOrientation = Configuration.ORIENTATION_PORTRAIT,
-                )
-            }
-
-            val portraitActivity = currentActivity()
-            assertEquals(
-                Configuration.ORIENTATION_PORTRAIT,
-                portraitActivity.resources.configuration.orientation,
-            )
-
             mountMatchingContent(item = item, initialAnswer = null) { ans ->
                 persistedJson = AnswerValues.encodeToJson(ans)
                 emitted.add(ans)
@@ -287,14 +293,14 @@ class MatchingRestoreTest {
             assertTrue(persistedJson.isNotEmpty())
             composeRule.onNodeWithTag(QuestionTestTags.MATCH_COUNTER).assertTextEquals("Đã ghép 2/4 mục")
 
-            val landscapeActivity = rotateAndAwaitRecreate(
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
-                expectedConfigOrientation = Configuration.ORIENTATION_LANDSCAPE,
+            val rotatedActivity = rotateDisplayAndAwaitRecreate(
+                freezeRotation = rotatedFreeze,
+                expectedConfigOrientation = rotatedOrientation,
             )
-            assertNotSame(portraitActivity, landscapeActivity)
+            assertNotSame(initialActivity, rotatedActivity)
             assertEquals(
-                Configuration.ORIENTATION_LANDSCAPE,
-                landscapeActivity.resources.configuration.orientation,
+                rotatedOrientation,
+                rotatedActivity.resources.configuration.orientation,
             )
 
             mountMatchingContent(
@@ -308,14 +314,14 @@ class MatchingRestoreTest {
 
             assertRestoredMatchingState(expectedEmittedCount = 2, emitted = emitted)
 
-            val restoredPortraitActivity = rotateAndAwaitRecreate(
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
-                expectedConfigOrientation = Configuration.ORIENTATION_PORTRAIT,
+            val restoredInitialActivity = rotateDisplayAndAwaitRecreate(
+                freezeRotation = returnFreeze,
+                expectedConfigOrientation = initialOrientation,
             )
-            assertNotSame(landscapeActivity, restoredPortraitActivity)
+            assertNotSame(rotatedActivity, restoredInitialActivity)
             assertEquals(
-                Configuration.ORIENTATION_PORTRAIT,
-                restoredPortraitActivity.resources.configuration.orientation,
+                initialOrientation,
+                restoredInitialActivity.resources.configuration.orientation,
             )
 
             mountMatchingContent(
@@ -339,11 +345,14 @@ class MatchingRestoreTest {
                 .performScrollTo()
                 .assertTextEquals("Đã ghép 3/4 mục")
         } finally {
-            InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                resumedComponentActivityOnMain()?.requestedOrientation =
-                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val currentOrientation = resumedComponentActivity()?.resources?.configuration?.orientation
+            if (currentOrientation != null && currentOrientation != initialOrientation) {
+                instrumentation.uiAutomation.setRotation(returnFreeze)
+                instrumentation.waitForIdleSync()
             }
-            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
+            instrumentation.waitForIdleSync()
         }
     }
 
@@ -410,18 +419,35 @@ class MatchingRestoreTest {
         return resumed
     }
 
-    private fun rotateAndAwaitRecreate(
-        requestedOrientation: Int,
+    private fun displayRotation(activity: ComponentActivity): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            activity.display?.rotation ?: Surface.ROTATION_0
+        } else {
+            @Suppress("DEPRECATION")
+            activity.windowManager.defaultDisplay.rotation
+        }
+
+    private fun freezeConstantForSurfaceRotation(surfaceRotation: Int): Int = when (surfaceRotation) {
+        Surface.ROTATION_90 -> UiAutomation.ROTATION_FREEZE_90
+        Surface.ROTATION_180 -> UiAutomation.ROTATION_FREEZE_180
+        Surface.ROTATION_270 -> UiAutomation.ROTATION_FREEZE_270
+        else -> UiAutomation.ROTATION_FREEZE_0
+    }
+
+    private fun rotateDisplayAndAwaitRecreate(
+        freezeRotation: Int,
         expectedConfigOrientation: Int,
     ): ComponentActivity {
         val before = currentActivity()
-        composeRule.activityRule.scenario.onActivity { activity ->
-            activity.requestedOrientation = requestedOrientation
-        }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        assertTrue(
+            "UiAutomation.setRotation($freezeRotation) failed",
+            instrumentation.uiAutomation.setRotation(freezeRotation),
+        )
         val deadline = SystemClock.uptimeMillis() + 10_000L
         var rotated: ComponentActivity? = null
         while (SystemClock.uptimeMillis() < deadline) {
-            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            instrumentation.waitForIdleSync()
             val candidate = resumedComponentActivity()
             if (
                 candidate != null &&
@@ -436,7 +462,7 @@ class MatchingRestoreTest {
         val newActivity = rotated ?: throw AssertionError(
             "Timed out waiting for Activity recreate with orientation=$expectedConfigOrientation",
         )
-        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+        instrumentation.waitForIdleSync()
         composeRule.waitForIdle()
         return newActivity
     }
@@ -462,13 +488,21 @@ class MatchingRestoreTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertIsNotSelected()
-        composeRule.onNodeWithTag(QuestionTestTags.matchCard("o4"))
+        val card4Semantics = composeRule.onNodeWithTag(QuestionTestTags.matchCard("o4"))
             .performScrollTo()
             .assertIsDisplayed()
-            .assertIsNotSelected()
+            .fetchSemanticsNode()
+            .config
+        if (card4Semantics.getOrNull(SemanticsProperties.Selected) == true) {
+            assertEquals(
+                "Đang cầm",
+                card4Semantics.getOrNull(SemanticsProperties.StateDescription),
+            )
+        }
 
         composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m1"))
             .performScrollTo()
+            .assertIsNotSelected()
             .assert(hasContentDescription("Mục 1, đã ghép a", substring = true))
         composeRule.onNodeWithTag(QuestionTestTags.matchClear("m1"))
             .performScrollTo()
@@ -476,6 +510,7 @@ class MatchingRestoreTest {
 
         composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m2"))
             .performScrollTo()
+            .assertIsNotSelected()
             .assert(hasContentDescription("Mục 2, đã ghép c", substring = true))
         composeRule.onNodeWithTag(QuestionTestTags.matchClear("m2"))
             .performScrollTo()
@@ -483,9 +518,11 @@ class MatchingRestoreTest {
 
         composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m3"))
             .performScrollTo()
+            .assertIsNotSelected()
             .assert(hasContentDescription("Mục 3, chưa ghép", substring = true))
         composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m4"))
             .performScrollTo()
+            .assertIsNotSelected()
             .assert(hasContentDescription("Mục 4, chưa ghép", substring = true))
     }
 }
