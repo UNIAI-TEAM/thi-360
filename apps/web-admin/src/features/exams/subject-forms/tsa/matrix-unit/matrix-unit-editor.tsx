@@ -44,7 +44,7 @@ export function MatrixUnitEditor({ target, section, count, axes, labels, rawInpu
     if (!draft) return;
     // Đọc lại trên bản đang soạn mới nhất (mục tiêu có thể vừa đổi ở đầu môn): chỉ thay khi vẫn đạt mọi phép kiểm.
     onChange((current) => {
-      const latest = readDraft(draft, current, count, axes);
+      const latest = readDraft(draft, current, current.questionCount ?? count, axes);
       return latest.canApply ? applyDraft(current, draft, latest) : current;
     });
     close();
