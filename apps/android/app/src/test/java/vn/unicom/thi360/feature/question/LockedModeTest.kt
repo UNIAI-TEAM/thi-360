@@ -5,13 +5,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import java.nio.file.Files
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -183,9 +187,23 @@ class LockedModeTest {
         }
 
         composeRule.onNodeWithTag(QuestionTestTags.symbolKey("plus")).performClick()
-        composeRule.onNodeWithTag(QuestionTestTags.matchSelector("l1")).performClick()
+        val cardNode = composeRule.onNodeWithTag(QuestionTestTags.matchCard("r1")).performScrollTo()
+        val slotNode = composeRule.onNodeWithTag(QuestionTestTags.matchSlot("l1")).performScrollTo()
+        cardNode.assertIsNotEnabled()
+        cardNode.assertIsNotSelected()
+        cardNode.performClick()
+        slotNode.performClick()
+        val cardBounds = cardNode.fetchSemanticsNode().boundsInRoot
+        val slotBounds = slotNode.fetchSemanticsNode().boundsInRoot
+        cardNode.performTouchInput {
+            down(center)
+            advanceEventTime(180L)
+            moveTo(Offset(slotBounds.center.x - cardBounds.left, slotBounds.center.y - cardBounds.top))
+            up()
+        }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(QuestionTestTags.MATCH_PICKER_DIALOG).assertDoesNotExist()
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_DRAG_OVERLAY).assertDoesNotExist()
+        cardNode.assertIsNotSelected()
         assertEquals(0, emitted)
     }
 }
