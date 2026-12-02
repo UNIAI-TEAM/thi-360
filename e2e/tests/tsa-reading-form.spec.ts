@@ -99,12 +99,11 @@ async function createReadingExam(
 const isStructurePut = (examId: string) => (response: Response) =>
   response.request().method() === "PUT" && response.url().endsWith(`/api/v1/admin/exams/${examId}/structure`);
 
-/** Đếm `PUT …/structure` thành công (200) của trang. */
+/** Đếm mọi `PUT …/structure` rời trang, kể cả bị máy chủ từ chối: phép kiểm "không gửi PUT" không lọt `PUT` lỗi 4xx/5xx. */
 function countPuts(page: Page, examId: string): () => number {
   let puts = 0;
-  const match = isStructurePut(examId);
-  page.on("response", (response) => {
-    if (match(response) && response.status() === 200) puts += 1;
+  page.on("request", (request) => {
+    if (request.method() === "PUT" && request.url().endsWith(`/api/v1/admin/exams/${examId}/structure`)) puts += 1;
   });
   return () => puts;
 }
