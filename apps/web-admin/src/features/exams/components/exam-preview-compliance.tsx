@@ -31,7 +31,7 @@ import {
 import type { ExamDetail } from "../types";
 import type { PreviewCompliance, PreviewPaper, PreviewQuestion } from "../review-types";
 import { ExamContentText } from "./exam-content-text";
-import { ExamName, richNodes, useLookup } from "./exam-review-shared";
+import { ExamName, richNodes, useAnswerQuotaLabel, useLookup } from "./exam-review-shared";
 import { useMapidRuleText } from "./mapid-rules-table";
 
 const LEVEL_TONE: Record<ComplianceLevel, StatusTone> = {
@@ -129,7 +129,7 @@ export interface ExamPreviewComplianceProps {
 export function ExamPreviewCompliance({ paper, compliance, dropped, examId, original = false }: ExamPreviewComplianceProps) {
   const t = useTranslations("exams.preview.compliance");
   const tContent = useTranslations("content");
-  const tFormat = useTranslations("questions.detail.body.answerFormats");
+  const answerQuotaLabel = useAnswerQuotaLabel();
   const format = useFormatter();
   const lookup = useLookup();
   const reference = useContentReference().data;
@@ -150,12 +150,8 @@ export function ExamPreviewCompliance({ paper, compliance, dropped, examId, orig
       if (isUnclassifiedRow(row)) return t("criterion.UNCLASSIFIED");
       const ref = parseCriterion(row.criterion);
       switch (ref.kind) {
-        case "ANSWER_TYPE": {
-          // Nhãn dựng từ dạng và định dạng giải mã từ khóa của mục, không tra khóa như khóa dịch (P10-7).
-          const type = tContent(`questionType.${ref.answerType}`);
-          const name = ref.formats.length > 0 ? `${type} · ${ref.formats.map((code) => tFormat(code)).join(", ")}` : type;
-          return t("criterion.ANSWER_TYPE", { name });
-        }
+        case "ANSWER_TYPE":
+          return t("criterion.ANSWER_TYPE", { name: answerQuotaLabel(ref.answerType, ref.formats) });
         case "TOPIC_MATRIX": {
           const name = row.topicName?.trim();
           if (!name) return t("criterion.TOPIC");
@@ -288,7 +284,7 @@ export function ExamPreviewCompliance({ paper, compliance, dropped, examId, orig
       ),
     };
     return { columns, cards };
-  }, [t, tContent, tFormat, format, lookup, reference, paper, assigned, quotas, structureUnavailable, rules, sentence]);
+  }, [t, answerQuotaLabel, format, lookup, reference, paper, assigned, quotas, structureUnavailable, rules, sentence]);
 
   if (compliance.length === 0 && dropped.length === 0) return null;
   const hasPendingStructure = structureUnavailable && compliance.some((row) => topicQuotaPending(row, quotas, true));

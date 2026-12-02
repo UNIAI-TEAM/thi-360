@@ -179,12 +179,11 @@ export function ExamPreviewPaper({ paper, original = false, kind, parts }: ExamP
       )}
       {partTabs ? (
         <Tabs
-          variant="segmented"
           value={paper.parts.some((part) => part.partId === partId) ? partId : paper.parts[0]!.partId}
           onValueChange={setPartId}
           className="flex flex-col gap-4"
         >
-          <TabsList aria-label={tTsa("partsLabel")} className="max-w-xl">
+          <TabsList aria-label={tTsa("partsLabel")}>
             {paper.parts.map((part) => (
               <TabsTrigger key={part.partId} value={part.partId}>
                 <ExamName>{part.name}</ExamName>

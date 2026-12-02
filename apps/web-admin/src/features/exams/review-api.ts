@@ -4,6 +4,7 @@ import type { QuestionBody } from "@/features/questions/types";
 import { createBrowserApiClient } from "@/lib/api/client";
 import { mapDisplaySegments, mapParts, mapSectionStates } from "./api-mapping";
 import { checkRequiredReason, errorCodeOf, ExamsApiError, toExamsApiError } from "./errors";
+import { parseAnswerQuotaKey } from "./review-compliance";
 import {
   CHECK_GROUPS,
   type BlockCheck,
@@ -216,6 +217,8 @@ export function mapIssue(issue: Schema["ExamCheckIssue"] | Schema["ExamPreviewIs
   const target = "target" in issue ? issue.target : undefined;
   const rowId = ("rowId" in issue ? issue.rowId : undefined) ?? target?.rowId;
   const message = "message" in issue ? issue.message : undefined;
+  // `answerType` của lỗi chỉ tiêu dạng TSA là khóa của mục (`SHORT_ANSWER{INTEGER}`, plan B1): tách dạng và tập định dạng.
+  const answerKey = issue.answerType ? parseAnswerQuotaKey(issue.answerType) : null;
   const mapped: Omit<CheckIssue, "key"> = {
     code: (issue.code || "INFO_MISSING") as CheckIssueCode,
     severity:
@@ -232,7 +235,7 @@ export function mapIssue(issue: Schema["ExamCheckIssue"] | Schema["ExamPreviewIs
     difficultyCode: issue.difficultyCode ?? null,
     dimension: dimensionOf(issue.dimension),
     competencyCode: issue.competencyCode ?? null,
-    answerType: questionTypeOf(issue.answerType),
+    answerType: questionTypeOf(answerKey?.answerType),
     subjectCount: issue.subjectCount ?? null,
     required: issue.required ?? null,
     available: issue.available ?? null,
@@ -252,6 +255,7 @@ export function mapIssue(issue: Schema["ExamCheckIssue"] | Schema["ExamPreviewIs
     ...("availableSingles" in issue && issue.availableSingles != null ? { availableSingles: issue.availableSingles } : {}),
     ...(rowId ? { rowId } : {}),
     ...(message?.vi && message.en ? { message: { vi: message.vi, en: message.en } } : {}),
+    ...(answerKey?.formats.length ? { answerFormats: answerKey.formats } : {}),
   };
   return { key: issue.key ?? issueKey(mapped), ...mapped };
 }

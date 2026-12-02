@@ -80,6 +80,8 @@ export interface CheckIssue {
   rowId?: string | null;
   /** Câu của lỗi TSA do máy chủ viết sẵn bằng hai thứ tiếng (T11). */
   message?: { vi: string; en: string } | null;
+  /** Tập định dạng của mục chỉ tiêu dạng mà lỗi nêu (giải mã từ khóa `SHORT_ANSWER{INTEGER}`). */
+  answerFormats?: string[];
 }
 
 type RequiredDimension = Required<Schema["ExamPreviewRequirementDimension"]>;

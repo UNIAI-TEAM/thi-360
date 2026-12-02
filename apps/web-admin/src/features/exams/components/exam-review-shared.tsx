@@ -192,15 +192,31 @@ function joinedNames(value: string | null, nameOf: (code: string) => string): st
   return value ? value.split("+").map(nameOf).join(" + ") : "";
 }
 
+/**
+ * Nhãn của mục chỉ tiêu dạng: tên dạng, kèm tên các định dạng khi mục khai tập định dạng ("Trả lời ngắn · Số nguyên").
+ * Khóa của mục (`SHORT_ANSWER{INTEGER}`) là định danh, không dùng làm khóa dịch (P10-7).
+ */
+export function useAnswerQuotaLabel(): (answerType: string, formats: readonly string[]) => string {
+  const tContent = useTranslations("content");
+  const tFormat = useTranslations("questions.detail.body.answerFormats");
+  return useCallback(
+    (answerType, formats) => {
+      const type = tContent(`questionType.${answerType}`);
+      return formats.length > 0 ? `${type} · ${formats.map((code) => tFormat(code)).join(", ")}` : type;
+    },
+    [tContent, tFormat],
+  );
+}
+
 function useIssueTranslate(exam?: Pick<ExamDetail, "parts">, marked = false) {
   const t = useTranslations("exams.review.issue");
   const tNoCount = useTranslations("exams.review.issueNoCount");
   const tReview = useTranslations("exams.review");
-  const tContent = useTranslations("content");
   const tFormat = useTranslations("questions.detail.body.answerFormats");
   const lookup = useLookup();
   const competencies = useContentReference().data?.competencies;
   const mapidIssue = useMapidIssueText(exam, marked);
+  const answerQuotaLabel = useAnswerQuotaLabel();
   const uiLocale = normalizeUiLocale(useLocale());
   return useMemo(() => {
     const build = (issue: CheckIssue, rich: boolean, partOverride?: ReactNode) => {
@@ -271,7 +287,7 @@ function useIssueTranslate(exam?: Pick<ExamDetail, "parts">, marked = false) {
         excluded: roundForDisplay(issue.excludedPoints ?? 0),
         hasExcluded: issue.required == null || issue.available == null || issue.excludedPoints == null ? "no" : "yes",
         seconds: issue.timeLimitSeconds ?? 0,
-        answerType: issue.answerType ? tContent(`questionType.${issue.answerType}`) : "",
+        answerType: issue.answerType ? answerQuotaLabel(issue.answerType, issue.answerFormats ?? []) : "",
         count: issue.subjectCount ?? 0,
         competency,
         codes: codes.slice(0, QUESTION_CODES_SHOWN).join(", ") + (codes.length > QUESTION_CODES_SHOWN ? ", …" : ""),
@@ -321,7 +337,7 @@ function useIssueTranslate(exam?: Pick<ExamDetail, "parts">, marked = false) {
         return marked ? markedContent(rich) : rich;
       },
     };
-  }, [t, tNoCount, tReview, tContent, tFormat, lookup, competencies, exam, mapidIssue, marked, uiLocale]);
+  }, [t, tNoCount, tReview, tFormat, lookup, competencies, exam, mapidIssue, marked, uiLocale, answerQuotaLabel]);
 }
 
 function issueSection(exam: Pick<ExamDetail, "parts"> | undefined, issue: CheckIssue): ExamSection | null {
