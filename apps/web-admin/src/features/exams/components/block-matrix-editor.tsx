@@ -56,6 +56,9 @@ interface BlockMatrixEditorProps {
 
 const CELL_INPUT = "h-9 w-16 px-2";
 
+/** Tỷ lệ có quá một chữ số thập phân (37,55): cặp TSA (`order="stored"`) báo lỗi tại ô, luật lưu của môn chặn lưu (B9 W3). */
+const moreThanTenths = (value: number) => Math.abs(Math.round(value * 10) - value * 10) > 1e-9;
+
 export function BlockMatrixEditor({
   block,
   axes,
@@ -80,6 +83,8 @@ export function BlockMatrixEditor({
   const { matrix } = block;
   const count = block.questionCount;
   const percent = matrix.unit === "PERCENT";
+  const tMath = useTranslations("exams.tsa.math.issues");
+  const tenthError = (value: number) => order === "stored" && percent && moreThanTenths(value);
   const allocation = computeAllocation(block, axes, order);
   const issues = declared
     ? validateMatrix(matrix, count, axes).filter(
@@ -318,6 +323,7 @@ export function BlockMatrixEditor({
                               allowDecimal={percent}
                               value={input[row]?.[column] ?? 0}
                               budget={cell}
+                              aria-invalid={tenthError(input[row]?.[column] ?? 0) || undefined}
                               onValueChange={(value) => onChange(cellMatrix(row, column, value))}
                               aria-label={t("cellAria", {
                                 grade: labels.grade(grade),
@@ -328,6 +334,7 @@ export function BlockMatrixEditor({
                             />
                             {percent && <span aria-hidden className="text-text-muted">%</span>}
                           </span>
+                          {tenthError(input[row]?.[column] ?? 0) && <TenthError text={tMath("percentDecimals")} />}
                           {cell && <BudgetHint id={budgetId} note={null} error={cell.error} className="max-w-48 items-end text-right" />}
                           {sourceHint(hintId, allocation.grid?.[row]?.[column] ?? 0, grade, difficulty)}
                         </div>
@@ -450,12 +457,14 @@ export function BlockMatrixEditor({
                                   allowDecimal={percent}
                                   value={values[index] ?? 0}
                                   budget={cell}
+                                  aria-invalid={tenthError(values[index] ?? 0) || undefined}
                                   onValueChange={(value) => onChange(dimensionMatrix(dimension.key, index, value))}
                                   aria-label={t("dimensionAria", { label: dimension.label(code), unit: unitSuffix })}
                                   aria-describedby={[availableState === "ready" && hintId, cell && budgetId].filter(Boolean).join(" ") || undefined}
                                 />
                                 {percent && <span aria-hidden className="text-text-muted">%</span>}
                               </span>
+                              {tenthError(values[index] ?? 0) && <TenthError text={tMath("percentDecimals")} />}
                               {cell && budget && <BudgetHint id={budgetId} note={budget.note(code)} error={cell.error} className="max-w-48 items-end text-right" />}
                               {sourceHint(
                                 hintId,
@@ -906,5 +915,13 @@ function AllocationStatus({
         </ul>
       )}
     </div>
+  );
+}
+
+function TenthError({ text }: { text: string }) {
+  return (
+    <span role="alert" className="max-w-48 text-right text-caption text-danger" data-tenth-error>
+      {text}
+    </span>
   );
 }
