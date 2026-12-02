@@ -104,8 +104,8 @@ class TsaQuestionPoolTest {
         List<TsaQuestion> decoys = TsaQuestionPool.all().stream()
                 .filter(q -> q.code().startsWith("DS-Q-TSA-HAMSO-BAY-"))
                 .toList();
-        assertThat(hamSo).hasSize(48);
-        assertThat(decoys).hasSize(12);
+        assertThat(hamSo).hasSize(33);
+        assertThat(decoys).hasSize(6);
         assertThat(hamSo).allSatisfy(q -> assertThat(q.knowledgeCode()).startsWith("DS-TSA-HAM-SO-"));
         Set<String> appendixAMapids = new HashSet<>();
         readJson("tsa/appendix-a.json").path("positions")
@@ -113,11 +113,20 @@ class TsaQuestionPoolTest {
         assertThat(decoys).allSatisfy(q -> {
             assertThat(q.knowledgeCode()).doesNotStartWith("DS-TSA-HAM-SO");
             assertThat(appendixAMapids).doesNotContain(q.knowledgeCode());
+            if (q.type() == SHORT_ANSWER) {
+                assertThat(q.answerFormat()).isIn(NUMERIC_FORMATS);
+            }
         });
+        assertThat(decoys).extracting(TsaQuestion::grade)
+                .containsExactlyInAnyOrder("G10", "G10", "G11", "G11", "G12", "G12");
+        assertThat(decoys).extracting(TsaQuestion::type)
+                .contains(SINGLE_CHOICE, SHORT_ANSWER, TRUE_FALSE);
+        assertThat(decoys).extracting(TsaQuestion::level)
+                .contains("NB", "TH", "VD", "VDC");
 
         for (String grade : List.of("G10", "G11", "G12")) {
             for (String level : List.of("NB", "TH", "VD", "VDC")) {
-                for (QuestionType type : List.of(SINGLE_CHOICE, SHORT_ANSWER, TRUE_FALSE)) {
+                for (QuestionType type : List.of(SINGLE_CHOICE, SHORT_ANSWER)) {
                     assertThat(hamSo.stream()
                             .filter(q -> q.grade().equals(grade) && q.level().equals(level) && q.type() == type)
                             .toList())
@@ -131,7 +140,42 @@ class TsaQuestionPoolTest {
                 }
             }
         }
+        List<TsaQuestion> hamSoTf = hamSo.stream().filter(q -> q.type() == TRUE_FALSE).toList();
+        assertThat(hamSoTf).hasSize(3);
+        assertThat(hamSoTf).extracting(TsaQuestion::grade).containsExactlyInAnyOrder("G10", "G11", "G12");
         assertThat(countValidHamSoPapers(hamSo, 25)).isGreaterThan(20);
+    }
+
+    @Test
+    void subjectsAreScheduledHeaviestFirst() throws Exception {
+        Map<String, PublishedQuestionPoolBuilder.SubjectWork> bySubject = new LinkedHashMap<>();
+        for (PoolSpec spec : PublishedQuestionPool.SPECS) {
+            addSubjectChunks(bySubject, spec.subject, spec.count);
+        }
+        int chemCount = readJson(PublishedExamSetDefinition.RESOURCE).path("hscaChemistry").path("answers").size();
+        addSubjectChunks(bySubject, "HOA", chemCount);
+        Map<String, Integer> tsaCounts = new LinkedHashMap<>();
+        for (TsaQuestion q : TsaQuestionPool.all()) {
+            tsaCounts.merge(q.subject(), 1, Integer::sum);
+        }
+        tsaCounts.forEach((subject, count) -> addSubjectChunks(bySubject, subject, count));
+
+        List<PublishedQuestionPoolBuilder.SubjectWork> ordered = PublishedQuestionPoolBuilder.orderByWorkload(
+                bySubject.values());
+        assertThat(ordered).extracting(w -> w.subject)
+                .containsExactly("TOAN", "ANH", "VAN", "HOA", "VIETNAMESE", "SCIENTIFIC_THINKING",
+                        "INFORMATICS", "LY", "SINH");
+        assertThat(ordered).extracting(w -> w.questions)
+                .containsExactly(373, 207, 92, 76, 70, 34, 10, 9, 9);
+    }
+
+    private static void addSubjectChunks(
+            Map<String, PublishedQuestionPoolBuilder.SubjectWork> bySubject, String subject, int count) {
+        Runnable noop = () -> { };
+        var work = bySubject.computeIfAbsent(subject, PublishedQuestionPoolBuilder.SubjectWork::new);
+        for (int from = 0; from < count; from += 20) {
+            work.add(Math.min(20, count - from), noop);
+        }
     }
 
     @Test

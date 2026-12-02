@@ -82,7 +82,7 @@ final class TsaQuestionPool {
     }
 
     static List<TsaQuestion> all() {
-        List<TsaQuestion> all = new ArrayList<>(225);
+        List<TsaQuestion> all = new ArrayList<>(205);
         addMathAppendixA(all);
         addMathHamSo(all);
         addMathHamSoDecoys(all);
@@ -178,22 +178,26 @@ final class TsaQuestionPool {
         }
     }
 
+    private static final String[] HAM_SO_TF_LEVELS = {"TH", "VD", "TH"};
+
     private static void addMathHamSo(List<TsaQuestion> out) {
         int n = 1;
+        int saIdx = 0;
         for (int g = 0; g < GRADES.length; g++) {
             String grade = GRADES[g];
             String branchNode = "DS-TSA-HAM-SO-" + (10 + g);
             for (String level : LEVELS) {
-                for (int sc = 0; sc < 2; sc++) {
+                int scCount = ("TH".equals(level) || "VD".equals(level)) ? 2 : 1;
+                for (int sc = 0; sc < scCount; sc++) {
                     out.add(new TsaQuestion(code("HAMSO", n++), "TOAN", SINGLE_CHOICE, grade, level, branchNode,
                             null, 0, List.of()));
                 }
-                AnswerFormat format = NUMERIC_FORMATS[(n - 1) % NUMERIC_FORMATS.length];
+                AnswerFormat format = NUMERIC_FORMATS[saIdx++ % NUMERIC_FORMATS.length];
                 out.add(new TsaQuestion(code("HAMSO", n++), "TOAN", SHORT_ANSWER, grade, level, branchNode,
                         format, 0, List.of()));
-                out.add(new TsaQuestion(code("HAMSO", n++), "TOAN", TRUE_FALSE, grade, level, branchNode,
-                        null, 4, List.of()));
             }
+            out.add(new TsaQuestion(code("HAMSO", n++), "TOAN", TRUE_FALSE, grade, HAM_SO_TF_LEVELS[g], branchNode,
+                    null, 4, List.of()));
         }
     }
 
@@ -201,12 +205,15 @@ final class TsaQuestionPool {
         // 0D2-1-1 sits outside DS-TSA-HAM-SO and outside all Appendix A nodes.
         QuestionType[] types = {SINGLE_CHOICE, SHORT_ANSWER, TRUE_FALSE};
         int n = 1;
+        int saIdx = 0;
         for (int g = 0; g < GRADES.length; g++) {
-            for (int l = 0; l < LEVELS.length; l++) {
-                QuestionType type = types[(g + l) % types.length];
-                AnswerFormat format = type == SHORT_ANSWER ? NUMERIC_FORMATS[(n - 1) % NUMERIC_FORMATS.length] : null;
+            for (int k = 0; k < 2; k++) {
+                int idx = g * 2 + k;
+                QuestionType type = types[idx % types.length];
+                String level = LEVELS[idx % LEVELS.length];
+                AnswerFormat format = type == SHORT_ANSWER ? NUMERIC_FORMATS[saIdx++ % NUMERIC_FORMATS.length] : null;
                 int statements = type == TRUE_FALSE ? 4 : 0;
-                out.add(new TsaQuestion(code("HAMSO-BAY", n++), "TOAN", type, GRADES[g], LEVELS[l], "0D2-1-1",
+                out.add(new TsaQuestion(code("HAMSO-BAY", n++), "TOAN", type, GRADES[g], level, "0D2-1-1",
                         format, statements, List.of()));
             }
         }

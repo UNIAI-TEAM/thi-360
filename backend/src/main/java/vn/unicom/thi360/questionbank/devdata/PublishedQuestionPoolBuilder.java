@@ -7,6 +7,8 @@ import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -117,7 +119,7 @@ public class PublishedQuestionPoolBuilder {
         List<PoolSpec> specs = specs();
         int present = 0;
         UUID audio = specs.stream().anyMatch(spec -> spec.audio) ? ensureAudio() : null;
-        var chunksBySubject = new LinkedHashMap<String, List<Runnable>>();
+        var workBySubject = new LinkedHashMap<String, SubjectWork>();
         int created = 0;
         for (PoolSpec spec : specs) {
             List<Integer> missing = new ArrayList<>();
@@ -130,8 +132,8 @@ public class PublishedQuestionPoolBuilder {
             }
             for (int from = 0; from < missing.size(); from += CHUNK) {
                 List<Integer> chunk = missing.subList(from, Math.min(missing.size(), from + CHUNK));
-                chunksBySubject.computeIfAbsent(spec.subject, ignored -> new ArrayList<>())
-                        .add(() -> transaction.executeWithoutResult(status -> createChunk(spec, chunk, audio)));
+                workBySubject.computeIfAbsent(spec.subject, SubjectWork::new)
+                        .add(chunk.size(), () -> transaction.executeWithoutResult(status -> createChunk(spec, chunk, audio)));
                 created += chunk.size();
             }
         }
@@ -153,21 +155,46 @@ public class PublishedQuestionPoolBuilder {
                 List<TsaQuestionPool.TsaQuestion> list = entry.getValue();
                 for (int from = 0; from < list.size(); from += CHUNK) {
                     List<TsaQuestionPool.TsaQuestion> chunk = list.subList(from, Math.min(list.size(), from + CHUNK));
-                    chunksBySubject.computeIfAbsent(entry.getKey(), ignored -> new ArrayList<>())
-                            .add(() -> transaction.executeWithoutResult(status -> createTsaChunk(chunk, knowledgeByCode)));
+                    workBySubject.computeIfAbsent(entry.getKey(), SubjectWork::new)
+                            .add(chunk.size(), () -> transaction.executeWithoutResult(status -> createTsaChunk(chunk, knowledgeByCode)));
                     created += chunk.size();
                 }
             }
         }
-        List<Runnable> subjects = new ArrayList<>();
-        for (List<Runnable> chunks : chunksBySubject.values()) {
-            subjects.add(() -> chunks.forEach(Runnable::run));
+        List<SubjectWork> ordered = orderByWorkload(workBySubject.values());
+        List<Runnable> subjects = new ArrayList<>(ordered.size());
+        for (SubjectWork work : ordered) {
+            subjects.add(() -> work.chunks.forEach(Runnable::run));
         }
         runChunks(subjects);
         created += ensureImageQuestion(existing) ? 1 : 0;
         log.atInfo().addKeyValue("event", "published_question_pool.built").addKeyValue("created", created)
                 .addKeyValue("existing", present).log("Published exam set questions verified");
         return new Report(created, present);
+    }
+
+    static final class SubjectWork {
+        final String subject;
+        int questions;
+        final List<Runnable> chunks = new ArrayList<>();
+
+        SubjectWork(String subject) {
+            this.subject = subject;
+        }
+
+        void add(int count, Runnable chunk) {
+            questions += count;
+            chunks.add(chunk);
+        }
+    }
+
+    /** Submits heaviest subjects first so the longest serialized subject chain starts immediately. */
+    static List<SubjectWork> orderByWorkload(Collection<SubjectWork> subjects) {
+        List<SubjectWork> ordered = new ArrayList<>(subjects);
+        ordered.sort(Comparator.comparingInt((SubjectWork w) -> w.questions)
+                .thenComparingInt(w -> w.chunks.size())
+                .reversed());
+        return ordered;
     }
 
     /**
