@@ -7,6 +7,7 @@ import { ApiStatusError } from "@/lib/api/client";
 import { renderWithProviders } from "@/test/render";
 import * as attemptApi from "./api";
 import { AttemptPlayer, type AttemptPlayerDeps } from "./attempt-player";
+import type { TabLockChannel } from "./edit-session";
 import { toApiAnswer, toKitQuestion, type AttemptStateResponse } from "./mappers";
 
 vi.mock("next/navigation", () => ({
@@ -314,5 +315,51 @@ describe("Ghép đôi: khóa giữa thao tác không gửi yêu cầu lưu (T10 
     else fireEvent.mouseUp(document, { clientX: 30, clientY: 10 });
     await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
     expect(sentAnswers(save)).toEqual([]);
+  });
+
+  it.each(GRABS)("tab chuyển sang chỉ xem khi đang $grab: bảng còn gắn nhưng khóa, giữ nguyên ô", async ({ hold, release }) => {
+    let channel: TabLockChannel | null = null;
+    let claimedPrimary = false;
+    const claimEditSessionFn = vi.fn(async () => ({
+      conflict: false as const,
+      sessionId: "sess-1",
+      serverNow: SERVER_NOW,
+    }));
+    const { save } = renderPlayer(stateWith(matchingItem(false, { l2: "r3" })), {
+      claimEditSessionFn,
+      createTabLockChannelFn: () => {
+        channel = {
+          onmessage: null,
+          postMessage(message: unknown) {
+            if ((message as { type?: string } | null)?.type === "OWNER_CLAIMED") {
+              claimedPrimary = true;
+            }
+          },
+          close() {},
+        };
+        return channel;
+      },
+    });
+    await waitForBoard();
+    await waitFor(() => expect(claimedPrimary).toBe(true));
+    await waitFor(() => expect(claimEditSessionFn).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    expect(card("r1")).toBeEnabled();
+
+    await hold();
+    act(() => {
+      channel?.onmessage?.({ data: { type: "FORCE_CLAIM", tabId: "other-tab" } } as MessageEvent<unknown>);
+    });
+
+    await waitFor(() => expect(card("r1")).toBeDisabled());
+    expect(document.querySelector("[data-matching-tray]")).not.toBeNull();
+    expect(card("r1")).toHaveAttribute("aria-pressed", "false");
+    expect(document.querySelector("[data-matching-drag-overlay]")).toBeNull();
+
+    release();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1_000)));
+    expect(save).not.toHaveBeenCalled();
+    expect(within(slotBox("l2")).getByText("Phương án C")).toBeInTheDocument();
+    expect(within(slotBox("l2")).queryByText("Phương án A")).toBeNull();
   });
 });
