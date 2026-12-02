@@ -171,7 +171,7 @@ final class TsaQuestionPool {
                 String code = String.format(Locale.ROOT, "%sTOAN-P%02d-%03d", PREFIX, p + 1, copy);
                 String knowledge = pos.mapids().get((copy - 1) % pos.mapids().size());
                 AnswerFormat format = type == SHORT_ANSWER ? NUMERIC_FORMATS[(copy - 1) % NUMERIC_FORMATS.length] : null;
-                int statements = type == TRUE_FALSE ? (copy % 2 == 1 ? 4 : 3) : 0;
+                int statements = type == TRUE_FALSE ? 4 : 0;
                 out.add(new TsaQuestion(code, "TOAN", type, pos.grade(), pos.level(), knowledge, format, statements,
                         List.of()));
             }
@@ -191,9 +191,8 @@ final class TsaQuestionPool {
                 AnswerFormat format = NUMERIC_FORMATS[(n - 1) % NUMERIC_FORMATS.length];
                 out.add(new TsaQuestion(code("HAMSO", n++), "TOAN", SHORT_ANSWER, grade, level, branchNode,
                         format, 0, List.of()));
-                int statements = (n % 2 == 0) ? 4 : 3;
                 out.add(new TsaQuestion(code("HAMSO", n++), "TOAN", TRUE_FALSE, grade, level, branchNode,
-                        null, statements, List.of()));
+                        null, 4, List.of()));
             }
         }
     }
@@ -206,7 +205,7 @@ final class TsaQuestionPool {
             for (int l = 0; l < LEVELS.length; l++) {
                 QuestionType type = types[(g + l) % types.length];
                 AnswerFormat format = type == SHORT_ANSWER ? NUMERIC_FORMATS[(n - 1) % NUMERIC_FORMATS.length] : null;
-                int statements = type == TRUE_FALSE ? (n % 2 == 1 ? 4 : 3) : 0;
+                int statements = type == TRUE_FALSE ? 4 : 0;
                 out.add(new TsaQuestion(code("HAMSO-BAY", n++), "TOAN", type, GRADES[g], LEVELS[l], "0D2-1-1",
                         format, statements, List.of()));
             }

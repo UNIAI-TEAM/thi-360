@@ -225,12 +225,59 @@ class TsaQuestionPoolTest {
     }
 
     @Test
-    void knowledgeSqlSeedsAllRequiredMapidNodes() throws Exception {
+    void standaloneMathTrueFalseQuestionsHaveFourStatementsAndSetsKeepThreeAndFour() {
+        List<TsaQuestion> all = TsaQuestionPool.all();
+        Map<String, UUID> knowledgeByCode = dummyKnowledgeIds(all);
+        List<TsaQuestion> mathTrueFalse = all.stream()
+                .filter(q -> "TOAN".equals(q.subject()) && q.type() == TRUE_FALSE)
+                .toList();
+        assertThat(mathTrueFalse).isNotEmpty();
+        assertThat(mathTrueFalse).allSatisfy(q -> {
+            assertThat(q.trueFalseStatements()).as(q.code()).isEqualTo(4);
+            QuestionBody body = TsaQuestionPool.toRequest(q, knowledgeByCode).body();
+            assertThat(body).isInstanceOf(QuestionBody.TrueFalseBody.class);
+            assertThat(((QuestionBody.TrueFalseBody) body).statements()).as(q.code()).hasSize(4);
+        });
+
+        Set<Integer> clusterTrueFalseCounts = new HashSet<>();
+        for (TsaQuestion q : all) {
+            if (q.type() == QUESTION_SET) {
+                for (TsaChild child : q.children()) {
+                    if (child.type() == TRUE_FALSE) {
+                        clusterTrueFalseCounts.add(child.trueFalseStatements());
+                    }
+                }
+            }
+        }
+        assertThat(clusterTrueFalseCounts).containsExactlyInAnyOrder(3, 4);
+    }
+
+    @Test
+    void knowledgeSeederCoversAllRequiredMapidNodesWithUniqueIdsAndSubjectRefs() throws Exception {
         String catalogSql = readText("db/devdata/R__seed_catalog_dev_data.sql");
-        String tsaSql = readText("db/devdata/R__seed_tsa_knowledge_dev_data.sql");
         Set<String> allNodes = new HashSet<>(extractCatalogCodes(catalogSql));
-        Set<String> tsaNodes = extractTsaKnowledgeCodes(tsaSql);
-        allNodes.addAll(tsaNodes);
+
+        Set<UUID> seenIds = new HashSet<>();
+        Set<String> rootCodes = new HashSet<>();
+        Set<String> validSubjects = Set.of("TOAN", "VAN", "LY", "HOA", "SINH");
+        for (TsaKnowledgeSeeder.RootNode root : TsaKnowledgeSeeder.roots()) {
+            assertThat(seenIds.add(root.id())).as("duplicate root id %s", root.id()).isTrue();
+            String normCode = root.code().toLowerCase(Locale.ROOT);
+            assertThat(allNodes.add(normCode)).as("duplicate root code %s", root.code()).isTrue();
+            assertThat(rootCodes.add(normCode)).isTrue();
+            assertThat(validSubjects).as("subject for %s", root.code()).contains(root.subjectCode());
+            assertThat(root.nameVi()).isNotBlank();
+            assertThat(root.nameEn()).isNotBlank();
+        }
+        for (TsaKnowledgeSeeder.ChildNode child : TsaKnowledgeSeeder.children()) {
+            assertThat(seenIds.add(child.id())).as("duplicate child id %s", child.id()).isTrue();
+            String normCode = child.code().toLowerCase(Locale.ROOT);
+            assertThat(allNodes.add(normCode)).as("duplicate child code %s", child.code()).isTrue();
+            assertThat(rootCodes).as("parent for %s", child.code())
+                    .contains(child.parentCode().toLowerCase(Locale.ROOT));
+            assertThat(child.nameVi()).isNotBlank();
+            assertThat(child.nameEn()).isNotBlank();
+        }
 
         Set<String> required = new LinkedHashSet<>();
         required.add("DS-TSA-HAM-SO");
@@ -246,12 +293,8 @@ class TsaQuestionPoolTest {
             q.children().forEach(c -> required.add(c.knowledgeCode()));
         }
         for (String code : required) {
-            assertThat(allNodes).as("MAPID code %s in SQL seeds", code).contains(code.toLowerCase(Locale.ROOT));
-        }
-
-        Set<String> refCodes = extractRefSeedCodes(tsaSql);
-        for (String rootCode : extractTsaRootCodes(tsaSql)) {
-            assertThat(refCodes).as("SUBJECT link for root %s", rootCode).contains(rootCode.toLowerCase(Locale.ROOT));
+            assertThat(allNodes).as("MAPID code %s in catalog/TSA seeds", code)
+                    .contains(code.toLowerCase(Locale.ROOT));
         }
     }
 
@@ -460,34 +503,6 @@ class TsaQuestionPoolTest {
         Matcher m2 = Pattern.compile("'(0D[123]-[0-9](?:-[0-9])?)'").matcher(sql);
         while (m2.find()) {
             codes.add(m2.group(1).toLowerCase(Locale.ROOT));
-        }
-        return codes;
-    }
-
-    private static Set<String> extractTsaKnowledgeCodes(String sql) {
-        Set<String> codes = new HashSet<>();
-        codes.addAll(extractTsaRootCodes(sql));
-        Matcher m = Pattern.compile("'::uuid\\s*,\\s*'[^']+'\\s*,\\s*'([^']+)'").matcher(sql);
-        while (m.find()) {
-            codes.add(m.group(1).toLowerCase(Locale.ROOT));
-        }
-        return codes;
-    }
-
-    private static Set<String> extractTsaRootCodes(String sql) {
-        Set<String> codes = new HashSet<>();
-        Matcher m = Pattern.compile("'00000000-0000-7000-8a00-[0-9]+'\\s*::uuid\\s*,\\s*'([^']+)'\\s*,\\s*'[^']+'\\s*,\\s*'[^']+'\\s*,\\s*'[^']+'\\s*\\)").matcher(sql);
-        while (m.find()) {
-            codes.add(m.group(1).toLowerCase(Locale.ROOT));
-        }
-        return codes;
-    }
-
-    private static Set<String> extractRefSeedCodes(String sql) {
-        Set<String> codes = new HashSet<>();
-        Matcher m = Pattern.compile("\\('([^']+)'\\s*,\\s*'(TOAN|VAN|LY|HOA|SINH)'\\)").matcher(sql);
-        while (m.find()) {
-            codes.add(m.group(1).toLowerCase(Locale.ROOT));
         }
         return codes;
     }

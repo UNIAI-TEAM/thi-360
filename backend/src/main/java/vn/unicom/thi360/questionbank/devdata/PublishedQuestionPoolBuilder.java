@@ -110,6 +110,7 @@ public class PublishedQuestionPoolBuilder {
     }
 
     private Report buildAs() {
+        transaction.executeWithoutResult(status -> TsaKnowledgeSeeder.seed(jdbc));
         Set<String> existing = new HashSet<>(jdbc.queryForList(
                 "SELECT source_code FROM questionbank.question WHERE parent_id IS NULL AND source_code LIKE 'DS-Q-%'",
                 String.class));

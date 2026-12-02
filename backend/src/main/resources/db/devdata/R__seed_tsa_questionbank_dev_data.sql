@@ -1,4 +1,4 @@
--- TSA sample questions for dev, e2e and test profiles; runs after R__seed_questionbank_dev_data.sql and R__seed_tsa_knowledge_dev_data.sql.
+-- TSA sample questions for dev, e2e and test profiles; runs after R__seed_questionbank_dev_data.sql.
 -- Single-quoted SQL function bodies (no dollar-quoting or inner semicolons) keep execution compatible with both Flyway and Spring ScriptUtils.
 
 CREATE FUNCTION pg_temp.tsa_seed_text(html text) RETURNS text LANGUAGE sql IMMUTABLE AS
@@ -64,7 +64,7 @@ CREATE TEMP TABLE seed_tsa_rows (
     subject_id uuid NOT NULL,
     grade_id uuid NOT NULL,
     level_id uuid NOT NULL,
-    knowledge_id uuid NOT NULL,
+    knowledge_id uuid,
     points numeric(8,4) NOT NULL,
     content text NOT NULL,
     body jsonb NOT NULL,
@@ -113,7 +113,7 @@ FROM (VALUES ('P26', 'TH', '2D1'), ('P38', 'VDC', 'TOAN12-152')) AS spec(code_ta
 JOIN catalog.catalog_item subject ON subject.group_id = '00000000-0000-7000-8100-000000000002' AND subject.code_normalized = 'toan' AND subject.status = 1
 JOIN catalog.catalog_item grade ON grade.group_id = '00000000-0000-7000-8100-000000000003' AND grade.code_normalized = 'g12' AND grade.status = 1
 JOIN catalog.catalog_item level ON level.group_id = '00000000-0000-7000-8100-000000000004' AND level.code_normalized = lower(spec.level_code) AND level.status = 1
-JOIN catalog.catalog_item kn ON kn.group_id = '00000000-0000-7000-8100-000000000009' AND kn.code_normalized = lower(spec.knowledge_code) AND kn.status = 1
+LEFT JOIN catalog.catalog_item kn ON kn.group_id = '00000000-0000-7000-8100-000000000009' AND kn.code_normalized = lower(spec.knowledge_code) AND kn.status = 1
 CROSS JOIN generate_series(1, 3) n;
 
 -- VAN reading sets (3 distinct 10-child sets matching reading-positions.json and VAN12-13283..85).
@@ -209,14 +209,14 @@ VALUES
     (md5('thi360-tsa-seed-sinh-3')::uuid, 3, 'TRUE_FALSE',    'G12', 'TH', 'SINH12-1203', NULL,       NULL,  4),
     (md5('thi360-tsa-seed-sinh-3')::uuid, 4, 'SINGLE_CHOICE', 'G12', 'VD', 'SINH12-1225', NULL,       NULL,  NULL);
 
--- Assemble whole sets only when every required catalog item resolves.
+-- Assemble whole sets only when required subject, grade and level catalog items resolve; link knowledge nodes when present.
 WITH resolved_sets AS (
     SELECT s.*, subj.id AS subject_id, gr.id AS grade_id, lv.id AS level_id, kn.id AS knowledge_id
     FROM seed_tsa_set_spec s
     JOIN catalog.catalog_item subj ON subj.group_id = '00000000-0000-7000-8100-000000000002' AND subj.code_normalized = lower(s.subject_code) AND subj.status = 1
     JOIN catalog.catalog_item gr ON gr.group_id = '00000000-0000-7000-8100-000000000003' AND gr.code_normalized = lower(s.grade_code) AND gr.status = 1
     JOIN catalog.catalog_item lv ON lv.group_id = '00000000-0000-7000-8100-000000000004' AND lv.code_normalized = lower(s.level_code) AND lv.status = 1
-    JOIN catalog.catalog_item kn ON kn.group_id = '00000000-0000-7000-8100-000000000009' AND kn.code_normalized = lower(s.knowledge_code) AND kn.status = 1
+    LEFT JOIN catalog.catalog_item kn ON kn.group_id = '00000000-0000-7000-8100-000000000009' AND kn.code_normalized = lower(s.knowledge_code) AND kn.status = 1
 ), resolved_children AS (
     SELECT rs.root_id, rs.code AS root_code, rs.subject_id,
            md5('thi360-tsa-seed-child-' || rs.code || '-' || c.position)::uuid AS child_id,
@@ -229,7 +229,7 @@ WITH resolved_sets AS (
     JOIN seed_tsa_child_spec c ON c.root_id = rs.root_id
     JOIN catalog.catalog_item gr ON gr.group_id = '00000000-0000-7000-8100-000000000003' AND gr.code_normalized = lower(c.grade_code) AND gr.status = 1
     JOIN catalog.catalog_item lv ON lv.group_id = '00000000-0000-7000-8100-000000000004' AND lv.code_normalized = lower(c.level_code) AND lv.status = 1
-    JOIN catalog.catalog_item kn ON kn.group_id = '00000000-0000-7000-8100-000000000009' AND kn.code_normalized = lower(c.knowledge_code) AND kn.status = 1
+    LEFT JOIN catalog.catalog_item kn ON kn.group_id = '00000000-0000-7000-8100-000000000009' AND kn.code_normalized = lower(c.knowledge_code) AND kn.status = 1
 ), complete_roots AS (
     SELECT rs.root_id AS id, rs.code, 'QUESTION_SET'::text AS type,
            rs.subject_id, rs.grade_id, rs.level_id, rs.knowledge_id,
@@ -243,7 +243,8 @@ WITH resolved_sets AS (
                    'points', 1,
                    'gradeItemId', rc.grade_id,
                    'levelItemId', rc.level_id,
-                   'knowledgeItemIds', jsonb_build_array(rc.knowledge_id)) ORDER BY rc.position)) AS body,
+                   'knowledgeItemIds', CASE WHEN rc.knowledge_id IS NULL THEN '[]'::jsonb
+                                            ELSE jsonb_build_array(rc.knowledge_id) END) ORDER BY rc.position)) AS body,
            NULL::uuid AS parent_id, NULL::integer AS position
     FROM resolved_sets rs
     JOIN resolved_children rc ON rc.root_id = rs.root_id
@@ -317,8 +318,9 @@ SELECT id FROM inserted;
 INSERT INTO questionbank.question_knowledge (question_id, knowledge_item_id, is_primary)
 SELECT r.id, r.knowledge_id, true
 FROM seed_tsa_rows r
-WHERE EXISTS (SELECT 1 FROM seed_tsa_inserted_roots ir WHERE ir.id = r.id)
-   OR EXISTS (SELECT 1 FROM seed_tsa_inserted_children ic WHERE ic.id = r.id)
+WHERE r.knowledge_id IS NOT NULL
+  AND (EXISTS (SELECT 1 FROM seed_tsa_inserted_roots ir WHERE ir.id = r.id)
+       OR EXISTS (SELECT 1 FROM seed_tsa_inserted_children ic WHERE ic.id = r.id))
 ON CONFLICT DO NOTHING;
 
 INSERT INTO questionbank.question_version (question_id, version_no, snapshot, ready_at)
@@ -330,7 +332,8 @@ SELECT r.id, 1,
            'taskTypeItemId', NULL,
            'competencyItemId', NULL,
            'points', r.points,
-           'knowledge', jsonb_build_array(jsonb_build_object('itemId', r.knowledge_id, 'primary', true)),
+           'knowledge', CASE WHEN r.knowledge_id IS NULL THEN '[]'::jsonb
+                             ELSE jsonb_build_array(jsonb_build_object('itemId', r.knowledge_id, 'primary', true)) END,
            'tagItemIds', '[]'::jsonb,
            'content', r.content,
            'solution', NULL,

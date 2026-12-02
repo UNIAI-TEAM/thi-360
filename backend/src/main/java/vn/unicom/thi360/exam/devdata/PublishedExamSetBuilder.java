@@ -169,7 +169,7 @@ public class PublishedExamSetBuilder {
         if (def.review()) {
             overview = List.of(new ExamOverviewRequest.Row(firstPartId(def.template()), null, null, null,
                     def.mini() ? MINI_REVIEW_QUESTIONS : 10, minutes, null));
-        } else if (minutes != null && def.template() != null) {
+        } else if (!def.mini() && minutes != null && def.template() != null) {
             ExamTemplate template = templates.findActive(def.template());
             if (template != null && "PER_PART".equals(template.getTiming())
                     && template.getStructure().path("parts").size() == 1

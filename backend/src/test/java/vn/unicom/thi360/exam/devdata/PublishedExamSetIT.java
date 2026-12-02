@@ -103,6 +103,12 @@ class PublishedExamSetIT extends AbstractIntegrationTest {
         long exams = count("SELECT count(*) FROM exam.exam");
         long versions = count("SELECT count(*) FROM exam.exam_version");
         long questions = count("SELECT count(*) FROM questionbank.question");
+        long knowledgeNodes = count("SELECT count(*) FROM catalog.catalog_item "
+                + "WHERE group_id = '00000000-0000-7000-8100-000000000009'");
+        long knowledgeRefs = count("SELECT count(*) FROM catalog.catalog_item_ref r "
+                + "JOIN catalog.catalog_item i ON i.id = r.item_id "
+                + "WHERE i.group_id = '00000000-0000-7000-8100-000000000009'");
+        long catalogRevision = count("SELECT revision FROM catalog.catalog_revision WHERE id = 1");
         var questionReport = context.getBean(PublishedQuestionPoolBuilder.class).build();
         var examReport = context.getBean(PublishedExamSetBuilder.class).build();
         assertThat(questionReport.created()).isZero();
@@ -111,6 +117,12 @@ class PublishedExamSetIT extends AbstractIntegrationTest {
         assertThat(count("SELECT count(*) FROM exam.exam")).isEqualTo(exams);
         assertThat(count("SELECT count(*) FROM exam.exam_version")).isEqualTo(versions);
         assertThat(count("SELECT count(*) FROM questionbank.question")).isEqualTo(questions);
+        assertThat(count("SELECT count(*) FROM catalog.catalog_item "
+                + "WHERE group_id = '00000000-0000-7000-8100-000000000009'")).isEqualTo(knowledgeNodes);
+        assertThat(count("SELECT count(*) FROM catalog.catalog_item_ref r "
+                + "JOIN catalog.catalog_item i ON i.id = r.item_id "
+                + "WHERE i.group_id = '00000000-0000-7000-8100-000000000009'")).isEqualTo(knowledgeRefs);
+        assertThat(count("SELECT revision FROM catalog.catalog_revision WHERE id = 1")).isEqualTo(catalogRevision);
     }
 
     @Test
