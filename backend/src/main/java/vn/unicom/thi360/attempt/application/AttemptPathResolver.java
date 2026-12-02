@@ -243,9 +243,9 @@ public class AttemptPathResolver {
                         ? totalMax
                         : (chosenPath.maxPoints() != null ? chosenPath.maxPoints() : chosenVersion.maxScore());
         Integer examDurationMinutes =
-                chosenVersion.durationMinutes() != null
-                        ? chosenVersion.durationMinutes()
-                        : (chosenPath.durationMinutes() != null
+                examMinutes(
+                        chosenVersion,
+                        chosenPath.durationMinutes() != null
                                 ? chosenPath.durationMinutes()
                                 : (hasAnyPartDuration ? partDurationSum : null));
 
@@ -635,27 +635,17 @@ public class AttemptPathResolver {
     }
 
     /**
-     * Resolves option duration from {@code path.durationMinutes()} before {@code version.durationMinutes()}
+     * Resolves option duration from {@code path.durationMinutes()} before the exam's minutes
      * so per-path duration snapshots take precedence over version defaults (agreeing on {@code PublishedExamReader}).
      */
     private static Integer resolvePathDurationMinutes(ServingPath path, PublishedVersion version) {
         if (path.durationMinutes() != null) {
             return path.durationMinutes();
         }
-        if (version != null && version.durationMinutes() != null) {
-            return version.durationMinutes();
-        }
-        if (!coversAllVersionParts(path, version)) {
-            return null;
-        }
-        int sum = 0;
-        for (ServingPathPart part : path.parts()) {
-            if (part.durationMinutes() == null) {
-                return null;
-            }
-            sum += part.durationMinutes();
-        }
-        return sum;
+        boolean timedParts = coversAllVersionParts(path, version)
+                && path.parts().stream().allMatch(part -> part.durationMinutes() != null);
+        return examMinutes(version,
+                timedParts ? path.parts().stream().mapToInt(ServingPathPart::durationMinutes).sum() : null);
     }
 
     private static BigDecimal resolvePathMaxPoints(ServingPath path, PublishedVersion version) {
@@ -795,13 +785,25 @@ public class AttemptPathResolver {
         return null;
     }
 
-    private static Integer resolvePrepareDuration(
-            PublishedVersion version, List<ServingPath> allowedPaths, List<PreparePartView> partViews) {
-        if (version.durationMinutes() != null) {
+    /**
+     * A SHARED exam runs on its own duration; a PER_PART exam runs on its parts, so {@code partMinutes} wins and
+     * the stored exam duration (still the template's after a part was edited, UNI-2999) only stands in when the
+     * parts carry none.
+     */
+    private static Integer examMinutes(PublishedVersion version, Integer partMinutes) {
+        if (version == null) {
+            return partMinutes;
+        }
+        if ("SHARED".equals(version.timing()) && version.durationMinutes() != null) {
             return version.durationMinutes();
         }
+        return partMinutes != null ? partMinutes : version.durationMinutes();
+    }
+
+    private static Integer resolvePrepareDuration(
+            PublishedVersion version, List<ServingPath> allowedPaths, List<PreparePartView> partViews) {
         if (!allowedPaths.isEmpty() && allowedPaths.getFirst().durationMinutes() != null) {
-            return allowedPaths.getFirst().durationMinutes();
+            return examMinutes(version, allowedPaths.getFirst().durationMinutes());
         }
         int sum = 0;
         boolean any = false;
@@ -811,7 +813,7 @@ public class AttemptPathResolver {
                 any = true;
             }
         }
-        return any ? sum : null;
+        return examMinutes(version, any ? sum : null);
     }
 
     private static Optional<ServingPath> findPathForChoice(
