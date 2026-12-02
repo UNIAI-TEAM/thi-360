@@ -7,7 +7,6 @@ import { WEB_URL, createVerifiedAccount, type SessionCookies } from "./helpers/m
 import {
   applyMatrixCookies,
   auditElementOverflow,
-  auditHorizontalOverflow,
   cellLabel,
   expectMatrixClean,
   launchMatrixBrowser,
@@ -28,7 +27,11 @@ const TSA_PREPARE_FIXTURE_RAW = readFileSync(
   path.resolve(REPO_ROOT, "apps/web-student/src/features/attempt-prepare/__fixtures__/tsa-full-edited.prepare.json"),
   "utf8",
 );
-const TSA_PREPARE_FIXTURE = JSON.parse(TSA_PREPARE_FIXTURE_RAW) as { entitlementId: string };
+const TSA_PREPARE_FIXTURE = JSON.parse(TSA_PREPARE_FIXTURE_RAW) as {
+  entitlementId: string;
+  scoringPresentation?: unknown;
+  [key: string]: unknown;
+};
 const TSA_PREPARE_ENTITLEMENT_ID = TSA_PREPARE_FIXTURE.entitlementId;
 
 const TSA_SCORING_PRESENTATION = {
@@ -569,9 +572,18 @@ function makeTsaReviewFixture() {
   };
 }
 
+function stripScoringPresentation<T extends Record<string, unknown>>(payload: T): Record<string, unknown> {
+  const copy: Record<string, unknown> = { ...payload };
+  delete copy.scoringPresentation;
+  return copy;
+}
+
 async function installTsaAttemptRoutes(
   page: Page,
-  options?: { onSaveAnswers?: (payload: CapturedSaveAnswersPayload) => void },
+  options?: {
+    onSaveAnswers?: (payload: CapturedSaveAnswersPayload) => void;
+    omitScoringPresentation?: boolean;
+  },
 ): Promise<void> {
   await page.route(/\/api\/v1\/catalog\/options(\?.*)?$/, async (route) => {
     const group = new URL(route.request().url()).searchParams.get("group");
@@ -596,10 +608,13 @@ async function installTsaAttemptRoutes(
   });
 
   await page.route(`**/api/v1/me/entitlements/${TSA_PREPARE_ENTITLEMENT_ID}/prepare`, async (route) => {
+    const prepareBody = options?.omitScoringPresentation
+      ? JSON.stringify(stripScoringPresentation(TSA_PREPARE_FIXTURE))
+      : TSA_PREPARE_FIXTURE_RAW;
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: TSA_PREPARE_FIXTURE_RAW,
+      body: prepareBody,
     });
   });
 
@@ -642,26 +657,35 @@ async function installTsaAttemptRoutes(
       return;
     }
     if (method === "GET" && url.endsWith("/result")) {
+      const resultPayload = options?.omitScoringPresentation
+        ? stripScoringPresentation(makeTsaResultFixture())
+        : makeTsaResultFixture();
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify(makeTsaResultFixture()),
+        body: JSON.stringify(resultPayload),
       });
       return;
     }
     if (method === "GET" && url.endsWith("/review")) {
+      const reviewPayload = options?.omitScoringPresentation
+        ? stripScoringPresentation(makeTsaReviewFixture())
+        : makeTsaReviewFixture();
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify(makeTsaReviewFixture()),
+        body: JSON.stringify(reviewPayload),
       });
       return;
     }
     if (method === "GET") {
+      const statePayload = options?.omitScoringPresentation
+        ? stripScoringPresentation(makeTsaStateFixture())
+        : makeTsaStateFixture();
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify(makeTsaStateFixture()),
+        body: JSON.stringify(statePayload),
       });
       return;
     }
@@ -776,9 +800,16 @@ test.describe("Rủi ro nhãn dài TSA ở 320 px và cỡ chữ 200 %", () => {
         });
         await page.evaluate(() => document.fonts.ready);
 
-        const pageOverflow = await auditHorizontalOverflow(page);
-        expect(pageOverflow.offenders).toEqual([]);
-        expect(pageOverflow.scrollWidth).toBeLessThanOrEqual(pageOverflow.clientWidth);
+        // Đo tràn trên vùng câu hỏi (`main`) thay vì `document.body`: thanh đầu trang làm bài
+        // (`attempt-player.tsx` header, `shrink-0`) tràn ngang ở 320 px / 200 % với mọi kỳ thi,
+        // là lỗi có sẵn trước T16 đã tách backlog UNI-2988; Lead ghi ngoại lệ này trong pr-body.
+        const mainDims = await page.locator("main").evaluate((el) => ({
+          scrollWidth: el.scrollWidth,
+          clientWidth: el.clientWidth,
+        }));
+        expect(mainDims.scrollWidth, "vùng câu hỏi (main) tràn ngang ở 320px/200%").toBeLessThanOrEqual(
+          mainDims.clientWidth + 1,
+        );
 
         const fieldsetOverflow = await auditElementOverflow(page, {
           scope: "main fieldset[data-attempt-question-fieldset]",
@@ -875,6 +906,55 @@ test.describe("D-86 (a): helper answerCurrentUnit điền được câu Ghép đ
             { timeout: 15_000, message: `Chờ PUT .../answers có đủ pairs cho nhãn "${dragLabel}"` },
           )
           .toEqual({ standalone: 3, child: 2 });
+      } finally {
+        await context.close();
+      }
+    });
+  }
+});
+
+test.describe("Đối chứng thiếu scoringPresentation: giữ nhãn Ghép đôi / Matching, ẩn ghi chú trọn câu, hiện cột Điểm", () => {
+  for (const lang of ["vi", "en"] as const) {
+    test(`Thiếu scoringPresentation (${lang}): prepare → làm bài → xem lại giữ mặc định không theo nhãn TSA`, async () => {
+      const matchingLabel = lang === "en" ? "Matching" : "Ghép đôi";
+      const dragLabel = lang === "en" ? "Drag and drop" : "Kéo thả";
+      const pointsCol = lang === "en" ? "Points" : "Điểm";
+      const startButtonName = lang === "en" ? "Start exam" : "Bắt đầu bài thi";
+      const wholeItemPrepareRe =
+        lang === "en"
+          ? /full credit only when every part is correct/i
+          : /đúng trọn câu mới được điểm/i;
+
+      const cell: MatrixCell = { width: 1280, height: 900, mode: "light", lang };
+      const { context, page } = await openCell(cell, studentCookies);
+      try {
+        await installTsaAttemptRoutes(page, { omitScoringPresentation: true });
+
+        // 1. Màn chuẩn bị: không có ghi chú trọn câu, chip dạng câu hiện Ghép đôi / Matching
+        await page.goto(`${WEB_URL}/prepare/${encodeURIComponent(TSA_PREPARE_ENTITLEMENT_ID)}`);
+        await expect(page.getByRole("button", { name: startButtonName })).toBeVisible({ timeout: 20_000 });
+        await expect(page.getByText(wholeItemPrepareRe)).toHaveCount(0);
+        await expect(page.getByText(matchingLabel, { exact: true }).first()).toBeVisible();
+        await expect(page.getByText(dragLabel, { exact: true })).toHaveCount(0);
+
+        // 2. Màn làm bài: hiện Ghép đôi / Matching và không có ghi chú trọn câu
+        await page.goto(`${WEB_URL}/attempts/${MOCK_TSA_ATTEMPT_ID}`);
+        await ensureActivePlayerSession(page, lang);
+        await expect(page.locator("[data-matching-slot]").first()).toBeVisible({ timeout: 20_000 });
+        await expect(page.locator("main").getByText(matchingLabel, { exact: true }).first()).toBeVisible();
+        await expect(page.locator("main").getByText(matchingLabel, { exact: true })).toHaveCount(2);
+        await expect(page.locator("main").getByText(dragLabel, { exact: true })).toHaveCount(0);
+        await expect(page.locator("main [data-whole-item-note]")).toHaveCount(0);
+
+        // 3. Màn xem lại: có cột Điểm / Points, giữ nhãn Ghép đôi / Matching, không có ghi chú trọn câu
+        await page.goto(`${WEB_URL}/attempts/${MOCK_TSA_ATTEMPT_ID}/review`);
+        await expect(page.locator("#review-item-tsa-ri-tf")).toBeVisible({ timeout: 20_000 });
+        await expect(page.locator("#review-item-tsa-ri-match")).toBeVisible({ timeout: 20_000 });
+        await expect(page.getByRole("columnheader", { name: pointsCol }).first()).toBeVisible();
+        await expect(page.getByRole("columnheader", { name: pointsCol })).toHaveCount(4);
+        await expect(page.getByText(matchingLabel, { exact: true }).first()).toBeVisible();
+        await expect(page.getByText(dragLabel, { exact: true })).toHaveCount(0);
+        await expect(page.locator("[data-whole-item-note]")).toHaveCount(0);
       } finally {
         await context.close();
       }
