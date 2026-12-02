@@ -1,5 +1,8 @@
 import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { editPosition, positionCells, readingIssues } from "../subject-forms/tsa/reading/model";
+import type { ChildCondition, ExamSection } from "../types";
+import { TSA_STRUCTURE_RULES } from "./fake-exams-server";
 import { openReadingRow, positionRows, pressSave, tsaReadingReference } from "./tsa-reading-harness";
 
 vi.mock(import("@/features/content/api"), async (importOriginal) => {
@@ -101,5 +104,62 @@ describe("Nguồn của dòng: Chờ mapping (R-6)", () => {
     expect(editor.queryByText(/Chờ mapping/)).toBeNull();
     const section = await pressSave(server, user, sectionId, true);
     expect((section!.mapidRules as unknown[] | undefined) ?? []).toEqual([]);
+  });
+});
+
+describe("R1-3: editPosition gộp điều kiện cùng phủ một vị trí", () => {
+  const rangeCondition: ChildCondition = { from: 1, to: 10, nodeIds: [], answerType: "SINGLE_CHOICE", difficultyCode: "NB" };
+  const mapidCondition: ChildCondition = { from: 2, to: 2, nodeIds: ["kn-1"] };
+  const sectionOf = (childConditions: ChildCondition[] | undefined): ExamSection => ({
+    id: "s-van",
+    subjectCode: "VAN",
+    questionCount: 20,
+    knowledgeScope: null,
+    answerQuotas: null,
+    matrix: null,
+    choiceGroup: null,
+    blocks: [
+      {
+        id: "b-van",
+        name: "Đọc hiểu",
+        questionType: "QUESTION_SET",
+        questionCount: 20,
+        setCount: 2,
+        setSize: 10,
+        requiredPointsPerQuestion: 1,
+        knowledgeScope: null,
+        tagCodes: [],
+        matrix: null,
+        childAnswerType: null,
+        templateGroupCode: null,
+        answerTypeLocked: false,
+        childConditions,
+      },
+    ],
+  });
+
+  it.each([
+    ["dải trước, MAPID sau", [rangeCondition, mapidCondition]],
+    ["MAPID trước, dải sau", [mapidCondition, rangeCondition]],
+  ])("%s: bỏ chip MAPID và đổi dạng/độ khó ở vị trí 2 giữ readingIssues rỗng", (_name, initial) => {
+    expect(readingIssues(sectionOf(initial), TSA_STRUCTURE_RULES)).toEqual([]);
+
+    const afterDrop = editPosition(initial, 2, { field: "nodeIds", value: [] }, TSA_STRUCTURE_RULES);
+    expect(positionCells({ setCount: 2, setSize: 10, childConditions: afterDrop })[1]!.nodeIds).toEqual([]);
+    expect(readingIssues(sectionOf(afterDrop), TSA_STRUCTURE_RULES)).toEqual([]);
+
+    const afterType = editPosition(initial, 2, { field: "answerType", value: "TRUE_FALSE" }, TSA_STRUCTURE_RULES);
+    expect(positionCells({ setCount: 2, setSize: 10, childConditions: afterType })[1]).toMatchObject({
+      answerType: "TRUE_FALSE",
+      nodeIds: ["kn-1"],
+    });
+    expect(readingIssues(sectionOf(afterType), TSA_STRUCTURE_RULES)).toEqual([]);
+
+    const afterDifficulty = editPosition(initial, 2, { field: "difficultyCode", value: "VD" }, TSA_STRUCTURE_RULES);
+    expect(positionCells({ setCount: 2, setSize: 10, childConditions: afterDifficulty })[1]).toMatchObject({
+      difficultyCode: "VD",
+      nodeIds: ["kn-1"],
+    });
+    expect(readingIssues(sectionOf(afterDifficulty), TSA_STRUCTURE_RULES)).toEqual([]);
   });
 });

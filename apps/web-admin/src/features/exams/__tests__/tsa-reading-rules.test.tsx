@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import cases from "../../../../../../contracts/exam-structure/cases/save-rules.json";
 import { mapParts } from "../api-mapping";
-import { readingIssues } from "../subject-forms/tsa/reading/model";
+import { notCoveredOnce, readingIssues } from "../subject-forms/tsa/reading/model";
 import { TSA_STRUCTURE_RULES } from "./fake-exams-server";
 import type { Wire } from "./subject-form-harness";
 import { openReadingRow, positionRows, pressSave, readingParts, touchRowName, tsaReadingReference } from "./tsa-reading-harness";
@@ -28,27 +28,24 @@ interface RuleCase {
 const sectionsOfCase = (rule: RuleCase) => mapParts(rule.sent.parts as never).flatMap((part) => part.sections);
 const readingSectionIds = (rule: RuleCase) => sectionsOfCase(rule).filter((section) => section.subjectCode === "VAN").map((section) => section.id);
 
-/** Ca Đọc hiểu của bộ ca chung: kỳ TSA, đích là môn VAN, hoặc ca nhận chỉ gồm môn VAN. */
-const READING_CASES = (cases as { cases: RuleCase[] }).cases.filter((rule) => {
-  if (rule.kind !== "TSA") return false;
-  const reading = readingSectionIds(rule);
-  if (reading.length === 0) return false;
-  if (rule.result === "accept") return sectionsOfCase(rule).every((section) => section.subjectCode === "VAN") || rule.name.includes("Đọc hiểu");
-  return reading.includes(rule.result.target.sectionId ?? "");
-});
+/** Ca Đọc hiểu của bộ ca chung: mọi ca TSA có môn VAN (gồm cả cấu trúc FULL). */
+const READING_CASES = (cases as { cases: RuleCase[] }).cases.filter(
+  (rule) => rule.kind === "TSA" && readingSectionIds(rule).length > 0,
+);
 
 describe("AC-2: ca Đọc hiểu của save-rules.json, web cùng kết luận với máy chủ", () => {
-  it("bộ ca có ca Đọc hiểu nhận và từ chối", () => {
+  it("bộ ca có ca Đọc hiểu nhận, từ chối và cấu trúc FULL có môn VAN", () => {
     expect(READING_CASES.length).toBeGreaterThanOrEqual(20);
     expect(READING_CASES.some((rule) => rule.result === "accept")).toBe(true);
     expect(READING_CASES.some((rule) => rule.result !== "accept")).toBe(true);
+    expect(READING_CASES.some((rule) => sectionsOfCase(rule).length > 1)).toBe(true);
   });
 
   it.each(READING_CASES.map((rule) => [rule.name, rule] as const))("%s", (_name, rule) => {
     const issues = sectionsOfCase(rule)
       .filter((section) => section.subjectCode === "VAN")
       .flatMap((section) => readingIssues(section, TSA_STRUCTURE_RULES));
-    if (rule.result === "accept") {
+    if (rule.result === "accept" || !readingSectionIds(rule).includes(rule.result.target.sectionId ?? "")) {
       expect(issues).toEqual([]);
       return;
     }
@@ -135,6 +132,7 @@ describe("AC-2 (TSA AC 104, 109): loại điều kiện vị trí ở web", () =
     );
     expect(editor.getByText("Độ khó chưa phủ vị trí 1, 3–10")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Độ khó ở vị trí 1" })).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("combobox", { name: "Độ khó ở vị trí 1" })).toHaveAccessibleDescription("Độ khó chưa phủ vị trí 1, 3–10");
     expect(screen.getByRole("combobox", { name: "Độ khó ở vị trí 2" })).not.toHaveAttribute("aria-invalid");
     await touchRowName(user);
     await pressSave(server, user, sectionId, false);
@@ -154,6 +152,12 @@ describe("AC-2 (TSA AC 104, 109): loại điều kiện vị trí ở web", () =
     expect(editor.getByText("Dạng trả lời chưa phủ vị trí 11–12")).toBeInTheDocument();
     expect(editor.getByText("Độ khó chưa phủ vị trí 11–12")).toBeInTheDocument();
     expect(positionRows(blockId)).toHaveLength(12);
+    for (const position of [11, 12]) {
+      expect(screen.getByRole("combobox", { name: `Dạng trả lời ở vị trí ${position}` })).toHaveAttribute("aria-invalid", "true");
+      expect(screen.getByRole("combobox", { name: `Dạng trả lời ở vị trí ${position}` })).toHaveAccessibleDescription("Dạng trả lời chưa phủ vị trí 11–12");
+      expect(screen.getByRole("combobox", { name: `Độ khó ở vị trí ${position}` })).toHaveAttribute("aria-invalid", "true");
+      expect(screen.getByRole("combobox", { name: `Độ khó ở vị trí ${position}` })).toHaveAccessibleDescription("Độ khó chưa phủ vị trí 11–12");
+    }
     await pressSave(server, user, sectionId, false);
   });
 
@@ -171,5 +175,40 @@ describe("AC-2 (TSA AC 104, 109): loại điều kiện vị trí ở web", () =
     expect(editor.queryByText(/Dạng trả lời chưa phủ/)).toBeNull();
     await touchRowName(user);
     await pressSave(server, user, sectionId, false);
+  });
+
+  it("T1-5: đổi sang 'Chỉ nhập tổng câu con' khi còn điều kiện → lỗi cần cỡ cố định, không PUT", async () => {
+    const { user, server, sectionId, blockId, editor } = await openReadingRow();
+    await user.click(editor.getByRole("radio", { name: "Chỉ nhập tổng câu con" }));
+    expect(editor.getByText("Điều kiện vị trí cần cỡ chùm cố định")).toBeInTheDocument();
+    const removeAll = editor.getByRole("button", { name: "Bỏ mọi điều kiện vị trí" });
+    expect(removeAll).toHaveAttribute("data-form-field", "childConditions");
+    expect(removeAll).toHaveAccessibleDescription("Điều kiện vị trí cần cỡ chùm cố định");
+    expect(positionRows(blockId)).toHaveLength(10);
+    await pressSave(server, user, sectionId, false);
+  });
+
+  it("T1-5: xóa điều kiện vị trí 5 trên mẫu 2 × 10 → lỗi phủ dạng và độ khó ở vị trí 5, không PUT", async () => {
+    const { user, server, sectionId, editor } = await openReadingRow();
+    await user.click(editor.getByRole("button", { name: "Xóa điều kiện ở vị trí 5" }));
+    expect(editor.getByText("Dạng trả lời chưa phủ vị trí 5")).toBeInTheDocument();
+    expect(editor.getByText("Độ khó chưa phủ vị trí 5")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Dạng trả lời ở vị trí 5" })).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("combobox", { name: "Dạng trả lời ở vị trí 5" })).toHaveAccessibleDescription("Dạng trả lời chưa phủ vị trí 5");
+    expect(screen.getByRole("combobox", { name: "Độ khó ở vị trí 5" })).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("combobox", { name: "Độ khó ở vị trí 5" })).toHaveAccessibleDescription("Độ khó chưa phủ vị trí 5");
+    expect(screen.getByRole("combobox", { name: "Dạng trả lời ở vị trí 4" })).not.toHaveAttribute("aria-invalid");
+    expect(screen.getByRole("combobox", { name: "Độ khó ở vị trí 4" })).not.toHaveAttribute("aria-invalid");
+    await pressSave(server, user, sectionId, false);
+  });
+});
+
+describe("R1-6: notCoveredOnce duyệt theo đầu mút dải", () => {
+  it("size = 1_000_000 với một điều kiện 1–10 trả ['11–1000000'] dưới 50 ms", () => {
+    const start = performance.now();
+    const gaps = notCoveredOnce([{ from: 1, to: 10, nodeIds: [], answerType: "SINGLE_CHOICE" }], 1_000_000);
+    const elapsed = performance.now() - start;
+    expect(gaps).toEqual(["11–1000000"]);
+    expect(elapsed).toBeLessThan(50);
   });
 });

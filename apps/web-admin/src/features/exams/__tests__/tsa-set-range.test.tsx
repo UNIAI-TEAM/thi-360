@@ -3,7 +3,7 @@ import type { UserEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { putCalls, type Wire } from "./subject-form-harness";
 import { tsaTemplateWire } from "./tsa-payload-harness";
-import { openReadingRow, positionRows, pressSave, readingParts, tsaReadingReference } from "./tsa-reading-harness";
+import { openReadingRow, positionRows, pressSave, readingParts, touchRowName, tsaReadingReference } from "./tsa-reading-harness";
 
 vi.mock(import("@/features/content/api"), async (importOriginal) => {
   const actual = await importOriginal();
@@ -81,6 +81,69 @@ describe("AC-3 (TSA AC 25): lỗi số học tại ô, không gửi PUT", () => 
     await fill(user, "Số chùm tối đa", value);
     expect(field("Số chùm tối đa")).toHaveValue(value);
     expect(field("Số chùm tối đa")).toHaveAccessibleDescription(message);
+    await pressSave(server, user, sectionId, false);
+  });
+
+  it("R1-2a: xóa trắng Số chùm tối đa rồi gõ lại đúng số cũ → hết lỗi, lưu đúng một PUT", async () => {
+    const { user, server, sectionId, editor } = await openReadingRow(rangedParts([2, 3], [4, 4], 12));
+    await fill(user, "Số chùm tối đa", "");
+    expect(field("Số chùm tối đa")).toHaveAccessibleDescription("Nhập số cho ô này");
+    await fill(user, "Số chùm tối đa", "3");
+    await touchRowName(user);
+    expect(field("Số chùm tối đa")).not.toHaveAttribute("aria-invalid");
+    expect(editor.queryByRole("alert")).toBeNull();
+    const block = blockOf((await pressSave(server, user, sectionId, true))!);
+    expect(block).toMatchObject({ setCountRange: { min: 2, max: 3 }, setSizeRange: { min: 4, max: 4 }, questionCount: 12 });
+    expect(putCalls(server)).toHaveLength(1);
+  });
+
+  it("R1-2b: xóa trắng Số chùm tối đa rồi sửa Tổng số câu con → ô trống vẫn báo lỗi, không PUT", async () => {
+    const { user, server, sectionId } = await openReadingRow(rangedParts([2, 3], [4, 4], 12));
+    await fill(user, "Số chùm tối đa", "");
+    await fill(user, "Tổng số câu con", "8");
+    expect(field("Số chùm tối đa")).toHaveValue("");
+    expect(field("Số chùm tối đa")).toHaveAttribute("aria-invalid", "true");
+    expect(field("Số chùm tối đa")).toHaveAccessibleDescription("Nhập số cho ô này");
+    await pressSave(server, user, sectionId, false);
+  });
+
+  it("3–3 chùm × 4–5, tổng 10: lỗi thiếu cận dưới 'Tối thiểu 12 câu với 3 chùm × 4', không PUT", async () => {
+    const { user, server, sectionId } = await openReadingRow(rangedParts([3, 3], [4, 5], 12));
+    await fill(user, "Tổng số câu con", "10");
+    expect(field("Tổng số câu con")).toHaveAttribute("aria-invalid", "true");
+    expect(field("Tổng số câu con")).toHaveAccessibleDescription("Tối thiểu 12 câu với 3 chùm × 4");
+    await pressSave(server, user, sectionId, false);
+  });
+
+  it.each([
+    ["Số bài đọc", "0", "Nhập số nguyên từ 1 trở lên"],
+    ["Số bài đọc", "-1", "Nhập số nguyên từ 0 trở lên"],
+    ["Số câu con mỗi bài", "0", "Nhập số nguyên từ 1 trở lên"],
+    ["Số câu con mỗi bài", "-1", "Nhập số nguyên từ 0 trở lên"],
+  ])("R1-5 FIXED %s nhập %s → báo lỗi tại ô và không PUT", async (label, value, message) => {
+    const { user, server, sectionId } = await openReadingRow();
+    const target = screen.getByRole("textbox", { name: new RegExp(label) });
+    await user.clear(target);
+    await user.type(target, value);
+    expect(target).toHaveAttribute("aria-invalid", "true");
+    expect(target).toHaveAccessibleDescription(message);
+    await pressSave(server, user, sectionId, false);
+  });
+
+  it.each([
+    ["0", "Nhập số nguyên từ 1 trở lên"],
+    ["-1", "Nhập số nguyên từ 0 trở lên"],
+  ])("R1-5 FLEXIBLE Tổng số câu con nhập %s → báo lỗi tại ô và không PUT", async (value, message) => {
+    const flexibleParts = readingParts((block) => {
+      delete block.childConditions;
+      block.setCount = null;
+      block.setSize = null;
+      block.questionCount = 10;
+    });
+    const { user, server, sectionId } = await openReadingRow(flexibleParts);
+    await fill(user, "Tổng số câu con", value);
+    expect(field("Tổng số câu con")).toHaveAttribute("aria-invalid", "true");
+    expect(field("Tổng số câu con")).toHaveAccessibleDescription(message);
     await pressSave(server, user, sectionId, false);
   });
 });
