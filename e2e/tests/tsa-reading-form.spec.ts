@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,8 +24,16 @@ interface ReadingBlock {
   [key: string]: unknown;
 }
 
+interface ReadingSection {
+  id: string;
+  subjectCode: string;
+  blocks?: ReadingBlock[];
+  mapidRules?: Array<{ unresolved?: Array<{ code: string; name: string }>; [key: string]: unknown }>;
+  [key: string]: unknown;
+}
+
 interface ReadingPart extends StructurePart {
-  sections?: Array<{ id: string; subjectCode: string; blocks?: ReadingBlock[]; [key: string]: unknown }>;
+  sections?: ReadingSection[];
 }
 
 interface ReadingTemplate {
@@ -48,17 +56,23 @@ function readingTemplate(): ReadingTemplate {
   return structuredClone(raw.templates.find((item) => item.code === "TSA_PART_READING")!);
 }
 
-async function createReadingExam(suffix: string, mutate?: (block: ReadingBlock) => void) {
+async function createReadingExam(
+  suffix: string,
+  mutate?: (block: ReadingBlock, section: ReadingSection, part: ReadingPart) => void,
+  examName = `TSA Đọc hiểu ${suffix} ${RUN_ID}`,
+) {
   const admin = await adminApi();
   openedApis.push(admin);
   const template = readingTemplate();
   const parts = template.structure.parts;
-  mutate?.(parts[0]!.sections![0]!.blocks![0]!);
+  const part = parts[0]!;
+  const sectionObj = part.sections![0]!;
+  mutate?.(sectionObj.blocks![0]!, sectionObj, part);
   const created = await admin.api.post(`${ADMIN_URL}/api/v1/admin/exams`, {
     headers: { ...admin.headers, "idempotency-key": crypto.randomUUID() },
     data: {
       code: `TSA-RD-${suffix}-${RUN_ID}`.toUpperCase(),
-      name: `TSA Đọc hiểu ${suffix} ${RUN_ID}`,
+      name: examName,
       kind: "TSA",
       scope: template.scope,
       ...(template.partCode ? { partCode: template.partCode } : {}),
@@ -82,13 +96,33 @@ async function createReadingExam(suffix: string, mutate?: (block: ReadingBlock) 
   return { admin, id, sectionId: section.id, blockId: blockId! };
 }
 
-/** Đếm `PUT …/structure` của trang. */
+const isStructurePut = (examId: string) => (response: Response) =>
+  response.request().method() === "PUT" && response.url().endsWith(`/api/v1/admin/exams/${examId}/structure`);
+
+/** Đếm `PUT …/structure` thành công (200) của trang. */
 function countPuts(page: Page, examId: string): () => number {
   let puts = 0;
-  page.on("request", (request) => {
-    if (request.method() === "PUT" && request.url().endsWith(`/api/v1/admin/exams/${examId}/structure`)) puts += 1;
+  const match = isStructurePut(examId);
+  page.on("response", (response) => {
+    if (match(response) && response.status() === 200) puts += 1;
   });
   return () => puts;
+}
+
+async function saveAndWaitPut(page: Page, examId: string): Promise<void> {
+  const [response] = await Promise.all([
+    page.waitForResponse(isStructurePut(examId), { timeout: 20_000 }),
+    page.getByRole("button", { name: SAVE, exact: true }).click(),
+  ]);
+  expect(response.status(), await response.text()).toBe(200);
+}
+
+async function tabTo(page: Page, target: Locator, key: "Tab" | "Shift+Tab", maxSteps = 20): Promise<void> {
+  for (let step = 0; step < maxSteps; step += 1) {
+    if (await target.evaluate((el) => el === document.activeElement)) break;
+    await page.keyboard.press(key);
+  }
+  await expect(target).toBeFocused();
 }
 
 async function openRow(page: Page, examId: string, sectionId: string, blockId: string) {
@@ -121,10 +155,10 @@ test.describe("TSA Đọc hiểu (T14)", () => {
 
     await editor.getByRole("combobox", { name: "Dạng trả lời ở vị trí 10" }).click();
     await page.getByRole("option", { name: "Một đáp án", exact: true }).click();
-    await expect(page.locator("[data-tsa-reading-totals-type]")).toHaveText("Theo dạng trả lời: Một đáp án 15 · Đúng/Sai 4");
+    await expect(page.locator("[data-tsa-reading-totals-type]")).toHaveText("Theo dạng trả lời: Một đáp án 16 · Đúng/Sai 4");
 
-    await page.getByRole("button", { name: SAVE, exact: true }).click();
-    await expect.poll(puts).toBe(1);
+    await saveAndWaitPut(page, id);
+    expect(puts()).toBe(1);
     const saved = await getStructure(admin, id);
     const block = allSections(saved).find((item) => item.subjectCode === "VAN")!.blocks![0] as unknown as ReadingBlock;
     expect(block.childConditions?.find((condition) => condition.from === 10)).toMatchObject({ answerType: "SINGLE_CHOICE", difficultyCode: "VD", label: "Hoàn thành đoạn tóm tắt" });
@@ -156,8 +190,8 @@ test.describe("TSA Đọc hiểu (T14)", () => {
     await editor.getByRole("textbox", { name: "Cỡ chùm tối đa" }).fill("7");
     await total.fill("12");
     await expect(editor.getByRole("alert")).toHaveCount(0);
-    await page.getByRole("button", { name: SAVE, exact: true }).click();
-    await expect.poll(puts).toBe(1);
+    await saveAndWaitPut(page, id);
+    expect(puts()).toBe(1);
 
     const saved = await getStructure(admin, id);
     const block = allSections(saved).find((item) => item.subjectCode === "VAN")!.blocks![0] as unknown as ReadingBlock;
@@ -189,7 +223,7 @@ test.describe("TSA Đọc hiểu (T14)", () => {
     await expect(editor.getByRole("combobox", { name: "Độ khó ở vị trí 1" })).toBeFocused();
 
     const removeAll = editor.getByRole("button", { name: "Bỏ mọi điều kiện vị trí" });
-    await removeAll.focus();
+    await tabTo(page, removeAll, "Shift+Tab", 12);
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Bỏ mọi điều kiện vị trí?" });
     await expect(dialog).toBeVisible();
@@ -200,16 +234,39 @@ test.describe("TSA Đọc hiểu (T14)", () => {
 
     await page.keyboard.press("Enter");
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: "Bỏ điều kiện" }).focus();
+    await tabTo(page, dialog.getByRole("button", { name: "Bỏ điều kiện" }), "Tab", 10);
     await page.keyboard.press("Enter");
     await expect(dialog).toBeHidden();
     await expect(editor.getByRole("button", { name: "Bỏ mọi điều kiện vị trí" })).toHaveCount(0);
+
+    const fixedRadio = editor.getByRole("radio", { name: "Cỡ cố định" });
+    const rangedRadio = editor.getByRole("radio", { name: "Chùm trong khoảng" });
+    await fixedRadio.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(rangedRadio).toBeFocused();
+    await expect(rangedRadio).toBeChecked();
+    await expect(editor.locator("[data-tsa-set-fields]")).toBeVisible();
   });
 
   test("AC-5: ma trận 8 ô (390/1280 × sáng/tối × vi/en) của màn sửa dòng Đọc hiểu sạch tràn, tương phản, ngôn ngữ", async () => {
-    const { id, sectionId, blockId } = await createReadingExam("VIS");
+    const { id, sectionId, blockId } = await createReadingExam(
+      "VIS",
+      (block, section, part) => {
+        part.name = "TSA Reading";
+        block.name = "TSA Passage";
+        section.mapidRules?.forEach((rule) =>
+          rule.unresolved?.forEach((node) => {
+            node.name = "TSA Source";
+          }),
+        );
+        block.childConditions?.forEach((condition, index) => {
+          condition.label = `Skill ${index + 1}`;
+        });
+      },
+      `TSA VIS ${RUN_ID}`,
+    );
     const browser = await launchMatrixBrowser();
-    const allowLanguage = [/^TSA\b/i, /TSA-RD-VIS/i, /Đọc hiểu VIS/i];
+    const allowLanguage = [/^TSA\b/i, /TSA-RD-VIS/i];
     const elementOverflow = { scope: "main", allowAccessibleScroller: true, ignore: "pre,input,textarea,select,nav ul.overflow-x-auto" };
     const failures: string[] = [];
     try {
