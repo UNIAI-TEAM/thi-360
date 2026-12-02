@@ -23,6 +23,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.attempt.api.AnswerChange;
 import vn.unicom.thi360.attempt.api.ClaimSessionRequest;
+import vn.unicom.thi360.attempt.api.FinalAnswerChange;
+import vn.unicom.thi360.attempt.api.FinishPartRequest;
 import vn.unicom.thi360.attempt.api.SaveAnswersRequest;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
 import vn.unicom.thi360.attempt.domain.Attempt;
@@ -133,7 +135,7 @@ class TsaAttemptFlowIT extends AbstractTsaAttemptIT {
         assertThat(json(writeClosedMath).path("results").get(0).path("status").asText())
                 .isEqualTo("REJECTED");
         assertThat(json(writeClosedMath).path("results").get(0).path("reason").asText())
-                .isEqualTo("PART_CLOSED");
+                .isEqualTo("TIME_UP");
         assertThat(attemptItemRepository.findById(firstMathItem.getId()).orElseThrow().getAnswer())
                 .isEqualTo(firstMathExpected);
 
@@ -227,8 +229,12 @@ class TsaAttemptFlowIT extends AbstractTsaAttemptIT {
                                 null,
                                 null));
         assertThat(writeClosedReading.getResponse().getStatus()).isEqualTo(200);
+        assertThat(json(writeClosedReading).path("results").get(0).path("status").asText())
+                .isEqualTo("REJECTED");
         assertThat(json(writeClosedReading).path("results").get(0).path("reason").asText())
-                .isEqualTo("PART_CLOSED");
+                .isEqualTo("TIME_UP");
+        assertThat(attemptItemRepository.findById(p1Answerable.getFirst().getId()).orElseThrow().getAnswer())
+                .isEqualTo(readingChanges.getFirst().answer());
 
         // TSA AC 56: Science free navigation across LY/HOA/SINH under single 60-minute clock
         List<AttemptItem> p2All = attemptItemRepository.findByPartIdOrderByOrdAsc(p2.getId());
@@ -402,10 +408,12 @@ class TsaAttemptFlowIT extends AbstractTsaAttemptIT {
                 student, attemptId, sidA, List.of(new AnswerChange(item1.getId(), 1L, ansBefore)));
 
         mutableClock.setAt(p0Deadline);
+        UUID sidB = UUID.randomUUID();
+        record SessionBOutcome(MvcResult claimRes, MvcResult putRes, MvcResult finishRes) {}
         CyclicBarrier barrier = new CyclicBarrier(2);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            Future<MvcResult> saveFuture =
+            Future<MvcResult> sessionAFuture =
                     pool.submit(
                             () -> {
                                 barrier.await(10, TimeUnit.SECONDS);
@@ -420,24 +428,71 @@ class TsaAttemptFlowIT extends AbstractTsaAttemptIT {
                                                 null,
                                                 null));
                             });
-            Future<MvcResult> stateFuture =
+            Future<SessionBOutcome> sessionBFuture =
                     pool.submit(
                             () -> {
                                 barrier.await(10, TimeUnit.SECONDS);
-                                return performGetState(student, attemptId);
+                                MvcResult claimRes =
+                                        performClaimSession(
+                                                student, attemptId, new ClaimSessionRequest(sidB, true));
+                                MvcResult putBRes =
+                                        performPutAnswers(
+                                                student,
+                                                attemptId,
+                                                sidB,
+                                                new SaveAnswersRequest(
+                                                        List.of(
+                                                                new AnswerChange(
+                                                                        item1.getId(), 3L, ansOverwrite),
+                                                                new AnswerChange(item2.getId(), 2L, ansNew)),
+                                                        null,
+                                                        null));
+                                MvcResult finishBRes =
+                                        performFinishPart(
+                                                student,
+                                                attemptId,
+                                                p0.getId(),
+                                                sidB,
+                                                new FinishPartRequest(
+                                                        List.of(
+                                                                new FinalAnswerChange(
+                                                                        item1.getId(), 4L, ansOverwrite))));
+                                return new SessionBOutcome(claimRes, putBRes, finishBRes);
                             });
 
-            MvcResult saveRes = saveFuture.get(15, TimeUnit.SECONDS);
-            MvcResult stateRes = stateFuture.get(15, TimeUnit.SECONDS);
-            assertThat(saveRes.getResponse().getStatus()).isEqualTo(200);
-            assertThat(stateRes.getResponse().getStatus()).isEqualTo(200);
+            MvcResult sessionARes = sessionAFuture.get(15, TimeUnit.SECONDS);
+            SessionBOutcome sessionB = sessionBFuture.get(15, TimeUnit.SECONDS);
 
-            JsonNode results = json(saveRes).path("results");
-            assertThat(results).hasSize(2);
-            for (JsonNode entry : results) {
+            int statusA = sessionARes.getResponse().getStatus();
+            assertThat(statusA).isLessThan(500).isIn(200, 409);
+            if (statusA == 200) {
+                JsonNode resultsA = json(sessionARes).path("results");
+                assertThat(resultsA).hasSize(2);
+                for (JsonNode entry : resultsA) {
+                    assertThat(entry.path("status").asText()).isEqualTo("REJECTED");
+                    assertThat(entry.path("reason").asText()).isIn("TIME_UP", "PART_CLOSED");
+                }
+            } else {
+                assertThat(json(sessionARes).path("code").asText()).isEqualTo("ATTEMPT_SESSION_REVOKED");
+            }
+
+            assertThat(sessionB.claimRes().getResponse().getStatus()).isEqualTo(200);
+            assertThat(UUID.fromString(json(sessionB.claimRes()).path("sessionId").asText())).isEqualTo(sidB);
+
+            assertThat(sessionB.putRes().getResponse().getStatus()).isEqualTo(200);
+            JsonNode resultsB = json(sessionB.putRes()).path("results");
+            assertThat(resultsB).hasSize(2);
+            for (JsonNode entry : resultsB) {
                 assertThat(entry.path("status").asText()).isEqualTo("REJECTED");
                 assertThat(entry.path("reason").asText()).isIn("TIME_UP", "PART_CLOSED");
             }
+
+            assertThat(sessionB.finishRes().getResponse().getStatus()).isEqualTo(200);
+            JsonNode finishB = json(sessionB.finishRes());
+            assertThat(finishB.path("closedPart").path("state").asText()).isEqualTo("CLOSED");
+            assertThat(finishB.path("nextPart").path("state").asText()).isEqualTo("OPEN");
+            assertThat(finishB.path("results")).noneSatisfy(
+                    entry -> assertThat(entry.path("status").asText()).isEqualTo("SAVED"));
         } finally {
             pool.shutdownNow();
         }
@@ -458,19 +513,21 @@ class TsaAttemptFlowIT extends AbstractTsaAttemptIT {
         assertThat(openedP1.getStartedAt()).isEqualTo(p0Deadline);
         assertThat(openedP1.getDeadlineAt()).isEqualTo(p0Deadline.plus(Duration.ofMinutes(30)));
 
-        // Session B takes over and sees the preserved answer and newly opened Part 1
-        UUID sidB = UUID.randomUUID();
-        assertThat(performClaimSession(student, attemptId, new ClaimSessionRequest(sidB, true))
-                .getResponse().getStatus()).isEqualTo(200);
-        JsonNode stateAfterTakeover = json(performGetState(student, attemptId));
-        JsonNode closedP0Items = stateAfterTakeover.path("parts").get(0).path("items");
+        MvcResult stateAfterRaceRes = performGetState(student, attemptId);
+        assertThat(stateAfterRaceRes.getResponse().getStatus()).isEqualTo(200);
+        JsonNode stateAfterRace = json(stateAfterRaceRes);
+        JsonNode closedP0Items = stateAfterRace.path("parts").get(0).path("items");
         assertThat(
                         objectMapper.treeToValue(
                                 findItemView(closedP0Items, item1.getId()).path("answer"),
                                 AnswerValue.class))
                 .isEqualTo(ansBefore);
         assertThat(findItemView(closedP0Items, item2.getId()).path("answer").isNull()).isTrue();
-        assertThat(stateAfterTakeover.path("parts").get(1).path("state").asText()).isEqualTo("OPEN");
+        JsonNode openP1AfterRace = stateAfterRace.path("parts").get(1);
+        assertThat(openP1AfterRace.path("state").asText()).isEqualTo("OPEN");
+        assertThat(openP1AfterRace.path("durationMinutes").asInt()).isEqualTo(30);
+        assertThat(Instant.parse(openP1AfterRace.path("deadlineAt").asText()))
+                .isEqualTo(p0Deadline.plus(Duration.ofMinutes(30)));
     }
 
     @Test

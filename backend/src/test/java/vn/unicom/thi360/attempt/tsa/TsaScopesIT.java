@@ -23,6 +23,7 @@ import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
+import vn.unicom.thi360.attempt.api.AnswerChange;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
 import vn.unicom.thi360.attempt.domain.AttemptPart;
@@ -40,6 +41,7 @@ import vn.unicom.thi360.exam.domain.MapidMode;
 import vn.unicom.thi360.exam.domain.QuestionBlock;
 import vn.unicom.thi360.exam.domain.SectionLayout;
 import vn.unicom.thi360.exam.tsa.TsaStructureFixtures;
+import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.VersionKey;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
 import vn.unicom.thi360.support.ForbiddenKeysAssert;
 
@@ -110,6 +112,8 @@ class TsaScopesIT extends AbstractTsaAttemptIT {
         assertThat(answerable).hasSize(20);
         assertContiguousDisplayNumbers(answerable, 1, 20);
         assertThat(answerable).allSatisfy(item -> assertThat(item.getComponentCode()).isEqualTo("VAN"));
+
+        submitAllCorrectAndAssertScore(student, attempt.getId(), allItems, answerable, "tsa-reading-sub-", "20.00");
     }
 
     @Test
@@ -186,6 +190,8 @@ class TsaScopesIT extends AbstractTsaAttemptIT {
                             item.getQuestionId());
             assertThat(subjectCode).isEqualTo("HOA");
         }
+
+        submitAllCorrectAndAssertScore(student, attempt.getId(), allItems, answerable, "tsa-hoa-sub-", "13.00");
     }
 
     @Test
@@ -704,6 +710,45 @@ class TsaScopesIT extends AbstractTsaAttemptIT {
                             entry.path("questionCount").asInt()));
         }
         return result;
+    }
+
+    private void submitAllCorrectAndAssertScore(
+            UUID student,
+            UUID attemptId,
+            List<AttemptItem> allItems,
+            List<AttemptItem> answerable,
+            String submitPrefix,
+            String expectedScore)
+            throws Exception {
+        UUID sid = claimSession(student, attemptId);
+        Map<VersionKey, JsonNode> snaps = loadSnapshots(allItems);
+        List<AnswerChange> changes = new ArrayList<>(answerable.size());
+        for (AttemptItem item : answerable) {
+            changes.add(new AnswerChange(item.getId(), 1L, buildCorrectAnswer(item, snaps)));
+        }
+        saveAnswersInBatches(student, attemptId, sid, changes);
+
+        String submitKey = submitPrefix + UUID.randomUUID();
+        createdIdempotencyKeys.add(submitKey);
+        MvcResult submitRes = performSubmit(student, attemptId, submitKey, sid, null);
+        assertThat(submitRes.getResponse().getStatus()).isEqualTo(200);
+        assertThat(json(submitRes).path("state").asText()).isEqualTo("GRADING");
+
+        drainOutbox();
+
+        MvcResult resultRes = performGetResult(student, attemptId);
+        assertThat(resultRes.getResponse().getStatus()).isEqualTo(200);
+        JsonNode result = json(resultRes);
+        ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(result);
+        assertThat(result.path("state").asText()).isEqualTo("SCORED");
+        assertThat(result.path("rawScore").decimalValue()).isEqualByComparingTo(expectedScore);
+        assertThat(result.path("displayScore").decimalValue()).isEqualByComparingTo(expectedScore);
+        assertThat(result.path("rawMaxScore").decimalValue()).isEqualByComparingTo(expectedScore);
+        assertThat(result.path("parts")).hasSize(1);
+        assertThat(result.path("parts").get(0).path("score").decimalValue())
+                .isEqualByComparingTo(expectedScore);
+        assertThat(result.path("parts").get(0).path("maxScore").decimalValue())
+                .isEqualByComparingTo(expectedScore);
     }
 
     private static void assertContiguousDisplayNumbers(

@@ -324,8 +324,8 @@ final class TsaPaperReader {
             List<Integer> edges = new ArrayList<>();
             for (int u = 0; u < unitCount; u++) {
                 NumberedQuestion q = subjectUnits.get(u);
-                if (Objects.equals(slot.gradeCode(), q.ownGradeCode())
-                        && Objects.equals(slot.difficultyCode(), q.ownLevelCode())
+                if (Objects.equals(slot.gradeCode(), q.effectiveGradeCode())
+                        && Objects.equals(slot.difficultyCode(), q.effectiveLevelCode())
                         && q.matchesAnyKnowledgeCode(slot.mapidCodes())) {
                     edges.add(u);
                 }
@@ -682,6 +682,7 @@ final class TsaPaperReader {
         if (examId == null) {
             return;
         }
+        jdbc.update("DELETE FROM commerce.storefront_product WHERE exam_id = ?", examId);
         for (String table : List.of(
                 "questionbank.question_usage_ledger",
                 "exam.exam_check_unit",

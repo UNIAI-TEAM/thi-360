@@ -129,10 +129,30 @@ test("mười kỳ thi và ba bài TSA đủ câu, phút, điểm ở quản tr�
     }
     expect(allExams().length, "dev set contains at least the 10-kind exams including TSA").toBeGreaterThanOrEqual(46);
 
-    const filtersRes = await context.request.get(`${API_URL}/api/v1/public/storefront/filters`);
-    expect(filtersRes.status(), `GET /public/storefront/filters: ${await filtersRes.text()}`).toBe(200);
-    const filters = (await filtersRes.json()) as StorefrontFiltersResponse;
-    const storefrontKindCounts = new Map(filters.kinds.map((entry) => [entry.code, entry.count]));
+    let filters: StorefrontFiltersResponse | undefined;
+    await expect
+      .poll(
+        async () => {
+          const res = await context.request.get(`${API_URL}/api/v1/public/storefront/filters`);
+          if (res.status() !== 200) {
+            return false;
+          }
+          const body = (await res.json()) as StorefrontFiltersResponse;
+          filters = body;
+          const counts = new Map(body.kinds.map((entry) => [entry.code, entry.count]));
+          return (
+            EXPECTED_TEN_KINDS.every((kind) => (counts.get(kind) ?? 0) >= 1) &&
+            (counts.get("TSA") ?? 0) >= 3
+          );
+        },
+        {
+          timeout: 15_000,
+          message: "waiting for OutboxRelay to project all 10 exam kinds and 3 TSA exams to storefront filters",
+        },
+      )
+      .toBe(true);
+
+    const storefrontKindCounts = new Map((filters?.kinds ?? []).map((entry) => [entry.code, entry.count]));
     for (const kind of EXPECTED_TEN_KINDS) {
       expect(storefrontKindCounts.get(kind) ?? 0, `storefront has at least 1 live exam for ${kind}`).toBeGreaterThanOrEqual(1);
     }

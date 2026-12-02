@@ -325,7 +325,7 @@ class TsaMixedQuotaGenerationIT extends AbstractIntegrationTest {
     }
 
     private void assertDevHoaSourceHasTextAndUnformattedShortAnswers() {
-        TsaPaperReader.loadDevTsaContract(mapper);
+        TsaPaperReader.DevTsaContract contract = TsaPaperReader.loadDevTsaContract(mapper);
         List<String> formats = jdbc.queryForList("""
                 SELECT CASE WHEN u.type = 'SHORT_ANSWER' THEN uv.snapshot #>> '{body,answerFormat}' END
                 FROM questionbank.question u
@@ -335,10 +335,11 @@ class TsaMixedQuotaGenerationIT extends AbstractIntegrationTest {
                 WHERE r.parent_id IS NULL
                   AND r.deleted_at IS NULL
                   AND r.status = 'READY'
+                  AND r.source_code LIKE ?
                   AND u.deleted_at IS NULL
                   AND u.type = 'SHORT_ANSWER'
-                """, String.class);
-        assertThat(formats).as("READY HOA SHORT_ANSWER units in dev source").isNotEmpty();
+                """, String.class, contract.questionPrefix() + "%");
+        assertThat(formats).as("READY TSA HOA SHORT_ANSWER units in dev source").isNotEmpty();
 
         int textCount = 0;
         int unformattedCount = 0;
