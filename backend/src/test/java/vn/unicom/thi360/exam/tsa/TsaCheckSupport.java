@@ -34,7 +34,10 @@ import vn.unicom.thi360.questionbank.spi.QuestionType;
 
 /** Shapes and HTTP calls shared by the whole-exam check ITs of T11 (UNI-2951). */
 final class TsaCheckSupport {
-    static final Pattern VIETNAMESE = Pattern.compile("[À-ỹĐđ]");
+    /** Letters with Vietnamese diacritics (as MessageBundlesTest); the multiplication and middle dots are not among them. */
+    static final Pattern VIETNAMESE = Pattern.compile(
+            "[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ"
+                    + "ÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ]");
 
     private TsaCheckSupport() {
     }
@@ -66,6 +69,15 @@ final class TsaCheckSupport {
 
     static List<ExamPart> onePart(String name, ExamSection section) {
         return List.of(TsaStructureFixtures.partOf("p-1", 1, name, 60, section));
+    }
+
+    /** Saves the structure through the real {@code PUT} (save gates, content references), as an admin does. */
+    static void save(MockMvc mockMvc, ObjectMapper mapper, RequestPostProcessor auth, JdbcTemplate jdbc,
+            EntityManager entityManager, UUID examId, List<ExamPart> parts) throws Exception {
+        long revision = jdbc.queryForObject("SELECT revision FROM exam.exam WHERE id = ?", Long.class, examId);
+        TsaStructureFixtures.putStructure(mockMvc, mapper, auth, examId, revision, parts)
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+        entityManager.clear();
     }
 
     /**

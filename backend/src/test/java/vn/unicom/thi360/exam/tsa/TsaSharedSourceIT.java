@@ -51,7 +51,7 @@ class TsaSharedSourceIT extends AbstractIntegrationTest {
         }
         fixture.single("TOAN").type(QuestionType.SINGLE_CHOICE).grade("G12").level("TH").knowledge(shared).insert();
         UUID examId = TsaStructureFixtures.insertSubjectExam(jdbc, "TOAN", 90, BigDecimal.valueOf(25));
-        TsaCheckSupport.store(jdbc, mapper, entityManager, examId,
+        TsaCheckSupport.save(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), jdbc, entityManager, examId,
                 TsaCheckSupport.onePart("Tư duy Toán học", TsaCheckSupport.mathByPosition(rows, rules)));
 
         JsonNode result = check(examId);

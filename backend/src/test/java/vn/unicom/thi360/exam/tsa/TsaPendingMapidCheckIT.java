@@ -195,9 +195,9 @@ class TsaPendingMapidCheckIT extends AbstractIntegrationTest {
         }
     }
 
-    private void store(UUID examId, ExamSection section) {
+    private void store(UUID examId, ExamSection section) throws Exception {
         String name = "LY".equals(section.subjectCode()) ? "Tư duy Khoa học" : "Tư duy Toán học";
-        TsaCheckSupport.store(jdbc, mapper, entityManager, examId, TsaCheckSupport.onePart(name, section));
+        TsaCheckSupport.save(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), jdbc, entityManager, examId, TsaCheckSupport.onePart(name, section));
     }
 
     private JsonNode check(UUID examId) throws Exception {

@@ -121,7 +121,7 @@ final class ExamCheckPathPresenter {
         }
         List<ObjectNode> structural = new ArrayList<>();
         for (ObjectNode issue : structuralIssues) {
-            ObjectNode own = structureRules != null && ROW_SHORTAGES.contains(issue.path("code").asText())
+            ObjectNode own = structureRules != null && SOLVER_SHORTAGES.contains(issue.path("code").asText())
                     ? tsa(issue.deepCopy(), shown.values()) : issue;
             if (own != null) structural.add(own);
         }
@@ -672,6 +672,10 @@ final class ExamCheckPathPresenter {
 
     private static final Set<String> ROW_SHORTAGES = Set.of("CELL_SHORTAGE", "SET_SHORTAGE", "SLOT_SOURCE_SHORTAGE",
             "ITEM_SHAPE_SHORTAGE", "ANSWER_FORMAT_SHORTAGE", "CHILD_CONDITION_SHORTAGE", "AUDIO_SHORTAGE", "POINTS_SHORTAGE");
+    /** Shortages that reach the presenter from the solver or the source evidence, so the kind's own codes apply to them. */
+    private static final Set<String> SOLVER_SHORTAGES = java.util.stream.Stream.concat(ROW_SHORTAGES.stream(),
+            Set.of("SUBJECT_QUOTA_INFEASIBLE", "TOPIC_CELL_SHORTAGE", "ANSWER_AT_LEAST_SHORTAGE", "SET_TOTAL_SHORTAGE")
+                    .stream()).collect(java.util.stream.Collectors.toUnmodifiableSet());
 
     /**
      * The shortages of a kind with structure rules in its own codes (plan T11): a row's in ROW_SHORTAGE, rows that

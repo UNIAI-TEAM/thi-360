@@ -170,6 +170,10 @@ public class DefaultExamChecker implements ExamChecker {
             common.addAll(rules.combinationListIssues(List.copyOf(servedByCode.values()), current));
         }
         List<ObjectNode> allInvalid = withSiblingLocks(rules.unrepresentable(), rules, scope, requested);
+        // The kind's save rule and the pre-check resolve the same answer-quota list (AnswerQuotaPlan): one issue, the
+        // pre-check's, which carries the counts.
+        common.removeIf(issue -> "answerQuotas".equals(issue.path("field").asText()) && allInvalid.stream().anyMatch(
+                other -> other.path("code").equals(issue.path("code")) && other.path("sectionId").equals(issue.path("sectionId"))));
         List<ObjectNode> invalid = allInvalid.stream()
                 .filter(issue -> inScope(issue, scope, requested)).toList();
         if (scope.kind() == ExamCheckScope.Kind.PART && requested.isEmpty()) {
@@ -328,6 +332,20 @@ public class DefaultExamChecker implements ExamChecker {
             topicCutShort |= topic.cutShort();
             if (!topic.issues().isEmpty()) {
                 witnessIssues.computeIfAbsent(path.path().pathIndex(), ignored -> new ArrayList<>()).addAll(topic.issues());
+            }
+        }
+        if (kindRules != null) {
+            // TSA AC 51: every subject that fails is reported, not only the one its path verdict keeps.
+            for (var path : outcome.results()) {
+                Set<String> onPath = new java.util.HashSet<>();
+                path.path().sections().forEach(section -> onPath.add(section.sectionId()));
+                path.path().picks().forEach(tuple -> tuple.forEach(pick ->
+                        pick.resolvedSections().forEach(section -> onPath.add(section.sectionId()))));
+                List<ObjectNode> failures = computed.failures().stream()
+                        .filter(issue -> onPath.contains(issue.path("sectionId").asText())).map(ObjectNode::deepCopy).toList();
+                if (!failures.isEmpty()) {
+                    witnessIssues.computeIfAbsent(path.path().pathIndex(), ignored -> new ArrayList<>()).addAll(failures);
+                }
             }
         }
         // The result vouches for the rules only when every unit proof is terminal AND its assembly was not cut short
@@ -658,9 +676,13 @@ public class DefaultExamChecker implements ExamChecker {
         return new ExamStructureDocument(parts, document.examQuotas());
     }
 
+    /** Near-miss sets a set row names at most; a bank holds many unrelated passages that miss most positions. */
+    private static final int MAX_REJECTED_SETS = 20;
+
     /**
-     * SET_REJECTED_AT_POSITION (TSA AC 17): a warning per READY set that a child position of a set row rejects, so the
-     * author sees why a set never comes up even while the check passes. Kinds with structure rules only.
+     * SET_REJECTED_AT_POSITION (TSA AC 17): a warning per READY near-miss set of a set row with child conditions, so
+     * the author sees why a set never comes up even while the check passes. A near miss fails at one position only; a
+     * set that fails several positions is another passage, not a candidate gone wrong. Kinds with structure rules only.
      */
     private List<ObjectNode> setRejections(ExamCheckSnapshotReader.Snapshot snapshot) {
         ExamCheckIssues factory = new ExamCheckIssues(mapper);
@@ -677,26 +699,32 @@ public class DefaultExamChecker implements ExamChecker {
                     var subject = catalog.findActiveItem("SUBJECT", section.subjectCode());
                     if (subject.isEmpty()) continue;
                     if (filters == null) filters = builder.sourceFilters(snapshot.exam().getKindItemId());
-                    Set<String> seen = new java.util.HashSet<>();
+                    Map<String, List<QuestionSourcePort.SetRejection>> bySet = new LinkedHashMap<>();
                     for (var filter : filters.of(section, block, subject.get().id())) {
                         for (var rejection : source.explainSets(filter, limits.maxCandidatesPerBlock())) {
-                            String id = rejection.code() + "|pos:" + rejection.position();
-                            if (!seen.add(id + "|" + rejection.dimension())) continue;
-                            ObjectNode issue = factory.create("SET_REJECTED_AT_POSITION", "QUESTION_SET", "WARNING");
-                            issue.put("partId", part.id());
-                            issue.put("partName", part.name());
-                            issue.put("sectionId", section.id());
-                            issue.put("subjectCode", section.subjectCode());
-                            issue.put("blockId", block.id());
-                            issue.put("blockName", block.name());
-                            issue.putArray("questionCodes").add(rejection.code());
-                            issue.put("dimension", rejection.dimension().name());
-                            issue.put("expected", rejection.expected());
-                            if (rejection.actual() != null) issue.put("actual", rejection.actual());
-                            factory.key(issue);
-                            issue.put("key", issue.path("key").asText() + "|set:" + id);
-                            found.add(factory.target(issue, rejection.position()));
+                            bySet.computeIfAbsent(rejection.code(), ignored -> new ArrayList<>()).add(rejection);
                         }
+                    }
+                    int named = 0;
+                    for (var rejections : bySet.values()) {
+                        if (named == MAX_REJECTED_SETS) break;
+                        if (rejections.stream().map(QuestionSourcePort.SetRejection::position).distinct().count() != 1) continue;
+                        var rejection = rejections.getFirst();
+                        ObjectNode issue = factory.create("SET_REJECTED_AT_POSITION", "QUESTION_SET", "WARNING");
+                        issue.put("partId", part.id());
+                        issue.put("partName", part.name());
+                        issue.put("sectionId", section.id());
+                        issue.put("subjectCode", section.subjectCode());
+                        issue.put("blockId", block.id());
+                        issue.put("blockName", block.name());
+                        issue.putArray("questionCodes").add(rejection.code());
+                        issue.put("dimension", rejection.dimension().name());
+                        issue.put("expected", rejection.expected());
+                        if (rejection.actual() != null) issue.put("actual", rejection.actual());
+                        factory.key(issue);
+                        issue.put("key", issue.path("key").asText() + "|set:" + rejection.code() + "|pos:" + rejection.position());
+                        found.add(factory.target(issue, rejection.position()));
+                        named++;
                     }
                 }
             }
