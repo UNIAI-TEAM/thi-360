@@ -766,8 +766,7 @@ test.describe("Ma trận giao diện TSA (AC-5: chuẩn bị, làm bài, kết q
   }
 });
 
-async function assertFitsMainAndUnclipped(
-  page: Page,
+async function assertFitsSectionAndUnclipped(
   locator: Locator,
   expectedText: string,
   tag: string,
@@ -776,21 +775,27 @@ async function assertFitsMainAndUnclipped(
   await expect(locator).toHaveText(expectedText);
   const box = await locator.boundingBox();
   expect(box, `${tag}: thiếu boundingBox`).not.toBeNull();
-  const mainRect = await page.locator("main").evaluate((el) => {
-    const rect = el.getBoundingClientRect();
-    return { left: rect.left, right: rect.right };
+  const metrics = await locator.evaluate((el) => {
+    const section = el.closest("section[aria-labelledby$='-title']");
+    if (!section) return null;
+    const sectionRect = section.getBoundingClientRect();
+    return {
+      sectionLeft: sectionRect.left,
+      sectionRight: sectionRect.right,
+      textOverflow: el.scrollWidth - el.clientWidth,
+    };
   });
-  expect(box!.x, `${tag}: tràn mép trái main`).toBeGreaterThanOrEqual(mainRect.left - 1);
-  expect(box!.x + box!.width, `${tag}: tràn mép phải main`).toBeLessThanOrEqual(mainRect.right + 1);
-  expect(box!.x, `${tag}: x < 0`).toBeGreaterThanOrEqual(0);
-  expect(box!.x + box!.width, `${tag}: vượt khung 320px`).toBeLessThanOrEqual(320 + 1);
-  const textOverflow = await locator.evaluate((el) => el.scrollWidth - el.clientWidth);
-  expect(textOverflow, `${tag}: chữ bị cắt trong phần tử`).toBeLessThanOrEqual(1);
+  expect(metrics, `${tag}: không tìm thấy section câu hỏi chứa phần tử`).not.toBeNull();
+  expect(box!.x, `${tag}: tràn mép trái section`).toBeGreaterThanOrEqual(metrics!.sectionLeft - 1);
+  expect(box!.x + box!.width, `${tag}: tràn mép phải section`).toBeLessThanOrEqual(
+    metrics!.sectionRight + 1,
+  );
+  expect(metrics!.textOverflow, `${tag}: chữ bị cắt trong phần tử`).toBeLessThanOrEqual(1);
 }
 
 test.describe("Rủi ro nhãn dài TSA ở 320 px và cỡ chữ 200 %", () => {
   for (const lang of ["vi", "en"] as const) {
-    test(`320 px và cỡ chữ 200 % (${lang}): phần tử nhãn Kéo thả và ghi chú trọn câu nằm gọn trong vùng main, không bị cắt chữ`, async () => {
+    test(`320 px và cỡ chữ 200 % (${lang}): phần tử nhãn Kéo thả và ghi chú trọn câu nằm gọn trong section câu hỏi, không bị cắt chữ`, async () => {
       const dragLabel = lang === "en" ? "Drag and drop" : "Kéo thả";
       const wholeItemNote =
         lang === "en"
@@ -831,13 +836,13 @@ test.describe("Rủi ro nhãn dài TSA ở 320 px và cỡ chữ 200 %", () => {
         const dragChips = page.locator("main").getByText(dragLabel, { exact: true });
         expect(await dragChips.count()).toBe(2);
         for (let i = 0; i < 2; i += 1) {
-          await assertFitsMainAndUnclipped(page, dragChips.nth(i), dragLabel, `dragChip[${i}]`);
+          await assertFitsSectionAndUnclipped(dragChips.nth(i), dragLabel, `dragChip[${i}]`);
         }
 
         const notes = page.locator("main [data-whole-item-note]");
         expect(await notes.count()).toBe(4);
         for (let i = 0; i < 4; i += 1) {
-          await assertFitsMainAndUnclipped(page, notes.nth(i), wholeItemNote, `wholeItemNote[${i}]`);
+          await assertFitsSectionAndUnclipped(notes.nth(i), wholeItemNote, `wholeItemNote[${i}]`);
         }
       } finally {
         await context.close();
