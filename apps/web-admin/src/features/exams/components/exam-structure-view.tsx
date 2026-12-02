@@ -83,7 +83,7 @@ import { SubjectFormScreen } from "../subject-forms/form-renderers";
 import { FullFormNotice } from "../subject-forms/full-form-notice";
 import { subjectFormLimits } from "../subject-forms/limits";
 import { MATRIX_ISSUE_CODES } from "../subject-forms/matrix-blocking";
-import { focusFormTarget, formTarget, type FormTarget } from "../subject-forms/navigation";
+import { focusFormTarget, formTarget, isTsaTargetField, type FormTarget } from "../subject-forms/navigation";
 import { createRawInputStore } from "../subject-forms/raw-input-store";
 import { isLiteratureSection, newLiteratureRow, omittedWhenSaved, removableRow, removeLiteratureRow, rowAddState, scaleChange, syncLiterature } from "../literature-rows";
 import { sectionCaseCounts } from "../subject-matrix";
@@ -305,11 +305,19 @@ function StructureEditor({
   const pinForms = (parts: readonly ExamPart[]): SubjectFormPins => selectAllSubjectForms(selectionExam, hsa ? normalizeHsaParts(parts) : parts);
   const [pinnedForms, setPinnedForms] = useState<SubjectFormPins>(() => pinForms(structure.parts));
   const [focusRequest, setFocusRequest] = useState<{ target: FormTarget; nonce: number } | null>(() => {
-    // `?section=…&field=DIFFICULTY:<mức>` (liên kết của trang Kiểm tra): mở đúng ô.
+    // `?section=…&field=DIFFICULTY:<mức>` (liên kết của trang Kiểm tra): mở đúng ô. Lỗi TSA: `?section=…&field=topicMatrix:<dòng>`
+    // mở dòng bảng chuyên đề, `?block=…&field=childConditions:<n>` mở hàng vị trí n của dòng chùm.
     const params = new URLSearchParams(window.location.search);
     const sectionId = params.get(SELECTION_PARAMS.section);
+    const blockId = params.get(SELECTION_PARAMS.block);
     const field = params.get(SELECTION_PARAMS.field);
-    if (!sectionId || !field?.startsWith(DIFFICULTY_FIELD) || !findSection(structure.parts, sectionId)) return null;
+    if (blockId && isTsaTargetField(field)) {
+      const found = findBlock(structure.parts, blockId);
+      const target = found && formTarget(pinnedForm(pinnedForms, found.section.id), { sectionId: found.section.id, blockId, field });
+      return target ? { target, nonce: 0 } : null;
+    }
+    const sectionField = field?.startsWith(DIFFICULTY_FIELD) || isTsaTargetField(field);
+    if (!sectionId || !field || !sectionField || !findSection(structure.parts, sectionId)) return null;
     const target = formTarget(pinnedForm(pinnedForms, sectionId), { sectionId, field });
     return target && { target, nonce: 0 };
   });

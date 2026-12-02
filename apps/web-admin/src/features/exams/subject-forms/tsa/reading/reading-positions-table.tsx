@@ -9,6 +9,7 @@ import { indexKnowledge } from "@/features/content/knowledge-tree";
 import type { ContentReference, KnowledgeRef, QuestionType } from "@/features/content/types";
 import { ScrollableTable } from "../../../components/scrollable-table";
 import type { MatrixLabels } from "../../../components/block-matrix-editor";
+import { childPositionField } from "../../navigation";
 import type { PositionCell, PositionChange } from "./model";
 import { useTypeLabel } from "./type-label";
 
@@ -80,7 +81,7 @@ export function ReadingPositionsTable({ blockId, cells, types, difficulties, lab
               const refs = refsOf(cell.nodeIds);
               const hasCondition = cell.conditions.length > 0;
               return (
-                <tr key={n} data-tsa-position={n} className={cn(cell.outside && "bg-danger-bg")}>
+                <tr key={n} data-tsa-position={n} data-form-field={childPositionField(n)} className={cn(cell.outside && "bg-danger-bg")}>
                   <th scope="row" className={cn(cellClass, "text-left font-medium whitespace-nowrap text-text")} aria-describedby={cell.outside ? outsideErrorId : undefined}>
                     {t("position", { position: n })}
                     {cell.outside && <span className="block text-caption font-normal text-danger">{t("outsideTag")}</span>}
