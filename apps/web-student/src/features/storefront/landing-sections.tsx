@@ -27,6 +27,7 @@ export const DEFAULT_EXAM_KINDS = [
   "THPTQG",
   "HSCA",
   "VSAT",
+  "TSA",
 ] as const;
 
 const FAQ_KEYS = ["formats", "attempts", "otherAccount", "paidNoExam", "refund", "voucher"] as const;
