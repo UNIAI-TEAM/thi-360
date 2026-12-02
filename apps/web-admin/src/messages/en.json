@@ -8069,6 +8069,84 @@
       "close": "Close"
     },
     "tsa": {
+      "reading": {
+        "row": { "title": "Passages and position conditions" },
+        "setForm": {
+          "legend": "How sets are declared",
+          "FIXED": "Fixed size",
+          "RANGED": "Size range",
+          "FLEXIBLE": "Total sub-questions only"
+        },
+        "fixed": {
+          "setCount": "Number of passages",
+          "setSize": "Sub-questions per passage",
+          "total": "{count, number} sub-questions in total"
+        },
+        "flexible": { "total": "Total sub-questions" },
+        "setFields": {
+          "invalidNumber": "Enter a whole number from 0",
+          "required": "Enter a number"
+        },
+        "positions": {
+          "title": "Conditions by sub-question position",
+          "hint": "Applies to each passage. The skill is a display label; questions are filtered by answer type, difficulty and MAPID.",
+          "caption": "Conditions by sub-question position of each passage",
+          "columns": {
+            "position": "Position",
+            "skill": "Skill",
+            "answerType": "Answer type",
+            "difficulty": "Difficulty",
+            "mapid": "MAPID",
+            "actions": "Actions"
+          },
+          "position": "Position {position, number}",
+          "outsideTag": "Outside the set size",
+          "skillAria": "Skill at position {position, number}",
+          "answerTypeAria": "Answer type at position {position, number}",
+          "difficultyAria": "Difficulty at position {position, number}",
+          "anyType": "Any type",
+          "anyDifficulty": "Any difficulty",
+          "pickMapid": "Choose MAPID",
+          "pickMapidAria": "Choose MAPID for position {position, number}",
+          "removeMapid": "Remove MAPID {code} at position {position, number}",
+          "pickerDescription": "Position {position, number}: choose a chapter, lesson or knowledge item.",
+          "remove": "Delete the condition at position {position, number}",
+          "removeAll": "Remove all position conditions",
+          "confirmTitle": "Remove all position conditions?",
+          "confirmDescription": "{count, plural, one {# position condition of this row will be removed from the draft.} other {# position conditions of this row will be removed from the draft.}}",
+          "confirmAction": "Remove conditions",
+          "skillNote": "Sub-question n of a passage must be the question for the skill at position n.",
+          "fixedOnly": "Position conditions only work with a fixed set size."
+        },
+        "totals": {
+          "title": "Totals from position conditions",
+          "item": "{label} {count, number}",
+          "byType": "By answer type: {items}",
+          "byDifficulty": "By difficulty: {items}",
+          "untyped": "{count, number} sub-questions have no answer type condition",
+          "undifficult": "{count, number} sub-questions have no difficulty condition",
+          "note": "Derived from the position conditions times the number of passages; for reference only."
+        },
+        "mapping": {
+          "badge": "Awaiting mapping ({pending, number}/{total, number} codes)",
+          "hint": "The row source has MAPID codes that do not exist on this system yet. Pick the nodes again in the row's MAPID rule or drop the pending code.",
+          "code": "{code} – {name}",
+          "drop": "Drop code {code}"
+        },
+        "errors": {
+          "KIND_ANSWER_TYPE_NOT_ALLOWED": "Question type {type} is not allowed for this exam kind",
+          "KIND_POINTS_FIXED": "Points per question are fixed at {points, number} for this exam kind",
+          "CHILD_CONDITION_SIZE_FIXED": "Position conditions need a fixed set size",
+          "CHILD_CONDITION_OUT_OF_SET": "Conditions at positions {positions} no longer exist with size {size, number}",
+          "CHILD_TYPE_COVERAGE": "Answer types do not cover positions {positions}",
+          "CHILD_DIFFICULTY_COVERAGE": "Difficulty does not cover positions {positions}",
+          "SET_SHAPE_MIXED": "A ranged set row cannot also state a fixed set count and size",
+          "SET_RANGE_INVALID": "Enter numbers from {min, number} to {max, number}, lower end first",
+          "SET_TOTAL_UNSPLITTABLE": "{reason, select, over {At most {most, number} questions with {maxSets, number} sets × {maxSize, number}} under {At least {least, number} questions with {minSets, number} sets × {minSize, number}} other {{total, number} questions cannot be split into {sets} sets of {size}}}",
+          "ROW_PERCENT_NOT_ALLOWED": "Rows of this subject cannot use a percentage count",
+          "CHILD_ANSWER_TYPE_MIXED": "A row with answer type conditions by position must leave the sub-question type as Any type"
+        }
+      },
       "rows": {
         "partName": {
           "MATH": "Mathematical Thinking",

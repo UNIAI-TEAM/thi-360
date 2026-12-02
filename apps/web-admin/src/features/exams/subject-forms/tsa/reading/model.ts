@@ -118,8 +118,8 @@ export type PositionChange =
   | { field: "label"; value: string | null }
   | { field: "nodeIds"; value: readonly string[] };
 
-const hasFilter = (condition: ChildCondition) =>
-  condition.answerType !== undefined || condition.difficultyCode !== undefined || condition.nodeIds.length > 0;
+const hasContent = (condition: ChildCondition) =>
+  condition.answerType !== undefined || condition.difficultyCode !== undefined || condition.nodeIds.length > 0 || condition.label !== undefined;
 
 /** Hình dạng mặc định của dạng theo luật kỳ (`unitShapes`): Một lựa chọn 4 phương án, Đúng/Sai 3 hoặc 4 mệnh đề. */
 function shapeOf(type: QuestionType, rules: ExamKindStructureRules | null): ItemShape | undefined {
@@ -131,7 +131,7 @@ function shapeOf(type: QuestionType, rules: ExamKindStructureRules | null): Item
 
 /**
  * Sửa một ô của bảng vị trí. Vị trí nằm trong một dải thì dải được tách; vị trí chưa có điều kiện thì thêm điều kiện mới.
- * Điều kiện không còn dạng, độ khó hay MAPID thì bị bỏ (nhãn kỹ năng không phải điều kiện lọc, D-18).
+ * Điều kiện không còn dạng, độ khó, MAPID hay nhãn kỹ năng thì bị bỏ.
  */
 export function editPosition(
   conditions: readonly ChildCondition[] | undefined,
@@ -166,7 +166,7 @@ export function editPosition(
       next.nodeIds = [...change.value];
       break;
   }
-  const kept = hasFilter(next) ? [next] : [];
+  const kept = hasContent(next) ? [next] : [];
   const result = index >= 0 ? [...split.slice(0, index), ...kept, ...split.slice(index + 1)] : [...split, ...kept];
   result.sort((a, b) => a.from - b.from || a.to - b.to);
   return result.length > 0 ? result : undefined;
@@ -240,7 +240,8 @@ export type ReadingRuleCode =
   | "SET_SHAPE_MIXED"
   | "SET_RANGE_INVALID"
   | "SET_TOTAL_UNSPLITTABLE"
-  | "ROW_PERCENT_NOT_ALLOWED";
+  | "ROW_PERCENT_NOT_ALLOWED"
+  | "STRUCTURE_FIELD_INVALID";
 
 export interface ReadingIssue extends BlockingIssue {
   code: ReadingRuleCode;
@@ -264,20 +265,23 @@ export function setPartition(sets: CountRange, size: CountRange, total: number):
 }
 
 /**
- * Luật lưu của dòng Đọc hiểu TSA trên bản đang soạn, cùng mã, đích và thứ tự với `KindStructureRuleSet.section`
- * cho từng dòng: dạng được phép, điểm, điều kiện vị trí, rồi chùm trong khoảng; sau cùng là dòng tỷ lệ.
+ * Luật lưu của dòng Đọc hiểu TSA trên bản đang soạn, cùng mã, đích và thứ tự với máy chủ: trước hết lỗi của validator
+ * (dòng chùm trộn dạng phải để trống dạng câu con, `ExamStructureValidator.validateTypedChildConditions`), rồi
+ * `KindStructureRuleSet.section` cho từng dòng: dạng được phép, điểm, điều kiện vị trí, chùm trong khoảng; sau cùng là dòng tỷ lệ.
  */
 export function readingIssues(section: ExamSection, rules: ExamKindStructureRules | null): ReadingIssue[] {
   const issues: ReadingIssue[] = [];
-  const add = (block: QuestionBlock, code: ReadingRuleCode, field: string, values: Record<string, string | number> = {}, position?: number) =>
+  const add = (block: QuestionBlock, code: ReadingRuleCode, field: string, values: Record<string, string | number> = {}, position?: number, messageCode: string = code) =>
     issues.push({
       code,
       sectionId: section.id,
       blockId: block.id,
       field,
       ...(position !== undefined ? { position } : {}),
-      message: { key: `reading.errors.${code}`, values },
+      message: { key: `reading.errors.${messageCode}`, values },
     });
+  const mixed = section.blocks.find((block) => block.childAnswerType && (block.childConditions ?? []).some((condition) => condition.answerType !== undefined));
+  if (mixed) add(mixed, "STRUCTURE_FIELD_INVALID", "blocks.childAnswerType", {}, undefined, "CHILD_ANSWER_TYPE_MIXED");
   const allowed = rules?.answerTypes;
   for (const block of section.blocks) {
     if (allowed) {
