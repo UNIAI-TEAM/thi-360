@@ -366,10 +366,14 @@ test.describe("Form Toán TSA (T13): tỷ lệ, vùng soạn đơn vị, mục t
     expect(saved.blocks).toHaveLength(3);
     expect(saved.blocks?.map((item) => item.questionCount)).toEqual([6, 3, 1]);
     for (const item of saved.blocks ?? []) {
-      const row = item as { positionRow?: unknown; positionRange?: unknown };
+      const row = item as { positionRow?: unknown };
       expect(row.positionRow).toBeFalsy();
-      expect(row.positionRange).toBeFalsy();
     }
+    expect(saved.blocks?.map((item) => (item as { positionRange?: unknown }).positionRange)).toEqual([
+      { from: 1, to: 6 },
+      { from: 7, to: 9 },
+      { from: 10, to: 10 },
+    ]);
     expect(saved.matrix?.byGrade?.map((item) => item.value)).toEqual([2, 3, 5]);
     expect(saved.matrix?.byDifficulty?.map((item) => item.value)).toEqual([1, 4, 4, 1]);
     const rules = (saved as { mapidRules?: Array<{ groupId?: string | null; nodeIds?: string[] }> }).mapidRules ?? [];
