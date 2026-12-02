@@ -7,6 +7,7 @@ import { resizeSets } from "../../../components/block-form";
 import { BlockNumberInput } from "../../../components/block-number-input";
 import { ChoiceCardGroup } from "../../../components/choice-card-group";
 import { isSetBlock } from "../../../matrix";
+import { configuredCount, configuredSets } from "../../../row-counts";
 import { allowedAnswerTypes } from "../../../structure-rules";
 import type { MapidRule } from "../../../types";
 import type { KindRowPanelProps } from "../../kind-panel-types";
@@ -52,7 +53,8 @@ function ReadingSetPanel({ block, section, rules, axes, labels, reference, rawIn
   const text = (issue: ReadingIssue | undefined) => (issue?.message ? tTsa(issue.message.key, issue.message.values) : undefined);
   const conditions = block.childConditions ?? [];
   const cells = positionCells(block);
-  const size = block.setSize;
+  const sets = configuredSets(block);
+  const size = sets.size;
 
   const raw = (field: string, code: string | null, value = "") => {
     if (code) rawInputs.set({ sectionId: section.id, blockId: block.id, field, text: value, code });
@@ -124,10 +126,10 @@ function ReadingSetPanel({ block, section, rules, axes, labels, reference, rawIn
               <BlockNumberInput
                 {...controlProps}
                 data-form-field="setCount"
-                value={block.setCount ?? 0}
+                value={sets.count ?? 0}
                 rawText={rawText("setCount")}
                 onInvalidChange={(invalid, value) => raw("setCount", invalid ? "invalidNumber" : null, value)}
-                onValueChange={(value) => onBlockChange(resizeSets(block, value, block.setSize ?? 0).patch)}
+                onValueChange={(value) => onBlockChange(resizeSets(block, value, sets.size ?? 0).patch)}
               />
             )}
           </FormField>
@@ -136,15 +138,15 @@ function ReadingSetPanel({ block, section, rules, axes, labels, reference, rawIn
               <BlockNumberInput
                 {...controlProps}
                 data-form-field="setSize"
-                value={block.setSize ?? 0}
+                value={sets.size ?? 0}
                 rawText={rawText("setSize")}
                 onInvalidChange={(invalid, value) => raw("setSize", invalid ? "invalidNumber" : null, value)}
-                onValueChange={(value) => onBlockChange(resizeSets(block, block.setCount ?? 0, value).patch)}
+                onValueChange={(value) => onBlockChange(resizeSets(block, sets.count ?? 0, value).patch)}
               />
             )}
           </FormField>
           <p className="self-end pb-2 text-body text-text-secondary" data-tsa-reading-fixed-total>
-            {t("fixed.total", { count: (block.setCount ?? 0) * (block.setSize ?? 0) })}
+            {t("fixed.total", { count: (sets.count ?? 0) * (sets.size ?? 0) })}
           </p>
         </div>
       )}
@@ -175,7 +177,7 @@ function ReadingSetPanel({ block, section, rules, axes, labels, reference, rawIn
               <BlockNumberInput
                 {...controlProps}
                 data-form-field="questionCount"
-                value={block.questionCount ?? 0}
+                value={configuredCount(block) ?? 0}
                 rawText={rawText(COUNT_FIELD)}
                 onInvalidChange={(invalid, value) => raw(COUNT_FIELD, invalid ? "invalidNumber" : null, value)}
                 onValueChange={(value) => onBlockChange({ questionCount: value })}

@@ -1,6 +1,6 @@
 import type { QuestionType } from "@/features/content/types";
 import { isSetBlock } from "../../../matrix";
-import { configuredCount } from "../../../row-counts";
+import { configuredCount, configuredSets } from "../../../row-counts";
 import type { ChildCondition, CountRange, ExamKindStructureRules, ExamSection, ItemShape, QuestionBlock } from "../../../types";
 import type { BlockingIssue, FormBlockingRule } from "../../blocking";
 import { readSetFields, setFieldsToBlockPatch, type SetFieldsValue } from "../set-fields";
@@ -16,14 +16,15 @@ type SetShape = Pick<QuestionBlock, "setCount" | "setSize" | "setCountRange" | "
 
 export function setFormOf(block: SetShape): SetForm {
   if (block.setCountRange || block.setSizeRange) return "RANGED";
-  if (block.setCount !== null || block.setSize !== null) return "FIXED";
+  const sets = configuredSets(block);
+  if (sets.count !== null || sets.size !== null) return "FIXED";
   return "FLEXIBLE";
 }
 
 /** Bản vá khi đổi cách khai chùm. Không bao giờ đụng `childConditions` hay `slots`: lỗi vị trí báo tại ô, người dùng tự xóa. */
 export function setFormPatch(block: QuestionBlock, form: SetForm): Partial<QuestionBlock> {
   const fields = readSetFields(block);
-  const total = configuredCount(block) ?? block.questionCount;
+  const total = configuredCount(block);
   switch (form) {
     case "FLEXIBLE":
       return { setCount: null, setSize: null, setCountRange: undefined, setSizeRange: undefined, questionCount: total };
@@ -60,7 +61,7 @@ export function setFieldsPatch(block: QuestionBlock, form: SetForm, value: SetFi
     setSize: null,
     setCountRange: { min: value.setCountMin ?? count.min, max: value.setCountMax ?? count.max },
     setSizeRange: { min: value.setSizeMin ?? size.min, max: value.setSizeMax ?? size.max },
-    questionCount: value.questionCount ?? block.questionCount,
+    questionCount: value.questionCount ?? configuredCount(block),
   };
 }
 
@@ -80,9 +81,9 @@ export interface PositionCell {
 const covers = (condition: ChildCondition, position: number) => condition.from <= position && position <= condition.to;
 
 /** Bảng vị trí: 1 đến cỡ chùm cố định, kéo dài tới vị trí cuối có điều kiện để thấy điều kiện ngoài cỡ. */
-export function positionCells(block: Pick<QuestionBlock, "childConditions" | "setSize">): PositionCell[] {
+export function positionCells(block: Pick<QuestionBlock, "childConditions" | "setCount" | "setSize">): PositionCell[] {
   const conditions = block.childConditions ?? [];
-  const size = block.setSize ?? 0;
+  const size = configuredSets(block).size ?? 0;
   const last = conditions.reduce((max, condition) => Math.max(max, condition.from, condition.to), size);
   return Array.from({ length: last }, (_, offset) => {
     const position = offset + 1;
@@ -129,9 +130,25 @@ function shapeOf(type: QuestionType, rules: ExamKindStructureRules | null): Item
   return undefined;
 }
 
+/** Gộp mọi điều kiện ở đúng một vị trí thành một: dạng (kèm hình dạng), độ khó, nhãn đầu tiên, MAPID gộp không trùng. */
+function mergeAt(conditions: readonly ChildCondition[], position: number): ChildCondition {
+  const merged: ChildCondition = { from: position, to: position, nodeIds: [...new Set(conditions.flatMap((condition) => condition.nodeIds))] };
+  const typed = conditions.find((condition) => condition.answerType !== undefined);
+  if (typed) {
+    merged.answerType = typed.answerType;
+    if (typed.itemShape) merged.itemShape = typed.itemShape;
+  }
+  const difficultyCode = conditions.find((condition) => condition.difficultyCode !== undefined)?.difficultyCode;
+  if (difficultyCode !== undefined) merged.difficultyCode = difficultyCode;
+  const label = conditions.find((condition) => condition.label !== undefined)?.label;
+  if (label !== undefined) merged.label = label;
+  return merged;
+}
+
 /**
- * Sửa một ô của bảng vị trí. Vị trí nằm trong một dải thì dải được tách; vị trí chưa có điều kiện thì thêm điều kiện mới.
- * Điều kiện không còn dạng, độ khó, MAPID hay nhãn kỹ năng thì bị bỏ.
+ * Sửa một ô của bảng vị trí. Vị trí nằm trong một dải thì dải được tách; các điều kiện cùng phủ vị trí đó (ví dụ một dải
+ * dạng và độ khó cùng một điều kiện chỉ MAPID) gộp thành một điều kiện của vị trí rồi mới sửa, nên ô sửa đúng thứ người
+ * dùng thấy. Điều kiện không còn dạng, độ khó, MAPID hay nhãn kỹ năng thì bị bỏ.
  */
 export function editPosition(
   conditions: readonly ChildCondition[] | undefined,
@@ -140,9 +157,7 @@ export function editPosition(
   rules: ExamKindStructureRules | null,
 ): ChildCondition[] | undefined {
   const split = isolate(conditions ?? [], position);
-  const index = split.findIndex((condition) => condition.from === position && condition.to === position);
-  const current: ChildCondition = index >= 0 ? split[index]! : { from: position, to: position, nodeIds: [] };
-  const next: ChildCondition = { ...current };
+  const next = mergeAt(split.filter((condition) => covers(condition, position)), position);
   switch (change.field) {
     case "answerType": {
       delete next.answerType;
@@ -166,8 +181,7 @@ export function editPosition(
       next.nodeIds = [...change.value];
       break;
   }
-  const kept = hasContent(next) ? [next] : [];
-  const result = index >= 0 ? [...split.slice(0, index), ...kept, ...split.slice(index + 1)] : [...split, ...kept];
+  const result = [...split.filter((condition) => !covers(condition, position)), ...(hasContent(next) ? [next] : [])];
   result.sort((a, b) => a.from - b.from || a.to - b.to);
   return result.length > 0 ? result : undefined;
 }
@@ -193,13 +207,15 @@ export function readingTotals(section: Pick<ExamSection, "blocks">): ReadingTota
   let untypedChildren = 0;
   let undifficultChildren = 0;
   for (const block of section.blocks) {
-    if (block.omitted === true || !isSetBlock(block) || block.setCount === null || block.setSize === null) continue;
+    if (block.omitted === true || !isSetBlock(block)) continue;
+    const sets = configuredSets(block).count;
+    if (sets === null || configuredSets(block).size === null) continue;
     for (const cell of positionCells(block)) {
       if (cell.outside) continue;
-      if (cell.answerType) byType.set(cell.answerType, (byType.get(cell.answerType) ?? 0) + block.setCount);
-      else untypedChildren += block.setCount;
-      if (cell.difficultyCode) byDifficulty.set(cell.difficultyCode, (byDifficulty.get(cell.difficultyCode) ?? 0) + block.setCount);
-      else undifficultChildren += block.setCount;
+      if (cell.answerType) byType.set(cell.answerType, (byType.get(cell.answerType) ?? 0) + sets);
+      else untypedChildren += sets;
+      if (cell.difficultyCode) byDifficulty.set(cell.difficultyCode, (byDifficulty.get(cell.difficultyCode) ?? 0) + sets);
+      else undifficultChildren += sets;
     }
   }
   return { byType, byDifficulty, untypedChildren, undifficultChildren };
@@ -215,15 +231,19 @@ export function pendingMapping(section: Pick<ExamSection, "mapidRules">, blockId
 
 const span = (first: number, last: number) => (first === last ? String(first) : `${first}–${last}`);
 
-/** Dải vị trí 1..size không được đúng một điều kiện phủ (cùng cách tính với `KindStructureRuleSet.notCoveredOnce`). */
+/**
+ * Dải vị trí 1..size không được đúng một điều kiện phủ, xét theo đầu mút các dải như
+ * `KindStructureRuleSet.notCoveredOnce`, nên không phụ thuộc độ lớn của `size`.
+ */
 export function notCoveredOnce(conditions: readonly ChildCondition[], size: number): string[] {
+  const starts = [...new Set([1, size + 1, ...conditions.flatMap((condition) => [condition.from, condition.to + 1])])].sort((a, b) => a - b);
   const wrong: string[] = [];
   let open: number | null = null;
-  for (let position = 1; position <= size + 1; position++) {
-    const once = position > size || conditions.filter((condition) => covers(condition, position)).length === 1;
-    if (!once && open === null) open = position;
+  for (const start of starts) {
+    const once = start > size || conditions.filter((condition) => covers(condition, start)).length === 1;
+    if (!once && open === null) open = start;
     if (once && open !== null) {
-      wrong.push(span(open, position - 1));
+      wrong.push(span(open, start - 1));
       open = null;
     }
   }
@@ -308,11 +328,12 @@ export function readingIssues(section: ExamSection, rules: ExamKindStructureRule
       add(block, "KIND_POINTS_FIXED", "requiredPointsPerQuestion", { points });
     }
     const conditions = block.childConditions ?? [];
+    const declared = configuredSets(block);
     if (conditions.length > 0) {
-      if (block.setSize === null) {
+      if (declared.size === null) {
         add(block, "CHILD_CONDITION_SIZE_FIXED", "childConditions");
       } else {
-        const size = block.setSize;
+        const size = declared.size;
         const last = conditions.reduce((max, condition) => Math.max(max, condition.from, condition.to), 0);
         if (last > size) add(block, "CHILD_CONDITION_OUT_OF_SET", "setSize", { positions: span(size + 1, last), size });
         if (rules?.childDifficultyFullCoverage) {
@@ -326,7 +347,7 @@ export function readingIssues(section: ExamSection, rules: ExamKindStructureRule
       }
     }
     if (block.omitted !== true && (block.setCountRange || block.setSizeRange)) {
-      if (!isSetBlock(block) || block.setCount !== null || block.setSize !== null) {
+      if (!isSetBlock(block) || declared.count !== null || declared.size !== null) {
         add(block, "SET_SHAPE_MIXED", "setCountRange");
       } else if (!within(block.setCountRange, SET_COUNT_BOUND)) {
         add(block, "SET_RANGE_INVALID", "setCountRange", { min: SET_COUNT_BOUND.min, max: SET_COUNT_BOUND.max });
@@ -335,7 +356,7 @@ export function readingIssues(section: ExamSection, rules: ExamKindStructureRule
       } else {
         const sets = block.setCountRange!;
         const size = block.setSizeRange!;
-        const total = block.questionCount;
+        const total = configuredCount(block);
         if (total === null || total < 1 || setPartition(sets, size, total) === null) {
           const most = sets.max * size.max;
           const least = sets.min * size.min;
