@@ -138,6 +138,9 @@ android {
             kotlin.directories.add(openApiGeneratedDir.get().dir("src/main/kotlin").asFile.path)
             assets.directories.add(legalGeneratedAssetsDir.get().asFile.path)
         }
+        getByName("test") {
+            resources.directories.add(rootProject.file("../../contracts/question").path)
+        }
         getByName("androidTest") {
             assets.directories.add(richTextAndroidTestAssetsDir.get().asFile.path)
         }
