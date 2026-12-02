@@ -450,7 +450,9 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
         assertThat(parts).hasSize(3);
 
         List<AttemptItem> allItems = loadOrderedItems(attempt.getId(), parts);
-        assertThat(allItems).hasSize(100);
+        // Each set also stores a container row (QUESTION_SET) that is never answered nor scored.
+        assertThat(allItems).filteredOn(i -> i.getQuestionType() == QuestionType.QUESTION_SET).hasSize(6);
+        assertThat(allItems).filteredOn(i -> i.getQuestionType() != QuestionType.QUESTION_SET).hasSize(100);
 
         Map<UUID, AnswerValue> answersByItemId = new LinkedHashMap<>();
         for (AttemptItem item : allItems) {
