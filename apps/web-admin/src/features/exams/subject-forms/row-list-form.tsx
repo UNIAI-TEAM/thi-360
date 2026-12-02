@@ -664,6 +664,7 @@ export function RowListForm({
           matrixUnitSlot={panels && panelProps ? <panels.MatrixUnit {...panelProps} /> : undefined}
           onChange={onChange}
         />
+        {panels?.TopicMatrix && panelProps && <panels.TopicMatrix {...panelProps} />}
       </SubjectFormHeader>
     </div>
   );

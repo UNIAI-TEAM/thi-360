@@ -54,6 +54,8 @@ export interface SubjectPanels {
   AnswerQuotas: KindPanel;
   /** Chỗ của công tắc đơn vị ở bảng ma trận môn. */
   MatrixUnit: KindPanel;
+  /** Sau khối phân bổ lớp × độ khó: bảng chuyên đề × độ khó của môn (D-127). Không khai thì màn giữ như cũ. */
+  TopicMatrix?: KindPanel;
 }
 
 export type KindPanels = Readonly<Record<string, Readonly<Record<string, SubjectPanels>>>>;
