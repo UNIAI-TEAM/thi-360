@@ -1,0 +1,47 @@
+{
+  "entitlementId" : "01a23503-c881-7d4f-a447-b6106fdabb39",
+  "examId" : "bc610cf2-4788-4aac-a807-3e131c30f6d4",
+  "examCode" : "TSA-bc610cf2",
+  "examName" : "Fixture TSA-bc610cf2",
+  "examKind" : {
+    "id" : "00000000-0000-7000-8400-000000000110",
+    "code" : "TSA",
+    "nameVi" : "Đánh giá tư duy ĐH Bách khoa Hà Nội (TSA)",
+    "nameEn" : "HUST Thinking Skills Assessment (TSA)"
+  },
+  "scope" : "PART",
+  "partCode" : "DOC_HIEU",
+  "subject" : null,
+  "buildMode" : "STANDARD",
+  "grantSource" : {
+    "source" : "PURCHASE",
+    "orderCode" : "ORD-ECE00B8F26DD",
+    "grantedAt" : "2026-12-02T04:29:30.117307Z"
+  },
+  "instructions" : null,
+  "timing" : "PER_PART",
+  "durationMinutes" : 30,
+  "navigationMode" : "SEQUENTIAL",
+  "attemptsLeft" : 2,
+  "servingStatus" : "PUBLISHED",
+  "openAttempt" : null,
+  "omittedGroups" : [ ],
+  "parts" : [ {
+    "partCode" : "tsa-p2",
+    "ord" : 0,
+    "name" : "Tư duy Đọc hiểu",
+    "required" : true,
+    "choiceTiming" : "NONE",
+    "durationMinutes" : 30,
+    "questionCount" : 20,
+    "maxPoints" : 20
+  } ],
+  "preChoice" : null,
+  "afterStartChoices" : [ ],
+  "answerFormats" : [ "QUESTION_SET" ],
+  "listeningPolicy" : null,
+  "scoringPresentation" : {
+    "wholeItem" : [ "TRUE_FALSE", "MATCHING" ],
+    "matchingLabel" : "DRAG_DROP"
+  }
+}

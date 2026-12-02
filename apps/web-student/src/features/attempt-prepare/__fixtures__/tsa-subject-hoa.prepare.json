@@ -1,0 +1,52 @@
+{
+  "entitlementId" : "01a23503-c7f9-728a-8500-5d837487b6c2",
+  "examId" : "d89d5e5b-0193-4ed3-9618-31eb7ae1ed32",
+  "examCode" : "TSA-d89d5e5b",
+  "examName" : "Fixture TSA-d89d5e5b",
+  "examKind" : {
+    "id" : "00000000-0000-7000-8400-000000000110",
+    "code" : "TSA",
+    "nameVi" : "Đánh giá tư duy ĐH Bách khoa Hà Nội (TSA)",
+    "nameEn" : "HUST Thinking Skills Assessment (TSA)"
+  },
+  "scope" : "SUBJECT",
+  "partCode" : null,
+  "subject" : {
+    "id" : "00000000-0000-7000-8200-000000000205",
+    "code" : "HOA",
+    "nameVi" : "Hóa học",
+    "nameEn" : "Chemistry"
+  },
+  "buildMode" : "STANDARD",
+  "grantSource" : {
+    "source" : "PURCHASE",
+    "orderCode" : "ORD-2975E7BBA360",
+    "grantedAt" : "2026-12-02T04:29:29.981204Z"
+  },
+  "instructions" : null,
+  "timing" : "PER_PART",
+  "durationMinutes" : 20,
+  "navigationMode" : "SEQUENTIAL",
+  "attemptsLeft" : 2,
+  "servingStatus" : "PUBLISHED",
+  "openAttempt" : null,
+  "omittedGroups" : [ ],
+  "parts" : [ {
+    "partCode" : "tsa-hoa-p",
+    "ord" : 0,
+    "name" : "Hóa học",
+    "required" : true,
+    "choiceTiming" : "NONE",
+    "durationMinutes" : 20,
+    "questionCount" : 13,
+    "maxPoints" : 13
+  } ],
+  "preChoice" : null,
+  "afterStartChoices" : [ ],
+  "answerFormats" : [ "QUESTION_SET" ],
+  "listeningPolicy" : null,
+  "scoringPresentation" : {
+    "wholeItem" : [ "TRUE_FALSE", "MATCHING" ],
+    "matchingLabel" : "DRAG_DROP"
+  }
+}

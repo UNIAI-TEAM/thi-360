@@ -1,0 +1,65 @@
+{
+  "entitlementId" : "01a23503-c6ce-7239-ae78-52dfbcbc7b8f",
+  "examId" : "1a891649-dd51-4c0d-bdc9-e4d599d04eac",
+  "examCode" : "TSA-1a891649",
+  "examName" : "Fixture TSA-1a891649",
+  "examKind" : {
+    "id" : "00000000-0000-7000-8400-000000000110",
+    "code" : "TSA",
+    "nameVi" : "Đánh giá tư duy ĐH Bách khoa Hà Nội (TSA)",
+    "nameEn" : "HUST Thinking Skills Assessment (TSA)"
+  },
+  "scope" : "FULL",
+  "partCode" : null,
+  "subject" : null,
+  "buildMode" : "STANDARD",
+  "grantSource" : {
+    "source" : "PURCHASE",
+    "orderCode" : "ORD-4EF623567284",
+    "grantedAt" : "2026-12-02T04:29:29.707420Z"
+  },
+  "instructions" : null,
+  "timing" : "PER_PART",
+  "durationMinutes" : 145,
+  "navigationMode" : "SEQUENTIAL",
+  "attemptsLeft" : 2,
+  "servingStatus" : "PUBLISHED",
+  "openAttempt" : null,
+  "omittedGroups" : [ ],
+  "parts" : [ {
+    "partCode" : "tsa-p1",
+    "ord" : 0,
+    "name" : "Tư duy Toán học",
+    "required" : true,
+    "choiceTiming" : "NONE",
+    "durationMinutes" : 55,
+    "questionCount" : 39,
+    "maxPoints" : 39
+  }, {
+    "partCode" : "tsa-p2",
+    "ord" : 1,
+    "name" : "Tư duy Đọc hiểu",
+    "required" : true,
+    "choiceTiming" : "NONE",
+    "durationMinutes" : 30,
+    "questionCount" : 20,
+    "maxPoints" : 20
+  }, {
+    "partCode" : "tsa-p3",
+    "ord" : 2,
+    "name" : "Tư duy Khoa học",
+    "required" : true,
+    "choiceTiming" : "NONE",
+    "durationMinutes" : 60,
+    "questionCount" : 40,
+    "maxPoints" : 40
+  } ],
+  "preChoice" : null,
+  "afterStartChoices" : [ ],
+  "answerFormats" : [ "SINGLE_CHOICE", "SHORT_ANSWER", "TRUE_FALSE", "MATCHING", "QUESTION_SET" ],
+  "listeningPolicy" : null,
+  "scoringPresentation" : {
+    "wholeItem" : [ "TRUE_FALSE", "MATCHING" ],
+    "matchingLabel" : "DRAG_DROP"
+  }
+}
