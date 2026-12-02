@@ -1,30 +1,45 @@
 package vn.unicom.thi360.feature.question
 
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -186,5 +201,291 @@ class MatchingRestoreTest {
         composeRule.onNodeWithTag(QuestionTestTags.matchTrayPlaceholder("o1")).assertIsDisplayed()
         composeRule.onNodeWithTag(QuestionTestTags.matchTrayPlaceholder("o4")).assertIsDisplayed()
         composeRule.onNodeWithTag(QuestionTestTags.matchCard("o2")).assertIsDisplayed().assertIsNotSelected()
+    }
+
+    @Test
+    fun activityRecreatePreservesSavedPairsWithoutExtraOnAnswer() {
+        val item = sampleItem()
+        var persistedJson = ""
+        val emitted = mutableListOf<AnswerValue>()
+        val beforeActivity = currentActivity()
+
+        mountMatchingContent(item = item, initialAnswer = null) { ans ->
+            persistedJson = AnswerValues.encodeToJson(ans)
+            emitted.add(ans)
+        }
+
+        pairByTwoTap("o1", "m1")
+        pairByTwoTap("o3", "m2")
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_COUNTER).performScrollTo()
+        composeRule.onNodeWithTag(QuestionTestTags.matchCard("o4")).performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(2, emitted.size)
+        assertTrue(persistedJson.isNotEmpty())
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_COUNTER).assertTextEquals("Đã ghép 2/4 mục")
+        composeRule.onNodeWithTag(QuestionTestTags.matchCard("o4")).assertIsSelected()
+
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitForIdle()
+
+        val recreatedActivity = currentActivity()
+        assertNotSame(beforeActivity, recreatedActivity)
+
+        val restoredAnswer = AnswerValues.decodeFromJson(persistedJson) as MatchingAnswer
+        mountMatchingContent(item = item, initialAnswer = restoredAnswer) { ans ->
+            persistedJson = AnswerValues.encodeToJson(ans)
+            emitted.add(ans)
+        }
+        composeRule.waitForIdle()
+
+        assertRestoredMatchingState(expectedEmittedCount = 2, emitted = emitted)
+
+        pairByTwoTap("o2", "m3")
+        assertEquals(3, emitted.size)
+        assertEquals(
+            MatchingAnswer(linkedMapOf("m1" to "o1", "m2" to "o3", "m3" to "o2")),
+            emitted.last(),
+        )
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_COUNTER)
+            .performScrollTo()
+            .assertTextEquals("Đã ghép 3/4 mục")
+    }
+
+    @Test
+    fun orientationChangeLandscapeAndBackToPortraitPreservesSavedPairsWithoutExtraOnAnswer() {
+        val item = sampleItem()
+        var persistedJson = ""
+        val emitted = mutableListOf<AnswerValue>()
+
+        try {
+            if (currentActivity().resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT) {
+                rotateAndAwaitRecreate(
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+                    expectedConfigOrientation = Configuration.ORIENTATION_PORTRAIT,
+                )
+            }
+
+            val portraitActivity = currentActivity()
+            assertEquals(
+                Configuration.ORIENTATION_PORTRAIT,
+                portraitActivity.resources.configuration.orientation,
+            )
+
+            mountMatchingContent(item = item, initialAnswer = null) { ans ->
+                persistedJson = AnswerValues.encodeToJson(ans)
+                emitted.add(ans)
+            }
+
+            pairByTwoTap("o1", "m1")
+            pairByTwoTap("o3", "m2")
+            composeRule.onNodeWithTag(QuestionTestTags.MATCH_COUNTER).performScrollTo()
+            composeRule.onNodeWithTag(QuestionTestTags.matchCard("o4")).performScrollTo().performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(2, emitted.size)
+            assertTrue(persistedJson.isNotEmpty())
+            composeRule.onNodeWithTag(QuestionTestTags.MATCH_COUNTER).assertTextEquals("Đã ghép 2/4 mục")
+
+            val landscapeActivity = rotateAndAwaitRecreate(
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+                expectedConfigOrientation = Configuration.ORIENTATION_LANDSCAPE,
+            )
+            assertNotSame(portraitActivity, landscapeActivity)
+            assertEquals(
+                Configuration.ORIENTATION_LANDSCAPE,
+                landscapeActivity.resources.configuration.orientation,
+            )
+
+            mountMatchingContent(
+                item = item,
+                initialAnswer = AnswerValues.decodeFromJson(persistedJson) as MatchingAnswer,
+            ) { ans ->
+                persistedJson = AnswerValues.encodeToJson(ans)
+                emitted.add(ans)
+            }
+            composeRule.waitForIdle()
+
+            assertRestoredMatchingState(expectedEmittedCount = 2, emitted = emitted)
+
+            val restoredPortraitActivity = rotateAndAwaitRecreate(
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+                expectedConfigOrientation = Configuration.ORIENTATION_PORTRAIT,
+            )
+            assertNotSame(landscapeActivity, restoredPortraitActivity)
+            assertEquals(
+                Configuration.ORIENTATION_PORTRAIT,
+                restoredPortraitActivity.resources.configuration.orientation,
+            )
+
+            mountMatchingContent(
+                item = item,
+                initialAnswer = AnswerValues.decodeFromJson(persistedJson) as MatchingAnswer,
+            ) { ans ->
+                persistedJson = AnswerValues.encodeToJson(ans)
+                emitted.add(ans)
+            }
+            composeRule.waitForIdle()
+
+            assertRestoredMatchingState(expectedEmittedCount = 2, emitted = emitted)
+
+            pairByTwoTap("o2", "m3")
+            assertEquals(3, emitted.size)
+            assertEquals(
+                MatchingAnswer(linkedMapOf("m1" to "o1", "m2" to "o3", "m3" to "o2")),
+                emitted.last(),
+            )
+            composeRule.onNodeWithTag(QuestionTestTags.MATCH_COUNTER)
+                .performScrollTo()
+                .assertTextEquals("Đã ghép 3/4 mục")
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                resumedComponentActivityOnMain()?.requestedOrientation =
+                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+        }
+    }
+
+    private fun mountMatchingContent(
+        item: QuestionItem.Matching,
+        initialAnswer: MatchingAnswer?,
+        onSaved: (MatchingAnswer) -> Unit,
+    ) {
+        composeRule.setContent {
+            var currentAnswer by remember(item.id, initialAnswer) {
+                mutableStateOf<AnswerValue?>(initialAnswer)
+            }
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                CompositionLocalProvider(LocalFormulaEngine provides SourceBoxFormulaEngine()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Thi360Theme.colors.bgPage)
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp),
+                    ) {
+                        QuestionView(
+                            item = item,
+                            answer = currentAnswer,
+                            mode = QuestionMode.Answering,
+                            onAnswer = { value ->
+                                val matching = value as MatchingAnswer
+                                currentAnswer = matching
+                                onSaved(matching)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun pairByTwoTap(cardId: String, slotId: String) {
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_COUNTER).performScrollTo()
+        composeRule.onNodeWithTag(QuestionTestTags.matchCard(cardId)).performScrollTo().performClick()
+        composeRule.onNodeWithTag(QuestionTestTags.matchSlot(slotId)).performScrollTo().performClick()
+        composeRule.waitForIdle()
+    }
+
+    private fun currentActivity(): ComponentActivity {
+        var current: ComponentActivity? = null
+        composeRule.activityRule.scenario.onActivity { activity ->
+            current = activity
+        }
+        return requireNotNull(current)
+    }
+
+    private fun resumedComponentActivityOnMain(): ComponentActivity? =
+        ActivityLifecycleMonitorRegistry.getInstance()
+            .getActivitiesInStage(Stage.RESUMED)
+            .filterIsInstance<ComponentActivity>()
+            .lastOrNull()
+
+    private fun resumedComponentActivity(): ComponentActivity? {
+        var resumed: ComponentActivity? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            resumed = resumedComponentActivityOnMain()
+        }
+        return resumed
+    }
+
+    private fun rotateAndAwaitRecreate(
+        requestedOrientation: Int,
+        expectedConfigOrientation: Int,
+    ): ComponentActivity {
+        val before = currentActivity()
+        composeRule.activityRule.scenario.onActivity { activity ->
+            activity.requestedOrientation = requestedOrientation
+        }
+        val deadline = SystemClock.uptimeMillis() + 10_000L
+        var rotated: ComponentActivity? = null
+        while (SystemClock.uptimeMillis() < deadline) {
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            val candidate = resumedComponentActivity()
+            if (
+                candidate != null &&
+                candidate !== before &&
+                candidate.resources.configuration.orientation == expectedConfigOrientation
+            ) {
+                rotated = candidate
+                break
+            }
+            Thread.sleep(50L)
+        }
+        val newActivity = rotated ?: throw AssertionError(
+            "Timed out waiting for Activity recreate with orientation=$expectedConfigOrientation",
+        )
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+        composeRule.waitForIdle()
+        return newActivity
+    }
+
+    private fun assertRestoredMatchingState(
+        expectedEmittedCount: Int,
+        emitted: List<AnswerValue>,
+    ) {
+        assertEquals(expectedEmittedCount, emitted.size)
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_COUNTER)
+            .performScrollTo()
+            .assertTextEquals("Đã ghép 2/4 mục")
+
+        composeRule.onNodeWithTag(QuestionTestTags.matchCard("o1")).assertDoesNotExist()
+        composeRule.onNodeWithTag(QuestionTestTags.matchCard("o3")).assertDoesNotExist()
+        composeRule.onNodeWithTag(QuestionTestTags.matchTrayPlaceholder("o1"))
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(QuestionTestTags.matchTrayPlaceholder("o3"))
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(QuestionTestTags.matchCard("o2"))
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsNotSelected()
+        composeRule.onNodeWithTag(QuestionTestTags.matchCard("o4"))
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsNotSelected()
+
+        composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m1"))
+            .performScrollTo()
+            .assert(hasContentDescription("Mục 1, đã ghép a", substring = true))
+        composeRule.onNodeWithTag(QuestionTestTags.matchClear("m1"))
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m2"))
+            .performScrollTo()
+            .assert(hasContentDescription("Mục 2, đã ghép c", substring = true))
+        composeRule.onNodeWithTag(QuestionTestTags.matchClear("m2"))
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m3"))
+            .performScrollTo()
+            .assert(hasContentDescription("Mục 3, chưa ghép", substring = true))
+        composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m4"))
+            .performScrollTo()
+            .assert(hasContentDescription("Mục 4, chưa ghép", substring = true))
     }
 }
