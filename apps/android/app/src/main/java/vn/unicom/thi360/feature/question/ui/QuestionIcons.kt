@@ -186,23 +186,30 @@ internal object QuestionIcons {
         }.build()
     }
 
-    val ChevronDown: ImageVector by lazy {
+    val DragHandle: ImageVector by lazy {
         ImageVector.Builder(
-            name = "QuestionChevronDown",
+            name = "QuestionDragHandle",
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
             viewportHeight = 24f,
         ).apply {
-            path(
-                stroke = SolidColor(Color.Black),
-                strokeLineWidth = 2.2f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-            ) {
-                moveTo(6f, 9f)
-                lineTo(12f, 15f)
-                lineTo(18f, 9f)
+            val dots = listOf(
+                9f to 6f,
+                15f to 6f,
+                9f to 12f,
+                15f to 12f,
+                9f to 18f,
+                15f to 18f,
+            )
+            path(fill = SolidColor(Color.Black)) {
+                val r = 1.6f
+                for ((cx, cy) in dots) {
+                    moveTo(cx - r, cy)
+                    arcToRelative(r, r, 0f, true, false, 2f * r, 0f)
+                    arcToRelative(r, r, 0f, true, false, -2f * r, 0f)
+                    close()
+                }
             }
         }.build()
     }

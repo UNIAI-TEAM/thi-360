@@ -27,10 +27,14 @@ object QuestionTestTags {
     fun tfFalse(statementId: String): String = "question_tf_false_$statementId"
 
     const val MATCH_COUNTER = "question_match_counter"
-    fun matchSelector(leftId: String): String = "question_match_selector_$leftId"
+    const val MATCH_TRAY = "question_match_tray"
+    const val MATCH_SLOTS = "question_match_slots"
+    const val MATCH_LIVE_STATUS = "question_match_live_status"
+    const val MATCH_DRAG_OVERLAY = "question_match_drag_overlay"
+    fun matchCard(rightId: String): String = "question_match_card_$rightId"
+    fun matchTrayPlaceholder(rightId: String): String = "question_match_tray_placeholder_$rightId"
+    fun matchSlot(leftId: String): String = "question_match_slot_$leftId"
     fun matchClear(leftId: String): String = "question_match_clear_$leftId"
-    const val MATCH_PICKER_DIALOG = "question_match_picker_dialog"
-    fun matchPickerOption(rightId: String): String = "question_match_picker_option_$rightId"
 
     const val ESSAY_TOOLBAR = "question_essay_toolbar"
     const val ESSAY_BTN_BOLD = "question_essay_btn_bold"
