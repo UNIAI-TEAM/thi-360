@@ -1,0 +1,6 @@
+{
+  "issue": "UNI-2820",
+  "commit": "6fded3780b70e5a62da4d2318cc79bf1dfd33dd1",
+  "source": "contracts/mobile/openapi-mobile.json",
+  "sha256": "4cc416b15b6ebb30141a3ed7c4fa0a3942ca0ce8004fbd7c3b57db8b260e69e7"
+}

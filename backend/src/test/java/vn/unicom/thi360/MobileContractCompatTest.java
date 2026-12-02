@@ -91,6 +91,43 @@ class MobileContractCompatTest {
         assertThat(findBreakingChanges(baseline, optionalAddition)).isEmpty();
     }
 
+    @Test
+    void currentMobileContractIsBackwardCompatibleWithPinnedUni2820AndExposesTsaOptionalFields() throws Exception {
+        JsonNode pinned = loadPinnedUni2820();
+        JsonNode current = loadCurrent();
+
+        assertThat(pinned.path("paths").size()).isPositive();
+        assertThat(pinned.path("components").path("schemas").size()).isPositive();
+        assertThat(findBreakingChanges(pinned, current)).isEmpty();
+
+        JsonNode currSchemas = current.path("components").path("schemas");
+        assertOptionalProperty(currSchemas, "StartAttemptResponse", "shortage");
+        assertOptionalProperty(currSchemas, "AttemptStateResponse", "shortage");
+        assertOptionalProperty(currSchemas, "AttemptPrepareResponse", "scoringPresentation");
+        assertOptionalProperty(currSchemas, "AttemptStateResponse", "scoringPresentation");
+        assertOptionalProperty(currSchemas, "AttemptResultResponse", "scoringPresentation");
+        assertOptionalProperty(currSchemas, "AttemptReviewResponse", "scoringPresentation");
+        assertOptionalProperty(currSchemas, "ProductCard", "maxPoints");
+        assertOptionalProperty(currSchemas, "ProductCard", "parts");
+
+        JsonNode pinnedCardProps = pinned.path("components").path("schemas").path("ProductCard").path("properties");
+        assertThat(pinnedCardProps.has("maxPoints")).isFalse();
+        assertThat(pinnedCardProps.has("parts")).isFalse();
+    }
+
+    private static void assertOptionalProperty(JsonNode schemas, String schemaName, String propertyName) {
+        JsonNode schema = schemas.path(schemaName);
+        assertThat(schema.isObject()).as("schema %s must exist", schemaName).isTrue();
+        assertThat(schema.path("properties").has(propertyName))
+                .as("%s.properties.%s must exist", schemaName, propertyName)
+                .isTrue();
+        List<String> required = new ArrayList<>();
+        schema.path("required").forEach(item -> required.add(item.asText()));
+        assertThat(required)
+                .as("%s.required must not include optional property %s", schemaName, propertyName)
+                .doesNotContain(propertyName);
+    }
+
     static List<String> findBreakingChanges(JsonNode baseline, JsonNode current) {
         List<String> issues = new ArrayList<>();
         comparePaths(baseline.path("paths"), current.path("paths"), issues);
@@ -313,6 +350,12 @@ class MobileContractCompatTest {
     private JsonNode loadCurrent() throws IOException {
         Path contractPath = resolveWorkspaceFile(Path.of("contracts", "mobile", "openapi-mobile.json"));
         return mapper.readTree(Files.readString(contractPath, StandardCharsets.UTF_8));
+    }
+
+    private JsonNode loadPinnedUni2820() throws IOException {
+        Path pinnedPath = resolveWorkspaceFile(
+                Path.of("contracts", "mobile", "pinned", "uni-2820", "openapi-mobile.json"));
+        return mapper.readTree(Files.readString(pinnedPath, StandardCharsets.UTF_8));
     }
 
     private static Path resolveWorkspaceFile(Path relativeFromRepoRoot) {
