@@ -692,6 +692,8 @@ final class ExamCheckPathPresenter {
         String blockId = issue.path("blockId").asText(null);
         if (blockId != null && waiting.contains(blockId)) return null;
         if ("TOPIC_CELL_SHORTAGE".equals(code) && waiting.contains(issue.path("rowId").asText())) return null;
+        if (SOLVER_SHORTAGES.contains(code) && info.section.mapidRules().stream()
+                .anyMatch(rule -> rule.groupId() == null && !rule.unresolved().isEmpty())) return null;
         if (ROW_SHORTAGES.contains(code) && blockId != null) {
             QuestionBlock block = info.section.blocks().stream().filter(b -> blockId.equals(b.id())).findFirst().orElse(null);
             if (block != null) rowShortage(issue, info, section, block);
@@ -728,106 +730,234 @@ final class ExamCheckPathPresenter {
                 : group.slotParent().parentGroupId())).toList();
     }
 
-    /** A set row counts the sets of its pool, any other row the numbered units it can draw on. */
+    /**
+     * A set row counts the sets it can take, any other row the numbered units it can draw on. The row is the target:
+     * the cell, answer type and slot a shortage was first reported at are not part of it.
+     */
     private void rowShortage(ObjectNode issue, SectionInfo info, SectionOnPath section, QuestionBlock block) {
         issue.put("code", "ROW_SHORTAGE");
         issue.put("group", "SOURCE");
         issue.put("sectionId", info.section.id());
         issue.put("subjectCode", info.section.subjectCode());
         issue.put("blockName", block.name());
+        issue.remove(List.of("dimension", "gradeCode", "difficultyCode", "answerType"));
+        if (issue.get("location") instanceof ObjectNode location) location.remove("slotIndex");
         List<GroupQuota> groups = groupsOf(section, block.id());
         if (!groups.isEmpty() && sources.complete(groups)) {
-            boolean set = block.questionType() == vn.unicom.thi360.questionbank.spi.QuestionType.QUESTION_SET;
-            Integer resolved = BlockCounts.resolve(info.section, section.questionCount()).of(block.id());
-            if (set) {
-                issue.put("required", block.setCount() != null ? block.setCount() : resolved == null ? 0 : resolved);
-                issue.put("available", groups.stream().flatMap(group -> sources.pool(group).candidates().stream())
+            int sets = groups.stream().mapToInt(ExamCheckPathPresenter::sets).sum();
+            if (sets > 0) {
+                issue.put("required", sets);
+                issue.put("available", groups.stream().flatMap(group -> usable(group).stream())
                         .map(PathCandidate::questionId).distinct().count());
             } else {
+                Integer resolved = BlockCounts.resolve(info.section, section.questionCount()).of(block.id());
                 issue.put("required", resolved == null ? 0 : resolved);
-                issue.put("available", sources.union(groups).size());
+                issue.put("available", units(groups).size());
             }
         }
         issues.key(issue);
         issues.target(issue, null);
     }
 
+    /** The sets a fixed set group takes; 0 for any other group, counted in questions. */
+    private static int sets(GroupQuota group) {
+        return group.kind() == GroupQuota.GroupKind.SET && group.setCount() != null ? group.setCount() : 0;
+    }
+
     /**
-     * Rows of single questions that need more questions together than their shared pool holds (Hall's condition on the
-     * pool of one row): the first such row in row order with every row whose pool lies inside its pool.
+     * The candidates of a group the solver can place in it (Prep#usableFor without the section's own quotas): the
+     * set shape, the answer types and the grades and difficulties the group's matrix asks for.
+     */
+    private List<PathCandidate> usable(GroupQuota group) {
+        return sources.pool(group).candidates().stream().filter(candidate -> fits(group, candidate)).toList();
+    }
+
+    private static boolean fits(GroupQuota group, PathCandidate candidate) {
+        List<CountingUnit> units = candidate.units();
+        if (units.isEmpty()) return false;
+        int size = units.size();
+        switch (group.kind()) {
+            case SET -> { if (group.setSize() != null && size != group.setSize()) return false; }
+            case RANGED_SET -> {
+                var range = group.setRange();
+                if (candidate.setId() == null || range != null && (size < range.minSize() || size > range.maxSize())) return false;
+            }
+            case FLEXIBLE_SET -> {
+                if (candidate.setId() == null || group.questionCount() != null && size > group.questionCount()) return false;
+            }
+            default -> { }
+        }
+        for (CountingUnit unit : units) {
+            if (group.kind() != GroupQuota.GroupKind.SINGLE && group.childAnswerType() != null
+                    && !group.childAnswerType().equals(unit.answerType())) return false;
+            if (group.answerType() != null && !group.answerType().equals(unit.answerType())) return false;
+            if (!inMatrix(group.matrix(), unit)) return false;
+        }
+        return true;
+    }
+
+    /** Every unit must match a positive entry of each dimension of the group's matrix. */
+    private static boolean inMatrix(vn.unicom.thi360.exam.domain.solver.MatrixQuota matrix, CountingUnit unit) {
+        if (matrix instanceof vn.unicom.thi360.exam.domain.solver.MatrixQuota.Combined combined) {
+            return combined.cells().isEmpty() || combined.cells().stream().anyMatch(cell -> cell.quota() > 0
+                    && cell.gradeCode().equals(unit.gradeCode()) && cell.difficultyCode().equals(unit.difficultyCode()));
+        }
+        if (matrix instanceof vn.unicom.thi360.exam.domain.solver.MatrixQuota.Separate separate) {
+            return positive(separate.grades(), unit.gradeCode()) && positive(separate.difficulties(), unit.difficultyCode());
+        }
+        return true;
+    }
+
+    private static boolean positive(List<vn.unicom.thi360.exam.domain.solver.DimensionQuota> quotas, String code) {
+        return quotas.isEmpty() || quotas.stream().anyMatch(quota -> quota.quota() > 0 && quota.code().equals(code));
+    }
+
+    /** The usable units of the groups, a shared child counted once. */
+    private List<CountingUnit> units(List<GroupQuota> groups) {
+        Map<String, CountingUnit> distinct = new LinkedHashMap<>();
+        for (GroupQuota group : groups) {
+            for (PathCandidate candidate : usable(group)) {
+                for (CountingUnit unit : candidate.units()) {
+                    distinct.putIfAbsent(unit.childId() == null ? candidate.questionId() : unit.childId(), unit);
+                }
+            }
+        }
+        return List.copyOf(distinct.values());
+    }
+
+    /**
+     * Rows of single questions that together need more questions than they can draw on (Hall's condition): the rows
+     * of the first short component, with the questions they reach. One row alone short is its own row shortage.
      */
     private void sharedSource(ObjectNode issue, SectionInfo info, SectionOnPath section) {
         ResolvedCounts counts = BlockCounts.resolve(info.section, section.questionCount());
         List<QuestionBlock> rows = new ArrayList<>();
-        List<Set<String>> pools = new ArrayList<>();
+        List<Integer> needs = new ArrayList<>();
+        List<List<Integer>> reach = new ArrayList<>();
+        Map<String, Integer> questions = new LinkedHashMap<>();
         for (QuestionBlock block : info.section.blocks()) {
             if (Boolean.TRUE.equals(block.omitted()) || block.questionType() == vn.unicom.thi360.questionbank.spi.QuestionType.QUESTION_SET) continue;
             List<GroupQuota> groups = groupsOf(section, block.id());
             if (groups.isEmpty()) continue;
             if (!sources.complete(groups)) return;
-            Set<String> pool = new LinkedHashSet<>();
-            groups.forEach(group -> sources.pool(group).candidates().forEach(candidate -> pool.add(candidate.questionId())));
+            Set<Integer> ids = new LinkedHashSet<>();
+            groups.forEach(group -> usable(group).forEach(candidate ->
+                    ids.add(questions.computeIfAbsent(candidate.questionId(), ignored -> questions.size()))));
+            Integer count = counts.of(block.id());
             rows.add(block);
-            pools.add(pool);
+            needs.add(count == null ? 0 : count);
+            reach.add(List.copyOf(ids));
         }
-        for (int r = 0; r < rows.size(); r++) {
-            if (pools.get(r).isEmpty()) continue;
-            List<QuestionBlock> sharing = new ArrayList<>();
-            int need = 0;
-            for (int s = 0; s < rows.size(); s++) {
-                if (!pools.get(s).isEmpty() && pools.get(r).containsAll(pools.get(s))) {
-                    sharing.add(rows.get(s));
-                    Integer count = counts.of(rows.get(s).id());
-                    need += count == null ? 0 : count;
-                }
-            }
-            if (sharing.size() < 2 || need <= pools.get(r).size()) continue;
-            issue.put("code", "SHARED_SOURCE_SHORTAGE");
-            issue.put("sectionId", info.section.id());
-            issue.put("subjectCode", info.section.subjectCode());
-            issue.putNull("blockId");
-            issue.putNull("blockName");
-            issue.put("required", need);
-            issue.put("available", pools.get(r).size());
-            ArrayNode ids = issue.putArray("blockIds");
-            sharing.forEach(block -> ids.add(block.id()));
-            issues.key(issue);
-            issue.put("key", issue.path("key").asText() + "|rows:" + String.join(",",
-                    sharing.stream().map(QuestionBlock::id).toList()));
-            issues.target(issue, null);
-            return;
-        }
+        Shortfall shortfall = shortfall(needs, reach, questions.size(), -1);
+        if (shortfall == null || shortfall.demands().size() < 2) return;
+        List<QuestionBlock> sharing = shortfall.demands().stream().map(rows::get).toList();
+        issue.put("code", "SHARED_SOURCE_SHORTAGE");
+        issue.put("sectionId", info.section.id());
+        issue.put("subjectCode", info.section.subjectCode());
+        issue.putNull("blockId");
+        issue.putNull("blockName");
+        issue.put("required", shortfall.demands().stream().mapToInt(needs::get).sum());
+        issue.put("available", shortfall.units());
+        ArrayNode ids = issue.putArray("blockIds");
+        sharing.forEach(block -> ids.add(block.id()));
+        issues.key(issue);
+        issue.put("key", issue.path("key").asText() + "|rows:" + String.join(",",
+                sharing.stream().map(QuestionBlock::id).toList()));
+        issues.target(issue, null);
     }
 
     /**
-     * The blamed cell with every Required cell whose matching units all match it too: together they need the sum of
-     * their minimums from the units of the blamed cell (two rows on one node and difficulty need two questions).
+     * The Required cells that cannot all be met with the blamed cell: the cells of its short component (with every
+     * cell competing for the same questions), their minimums and the questions they reach. The same whatever the
+     * order of the rows: two rows on one node and difficulty need two questions.
      */
     private void topicCell(ObjectNode issue, SectionOnPath section) {
         String id = issue.path("rowId").asText() + "/" + issue.path("difficultyCode").asText();
-        var cells = section.subjectQuota().topicMatrix();
-        var blamed = cells.stream().filter(cell -> cell.id().equals(id)).findFirst().orElse(null);
-        if (blamed == null || !sources.complete(section.groups())) return;
-        List<CountingUnit> units = sources.union(section.groups());
-        Set<Integer> matching = matching(blamed, units);
-        int need = 0;
-        Set<String> rowIds = new LinkedHashSet<>();
+        var cells = section.subjectQuota().topicMatrix().stream().filter(cell -> cell.min() > 0).toList();
+        int blamed = -1;
+        for (int c = 0; c < cells.size(); c++) if (cells.get(c).id().equals(id)) blamed = c;
+        if (blamed < 0 || !sources.complete(section.groups())) return;
+        List<CountingUnit> units = units(section.groups());
+        List<Integer> needs = cells.stream().map(vn.unicom.thi360.exam.domain.solver.TopicCell::min).toList();
+        List<List<Integer>> reach = new ArrayList<>();
         for (var cell : cells) {
-            Set<Integer> own = cell.id().equals(id) ? matching : matching(cell, units);
-            if (cell.min() <= 0 || !matching.containsAll(own) || !cell.id().equals(id) && own.isEmpty()) continue;
-            need += cell.min();
-            rowIds.add(cell.rowId());
+            List<Integer> matching = new ArrayList<>();
+            for (int u = 0; u < units.size(); u++) if (cell.matches(units.get(u))) matching.add(u);
+            reach.add(matching);
         }
-        issue.put("required", need);
-        issue.put("available", matching.size());
+        Shortfall shortfall = shortfall(needs, reach, units.size(), blamed);
+        List<Integer> named = shortfall == null ? List.of(blamed) : shortfall.demands();
+        Set<String> rowIds = new LinkedHashSet<>();
+        named.forEach(c -> rowIds.add(cells.get(c).rowId()));
+        issue.put("required", named.stream().mapToInt(needs::get).sum());
+        issue.put("available", shortfall == null ? reach.get(blamed).size() : shortfall.units());
         ArrayNode ids = issue.putArray("rowIds");
         rowIds.forEach(ids::add);
     }
 
-    private static Set<Integer> matching(vn.unicom.thi360.exam.domain.solver.TopicCell cell, List<CountingUnit> units) {
-        Set<Integer> found = new LinkedHashSet<>();
-        for (int i = 0; i < units.size(); i++) if (cell.matches(units.get(i))) found.add(i);
-        return found;
+    /** Demands (in their order) that cannot all be met and the units they can reach. */
+    private record Shortfall(List<Integer> demands, int units) { }
+
+    /**
+     * Hall's condition between demands and the units each can take (one unit serves one demand): null when a maximum
+     * matching meets every demand, else the short component of its alternating forest (Dulmage–Mendelsohn, so the
+     * same for any maximum matching and any order of the demands) that holds {@code prefer}, or its first demand.
+     */
+    private static Shortfall shortfall(List<Integer> needs, List<List<Integer>> reach, int unitCount, int prefer) {
+        int n = needs.size();
+        int[] owner = new int[unitCount];
+        java.util.Arrays.fill(owner, -1);
+        int[] load = new int[n];
+        for (int d = 0; d < n; d++) {
+            while (load[d] < needs.get(d) && augment(d, reach, owner, new boolean[unitCount])) load[d]++;
+        }
+        boolean[] shortDemand = new boolean[n];
+        boolean[] reached = new boolean[unitCount];
+        java.util.ArrayDeque<Integer> queue = new java.util.ArrayDeque<>();
+        for (int d = 0; d < n; d++) if (load[d] < needs.get(d)) { shortDemand[d] = true; queue.add(d); }
+        if (queue.isEmpty()) return null;
+        boolean[] inForest = shortDemand.clone();
+        while (!queue.isEmpty()) {
+            int d = queue.poll();
+            for (int u : reach.get(d)) {
+                if (reached[u]) continue;
+                reached[u] = true;
+                if (owner[u] >= 0 && !inForest[owner[u]]) { inForest[owner[u]] = true; queue.add(owner[u]); }
+            }
+        }
+        int start = prefer >= 0 && inForest[prefer] ? prefer : -1;
+        for (int d = 0; start < 0 && d < n; d++) if (shortDemand[d]) start = d;
+        List<List<Integer>> takers = new ArrayList<>();
+        for (int u = 0; u < unitCount; u++) takers.add(new ArrayList<>());
+        for (int d = 0; d < n; d++) if (inForest[d]) for (int u : reach.get(d)) takers.get(u).add(d);
+        boolean[] component = new boolean[n];
+        Set<Integer> componentUnits = new LinkedHashSet<>();
+        component[start] = true;
+        queue.add(start);
+        while (!queue.isEmpty()) {
+            int d = queue.poll();
+            for (int u : reach.get(d)) {
+                if (!componentUnits.add(u)) continue;
+                for (int other : takers.get(u)) {
+                    if (!component[other]) { component[other] = true; queue.add(other); }
+                }
+            }
+        }
+        List<Integer> demands = new ArrayList<>();
+        for (int d = 0; d < n; d++) if (component[d]) demands.add(d);
+        return new Shortfall(demands, componentUnits.size());
+    }
+
+    private static boolean augment(int demand, List<List<Integer>> reach, int[] owner, boolean[] seen) {
+        for (int u : reach.get(demand)) {
+            if (seen[u]) continue;
+            seen[u] = true;
+            if (owner[u] < 0 || augment(owner[u], reach, owner, seen)) {
+                owner[u] = demand;
+                return true;
+            }
+        }
+        return false;
     }
 
     private void answerAtLeast(ObjectNode issue, SectionInfo info, SectionOnPath section) {
@@ -841,7 +971,7 @@ final class ExamCheckPathPresenter {
             if (!item.key().equals(issue.path("answerType").asText())) continue;
             issue.put("required", item.required());
             if (sources.complete(section.groups())) {
-                issue.put("available", rowHave(item, section, sources.union(section.groups())));
+                issue.put("available", rowHave(item, section, units(section.groups())));
             }
         }
     }

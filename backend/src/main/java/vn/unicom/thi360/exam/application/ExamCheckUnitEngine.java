@@ -123,7 +123,10 @@ public class ExamCheckUnitEngine {
             var pathResult = new PathResult(path, proof.status(), proof.reason(), proof.subjectCode(), proof.groupId(),
                     proof.witnesses(), List.of(), proof.failingQuota());
             boolean structuralError = false;
-            for (ObjectNode issue : rules.path(pathResult)) {
+            // A section waiting for MAPID is not proved even when its resolved nodes are enough (plan T11, spec R-6).
+            List<ObjectNode> structural = new ArrayList<>(rules.path(pathResult));
+            structural.addAll(rules.mapidPendingIssues());
+            for (ObjectNode issue : structural) {
                 if (unit.key().sectionIds().contains(issue.path("sectionId").asText())) {
                     issues.add(issue);
                     structuralError |= "ERROR".equals(issue.path("severity").asText());

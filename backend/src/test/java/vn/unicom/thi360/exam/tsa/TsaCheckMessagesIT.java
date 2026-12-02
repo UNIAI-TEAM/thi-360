@@ -44,10 +44,16 @@ class TsaCheckMessagesIT extends AbstractIntegrationTest {
         fixture = new TsaSourceFixture(jdbc, mapper, "TsaCheckMessagesIT");
     }
 
-    /** TSA AC 11: no READY question fits position 26; one blocking error at row 26 naming type, grade, level, topic. */
+    /**
+     * TSA AC 11: no READY question fits position 26 (its node holds drag-and-drop questions at another level only);
+     * one blocking error at row 26 naming type, grade, level, topic, with none of the other-level questions counted.
+     */
     @Test
     void positionWithoutSourceNamesTypeGradeLevelAndTopic() throws Exception {
         UUID examId = mathExam(26, "Hàm số");
+        for (int i = 0; i < 3; i++) {
+            fixture.single("TOAN").type(QuestionType.MATCHING).matching(3, 3).grade("G12").level("NB").knowledge(lastNode).insert();
+        }
         JsonNode result = check(examId);
 
         assertThat(result.path("status").asText()).isEqualTo("INVALID");
@@ -55,6 +61,8 @@ class TsaCheckMessagesIT extends AbstractIntegrationTest {
         assertThat(errors).as(result.toPrettyString()).hasSize(1);
         JsonNode issue = errors.getFirst();
         assertThat(issue.path("code").asText()).isEqualTo("ROW_SHORTAGE");
+        assertThat(issue.path("required").asInt()).isEqualTo(1);
+        assertThat(issue.path("available").asInt()).as("questions at another level are no source").isZero();
         assertThat(issue.path("target").path("sectionId").asText()).isEqualTo("tsa-toan");
         assertThat(issue.path("target").path("blockId").asText()).isEqualTo("pos-26");
         assertThat(issue.path("message").path("vi").asText()).isEqualTo(
@@ -74,9 +82,10 @@ class TsaCheckMessagesIT extends AbstractIntegrationTest {
     /** TSA AC 17: set C (child 10 single choice) is named at position 10 by skill; one set left is a row shortage. */
     @Test
     void readingSetRejectedAtSkillPositionThenShortOfPassages() throws Exception {
-        TsaSourceFixture.InsertedSet first = readingSet(true);
-        TsaSourceFixture.InsertedSet second = readingSet(true);
-        TsaSourceFixture.InsertedSet wrong = readingSet(false);
+        TsaSourceFixture.InsertedSet first = readingSet(QuestionType.MATCHING);
+        TsaSourceFixture.InsertedSet second = readingSet(QuestionType.MATCHING);
+        TsaSourceFixture.InsertedSet wrong = readingSet(QuestionType.SINGLE_CHOICE);
+        TsaSourceFixture.InsertedSet foreign = readingSet(QuestionType.MULTIPLE_CHOICE);
         UUID examId = TsaStructureFixtures.insertSubjectExam(jdbc, "VAN", 30, BigDecimal.valueOf(20));
         TsaCheckSupport.save(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), jdbc, entityManager, examId, TsaCheckSupport.onePart("Tư duy Đọc hiểu",
                 TsaStructureFixtures.readingSection("tsa-van", 20, null, List.of(),
@@ -86,8 +95,9 @@ class TsaCheckMessagesIT extends AbstractIntegrationTest {
         assertThat(passing.path("status").asText()).as(passing.toPrettyString()).isEqualTo("VALID");
         List<JsonNode> rejected = issues(passing, "SET_REJECTED_AT_POSITION").stream()
                 .filter(issue -> issue.path("questionCodes").path(0).asText().startsWith("TSA-TsaCheckMessagesIT-")).toList();
-        assertThat(rejected).as("only set C of this test, at one position").hasSize(1);
-        JsonNode warning = rejected.getFirst();
+        assertThat(rejected).as("sets C and D of this test, each at one position").hasSize(2);
+        JsonNode warning = rejected.stream().filter(issue -> issue.path("questionCodes").path(0).asText().equals(wrong.code()))
+                .findFirst().orElseThrow();
         assertThat(warning.path("severity").asText()).isEqualTo("WARNING");
         assertThat(warning.path("target").path("blockId").asText()).isEqualTo("tsa-van-set");
         assertThat(warning.path("target").path("position").asInt()).isEqualTo(10);
@@ -95,6 +105,13 @@ class TsaCheckMessagesIT extends AbstractIntegrationTest {
                 + " bị loại ở vị trí 10 – Hoàn thành đoạn tóm tắt: cần Kéo thả, gặp Một lựa chọn.");
         assertThat(warning.path("message").path("en").asText()).isEqualTo("Reading Comprehension · Set " + wrong.code()
                 + " is rejected at position 10 – Hoàn thành đoạn tóm tắt: needs Drag and drop, found Single choice.");
+        // A type the kind has no label of its own for is named by the question type, never by its code.
+        JsonNode other = rejected.stream().filter(issue -> issue.path("questionCodes").path(0).asText().equals(foreign.code()))
+                .findFirst().orElseThrow();
+        assertThat(other.path("message").path("vi").asText()).endsWith("gặp Trắc nghiệm nhiều đáp án.")
+                .doesNotContain("MULTIPLE_CHOICE", "SINGLE_CHOICE", "MATCHING");
+        assertThat(other.path("message").path("en").asText()).endsWith("found Multiple choice.")
+                .doesNotContain("MULTIPLE_CHOICE", "SINGLE_CHOICE", "MATCHING");
 
         fixture.retireQuestions(List.of(second.id()));
         JsonNode short1 = check(examId);
@@ -105,6 +122,25 @@ class TsaCheckMessagesIT extends AbstractIntegrationTest {
         assertThat(errors.getFirst().path("message").path("vi").asText())
                 .isEqualTo("Đọc hiểu cần 2 bài đọc khác nhau × 10 câu con. Hiện có 1 chùm đáp ứng đủ các vị trí.");
         assertThat(first.id()).isNotNull();
+    }
+
+    /** A stored set row whose child condition starts at position 0 is a structure error of the check, not a 500. */
+    @Test
+    void storedOutOfRangeChildConditionIsAStructureErrorNotAServerError() throws Exception {
+        readingSet(QuestionType.SINGLE_CHOICE);
+        List<ChildCondition> conditions = new ArrayList<>(TsaStructureFixtures.readingChildConditions());
+        conditions.set(0, new ChildCondition(0, 1, List.of(), QuestionType.SINGLE_CHOICE, null, "TH", "Ý chính"));
+        QuestionBlock block = new QuestionBlock("tsa-van-set", "Đọc hiểu", QuestionType.QUESTION_SET, 20, 2, 10,
+                null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
+                conditions, null, null, null, null, null, null, null, null, null, null);
+        UUID examId = TsaStructureFixtures.insertSubjectExam(jdbc, "VAN", 30, BigDecimal.valueOf(20));
+        TsaCheckSupport.store(jdbc, mapper, entityManager, examId, TsaCheckSupport.onePart("Tư duy Đọc hiểu",
+                TsaStructureFixtures.readingSection("tsa-van", 20, null, List.of(), List.of(block))));
+
+        JsonNode result = check(examId);
+        assertThat(result.path("status").asText()).as(result.toPrettyString()).isEqualTo("INVALID");
+        assertThat(errors(result)).isNotEmpty();
+        assertThat(issues(result, "SET_REJECTED_AT_POSITION")).isEmpty();
     }
 
     /** TSA AC 22: three sets of 5 cannot make 14 with 3 sets of 4–5; the error names sets, sizes and total. */
@@ -120,11 +156,51 @@ class TsaCheckMessagesIT extends AbstractIntegrationTest {
         List<JsonNode> errors = errors(result);
         assertThat(errors).as(result.toPrettyString()).hasSize(1);
         JsonNode issue = errors.getFirst();
+        assertThat(issue.path("code").asText()).isEqualTo("ROW_SHORTAGE");
         assertThat(issue.path("target").path("sectionId").asText()).isEqualTo("tsa-ly");
         assertThat(issue.path("message").path("vi").asText())
                 .isEqualTo("Vật lí cần 3 chùm × 4–5 câu con, tổng 14 câu. Chưa ghép được từ các chùm hiện có.");
         String en = issue.path("message").path("en").asText();
         assertThat(en).startsWith("Physics needs 3 set(s) × 4–5 sub-questions, 14 questions in total.");
+        assertThat(TsaCheckSupport.VIETNAMESE.matcher(en).find()).isFalse();
+    }
+
+    /**
+     * Spec R-5 (TSA AC 105): Lý takes 2–3 sets in all. A row of 2–3 sets × 3–5 for 9 questions can only take three sets
+     * of 3 and a row of one set of 5 takes the set of 5: each row has its sets, the subject has 4. One error at the
+     * subject naming its set limits and total.
+     */
+    @Test
+    void physicsRowsThatTogetherTakeTooManySetsNameTheSubjectLimit() throws Exception {
+        UUID node = fixture.knowledgeRoot("LY", "Vật lí");
+        for (int i = 0; i < 3; i++) scienceSet("LY", node, 3, AnswerFormat.DECIMAL, "G12", "TH");
+        scienceSet("LY", node, 5, AnswerFormat.DECIMAL, "G12", "TH");
+        QuestionBlock ranged = new QuestionBlock("tsa-ly-ranged", "Chùm 1", QuestionType.QUESTION_SET, 9, null, null,
+                null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
+                null, null, null, null, null, null, null, new CountRange(2, 3), new CountRange(3, 5), null, null);
+        QuestionBlock fixed = new QuestionBlock("tsa-ly-fixed", "Chùm 2", QuestionType.QUESTION_SET, null, 1, 5,
+                null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null);
+        ExamSection section = new ExamSection("tsa-ly", "LY", 14, null, TsaStructureFixtures.scienceDefaultAnswerQuotas(),
+                null, null, List.of(ranged, fixed), List.of(), null, MapidMode.MATRIX,
+                List.of(new MapidRule("src-subject", MapidRuleType.SOURCE, null, List.of(node), null, null, null)),
+                null, null, List.of());
+        UUID examId = TsaStructureFixtures.insertSubjectExam(jdbc, "LY", 60, BigDecimal.valueOf(14));
+        TsaCheckSupport.save(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), jdbc, entityManager, examId,
+                TsaCheckSupport.onePart("Tư duy Khoa học", section));
+
+        JsonNode result = check(examId);
+        List<JsonNode> errors = errors(result);
+        assertThat(errors).as(result.toPrettyString()).hasSize(1);
+        JsonNode issue = errors.getFirst();
+        assertThat(issue.path("code").asText()).isEqualTo("SET_TOTAL_SHORTAGE");
+        assertThat(issue.path("target").path("sectionId").asText()).isEqualTo("tsa-ly");
+        assertThat(issue.path("target").has("blockId")).isFalse();
+        assertThat(issue.path("required").asInt()).isEqualTo(14);
+        assertThat(issue.path("message").path("vi").asText())
+                .isEqualTo("Vật lí cần 2–3 chùm × 3–5 câu con, tổng 14 câu. Chưa ghép được từ các chùm hiện có.");
+        String en = issue.path("message").path("en").asText();
+        assertThat(en).startsWith("Physics needs 2–3 set(s) × 3–5 sub-questions, 14 questions in total.");
         assertThat(TsaCheckSupport.VIETNAMESE.matcher(en).find()).isFalse();
     }
 
@@ -207,15 +283,15 @@ class TsaCheckMessagesIT extends AbstractIntegrationTest {
         assertThat(errors).allSatisfy(issue -> assertThat(issue.path("message").path("vi").asText()).isNotBlank());
     }
 
-    /** Ten children in the order of the reading positions; {@code tenthDragAndDrop} false puts single choice at 10. */
-    private TsaSourceFixture.InsertedSet readingSet(boolean tenthDragAndDrop) {
+    /** Ten children in the order of the reading positions, the tenth of type {@code tenth}. */
+    private TsaSourceFixture.InsertedSet readingSet(QuestionType tenth) {
         var set = fixture.set("VAN");
         for (ChildCondition condition : TsaStructureFixtures.readingChildConditions()) {
-            QuestionType type = condition.from() == 10 && !tenthDragAndDrop ? QuestionType.SINGLE_CHOICE : condition.answerType();
+            QuestionType type = condition.from() == 10 ? tenth : condition.answerType();
             set.addChild(child -> {
                 child.type(type).level(condition.difficultyCode());
                 switch (type) {
-                    case SINGLE_CHOICE -> child.options(4);
+                    case SINGLE_CHOICE, MULTIPLE_CHOICE -> child.options(4);
                     case TRUE_FALSE -> child.statements(4);
                     case MATCHING -> child.matching(3, 3);
                     default -> { }
@@ -256,6 +332,9 @@ class TsaCheckMessagesIT extends AbstractIntegrationTest {
                 List.of(new TopicMatrixRow.Cell("VD", 1)), enforcement);
     }
 
+    /** The node of the last row of {@link #mathExam}. */
+    private UUID lastNode;
+
     /** Rows 1 to n-1 are single-choice positions with a question each; row n is a drag-and-drop position with none. */
     private UUID mathExam(int positions, String topic) throws Exception {
         List<QuestionBlock> rows = new ArrayList<>();
@@ -263,6 +342,7 @@ class TsaCheckMessagesIT extends AbstractIntegrationTest {
         for (int i = 1; i <= positions; i++) {
             boolean last = i == positions;
             UUID node = fixture.knowledgeRoot("POS" + i, "Nút " + i);
+            if (last) lastNode = node;
             rows.add(TsaCheckSupport.positionRow("pos-" + i, "Vị trí " + i,
                     last ? QuestionType.MATCHING : QuestionType.SINGLE_CHOICE, "G12", "TH", last ? topic : "Chủ đề " + i));
             rules.add(TsaCheckSupport.rowSource("pos-" + i, List.of(node), List.of()));

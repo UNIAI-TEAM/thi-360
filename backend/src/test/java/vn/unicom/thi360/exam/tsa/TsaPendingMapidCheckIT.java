@@ -1,6 +1,8 @@
 package vn.unicom.thi360.exam.tsa;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static vn.unicom.thi360.exam.tsa.TsaCheckSupport.errors;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -86,6 +88,12 @@ class TsaPendingMapidCheckIT extends AbstractIntegrationTest {
         String stored = jdbc.queryForObject("SELECT parts::text FROM exam.exam_structure WHERE exam_id = ?",
                 String.class, examId);
         assertThat(stored).contains(math.nodes.get(1).toString());
+        JsonNode latest = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/check", examId)
+                        .with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+        assertThat(latest.path("sectionStates")).as(latest.path("sectionStates").toString()).isNotEmpty()
+                .allSatisfy(state -> assertThat(state.path("state").asText()).as("a section waiting for MAPID is not proved")
+                        .isNotEqualTo("CHECKED"));
 
         store(examId, math.withRow2(List.of(math.nodes.get(1)), List.of()));
         assertThat(check(examId).path("status").asText()).isEqualTo("VALID");
@@ -123,6 +131,23 @@ class TsaPendingMapidCheckIT extends AbstractIntegrationTest {
         JsonNode result = check(examId);
         assertThat(errors(result)).as(result.toPrettyString()).isEmpty();
         assertThat(result.path("status").asText()).isEqualTo("VALID");
+    }
+
+    /** A subject source whose only code is unresolved: one MAPID_PENDING at the subject, no row shortage under it. */
+    @Test
+    void subjectSourceWithOnlyALostCodeBlocksAtTheSubjectOnly() throws Exception {
+        UUID examId = TsaStructureFixtures.insertSubjectExam(jdbc, "VAN", 30, BigDecimal.valueOf(20));
+        MapidRule source = new MapidRule("src-van", vn.unicom.thi360.exam.domain.MapidRuleType.SOURCE, null, List.of(),
+                null, null, null, List.of(new UnresolvedNode("VAN_DH", "Đọc hiểu văn bản")));
+        store(examId, TsaStructureFixtures.readingSection("tsa-van", 20, vn.unicom.thi360.exam.domain.MapidMode.MATRIX,
+                List.of(source), List.of(TsaStructureFixtures.readingSetBlock("tsa-van-set", "Đọc hiểu", 2, 10))));
+
+        JsonNode result = check(examId);
+        List<JsonNode> errors = errors(result);
+        assertThat(errors).as(result.toPrettyString()).hasSize(1);
+        assertThat(errors.getFirst().path("code").asText()).isEqualTo("MAPID_PENDING");
+        assertThat(errors.getFirst().path("target").path("sectionId").asText()).isEqualTo("tsa-van");
+        assertThat(errors.getFirst().path("target").has("blockId")).isFalse();
     }
 
     /** Three single-choice positions, each with its own node and one READY question. */
@@ -196,7 +221,8 @@ class TsaPendingMapidCheckIT extends AbstractIntegrationTest {
     }
 
     private void store(UUID examId, ExamSection section) throws Exception {
-        String name = "LY".equals(section.subjectCode()) ? "Tư duy Khoa học" : "Tư duy Toán học";
+        String name = "LY".equals(section.subjectCode()) ? "Tư duy Khoa học"
+                : "VAN".equals(section.subjectCode()) ? "Tư duy Đọc hiểu" : "Tư duy Toán học";
         TsaCheckSupport.save(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), jdbc, entityManager, examId, TsaCheckSupport.onePart(name, section));
     }
 

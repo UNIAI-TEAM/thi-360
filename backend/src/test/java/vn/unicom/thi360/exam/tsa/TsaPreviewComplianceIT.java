@@ -64,19 +64,26 @@ class TsaPreviewComplianceIT extends AbstractIntegrationTest {
         fixture = new TsaSourceFixture(jdbc, mapper, "TsaPreviewComplianceIT");
     }
 
-    /** As TsaOwnAttributeIT: a child counts by its own grade and level, never by its set's. */
+    /**
+     * As TsaOwnAttributeIT: a child counts by its own grade and level, never by its set's. Two Required rows on one
+     * node and cell share the paper's two matching children: each row counts the one the solver gave it.
+     */
     @Test
     void topicRowsCountSetChildrenByTheirOwnAttributes() throws Exception {
         UUID node = fixture.knowledgeRoot("SINH11_12819", "Trao đổi chất");
         set("SINH", node, "G11", "NB", child -> child.type(QuestionType.SHORT_ANSWER).answerFormat(AnswerFormat.DECIMAL)
                 .grade("G11").level("TH"), 5);
-        // The set is grade 12, Vận dụng like the Reference row; only its first child is so on its own.
-        Consumer<TsaSourceFixture.ChildBuilder> own = child -> child.type(QuestionType.SINGLE_CHOICE).options(4).grade("G10").level("NB");
+        // The set is grade 12, Vận dụng like the Reference row; only its first child is so on its own, the others
+        // have no grade or level of their own (they read the set's).
+        Consumer<TsaSourceFixture.ChildBuilder> inherits = child -> child.type(QuestionType.SINGLE_CHOICE).options(4)
+                .grade(null).level(null);
         set("SINH", node, "G12", "VD", child -> child.type(QuestionType.SINGLE_CHOICE).options(4).grade("G12").level("VD"), 4,
-                own, own, own);
-        set("SINH", node, "G11", "NB", child -> child.type(QuestionType.SINGLE_CHOICE).options(4).grade("G11").level("NB"), 4);
+                inherits, inherits, inherits);
+        set("SINH", node, "G11", "NB", child -> child.type(QuestionType.SINGLE_CHOICE).options(4).grade("G11").level("TH"), 4);
         List<TopicMatrixRow> rows = List.of(
                 new TopicMatrixRow("required", "Trao đổi chất ở thực vật", "G11", List.of(node), List.of(),
+                        List.of(new TopicMatrixRow.Cell("TH", 1)), QuotaEnforcement.REQUIRED),
+                new TopicMatrixRow("required-2", "Chuyển hóa năng lượng", "G11", List.of(node), List.of(),
                         List.of(new TopicMatrixRow.Cell("TH", 1)), QuotaEnforcement.REQUIRED),
                 new TopicMatrixRow("reference", "Trao đổi chất ở động vật", "G12", List.of(node), List.of(),
                         List.of(new TopicMatrixRow.Cell("VD", 1)), QuotaEnforcement.REFERENCE));
@@ -85,13 +92,16 @@ class TsaPreviewComplianceIT extends AbstractIntegrationTest {
 
         JsonNode preview = preview(examId);
         assertThat(preview.path("status").asText()).as(preview.toPrettyString()).isEqualTo("GENERATED");
-        JsonNode required = row(preview, "TOPIC_MATRIX:required/TH");
-        assertThat(required.path("enforcement").asText()).isEqualTo("REQUIRED");
-        assertThat(required.path("required").asInt()).isEqualTo(1);
-        assertThat(required.path("actual").asInt()).isEqualTo(1);
-        assertThat(required.path("topicName").asText()).isEqualTo("Trao đổi chất ở thực vật");
-        assertThat(required.path("actual").asInt()).as("the solver's assignment of the Required cell")
-                .isEqualTo(assigned(preview, "required/TH"));
+        for (String rowId : List.of("required", "required-2")) {
+            JsonNode required = row(preview, "TOPIC_MATRIX:" + rowId + "/TH");
+            assertThat(required.path("enforcement").asText()).isEqualTo("REQUIRED");
+            assertThat(required.path("required").asInt()).isEqualTo(1);
+            assertThat(required.path("actual").asInt())
+                    .as("two grade 11 TH children match both rows; each row counts the one the solver gave it")
+                    .isEqualTo(1)
+                    .isEqualTo(assigned(preview, rowId + "/TH"));
+        }
+        assertThat(row(preview, "TOPIC_MATRIX:required/TH").path("topicName").asText()).isEqualTo("Trao đổi chất ở thực vật");
         JsonNode reference = row(preview, "TOPIC_MATRIX:reference/VD");
         assertThat(reference.path("enforcement").asText()).isEqualTo("REFERENCE");
         assertThat(reference.path("actual").asInt()).as("the other children of that set are grade 12 VD only by inheritance")

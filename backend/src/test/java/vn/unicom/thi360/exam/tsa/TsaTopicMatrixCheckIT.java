@@ -117,6 +117,47 @@ class TsaTopicMatrixCheckIT extends AbstractIntegrationTest {
     }
 
     /**
+     * TSA AC 84, contention: row A takes X or Y, row B only X. With one X and one Y both rows pass; when row A needs two,
+     * the two rows together need 3 from the 2 questions they reach. Both in every row order.
+     */
+    @Test
+    void rowsCompetingForOneQuestionAreShortTogetherInEveryRowOrder() throws Exception {
+        UUID node = fixture.knowledgeRoot("SINH", "Sinh học");
+        UUID x = fixture.knowledgeRoot("SINH11_X", "Hô hấp");
+        UUID y = fixture.knowledgeRoot("SINH11_Y", "Quang hợp");
+        UUID examId = TsaStructureFixtures.insertSubjectExam(jdbc, "SINH", 60, BigDecimal.valueOf(13));
+        set("SINH", node, 5, child -> child.type(QuestionType.SHORT_ANSWER).answerFormat(AnswerFormat.DECIMAL));
+        set("SINH", node, 4, child -> child.type(QuestionType.SINGLE_CHOICE).options(4).grade("G11").level("TH").knowledge(x));
+        set("SINH", node, 4, child -> child.type(QuestionType.SINGLE_CHOICE).options(4).grade("G11").level("TH").knowledge(y));
+        MapidRule source = subjectSource(node, x, y);
+
+        for (List<TopicMatrixRow> order : List.of(competing(x, y, 1), reversed(competing(x, y, 1)))) {
+            store(examId, science("SINH", 13, List.of(source), order));
+            JsonNode result = check(examId);
+            assertThat(result.path("status").asText()).as(result.toPrettyString()).isEqualTo("VALID");
+        }
+        for (List<TopicMatrixRow> order : List.of(competing(x, y, 2), reversed(competing(x, y, 2)))) {
+            store(examId, science("SINH", 13, List.of(source), order));
+            JsonNode result = check(examId);
+            List<JsonNode> errors = errors(result);
+            assertThat(errors).as(result.toPrettyString()).hasSize(1);
+            JsonNode issue = errors.getFirst();
+            assertThat(issue.path("code").asText()).isEqualTo("TOPIC_CELL_SHORTAGE");
+            assertThat(issue.path("required").asInt()).isEqualTo(3);
+            assertThat(issue.path("available").asInt()).isEqualTo(2);
+            assertThat(ids(issue.path("rowIds"))).isEqualTo(Set.of("row-a", "row-b"));
+        }
+    }
+
+    private static List<TopicMatrixRow> competing(UUID x, UUID y, int rowANeeds) {
+        return List.of(
+                new TopicMatrixRow("row-a", "Hô hấp, quang hợp", "G11", List.of(x, y), List.of(),
+                        List.of(new TopicMatrixRow.Cell("TH", rowANeeds)), QuotaEnforcement.REQUIRED),
+                new TopicMatrixRow("row-b", "Hô hấp", "G11", List.of(x), List.of(),
+                        List.of(new TopicMatrixRow.Cell("TH", 1)), QuotaEnforcement.REQUIRED));
+    }
+
+    /**
      * TSA AC 106 (b), (c): a Required row on nodes A and B under a subject source of A only passes with one Vận dụng
      * question V; with V at Thông hiểu the row is short "Vận dụng: cần 1, có 0", in every row order.
      */

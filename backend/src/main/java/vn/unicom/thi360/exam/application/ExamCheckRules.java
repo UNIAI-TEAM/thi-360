@@ -180,7 +180,7 @@ public final class ExamCheckRules {
      * MAPID_PENDING (spec R-6): one blocking issue per row whose own MAPID rules still name an unresolved template code,
      * per Required topic-matrix row with one, and per section whose own rule has one. A Reference topic row never blocks.
      */
-    private List<ObjectNode> mapidPendingIssues() {
+    List<ObjectNode> mapidPendingIssues() {
         List<ObjectNode> found = new ArrayList<>();
         for (SectionContext context : sections.values()) {
             if (context.directBlocks) continue;

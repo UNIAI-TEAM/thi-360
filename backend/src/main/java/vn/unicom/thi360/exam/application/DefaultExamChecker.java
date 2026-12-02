@@ -123,9 +123,6 @@ public class DefaultExamChecker implements ExamChecker {
         Set<String> requested = scope.sections(snapshot.structure());
         List<ObjectNode> common = new ArrayList<>(rules.common().stream()
                 .filter(issue -> inScope(issue, scope, requested)).toList());
-        if (kindRules != null) {
-            common.addAll(setRejections(snapshot).stream().filter(issue -> inScope(issue, scope, requested)).toList());
-        }
         var assembler = new ExamCheckAssembler(mapper, clock, limits, kindRules);
         // ADV:CR-4:21: a stored node id equal to the "{option}:blocks" holder name of any option makes the draft
         // ambiguous. Nothing is certifiable then, whatever the scope: one exam-level blocking structure error, no
@@ -174,6 +171,13 @@ public class DefaultExamChecker implements ExamChecker {
         // pre-check's, which carries the counts.
         common.removeIf(issue -> "answerQuotas".equals(issue.path("field").asText()) && allInvalid.stream().anyMatch(
                 other -> other.path("code").equals(issue.path("code")) && other.path("sectionId").equals(issue.path("sectionId"))));
+        if (kindRules != null) {
+            // After the collision and the unrepresentable rules: only sections in scope whose structure the solver reads.
+            Set<String> unreadable = new java.util.HashSet<>();
+            allInvalid.forEach(issue -> { if (issue.hasNonNull("sectionId")) unreadable.add(issue.path("sectionId").asText()); });
+            common.addAll(setRejections(snapshot, deadline, sectionId -> !unreadable.contains(sectionId)
+                    && (scope.kind() == ExamCheckScope.Kind.EXAM || requested.contains(sectionId))));
+        }
         List<ObjectNode> invalid = allInvalid.stream()
                 .filter(issue -> inScope(issue, scope, requested)).toList();
         if (scope.kind() == ExamCheckScope.Kind.PART && requested.isEmpty()) {
@@ -684,7 +688,8 @@ public class DefaultExamChecker implements ExamChecker {
      * the author sees why a set never comes up even while the check passes. A near miss fails at one position only; a
      * set that fails several positions is another passage, not a candidate gone wrong. Kinds with structure rules only.
      */
-    private List<ObjectNode> setRejections(ExamCheckSnapshotReader.Snapshot snapshot) {
+    private List<ObjectNode> setRejections(ExamCheckSnapshotReader.Snapshot snapshot, Instant deadline,
+            java.util.function.Predicate<String> readable) {
         ExamCheckIssues factory = new ExamCheckIssues(mapper);
         List<ObjectNode> found = new ArrayList<>();
         SolverInputBuilder.SourceFilters filters = null;
@@ -693,7 +698,9 @@ public class DefaultExamChecker implements ExamChecker {
             sections.addAll(part.subjectPool());
             part.options().forEach(option -> sections.addAll(option.sections()));
             for (ExamSection section : sections) {
+                if (!readable.test(section.id())) continue;
                 for (QuestionBlock block : section.blocks()) {
+                    if (!clock.instant().isBefore(deadline)) return found;
                     if (Boolean.TRUE.equals(block.omitted()) || block.childConditions().isEmpty()
                             || block.questionType() != QuestionType.QUESTION_SET) continue;
                     var subject = catalog.findActiveItem("SUBJECT", section.subjectCode());
@@ -838,8 +845,9 @@ public class DefaultExamChecker implements ExamChecker {
                         lowerFirst(type(block.questionType().name(), locale), locale), details.toString());
             }
             if (block.setCountRange() != null || block.setSizeRange() != null) {
+                Integer total = vn.unicom.thi360.exam.domain.BlockCounts.resolve(section, section.questionCount()).of(block.id());
                 return message("ROW_SHORTAGE.sets", locale, subject, range(block.setCountRange()),
-                        range(block.setSizeRange()), String.valueOf(block.questionCount()));
+                        range(block.setSizeRange()), total == null ? "" : String.valueOf(total));
             }
             if (!block.childConditions().isEmpty() && block.setCount() != null && block.setSize() != null) {
                 return message("ROW_SHORTAGE.passage", locale, subject, String.valueOf(block.setCount()),
@@ -880,8 +888,16 @@ public class DefaultExamChecker implements ExamChecker {
             return own != null ? own : name("SUBJECT", code, locale);
         }
 
+        /** The kind's own label of an answer type, else the question type's name: never the raw code. */
         private String type(String code, Locale locale) {
-            return messages.getMessage("exams.tsa.check.type." + code, null, code, locale);
+            String own = messages.getMessage("exams.tsa.check.type." + code, null, null, locale);
+            if (own != null) return own;
+            try {
+                QuestionType type = QuestionType.valueOf(code);
+                return Locale.ENGLISH.equals(locale) ? type.defaultNameEn() : type.defaultNameVi();
+            } catch (IllegalArgumentException unknown) {
+                return code;
+            }
         }
 
         private String name(String group, String code, Locale locale) {
@@ -893,7 +909,8 @@ public class DefaultExamChecker implements ExamChecker {
         private String value(String dimension, String value, Locale locale) {
             if (value == null) return message("value.none", locale);
             return switch (dimension) {
-                case "ANSWER_TYPE", "UNIT_TYPE" -> type(value, locale);
+                case "ANSWER_TYPE", "UNIT_TYPE" -> String.join(", ", java.util.Arrays.stream(value.split(","))
+                        .map(code -> type(code.trim(), locale)).toList());
                 case "DIFFICULTY" -> name("QUESTION_LEVEL", value, locale);
                 default -> value;
             };

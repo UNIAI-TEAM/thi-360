@@ -292,5 +292,12 @@
     "kind": "b",
     "owner": "T7",
     "reason": "declared slot indices within the configured setCount"
+  },
+  {
+    "file": "vn/unicom/thi360/exam/application/DefaultExamChecker.java",
+    "method": "rowShortage",
+    "kind": "b",
+    "owner": "T11",
+    "reason": "names the configured setCount x setSize of a passage row in the check message"
   }
 ]
