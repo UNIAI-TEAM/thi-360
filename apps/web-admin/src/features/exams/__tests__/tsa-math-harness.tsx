@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { ContentReference } from "@/features/content/types";
 import en from "@/messages/en.json";
 import reference from "@/test/fixtures/content-reference.json";
+import mathLabels from "@/test/fixtures/tsa-math-labels.json";
 import { renderWithProviders } from "@/test/render";
 import { mapParts } from "../api-mapping";
 import { formBlockingIssues } from "../subject-forms/blocking";
@@ -16,7 +17,7 @@ import { tsaTemplateWire, type TsaTemplateCode } from "./tsa-payload-harness";
 
 /** Trục lớp có thêm "Liên lớp" như danh mục thật: thống kê lớp của Toán là 6/15/19/0 (D-13). */
 export const MATH_AXES = { grades: ["G10", "G11", "G12", "GLL"], difficulties: ["NB", "TH", "VD", "VDC"] };
-const NAMES: Record<string, string> = { GLL: "Liên lớp", G10: "Lớp 10", G11: "Lớp 11", G12: "Lớp 12", NB: "Nhận biết", TH: "Thông hiểu", VD: "Vận dụng", VDC: "Vận dụng cao" };
+const NAMES: Record<string, string> = mathLabels.names;
 export const MATH_LABELS = { grade: (code: string) => NAMES[code] ?? code, difficulty: (code: string) => NAMES[code] ?? code };
 export const TSA_RULES: ExamKindStructureRules = {
   maxBlocksPerPart: 60,
@@ -60,7 +61,7 @@ export function renderMath(initial: ExamSection, options: { reference?: ContentR
     return (
       <RowListForm
         context={{ part: partData, option: null, section, location: { partId: "p-math", optionId: null, sectionId: section.id } }}
-        subjectName="Toán học"
+        subjectName={mathLabels.subjectName}
         axes={MATH_AXES}
         labels={MATH_LABELS}
         reference={options.reference ?? mathReference()}

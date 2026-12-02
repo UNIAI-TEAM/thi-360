@@ -1,0 +1,13 @@
+{
+  "subjectName": "Toán học",
+  "names": {
+    "GLL": "Liên lớp",
+    "G10": "Lớp 10",
+    "G11": "Lớp 11",
+    "G12": "Lớp 12",
+    "NB": "Nhận biết",
+    "TH": "Thông hiểu",
+    "VD": "Vận dụng",
+    "VDC": "Vận dụng cao"
+  }
+}
