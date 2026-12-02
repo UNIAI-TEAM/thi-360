@@ -499,6 +499,16 @@
       "reassureNote": "The exam screen will open automatically once ready. If you accidentally close this page, reopen it from <myExams>My exams</myExams> and choose Continue; a new attempt will not be created.",
       "retry": "Try again",
       "title": "Preparing your exam"
+    },
+    "tsa": {
+      "prepare": {
+        "wholeItemNote": "{types} questions: full credit only when every part is correct; one wrong or blank part scores the question zero.",
+        "types": {
+          "TRUE_FALSE": "True/False",
+          "MATCHING": "Matching",
+          "DRAG_DROP": "Drag and drop"
+        }
+      }
     }
   },
   "bundle": {
@@ -2021,6 +2031,10 @@
       "attemptsPerExam": "{count, plural, one {# attempt per exam} other {# attempts per exam}}",
       "minutes": "{value} minutes",
       "questions": "{value} questions"
+    },
+    "cardDetails": {
+      "maxPoints": "Out of {value} points",
+      "partsLabel": "Exam parts"
     }
   },
   "userMenu": {

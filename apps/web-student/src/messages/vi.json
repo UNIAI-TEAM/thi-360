@@ -499,6 +499,16 @@
       "reassureNote": "Đề sẵn sàng thì màn làm bài tự mở. Lỡ đóng trang thì mở lại từ <myExams>Bài thi của tôi</myExams> và bấm Tiếp tục; lượt không bị bắt đầu lại.",
       "retry": "Thử lại",
       "title": "Đang chuẩn bị đề"
+    },
+    "tsa": {
+      "prepare": {
+        "wholeItemNote": "Câu {types}: đúng trọn câu mới được điểm; sai hoặc bỏ trống một ý thì câu đó không có điểm.",
+        "types": {
+          "TRUE_FALSE": "Đúng/Sai",
+          "MATCHING": "Ghép đôi",
+          "DRAG_DROP": "Kéo thả"
+        }
+      }
     }
   },
   "bundle": {
@@ -2021,6 +2031,10 @@
       "attemptsPerExam": "{count, plural, other {# lượt mỗi bài}}",
       "minutes": "{value} phút",
       "questions": "{value} câu"
+    },
+    "cardDetails": {
+      "maxPoints": "Thang {value} điểm",
+      "partsLabel": "Các phần của bài"
     }
   },
   "userMenu": {
