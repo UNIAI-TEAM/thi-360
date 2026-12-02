@@ -197,4 +197,69 @@ describe("AC-3 (TSA AC 27, 84, 93 phần form): bảng chuyên đề Khoa học 
       expect(document.activeElement).toHaveAccessibleName(/^Tên chuyên đề ở dòng/);
     }
   });
+
+  it("Xóa mã cuối của dòng không còn nodeIds → báo 'Dòng chuyên đề cần ít nhất một MAPID', chuyển Chỉ đối chiếu → hết; lưu được cả hai trạng thái", async () => {
+    const parts = scienceParts("TSA_PART_SCIENCE", (allParts) => {
+      const ly = findSectionWire(allParts, "LY");
+      const matrix = ly.topicMatrix as unknown as TopicMatrixRow[];
+      const target = matrix.find((row) => row.name === "Vật lí nhiệt, khí lí tưởng")!;
+      target.nodeIds = [];
+      target.unresolved = [{ code: "LY12-851", name: "Vật lí nhiệt, khí lí tưởng" }];
+    });
+    const { user, server, sectionId } = await openScience({ templateCode: "TSA_PART_SCIENCE", subjectCode: "LY", parts });
+
+    const targetRow = document.querySelector<HTMLElement>('[data-pending-code="LY12-851"]')!.closest<HTMLElement>("tr[data-topic-row]")!;
+    const rowId = targetRow.dataset.topicRow!;
+    const rowView = within(targetRow);
+    expect(targetRow.querySelector(`[data-topic-pending="${rowId}"]`)).toHaveTextContent("Chờ mapping (1/1 mã)");
+
+    await user.click(rowView.getByRole("button", { name: "Xóa mã LY12-851 khỏi dòng chuyên đề" }));
+    expect(targetRow.querySelector(`[data-topic-pending="${rowId}"]`)).toBeNull();
+    const mapidError = targetRow.querySelector('[data-topic-row-error="mapid"]');
+    expect(mapidError).toHaveAttribute("role", "alert");
+    expect(mapidError).toHaveTextContent("Dòng chuyên đề cần ít nhất một MAPID");
+
+    const savedRequired = await pressSave(server, user, sectionId, true);
+    const savedRowRequired = (savedRequired.topicMatrix as TopicMatrixRow[]).find((row) => row.id === rowId)!;
+    expect(savedRowRequired).toMatchObject({ id: rowId, nodeIds: [], enforcement: "REQUIRED" });
+    expect(savedRowRequired.unresolved).toBeUndefined();
+
+    await selectOption(user, rowView.getByRole("combobox", { name: "Mức của Vật lí nhiệt, khí lí tưởng" }), "Chỉ đối chiếu");
+    expect(targetRow.querySelector('[data-topic-row-error="mapid"]')).toBeNull();
+
+    const savedReference = await pressSave(server, user, sectionId, true);
+    const savedRowReference = (savedReference.topicMatrix as TopicMatrixRow[]).find((row) => row.id === rowId)!;
+    expect(savedRowReference).toMatchObject({ id: rowId, nodeIds: [], enforcement: "REFERENCE" });
+  });
+
+  it("Thêm dòng chuyên đề đưa dòng mới vào thân PUT và Xóa dòng bỏ đúng dòng khỏi thân PUT", async () => {
+    const { user, server, sectionId } = await openScience({ templateCode: "TSA_PART_SCIENCE", subjectCode: "LY" });
+    const topicRoot = within(document.querySelector<HTMLElement>("[data-tsa-topic-matrix]")!);
+    expect(topicRoot.getByText("11/20 dòng")).toBeInTheDocument();
+
+    await user.click(topicRoot.getByRole("button", { name: "Thêm dòng chuyên đề" }));
+    expect(topicRoot.getByText("12/20 dòng")).toBeInTheDocument();
+
+    const addedNameInput = topicRoot.getByRole("textbox", { name: "Tên chuyên đề ở dòng 12" });
+    await fillInput(user, addedNameInput, "Quang hình học");
+    await fillInput(user, topicRoot.getByRole("textbox", { name: "Nhận biết của Quang hình học" }), "1");
+
+    const savedAfterAdd = await pressSave(server, user, sectionId, true);
+    const rowsAfterAdd = savedAfterAdd.topicMatrix as TopicMatrixRow[];
+    expect(rowsAfterAdd).toHaveLength(12);
+    expect(rowsAfterAdd.at(-1)).toMatchObject({
+      name: "Quang hình học",
+      cells: [{ difficultyCode: "NB", count: 1 }],
+      enforcement: "REQUIRED",
+    });
+
+    await user.click(topicRoot.getByRole("button", { name: "Xóa dòng Động lượng" }));
+    expect(topicRoot.getByText("11/20 dòng")).toBeInTheDocument();
+    expect(topicRoot.queryByRole("combobox", { name: "Mức của Động lượng" })).toBeNull();
+
+    const savedAfterRemove = await pressSave(server, user, sectionId, true);
+    const rowsAfterRemove = savedAfterRemove.topicMatrix as TopicMatrixRow[];
+    expect(rowsAfterRemove).toHaveLength(11);
+    expect(rowsAfterRemove.some((row) => row.name === "Động lượng")).toBe(false);
+  });
 });

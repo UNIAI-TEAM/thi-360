@@ -220,6 +220,43 @@ describe("AC-2 (b): TSA AC 91 giới hạn Vật lí ở bài TSA_FULL", () => {
       questionCount: 4,
     });
   });
+
+  it("TSA AC 91: hai dòng chùm 1–2 × 3–5 tổng 5 và 4 cùng một dòng câu đơn 5: không lỗi đầu bảng, lưu được một PUT", async () => {
+    const { user, server, sectionId, blockId } = await openScience({ templateCode: "TSA_FULL", subjectCode: "LY" });
+    const { editor } = await openRowEditor(user, blockId);
+    await fillInput(user, editor.getByRole("textbox", { name: "Số chùm tối thiểu" }), "1");
+    await fillInput(user, editor.getByRole("textbox", { name: "Số chùm tối đa" }), "2");
+    await fillInput(user, editor.getByRole("textbox", { name: "Cỡ chùm tối thiểu" }), "3");
+    await fillInput(user, editor.getByRole("textbox", { name: "Cỡ chùm tối đa" }), "5");
+    await fillInput(user, editor.getByRole("textbox", { name: "Tổng số câu con" }), "5");
+
+    await user.click(screen.getByRole("button", { name: "Thêm dòng" }));
+    let rows = [...document.querySelectorAll<HTMLElement>("[data-form-row]")];
+    const editor2 = within(document.querySelector<HTMLElement>(`[data-form-row-editor="${rows[1]!.dataset.formRow!}"]`)!);
+    await user.click(editor2.getByRole("radio", { name: "Câu chùm" }));
+    await user.click(editor2.getByRole("radio", { name: "Chùm trong khoảng" }));
+    await fillInput(user, editor2.getByRole("textbox", { name: "Số chùm tối thiểu" }), "1");
+    await fillInput(user, editor2.getByRole("textbox", { name: "Số chùm tối đa" }), "2");
+    await fillInput(user, editor2.getByRole("textbox", { name: "Cỡ chùm tối thiểu" }), "3");
+    await fillInput(user, editor2.getByRole("textbox", { name: "Cỡ chùm tối đa" }), "5");
+    await fillInput(user, editor2.getByRole("textbox", { name: "Tổng số câu con" }), "4");
+
+    await user.click(screen.getByRole("button", { name: "Thêm dòng" }));
+    rows = [...document.querySelectorAll<HTMLElement>("[data-form-row]")];
+    const editor3 = within(document.querySelector<HTMLElement>(`[data-form-row-editor="${rows[2]!.dataset.formRow!}"]`)!);
+    await fillInput(user, editor3.getByRole("textbox", { name: "Số câu cần lấy" }), "5");
+
+    const header = within(document.querySelector<HTMLElement>("[data-tsa-science-header]")!);
+    expect(header.queryByRole("alert")).toBeNull();
+
+    const saved = await pressSave(server, user, sectionId, true);
+    expect(saved.blocks).toHaveLength(3);
+    expect(saved.blocks).toMatchObject([
+      { questionType: "QUESTION_SET", setCountRange: { min: 1, max: 2 }, setSizeRange: { min: 3, max: 5 }, questionCount: 5 },
+      { questionType: "QUESTION_SET", setCountRange: { min: 1, max: 2 }, setSizeRange: { min: 3, max: 5 }, questionCount: 4 },
+      { questionType: "SINGLE_CHOICE", questionCount: 5 },
+    ]);
+  });
 });
 
 describe("AC-2 (c): TSA AC 83 Hóa thêm mục và kiểm trùng tập định dạng", () => {
@@ -327,6 +364,40 @@ describe("AC-2 (d): TSA AC 103, 98 vế Hóa quy đổi và hàng đầu môn", 
       "Trả lời ngắn (Số thập phân)·≥ 2 / 13",
     ]);
   });
+
+  it("TSA AC 103 trên màn: Hóa 13 'Đúng 35 % + Đúng 35 % + Ít nhất 10 %' hiện '= 5 câu', '= 4 câu', '≥ 2 câu'; đổi thứ tự hai mục Đúng đổi thành '= 4 câu', '= 5 câu'", async () => {
+    const parts = scienceParts("TSA_PART_SCIENCE", (allParts) => {
+      const hoa = findSectionWire(allParts, "HOA");
+      hoa.answerQuotas = {
+        unit: "PERCENT",
+        items: [
+          { answerType: "SINGLE_CHOICE", value: 35, operator: "EXACT" },
+          { answerType: "TRUE_FALSE", value: 35, operator: "EXACT" },
+          { answerType: "SHORT_ANSWER", value: 10, operator: "AT_LEAST", answerFormats: ["INTEGER", "DECIMAL", "FRACTION"] },
+        ],
+      };
+    });
+    const { user, server, sectionId } = await openScience({ templateCode: "TSA_PART_SCIENCE", subjectCode: "HOA", parts });
+    const convertedBefore = [...document.querySelectorAll<HTMLElement>('[data-tsa-answer-quotas] [data-testid="answer-quota-converted"]')].map(
+      (el) => el.textContent,
+    );
+    expect(convertedBefore).toEqual(["= 5 câu", "= 4 câu", "≥ 2 câu"]);
+
+    const quotas = within(document.querySelector<HTMLElement>("[data-tsa-answer-quotas]")!);
+    await user.click(quotas.getByRole("button", { name: "Xóa mục 1" }));
+    await user.click(quotas.getByRole("button", { name: "Thêm mục" }));
+
+    const addedItem = within(document.querySelector<HTMLElement>('[data-answer-quota-item="2"]')!);
+    expect(addedItem.getByRole("combobox", { name: "Dạng trả lời của mục 3" })).toHaveTextContent("Một đáp án");
+    expect(addedItem.getByRole("combobox", { name: "Toán tử của mục 3" })).toHaveTextContent("Đúng");
+    await fillInput(user, addedItem.getByRole("textbox", { name: "Tỷ lệ % của mục 3" }), "35");
+
+    const convertedAfter = [...document.querySelectorAll<HTMLElement>('[data-tsa-answer-quotas] [data-testid="answer-quota-converted"]')].map(
+      (el) => el.textContent,
+    );
+    expect(convertedAfter).toEqual(["= 5 câu", "≥ 2 câu", "= 4 câu"]);
+    await pressSave(server, user, sectionId, true);
+  });
 });
 
 describe("AC-2 (e, f, g, rủi ro): số thập phân, lưu/tải lại Hóa, khóa mục tiêu, 0,1 % và 0 %", () => {
@@ -355,16 +426,43 @@ describe("AC-2 (e, f, g, rủi ro): số thập phân, lưu/tải lại Hóa, kh
     await pressSave(server, user, sectionId, false);
   });
 
-  it("bài từ mẫu Hóa: sửa mục, lưu, tải lại giữ operator = AT_LEAST và tập {INTEGER, DECIMAL, FRACTION}", async () => {
+  it("bài từ mẫu Hóa: đổi tập định dạng thật (bỏ Phân số -> lưu -> tải lại {INTEGER, DECIMAL}; bật lại -> lưu -> tải lại) giữ operator = AT_LEAST", async () => {
     const { user, server, sectionId, reload } = await openScience({ templateCode: "TSA_SUBJECT_HOA", subjectCode: "HOA" });
     const item0 = within(document.querySelector<HTMLElement>('[data-answer-quota-item="0"]')!);
     const formats = within(item0.getByRole("group", { name: "Định dạng đáp án của mục 1" }));
-    await user.click(formats.getByRole("checkbox", { name: "Văn bản" }));
-    await user.click(formats.getByRole("checkbox", { name: "Văn bản" }));
+    await user.click(formats.getByRole("checkbox", { name: "Phân số" }));
     await fillInput(user, item0.getByRole("textbox", { name: "Số câu của mục 1" }), "2");
 
     const saved = await pressSave(server, user, sectionId, true);
     expect(saved.answerQuotas).toEqual({
+      unit: "COUNT",
+      items: [
+        {
+          answerType: "SHORT_ANSWER",
+          operator: "AT_LEAST",
+          value: 2,
+          answerFormats: ["INTEGER", "DECIMAL"],
+        },
+      ],
+    });
+
+    await reload();
+    const reloadedItem = document.querySelector<HTMLElement>('[data-answer-quota-item="0"]')!;
+    expect(reloadedItem.querySelector("[data-answer-quota-numeric]")).toHaveTextContent("Điền định lượng");
+    const reloadedView = within(reloadedItem);
+    expect(reloadedView.getByRole("combobox", { name: "Toán tử của mục 1" })).toHaveTextContent("Ít nhất");
+    expect(reloadedView.getByRole("textbox", { name: "Số câu của mục 1" })).toHaveValue("2");
+    const reloadedFormats = within(reloadedView.getByRole("group", { name: "Định dạng đáp án của mục 1" }));
+    for (const name of ["Số nguyên", "Số thập phân"]) {
+      expect(reloadedFormats.getByRole("checkbox", { name })).toBeChecked();
+    }
+    for (const name of ["Phân số", "Văn bản", "Công thức hóa học", "Phương trình hóa học"]) {
+      expect(reloadedFormats.getByRole("checkbox", { name })).not.toBeChecked();
+    }
+
+    await user.click(reloadedFormats.getByRole("checkbox", { name: "Phân số" }));
+    const savedAgain = await pressSave(server, user, sectionId, true);
+    expect(savedAgain.answerQuotas).toEqual({
       unit: "COUNT",
       items: [
         {
@@ -377,17 +475,9 @@ describe("AC-2 (e, f, g, rủi ro): số thập phân, lưu/tải lại Hóa, kh
     });
 
     await reload();
-    const reloadedItem = document.querySelector<HTMLElement>('[data-answer-quota-item="0"]')!;
-    expect(reloadedItem.querySelector("[data-answer-quota-numeric]")).toHaveTextContent("Điền định lượng");
-    const reloadedView = within(reloadedItem);
-    expect(reloadedView.getByRole("combobox", { name: "Toán tử của mục 1" })).toHaveTextContent("Ít nhất");
-    expect(reloadedView.getByRole("textbox", { name: "Số câu của mục 1" })).toHaveValue("2");
-    const reloadedFormats = within(reloadedView.getByRole("group", { name: "Định dạng đáp án của mục 1" }));
+    const reloadedAllFormats = within(screen.getByRole("group", { name: "Định dạng đáp án của mục 1" }));
     for (const name of ["Số nguyên", "Số thập phân", "Phân số"]) {
-      expect(reloadedFormats.getByRole("checkbox", { name })).toBeChecked();
-    }
-    for (const name of ["Văn bản", "Công thức hóa học", "Phương trình hóa học"]) {
-      expect(reloadedFormats.getByRole("checkbox", { name })).not.toBeChecked();
+      expect(reloadedAllFormats.getByRole("checkbox", { name })).toBeChecked();
     }
   });
 
