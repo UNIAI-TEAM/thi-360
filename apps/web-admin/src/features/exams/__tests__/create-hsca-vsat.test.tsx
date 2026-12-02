@@ -444,9 +444,15 @@ describe("bước 1 khi mẫu cấu trúc về sau lựa chọn của người t
     part(2, "Phần 2 · Ngữ văn", 20, [section("LITERATURE", 20)]),
   ]);
 
+  const HSA_PART_MATH = wireTemplate(
+    "HSA_PART_MATH",
+    { kindCode: "HSA", scope: "PART", partCode: "TOAN", timing: "PER_PART", maxScore: 50, durationMinutes: 75 },
+    [part(1, "Tư duy định lượng", 50, [section("MATH", 50)])],
+  );
+
   async function renderWithTemplatesHeld() {
     backend = new ExamsBackend();
-    backend.server.on("GET", TEMPLATES_PATH, { status: 200, body: [...TEMPLATES, BCA_FULL] });
+    backend.server.on("GET", TEMPLATES_PATH, { status: 200, body: [...TEMPLATES, BCA_FULL, HSA_PART_MATH] });
     backend.server.hold("GET", TEMPLATES_PATH);
     backend.install();
     const user = userEvent.setup();
@@ -474,5 +480,39 @@ describe("bước 1 khi mẫu cấu trúc về sau lựa chọn của người t
     await user.click(subjectSelect());
     const options = await screen.findAllByRole("option");
     expect(options.map((option) => option.textContent)).toEqual(["Toán", "Ngữ văn", "Tiếng Anh"]);
+  }, 20_000);
+
+  it("lúc mẫu còn tải không báo nhầm số môn có mẫu hay môn chưa có mẫu", async () => {
+    const user = await renderWithTemplatesHeld();
+    await pickKind(user, "VSAT");
+    expect(screen.queryByText(/môn có mẫu cấu trúc/)).toBeNull();
+    expect(screen.queryByText(/chưa có mẫu cấu trúc/)).toBeNull();
+    backend.server.release("GET", TEMPLATES_PATH);
+    expect(await screen.findByText(/^3 môn có mẫu cấu trúc/)).toBeInTheDocument();
+  }, 20_000);
+
+  it("HSA Theo phần lúc mẫu còn tải: chưa chào phần dự phòng, mẫu về thì chỉ có phần của mẫu", async () => {
+    const user = await renderWithTemplatesHeld();
+    await pickKind(user, "HSA");
+    await chooseScope(user, /^Theo phần/);
+    expect(screen.queryByRole("group", { name: /^Phần thi/ })).toBeNull();
+    backend.server.release("GET", TEMPLATES_PATH);
+    await waitFor(() => expect(partLabels()).toHaveLength(1));
+    expect(screen.getByRole("textbox", { name: "Số câu của Tư duy định lượng" })).toHaveValue("50");
+  }, 20_000);
+
+  it("mẫu lỗi, người tạo đã sửa thời lượng, thử lại thì mẫu về: vẫn hỏi đổi lựa chọn và giữ số đã nhập", async () => {
+    backend = new ExamsBackend();
+    backend.server.on("GET", TEMPLATES_PATH, { status: 500, body: { code: "BOOM" } }, { status: 200, body: [...TEMPLATES, BCA_FULL] });
+    backend.install();
+    const user = userEvent.setup();
+    renderExamsUi(<ExamGeneralForm mode="create" />);
+    await screen.findByRole("form", { name: "Tạo bài thi" });
+    await pickKind(user, "BCA");
+    const alert = await screen.findByRole("alert");
+    await user.type(sharedDuration(), "95");
+    await user.click(within(alert).getByRole("button", { name: "Thử lại" }));
+    expect(await screen.findByText(/^Đổi sang/)).toBeInTheDocument();
+    expect(sharedDuration()).toHaveValue("95");
   }, 20_000);
 });

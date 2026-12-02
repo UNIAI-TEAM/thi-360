@@ -145,7 +145,7 @@ export function CreateExamScopeFields({
       <FormField
         label={t("subject")}
         required
-        hint={subjectFirst && !subjectLeads ? t("subjectBeforePartHint") : t("subjectHint", { count: counts.size })}
+        hint={subjectFirst && !subjectLeads ? t("subjectBeforePartHint") : templatesLoading ? undefined : t("subjectHint", { count: counts.size })}
         error={errors.subjectCode}
       >
         {(controlProps) => (
@@ -172,7 +172,7 @@ export function CreateExamScopeFields({
           </p>
         )}
       </div>
-      {Boolean(selection.subjectCode) && noTemplate && !subjectFirst && (
+      {!templatesLoading && Boolean(selection.subjectCode) && noTemplate && !subjectFirst && (
         <p className="flex items-start gap-2 rounded-md border border-dashed border-border px-3 py-2.5 text-body text-text-secondary">
           <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-text-muted" />
           {t("noTemplate", { subject: subjectName })}
@@ -207,8 +207,9 @@ export function CreateExamScopeFields({
     );
   })();
 
-  // Môn tách theo audio chọn phần bằng chính các thẻ phạm vi, nên không có nhóm Phần thi riêng.
-  const showPartGroup = selection.scope === "PART" && audioParts.length === 0;
+  // Môn tách theo audio chọn phần bằng chính các thẻ phạm vi, nên không có nhóm Phần thi riêng. Phần thi đọc từ mẫu: lúc
+  // mẫu còn tải thì chưa vẽ, để không chào mã phần dự phòng rồi nhảy về phần đầu khi mẫu về.
+  const showPartGroup = selection.scope === "PART" && audioParts.length === 0 && !templatesLoading;
   const notices = [
     subjectLeads && Boolean(selection.subjectCode) && hasLockedOmittedPart(templates, selection.kind, selection.subjectCode)
       ? t("omittedPartNotice")
