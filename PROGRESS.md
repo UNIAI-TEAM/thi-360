@@ -2,6 +2,14 @@
 
 > Cập nhật mỗi lần dừng việc. Trạng thái issue sống nằm trên UniAI; file này ghi **đã làm gì, vướng gì, làm gì tiếp**.
 
+### Bản mẫu bảng điều khiển quản trị (2026-12-01, `UNI-2975`)
+
+- Vòng 2 theo góp ý “sơ sài”: đã cập nhật ngay link Orca cũ. Báo cáo 7/30 ngày nối đến từng ngày, từng bài, lượt/học viên và đơn đã thu; thêm so sánh theo kỳ thi, tỷ lệ nộp, ưu tiên đầu ca và nhật ký. Có thể lọc/tìm/phân trang, cấp lại quyền, đối chiếu tiền về muộn có ghi chú, nhận chấm, lưu nháp và chốt điểm theo tiêu chí. Chỉ thay đổi trong phiên mẫu. `node .tmp-uniai/qa-2975/check-v2.cjs` đã qua trên tệp và link Orca ở 5 bề rộng, gồm test số tổng, hàng đợi, nhật ký và giữ chính xác điểm 3,25/4.
+
+- Trang hiện tại (`dashboard-view.tsx`) là lời chào và lối tắt theo quyền. [Bản thiết kế Orca](https://share.orca.dev/a/qvnbdeHEi65d) bổ sung số lượt bắt đầu, lượt đã nộp, tỷ lệ nộp, giá trị đơn đã thu; biểu đồ so với kỳ trước; hàng đợi cấp quyền lỗi, đối soát và chấm tự luận; bảng chi tiết theo bài thi.
+- HTML độc lập: `docs/design/previews/UNI-2975/dashboard-admin.html`. Dữ liệu và thao tác là minh họa, phạm vi góc nhìn quản trị viên. Không đổi ứng dụng hay API.
+- Đã chạy Playwright trên HTML và link Orca ở 360/390/768/1024/1440 px; đã đối chiếu số tổng với các bài ở cả hai kỳ, thử lọc, mở chi tiết đơn và chuyển câu từ Chờ chấm sang Đang chấm. Chờ góp ý thiết kế.
+
 ### SPT/SP2E Toán theo quy tắc MAPID, menu tài khoản gọn, trang học viên rộng hơn (2026-11-27, `UNI-2876`, `UNI-2877`)
 
 - **`UNI-2876` (uniworkos `UNI-1734`, con của `UNI-1733`), nhánh `feature/UNI-2876-spt-sp2e-toan-mapid`:** bước 2 của bài SPT, SP2E bỏ khối "Phiên bản cấu trúc" (ô chọn mẫu, tóm tắt, "Nếu chọn …") và ghi chú của mẫu; bài mới vẫn theo mẫu mặc định (SP2E Toán: mẫu 2026). Toán của SPT, SP2E chuyển sang biểu mẫu ma trận với luồng quy tắc MAPID như HSA (giữ mức "tham khảo, có Áp dụng" của kỳ, không nhập %, hiện khối lớp, không nguồn chùm); môn khác của hai kỳ giữ biểu mẫu dòng. Backend `ExamService` cho lưu `mapidMode` ở SPT, SP2E chỉ với môn TOAN. Bài cũ lưu bằng biểu mẫu dòng mở không bị viết lại. Còn để người quyết: SP2E 2026 Phần II "Dữ liệu tổng hợp" (nhóm một đáp án có nhãn `TOAN_DU_LIEU_TONG_HOP`) mở biểu mẫu đầy đủ kèm thông báo, vì biểu mẫu ma trận chưa có ô nhãn cho nhóm một đáp án.
