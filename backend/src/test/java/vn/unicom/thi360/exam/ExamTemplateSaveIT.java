@@ -25,6 +25,7 @@ import vn.unicom.thi360.identity.spi.Permissions;
 class ExamTemplateSaveIT extends AbstractIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper mapper;
+    private final Set<String> withoutMinutes = new LinkedHashSet<>();
 
     @Test
     void eachStandardTemplateCanBeLoadedSavedAndChecked() throws Exception {
@@ -44,6 +45,8 @@ class ExamTemplateSaveIT extends AbstractIntegrationTest {
             }
         }
         assertThat(failures).as("template save/check failures").isEmpty();
+        assertThat(withoutMinutes).as("templates whose parts carry no minutes").isNotEmpty()
+                .allMatch(code -> code.startsWith("TSA_SUBJECT_"));
     }
 
 
@@ -75,6 +78,26 @@ class ExamTemplateSaveIT extends AbstractIntegrationTest {
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
             JsonNode structure = mapper.readTree(loaded);
             ObjectNode update = mapper.createObjectNode().put("expectedRevision", structure.path("revision").asLong());
+            // Like the exam duration above: a per-part template may leave a part without minutes (TSA subject exams).
+            // /check must report that until the author fills it in; then give it minutes so the rest is checked.
+            boolean partWithoutMinutes = "PER_PART".equals(exam.path("timing").asText())
+                    && structure.path("parts").valueStream().anyMatch(part -> part.path("durationMinutes").isNull());
+            if (partWithoutMinutes) {
+                JsonNode before = mapper.readTree(mockMvc.perform(post(base + "/check").with(asUser(Permissions.EXAM_MODIFY)))
+                        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+                assertThat(before.findValues("issues").stream().flatMap(list -> list.valueStream())
+                        .filter(issue -> "EXAM_DURATION_REQUIRED".equals(issue.path("code").asText())))
+                        .as("%s without part minutes", code)
+                        .anySatisfy(issue -> {
+                            assertThat(issue.path("group").asText()).isEqualTo("STRUCTURE");
+                            assertThat(issue.path("severity").asText()).isEqualTo("ERROR");
+                            assertThat(issue.path("field").asText()).isEqualTo("durationMinutes");
+                        });
+                withoutMinutes.add(code);
+                structure.path("parts").forEach(part -> {
+                    if (part.path("durationMinutes").isNull()) ((ObjectNode) part).put("durationMinutes", 60);
+                });
+            }
             update.set("parts", structure.path("parts"));
             update.set("examQuotas", structure.path("examQuotas"));
             mockMvc.perform(put(base + "/structure").with(asUser(Permissions.EXAM_MODIFY))
