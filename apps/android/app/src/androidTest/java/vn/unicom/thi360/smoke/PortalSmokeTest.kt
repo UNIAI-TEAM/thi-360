@@ -1,12 +1,12 @@
 package vn.unicom.thi360.smoke
 
 import android.app.Activity
+import android.app.Instrumentation
 import android.content.Intent
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.WebView
 import android.widget.EditText
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsNode
@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -31,20 +32,27 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.intent.IntentCallback
+import androidx.test.runner.intent.IntentMonitorRegistry
+import androidx.test.runner.intent.IntentStubber
+import androidx.test.runner.intent.IntentStubberRegistry
 import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -71,25 +79,20 @@ import vn.unicom.thi360.core.storage.KeystoreTokenStore
 import vn.unicom.thi360.feature.account.AccountTestTags
 import vn.unicom.thi360.feature.account.DeleteAccountTestTags
 import vn.unicom.thi360.feature.account.ProfileTestTags
-import vn.unicom.thi360.feature.catalog.CatalogTestTags
-import vn.unicom.thi360.feature.catalog.ProductDetailTestTags
 import vn.unicom.thi360.feature.history.HistoryTestTags
 import vn.unicom.thi360.feature.lock.LockTestTags
 import vn.unicom.thi360.feature.login.LoginTestTags
+import vn.unicom.thi360.feature.myexams.MoreExamsLink
 import vn.unicom.thi360.feature.myexams.MyExamsTestTags
-import vn.unicom.thi360.feature.payment.domain.PaymentBrowser
-import vn.unicom.thi360.feature.payment.ui.PaymentTestTags
+import vn.unicom.thi360.feature.orders.ui.PaymentTestTags
 import vn.unicom.thi360.feature.player.PlayerTestTags
 import vn.unicom.thi360.feature.prepare.PrepareTestTags
 import vn.unicom.thi360.feature.question.ui.QuestionTestTags
 import vn.unicom.thi360.feature.recovery.RegisterTestTags
-import vn.unicom.thi360.feature.recovery.ResetLink
 import vn.unicom.thi360.feature.result.ResultTestTags
 import vn.unicom.thi360.feature.result.review.ReviewTestTags
 import vn.unicom.thi360.shell.Destination
 import vn.unicom.thi360.shell.ShellTestTags
-import vn.unicom.thi360.shell.routes.PaymentRoutesConfig
-import vn.unicom.thi360.shell.routes.PaymentRuntimeOverrides
 
 @RunWith(AndroidJUnit4::class)
 class PortalSmokeTest {
@@ -103,9 +106,6 @@ class PortalSmokeTest {
     private lateinit var adminUsername: String
     private lateinit var adminPassword: String
     private var scenario: ActivityScenario<MainActivity>? = null
-
-    private val paymentBridgeError = AtomicReference<Throwable?>(null)
-    private val capturedTxnRef = AtomicReference<String?>(null)
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -127,9 +127,6 @@ class PortalSmokeTest {
         examCode = readArg(args, "thi360.smoke.examCode", "examCode") ?: DEFAULT_EXAM_CODE
         adminUsername = readArg(args, "thi360.smoke.adminUsername", "adminUsername") ?: DEFAULT_ADMIN_USERNAME
         adminPassword = readArg(args, "thi360.smoke.adminPassword", "adminPassword") ?: DEFAULT_ADMIN_PASSWORD
-
-        paymentBridgeError.set(null)
-        capturedTxnRef.set(null)
 
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val app = context.applicationContext as Thi360Application
@@ -155,22 +152,17 @@ class PortalSmokeTest {
             )
             AppSessionContainer.setTestStack(context, stack)
         }
-
-        PaymentRoutesConfig.setTestOverrides(
-            PaymentRuntimeOverrides(
-                paymentBrowser = createLiveMockVnpayBridge(),
-                apiBaseUrl = apiBaseUrl,
-            ),
-        )
     }
 
     @After
     fun tearDown() {
+        if (IntentStubberRegistry.isLoaded()) {
+            IntentStubberRegistry.reset()
+        }
         scenario?.close()
         scenario = null
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val app = context.applicationContext as Thi360Application
-        PaymentRoutesConfig.setTestOverrides(null)
         KeystoreTokenStore.create(context).clear()
         app.biometricController.clearForSessionEnd()
         AppSessionContainer.setTestStack(context, null)
@@ -198,9 +190,11 @@ class PortalSmokeTest {
             seenMessageIds = seenMessageIds,
         )
 
-        val orderCode = browsePurchaseAndFulfillExam()
+        verifyMoreExamsOpensExternalBrowser()
 
-        openExamFromMyExamsAndStartAttempt()
+        val orderCode = purchaseExamViaWebApiAndMockVnpay(username = username, password = password)
+
+        refreshMyExamsAndStartAttempt()
 
         val answeredTypes = linkedSetOf<String>()
         var audioPlayedCount = 0
@@ -236,6 +230,8 @@ class PortalSmokeTest {
         composeRule.onNodeWithTag(PlayerTestTags.SUBMIT_CONFIRM).performClick()
 
         verifyResultReviewAndHistory()
+
+        verifyMyOrdersContainsPurchasedOrder(orderCode)
 
         editProfileAndVerifyPersistence(editedFullName)
 
@@ -277,69 +273,155 @@ class PortalSmokeTest {
         closeKeyboardIfOpen()
         composeRule.onNodeWithTag(RegisterTestTags.OTP_SUBMIT_BUTTON).performScrollTo().performClick()
 
-        waitForAuthenticatedHome()
+        waitForAuthenticatedMyExams()
     }
 
-    private fun browsePurchaseAndFulfillExam(): String {
-        waitForTag(CatalogTestTags.SEARCH_FIELD)
-        composeRule.onNodeWithTag(CatalogTestTags.SEARCH_FIELD).performTextInput(examCode)
-        closeKeyboardIfOpen()
-
-        val cardTag = CatalogTestTags.productCard(examCode)
-        composeRule.waitUntil(timeoutMillis = NETWORK_TIMEOUT_MS) {
-            isTagPresent(cardTag)
+    private fun verifyMoreExamsOpensExternalBrowser() {
+        val expectedUrl = MoreExamsLink.url(AppEnvironment.webBaseUrl)
+        val capturedIntents = CopyOnWriteArrayList<Intent>()
+        val callback = IntentCallback { intent -> capturedIntents.add(Intent(intent)) }
+        if (IntentStubberRegistry.isLoaded()) {
+            IntentStubberRegistry.reset()
         }
-        if (isTagPresent(CatalogTestTags.productViewDetail(examCode))) {
+        IntentStubberRegistry.load(
+            IntentStubber { intent ->
+                if (intent.action == Intent.ACTION_VIEW && intent.dataString == expectedUrl) {
+                    Instrumentation.ActivityResult(Activity.RESULT_OK, null)
+                } else {
+                    null
+                }
+            },
+        )
+        IntentMonitorRegistry.getInstance().addIntentCallback(callback)
+        try {
             runCatching {
-                composeRule.onNodeWithTag(CatalogTestTags.LIST)
-                    .performScrollToNode(hasTestTag(CatalogTestTags.productViewDetail(examCode)))
+                composeRule.onNodeWithTag(MyExamsTestTags.LIST)
+                    .performScrollToNode(hasTestTag(MyExamsTestTags.MORE_EXAMS_BUTTON))
             }
-            composeRule.onNodeWithTag(CatalogTestTags.productViewDetail(examCode)).performClick()
-        } else {
-            runCatching {
-                composeRule.onNodeWithTag(CatalogTestTags.LIST)
-                    .performScrollToNode(hasTestTag(cardTag))
+            composeRule.onNodeWithTag(MyExamsTestTags.MORE_EXAMS_BUTTON)
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.waitUntil(timeoutMillis = NETWORK_TIMEOUT_MS) {
+                capturedIntents.isNotEmpty()
             }
-            composeRule.onNodeWithTag(cardTag).performClick()
+            composeRule.waitForIdle()
+        } finally {
+            IntentMonitorRegistry.getInstance().removeIntentCallback(callback)
+            IntentStubberRegistry.reset()
         }
 
-        waitForTag(ProductDetailTestTags.SCREEN)
-        val buyTag = CatalogTestTags.productPrimaryAction(examCode)
+        assertEquals("AC-792: tapping See more exams must emit exactly 1 intent", 1, capturedIntents.size)
+        val intent = capturedIntents.single()
+        assertEquals(Intent.ACTION_VIEW, intent.action)
+        assertEquals(expectedUrl, intent.dataString)
+        assertNull("External browser intent must not pin a package", intent.`package`)
+        assertNull("External browser intent must not pin a component", intent.component)
+        assertFalse(
+            "AC-792: must not open Custom Tab",
+            intent.hasExtra("android.support.customtabs.extra.SESSION"),
+        )
+        assertNull(intent.data?.query)
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).assertIsSelected()
+        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.MyExams)).assertIsDisplayed()
+        assertNoWebViewInWindow()
+    }
+
+    private fun purchaseExamViaWebApiAndMockVnpay(username: String, password: String): String {
+        val base = apiBaseUrl.trimEnd('/')
+        val webSession = loginWebSession(base = base, identifier = username, password = password)
+        val meJson = webGetJson(base = base, pathAndQuery = "/api/v1/me", session = webSession)
+        val accountId = checkNotNull(meJson["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }) {
+            "Web GET /api/v1/me missing id"
+        }
+
+        val quoteJson = webPostJson(
+            base = base,
+            path = "/api/v1/me/price-quote",
+            payload = buildJsonObject { put("code", examCode) }.toString(),
+            session = webSession,
+        )
+        val versionNo = checkNotNull(quoteJson["versionNo"]?.jsonPrimitive?.intOrNull) {
+            "Price quote missing versionNo"
+        }
+        val expectedAmountDue = checkNotNull(quoteJson["finalPrice"]?.jsonPrimitive?.longOrNull) {
+            "Price quote missing finalPrice"
+        }
+
+        val createOrderPayload = buildJsonObject {
+            put("code", examCode)
+            put("expectedAccountId", accountId)
+            put("expectedVersionNo", versionNo)
+            put("expectedAmountDue", expectedAmountDue)
+        }.toString()
+        val createOrderJson = webPostJson(
+            base = base,
+            path = "/api/v1/me/orders",
+            payload = createOrderPayload,
+            session = webSession,
+            idempotencyKey = UUID.randomUUID().toString(),
+            expectedStatusCode = 201,
+        )
+        assertEquals("REDIRECT", createOrderJson["next"]?.jsonPrimitive?.contentOrNull)
+        val orderObj = checkNotNull(createOrderJson["order"]?.jsonObject) {
+            "Create order response missing order"
+        }
+        val orderCode = checkNotNull(orderObj["code"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }) {
+            "Create order response missing order.code"
+        }
+        val paymentUrl = checkNotNull(createOrderJson["paymentUrl"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }) {
+            "Create order response missing paymentUrl"
+        }
+
+        val resolvedPayUrl = resolveAgainstApiBase(paymentUrl)
+        val vnpReturnUrl = Uri.parse(resolvedPayUrl).getQueryParameter("vnp_ReturnUrl").orEmpty()
+        assertTrue(
+            "WEB channel order must target /checkout/result, got vnp_ReturnUrl=$vnpReturnUrl",
+            vnpReturnUrl.contains("/checkout/result") && !vnpReturnUrl.contains("/checkout/result/app"),
+        )
+
+        val mockPageHtml = httpClient.newCall(Request.Builder().url(resolvedPayUrl).get().build()).execute().use { resp ->
+            assertTrue("GET /mock-vnpay failed with HTTP ${resp.code}", resp.isSuccessful)
+            resp.body.string()
+        }
+        val successHref = extractMockSuccessHref(mockPageHtml)
+            ?: error("Failed to find data-mock-action=\"success\" link on /mock-vnpay page")
+        val actionUrl = resolveAgainstApiBase(successHref)
+
+        val redirectLocation = noRedirectClient.newCall(Request.Builder().url(actionUrl).get().build()).execute().use { resp ->
+            assertEquals("Expected HTTP 302 from /mock-vnpay/action", 302, resp.code)
+            resp.header("Location") ?: error("Missing Location header on 302 response")
+        }
+        val locationUri = URI(redirectLocation)
+        val locationPath = locationUri.path.orEmpty()
+        assertTrue(
+            "Expected WEB redirect path to contain /checkout/result (not /app), got: $locationPath",
+            locationPath.contains("/checkout/result") && !locationPath.contains("/checkout/result/app"),
+        )
+        val rawQuery = locationUri.rawQuery.orEmpty()
+        assertTrue("Expected redirect query to contain vnp_ResponseCode=00", rawQuery.contains("vnp_ResponseCode=00"))
+
+        val returnJson = webGetJson(
+            base = base,
+            pathAndQuery = "/api/v1/public/payments/vnpay/return?$rawQuery",
+            session = null,
+        )
+        assertEquals(orderCode, returnJson["orderCode"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("SUCCEEDED", returnJson["paymentState"]?.jsonPrimitive?.contentOrNull)
+
+        awaitWebOrderFulfilled(base = base, orderCode = orderCode, session = webSession)
+        return orderCode
+    }
+
+    private fun refreshMyExamsAndStartAttempt() {
+        composeRule.onNodeWithTag(MyExamsTestTags.LIST).performTouchInput {
+            swipeDown(startY = top + height * 0.2f, endY = top + height * 0.85f, durationMillis = 350L)
+        }
+        val startTag = MyExamsTestTags.examCardStart(examCode)
         composeRule.waitUntil(timeoutMillis = NETWORK_TIMEOUT_MS) {
-            isTagPresent(buyTag)
+            isTagPresent(startTag)
         }
-        runCatching { composeRule.onNodeWithTag(buyTag).performScrollTo() }
-        composeRule.onNodeWithTag(buyTag).performClick()
-
-        waitForTag(PaymentTestTags.CHECKOUT_SCREEN)
-        composeRule.waitUntil(timeoutMillis = NETWORK_TIMEOUT_MS) {
-            isTagPresent(PaymentTestTags.CHECKOUT_PAY_BUTTON) &&
-                runCatching {
-                    !composeRule.onNodeWithTag(PaymentTestTags.CHECKOUT_PAY_BUTTON)
-                        .fetchSemanticsNode().config.contains(SemanticsProperties.Disabled)
-                }.getOrDefault(false)
-        }
-        runCatching { composeRule.onNodeWithTag(PaymentTestTags.CHECKOUT_PAY_BUTTON).performScrollTo() }
-        composeRule.onNodeWithTag(PaymentTestTags.CHECKOUT_PAY_BUTTON).performClick()
-
-        composeRule.waitUntil(timeoutMillis = PAYMENT_TIMEOUT_MS) {
-            paymentBridgeError.get()?.let { throw AssertionError("Live mock VNPAY bridge failed", it) }
-            runCatching {
-                composeRule.onNodeWithTag(PaymentTestTags.RESULT_HEADING)
-                    .assertIsDisplayed()
-                    .assertTextContains("Đã cấp bài thi", substring = true)
-                true
-            }.getOrDefault(false)
-        }
-        paymentBridgeError.get()?.let { throw AssertionError("Live mock VNPAY bridge failed", it) }
-
-        val extractedOrderCode = extractOrderCodeFromPaymentResult()
-            ?: capturedTxnRef.get()?.let(::orderCodeFromTxnRef)
-            ?: error("Could not extract order code from fulfilled PaymentResult screen")
-
-        runCatching { composeRule.onNodeWithTag(PaymentTestTags.RESULT_VIEW_MY_EXAMS_BUTTON).performScrollTo() }
-        composeRule.onNodeWithTag(PaymentTestTags.RESULT_VIEW_MY_EXAMS_BUTTON).performClick()
-        return extractedOrderCode
+        assertFalse("Purchased exam must replace empty state after pull-to-refresh", isTagPresent(MyExamsTestTags.EMPTY_STATE))
+        openExamFromMyExamsAndStartAttempt()
     }
 
     private fun openExamFromMyExamsAndStartAttempt() {
@@ -722,6 +804,39 @@ class PortalSmokeTest {
         }
     }
 
+    private fun verifyMyOrdersContainsPurchasedOrder(orderCode: String) {
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Account)).performClick()
+        waitForTag(AccountTestTags.PROFILE_FULL_NAME)
+
+        composeRule.onNodeWithTag(AccountTestTags.ORDERS_ROW).performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = NETWORK_TIMEOUT_MS) {
+            isTagPresent(PaymentTestTags.ORDERS_LIST) && !isTagPresent(PaymentTestTags.ORDERS_SKELETON)
+        }
+
+        val rowTag = PaymentTestTags.orderRow(orderCode)
+        runCatching {
+            composeRule.onNodeWithTag(PaymentTestTags.ORDERS_LIST).performScrollToNode(hasTestTag(rowTag))
+        }
+        waitForTag(rowTag)
+        composeRule.onNodeWithTag(rowTag).assertTextContains(orderCode, substring = true)
+        composeRule.onNodeWithTag(PaymentTestTags.orderGoMyExamsButton(orderCode)).assertIsDisplayed()
+
+        composeRule.onNodeWithTag(rowTag).performClick()
+        waitForTag(PaymentTestTags.ORDER_DETAIL_HEADING)
+        composeRule.onNodeWithTag(PaymentTestTags.ORDER_DETAIL_HEADING)
+            .assertTextContains(orderCode, substring = true)
+        composeRule.onNodeWithTag(PaymentTestTags.ORDER_DETAIL_STATE_CHIP).assertIsDisplayed()
+
+        if (isTagPresent(PaymentTestTags.ORDER_DETAIL_BACK_BUTTON)) {
+            composeRule.onNodeWithTag(PaymentTestTags.ORDER_DETAIL_BACK_BUTTON).performClick()
+            waitForTag(PaymentTestTags.ORDERS_SCREEN)
+        }
+        if (!isTagDisplayed(AccountTestTags.PROFILE_FULL_NAME)) {
+            Espresso.pressBack()
+            waitForTag(AccountTestTags.PROFILE_FULL_NAME)
+        }
+    }
+
     private fun editProfileAndVerifyPersistence(editedFullName: String) {
         composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Account)).performClick()
         waitForTag(AccountTestTags.PROFILE_FULL_NAME)
@@ -832,27 +947,101 @@ class PortalSmokeTest {
         assertTrue("Admin attempts must preserve student's attempt after self-delete", attempts.isNotEmpty())
     }
 
-    private fun obtainAdminAccessToken(base: String): String {
+    private data class WebSessionCookies(
+        val accessToken: String,
+        val xsrfToken: String,
+    ) {
+        val cookieHeader: String
+            get() = "thi360_at=$accessToken; thi360_xsrf=$xsrfToken"
+    }
+
+    private fun loginWebSession(base: String, identifier: String, password: String): WebSessionCookies {
         val payload = buildJsonObject {
-            put("identifier", adminUsername)
-            put("password", adminPassword)
+            put("identifier", identifier)
+            put("password", password)
         }.toString()
         val request = Request.Builder()
             .url("$base/api/v1/auth/login")
             .post(payload.toRequestBody(JSON_MEDIA_TYPE))
             .build()
         httpClient.newCall(request).execute().use { response ->
-            assertTrue("Admin login must return 2xx, got HTTP ${response.code}", response.isSuccessful)
+            assertTrue("Web login must return 2xx, got HTTP ${response.code}", response.isSuccessful)
             val cookies = response.headers("Set-Cookie")
-            val accessCookie = cookies.firstNotNullOfOrNull { header ->
-                val firstPart = header.substringBefore(';').trim()
-                if (firstPart.startsWith("thi360_at=")) firstPart.removePrefix("thi360_at=").trim() else null
+            val accessToken = checkNotNull(extractCookieValue(cookies, "thi360_at")) {
+                "Web login response missing thi360_at cookie"
             }
-            return checkNotNull(accessCookie?.takeIf { it.isNotEmpty() }) {
-                "Admin login response missing thi360_at cookie"
+            val xsrfToken = checkNotNull(extractCookieValue(cookies, "thi360_xsrf")) {
+                "Web login response missing thi360_xsrf cookie"
             }
+            return WebSessionCookies(accessToken = accessToken, xsrfToken = xsrfToken)
         }
     }
+
+    private fun webGetJson(base: String, pathAndQuery: String, session: WebSessionCookies?): JsonObject {
+        val builder = Request.Builder().url("$base$pathAndQuery").get()
+        if (session != null) {
+            builder.header("Cookie", session.cookieHeader)
+        }
+        httpClient.newCall(builder.build()).execute().use { response ->
+            assertTrue("Web GET $pathAndQuery failed with HTTP ${response.code}", response.isSuccessful)
+            return json.parseToJsonElement(response.body.string()).jsonObject
+        }
+    }
+
+    private fun webPostJson(
+        base: String,
+        path: String,
+        payload: String,
+        session: WebSessionCookies,
+        idempotencyKey: String? = null,
+        expectedStatusCode: Int? = null,
+    ): JsonObject {
+        val builder = Request.Builder()
+            .url("$base$path")
+            .header("Cookie", session.cookieHeader)
+            .header("X-XSRF-TOKEN", session.xsrfToken)
+            .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+        if (idempotencyKey != null) {
+            builder.header("Idempotency-Key", idempotencyKey)
+        }
+        httpClient.newCall(builder.build()).execute().use { response ->
+            if (expectedStatusCode != null) {
+                assertEquals("Web POST $path expected HTTP $expectedStatusCode", expectedStatusCode, response.code)
+            } else {
+                assertTrue("Web POST $path failed with HTTP ${response.code}", response.isSuccessful)
+            }
+            return json.parseToJsonElement(response.body.string()).jsonObject
+        }
+    }
+
+    private fun awaitWebOrderFulfilled(base: String, orderCode: String, session: WebSessionCookies) {
+        val encodedOrder = URLEncoder.encode(orderCode, StandardCharsets.UTF_8.name())
+        val deadline = System.currentTimeMillis() + PAYMENT_TIMEOUT_MS
+        var lastState: String? = null
+        while (System.currentTimeMillis() < deadline) {
+            val detail = webGetJson(base = base, pathAndQuery = "/api/v1/me/orders/$encodedOrder", session = session)
+            lastState = detail["state"]?.jsonPrimitive?.contentOrNull
+            if (lastState == "FULFILLED") {
+                return
+            }
+            Thread.sleep(300L)
+        }
+        fail("Timed out waiting for order $orderCode to reach FULFILLED via web API (lastState=$lastState)")
+    }
+
+    private fun obtainAdminAccessToken(base: String): String =
+        loginWebSession(base = base, identifier = adminUsername, password = adminPassword).accessToken
+
+    private fun extractCookieValue(setCookieHeaders: List<String>, cookieName: String): String? =
+        setCookieHeaders.firstNotNullOfOrNull { header ->
+            val firstPart = header.substringBefore(';').trim()
+            val prefix = "$cookieName="
+            if (firstPart.startsWith(prefix)) {
+                firstPart.removePrefix(prefix).trim().takeIf { it.isNotEmpty() }
+            } else {
+                null
+            }
+        }
 
     private fun adminGetJson(base: String, pathAndQuery: String, accessToken: String): JsonObject {
         val request = Request.Builder()
@@ -865,72 +1054,6 @@ class PortalSmokeTest {
             val body = response.body.string()
             return json.parseToJsonElement(body).jsonObject
         }
-    }
-
-    private fun createLiveMockVnpayBridge(): PaymentBrowser = PaymentBrowser { context, rawUrl ->
-        Thread({
-            try {
-                val resolvedPayUrl = resolveAgainstApiBase(rawUrl)
-                val parsedPayUri = Uri.parse(resolvedPayUrl)
-                val vnpReturnUrl = parsedPayUri.getQueryParameter("vnp_ReturnUrl").orEmpty()
-                check(vnpReturnUrl.contains("/checkout/result/app")) {
-                    "Expected vnp_ReturnUrl to target /checkout/result/app"
-                }
-
-                val mockPageHtml = httpClient.newCall(
-                    Request.Builder().url(resolvedPayUrl).get().build(),
-                ).execute().use { resp ->
-                    check(resp.isSuccessful) { "GET /mock-vnpay failed with HTTP ${resp.code}" }
-                    resp.body.string()
-                }
-
-                val successHref = extractMockSuccessHref(mockPageHtml)
-                    ?: error("Failed to find data-mock-action=\"success\" link on /mock-vnpay page")
-                val actionUrl = resolveAgainstApiBase(successHref)
-
-                val redirectLocation = noRedirectClient.newCall(
-                    Request.Builder().url(actionUrl).get().build(),
-                ).execute().use { resp ->
-                    check(resp.code == 302) { "Expected HTTP 302 from /mock-vnpay/action, got ${resp.code}" }
-                    resp.header("Location") ?: error("Missing Location header on 302 response")
-                }
-
-                val locationUri = URI(redirectLocation)
-                val rawQuery = locationUri.rawQuery.orEmpty()
-                check(locationUri.path.orEmpty().contains("/checkout/result/app")) {
-                    "Expected redirect path to contain /checkout/result/app, got: ${locationUri.path}"
-                }
-                check(rawQuery.contains("vnp_ResponseCode=00")) {
-                    "Expected redirect query to contain vnp_ResponseCode=00"
-                }
-
-                Uri.parse(redirectLocation).getQueryParameter("vnp_TxnRef")?.let { txnRef ->
-                    capturedTxnRef.set(txnRef)
-                }
-
-                val allowedHost = ResetLink.allowedHostFromWebBaseUrl(AppEnvironment.webBaseUrl)
-                val appReturnUri = Uri.parse("https://$allowedHost/checkout/result/app?$rawQuery")
-                val intent = Intent(Intent.ACTION_VIEW, appReturnUri).apply {
-                    addCategory(Intent.CATEGORY_BROWSABLE)
-                    setClass(context, MainActivity::class.java)
-                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    if (context !is Activity) {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                }
-                Handler(Looper.getMainLooper()).post {
-                    val active = scenario
-                    if (active != null) {
-                        active.onActivity { activity -> activity.startActivity(intent) }
-                    } else {
-                        context.startActivity(intent)
-                    }
-                }
-            } catch (t: Throwable) {
-                paymentBridgeError.compareAndSet(null, t)
-            }
-        }, "qa-live-mock-vnpay-bridge").start()
-        true
     }
 
     private fun resolveAgainstApiBase(rawUrl: String): String {
@@ -965,40 +1088,37 @@ class PortalSmokeTest {
             .replace("&gt;", ">")
     }
 
-    private fun extractOrderCodeFromPaymentResult(): String? {
-        val nodes = composeRule.onAllNodes(
-            SemanticsMatcher("any text") { node ->
-                node.config.getOrNull(SemanticsProperties.Text)?.isNotEmpty() == true
-            },
-            useUnmergedTree = true,
-        ).fetchSemanticsNodes()
-        for (node in nodes) {
-            val joined = node.config.getOrNull(SemanticsProperties.Text)
-                ?.joinToString(" ") { it.text }.orEmpty()
-            ORDER_CODE_REGEX.find(joined)?.value?.let { return it }
+    private fun assertNoWebViewInWindow() {
+        val activeScenario = checkNotNull(scenario)
+        var foundWebView = false
+        activeScenario.onActivity { activity ->
+            fun walk(view: View) {
+                if (view is WebView) {
+                    foundWebView = true
+                    return
+                }
+                if (view is ViewGroup) {
+                    for (i in 0 until view.childCount) {
+                        walk(view.getChildAt(i))
+                        if (foundWebView) return
+                    }
+                }
+            }
+            walk(activity.window.decorView)
         }
-        return null
+        assertFalse("AC-792: app must not mount any WebView", foundWebView)
     }
 
-    private fun orderCodeFromTxnRef(txnRef: String): String? {
-        val candidate = ORDER_CODE_REGEX.find(txnRef)?.value ?: return null
-        return if (candidate.length == 16 && candidate.takeLast(2).all(Char::isDigit)) {
-            candidate.dropLast(2)
-        } else {
-            candidate
-        }
-    }
-
-    private fun waitForAuthenticatedHome() {
+    private fun waitForAuthenticatedMyExams() {
         composeRule.waitUntil(timeoutMillis = NETWORK_TIMEOUT_MS) {
-            isTagDisplayed(ShellTestTags.screenTitle(Destination.Home)) ||
-                isTagDisplayed(CatalogTestTags.SCREEN) ||
+            isTagDisplayed(ShellTestTags.screenTitle(Destination.MyExams)) ||
                 isTagDisplayed(LockTestTags.ENABLE_PROMPT_LATER)
         }
         if (isTagDisplayed(LockTestTags.ENABLE_PROMPT_LATER)) {
             composeRule.onNodeWithTag(LockTestTags.ENABLE_PROMPT_LATER).performClick()
         }
-        waitForTag(CatalogTestTags.SCREEN)
+        waitForTag(ShellTestTags.screenTitle(Destination.MyExams))
+        waitForTagPresent(MyExamsTestTags.EMPTY_STATE)
     }
 
     private fun readArg(args: android.os.Bundle, vararg keys: String): String? =
@@ -1165,7 +1285,6 @@ class PortalSmokeTest {
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val OTP_REGEX = Regex("""(?<![#\d])(\d{6})(?!\d)""")
         private val HTML_TAG_REGEX = Regex("""<[^>]+>""")
-        private val ORDER_CODE_REGEX = Regex("""\bDH[A-Z0-9]{8,}\b""")
         private val ANCHOR_TAG_REGEX = Regex("""<a\b[^>]*>""", RegexOption.IGNORE_CASE)
         private val HREF_ATTR_REGEX = Regex("""href\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
     }

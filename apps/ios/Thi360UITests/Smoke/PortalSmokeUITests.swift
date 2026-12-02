@@ -62,9 +62,11 @@ final class PortalSmokeUITests: XCTestCase {
             in: app
         )
 
-        let orderCode = try browsePurchaseAndFulfillExam(in: app)
+        verifyMoreExamsOpensExternalSafari(in: app)
 
-        openExamFromMyExamsAndStartAttempt(in: app)
+        let orderCode = try purchaseExamViaWebApiAndMockVnpay(username: username, password: password)
+
+        refreshMyExamsAndStartAttempt(in: app)
 
         var answeredTypes = Set<String>()
         var playedAudioAssetIds = Set<String>()
@@ -122,6 +124,8 @@ final class PortalSmokeUITests: XCTestCase {
         submitConfirm.tap()
 
         verifyResultReviewAndHistory(in: app)
+
+        verifyMyOrdersContainsPurchasedOrder(orderCode, in: app)
 
         editProfileAndVerifyPersistence(editedFullName: editedFullName, in: app)
 
@@ -201,236 +205,164 @@ final class PortalSmokeUITests: XCTestCase {
         scrollUntilHittable(otpSubmit, in: app)
         otpSubmit.tap()
 
-        waitForAuthenticatedHome(in: app)
+        waitForAuthenticatedMyExams(in: app)
     }
 
-    private func browsePurchaseAndFulfillExam(in app: XCUIApplication) throws -> String {
-        let searchField = app.textFields["catalog.searchField"].firstMatch
-        XCTAssertTrue(searchField.waitForExistence(timeout: networkTimeout))
-        searchField.tap()
-        searchField.typeText(examCode)
-
-        dismissKeyboard(in: app, fallbackHeading: "Chọn bài thi")
-        if app.keyboards.count > 0 {
-            let catalogHeading = app.staticTexts["catalog.heading"].firstMatch
-            if catalogHeading.exists && catalogHeading.isHittable {
-                catalogHeading.tap()
+    private func verifyMoreExamsOpensExternalSafari(in app: XCUIApplication) {
+        let button = app.buttons["myExams.empty.moreExamsButton"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: networkTimeout), "Expected myExams.empty.moreExamsButton on empty My Exams")
+        let tabBar = app.tabBars.firstMatch
+        if tabBar.waitForExistence(timeout: 5) {
+            for _ in 0..<8 where !(button.isHittable && button.frame.maxY <= tabBar.frame.minY) {
+                app.swipeUp()
             }
-        }
-
-        let cardTitle = app.buttons["catalog.card.title.\(examCode)"].firstMatch
-        let card = app.descendants(matching: .any).matching(identifier: "catalog.card.\(examCode)").firstMatch
-        XCTAssertTrue(
-            cardTitle.waitForExistence(timeout: networkTimeout) || card.waitForExistence(timeout: 5),
-            "Expected catalog card for \(examCode)"
-        )
-        if cardTitle.exists {
-            scrollUntilHittable(cardTitle, in: app)
-            cardTitle.tap()
         } else {
-            scrollUntilHittable(card, in: app)
-            card.tap()
+            scrollUntilHittable(button, in: app, maxSwipes: 8)
         }
+        XCTAssertTrue(button.isHittable, "myExams.empty.moreExamsButton must be reachable")
 
-        let detailCode = app.staticTexts["productDetail.code"].firstMatch
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        let safariViewService = XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")
+        addTeardownBlock { safari.terminate() }
+        XCTAssertNotEqual(safari.state, .runningForeground, "Safari must not be in front before tapping See more exams")
+        button.tap()
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15), "AC-792: tapping See more exams must open Safari")
+        XCTAssertNotEqual(safariViewService.state, .runningForeground, "AC-792: must not open SFSafariViewController")
+        XCTAssertNotEqual(app.state, .notRunning, "App must stay alive while Safari is in foreground")
+
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        XCTAssertFalse(app.webViews.firstMatch.exists, "AC-792: app must not mount any WebView")
         XCTAssertTrue(
-            detailCode.waitForExistence(timeout: networkTimeout),
-            "Expected ProductDetail screen with productDetail.code"
+            app.staticTexts["myExams.heading"].firstMatch.waitForExistence(timeout: networkTimeout),
+            "Returning from Safari must keep My Exams"
         )
-
-        let buyButton = app.buttons["catalog.access.buy.\(examCode)"].firstMatch
-        XCTAssertTrue(buyButton.waitForExistence(timeout: networkTimeout))
-        scrollUntilHittable(buyButton, in: app, maxSwipes: 10)
-        buyButton.tap()
-
-        let payButton = app.buttons["checkout.payButton"].firstMatch
-        for _ in 0..<5 where !payButton.waitForExistence(timeout: 2) {
-            app.swipeUp()
+        let myExamsTab = app.tabBars.buttons["Bài thi của tôi"].firstMatch
+        if myExamsTab.exists {
+            XCTAssertTrue(myExamsTab.isSelected)
         }
-        XCTAssertTrue(payButton.waitForExistence(timeout: networkTimeout))
-        scrollUntilHittable(payButton, in: app)
-        payButton.tap()
-
-        completeLiveMockVnpayInAuthSession(in: app)
-
-        let fulfilledHeading = app.staticTexts["Đã cấp bài thi"].firstMatch
-        XCTAssertTrue(
-            fulfilledHeading.waitForExistence(timeout: paymentTimeout),
-            "Expected PaymentResult to reach fulfilled state (Đã cấp bài thi)"
-        )
-
-        let orderCodeElement = app.descendants(matching: .any).matching(identifier: "paymentResult.orderCode").firstMatch
-        let rawOrderText = orderCodeElement.exists ? orderCodeElement.label : ""
-        let orderCode = firstRegexCapture(#"\b(DH[A-Z0-9]{8,})\b"#, in: rawOrderText)
-            ?? extractOrderCodeFromVisibleText(in: app)
-        let unwrappedOrderCode = try XCTUnwrap(orderCode, "Expected order code on PaymentResult screen")
-
-        let goMyExams = app.buttons["paymentResult.goMyExamsButton"].firstMatch
-        XCTAssertTrue(goMyExams.waitForExistence(timeout: networkTimeout))
-        scrollUntilHittable(goMyExams, in: app)
-        goMyExams.tap()
-
-        return unwrappedOrderCode
+        XCTAssertTrue(app.buttons["myExams.empty.moreExamsButton"].firstMatch.exists)
+        XCTAssertFalse(app.staticTexts["myExams.empty.moreExamsButton.notice"].exists)
     }
 
-    private func completeLiveMockVnpayInAuthSession(in app: XCUIApplication) {
-        let safariService = XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let alertHosts = [springboard, app, safariService]
-        let webHosts = [safariService, app, springboard]
-        let continueTitles = ["Continue", "Tiếp tục"]
-        let fulfilledHeading = app.staticTexts["Đã cấp bài thi"].firstMatch
-
-        let consentDeadline = Date().addingTimeInterval(8)
-        var handledConsent = false
-        while Date() < consentDeadline && !handledConsent {
-            if fulfilledHeading.exists {
-                return
-            }
-            for host in alertHosts {
-                for title in continueTitles {
-                    let alertBtn = host.alerts.buttons[title].firstMatch
-                    if alertBtn.exists && alertBtn.isHittable {
-                        alertBtn.tap()
-                        handledConsent = true
-                        break
-                    }
-                }
-                if handledConsent { break }
-            }
-            if handledConsent { break }
-            if webHosts.contains(where: { $0.webViews.links["Thành công"].firstMatch.exists || $0.links["Thành công"].firstMatch.exists }) {
-                break
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
-        }
-
-        let deadline = Date().addingTimeInterval(paymentTimeout)
-        var tappedSuccess = false
-        while Date() < deadline {
-            if fulfilledHeading.exists {
-                return
-            }
-            for host in alertHosts {
-                for title in continueTitles {
-                    let alertBtn = host.alerts.buttons[title].firstMatch
-                    if alertBtn.exists && alertBtn.isHittable {
-                        alertBtn.tap()
-                        break
-                    }
-                }
-            }
-            for host in webHosts {
-                let webLink = host.webViews.links["Thành công"].firstMatch
-                if webLink.exists && webLink.isHittable {
-                    webLink.tap()
-                    tappedSuccess = true
-                    break
-                }
-                let directLink = host.links["Thành công"].firstMatch
-                if directLink.exists && directLink.isHittable {
-                    directLink.tap()
-                    tappedSuccess = true
-                    break
-                }
-            }
-            if tappedSuccess { break }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
-        }
-        XCTAssertTrue(tappedSuccess, "Expected 'Thành công' action link on live /mock-vnpay page")
-
-        let returnTextPredicate = NSPredicate(
-            format: "label CONTAINS[c] 'Thanh toán thành công' OR label CONTAINS[c] 'Mở ứng dụng Thi360' OR label CONTAINS[c] 'Quay lại ứng dụng Thi360' OR label CONTAINS[c] 'Mở trong ứng dụng' OR label CONTAINS[c] 'Đã cấp bài thi'"
+    private func purchaseExamViaWebApiAndMockVnpay(username: String, password: String) throws -> String {
+        let base = apiBaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let session = try loginWebSession(base: base, identifier: username, password: password)
+        let meJSON = try webGetJSON(base: base, pathAndQuery: "/api/v1/me", session: session)
+        let accountId = try XCTUnwrap(
+            (meJSON["id"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+            "Web GET /api/v1/me missing id"
         )
-        let resultReadyDeadline = Date().addingTimeInterval(20)
-        while Date() < resultReadyDeadline {
-            if fulfilledHeading.exists {
-                return
-            }
-            let landedOnReturnPage = webHosts.contains { host in
-                host.webViews.staticTexts.containing(returnTextPredicate).firstMatch.exists
-                    || host.webViews.links.containing(returnTextPredicate).firstMatch.exists
-                    || host.staticTexts.containing(returnTextPredicate).firstMatch.exists
-            }
-            if landedOnReturnPage {
-                break
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
-        }
 
-        let paymentResultOrderCode = app.descendants(matching: .any).matching(identifier: "paymentResult.orderCode").firstMatch
-        let dismissTitles = ["Close", "Đóng", "Done", "Xong", "Cancel", "Hủy", "Dismiss"]
-        let dismissButtonPredicate = NSPredicate(
-            format: "identifier CONTAINS[c] 'Close' OR identifier CONTAINS[c] 'Done' OR label CONTAINS[c] 'Close' OR label CONTAINS[c] 'Đóng' OR label CONTAINS[c] 'Done'"
+        let quoteJSON = try webPostJSON(
+            base: base,
+            path: "/api/v1/me/price-quote",
+            payload: ["code": examCode],
+            session: session
         )
-        func hasVisibleWebView() -> Bool {
-            safariService.webViews.firstMatch.exists || app.webViews.firstMatch.exists
+        let versionNo = try XCTUnwrap(
+            (quoteJSON["versionNo"] as? NSNumber)?.intValue,
+            "Price quote missing versionNo"
+        )
+        let expectedAmountDue = try XCTUnwrap(
+            (quoteJSON["finalPrice"] as? NSNumber)?.int64Value,
+            "Price quote missing finalPrice"
+        )
+
+        let createOrderJSON = try webPostJSON(
+            base: base,
+            path: "/api/v1/me/orders",
+            payload: [
+                "code": examCode,
+                "expectedAccountId": accountId,
+                "expectedVersionNo": versionNo,
+                "expectedAmountDue": expectedAmountDue
+            ],
+            session: session,
+            idempotencyKey: UUID().uuidString,
+            expectedStatusCode: 201
+        )
+        XCTAssertEqual(createOrderJSON["next"] as? String, "REDIRECT")
+        let orderObj = try XCTUnwrap(createOrderJSON["order"] as? [String: Any], "Create order missing order")
+        let orderCode = try XCTUnwrap(
+            (orderObj["code"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+            "Create order missing order.code"
+        )
+        let paymentURLString = try XCTUnwrap(
+            (createOrderJSON["paymentUrl"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+            "Create order missing paymentUrl"
+        )
+
+        let resolvedPayURL = try resolveAgainstApiBase(paymentURLString)
+        let vnpReturnURL = URLComponents(url: resolvedPayURL, resolvingAgainstBaseURL: false)?
+            .queryItems?
+            .first(where: { $0.name == "vnp_ReturnUrl" })?
+            .value ?? ""
+        XCTAssertTrue(
+            vnpReturnURL.contains("/checkout/result") && !vnpReturnURL.contains("/checkout/result/app"),
+            "WEB channel order must target /checkout/result, got vnp_ReturnUrl=\(vnpReturnURL)"
+        )
+
+        let (mockPageData, mockPageResponse) = try performSyncRequest(URLRequest(url: resolvedPayURL))
+        guard let mockHttp = mockPageResponse as? HTTPURLResponse, (200...299).contains(mockHttp.statusCode) else {
+            throw URLError(.badServerResponse)
         }
+        let mockPageHTML = String(data: mockPageData, encoding: .utf8) ?? ""
+        let successHref = try XCTUnwrap(
+            extractMockSuccessHref(from: mockPageHTML),
+            "Failed to find data-mock-action=\"success\" link on /mock-vnpay page"
+        )
+        let actionURL = try resolveAgainstApiBase(successHref)
 
-        let dismissDeadline = Date().addingTimeInterval(12)
-        var attemptedDismiss = false
-        var triedButtonDismiss = false
-        while Date() < dismissDeadline {
-            if fulfilledHeading.exists || paymentResultOrderCode.exists {
-                break
-            }
-            if attemptedDismiss && !hasVisibleWebView() {
-                break
-            }
+        let (_, actionResponse) = try performSyncRequest(URLRequest(url: actionURL), followRedirects: false)
+        let actionHttp = try XCTUnwrap(actionResponse as? HTTPURLResponse)
+        XCTAssertEqual(actionHttp.statusCode, 302, "Expected HTTP 302 from /mock-vnpay/action")
+        let redirectLocation = try XCTUnwrap(
+            actionHttp.value(forHTTPHeaderField: "Location"),
+            "Missing Location header on /mock-vnpay/action 302 response"
+        )
+        let locationComponents = try XCTUnwrap(
+            URLComponents(string: redirectLocation),
+            "Malformed Location redirect URL: \(redirectLocation)"
+        )
+        XCTAssertTrue(
+            locationComponents.path.contains("/checkout/result") && !locationComponents.path.contains("/checkout/result/app"),
+            "Expected WEB redirect path to contain /checkout/result (not /app), got: \(locationComponents.path)"
+        )
+        let rawQuery = locationComponents.percentEncodedQuery ?? ""
+        XCTAssertTrue(rawQuery.contains("vnp_ResponseCode=00"), "Expected vnp_ResponseCode=00 in redirect query")
 
-            var acted = false
-            if !triedButtonDismiss {
-                for host in webHosts {
-                    let buttonQueries = [host.navigationBars.buttons, host.toolbars.buttons, host.buttons]
-                    for query in buttonQueries {
-                        guard query.firstMatch.exists else { continue }
-                        for title in dismissTitles {
-                            let button = query[title].firstMatch
-                            if button.exists && button.isHittable {
-                                button.tap()
-                                acted = true
-                                triedButtonDismiss = true
-                                break
-                            }
-                        }
-                        if acted { break }
-                    }
-                    if acted { break }
-                }
+        let returnJSON = try webGetJSON(
+            base: base,
+            pathAndQuery: "/api/v1/public/payments/vnpay/return?\(rawQuery)",
+            session: nil
+        )
+        XCTAssertEqual(returnJSON["orderCode"] as? String, orderCode)
+        XCTAssertEqual(returnJSON["paymentState"] as? String, "SUCCEEDED")
 
-                if !acted && hasVisibleWebView() {
-                    let fallbackButton = safariService.buttons.matching(dismissButtonPredicate).firstMatch
-                    if fallbackButton.exists && fallbackButton.isHittable {
-                        fallbackButton.tap()
-                        acted = true
-                        triedButtonDismiss = true
-                    }
-                }
-            }
+        try awaitWebOrderFulfilled(base: base, orderCode: orderCode, session: session)
+        return orderCode
+    }
 
-            if !acted && hasVisibleWebView() {
-                let window = app.windows.firstMatch
-                if window.exists {
-                    let dragStart = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.14))
-                    let dragEnd = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88))
-                    dragStart.press(forDuration: 0.1, thenDragTo: dragEnd)
-                    acted = true
-                }
-            }
+    private func refreshMyExamsAndStartAttempt(in app: XCUIApplication) {
+        let namedScroll = app.scrollViews["myExams.scrollView"].firstMatch
+        let scrollView = namedScroll.exists ? namedScroll : app.scrollViews.firstMatch
+        XCTAssertTrue(scrollView.waitForExistence(timeout: networkTimeout), "Expected My Exams scrollView for pull-to-refresh")
 
-            if acted {
-                attemptedDismiss = true
-                let settleDeadline = min(dismissDeadline, Date().addingTimeInterval(0.9))
-                while Date() < settleDeadline {
-                    if fulfilledHeading.exists || paymentResultOrderCode.exists || !hasVisibleWebView() {
-                        return
-                    }
-                    RunLoop.current.run(until: Date().addingTimeInterval(0.15))
-                }
-            } else {
-                RunLoop.current.run(until: Date().addingTimeInterval(0.25))
-            }
-        }
+        let start = scrollView.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+        let finish = scrollView.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        start.press(forDuration: 0.1, thenDragTo: finish)
+
+        let startButton = app.buttons["myExams.card.action.start.\(examCode)"].firstMatch
+        XCTAssertTrue(
+            startButton.waitForExistence(timeout: networkTimeout),
+            "Purchased exam \(examCode) must appear in My Exams after pull-to-refresh"
+        )
+        XCTAssertFalse(
+            app.descendants(matching: .any).matching(identifier: "myExams.emptyState").firstMatch.exists,
+            "My Exams empty state must disappear once purchased exam loads"
+        )
+        openExamFromMyExamsAndStartAttempt(in: app)
     }
 
     private func openExamFromMyExamsAndStartAttempt(in app: XCUIApplication) {
@@ -802,6 +734,67 @@ final class PortalSmokeUITests: XCTestCase {
         )
     }
 
+    private func verifyMyOrdersContainsPurchasedOrder(_ orderCode: String, in app: XCUIApplication) {
+        openTab(title: "Tài khoản", fallbackId: "shell.dest.account", in: app)
+        let ordersRow = app.buttons["account.ordersRow"].firstMatch
+        XCTAssertTrue(ordersRow.waitForExistence(timeout: networkTimeout), "Expected account.ordersRow on Account screen")
+        scrollUntilHittable(ordersRow, in: app)
+        ordersRow.tap()
+
+        let orderOpenButton = app.buttons["orders.row.\(orderCode).open"].firstMatch
+        let orderRow = app.descendants(matching: .any).matching(identifier: "orders.row.\(orderCode)").firstMatch
+        XCTAssertTrue(
+            orderOpenButton.waitForExistence(timeout: networkTimeout) || orderRow.waitForExistence(timeout: 5),
+            "Expected purchased order \(orderCode) in My Orders list"
+        )
+        let rowTarget = orderOpenButton.exists ? orderOpenButton : orderRow
+        scrollUntilHittable(rowTarget, in: app)
+        XCTAssertTrue(
+            rowTarget.label.contains(orderCode) || app.staticTexts[orderCode].firstMatch.exists,
+            "Orders row must display order code \(orderCode)"
+        )
+        XCTAssertTrue(
+            rowTarget.label.contains("Đã cấp bài thi")
+                || rowTarget.label.contains("Exam granted")
+                || app.descendants(matching: .any).matching(identifier: "orders.row.\(orderCode).state").firstMatch.exists,
+            "Orders row must display fulfilled state for \(orderCode), got label=\(rowTarget.label)"
+        )
+        XCTAssertTrue(
+            app.buttons["orders.row.\(orderCode).goMyExamsButton"].firstMatch.exists,
+            "Fulfilled order row must offer goMyExamsButton"
+        )
+        XCTAssertFalse(
+            app.buttons["orders.row.\(orderCode).payButton"].exists,
+            "Orders list must never offer in-app payment"
+        )
+
+        rowTarget.tap()
+        let detailHeading = app.staticTexts["orderDetail.heading"].firstMatch
+        XCTAssertTrue(
+            detailHeading.waitForExistence(timeout: networkTimeout),
+            "Expected OrderDetail screen for \(orderCode)"
+        )
+        XCTAssertTrue(
+            detailHeading.label.contains(orderCode),
+            "OrderDetail heading must contain \(orderCode), got \(detailHeading.label)"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any).matching(identifier: "orderDetail.stateBadge").firstMatch.exists,
+            "OrderDetail must display state badge"
+        )
+
+        for _ in 0..<2 {
+            if app.staticTexts["account.profile.fullName"].firstMatch.exists {
+                break
+            }
+            let backBtn = app.navigationBars.buttons.element(boundBy: 0)
+            if backBtn.waitForExistence(timeout: 3) && backBtn.isHittable {
+                backBtn.tap()
+            }
+            _ = app.staticTexts["account.profile.fullName"].firstMatch.waitForExistence(timeout: 3)
+        }
+    }
+
     private func editProfileAndVerifyPersistence(editedFullName: String, in app: XCUIApplication) {
         openTab(title: "Tài khoản", fallbackId: "shell.dest.account", in: app)
         let accountName = app.staticTexts["account.profile.fullName"].firstMatch
@@ -959,7 +952,16 @@ final class PortalSmokeUITests: XCTestCase {
         XCTAssertFalse(attempts.isEmpty, "Admin attempts must preserve student's attempt after self-delete")
     }
 
-    private func obtainAdminAccessToken(base: String) throws -> String {
+    private struct WebSessionCookies {
+        let accessToken: String
+        let xsrfToken: String
+
+        var cookieHeader: String {
+            "thi360_at=\(accessToken); thi360_xsrf=\(xsrfToken)"
+        }
+    }
+
+    private func loginWebSession(base: String, identifier: String, password: String) throws -> WebSessionCookies {
         guard let url = URL(string: "\(base)/api/v1/auth/login") else {
             throw URLError(.badURL)
         }
@@ -967,8 +969,8 @@ final class PortalSmokeUITests: XCTestCase {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "identifier": adminUsername,
-            "password": adminPassword
+            "identifier": identifier,
+            "password": password
         ])
 
         let (_, response) = try performSyncRequest(request)
@@ -982,10 +984,146 @@ final class PortalSmokeUITests: XCTestCase {
             }
         }
         let cookies = HTTPCookie.cookies(withResponseHeaderFields: headers, for: url)
-        if let tokenCookie = cookies.first(where: { $0.name == "thi360_at" }), !tokenCookie.value.isEmpty {
-            return tokenCookie.value
+        guard let accessCookie = cookies.first(where: { $0.name == "thi360_at" }), !accessCookie.value.isEmpty else {
+            throw URLError(.userAuthenticationRequired)
         }
-        throw URLError(.userAuthenticationRequired)
+        let xsrfToken = cookies.first(where: { $0.name == "thi360_xsrf" })?.value ?? ""
+        return WebSessionCookies(accessToken: accessCookie.value, xsrfToken: xsrfToken)
+    }
+
+    private func webGetJSON(base: String, pathAndQuery: String, session: WebSessionCookies?) throws -> [String: Any] {
+        guard let url = URL(string: "\(base)\(pathAndQuery)") else {
+            throw URLError(.badURL)
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        if let session {
+            request.setValue(session.cookieHeader, forHTTPHeaderField: "Cookie")
+        }
+        let (data, response) = try performSyncRequest(request)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    private func webPostJSON(
+        base: String,
+        path: String,
+        payload: [String: Any],
+        session: WebSessionCookies,
+        idempotencyKey: String? = nil,
+        expectedStatusCode: Int? = nil
+    ) throws -> [String: Any] {
+        guard !session.xsrfToken.isEmpty else {
+            throw URLError(.userAuthenticationRequired)
+        }
+        guard let url = URL(string: "\(base)\(path)") else {
+            throw URLError(.badURL)
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(session.cookieHeader, forHTTPHeaderField: "Cookie")
+        request.setValue(session.xsrfToken, forHTTPHeaderField: "X-XSRF-TOKEN")
+        if let idempotencyKey {
+            request.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key")
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+
+        let (data, response) = try performSyncRequest(request)
+        let http = try XCTUnwrap(response as? HTTPURLResponse)
+        if let expectedStatusCode {
+            XCTAssertEqual(http.statusCode, expectedStatusCode, "Web POST \(path) expected HTTP \(expectedStatusCode)")
+        } else {
+            guard (200...299).contains(http.statusCode) else {
+                throw URLError(.badServerResponse)
+            }
+        }
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    private func awaitWebOrderFulfilled(base: String, orderCode: String, session: WebSessionCookies) throws {
+        let encodedOrder = orderCode.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? orderCode
+        let deadline = Date().addingTimeInterval(paymentTimeout)
+        var lastState = "unknown"
+        while Date() < deadline {
+            let detail = try webGetJSON(
+                base: base,
+                pathAndQuery: "/api/v1/me/orders/\(encodedOrder)",
+                session: session
+            )
+            lastState = (detail["state"] as? String) ?? "missing"
+            if lastState == "FULFILLED" {
+                return
+            }
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        XCTFail("Timed out waiting for order \(orderCode) to reach FULFILLED via web API (lastState=\(lastState))")
+    }
+
+    private func resolveAgainstApiBase(_ rawUrl: String) throws -> URL {
+        let baseString = apiBaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let baseURL = URL(string: baseString),
+              let baseScheme = baseURL.scheme,
+              let baseHost = baseURL.host
+        else {
+            throw URLError(.badURL)
+        }
+        let trimmed = rawUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolved: URL
+        if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") {
+            guard let parsed = URL(string: trimmed) else { throw URLError(.badURL) }
+            resolved = parsed
+        } else {
+            let cleanPath = trimmed.hasPrefix("/") ? trimmed : "/\(trimmed)"
+            guard let parsed = URL(string: "\(baseString)\(cleanPath)") else { throw URLError(.badURL) }
+            resolved = parsed
+        }
+        if let host = resolved.host?.lowercased(), host == "localhost" || host == "127.0.0.1" {
+            var comps = URLComponents(url: resolved, resolvingAgainstBaseURL: false) ?? URLComponents()
+            comps.scheme = baseScheme
+            comps.host = baseHost
+            comps.port = baseURL.port
+            if let rewritten = comps.url {
+                return rewritten
+            }
+        }
+        return resolved
+    }
+
+    private func extractMockSuccessHref(from html: String) -> String? {
+        guard let anchorRegex = try? NSRegularExpression(pattern: #"<a\b[^>]*>"#, options: [.caseInsensitive]),
+              let hrefRegex = try? NSRegularExpression(pattern: #"href\s*=\s*["']([^"']+)["']"#, options: [.caseInsensitive])
+        else {
+            return nil
+        }
+        let fullRange = NSRange(html.startIndex..., in: html)
+        for match in anchorRegex.matches(in: html, range: fullRange) {
+            guard let matchRange = Range(match.range, in: html) else { continue }
+            let tag = String(html[matchRange])
+            guard tag.contains(#"data-mock-action="success""#) || tag.contains(#"data-mock-action='success'"#) else {
+                continue
+            }
+            let tagRange = NSRange(tag.startIndex..., in: tag)
+            guard let hrefMatch = hrefRegex.firstMatch(in: tag, range: tagRange),
+                  hrefMatch.numberOfRanges > 1,
+                  let hrefRange = Range(hrefMatch.range(at: 1), in: tag)
+            else {
+                continue
+            }
+            return String(tag[hrefRange])
+                .replacingOccurrences(of: "&amp;", with: "&")
+                .replacingOccurrences(of: "&quot;", with: "\"")
+                .replacingOccurrences(of: "&#39;", with: "'")
+                .replacingOccurrences(of: "&lt;", with: "<")
+                .replacingOccurrences(of: "&gt;", with: ">")
+        }
+        return nil
+    }
+
+    private func obtainAdminAccessToken(base: String) throws -> String {
+        try loginWebSession(base: base, identifier: adminUsername, password: adminPassword).accessToken
     }
 
     private func adminGetJSON(base: String, pathAndQuery: String, accessToken: String) throws -> [String: Any] {
@@ -1002,22 +1140,28 @@ final class PortalSmokeUITests: XCTestCase {
         return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 
-    private func waitForAuthenticatedHome(in app: XCUIApplication) {
-        let homeHeading = app.staticTexts["catalog.heading"].firstMatch
-        let homeTitle = app.staticTexts["Chọn bài thi"].firstMatch
+    private func waitForAuthenticatedMyExams(in app: XCUIApplication) {
+        let myExamsHeading = app.staticTexts["myExams.heading"].firstMatch
+        let myExamsTitle = app.staticTexts["Bài thi của tôi"].firstMatch
         let bioLater = app.buttons["biometric.enable.laterButton"].firstMatch
         let deadline = Date().addingTimeInterval(networkTimeout)
 
         while Date() < deadline {
-            if homeHeading.exists || homeTitle.exists {
-                return
+            if myExamsHeading.exists || myExamsTitle.exists {
+                break
             }
             if bioLater.exists && bioLater.isHittable {
                 bioLater.tap()
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.25))
         }
-        XCTAssertTrue(homeHeading.exists || homeTitle.exists, "Expected authenticated Catalog screen")
+        XCTAssertTrue(myExamsHeading.exists || myExamsTitle.exists, "Expected authenticated My Exams screen")
+        let emptyState = app.descendants(matching: .any).matching(identifier: "myExams.emptyState").firstMatch
+        let moreButton = app.buttons["myExams.empty.moreExamsButton"].firstMatch
+        XCTAssertTrue(
+            emptyState.waitForExistence(timeout: networkTimeout) || moreButton.waitForExistence(timeout: 5),
+            "Expected empty My Exams state for newly registered student"
+        )
     }
 
     private func openTab(title: String, fallbackId: String, in app: XCUIApplication) {
@@ -1053,16 +1197,6 @@ final class PortalSmokeUITests: XCTestCase {
         if heading.exists && heading.isHittable {
             heading.tap()
         }
-    }
-
-    private func extractOrderCodeFromVisibleText(in app: XCUIApplication) -> String? {
-        let texts = app.staticTexts.allElementsBoundByIndex
-        for element in texts {
-            if let code = firstRegexCapture(#"\b(DH[A-Z0-9]{8,})\b"#, in: element.label) {
-                return code
-            }
-        }
-        return nil
     }
 
     private struct MailpitMessageDetail {
@@ -1149,13 +1283,32 @@ final class PortalSmokeUITests: XCTestCase {
         return String(source[captureRange])
     }
 
-    private func performSyncRequest(_ request: URLRequest) throws -> (Data, URLResponse) {
+    private final class NoRedirectSessionDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            completionHandler(nil)
+        }
+    }
+
+    private func performSyncRequest(_ request: URLRequest, followRedirects: Bool = true) throws -> (Data, URLResponse) {
         let semaphore = DispatchSemaphore(value: 0)
         var capturedData: Data?
         var capturedResponse: URLResponse?
         var capturedError: Error?
 
-        let task = URLSession.shared.dataTask(with: request) { data, response, error in
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.httpCookieAcceptPolicy = .never
+        let delegate: URLSessionTaskDelegate? = followRedirects ? nil : NoRedirectSessionDelegate()
+        let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+
+        let task = session.dataTask(with: request) { data, response, error in
             capturedData = data
             capturedResponse = response
             capturedError = error
