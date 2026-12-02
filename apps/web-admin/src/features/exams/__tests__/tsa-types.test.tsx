@@ -72,16 +72,13 @@ describe("AC-7 & R-7: danh sách dạng, nhãn Kéo thả và ghi chú Đúng tr
     await user.click(screen.getByRole("option", { name: "Đúng/Sai" }));
     expect(document.querySelector("[data-form-row='row-set'] [data-whole-item-note]")).toHaveTextContent("Đúng trọn câu mới được điểm");
 
-    // 3. Thêm điều kiện -> Theo vị trí câu con -> Thêm điều kiện -> Loại câu hỏi chỉ gồm 4 dạng cho phép.
-    await user.click(setEditor.getByRole("button", { name: "Thêm điều kiện" }));
-    await user.click(await screen.findByRole("menuitem", { name: /Theo vị trí câu con/ }));
-    const positionsBox = within(document.querySelector<HTMLElement>('[data-condition="positions"]')!);
-    await user.click(positionsBox.getByRole("button", { name: "Thêm điều kiện theo vị trí" }));
-    await user.click(positionsBox.getByRole("combobox", { name: "Loại câu hỏi của câu con" }));
+    // 3. Bảng vị trí Đọc hiểu (T14, D-97): ô dạng trả lời của vị trí chỉ gồm 4 dạng cho phép.
+    const positionsTable = within(document.querySelector<HTMLElement>("[data-tsa-reading-positions='row-set']")!);
+    await user.click(positionsTable.getByRole("combobox", { name: "Dạng trả lời ở vị trí 1" }));
     const posOptions = screen.getAllByRole("option").map((el) => el.textContent);
     expect(posOptions).toEqual(["Không giới hạn dạng", "Một đáp án", "Trả lời ngắn", "Đúng/Sai", "Kéo thả"]);
     expect(posOptions.join(" ")).not.toMatch(/Nhiều đáp án|Điền khuyết|Tự luận|Ghép đôi/);
-    await user.click(screen.getByRole("option", { name: "Một đáp án" }));
+    await user.keyboard("{Escape}");
 
     // Lưu kiểm tra dữ liệu PUT.
     await user.click(screen.getByRole("button", { name: "Tiếp tục: Thông tin bán" }));
