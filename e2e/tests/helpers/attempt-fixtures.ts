@@ -398,7 +398,7 @@ async function waitForEssayEditorIfPresent(fieldset: Locator): Promise<void> {
 async function answerMatchingByTwoClicks(scope: Locator): Promise<number> {
   const sections = scope
     .locator("section[aria-labelledby$='-title']")
-    .filter({ has: scope.page().locator(":scope > div:first-child").getByText(/^(Ghép đôi|Matching)$/) });
+    .filter({ has: scope.page().locator(":scope > div:first-child").getByText(/^(Ghép đôi|Matching|Kéo thả|Drag and drop)$/) });
   let placed = 0;
   for (let i = 0; i < (await sections.count()); i += 1) {
     const section = sections.nth(i);
