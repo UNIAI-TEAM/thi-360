@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import en from "@/messages/en.json";
@@ -561,5 +561,208 @@ describe("AC-5 (TSA AC 89): bài TSA FULL Toán 39 câu -> 99 câu, 145 phút", 
 
     renderWithProviders(<ExamReviewCheck exam={mapExamDetail(tsa39Detail)} onPreview={() => {}} active />);
     expect(await screen.findByText("99 câu · 145 phút")).toBeInTheDocument();
+  });
+});
+
+function renderTsaPreviewPanel(server: FakeServer, paper: PreviewPaper, locale: "vi" | "en" = "vi") {
+  const exam = mapExamDetail(
+    examDetailWire({
+      kind: "TSA",
+      scope: "FULL",
+      parts: paper.parts.map((part, idx) => ({
+        id: part.partId,
+        order: idx + 1,
+        name: part.name,
+        durationMinutes: part.durationMinutes,
+        questionCount: part.lastNumber - part.firstNumber + 1,
+        participation: { mode: "ALL" },
+        sections: [],
+      })) as never,
+    }),
+  );
+  server.install();
+  return renderWithProviders(
+    <ExamPreviewPanel
+      exam={exam}
+      check={null}
+      initialPathId={null}
+      autoGenerate={false}
+      version={null}
+      onClearVersion={() => {}}
+      onShowCheck={() => {}}
+    />,
+    locale === "en" ? { locale: "en", messages: en } : undefined,
+  );
+}
+
+describe("R3-1: nút sinh đề giữ tên khi đang sinh lại và chặn bấm kép cùng lượt", () => {
+  it("lần bấm đầu khi POST /preview đang giữ: nút giữ tên 'Sinh đề xem trước' và aria-busy='true'; nhả thì thành 'Sinh đề thử mới'", async () => {
+    const user = userEvent.setup();
+    const paper = tsaPaperWith3Parts();
+    const server = new FakeServer()
+      .on("POST", PREVIEW_PATH, { status: 200, body: previewWireFromPaper(paper) })
+      .hold("POST", PREVIEW_PATH);
+
+    renderTsaPreviewPanel(server, paper);
+
+    try {
+      await user.click(await screen.findByRole("button", { name: viMessages.exams.preview.generate }));
+      await waitFor(() => expect(server.calls("POST", PREVIEW_PATH)).toHaveLength(1));
+
+      const pendingBtn = screen.getByRole("button", { name: viMessages.exams.preview.generate });
+      expect(pendingBtn).toHaveAttribute("aria-busy", "true");
+      expect(screen.queryByRole("button", { name: viMessages.exams.preview.regenerate })).toBeNull();
+
+      server.release("POST", PREVIEW_PATH);
+
+      const regenerateBtn = await screen.findByRole("button", { name: viMessages.exams.preview.regenerate });
+      expect(regenerateBtn).not.toHaveAttribute("aria-busy");
+      expect(screen.queryByRole("button", { name: viMessages.exams.preview.generate })).toBeNull();
+    } finally {
+      server.release("POST", PREVIEW_PATH);
+    }
+  });
+
+  it.each([
+    ["vi", viMessages],
+    ["en", en],
+  ] as const)(
+    "bấm 'Sinh đề thử mới' khi POST /preview đang giữ (%s): nút giữ nguyên tên và aria-busy='true'",
+    async (locale, messages) => {
+      const user = userEvent.setup();
+      const paper = tsaPaperWith3Parts();
+      const server = new FakeServer().on("POST", PREVIEW_PATH, { status: 200, body: previewWireFromPaper(paper) });
+
+      renderTsaPreviewPanel(server, paper, locale);
+
+      await user.click(await screen.findByRole("button", { name: messages.exams.preview.generate }));
+      const regenerateBtn = await screen.findByRole("button", { name: messages.exams.preview.regenerate });
+      expect(server.calls("POST", PREVIEW_PATH)).toHaveLength(1);
+
+      server.hold("POST", PREVIEW_PATH);
+      try {
+        await user.click(regenerateBtn);
+        await waitFor(() => expect(server.calls("POST", PREVIEW_PATH)).toHaveLength(2));
+
+        const pendingRegenerateBtn = screen.getByRole("button", { name: messages.exams.preview.regenerate });
+        expect(pendingRegenerateBtn).toHaveAttribute("aria-busy", "true");
+        expect(screen.queryByRole("button", { name: messages.exams.preview.generate })).toBeNull();
+
+        server.release("POST", PREVIEW_PATH);
+
+        await waitFor(() =>
+          expect(screen.getByRole("button", { name: messages.exams.preview.regenerate })).not.toHaveAttribute("aria-busy"),
+        );
+      } finally {
+        server.release("POST", PREVIEW_PATH);
+      }
+    },
+  );
+
+  it("bấm kép cùng lượt và bấm thêm khi đang pending chỉ gửi đúng 1 POST /preview (cả lần đầu và lần sinh lại)", async () => {
+    const paper = tsaPaperWith3Parts();
+    const server = new FakeServer()
+      .on("POST", PREVIEW_PATH, { status: 200, body: previewWireFromPaper(paper) })
+      .hold("POST", PREVIEW_PATH);
+
+    renderTsaPreviewPanel(server, paper);
+
+    try {
+      const generateBtn = await screen.findByRole("button", { name: viMessages.exams.preview.generate });
+      fireEvent.click(generateBtn);
+      fireEvent.click(generateBtn);
+
+      await waitFor(() => expect(server.calls("POST", PREVIEW_PATH)).toHaveLength(1));
+      expect(screen.getByRole("button", { name: viMessages.exams.preview.generate })).toHaveAttribute("aria-busy", "true");
+
+      fireEvent.click(screen.getByRole("button", { name: viMessages.exams.preview.generate }));
+      await Promise.resolve();
+      expect(server.calls("POST", PREVIEW_PATH)).toHaveLength(1);
+
+      server.release("POST", PREVIEW_PATH);
+
+      const regenerateBtn = await screen.findByRole("button", { name: viMessages.exams.preview.regenerate });
+      await waitFor(() => expect(regenerateBtn).not.toHaveAttribute("aria-busy"));
+
+      server.hold("POST", PREVIEW_PATH);
+      fireEvent.click(regenerateBtn);
+      fireEvent.click(regenerateBtn);
+
+      await waitFor(() => expect(server.calls("POST", PREVIEW_PATH)).toHaveLength(2));
+      expect(screen.getByRole("button", { name: viMessages.exams.preview.regenerate })).toHaveAttribute("aria-busy", "true");
+
+      fireEvent.click(screen.getByRole("button", { name: viMessages.exams.preview.regenerate }));
+      await Promise.resolve();
+      expect(server.calls("POST", PREVIEW_PATH)).toHaveLength(2);
+
+      server.release("POST", PREVIEW_PATH);
+
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: viMessages.exams.preview.regenerate })).not.toHaveAttribute("aria-busy"),
+      );
+    } finally {
+      server.release("POST", PREVIEW_PATH);
+    }
+  });
+
+  it("sau lỗi 410 PREVIEW_EXPIRED không có kết quả: nút ở thẻ phạm vi là 'Sinh đề xem trước', không trùng tên với nút ở màn lỗi", async () => {
+    const user = userEvent.setup();
+    const paper = tsaPaperWith3Parts();
+    const server = new FakeServer().on(
+      "POST",
+      PREVIEW_PATH,
+      { status: 200, body: previewWireFromPaper(paper) },
+      { status: 410, body: { code: "PREVIEW_EXPIRED", message: "expired" } },
+      { status: 200, body: previewWireFromPaper(paper) },
+    );
+
+    renderTsaPreviewPanel(server, paper);
+
+    await user.click(await screen.findByRole("button", { name: viMessages.exams.preview.generate }));
+    await user.click(await screen.findByRole("button", { name: viMessages.exams.preview.regenerate }));
+
+    expect(await screen.findByRole("heading", { name: viMessages.exams.preview.expired.title })).toBeInTheDocument();
+
+    const scopeCard = screen.getByRole("group", { name: viMessages.exams.preview.scope.label }).parentElement!;
+    expect(within(scopeCard).getByRole("button", { name: viMessages.exams.preview.generate })).toBeInTheDocument();
+    expect(within(scopeCard).queryByRole("button", { name: viMessages.exams.preview.regenerate })).toBeNull();
+
+    const regenerateButtons = screen.getAllByRole("button", { name: viMessages.exams.preview.regenerate });
+    expect(regenerateButtons).toHaveLength(1);
+
+    await user.click(regenerateButtons[0]!);
+    expect(await screen.findByText("TOAN-01 · v1")).toBeInTheDocument();
+    expect(server.calls("POST", PREVIEW_PATH)).toHaveLength(3);
+    expect(within(scopeCard).getByRole("button", { name: viMessages.exams.preview.regenerate })).toBeInTheDocument();
+  });
+
+  it("sau lỗi 500 không có kết quả: nút ở thẻ phạm vi là 'Sinh đề xem trước' và sinh lại thành công", async () => {
+    const user = userEvent.setup();
+    const paper = tsaPaperWith3Parts();
+    const server = new FakeServer().on(
+      "POST",
+      PREVIEW_PATH,
+      { status: 200, body: previewWireFromPaper(paper) },
+      { status: 500, body: { code: "INTERNAL_ERROR", message: "boom" } },
+      { status: 200, body: previewWireFromPaper(paper) },
+    );
+
+    renderTsaPreviewPanel(server, paper);
+
+    await user.click(await screen.findByRole("button", { name: viMessages.exams.preview.generate }));
+    await user.click(await screen.findByRole("button", { name: viMessages.exams.preview.regenerate }));
+
+    expect(await screen.findByRole("heading", { name: viMessages.exams.preview.errorTitle })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: viMessages.exams.preview.retry })).toBeInTheDocument();
+
+    const scopeCard = screen.getByRole("group", { name: viMessages.exams.preview.scope.label }).parentElement!;
+    const scopeGenerateBtn = within(scopeCard).getByRole("button", { name: viMessages.exams.preview.generate });
+    expect(scopeGenerateBtn).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: viMessages.exams.preview.regenerate })).toBeNull();
+
+    await user.click(scopeGenerateBtn);
+    expect(await screen.findByText("TOAN-01 · v1")).toBeInTheDocument();
+    expect(server.calls("POST", PREVIEW_PATH)).toHaveLength(3);
+    expect(within(scopeCard).getByRole("button", { name: viMessages.exams.preview.regenerate })).toBeInTheDocument();
   });
 });
