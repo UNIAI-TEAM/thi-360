@@ -60,7 +60,6 @@ import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.storage.AccountScopedStore
 import vn.unicom.thi360.core.storage.KeystoreTokenStore
 import vn.unicom.thi360.feature.account.AccountTestTags
-import vn.unicom.thi360.feature.catalog.CatalogTestTags
 import vn.unicom.thi360.feature.history.HistoryTestTags
 import vn.unicom.thi360.feature.lock.LockTestTags
 import vn.unicom.thi360.feature.login.LoginTestTags
@@ -158,7 +157,7 @@ class AccountIsolationSmokeTest {
         }
 
         loginViaUi(ACCOUNT_A_USERNAME, "QaIsolation1!a")
-        waitForAuthenticatedCatalog()
+        waitForAuthenticatedMyExams()
 
         composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).performClick()
         waitForTag(MyExamsTestTags.examCard(EXAM_ALPHA_CODE))
@@ -216,7 +215,7 @@ class AccountIsolationSmokeTest {
         )
 
         loginViaUi(ACCOUNT_B_USERNAME, "QaIsolation2!b")
-        waitForAuthenticatedCatalog()
+        waitForAuthenticatedMyExams()
 
         composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Account)).performClick()
         waitForTag(AccountTestTags.PROFILE_FULL_NAME)
@@ -261,14 +260,14 @@ class AccountIsolationSmokeTest {
         composeRule.onNodeWithTag(LoginTestTags.SUBMIT_BUTTON).performScrollTo().performClick()
     }
 
-    private fun waitForAuthenticatedCatalog() {
+    private fun waitForAuthenticatedMyExams() {
         composeRule.waitUntil(timeoutMillis = TIMEOUT_MS) {
-            isTagDisplayed(CatalogTestTags.SCREEN) || isTagDisplayed(LockTestTags.ENABLE_PROMPT_LATER)
+            isTagDisplayed(ShellTestTags.screenTitle(Destination.MyExams)) || isTagDisplayed(LockTestTags.ENABLE_PROMPT_LATER)
         }
         if (isTagDisplayed(LockTestTags.ENABLE_PROMPT_LATER)) {
             composeRule.onNodeWithTag(LockTestTags.ENABLE_PROMPT_LATER).performClick()
         }
-        waitForTag(CatalogTestTags.SCREEN)
+        waitForTag(ShellTestTags.screenTitle(Destination.MyExams))
     }
 
     private fun setFirstVisibleEditText(value: String) {
@@ -482,18 +481,6 @@ class AccountIsolationSmokeTest {
                         HttpResp(200, "200 OK", "image/png", PNG_1X1_BYTES)
                     }
                 }
-
-                method == "GET" && path == "/api/v1/public/storefront/filters" -> jsonResp(
-                    200,
-                    """{"kinds":[{"code":"HSA","nameVi":"HSA","nameEn":"HSA","count":1}],"formats":[{"code":"FULL","count":1}],"subjects":[],"parts":[],"catalogKinds":[{"code":"HSA","nameVi":"HSA","nameEn":"HSA"}]}""",
-                )
-
-                method == "GET" && path == "/api/v1/public/storefront/products" -> jsonResp(
-                    200,
-                    """{"items":[{"code":"$EXAM_ALPHA_CODE","name":"$EXAM_ALPHA_NAME","summary":"Isolation exam","coverUrl":null,"examKind":{"code":"HSA","nameVi":"HSA","nameEn":"HSA"},"format":"FULL","scopeLabel":null,"buildMode":"STANDARD","questionCount":{"min":2,"max":2},"durationMinutes":{"min":30,"max":30},"attemptsGranted":2,"listPrice":50000,"price":50000,"promotion":null,"versionNo":1,"productType":"EXAM"}],"page":0,"size":12,"totalItems":1,"totalPages":1}""",
-                )
-
-                method == "POST" && path == "/api/v1/me/exam-access/query" -> jsonResp(200, """{"items":[]}""")
 
                 method == "GET" && path == "/api/v1/catalog/options" -> {
                     if (query.contains("SUBJECT")) {

@@ -54,7 +54,7 @@ final class AccountIsolationSmokeTest: XCTestCase {
         app.launch()
 
         login(identifier: Self.accountAUsername, password: "QaIsolation1!a", in: app)
-        waitForAuthenticatedHome(in: app)
+        waitForAuthenticatedMyExams(in: app)
 
         openTab(title: "Bài thi của tôi", fallbackId: "shell.dest.myExams", in: app)
         XCTAssertTrue(
@@ -118,7 +118,7 @@ final class AccountIsolationSmokeTest: XCTestCase {
         logoutFromAccount(in: app)
 
         login(identifier: Self.accountBUsername, password: "QaIsolation2!b", in: app)
-        waitForAuthenticatedHome(in: app)
+        waitForAuthenticatedMyExams(in: app)
 
         openTab(title: "Tài khoản", fallbackId: "shell.dest.account", in: app)
         let fullNameB = app.staticTexts["account.profile.fullName"].firstMatch
@@ -129,7 +129,7 @@ final class AccountIsolationSmokeTest: XCTestCase {
 
         openTab(title: "Bài thi của tôi", fallbackId: "shell.dest.myExams", in: app)
         let myExamsEmpty = app.descendants(matching: .any).matching(identifier: "myExams.emptyState").firstMatch
-        let myExamsEmptyAction = app.buttons["myExams.empty.exploreButton"].firstMatch
+        let myExamsEmptyAction = app.buttons["myExams.empty.moreExamsButton"].firstMatch
         XCTAssertTrue(
             myExamsEmpty.waitForExistence(timeout: timeout) || myExamsEmptyAction.waitForExistence(timeout: 3),
             "Account B must see empty MyExams state"
@@ -190,8 +190,8 @@ final class AccountIsolationSmokeTest: XCTestCase {
         submitButton.tap()
     }
 
-    private func waitForAuthenticatedHome(in app: XCUIApplication) {
-        let heading = app.staticTexts["catalog.heading"].firstMatch
+    private func waitForAuthenticatedMyExams(in app: XCUIApplication) {
+        let heading = app.staticTexts["myExams.heading"].firstMatch
         let bioLater = app.buttons["biometric.enable.laterButton"].firstMatch
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
@@ -199,7 +199,7 @@ final class AccountIsolationSmokeTest: XCTestCase {
             if bioLater.exists && bioLater.isHittable { bioLater.tap() }
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
-        XCTAssertTrue(heading.exists, "Expected authenticated Catalog screen")
+        XCTAssertTrue(heading.exists, "Expected authenticated My Exams screen")
     }
 
     private func openTab(title: String, fallbackId: String, in app: XCUIApplication) {
@@ -424,16 +424,6 @@ final class AccountIsolationSmokeTest: XCTestCase {
                 }
                 lock.withLock { _avatarRequestsByA += 1 }
                 return (200, "image/png", Self.png1x1)
-            }
-            if method == "GET", path == "/api/v1/public/storefront/filters" {
-                return (200, jsonCT, Data(#"{"kinds":[{"code":"HSA","nameVi":"HSA","nameEn":"HSA","count":1}],"formats":[{"code":"FULL","count":1}],"subjects":[],"parts":[],"catalogKinds":[{"code":"HSA","nameVi":"HSA","nameEn":"HSA"}]}"#.utf8))
-            }
-            if method == "GET", path == "/api/v1/public/storefront/products" {
-                let json = #"{"items":[{"code":"\#(AccountIsolationSmokeTest.examAlphaCode)","name":"\#(AccountIsolationSmokeTest.examAlphaName)","summary":"Isolation","coverUrl":null,"examKind":{"code":"HSA","nameVi":"HSA","nameEn":"HSA"},"format":"FULL","scopeLabel":null,"buildMode":"STANDARD","questionCount":{"min":2,"max":2},"durationMinutes":{"min":30,"max":30},"attemptsGranted":2,"listPrice":50000,"price":50000,"promotion":null,"versionNo":1,"productType":"EXAM"}],"page":0,"size":12,"totalItems":1,"totalPages":1}"#
-                return (200, jsonCT, Data(json.utf8))
-            }
-            if method == "POST", path == "/api/v1/me/exam-access/query" {
-                return (200, jsonCT, Data(#"{"items":[]}"#.utf8))
             }
             if method == "GET", path == "/api/v1/catalog/options" {
                 if query.contains("SUBJECT") {
