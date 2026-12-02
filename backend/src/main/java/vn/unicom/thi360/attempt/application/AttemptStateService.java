@@ -31,6 +31,7 @@ import vn.unicom.thi360.attempt.api.AttemptQuestionBody.SingleChoice;
 import vn.unicom.thi360.attempt.api.AttemptQuestionBody.StatementView;
 import vn.unicom.thi360.attempt.api.AttemptQuestionBody.TrueFalse;
 import vn.unicom.thi360.attempt.api.AttemptStateResponse;
+import vn.unicom.thi360.attempt.api.StartAttemptResponse;
 import vn.unicom.thi360.attempt.api.AttemptStateResponse.AttemptAttachmentView;
 import vn.unicom.thi360.attempt.api.AttemptStateResponse.AttemptAudioPlayView;
 import vn.unicom.thi360.attempt.api.AttemptStateResponse.AttemptDisplaySegmentView;
@@ -38,14 +39,18 @@ import vn.unicom.thi360.attempt.api.AttemptStateResponse.AttemptItemView;
 import vn.unicom.thi360.attempt.api.AttemptStateResponse.AttemptPartStateView;
 import vn.unicom.thi360.attempt.api.AttemptStateResponse.AudioPolicyView;
 import vn.unicom.thi360.attempt.api.ScoringPresentation;
+import vn.unicom.thi360.attempt.domain.AbortReason;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptAudioPlay;
+import vn.unicom.thi360.attempt.domain.AttemptEvent;
+import vn.unicom.thi360.attempt.domain.AttemptEventType;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
 import vn.unicom.thi360.attempt.domain.AttemptPart;
 import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.domain.AudioPlayState;
 import vn.unicom.thi360.attempt.domain.PartState;
 import vn.unicom.thi360.attempt.infrastructure.AttemptAudioPlayRepository;
+import vn.unicom.thi360.attempt.infrastructure.AttemptEventRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptItemRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
@@ -77,6 +82,7 @@ public class AttemptStateService {
     private final AttemptQuestionSanitizer sanitizer;
     private final EntityManager entityManager;
     private final Clock clock;
+    private final AttemptEventRepository attemptEventRepository;
 
     public AttemptStateService(
             AttemptAccessGate accessGate,
@@ -99,7 +105,8 @@ public class AttemptStateService {
                 null,
                 clock,
                 false,
-                false);
+                false,
+                null);
     }
 
     public AttemptStateService(
@@ -126,10 +133,10 @@ public class AttemptStateService {
                 entityManager,
                 clock,
                 true,
-                false);
+                false,
+                null);
     }
 
-    @Autowired
     public AttemptStateService(
             AttemptAccessGate accessGate,
             AttemptGuard attemptGuard,
@@ -155,7 +162,39 @@ public class AttemptStateService {
                 entityManager,
                 clock,
                 true,
-                true);
+                true,
+                null);
+    }
+
+    @Autowired
+    public AttemptStateService(
+            AttemptAccessGate accessGate,
+            AttemptGuard attemptGuard,
+            AttemptPartRepository attemptPartRepository,
+            AttemptItemRepository attemptItemRepository,
+            AttemptAudioPlayRepository attemptAudioPlayRepository,
+            QuestionSourcePort questionSourcePort,
+            QuestionAttachmentPort questionAttachmentPort,
+            PublishedExamPort publishedExamPort,
+            AttemptQuestionSanitizer sanitizer,
+            EntityManager entityManager,
+            Clock clock,
+            AttemptEventRepository attemptEventRepository) {
+        this(
+                accessGate,
+                attemptGuard,
+                attemptPartRepository,
+                attemptItemRepository,
+                attemptAudioPlayRepository,
+                questionSourcePort,
+                questionAttachmentPort,
+                publishedExamPort,
+                sanitizer,
+                entityManager,
+                clock,
+                true,
+                true,
+                Objects.requireNonNull(attemptEventRepository));
     }
 
     private AttemptStateService(
@@ -171,7 +210,8 @@ public class AttemptStateService {
             EntityManager entityManager,
             Clock clock,
             boolean requireAudioDeps,
-            boolean requirePublishedExam) {
+            boolean requirePublishedExam,
+            AttemptEventRepository attemptEventRepository) {
         this.accessGate = Objects.requireNonNull(accessGate);
         this.attemptGuard = Objects.requireNonNull(attemptGuard);
         this.attemptPartRepository = Objects.requireNonNull(attemptPartRepository);
@@ -199,7 +239,30 @@ public class AttemptStateService {
                         ? Objects.requireNonNull(entityManager, "entityManager must not be null")
                         : entityManager;
         this.clock = Objects.requireNonNull(clock);
+        this.attemptEventRepository = attemptEventRepository;
     }
+
+    /**
+     * The shortage label the generation job stored with the abort (plan P-7), or {@code null} when the attempt did not
+     * abort for a located shortage. Only the label is read back: the event keeps no id a learner may see.
+     */
+    static StartAttemptResponse.Shortage shortageOf(AttemptEventRepository events, Attempt attempt) {
+        if (events == null || attempt.getAbortReason() != AbortReason.GENERATION_FAILED) return null;
+        List<AttemptEvent> history = events.findByAttemptIdOrderByAtAscIdAsc(attempt.getId());
+        for (int i = history.size() - 1; i >= 0; i--) {
+            AttemptEvent event = history.get(i);
+            if (event.getType() != AttemptEventType.GENERATION_FAILED) continue;
+            if (!(event.getData().get(SHORTAGE_KEY) instanceof Map<?, ?> label)) return null;
+            return new StartAttemptResponse.Shortage(
+                    (String) label.get("partName"),
+                    (String) label.get("subjectName"),
+                    label.get("rowNo") instanceof Number row ? row.intValue() : null,
+                    label.get("position") instanceof Number position ? position.intValue() : null);
+        }
+        return null;
+    }
+
+    static final String SHORTAGE_KEY = "shortage";
 
     @Transactional
     public AttemptStateResponse getState(UUID attemptId) {
@@ -211,7 +274,8 @@ public class AttemptStateService {
             return AttemptStateResponse.starting(attempt.getId(), now);
         }
         if (attempt.getState() == AttemptState.ABORTED) {
-            return AttemptStateResponse.aborted(attempt.getId(), now, attempt.getAbortReason());
+            return AttemptStateResponse.aborted(
+                    attempt.getId(), now, attempt.getAbortReason(), shortageOf(attemptEventRepository, attempt));
         }
 
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId);

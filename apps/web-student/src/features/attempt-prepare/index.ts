@@ -6,6 +6,7 @@ export {
   type AfterStartChoiceView,
   type AttemptPrepareLoader,
   type AttemptPrepareResponse,
+  type AttemptShortage,
   type AttemptStarter,
   type AttemptStateLoader,
   type AttemptStateResponse,

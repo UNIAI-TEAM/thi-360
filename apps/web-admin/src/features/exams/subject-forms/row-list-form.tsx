@@ -660,6 +660,7 @@ export function RowListForm({
           onExamQuotas={onExamQuotas}
           topicError={topicError}
           unitSwitch={kindRules ? "none" : "inline"}
+          maxPercentDecimals={kindRules ? 1 : undefined}
           matrixUnitSlot={panels && panelProps ? <panels.MatrixUnit {...panelProps} /> : undefined}
           onChange={onChange}
         />

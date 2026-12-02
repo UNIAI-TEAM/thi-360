@@ -8,22 +8,41 @@ const EPSILON = 1e-9;
 export type ComplianceLevel = "OK" | "REFERENCE_DEVIATION" | "REQUIRED_DEVIATION";
 
 export type CriterionRef =
-  | { kind: "ANSWER_TYPE" | "GRADE" | "DIFFICULTY" | "COMPETENCY" | "TOPIC"; code: string }
+  | { kind: "GRADE" | "DIFFICULTY" | "COMPETENCY" | "TOPIC"; code: string }
+  | { kind: "ANSWER_TYPE"; /** Khóa của mục (plan B1), không phải khóa dịch. */ code: string; answerType: string; formats: string[] }
+  | { kind: "TOPIC_MATRIX"; rowId: string; difficultyCode: string }
   | { kind: "CELL"; gradeCode: string; difficultyCode: string }
   | { kind: "EXAM"; quotaId: string; codes: string[] }
   | { kind: "MAPID"; ruleId: string; count: boolean }
   | { kind: "UNKNOWN"; raw: string };
 
-/** Tiêu chí của một dòng (`ANSWER_TYPE:SINGLE_CHOICE`, `CELL:G12:VD`, `EXAM:<id>:G10,G11`, ...). */
+/** Khóa của mục chỉ tiêu dạng: tên dạng, kèm tập định dạng trong ngoặc (`SHORT_ANSWER{DECIMAL,INTEGER}`, plan B1). */
+export function parseAnswerQuotaKey(key: string): { answerType: string; formats: string[] } {
+  const open = key.indexOf("{");
+  if (open < 0 || !key.endsWith("}")) return { answerType: key, formats: [] };
+  return { answerType: key.slice(0, open), formats: key.slice(open + 1, -1).split(",").filter(Boolean) };
+}
+
+/** Tiêu chí của một dòng (`ANSWER_TYPE:SINGLE_CHOICE`, `CELL:G12:VD`, `EXAM:<id>:G10,G11`, `TOPIC_MATRIX:<dòng>/<mức>`, ...). */
 export function parseCriterion(raw: string): CriterionRef {
   const [kind = "", first = "", second = ""] = raw.split(":");
   switch (kind) {
-    case "ANSWER_TYPE":
+    case "ANSWER_TYPE": {
+      const code = [first, second].filter(Boolean).join(":");
+      return { kind, code, ...parseAnswerQuotaKey(code) };
+    }
     case "GRADE":
     case "DIFFICULTY":
     case "COMPETENCY":
     case "TOPIC":
       return { kind, code: [first, second].filter(Boolean).join(":") };
+    case "TOPIC_MATRIX": {
+      // `TOPIC_MATRIX:<id dòng>/<mức>`: id dòng do người soạn đặt có thể chứa `:`, nên tách theo `/` cuối của cả phần sau tiền tố.
+      const rest = raw.slice("TOPIC_MATRIX:".length);
+      const slash = rest.lastIndexOf("/");
+      if (slash <= 0 || slash === rest.length - 1) return { kind: "UNKNOWN", raw };
+      return { kind, rowId: rest.slice(0, slash), difficultyCode: rest.slice(slash + 1) };
+    }
     case "CELL":
       return { kind, gradeCode: first, difficultyCode: second };
     case "EXAM":
@@ -125,8 +144,10 @@ export function commandDenominators(rows: readonly PreviewCompliance[]): Command
 }
 
 export function isAtLeastRow(row: PreviewCompliance, rules?: MapidRuleIndex): boolean {
+  if (row.operator === "AT_LEAST") return true;
   const ref = parseCriterion(row.criterion);
-  if (ref.kind === "TOPIC") return true;
+  // Ô của bảng chuyên đề là mức tối thiểu như chỉ tiêu chủ đề (TSA R-5).
+  if (ref.kind === "TOPIC" || ref.kind === "TOPIC_MATRIX") return true;
   if (ref.kind !== "MAPID") return false;
   const found = rules ? resolveMapidRow(row, rules) : null;
   if (!found) return (row.required ?? 0) > 0;

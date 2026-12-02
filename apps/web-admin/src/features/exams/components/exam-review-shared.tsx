@@ -6,7 +6,8 @@ import { useLocale, useTranslations, type RichTranslationValues, type Translatio
 import Link from "next/link";
 import { cloneElement, Fragment, isValidElement, useCallback, useId, useMemo, type ReactNode } from "react";
 import { useContentReference, useReferenceLookup } from "@/features/content/queries";
-import { blockFilterConfig, combinationLabel, findBlockContext, type ChoiceNameResolver } from "../check";
+import { normalizeUiLocale } from "@thi360/web-kit/preferences";
+import { blockFilterConfig, combinationLabel, findBlockContext, findSectionById, type ChoiceNameResolver } from "../check";
 import { type ChangeLevel, parseChangeWhere } from "../change-where";
 import { roundForDisplay } from "../display-number";
 import { useExamStructure } from "../queries";
@@ -191,15 +192,32 @@ function joinedNames(value: string | null, nameOf: (code: string) => string): st
   return value ? value.split("+").map(nameOf).join(" + ") : "";
 }
 
+/**
+ * Nhãn của mục chỉ tiêu dạng: tên dạng, kèm tên các định dạng khi mục khai tập định dạng ("Trả lời ngắn · Số nguyên").
+ * Khóa của mục (`SHORT_ANSWER{INTEGER}`) là định danh, không dùng làm khóa dịch (P10-7).
+ */
+export function useAnswerQuotaLabel(): (answerType: string, formats: readonly string[]) => string {
+  const tContent = useTranslations("content");
+  const tFormat = useTranslations("questions.detail.body.answerFormats");
+  return useCallback(
+    (answerType, formats) => {
+      const type = tContent(`questionType.${answerType}`);
+      return formats.length > 0 ? `${type} · ${formats.map((code) => tFormat(code)).join(", ")}` : type;
+    },
+    [tContent, tFormat],
+  );
+}
+
 function useIssueTranslate(exam?: Pick<ExamDetail, "parts">, marked = false) {
   const t = useTranslations("exams.review.issue");
   const tNoCount = useTranslations("exams.review.issueNoCount");
   const tReview = useTranslations("exams.review");
-  const tContent = useTranslations("content");
   const tFormat = useTranslations("questions.detail.body.answerFormats");
   const lookup = useLookup();
   const competencies = useContentReference().data?.competencies;
   const mapidIssue = useMapidIssueText(exam, marked);
+  const answerQuotaLabel = useAnswerQuotaLabel();
+  const uiLocale = normalizeUiLocale(useLocale());
   return useMemo(() => {
     const build = (issue: CheckIssue, rich: boolean, partOverride?: ReactNode) => {
       const where = exam ? findBlockContext(exam, issue.blockId) : null;
@@ -269,7 +287,7 @@ function useIssueTranslate(exam?: Pick<ExamDetail, "parts">, marked = false) {
         excluded: roundForDisplay(issue.excludedPoints ?? 0),
         hasExcluded: issue.required == null || issue.available == null || issue.excludedPoints == null ? "no" : "yes",
         seconds: issue.timeLimitSeconds ?? 0,
-        answerType: issue.answerType ? tContent(`questionType.${issue.answerType}`) : "",
+        answerType: issue.answerType ? answerQuotaLabel(issue.answerType, issue.answerFormats ?? []) : "",
         count: issue.subjectCount ?? 0,
         competency,
         codes: codes.slice(0, QUESTION_CODES_SHOWN).join(", ") + (codes.length > QUESTION_CODES_SHOWN ? ", …" : ""),
@@ -298,8 +316,11 @@ function useIssueTranslate(exam?: Pick<ExamDetail, "parts">, marked = false) {
     };
     // Giá trị nút React đi qua ICU như đối số đơn giản (use-intl giữ nguyên đối tượng, `t.rich` trả mảng); kiểu của
     // use-intl chỉ khai báo chuỗi, số, ngày, nên ép kiểu một chỗ này.
+    const serverText = (issue: CheckIssue): string | null => (issue.message ? issue.message[uiLocale] : null);
     return {
       text: (issue: CheckIssue) => {
+        const own = serverText(issue);
+        if (own !== null) return own;
         const built = build(issue, false);
         if (built.text !== null) return built.text;
         // Mã kiểm tra mới chưa có câu dịch: câu chung thay vì đường dẫn khóa (UNI-2889).
@@ -307,6 +328,8 @@ function useIssueTranslate(exam?: Pick<ExamDetail, "parts">, marked = false) {
         return built.translator(issue.code, built.values as TranslationValues);
       },
       node: (issue: CheckIssue, partOverride?: ReactNode): ReactNode => {
+        const own = serverText(issue);
+        if (own !== null) return marked ? markAuthoredNames(own, issueSection(exam, issue)) : own;
         const built = build(issue, true, partOverride);
         if (built.text !== null) return marked ? <ExamContentText text={built.text} /> : built.text;
         if (!built.translator.has(issue.code)) return tReview("issueUnknown");
@@ -314,7 +337,37 @@ function useIssueTranslate(exam?: Pick<ExamDetail, "parts">, marked = false) {
         return marked ? markedContent(rich) : rich;
       },
     };
-  }, [t, tNoCount, tReview, tContent, tFormat, lookup, competencies, exam, mapidIssue, marked]);
+  }, [t, tNoCount, tReview, tFormat, lookup, competencies, exam, mapidIssue, marked, uiLocale, answerQuotaLabel]);
+}
+
+function issueSection(exam: Pick<ExamDetail, "parts"> | undefined, issue: CheckIssue): ExamSection | null {
+  if (!exam) return null;
+  return findBlockContext(exam, issue.blockId)?.section ?? findSectionById(exam, issue.sectionId);
+}
+
+/**
+ * Câu lỗi TSA do máy chủ viết sẵn chèn nguyên tên người soạn đặt (dòng bảng chuyên đề, chủ đề của dòng, kỹ năng của vị trí);
+ * các tên đó là nội dung đề nên nằm trong `data-exam-content`, kể cả ở màn tiếng Anh (D-114).
+ */
+function markAuthoredNames(text: string, section: ExamSection | null): ReactNode {
+  const names = new Set<string>();
+  for (const row of section?.topicMatrix ?? []) names.add(row.name.trim());
+  for (const block of section?.blocks ?? []) {
+    names.add(block.topicLabel?.trim() ?? "");
+    for (const condition of block.childConditions ?? []) names.add(condition.label?.trim() ?? "");
+  }
+  names.delete("");
+  if (names.size === 0) return text;
+  const pattern = [...names].sort((a, b) => b.length - a.length).map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  return text.split(new RegExp(`(${pattern})`, "u")).map((part, index) =>
+    index % 2 === 1 ? (
+      <span key={index} data-exam-content>
+        {part}
+      </span>
+    ) : (
+      <Fragment key={index}>{part}</Fragment>
+    ),
+  );
 }
 
 /** Chuỗi trong nút có tên đánh dấu (`markExamContent`, tên quy tắc và nhóm) hiện bằng `ExamContentText`. */

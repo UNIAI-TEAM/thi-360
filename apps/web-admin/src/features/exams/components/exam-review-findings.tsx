@@ -36,6 +36,7 @@ import { useExamStructure } from "../queries";
 import type { CheckIssue, ExamCheckResult } from "../review-types";
 import type { ExamDetail, ExamPart, ExamQuota, ExamSectionState, StructureCombination } from "../types";
 import { examTabHref, withFromReview } from "../editor-tabs";
+import { childPositionField, topicMatrixField } from "../subject-forms/navigation";
 import { ExamQuotaDeviationHint, ExamQuotaScopePrefix } from "./exam-quota-deviation";
 import { listingErrorCount, listingFieldHref, listingWarningCount } from "./exam-review-listing";
 import { ExamName, labelBeforeName, richNodes, useIssueNode, useLookup } from "./exam-review-shared";
@@ -287,7 +288,7 @@ function IssueRow({
   const ruleHref = issueRuleHref(exam.id, issue);
   const quotaHref = issueQuotaHref(exam.id, issue, quotas);
   const yearsHref = issue.code === "YEARS_UNCONFIRMED" ? `${examTabHref(exam.id, "general")}?field=yearsConfirmed` : null;
-  const rawHref = yearsHref ?? ruleHref ?? quotaHref ?? issueStructureHref(exam.id, issue);
+  const rawHref = yearsHref ?? ruleHref ?? quotaHref ?? (exam.kind === "TSA" ? tsaIssueHref(exam.id, issue) : null) ?? issueStructureHref(exam.id, issue);
   const href = rawHref ? withFromReview(rawHref) : null;
   const where = findBlockContext(exam, issue.blockId);
   const partName = issue.partName ?? where?.part.name ?? exam.parts.find((part) => part.id === issue.partId)?.name ?? null;
@@ -367,6 +368,18 @@ function IssueRow({
       )}
     </li>
   );
+}
+
+/** Đích của lỗi TSA (D-88, D-118): dòng bảng chuyên đề của môn, hoặc hàng vị trí câu con của dòng chùm. */
+function tsaIssueHref(examId: string, issue: CheckIssue): string | null {
+  const base = `/exams/${encodeURIComponent(examId)}/structure`;
+  if (issue.rowId && issue.sectionId) {
+    return `${base}?section=${encodeURIComponent(issue.sectionId)}&field=${encodeURIComponent(topicMatrixField(issue.rowId))}`;
+  }
+  if (issue.blockId && issue.childPosition) {
+    return `${base}?block=${encodeURIComponent(issue.blockId)}&field=${encodeURIComponent(childPositionField(issue.childPosition))}`;
+  }
+  return null;
 }
 
 function SectionStates({ states }: { states: readonly ExamSectionState[] }) {

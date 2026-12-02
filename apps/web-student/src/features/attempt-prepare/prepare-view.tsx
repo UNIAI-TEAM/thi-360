@@ -28,6 +28,7 @@ import {
   ATTEMPT_PREPARE_QUERY_KEY,
   type AttemptPrepareLoader,
   type AttemptPrepareResponse,
+  type AttemptShortage,
   type AttemptStarter,
   type AttemptStateLoader,
   type AttemptStateResponse,
@@ -171,6 +172,7 @@ export function PrepareView({
     attemptId: string;
     initialState: "STARTING" | "ABORTED";
     initialAbortReason?: AttemptStateResponse["abortReason"] | null;
+    initialShortage?: AttemptShortage | null;
     preChoice?: StartAttemptRequest["preChoice"];
   } | null>(null);
 
@@ -263,6 +265,7 @@ export function PrepareView({
           attemptId: response.attemptId,
           initialState: "ABORTED",
           initialAbortReason: response.abortReason ?? null,
+          initialShortage: response.shortage ?? null,
           preChoice: preChoicePayload,
         });
         return;
@@ -291,7 +294,8 @@ export function PrepareView({
     !waitingAttempt && prepare?.openAttempt?.state === "STARTING" && prepare.openAttempt.attemptId
       ? prepare.openAttempt.attemptId
       : null;
-  const activeWaiting = waitingAttempt ?? (openStartingId ? { attemptId: openStartingId, initialState: "STARTING" as const } : null);
+  const activeWaiting: typeof waitingAttempt =
+    waitingAttempt ?? (openStartingId ? { attemptId: openStartingId, initialState: "STARTING" } : null);
 
   if (activeWaiting && prepare && session) {
     const examKindLabel = pickName(prepare.examKind, locale) || prepare.examKind.code || "";
@@ -350,6 +354,7 @@ export function PrepareView({
         timing={prepare.timing}
         initialState={activeWaiting.initialState}
         initialAbortReason={activeWaiting.initialAbortReason}
+        initialShortage={activeWaiting.initialShortage}
         pollState={pollAttemptState}
         onReady={(readyAttemptId) => go(`/attempts/${encodeURIComponent(readyAttemptId)}`)}
         onRetry={handleWaitingRetry}

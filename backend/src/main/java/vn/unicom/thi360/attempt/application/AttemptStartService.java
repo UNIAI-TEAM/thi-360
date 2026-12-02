@@ -360,7 +360,8 @@ public class AttemptStartService {
                                     AttemptState.STARTING,
                                     false,
                                     null,
-                                    false));
+                                    false,
+                                    null));
         }
 
         Attempt current =
@@ -374,7 +375,12 @@ public class AttemptStartService {
 
         StartAttemptResponse body =
                 new StartAttemptResponse(
-                        current.getId(), currentState, commandResult.resumed(), abortReason, retryable);
+                        current.getId(),
+                        currentState,
+                        commandResult.resumed(),
+                        abortReason,
+                        retryable,
+                        AttemptStateService.shortageOf(attemptEventRepository, current));
         return ResponseEntity.status(HttpStatus.OK).body(body);
     }
 
@@ -554,7 +560,7 @@ public class AttemptStartService {
                     ex.reason() == PaperGenerationException.Reason.GENERATION_TIMEOUT
                             ? AbortReason.GENERATION_TIMEOUT
                             : AbortReason.GENERATION_FAILED;
-            abortGeneration(job, reason, ex.getMessage());
+            abortGeneration(job, reason, ex.getMessage(), null, null, ex.diagnosis().orElse(null));
         } catch (RuntimeException ex) {
             abortGeneration(job, AbortReason.GENERATION_FAILED, ex.getMessage());
         }
@@ -698,15 +704,20 @@ public class AttemptStartService {
     }
 
     private void abortAudioGeneration(GenerationJob job, AudioFileCheckException ex) {
-        abortGeneration(job, ex.abortReason(), ex.getMessage(), ex.questionId(), ex.assetId());
+        abortGeneration(job, ex.abortReason(), ex.getMessage(), ex.questionId(), ex.assetId(), null);
     }
 
     private void abortGeneration(GenerationJob job, AbortReason reason, String detail) {
-        abortGeneration(job, reason, detail, null, null);
+        abortGeneration(job, reason, detail, null, null, null);
     }
 
     private void abortGeneration(
-            GenerationJob job, AbortReason reason, String detail, UUID questionId, UUID assetId) {
+            GenerationJob job,
+            AbortReason reason,
+            String detail,
+            UUID questionId,
+            UUID assetId,
+            PaperGenerationException.Shortage shortage) {
         try {
             requiresNewTx.executeWithoutResult(
                     status -> {
@@ -732,6 +743,9 @@ public class AttemptStartService {
                         if (assetId != null) {
                             data.put("assetId", assetId.toString());
                         }
+                        if (shortage != null) {
+                            data.put(AttemptStateService.SHORTAGE_KEY, shortageLabel(shortage.label()));
+                        }
                         attemptEventRepository.save(
                                 new AttemptEvent(
                                         Ids.newId(),
@@ -742,7 +756,23 @@ public class AttemptStartService {
                                         now,
                                         data));
                         entitlementPort.release(job.attemptId());
-                        if (questionId != null || assetId != null) {
+                        if (shortage != null) {
+                            PaperGenerationException.Label label = shortage.label();
+                            log.warn(
+                                    "attempt.generation_aborted examCode={} versionNo={} path={} attemptId={} reason={} shortagePart={} shortageSubject={} shortageRow={} shortagePosition={} sectionId={} blockId={} detail={}",
+                                    job.examCode(),
+                                    job.examVersionNo(),
+                                    job.pathDescription(),
+                                    job.attemptId(),
+                                    reason,
+                                    label.partName(),
+                                    label.subjectName(),
+                                    label.rowNo(),
+                                    label.position(),
+                                    shortage.sectionId(),
+                                    shortage.blockId(),
+                                    truncate(detail));
+                        } else if (questionId != null || assetId != null) {
                             log.warn(
                                     "attempt.generation_aborted examCode={} versionNo={} path={} attemptId={} reason={} questionId={} assetId={} detail={}",
                                     job.examCode(),
@@ -771,6 +801,15 @@ public class AttemptStartService {
                     reason,
                     ex);
         }
+    }
+
+    private static Map<String, Object> shortageLabel(PaperGenerationException.Label label) {
+        Map<String, Object> value = new LinkedHashMap<>();
+        value.put("partName", label.partName());
+        if (label.subjectName() != null) value.put("subjectName", label.subjectName());
+        if (label.rowNo() != null) value.put("rowNo", label.rowNo());
+        if (label.position() != null) value.put("position", label.position());
+        return value;
     }
 
     private Map<VersionKey, Version> loadVersionsWithChildren(List<VersionKey> rootKeys) {

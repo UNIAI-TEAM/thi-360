@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge, Button, StatusChip } from "@thi360/ui";
+import { Badge, Button, StatusChip, Tabs, TabsContent, TabsList, TabsTrigger } from "@thi360/ui";
 import {
   filterAudioAttachments,
   parseRawQuestionBody,
@@ -18,6 +18,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { Fragment, useMemo, useState } from "react";
 import { DISPLAY_NUMBER_FORMAT } from "../display-number";
 import type { PreviewBlock, PreviewDisplaySegment, PreviewItem, PreviewPaper, PreviewPart, PreviewQuestion } from "../review-types";
+import type { ExamPart } from "../types";
 import { PreviewAudioList } from "./exam-preview-audio";
 import { ExamName, richNodes, useLookup } from "./exam-review-shared";
 
@@ -121,8 +122,39 @@ export function sliceBySegments(part: PreviewPart, original: boolean): SegmentSl
     });
 }
 
-export function ExamPreviewPaper({ paper, original = false }: { paper: PreviewPaper; original?: boolean }) {
+/** Nhãn kỹ năng theo vị trí câu con (`label` của điều kiện vị trí, D-100), theo id dòng; phần tử `n - 1` là vị trí `n`. */
+type SkillLabels = ReadonlyMap<string, readonly (string | undefined)[]>;
+
+function skillLabelsOf(parts: readonly ExamPart[] | undefined): SkillLabels {
+  const labels = new Map<string, (string | undefined)[]>();
+  const sections = (parts ?? []).flatMap((part) => [...part.sections, ...(part.subjectPool ?? []), ...part.options.flatMap((option) => option.sections)]);
+  for (const block of sections.flatMap((section) => section.blocks)) {
+    const byPosition: (string | undefined)[] = [];
+    for (const condition of block.childConditions ?? []) {
+      const label = condition.label?.trim();
+      if (!label) continue;
+      for (let position = condition.from; position <= condition.to; position += 1) byPosition[position - 1] = label;
+    }
+    if (byPosition.length > 0) labels.set(block.id, byPosition);
+  }
+  return labels;
+}
+
+export interface ExamPreviewPaperProps {
+  paper: PreviewPaper;
+  original?: boolean;
+  /** Kỳ của bài: đề TSA nhiều phần xem từng phần qua thẻ (D-119). */
+  kind?: string;
+  /** Cấu trúc của bài, để lấy nhãn kỹ năng của từng vị trí câu con. */
+  parts?: readonly ExamPart[];
+}
+
+export function ExamPreviewPaper({ paper, original = false, kind, parts }: ExamPreviewPaperProps) {
   const t = useTranslations("exams.preview");
+  const tTsa = useTranslations("exams.tsa.check.preview");
+  const skills = useMemo(() => skillLabelsOf(parts), [parts]);
+  const [partId, setPartId] = useState(paper.parts[0]?.partId ?? "");
+  const partTabs = kind === "TSA" && paper.parts.length > 1;
   return (
     <div className="flex flex-col gap-6">
       <p className="text-body text-text-secondary">
@@ -145,37 +177,63 @@ export function ExamPreviewPaper({ paper, original = false }: { paper: PreviewPa
           {t("manualGradingNote")}
         </p>
       )}
-      {paper.parts.map((part) => (
-        <section key={part.partId} aria-labelledby={`preview-part-${part.partId}`} className="flex flex-col gap-4">
-          <h3 id={`preview-part-${part.partId}`} className="text-title font-semibold text-text">
-            <ExamName>{part.name}</ExamName>{" "}
-            <span className="font-normal text-text-muted">
-              ·{" "}
-              {t("partRange", {
-                first: part.firstNumber,
-                last: part.lastNumber,
-                minutes: part.durationMinutes ?? 0,
-                hasMinutes: part.durationMinutes === null ? "no" : "yes",
-              })}{" "}
-              ·{" "}
-              {part.maxPoints !== null
-                ? t("partPointsOf", { points: part.points, max: part.maxPoints })
-                : t("partPoints", { points: part.points })}
-            </span>
-          </h3>
-          <PreviewPartBody part={part} original={original} />
-        </section>
-      ))}
+      {partTabs ? (
+        <Tabs
+          value={paper.parts.some((part) => part.partId === partId) ? partId : paper.parts[0]!.partId}
+          onValueChange={setPartId}
+          className="flex flex-col gap-4"
+        >
+          <TabsList aria-label={tTsa("partsLabel")}>
+            {paper.parts.map((part) => (
+              <TabsTrigger key={part.partId} value={part.partId}>
+                <ExamName>{part.name}</ExamName>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {paper.parts.map((part) => (
+            <TabsContent key={part.partId} value={part.partId}>
+              <PreviewPartSection part={part} original={original} skills={skills} />
+            </TabsContent>
+          ))}
+        </Tabs>
+      ) : (
+        paper.parts.map((part) => <PreviewPartSection key={part.partId} part={part} original={original} skills={skills} />)
+      )}
     </div>
   );
 }
 
-function PreviewPartBody({ part, original }: { part: PreviewPart; original: boolean }) {
+function PreviewPartSection({ part, original, skills }: { part: PreviewPart; original: boolean; skills: SkillLabels }) {
+  const t = useTranslations("exams.preview");
+  return (
+    <section aria-labelledby={`preview-part-${part.partId}`} className="flex flex-col gap-4">
+      <h3 id={`preview-part-${part.partId}`} className="text-title font-semibold text-text">
+        <ExamName>{part.name}</ExamName>{" "}
+        <span className="font-normal text-text-muted">
+          ·{" "}
+          {t("partRange", {
+            first: part.firstNumber,
+            last: part.lastNumber,
+            minutes: part.durationMinutes ?? 0,
+            hasMinutes: part.durationMinutes === null ? "no" : "yes",
+          })}{" "}
+          ·{" "}
+          {part.maxPoints !== null
+            ? t("partPointsOf", { points: part.points, max: part.maxPoints })
+            : t("partPoints", { points: part.points })}
+        </span>
+      </h3>
+      <PreviewPartBody part={part} original={original} skills={skills} />
+    </section>
+  );
+}
+
+function PreviewPartBody({ part, original, skills }: { part: PreviewPart; original: boolean; skills: SkillLabels }) {
   const t = useTranslations("exams.preview");
   const format = useFormatter();
   const slices = useMemo(() => sliceBySegments(part, original), [part, original]);
   if (slices === null) {
-    return part.blocks.map((block) => <PreviewBlockView key={block.blockId} block={block} original={original} />);
+    return part.blocks.map((block) => <PreviewBlockView key={block.blockId} block={block} original={original} skills={skills.get(block.blockId)} />);
   }
   return slices.map(({ segment, blocks }) => {
     const headingId = `preview-segment-${part.partId}-${segment.code}`;
@@ -194,14 +252,25 @@ function PreviewPartBody({ part, original }: { part: PreviewPart; original: bool
           </span>
         </h4>
         {blocks.map((block) => (
-          <PreviewBlockView key={block.blockId} block={block} original={original} scope={segment.code} />
+          <PreviewBlockView key={block.blockId} block={block} original={original} scope={segment.code} skills={skills.get(block.blockId)} />
         ))}
       </section>
     );
   });
 }
 
-function PreviewBlockView({ block, original, scope = "" }: { block: PreviewBlock; original: boolean; scope?: string }) {
+function PreviewBlockView({
+  block,
+  original,
+  scope = "",
+  skills,
+}: {
+  block: PreviewBlock;
+  original: boolean;
+  scope?: string;
+  /** Nhãn kỹ năng của dòng theo vị trí câu con. */
+  skills?: readonly (string | undefined)[];
+}) {
   const t = useTranslations("exams.preview");
   const lookup = useLookup();
   const [expanded, setExpanded] = useState(false);
@@ -250,6 +319,7 @@ function PreviewBlockView({ block, original, scope = "" }: { block: PreviewBlock
               cloze={block.questionType === "CLOZE" || (item.kind === "QUESTION" && item.question.type === "CLOZE")}
               scope={scope}
               level={Math.min(level + 1, 6)}
+              skills={skills}
             />
           </li>
         ))}
@@ -273,6 +343,7 @@ function PreviewItemView({
   cloze,
   scope,
   level = 5,
+  skills,
 }: {
   item: PreviewItem;
   setIndex: number;
@@ -282,6 +353,8 @@ function PreviewItemView({
   scope: string;
   /** Mức tiêu đề của mục: nhỏ hơn tiêu đề khối một mức, cao nhất h6. */
   level?: number;
+  /** Nhãn kỹ năng theo vị trí câu con của bộ: câu con thứ n mang nhãn của vị trí n. */
+  skills?: readonly (string | undefined)[];
 }) {
   const t = useTranslations("exams.preview");
   if (item.kind === "QUESTION") {
@@ -330,6 +403,7 @@ function PreviewItemView({
                   original={original}
                   level={clampHeadingLevel(level + 1)}
                   blank={blankStart === undefined ? undefined : blankStart + childIndex}
+                  skill={skills?.[childIndex]}
                 />
               </li>
             ))}
@@ -371,6 +445,7 @@ function PreviewItemView({
                 original={original}
                 level={childProps.headingLevel ?? clampHeadingLevel(level + 1)}
                 blank={blankStart === undefined ? undefined : blankStart + childIndex}
+                skill={skills?.[childIndex]}
               />
             );
           }}
@@ -390,6 +465,7 @@ function PreviewQuestionCard({
   original = false,
   blank,
   level,
+  skill,
 }: {
   question: PreviewQuestion;
   kitQuestion?: KitQuestion;
@@ -400,8 +476,11 @@ function PreviewQuestionCard({
   blank?: number;
   /** Mức tiêu đề: mặc định h5 cho câu đứng một mình, h6 cho câu con của bộ. */
   level?: HeadingLevel;
+  /** Nhãn kỹ năng của vị trí câu con (Đọc hiểu TSA, R-4); chỉ có ở câu con của dòng có điều kiện vị trí. */
+  skill?: string;
 }) {
   const t = useTranslations("exams.preview");
+  const tTsa = useTranslations("exams.tsa.check.preview");
   const types = useTranslations("content.questionType");
   const format = useFormatter();
   const lookup = useLookup();
@@ -446,6 +525,7 @@ function PreviewQuestionCard({
         {question.simulated && <Badge>{types(question.type)}</Badge>}
         <Badge>{lookup.grade(question.gradeCode)}</Badge>
         <Badge>{lookup.difficulty(question.difficultyCode)}</Badge>
+        {skill && <Badge className="whitespace-normal wrap-anywhere">{richNodes(tTsa, "skill", { skill: <ExamName>{skill}</ExamName> })}</Badge>}
         {question.knowledge && (
           <Badge className="whitespace-normal wrap-anywhere">
             {question.knowledge.code} · <ExamName>{question.knowledge.name}</ExamName>

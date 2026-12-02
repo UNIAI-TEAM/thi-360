@@ -88,6 +88,8 @@ export function ExamPreviewPanel({
   const [blockedTrialHref, setBlockedTrialHref] = useState<string | null>(null);
   const activePreviewIdRef = useRef<string | null>(null);
   const tryButtonRef = useRef<HTMLButtonElement>(null);
+  const generatingRef = useRef(false);
+  const [regenerating, setRegenerating] = useState(false);
 
   const extendTrial = useMutation({
     networkMode: "always",
@@ -209,7 +211,11 @@ export function ExamPreviewPanel({
   /** Sinh đề mới (không gửi `basePreviewId`) hoặc, khi có `keep`, đổi đường trên đề thử cũ và chỉ sinh lại các phần đã đổi. */
   function start(keep?: { basePreviewId: string; regeneratePartIds: string[]; seed: number }) {
     const used = currentTarget();
-    if (!used) return;
+    // Hai lần bấm trong cùng một lượt sự kiện tới trước khi nút nhận `loading`: chỉ lần đầu gửi yêu cầu.
+    if (!used || generatingRef.current) return;
+    generatingRef.current = true;
+    // `generate.data` về `undefined` suốt lúc sinh lại: nhớ nút có đang là "sinh lại" để giữ tên nút khi `loading`.
+    setRegenerating(generate.data !== undefined);
     const nextRun = run + 1;
     setRun(nextRun);
     setTab("paper");
@@ -237,6 +243,9 @@ export function ExamPreviewPanel({
         },
         onError: (error) =>
           setLiveMessage(errorCodeOf(error) === "PREVIEW_EXPIRED" ? t("expired.title") : generateErrorText(error)),
+        onSettled: () => {
+          generatingRef.current = false;
+        },
       },
     );
   }
@@ -265,6 +274,7 @@ export function ExamPreviewPanel({
   };
 
   const data = generate.data;
+  const regenerateLabel = data !== undefined || (generate.isPending && regenerating);
   const shown = data?.status === "GENERATED" ? data : null;
   useEffect(() => {
     activePreviewIdRef.current = !generate.isPending && shown?.previewId ? shown.previewId : null;
@@ -468,7 +478,7 @@ export function ExamPreviewPanel({
               examId={exam.id}
               onOpenAllocation={() => setTab("allocation")}
             />
-            <ExamPreviewPaper paper={data.paper} original={original} />
+            <ExamPreviewPaper paper={data.paper} original={original} kind={exam.kind} parts={parts} />
           </TabsContent>
           <TabsContent value="allocation">
             <ExamPreviewAllocation
@@ -555,8 +565,8 @@ export function ExamPreviewPanel({
         </fieldset>
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={() => start()} loading={generate.isPending} disabled={!canGenerate}>
-            {data ? <RefreshCw /> : <Eye />}
-            {data ? t("regenerate") : t("generate")}
+            {regenerateLabel ? <RefreshCw /> : <Eye />}
+            {regenerateLabel ? t("regenerate") : t("generate")}
           </Button>
           {canKeep && shown?.previewId && (
             <Button

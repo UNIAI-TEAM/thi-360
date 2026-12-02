@@ -433,6 +433,13 @@
       "range": "Questions {from}–{to}",
       "ungrouped": "Other questions"
     },
+    "shortage": {
+      "headline": "This exam is short of questions at <location></location>.",
+      "noDeduction": "Your attempt was not deducted.",
+      "position": "position {position}",
+      "reasonLabel": "Reason exam could not be prepared",
+      "row": "row {rowNo}"
+    },
     "subjects": {
       "codes": {
         "ANH": "English",

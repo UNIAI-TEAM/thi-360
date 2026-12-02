@@ -76,6 +76,12 @@ export interface CheckIssue {
   requiredSets?: number | null;
   availableSets?: number | null;
   availableSingles?: number | null;
+  /** Dòng bảng chuyên đề mà lỗi TSA nêu (`target.rowId`). */
+  rowId?: string | null;
+  /** Câu của lỗi TSA do máy chủ viết sẵn bằng hai thứ tiếng (T11). */
+  message?: { vi: string; en: string } | null;
+  /** Tập định dạng của mục chỉ tiêu dạng mà lỗi nêu (giải mã từ khóa `SHORT_ANSWER{INTEGER}`). */
+  answerFormats?: string[];
 }
 
 type RequiredDimension = Required<Schema["ExamPreviewRequirementDimension"]>;
@@ -276,11 +282,16 @@ export interface PreviewCheck {
   value: number | null;
 }
 
+/** Toán tử của hàng chỉ tiêu dạng "ít nhất" (B9 W13); hàng không có toán tử so bằng. */
+export type PreviewQuotaOperator = NonNullable<Schema["ExamPreviewCompliance"]["operator"]>;
+
 export interface PreviewSubjectQuota {
   kind: "ANSWER_TYPE" | "GRADE" | "DIFFICULTY";
+  /** Hàng chỉ tiêu dạng: khóa của mục (`SHORT_ANSWER{DECIMAL,INTEGER}`, plan B1); hàng khác: mã khối lớp, độ khó. */
   code: string;
   required: number;
   generated: number;
+  operator?: PreviewQuotaOperator;
 }
 
 export interface PreviewSubject {
@@ -322,6 +333,7 @@ export interface PreviewCompliance {
   note: string | null;
   originalRequired: number | null;
   topicName: string | null;
+  operator?: PreviewQuotaOperator;
 }
 
 export type PreviewTarget =

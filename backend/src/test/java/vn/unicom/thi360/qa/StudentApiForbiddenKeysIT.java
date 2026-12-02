@@ -10,6 +10,8 @@ import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.sql.Timestamp;
@@ -18,9 +20,12 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,7 +63,22 @@ import vn.unicom.thi360.commerce.bundle.devdata.BundleDevDataBuilder;
 import vn.unicom.thi360.commerce.entitlement.application.EntitlementGrantService;
 import vn.unicom.thi360.commerce.entitlement.application.GrantOrderResult;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.exam.ExamListingFixture;
+import vn.unicom.thi360.exam.domain.BlockMatrix;
+import vn.unicom.thi360.exam.domain.ExamPart;
+import vn.unicom.thi360.exam.domain.ItemShape;
+import vn.unicom.thi360.exam.domain.MapidMode;
+import vn.unicom.thi360.exam.domain.MapidRule;
+import vn.unicom.thi360.exam.domain.MapidRuleType;
+import vn.unicom.thi360.exam.domain.MatrixDimensionValue;
+import vn.unicom.thi360.exam.domain.MatrixMode;
+import vn.unicom.thi360.exam.domain.MatrixUnit;
+import vn.unicom.thi360.exam.domain.QuestionBlock;
+import vn.unicom.thi360.exam.domain.QuotaEnforcement;
+import vn.unicom.thi360.exam.domain.SectionLayout;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
+import vn.unicom.thi360.exam.tsa.TsaSourceFixture;
+import vn.unicom.thi360.exam.tsa.TsaStructureFixtures;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.questionbank.api.BulkQuestionStatusRequest;
 import vn.unicom.thi360.questionbank.api.SaveQuestionRequest;
@@ -727,6 +747,213 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
         ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(historyJson);
     }
 
+    @Test
+    void tsaShortageStartAndStateExposeNoIdsOrForbiddenKeys() throws Exception {
+        List<UUID> tsaQuestions = new ArrayList<>();
+        List<UUID> tsaNodes = new ArrayList<>();
+        List<String> tsaKeys = new ArrayList<>();
+        UUID examId = null;
+        StudentAccount student = null;
+        try {
+            String suffix = "FKTSA_" + UUID.randomUUID().toString().replace("-", "").substring(0, 6);
+            TsaSourceFixture fixture = new TsaSourceFixture(jdbc, objectMapper, suffix);
+            List<QuestionBlock> rows = new ArrayList<>(40);
+            List<MapidRule> rules = new ArrayList<>(40);
+            UUID pos26QuestionId = null;
+            UUID pos26NodeId = null;
+            for (int i = 1; i <= 40; i++) {
+                UUID node = fixture.knowledgeRoot("POS" + i, "Chủ đề " + i);
+                tsaNodes.add(node);
+                QuestionType type = i == 26 ? QuestionType.MATCHING : QuestionType.SINGLE_CHOICE;
+                ItemShape shape = type == QuestionType.SINGLE_CHOICE
+                        ? new ItemShape(null, null, null, null, null, List.of(4))
+                        : null;
+                BlockMatrix matrix = new BlockMatrix(
+                        MatrixMode.SEPARATE,
+                        MatrixUnit.COUNT,
+                        List.of(),
+                        List.of(new MatrixDimensionValue("G12", BigDecimal.ONE)),
+                        List.of(new MatrixDimensionValue("TH", BigDecimal.ONE)),
+                        List.of(),
+                        QuotaEnforcement.REQUIRED,
+                        QuotaEnforcement.REQUIRED,
+                        null);
+                String blockId = "pos-" + i;
+                rows.add(new QuestionBlock(
+                        blockId,
+                        "Vị trí " + i,
+                        type,
+                        1,
+                        null,
+                        null,
+                        null,
+                        matrix,
+                        null,
+                        null,
+                        null,
+                        BigDecimal.ONE,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        shape,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        Boolean.TRUE,
+                        "Chủ đề " + i));
+                rules.add(new MapidRule("src-" + blockId, MapidRuleType.SOURCE, blockId, List.of(node), null, null, null));
+                var qBuilder = fixture.single("TOAN").type(type).grade("G12").level("TH").knowledge(node);
+                if (type == QuestionType.MATCHING) {
+                    qBuilder.matching(3, 3);
+                } else {
+                    qBuilder.options(4);
+                }
+                UUID qId = qBuilder.insert().id();
+                tsaQuestions.add(qId);
+                if (i == 26) {
+                    pos26QuestionId = qId;
+                    pos26NodeId = node;
+                }
+            }
+
+            examId = TsaStructureFixtures.insertPartExam(jdbc, "MATH", 60, BigDecimal.valueOf(40));
+            ExamListingFixture.fill(jdbc, examId);
+            ExamPart mathPart = TsaStructureFixtures.partOf(
+                    "p-toan",
+                    1,
+                    "Tư duy Toán học",
+                    60,
+                    TsaStructureFixtures.mathSection(
+                            "tsa-toan",
+                            40,
+                            null,
+                            null,
+                            MapidMode.MATRIX,
+                            rules,
+                            SectionLayout.POSITION,
+                            rows));
+            long rev = jdbc.queryForObject("SELECT revision FROM exam.exam WHERE id = ?", Long.class, examId);
+            TsaStructureFixtures.putStructure(
+                            mockMvc, objectMapper, asUser(Permissions.EXAM_MODIFY), examId, rev, List.of(mathPart))
+                    .andExpect(status().isOk());
+            String checkJson = mockMvc.perform(post("/api/v1/admin/exams/{id}/check", examId)
+                            .with(asUser(Permissions.EXAM_MODIFY)))
+                    .andExpect(status().isOk())
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString(StandardCharsets.UTF_8);
+            assertThat(objectMapper.readTree(checkJson).path("status").asText()).isEqualTo("VALID");
+            String pubKey = "fk-tsa-pub-" + UUID.randomUUID();
+            tsaKeys.add(pubKey);
+            ObjectNode pubBody = objectMapper.createObjectNode()
+                    .put("expectedRevision", jdbc.queryForObject(
+                            "SELECT revision FROM exam.exam WHERE id = ?", Long.class, examId));
+            pubBody.putArray("pathIds").add("default");
+            mockMvc.perform(post("/api/v1/admin/exams/{id}/publish", examId)
+                            .with(asUser(Permissions.EXAM_PUBLISH))
+                            .header("Idempotency-Key", pubKey)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(pubBody.toString()))
+                    .andExpect(status().isOk());
+
+            student = createVerifiedStudent("fk-tsa");
+            var serving = publishedExamPort.findServing(examId).orElseThrow();
+            AttemptTestFixtures.bindJdbc(jdbc);
+            GrantOrderResult.Line grant = AttemptTestFixtures.grantExam(
+                    grantService,
+                    student.id(),
+                    examId,
+                    2,
+                    List.of(),
+                    "SCORE_AND_ANSWERS",
+                    serving.version().versionNo());
+            fixture.retireQuestions(List.of(pos26QuestionId));
+
+            String startKey = "fk-tsa-st-" + UUID.randomUUID();
+            String startInitialJson = mockMvc.perform(post("/api/v1/me/attempts")
+                            .with(AttemptTestFixtures.asExamUser(student.id(), student.username()))
+                            .header("Idempotency-Key", startKey)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new StartAttemptRequest(grant.entitlementId(), null))))
+                    .andExpect(status().isAccepted())
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString(StandardCharsets.UTF_8);
+            UUID attemptId = UUID.fromString(objectMapper.readTree(startInitialJson).path("attemptId").asText());
+            assertShortageResponseSafe(startInitialJson, attemptId, pos26QuestionId, pos26NodeId);
+
+            awaitAbortedAttempt(attemptId);
+
+            String stateJson = getAttemptState(student, attemptId);
+            JsonNode stateNode = objectMapper.readTree(stateJson);
+            assertThat(stateNode.path("state").asText()).isEqualTo("ABORTED");
+            assertThat(stateNode.path("abortReason").asText()).isEqualTo("GENERATION_FAILED");
+            assertThat(stateNode.path("shortage").path("partName").asText()).isEqualTo("Tư duy Toán học");
+            assertThat(stateNode.path("shortage").path("position").asInt()).isEqualTo(26);
+            assertShortageResponseSafe(stateJson, attemptId, pos26QuestionId, pos26NodeId);
+
+            String replayStartJson = mockMvc.perform(post("/api/v1/me/attempts")
+                            .with(AttemptTestFixtures.asExamUser(student.id(), student.username()))
+                            .header("Idempotency-Key", startKey)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new StartAttemptRequest(grant.entitlementId(), null))))
+                    .andExpect(status().isOk())
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString(StandardCharsets.UTF_8);
+            JsonNode replayNode = objectMapper.readTree(replayStartJson);
+            assertThat(replayNode.path("state").asText()).isEqualTo("ABORTED");
+            assertThat(replayNode.path("abortReason").asText()).isEqualTo("GENERATION_FAILED");
+            assertThat(replayNode.path("shortage").path("partName").asText()).isEqualTo("Tư duy Toán học");
+            assertThat(replayNode.path("shortage").path("position").asInt()).isEqualTo(26);
+            assertShortageResponseSafe(replayStartJson, attemptId, pos26QuestionId, pos26NodeId);
+        } finally {
+            if (student != null) {
+                jdbc.update(
+                        "DELETE FROM attempt.attempt_audio_play WHERE attempt_id IN (SELECT id FROM attempt.attempt WHERE user_id = ?)",
+                        student.id());
+                AttemptTestFixtures.cleanupUser(jdbc, student.id());
+                createdUserIds.remove(student.id());
+            }
+            if (examId != null) {
+                jdbc.update("DELETE FROM commerce.storefront_product WHERE exam_id = ?", examId);
+                for (String table : List.of(
+                        "questionbank.question_usage_ledger",
+                        "exam.exam_check_unit",
+                        "exam.exam_check_job",
+                        "exam.exam_block_ref",
+                        "exam.exam_version",
+                        "exam.exam_check_run",
+                        "exam.exam_structure",
+                        "exam.exam_listing",
+                        "exam.exam_cover_asset")) {
+                    jdbc.update("DELETE FROM " + table + " WHERE exam_id = ?", examId);
+                }
+                jdbc.update(
+                        "DELETE FROM shared.outbox_event WHERE payload->>'examId' = ? OR payload->>'targetId' = ?",
+                        examId.toString(),
+                        examId.toString());
+                jdbc.update("DELETE FROM exam.exam WHERE id = ?", examId);
+            }
+            AttemptTestFixtures.cleanupSyntheticQuestions(jdbc, tsaQuestions);
+            for (UUID nodeId : tsaNodes) {
+                jdbc.update("DELETE FROM catalog.catalog_item WHERE id = ?", nodeId);
+            }
+            for (String key : tsaKeys) {
+                jdbc.update("DELETE FROM shared.idempotency_key WHERE key = ?", key);
+            }
+        }
+    }
+
     private String publicGet(String path) throws Exception {
         return mockMvc.perform(get(path).with(req -> {
                     req.setRemoteAddr(PUBLIC_CLIENT_IP);
@@ -984,6 +1211,43 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
             }
         }
         throw new AssertionError("Missing item " + itemId + " in AttemptStateResponse");
+    }
+
+    private static final Pattern UUID_PATTERN = Pattern.compile(
+            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+    private static final Set<String> SHORTAGE_FORBIDDEN_KEYS = Set.of(
+            "questionId", "questionIds", "nodeId", "nodeIds", "knowledgeId",
+            "knowledgeItemId", "knowledgeItemIds", "sectionId", "blockId",
+            "groupId", "answer", "answers", "correct", "topicLabel");
+
+    private void assertShortageResponseSafe(
+            String rawJson, UUID attemptId, UUID questionId, UUID nodeId) throws Exception {
+        ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(rawJson);
+        ForbiddenKeysAssert.assertNoForbiddenKeys(
+                objectMapper.readTree(rawJson), SHORTAGE_FORBIDDEN_KEYS, "tsa-shortage");
+        Set<String> uuids = new LinkedHashSet<>();
+        Matcher matcher = UUID_PATTERN.matcher(rawJson);
+        while (matcher.find()) {
+            uuids.add(matcher.group().toLowerCase(Locale.ROOT));
+        }
+        assertThat(uuids).containsExactly(attemptId.toString().toLowerCase(Locale.ROOT));
+        assertThat(rawJson)
+                .doesNotContain(questionId.toString())
+                .doesNotContain(nodeId.toString())
+                .doesNotContain("pos-26")
+                .doesNotContain("tsa-toan");
+    }
+
+    private void awaitAbortedAttempt(UUID attemptId) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
+        while (System.nanoTime() < deadline) {
+            Attempt attempt = attemptRepository.findById(attemptId).orElse(null);
+            if (attempt != null && attempt.getState() == AttemptState.ABORTED) {
+                return;
+            }
+            Thread.sleep(25);
+        }
+        throw new AssertionError("Timed out waiting for attempt " + attemptId + " to reach ABORTED");
     }
 
     private record StudentAccount(UUID id, String username) {}

@@ -4551,6 +4551,23 @@ export interface components {
             message: string;
             traceId: string;
         };
+        /** @description Nhãn chỗ thiếu nguồn câu khi sinh đề (R-11, D-17) */
+        AttemptShortage: {
+            /** @description Tên phần */
+            partName: string;
+            /**
+             * Format: int32
+             * @description Vị trí câu trong phần, từ 1; chỉ có ở dòng theo vị trí
+             */
+            position?: number;
+            /**
+             * Format: int32
+             * @description Số thứ tự dòng trong môn, từ 1
+             */
+            rowNo?: number;
+            /** @description Tên môn, khi phần có nhiều môn */
+            subjectName?: string;
+        };
         /** @description Trạng thái đầy đủ hoặc rút gọn của lượt thi cho giao diện làm bài (LT §7.1) */
         AttemptStateResponse: {
             /**
@@ -4599,6 +4616,8 @@ export interface components {
              * @description Giờ máy chủ hiện tại
              */
             serverNow: string;
+            /** @description Chỗ thiếu nguồn khi abortReason là GENERATION_FAILED và bộ sinh khoanh được (R-11); không có trong mọi trường hợp khác */
+            shortage?: components["schemas"]["AttemptShortage"];
             /** Format: date-time */
             startedAt?: string;
             /**
@@ -11356,6 +11375,8 @@ export interface components {
             resumed: boolean;
             /** @description Có thể thử bắt đầu lại ngay (true khi ABORTED) */
             retryable: boolean;
+            /** @description Chỗ thiếu nguồn khi abortReason là GENERATION_FAILED và bộ sinh khoanh được (R-11); không có trong mọi trường hợp khác */
+            shortage?: components["schemas"]["AttemptShortage"];
             /**
              * @description Trạng thái hiện tại của lượt thi
              * @enum {string}
