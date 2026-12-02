@@ -51,7 +51,7 @@ class TsaTemplatesIT extends AbstractIntegrationTest {
 
     @ParameterizedTest(name = "{0}")
     @CsvSource({
-            "TSA_FULL,FULL,,,100,150", "TSA_PART_MATH,PART,TOAN,,40,60", "TSA_PART_READING,PART,VAN,,20,30",
+            "TSA_FULL,FULL,,,100,150", "TSA_PART_MATH,PART,MATH,,40,60", "TSA_PART_READING,PART,READING,,20,30",
             "TSA_PART_SCIENCE,PART,SCIENCE,,40,60", "TSA_SUBJECT_TOAN,SUBJECT,,TOAN,40,",
             "TSA_SUBJECT_VAN,SUBJECT,,VAN,20,", "TSA_SUBJECT_LY,SUBJECT,,LY,14,",
             "TSA_SUBJECT_HOA,SUBJECT,,HOA,13,", "TSA_SUBJECT_SINH,SUBJECT,,SINH,13,"})

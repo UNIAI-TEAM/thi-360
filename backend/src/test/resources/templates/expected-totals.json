@@ -973,7 +973,7 @@
     "durationMinutes": 60,
     "examKind": "TSA",
     "scope": "PART",
-    "partCode": "TOAN",
+    "partCode": "MATH",
     "subjectCode": null,
     "buildMode": "STANDARD",
     "isDefault": true
@@ -984,7 +984,7 @@
     "durationMinutes": 30,
     "examKind": "TSA",
     "scope": "PART",
-    "partCode": "VAN",
+    "partCode": "READING",
     "subjectCode": null,
     "buildMode": "STANDARD",
     "isDefault": true

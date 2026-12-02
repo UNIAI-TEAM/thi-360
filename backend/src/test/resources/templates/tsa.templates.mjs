@@ -251,8 +251,8 @@ const subject = (code, name, section) =>
 
 export default [
   template('TSA_FULL', 'FULL', null, null, [mathPart(), readingPart(), sciencePart()], 150, 'Đầy đủ'),
-  template('TSA_PART_MATH', 'PART', 'TOAN', null, [mathPart()], 60, 'Tư duy Toán học'),
-  template('TSA_PART_READING', 'PART', 'VAN', null, [readingPart()], 30, 'Tư duy Đọc hiểu'),
+  template('TSA_PART_MATH', 'PART', 'MATH', null, [mathPart()], 60, 'Tư duy Toán học'),
+  template('TSA_PART_READING', 'PART', 'READING', null, [readingPart()], 30, 'Tư duy Đọc hiểu'),
   template('TSA_PART_SCIENCE', 'PART', 'SCIENCE', null, [sciencePart()], 60, 'Tư duy Khoa học'),
   subject('TOAN', 'Toán', mathCustom()),
   subject('VAN', 'Đọc hiểu', reading()),

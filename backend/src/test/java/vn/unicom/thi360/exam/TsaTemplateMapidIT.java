@@ -86,11 +86,11 @@ class TsaTemplateMapidIT extends AbstractIntegrationTest {
         UUID inB = UUID.randomUUID();
         Map<String, List<String>> a = onDatabase(null, db -> {
             node(db, inA, "2D1", "TOAN", null);
-            return resolution(stored(db, create("PART", "TOAN", null)));
+            return resolution(stored(db, create("PART", "MATH", null)));
         });
         Map<String, List<String>> b = onDatabase(null, db -> {
             node(db, inB, "2D1", "TOAN", null);
-            return resolution(stored(db, create("PART", "TOAN", null)));
+            return resolution(stored(db, create("PART", "MATH", null)));
         });
         assertThat(a.get("TOAN/rule/21")).containsExactly("node " + inA);
         assertThat(b.get("TOAN/rule/21")).containsExactly("node " + inB);
@@ -134,7 +134,7 @@ class TsaTemplateMapidIT extends AbstractIntegrationTest {
         assertThat(heatRow.path("unresolved").get(0).path("name").asText()).isNotBlank();
         assertThat(heatRow.path("cells").toString()).isEqualTo(
                 "[{\"difficultyCode\":\"NB\",\"count\":1},{\"difficultyCode\":\"VD\",\"count\":1}]");
-        JsonNode parts = structure(create("PART", "TOAN", null)).path("parts");
+        JsonNode parts = structure(create("PART", "MATH", null)).path("parts");
         Map<String, List<String>> rules = resolution(parts);
         for (int row = 22; row <= 27; row++) {
             assertThat(rules.get("TOAN/rule/" + (row - 1))).as("dòng " + row).containsExactly("code 2D1");
@@ -151,7 +151,7 @@ class TsaTemplateMapidIT extends AbstractIntegrationTest {
     @Transactional
     void aRuleThatLostEveryNodeIsCreatedReadAndSaved() throws Exception {
         hideSeededNodes();
-        String id = create("PART", "TOAN", null);
+        String id = create("PART", "MATH", null);
         JsonNode before = structure(id);
         assertThat(resolution(before.path("parts")).values())
                 .allSatisfy(found -> assertThat(found).allMatch(text -> text.startsWith("code ")));
@@ -163,20 +163,20 @@ class TsaTemplateMapidIT extends AbstractIntegrationTest {
     @Transactional
     void aCreatedExamIsNotChangedByLaterNodes() throws Exception {
         hideSeededNodes();
-        String id = create("PART", "TOAN", null);
+        String id = create("PART", "MATH", null);
         String before = storedText(jdbc, id);
         node(jdbc, UUID.randomUUID(), "2D1", "TOAN", null);
         structure(id);
         assertThat(storedText(jdbc, id)).isEqualTo(before).contains("2D1");
         UUID now = jdbc.queryForObject("SELECT id FROM catalog.catalog_item WHERE group_id = ? AND code = '2D1'",
                 UUID.class, KNOWLEDGE);
-        assertThat(resolution(structure(create("PART", "TOAN", null)).path("parts")).get("TOAN/rule/21"))
+        assertThat(resolution(structure(create("PART", "MATH", null)).path("parts")).get("TOAN/rule/21"))
                 .containsExactly("node " + now);
         assertThat(storedText(jdbc, id)).isEqualTo(before);
     }
 
     @ParameterizedTest(name = "FULL -> {0} {1}{2}")
-    @CsvSource({"PART,TOAN,,TSA_PART_MATH", "SUBJECT,,LY,TSA_SUBJECT_LY", "SUBJECT,,VAN,TSA_SUBJECT_VAN",
+    @CsvSource({"PART,MATH,,TSA_PART_MATH", "SUBJECT,,LY,TSA_SUBJECT_LY", "SUBJECT,,VAN,TSA_SUBJECT_VAN",
             "SUBJECT,,TOAN,TSA_SUBJECT_TOAN"})
     @Transactional
     void confirmedScopeChangeReloadAndListResolveLikeACreation(String scope, String part, String subject,
@@ -259,7 +259,7 @@ class TsaTemplateMapidIT extends AbstractIntegrationTest {
                         Routing.TARGET.set(target);
                         try {
                             start.await(30, TimeUnit.SECONDS);
-                            return create("PART", "TOAN", null);
+                            return create("PART", "MATH", null);
                         } finally {
                             Routing.TARGET.remove();
                         }
