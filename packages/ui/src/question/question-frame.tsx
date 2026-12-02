@@ -71,7 +71,7 @@ export function QuestionFrame({
           <HeadingTag id={`${question.id}-title`} className="text-h3 font-bold text-text">
             {titleOf(question, strings.questionLabel, strings.questionRangeLabel)}
           </HeadingTag>
-          <span className="inline-flex h-6 items-center rounded-full bg-success-bg px-2.5 text-caption font-medium whitespace-nowrap text-primary-text">
+          <span className="inline-flex min-h-6 max-w-full items-center rounded-full bg-success-bg px-2.5 py-0.5 text-caption font-medium wrap-break-word text-primary-text">
             {typeLabel(type, question, strings, scoring)}
           </span>
           {manualTag && (
