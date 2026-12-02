@@ -119,6 +119,7 @@ private val AUTO_SCROLL_EDGE_DP = 56.dp
 private val AUTO_SCROLL_MAX_STEP_DP = 14.dp
 private const val PHONE_TRAY_STICKY_MAX_FRACTION = 0.55f
 private const val SINGLE_COLUMN_TRAY_FONT_SCALE = 1.75f
+private const val MAX_PENDING_EMITTED_PAIRS = 16
 
 private sealed interface DropTarget {
     data class Slot(val leftId: String) : DropTarget
@@ -181,6 +182,28 @@ private class MatchingDragController(
     var trayBoundsInWindow: Rect = Rect.Zero
     val slotBoundsInWindow = HashMap<String, Rect>()
     var viewportWindowBounds: Rect = Rect.Zero
+    private var cachedScrollParentCoords: LayoutCoordinates? = null
+    private var cachedScrollNode: SemanticsNode? = null
+    private var hasResolvedScrollNode: Boolean = false
+
+    fun resolveScrollViewportBounds(
+        boardCoords: LayoutCoordinates,
+        semanticsOwner: SemanticsOwner?,
+    ): Rect? {
+        if (!boardCoords.isAttached || semanticsOwner == null) return null
+        val parentCoords = boardCoords.parentLayoutCoordinates
+        val cached = cachedScrollNode
+        val cacheValid = hasResolvedScrollNode &&
+            parentCoords === cachedScrollParentCoords &&
+            (cached == null || cached.layoutInfo.isAttached)
+        if (!cacheValid) {
+            cachedScrollParentCoords = parentCoords
+            cachedScrollNode = findScrollViewportNode(boardCoords, semanticsOwner)
+            hasResolvedScrollNode = true
+        }
+        val rect = cachedScrollNode?.boundsInWindow ?: return null
+        return rect.takeIf { it.width > 0f && it.height > 0f }
+    }
 
     val isDragActive: Boolean
         get() = activePointerId != null || activeDrag != null
@@ -273,7 +296,8 @@ private class MatchingDragController(
 
         if (externalPairs != lastExternalPairs) {
             lastExternalPairs = externalPairs
-            val matchIndex = pendingEmittedPairs.indexOfFirst { it == externalPairs }
+            // Match the latest emission so conflated A -> B -> A round-trips clear stale prefixes.
+            val matchIndex = pendingEmittedPairs.indexOfLast { it == externalPairs }
             if (matchIndex >= 0) {
                 repeat(matchIndex + 1) { pendingEmittedPairs.removeFirst() }
                 if (pendingEmittedPairs.isEmpty() && currentReducerState.pairs != fullPairs) {
@@ -301,6 +325,9 @@ private class MatchingDragController(
         onSaveLiftedCallback(encodeLifted(result.state.lifted))
         if (result.change != null) {
             val emittedAnswer = AnswerValues.matching(item, result.change)
+            while (pendingEmittedPairs.size >= MAX_PENDING_EMITTED_PAIRS) {
+                pendingEmittedPairs.removeFirst()
+            }
             pendingEmittedPairs.addLast(emittedAnswer.pairs.orEmpty())
             onAnswerCallback(emittedAnswer)
         }
@@ -314,6 +341,7 @@ private class MatchingDragController(
         pointerId: PointerId,
         source: Lifted,
         optionId: String,
+        startPointerInWindow: Offset,
         pointerInWindow: Offset,
         grabOffset: Offset,
         cardSize: IntSize,
@@ -327,7 +355,7 @@ private class MatchingDragController(
         activeDrag = ActiveDrag(
             source = source,
             optionId = optionId,
-            startPointerInWindow = pointerInWindow,
+            startPointerInWindow = startPointerInWindow,
             pointerInWindow = pointerInWindow,
             grabOffset = grabOffset,
             cardSize = cardSize,
@@ -767,7 +795,7 @@ internal fun MatchingQuestionView(
                         val clipped = coords.boundsInWindow()
                         boardHeightPx = coords.size.height
 
-                        val viewportRect = findScrollViewportBounds(coords, semanticsOwner)
+                        val viewportRect = controller.resolveScrollViewportBounds(coords, semanticsOwner)
                         if (viewportRect != null) {
                             controller.viewportWindowBounds = viewportRect
                             visibleViewportHeightPx = viewportRect.height.roundToInt()
@@ -1562,6 +1590,7 @@ private suspend fun PointerInputScope.awaitHoldThenDrag(
                 pointerId = down.id,
                 source = source,
                 optionId = getOptionId(),
+                startPointerInWindow = getWindowPos(downPos),
                 pointerInWindow = getWindowPos(currentPos),
                 grabOffset = downPos,
                 cardSize = getSize(),
@@ -1823,11 +1852,11 @@ private fun MatchingReviewTable(
     ResponsiveReviewTable(columns = columns, rows = rows)
 }
 
-private fun findScrollViewportBounds(
+private fun findScrollViewportNode(
     boardCoords: LayoutCoordinates,
-    semanticsOwner: SemanticsOwner?,
-): Rect? {
-    if (!boardCoords.isAttached || semanticsOwner == null) return null
+    semanticsOwner: SemanticsOwner,
+): SemanticsNode? {
+    if (!boardCoords.isAttached) return null
     val ancestorDepth = HashMap<LayoutCoordinates, Int>()
     var depth = 0
     var current = boardCoords.parentLayoutCoordinates
@@ -1838,7 +1867,7 @@ private fun findScrollViewportBounds(
     if (ancestorDepth.isEmpty()) return null
 
     var bestDepth = Int.MAX_VALUE
-    var bestRect: Rect? = null
+    var bestNode: SemanticsNode? = null
     val stack = ArrayDeque<SemanticsNode>()
     stack.addLast(semanticsOwner.unmergedRootSemanticsNode)
     while (stack.isNotEmpty()) {
@@ -1849,11 +1878,14 @@ private fun findScrollViewportBounds(
                 val rect = node.boundsInWindow
                 if (rect.width > 0f && rect.height > 0f) {
                     bestDepth = nodeDepth
-                    bestRect = rect
+                    bestNode = node
                 }
             }
-            for (child in node.children) {
-                stack.addLast(child)
+            // Stop descending at depth 0 (and skip branches shallower than bestDepth) to avoid walking question subtrees.
+            if (nodeDepth > 0 && bestDepth > 0) {
+                for (child in node.children) {
+                    stack.addLast(child)
+                }
             }
         } else if (node.isRoot) {
             for (child in node.children) {
@@ -1861,5 +1893,5 @@ private fun findScrollViewportBounds(
             }
         }
     }
-    return bestRect
+    return bestNode
 }
