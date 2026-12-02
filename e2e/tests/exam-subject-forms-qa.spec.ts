@@ -22,7 +22,7 @@ test.setTimeout(SOLVER_TIMEOUT_MS);
  *  3) DS đặc thù: THPTQG Văn sửa được vs BCA Văn sửa MAPID trên dòng tự luận; V-SAT Toán 67 lệnh
  *     PROMPT/REFERENCE khóa công tắc áp dụng còn Phần II bật Áp dụng khi sinh đề và giữ sau tải lại.
  *  4) Sau FU #155 (V202611200710/0712/0713): GET /api/v1/admin/exam-templates khớp BCA REFERENCE, REVIEW UUID + Bài ôn,
- *     75 cặp chuẩn + 4 bí danh, và SPT GDKTPL mở DS giữ nguyên mã `GDKTPL` qua PUT/GET.
+ *     80 cặp chuẩn (75 của chín kỳ cũ + 5 của TSA) + 4 bí danh, và SPT GDKTPL mở DS giữ nguyên mã `GDKTPL` qua PUT/GET.
  */
 
 const FULL_FORM_NOTICE_TEXT = "Môn này đang dùng thiết lập đầy đủ vì có thiết lập mà biểu mẫu gọn không hiển thị được.";
@@ -52,6 +52,8 @@ const CANONICAL_PAIRS: ReadonlySet<string> = new Set([
   ...["TOAN", "VAN", "ANH", "LY", "HOA", "SINH"].map((subj) => `HSCA:${subj}`),
   // VSAT (8 DS)
   ...["TOAN", "VAN", "ANH", "LY", "HOA", "SINH", "SU", "DIA"].map((subj) => `VSAT:${subj}`),
+  // TSA (UNI-2921: Toán, Đọc hiểu, Lý, Hóa, Sinh)
+  ...["TOAN", "VAN", "LY", "HOA", "SINH"].map((subj) => `TSA:${subj}`),
 ]);
 
 const SUBJECT_ALIASES: Record<string, Readonly<Record<string, string>>> = {
@@ -519,7 +521,7 @@ test("Sau FU #155: GET /exam-templates khớp BCA REFERENCE, REVIEW UUID + Bài 
     }
   }
 
-  // Mọi section của mẫu STANDARD đang hoạt động đều ánh xạ vào bảng 75 cặp chuẩn + 4 bí danh.
+  // Mọi section của mẫu STANDARD đang hoạt động đều ánh xạ vào bảng 80 cặp chuẩn + 4 bí danh.
   for (const template of active.filter((item) => item.buildMode !== "REVIEW")) {
     for (const section of collectSectionsFromParts(template.structure?.parts ?? [])) {
       const canonical = resolveCanonicalSubject(template.kindCode, section.subjectCode);
