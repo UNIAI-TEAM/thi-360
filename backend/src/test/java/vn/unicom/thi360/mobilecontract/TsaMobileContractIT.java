@@ -90,21 +90,9 @@ public class TsaMobileContractIT extends AbstractIntegrationTest {
             "examId",
             "partId",
             "itemId",
-            "parentItemId",
             "serverNow",
             "startedAt",
-            "deadlineAt",
-            "closedAt",
-            "optionOrder",
-            "content",
-            "$.parts[*].items[*].questionBody.options[*].id",
-            "$.parts[*].items[*].questionBody.options[*].content",
-            "$.parts[*].items[*].questionBody.statements[*].id",
-            "$.parts[*].items[*].questionBody.statements[*].content",
-            "$.parts[*].items[*].questionBody.left[*].id",
-            "$.parts[*].items[*].questionBody.left[*].content",
-            "$.parts[*].items[*].questionBody.right[*].id",
-            "$.parts[*].items[*].questionBody.right[*].content");
+            "deadlineAt");
 
     private static final Set<String> RESULT_DYNAMIC_FIELDS = Set.of(
             "attemptId", "examId", "partId", "startedAt", "finishedAt", "gradedAt");
@@ -276,23 +264,23 @@ public class TsaMobileContractIT extends AbstractIntegrationTest {
 
         ObjectNode missingState = tsaDetail.deepCopy();
         missingState.remove("state");
-        assertThat(currentSchema.validateResponse("getState", 200, missingState))
-                .anySatisfy(v -> assertThat(v.toString()).contains("$.state").contains("state"));
-
         ObjectNode missingCardName = tsaProducts.deepCopy();
         ((ObjectNode) missingCardName.path("items").get(0)).remove("name");
-        assertThat(currentSchema.validateResponse("listStorefrontProducts", 200, missingCardName))
-                .anySatisfy(v -> assertThat(v.toString()).contains("$.items[0].name").contains("name"));
-
         ObjectNode wrongType = tsaProducts.deepCopy();
         ((ObjectNode) wrongType.path("items").get(0)).put("versionNo", "1");
-        assertThat(currentSchema.validateResponse("listStorefrontProducts", 200, wrongType))
-                .anySatisfy(v -> assertThat(v.toString()).contains("$.items[0].versionNo").contains("integer"));
-
         ObjectNode unknownEnum = tsaDetail.deepCopy();
         unknownEnum.put("state", "UNKNOWN_TSA_STATE");
-        assertThat(currentSchema.validateResponse("getState", 200, unknownEnum))
-                .anySatisfy(v -> assertThat(v.toString()).contains("$.state").contains("enum"));
+
+        for (MobileContractSchema schema : List.of(pinnedSchema, currentSchema)) {
+            assertThat(schema.validateResponse("getState", 200, missingState))
+                    .anySatisfy(v -> assertThat(v.toString()).contains("$.state").contains("state"));
+            assertThat(schema.validateResponse("listStorefrontProducts", 200, missingCardName))
+                    .anySatisfy(v -> assertThat(v.toString()).contains("$.items[0].name").contains("name"));
+            assertThat(schema.validateResponse("listStorefrontProducts", 200, wrongType))
+                    .anySatisfy(v -> assertThat(v.toString()).contains("$.items[0].versionNo").contains("integer"));
+            assertThat(schema.validateResponse("getState", 200, unknownEnum))
+                    .anySatisfy(v -> assertThat(v.toString()).contains("$.state").contains("enum"));
+        }
 
         ObjectNode extraKeys = tsaDetail.deepCopy();
         extraKeys.put("futureClientHint", "ignored-by-app");
