@@ -1,5 +1,6 @@
 import type { QuestionType } from "@/features/content/types";
 import { apportion } from "../../../percentages";
+import { configuredCount, resolveCounts } from "../../../row-counts";
 import type { BlockMatrix, ExamSection, LayoutMode, MapidRule, MatrixDimensionValue, QuestionBlock } from "../../../types";
 
 /** Thứ tự dòng khi gộp theo dạng (R-3, mẫu `TSA_SUBJECT_TOAN`): Một lựa chọn, Điền đáp án, Đúng/Sai, Kéo thả. */
@@ -40,7 +41,8 @@ function dimension(matrix: BlockMatrix | null, key: "byGrade" | "byDifficulty"):
 /** `axes`: thứ tự cột lớp và độ khó của môn; mức không dòng nào chia vẫn có cột với số 0 (lớp 6/15/19/0). */
 export function positionTotals(blocks: readonly QuestionBlock[], axes: { grades: readonly string[]; difficulties: readonly string[] }): PositionTotals {
   const rows = blocks.filter((block) => block.omitted !== true);
-  const count = (block: QuestionBlock) => block.questionCount ?? 0;
+  const counts = resolveCounts({ questionCount: null, blocks: rows });
+  const count = (block: QuestionBlock) => counts.of(block.id) ?? 0;
   return {
     types: tally(TYPE_ORDER, rows.flatMap((block) => (block.questionType ? [[block.questionType, count(block)] as const] : []))),
     grades: tally(axes.grades, rows.flatMap((block) => dimension(block.matrix, "byGrade").map((value) => [value.code, value.value] as const))),
@@ -165,7 +167,7 @@ export function rowUnitOf(section: Pick<ExamSection, "blocks">): RowUnit {
   return section.blocks.some((block) => block.questionPercent !== undefined) ? "PERCENT" : "COUNT";
 }
 
-const convertible = (block: QuestionBlock) => block.omitted !== true && block.questionType !== "QUESTION_SET" && block.questionType !== "CLOZE";
+export const isConvertibleRow = (block: QuestionBlock) => block.omitted !== true && block.questionType !== "QUESTION_SET" && block.questionType !== "CLOZE";
 
 /**
  * Đổi đơn vị số câu của các dòng (D-107, Q-T13-1 cách 2): quy đổi giữ số, không hỏi, không xóa. Số câu → tỷ lệ: số chia
@@ -176,12 +178,14 @@ const convertible = (block: QuestionBlock) => block.omitted !== true && block.qu
 export function switchRowUnit(section: ExamSection, unit: RowUnit, target: number): ExamSection {
   if (unit === "PERCENT") {
     const blocks = section.blocks.map((block) => {
-      if (!convertible(block) || block.questionPercent !== undefined || block.questionCount === null) return block;
-      return { ...block, questionCount: null, questionPercent: Math.round((block.questionCount * 1000) / target) / 10 };
+      if (!isConvertibleRow(block) || block.questionPercent !== undefined) return block;
+      const count = configuredCount(block);
+      if (count === null) return block;
+      return { ...block, questionCount: null, questionPercent: Math.round((count * 1000) / target) / 10 };
     });
     return { ...section, blocks };
   }
-  const rows = section.blocks.filter((block) => convertible(block) && block.questionPercent !== undefined);
+  const rows = section.blocks.filter((block) => isConvertibleRow(block) && block.questionPercent !== undefined);
   const shares = apportion(rows.map((row) => row.questionPercent!), target);
   const counts = new Map(rows.map((block, index) => [block.id, shares[index]!]));
   const blocks = section.blocks.map((block) => {

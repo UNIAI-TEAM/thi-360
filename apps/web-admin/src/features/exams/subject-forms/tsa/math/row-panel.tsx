@@ -5,11 +5,12 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useId, useMemo, useState } from "react";
 import { KnowledgePickerDialog } from "@/features/content/components/knowledge-picker-dialog";
 import type { KnowledgeNode } from "@/features/content/types";
+import { configuredCount } from "../../../row-counts";
 import type { ExamSection, MapidRule } from "../../../types";
 import type { KindRowPanelProps } from "../../kind-panel-types";
 import { parseTenthPercent } from "../../percent";
 import { MatrixUnitEditor } from "../matrix-unit/matrix-unit-editor";
-import { layoutOf, rowUnitOf } from "./layout";
+import { isConvertibleRow, layoutOf, rowUnitOf } from "./layout";
 import { ROW_PERCENT_FIELD, rowFormMixedRule, rowZeroRule } from "./rules";
 
 const PERCENT_RAW_CODE = "PERCENT_INPUT";
@@ -53,7 +54,7 @@ export function removeCode(section: ExamSection, ruleId: string, code: string): 
 export function MathRowPanel(props: KindRowPanelProps) {
   const { section, block, reference, onChange } = props;
   const custom = layoutOf(section) === "CUSTOM";
-  const single = block.omitted !== true && block.questionType !== "QUESTION_SET" && block.questionType !== "CLOZE";
+  const single = isConvertibleRow(block);
   const percentRow = custom && single && rowUnitOf(section) === "PERCENT";
   const pendingRules = (section.mapidRules ?? []).filter((rule) => rule.groupId === block.id && (rule.unresolved?.length ?? 0) > 0);
   return (
@@ -113,7 +114,7 @@ function RowPercentField({ section, block, counts, count, rawInputs, onBlockChan
               const value = parseTenthPercent(next);
               if (value.ok) {
                 rawInputs.clear(section.id, block.id, ROW_PERCENT_FIELD);
-                if (value.value !== block.questionPercent || block.questionCount !== null) onBlockChange({ questionPercent: value.value, questionCount: null });
+                if (value.value !== block.questionPercent || configuredCount(block) !== null) onBlockChange({ questionPercent: value.value, questionCount: null });
               } else {
                 rawInputs.set({ sectionId: section.id, blockId: block.id, field: ROW_PERCENT_FIELD, text: next, code: `${PERCENT_RAW_CODE}:${value.reason}` });
               }

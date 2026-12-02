@@ -6,10 +6,14 @@ import { type ReactNode, useId, useState } from "react";
 import type { QuestionType } from "@/features/content/types";
 import { ChoiceCardGroup } from "../../../components/create-exam-fields";
 import { useMapidRuleText } from "../../../components/mapid-rules-table";
+import { OVER_BUDGET } from "../../../difficulty-budget";
 import type { LayoutMode, MapidRule } from "../../../types";
 import type { KindPanelProps } from "../../kind-panel-types";
-import { type LayoutPlan, layoutOf, planCustomLayout, planPositionLayout, positionTotals, type RowUnit, rowUnitOf, switchRowUnit, type Tally } from "./layout";
+import type { RawInputEntry } from "../../raw-input-store";
+import { COUNT_FIELD } from "../../row-fields";
+import { isConvertibleRow, type LayoutPlan, layoutOf, planCustomLayout, planPositionLayout, positionTotals, type RowUnit, rowUnitOf, switchRowUnit, type Tally } from "./layout";
 import { fetchPositionSource } from "./position-source";
+import { ROW_PERCENT_FIELD } from "./rules";
 
 const newId = () => globalThis.crypto.randomUUID();
 
@@ -19,7 +23,7 @@ type SourceState = { status: "idle" } | { status: "loading" } | { status: "error
  * Đầu môn Toán TSA (R-3): lựa chọn cách thiết lập với hộp xác nhận hai chiều, bảng tổng chỉ đọc của cách theo vị trí,
  * công tắc đơn vị số câu của dòng và dòng trạng thái tỷ lệ dòng của cách tùy chỉnh.
  */
-export function MathSectionHeader({ section, count, axes, labels, counts, reference, onChange }: KindPanelProps) {
+export function MathSectionHeader({ section, count, axes, labels, counts, reference, rawInputs, onChange }: KindPanelProps) {
   const t = useTranslations("exams.tsa.math");
   const tContent = useTranslations("content");
   const tRows = useTranslations("exams.tsa.rows");
@@ -61,6 +65,22 @@ export function MathSectionHeader({ section, count, axes, labels, counts, refere
   const rowUnit = rowUnitOf(section);
   const percentTotal = counts.percentTotal;
   const totals = layout === "POSITION" ? positionTotals(section.blocks, axes) : null;
+
+  const clearRaw = (match: (entry: RawInputEntry) => boolean) => {
+    for (const raw of rawInputs.list()) {
+      if (raw.sectionId === section.id && match(raw)) rawInputs.clear(raw.sectionId, raw.blockId, raw.field);
+    }
+  };
+
+  const clearRowUnitRaw = () => {
+    const convertibleIds = new Set(section.blocks.filter(isConvertibleRow).map((block) => block.id));
+    clearRaw(
+      (raw) =>
+        raw.blockId !== null &&
+        convertibleIds.has(raw.blockId) &&
+        (raw.field === ROW_PERCENT_FIELD || raw.field === COUNT_FIELD),
+    );
+  };
 
   return (
     <div className="flex min-w-0 flex-col gap-3" data-math-header>
@@ -105,7 +125,9 @@ export function MathSectionHeader({ section, count, axes, labels, counts, refere
             value={rowUnit}
             disabled={count === null || count <= 0}
             onChange={(next: RowUnit) => {
-              if (next !== rowUnit && count !== null && count > 0) onChange((current) => switchRowUnit(current, next, count));
+              if (next === rowUnit || count === null || count <= 0) return;
+              clearRowUnitRaw();
+              onChange((current) => switchRowUnit(current, next, count));
             }}
             options={[
               { value: "COUNT", label: t("rowUnit.COUNT") },
@@ -152,7 +174,11 @@ export function MathSectionHeader({ section, count, axes, labels, counts, refere
         confirmLabel={t("switch.confirm")}
         cancelLabel={t("switch.cancel")}
         onConfirm={() => {
-          if (plan) onChange(() => plan.section);
+          if (plan) {
+            // Giữ blockId=null cho MATRIX_UNIT để tránh đụng phần dọn của Worker B khi đóng MatrixUnitEditor.
+            clearRaw((raw) => raw.blockId !== null || (plan.kind === "TO_POSITION" && raw.code === OVER_BUDGET));
+            onChange(() => plan.section);
+          }
           setPlan(null);
         }}
       />
