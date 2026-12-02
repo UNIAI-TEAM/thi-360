@@ -70,7 +70,7 @@ import { ExamStructurePartPanel } from "./exam-structure-part-panel";
 import { buildQuickCheckItems, type QuickCheckItem } from "./exam-structure-quick-check";
 import { ExamStructureSubjectPanel } from "./exam-structure-subject-panel";
 import { ExamStructureAlertsBanner, ExamStructureStatusStrip } from "./exam-structure-summary";
-import { reviewHref } from "./exam-review-shared";
+import { reviewHref, richNodes } from "./exam-review-shared";
 import { showsStructureVersion, StructureVersionPicker } from "./structure-version-picker";
 import { SubjectChoiceNav } from "./subject-choice-nav";
 import { PracticeReviewSubjectPanel } from "./practice-review-subject-panel";
@@ -896,7 +896,7 @@ function StructureEditor({
             {templateNote && (
               <p className="flex items-start gap-2 text-body text-text-secondary">
                 <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
-                <span>{t("expertNote", { note: templateNote })}</span>
+                <span>{richNodes(t, "expertNote", { note: <span data-exam-content>{templateNote}</span> })}</span>
               </p>
             )}
           </div>
