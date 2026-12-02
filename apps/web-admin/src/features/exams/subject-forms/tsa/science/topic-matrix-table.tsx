@@ -3,7 +3,7 @@
 import { Button, IconButton, Input, Select, StatusChip } from "@thi360/ui";
 import { Plus, X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId, useMemo, useState, useSyncExternalStore } from "react";
+import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { KnowledgePickerDialog } from "@/features/content/components/knowledge-picker-dialog";
 import { indexKnowledge } from "@/features/content/knowledge-tree";
 import { ScrollableTable } from "../../../components/scrollable-table";
@@ -42,6 +42,8 @@ export function TopicMatrixTable({ section, scope, rules, axes, labels, referenc
   const tTsa = useTranslations("exams.tsa");
   const titleId = useId();
   const [picking, setPicking] = useState<Picking | null>(null);
+  const rootRef = useRef<HTMLElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
   useSyncExternalStore(rawInputs.subscribe, rawInputs.getSnapshot, rawInputs.getSnapshot);
   const knowledge = useMemo(() => indexKnowledge(reference.knowledgeTree ?? []), [reference]);
   const rows = section.topicMatrix ?? [];
@@ -63,11 +65,16 @@ export function TopicMatrixTable({ section, scope, rules, axes, labels, referenc
     for (const entry of rawInputs.list()) {
       if (entry.sectionId === section.id && entry.field.startsWith(`${topicMatrixField(rowId)}:`)) rawInputs.clear(entry.sectionId, entry.blockId, entry.field);
     }
+    const index = rows.findIndex((row) => row.id === rowId);
     onChange((current) => removeRow(current, rowId));
+    requestAnimationFrame(() => {
+      const buttons = rootRef.current?.querySelectorAll<HTMLElement>("[data-topic-remove]");
+      (buttons?.[Math.min(index, (buttons?.length ?? 1) - 1)] ?? addRef.current)?.focus();
+    });
   };
 
   return (
-    <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-4" data-tsa-topic-matrix data-form-field={TOPIC_MATRIX_FIELD}>
+    <section ref={rootRef} aria-labelledby={titleId} className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-4" data-tsa-topic-matrix data-form-field={TOPIC_MATRIX_FIELD}>
       <div className="flex flex-col gap-0.5">
         <h3 id={titleId} className="text-title font-semibold text-text">
           {t("title")}
@@ -196,7 +203,7 @@ export function TopicMatrixTable({ section, scope, rules, axes, labels, referenc
                       />
                     </td>
                     <td className="border-b border-border px-2.5 py-2 text-right">
-                      <IconButton tone="danger" icon={<X />} aria-label={t("removeAria", { name })} tooltip={t("removeAria", { name })} className="size-8" onClick={() => remove(row.id)} />
+                      <IconButton tone="danger" icon={<X />} aria-label={t("removeAria", { name })} tooltip={t("removeAria", { name })} data-topic-remove onClick={() => remove(row.id)} />
                     </td>
                   </tr>
                 );
@@ -211,7 +218,7 @@ export function TopicMatrixTable({ section, scope, rules, axes, labels, referenc
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="secondary" size="sm" disabled={rows.length >= limit} onClick={add}>
+        <Button ref={addRef} type="button" variant="secondary" size="sm" disabled={rows.length >= limit} onClick={add}>
           <Plus aria-hidden className="size-4" />
           {t("add")}
         </Button>

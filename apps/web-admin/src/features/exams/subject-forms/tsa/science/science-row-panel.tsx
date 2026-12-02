@@ -2,7 +2,7 @@
 
 import { Button, ConfirmDialog, FormField } from "@thi360/ui";
 import { useTranslations } from "next-intl";
-import { useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { resizeSets } from "../../../components/block-form";
 import { BlockNumberInput } from "../../../components/block-number-input";
 import { ChoiceCardGroup } from "../../../components/choice-card-group";
@@ -16,11 +16,19 @@ import { type ScienceIssue, scienceLimitIssues, setLimitsOf } from "./science-li
 
 const SET_FORMS: readonly SetForm[] = ["FIXED", "RANGED", "FLEXIBLE"];
 const SET_KEYS: readonly SetFieldKey[] = ["setCountMin", "setCountMax", "setSizeMin", "setSizeMax", "questionCount"];
-const RAW_FIELDS = ["setCount", "setSize", COUNT_FIELD, ...SET_KEYS.map((key) => `set.${key}`)];
+const SET_ONLY_FIELDS = ["setCount", "setSize", ...SET_KEYS.map((key) => `set.${key}`)];
+const RAW_FIELDS = [...SET_ONLY_FIELDS, COUNT_FIELD];
 
 /** Màn sửa dòng của ba môn Khoa học TSA (`RowPanel`, R-5): ô chùm cố định hoặc trong khoảng, lỗi giới hạn tại ô. */
 export function ScienceRowPanel(props: KindRowPanelProps) {
-  return isSetBlock(props.block) ? <ScienceSetPanel {...props} /> : null;
+  const { block, section, rawInputs } = props;
+  const isSet = isSetBlock(block);
+  // Dòng chùm đổi sang câu đơn: ô chùm không còn trên màn nên số gõ dở của chúng phải bỏ, không thì chặn lưu mãi.
+  useEffect(() => {
+    if (isSet) return;
+    for (const field of SET_ONLY_FIELDS) rawInputs.clear(section.id, block.id, field);
+  }, [isSet, rawInputs, section.id, block.id]);
+  return isSet ? <ScienceSetPanel {...props} /> : null;
 }
 
 function ScienceSetPanel({ block, section, rules, scope, rawInputs, onBlockChange }: KindRowPanelProps) {

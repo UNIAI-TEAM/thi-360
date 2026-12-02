@@ -1,5 +1,5 @@
 import { isSetBlock } from "../../../matrix";
-import { configuredCount } from "../../../row-counts";
+import { configuredCount, configuredSets } from "../../../row-counts";
 import type { CountRange, ExamKindStructureRules, ExamScope, ExamSection, QuestionBlock } from "../../../types";
 import type { BlockingIssue, FormBlockingRule } from "../../blocking";
 import { answerQuotaIssues } from "../answer-quotas/model";
@@ -47,8 +47,16 @@ type SetShape = "FIXED" | "RANGED" | "FLEXIBLE";
 
 /** Như `BlockCounts.setForm`: một trong `setCount`, `setSize` là cố định, dù thiếu cận còn lại. */
 export function setShapeOf(block: Pick<QuestionBlock, "setCount" | "setSize" | "setCountRange" | "setSizeRange">): SetShape {
-  if (block.setCount !== null || block.setSize !== null) return "FIXED";
+  const sets = configuredSets(block);
+  if (sets.count !== null || sets.size !== null) return "FIXED";
   return block.setCountRange || block.setSizeRange ? "RANGED" : "FLEXIBLE";
+}
+
+/** Số chùm và cỡ chùm của dòng dạng khoảng; cặp cố định là khoảng một giá trị, cận thiếu để `within` báo sai. */
+function setRangesOf(block: QuestionBlock, fixed: boolean): { sets: CountRange | undefined; size: CountRange | undefined } {
+  if (!fixed) return { sets: block.setCountRange, size: block.setSizeRange };
+  const { count, size } = configuredSets(block);
+  return { sets: { min: count!, max: count! }, size: { min: size!, max: size! } };
 }
 
 /** Giới hạn chùm của môn; `null` khi môn không có giới hạn riêng. */
@@ -66,8 +74,7 @@ export function sectionSetSpan(section: Pick<ExamSection, "blocks">): CountRange
     if (!isSetBlock(block) || block.omitted === true) continue;
     const shape = setShapeOf(block);
     if (shape === "FLEXIBLE") return null;
-    const sets = shape === "FIXED" ? { min: block.setCount!, max: block.setCount! } : block.setCountRange;
-    const size = shape === "FIXED" ? { min: block.setSize!, max: block.setSize! } : block.setSizeRange;
+    const { sets, size } = setRangesOf(block, shape === "FIXED");
     const total = configuredCount(block);
     if (!within(sets, null) || !within(size, null) || total === null) return null;
     const counts = setPartition(sets!, size!, total);
@@ -85,10 +92,10 @@ function rowIssues(section: ExamSection, block: QuestionBlock, rules: ExamKindSt
     ...own,
     { code, sectionId: section.id, blockId: block.id, field, message: { key: `science.errors.${code}`, values } },
   ];
-  if (!isSetBlock(block) || block.setCount !== null || block.setSize !== null) return add("SET_SHAPE_MIXED", "setCountRange");
+  if (!isSetBlock(block) || setShapeOf(block) === "FIXED") return add("SET_SHAPE_MIXED", "setCountRange");
   if (!within(block.setCountRange, limited ? null : { min: 1, max: 20 })) return add("SET_RANGE_INVALID", "setCountRange");
   if (!within(block.setSizeRange, limited ? null : { min: 2, max: 20 })) return add("SET_RANGE_INVALID", "setSizeRange");
-  const total = block.questionCount;
+  const total = configuredCount(block);
   if (total === null || total < 1 || setPartition(block.setCountRange!, block.setSizeRange!, total) === null) {
     return add("SET_TOTAL_UNSPLITTABLE", "questionCount", { total: total ?? 0, sets: span(block.setCountRange!), size: span(block.setSizeRange!) });
   }
@@ -114,8 +121,7 @@ function limitIssues(section: ExamSection, rules: ExamKindStructureRules | null,
       return issues;
     }
     const fixed = shape === "FIXED";
-    const sets = fixed ? { min: block.setCount!, max: block.setCount! } : block.setCountRange;
-    const size = fixed ? { min: block.setSize!, max: block.setSize! } : block.setSizeRange;
+    const { sets, size } = setRangesOf(block, fixed);
     if (!within(sets, null)) {
       if (fixed) add("KIND_SET_COUNT", block, "setCount", allowed);
       return issues;

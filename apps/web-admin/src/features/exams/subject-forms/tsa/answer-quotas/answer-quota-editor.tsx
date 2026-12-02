@@ -3,7 +3,7 @@
 import { Badge, Button, Checkbox, ConfirmDialog, IconButton, Input, Select } from "@thi360/ui";
 import { Plus, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { QuestionType } from "@/features/content/types";
 import { resolveAnswerQuotas } from "../../../answer-quota-plan";
 import { allowedAnswerTypes } from "../../../structure-rules";
@@ -48,6 +48,9 @@ export function AnswerQuotaEditor({ section, count, rules, rawInputs, onChange }
   const listErrorId = useId();
   const [confirming, setConfirming] = useState(false);
   const [draft, setDraft] = useState<AnswerQuotaUnitDraft | null>(null);
+  const rootRef = useRef<HTMLElement>(null);
+  const switchRef = useRef<HTMLButtonElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
   useSyncExternalStore(rawInputs.subscribe, rawInputs.getSnapshot, rawInputs.getSnapshot);
 
   const quotas = section.answerQuotas;
@@ -80,15 +83,29 @@ export function AnswerQuotaEditor({ section, count, rules, rawInputs, onChange }
     onChange((current) => withItems(current, [...(current.answerQuotas?.items ?? []), item], current.answerQuotas?.unit ?? unit));
     rawInputs.set({ sectionId: section.id, blockId: null, field: valueField(items.length), text: "", code: "ANSWER_QUOTA_VALUE:empty" });
   };
+  /** Xóa mục `index`: số gõ dở của các mục sau dời lên một chỗ theo mục của chúng, mục bị xóa bỏ số gõ dở của nó. */
   const removeItem = (index: number) => {
-    clearValueRaw();
+    const typed = items.map((_, at) => rawInputs.get(section.id, null, valueField(at)));
+    for (let at = index; at < items.length; at += 1) rawInputs.clear(section.id, null, valueField(at));
+    for (let at = index + 1; at < items.length; at += 1) {
+      const entry = typed[at];
+      if (entry) rawInputs.set({ ...entry, field: valueField(at - 1) });
+    }
     onChange((current) => withItems(current, (current.answerQuotas?.items ?? []).filter((_, at) => at !== index), current.answerQuotas?.unit ?? unit));
+    requestAnimationFrame(() => {
+      const rows = rootRef.current?.querySelectorAll<HTMLElement>("[data-answer-quota-item] [data-answer-quota-remove]");
+      (rows?.[Math.min(index, (rows?.length ?? 1) - 1)] ?? addRef.current)?.focus();
+    });
+  };
+  const closeDraft = () => {
+    setDraft(null);
+    requestAnimationFrame(() => switchRef.current?.focus());
   };
   const unitName = (value: MatrixUnit) => t(value === "PERCENT" ? "unitPercent" : "unitCount");
   const other: MatrixUnit = unit === "PERCENT" ? "COUNT" : "PERCENT";
 
   return (
-    <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3" data-tsa-answer-quotas data-form-field={ANSWER_QUOTAS_FIELD}>
+    <section ref={rootRef} aria-labelledby={titleId} className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3" data-tsa-answer-quotas data-form-field={ANSWER_QUOTAS_FIELD}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-0.5">
           <h4 id={titleId} className="text-label font-semibold text-text">
@@ -98,7 +115,7 @@ export function AnswerQuotaEditor({ section, count, rules, rawInputs, onChange }
             {t("unit", { unit: unitName(unit) })}
           </p>
         </div>
-        <Button type="button" variant="secondary" size="sm" disabled={open || items.length === 0} onClick={() => setConfirming(true)}>
+        <Button ref={switchRef} type="button" variant="secondary" size="sm" disabled={open || items.length === 0} onClick={() => setConfirming(true)}>
           {t("switchUnit", { unit: unitName(other) })}
         </Button>
       </div>
@@ -131,7 +148,7 @@ export function AnswerQuotaEditor({ section, count, rules, rawInputs, onChange }
             </ul>
           )}
           <div>
-            <Button type="button" variant="secondary" size="sm" onClick={addItem}>
+            <Button ref={addRef} type="button" variant="secondary" size="sm" onClick={addItem}>
               <Plus aria-hidden className="size-4" />
               {t("add")}
             </Button>
@@ -163,11 +180,11 @@ export function AnswerQuotaEditor({ section, count, rules, rawInputs, onChange }
           typeLabel={typeLabel}
           issueText={issueText}
           onDraft={setDraft}
-          onCancel={() => setDraft(null)}
+          onCancel={closeDraft}
           onApply={() => {
             clearValueRaw();
             onChange((current) => applyUnitDraft(current, draft, rules, current.questionCount ?? count));
-            setDraft(null);
+            closeDraft();
           }}
         />
       )}
@@ -296,7 +313,8 @@ function QuotaItemRow({
           icon={<X />}
           aria-label={t("removeAria", { position })}
           tooltip={t("removeAria", { position })}
-          className="ml-auto size-8"
+          className="ml-auto"
+          data-answer-quota-remove
           onClick={onRemove}
         />
       </div>
