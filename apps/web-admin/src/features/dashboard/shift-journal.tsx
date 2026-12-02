@@ -1,18 +1,37 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { useLocale, useTranslations } from "next-intl";
-import Link from "next/link";
-import { useState } from "react";
+import { Select } from "@thi360/ui";
+import { useLocale, useTranslations, type AbstractIntlMessages } from "next-intl";
+import { useMemo, useState } from "react";
 import { createBrowserApiClient } from "@/lib/api/client";
 import { ApiStatusError } from "@/lib/api/query-client";
-import { formatOrderDateTime, vnDateStartToIso } from "@/features/orders/format";
+import { vnDateStartToIso } from "@/features/orders/format";
+import { JournalEntry } from "./journal-entry";
 import s from "./dashboard.module.css";
+
+// Dotted audit codes such as EXAM.CREATE are nested keys in next-intl catalogs.
+function addActions(labels: Map<string, string>, messages: AbstractIntlMessages, prefix = "") {
+  for (const [key, value] of Object.entries(messages)) {
+    if (key === "UNKNOWN_ACTION") continue;
+    if (typeof value === "string") labels.set(prefix + key, value);
+    else addActions(labels, value, prefix + key + ".");
+  }
+}
 
 export function ShiftJournal({ today, permissions }: { today: string; permissions: ReadonlySet<string> }) {
   const t = useTranslations("opsDashboard"),
     common = useTranslations("common"),
-    actions = useTranslations("users.auditActions"),
+    messages = useTranslations(),
     locale = useLocale();
+  const { actions, options } = useMemo(() => {
+    const actions = new Map<string, string>();
+    for (const group of ["catalog.auditActions", "orders.auditActions", "users.auditActions", "opsDashboard.actions"]) {
+      addActions(actions, messages.raw(group));
+    }
+    const options = Array.from(actions, ([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, locale));
+    return { actions, options: [{ value: "all", label: t("allActions") }, ...options] };
+  }, [locale, messages, t]);
   const [page, setPage] = useState(0),
     [action, filter] = useState("");
   const query = useQuery({
@@ -44,21 +63,16 @@ export function ShiftJournal({ today, permissions }: { today: string; permission
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            filter(String(new FormData(e.currentTarget).get("action") ?? "").trim());
+            const selected = String(new FormData(e.currentTarget).get("action"));
+            filter(actions.has(selected) ? selected : "");
             setPage(0);
           }}
         >
-          <label className="sr-only" htmlFor="audit-action">
-            {t("actionCode")}
-          </label>
-          <input
-            id="audit-action"
-            type="search"
-            name="action"
-            maxLength={100}
-            placeholder={t("actionCode")}
-          />{" "}
-          <button className={s.link}>{t("filter")}</button>
+          <label htmlFor="audit-action" className={s.muted}>{t("actionFilter")}</label>
+          <div className="flex items-center gap-2">
+            <Select id="audit-action" name="action" defaultValue="all" options={options} />
+            <button type="submit" className={s.link}>{t("filter")}</button>
+          </div>
         </form>
       </div>
       {query.isPending ? (
@@ -71,34 +85,10 @@ export function ShiftJournal({ today, permissions }: { today: string; permission
         <>
           {query.data.items.length === 0 && <p>{t("noEvents")}</p>}
           <ol className={s.feed}>
-            {query.data.items.map((e) => {
-              const id = e.targetId,
-                href =
-                  id && e.targetType === "ATTEMPT" && permissions.has("ATTEMPT.VIEW")
-                    ? "/attempts/" + encodeURIComponent(id)
-                    : id && e.targetType === "ATTEMPT_ITEM" && permissions.has("GRADING.VIEW")
-                      ? "/grading/" + encodeURIComponent(id)
-                      : e.targetLabel && e.targetType === "PURCHASE_ORDER" && permissions.has("ORDER.VIEW")
-                        ? "/orders/" + encodeURIComponent(e.targetLabel)
-                        : id && e.targetType === "USER" && permissions.has("USER.VIEW")
-                          ? "/users/" + encodeURIComponent(id)
-                          : null;
-              return (
-                <li key={e.id}>
-                  <div className={s.line}>
-                    <strong>{actions.has(e.action) ? actions(e.action) : e.action}</strong>
-                    <time className={s.muted} dateTime={e.occurredAt}>
-                      {formatOrderDateTime(e.occurredAt, locale)}
-                    </time>
-                  </div>
-                  <small>
-                    {e.actorUsername ?? e.actorType} ·{" "}
-                    {href ? <Link href={href}>{e.targetLabel || id}</Link> : e.targetLabel || id || e.module}
-                  </small>
-                  {e.reason && <p className={s.muted}>{e.reason}</p>}
-                </li>
-              );
-            })}
+            {query.data.items.map((event) => (
+              <JournalEntry key={event.id} event={event} permissions={permissions}
+                actionLabel={actions.get(event.action) ?? t("otherActivity")} />
+            ))}
           </ol>
           {(page > 0 || page + 1 < query.data.totalPages) && (
             <div className={s.actionRow}>

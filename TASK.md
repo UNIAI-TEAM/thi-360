@@ -5,6 +5,7 @@
 
 ## Dashboard vận hành
 
+- `UNI-2987` — sửa nhật ký dùng tên hoạt động VI/EN, hiển thị người thực hiện và lọc theo tên; đang ở nhánh `fix/UNI-2987-readable-journal`.
 - `UNI-2977` — triển khai dashboard quản trị theo thiết kế cuối `UNI-2975`, PR vào develop, bàn giao điều phối sau CI.
 
 ## Web học viên

@@ -2,6 +2,11 @@
 
 > Cập nhật mỗi lần dừng việc. Trạng thái issue sống nằm trên UniAI; file này ghi **đã làm gì, vướng gì, làm gì tiếp**.
 
+### Nhật ký vận hành dễ đọc (`UNI-2987`, 02/12/2026)
+
+- Nhánh `fix/UNI-2987-readable-journal`, worktree `.tmp-uniai/wt-2987`: nhật ký quản trị hiện tên hoạt động VI/EN, phân biệt người thực hiện với tài khoản hoặc hồ sơ liên quan, giữ liên kết theo quyền. Bản ghi thay đổi giao diện có bộ phối màu/chế độ hiển thị thì hiện tên cấu hình đã lưu. Bộ lọc tìm theo tên không dấu và gửi đúng mã cho API.
+- Đã tái hiện lỗi trước khi sửa. Vitest dashboard + bản dịch 18/18 qua, gồm hai ví dụ từ ảnh: cập nhật giao diện và cập nhật cấu trúc bài thi T2915-VAN-1201. ESLint và TypeScript web-admin qua. Người yêu cầu Claude Fable điều phối merge vào develop và triển khai demo.
+
 ### Dashboard quản trị theo thiết kế cuối (2026-12-01, `UNI-2977`)
 
 - Nhánh `feature/UNI-2977-admin-dashboard` triển khai [bản mẫu UNI-2975](https://share.orca.dev/a/qvnbdeHEi65d) bằng dữ liệu thật: báo cáo 7/30 ngày, đối chiếu kỳ trước, hàng đợi cấp quyền/đối soát/chấm, drill-down theo ngày, bài thi, sản phẩm, nhật ký theo quyền.
