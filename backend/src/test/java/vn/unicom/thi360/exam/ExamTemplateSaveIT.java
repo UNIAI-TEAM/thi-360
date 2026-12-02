@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -25,6 +26,7 @@ import vn.unicom.thi360.identity.spi.Permissions;
 class ExamTemplateSaveIT extends AbstractIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper mapper;
+    private final Set<String> withoutMinutes = new LinkedHashSet<>();
 
     @Test
     void eachStandardTemplateCanBeLoadedSavedAndChecked() throws Exception {
@@ -44,6 +46,10 @@ class ExamTemplateSaveIT extends AbstractIntegrationTest {
             }
         }
         assertThat(failures).as("template save/check failures").isEmpty();
+        assertThat(withoutMinutes).as("templates reported for parts without minutes")
+                .isNotEmpty()
+                .containsExactlyInAnyOrderElementsOf(templates.stream().map(t -> (String) t.get("code"))
+                        .filter(code -> code.startsWith("TSA_SUBJECT_")).toList());
     }
 
 
@@ -75,6 +81,28 @@ class ExamTemplateSaveIT extends AbstractIntegrationTest {
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
             JsonNode structure = mapper.readTree(loaded);
             ObjectNode update = mapper.createObjectNode().put("expectedRevision", structure.path("revision").asLong());
+            // Like the exam duration above: a per-part template may leave a part without minutes (ExamPart omits the
+            // null key). Kinds with check rules (TSA) report that until the author fills it in (D-101); only then give
+            // those parts minutes so the rest is checked. Kinds without the rule keep today's path.
+            boolean partWithoutMinutes = "PER_PART".equals(exam.path("timing").asText())
+                    && structure.path("parts").valueStream().anyMatch(part -> !part.hasNonNull("durationMinutes"));
+            if (partWithoutMinutes) {
+                JsonNode before = mapper.readTree(mockMvc.perform(post(base + "/check").with(asUser(Permissions.EXAM_MODIFY)))
+                        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+                List<JsonNode> missing = before.findValues("issues").stream().flatMap(JsonNode::valueStream)
+                        .filter(issue -> "EXAM_DURATION_REQUIRED".equals(issue.path("code").asText())).toList();
+                if (!missing.isEmpty()) {
+                    assertThat(missing).as("%s without part minutes", code).allSatisfy(issue -> {
+                        assertThat(issue.path("group").asText()).isEqualTo("STRUCTURE");
+                        assertThat(issue.path("severity").asText()).isEqualTo("ERROR");
+                        assertThat(issue.path("field").asText()).isEqualTo("durationMinutes");
+                    });
+                    withoutMinutes.add(code);
+                    structure.path("parts").forEach(part -> {
+                        if (!part.hasNonNull("durationMinutes")) ((ObjectNode) part).put("durationMinutes", 60);
+                    });
+                }
+            }
             update.set("parts", structure.path("parts"));
             update.set("examQuotas", structure.path("examQuotas"));
             mockMvc.perform(put(base + "/structure").with(asUser(Permissions.EXAM_MODIFY))

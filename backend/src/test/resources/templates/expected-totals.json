@@ -956,6 +956,105 @@
     "buildMode": "STANDARD",
     "isDefault": true
   },
+  "TSA_FULL": {
+    "questions": 100,
+    "maxPoints": 100,
+    "durationMinutes": 150,
+    "examKind": "TSA",
+    "scope": "FULL",
+    "partCode": null,
+    "subjectCode": null,
+    "buildMode": "STANDARD",
+    "isDefault": true
+  },
+  "TSA_PART_MATH": {
+    "questions": 40,
+    "maxPoints": 40,
+    "durationMinutes": 60,
+    "examKind": "TSA",
+    "scope": "PART",
+    "partCode": "MATH",
+    "subjectCode": null,
+    "buildMode": "STANDARD",
+    "isDefault": true
+  },
+  "TSA_PART_READING": {
+    "questions": 20,
+    "maxPoints": 20,
+    "durationMinutes": 30,
+    "examKind": "TSA",
+    "scope": "PART",
+    "partCode": "READING",
+    "subjectCode": null,
+    "buildMode": "STANDARD",
+    "isDefault": true
+  },
+  "TSA_PART_SCIENCE": {
+    "questions": 40,
+    "maxPoints": 40,
+    "durationMinutes": 60,
+    "examKind": "TSA",
+    "scope": "PART",
+    "partCode": "SCIENCE",
+    "subjectCode": null,
+    "buildMode": "STANDARD",
+    "isDefault": true
+  },
+  "TSA_SUBJECT_TOAN": {
+    "questions": 40,
+    "maxPoints": 40,
+    "durationMinutes": null,
+    "examKind": "TSA",
+    "scope": "SUBJECT",
+    "partCode": null,
+    "subjectCode": "TOAN",
+    "buildMode": "STANDARD",
+    "isDefault": true
+  },
+  "TSA_SUBJECT_VAN": {
+    "questions": 20,
+    "maxPoints": 20,
+    "durationMinutes": null,
+    "examKind": "TSA",
+    "scope": "SUBJECT",
+    "partCode": null,
+    "subjectCode": "VAN",
+    "buildMode": "STANDARD",
+    "isDefault": true
+  },
+  "TSA_SUBJECT_LY": {
+    "questions": 14,
+    "maxPoints": 14,
+    "durationMinutes": null,
+    "examKind": "TSA",
+    "scope": "SUBJECT",
+    "partCode": null,
+    "subjectCode": "LY",
+    "buildMode": "STANDARD",
+    "isDefault": true
+  },
+  "TSA_SUBJECT_HOA": {
+    "questions": 13,
+    "maxPoints": 13,
+    "durationMinutes": null,
+    "examKind": "TSA",
+    "scope": "SUBJECT",
+    "partCode": null,
+    "subjectCode": "HOA",
+    "buildMode": "STANDARD",
+    "isDefault": true
+  },
+  "TSA_SUBJECT_SINH": {
+    "questions": 13,
+    "maxPoints": 13,
+    "durationMinutes": null,
+    "examKind": "TSA",
+    "scope": "SUBJECT",
+    "partCode": null,
+    "subjectCode": "SINH",
+    "buildMode": "STANDARD",
+    "isDefault": true
+  },
   "VACT_FULL": {
     "questions": 120,
     "maxPoints": 1200,

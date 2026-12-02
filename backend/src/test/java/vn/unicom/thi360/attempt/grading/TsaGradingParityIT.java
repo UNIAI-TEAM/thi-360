@@ -249,7 +249,7 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
     @Test
     void shortAnswerNewVersionDoesNotChangeOldAttempt() throws Exception {
         UUID subjectId = createSubject();
-        UUID qShort = insertShortAnswer(subjectId, BigDecimal.ONE, List.of("0,25"));
+        UUID qShort = insertShortAnswer(subjectId, BigDecimal.ONE, List.of("0,25"), null);
 
         String partsJson = """
                 [{"id":"p1","order":1,"name":"Phần 1","questionCount":1,"questionCountOnPaper":1,"questionCountRequired":1,"maxPoints":1.00,
@@ -342,16 +342,27 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
         insertQuestionBatch(vanId, tagCode, QuestionType.TRUE_FALSE, 3, 1, "COUNT_TABLE", expectedAnswersByQ);
         insertQuestionBatch(vanId, tagCode, QuestionType.MATCHING, 3, 1, null, expectedAnswersByQ);
 
-        // Part 3 KHOA_HOC (40): LY(14 -> 9 right), HOA(13 -> 8 right), SINH(13 -> 8 right)
-        insertQuestionBatch(lyId, tagCode, QuestionType.SINGLE_CHOICE, 10, 7, null, expectedAnswersByQ);
+        // Part 3 KHOA_HOC (40): LY(14 -> 9 right), HOA(13 -> 8 right), SINH(13 -> 8 right).
+        // The TSA kind profile asks each science subject for 2-3 sets of 3-5 children and at least one
+        // numeric short answer (spec R-5), so each holds 2 sets x 3 SC children (3 + 1 right) and 1 DECIMAL SA.
+        insertSingleChoiceSet(lyId, tagCode, 3, 3, expectedAnswersByQ);
+        insertSingleChoiceSet(lyId, tagCode, 3, 1, expectedAnswersByQ);
+        insertQuestionBatch(lyId, tagCode, QuestionType.SHORT_ANSWER, 1, 1, "DECIMAL", expectedAnswersByQ);
+        insertQuestionBatch(lyId, tagCode, QuestionType.SINGLE_CHOICE, 3, 2, null, expectedAnswersByQ);
         insertQuestionBatch(lyId, tagCode, QuestionType.TRUE_FALSE, 2, 1, "PER_STATEMENT", expectedAnswersByQ);
         insertQuestionBatch(lyId, tagCode, QuestionType.MATCHING, 2, 1, null, expectedAnswersByQ);
 
-        insertQuestionBatch(hoaId, tagCode, QuestionType.SINGLE_CHOICE, 9, 6, null, expectedAnswersByQ);
+        insertSingleChoiceSet(hoaId, tagCode, 3, 3, expectedAnswersByQ);
+        insertSingleChoiceSet(hoaId, tagCode, 3, 1, expectedAnswersByQ);
+        insertQuestionBatch(hoaId, tagCode, QuestionType.SHORT_ANSWER, 1, 1, "DECIMAL", expectedAnswersByQ);
+        insertQuestionBatch(hoaId, tagCode, QuestionType.SINGLE_CHOICE, 2, 1, null, expectedAnswersByQ);
         insertQuestionBatch(hoaId, tagCode, QuestionType.TRUE_FALSE, 2, 1, "COUNT_TABLE", expectedAnswersByQ);
         insertQuestionBatch(hoaId, tagCode, QuestionType.MATCHING, 2, 1, null, expectedAnswersByQ);
 
-        insertQuestionBatch(sinhId, tagCode, QuestionType.SINGLE_CHOICE, 9, 6, null, expectedAnswersByQ);
+        insertSingleChoiceSet(sinhId, tagCode, 3, 3, expectedAnswersByQ);
+        insertSingleChoiceSet(sinhId, tagCode, 3, 1, expectedAnswersByQ);
+        insertQuestionBatch(sinhId, tagCode, QuestionType.SHORT_ANSWER, 1, 1, "DECIMAL", expectedAnswersByQ);
+        insertQuestionBatch(sinhId, tagCode, QuestionType.SINGLE_CHOICE, 2, 1, null, expectedAnswersByQ);
         insertQuestionBatch(sinhId, tagCode, QuestionType.TRUE_FALSE, 2, 1, "PER_STATEMENT", expectedAnswersByQ);
         insertQuestionBatch(sinhId, tagCode, QuestionType.MATCHING, 2, 1, null, expectedAnswersByQ);
 
@@ -375,24 +386,31 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
                   {"id":"KHOA_HOC","order":3,"name":"Tư duy Khoa học","durationMinutes":60,"questionCount":40,"questionCountOnPaper":40,"questionCountRequired":40,"maxPoints":40.00,
                    "participation":{"mode":"ALL","choose":null},
                    "sections":[
-                     {"id":"sec-ly","subjectCode":"LY","questionCount":14,"blocks":[
-                       {"id":"b-l-sc","name":"SC","questionType":"SINGLE_CHOICE","questionCount":10,"requiredPointsPerQuestion":1,"tagCodes":["%1$s"]},
+                     {"id":"sec-ly","subjectCode":"LY","questionCount":14,"answerQuotas":%2$s,"blocks":[
+                       {"id":"b-l-set","name":"SET","questionType":"QUESTION_SET","questionCount":6,"setCount":2,"setSize":3,"requiredPointsPerQuestion":1,"tagCodes":["%1$s"]},
+                       {"id":"b-l-sa","name":"SA","questionType":"SHORT_ANSWER","questionCount":1,"requiredPointsPerQuestion":1,"tagCodes":["%1$s"]},
+                       {"id":"b-l-sc","name":"SC","questionType":"SINGLE_CHOICE","questionCount":3,"requiredPointsPerQuestion":1,"tagCodes":["%1$s"]},
                        {"id":"b-l-tf","name":"TF","questionType":"TRUE_FALSE","questionCount":2,"requiredPointsPerQuestion":1,"tagCodes":["%1$s"]},
                        {"id":"b-l-ma","name":"MA","questionType":"MATCHING","questionCount":2,"requiredPointsPerQuestion":1,"tagCodes":["%1$s"]}
                      ]},
-                     {"id":"sec-hoa","subjectCode":"HOA","questionCount":13,"blocks":[
-                       {"id":"b-h-sc","name":"SC","questionType":"SINGLE_CHOICE","questionCount":9,"requiredPointsPerQuestion":1,"tagCodes":["%1$s"]},
+                     {"id":"sec-hoa","subjectCode":"HOA","questionCount":13,"answerQuotas":%2$s,"blocks":[
+                       {"id":"b-h-set","name":"SET","questionType":"QUESTION_SET","questionCount":6,"setCount":2,"setSize":3,"requiredPointsPerQuestion":1,"tagCodes":["%1$s"]},
+                       {"id":"b-h-sa","name":"SA","questionType":"SHORT_ANSWER","questionCount":1,"requiredPointsPerQuestion":1,"tagCodes":["%1$s"]},
+                       {"id":"b-h-sc","name":"SC","questionType":"SINGLE_CHOICE","questionCount":2,"requiredPointsPerQuestion":1,"tagCodes":["%1$s"]},
                        {"id":"b-h-tf","name":"TF","questionType":"TRUE_FALSE","questionCount":2,"requiredPointsPerQuestion":1,"tagCodes":["%1$s"]},
                        {"id":"b-h-ma","name":"MA","questionType":"MATCHING","questionCount":2,"requiredPointsPerQuestion":1,"tagCodes":["%1$s"]}
                      ]},
-                     {"id":"sec-sinh","subjectCode":"SINH","questionCount":13,"blocks":[
-                       {"id":"b-s-sc","name":"SC","questionType":"SINGLE_CHOICE","questionCount":9,"requiredPointsPerQuestion":1,"tagCodes":["%1$s"]},
+                     {"id":"sec-sinh","subjectCode":"SINH","questionCount":13,"answerQuotas":%2$s,"blocks":[
+                       {"id":"b-s-set","name":"SET","questionType":"QUESTION_SET","questionCount":6,"setCount":2,"setSize":3,"requiredPointsPerQuestion":1,"tagCodes":["%1$s"]},
+                       {"id":"b-s-sa","name":"SA","questionType":"SHORT_ANSWER","questionCount":1,"requiredPointsPerQuestion":1,"tagCodes":["%1$s"]},
+                       {"id":"b-s-sc","name":"SC","questionType":"SINGLE_CHOICE","questionCount":2,"requiredPointsPerQuestion":1,"tagCodes":["%1$s"]},
                        {"id":"b-s-tf","name":"TF","questionType":"TRUE_FALSE","questionCount":2,"requiredPointsPerQuestion":1,"tagCodes":["%1$s"]},
                        {"id":"b-s-ma","name":"MA","questionType":"MATCHING","questionCount":2,"requiredPointsPerQuestion":1,"tagCodes":["%1$s"]}
                      ]}
                    ],"options":[]}
                 ]
-                """.formatted(tagCode);
+                """.formatted(tagCode, """
+                {"unit":"COUNT","items":[{"answerType":"SHORT_ANSWER","value":1,"operator":"AT_LEAST","answerFormats":["INTEGER","DECIMAL","FRACTION"]}]}""");
 
         List<BlockRef> refs = List.of(
                 new BlockRef("b-t-sc", "TOAN", "sec-toan", toanId),
@@ -402,12 +420,18 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
                 new BlockRef("b-v-sc", "DOC_HIEU", "sec-van", vanId),
                 new BlockRef("b-v-tf", "DOC_HIEU", "sec-van", vanId),
                 new BlockRef("b-v-ma", "DOC_HIEU", "sec-van", vanId),
+                new BlockRef("b-l-set", "KHOA_HOC", "sec-ly", lyId),
+                new BlockRef("b-l-sa", "KHOA_HOC", "sec-ly", lyId),
                 new BlockRef("b-l-sc", "KHOA_HOC", "sec-ly", lyId),
                 new BlockRef("b-l-tf", "KHOA_HOC", "sec-ly", lyId),
                 new BlockRef("b-l-ma", "KHOA_HOC", "sec-ly", lyId),
+                new BlockRef("b-h-set", "KHOA_HOC", "sec-hoa", hoaId),
+                new BlockRef("b-h-sa", "KHOA_HOC", "sec-hoa", hoaId),
                 new BlockRef("b-h-sc", "KHOA_HOC", "sec-hoa", hoaId),
                 new BlockRef("b-h-tf", "KHOA_HOC", "sec-hoa", hoaId),
                 new BlockRef("b-h-ma", "KHOA_HOC", "sec-hoa", hoaId),
+                new BlockRef("b-s-set", "KHOA_HOC", "sec-sinh", sinhId),
+                new BlockRef("b-s-sa", "KHOA_HOC", "sec-sinh", sinhId),
                 new BlockRef("b-s-sc", "KHOA_HOC", "sec-sinh", sinhId),
                 new BlockRef("b-s-tf", "KHOA_HOC", "sec-sinh", sinhId),
                 new BlockRef("b-s-ma", "KHOA_HOC", "sec-sinh", sinhId));
@@ -426,7 +450,9 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
         assertThat(parts).hasSize(3);
 
         List<AttemptItem> allItems = loadOrderedItems(attempt.getId(), parts);
-        assertThat(allItems).hasSize(100);
+        // Each set also stores a container row (QUESTION_SET) that is never answered nor scored.
+        assertThat(allItems).filteredOn(i -> i.getQuestionType() == QuestionType.QUESTION_SET).hasSize(6);
+        assertThat(allItems).filteredOn(i -> i.getQuestionType() != QuestionType.QUESTION_SET).hasSize(100);
 
         Map<UUID, AnswerValue> answersByItemId = new LinkedHashMap<>();
         for (AttemptItem item : allItems) {
@@ -863,22 +889,16 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
         return childIdByKey;
     }
 
+    /** {@code variant}: the scoring method of a TRUE_FALSE batch or the answer format of a SHORT_ANSWER batch. */
     private void insertQuestionBatch(
             UUID subjectId,
             String tagCode,
             QuestionType type,
             int totalCount,
             int rightCount,
-            String tfMethod,
+            String variant,
             Map<UUID, AnswerValue> expectedAnswersByQ) throws Exception {
-        UUID tagId = jdbc.queryForObject(
-                """
-                SELECT ci.id FROM catalog.catalog_item ci
-                JOIN catalog.catalog_group cg ON cg.id = ci.group_id
-                WHERE cg.code_normalized = 'question_tag' AND ci.code_normalized = ?
-                """,
-                UUID.class,
-                tagCode.toLowerCase(Locale.ROOT));
+        UUID tagId = tagItemId(tagCode);
         for (int i = 0; i < totalCount; i++) {
             boolean answerRight = i < rightCount;
             UUID qId = switch (type) {
@@ -888,7 +908,7 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
                     yield id;
                 }
                 case TRUE_FALSE -> {
-                    UUID id = insertTrueFalse(subjectId, tfMethod);
+                    UUID id = insertTrueFalse(subjectId, variant);
                     // Answer 3 of 4 right on wrong cases so partial credit would change the score on base code
                     expectedAnswersByQ.put(id, new AnswerValue.TrueFalse(
                             answerRight
@@ -906,7 +926,7 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
                     yield id;
                 }
                 case SHORT_ANSWER -> {
-                    UUID id = insertShortAnswer(subjectId, BigDecimal.ONE, List.of("0,25"));
+                    UUID id = insertShortAnswer(subjectId, BigDecimal.ONE, List.of("0,25"), variant);
                     expectedAnswersByQ.put(id, new AnswerValue.ShortAnswer(answerRight ? "0,25" : "0.25"));
                     yield id;
                 }
@@ -917,6 +937,52 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
                     qId,
                     tagId);
         }
+    }
+
+    /** A READY set of {@code size} four-option SC children, tagged at the root like the bank's single questions. */
+    private void insertSingleChoiceSet(
+            UUID subjectId,
+            String tagCode,
+            int size,
+            int rightCount,
+            Map<UUID, AnswerValue> expectedAnswersByQ) throws Exception {
+        ObjectNode setNode = objectMapper.createObjectNode()
+                .put("passage", "<p>TSA science passage</p>")
+                .put("content", "<p>TSA science set</p>")
+                .put("points", size);
+        ArrayNode children = setNode.putArray("children");
+        for (int i = 0; i < size; i++) {
+            ObjectNode child = children.addObject()
+                    .put("key", "c" + i)
+                    .put("type", "SINGLE_CHOICE")
+                    .put("points", 1)
+                    .put("content", "<p>TSA SC child</p>");
+            ArrayNode options = child.putObject("body").put("type", "SINGLE_CHOICE").putArray("options");
+            for (String option : List.of("a", "b", "c", "d")) {
+                options.addObject().put("id", option).put("content", option.toUpperCase(Locale.ROOT))
+                        .put("correct", "a".equals(option));
+            }
+        }
+        Map<String, UUID> childIdByKey = insertQuestionSetFromDataset(subjectId, setNode);
+        for (int i = 0; i < size; i++) {
+            expectedAnswersByQ.put(childIdByKey.get("c" + i), new AnswerValue.SingleChoice(i < rightCount ? "a" : "b"));
+        }
+        jdbc.update(
+                "INSERT INTO questionbank.question_tag(question_id, tag_item_id) "
+                        + "SELECT parent_id, ? FROM questionbank.question WHERE id = ?",
+                tagItemId(tagCode),
+                childIdByKey.get("c0"));
+    }
+
+    private UUID tagItemId(String tagCode) {
+        return jdbc.queryForObject(
+                """
+                SELECT ci.id FROM catalog.catalog_item ci
+                JOIN catalog.catalog_group cg ON cg.id = ci.group_id
+                WHERE cg.code_normalized = 'question_tag' AND ci.code_normalized = ?
+                """,
+                UUID.class,
+                tagCode.toLowerCase(Locale.ROOT));
     }
 
     private UUID createSubject() {
@@ -1086,20 +1152,25 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
         return id;
     }
 
-    private UUID insertShortAnswer(UUID subjectId, BigDecimal points, List<String> acceptedAnswers) throws Exception {
+    private UUID insertShortAnswer(
+            UUID subjectId, BigDecimal points, List<String> acceptedAnswers, String answerFormat) throws Exception {
         UUID id = UUID.randomUUID();
         createdQuestionIds.add(id);
         jdbc.update(
                 "INSERT INTO questionbank.question(id, code, type, status, subject_item_id, current_version_no, points) "
                         + "VALUES (?,?,'SHORT_ANSWER','READY',?,1,?)",
                 id, "TSA-SA-" + id, subjectId, points);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("type", "SHORT_ANSWER");
+        body.put("inputHint", "Decimal");
+        body.put("answers", acceptedAnswers);
+        if (answerFormat != null) {
+            body.put("answerFormat", answerFormat);
+        }
         String snapshot = objectMapper.writeValueAsString(Map.of(
                 "content", "<p>TSA SA</p>",
                 "points", points,
-                "body", Map.of(
-                        "type", "SHORT_ANSWER",
-                        "inputHint", "Decimal",
-                        "answers", acceptedAnswers)));
+                "body", body));
         jdbc.update(
                 "INSERT INTO questionbank.question_version(question_id, version_no, snapshot) VALUES (?, 1, cast(? as jsonb))",
                 id, snapshot);
