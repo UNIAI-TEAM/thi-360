@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -45,8 +46,10 @@ class ExamTemplateSaveIT extends AbstractIntegrationTest {
             }
         }
         assertThat(failures).as("template save/check failures").isEmpty();
-        assertThat(withoutMinutes).as("templates whose parts carry no minutes").isNotEmpty()
-                .allMatch(code -> code.startsWith("TSA_SUBJECT_"));
+        assertThat(withoutMinutes).as("templates reported for parts without minutes")
+                .isNotEmpty()
+                .containsExactlyInAnyOrderElementsOf(templates.stream().map(t -> (String) t.get("code"))
+                        .filter(code -> code.startsWith("TSA_SUBJECT_")).toList());
     }
 
 
@@ -78,25 +81,27 @@ class ExamTemplateSaveIT extends AbstractIntegrationTest {
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
             JsonNode structure = mapper.readTree(loaded);
             ObjectNode update = mapper.createObjectNode().put("expectedRevision", structure.path("revision").asLong());
-            // Like the exam duration above: a per-part template may leave a part without minutes (TSA subject exams).
-            // /check must report that until the author fills it in; then give it minutes so the rest is checked.
+            // Like the exam duration above: a per-part template may leave a part without minutes (ExamPart omits the
+            // null key). Kinds with check rules (TSA) report that until the author fills it in (D-101); only then give
+            // those parts minutes so the rest is checked. Kinds without the rule keep today's path.
             boolean partWithoutMinutes = "PER_PART".equals(exam.path("timing").asText())
-                    && structure.path("parts").valueStream().anyMatch(part -> part.path("durationMinutes").isNull());
+                    && structure.path("parts").valueStream().anyMatch(part -> !part.hasNonNull("durationMinutes"));
             if (partWithoutMinutes) {
                 JsonNode before = mapper.readTree(mockMvc.perform(post(base + "/check").with(asUser(Permissions.EXAM_MODIFY)))
                         .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-                assertThat(before.findValues("issues").stream().flatMap(list -> list.valueStream())
-                        .filter(issue -> "EXAM_DURATION_REQUIRED".equals(issue.path("code").asText())))
-                        .as("%s without part minutes", code)
-                        .anySatisfy(issue -> {
-                            assertThat(issue.path("group").asText()).isEqualTo("STRUCTURE");
-                            assertThat(issue.path("severity").asText()).isEqualTo("ERROR");
-                            assertThat(issue.path("field").asText()).isEqualTo("durationMinutes");
-                        });
-                withoutMinutes.add(code);
-                structure.path("parts").forEach(part -> {
-                    if (part.path("durationMinutes").isNull()) ((ObjectNode) part).put("durationMinutes", 60);
-                });
+                List<JsonNode> missing = before.findValues("issues").stream().flatMap(JsonNode::valueStream)
+                        .filter(issue -> "EXAM_DURATION_REQUIRED".equals(issue.path("code").asText())).toList();
+                if (!missing.isEmpty()) {
+                    assertThat(missing).as("%s without part minutes", code).allSatisfy(issue -> {
+                        assertThat(issue.path("group").asText()).isEqualTo("STRUCTURE");
+                        assertThat(issue.path("severity").asText()).isEqualTo("ERROR");
+                        assertThat(issue.path("field").asText()).isEqualTo("durationMinutes");
+                    });
+                    withoutMinutes.add(code);
+                    structure.path("parts").forEach(part -> {
+                        if (!part.hasNonNull("durationMinutes")) ((ObjectNode) part).put("durationMinutes", 60);
+                    });
+                }
             }
             update.set("parts", structure.path("parts"));
             update.set("examQuotas", structure.path("examQuotas"));
