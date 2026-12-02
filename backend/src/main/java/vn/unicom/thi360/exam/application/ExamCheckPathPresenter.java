@@ -745,15 +745,20 @@ final class ExamCheckPathPresenter {
         List<GroupQuota> groups = groupsOf(section, block.id());
         if (!groups.isEmpty() && sources.complete(groups)) {
             int sets = groups.stream().mapToInt(ExamCheckPathPresenter::sets).sum();
+            int required;
+            long available;
             if (sets > 0) {
-                issue.put("required", sets);
-                issue.put("available", groups.stream().flatMap(group -> usable(group).stream())
-                        .map(PathCandidate::questionId).distinct().count());
+                required = sets;
+                available = groups.stream().flatMap(group -> usable(section, group).stream())
+                        .map(PathCandidate::questionId).distinct().count();
             } else {
                 Integer resolved = BlockCounts.resolve(info.section, section.questionCount()).of(block.id());
-                issue.put("required", resolved == null ? 0 : resolved);
-                issue.put("available", units(groups).size());
+                required = resolved == null ? 0 : resolved;
+                available = units(section, groups).size();
             }
+            issue.put("required", required);
+            // Enough on the row's own terms: the row is short with the subject's other quotas, not of its source.
+            if (available < required) issue.put("available", available);
         }
         issues.key(issue);
         issues.target(issue, null);
@@ -765,11 +770,26 @@ final class ExamCheckPathPresenter {
     }
 
     /**
-     * The candidates of a group the solver can place in it (Prep#usableFor without the section's own quotas): the
-     * set shape, the answer types and the grades and difficulties the group's matrix asks for.
+     * The candidates of a group the solver can place in it (Prep#usableFor): the set shape, the answer types and the
+     * grades and difficulties the group's matrix and the subject's matrix ask for, percentages apportioned as the
+     * solver does. The subject's answer quotas and topic caps are not repeated here.
      */
-    private List<PathCandidate> usable(GroupQuota group) {
-        return sources.pool(group).candidates().stream().filter(candidate -> fits(group, candidate)).toList();
+    private List<PathCandidate> usable(SectionOnPath section, GroupQuota group) {
+        int count = section.questionCount() == null ? 0 : section.questionCount();
+        int fixed = section.groups().stream().filter(other -> other.kind() != GroupQuota.GroupKind.SINGLE
+                || other.questionCount() != null).mapToInt(other -> unitsOf(other, 0)).sum();
+        int groupUnits = unitsOf(group, Math.max(0, count - fixed));
+        var subjectMatrix = section.subjectQuota() == null ? null : section.subjectQuota().matrix();
+        return sources.pool(group).candidates().stream().filter(candidate -> fits(group, candidate)
+                && candidate.units().stream().allMatch(unit -> inMatrix(group.matrix(), groupUnits, unit)
+                        && inMatrix(subjectMatrix, count, unit))).toList();
+    }
+
+    /** The questions a group takes (GroupQuota#resolvedUnitCount), 0 when it states none. */
+    private static int unitsOf(GroupQuota group, int remainder) {
+        if (group.kind() == GroupQuota.GroupKind.SET) return group.setCount() == null || group.setSize() == null ? 0
+                : group.setCount() * group.setSize();
+        return group.questionCount() != null ? group.questionCount() : group.kind() == GroupQuota.GroupKind.SINGLE ? remainder : 0;
     }
 
     private static boolean fits(GroupQuota group, PathCandidate candidate) {
@@ -780,7 +800,8 @@ final class ExamCheckPathPresenter {
             case SET -> { if (group.setSize() != null && size != group.setSize()) return false; }
             case RANGED_SET -> {
                 var range = group.setRange();
-                if (candidate.setId() == null || range != null && (size < range.minSize() || size > range.maxSize())) return false;
+                if (candidate.setId() == null || range != null && (size < range.minSize() || size > range.maxSize())
+                        || group.questionCount() != null && size > group.questionCount()) return false;
             }
             case FLEXIBLE_SET -> {
                 if (candidate.setId() == null || group.questionCount() != null && size > group.questionCount()) return false;
@@ -791,32 +812,51 @@ final class ExamCheckPathPresenter {
             if (group.kind() != GroupQuota.GroupKind.SINGLE && group.childAnswerType() != null
                     && !group.childAnswerType().equals(unit.answerType())) return false;
             if (group.answerType() != null && !group.answerType().equals(unit.answerType())) return false;
-            if (!inMatrix(group.matrix(), unit)) return false;
         }
         return true;
     }
 
-    /** Every unit must match a positive entry of each dimension of the group's matrix. */
-    private static boolean inMatrix(vn.unicom.thi360.exam.domain.solver.MatrixQuota matrix, CountingUnit unit) {
+    /** A unit must match a positive entry of each dimension of a matrix; percentages count as apportioned on total. */
+    private static boolean inMatrix(vn.unicom.thi360.exam.domain.solver.MatrixQuota matrix, int total, CountingUnit unit) {
         if (matrix instanceof vn.unicom.thi360.exam.domain.solver.MatrixQuota.Combined combined) {
-            return combined.cells().isEmpty() || combined.cells().stream().anyMatch(cell -> cell.quota() > 0
-                    && cell.gradeCode().equals(unit.gradeCode()) && cell.difficultyCode().equals(unit.difficultyCode()));
+            if (combined.cells().isEmpty()) return true;
+            int[] values = values(combined.cells().stream().map(vn.unicom.thi360.exam.domain.solver.CellQuota::quota).toList(),
+                    combined.unit(), total);
+            for (int i = 0; i < values.length; i++) {
+                var cell = combined.cells().get(i);
+                if (values[i] > 0 && cell.gradeCode().equals(unit.gradeCode()) && cell.difficultyCode().equals(unit.difficultyCode())) {
+                    return true;
+                }
+            }
+            return false;
         }
         if (matrix instanceof vn.unicom.thi360.exam.domain.solver.MatrixQuota.Separate separate) {
-            return positive(separate.grades(), unit.gradeCode()) && positive(separate.difficulties(), unit.difficultyCode());
+            return positive(separate.grades(), separate.unit(), total, unit.gradeCode())
+                    && positive(separate.difficulties(), separate.unit(), total, unit.difficultyCode());
         }
         return true;
     }
 
-    private static boolean positive(List<vn.unicom.thi360.exam.domain.solver.DimensionQuota> quotas, String code) {
-        return quotas.isEmpty() || quotas.stream().anyMatch(quota -> quota.quota() > 0 && quota.code().equals(code));
+    private static boolean positive(List<vn.unicom.thi360.exam.domain.solver.DimensionQuota> quotas,
+            vn.unicom.thi360.exam.domain.solver.QuotaUnit unit, int total, String code) {
+        if (quotas.isEmpty()) return true;
+        int[] values = values(quotas.stream().map(vn.unicom.thi360.exam.domain.solver.DimensionQuota::quota).toList(), unit, total);
+        for (int i = 0; i < values.length; i++) if (values[i] > 0 && quotas.get(i).code().equals(code)) return true;
+        return false;
+    }
+
+    private static int[] values(List<Integer> quotas, vn.unicom.thi360.exam.domain.solver.QuotaUnit unit, int total) {
+        if (unit == vn.unicom.thi360.exam.domain.solver.QuotaUnit.PERCENT) {
+            return new vn.unicom.thi360.exam.domain.solver.LargestRemainderApportioner().apportion(quotas, total);
+        }
+        return quotas.stream().mapToInt(Integer::intValue).toArray();
     }
 
     /** The usable units of the groups, a shared child counted once. */
-    private List<CountingUnit> units(List<GroupQuota> groups) {
+    private List<CountingUnit> units(SectionOnPath section, List<GroupQuota> groups) {
         Map<String, CountingUnit> distinct = new LinkedHashMap<>();
         for (GroupQuota group : groups) {
-            for (PathCandidate candidate : usable(group)) {
+            for (PathCandidate candidate : usable(section, group)) {
                 for (CountingUnit unit : candidate.units()) {
                     distinct.putIfAbsent(unit.childId() == null ? candidate.questionId() : unit.childId(), unit);
                 }
@@ -841,14 +881,14 @@ final class ExamCheckPathPresenter {
             if (groups.isEmpty()) continue;
             if (!sources.complete(groups)) return;
             Set<Integer> ids = new LinkedHashSet<>();
-            groups.forEach(group -> usable(group).forEach(candidate ->
+            groups.forEach(group -> usable(section, group).forEach(candidate ->
                     ids.add(questions.computeIfAbsent(candidate.questionId(), ignored -> questions.size()))));
             Integer count = counts.of(block.id());
             rows.add(block);
             needs.add(count == null ? 0 : count);
             reach.add(List.copyOf(ids));
         }
-        Shortfall shortfall = shortfall(needs, reach, questions.size(), -1);
+        Shortfall shortfall = shortfall(needs, reach, -1);
         if (shortfall == null || shortfall.demands().size() < 2) return;
         List<QuestionBlock> sharing = shortfall.demands().stream().map(rows::get).toList();
         issue.put("code", "SHARED_SOURCE_SHORTAGE");
@@ -877,7 +917,7 @@ final class ExamCheckPathPresenter {
         int blamed = -1;
         for (int c = 0; c < cells.size(); c++) if (cells.get(c).id().equals(id)) blamed = c;
         if (blamed < 0 || !sources.complete(section.groups())) return;
-        List<CountingUnit> units = units(section.groups());
+        List<CountingUnit> units = units(section, section.groups());
         List<Integer> needs = cells.stream().map(vn.unicom.thi360.exam.domain.solver.TopicCell::min).toList();
         List<List<Integer>> reach = new ArrayList<>();
         for (var cell : cells) {
@@ -885,79 +925,136 @@ final class ExamCheckPathPresenter {
             for (int u = 0; u < units.size(); u++) if (cell.matches(units.get(u))) matching.add(u);
             reach.add(matching);
         }
-        Shortfall shortfall = shortfall(needs, reach, units.size(), blamed);
+        Shortfall shortfall = shortfall(needs, reach, blamed);
         List<Integer> named = shortfall == null ? List.of(blamed) : shortfall.demands();
         Set<String> rowIds = new LinkedHashSet<>();
         named.forEach(c -> rowIds.add(cells.get(c).rowId()));
-        issue.put("required", named.stream().mapToInt(needs::get).sum());
-        issue.put("available", shortfall == null ? reach.get(blamed).size() : shortfall.units());
+        int required = named.stream().mapToInt(needs::get).sum();
+        int available = shortfall == null ? reach.get(blamed).size() : shortfall.units();
+        issue.put("required", required);
+        // Enough for the cell alone: it is short with the subject's other quotas, not of its source.
+        if (available < required) issue.put("available", available);
         ArrayNode ids = issue.putArray("rowIds");
         rowIds.forEach(ids::add);
     }
 
     /** Demands (in their order) that cannot all be met and the units they can reach. */
-    private record Shortfall(List<Integer> demands, int units) { }
+    record Shortfall(List<Integer> demands, int units) { }
 
     /**
      * Hall's condition between demands and the units each can take (one unit serves one demand): null when a maximum
-     * matching meets every demand, else the short component of its alternating forest (Dulmage–Mendelsohn, so the
-     * same for any maximum matching and any order of the demands) that holds {@code prefer}, or its first demand.
+     * flow meets every demand, else the short component of its residual forest (Dulmage–Mendelsohn, so the same for
+     * any maximum flow and any order of the demands) that holds {@code prefer}, or its first short demand. Units the
+     * same demands can take are one class with a capacity, so the flow network has demands plus classes as nodes and
+     * never recurses: its size does not grow with the number of units.
      */
-    private static Shortfall shortfall(List<Integer> needs, List<List<Integer>> reach, int unitCount, int prefer) {
+    static Shortfall shortfall(List<Integer> needs, List<List<Integer>> reach, int prefer) {
         int n = needs.size();
-        int[] owner = new int[unitCount];
-        java.util.Arrays.fill(owner, -1);
-        int[] load = new int[n];
-        for (int d = 0; d < n; d++) {
-            while (load[d] < needs.get(d) && augment(d, reach, owner, new boolean[unitCount])) load[d]++;
-        }
-        boolean[] shortDemand = new boolean[n];
-        boolean[] reached = new boolean[unitCount];
-        java.util.ArrayDeque<Integer> queue = new java.util.ArrayDeque<>();
-        for (int d = 0; d < n; d++) if (load[d] < needs.get(d)) { shortDemand[d] = true; queue.add(d); }
-        if (queue.isEmpty()) return null;
-        boolean[] inForest = shortDemand.clone();
-        while (!queue.isEmpty()) {
-            int d = queue.poll();
-            for (int u : reach.get(d)) {
-                if (reached[u]) continue;
-                reached[u] = true;
-                if (owner[u] >= 0 && !inForest[owner[u]]) { inForest[owner[u]] = true; queue.add(owner[u]); }
+        Map<Integer, List<Integer>> takers = new LinkedHashMap<>();
+        for (int d = 0; d < n; d++) for (int u : reach.get(d)) takers.computeIfAbsent(u, ignored -> new ArrayList<>()).add(d);
+        Map<List<Integer>, Integer> classOf = new LinkedHashMap<>();
+        List<int[]> members = new ArrayList<>();
+        List<Integer> sizes = new ArrayList<>();
+        for (List<Integer> demands : takers.values()) {
+            Integer k = classOf.get(demands);
+            if (k == null) {
+                classOf.put(demands, members.size());
+                members.add(demands.stream().mapToInt(Integer::intValue).toArray());
+                sizes.add(1);
+            } else {
+                sizes.set(k, sizes.get(k) + 1);
             }
         }
-        int start = prefer >= 0 && inForest[prefer] ? prefer : -1;
-        for (int d = 0; start < 0 && d < n; d++) if (shortDemand[d]) start = d;
-        List<List<Integer>> takers = new ArrayList<>();
-        for (int u = 0; u < unitCount; u++) takers.add(new ArrayList<>());
-        for (int d = 0; d < n; d++) if (inForest[d]) for (int u : reach.get(d)) takers.get(u).add(d);
+        int classes = members.size();
+        List<List<Integer>> classesOf = new ArrayList<>();
+        for (int d = 0; d < n; d++) classesOf.add(new ArrayList<>());
+        for (int k = 0; k < classes; k++) for (int d : members.get(k)) classesOf.get(d).add(k);
+        int[][] flow = new int[classes][];
+        for (int k = 0; k < classes; k++) flow[k] = new int[members.get(k).length];
+        int[] used = new int[classes];
+        int[] load = new int[n];
+        int[] parentDemand = new int[classes];
+        int[] parentClass = new int[n];
+        java.util.ArrayDeque<Integer> queue = new java.util.ArrayDeque<>();
+        while (true) {
+            boolean[] seenDemand = new boolean[n];
+            boolean[] seenClass = new boolean[classes];
+            queue.clear();
+            for (int d = 0; d < n; d++) {
+                if (load[d] < needs.get(d)) { seenDemand[d] = true; parentClass[d] = -1; queue.add(d); }
+            }
+            int end = -1;
+            while (!queue.isEmpty() && end < 0) {
+                int d = queue.poll();
+                for (int k : classesOf.get(d)) {
+                    if (seenClass[k]) continue;
+                    seenClass[k] = true;
+                    parentDemand[k] = d;
+                    if (used[k] < sizes.get(k)) { end = k; break; }
+                    for (int j = 0; j < members.get(k).length; j++) {
+                        int e = members.get(k)[j];
+                        if (flow[k][j] > 0 && !seenDemand[e]) { seenDemand[e] = true; parentClass[e] = k; queue.add(e); }
+                    }
+                }
+            }
+            if (end < 0) break;
+            int delta = sizes.get(end) - used[end];
+            for (int k = end; ; ) {
+                int d = parentDemand[k];
+                if (parentClass[d] < 0) { delta = Math.min(delta, needs.get(d) - load[d]); break; }
+                k = parentClass[d];
+                delta = Math.min(delta, flow[k][indexOf(members.get(k), d)]);
+            }
+            used[end] += delta;
+            for (int k = end; ; ) {
+                int d = parentDemand[k];
+                flow[k][indexOf(members.get(k), d)] += delta;
+                if (parentClass[d] < 0) { load[d] += delta; break; }
+                k = parentClass[d];
+                flow[k][indexOf(members.get(k), d)] -= delta;
+            }
+        }
+        boolean[] inForest = new boolean[n];
+        boolean[] reached = new boolean[classes];
+        int start = -1;
+        for (int d = 0; d < n; d++) {
+            if (load[d] < needs.get(d)) { inForest[d] = true; queue.add(d); if (start < 0) start = d; }
+        }
+        if (start < 0) return null;
+        while (!queue.isEmpty()) {
+            int d = queue.poll();
+            for (int k : classesOf.get(d)) {
+                if (reached[k]) continue;
+                reached[k] = true;
+                for (int j = 0; j < members.get(k).length; j++) {
+                    int e = members.get(k)[j];
+                    if (flow[k][j] > 0 && !inForest[e]) { inForest[e] = true; queue.add(e); }
+                }
+            }
+        }
+        if (prefer >= 0 && inForest[prefer]) start = prefer;
         boolean[] component = new boolean[n];
-        Set<Integer> componentUnits = new LinkedHashSet<>();
+        boolean[] counted = new boolean[classes];
+        int units = 0;
         component[start] = true;
         queue.add(start);
         while (!queue.isEmpty()) {
             int d = queue.poll();
-            for (int u : reach.get(d)) {
-                if (!componentUnits.add(u)) continue;
-                for (int other : takers.get(u)) {
-                    if (!component[other]) { component[other] = true; queue.add(other); }
-                }
+            for (int k : classesOf.get(d)) {
+                if (counted[k]) continue;
+                counted[k] = true;
+                units += sizes.get(k);
+                for (int e : members.get(k)) if (inForest[e] && !component[e]) { component[e] = true; queue.add(e); }
             }
         }
         List<Integer> demands = new ArrayList<>();
         for (int d = 0; d < n; d++) if (component[d]) demands.add(d);
-        return new Shortfall(demands, componentUnits.size());
+        return new Shortfall(demands, units);
     }
 
-    private static boolean augment(int demand, List<List<Integer>> reach, int[] owner, boolean[] seen) {
-        for (int u : reach.get(demand)) {
-            if (seen[u]) continue;
-            seen[u] = true;
-            if (owner[u] < 0 || augment(owner[u], reach, owner, seen)) {
-                owner[u] = demand;
-                return true;
-            }
-        }
-        return false;
+    private static int indexOf(int[] values, int value) {
+        for (int i = 0; i < values.length; i++) if (values[i] == value) return i;
+        throw new IllegalStateException("demand " + value + " does not take this class");
     }
 
     private void answerAtLeast(ObjectNode issue, SectionInfo info, SectionOnPath section) {
@@ -971,7 +1068,8 @@ final class ExamCheckPathPresenter {
             if (!item.key().equals(issue.path("answerType").asText())) continue;
             issue.put("required", item.required());
             if (sources.complete(section.groups())) {
-                issue.put("available", rowHave(item, section, units(section.groups())));
+                long available = rowHave(item, section, units(section, section.groups()));
+                if (available < item.required()) issue.put("available", available);
             }
         }
     }

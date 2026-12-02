@@ -821,8 +821,8 @@ public class DefaultExamChecker implements ExamChecker {
                     List<String> names = new ArrayList<>();
                     issue.path("rowIds").forEach(id -> names.add(rowName(section, id.asText())));
                     if (names.isEmpty()) names.add(rowName(section, issue.path("rowId").asText()));
-                    yield message("TOPIC_CELL_SHORTAGE", locale, subject, String.join(" + ", names), required,
-                            name("QUESTION_LEVEL", issue.path("difficultyCode").asText(), locale), available);
+                    yield message("TOPIC_CELL_SHORTAGE" + uncounted(issue), locale, subject, String.join(" + ", names),
+                            required, name("QUESTION_LEVEL", issue.path("difficultyCode").asText(), locale), available);
                 }
                 default -> pending(issue, section, block, subject, locale);
             };
@@ -831,7 +831,7 @@ public class DefaultExamChecker implements ExamChecker {
         private String rowShortage(ObjectNode issue, ExamSection section, QuestionBlock block, String subject, Locale locale) {
             String required = issue.path("required").asText("");
             String available = issue.path("available").asText("");
-            if (block == null) return message("ROW_SHORTAGE.row", locale, subject, "", required, available);
+            if (block == null) return message("ROW_SHORTAGE.row" + uncounted(issue), locale, subject, "", required, available);
             if (Boolean.TRUE.equals(block.positionRow())) {
                 StringBuilder details = new StringBuilder();
                 String grade = single(block.matrix() == null ? List.of() : block.matrix().byGrade());
@@ -850,10 +850,15 @@ public class DefaultExamChecker implements ExamChecker {
                         range(block.setSizeRange()), total == null ? "" : String.valueOf(total));
             }
             if (!block.childConditions().isEmpty() && block.setCount() != null && block.setSize() != null) {
-                return message("ROW_SHORTAGE.passage", locale, subject, String.valueOf(block.setCount()),
+                return message("ROW_SHORTAGE.passage" + uncounted(issue), locale, subject, String.valueOf(block.setCount()),
                         String.valueOf(block.setSize()), available);
             }
-            return message("ROW_SHORTAGE.row", locale, subject, ordinal(section, block), required, available);
+            return message("ROW_SHORTAGE.row" + uncounted(issue), locale, subject, ordinal(section, block), required, available);
+        }
+
+        /** A shortage without the count of what is there: enough on its own terms, short with the other quotas. */
+        private static String uncounted(ObjectNode issue) {
+            return issue.has("available") ? "" : ".uncounted";
         }
 
         private String pending(ObjectNode issue, ExamSection section, QuestionBlock block, String subject, Locale locale) {

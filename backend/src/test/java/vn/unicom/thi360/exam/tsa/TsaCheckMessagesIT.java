@@ -69,6 +69,40 @@ class TsaCheckMessagesIT extends AbstractIntegrationTest {
                 "Toán học · Vị trí 26 cần câu kéo thả, lớp 12, mức Thông hiểu, chủ đề Hàm số. Chưa tìm được câu phù hợp.");
     }
 
+    /**
+     * TSA custom maths: rows without a matrix of their own under the subject's grade matrix. The bank's drag-and-drop
+     * questions are grade 11, the subject takes grade 12 only: none is a source for the drag-and-drop row.
+     */
+    @Test
+    void customRowCountsOnlyQuestionsTheSubjectMatrixTakes() throws Exception {
+        UUID node = fixture.knowledgeRoot("TOAN_CUSTOM", "Toán tùy chỉnh");
+        for (int i = 0; i < 2; i++) {
+            fixture.single("TOAN").type(QuestionType.SINGLE_CHOICE).grade("G12").level("TH").knowledge(node).insert();
+            fixture.single("TOAN").type(QuestionType.MATCHING).matching(3, 3).grade("G11").level("TH").knowledge(node).insert();
+        }
+        var subjectMatrix = new vn.unicom.thi360.exam.domain.BlockMatrix(vn.unicom.thi360.exam.domain.MatrixMode.SEPARATE,
+                vn.unicom.thi360.exam.domain.MatrixUnit.COUNT, List.of(),
+                List.of(new vn.unicom.thi360.exam.domain.MatrixDimensionValue("G12", BigDecimal.valueOf(3))), List.of(), List.of());
+        ExamSection section = TsaStructureFixtures.mathSection("tsa-toan", 3, subjectMatrix, null, MapidMode.MATRIX,
+                List.of(new MapidRule("src-subject", MapidRuleType.SOURCE, null, List.of(node), null, null, null)),
+                vn.unicom.thi360.exam.domain.SectionLayout.CUSTOM, List.of(
+                        TsaStructureFixtures.singleBlock("tsa-toan-sc", "Một lựa chọn", QuestionType.SINGLE_CHOICE, 2),
+                        TsaStructureFixtures.singleBlock("tsa-toan-mc", "Kéo thả", QuestionType.MATCHING, 1)));
+        UUID examId = TsaStructureFixtures.insertSubjectExam(jdbc, "TOAN", 90, BigDecimal.valueOf(3));
+        TsaCheckSupport.save(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), jdbc, entityManager, examId,
+                TsaCheckSupport.onePart("Tư duy Toán học", section));
+
+        JsonNode result = check(examId);
+        List<JsonNode> errors = errors(result);
+        assertThat(errors).as(result.toPrettyString()).hasSize(1);
+        JsonNode issue = errors.getFirst();
+        assertThat(issue.path("code").asText()).isEqualTo("ROW_SHORTAGE");
+        assertThat(issue.path("target").path("blockId").asText()).isEqualTo("tsa-toan-mc");
+        assertThat(issue.path("required").asInt()).isEqualTo(1);
+        assertThat(issue.path("available").asInt()).as("grade 11 is no source under a grade 12 subject").isZero();
+        assertThat(issue.path("message").path("vi").asText()).isEqualTo("Toán học · Dòng 2 cần 1 câu, hiện có 0 câu phù hợp.");
+    }
+
     @Test
     void positionMessageInEnglishCarriesNoVietnamese() throws Exception {
         UUID examId = mathExam(26, "Functions");
