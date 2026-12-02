@@ -82,7 +82,16 @@ function RowPercentField({ section, block, counts, count, rawInputs, onBlockChan
   const parsed = parseTenthPercent(text);
   const ruleIssues = [...rowFormMixedRule(section, { kindCode: "TSA", form: "ROWS" }), ...rowZeroRule(section, { kindCode: "TSA", form: "ROWS" })].filter((issue) => issue.blockId === block.id);
   const resolved = counts.of(block.id);
-  const error = !parsed.ok && text.trim() !== "" ? t(`problem.${parsed.reason}`) : text.trim() === "" ? t("problem.empty") : ruleIssues[0]?.code === "ROW_COUNT_NOT_POSITIVE" ? t("zero", { count: count ?? 0 }) : ruleIssues[0] ? t("mixed") : null;
+  const error =
+    !parsed.ok && text.trim() !== ""
+      ? t(`problem.${parsed.reason}`)
+      : ruleIssues[0]?.code === "ROW_FORM_MIXED"
+        ? t("mixed")
+        : text.trim() === ""
+          ? t("problem.empty")
+          : ruleIssues[0]?.code === "ROW_COUNT_NOT_POSITIVE"
+            ? t("zero", { count: count ?? 0 })
+            : null;
 
   return (
     <div className="flex flex-col gap-1.5" data-form-field={ROW_PERCENT_FIELD}>
