@@ -1631,6 +1631,7 @@ export function AttemptPlayer({ attemptId, userId, deps = EMPTY_DEPS }: AttemptP
         examName={attemptState.examName}
         initialState={attemptState.state}
         initialAbortReason={attemptState.abortReason ?? null}
+        initialShortage={attemptState.shortage ?? null}
         pollState={resolvedDeps.loadAttemptStateFn}
         onReady={() => {
           setReloadNonce((n) => n + 1);
