@@ -584,3 +584,73 @@ describe("R1-5 / T1-1 (TSA AC 92): R-16 và bảng chuyên đề Vật lí", () 
     expect(tsaMessages).toEqual(sptMessages);
   });
 });
+
+describe("Hồi quy r1: R1-3 dọn ô chùm khi đổi câu đơn và R1-4 tỷ lệ hai chữ số ở ma trận Khoa học", () => {
+  it("R1-3 Vật lí FULL: dòng 1 sửa 2 chùm × 5; dòng 2 chọn Câu chùm → Chùm trong khoảng → xóa trống Số chùm tối thiểu → đổi Câu đơn 4 câu → đúng một PUT", async () => {
+    const { user, server, sectionId, blockId } = await openScience({ templateCode: "TSA_FULL", subjectCode: "LY" });
+    const { editor } = await openRowEditor(user, blockId);
+    await user.click(editor.getByRole("radio", { name: "Cỡ cố định" }));
+    await fillInput(user, editor.getByRole("textbox", { name: "Số chùm" }), "2");
+    await fillInput(user, editor.getByRole("textbox", { name: "Số câu con mỗi chùm" }), "5");
+
+    await user.click(screen.getByRole("button", { name: "Thêm dòng" }));
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-form-row]")];
+    const secondId = rows[1]!.dataset.formRow!;
+    const editor2 = within(document.querySelector<HTMLElement>(`[data-form-row-editor="${secondId}"]`)!);
+    await user.click(editor2.getByRole("radio", { name: "Câu chùm" }));
+    await user.click(editor2.getByRole("radio", { name: "Chùm trong khoảng" }));
+
+    const minSetsInput = editor2.getByRole("textbox", { name: "Số chùm tối thiểu" });
+    await user.clear(minSetsInput);
+    expect(minSetsInput).toHaveAttribute("aria-invalid", "true");
+
+    await user.click(editor2.getByRole("radio", { name: "Câu đơn" }));
+    await fillInput(user, editor2.getByRole("textbox", { name: "Số câu cần lấy" }), "4");
+
+    const saved = await pressSave(server, user, sectionId, true);
+    expect(putCalls(server)).toHaveLength(1);
+    expect(saved.blocks).toHaveLength(2);
+    expect((saved.blocks as Wire[])[0]).toMatchObject({ questionType: "QUESTION_SET", setCount: 2, setSize: 5, questionCount: 10 });
+    expect((saved.blocks as Wire[])[1]).toMatchObject({ questionType: "SINGLE_CHOICE", questionCount: 4 });
+  });
+
+  it("R1-4 Hóa ma trận môn Tỷ lệ % 37,55 + 62,45: lỗi tại ô, không PUT; sửa thành 37,5 + 62,5 thì lưu được", async () => {
+    const parts = scienceParts("TSA_PART_SCIENCE", (allParts) => {
+      const hoa = findSectionWire(allParts, "HOA");
+      hoa.matrix = {
+        mode: "SEPARATE",
+        unit: "PERCENT",
+        basis: "QUESTION",
+        cells: [],
+        byGrade: [
+          { code: "G10", value: 40 },
+          { code: "G11", value: 60 },
+        ],
+        byDifficulty: [{ code: "NB", value: 100 }],
+        gradeEnforcement: "REQUIRED",
+        difficultyEnforcement: "REQUIRED",
+      };
+    });
+    const { user, server, sectionId } = await openScience({ templateCode: "TSA_PART_SCIENCE", subjectCode: "HOA", parts });
+    const refDetails = document.querySelector<HTMLElement>("[data-reference-block]")!;
+    if (!refDetails.hasAttribute("open")) await user.click(within(refDetails).getByText("Phân bổ đối chiếu"));
+
+    const gradeDim = within(document.querySelector<HTMLElement>('[data-reference-dimension="GRADE"]')!);
+    const g10Input = gradeDim.getByRole("textbox", { name: "Khối lớp: Lớp 10, tỷ lệ" });
+    const g11Input = gradeDim.getByRole("textbox", { name: "Khối lớp: Lớp 11, tỷ lệ" });
+    await fillInput(user, g10Input, "37,55");
+    await fillInput(user, g11Input, "62,45");
+
+    const decimalErrors = refDetails.querySelectorAll("[data-percent-decimals-error]");
+    expect(decimalErrors).toHaveLength(2);
+    expect(decimalErrors[0]).toHaveTextContent("Tỷ lệ chỉ nhận tối đa 1 chữ số thập phân.");
+    expect(g10Input).toHaveAttribute("aria-invalid", "true");
+    expect(g11Input).toHaveAttribute("aria-invalid", "true");
+    await pressSave(server, user, sectionId, false);
+
+    await fillInput(user, g10Input, "37,5");
+    await fillInput(user, g11Input, "62,5");
+    expect(refDetails.querySelector("[data-percent-decimals-error]")).toBeNull();
+    await pressSave(server, user, sectionId, true);
+  });
+});

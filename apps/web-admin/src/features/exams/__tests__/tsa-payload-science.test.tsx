@@ -8,8 +8,8 @@ import { renderWithProviders } from "@/test/render";
 import { ExamStructureView } from "../components/exam-structure-view";
 import { EXAM_ID } from "./fake-exams-server";
 import tsaTexts from "./fixtures/tsa-reference-texts.json";
-import { openStructure } from "./subject-form-harness";
-import { bootTsa, diffTsaWire, openTsaRowsAndSaveUnchanged, patchTsaReference, type TsaTemplateCode } from "./tsa-payload-harness";
+import { openStructure, type Wire } from "./subject-form-harness";
+import { bootTsa, diffTsaWire, openTsaRowsAndSaveUnchanged, patchTsaReference, tsaTemplateWire, type TsaTemplateCode } from "./tsa-payload-harness";
 
 const TSA_GRADES = new Set(tsaTexts.grades.map((item) => item.code));
 const TSA_DIFFICULTIES = new Set(tsaTexts.difficulties.map((item) => item.code));
@@ -221,5 +221,87 @@ describe("AC-5: bàn phím, tên truy cập và đa ngôn ngữ vi / en cho trì
         expect(uiText).not.toContain(oldVi);
       }
     }
+  });
+});
+
+describe("Hồi quy R1-7: tiêu điểm bàn phím sau Hủy/Áp dụng vùng soạn và sau xóa mục/dòng", () => {
+  it("Hủy và Áp dụng vùng soạn đổi đơn vị trả tiêu điểm về nút 'Đổi sang …'", async () => {
+    const user = userEvent.setup({ delay: null });
+    const { wireParts } = bootTsa({ templateCode: "TSA_SUBJECT_HOA" });
+    const sectionId = (wireParts[0]!.sections as Array<{ id: string }>)[0]!.id;
+    openStructure(`?section=${sectionId}`);
+    await screen.findByRole("heading", { name: tsaTexts.ui.rowsHeading });
+
+    const answerQuotas = document.querySelector<HTMLElement>("[data-tsa-answer-quotas]")!;
+    await user.click(within(answerQuotas).getByRole("button", { name: "Đổi sang Tỷ lệ %" }));
+    let dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Đổi đơn vị" }));
+
+    const draftAfterOpen = document.querySelector<HTMLElement>("[data-answer-quota-draft]")!;
+    await user.click(within(draftAfterOpen).getByRole("button", { name: "Hủy" }));
+    await waitFor(() => expect(within(answerQuotas).getByRole("button", { name: "Đổi sang Tỷ lệ %" })).toHaveFocus());
+
+    await user.click(within(answerQuotas).getByRole("button", { name: "Đổi sang Tỷ lệ %" }));
+    dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Đổi đơn vị" }));
+
+    const draftForApply = document.querySelector<HTMLElement>("[data-answer-quota-draft]")!;
+    await user.type(within(draftForApply).getByRole("textbox", { name: "Tỷ lệ % của mục 1" }), "10");
+    await user.click(within(draftForApply).getByRole("button", { name: "Áp dụng" }));
+    await waitFor(() => expect(within(answerQuotas).getByRole("button", { name: "Đổi sang Số câu" })).toHaveFocus());
+  });
+
+  it("xóa mục chỉ tiêu dạng và dòng chuyên đề bằng bàn phím trả tiêu điểm về nút xóa kế cận hoặc nút Thêm (không về document.body)", async () => {
+    const user = userEvent.setup({ delay: null });
+    const { wireParts } = bootTsa({ templateCode: "TSA_SUBJECT_HOA" });
+    const sectionId = (wireParts[0]!.sections as Array<{ id: string }>)[0]!.id;
+    const view = openStructure(`?section=${sectionId}`);
+    await screen.findByRole("heading", { name: tsaTexts.ui.rowsHeading });
+
+    const answerQuotas = document.querySelector<HTMLElement>("[data-tsa-answer-quotas]")!;
+    await user.click(within(answerQuotas).getByRole("button", { name: "Thêm mục" }));
+    const firstQuotaRemove = within(answerQuotas).getByRole("button", { name: "Xóa mục 1" });
+    firstQuotaRemove.focus();
+    expect(firstQuotaRemove).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(document.activeElement).not.toBe(document.body);
+      expect(document.activeElement).toBe(answerQuotas.querySelector("[data-answer-quota-remove]"));
+    });
+
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(document.activeElement).not.toBe(document.body);
+      expect(within(answerQuotas).getByRole("button", { name: "Thêm mục" })).toHaveFocus();
+    });
+
+    const topicMatrix = document.querySelector<HTMLElement>("[data-tsa-topic-matrix]")!;
+    const firstTopicRemove = topicMatrix.querySelector<HTMLElement>("[data-topic-remove]")!;
+    firstTopicRemove.focus();
+    expect(firstTopicRemove).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(document.activeElement).not.toBe(document.body);
+      expect(document.activeElement).toBe(topicMatrix.querySelector("[data-topic-remove]"));
+    });
+
+    view.unmount();
+
+    const singleTopicParts = structuredClone(tsaTemplateWire("TSA_SUBJECT_HOA").structure.parts) as unknown as Wire[];
+    const hoaSec = (singleTopicParts[0]!.sections as Wire[])[0]!;
+    hoaSec.topicMatrix = [(hoaSec.topicMatrix as Wire[])[0]!];
+    bootTsa({ templateCode: "TSA_SUBJECT_HOA", parts: singleTopicParts });
+    openStructure(`?section=${hoaSec.id as string}`);
+    await screen.findByRole("heading", { name: tsaTexts.ui.rowsHeading });
+
+    const topicMatrixSingle = document.querySelector<HTMLElement>("[data-tsa-topic-matrix]")!;
+    const lastTopicRemove = topicMatrixSingle.querySelector<HTMLElement>("[data-topic-remove]")!;
+    lastTopicRemove.focus();
+    expect(lastTopicRemove).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(document.activeElement).not.toBe(document.body);
+      expect(within(topicMatrixSingle).getByRole("button", { name: "Thêm dòng chuyên đề" })).toHaveFocus();
+    });
   });
 });

@@ -367,3 +367,80 @@ describe("Kế hoạch dòng 1450: cảnh báo rời trang của vùng soạn đ
     expect(screen.getByRole("textbox", { name: "Số câu của mục 1" })).toHaveValue("1");
   });
 });
+
+describe("Hồi quy R1-2: xóa mục chỉ tiêu dạng giữ rawInputs các mục còn lại và dọn đúng mục bị xóa", () => {
+  it("Hóa Tỷ lệ %, có mục mới trống và mục đang gõ '37,55': xóa mục khác giữ nguyên chữ và lỗi, không PUT; xóa chính mục '37,55' thì hết lỗi và không rò sang mục sau", async () => {
+    const user = userEvent.setup({ delay: null });
+    const { parts, sectionId } = hoaParts({
+      unit: "PERCENT",
+      items: [
+        { answerType: "SHORT_ANSWER", value: 10, operator: "AT_LEAST", answerFormats: ["INTEGER", "DECIMAL", "FRACTION"] },
+        { answerType: "SINGLE_CHOICE", value: 30, operator: "EXACT" },
+        { answerType: "TRUE_FALSE", value: 20, operator: "AT_LEAST" },
+      ],
+    });
+    const { server } = bootTsa({ templateCode: "TSA_SUBJECT_HOA", parts });
+    openStructure(`?section=${sectionId}`);
+
+    await screen.findByRole("heading", { name: tsaTexts.ui.rowsHeading });
+    const region = document.querySelector<HTMLElement>("[data-tsa-answer-quotas]")!;
+
+    await user.click(within(region).getByRole("button", { name: "Thêm mục" }));
+    const newItemRow = within(document.querySelector<HTMLElement>('[data-answer-quota-item="3"]')!);
+    await user.click(newItemRow.getByRole("combobox", { name: "Toán tử của mục 4" }));
+    await user.click(screen.getByRole("option", { name: "Ít nhất" }));
+    expect(newItemRow.getByRole("textbox", { name: "Tỷ lệ % của mục 4" })).toHaveValue("");
+    expect(newItemRow.getByRole("alert")).toHaveTextContent("Nhập giá trị");
+
+    const item3Input = within(document.querySelector<HTMLElement>('[data-answer-quota-item="2"]')!).getByRole("textbox", {
+      name: "Tỷ lệ % của mục 3",
+    });
+    await user.clear(item3Input);
+    await user.type(item3Input, "37,55");
+    expect(item3Input).toHaveAttribute("aria-invalid", "true");
+    expect(within(document.querySelector<HTMLElement>('[data-answer-quota-item="2"]')!).getByRole("alert")).toHaveTextContent(
+      "Tỷ lệ tối đa một chữ số thập phân",
+    );
+
+    await user.click(within(region).getByRole("button", { name: "Xóa mục 2" }));
+
+    const survivingTyped = document.querySelector<HTMLElement>('[data-answer-quota-item="1"]')!;
+    const survivingTypedInput = within(survivingTyped).getByRole("textbox", { name: "Tỷ lệ % của mục 2" });
+    expect(survivingTypedInput).toHaveValue("37,55");
+    expect(survivingTypedInput).toHaveAttribute("aria-invalid", "true");
+    expect(within(survivingTyped).getByRole("alert")).toHaveTextContent("Tỷ lệ tối đa một chữ số thập phân");
+
+    const survivingEmpty = document.querySelector<HTMLElement>('[data-answer-quota-item="2"]')!;
+    const survivingEmptyInput = within(survivingEmpty).getByRole("textbox", { name: "Tỷ lệ % của mục 3" });
+    expect(survivingEmptyInput).toHaveValue("");
+    expect(survivingEmptyInput).toHaveAttribute("aria-invalid", "true");
+    expect(within(survivingEmpty).getByRole("alert")).toHaveTextContent("Nhập giá trị");
+
+    await user.click(screen.getByRole("button", { name: tsaTexts.ui.save }));
+    const { promise, resolve } = Promise.withResolvers<void>();
+    setTimeout(resolve, 50);
+    await promise;
+    expect(putCalls(server)).toHaveLength(0);
+
+    await user.type(survivingEmptyInput, "15");
+    expect(survivingEmptyInput).not.toHaveAttribute("aria-invalid");
+
+    await user.click(within(region).getByRole("button", { name: "Xóa mục 2" }));
+    expect(within(region).queryByText("Tỷ lệ tối đa một chữ số thập phân")).toBeNull();
+
+    const shiftedAfterRow = document.querySelector<HTMLElement>('[data-answer-quota-item="1"]')!;
+    const shiftedInput = within(shiftedAfterRow).getByRole("textbox", { name: "Tỷ lệ % của mục 2" });
+    expect(shiftedInput).toHaveValue("15");
+    expect(shiftedInput).not.toHaveAttribute("aria-invalid");
+    expect(within(shiftedAfterRow).queryByRole("alert")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: tsaTexts.ui.save }));
+    await waitFor(() => expect(putCalls(server)).toHaveLength(1));
+    const savedQuotas = (sectionsOf(putCalls(server)[0]!.body)[sectionId] as { answerQuotas: AnswerQuotas }).answerQuotas;
+    expect(savedQuotas.items).toHaveLength(2);
+    expect(savedQuotas.items).toMatchObject([
+      { answerType: "SHORT_ANSWER", value: 10 },
+      { answerType: "MATCHING", value: 15, operator: "AT_LEAST" },
+    ]);
+  });
+});
