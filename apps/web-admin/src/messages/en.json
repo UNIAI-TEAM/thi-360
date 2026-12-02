@@ -8085,6 +8085,7 @@
         "flexible": { "total": "Total sub-questions" },
         "setFields": {
           "invalidNumber": "Enter a whole number from 0",
+          "positiveNumber": "Enter a whole number from 1",
           "required": "Enter a number"
         },
         "positions": {

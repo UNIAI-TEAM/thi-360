@@ -8085,6 +8085,7 @@
         "flexible": { "total": "Tổng số câu con" },
         "setFields": {
           "invalidNumber": "Nhập số nguyên từ 0 trở lên",
+          "positiveNumber": "Nhập số nguyên từ 1 trở lên",
           "required": "Nhập số cho ô này"
         },
         "positions": {

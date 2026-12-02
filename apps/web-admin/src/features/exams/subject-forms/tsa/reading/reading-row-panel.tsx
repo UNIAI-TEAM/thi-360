@@ -43,8 +43,10 @@ function ReadingSetPanel({ block, section, rules, axes, labels, reference, rawIn
   const tTsa = useTranslations("exams.tsa");
   const outsideId = useId();
   const sizeFixedId = useId();
-  const gapsId = useId();
+  const typeGapId = useId();
+  const difficultyGapId = useId();
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [emptyBeforeInvalid, setEmptyBeforeInvalid] = useState<ReadonlySet<string>>(() => new Set());
   useSyncExternalStore(rawInputs.subscribe, rawInputs.getSnapshot, rawInputs.getSnapshot);
 
   const form = setFormOf(block);
@@ -61,7 +63,14 @@ function ReadingSetPanel({ block, section, rules, axes, labels, reference, rawIn
     else rawInputs.clear(section.id, block.id, field);
   };
   const rawText = (field: string) => rawInputs.get(section.id, block.id, field)?.text;
-  const clearRaw = () => RAW_FIELDS.forEach((field) => raw(field, null));
+  const clearRaw = () => {
+    RAW_FIELDS.forEach((field) => raw(field, null));
+    setEmptyBeforeInvalid(new Set());
+  };
+  const rawInvalidError = (field: string) =>
+    rawInputs.get(section.id, block.id, field)?.code === "invalidNumber" ? t("setFields.invalidNumber") : undefined;
+  const positiveError = (value: number | null) =>
+    block.omitted !== true && (value ?? 0) <= 0 ? t("setFields.positiveNumber") : undefined;
 
   const typed = conditions.filter((condition) => condition.answerType !== undefined);
   const rated = conditions.filter((condition) => condition.difficultyCode !== undefined);
@@ -91,6 +100,16 @@ function ReadingSetPanel({ block, section, rules, axes, labels, reference, rawIn
 
   const outside = issueAt("setSize");
   const sizeFixed = issueAt("childConditions");
+  const showOutsideAlert = Boolean(outside && form === "FIXED");
+  const showTypeGapAlert = coverage && typeGaps.length > 0;
+  const showDifficultyGapAlert = coverage && rateGaps.length > 0;
+  const setValue = readSetFields(block);
+  for (const key of SET_KEYS) {
+    const code = rawInputs.get(section.id, block.id, `set.${key}`)?.code;
+    if (code === "required" || (code === "invalidNumber" && emptyBeforeInvalid.has(`${block.id}:${key}`))) {
+      setValue[key] = null;
+    }
+  }
   const pending = pendingMapping(section, block.id);
   const pendingRules = (section.mapidRules ?? []).filter((rule) => rule.groupId === block.id && (rule.unresolved?.length ?? 0) > 0);
   const dropCode = (rule: MapidRule, code: string) =>
@@ -121,11 +140,12 @@ function ReadingSetPanel({ block, section, rules, axes, labels, reference, rawIn
 
       {form === "FIXED" && (
         <div data-form-field={COUNT_FIELD} className="grid grid-cols-[repeat(auto-fill,minmax(min(14rem,100%),1fr))] gap-4">
-          <FormField label={t("fixed.setCount")} required>
+          <FormField label={t("fixed.setCount")} required error={rawInvalidError("setCount") ?? positiveError(sets.count)}>
             {(controlProps) => (
               <BlockNumberInput
                 {...controlProps}
                 data-form-field="setCount"
+                maxLength={2}
                 value={sets.count ?? 0}
                 rawText={rawText("setCount")}
                 onInvalidChange={(invalid, value) => raw("setCount", invalid ? "invalidNumber" : null, value)}
@@ -133,11 +153,12 @@ function ReadingSetPanel({ block, section, rules, axes, labels, reference, rawIn
               />
             )}
           </FormField>
-          <FormField label={t("fixed.setSize")} required error={text(outside)}>
+          <FormField label={t("fixed.setSize")} required error={rawInvalidError("setSize") ?? positiveError(sets.size) ?? text(outside)}>
             {(controlProps) => (
               <BlockNumberInput
                 {...controlProps}
                 data-form-field="setSize"
+                maxLength={2}
                 value={sets.size ?? 0}
                 rawText={rawText("setSize")}
                 onInvalidChange={(invalid, value) => raw("setSize", invalid ? "invalidNumber" : null, value)}
@@ -155,14 +176,33 @@ function ReadingSetPanel({ block, section, rules, axes, labels, reference, rawIn
         <div data-form-field="setCountRange">
           <SetFields
             idPrefix={`${block.id}-set`}
-            value={readSetFields(block)}
+            value={setValue}
             errors={setErrors}
-            onInvalidChange={(field, invalid, value) => raw(`set.${field}`, invalid ? "invalidNumber" : null, value)}
+            onInvalidChange={(field, invalid, textValue) => {
+              const stateKey = `${block.id}:${field}`;
+              if (invalid) {
+                if (rawInputs.get(section.id, block.id, `set.${field}`)?.code === "required") {
+                  setEmptyBeforeInvalid((prev) => (prev.has(stateKey) ? prev : new Set([...prev, stateKey])));
+                }
+                raw(`set.${field}`, "invalidNumber", textValue);
+                return;
+              }
+              setEmptyBeforeInvalid((prev) => {
+                if (!prev.has(stateKey)) return prev;
+                const next = new Set(prev);
+                next.delete(stateKey);
+                return next;
+              });
+              raw(`set.${field}`, textValue.trim() === "" ? "required" : null, textValue);
+            }}
             onChange={(value) => {
               for (const key of SET_KEYS) {
                 const entry = rawInputs.get(section.id, block.id, `set.${key}`);
-                if (value[key] === null) raw(`set.${key}`, "required");
-                else if (entry?.code === "required") raw(`set.${key}`, null);
+                if (value[key] === null) {
+                  if (entry?.code !== "invalidNumber") raw(`set.${key}`, "required");
+                } else if (entry?.code === "required") {
+                  raw(`set.${key}`, null);
+                }
               }
               onBlockChange(setFieldsPatch(block, "RANGED", value));
             }}
@@ -172,7 +212,7 @@ function ReadingSetPanel({ block, section, rules, axes, labels, reference, rawIn
 
       {form === "FLEXIBLE" && (
         <div data-form-field={COUNT_FIELD}>
-          <FormField label={t("flexible.total")} required error={text(issueAt("questionCount"))}>
+          <FormField label={t("flexible.total")} required error={rawInvalidError(COUNT_FIELD) ?? text(issueAt("questionCount")) ?? positiveError(configuredCount(block))}>
             {(controlProps) => (
               <BlockNumberInput
                 {...controlProps}
@@ -221,20 +261,22 @@ function ReadingSetPanel({ block, section, rules, axes, labels, reference, rawIn
             reference={reference}
             subjectCode={section.subjectCode}
             errors={{ answerType: coverage ? gapPositions(typed) : new Set(), difficultyCode: coverage ? gapPositions(rated) : new Set() }}
-            outsideErrorId={outside ? outsideId : undefined}
+            outsideErrorId={showOutsideAlert ? outsideId : undefined}
+            typeErrorId={showTypeGapAlert ? typeGapId : undefined}
+            difficultyErrorId={showDifficultyGapAlert ? difficultyGapId : undefined}
             locked={false}
             onEdit={(position, change) => onBlockChange({ childConditions: editPosition(block.childConditions, position, change, rules) })}
             onRemove={(position) => onBlockChange({ childConditions: removePosition(block.childConditions, position) })}
           />
-          {outside && form === "FIXED" && (
+          {showOutsideAlert && (
             <p id={outsideId} role="alert" className="text-caption text-danger">
               {text(outside)}
             </p>
           )}
-          {coverage && (typeGaps.length > 0 || rateGaps.length > 0) && (
-            <div id={gapsId} role="alert" className="flex flex-col gap-1 text-caption text-danger">
-              {typeGaps.length > 0 && <p>{text(issueAt("childConditions.answerType"))}</p>}
-              {rateGaps.length > 0 && <p>{text(issueAt("childConditions.difficultyCode"))}</p>}
+          {(showTypeGapAlert || showDifficultyGapAlert) && (
+            <div role="alert" className="flex flex-col gap-1 text-caption text-danger">
+              {showTypeGapAlert && <p id={typeGapId}>{text(issueAt("childConditions.answerType"))}</p>}
+              {showDifficultyGapAlert && <p id={difficultyGapId}>{text(issueAt("childConditions.difficultyCode"))}</p>}
             </div>
           )}
           <p className="text-caption text-text-secondary" data-tsa-reading-skill-note>

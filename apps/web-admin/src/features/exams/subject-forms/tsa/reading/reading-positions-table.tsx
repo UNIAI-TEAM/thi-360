@@ -31,13 +31,15 @@ interface ReadingPositionsTableProps {
   errors: PositionErrors;
   /** Lỗi của hàng vượt cỡ, gắn vào ô vị trí của hàng. */
   outsideErrorId: string | undefined;
+  typeErrorId: string | undefined;
+  difficultyErrorId: string | undefined;
   onEdit: (position: number, change: PositionChange) => void;
   onRemove: (position: number) => void;
   locked: boolean;
 }
 
 /** Bảng điều kiện theo vị trí câu con của dòng chùm Đọc hiểu: kỹ năng (nhãn), dạng trả lời, độ khó, MAPID. */
-export function ReadingPositionsTable({ blockId, cells, types, difficulties, labels, reference, subjectCode, errors, outsideErrorId, onEdit, onRemove, locked }: ReadingPositionsTableProps) {
+export function ReadingPositionsTable({ blockId, cells, types, difficulties, labels, reference, subjectCode, errors, outsideErrorId, typeErrorId, difficultyErrorId, onEdit, onRemove, locked }: ReadingPositionsTableProps) {
   const t = useTranslations("exams.tsa.reading.positions");
   const typeLabel = useTypeLabel();
   const captionId = useId();
@@ -99,6 +101,7 @@ export function ReadingPositionsTable({ blockId, cells, types, difficulties, lab
                       <Select
                         aria-label={t("answerTypeAria", { position: n })}
                         aria-invalid={typeInvalid || undefined}
+                        aria-describedby={typeInvalid ? typeErrorId : undefined}
                         disabled={locked}
                         value={cell.answerType ?? ANY}
                         options={[{ value: ANY, label: t("anyType") }, ...types.map((type) => ({ value: type, label: typeLabel(type) }))]}
@@ -111,6 +114,7 @@ export function ReadingPositionsTable({ blockId, cells, types, difficulties, lab
                       <Select
                         aria-label={t("difficultyAria", { position: n })}
                         aria-invalid={difficultyInvalid || undefined}
+                        aria-describedby={difficultyInvalid ? difficultyErrorId : undefined}
                         disabled={locked}
                         value={cell.difficultyCode ?? ANY}
                         options={[{ value: ANY, label: t("anyDifficulty") }, ...difficulties.map((code) => ({ value: code, label: labels.difficulty(code) }))]}
