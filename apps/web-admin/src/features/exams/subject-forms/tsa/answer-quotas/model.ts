@@ -40,11 +40,14 @@ function valueProblem(value: number, unit: MatrixUnit): "negative" | "percent" |
   return value === 0 ? "zero" : null;
 }
 
-function isNumericItem(item: AnswerQuota, unit: MatrixUnit, count: number | null, minimum: number): boolean {
+/** Mục "Điền định lượng" (R-5): Trả lời ngắn, Ít nhất, tập định dạng không trống chỉ gồm định dạng số. */
+export function isNumericTerm(item: Pick<AnswerQuota, "answerType" | "operator" | "answerFormats">): boolean {
   const formats = item.answerFormats ?? [];
-  if (item.answerType !== "SHORT_ANSWER" || item.operator !== "AT_LEAST" || formats.length === 0 || !formats.every((format) => NUMERIC_FORMATS.includes(format))) {
-    return false;
-  }
+  return item.answerType === "SHORT_ANSWER" && item.operator === "AT_LEAST" && formats.length > 0 && formats.every((format) => NUMERIC_FORMATS.includes(format));
+}
+
+function isNumericItem(item: AnswerQuota, unit: MatrixUnit, count: number | null, minimum: number): boolean {
+  if (!isNumericTerm(item)) return false;
   if (unit === "PERCENT" && count === null) return item.value > 0;
   return (unit === "PERCENT" ? ceilPercent(item.value, count ?? 0) : item.value) >= minimum;
 }

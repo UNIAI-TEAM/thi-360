@@ -8332,6 +8332,7 @@
         },
         "quotas": {
           "title": "Chỉ tiêu dạng trả lời",
+          "numericTerm": "Điền định lượng",
           "unit": "Đơn vị: {unit}",
           "unitCount": "Số câu",
           "unitPercent": "Tỷ lệ %",

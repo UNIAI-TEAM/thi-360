@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Checkbox, ConfirmDialog, IconButton, Input, Select } from "@thi360/ui";
+import { Badge, Button, Checkbox, ConfirmDialog, IconButton, Input, Select } from "@thi360/ui";
 import { Plus, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
@@ -14,6 +14,7 @@ import {
   type AnswerQuotaIssue,
   type AnswerQuotaUnitDraft,
   answerQuotaIssues,
+  isNumericTerm,
   newItem,
   openUnitDraft,
   readUnitDraft,
@@ -227,6 +228,11 @@ function QuotaItemRow({
 
   return (
     <li className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-subtle/40 p-3" data-answer-quota-item={index} data-form-field={valueField(index)}>
+      {isNumericTerm(item) && (
+        <Badge className="self-start font-medium" data-answer-quota-numeric>
+          {t("numericTerm")}
+        </Badge>
+      )}
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex min-w-40 flex-col gap-1.5">
           <span className="text-caption text-text-secondary" aria-hidden>

@@ -8332,6 +8332,7 @@
         },
         "quotas": {
           "title": "Answer type quotas",
+          "numericTerm": "Numeric answer",
           "unit": "Unit: {unit}",
           "unitCount": "Questions",
           "unitPercent": "Percent",
