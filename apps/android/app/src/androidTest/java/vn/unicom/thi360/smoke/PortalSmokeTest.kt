@@ -548,19 +548,18 @@ class PortalSmokeTest {
                 }
 
                 matchSelectorTags.isNotEmpty() -> {
-                    matchSelectorTags.forEachIndexed { idx, selectorTag ->
-                        clickInItem(containerTag, selectorTag)
-                        waitForTag(QuestionTestTags.MATCH_PICKER_DIALOG)
-                        val optionTags = composeRule.onAllNodes(
-                            SemanticsMatcher("match picker option") { node ->
-                                node.config.getOrNull(SemanticsProperties.TestTag)
-                                    ?.startsWith(MATCH_PICKER_OPTION_PREFIX) == true
-                            },
-                        ).fetchSemanticsNodes().mapNotNull {
-                            it.config.getOrNull(SemanticsProperties.TestTag)
-                        }
-                        assertTrue("Expected matching picker options", optionTags.isNotEmpty())
-                        composeRule.onNodeWithTag(optionTags[idx % optionTags.size]).performClick()
+                    matchSelectorTags.forEach { slotTag ->
+                        val cardTags = findTaggedDescendants(
+                            composeRule.onAllNodes(
+                                hasAnyAncestor(hasTestTag(containerTag)),
+                                useUnmergedTree = true,
+                            ).fetchSemanticsNodes(),
+                            MATCH_CARD_PREFIX,
+                        )
+                        assertTrue("Expected matching tray cards", cardTags.isNotEmpty())
+                        clickInItem(containerTag, cardTags.first())
+                        composeRule.waitForIdle()
+                        clickInItem(containerTag, slotTag)
                         composeRule.waitForIdle()
                     }
                     answeredTypes.add("MATCHING")
@@ -1269,8 +1268,8 @@ class PortalSmokeTest {
         private const val CHOICE_OPTION_PREFIX = "question_choice_option_"
         private const val TF_TRUE_PREFIX = "question_tf_true_"
         private const val CLOZE_BLANK_PREFIX = "question_cloze_blank_"
-        private const val MATCH_SELECTOR_PREFIX = "question_match_selector_"
-        private const val MATCH_PICKER_OPTION_PREFIX = "question_match_picker_option_"
+        private const val MATCH_SELECTOR_PREFIX = "question_match_slot_"
+        private const val MATCH_CARD_PREFIX = "question_match_card_"
 
         private val REQUIRED_QUESTION_TYPES = setOf(
             "SINGLE_CHOICE",
