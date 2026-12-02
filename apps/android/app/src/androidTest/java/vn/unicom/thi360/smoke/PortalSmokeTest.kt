@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.EditText
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -557,9 +559,12 @@ class PortalSmokeTest {
                             MATCH_CARD_PREFIX,
                         )
                         assertTrue("Expected matching tray cards", cardTags.isNotEmpty())
-                        clickInItem(containerTag, cardTags.first())
+                        val cardTag = cardTags.first()
+                        scrollNodeIntoPlayerViewport(containerTag, cardTag)
+                        nodeInItem(containerTag, cardTag).performSemanticsAction(SemanticsActions.OnClick)
                         composeRule.waitForIdle()
-                        clickInItem(containerTag, slotTag)
+                        scrollNodeIntoPlayerViewport(containerTag, slotTag)
+                        nodeInItem(containerTag, slotTag).performSemanticsAction(SemanticsActions.OnClick)
                         composeRule.waitForIdle()
                     }
                     answeredTypes.add("MATCHING")

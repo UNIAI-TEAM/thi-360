@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -37,6 +40,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlin.math.roundToInt
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -105,7 +110,7 @@ class MatchingDragTest {
         }
     }
 
-    @Test
+    @Test(timeout = 45_000L)
     fun dragFromTrayToSlotAfterHold150ms() {
         val item = sampleItem()
         var answer by mutableStateOf<AnswerValue?>(null)
@@ -133,7 +138,7 @@ class MatchingDragTest {
         composeRule.onNodeWithTag(QuestionTestTags.matchCard("o2")).assertDoesNotExist()
     }
 
-    @Test
+    @Test(timeout = 45_000L)
     fun dragSlotToSlotSwapsInSingleEmission() {
         val item = sampleItem()
         var answer by mutableStateOf<AnswerValue?>(MatchingAnswer(linkedMapOf("m1" to "o2", "m2" to "o3")))
@@ -158,7 +163,7 @@ class MatchingDragTest {
         assertEquals(MatchingAnswer(linkedMapOf("m1" to "o3", "m2" to "o2")), emitted.single())
     }
 
-    @Test
+    @Test(timeout = 45_000L)
     fun dragSlotToTrayUnpairsAndDropOutsideKeepsPairs() {
         val item = sampleItem()
         var answer by mutableStateOf<AnswerValue?>(MatchingAnswer(linkedMapOf("m1" to "o1", "m2" to "o2")))
@@ -198,7 +203,7 @@ class MatchingDragTest {
         assertEquals(afterUnpair, answer)
     }
 
-    @Test
+    @Test(timeout = 45_000L)
     fun fastSwipeUnder150msScrollsWithoutLifting() {
         val item = sampleItem(leftCount = 6, rightCount = 6)
         var answer by mutableStateOf<AnswerValue?>(null)
@@ -243,7 +248,7 @@ class MatchingDragTest {
         cardNode.assertIsNotSelected()
     }
 
-    @Test
+    @Test(timeout = 45_000L)
     fun secondFingerDuringDragIsIgnored() {
         val item = sampleItem()
         var answer by mutableStateOf<AnswerValue?>(null)
@@ -285,7 +290,7 @@ class MatchingDragTest {
         assertEquals(MatchingAnswer(mapOf("m1" to "o1")), emitted.single())
     }
 
-    @Test
+    @Test(timeout = 45_000L)
     fun twoTapPlacesAndSwapsInSingleEmission() {
         val item = sampleItem()
         var answer by mutableStateOf<AnswerValue?>(null)
@@ -293,15 +298,21 @@ class MatchingDragTest {
 
         composeRule.setContent {
             DragTestHost {
-                QuestionView(
-                    item = item,
-                    answer = answer,
-                    mode = QuestionMode.Answering,
-                    onAnswer = {
-                        answer = it
-                        emitted.add(it)
-                    },
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    QuestionView(
+                        item = item,
+                        answer = answer,
+                        mode = QuestionMode.Answering,
+                        onAnswer = {
+                            answer = it
+                            emitted.add(it)
+                        },
+                    )
+                }
             }
         }
 
@@ -328,7 +339,7 @@ class MatchingDragTest {
         )
     }
 
-    @Test
+    @Test(timeout = 45_000L)
     fun talkBackSemanticsClickCustomActionsAndLiveRegion() {
         val item = sampleItem()
         var answer by mutableStateOf<AnswerValue?>(null)
@@ -394,7 +405,7 @@ class MatchingDragTest {
         assertTrue(slot2EmptyDesc.contains("Mục 2, chưa ghép"))
     }
 
-    @Test
+    @Test(timeout = 45_000L)
     fun lockWhileLiftedOnTimeUpBlocksDrop() {
         val item = sampleItem()
         val initialAnswer = MatchingAnswer(mapOf("m2" to "o2"))
@@ -424,6 +435,7 @@ class MatchingDragTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag(QuestionTestTags.matchCard("o1")).assertIsNotSelected()
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_LIVE_STATUS).assertDoesNotExist()
         composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m2")).performClick()
         composeRule.waitForIdle()
 
@@ -431,7 +443,7 @@ class MatchingDragTest {
         assertEquals(initialAnswer, answer)
     }
 
-    @Test
+    @Test(timeout = 45_000L)
     fun lockMidDragCancelsAndBlocksDrop() {
         val item = sampleItem()
         val initialAnswer = MatchingAnswer(mapOf("m2" to "o2"))
@@ -468,6 +480,7 @@ class MatchingDragTest {
         composeRule.runOnIdle { mode = QuestionMode.Locked }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(QuestionTestTags.MATCH_DRAG_OVERLAY).assertDoesNotExist()
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_LIVE_STATUS).assertDoesNotExist()
 
         composeRule.onRoot().performTouchInput {
             moveTo(slotBounds.center)
@@ -480,7 +493,7 @@ class MatchingDragTest {
         composeRule.onNodeWithTag(QuestionTestTags.matchCard("o1")).assertIsDisplayed().assertIsNotSelected()
     }
 
-    @Test
+    @Test(timeout = 45_000L)
     fun lockWhileLiftedOnTakeoverBlocksDrop() {
         val item = sampleItem()
         val initialAnswer = MatchingAnswer(mapOf("m2" to "o2"))
@@ -507,6 +520,7 @@ class MatchingDragTest {
         composeRule.runOnIdle { mode = QuestionMode.Locked }
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_LIVE_STATUS).assertDoesNotExist()
         composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m2")).performClick()
         composeRule.waitForIdle()
 
@@ -514,7 +528,7 @@ class MatchingDragTest {
         assertEquals(initialAnswer, answer)
     }
 
-    @Test
+    @Test(timeout = 45_000L)
     fun lockedFromStartBlocksAllInteractions() {
         val item = sampleItem()
         val initialAnswer = MatchingAnswer(mapOf("m1" to "o1"))
@@ -543,7 +557,7 @@ class MatchingDragTest {
         assertEquals(0, emitted.size)
     }
 
-    @Test
+    @Test(timeout = 45_000L)
     fun placeThenLockKeepsLastPlacedValue() {
         val item = sampleItem()
         var answer by mutableStateOf<AnswerValue?>(null)
@@ -574,6 +588,7 @@ class MatchingDragTest {
         composeRule.runOnIdle { mode = QuestionMode.Locked }
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_LIVE_STATUS).assertDoesNotExist()
         composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m2")).performClick()
         composeRule.waitForIdle()
 
@@ -581,9 +596,316 @@ class MatchingDragTest {
         assertEquals(MatchingAnswer(mapOf("m1" to "o1")), answer)
     }
 
+    @Test(timeout = 45_000L)
+    fun dragInLazyColumnMiddleDoesNotScrollListAndPairsCorrectly() {
+        val item = sampleItem(leftCount = 3, rightCount = 4)
+        var answer by mutableStateOf<AnswerValue?>(null)
+        val emitted = mutableListOf<AnswerValue>()
+        lateinit var listState: LazyListState
+
+        composeRule.setContent {
+            listState = rememberLazyListState()
+            DragTestHost {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(540.dp)
+                        .testTag("drag_lazy_list"),
+                ) {
+                    item { Box(Modifier.fillMaxWidth().height(120.dp)) }
+                    item {
+                        QuestionView(
+                            item = item,
+                            answer = answer,
+                            mode = QuestionMode.Answering,
+                            onAnswer = {
+                                answer = it
+                                emitted.add(it)
+                            },
+                        )
+                    }
+                    item { Box(Modifier.fillMaxWidth().height(400.dp)) }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val card2Center = composeRule.onNodeWithTag(QuestionTestTags.matchCard("o2")).fetchSemanticsNode().boundsInRoot.center
+        val slot1Center = composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m1")).fetchSemanticsNode().boundsInRoot.center
+        composeRule.onRoot().performTouchInput {
+            down(card2Center)
+            advanceEventTime(180L)
+            moveTo(slot1Center)
+            advanceEventTime(32L)
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, listState.firstVisibleItemIndex)
+        assertEquals(0, listState.firstVisibleItemScrollOffset)
+        assertEquals(1, emitted.size)
+        assertEquals(MatchingAnswer(mapOf("m1" to "o2")), emitted.single())
+    }
+
+    @Test(timeout = 45_000L)
+    fun holdTopTrayCardInMiddleOfLazyColumnDoesNotAutoScroll() {
+        val item = sampleItem(leftCount = 2, rightCount = 4)
+        var answer by mutableStateOf<AnswerValue?>(null)
+        val emitted = mutableListOf<AnswerValue>()
+        lateinit var listState: LazyListState
+
+        composeRule.setContent {
+            listState = rememberLazyListState()
+            DragTestHost {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(640.dp)
+                        .testTag("drag_lazy_list"),
+                ) {
+                    item { Box(Modifier.fillMaxWidth().height(260.dp)) }
+                    item {
+                        QuestionView(
+                            item = item,
+                            answer = answer,
+                            mode = QuestionMode.Answering,
+                            onAnswer = {
+                                answer = it
+                                emitted.add(it)
+                            },
+                        )
+                    }
+                    item { Box(Modifier.fillMaxWidth().height(500.dp)) }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle { runBlocking { listState.scrollToItem(0, 140) } }
+        composeRule.waitForIdle()
+        val initialIndex = listState.firstVisibleItemIndex
+        val initialOffset = listState.firstVisibleItemScrollOffset
+        assertTrue(initialOffset > 0)
+
+        val cardBounds = composeRule.onNodeWithTag(QuestionTestTags.matchCard("o1")).fetchSemanticsNode().boundsInRoot
+        val topTouch = Offset(cardBounds.center.x, cardBounds.top + 8f)
+        composeRule.onRoot().performTouchInput {
+            down(topTouch)
+            advanceEventTime(180L)
+            moveTo(topTouch + Offset(0f, 4f))
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(350L)
+        composeRule.waitForIdle()
+        composeRule.onRoot().performTouchInput { up() }
+        composeRule.waitForIdle()
+
+        assertEquals(initialIndex, listState.firstVisibleItemIndex)
+        assertEquals(initialOffset, listState.firstVisibleItemScrollOffset)
+        assertEquals(0, emitted.size)
+    }
+
+    @Test(timeout = 45_000L)
+    fun holdTopTrayCardOnPinnedTrayDoesNotAutoScrollUp() {
+        val item = sampleItem(leftCount = 8, rightCount = 4)
+        var answer by mutableStateOf<AnswerValue?>(null)
+        val emitted = mutableListOf<AnswerValue>()
+        lateinit var scrollState: ScrollState
+
+        composeRule.setContent {
+            scrollState = rememberScrollState()
+            DragTestHost {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(420.dp)
+                        .verticalScroll(scrollState)
+                        .testTag("drag_scroll_box"),
+                ) {
+                    QuestionView(
+                        item = item,
+                        answer = answer,
+                        mode = QuestionMode.Answering,
+                        onAnswer = {
+                            answer = it
+                            emitted.add(it)
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle { runBlocking { scrollState.scrollTo(220) } }
+        composeRule.waitForIdle()
+        val initialScroll = scrollState.value
+        assertTrue(initialScroll > 0)
+
+        val boxBounds = composeRule.onNodeWithTag("drag_scroll_box").fetchSemanticsNode().boundsInWindow
+        val trayBounds = composeRule.onNodeWithTag(QuestionTestTags.MATCH_TRAY).fetchSemanticsNode().boundsInWindow
+        assertTrue("Expected tray pinned near top of scroll box", trayBounds.top <= boxBounds.top + 24f)
+
+        val cardBounds = composeRule.onNodeWithTag(QuestionTestTags.matchCard("o1")).fetchSemanticsNode().boundsInRoot
+        val topTouch = Offset(cardBounds.center.x, cardBounds.top + 8f)
+        composeRule.onRoot().performTouchInput {
+            down(topTouch)
+            advanceEventTime(180L)
+            moveTo(topTouch + Offset(0f, 4f))
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(350L)
+        composeRule.waitForIdle()
+        composeRule.onRoot().performTouchInput { up() }
+        composeRule.waitForIdle()
+
+        assertEquals(initialScroll, scrollState.value)
+        assertEquals(0, emitted.size)
+    }
+
+    @Test(timeout = 45_000L)
+    fun dragNearBottomEdgeAutoScrollsToHiddenLastSlotAndPairs() {
+        val item = sampleItem(leftCount = 7, rightCount = 4)
+        var answer by mutableStateOf<AnswerValue?>(null)
+        val emitted = mutableListOf<AnswerValue>()
+        lateinit var listState: LazyListState
+
+        composeRule.setContent {
+            listState = rememberLazyListState()
+            DragTestHost {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(420.dp)
+                        .testTag("drag_lazy_list"),
+                ) {
+                    item { Box(Modifier.fillMaxWidth().height(40.dp)) }
+                    item {
+                        QuestionView(
+                            item = item,
+                            answer = answer,
+                            mode = QuestionMode.Answering,
+                            onAnswer = {
+                                answer = it
+                                emitted.add(it)
+                            },
+                        )
+                    }
+                    item { Box(Modifier.fillMaxWidth().height(120.dp)) }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val listBounds = composeRule.onNodeWithTag("drag_lazy_list").fetchSemanticsNode().boundsInRoot
+        val initialSlot7 = runCatching {
+            composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m7")).fetchSemanticsNode().boundsInRoot
+        }.getOrNull()
+        assertTrue(
+            "Expected slot m7 to start below viewport",
+            initialSlot7 == null || initialSlot7.top >= listBounds.bottom - 4f,
+        )
+
+        val cardBounds = composeRule.onNodeWithTag(QuestionTestTags.matchCard("o1")).fetchSemanticsNode().boundsInRoot
+        composeRule.onRoot().performTouchInput {
+            down(cardBounds.center)
+            advanceEventTime(180L)
+            moveTo(Offset(cardBounds.center.x, listBounds.bottom - 14f))
+        }
+        composeRule.waitForIdle()
+
+        var revealed = false
+        repeat(120) {
+            val slot7 = runCatching {
+                composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m7")).fetchSemanticsNode().boundsInRoot
+            }.getOrNull()
+            if (slot7 != null && slot7.bottom <= listBounds.bottom - 12f) {
+                revealed = true
+                return@repeat
+            }
+            composeRule.mainClock.advanceTimeBy(48L)
+            composeRule.waitForIdle()
+        }
+        assertTrue("Expected auto-scroll to reveal slot m7", revealed)
+
+        val slot7Center = composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m7")).fetchSemanticsNode().boundsInRoot.center
+        composeRule.onRoot().performTouchInput {
+            moveTo(slot7Center)
+            advanceEventTime(32L)
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, emitted.size)
+        assertEquals(MatchingAnswer(mapOf("m7" to "o1")), emitted.single())
+    }
+
+    @Test(timeout = 45_000L)
+    fun dragFromLowerSlotOntoPinnedTrayOverlappingSlot1UnpairsInsteadOfSwappingIntoSlot1() {
+        val item = sampleItem(leftCount = 7, rightCount = 4)
+        var answer by mutableStateOf<AnswerValue?>(MatchingAnswer(linkedMapOf("m1" to "o1", "m3" to "o2")))
+        val emitted = mutableListOf<AnswerValue>()
+        lateinit var scrollState: ScrollState
+
+        composeRule.setContent {
+            scrollState = rememberScrollState()
+            DragTestHost {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(540.dp)
+                        .verticalScroll(scrollState)
+                        .testTag("drag_scroll_box"),
+                ) {
+                    QuestionView(
+                        item = item,
+                        answer = answer,
+                        mode = QuestionMode.Answering,
+                        onAnswer = {
+                            answer = it
+                            emitted.add(it)
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val boxBounds = composeRule.onNodeWithTag("drag_scroll_box").fetchSemanticsNode().boundsInWindow
+        val trayInitial = composeRule.onNodeWithTag(QuestionTestTags.MATCH_TRAY).fetchSemanticsNode().boundsInWindow
+        val slot1Initial = composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m1")).fetchSemanticsNode().boundsInWindow
+        val targetScroll = (slot1Initial.center.y - (boxBounds.top + trayInitial.height / 2f)).roundToInt().coerceAtLeast(1)
+        composeRule.runOnIdle { runBlocking { scrollState.scrollTo(targetScroll) } }
+        composeRule.waitForIdle()
+
+        val trayBounds = composeRule.onNodeWithTag(QuestionTestTags.MATCH_TRAY).fetchSemanticsNode().boundsInWindow
+        val slot1BoundsInRoot = composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m1")).fetchSemanticsNode().boundsInRoot
+        val slot1BoundsInWindow = composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m1")).fetchSemanticsNode().boundsInWindow
+        assertTrue(
+            "Expected pinned tray ($trayBounds) to overlap slot m1 center (${slot1BoundsInWindow.center})",
+            trayBounds.contains(slot1BoundsInWindow.center),
+        )
+
+        val slot3Center = composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m3")).fetchSemanticsNode().boundsInRoot.center
+        composeRule.onRoot().performTouchInput {
+            down(slot3Center)
+            advanceEventTime(180L)
+            moveTo(slot1BoundsInRoot.center)
+            advanceEventTime(32L)
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, emitted.size)
+        assertEquals(MatchingAnswer(mapOf("m1" to "o1")), emitted.single())
+        composeRule.onNodeWithTag(QuestionTestTags.matchCard("o2")).assertIsDisplayed()
+    }
+
     private fun dragNodeToNode(fromTag: String, toTag: String) {
-        val fromNode = composeRule.onNodeWithTag(fromTag).also { it.performScrollTo() }
-        val toNode = composeRule.onNodeWithTag(toTag).also { it.performScrollTo() }
+        val fromNode = composeRule.onNodeWithTag(fromTag)
+        val toNode = composeRule.onNodeWithTag(toTag)
         val fromBounds = fromNode.fetchSemanticsNode().boundsInRoot
         val toBounds = toNode.fetchSemanticsNode().boundsInRoot
         composeRule.onRoot().performTouchInput {

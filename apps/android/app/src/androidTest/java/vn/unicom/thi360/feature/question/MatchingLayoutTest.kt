@@ -21,15 +21,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -88,7 +91,7 @@ class MatchingLayoutTest {
         reuseRight = false,
     )
 
-    @Test
+    @Test(timeout = 60_000L)
     fun narrow320dpAt200PercentFontScaleNoHorizontalOverflowAnd48dpTargets() {
         val item = layoutSampleItem()
         val initialAnswer = MatchingAnswer(mapOf("m1" to "o1"))
@@ -147,7 +150,7 @@ class MatchingLayoutTest {
         }
     }
 
-    @Test
+    @Test(timeout = 60_000L)
     fun tabletWideLayoutPlacesTrayToRightOfSlots() {
         val item = layoutSampleItem()
 
@@ -184,7 +187,7 @@ class MatchingLayoutTest {
         assertTrue("Expected tray within root right bound", trayBounds.right <= rootBounds.right + 1f)
     }
 
-    @Test
+    @Test(timeout = 60_000L)
     fun formulaAndImageRenderInTrayAndSlotWithoutSourceFallback() {
         val pngBytes = createSyntheticPng()
         val client = OkHttpClient.Builder()
@@ -264,6 +267,58 @@ class MatchingLayoutTest {
                     hasContentDescription("""\(\ce{H2SO4}\)""", substring = true),
             ).assertIsDisplayed()
 
+            val formulaCard = composeRule.onNodeWithTag(QuestionTestTags.matchCard("r1"))
+            formulaCard.performTouchInput {
+                down(center)
+                advanceEventTime(180L)
+                moveTo(center + Offset(0f, 36f))
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(QuestionTestTags.MATCH_DRAG_OVERLAY).assertIsDisplayed()
+            composeRule.onNode(
+                hasAnyAncestor(hasTestTag(QuestionTestTags.MATCH_DRAG_OVERLAY)) and
+                    hasContentDescription("""\(\ce{H2SO4}\)""", substring = true),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+            assertEquals(
+                0,
+                composeRule.onAllNodesWithTag(RichContentTestTags.FORMULA_FALLBACK, useUnmergedTree = true)
+                    .fetchSemanticsNodes().size,
+            )
+            formulaCard.performTouchInput {
+                moveTo(center)
+                up()
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(QuestionTestTags.MATCH_DRAG_OVERLAY).assertDoesNotExist()
+
+            val imageCard = composeRule.onNodeWithTag(QuestionTestTags.matchCard("r2"))
+            imageCard.performTouchInput {
+                down(center)
+                advanceEventTime(180L)
+                moveTo(center + Offset(0f, 36f))
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(QuestionTestTags.MATCH_DRAG_OVERLAY).assertIsDisplayed()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(
+                    hasTestTag(RichContentTestTags.IMAGE_CONTENT) and
+                        hasAnyAncestor(hasTestTag(QuestionTestTags.MATCH_DRAG_OVERLAY)),
+                    useUnmergedTree = true,
+                ).fetchSemanticsNodes().size == 1
+            }
+            composeRule.onNode(
+                hasTestTag(RichContentTestTags.IMAGE_CONTENT) and
+                    hasAnyAncestor(hasTestTag(QuestionTestTags.MATCH_DRAG_OVERLAY)),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+            imageCard.performTouchInput {
+                moveTo(center)
+                up()
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(QuestionTestTags.MATCH_DRAG_OVERLAY).assertDoesNotExist()
+
             composeRule.onNodeWithTag(QuestionTestTags.matchCard("r1")).performClick()
             composeRule.onNodeWithTag(QuestionTestTags.matchSlot("l1")).performClick()
             composeRule.onNodeWithTag(QuestionTestTags.matchCard("r2")).performClick()
@@ -294,7 +349,7 @@ class MatchingLayoutTest {
         }
     }
 
-    @Test
+    @Test(timeout = 120_000L)
     fun capturesPhoneAndTabletScreenshotsLightAndDarkForIdleHoldingAndLocked() {
         val item = layoutSampleItem()
         val basePairs = MatchingAnswer(linkedMapOf("m1" to "o2", "m2" to "o4"))
@@ -349,7 +404,7 @@ class MatchingLayoutTest {
         val outDir = QuestionAndroidTestSupport.outputDir("matching")
         val widths = listOf("phone" to 390.dp, "tablet" to 960.dp)
         val themes = listOf("light" to ThemeMode.LIGHT, "dark" to ThemeMode.DARK)
-        val states = listOf("idle", "holding", "locked")
+        val states = listOf("idle", "holding", "dragging", "locked")
         var count = 0
 
         for ((deviceLabel, widthDp) in widths) {
@@ -365,6 +420,22 @@ class MatchingLayoutTest {
                     if (stateLabel == "holding") {
                         composeRule.onNodeWithTag(QuestionTestTags.matchCard("o3")).performClick()
                         composeRule.waitForIdle()
+                    } else if (stateLabel == "dragging") {
+                        val cardNode = composeRule.onNodeWithTag(QuestionTestTags.matchCard("o3"))
+                        val cardBounds = cardNode.fetchSemanticsNode().boundsInRoot
+                        val slot3Bounds = composeRule.onNodeWithTag(QuestionTestTags.matchSlot("m3"))
+                            .fetchSemanticsNode().boundsInRoot
+                        val targetInCard = Offset(
+                            slot3Bounds.center.x - cardBounds.left,
+                            slot3Bounds.center.y - cardBounds.top,
+                        )
+                        cardNode.performTouchInput {
+                            down(center)
+                            advanceEventTime(180L)
+                            moveTo(targetInCard)
+                        }
+                        composeRule.waitForIdle()
+                        composeRule.onNodeWithTag(QuestionTestTags.MATCH_DRAG_OVERLAY).assertIsDisplayed()
                     } else if (stateLabel == "idle") {
                         composeRule.runOnIdle {
                             activeMode = QuestionMode.Answering
@@ -389,11 +460,18 @@ class MatchingLayoutTest {
                     if (stateLabel == "holding") {
                         composeRule.onNodeWithTag(QuestionTestTags.matchCard("o3")).performClick()
                         composeRule.waitForIdle()
+                    } else if (stateLabel == "dragging") {
+                        composeRule.onNodeWithTag(QuestionTestTags.matchCard("o3")).performTouchInput {
+                            moveTo(center)
+                            up()
+                        }
+                        composeRule.waitForIdle()
+                        composeRule.onNodeWithTag(QuestionTestTags.MATCH_DRAG_OVERLAY).assertDoesNotExist()
                     }
                 }
             }
         }
-        assertEquals(12, count)
+        assertEquals(16, count)
     }
 
     private fun createSyntheticPng(): ByteArray {

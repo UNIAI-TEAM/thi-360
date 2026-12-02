@@ -1,5 +1,11 @@
 package vn.unicom.thi360.feature.question
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
@@ -7,11 +13,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -24,8 +34,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -340,5 +352,383 @@ class MatchingQuestionTest {
             up()
         }
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun staleAnswerEchoDoesNotClobberNewerLocalPairs() {
+        val item = QuestionItem.Matching(
+            id = "stale-echo",
+            displayNo = 11,
+            stem = "<p>Ghép cặp</p>",
+            left = listOf(
+                MatchingSideItem("l1", "<p>Mục 1</p>"),
+                MatchingSideItem("l2", "<p>Mục 2</p>"),
+                MatchingSideItem("l3", "<p>Mục 3</p>"),
+            ),
+            right = listOf(
+                MatchingSideItem("r1", "<p>A</p>"),
+                MatchingSideItem("r2", "<p>B</p>"),
+                MatchingSideItem("r3", "<p>C</p>"),
+                MatchingSideItem("r4", "<p>D</p>"),
+            ),
+            reuseRight = false,
+        )
+        var answer by mutableStateOf<AnswerValue?>(null)
+        val emitted = mutableListOf<AnswerValue>()
+
+        composeRule.setContent {
+            QuestionTestHost {
+                QuestionView(
+                    item = item,
+                    answer = answer,
+                    mode = QuestionMode.Answering,
+                    onAnswer = { emitted.add(it) },
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        click(QuestionTestTags.matchCard("r1"))
+        click(QuestionTestTags.matchSlot("l1"))
+        click(QuestionTestTags.matchCard("r2"))
+        click(QuestionTestTags.matchSlot("l2"))
+        assertEquals(2, emitted.size)
+
+        composeRule.runOnIdle { answer = emitted[0] }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_COUNTER).assertTextEquals("Đã ghép 2/3 mục")
+        composeRule.onNodeWithTag(QuestionTestTags.matchSlot("l2"))
+            .assert(hasContentDescription("Mục 2, đã ghép b", substring = true))
+
+        click(QuestionTestTags.matchCard("r3"))
+        click(QuestionTestTags.matchSlot("l3"))
+        assertEquals(3, emitted.size)
+        assertEquals(
+            MatchingAnswer(linkedMapOf("l1" to "r1", "l2" to "r2", "l3" to "r3")),
+            emitted[2],
+        )
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_COUNTER).assertTextEquals("Đã ghép 3/3 mục")
+
+        composeRule.runOnIdle { answer = MatchingAnswer(mapOf("l1" to "r4")) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_COUNTER).assertTextEquals("Đã ghép 1/3 mục")
+        composeRule.onNodeWithTag(QuestionTestTags.matchSlot("l1"))
+            .assert(hasContentDescription("Mục 1, đã ghép d", substring = true))
+        composeRule.onNodeWithTag(QuestionTestTags.matchSlot("l2"))
+            .assert(hasContentDescription("Mục 2, chưa ghép", substring = true))
+    }
+
+    @Test
+    fun rejectedSaveBeforeLockRevertsDisplayedPairsToAuthoritativeAnswer() {
+        val item = QuestionItem.Matching(
+            id = "rejected-lock",
+            displayNo = 12,
+            stem = "<p>Ghép cặp</p>",
+            left = listOf(
+                MatchingSideItem("l1", "<p>Mục 1</p>"),
+                MatchingSideItem("l2", "<p>Mục 2</p>"),
+                MatchingSideItem("l3", "<p>Mục 3</p>"),
+            ),
+            right = listOf(
+                MatchingSideItem("r1", "<p>A</p>"),
+                MatchingSideItem("r2", "<p>B</p>"),
+                MatchingSideItem("r3", "<p>C</p>"),
+            ),
+            reuseRight = false,
+        )
+        val authoritative = MatchingAnswer(mapOf("l2" to "r2"))
+        var answer by mutableStateOf<AnswerValue?>(authoritative)
+        var mode by mutableStateOf<QuestionMode>(QuestionMode.Answering)
+        val emitted = mutableListOf<AnswerValue>()
+
+        composeRule.setContent {
+            QuestionTestHost {
+                QuestionView(
+                    item = item,
+                    answer = answer,
+                    mode = mode,
+                    onAnswer = { emitted.add(it) },
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        click(QuestionTestTags.matchCard("r1"))
+        click(QuestionTestTags.matchSlot("l1"))
+        assertEquals(1, emitted.size)
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_COUNTER).assertTextEquals("Đã ghép 2/3 mục")
+
+        composeRule.runOnIdle { mode = QuestionMode.Locked }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_COUNTER).assertTextEquals("Đã ghép 1/3 mục")
+        composeRule.onNodeWithTag(QuestionTestTags.matchSlot("l1"))
+            .assert(hasContentDescription("Mục 1, chưa ghép", substring = true))
+        composeRule.onNodeWithTag(QuestionTestTags.matchSlot("l2"))
+            .assert(hasContentDescription("Mục 2, đã ghép b", substring = true))
+        composeRule.onNodeWithTag(QuestionTestTags.matchCard("r1")).assertIsDisplayed()
+    }
+
+    @Test
+    fun lockWhileLiftedClearsLiveAnnouncementAndRemovesLiveRegion() {
+        val item = QuestionItem.Matching(
+            id = "lock-live",
+            displayNo = 13,
+            stem = "<p>Ghép cặp</p>",
+            left = listOf(
+                MatchingSideItem("l1", "<p>Mục 1</p>"),
+                MatchingSideItem("l2", "<p>Mục 2</p>"),
+            ),
+            right = listOf(
+                MatchingSideItem("r1", "<p>A</p>"),
+                MatchingSideItem("r2", "<p>B</p>"),
+            ),
+        )
+        var mode by mutableStateOf<QuestionMode>(QuestionMode.Answering)
+
+        composeRule.setContent {
+            QuestionTestHost {
+                QuestionView(
+                    item = item,
+                    answer = null,
+                    mode = mode,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        click(QuestionTestTags.matchCard("r1"))
+        composeRule.onNodeWithTag(QuestionTestTags.matchCard("r1")).assertIsSelected()
+        val liveWhileLifted = composeRule.onNodeWithTag(QuestionTestTags.MATCH_LIVE_STATUS)
+            .fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
+        assertTrue(liveWhileLifted.contains("Đang cầm"))
+
+        composeRule.runOnIdle { mode = QuestionMode.Locked }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_LIVE_STATUS).assertDoesNotExist()
+        composeRule.onNodeWithTag(QuestionTestTags.matchCard("r1")).assertIsNotSelected()
+
+        composeRule.runOnIdle { mode = QuestionMode.Answering }
+        composeRule.waitForIdle()
+
+        val liveAfterReopen = composeRule.onNodeWithTag(QuestionTestTags.MATCH_LIVE_STATUS)
+            .fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
+        assertFalse(liveAfterReopen.contains("Đang cầm"))
+    }
+
+    @Test(timeout = 10_000L)
+    fun secondFingerDuringDragDoesNotHangAndIsIgnored() {
+        val item = QuestionItem.Matching(
+            id = "multi-touch",
+            displayNo = 14,
+            stem = "<p>Ghép cặp</p>",
+            left = listOf(
+                MatchingSideItem("l1", "<p>Mục 1</p>"),
+                MatchingSideItem("l2", "<p>Mục 2</p>"),
+            ),
+            right = listOf(
+                MatchingSideItem("r1", "<p>A</p>"),
+                MatchingSideItem("r2", "<p>B</p>"),
+            ),
+        )
+        var answer by mutableStateOf<AnswerValue?>(null)
+        val emitted = mutableListOf<AnswerValue>()
+
+        composeRule.setContent {
+            QuestionTestHost {
+                QuestionView(
+                    item = item,
+                    answer = answer,
+                    mode = QuestionMode.Answering,
+                    onAnswer = {
+                        answer = it
+                        emitted.add(it)
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val card1Center = composeRule.onNodeWithTag(QuestionTestTags.matchCard("r1")).fetchSemanticsNode().boundsInRoot.center
+        val card2Center = composeRule.onNodeWithTag(QuestionTestTags.matchCard("r2")).fetchSemanticsNode().boundsInRoot.center
+        val slot1Center = composeRule.onNodeWithTag(QuestionTestTags.matchSlot("l1")).fetchSemanticsNode().boundsInRoot.center
+        val slot2Center = composeRule.onNodeWithTag(QuestionTestTags.matchSlot("l2")).fetchSemanticsNode().boundsInRoot.center
+
+        composeRule.onRoot().performTouchInput {
+            down(0, card1Center)
+            advanceEventTime(180L)
+            moveTo(0, card1Center + Offset(0f, 20f))
+            down(1, card2Center)
+            moveTo(1, slot2Center)
+            up(1)
+            moveTo(0, slot1Center)
+            advanceEventTime(32L)
+            up(0)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, emitted.size)
+        assertEquals(MatchingAnswer(mapOf("l1" to "r1")), emitted.single())
+    }
+
+    @Test(timeout = 10_000L)
+    fun lockMidDragDetachesPointerInputWithoutHangingAndBlocksDrop() {
+        val item = QuestionItem.Matching(
+            id = "lock-mid-drag-repro",
+            displayNo = 16,
+            stem = "<p>Ghép cặp</p>",
+            left = listOf(
+                MatchingSideItem("l1", "<p>Mục 1</p>"),
+                MatchingSideItem("l2", "<p>Mục 2</p>"),
+            ),
+            right = listOf(
+                MatchingSideItem("r1", "<p>A</p>"),
+                MatchingSideItem("r2", "<p>B</p>"),
+            ),
+        )
+        val initialAnswer = MatchingAnswer(mapOf("l2" to "r2"))
+        var answer by mutableStateOf<AnswerValue?>(initialAnswer)
+        var mode by mutableStateOf<QuestionMode>(QuestionMode.Answering)
+        val emitted = mutableListOf<AnswerValue>()
+
+        composeRule.setContent {
+            QuestionTestHost {
+                QuestionView(
+                    item = item,
+                    answer = answer,
+                    mode = mode,
+                    onAnswer = {
+                        answer = it
+                        emitted.add(it)
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val card1Center = composeRule.onNodeWithTag(QuestionTestTags.matchCard("r1")).fetchSemanticsNode().boundsInRoot.center
+        val slot1Center = composeRule.onNodeWithTag(QuestionTestTags.matchSlot("l1")).fetchSemanticsNode().boundsInRoot.center
+
+        composeRule.onRoot().performTouchInput {
+            down(card1Center)
+            advanceEventTime(180L)
+            moveTo(card1Center + Offset(0f, 24f))
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_DRAG_OVERLAY).assertIsDisplayed()
+
+        composeRule.runOnIdle { mode = QuestionMode.Locked }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_DRAG_OVERLAY).assertDoesNotExist()
+        composeRule.onNodeWithTag(QuestionTestTags.MATCH_LIVE_STATUS).assertDoesNotExist()
+
+        composeRule.onRoot().performTouchInput {
+            moveTo(slot1Center)
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, emitted.size)
+        assertEquals(initialAnswer, answer)
+        composeRule.onNodeWithTag(QuestionTestTags.matchCard("r1")).assertIsDisplayed().assertIsNotSelected()
+    }
+
+    @Test(timeout = 15_000L)
+    fun lazyColumnViewportPreventsFalseAutoScrollAndScrollsAtBottomEdge() {
+        val item = QuestionItem.Matching(
+            id = "lazy-viewport",
+            displayNo = 15,
+            stem = "<p>Ghép cặp</p>",
+            left = listOf(
+                MatchingSideItem("l1", "<p>Mục 1</p>"),
+                MatchingSideItem("l2", "<p>Mục 2</p>"),
+            ),
+            right = listOf(
+                MatchingSideItem("r1", "<p>A</p>"),
+                MatchingSideItem("r2", "<p>B</p>"),
+                MatchingSideItem("r3", "<p>C</p>"),
+                MatchingSideItem("r4", "<p>D</p>"),
+            ),
+        )
+        lateinit var listState: LazyListState
+        var answer by mutableStateOf<AnswerValue?>(null)
+
+        composeRule.setContent {
+            listState = rememberLazyListState()
+            QuestionTestHost {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(520.dp)
+                        .testTag("lazy_viewport"),
+                ) {
+                    item {
+                        Box(modifier = Modifier.fillMaxWidth().height(200.dp))
+                    }
+                    item {
+                        QuestionView(
+                            item = item,
+                            answer = answer,
+                            mode = QuestionMode.Answering,
+                            onAnswer = { answer = it },
+                        )
+                    }
+                    item {
+                        Box(modifier = Modifier.fillMaxWidth().height(400.dp))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            runBlocking { listState.scrollToItem(0, 80) }
+        }
+        composeRule.waitForIdle()
+        val initialIndex = listState.firstVisibleItemIndex
+        val initialOffset = listState.firstVisibleItemScrollOffset
+
+        val cardBounds = composeRule.onNodeWithTag(QuestionTestTags.matchCard("r1")).fetchSemanticsNode().boundsInRoot
+        val topTouchPoint = Offset(cardBounds.center.x, cardBounds.top + 8f)
+        composeRule.onRoot().performTouchInput {
+            down(topTouchPoint)
+            advanceEventTime(180L)
+            moveTo(topTouchPoint + Offset(0f, 4f))
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(300L)
+        composeRule.waitForIdle()
+        composeRule.onRoot().performTouchInput {
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(initialIndex, listState.firstVisibleItemIndex)
+        assertEquals(initialOffset, listState.firstVisibleItemScrollOffset)
+
+        val listBounds = composeRule.onNodeWithTag("lazy_viewport").fetchSemanticsNode().boundsInRoot
+        val cardBoundsAfter = composeRule.onNodeWithTag(QuestionTestTags.matchCard("r1")).fetchSemanticsNode().boundsInRoot
+        composeRule.onRoot().performTouchInput {
+            down(cardBoundsAfter.center)
+            advanceEventTime(180L)
+            moveTo(Offset(cardBoundsAfter.center.x, listBounds.bottom - 12f))
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(400L)
+        composeRule.waitForIdle()
+        composeRule.onRoot().performTouchInput {
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Expected auto-scroll at LazyColumn bottom edge, was index=${listState.firstVisibleItemIndex}, offset=${listState.firstVisibleItemScrollOffset}",
+            listState.firstVisibleItemIndex > initialIndex || listState.firstVisibleItemScrollOffset > initialOffset,
+        )
     }
 }

@@ -90,7 +90,7 @@ class MatchingRestoreTest {
         },
     )
 
-    @Test
+    @Test(timeout = 60_000L)
     fun stateRestorationTesterPreservesSavedPairsAndLiftedWithoutExtraOnAnswer() {
         val item = sampleItem()
         val restorationTester = StateRestorationTester(composeRule)
@@ -145,7 +145,7 @@ class MatchingRestoreTest {
         composeRule.onNodeWithTag(QuestionTestTags.matchCard("o3")).assertIsSelected()
     }
 
-    @Test
+    @Test(timeout = 60_000L)
     fun processDeathRestoreFromSavedAnswerPreservesPairsWithoutExtraOnAnswer() {
         val item = sampleItem()
         var persistedJson = ""
@@ -203,7 +203,7 @@ class MatchingRestoreTest {
         composeRule.onNodeWithTag(QuestionTestTags.matchCard("o2")).assertIsDisplayed().assertIsNotSelected()
     }
 
-    @Test
+    @Test(timeout = 60_000L)
     fun activityRecreatePreservesSavedPairsWithoutExtraOnAnswer() {
         val item = sampleItem()
         var persistedJson = ""
@@ -252,7 +252,7 @@ class MatchingRestoreTest {
             .assertTextEquals("Đã ghép 3/4 mục")
     }
 
-    @Test
+    @Test(timeout = 60_000L)
     fun orientationChangeLandscapeAndBackToPortraitPreservesSavedPairsWithoutExtraOnAnswer() {
         val item = sampleItem()
         var persistedJson = ""
