@@ -433,6 +433,13 @@
       "range": "Câu {from}–{to}",
       "ungrouped": "Câu hỏi khác"
     },
+    "shortage": {
+      "headline": "Đề chưa đủ câu ở <location></location>.",
+      "noDeduction": "Lượt của bạn không bị trừ.",
+      "position": "vị trí {position}",
+      "reasonLabel": "Lý do chưa chuẩn bị được đề",
+      "row": "dòng {rowNo}"
+    },
     "subjects": {
       "codes": {
         "ANH": "Tiếng Anh",

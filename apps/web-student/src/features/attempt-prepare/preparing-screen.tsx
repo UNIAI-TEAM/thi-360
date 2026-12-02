@@ -4,8 +4,8 @@ import { BrandLogo, Button, cn, focusRing } from "@thi360/ui";
 import { Clock, LoaderCircle, RotateCw, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { type AttemptStateLoader, type AttemptStateResponse, loadAttemptState } from "./api";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { type AttemptShortage, type AttemptStateLoader, type AttemptStateResponse, loadAttemptState } from "./api";
 
 export const PREPARING_FAST_POLL_MS = 1000;
 export const PREPARING_SLOW_POLL_MS = 5000;
@@ -32,6 +32,7 @@ export interface PreparingScreenProps {
   timing?: "PER_PART" | "SHARED";
   initialState?: "STARTING" | "ABORTED";
   initialAbortReason?: AttemptStateResponse["abortReason"] | null;
+  initialShortage?: AttemptShortage | null;
   pollState?: AttemptStateLoader;
   onReady: (attemptId: string) => void;
   onRetry?: () => Promise<void> | void;
@@ -49,6 +50,7 @@ export function PreparingScreen({
   timing,
   initialState = "STARTING",
   initialAbortReason = null,
+  initialShortage = null,
   pollState = loadAttemptState,
   onReady,
   onRetry,
@@ -57,12 +59,14 @@ export function PreparingScreen({
 }: PreparingScreenProps) {
   const t = useTranslations("attempt.waiting");
   const abortT = useTranslations("attempt.abortReasons");
+  const shortageT = useTranslations("attempt.shortage");
 
   const pollKey = `${attemptId}:${initialState}`;
   const [pollOutcome, setPollOutcome] = useState<{
     key: string;
     status: WaitingStatus;
     abortReason: AttemptStateResponse["abortReason"] | null;
+    shortage: AttemptShortage | null;
   } | null>(null);
 
   const status: WaitingStatus =
@@ -76,6 +80,12 @@ export function PreparingScreen({
       ? (initialAbortReason ?? null)
       : pollOutcome?.key === pollKey
         ? pollOutcome.abortReason
+        : null;
+  const shortage: AttemptShortage | null =
+    initialState === "ABORTED"
+      ? (initialShortage ?? null)
+      : pollOutcome?.key === pollKey
+        ? pollOutcome.shortage
         : null;
 
   const pollStateRef = useRef(pollState);
@@ -101,7 +111,7 @@ export function PreparingScreen({
         setPollOutcome((prev) =>
           prev?.key === pollKey && prev.status === "aborted"
             ? prev
-            : { key: pollKey, status: "busy", abortReason: null },
+            : { key: pollKey, status: "busy", abortReason: null, shortage: null },
         );
       }
     }, PREPARING_BUSY_THRESHOLD_MS);
@@ -126,6 +136,7 @@ export function PreparingScreen({
             key: pollKey,
             status: "aborted",
             abortReason: res.abortReason ?? null,
+            shortage: res.shortage ?? null,
           });
           return;
         }
@@ -146,7 +157,7 @@ export function PreparingScreen({
         setPollOutcome((prev) =>
           prev?.key === pollKey && prev.status === "aborted"
             ? prev
-            : { key: pollKey, status: "busy", abortReason: null },
+            : { key: pollKey, status: "busy", abortReason: null, shortage: null },
         );
         scheduleNext(PREPARING_SLOW_POLL_MS);
       } else {
@@ -166,22 +177,62 @@ export function PreparingScreen({
   const subtitle = [examKindLabel, scopeLabel].filter(Boolean).join(" · ");
   const hasMetadata = Boolean(firstPartName) || typeof firstPartDurationMinutes === "number";
   const reasonKey = abortReason && KNOWN_ABORT_REASONS.has(abortReason) ? abortReason : "generic";
+  const activeShortage =
+    abortReason === "GENERATION_FAILED" && shortage?.partName?.trim()
+      ? shortage
+      : null;
+
+  const renderShortageLocation = (item: AttemptShortage) => {
+    const segments: Array<{ key: string; node: ReactNode }> = [
+      {
+        key: "part",
+        node: <span data-exam-content>{item.partName.trim()}</span>,
+      },
+    ];
+    if (item.subjectName?.trim()) {
+      segments.push({
+        key: "subject",
+        node: <span data-exam-content>{item.subjectName.trim()}</span>,
+      });
+    }
+    if (typeof item.position === "number") {
+      segments.push({
+        key: "position",
+        node: <span>{shortageT("position", { position: item.position })}</span>,
+      });
+    } else if (typeof item.rowNo === "number") {
+      segments.push({
+        key: "row",
+        node: <span>{shortageT("row", { rowNo: item.rowNo })}</span>,
+      });
+    }
+    return (
+      <span>
+        {segments.map((segment, index) => (
+          <Fragment key={segment.key}>
+            {index > 0 ? " · " : null}
+            {segment.node}
+          </Fragment>
+        ))}
+      </span>
+    );
+  };
 
   return (
     <div className="min-h-screen bg-page text-text">
       <header className="border-b border-border bg-surface">
         <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <BrandLogo className="size-10" />
+            <BrandLogo className="size-10 shrink-0" />
             <div className="min-w-0">
               {examName ? (
-                <div data-exam-content className="truncate text-title font-semibold text-text">
+                <div data-exam-content className="line-clamp-2 break-words text-title font-semibold text-text">
                   {examName}
                 </div>
               ) : (
-                <div className="truncate text-title font-semibold text-text">{t("title")}</div>
+                <div className="line-clamp-2 break-words text-title font-semibold text-text">{t("title")}</div>
               )}
-              {subtitle && <div className="truncate text-caption text-text-muted">{subtitle}</div>}
+              {subtitle && <div className="line-clamp-2 break-words text-caption text-text-muted">{subtitle}</div>}
             </div>
           </div>
 
@@ -319,10 +370,24 @@ export function PreparingScreen({
 
             <div
               role="alert"
-              className="flex max-w-[440px] flex-col gap-1.5 rounded-xl border border-danger bg-danger-bg px-4 py-3 text-body text-text-secondary"
+              aria-label={shortageT("reasonLabel")}
+              className="flex w-full max-w-[440px] flex-col gap-1.5 rounded-xl border border-danger bg-danger-bg px-4 py-3 text-body text-text break-words"
             >
-              <span className="font-semibold text-danger">{abortT(reasonKey)}</span>
-              <span>{t("failedRefundNote")}</span>
+              {activeShortage ? (
+                <p>
+                  <span className="font-semibold text-danger">
+                    {shortageT.rich("headline", {
+                      location: () => renderShortageLocation(activeShortage),
+                    })}
+                  </span>{" "}
+                  <span>{shortageT("noDeduction")}</span>
+                </p>
+              ) : (
+                <>
+                  <span className="font-semibold text-danger">{abortT(reasonKey)}</span>
+                  <span>{t("failedRefundNote")}</span>
+                </>
+              )}
             </div>
 
             <div className="mt-1 flex flex-wrap justify-center gap-3">
