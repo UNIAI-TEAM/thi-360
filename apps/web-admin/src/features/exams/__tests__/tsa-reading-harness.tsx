@@ -3,6 +3,7 @@ import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { expect } from "vitest";
 import type { ContentReference } from "@/features/content/types";
 import en from "@/messages/en.json";
+import vi from "@/messages/vi.json";
 import { renderWithProviders } from "@/test/render";
 import { ExamStructureView } from "../components/exam-structure-view";
 import { EXAM_ID, type FakeServer } from "./fake-exams-server";
@@ -11,6 +12,9 @@ import { bootTsa, patchTsaReference, tsaTemplateWire } from "./tsa-payload-harne
 import tsaTexts from "./fixtures/tsa-reference-texts.json";
 
 const TSA_DIFFICULTIES = new Set(tsaTexts.difficulties.map((item) => item.code));
+
+/** Tên nút Sửa dòng của bảng dòng, phần đứng trước tên dòng. */
+const editRowLabel = (messages: typeof vi) => new RegExp(`^${messages.exams.subjectForm.rows.table.editAria.split("{")[0]!.trim()}`);
 
 /** Danh mục tham chiếu của bài TSA: chỉ các mức độ khó của TSA (danh mục chung của fixture có mã khác trùng tên). */
 export function tsaReadingReference(reference: ContentReference, locale: "vi" | "en"): ContentReference {
@@ -39,7 +43,7 @@ export async function openReadingRow(parts: Wire[] = readingParts(), locale: "vi
   const user = userEvent.setup();
   await screen.findByRole("heading", { name: locale === "vi" ? tsaTexts.ui.rowsHeading : "Question rows" });
   const row = document.querySelector<HTMLElement>(`[data-form-row='${blockId}']`)!;
-  await user.click(within(row).getByRole("button", { name: locale === "vi" ? /^Sửa dòng/ : /^Edit row/ }));
+  await user.click(within(row).getByRole("button", { name: editRowLabel(locale === "vi" ? vi : en) }));
   const editorRoot = await waitFor(() => {
     const element = document.querySelector<HTMLElement>(`[data-form-row-editor='${blockId}']`);
     expect(element).not.toBeNull();
