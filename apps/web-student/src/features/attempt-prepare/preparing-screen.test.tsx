@@ -553,4 +553,106 @@ describe("PreparingScreen", () => {
     expect(idempotencyKeys[1]).not.toBe(idempotencyKeys[0]);
     expect(await screen.findByRole("heading", { level: 1, name: "Đang chuẩn bị đề" })).toBeInTheDocument();
   });
+
+  it("lượt mới sau Thử lại (STARTING rồi ABORTED GENERATION_TIMEOUT) không còn nhãn thiếu câu của lượt trước", async () => {
+    vi.useRealTimers();
+    const user = userEvent.setup();
+
+    const prepare: AttemptPrepareResponse = {
+      entitlementId: "ent-tsa-retry-timeout",
+      examId: "exam-tsa-1",
+      examCode: "TSA-FULL-01",
+      examName: "Đề TSA chuẩn",
+      examKind: { id: "k-tsa", code: "TSA", nameVi: "TSA", nameEn: "TSA" },
+      scope: "FULL",
+      buildMode: "STANDARD",
+      timing: "PER_PART",
+      durationMinutes: 150,
+      navigationMode: "SEQUENTIAL",
+      attemptsLeft: 2,
+      servingStatus: "PUBLISHED",
+      omittedGroups: [],
+      parts: [
+        {
+          partCode: "TOAN",
+          ord: 0,
+          name: "Tư duy Toán học",
+          required: true,
+          choiceTiming: "NONE",
+          durationMinutes: 60,
+          questionCount: 40,
+          maxPoints: 40,
+        },
+      ],
+      afterStartChoices: [],
+      answerFormats: ["SINGLE_CHOICE"],
+    };
+
+    const idempotencyKeys: string[] = [];
+    const onStartAttempt = vi.fn(
+      async (_body: unknown, idempotencyKey: string): Promise<StartAttemptResponse> => {
+        idempotencyKeys.push(idempotencyKey);
+        if (idempotencyKeys.length === 1) {
+          return {
+            attemptId: "att-tsa-prev",
+            state: "ABORTED",
+            abortReason: "GENERATION_FAILED",
+            resumed: false,
+            retryable: true,
+            shortage: {
+              partName: "Tư duy Toán học",
+              position: 26,
+            },
+          };
+        }
+        return {
+          attemptId: "att-tsa-next",
+          state: "STARTING",
+          resumed: false,
+          retryable: false,
+        };
+      },
+    );
+
+    const pollAttemptState = vi.fn(async (attemptId: string): Promise<AttemptStateResponse> => ({
+      attemptId,
+      state: "ABORTED",
+      abortReason: "GENERATION_TIMEOUT",
+      retryable: true,
+      serverNow: "2026-12-02T10:02:00Z",
+    }));
+
+    renderWithProviders(
+      <PrepareView
+        entitlementId="ent-tsa-retry-timeout"
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadPrepare={async () => prepare}
+        onStartAttempt={onStartAttempt}
+        pollAttemptState={pollAttemptState}
+        navigate={vi.fn()}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Bắt đầu bài thi" }));
+    const firstAlert = await screen.findByRole("alert", { name: viMessages.attempt.shortage.reasonLabel });
+    expect(firstAlert).toHaveTextContent("Đề chưa đủ câu ở Tư duy Toán học · vị trí 26. Lượt của bạn không bị trừ.");
+
+    await user.click(screen.getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(idempotencyKeys).toHaveLength(2));
+    expect(idempotencyKeys[1]).not.toBe(idempotencyKeys[0]);
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Đang chuẩn bị đề" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/Đề chưa đủ câu|vị trí 26/)).toBeNull();
+
+    await waitFor(() => expect(pollAttemptState).toHaveBeenCalledWith("att-tsa-next"), { timeout: 3000 });
+    const nextAlert = await screen.findByRole(
+      "alert",
+      { name: viMessages.attempt.shortage.reasonLabel },
+      { timeout: 3000 },
+    );
+    expect(nextAlert).toHaveTextContent(viMessages.attempt.abortReasons.GENERATION_TIMEOUT);
+    expect(nextAlert).toHaveTextContent(viMessages.attempt.waiting.failedRefundNote);
+    expect(nextAlert.textContent).not.toMatch(/Đề chưa đủ câu|vị trí 26|Tư duy Toán học/);
+  });
 });
