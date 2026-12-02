@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -7,8 +7,11 @@ import { renderWithProviders } from "@/test/render";
 import r16Cases from "../../../../../../contracts/exam-structure/cases/r16-unit.json";
 import { mapParts } from "../api-mapping";
 import { BlockMatrixEditor } from "../components/block-matrix-editor";
+import { OVER_BUDGET } from "../difficulty-budget";
 import { createRawInputStore } from "../subject-forms/raw-input-store";
 import { RowListForm } from "../subject-forms/row-list-form";
+import { openDraft, readDraft, typeCell } from "../subject-forms/tsa/matrix-unit/draft";
+import { MATRIX_UNIT_FIELD } from "../subject-forms/tsa/matrix-unit/matrix-unit-editor";
 import { rowDifficultyGate } from "../subject-forms/tsa/matrix-unit/r16-gate";
 import type { BlockMatrix, ExamSection } from "../types";
 import { block, part as buildPart, section as buildSection } from "./subject-form-builders";
@@ -123,6 +126,40 @@ function renderMathWithTarget(initial: ExamSection) {
   }
   renderWithProviders(<Harness />);
   return { section: () => latest, rawInputs };
+}
+
+function renderMathWithControl(initial: ExamSection) {
+  const rawInputs = createRawInputStore();
+  let latest = initial;
+  let updateExternal: ((updater: (current: ExamSection) => ExamSection) => void) | null = null;
+  function Harness() {
+    const [section, setSection] = useState(initial);
+    latest = section;
+    updateExternal = setSection;
+    const partData = buildPart("p-math", [section]);
+    return (
+      <RowListForm
+        context={{ part: partData, option: null, section, location: { partId: "p-math", optionId: null, sectionId: section.id } }}
+        subjectName="Toán học"
+        axes={MATH_AXES}
+        labels={MATH_LABELS}
+        reference={mathReference()}
+        onChange={(update) => setSection(update)}
+        onTarget={(target) => setSection((current) => ({ ...current, questionCount: target }))}
+        examId="exam-tsa"
+        examKind="TSA"
+        rawInputs={rawInputs}
+        rules={TSA_RULES}
+        scope="SUBJECT"
+      />
+    );
+  }
+  renderWithProviders(<Harness />);
+  return {
+    section: () => latest,
+    rawInputs,
+    setSection: (updater: (current: ExamSection) => ExamSection) => act(() => updateExternal!(updater)),
+  };
 }
 
 async function openReference(user: UserEvent): Promise<HTMLElement> {
@@ -509,7 +546,11 @@ describe("AC-4: Vùng soạn đơn vị ma trận TSA (KIND_PANELS thật)", () 
     const refDraft = await openReference(user);
     const draftPercent = await openDraftByConfirm(user, matrixUnitContainer("SUBJECT", refDraft), "Tỷ lệ %");
     await fillDraftDimension(user, draftPercent, "GRADE", [["Lớp 11", "37,55"]]);
-    expect(within(draftPercent).getByText("Tỷ lệ chỉ nhận tối đa một chữ số thập phân.")).toBeInTheDocument();
+    const draftAlert = within(draftPercent).getByRole("alert");
+    expect(draftAlert).toHaveTextContent("Tỷ lệ chỉ nhận tối đa một chữ số thập phân.");
+    const draftGrade11 = within(draftPercent).getByRole("textbox", { name: /^Khối lớp Lớp 11,/ });
+    expect(draftAlert.id).toBeTruthy();
+    expect(draftGrade11.getAttribute("aria-describedby")).toContain(draftAlert.id);
     expect(within(draftPercent).getByRole("button", { name: "Áp dụng" })).toBeDisabled();
     await user.click(within(draftPercent).getByRole("button", { name: "Hủy" }));
     cleanup();
@@ -535,7 +576,11 @@ describe("AC-4: Vùng soạn đơn vị ma trận TSA (KIND_PANELS thật)", () 
     const rowDiffCell = within(rowEditor).getByRole("textbox", { name: "Thông hiểu · tỷ lệ phần trăm" });
     await user.clear(rowDiffCell);
     await user.type(rowDiffCell, "37,55");
-    expect(rowEditor.querySelector("[data-tenth-error]")).toHaveTextContent("Tỷ lệ chỉ nhận tối đa một chữ số thập phân.");
+    const tenthErrorEl = rowEditor.querySelector<HTMLElement>("[data-tenth-error]")!;
+    expect(tenthErrorEl).toHaveTextContent("Tỷ lệ chỉ nhận tối đa một chữ số thập phân.");
+    expect(tenthErrorEl).toHaveAttribute("role", "alert");
+    expect(tenthErrorEl.id).toBeTruthy();
+    expect(rowDiffCell.getAttribute("aria-describedby")).toContain(tenthErrorEl.id);
     expect(rowDiffCell).toHaveAttribute("aria-invalid", "true");
     expect(blockingOf(pctRender.section(), pctRender.rawInputs).filter((issue) => issue.code === "PERCENT_DECIMALS").length).toBeGreaterThanOrEqual(2);
     cleanup();
@@ -563,11 +608,13 @@ describe("AC-4: Vùng soạn đơn vị ma trận TSA (KIND_PANELS thật)", () 
     }
     renderWithProviders(<BcaHarness />);
     const bcaCell = screen.getByRole("textbox", { name: "Lớp 11 · tỷ lệ phần trăm" });
+    const bcaDescribedByBefore = bcaCell.getAttribute("aria-describedby");
     await user.clear(bcaCell);
     await user.type(bcaCell, "37,55");
     expect(bcaCell).toHaveValue("37,55");
     expect(bcaCell).not.toHaveAttribute("aria-invalid");
     expect(document.querySelector("[data-tenth-error]")).toBeNull();
+    expect(bcaCell.getAttribute("aria-describedby")).toBe(bcaDescribedByBefore);
     expect(bcaMatrix.byGrade.find((item) => item.code === "G11")?.value).toBe(37.55);
   });
 
@@ -629,5 +676,208 @@ describe("AC-4: Vùng soạn đơn vị ma trận TSA (KIND_PANELS thật)", () 
     expect(within(reference).getByRole("textbox", { name: "Khối lớp: Lớp 10, tỷ lệ" })).toHaveValue("15");
     expect(within(reference).getByRole("textbox", { name: "Khối lớp: Lớp 11, tỷ lệ" })).toHaveValue("38");
     expect(within(reference).getByRole("textbox", { name: "Khối lớp: Lớp 12, tỷ lệ" })).toHaveValue("47");
+  });
+
+  describe("R1-4: khóa công tắc và tắt Áp dụng khi mẫu số null hoặc <= 0", () => {
+    it("readDraft trả canApply=false khi mẫu số môn hoặc dòng là null hoặc 0", () => {
+      const sec = customMathSection({ rowDifficulty: [["TH", 5]] });
+      let subjectDraft = openDraft(sec, { kind: "SUBJECT" });
+      subjectDraft = typeCell(subjectDraft, "GRADE", "G10", "15");
+      subjectDraft = typeCell(subjectDraft, "GRADE", "G11", "37.5");
+      subjectDraft = typeCell(subjectDraft, "GRADE", "G12", "47.5");
+      subjectDraft = typeCell(subjectDraft, "DIFFICULTY", "NB", "10");
+      subjectDraft = typeCell(subjectDraft, "DIFFICULTY", "TH", "42.5");
+      subjectDraft = typeCell(subjectDraft, "DIFFICULTY", "VD", "35");
+      subjectDraft = typeCell(subjectDraft, "DIFFICULTY", "VDC", "12.5");
+
+      expect(readDraft(subjectDraft, sec, 40, MATH_AXES).canApply).toBe(true);
+      expect(readDraft(subjectDraft, sec, null, MATH_AXES).canApply).toBe(false);
+      expect(readDraft(subjectDraft, sec, 0, MATH_AXES).canApply).toBe(false);
+
+      let rowDraft = openDraft(sec, { kind: "ROW", blockId: "b-sc" });
+      rowDraft = typeCell(rowDraft, "DIFFICULTY", "VD", "100");
+      const zeroRowSec: ExamSection = {
+        ...sec,
+        blocks: sec.blocks.map((item) => (item.id === "b-sc" ? { ...item, questionCount: 0 } : item)),
+      };
+      const unresolvedRowSec: ExamSection = {
+        ...sec,
+        blocks: [
+          { ...sec.blocks[0]!, questionCount: null, questionPercent: 50 },
+          { ...sec.blocks[1]!, questionCount: null, questionPercent: 40 },
+          ...sec.blocks.slice(2).map((item) => ({ ...item, questionCount: null, questionPercent: 0 })),
+        ],
+      };
+      expect(readDraft(rowDraft, zeroRowSec, 40, MATH_AXES).canApply).toBe(false);
+      expect(readDraft(rowDraft, unresolvedRowSec, 40, MATH_AXES).canApply).toBe(false);
+    });
+
+    it("mẫu số môn null hoặc 0 khóa công tắc đơn vị; xóa trắng hay gõ 0 mục tiêu khi vùng soạn đang mở tắt Áp dụng ngay", async () => {
+      const user = userEvent.setup();
+      renderMathWithTarget(customMathSection({ questionCount: null }));
+      let ref = await openReference(user);
+      for (const radio of within(matrixUnitContainer("SUBJECT", ref)).getAllByRole("radio")) {
+        expect(radio).toBeDisabled();
+      }
+      cleanup();
+
+      renderMathWithTarget(customMathSection({ questionCount: 0 }));
+      ref = await openReference(user);
+      for (const radio of within(matrixUnitContainer("SUBJECT", ref)).getAllByRole("radio")) {
+        expect(radio).toBeDisabled();
+      }
+      cleanup();
+
+      renderMathWithTarget(customMathSection({ questionCount: 40 }));
+      ref = await openReference(user);
+      const draft = await openDraftByConfirm(user, matrixUnitContainer("SUBJECT", ref), "Tỷ lệ %");
+      await fillDraftDimension(user, draft, "GRADE", [
+        ["Lớp 10", "15"],
+        ["Lớp 11", "37,5"],
+        ["Lớp 12", "47,5"],
+      ]);
+      await fillDraftDimension(user, draft, "DIFFICULTY", [
+        ["Nhận biết", "10"],
+        ["Thông hiểu", "42,5"],
+        ["Vận dụng", "35"],
+        ["Vận dụng cao", "12,5"],
+      ]);
+      const applyButton = within(draft).getByRole("button", { name: "Áp dụng" });
+      expect(applyButton).toBeEnabled();
+
+      const targetInput = screen.getByTestId("subject-target-input");
+      await user.clear(targetInput);
+      expect(within(draft).getByTestId("matrix-unit-denominator")).toHaveTextContent("Chưa có mẫu số");
+      expect(applyButton).toBeDisabled();
+
+      await user.type(targetInput, "0");
+      expect(within(draft).getByTestId("matrix-unit-denominator")).toHaveTextContent("Chưa có mẫu số");
+      expect(applyButton).toBeDisabled();
+
+      await user.clear(targetInput);
+      await user.type(targetInput, "40");
+      expect(within(draft).getByTestId("matrix-unit-denominator")).toHaveTextContent("Mẫu số 40 câu");
+      expect(applyButton).toBeEnabled();
+    });
+
+    it("mẫu số dòng chưa giải (tổng tỷ lệ dòng 90 %) hoặc bằng 0 khóa công tắc đơn vị của dòng", async () => {
+      const user = userEvent.setup();
+      const base = customMathSection({ rowDifficulty: [["TH", 5]] });
+      const unresolvedSec: ExamSection = {
+        ...base,
+        blocks: [
+          { ...base.blocks[0]!, questionCount: null, questionPercent: 50 },
+          { ...base.blocks[1]!, questionCount: null, questionPercent: 40 },
+          { ...base.blocks[2]!, questionCount: null, questionPercent: 0 },
+          { ...base.blocks[3]!, questionCount: null, questionPercent: 0 },
+        ],
+      };
+      renderMath(unresolvedSec);
+      await user.click(openRow("b-sc"));
+      let editor = document.querySelector<HTMLElement>('[data-form-row-editor="b-sc"]')!;
+      for (const radio of within(matrixUnitContainer("ROW", editor)).getAllByRole("radio")) {
+        expect(radio).toBeDisabled();
+      }
+      cleanup();
+
+      const zeroSec: ExamSection = {
+        ...base,
+        blocks: base.blocks.map((item) => (item.id === "b-sc" ? { ...item, questionCount: 0 } : item)),
+      };
+      renderMath(zeroSec);
+      await user.click(openRow("b-sc"));
+      editor = document.querySelector<HTMLElement>('[data-form-row-editor="b-sc"]')!;
+      for (const radio of within(matrixUnitContainer("ROW", editor)).getAllByRole("radio")) {
+        expect(radio).toBeDisabled();
+      }
+    });
+  });
+
+  describe("R1-3 phần 2 & 3: dọn OVER_BUDGET khi Áp dụng và tự đóng vùng soạn khi rời CUSTOM hoặc xóa ma trận", () => {
+    it("Áp dụng ở ma trận dòng xóa OVER_BUDGET cũ, không để useAcceptWhenAllowed ghi đè số vừa Áp dụng", async () => {
+      const user = userEvent.setup();
+      const { section, rawInputs } = renderMath(customMathSection({ rowDifficulty: [["TH", 5]] }));
+
+      await user.click(openRow("b-sc"));
+      const editor = document.querySelector<HTMLElement>('[data-form-row-editor="b-sc"]')!;
+      const rowThInput = within(editor).getByRole("textbox", { name: "Thông hiểu · số câu" });
+      await user.clear(rowThInput);
+      await user.type(rowThInput, "18");
+      expect(rawInputs.list().some((entry) => entry.blockId === "b-sc" && entry.code === OVER_BUDGET)).toBe(true);
+
+      const draft = await openDraftByConfirm(user, matrixUnitContainer("ROW", editor), "Tỷ lệ %");
+      await fillDraftDimension(user, draft, "DIFFICULTY", [
+        ["Nhận biết", "15"],
+        ["Thông hiểu", "25"],
+        ["Vận dụng", "60"],
+      ]);
+      await user.click(within(draft).getByRole("button", { name: "Áp dụng" }));
+
+      expect(rawInputs.list().filter((entry) => entry.blockId === "b-sc" && entry.code === OVER_BUDGET)).toEqual([]);
+      expect(section().blocks[0]?.matrix?.unit).toBe("PERCENT");
+      expect(section().blocks[0]?.matrix?.byDifficulty).toEqual([
+        { code: "NB", value: 15 },
+        { code: "TH", value: 25 },
+        { code: "VD", value: 60 },
+      ]);
+    });
+
+    it("Áp dụng ở ma trận môn xóa OVER_BUDGET cũ và giữ nguyên tỷ lệ vừa Áp dụng", async () => {
+      const user = userEvent.setup();
+      const { section, rawInputs } = renderMath(customMathSection({ rowDifficulty: [["TH", 5]] }));
+      const ref = await openReference(user);
+
+      const subjectThInput = within(ref).getByRole("textbox", { name: "Độ khó: Thông hiểu, số câu" });
+      await user.clear(subjectThInput);
+      await user.type(subjectThInput, "3");
+      expect(rawInputs.list().some((entry) => entry.blockId === null && entry.code === OVER_BUDGET)).toBe(true);
+
+      const draft = await openDraftByConfirm(user, matrixUnitContainer("SUBJECT", ref), "Tỷ lệ %");
+      await fillDraftDimension(user, draft, "GRADE", [
+        ["Lớp 10", "15"],
+        ["Lớp 11", "37,5"],
+        ["Lớp 12", "47,5"],
+      ]);
+      await fillDraftDimension(user, draft, "DIFFICULTY", [
+        ["Nhận biết", "10"],
+        ["Thông hiểu", "17"],
+        ["Vận dụng", "60"],
+        ["Vận dụng cao", "13"],
+      ]);
+      await user.click(within(draft).getByRole("button", { name: "Áp dụng" }));
+
+      expect(rawInputs.list().filter((entry) => entry.blockId === null && entry.code === OVER_BUDGET)).toEqual([]);
+      expect(section().matrix?.unit).toBe("PERCENT");
+      expect(section().matrix?.byDifficulty.find((item) => item.code === "TH")?.value).toBe(17);
+    });
+
+    it("vùng soạn ma trận môn tự đóng và dọn MATRIX_UNIT khi chuyển sang POSITION hoặc ma trận thành null (môn vốn null vẫn mở được)", async () => {
+      const user = userEvent.setup();
+      const control = renderMathWithControl(customMathSection());
+      let ref = await openReference(user);
+      await openDraftByConfirm(user, matrixUnitContainer("SUBJECT", ref), "Tỷ lệ %");
+      expect(ref.querySelector("[data-matrix-unit-draft]")).not.toBeNull();
+      expect(control.rawInputs.get("sec-toan", null, MATRIX_UNIT_FIELD)).not.toBeNull();
+
+      control.setSection((current) => ({ ...current, layoutMode: "POSITION", matrix: null }));
+      await waitFor(() => expect(ref.querySelector("[data-matrix-unit-draft]")).toBeNull());
+      expect(control.rawInputs.get("sec-toan", null, MATRIX_UNIT_FIELD)).toBeNull();
+      cleanup();
+
+      const customControl = renderMathWithControl(customMathSection());
+      ref = await openReference(user);
+      await openDraftByConfirm(user, matrixUnitContainer("SUBJECT", ref), "Tỷ lệ %");
+      expect(customControl.rawInputs.get("sec-toan", null, MATRIX_UNIT_FIELD)).not.toBeNull();
+
+      customControl.setSection((current) => ({ ...current, matrix: null }));
+      await waitFor(() => expect(ref.querySelector("[data-matrix-unit-draft]")).toBeNull());
+      expect(customControl.rawInputs.get("sec-toan", null, MATRIX_UNIT_FIELD)).toBeNull();
+      cleanup();
+
+      renderMathWithControl(customMathSection({ sectionMatrix: null }));
+      ref = await openReference(user);
+      const nullStartDraft = await openDraftByConfirm(user, matrixUnitContainer("SUBJECT", ref), "Tỷ lệ %");
+      expect(nullStartDraft).toBeInTheDocument();
+    });
   });
 });

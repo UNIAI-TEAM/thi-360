@@ -2,11 +2,13 @@
 
 import { Button, ConfirmDialog, Input, cn } from "@thi360/ui";
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { ChoiceCardGroup } from "../../../components/create-exam-fields";
+import { OVER_BUDGET } from "../../../difficulty-budget";
 import type { MatrixUnit } from "../../../types";
 import type { KindPanelProps } from "../../kind-panel-types";
-import { applyDraft, currentMatrix, type DraftCell, type DraftDimension, type MatrixTarget, type MatrixUnitDraft, openDraft, readDraft, typeCell } from "./draft";
+import { TARGET_FIELD } from "../../subject-target-field";
+import { applyDraft, currentMatrix, type DraftCell, type DraftDimension, type MatrixTarget, type MatrixUnitDraft, openDraft, readDraft, targetDenominator, typeCell } from "./draft";
 
 /** Mã nhập dở của vùng soạn: chặn lưu và cảnh báo rời trang khi vùng soạn còn mở (R-15). */
 export const MATRIX_UNIT_RAW_CODE = "MATRIX_UNIT";
@@ -26,9 +28,30 @@ export function MatrixUnitEditor({ target, section, count, axes, labels, rawInpu
   const groupId = useId();
   const [confirming, setConfirming] = useState(false);
   const [draft, setDraft] = useState<MatrixUnitDraft | null>(null);
+  const [draftHadMatrix, setDraftHadMatrix] = useState(false);
   const blockId = target.kind === "ROW" ? target.blockId : null;
-  const unit: MatrixUnit = currentMatrix(section, target)?.unit ?? "COUNT";
-  const reading = useMemo(() => (draft ? readDraft(draft, section, count, axes) : null), [draft, section, count, axes]);
+  const matrix = currentMatrix(section, target);
+  const unit: MatrixUnit = matrix?.unit ?? "COUNT";
+  const targetInvalid = useSyncExternalStore(
+    rawInputs.subscribe,
+    () => rawInputs.get(section.id, null, TARGET_FIELD) !== null,
+    () => false,
+  );
+  const effectiveCount = targetInvalid ? null : count;
+  const denominator = targetDenominator(section, target, effectiveCount);
+  const invalidDenominator = denominator === null || denominator <= 0;
+  // Vùng soạn ma trận môn chỉ tồn tại ở bố cục CUSTOM (chuyển sang POSITION hoặc mất ma trận phải tự đóng và dọn MATRIX_UNIT).
+  const isPositionLayout =
+    target.kind === "SUBJECT" &&
+    (section.layoutMode === "POSITION" || (section.layoutMode === undefined && section.blocks.some((block) => block.positionRow === true)));
+  if (draft !== null && target.kind === "SUBJECT" && (isPositionLayout || (draftHadMatrix && matrix === null))) {
+    setDraft(null);
+    setDraftHadMatrix(false);
+  }
+  if (confirming && (invalidDenominator || isPositionLayout)) {
+    setConfirming(false);
+  }
+  const reading = useMemo(() => (draft ? readDraft(draft, section, effectiveCount, axes) : null), [draft, section, effectiveCount, axes]);
   const open = draft !== null;
 
   useEffect(() => {
@@ -39,12 +62,26 @@ export function MatrixUnitEditor({ target, section, count, axes, labels, rawInpu
 
   const unitName = (value: MatrixUnit) => t(value === "PERCENT" ? "unitPercent" : "unitCount");
   const number = (value: number) => format.number(value, { maximumFractionDigits: 1 });
-  const close = () => setDraft(null);
+  const close = () => {
+    setDraft(null);
+    setDraftHadMatrix(false);
+  };
+  const clearOverBudget = () => {
+    for (const entry of rawInputs.list()) {
+      if (entry.sectionId === section.id && entry.blockId === blockId && entry.code === OVER_BUDGET) {
+        rawInputs.clear(entry.sectionId, entry.blockId, entry.field);
+      }
+    }
+  };
   const apply = () => {
-    if (!draft) return;
+    if (!draft || !reading?.canApply) return;
+    // Dọn các ô vượt ngân sách cũ của cùng bảng trước khi đổi đơn vị để useAcceptWhenAllowed không ghi đè số vừa Áp dụng.
+    clearOverBudget();
     // Đọc lại trên bản đang soạn mới nhất (mục tiêu có thể vừa đổi ở đầu môn): chỉ thay khi vẫn đạt mọi phép kiểm.
     onChange((current) => {
-      const latest = readDraft(draft, current, current.questionCount ?? count, axes);
+      const latestInvalid = rawInputs.get(current.id, null, TARGET_FIELD) !== null;
+      const latestCount = latestInvalid ? null : (current.questionCount ?? count);
+      const latest = readDraft(draft, current, latestCount, axes);
       return latest.canApply ? applyDraft(current, draft, latest) : current;
     });
     close();
@@ -58,8 +95,9 @@ export function MatrixUnitEditor({ target, section, count, axes, labels, rawInpu
         legend={target.kind === "SUBJECT" ? t("legendSubject") : t("legendRow")}
         name={`${groupId}-unit`}
         value={unit}
-        disabled={open}
+        disabled={open || invalidDenominator || isPositionLayout}
         onChange={(next: MatrixUnit) => {
+          if (invalidDenominator || isPositionLayout) return;
           if (next !== unit) setConfirming(true);
         }}
         options={[
@@ -76,6 +114,8 @@ export function MatrixUnitEditor({ target, section, count, axes, labels, rawInpu
         cancelLabel={t("cancel")}
         onConfirm={() => {
           setConfirming(false);
+          if (invalidDenominator || isPositionLayout) return;
+          setDraftHadMatrix(matrix !== null);
           setDraft(openDraft(section, target));
         }}
       />
@@ -90,7 +130,7 @@ export function MatrixUnitEditor({ target, section, count, axes, labels, rawInpu
               {t("draftTitle", { unit: unitName(draft.unit) })}
             </h4>
             <span className="text-caption text-text-muted" data-testid="matrix-unit-denominator">
-              {reading.denominator === null ? t("denominatorUnknown") : t("denominator", { count: reading.denominator })}
+              {reading.denominator === null || reading.denominator <= 0 ? t("denominatorUnknown") : t("denominator", { count: reading.denominator })}
             </span>
           </div>
           <p className="text-caption text-text-secondary">{t("draftHint")}</p>
@@ -205,7 +245,7 @@ function DraftCellRow({ idPrefix, cell, label, title, percent, onType }: { idPre
         )}
       </div>
       {cell.problem && (
-        <p id={errorId} className="text-caption text-danger">
+        <p id={errorId} role="alert" className="text-caption text-danger">
           {t(`problem.${cell.problem}`)}
         </p>
       )}

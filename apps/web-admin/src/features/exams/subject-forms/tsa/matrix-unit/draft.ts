@@ -124,9 +124,14 @@ export function withMatrix(section: ExamSection, target: MatrixTarget, matrix: B
   return { ...section, blocks: section.blocks.map((block) => (block.id === target.blockId ? { ...block, matrix } : block)) };
 }
 
+/** Mẫu số của ma trận đích: mục tiêu của môn hoặc số câu sau quy đổi của dòng. */
+export function targetDenominator(section: ExamSection, target: MatrixTarget, count: number | null): number | null {
+  return target.kind === "SUBJECT" ? count : resolveCounts(section, count).of(target.blockId);
+}
+
 /** `count`: mục tiêu của môn (môn nhiều trường hợp: số lớn nhất). */
 export function readDraft(draft: MatrixUnitDraft, section: ExamSection, count: number | null, axes: MatrixAxes): DraftReading {
-  const denominator = draft.target.kind === "SUBJECT" ? count : resolveCounts(section, count).of(draft.target.blockId);
+  const denominator = targetDenominator(section, draft.target, count);
   const grades = readDimension("GRADE", axes.grades, draft.grades, draft.unit, denominator);
   const difficulties = readDimension("DIFFICULTY", axes.difficulties, draft.difficulties, draft.unit, denominator);
   const matrix = buildMatrix(currentMatrix(section, draft.target), draft.unit, grades, difficulties);
@@ -138,8 +143,9 @@ export function readDraft(draft: MatrixUnitDraft, section: ExamSection, count: n
       .filter((block) => block.omitted !== true && takes(block.matrix, after.of(block.id), breach.difficultyCode))
       .map((block) => block.id),
   }));
+  const hasDenominator = denominator !== null && denominator > 0;
   const cellsValid = [grades, difficulties].every((dimension) => !dimension.percentTotalInvalid && dimension.cells.every((cell) => cell.problem === null));
-  return { denominator, dimensions: [grades, difficulties], matrix, breaches, canApply: cellsValid && breaches.length === 0 };
+  return { denominator, dimensions: [grades, difficulties], matrix, breaches, canApply: hasDenominator && cellsValid && breaches.length === 0 };
 }
 
 function takes(matrix: BlockMatrix | null, count: number | null, code: string): boolean {
