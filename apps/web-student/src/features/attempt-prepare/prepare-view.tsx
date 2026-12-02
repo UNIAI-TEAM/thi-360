@@ -889,7 +889,11 @@ function PopulatedPrepareContent({
                       key={fmt}
                       className="inline-flex h-7 items-center rounded-full bg-subtle px-3 text-caption font-medium text-text-secondary"
                     >
-                      {KNOWN_ANSWER_FORMATS.has(fmt) ? t(`answerFormats.${fmt}`) : fmt}
+                      {fmt === "MATCHING" && prepare.scoringPresentation?.matchingLabel === "DRAG_DROP"
+                        ? tsa("types.DRAG_DROP")
+                        : KNOWN_ANSWER_FORMATS.has(fmt)
+                          ? t(`answerFormats.${fmt}`)
+                          : fmt}
                     </li>
                   ))}
                 </ul>

@@ -91,6 +91,11 @@ describe("màn chuẩn bị TSA (AC-2, AC-6)", () => {
     const viWholeItemNote = screen.getByText(/đúng trọn câu mới được điểm/i);
     expect(viWholeItemNote).toHaveTextContent("Đúng/Sai");
     expect(viWholeItemNote).toHaveTextContent("Kéo thả");
+    const viFormatsList = within(viStructure)
+      .getByText(viMessages.prepare.answerFormatsLabel)
+      .parentElement!.querySelector("ul") as HTMLElement;
+    expect(within(viFormatsList).getByText("Kéo thả")).toBeInTheDocument();
+    expect(within(viFormatsList).queryByText("Ghép đôi")).toBeNull();
     viView.unmount();
 
     const { container } = renderWithProviders(
@@ -129,6 +134,11 @@ describe("màn chuẩn bị TSA (AC-2, AC-6)", () => {
     const enWholeItemNote = screen.getByText(/full credit only when every part is correct/i);
     expect(enWholeItemNote).toHaveTextContent("True/False");
     expect(enWholeItemNote).toHaveTextContent("Drag and drop");
+    const enFormatsList = within(enStructure)
+      .getByText(enMessages.prepare.answerFormatsLabel)
+      .parentElement!.querySelector("ul") as HTMLElement;
+    expect(within(enFormatsList).getByText("Drag and drop")).toBeInTheDocument();
+    expect(within(enFormatsList).queryByText("Matching")).toBeNull();
     expectNoVietnameseOutsideExamContent(container);
   });
 
@@ -260,6 +270,12 @@ describe("màn chuẩn bị TSA (AC-2, AC-6)", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Fixture TSA-1a891649" })).toBeInTheDocument();
     expect(screen.getByText(viMessages.prepare.timing.PER_PART.description)).toBeInTheDocument();
     expect(screen.queryByText(/đúng trọn câu mới được điểm/i)).toBeNull();
+    const viStructure = screen.getByRole("region", { name: "Cấu trúc bài thi" });
+    const viFormatsList = within(viStructure)
+      .getByText(viMessages.prepare.answerFormatsLabel)
+      .parentElement!.querySelector("ul") as HTMLElement;
+    expect(within(viFormatsList).getByText("Ghép đôi")).toBeInTheDocument();
+    expect(within(viFormatsList).queryByText("Kéo thả")).toBeNull();
     viView.unmount();
 
     renderWithProviders(
@@ -274,5 +290,11 @@ describe("màn chuẩn bị TSA (AC-2, AC-6)", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Fixture TSA-1a891649" })).toBeInTheDocument();
     expect(screen.getByText(enMessages.prepare.timing.PER_PART.description)).toBeInTheDocument();
     expect(screen.queryByText(/full credit only when every part is correct/i)).toBeNull();
+    const enStructure = screen.getByRole("region", { name: "Exam structure" });
+    const enFormatsList = within(enStructure)
+      .getByText(enMessages.prepare.answerFormatsLabel)
+      .parentElement!.querySelector("ul") as HTMLElement;
+    expect(within(enFormatsList).getByText("Matching")).toBeInTheDocument();
+    expect(within(enFormatsList).queryByText("Drag and drop")).toBeNull();
   });
 });
