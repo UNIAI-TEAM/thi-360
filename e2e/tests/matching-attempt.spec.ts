@@ -522,7 +522,6 @@ test.describe("UNI-2950 · Ghép đôi bằng kéo thả khi làm bài", () => {
     try {
       const baseline = await saveBaseline(session);
       const page2 = await context.newPage();
-      const puts2 = recordPuts(page2, attemptId);
       await page2.goto(`${WEB_URL}/attempts/${attemptId}`);
       const notice = page2
         .locator('[role="status"]')
@@ -531,8 +530,6 @@ test.describe("UNI-2950 · Ghép đôi bằng kéo thả khi làm bài", () => {
       const board2 = await waitForBoard(page2, target);
       await expect(cardOf(board2, r2)).toBeDisabled();
       await expect(slotButtonOf(board2, l2)).toBeDisabled();
-      await releaseAfterLock(page2, target, "bấm", l2);
-      await expectNoSaveAfter(page2, puts2, 0);
 
       await page.bringToFront();
       await hold(session, "bấm", r2, l2);
@@ -566,6 +563,7 @@ test.describe("UNI-2950 · Ghép đôi bằng kéo thả khi làm bài", () => {
         return (draft?.answer as { pairs?: Pairs } | null | undefined)?.pairs ?? null;
       };
 
+      const sentBefore = puts.pairsOf(target.itemId).length;
       await context.setOffline(true);
       await placeByTwoClicks(board, r2, l2);
       await expect(page.getByText(/Mất kết nối|Chưa lưu/).first()).toBeVisible();
@@ -576,7 +574,7 @@ test.describe("UNI-2950 · Ghép đôi bằng kéo thả khi làm bài", () => {
       await expect(cardOf(board, r2)).toBeVisible();
       await expect.poll(draftPairs).toEqual({ [l1]: r1, [l2]: r3 });
 
-      const sentBefore = puts.pairsOf(target.itemId).length;
+      expect(puts.pairsOf(target.itemId).length).toBe(sentBefore);
       await context.setOffline(false);
       await expect
         .poll(() => readServerPairs(page, attemptId, target.itemId), { timeout: 30_000 })

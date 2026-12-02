@@ -361,6 +361,7 @@ test.describe("Ma trận hiển thị 8 ô cho màn chuẩn bị & làm bài (AC
           await expectMatrixClean(page, "player-matching", cell);
           await board.screenshot({
             path: path.join(visualDir(), `player-matching-board-${cellLabel(cell)}.png`),
+            style: "header { position: static !important; }",
           });
         } finally {
           await context.close();
