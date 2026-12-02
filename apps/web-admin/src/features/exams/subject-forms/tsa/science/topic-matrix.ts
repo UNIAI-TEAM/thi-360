@@ -7,7 +7,6 @@ import type { ExamSection, QuotaEnforcement, TopicMatrixRow } from "../../../typ
  */
 
 export const TOPIC_MATRIX_FIELD = "topicMatrix";
-export const topicRowField = (rowId: string) => `${TOPIC_MATRIX_FIELD}:${rowId}`;
 
 export const enforcementOf = (row: Pick<TopicMatrixRow, "enforcement">): QuotaEnforcement => row.enforcement ?? "REQUIRED";
 

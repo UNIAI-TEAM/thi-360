@@ -449,8 +449,7 @@ test.describe("Form Khoa học TSA (T15)", () => {
     expect(failures, "mọi ô của ma trận phải sạch").toEqual([]);
   });
 
-  // D-118: chờ T17 gộp phần đọc ?field
-  test.fixme("D-118: mở ?section=<LY>&field=topicMatrix:<rowId> đặt tiêu điểm vào dòng chuyên đề thứ hai", async ({ context, page }) => {
+  test("D-118: mở ?section=<LY>&field=topicMatrix:<rowId> đặt tiêu điểm vào dòng chuyên đề thứ hai", async ({ context, page }) => {
     await loginAdmin(context, "vi");
     const admin = await openAdmin();
     const { id, sectionId } = await createScienceExam(
@@ -468,6 +467,8 @@ test.describe("Form Khoa học TSA (T15)", () => {
     expect(rowId).toBeTruthy();
 
     await page.goto(`${ADMIN_URL}/exams/${id}/structure?section=${sectionId}&field=${encodeURIComponent(`topicMatrix:${rowId!}`)}`);
-    await expect(page.locator(`tr[data-topic-row="${rowId!}"]`)).toBeFocused();
+    const target = page.locator(`tr[data-topic-row="${rowId!}"]`);
+    await expect(target.getByRole("textbox", { name: "Tên chuyên đề ở dòng 2" })).toBeFocused({ timeout: 20_000 });
+    expect(await target.evaluate((row) => row.contains(document.activeElement))).toBe(true);
   });
 });

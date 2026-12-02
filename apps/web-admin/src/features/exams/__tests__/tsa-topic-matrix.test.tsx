@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { focusFormTarget, topicMatrixField } from "../subject-forms/navigation";
 import type { TopicMatrixRow } from "../types";
 import {
   fillInput,
@@ -184,16 +185,16 @@ describe("AC-3 (TSA AC 27, 84, 93 phần form): bảng chuyên đề Khoa học 
     await pressSave(run21.server, run21.user, run21.sectionId, false);
   });
 
-  it("D-118: mỗi dòng có data-form-field='topicMatrix:<rowId>', tabindex='-1' và nhận tiêu điểm qua focus()", async () => {
+  it("D-118: mỗi dòng có data-form-field='topicMatrix:<rowId>'; đích lỗi của dòng đặt tiêu điểm vào ô đầu của đúng dòng", async () => {
     await openScience({ templateCode: "TSA_PART_SCIENCE", subjectCode: "LY" });
     const rows = [...document.querySelectorAll<HTMLElement>("tbody tr[data-topic-row]")];
     expect(rows).toHaveLength(11);
     for (const tr of rows) {
       const rowId = tr.dataset.topicRow!;
-      expect(tr).toHaveAttribute("data-form-field", `topicMatrix:${rowId}`);
-      expect(tr).toHaveAttribute("tabindex", "-1");
-      tr.focus();
-      expect(document.activeElement).toBe(tr);
+      expect(tr).toHaveAttribute("data-form-field", topicMatrixField(rowId));
+      expect(focusFormTarget(document, { kind: "SECTION_FIELD", field: topicMatrixField(rowId) })).toBe(true);
+      expect(tr.contains(document.activeElement)).toBe(true);
+      expect(document.activeElement).toHaveAccessibleName(/^Tên chuyên đề ở dòng/);
     }
   });
 });

@@ -9,6 +9,7 @@ import { indexKnowledge } from "@/features/content/knowledge-tree";
 import { ScrollableTable } from "../../../components/scrollable-table";
 import type { QuotaEnforcement, TopicMatrixRow } from "../../../types";
 import type { KindPanelProps } from "../../kind-panel-types";
+import { topicMatrixField } from "../../navigation";
 import { scienceLimitIssues } from "./science-limits";
 import {
   addRow,
@@ -20,7 +21,6 @@ import {
   rowPending,
   rowWithoutMapid,
   TOPIC_MATRIX_FIELD,
-  topicRowField,
   topicSourceConflicts,
   updateRow,
   withCell,
@@ -51,7 +51,7 @@ export function TopicMatrixTable({ section, scope, rules, axes, labels, referenc
   const pickingRow = picking ? rows.find((row) => row.id === picking.rowId) : undefined;
   const nodeName = (id: string) => knowledge.get(id)?.node.name ?? id;
   const update = (rowId: string, change: (row: TopicMatrixRow) => TopicMatrixRow) => onChange((current) => updateRow(current, rowId, change));
-  const cellField = (rowId: string, code: string) => `${topicRowField(rowId)}:${code}`;
+  const cellField = (rowId: string, code: string) => `${topicMatrixField(rowId)}:${code}`;
 
   const add = () => {
     if (rows.length >= limit) return;
@@ -61,7 +61,7 @@ export function TopicMatrixTable({ section, scope, rules, axes, labels, referenc
   };
   const remove = (rowId: string) => {
     for (const entry of rawInputs.list()) {
-      if (entry.sectionId === section.id && entry.field.startsWith(`${topicRowField(rowId)}:`)) rawInputs.clear(entry.sectionId, entry.blockId, entry.field);
+      if (entry.sectionId === section.id && entry.field.startsWith(`${topicMatrixField(rowId)}:`)) rawInputs.clear(entry.sectionId, entry.blockId, entry.field);
     }
     onChange((current) => removeRow(current, rowId));
   };
@@ -112,7 +112,7 @@ export function TopicMatrixTable({ section, scope, rules, axes, labels, referenc
                 const noMapid = rowWithoutMapid(row);
                 const name = row.name || t("untitled", { position });
                 return (
-                  <tr key={row.id} data-form-field={topicRowField(row.id)} data-topic-row={row.id} tabIndex={-1} className="align-top focus-visible:outline-2 focus-visible:outline-primary-600">
+                  <tr key={row.id} data-form-field={topicMatrixField(row.id)} data-topic-row={row.id} className="align-top">
                     <th scope="row" className="border-b border-border px-2.5 py-2 text-left font-normal">
                       <Input
                         aria-label={t("nameAria", { position })}
@@ -174,6 +174,7 @@ export function TopicMatrixTable({ section, scope, rules, axes, labels, referenc
                     {axes.difficulties.map((code) => (
                       <td key={code} className="border-b border-border px-2.5 py-2 text-right">
                         <TopicCell
+                          field={cellField(row.id, code)}
                           label={t("cellAria", { name, level: labels.difficulty(code) })}
                           count={cellCount(row, code)}
                           rawText={rawInputs.get(section.id, null, cellField(row.id, code))?.text}
@@ -238,7 +239,7 @@ export function TopicMatrixTable({ section, scope, rules, axes, labels, referenc
   );
 }
 
-function TopicCell({ label, count, rawText, onRaw, onCount }: { label: string; count: number; rawText: string | undefined; onRaw: (text: string | null) => void; onCount: (count: number) => void }) {
+function TopicCell({ field, label, count, rawText, onRaw, onCount }: { field: string; label: string; count: number; rawText: string | undefined; onRaw: (text: string | null) => void; onCount: (count: number) => void }) {
   const t = useTranslations("exams.tsa.science.topics");
   const errorId = useId();
   const shown = (value: number) => (value === 0 ? "" : String(value));
@@ -250,7 +251,7 @@ function TopicCell({ label, count, rawText, onRaw, onCount }: { label: string; c
   }
   const invalid = text.trim() !== "" && !INTEGER.test(text.trim());
   return (
-    <span className="inline-flex flex-col items-end gap-1">
+    <span className="inline-flex flex-col items-end gap-1" data-form-field={field}>
       <Input
         type="text"
         inputMode="numeric"
