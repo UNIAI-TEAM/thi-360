@@ -38,6 +38,14 @@ export interface PublishedBundle {
   resultView: string;
 }
 
+export interface TsaPublishedExams {
+  fullExam: string;
+  readingExam: string;
+  hoaExam: string;
+  functionBranch: string;
+  questionPrefix: string;
+}
+
 export interface PublishedExamSet {
   version: number;
   note: string;
@@ -54,6 +62,7 @@ export interface PublishedExamSet {
   };
   exams: PublishedExam[];
   sp2eBundle?: PublishedBundle;
+  tsa?: TsaPublishedExams;
 }
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -108,6 +117,14 @@ export function sp2eBundle(): PublishedBundle {
     throw new Error("Missing sp2eBundle in published-exam-set.json");
   }
   return bundle;
+}
+
+export function tsaExams(): TsaPublishedExams {
+  const tsa = publishedExamSet().tsa;
+  if (!tsa) {
+    throw new Error("Missing tsa block in published-exam-set.json");
+  }
+  return tsa;
 }
 
 export interface WaitForPublishedExamSetOptions {
