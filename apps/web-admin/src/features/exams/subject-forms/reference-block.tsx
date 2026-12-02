@@ -62,13 +62,21 @@ interface ReferenceBlockProps {
   unitSwitch?: "inline" | "none";
   /** Điểm cắm `MatrixUnit` cho cặp có quy định riêng (ví dụ TSA). */
   matrixUnitSlot?: ReactNode;
+  /**
+   * Số chữ số thập phân tối đa của ô tỷ lệ (cặp TSA: 1, B9 W3). Ô vượt hiện lỗi ngay dưới ô; luật lưu của môn chặn lưu.
+   * Bỏ trống: ô nhận như hôm nay (9 kỳ cũ).
+   */
+  maxPercentDecimals?: number;
   onChange: (update: (section: ExamSection) => ExamSection) => void;
 }
+
+/** Số chữ số sau dấu thập phân của một số đã đọc (37,55 → 2). */
+const decimalsOf = (value: number) => (String(value).split(".")[1] ?? "").length;
 
 /** Chỉ tiêu mạch theo lệnh (V-SAT, chỉ đối chiếu): màn vẽ riêng ở khung (bảng "Mạch đối chiếu theo lệnh"), không nằm trong bảng chỉ tiêu chủ đề của mục. */
 const isStrand = (quota: TopicQuota) => quota.basis === "PROMPT" && quota.enforcement === "REFERENCE";
 
-export function ReferenceBlock({ section, entry, axes, labels, subjectName, count, budgetCount, rawInputs, reference, examQuotas, onExamQuotas, topicError, legacy, unitSwitch = "inline", matrixUnitSlot, onChange }: ReferenceBlockProps) {
+export function ReferenceBlock({ section, entry, axes, labels, subjectName, count, budgetCount, rawInputs, reference, examQuotas, onExamQuotas, topicError, legacy, unitSwitch = "inline", matrixUnitSlot, maxPercentDecimals, onChange }: ReferenceBlockProps) {
   const t = useTranslations("exams.subjectForm.rows.reference");
   const headingId = useId();
   const [userOpen, setUserOpen] = useState(false);
@@ -203,6 +211,7 @@ export function ReferenceBlock({ section, entry, axes, labels, subjectName, coun
               unit={unit}
               percentTotal={visiblePercentIssues.find((issue) => issue.dimension === dimension)}
               budget={dimension === "DIFFICULTY" ? budget : undefined}
+              maxPercentDecimals={maxPercentDecimals}
               onPruneUnit={setPendingUnit}
               onChange={onChange}
             />
@@ -242,11 +251,12 @@ interface DimensionBlockProps {
   /** Lỗi tổng tỷ lệ của chiều này (chưa đủ 100%): chặn lưu ở `saveBlockers`, hiện tại bảng. */
   percentTotal?: PercentIssue;
   budget?: DifficultyBudgetCells;
+  maxPercentDecimals?: number;
   onPruneUnit: (unit: MatrixUnit) => void;
   onChange: (update: (section: ExamSection) => ExamSection) => void;
 }
 
-function DimensionBlock({ dimension, section, entry, axes, labels, subjectName, count, unit, percentTotal, budget, onPruneUnit, onChange }: DimensionBlockProps) {
+function DimensionBlock({ dimension, section, entry, axes, labels, subjectName, count, unit, percentTotal, budget, maxPercentDecimals, onPruneUnit, onChange }: DimensionBlockProps) {
   const t = useTranslations("exams.subjectForm.rows.reference");
   const captionId = useId();
   const grade = dimension === "GRADE";
@@ -309,6 +319,9 @@ function DimensionBlock({ dimension, section, entry, axes, labels, subjectName, 
             {codes.map((code) => {
               const cell = budget?.cell(code, undefined, (value) => cellMatrix(matrix, code, value));
               const budgetId = `${captionId}-budget-${code}`;
+              const value = dimensionCell(matrix, dimension, code);
+              const tooPrecise = percent && maxPercentDecimals !== undefined && value !== null && decimalsOf(value) > maxPercentDecimals;
+              const decimalsId = `${captionId}-decimals-${code}`;
               return (
                 <tr key={code}>
                   <th scope="row" className="border-b border-border px-3 py-2 text-left font-medium text-text">{label(code)}</th>
@@ -316,11 +329,17 @@ function DimensionBlock({ dimension, section, entry, axes, labels, subjectName, 
                     <OptionalNumberInput
                       className="ml-auto h-9 w-20"
                       aria-label={t(percent ? "cellPercentAria" : "cellAria", { dimension: title, label: label(code) })}
-                      value={dimensionCell(matrix, dimension, code)}
-                      aria-describedby={cell ? budgetId : undefined}
+                      value={value}
+                      aria-invalid={tooPrecise || undefined}
+                      aria-describedby={[cell ? budgetId : null, tooPrecise ? decimalsId : null].filter(Boolean).join(" ") || undefined}
                       budget={cell}
-                      onValueChange={(value) => setCell(code, value)}
+                      onValueChange={(next) => setCell(code, next)}
                     />
+                    {tooPrecise && (
+                      <p id={decimalsId} role="alert" className="mt-1 text-caption text-danger" data-percent-decimals-error>
+                        {t("percentDecimals", { count: maxPercentDecimals })}
+                      </p>
+                    )}
                     {cell && budget && <BudgetHint id={budgetId} note={budget.note(code)} error={cell.error} className="items-end" />}
                   </td>
                   {percent && (

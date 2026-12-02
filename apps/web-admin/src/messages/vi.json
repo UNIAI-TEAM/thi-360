@@ -7848,6 +7848,7 @@
           "gradeTitle": "Khối lớp",
           "hint": "Mức áp dụng theo kỳ thi",
           "percent": "Tỷ lệ (%)",
+          "percentDecimals": "Tỷ lệ chỉ nhận tối đa {count, plural, other {# chữ số}} thập phân.",
           "percentTotal": "Tổng tỷ lệ {total, number}%, cần 100%",
           "questions": "Số câu",
           "quotas": {

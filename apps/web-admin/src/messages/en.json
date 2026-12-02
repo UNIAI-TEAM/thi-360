@@ -7848,6 +7848,7 @@
           "gradeTitle": "Grade",
           "hint": "Enforcement follows the exam kind",
           "percent": "Percentage (%)",
+          "percentDecimals": "Percentages allow at most {count, plural, one {# decimal place} other {# decimal places}}.",
           "percentTotal": "Total percentage is {total, number}%, needs 100%",
           "questions": "Questions",
           "quotas": {
