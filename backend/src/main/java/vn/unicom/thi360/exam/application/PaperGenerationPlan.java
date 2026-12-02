@@ -9,15 +9,24 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
 import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 import vn.unicom.thi360.exam.domain.OptionKind;
 import vn.unicom.thi360.exam.domain.ParticipationMode;
+import vn.unicom.thi360.exam.domain.QuestionBlock;
+import vn.unicom.thi360.exam.domain.solver.PathResult;
+import vn.unicom.thi360.exam.domain.solver.SolveReason;
+import vn.unicom.thi360.exam.domain.solver.SolveStatus;
+import vn.unicom.thi360.exam.domain.solver.SubjectPick;
 import vn.unicom.thi360.exam.spi.PaperGenerationException;
+import vn.unicom.thi360.exam.spi.PaperGenerationException.Label;
 import vn.unicom.thi360.exam.spi.PaperGenerationException.Reason;
+import vn.unicom.thi360.exam.spi.PaperGenerationException.Shortage;
 import vn.unicom.thi360.exam.spi.PaperSolverPort.Selection;
 
 /**
@@ -206,5 +215,101 @@ final class PaperGenerationPlan {
 
     static PaperGenerationException failed(String message) {
         return new PaperGenerationException(Reason.GENERATION_FAILED, message);
+    }
+
+    private static final Set<SolveReason> SOURCE_SHORTAGES = Set.of(SolveReason.INSUFFICIENT_SOURCE,
+            SolveReason.SUBJECT_QUOTA_INFEASIBLE, SolveReason.NO_JOINT_SOLUTION);
+    private static final Set<String> SUBJECT_WIDE_QUOTAS = Set.of("TOPIC_CELL", "TOPIC_CAP");
+
+    /**
+     * Pins a proven source shortage to the plan's structure, to the depth the solver result allows (spec R-11, D-17):
+     * a position row names its position, any other row names its row, a subject-wide quota (topic table, subject
+     * quota) names the subject, and nothing is invented. Empty unless the result is {@code INVALID} for want of
+     * source and its part is found; an {@code UNCONFIRMED} or limit result is never a shortage.
+     *
+     * @param subjectNames display name of a subject code, used only when the part has more than one subject
+     */
+    static Optional<Shortage> shortage(Plan plan, PathResult result, Function<String, String> subjectNames) {
+        if (result.status() != SolveStatus.INVALID || !SOURCE_SHORTAGES.contains(result.reason())) {
+            return Optional.empty();
+        }
+        String groupId = result.groupId();
+        if (groupId != null && groupId.contains(":slot:")) groupId = groupId.substring(0, groupId.lastIndexOf(":slot:"));
+        boolean subjectWide = result.failingQuota() != null && SUBJECT_WIDE_QUOTAS.contains(result.failingQuota().kind());
+        String blockId = subjectWide ? null : groupId;
+        String sectionId = result.failingQuota() != null ? result.failingQuota().sectionId()
+                : sectionOf(result.subjectCode(), result.failingSelections());
+        String subjectCode = result.failingQuota() != null ? result.failingQuota().subjectCode() : result.subjectCode();
+        Optional<Shortage> atRow = locate(plan, sectionId, subjectCode, blockId, subjectNames);
+        return atRow.isPresent() || blockId == null ? atRow : locate(plan, sectionId, subjectCode, null, subjectNames);
+    }
+
+    private static Optional<Shortage> locate(Plan plan, String sectionId, String subjectCode, String blockId,
+            Function<String, String> subjectNames) {
+        for (ExamPart part : plan.document().parts()) {
+            int partIndex = plan.partIds().indexOf(part.id());
+            if (partIndex < 0) continue;
+            for (List<ExamSection> sections : sectionLists(part)) {
+                for (ExamSection section : sections) {
+                    if (sectionId != null ? !sectionId.equals(section.id())
+                            : subjectCode != null && !subjectCode.equals(section.subjectCode())) continue;
+                    int row = blockId == null ? -1 : indexOfBlock(section, blockId);
+                    if (blockId != null && row < 0) continue;
+                    if (blockId == null && sectionId == null && subjectCode == null) continue;
+                    String subjectName = subjectCount(part) > 1 && section.subjectCode() != null
+                            ? subjectNames.apply(section.subjectCode()) : null;
+                    QuestionBlock block = row < 0 ? null : section.blocks().get(row);
+                    Integer position = block != null && Boolean.TRUE.equals(block.positionRow())
+                            ? positionOf(sections, section, row) : null;
+                    return Optional.of(new Shortage(partIndex, section.id(), block == null ? null : block.id(),
+                            new Label(part.name(), subjectName, block == null ? null : row + 1, position)));
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static String sectionOf(String subjectCode, List<SubjectPick> picks) {
+        if (subjectCode == null) return null;
+        return picks.stream().flatMap(pick -> pick.sections().stream())
+                .filter(section -> subjectCode.equals(section.subjectCode()))
+                .map(section -> section.sectionId()).findFirst().orElse(null);
+    }
+
+    private static List<List<ExamSection>> sectionLists(ExamPart part) {
+        List<List<ExamSection>> lists = new ArrayList<>();
+        lists.add(part.sections());
+        lists.add(part.subjectPool());
+        part.options().forEach(option -> lists.add(option.sections()));
+        return lists;
+    }
+
+    private static int subjectCount(ExamPart part) {
+        Set<String> codes = new HashSet<>();
+        sectionLists(part).forEach(sections -> sections.forEach(section -> {
+            if (section.subjectCode() != null) codes.add(section.subjectCode());
+        }));
+        return codes.size();
+    }
+
+    private static int indexOfBlock(ExamSection section, String blockId) {
+        for (int i = 0; i < section.blocks().size(); i++) {
+            if (blockId.equals(section.blocks().get(i).id())) return i;
+        }
+        return -1;
+    }
+
+    /** 1-based position of a position row: every question of the rows before it in the same section list. */
+    private static int positionOf(List<ExamSection> sections, ExamSection target, int row) {
+        int before = 0;
+        for (ExamSection section : sections) {
+            int end = section == target ? row : section.blocks().size();
+            for (int i = 0; i < end; i++) {
+                QuestionBlock block = section.blocks().get(i);
+                if (!Boolean.TRUE.equals(block.omitted()) && block.questionCount() != null) before += block.questionCount();
+            }
+            if (section == target) break;
+        }
+        return before + 1;
     }
 }

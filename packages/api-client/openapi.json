@@ -2508,6 +2508,31 @@
         "required" : [ "code", "fieldErrors", "message", "traceId" ],
         "type" : "object"
       },
+      "AttemptShortage" : {
+        "description" : "Nhãn chỗ thiếu nguồn câu khi sinh đề (R-11, D-17)",
+        "properties" : {
+          "partName" : {
+            "description" : "Tên phần",
+            "type" : "string"
+          },
+          "position" : {
+            "description" : "Vị trí câu trong phần, từ 1; chỉ có ở dòng theo vị trí",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rowNo" : {
+            "description" : "Số thứ tự dòng trong môn, từ 1",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "subjectName" : {
+            "description" : "Tên môn, khi phần có nhiều môn",
+            "type" : "string"
+          }
+        },
+        "required" : [ "partName" ],
+        "type" : "object"
+      },
       "AttemptStateResponse" : {
         "description" : "Trạng thái đầy đủ hoặc rút gọn của lượt thi cho giao diện làm bài (LT §7.1)",
         "properties" : {
@@ -2598,6 +2623,10 @@
             "description" : "Giờ máy chủ hiện tại",
             "format" : "date-time",
             "type" : "string"
+          },
+          "shortage" : {
+            "$ref" : "#/components/schemas/AttemptShortage",
+            "description" : "Chỗ thiếu nguồn khi abortReason là GENERATION_FAILED và bộ sinh khoanh được (R-11); không có trong mọi trường hợp khác"
           },
           "startedAt" : {
             "format" : "date-time",
@@ -16660,6 +16689,10 @@
           "retryable" : {
             "description" : "Có thể thử bắt đầu lại ngay (true khi ABORTED)",
             "type" : "boolean"
+          },
+          "shortage" : {
+            "$ref" : "#/components/schemas/AttemptShortage",
+            "description" : "Chỗ thiếu nguồn khi abortReason là GENERATION_FAILED và bộ sinh khoanh được (R-11); không có trong mọi trường hợp khác"
           },
           "state" : {
             "description" : "Trạng thái hiện tại của lượt thi",

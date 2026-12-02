@@ -225,7 +225,7 @@ class PaperGenerationLimitsTest {
                 "RAW", BigDecimal.ONE, parts, mock(Exam.class), MAPPER.createObjectNode(), List.of("default", "sc")));
         SolverInputBuilder builder = new SolverInputBuilder(catalog, source,
                 new vn.unicom.thi360.exam.domain.solver.SolverLimits(200, 20_000, Duration.ofSeconds(30), 8));
-        return new PaperGenerationService(store, builder, limits, MAPPER, time);
+        return new PaperGenerationService(store, builder, limits, MAPPER, time, catalog);
     }
 
     private static UUID subjectId(String code) {

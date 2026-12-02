@@ -10,6 +10,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
+import vn.unicom.thi360.catalog.spi.CatalogItemView;
+import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.exam.domain.ExamStructureCodec;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 import vn.unicom.thi360.exam.domain.solver.PaperSolver;
@@ -41,14 +43,16 @@ public class PaperGenerationService implements PaperSolverPort {
     private final ExamGenerationSolverProperties properties;
     private final ObjectMapper mapper;
     private final Clock clock;
+    private final CatalogLookup catalog;
 
     public PaperGenerationService(ExamPreviewStore store, SolverInputBuilder builder,
-            ExamGenerationSolverProperties properties, ObjectMapper mapper, Clock clock) {
+            ExamGenerationSolverProperties properties, ObjectMapper mapper, Clock clock, CatalogLookup catalog) {
         this.store = store;
         this.builder = builder;
         this.properties = properties;
         this.mapper = mapper;
         this.clock = clock;
+        this.catalog = catalog;
     }
 
     @Override
@@ -114,16 +118,23 @@ public class PaperGenerationService implements PaperSolverPort {
         // A result that arrives after the deadline is a timeout whatever it says, a shortage included.
         requireTime(deadline, "in the solver");
         if (result.status() != SolveStatus.VALID) {
-            boolean timeout = result.reason() == SolveReason.DEADLINE_EXCEEDED;
-            throw new PaperGenerationException(timeout ? Reason.GENERATION_TIMEOUT : Reason.GENERATION_FAILED,
-                    "Solver " + result.status() + (result.reason() == null ? "" : " " + result.reason())
-                            + (result.subjectCode() == null ? "" : " subject " + result.subjectCode())
-                            + (result.groupId() == null ? "" : " group " + result.groupId()));
+            // The message names no subject or row: only a located shortage may say where (spec R-11, AC-57).
+            String message = "Solver " + result.status() + (result.reason() == null ? "" : " " + result.reason());
+            if (result.reason() == SolveReason.DEADLINE_EXCEEDED) {
+                throw new PaperGenerationException(Reason.GENERATION_TIMEOUT, message);
+            }
+            throw PaperGenerationPlan.shortage(plan, result, this::subjectName)
+                    .map(shortage -> new PaperGenerationException(message, shortage))
+                    .orElseGet(() -> new PaperGenerationException(Reason.GENERATION_FAILED, message));
         }
         PaperSolverPort.GeneratedPaper paper = PaperGenerationAssembler.assemble(plan.partIds(), plan.document(),
                 input.parts(), result.path(), result.witness(), solved.dropped(), input.candidates().loadedCandidates());
         requireTime(deadline, "in the assembly");
         return paper;
+    }
+
+    private String subjectName(String code) {
+        return catalog.findActiveItem("SUBJECT", code).map(CatalogItemView::nameVi).orElse(code);
     }
 
     /** Same instant as the solver's own check: at the deadline the time is up. */
