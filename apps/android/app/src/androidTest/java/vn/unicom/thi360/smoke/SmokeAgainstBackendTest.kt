@@ -423,7 +423,7 @@ class SmokeAgainstBackendTest {
     }
 
     companion object {
-        private const val DEFAULT_MAILPIT_URL = "http://10.0.2.2:8025"
+        private const val DEFAULT_MAILPIT_URL = "http://10.0.2.2:8361"
         private const val NETWORK_TIMEOUT_MS = 20_000L
         private const val MAILPIT_TIMEOUT_MS = 30_000L
         private const val MAILPIT_POLL_INTERVAL_MS = 500L
