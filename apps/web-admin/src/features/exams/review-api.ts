@@ -212,6 +212,10 @@ function issueKey(issue: Omit<CheckIssue, "key">): string {
 }
 
 export function mapIssue(issue: Schema["ExamCheckIssue"] | Schema["ExamPreviewIssue"]): CheckIssue {
+  // Đích của lỗi TSA (T11, D-88): môn, dòng nhận câu, dòng bảng chuyên đề, vị trí câu con.
+  const target = "target" in issue ? issue.target : undefined;
+  const rowId = ("rowId" in issue ? issue.rowId : undefined) ?? target?.rowId;
+  const message = "message" in issue ? issue.message : undefined;
   const mapped: Omit<CheckIssue, "key"> = {
     code: (issue.code || "INFO_MISSING") as CheckIssueCode,
     severity:
@@ -219,9 +223,9 @@ export function mapIssue(issue: Schema["ExamCheckIssue"] | Schema["ExamPreviewIs
     group: checkGroupOf(issue.group),
     partId: issue.partId ?? issue.location?.partId ?? null,
     partName: issue.partName ?? null,
-    sectionId: issue.sectionId ?? issue.location?.sectionId ?? null,
+    sectionId: issue.sectionId ?? issue.location?.sectionId ?? target?.sectionId ?? null,
     subjectCode: issue.subjectCode ?? null,
-    blockId: issue.blockId ?? issue.location?.blockId ?? null,
+    blockId: issue.blockId ?? issue.location?.blockId ?? target?.blockId ?? null,
     blockName: issue.blockName ?? null,
     optionId: issue.optionId ?? null,
     gradeCode: issue.gradeCode ?? null,
@@ -237,7 +241,7 @@ export function mapIssue(issue: Schema["ExamCheckIssue"] | Schema["ExamPreviewIs
     questionCodes: issue.questionCodes ?? null,
     affectedCodes: "affectedCodes" in issue ? (issue.affectedCodes ?? null) : null,
     slotIndex: issue.location?.slotIndex ?? null,
-    childPosition: issue.location?.childPosition ?? null,
+    childPosition: issue.location?.childPosition ?? target?.position ?? null,
     segmentCode: "segmentCode" in issue ? (issue.segmentCode ?? null) : null,
     ...(issue.ruleId ? { ruleId: issue.ruleId } : {}),
     ...(issue.nodeIds?.length ? { nodeIds: issue.nodeIds } : {}),
@@ -246,6 +250,8 @@ export function mapIssue(issue: Schema["ExamCheckIssue"] | Schema["ExamPreviewIs
     ...("requiredSets" in issue && issue.requiredSets != null ? { requiredSets: issue.requiredSets } : {}),
     ...("availableSets" in issue && issue.availableSets != null ? { availableSets: issue.availableSets } : {}),
     ...("availableSingles" in issue && issue.availableSingles != null ? { availableSingles: issue.availableSingles } : {}),
+    ...(rowId ? { rowId } : {}),
+    ...(message?.vi && message.en ? { message: { vi: message.vi, en: message.en } } : {}),
   };
   return { key: issue.key ?? issueKey(mapped), ...mapped };
 }
@@ -520,9 +526,10 @@ function mapPreviewSubject(subject: Schema["ExamPreviewSubjectAllocation"]): Pre
     quotas: [
       ...(subject.answerQuotas ?? []).map((q): PreviewSubjectQuota => ({
         kind: "ANSWER_TYPE",
-        code: q.answerType ?? "",
+        code: q.key ?? q.answerType ?? "",
         required: q.required ?? 0,
         generated: q.achieved ?? 0,
+        ...(q.operator ? { operator: q.operator } : {}),
       })),
       ...dimQuotas("GRADE", subject.byGrade),
       ...dimQuotas("DIFFICULTY", subject.byDifficulty),
@@ -567,6 +574,7 @@ function mapCompliance(row: Schema["ExamPreviewCompliance"]): PreviewCompliance 
     note: row.note ?? null,
     originalRequired: row.originalRequired ?? null,
     topicName: row.topicName ?? null,
+    ...(row.operator ? { operator: row.operator } : {}),
   };
 }
 

@@ -8,22 +8,38 @@ const EPSILON = 1e-9;
 export type ComplianceLevel = "OK" | "REFERENCE_DEVIATION" | "REQUIRED_DEVIATION";
 
 export type CriterionRef =
-  | { kind: "ANSWER_TYPE" | "GRADE" | "DIFFICULTY" | "COMPETENCY" | "TOPIC"; code: string }
+  | { kind: "GRADE" | "DIFFICULTY" | "COMPETENCY" | "TOPIC"; code: string }
+  | { kind: "ANSWER_TYPE"; /** Khóa của mục (plan B1), không phải khóa dịch. */ code: string; answerType: string; formats: string[] }
+  | { kind: "TOPIC_MATRIX"; rowId: string; difficultyCode: string }
   | { kind: "CELL"; gradeCode: string; difficultyCode: string }
   | { kind: "EXAM"; quotaId: string; codes: string[] }
   | { kind: "MAPID"; ruleId: string; count: boolean }
   | { kind: "UNKNOWN"; raw: string };
 
-/** Tiêu chí của một dòng (`ANSWER_TYPE:SINGLE_CHOICE`, `CELL:G12:VD`, `EXAM:<id>:G10,G11`, ...). */
+/** Khóa của mục chỉ tiêu dạng: tên dạng, kèm tập định dạng trong ngoặc (`SHORT_ANSWER{DECIMAL,INTEGER}`). */
+function parseAnswerKey(key: string): { answerType: string; formats: string[] } {
+  const open = key.indexOf("{");
+  if (open < 0 || !key.endsWith("}")) return { answerType: key, formats: [] };
+  return { answerType: key.slice(0, open), formats: key.slice(open + 1, -1).split(",").filter(Boolean) };
+}
+
+/** Tiêu chí của một dòng (`ANSWER_TYPE:SINGLE_CHOICE`, `CELL:G12:VD`, `EXAM:<id>:G10,G11`, `TOPIC_MATRIX:<dòng>/<mức>`, ...). */
 export function parseCriterion(raw: string): CriterionRef {
   const [kind = "", first = "", second = ""] = raw.split(":");
   switch (kind) {
-    case "ANSWER_TYPE":
+    case "ANSWER_TYPE": {
+      const code = [first, second].filter(Boolean).join(":");
+      return { kind, code, ...parseAnswerKey(code) };
+    }
     case "GRADE":
     case "DIFFICULTY":
     case "COMPETENCY":
     case "TOPIC":
       return { kind, code: [first, second].filter(Boolean).join(":") };
+    case "TOPIC_MATRIX": {
+      const slash = first.lastIndexOf("/");
+      return { kind, rowId: first.slice(0, slash), difficultyCode: first.slice(slash + 1) };
+    }
     case "CELL":
       return { kind, gradeCode: first, difficultyCode: second };
     case "EXAM":
@@ -125,6 +141,7 @@ export function commandDenominators(rows: readonly PreviewCompliance[]): Command
 }
 
 export function isAtLeastRow(row: PreviewCompliance, rules?: MapidRuleIndex): boolean {
+  if (row.operator === "AT_LEAST") return true;
   const ref = parseCriterion(row.criterion);
   if (ref.kind === "TOPIC") return true;
   if (ref.kind !== "MAPID") return false;

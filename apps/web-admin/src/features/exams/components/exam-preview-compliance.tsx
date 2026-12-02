@@ -64,6 +64,7 @@ export function mergeSubjectQuotasIntoCompliance(
         note: null,
         originalRequired: null,
         topicName: null,
+        ...(quota.operator ? { operator: quota.operator } : {}),
       });
     }
   }
@@ -128,6 +129,7 @@ export interface ExamPreviewComplianceProps {
 export function ExamPreviewCompliance({ paper, compliance, dropped, examId, original = false }: ExamPreviewComplianceProps) {
   const t = useTranslations("exams.preview.compliance");
   const tContent = useTranslations("content");
+  const tFormat = useTranslations("questions.detail.body.answerFormats");
   const format = useFormatter();
   const lookup = useLookup();
   const reference = useContentReference().data;
@@ -148,8 +150,21 @@ export function ExamPreviewCompliance({ paper, compliance, dropped, examId, orig
       if (isUnclassifiedRow(row)) return t("criterion.UNCLASSIFIED");
       const ref = parseCriterion(row.criterion);
       switch (ref.kind) {
-        case "ANSWER_TYPE":
-          return t("criterion.ANSWER_TYPE", { name: tContent(`questionType.${ref.code}`) });
+        case "ANSWER_TYPE": {
+          // Nhãn dựng từ dạng và định dạng giải mã từ khóa của mục, không tra khóa như khóa dịch (P10-7).
+          const type = tContent(`questionType.${ref.answerType}`);
+          const name = ref.formats.length > 0 ? `${type} · ${ref.formats.map((code) => tFormat(code)).join(", ")}` : type;
+          return t("criterion.ANSWER_TYPE", { name });
+        }
+        case "TOPIC_MATRIX": {
+          const name = row.topicName?.trim();
+          if (!name) return t("criterion.TOPIC");
+          return (
+            <>
+              <ExamName>{name}</ExamName> · {lookup.difficulty(ref.difficultyCode)}
+            </>
+          );
+        }
         case "CELL":
           return t("criterion.CELL", { grade: lookup.grade(ref.gradeCode), difficulty: lookup.difficulty(ref.difficultyCode) });
         case "GRADE":
@@ -273,7 +288,7 @@ export function ExamPreviewCompliance({ paper, compliance, dropped, examId, orig
       ),
     };
     return { columns, cards };
-  }, [t, tContent, format, lookup, reference, paper, assigned, quotas, structureUnavailable, rules, sentence]);
+  }, [t, tContent, tFormat, format, lookup, reference, paper, assigned, quotas, structureUnavailable, rules, sentence]);
 
   if (compliance.length === 0 && dropped.length === 0) return null;
   const hasPendingStructure = structureUnavailable && compliance.some((row) => topicQuotaPending(row, quotas, true));

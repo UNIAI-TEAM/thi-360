@@ -8069,6 +8069,12 @@
       "close": "Đóng"
     },
     "tsa": {
+      "check": {
+        "preview": {
+          "partsLabel": "Các phần của đề xem trước",
+          "skill": "Kỹ năng: {skill}"
+        }
+      },
       "reading": {
         "row": { "title": "Bài đọc và điều kiện theo vị trí" },
         "setForm": {

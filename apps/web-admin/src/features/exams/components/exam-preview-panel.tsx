@@ -468,7 +468,7 @@ export function ExamPreviewPanel({
               examId={exam.id}
               onOpenAllocation={() => setTab("allocation")}
             />
-            <ExamPreviewPaper paper={data.paper} original={original} />
+            <ExamPreviewPaper paper={data.paper} original={original} kind={exam.kind} parts={parts} />
           </TabsContent>
           <TabsContent value="allocation">
             <ExamPreviewAllocation
