@@ -7,7 +7,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -18,9 +20,13 @@ import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.exam.application.ExamCheckOrchestrator;
 import vn.unicom.thi360.exam.application.ExamDiscontinueService;
@@ -103,6 +109,11 @@ class PublishedExamSetIT extends AbstractIntegrationTest {
         long exams = count("SELECT count(*) FROM exam.exam");
         long versions = count("SELECT count(*) FROM exam.exam_version");
         long questions = count("SELECT count(*) FROM questionbank.question");
+        long seedTsaQuestions = count("SELECT count(*) FROM questionbank.question WHERE code LIKE 'SEED-TSA-%'");
+        assertThat(seedTsaQuestions).isPositive();
+        Map<UUID, Long> sourceRevisions = sourceRevisions();
+        assertThat(sourceRevisions).isNotEmpty();
+        long questionKnowledge = count("SELECT count(*) FROM questionbank.question_knowledge");
         long knowledgeNodes = count("SELECT count(*) FROM catalog.catalog_item "
                 + "WHERE group_id = '00000000-0000-7000-8100-000000000009'");
         long knowledgeRefs = count("SELECT count(*) FROM catalog.catalog_item_ref r "
@@ -111,12 +122,23 @@ class PublishedExamSetIT extends AbstractIntegrationTest {
         long catalogRevision = count("SELECT revision FROM catalog.catalog_revision WHERE id = 1");
         var questionReport = context.getBean(PublishedQuestionPoolBuilder.class).build();
         var examReport = context.getBean(PublishedExamSetBuilder.class).build();
+        // Wrap in one transaction because R__seed_tsa_questionbank_dev_data.sql uses ON COMMIT DROP temp tables.
+        new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+                jdbc.execute((ConnectionCallback<Void>) connection -> {
+                    ScriptUtils.executeSqlScript(connection,
+                            new ClassPathResource("db/devdata/R__seed_tsa_questionbank_dev_data.sql"));
+                    return null;
+                }));
         assertThat(questionReport.created()).isZero();
         assertThat(examReport.built()).isZero();
         assertThat(examReport.existing()).isEqualTo(definition.exams().size());
         assertThat(count("SELECT count(*) FROM exam.exam")).isEqualTo(exams);
         assertThat(count("SELECT count(*) FROM exam.exam_version")).isEqualTo(versions);
         assertThat(count("SELECT count(*) FROM questionbank.question")).isEqualTo(questions);
+        assertThat(count("SELECT count(*) FROM questionbank.question WHERE code LIKE 'SEED-TSA-%'"))
+                .isEqualTo(seedTsaQuestions);
+        assertThat(sourceRevisions()).isEqualTo(sourceRevisions);
+        assertThat(count("SELECT count(*) FROM questionbank.question_knowledge")).isEqualTo(questionKnowledge);
         assertThat(count("SELECT count(*) FROM catalog.catalog_item "
                 + "WHERE group_id = '00000000-0000-7000-8100-000000000009'")).isEqualTo(knowledgeNodes);
         assertThat(count("SELECT count(*) FROM catalog.catalog_item_ref r "
@@ -591,5 +613,14 @@ class PublishedExamSetIT extends AbstractIntegrationTest {
 
     private long count(String sql) {
         return jdbc.queryForObject(sql, Long.class);
+    }
+
+    private Map<UUID, Long> sourceRevisions() {
+        Map<UUID, Long> revisions = new LinkedHashMap<>();
+        jdbc.query("SELECT subject_item_id, revision FROM questionbank.question_source_revision ORDER BY subject_item_id",
+                rs -> {
+                    revisions.put(rs.getObject("subject_item_id", UUID.class), rs.getLong("revision"));
+                });
+        return revisions;
     }
 }
