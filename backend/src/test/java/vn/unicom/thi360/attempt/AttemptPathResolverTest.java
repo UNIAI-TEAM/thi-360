@@ -159,6 +159,32 @@ class AttemptPathResolverTest {
     }
 
     @Test
+    void perPartExamDurationIsThePartSumNotTheStoredExamDuration() {
+        UUID examId = UUID.randomUUID();
+        Part math = new Part("p1", 1, "Math", 55, 39, 39, 39, "ALL", null, new BigDecimal("39"),
+                List.of(), List.of(), List.of(), List.of(),
+                List.of(new PartPath("default", 39, new BigDecimal("39"), 55)), List.of());
+        Part reading = new Part("p2", 2, "Reading", 30, 20, 20, 20, "ALL", null, new BigDecimal("20"),
+                List.of(), List.of(), List.of(), List.of(),
+                List.of(new PartPath("default", 20, new BigDecimal("20"), 30)), List.of());
+        // UNI-2999: a PER_PART exam made from a template keeps the template's 90 minutes after a part is shortened.
+        PublishedVersion v = version(examId, 1, "Per Part", "PER_PART", 90, new BigDecimal("59"),
+                null, List.of(), List.of(math, reading), List.of("default"));
+        List<ServingPathPart> pathParts = List.of(new ServingPathPart("p1", "Math", 39, new BigDecimal("39"), 55),
+                new ServingPathPart("p2", "Reading", 20, new BigDecimal("20"), 30));
+
+        ServingExam complete = new ServingExam(examId, "PUBLISHED", v, List.of(
+                new ServingPath("default", 1, List.of(), 59, new BigDecimal("59"), 85, pathParts, List.of())));
+        assertThat(resolver.buildPrepareStructure(complete, List.of()).durationMinutes()).isEqualTo(85);
+        assertThat(resolver.resolveStartPlan(complete, List.of(), null).examDurationMinutes()).isEqualTo(85);
+
+        ServingExam noPathTotal = new ServingExam(examId, "PUBLISHED", v, List.of(
+                new ServingPath("default", 1, List.of(), 59, new BigDecimal("59"), null, pathParts, List.of())));
+        assertThat(resolver.buildPrepareStructure(noPathTotal, List.of()).durationMinutes()).isEqualTo(85);
+        assertThat(resolver.resolveStartPlan(noPathTotal, List.of(), null).examDurationMinutes()).isEqualTo(85);
+    }
+
+    @Test
     void partsWithNullOrderSortLast() {
         UUID examId = UUID.randomUUID();
         Part pNull = new Part("p-null", null, "Null Order", 10, 5, 5, 5, "ALL", null, BigDecimal.TEN,

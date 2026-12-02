@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,6 +28,8 @@ import vn.unicom.thi360.attempt.api.AnswerChange;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
 import vn.unicom.thi360.attempt.domain.AttemptPart;
+import vn.unicom.thi360.attempt.domain.AttemptTiming;
+import vn.unicom.thi360.attempt.domain.EndReason;
 import vn.unicom.thi360.commerce.entitlement.application.GrantOrderResult;
 import vn.unicom.thi360.exam.api.CreateExamRequest;
 import vn.unicom.thi360.exam.api.DuplicateExamRequest;
@@ -468,6 +471,59 @@ class TsaScopesIT extends AbstractTsaAttemptIT {
                                 .plus(Duration.ofMinutes(50)));
     }
 
+    /** UNI-2999 (QA1-D2): the exam row of a PER_PART exam made from TSA_FULL keeps the template's 150 minutes. */
+    @Test
+    void templateFullWithShorterMathPreparesThePartSum() throws Exception {
+        TemplateFull exam = publishTemplateFullWithMathMinutes(55);
+        UUID student = createStudent("tsa-dur-prep");
+        GrantOrderResult.Line line = grantExamId(student, exam.id(), 2);
+
+        JsonNode prepare = json(performPrepare(student, line.entitlementId()));
+        assertThat(prepare.path("timing").asText()).isEqualTo("PER_PART");
+        List<Integer> partMinutes = new ArrayList<>();
+        for (JsonNode part : prepare.path("parts")) {
+            partMinutes.add(part.path("durationMinutes").asInt());
+        }
+        assertThat(partMinutes).containsExactly(55, 30, 60);
+        assertThat(prepare.path("durationMinutes").asInt()).isEqualTo(145);
+        assertIntRange(listStorefrontCard(exam.code()).path("durationMinutes"), 145, 145);
+    }
+
+    /** UNI-2999: the learner's clock of the same exam runs per part and ends at the part sum, never at 150 minutes. */
+    @Test
+    void templateFullWithShorterMathTimesEachPartAndEndsAtThePartSum() throws Exception {
+        TemplateFull exam = publishTemplateFullWithMathMinutes(55);
+        UUID student = createStudent("tsa-dur-clock");
+        GrantOrderResult.Line line = grantExamId(student, exam.id(), 2);
+
+        Attempt attempt = startAndAwaitOpen(student, "tsa-dur-clock", line.entitlementId());
+        assertThat(attempt.getTiming()).isEqualTo(AttemptTiming.PER_PART);
+        assertThat(attempt.getDeadlineAt()).isNull();
+        AttemptPart math = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId()).getFirst();
+        Instant start = math.getStartedAt();
+        Instant mathDeadline = start.plus(Duration.ofMinutes(55));
+        assertThat(math.getDeadlineAt()).isEqualTo(mathDeadline);
+
+        mutableClock.setAt(mathDeadline);
+        JsonNode reading = json(performGetState(student, attempt.getId())).path("parts").get(1);
+        assertThat(reading.path("state").asText()).isEqualTo("OPEN");
+        Instant readingDeadline = mathDeadline.plus(Duration.ofMinutes(30));
+        assertThat(Instant.parse(reading.path("deadlineAt").asText())).isEqualTo(readingDeadline);
+
+        mutableClock.setAt(readingDeadline);
+        JsonNode science = json(performGetState(student, attempt.getId())).path("parts").get(2);
+        assertThat(science.path("state").asText()).isEqualTo("OPEN");
+        Instant scienceDeadline = readingDeadline.plus(Duration.ofMinutes(60));
+        assertThat(Instant.parse(science.path("deadlineAt").asText())).isEqualTo(scienceDeadline);
+
+        mutableClock.setAt(scienceDeadline);
+        assertThat(json(performGetState(student, attempt.getId())).path("state").asText()).isEqualTo("GRADING");
+        Attempt ended = attemptRepository.findById(attempt.getId()).orElseThrow();
+        assertThat(ended.getEndReason()).isEqualTo(EndReason.TIME_UP);
+        assertThat(ended.getFinishedAt()).isEqualTo(start.plus(Duration.ofMinutes(145)));
+        drainOutbox();
+    }
+
     @Test
     void percentRowsRealPublishUpdatesStorefrontDetailAnswerTypes() throws Exception {
         // Ensure red-first on base where devdata TSA contract does not yet exist
@@ -637,6 +693,90 @@ class TsaScopesIT extends AbstractTsaAttemptIT {
                 mockMvc.perform(get("/api/v1/admin/exams/{id}/structure", examId).with(asExamAdmin()))
                         .andExpect(status().isOk())
                         .andReturn());
+    }
+
+    private record TemplateFull(UUID id, String code) {}
+
+    /** Creates a FULL exam from the default TSA_FULL template, shortens Math through the overview and publishes it. */
+    private TemplateFull publishTemplateFullWithMathMinutes(int mathMinutes) throws Exception {
+        String code = "TSA-DUR-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        String createKey = "tsa-dur-cr-" + UUID.randomUUID();
+        createdIdempotencyKeys.add(createKey);
+        JsonNode created =
+                json(
+                        mockMvc.perform(
+                                        post("/api/v1/admin/exams")
+                                                .with(asExamAdmin())
+                                                .header("Idempotency-Key", createKey)
+                                                .contentType(MediaType.APPLICATION_JSON)
+                                                .content(
+                                                        objectMapper.writeValueAsString(
+                                                                new CreateExamRequest(
+                                                                        "TSA",
+                                                                        "FULL",
+                                                                        null,
+                                                                        null,
+                                                                        code,
+                                                                        "TSA đầy đủ, Toán rút ngắn",
+                                                                        null,
+                                                                        null,
+                                                                        "UNI-2999",
+                                                                        null,
+                                                                        "STANDARD",
+                                                                        null))))
+                                .andExpect(status().isCreated())
+                                .andReturn());
+        UUID examId = UUID.fromString(created.path("id").asText());
+        createdExamIds.add(examId);
+        assertThat(created.path("templateCode").asText()).isEqualTo("TSA_FULL");
+
+        JsonNode structure = readAdminStructure(examId);
+        mockMvc.perform(
+                        put("/api/v1/admin/exams/{id}/overview", examId)
+                                .with(asExamAdmin())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        objectMapper.writeValueAsString(
+                                                new ExamOverviewRequest(
+                                                        List.of(
+                                                                new ExamOverviewRequest.Row(
+                                                                        structure.path("parts").get(0).path("id").asText(),
+                                                                        null,
+                                                                        null,
+                                                                        null,
+                                                                        null,
+                                                                        mathMinutes,
+                                                                        null)),
+                                                        structure.path("revision").asLong()))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(
+                        put("/api/v1/admin/exams/{id}/listing", examId)
+                                .with(asExamAdmin())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        objectMapper.writeValueAsString(
+                                                new UpdateExamListingRequest(
+                                                        "Tóm tắt TSA",
+                                                        "Mục tiêu",
+                                                        "Học viên",
+                                                        99_000L,
+                                                        3,
+                                                        true,
+                                                        true,
+                                                        true,
+                                                        null,
+                                                        "SCORE_AND_ANSWERS",
+                                                        "Mô tả TSA",
+                                                        null,
+                                                        readAdminDetail(examId).path("revision").asLong()))))
+                .andExpect(status().isOk());
+
+        assertThat(jdbc.queryForObject("SELECT duration_minutes FROM exam.exam WHERE id = ?", Integer.class, examId))
+                .isEqualTo(150);
+        assertThat(checkAndPublish(examId, "UNI-2999")).isEqualTo(1);
+        drainOutbox();
+        return new TemplateFull(examId, code);
     }
 
     private int checkAndPublish(UUID examId, String note) throws Exception {
