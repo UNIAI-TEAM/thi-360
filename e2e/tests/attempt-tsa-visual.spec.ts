@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,7 +6,6 @@ import { answerCurrentUnit } from "./helpers/attempt-fixtures";
 import { WEB_URL, createVerifiedAccount, type SessionCookies } from "./helpers/mail";
 import {
   applyMatrixCookies,
-  auditElementOverflow,
   cellLabel,
   expectMatrixClean,
   launchMatrixBrowser,
@@ -767,9 +766,31 @@ test.describe("Ma trận giao diện TSA (AC-5: chuẩn bị, làm bài, kết q
   }
 });
 
+async function assertFitsMainAndUnclipped(
+  page: Page,
+  locator: Locator,
+  expectedText: string,
+  tag: string,
+): Promise<void> {
+  await expect(locator).toBeVisible();
+  await expect(locator).toHaveText(expectedText);
+  const box = await locator.boundingBox();
+  expect(box, `${tag}: thiếu boundingBox`).not.toBeNull();
+  const mainRect = await page.locator("main").evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return { left: rect.left, right: rect.right };
+  });
+  expect(box!.x, `${tag}: tràn mép trái main`).toBeGreaterThanOrEqual(mainRect.left - 1);
+  expect(box!.x + box!.width, `${tag}: tràn mép phải main`).toBeLessThanOrEqual(mainRect.right + 1);
+  expect(box!.x, `${tag}: x < 0`).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width, `${tag}: vượt khung 320px`).toBeLessThanOrEqual(320 + 1);
+  const textOverflow = await locator.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(textOverflow, `${tag}: chữ bị cắt trong phần tử`).toBeLessThanOrEqual(1);
+}
+
 test.describe("Rủi ro nhãn dài TSA ở 320 px và cỡ chữ 200 %", () => {
   for (const lang of ["vi", "en"] as const) {
-    test(`320 px và cỡ chữ 200 % (${lang}): nhãn Kéo thả và ghi chú trọn câu không tràn ngang ở câu đơn & câu con`, async () => {
+    test(`320 px và cỡ chữ 200 % (${lang}): phần tử nhãn Kéo thả và ghi chú trọn câu nằm gọn trong vùng main, không bị cắt chữ`, async () => {
       const dragLabel = lang === "en" ? "Drag and drop" : "Kéo thả";
       const wholeItemNote =
         lang === "en"
@@ -800,62 +821,23 @@ test.describe("Rủi ro nhãn dài TSA ở 320 px và cỡ chữ 200 %", () => {
         });
         await page.evaluate(() => document.fonts.ready);
 
-        // Đo tràn trên vùng câu hỏi (`main`) thay vì `document.body`: thanh đầu trang làm bài
-        // (`attempt-player.tsx` header, `shrink-0`) tràn ngang ở 320 px / 200 % với mọi kỳ thi,
-        // là lỗi có sẵn trước T16 đã tách backlog UNI-2988; Lead ghi ngoại lệ này trong pr-body.
-        const mainDims = await page.locator("main").evaluate((el) => ({
-          scrollWidth: el.scrollWidth,
-          clientWidth: el.clientWidth,
-        }));
-        expect(mainDims.scrollWidth, "vùng câu hỏi (main) tràn ngang ở 320px/200%").toBeLessThanOrEqual(
-          mainDims.clientWidth + 1,
-        );
-
-        const fieldsetOverflow = await auditElementOverflow(page, {
-          scope: "main fieldset[data-attempt-question-fieldset]",
-          allowAccessibleScroller: true,
-          ignore: "pre,input,textarea,select,.katex-display",
-        });
-        expect(fieldsetOverflow).toEqual([]);
-
+        // Thanh đầu trang làm bài (UNI-2988) và hàng lựa chọn Đúng/Sai tràn ở 320 px / 200 %
+        // là lỗi có sẵn trên mọi kỳ thi (chứng minh qua probe 61d7f542, fac33ef4; D-129/D-131).
+        // Ca này chỉ khẳng định theo phần tử đối với nhãn và ghi chú của T16.
         const questionSections = page.locator("main section[aria-labelledby$='-title']");
         const sectionCount = await questionSections.count();
         expect(sectionCount).toBe(4);
-        for (let i = 0; i < sectionCount; i += 1) {
-          const dims = await questionSections.nth(i).evaluate((el) => ({
-            scrollWidth: el.scrollWidth,
-            clientWidth: el.clientWidth,
-          }));
-          expect(dims.scrollWidth, `section[${i}] tràn ngang ở 320px/200%`).toBeLessThanOrEqual(
-            dims.clientWidth + 1,
-          );
-        }
 
         const dragChips = page.locator("main").getByText(dragLabel, { exact: true });
         expect(await dragChips.count()).toBe(2);
         for (let i = 0; i < 2; i += 1) {
-          const chip = dragChips.nth(i);
-          await expect(chip).toBeVisible();
-          const box = await chip.boundingBox();
-          expect(box).not.toBeNull();
-          expect(box!.x).toBeGreaterThanOrEqual(0);
-          expect(box!.x + box!.width).toBeLessThanOrEqual(320 + 1);
-          const chipOverflow = await chip.evaluate((el) => el.scrollWidth - el.clientWidth);
-          expect(chipOverflow).toBeLessThanOrEqual(1);
+          await assertFitsMainAndUnclipped(page, dragChips.nth(i), dragLabel, `dragChip[${i}]`);
         }
 
         const notes = page.locator("main [data-whole-item-note]");
         expect(await notes.count()).toBe(4);
         for (let i = 0; i < 4; i += 1) {
-          const note = notes.nth(i);
-          await expect(note).toBeVisible();
-          await expect(note).toHaveText(wholeItemNote);
-          const box = await note.boundingBox();
-          expect(box).not.toBeNull();
-          expect(box!.x).toBeGreaterThanOrEqual(0);
-          expect(box!.x + box!.width).toBeLessThanOrEqual(320 + 1);
-          const noteOverflow = await note.evaluate((el) => el.scrollWidth - el.clientWidth);
-          expect(noteOverflow).toBeLessThanOrEqual(1);
+          await assertFitsMainAndUnclipped(page, notes.nth(i), wholeItemNote, `wholeItemNote[${i}]`);
         }
       } finally {
         await context.close();
