@@ -1,12 +1,14 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import cases from "../../../../../../contracts/exam-structure/cases/save-rules.json";
 import { mapParts } from "../api-mapping";
+import { validateDraft } from "../components/exam-structure-draft";
 import { answerQuotaIssues } from "../subject-forms/tsa/answer-quotas/model";
 import { scienceIssues } from "../subject-forms/tsa/science/science-limits";
 import type { ExamScope } from "../types";
-import { TSA_STRUCTURE_RULES } from "./fake-exams-server";
-import type { Wire } from "./subject-form-harness";
+import { EXAM_KINDS_PATH, examKindsWire, TSA_STRUCTURE_RULES } from "./fake-exams-server";
+import { boot, openStructure, putCalls, wireBlock, wirePart, wireSection, type Wire } from "./subject-form-harness";
 import {
   fillInput,
   findSectionWire,
@@ -431,5 +433,154 @@ describe("AC-2 (e, f, g, rủi ro): số thập phân, lưu/tải lại Hóa, kh
     expect(listError).toHaveAttribute("role", "alert");
     expect(listError).toHaveTextContent(/Điền định lượng/);
     await pressSave(server, user, sectionId, false);
+  });
+});
+
+describe("R1-5 / T1-1 (TSA AC 92): R-16 và bảng chuyên đề Vật lí", () => {
+  const TSA_AXES = { grades: ["G10", "G11", "G12"], difficulties: ["NB", "TH", "VD", "VDC"] };
+
+  it("(a) độ khó môn 3/5/6 Bắt buộc + bảng chuyên đề Bắt buộc 3/5/6 + dòng chùm khai 3/5/6: không cộng đúp, lưu được một PUT", async () => {
+    const { user, server, sectionId, blockId } = await openScience({ templateCode: "TSA_PART_SCIENCE", subjectCode: "LY" });
+    const { editorRoot, editor } = await openRowEditor(user, blockId);
+    await user.click(editor.getByRole("button", { name: "Thêm điều kiện" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Độ khó/ }));
+
+    expect(editorRoot.querySelector('[data-form-field="DIFFICULTY:NB"]')).toHaveTextContent("Còn lại 3 câu");
+    expect(editorRoot.querySelector('[data-form-field="DIFFICULTY:TH"]')).toHaveTextContent("Còn lại 5 câu");
+    expect(editorRoot.querySelector('[data-form-field="DIFFICULTY:VD"]')).toHaveTextContent("Còn lại 6 câu");
+
+    const nbInput = editor.getByRole("textbox", { name: /^Nhận biết/ });
+    const thInput = editor.getByRole("textbox", { name: /^Thông hiểu/ });
+    const vdInput = editor.getByRole("textbox", { name: /^Vận dụng ·/ });
+    await fillInput(user, nbInput, "3");
+    await fillInput(user, thInput, "5");
+    await fillInput(user, vdInput, "6");
+
+    expect(nbInput).not.toHaveAttribute("aria-invalid");
+    expect(thInput).not.toHaveAttribute("aria-invalid");
+    expect(vdInput).not.toHaveAttribute("aria-invalid");
+    expect(editor.queryByText(/các dòng đã chia/)).toBeNull();
+
+    const saved = await pressSave(server, user, sectionId, true);
+    const savedMatrix = (saved.blocks as Wire[])[0]!.matrix as { byDifficulty: Array<{ code: string; value: number }> };
+    expect(savedMatrix.byDifficulty).toEqual([
+      { code: "NB", value: 3 },
+      { code: "TH", value: 5 },
+      { code: "VD", value: 6 },
+      { code: "VDC", value: 0 },
+    ]);
+
+    const savedParts = mapParts((putCalls(server).at(-1)!.body as { parts: Wire[] }).parts as never);
+    expect(validateDraft(savedParts, TSA_AXES).filter((issue) => issue.code === "ROW_DIFFICULTY_MISMATCH")).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "Kiểm tra cấu trúc" }));
+    const quick = await screen.findByTestId("structure-quick-check-result");
+    expect(quick).not.toHaveTextContent(/mức (Nhận biết|Thông hiểu|Vận dụng)/);
+  });
+
+  it("(b) độ khó môn 3/5/6 Bắt buộc + bảng chuyên đề Bắt buộc 3/5/6 + dòng chùm khai 3/5/7: lỗi R-16 vượt Vận dụng (7/6) tại ô, không PUT", async () => {
+    const { user, server, sectionId, blockId } = await openScience({ templateCode: "TSA_PART_SCIENCE", subjectCode: "LY" });
+    const { editor } = await openRowEditor(user, blockId);
+    await user.click(editor.getByRole("button", { name: "Thêm điều kiện" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Độ khó/ }));
+
+    await fillInput(user, editor.getByRole("textbox", { name: /^Nhận biết/ }), "3");
+    await fillInput(user, editor.getByRole("textbox", { name: /^Thông hiểu/ }), "5");
+    const vdInput = editor.getByRole("textbox", { name: /^Vận dụng ·/ });
+    await fillInput(user, vdInput, "7");
+
+    expect(vdInput).toHaveValue("7");
+    expect(vdInput).toBeInvalid();
+    expect(vdInput).toHaveAccessibleDescription(expect.stringContaining("Vận dụng: môn có 6 câu, các dòng đã chia 7 câu."));
+    await pressSave(server, user, sectionId, false);
+  });
+
+  it("(c) độ khó mức môn Chỉ đối chiếu, dòng khai hết 2/5/7: lệch 2 != 3 Nhận biết và 7 != 6 Vận dụng ở Kiểm tra cấu trúc, cùng mã và thông điệp như môn DS của kỳ khác", async () => {
+    const rowMatrix: Wire = {
+      mode: "SEPARATE",
+      unit: "COUNT",
+      basis: "QUESTION",
+      cells: [],
+      byGrade: [
+        { code: "G10", value: 5 },
+        { code: "G11", value: 5 },
+        { code: "G12", value: 4 },
+      ],
+      byDifficulty: [
+        { code: "NB", value: 2 },
+        { code: "TH", value: 5 },
+        { code: "VD", value: 7 },
+      ],
+    };
+    const tsaParts = scienceParts("TSA_PART_SCIENCE", (allParts) => {
+      const ly = findSectionWire(allParts, "LY");
+      (ly.matrix as Wire).difficultyEnforcement = "REFERENCE";
+      (ly.blocks as Wire[])[0]!.matrix = structuredClone(rowMatrix);
+    });
+    const sptParts = [
+      wirePart([
+        wireSection(
+          "sec-spt-ly",
+          "LY",
+          [wireBlock("b-spt", { name: "Dong 1", questionCount: 14, matrix: structuredClone(rowMatrix) })],
+          {
+            questionCount: 14,
+            matrix: {
+              mode: "SEPARATE",
+              unit: "COUNT",
+              basis: "QUESTION",
+              cells: [],
+              byGrade: [],
+              byDifficulty: [
+                { code: "NB", value: 3 },
+                { code: "TH", value: 5 },
+                { code: "VD", value: 6 },
+              ],
+              gradeEnforcement: "REFERENCE",
+              difficultyEnforcement: "REFERENCE",
+            },
+          },
+        ),
+      ]),
+    ];
+
+    const tsaMismatches = validateDraft(mapParts(tsaParts as never), TSA_AXES)
+      .filter((issue) => issue.code === "ROW_DIFFICULTY_MISMATCH")
+      .map(({ code, difficultyCode, required, available }) => ({ code, difficultyCode, required, available }));
+    const sptMismatches = validateDraft(mapParts(sptParts as never), TSA_AXES)
+      .filter((issue) => issue.code === "ROW_DIFFICULTY_MISMATCH")
+      .map(({ code, difficultyCode, required, available }) => ({ code, difficultyCode, required, available }));
+    const expectedMismatches = [
+      { code: "ROW_DIFFICULTY_MISMATCH", difficultyCode: "NB", required: 3, available: 2 },
+      { code: "ROW_DIFFICULTY_MISMATCH", difficultyCode: "VD", required: 6, available: 7 },
+    ];
+    expect(tsaMismatches).toEqual(expectedMismatches);
+    expect(sptMismatches).toEqual(expectedMismatches);
+
+    const tsaRun = await openScience({ templateCode: "TSA_PART_SCIENCE", subjectCode: "LY", parts: tsaParts });
+    await tsaRun.user.click(screen.getByRole("button", { name: "Kiểm tra cấu trúc" }));
+    const tsaQuick = await screen.findByTestId("structure-quick-check-result");
+    const tsaMessages = within(tsaQuick)
+      .getAllByRole("listitem")
+      .map((item) => item.querySelector("span")?.textContent ?? "");
+    const expectedMessages = [
+      "Vật lí: mức Nhận biết của môn là 3 câu, các dòng chia 2 câu.",
+      "Vật lí: mức Vận dụng của môn là 6 câu, các dòng chia 7 câu.",
+    ];
+    expect(tsaMessages).toEqual(expectedMessages);
+    tsaRun.view.unmount();
+
+    const sptUser = userEvent.setup({ delay: null });
+    const sptBoot = boot({ kind: "SPT", parts: sptParts, examOverrides: { scope: "PART", timing: "PER_PART" } });
+    sptBoot.server.on("GET", EXAM_KINDS_PATH, { status: 200, body: examKindsWire("vi") });
+    openStructure("?section=sec-spt-ly");
+    await screen.findByRole("heading", { name: "Các dòng lấy câu" });
+    await sptUser.click(screen.getByRole("button", { name: "Kiểm tra cấu trúc" }));
+    const sptQuick = await screen.findByTestId("structure-quick-check-result");
+    const sptMessages = within(sptQuick)
+      .getAllByRole("listitem")
+      .map((item) => item.querySelector("span")?.textContent ?? "");
+    expect(sptMessages).toEqual(expectedMessages);
+    expect(tsaMessages).toEqual(sptMessages);
   });
 });
