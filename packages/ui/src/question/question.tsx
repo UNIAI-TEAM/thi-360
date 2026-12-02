@@ -4,6 +4,7 @@ import { MultipleChoiceQuestion, SingleChoiceQuestion } from "./choice-body";
 import { ClozeQuestion } from "./cloze";
 import { EssayQuestion, type EssayEditorProps } from "./essay";
 import { MatchingQuestion } from "./matching";
+import type { QuestionScoringPresentation } from "./question-frame";
 import { QuestionSet, type ChildQuestionProps } from "./question-set";
 import { ShortAnswerQuestion } from "./short-answer";
 import { TrueFalseQuestion } from "./true-false";
@@ -34,6 +35,8 @@ export interface QuestionProps extends KitQuestionProps<KitQuestion, AnswerValue
   onToggleChildFlag?: (childId: string) => void;
   /** Trả lời ngắn: bật/tắt thanh chèn ký hiệu ion/hóa học tường minh. */
   showSymbolBar?: boolean;
+  /** Chính sách hiển thị nhãn dạng và ghi chú chấm trọn câu theo kỳ thi. */
+  scoring?: QuestionScoringPresentation | null;
 }
 
 /**
@@ -49,6 +52,7 @@ export function Question({
   flaggedIds,
   onToggleChildFlag,
   showSymbolBar,
+  scoring,
   ...rest
 }: QuestionProps) {
   switch (question.body.type) {
@@ -100,6 +104,7 @@ export function Question({
               | ((value: { statements: Record<string, boolean | null> }) => void)
               | undefined
           }
+          scoring={scoring}
         />
       );
     case "MATCHING":
@@ -115,6 +120,7 @@ export function Question({
           }
           matchUi={matchUi}
           locked={locked}
+          scoring={scoring}
         />
       );
     case "ESSAY":
@@ -154,6 +160,7 @@ export function Question({
               locked={locked}
               renderEditor={renderEditor}
               showSymbolBar={showSymbolBar}
+              scoring={scoring}
             />
           )}
         />

@@ -8,7 +8,13 @@ import { focusRing } from "../lib/styles";
 import { RichTextView } from "../rich-text";
 import { formatScore, matchLetter, orderById } from "./helpers";
 import { MatchOptionContent, MatchSelect } from "./match-select";
-import { PartOutcome, QuestionFrame, ReviewPoints } from "./question-frame";
+import {
+  isWholeItemQuestion,
+  PartOutcome,
+  QuestionFrame,
+  type QuestionScoringPresentation,
+  ReviewPoints,
+} from "./question-frame";
 import { ReviewBody, ReviewCell, ReviewHead, ReviewRow, ReviewTable, ReviewTh } from "./review-table";
 import type { KitQuestionProps } from "./shared";
 import { answersVisible, resolveReview, reviewSolution } from "./shared";
@@ -45,11 +51,13 @@ export function MatchingQuestion({
   className,
   matchUi = "select",
   locked = false,
+  scoring,
 }: KitQuestionProps<KitQuestionOf<MatchingBody>, MatchingAnswer> & {
   /** Cách chọn ở chế độ làm bài: ô chọn ("select", mặc định) hay kéo thả ("drag"). */
   matchUi?: MatchUiMode;
   /** Khóa thao tác ở chế độ kéo thả khi phần thi đã đóng, hết giờ hoặc chỉ đọc. */
   locked?: boolean;
+  scoring?: QuestionScoringPresentation | null;
 }) {
   const strings = useUiStrings().question;
   const resolved = resolveReview(review);
@@ -58,6 +66,7 @@ export function MatchingQuestion({
   const left = body.left;
   const right = orderById(body.right, question.optionOrder);
   const reuse = body.reuseRight === true;
+  const wholeItem = isWholeItemQuestion("MATCHING", scoring);
   const done = left.filter((item) => pairs[item.id] != null).length;
   const rightUsedBy = new Map<string, string[]>();
   for (const item of left) {
@@ -80,6 +89,7 @@ export function MatchingQuestion({
         ) : undefined
       }
       reviewSolutionHtml={reviewSolution(mode, resolved)}
+      scoring={scoring}
       className={className}
     >
       {mode === "answer" && (
@@ -165,7 +175,14 @@ export function MatchingQuestion({
         </div>
       )}
       {mode === "review" && (
-        <MatchingReviewTable question={question} left={left} right={right} value={value} review={resolved} />
+        <MatchingReviewTable
+          question={question}
+          left={left}
+          right={right}
+          value={value}
+          review={resolved}
+          wholeItem={wholeItem}
+        />
       )}
     </QuestionFrame>
   );
@@ -177,12 +194,14 @@ function MatchingReviewTable({
   right,
   value,
   review,
+  wholeItem,
 }: {
   question: KitQuestionOf<MatchingBody>;
   left: MatchingItem[];
   right: MatchingItem[];
   value: MatchingAnswer | null | undefined;
   review: QuestionReview | null;
+  wholeItem: boolean;
 }) {
   const strings = useUiStrings().question;
   const locale = useUiLocale();
@@ -195,9 +214,9 @@ function MatchingReviewTable({
     <ReviewTable>
       <ReviewHead>
         <ReviewTh>{strings.itemCol}</ReviewTh>
-        <ReviewTh>{strings.youChoseCol}</ReviewTh>
-        {showAnswers && <ReviewTh>{strings.answerCol}</ReviewTh>}
-        <ReviewTh last>{strings.pointsCol}</ReviewTh>
+        <ReviewTh last={wholeItem && !showAnswers}>{strings.youChoseCol}</ReviewTh>
+        {showAnswers && <ReviewTh last={wholeItem}>{strings.answerCol}</ReviewTh>}
+        {!wholeItem && <ReviewTh last>{strings.pointsCol}</ReviewTh>}
       </ReviewHead>
       <ReviewBody>
         {left.map((item, index) => {
@@ -216,7 +235,7 @@ function MatchingReviewTable({
                   </span>
                 </span>
               </ReviewCell>
-              <ReviewCell label={strings.youChoseCol}>
+              <ReviewCell label={strings.youChoseCol} last={wholeItem && !showAnswers}>
                 <span className="inline-flex items-center gap-2">
                   {part && <PartOutcome outcome={part.outcome} />}
                   {picked ? (
@@ -227,7 +246,7 @@ function MatchingReviewTable({
                 </span>
               </ReviewCell>
               {showAnswers && (
-                <ReviewCell label={strings.answerCol}>
+                <ReviewCell label={strings.answerCol} last={wholeItem}>
                   {correctRight ? (
                     <MatchOptionContent letter={correctRight.letter} html={correctRight.item.content} wrap />
                   ) : (
@@ -235,14 +254,16 @@ function MatchingReviewTable({
                   )}
                 </ReviewCell>
               )}
-              <ReviewCell label={strings.pointsCol} last className="whitespace-nowrap tabular-nums">
-                {part?.earned != null
-                  ? strings.points(
-                      formatScore(part.earned, locale),
-                      formatScore(part.max ?? pairPoints.get(item.id) ?? 1, locale),
-                    )
-                  : "—"}
-              </ReviewCell>
+              {!wholeItem && (
+                <ReviewCell label={strings.pointsCol} last className="whitespace-nowrap tabular-nums">
+                  {part?.earned != null
+                    ? strings.points(
+                        formatScore(part.earned, locale),
+                        formatScore(part.max ?? pairPoints.get(item.id) ?? 1, locale),
+                      )
+                    : "—"}
+                </ReviewCell>
+              )}
             </ReviewRow>
           );
         })}

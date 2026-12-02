@@ -1,14 +1,27 @@
 "use client";
 
-import { Flag } from "lucide-react";
+import { Flag, Info } from "lucide-react";
 import type { ReactNode } from "react";
 import { IconButton } from "../components/icon-button";
 import { useUiLocale, useUiStrings } from "../components/ui-strings";
 import { cn } from "../lib/cn";
 import { focusRing } from "../lib/styles";
+import type { UiStrings } from "../messages/ui-strings";
 import { RichTextView } from "../rich-text";
 import { formatScore } from "./helpers";
 import type { KitQuestion, QuestionOutcome, QuestionType } from "./types";
+
+export interface QuestionScoringPresentation {
+  readonly wholeItem?: readonly QuestionType[];
+  readonly matchingLabel?: "DRAG_DROP";
+}
+
+export function isWholeItemQuestion(
+  type: QuestionType,
+  scoring: QuestionScoringPresentation | null | undefined,
+): boolean {
+  return Boolean(scoring?.wholeItem?.includes(type));
+}
 
 /**
  * Khung một câu hỏi: tiêu đề "Câu n", chip dạng câu, điểm/chip kết quả khi review, đề bài
@@ -25,6 +38,7 @@ export function QuestionFrame({
   reviewPoints,
   manualTag = false,
   reviewSolutionHtml,
+  scoring,
   className,
 }: {
   question: KitQuestion;
@@ -41,12 +55,15 @@ export function QuestionFrame({
   manualTag?: boolean;
   /** Chế độ review: lời giải soạn sẵn (HTML); thiếu thì không hiện khối lời giải. Xem `reviewSolution`. */
   reviewSolutionHtml?: string;
+  /** Chính sách hiển thị nhãn dạng và ghi chú chấm trọn câu theo kỳ thi. */
+  scoring?: QuestionScoringPresentation | null;
   className?: string;
 }) {
   const strings = useUiStrings().question;
   const HeadingTag = `h${headingLevel}` as const;
   const type = question.body.type;
   const flagLabel = flagged ? strings.flagRemove : strings.flagForReview;
+  const showWholeItemNote = isWholeItemQuestion(type, scoring);
   return (
     <section aria-labelledby={`${question.id}-title`} className={cn("flex min-w-0 flex-col gap-5", className)}>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -55,7 +72,7 @@ export function QuestionFrame({
             {titleOf(question, strings.questionLabel, strings.questionRangeLabel)}
           </HeadingTag>
           <span className="inline-flex h-6 items-center rounded-full bg-success-bg px-2.5 text-caption font-medium whitespace-nowrap text-primary-text">
-            {typeLabel(type, question, strings.typeLabels)}
+            {typeLabel(type, question, strings, scoring)}
           </span>
           {manualTag && (
             <span className="inline-flex h-6 items-center rounded-full border border-info/40 bg-info-bg px-2.5 text-caption font-semibold whitespace-nowrap text-info">
@@ -79,6 +96,15 @@ export function QuestionFrame({
           )}
         </div>
       </div>
+      {showWholeItemNote && (
+        <p
+          data-whole-item-note=""
+          className="inline-flex w-fit max-w-full items-start gap-2 rounded-lg border border-info/40 bg-info-bg px-3 py-1.5 text-caption font-medium text-info"
+        >
+          <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <span className="min-w-0 wrap-break-word">{strings.wholeItem.note}</span>
+        </p>
+      )}
       {question.stem != null && question.stem !== "" && (
         <div data-exam-content className="text-title wrap-break-word text-text">
           <RichTextView html={question.stem} />
@@ -114,11 +140,19 @@ function titleOf(
   return one(question.displayNo);
 }
 
-function typeLabel(type: QuestionType, question: KitQuestion, labels: Record<QuestionType, string>): string {
+function typeLabel(
+  type: QuestionType,
+  question: KitQuestion,
+  strings: UiStrings["question"],
+  scoring?: QuestionScoringPresentation | null,
+): string {
   if (type === "CLOZE" && question.body.type === "CLOZE") {
-    return `${labels.CLOZE} · ${question.body.blanks.length}`;
+    return `${strings.typeLabels.CLOZE} · ${question.body.blanks.length}`;
   }
-  return labels[type];
+  if (type === "MATCHING" && scoring?.matchingLabel === "DRAG_DROP") {
+    return strings.drag.typeLabel;
+  }
+  return strings.typeLabels[type];
 }
 
 const OUTCOME_STYLES: Record<QuestionOutcome, { chip: string; icon: string }> = {

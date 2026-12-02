@@ -5,7 +5,13 @@ import { cn } from "../lib/cn";
 import { focusRing } from "../lib/styles";
 import { RichTextView } from "../rich-text";
 import { formatScore, statementLetter } from "./helpers";
-import { PartOutcome, QuestionFrame, ReviewPoints } from "./question-frame";
+import {
+  isWholeItemQuestion,
+  PartOutcome,
+  QuestionFrame,
+  type QuestionScoringPresentation,
+  ReviewPoints,
+} from "./question-frame";
 import { ReviewBody, ReviewCell, ReviewHead, ReviewRow, ReviewTable, ReviewTh } from "./review-table";
 import type { KitQuestionProps } from "./shared";
 import { answersVisible, resolveReview, reviewSolution } from "./shared";
@@ -29,12 +35,16 @@ export function TrueFalseQuestion({
   review,
   headingLevel,
   className,
-}: KitQuestionProps<KitQuestionOf<TrueFalseBody>, TrueFalseAnswer>) {
+  scoring,
+}: KitQuestionProps<KitQuestionOf<TrueFalseBody>, TrueFalseAnswer> & {
+  scoring?: QuestionScoringPresentation | null;
+}) {
   const strings = useUiStrings().question;
   const locale = useUiLocale();
   const resolved = resolveReview(review);
   const body = question.body;
   const statements = value?.statements ?? {};
+  const wholeItem = isWholeItemQuestion("TRUE_FALSE", scoring);
   return (
     <QuestionFrame
       question={question}
@@ -48,6 +58,7 @@ export function TrueFalseQuestion({
         ) : undefined
       }
       reviewSolutionHtml={reviewSolution(mode, resolved)}
+      scoring={scoring}
       className={className}
     >
       {mode === "answer" && (
@@ -99,7 +110,7 @@ export function TrueFalseQuestion({
         </div>
       )}
       {mode === "review" && (
-        <TrueFalseReview question={question} value={value} review={resolved} locale={locale} />
+        <TrueFalseReview question={question} value={value} review={resolved} locale={locale} wholeItem={wholeItem} />
       )}
     </QuestionFrame>
   );
@@ -141,11 +152,13 @@ function TrueFalseReview({
   value,
   review,
   locale,
+  wholeItem,
 }: {
   question: KitQuestionOf<TrueFalseBody>;
   value: TrueFalseAnswer | null | undefined;
   review: QuestionReview | null;
   locale: "vi" | "en";
+  wholeItem: boolean;
 }) {
   const strings = useUiStrings().question;
   const statements = value?.statements ?? {};
@@ -164,9 +177,9 @@ function TrueFalseReview({
       <ReviewTable>
         <ReviewHead>
           <ReviewTh>{strings.itemCol}</ReviewTh>
-          <ReviewTh>{strings.youChoseCol}</ReviewTh>
-          {showAnswers && <ReviewTh>{strings.answerCol}</ReviewTh>}
-          <ReviewTh last>{strings.pointsCol}</ReviewTh>
+          <ReviewTh last={wholeItem && !showAnswers}>{strings.youChoseCol}</ReviewTh>
+          {showAnswers && <ReviewTh last={wholeItem}>{strings.answerCol}</ReviewTh>}
+          {!wholeItem && <ReviewTh last>{strings.pointsCol}</ReviewTh>}
         </ReviewHead>
         <ReviewBody>
           {question.body.statements.map((statement, index) => {
@@ -184,7 +197,11 @@ function TrueFalseReview({
                     </span>
                   </span>
                 </ReviewCell>
-                <ReviewCell label={strings.youChoseCol} className="font-semibold whitespace-nowrap">
+                <ReviewCell
+                  label={strings.youChoseCol}
+                  last={wholeItem && !showAnswers}
+                  className="font-semibold whitespace-nowrap"
+                >
                   <span className="inline-flex items-center gap-2">
                     {part && <PartOutcome outcome={part.outcome} />}
                     {picked === true ? strings.trueOption : picked === false ? strings.falseOption : (
@@ -192,21 +209,27 @@ function TrueFalseReview({
                     )}
                   </span>
                 </ReviewCell>
-                {showAnswers && <ReviewCell label={strings.answerCol}>{answerLabel}</ReviewCell>}
-                <ReviewCell label={strings.pointsCol} last className="tabular-nums">
-                  {part?.earned != null
-                    ? strings.points(
-                        formatScore(part.earned, locale),
-                        formatScore(part.max ?? statement.points ?? 1, locale),
-                      )
-                    : "—"}
-                </ReviewCell>
+                {showAnswers && (
+                  <ReviewCell label={strings.answerCol} last={wholeItem}>
+                    {answerLabel}
+                  </ReviewCell>
+                )}
+                {!wholeItem && (
+                  <ReviewCell label={strings.pointsCol} last className="tabular-nums">
+                    {part?.earned != null
+                      ? strings.points(
+                          formatScore(part.earned, locale),
+                          formatScore(part.max ?? statement.points ?? 1, locale),
+                        )
+                      : "—"}
+                  </ReviewCell>
+                )}
               </ReviewRow>
             );
           })}
         </ReviewBody>
       </ReviewTable>
-      {!perStatement && review?.earned != null && (
+      {!wholeItem && !perStatement && review?.earned != null && (
         <p className="text-caption text-text-secondary">
           <strong className="font-semibold text-text">
             {strings.countTableSummary(

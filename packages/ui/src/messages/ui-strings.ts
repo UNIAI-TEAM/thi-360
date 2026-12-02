@@ -168,6 +168,10 @@ export interface UiStrings {
       announcedUnpaired: (leftNo: number, done: number, total: number) => string;
       announcedCancelled: string;
       announcedReturned: (letter: string) => string;
+      typeLabel: string;
+    };
+    wholeItem: {
+      note: string;
     };
   };
 }
@@ -392,6 +396,10 @@ export const UI_STRINGS_VI: UiStrings = {
         `Đã bỏ ghép mục ${NUMBER_FORMATTERS.vi.format(leftNo)}. Đã ghép ${NUMBER_FORMATTERS.vi.format(done)}/${NUMBER_FORMATTERS.vi.format(total)} mục.`,
       announcedCancelled: "Đã hủy cầm thẻ.",
       announcedReturned: (letter) => `Thẻ ${letter} trở về chỗ cũ.`,
+      typeLabel: "Kéo thả",
+    },
+    wholeItem: {
+      note: "Đúng trọn câu mới được điểm",
     },
   },
 };
@@ -618,6 +626,10 @@ export const UI_STRINGS_EN: UiStrings = {
         `Unmatched item ${NUMBER_FORMATTERS.en.format(leftNo)}. ${NUMBER_FORMATTERS.en.format(done)}/${NUMBER_FORMATTERS.en.format(total)} matched.`,
       announcedCancelled: "Cancelled card selection.",
       announcedReturned: (letter) => `Card ${letter} returned to its previous position.`,
+      typeLabel: "Drag and drop",
+    },
+    wholeItem: {
+      note: "Full credit only when every part is correct",
     },
   },
 };
