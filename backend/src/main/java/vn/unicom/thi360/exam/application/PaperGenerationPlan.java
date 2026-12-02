@@ -240,8 +240,10 @@ final class PaperGenerationPlan {
         String sectionId = result.failingQuota() != null ? result.failingQuota().sectionId()
                 : sectionOf(result.subjectCode(), result.failingSelections());
         String subjectCode = result.failingQuota() != null ? result.failingQuota().subjectCode() : result.subjectCode();
-        Optional<Shortage> atRow = locate(plan, sectionId, subjectCode, blockId, subjectNames);
-        return atRow.isPresent() || blockId == null ? atRow : locate(plan, sectionId, subjectCode, null, subjectNames);
+        // Narrowest first; a solver id the structure does not hold (a merged subject's section) falls back to the code.
+        return locate(plan, sectionId, subjectCode, blockId, subjectNames)
+                .or(() -> locate(plan, sectionId, subjectCode, null, subjectNames))
+                .or(() -> sectionId == null ? Optional.empty() : locate(plan, null, subjectCode, null, subjectNames));
     }
 
     private static Optional<Shortage> locate(Plan plan, String sectionId, String subjectCode, String blockId,
