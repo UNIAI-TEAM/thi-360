@@ -24,11 +24,6 @@ public record StartAttemptResponse(
                 + "không có trong mọi trường hợp khác", nullable = true)
         Shortage shortage) {
 
-    public StartAttemptResponse(
-            UUID attemptId, AttemptState state, boolean resumed, AbortReason abortReason, boolean retryable) {
-        this(attemptId, state, resumed, abortReason, retryable, null);
-    }
-
     /** Names and ordinals of where the source ran short; never a question, node, group or answer id. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(name = "AttemptShortage", description = "Nhãn chỗ thiếu nguồn câu khi sinh đề (R-11, D-17)")

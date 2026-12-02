@@ -248,21 +248,21 @@ final class PaperGenerationPlan {
 
     private static Optional<Shortage> locate(Plan plan, String sectionId, String subjectCode, String blockId,
             Function<String, String> subjectNames) {
+        if (blockId == null && sectionId == null && subjectCode == null) return Optional.empty();
         for (ExamPart part : plan.document().parts()) {
             int partIndex = plan.partIds().indexOf(part.id());
-            if (partIndex < 0) continue;
+            if (partIndex < 0 || part.name() == null || part.name().isBlank()) continue;
             for (List<ExamSection> sections : sectionLists(part)) {
                 for (ExamSection section : sections) {
                     if (sectionId != null ? !sectionId.equals(section.id())
                             : subjectCode != null && !subjectCode.equals(section.subjectCode())) continue;
                     int row = blockId == null ? -1 : indexOfBlock(section, blockId);
                     if (blockId != null && row < 0) continue;
-                    if (blockId == null && sectionId == null && subjectCode == null) continue;
                     String subjectName = subjectCount(part) > 1 && section.subjectCode() != null
                             ? subjectNames.apply(section.subjectCode()) : null;
                     QuestionBlock block = row < 0 ? null : section.blocks().get(row);
                     Integer position = block != null && Boolean.TRUE.equals(block.positionRow())
-                            ? positionOf(sections, section, row) : null;
+                            ? positionOf(part, section, block) : null;
                     return Optional.of(new Shortage(partIndex, section.id(), block == null ? null : block.id(),
                             new Label(part.name(), subjectName, block == null ? null : row + 1, position)));
                 }
@@ -301,17 +301,17 @@ final class PaperGenerationPlan {
         return -1;
     }
 
-    /** 1-based position of a position row: every question of the rows before it in the same section list. */
-    private static int positionOf(List<ExamSection> sections, ExamSection target, int row) {
-        int before = 0;
-        for (ExamSection section : sections) {
-            int end = section == target ? row : section.blocks().size();
-            for (int i = 0; i < end; i++) {
-                QuestionBlock block = section.blocks().get(i);
-                if (!Boolean.TRUE.equals(block.omitted()) && block.questionCount() != null) before += block.questionCount();
-            }
-            if (section == target) break;
-        }
-        return before + 1;
+    /**
+     * The position the published structure shows for the row ({@link ExamStructurePresentation}: counts resolved by
+     * {@code BlockCounts}, no range in a mixed subject). Only a row every learner of the part takes has one: in an
+     * option or a subject pool the questions before it depend on the learner's pick.
+     */
+    private static Integer positionOf(ExamPart part, ExamSection section, QuestionBlock block) {
+        if (!part.sections().contains(section)) return null;
+        ExamPart shown = ExamStructurePresentation.withPositionRanges(
+                new ExamStructureDocument(List.of(part), List.of())).parts().getFirst();
+        int at = part.sections().indexOf(section);
+        QuestionBlock ranged = shown.sections().get(at).blocks().get(section.blocks().indexOf(block));
+        return ranged.positionRange() == null ? null : ranged.positionRange().from();
     }
 }

@@ -41,7 +41,7 @@ public final class PaperGenerationException extends RuntimeException {
      */
     public record Label(String partName, String subjectName, Integer rowNo, Integer position) {
         public Label {
-            Objects.requireNonNull(partName, "partName");
+            if (partName == null || partName.isBlank()) throw new IllegalArgumentException("partName is blank");
         }
     }
 
