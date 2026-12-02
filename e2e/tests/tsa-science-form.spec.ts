@@ -360,13 +360,14 @@ test.describe("Form Khoa học TSA (T15)", () => {
     await tabTo(page, draft.getByRole("button", { name: "Hủy", exact: true }), "Tab", 5);
     await page.keyboard.press("Enter");
     await expect(draft).toBeHidden();
+    await expect(switchButton).toBeFocused();
 
     const topicMatrix = page.locator("[data-tsa-topic-matrix]");
     await expect(topicMatrix).toBeVisible();
     const firstRow = topicMatrix.locator("tr[data-topic-row]").first();
     await firstRow.getByRole("textbox", { name: "Tên chuyên đề ở dòng 1", exact: true }).focus();
     await page.keyboard.press("Tab");
-    await expect(firstRow.getByRole("combobox").first()).toBeFocused();
+    await expect(firstRow.getByRole("combobox", { name: /^Khối lớp của / })).toBeFocused();
     await tabTo(page, firstRow.getByRole("textbox", { name: /^Nhận biết của / }), "Tab", 15);
     await tabTo(page, firstRow.getByRole("combobox", { name: /^Mức của / }), "Tab", 15);
   });
