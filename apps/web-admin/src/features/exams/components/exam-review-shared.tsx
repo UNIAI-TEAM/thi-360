@@ -6,6 +6,7 @@ import { useLocale, useTranslations, type RichTranslationValues, type Translatio
 import Link from "next/link";
 import { cloneElement, Fragment, isValidElement, useCallback, useId, useMemo, type ReactNode } from "react";
 import { useContentReference, useReferenceLookup } from "@/features/content/queries";
+import { normalizeUiLocale } from "@thi360/web-kit/preferences";
 import { blockFilterConfig, combinationLabel, findBlockContext, findSectionById, type ChoiceNameResolver } from "../check";
 import { type ChangeLevel, parseChangeWhere } from "../change-where";
 import { roundForDisplay } from "../display-number";
@@ -200,7 +201,7 @@ function useIssueTranslate(exam?: Pick<ExamDetail, "parts">, marked = false) {
   const lookup = useLookup();
   const competencies = useContentReference().data?.competencies;
   const mapidIssue = useMapidIssueText(exam, marked);
-  const locale = useLocale();
+  const uiLocale = normalizeUiLocale(useLocale());
   return useMemo(() => {
     const build = (issue: CheckIssue, rich: boolean, partOverride?: ReactNode) => {
       const where = exam ? findBlockContext(exam, issue.blockId) : null;
@@ -299,7 +300,7 @@ function useIssueTranslate(exam?: Pick<ExamDetail, "parts">, marked = false) {
     };
     // Giá trị nút React đi qua ICU như đối số đơn giản (use-intl giữ nguyên đối tượng, `t.rich` trả mảng); kiểu của
     // use-intl chỉ khai báo chuỗi, số, ngày, nên ép kiểu một chỗ này.
-    const serverText = (issue: CheckIssue): string | null => (issue.message ? issue.message[locale === "en" ? "en" : "vi"] : null);
+    const serverText = (issue: CheckIssue): string | null => (issue.message ? issue.message[uiLocale] : null);
     return {
       text: (issue: CheckIssue) => {
         const own = serverText(issue);
@@ -320,7 +321,7 @@ function useIssueTranslate(exam?: Pick<ExamDetail, "parts">, marked = false) {
         return marked ? markedContent(rich) : rich;
       },
     };
-  }, [t, tNoCount, tReview, tContent, tFormat, lookup, competencies, exam, mapidIssue, marked, locale]);
+  }, [t, tNoCount, tReview, tContent, tFormat, lookup, competencies, exam, mapidIssue, marked, uiLocale]);
 }
 
 function issueSection(exam: Pick<ExamDetail, "parts"> | undefined, issue: CheckIssue): ExamSection | null {
