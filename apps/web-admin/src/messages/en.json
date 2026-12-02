@@ -8226,10 +8226,7 @@
         "rowUnit": {
           "legend": "Row question count",
           "COUNT": "Questions",
-          "PERCENT": "Percent",
-          "confirmTitle": "Switch row counts to {unit}?",
-          "confirmDescription": "Changing the unit clears the numbers entered on every row. Enter them again in the new unit; the exam cannot be saved until you do.",
-          "confirm": "Change unit"
+          "PERCENT": "Percent"
         },
         "rowPercent": {
           "total": "Row percentages {total} / 100%",

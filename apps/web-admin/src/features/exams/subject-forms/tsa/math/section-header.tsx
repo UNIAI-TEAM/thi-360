@@ -19,7 +19,7 @@ type SourceState = { status: "idle" } | { status: "loading" } | { status: "error
  * Đầu môn Toán TSA (R-3): lựa chọn cách thiết lập với hộp xác nhận hai chiều, bảng tổng chỉ đọc của cách theo vị trí,
  * công tắc đơn vị số câu của dòng và dòng trạng thái tỷ lệ dòng của cách tùy chỉnh.
  */
-export function MathSectionHeader({ section, axes, labels, counts, reference, onChange }: KindPanelProps) {
+export function MathSectionHeader({ section, count, axes, labels, counts, reference, onChange }: KindPanelProps) {
   const t = useTranslations("exams.tsa.math");
   const tContent = useTranslations("content");
   const tRows = useTranslations("exams.tsa.rows");
@@ -29,7 +29,6 @@ export function MathSectionHeader({ section, axes, labels, counts, reference, on
   const layout = layoutOf(section);
   const [plan, setPlan] = useState<LayoutPlan | null>(null);
   const [source, setSource] = useState<SourceState>({ status: "idle" });
-  const [pendingUnit, setPendingUnit] = useState<RowUnit | null>(null);
   const typeLabel = (type: string) => (type === "MATCHING" ? tRows("matchingLabel") : tContent(`questionType.${type}`));
   const percentText = (value: number) => format.number(value, { maximumFractionDigits: 1 });
 
@@ -104,8 +103,9 @@ export function MathSectionHeader({ section, axes, labels, counts, reference, on
             legend={t("rowUnit.legend")}
             name={`${ids}-row-unit`}
             value={rowUnit}
+            disabled={count === null || count <= 0}
             onChange={(next: RowUnit) => {
-              if (next !== rowUnit) setPendingUnit(next);
+              if (next !== rowUnit && count !== null && count > 0) onChange((current) => switchRowUnit(current, next, count));
             }}
             options={[
               { value: "COUNT", label: t("rowUnit.COUNT") },
@@ -154,22 +154,6 @@ export function MathSectionHeader({ section, axes, labels, counts, reference, on
         onConfirm={() => {
           if (plan) onChange(() => plan.section);
           setPlan(null);
-        }}
-      />
-      <ConfirmDialog
-        open={pendingUnit !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingUnit(null);
-        }}
-        tone="primary"
-        title={t("rowUnit.confirmTitle", { unit: pendingUnit ? t(`rowUnit.${pendingUnit}`) : "" })}
-        description={t("rowUnit.confirmDescription")}
-        confirmLabel={t("rowUnit.confirm")}
-        cancelLabel={t("switch.cancel")}
-        onConfirm={() => {
-          const unit = pendingUnit;
-          setPendingUnit(null);
-          if (unit) onChange((current) => switchRowUnit(current, unit));
         }}
       />
     </div>

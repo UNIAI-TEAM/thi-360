@@ -8226,10 +8226,7 @@
         "rowUnit": {
           "legend": "Số câu của dòng",
           "COUNT": "Số câu",
-          "PERCENT": "Tỷ lệ %",
-          "confirmTitle": "Đổi số câu của dòng sang {unit}?",
-          "confirmDescription": "Đổi đơn vị sẽ xóa số đã nhập của mọi dòng. Nhập lại theo đơn vị mới; trước khi nhập đủ, bài chưa lưu được.",
-          "confirm": "Đổi đơn vị"
+          "PERCENT": "Tỷ lệ %"
         },
         "rowPercent": {
           "total": "Tỷ lệ dòng {total} / 100 %",

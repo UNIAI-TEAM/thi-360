@@ -1,4 +1,5 @@
 import type { QuestionType } from "@/features/content/types";
+import { apportion } from "../../../percentages";
 import type { BlockMatrix, ExamSection, LayoutMode, MapidRule, MatrixDimensionValue, QuestionBlock } from "../../../types";
 
 /** Thứ tự dòng khi gộp theo dạng (R-3, mẫu `TSA_SUBJECT_TOAN`): Một lựa chọn, Điền đáp án, Đúng/Sai, Kéo thả. */
@@ -164,15 +165,29 @@ export function rowUnitOf(section: Pick<ExamSection, "blocks">): RowUnit {
   return section.blocks.some((block) => block.questionPercent !== undefined) ? "PERCENT" : "COUNT";
 }
 
+const convertible = (block: QuestionBlock) => block.omitted !== true && block.questionType !== "QUESTION_SET" && block.questionType !== "CLOZE";
+
 /**
- * Đổi đơn vị số câu của các dòng (bản tạm Q-T13-1, cách 1, chờ người yêu cầu): số của mọi dòng câu đơn bị xóa về 0
- * theo đơn vị mới; người dùng nhập lại, lỗi "dòng nhận 0 câu" và tổng tỷ lệ chặn lưu tới khi đó. Không quy đổi ngầm.
+ * Đổi đơn vị số câu của các dòng (D-107, Q-T13-1 cách 2): quy đổi giữ số, không hỏi, không xóa. Số câu → tỷ lệ: số chia
+ * mục tiêu, làm tròn một chữ số thập phân (20/11/7/2 trên 40 → 50/27,5/17,5/5); tỷ lệ → số câu: phần dư lớn nhất như
+ * `row-counts.ts` và máy chủ (60/30/10 % của 10 → 6/3/1). Tổng lệch do làm tròn không bù vào dòng nào: đầu môn báo
+ * Thiếu/Vượt. Dòng trống giữ trống. `target`: mục tiêu của môn, phải dương.
  */
-export function switchRowUnit(section: ExamSection, unit: RowUnit): ExamSection {
+export function switchRowUnit(section: ExamSection, unit: RowUnit, target: number): ExamSection {
+  if (unit === "PERCENT") {
+    const blocks = section.blocks.map((block) => {
+      if (!convertible(block) || block.questionPercent !== undefined || block.questionCount === null) return block;
+      return { ...block, questionCount: null, questionPercent: Math.round((block.questionCount * 1000) / target) / 10 };
+    });
+    return { ...section, blocks };
+  }
+  const rows = section.blocks.filter((block) => convertible(block) && block.questionPercent !== undefined);
+  const shares = apportion(rows.map((row) => row.questionPercent!), target);
+  const counts = new Map(rows.map((block, index) => [block.id, shares[index]!]));
   const blocks = section.blocks.map((block) => {
-    if (block.omitted === true || block.questionType === "QUESTION_SET" || block.questionType === "CLOZE") return block;
-    if (unit === "PERCENT") return { ...block, questionCount: null, questionPercent: 0 };
-    const counted = { ...block, questionCount: 0 };
+    const count = counts.get(block.id);
+    if (count === undefined) return block;
+    const counted = { ...block, questionCount: count };
     delete counted.questionPercent;
     return counted;
   });
