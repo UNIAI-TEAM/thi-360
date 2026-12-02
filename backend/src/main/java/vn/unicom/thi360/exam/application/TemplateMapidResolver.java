@@ -2,8 +2,10 @@ package vn.unicom.thi360.exam.application;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -11,6 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import vn.unicom.thi360.catalog.spi.CatalogItemRefView;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.exam.domain.ExamPart;
@@ -77,17 +80,26 @@ public class TemplateMapidResolver {
                 .add(node.code()));
     }
 
+    /** One read of the active tree and one of its subject links per document, whatever the number of codes. */
     private Map<String, Map<String, UUID>> nodesBySubject(Map<String, Set<String>> codesBySubject) {
+        Set<String> wanted = new HashSet<>();
+        codesBySubject.values().forEach(codes -> codes.forEach(code -> wanted.add(normalized(code))));
         Map<String, CatalogItemView> active = new HashMap<>();
-        codesBySubject.values().stream().flatMap(Set::stream).distinct().forEach(code ->
-                catalog.findActiveItem(KNOWLEDGE_GROUP, code).ifPresent(item -> active.put(code, item)));
-        var refs = catalog.findEffectiveItemRefs(active.values().stream().map(CatalogItemView::id).toList());
+        catalog.listActiveGroupItems(KNOWLEDGE_GROUP).stream()
+                .filter(item -> wanted.contains(item.codeNormalized()))
+                .forEach(item -> active.put(item.codeNormalized(), item));
+        var refs = active.isEmpty() ? Map.<UUID, List<CatalogItemRefView>>of()
+                : catalog.findEffectiveItemRefs(active.values().stream().map(CatalogItemView::id).toList());
         Map<String, Map<String, UUID>> nodes = new HashMap<>();
-        codesBySubject.forEach((subject, codes) -> codes.forEach(code -> Optional.ofNullable(active.get(code))
+        codesBySubject.forEach((subject, codes) -> codes.forEach(code -> Optional.ofNullable(active.get(normalized(code)))
                 .filter(item -> refs.getOrDefault(item.id(), List.of()).stream()
                         .anyMatch(ref -> SUBJECT_GROUP.equals(ref.refGroupCode()) && subject.equals(ref.refItemCode())))
                 .ifPresent(item -> nodes.computeIfAbsent(subject, key -> new HashMap<>()).put(code, item.id()))));
         return nodes;
+    }
+
+    private static String normalized(String code) {
+        return code.trim().toLowerCase(Locale.ROOT);
     }
 
     private static ExamPart resolvePart(ExamPart part, Map<String, Map<String, UUID>> nodes) {

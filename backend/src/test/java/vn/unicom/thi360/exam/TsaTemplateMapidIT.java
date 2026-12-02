@@ -115,6 +115,25 @@ class TsaTemplateMapidIT extends AbstractIntegrationTest {
             case "otherSubject" -> node(jdbc, UUID.randomUUID(), "2D1", "LY", null);
             default -> { }
         }
+        UUID heat = node(jdbc, UUID.randomUUID(), "LY12-834", "LY", null);
+        switch (state) {
+            case "inactive" -> setStatus(jdbc, node(jdbc, UUID.randomUUID(), "LY12-851", "LY", null), INACTIVE);
+            case "inactiveParent" -> {
+                UUID parent = node(jdbc, UUID.randomUUID(), "T8-LY-PARENT", "LY", null);
+                node(jdbc, UUID.randomUUID(), "LY12-851", "LY", parent);
+                setStatus(jdbc, parent, INACTIVE);
+            }
+            case "otherSubject" -> node(jdbc, UUID.randomUUID(), "LY12-851", "HOA", null);
+            default -> { }
+        }
+        JsonNode science = structure(create("PART", "SCIENCE", null)).path("parts").get(0).path("sections").get(0);
+        assertThat(science.path("mapidMode").asText()).isEqualTo("ALL");
+        assertThat(resolution(structure(create("PART", "SCIENCE", null)).path("parts")).get("LY/topic/8"))
+                .containsExactly("node " + heat, "code LY12-851");
+        JsonNode heatRow = science.path("topicMatrix").get(8);
+        assertThat(heatRow.path("unresolved").get(0).path("name").asText()).isNotBlank();
+        assertThat(heatRow.path("cells").toString()).isEqualTo(
+                "[{\"difficultyCode\":\"NB\",\"count\":1},{\"difficultyCode\":\"VD\",\"count\":1}]");
         JsonNode parts = structure(create("PART", "TOAN", null)).path("parts");
         Map<String, List<String>> rules = resolution(parts);
         for (int row = 22; row <= 27; row++) {
@@ -194,11 +213,18 @@ class TsaTemplateMapidIT extends AbstractIntegrationTest {
         rescope(id, scope, part, subject, true).andExpect(status().isOk());
         assertThat(resolution(structure(id).path("parts"))).isEqualTo(expected);
 
+        // Nạp lại thay cấu trúc đã sửa và giải theo danh mục lúc nạp: thêm nút cho mã đang chờ ở mỗi mẫu.
+        node(jdbc, UUID.randomUUID(), "0D1", "TOAN", null);
+        node(jdbc, UUID.randomUUID(), "LY12-851", "LY", null);
+        Map<String, List<String>> later = resolution(structure(create(scope, part, subject)).path("parts"));
+        if ("PART".equals(scope) || "LY".equals(subject)) assertThat(later).isNotEqualTo(expected);
+        markEdited(id);
         ObjectNode reload = mapper.createObjectNode().put("templateCode", templateCode).put("confirmReplace", true)
                 .put("overviewPolicy", "USE_TEMPLATE")
                 .put("expectedRevision", structure(id).path("revision").asLong());
         perform(post("/api/v1/admin/exams/{id}/structure/template", id), reload).andExpect(status().isOk());
-        assertThat(resolution(structure(id).path("parts"))).isEqualTo(expected);
+        assertThat(resolution(structure(id).path("parts"))).isEqualTo(later);
+        assertThat(structure(id).path("parts").get(0).path("name").asText()).isNotEqualTo("Phần đã sửa");
     }
 
     /** AC-7: đủ 6.515 nút của bộ MAPID; môn suy từ tiền tố mã gốc, không từ phụ lục. */
@@ -448,7 +474,9 @@ class TsaTemplateMapidIT extends AbstractIntegrationTest {
     }
 
     private void markEdited(String id) throws Exception {
-        put(id, structure(id)).andExpect(status().isOk());
+        JsonNode current = structure(id).deepCopy();
+        ((ObjectNode) current.path("parts").get(0)).put("name", "Phần đã sửa");
+        put(id, current).andExpect(status().isOk());
         entityManager.flush();
         assertThat(jdbc.queryForObject("SELECT edited FROM exam.exam_structure WHERE exam_id = ?", Boolean.class,
                 UUID.fromString(id))).isTrue();
