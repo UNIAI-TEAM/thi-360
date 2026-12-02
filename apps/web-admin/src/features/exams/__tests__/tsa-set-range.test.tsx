@@ -107,6 +107,32 @@ describe("AC-3 (TSA AC 25): lỗi số học tại ô, không gửi PUT", () => 
     await pressSave(server, user, sectionId, false);
   });
 
+  it("R2-1: ô trống gõ chữ sai, đóng rồi mở lại dòng, gõ số đúng → hết lỗi, lưu đúng một PUT", async () => {
+    const { user, server, sectionId, blockId } = await openReadingRow(rangedParts([2, 3], [4, 4], 12));
+    await fill(user, "Số chùm tối đa", "");
+    await fill(user, "Số chùm tối đa", "-1");
+    expect(field("Số chùm tối đa")).toHaveValue("-1");
+    expect(field("Số chùm tối đa")).toHaveAccessibleDescription("Nhập số nguyên từ 0 trở lên");
+    await user.click(screen.getByRole("button", { name: "Về danh sách" }));
+    const row = document.querySelector<HTMLElement>(`[data-form-row='${blockId}']`)!;
+    await user.click(within(row).getByRole("button", { name: /^Sửa dòng/ }));
+    await fill(user, "Số chùm tối đa", "3");
+    expect(field("Số chùm tối đa")).not.toHaveAttribute("aria-invalid");
+    await touchRowName(user);
+    const block = blockOf((await pressSave(server, user, sectionId, true))!);
+    expect(block).toMatchObject({ setCountRange: { min: 2, max: 3 }, questionCount: 12 });
+  });
+
+  it("R2-1: chữ sai gõ vào ô đang có số giữ nguyên chữ đã gõ; xóa chữ thừa thì hết lỗi", async () => {
+    const { user } = await openReadingRow(rangedParts([2, 3], [4, 4], 12));
+    await user.type(field("Số chùm tối đa"), "a");
+    expect(field("Số chùm tối đa")).toHaveValue("3a");
+    expect(field("Số chùm tối đa")).toHaveAccessibleDescription("Nhập số nguyên từ 0 trở lên");
+    await user.type(field("Số chùm tối đa"), "{Backspace}");
+    expect(field("Số chùm tối đa")).toHaveValue("3");
+    expect(field("Số chùm tối đa")).not.toHaveAttribute("aria-invalid");
+  });
+
   it("3–3 chùm × 4–5, tổng 10: lỗi thiếu cận dưới 'Tối thiểu 12 câu với 3 chùm × 4', không PUT", async () => {
     const { user, server, sectionId } = await openReadingRow(rangedParts([3, 3], [4, 5], 12));
     await fill(user, "Tổng số câu con", "10");

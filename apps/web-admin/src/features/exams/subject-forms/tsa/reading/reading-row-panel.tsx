@@ -46,7 +46,6 @@ function ReadingSetPanel({ block, section, rules, axes, labels, reference, rawIn
   const typeGapId = useId();
   const difficultyGapId = useId();
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [emptyBeforeInvalid, setEmptyBeforeInvalid] = useState<ReadonlySet<string>>(() => new Set());
   useSyncExternalStore(rawInputs.subscribe, rawInputs.getSnapshot, rawInputs.getSnapshot);
 
   const form = setFormOf(block);
@@ -63,10 +62,7 @@ function ReadingSetPanel({ block, section, rules, axes, labels, reference, rawIn
     else rawInputs.clear(section.id, block.id, field);
   };
   const rawText = (field: string) => rawInputs.get(section.id, block.id, field)?.text;
-  const clearRaw = () => {
-    RAW_FIELDS.forEach((field) => raw(field, null));
-    setEmptyBeforeInvalid(new Set());
-  };
+  const clearRaw = () => RAW_FIELDS.forEach((field) => raw(field, null));
   const rawInvalidError = (field: string) =>
     rawInputs.get(section.id, block.id, field)?.code === "invalidNumber" ? t("setFields.invalidNumber") : undefined;
   const positiveError = (value: number | null) =>
@@ -93,9 +89,12 @@ function ReadingSetPanel({ block, section, rules, axes, labels, reference, rawIn
   if (countRange) setErrors[rangeErrorEnd(block.setCountRange, "setCountRange") === "max" ? "setCountMax" : "setCountMin"] = countRange;
   if (sizeRange) setErrors[rangeErrorEnd(block.setSizeRange, "setSizeRange") === "max" ? "setSizeMax" : "setSizeMin"] = sizeRange;
   if (total) setErrors.questionCount = total;
+  // Mã số gõ dở của ô khoảng (một nguồn sự thật trong `rawInputs`): `required` ô trống; `invalidNumber` chữ sai khi ô
+  // còn hiện số đã lưu; `invalidFromEmpty` chữ sai gõ vào ô đang trống, nên `SetFields` vẫn nhận `null` và không ghi đè chữ.
+  const setRaw = (key: SetFieldKey) => rawInputs.get(section.id, block.id, `set.${key}`)?.code;
   for (const key of SET_KEYS) {
-    const entry = rawInputs.get(section.id, block.id, `set.${key}`);
-    if (entry && !setErrors[key]) setErrors[key] = t(`setFields.${entry.code}`);
+    const code = setRaw(key);
+    if (code && !setErrors[key]) setErrors[key] = t(code === "required" ? "setFields.required" : "setFields.invalidNumber");
   }
 
   const outside = issueAt("setSize");
@@ -105,10 +104,8 @@ function ReadingSetPanel({ block, section, rules, axes, labels, reference, rawIn
   const showDifficultyGapAlert = coverage && rateGaps.length > 0;
   const setValue = readSetFields(block);
   for (const key of SET_KEYS) {
-    const code = rawInputs.get(section.id, block.id, `set.${key}`)?.code;
-    if (code === "required" || (code === "invalidNumber" && emptyBeforeInvalid.has(`${block.id}:${key}`))) {
-      setValue[key] = null;
-    }
+    const code = setRaw(key);
+    if (code === "required" || code === "invalidFromEmpty") setValue[key] = null;
   }
   const pending = pendingMapping(section, block.id);
   const pendingRules = (section.mapidRules ?? []).filter((rule) => rule.groupId === block.id && (rule.unresolved?.length ?? 0) > 0);
@@ -179,30 +176,13 @@ function ReadingSetPanel({ block, section, rules, axes, labels, reference, rawIn
             value={setValue}
             errors={setErrors}
             onInvalidChange={(field, invalid, textValue) => {
-              const stateKey = `${block.id}:${field}`;
-              if (invalid) {
-                if (rawInputs.get(section.id, block.id, `set.${field}`)?.code === "required") {
-                  setEmptyBeforeInvalid((prev) => (prev.has(stateKey) ? prev : new Set([...prev, stateKey])));
-                }
-                raw(`set.${field}`, "invalidNumber", textValue);
-                return;
-              }
-              setEmptyBeforeInvalid((prev) => {
-                if (!prev.has(stateKey)) return prev;
-                const next = new Set(prev);
-                next.delete(stateKey);
-                return next;
-              });
-              raw(`set.${field}`, textValue.trim() === "" ? "required" : null, textValue);
+              const code = setRaw(field);
+              if (invalid) raw(`set.${field}`, code === "required" || code === "invalidFromEmpty" ? "invalidFromEmpty" : "invalidNumber", textValue);
+              else raw(`set.${field}`, textValue.trim() === "" ? "required" : null, textValue);
             }}
             onChange={(value) => {
               for (const key of SET_KEYS) {
-                const entry = rawInputs.get(section.id, block.id, `set.${key}`);
-                if (value[key] === null) {
-                  if (entry?.code !== "invalidNumber") raw(`set.${key}`, "required");
-                } else if (entry?.code === "required") {
-                  raw(`set.${key}`, null);
-                }
+                if (value[key] !== setValue[key]) raw(`set.${key}`, value[key] === null ? "required" : null);
               }
               onBlockChange(setFieldsPatch(block, "RANGED", value));
             }}
