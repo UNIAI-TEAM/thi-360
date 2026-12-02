@@ -7300,6 +7300,10 @@
       },
       "ExamCheckIssue" : {
         "properties" : {
+          "actual" : {
+            "description" : "Value the set child of SET_REJECTED_AT_POSITION has (raw code); absent when none",
+            "type" : "string"
+          },
           "affectedCodes" : {
             "items" : {
               "type" : "string"
@@ -7325,6 +7329,13 @@
           "blockId" : {
             "type" : "string"
           },
+          "blockIds" : {
+            "description" : "Rows that share the source of a SHARED_SOURCE_SHORTAGE, in row order",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "blockName" : {
             "type" : "string"
           },
@@ -7347,6 +7358,10 @@
           "excludedPoints" : {
             "type" : "number"
           },
+          "expected" : {
+            "description" : "Value a set child of SET_REJECTED_AT_POSITION must have (raw code)",
+            "type" : "string"
+          },
           "gradeCode" : {
             "type" : "string"
           },
@@ -7358,6 +7373,9 @@
           },
           "location" : {
             "$ref" : "#/components/schemas/ExamIssueLocation"
+          },
+          "message" : {
+            "$ref" : "#/components/schemas/ExamIssueMessage"
           },
           "nodeIds" : {
             "description" : "Node ids of the rule a shortage names",
@@ -7389,6 +7407,17 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "rowId" : {
+            "description" : "Topic-matrix row a TSA issue names",
+            "type" : "string"
+          },
+          "rowIds" : {
+            "description" : "Required topic-matrix rows that share the source of a TOPIC_CELL_SHORTAGE, in table order",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "ruleId" : {
             "description" : "MAPID rule (UNI-2758) the issue names; the web scrolls to mapid-rule-<ruleId>",
             "type" : "string"
@@ -7412,6 +7441,9 @@
           "subjectCount" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "target" : {
+            "$ref" : "#/components/schemas/ExamIssueTarget"
           },
           "timeLimitSeconds" : {
             "format" : "int64",
@@ -7915,6 +7947,40 @@
           "slotIndex" : {
             "format" : "int32",
             "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "ExamIssueMessage" : {
+        "description" : "Message of a TSA issue in both languages, written by the check",
+        "properties" : {
+          "en" : {
+            "type" : "string"
+          },
+          "vi" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ExamIssueTarget" : {
+        "description" : "Where a TSA issue points: blockId a row that takes questions, rowId a topic-matrix row, position a child position of a set",
+        "properties" : {
+          "blockId" : {
+            "type" : "string"
+          },
+          "partId" : {
+            "type" : "string"
+          },
+          "position" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rowId" : {
+            "type" : "string"
+          },
+          "sectionId" : {
+            "type" : "string"
           }
         },
         "type" : "object"

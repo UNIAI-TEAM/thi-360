@@ -6936,6 +6936,8 @@ export interface components {
             status?: string;
         };
         ExamCheckIssue: {
+            /** @description Value the set child of SET_REJECTED_AT_POSITION has (raw code); absent when none */
+            actual?: string;
             affectedCodes?: string[];
             answerType?: string;
             available?: number;
@@ -6950,6 +6952,8 @@ export interface components {
              */
             availableSingles?: number;
             blockId?: string;
+            /** @description Rows that share the source of a SHARED_SOURCE_SHORTAGE, in row order */
+            blockIds?: string[];
             blockName?: string;
             code?: string;
             competencyCode?: string;
@@ -6958,10 +6962,13 @@ export interface components {
             difficultyCode?: string;
             dimension?: string;
             excludedPoints?: number;
+            /** @description Value a set child of SET_REJECTED_AT_POSITION must have (raw code) */
+            expected?: string;
             gradeCode?: string;
             group?: string;
             key?: string;
             location?: components["schemas"]["ExamIssueLocation"];
+            message?: components["schemas"]["ExamIssueMessage"];
             /** @description Node ids of the rule a shortage names */
             nodeIds?: string[];
             optionId?: string;
@@ -6974,6 +6981,10 @@ export interface components {
              * @description Whole sets the group needs (set-unit shortage of a SOURCE rule)
              */
             requiredSets?: number;
+            /** @description Topic-matrix row a TSA issue names */
+            rowId?: string;
+            /** @description Required topic-matrix rows that share the source of a TOPIC_CELL_SHORTAGE, in table order */
+            rowIds?: string[];
             /** @description MAPID rule (UNI-2758) the issue names; the web scrolls to mapid-rule-<ruleId> */
             ruleId?: string;
             /** @description Every rule of a MAPID_RULE_CONFLICT, in declaration order */
@@ -6983,6 +6994,7 @@ export interface components {
             subjectCode?: string;
             /** Format: int32 */
             subjectCount?: number;
+            target?: components["schemas"]["ExamIssueTarget"];
             /** Format: int64 */
             timeLimitSeconds?: number;
         };
@@ -7191,6 +7203,20 @@ export interface components {
             sectionId?: string;
             /** Format: int32 */
             slotIndex?: number;
+        };
+        /** @description Message of a TSA issue in both languages, written by the check */
+        ExamIssueMessage: {
+            en?: string;
+            vi?: string;
+        };
+        /** @description Where a TSA issue points: blockId a row that takes questions, rowId a topic-matrix row, position a child position of a set */
+        ExamIssueTarget: {
+            blockId?: string;
+            partId?: string;
+            /** Format: int32 */
+            position?: number;
+            rowId?: string;
+            sectionId?: string;
         };
         /** @description Một kỳ thi trong danh mục EXAM kèm hồ sơ (spec 6) */
         ExamKindOption: {
