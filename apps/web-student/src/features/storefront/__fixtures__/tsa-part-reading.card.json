@@ -1,0 +1,37 @@
+{
+  "code" : "TSA-bc610cf2",
+  "name" : "Fixture TSA-bc610cf2",
+  "summary" : "Tóm tắt",
+  "coverUrl" : null,
+  "examKind" : {
+    "code" : "TSA",
+    "nameVi" : "Đánh giá tư duy ĐH Bách khoa Hà Nội (TSA)",
+    "nameEn" : "HUST Thinking Skills Assessment (TSA)"
+  },
+  "format" : "PART",
+  "scopeLabel" : {
+    "nameVi" : "Tư duy Đọc hiểu",
+    "nameEn" : "Tư duy Đọc hiểu"
+  },
+  "buildMode" : "STANDARD",
+  "questionCount" : {
+    "min" : 20,
+    "max" : 20
+  },
+  "durationMinutes" : {
+    "min" : 30,
+    "max" : 30
+  },
+  "attemptsGranted" : 2,
+  "listPrice" : 99000,
+  "price" : 99000,
+  "promotion" : null,
+  "versionNo" : 1,
+  "productType" : "EXAM",
+  "maxPoints" : 20,
+  "parts" : [ {
+    "name" : "Tư duy Đọc hiểu",
+    "questionCount" : 20,
+    "durationMinutes" : 30
+  } ]
+}

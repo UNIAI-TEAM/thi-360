@@ -1,0 +1,42 @@
+{
+  "code" : "TSA-1a891649",
+  "name" : "Fixture TSA-1a891649",
+  "summary" : "Tóm tắt",
+  "coverUrl" : null,
+  "examKind" : {
+    "code" : "TSA",
+    "nameVi" : "Đánh giá tư duy ĐH Bách khoa Hà Nội (TSA)",
+    "nameEn" : "HUST Thinking Skills Assessment (TSA)"
+  },
+  "format" : "FULL",
+  "scopeLabel" : null,
+  "buildMode" : "STANDARD",
+  "questionCount" : {
+    "min" : 99,
+    "max" : 99
+  },
+  "durationMinutes" : {
+    "min" : 145,
+    "max" : 145
+  },
+  "attemptsGranted" : 2,
+  "listPrice" : 99000,
+  "price" : 99000,
+  "promotion" : null,
+  "versionNo" : 1,
+  "productType" : "EXAM",
+  "maxPoints" : 99,
+  "parts" : [ {
+    "name" : "Tư duy Toán học",
+    "questionCount" : 39,
+    "durationMinutes" : 55
+  }, {
+    "name" : "Tư duy Đọc hiểu",
+    "questionCount" : 20,
+    "durationMinutes" : 30
+  }, {
+    "name" : "Tư duy Khoa học",
+    "questionCount" : 40,
+    "durationMinutes" : 60
+  } ]
+}

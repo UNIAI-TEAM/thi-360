@@ -1,0 +1,37 @@
+{
+  "code" : "TSA-d89d5e5b",
+  "name" : "Fixture TSA-d89d5e5b",
+  "summary" : "Tóm tắt",
+  "coverUrl" : null,
+  "examKind" : {
+    "code" : "TSA",
+    "nameVi" : "Đánh giá tư duy ĐH Bách khoa Hà Nội (TSA)",
+    "nameEn" : "HUST Thinking Skills Assessment (TSA)"
+  },
+  "format" : "SUBJECT",
+  "scopeLabel" : {
+    "nameVi" : "Hóa học",
+    "nameEn" : "Chemistry"
+  },
+  "buildMode" : "STANDARD",
+  "questionCount" : {
+    "min" : 13,
+    "max" : 13
+  },
+  "durationMinutes" : {
+    "min" : 20,
+    "max" : 20
+  },
+  "attemptsGranted" : 2,
+  "listPrice" : 99000,
+  "price" : 99000,
+  "promotion" : null,
+  "versionNo" : 1,
+  "productType" : "EXAM",
+  "maxPoints" : 13,
+  "parts" : [ {
+    "name" : "Hóa học",
+    "questionCount" : 13,
+    "durationMinutes" : 20
+  } ]
+}

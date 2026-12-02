@@ -7,6 +7,7 @@ import { FULL_CARD, PART_CARD } from "@/test/storefront-fixtures";
 import { renderWithProviders } from "@/test/render";
 import { EMPTY_CATALOG_QUERY } from "./catalog-query";
 import { CatalogResults, CatalogSection } from "./catalog-section";
+import { DEFAULT_EXAM_KINDS, HeroSection } from "./landing-sections";
 import type { Loaded, ProductPage, StorefrontFilters } from "./types";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
@@ -361,5 +362,56 @@ describe("CatalogSection · điều kiện nằm trên URL (AC-2, AC-3, AC-10)",
     expect(screen.queryByText(/Hiển thị/)).toBeNull();
     expect(screen.queryByRole("article")).toBeNull();
     expect(screen.getByRole("status", { name: "Đang tải danh mục" })).toBeInTheDocument();
+  });
+});
+
+describe("CatalogSection & HeroSection · TSA (AC-1)", () => {
+  it("catalogKinds có TSA thì dải chip hiện TSA ở vi và en, bấm ghi ?kind=TSA lên URL", async () => {
+    const withTsaKind: Loaded<StorefrontFilters> = {
+      status: "ok",
+      data: {
+        ...FILTERS.data,
+        catalogKinds: [
+          { code: "HSA", nameVi: "ĐGNL ĐHQG Hà Nội", nameEn: "HSA" },
+          { code: "VSAT", nameVi: "ĐGNL V-SAT", nameEn: "V-SAT" },
+          {
+            code: "TSA",
+            nameVi: "Đánh giá tư duy ĐH Bách khoa Hà Nội (TSA)",
+            nameEn: "HUST Thinking Skills Assessment (TSA)",
+          },
+        ],
+      },
+    };
+
+    const viView = renderWithProviders(
+      <CatalogSection query={EMPTY_CATALOG_QUERY} filters={withTsaKind} products={page()} />,
+    );
+    const viKindGroup = screen.getByRole("group", { name: "Kỳ thi" });
+    const viTsaButton = within(viKindGroup).getByRole("button", { name: "TSA" });
+    expect(viTsaButton).toBeInTheDocument();
+    await userEvent.click(viTsaButton);
+    expect(router.replace).toHaveBeenCalledWith("/?kind=TSA", { scroll: false });
+    viView.unmount();
+
+    router.replace.mockReset();
+
+    renderWithProviders(<CatalogSection query={EMPTY_CATALOG_QUERY} filters={withTsaKind} products={page()} />, {
+      locale: "en",
+      messages: enMessages,
+    });
+    const enKindGroup = screen.getByRole("group", { name: "Exam" });
+    const enTsaButton = within(enKindGroup).getByRole("button", { name: "TSA" });
+    expect(enTsaButton).toBeInTheDocument();
+    await userEvent.click(enTsaButton);
+    expect(router.replace).toHaveBeenCalledWith("/?kind=TSA", { scroll: false });
+  });
+
+  it("danh sách dự phòng có 10 mã với TSA sau VSAT và HeroSection không truyền examKinds vẫn có liên kết TSA", () => {
+    expect(DEFAULT_EXAM_KINDS).toHaveLength(10);
+    expect(DEFAULT_EXAM_KINDS.indexOf("TSA")).toBe(DEFAULT_EXAM_KINDS.indexOf("VSAT") + 1);
+
+    renderWithProviders(<HeroSection />);
+    const tsaLink = screen.getByRole("link", { name: "TSA" });
+    expect(tsaLink).toHaveAttribute("href", "/?kind=TSA#exams");
   });
 });
