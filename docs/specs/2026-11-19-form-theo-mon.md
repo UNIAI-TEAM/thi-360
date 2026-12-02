@@ -77,7 +77,7 @@ Trên `integration/dot-3` `f5df9654`:
 
 | Thuật ngữ | Nghĩa ở đây |
 |---|---|
-| Cặp | Một mã kỳ + một mã môn canonical, ví dụ `HSA` + `TOAN`. Có 75 cặp trong 9 kỳ (R-1). Con số này không đếm bí danh, phiên bản mẫu, hai mục Logic/Suy luận cùng mã của V-ACT hay mẫu bài ôn; các chiều đó kiểm riêng |
+| Cặp | Một mã kỳ + một mã môn canonical, ví dụ `HSA` + `TOAN`. Có 75 cặp trong 9 kỳ (R-1); từ đợt TSA (`UNI-2921`) có 80 cặp trong 10 kỳ, thêm 5 cặp `TSA` (`TOAN`, `VAN`, `LY`, `HOA`, `SINH`). Con số này không đếm bí danh, phiên bản mẫu, hai mục Logic/Suy luận cùng mã của V-ACT hay mẫu bài ôn; các chiều đó kiểm riêng |
 | Biểu mẫu | Cách màn môn hiện ra: **MT** Ma trận môn, **DS** Danh sách dòng lấy câu, **ON** Bài ôn (màn hiện có), **MD** Mặc định (màn môn hiện tại) |
 | Bảng đăng ký | Bảng trong mã web, khóa bằng cặp, cho biết biểu mẫu và cấu hình của cặp (R-1) |
 | Khớp | Cấu trúc đã lưu của môn biểu diễn được bằng biểu mẫu của cặp mà không mất hay đổi nghĩa dữ liệu (R-2) |
@@ -741,9 +741,9 @@ Hai luồng của `mapidFlow`:
 | V-SAT | `TOAN`, `LY`, `HOA`, `SINH`, `SU`, `DIA` | DS | như trên | `HSA_RULES` |
 
 - **Giữ form DS** cho mọi môn DS. Form MT chưa có: ô theo từng chùm và điều kiện vị trí câu con (Lý, Hóa, Sinh, Sử, Địa, GDKT&PL của SPT, SP2E; THPTQG; H-SCA; V-SAT), nhập theo tỷ lệ (V-ACT, SPT, SP2E, H-SCA, V-SAT), tách dòng và audio (H-SCA Anh, V-ACT Tư duy khoa học), môn công nghệ và Tin có nhóm chung, nhóm riêng (THPTQG, SPT). Chuyển sang MT sẽ đẩy bài về MD hoặc mất các phần đó. MD của các cặp trong bảng dùng cùng bộ chọn.
-- **Ngoài phạm vi:** bài ôn tập (`buildMode = REVIEW`) dùng màn bài ôn như HSA hiện nay; kỳ do quản trị viên thêm ngoài 9 kỳ giữ màn mặc định.
+- **Ngoài phạm vi:** bài ôn tập (`buildMode = REVIEW`) dùng màn bài ôn như HSA hiện nay; kỳ do quản trị viên thêm ngoài 10 kỳ hệ thống (9 kỳ của đợt này và `TSA`) giữ màn mặc định.
 - **Ô theo từng chùm và điều kiện vị trí** giữ nguyên, vì là điều kiện của từng chùm và từng câu con. Chỉ tiêu mạch Chỉ đối chiếu không gắn MAPID của mẫu (V-ACT Tiếng Việt, V-SAT Anh, Địa, Văn) không phải dữ liệu bộ chọn cũ: hiện chỉ đọc, giữ khi đổi chế độ, vẫn có trong bảng đối chiếu khi môn có `mapidMode`.
-- **Máy chủ** nhận `mapidMode`, `mapidRules` ở cả 9 kỳ, mọi môn; kỳ khác vẫn `MAPID_KIND_NOT_ALLOWED`. Quy tắc ngân sách lồng nhau và mã xung đột không đổi; một dòng là một nhóm.
+- **Máy chủ** nhận `mapidMode`, `mapidRules` ở cả 9 kỳ, mọi môn, và ở `TSA` từ đợt `UNI-2921` (`ExamService.MAPID_RULE_KINDS`); kỳ khác vẫn `MAPID_KIND_NOT_ALLOWED`. Quy tắc ngân sách lồng nhau và mã xung đột không đổi; một dòng là một nhóm.
 - **Bài mới** chưa chọn gì hiện "Không giới hạn MAPID", không ghi `mapidMode` cho tới khi người dùng chọn.
 - **Bài cũ (AC-C4).** Môn còn `knowledgeScope.nodeIds` hoặc chỉ tiêu chủ đề gắn MAPID ở môn hay dòng mà chưa có `mapidMode`: hiện nguyên dữ liệu cũ, sửa và xóa được, kèm nút "Chuyển sang quy tắc MAPID". Nút dùng `convertLegacySection` (phạm vi thành quy tắc Nguồn, chỉ tiêu Bắt buộc theo câu thành "ít nhất N"); không chuyển tương đương được thì nút tắt và nêu lý do. Không tự chuyển khi mở (các môn MT của HSA giữ tự chuyển có từ trước). `PUT` không sửa gì giữ nguyên dữ liệu, sinh đề không đổi.
 - **Tách dòng:** dòng có quy tắc MAPID riêng không tách được, có lý do.
