@@ -85,8 +85,11 @@ describe("AC-11 (luồng DS): số câu từ questionPercent ở bảng dòng v�
     await user.click(within(rowA).getByRole("button", { name: /Sửa dòng Dòng A/ }));
     const editorA = document.querySelector<HTMLElement>('[data-form-row-editor="row-a"]')!;
     expect(within(editorA).getByTestId("row-resolved-count")).toHaveTextContent("5 câu");
-    expect(within(editorA).queryByRole("textbox", { name: /Số câu|Tỷ lệ/ })).toBeNull();
+    expect(within(editorA).queryByRole("textbox", { name: /Số câu/ })).toBeNull();
     expect(within(editorA).queryByRole("group", { name: /Nhập theo/ })).toBeNull();
+    // D-111: ô tỷ lệ của dòng (RowPanel Toán, T13) là ô nhập duy nhất, giữ 50 %; ngoài ô này không có ô "Tỷ lệ" nào khác.
+    expect(within(editorA).getByRole("textbox", { name: "Tỷ lệ % của mục tiêu môn" })).toHaveValue("50");
+    expect(within(editorA).getAllByRole("textbox", { name: /Tỷ lệ/ })).toHaveLength(1);
     const diffA = within(editorA.querySelector<HTMLElement>('[data-condition="difficulty"]')!);
     expect(diffA.getByText(/Đã phân bổ 5 \/ 5 câu/)).toBeInTheDocument();
 
