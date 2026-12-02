@@ -8294,6 +8294,129 @@
             "range": "Tỷ lệ không được lớn hơn 100."
           }
         }
+      },
+      "science": {
+        "header": {
+          "limits": "Giới hạn của môn: tổng {sets} chùm, mỗi chùm {size} câu con, ít nhất {numeric, number} câu điền định lượng.",
+          "span": "Các dòng chùm hiện cho {sets} chùm.",
+          "spanUnknown": "Chưa tính được số chùm của môn: còn dòng chùm chưa đủ số."
+        },
+        "row": {
+          "title": "Chùm của môn Khoa học",
+          "limits": "Giới hạn của môn: tổng {sets} chùm, mỗi chùm {size} câu con.",
+          "setForm": {
+            "legend": "Cách khai chùm",
+            "FIXED": "Cỡ cố định",
+            "RANGED": "Chùm trong khoảng",
+            "FLEXIBLE": "Chỉ nhập tổng câu con"
+          },
+          "fixed": {
+            "setCount": "Số chùm",
+            "setSize": "Số câu con mỗi chùm",
+            "total": "Tổng {count, number} câu con"
+          },
+          "flexible": {
+            "total": "Tổng số câu con"
+          },
+          "conditions": "Dòng còn {count, number} điều kiện theo vị trí câu con; môn Khoa học không dùng điều kiện này."
+        },
+        "errors": {
+          "SET_SHAPE_MIXED": "Dòng khai cùng lúc số chùm cố định và chùm trong khoảng",
+          "SET_RANGE_INVALID": "Khoảng cần cận dưới từ 1 và không lớn hơn cận trên",
+          "SET_TOTAL_UNSPLITTABLE": "Không chia được {total, number} câu thành {sets} chùm cỡ {size}",
+          "KIND_SECTION_COUNT_LOCKED": "Số câu của môn cố định là {count, number}",
+          "SET_SHAPE_REQUIRED": "Môn Khoa học cần khai số chùm và cỡ chùm; không dùng kiểu chỉ nhập tổng câu con",
+          "KIND_SET_COUNT": "Tổng số chùm của môn phải từ {sets}",
+          "KIND_SET_SIZE": "Mỗi chùm phải có {size} câu con",
+          "TOPIC_MATRIX_LIMIT": "Bảng chuyên đề có tối đa {limit, number} dòng"
+        },
+        "quotas": {
+          "title": "Chỉ tiêu dạng trả lời",
+          "unit": "Đơn vị: {unit}",
+          "unitCount": "Số câu",
+          "unitPercent": "Tỷ lệ %",
+          "switchUnit": "Đổi sang {unit}",
+          "empty": "Chưa có chỉ tiêu dạng trả lời.",
+          "add": "Thêm mục",
+          "type": "Dạng trả lời",
+          "typeAria": "Dạng trả lời của mục {position, number}",
+          "operator": "Toán tử",
+          "operatorAria": "Toán tử của mục {position, number}",
+          "operators": {
+            "EXACT": "Đúng",
+            "AT_LEAST": "Ít nhất"
+          },
+          "valueCount": "Số câu",
+          "valuePercent": "Tỷ lệ",
+          "valueCountAria": "Số câu của mục {position, number}",
+          "valuePercentAria": "Tỷ lệ % của mục {position, number}",
+          "convertedExact": "= {count, number} câu",
+          "convertedAtLeast": "≥ {count, number} câu",
+          "convertedUnknown": "—",
+          "removeAria": "Xóa mục {position, number}",
+          "formatsLegend": "Định dạng đáp án của mục {position, number}",
+          "formatsHint": "Để trống là mọi định dạng. Câu chưa đặt định dạng không vào mục có tập định dạng.",
+          "problem": {
+            "empty": "Nhập giá trị",
+            "format": "Nhập số",
+            "decimals": "Tỷ lệ tối đa một chữ số thập phân",
+            "range": "Tỷ lệ từ 0 đến 100"
+          },
+          "confirmTitle": "Đổi danh sách sang {unit}?",
+          "confirmDescription": "Đổi đơn vị sẽ xóa số đã nhập của danh sách. Nhập lại trong vùng soạn rồi bấm Áp dụng; Hủy thì giữ số cũ.",
+          "confirm": "Đổi đơn vị",
+          "cancel": "Hủy",
+          "apply": "Áp dụng",
+          "draftTitle": "Nhập lại danh sách theo {unit}",
+          "draftHint": "Bản đang soạn chưa đổi cho tới khi bấm Áp dụng.",
+          "denominator": "Mẫu số {count, number} câu",
+          "denominatorUnknown": "Chưa có mẫu số",
+          "errors": {
+            "STRUCTURE_FIELD_INVALID": "{problem, select, negative {Giá trị không được âm} percent {Tỷ lệ từ 0 đến 100, tối đa một chữ số thập phân} integer {Số câu phải là số nguyên} zero {Số câu phải từ 1} other {Giá trị không hợp lệ}}",
+            "KIND_ANSWER_TYPE_NOT_ALLOWED": "Dạng trả lời này không dùng ở kỳ TSA",
+            "ANSWER_QUOTA_DUPLICATE": "Hai mục cùng dạng có tập định dạng giao nhau",
+            "PERCENT_TOTAL_INVALID": "Tổng các mục \"Đúng\" là {available, number} %, cần {required, number} %",
+            "ANSWER_QUOTA_TOTAL_MISMATCH": "Tổng các mục sau quy đổi là {available, number} câu, môn có {required, number} câu",
+            "NUMERIC_ANSWER_REQUIRED": "Cần mục \"Điền định lượng\": Trả lời ngắn, Ít nhất {minimum, number} câu sau quy đổi, tập định dạng chỉ gồm Số nguyên, Số thập phân, Phân số"
+          }
+        },
+        "topics": {
+          "title": "Bảng chuyên đề × độ khó",
+          "hint": "Ô có số là mức tối thiểu của dòng Bắt buộc; ô trống (–) không ràng buộc. Chuyển dòng sang Chỉ đối chiếu không chặn lưu.",
+          "empty": "Môn chưa có dòng chuyên đề.",
+          "caption": "Bảng chuyên đề theo độ khó của môn",
+          "columns": {
+            "name": "Chuyên đề",
+            "grade": "Khối lớp",
+            "mapid": "MAPID",
+            "enforcement": "Mức",
+            "actions": "Thao tác"
+          },
+          "untitled": "Dòng {position, number}",
+          "nameAria": "Tên chuyên đề ở dòng {position, number}",
+          "gradeAria": "Khối lớp của {name}",
+          "gradePlaceholder": "Chọn khối lớp",
+          "pending": "Chờ mapping ({pending, number}/{total, number} mã)",
+          "replace": "Chọn nút thay",
+          "replaceAria": "Chọn nút thay cho mã {code}",
+          "drop": "Xóa mã",
+          "dropAria": "Xóa mã {code} khỏi dòng chuyên đề",
+          "pick": "Chọn MAPID",
+          "pickAria": "Chọn MAPID cho {name}",
+          "cellAria": "{level} của {name}",
+          "cellInvalid": "Nhập số nguyên từ 0",
+          "enforcementAria": "Mức của {name}",
+          "enforcement": {
+            "REQUIRED": "Bắt buộc",
+            "REFERENCE": "Chỉ đối chiếu"
+          },
+          "removeAria": "Xóa dòng {name}",
+          "add": "Thêm dòng chuyên đề",
+          "count": "{count, number}/{limit, number} dòng",
+          "newRow": "Chuyên đề mới {index, number}",
+          "conflict": "Không mã nào của dòng giao với nguồn MAPID của môn",
+          "noMapid": "Dòng chuyên đề cần ít nhất một MAPID"
+        }
       }
     }
   },

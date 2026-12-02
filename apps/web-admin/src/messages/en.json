@@ -8294,6 +8294,129 @@
             "range": "Percentages cannot exceed 100."
           }
         }
+      },
+      "science": {
+        "header": {
+          "limits": "Subject limits: {sets} sets in total, {size} sub-questions per set, at least {numeric, number} numeric-answer question.",
+          "span": "The set rows give {sets} sets.",
+          "spanUnknown": "The number of sets cannot be worked out yet: a set row is incomplete."
+        },
+        "row": {
+          "title": "Science sets",
+          "limits": "Subject limits: {sets} sets in total, {size} sub-questions per set.",
+          "setForm": {
+            "legend": "Set layout",
+            "FIXED": "Fixed size",
+            "RANGED": "Sets in a range",
+            "FLEXIBLE": "Total sub-questions only"
+          },
+          "fixed": {
+            "setCount": "Number of sets",
+            "setSize": "Sub-questions per set",
+            "total": "{count, number} sub-questions in total"
+          },
+          "flexible": {
+            "total": "Total sub-questions"
+          },
+          "conditions": "The row still has {count, number} sub-question position conditions; science subjects do not use them."
+        },
+        "errors": {
+          "SET_SHAPE_MIXED": "The row declares both a fixed set count and a set range",
+          "SET_RANGE_INVALID": "A range needs a lower bound of at least 1, not above the upper bound",
+          "SET_TOTAL_UNSPLITTABLE": "{total, number} questions cannot be split into {sets} sets of size {size}",
+          "KIND_SECTION_COUNT_LOCKED": "The subject is fixed at {count, number} questions",
+          "SET_SHAPE_REQUIRED": "Science subjects need a set count and a set size, not only a total of sub-questions",
+          "KIND_SET_COUNT": "The subject must have {sets} sets in total",
+          "KIND_SET_SIZE": "Each set must have {size} sub-questions",
+          "TOPIC_MATRIX_LIMIT": "The topic table takes at most {limit, number} rows"
+        },
+        "quotas": {
+          "title": "Answer type quotas",
+          "unit": "Unit: {unit}",
+          "unitCount": "Questions",
+          "unitPercent": "Percent",
+          "switchUnit": "Switch to {unit}",
+          "empty": "No answer type quotas yet.",
+          "add": "Add item",
+          "type": "Answer type",
+          "typeAria": "Answer type of item {position, number}",
+          "operator": "Operator",
+          "operatorAria": "Operator of item {position, number}",
+          "operators": {
+            "EXACT": "Exactly",
+            "AT_LEAST": "At least"
+          },
+          "valueCount": "Questions",
+          "valuePercent": "Percent",
+          "valueCountAria": "Questions of item {position, number}",
+          "valuePercentAria": "Percent of item {position, number}",
+          "convertedExact": "= {count, number} questions",
+          "convertedAtLeast": "≥ {count, number} questions",
+          "convertedUnknown": "—",
+          "removeAria": "Remove item {position, number}",
+          "formatsLegend": "Answer formats of item {position, number}",
+          "formatsHint": "Leave empty for any format. A question without a format does not count toward an item with formats.",
+          "problem": {
+            "empty": "Enter a value",
+            "format": "Enter a number",
+            "decimals": "Use at most one decimal place",
+            "range": "Enter a percent from 0 to 100"
+          },
+          "confirmTitle": "Switch the list to {unit}?",
+          "confirmDescription": "Switching the unit clears the numbers entered in the list. Re-enter them in the editor, then Apply; Cancel keeps the old numbers.",
+          "confirm": "Switch unit",
+          "cancel": "Cancel",
+          "apply": "Apply",
+          "draftTitle": "Re-enter the list in {unit}",
+          "draftHint": "The draft stays unchanged until you select Apply.",
+          "denominator": "Out of {count, number} questions",
+          "denominatorUnknown": "No total yet",
+          "errors": {
+            "STRUCTURE_FIELD_INVALID": "{problem, select, negative {The value cannot be negative} percent {Enter a percent from 0 to 100 with at most one decimal place} integer {Question counts must be whole numbers} zero {Question counts start at 1} other {The value is not valid}}",
+            "KIND_ANSWER_TYPE_NOT_ALLOWED": "This answer type is not used in TSA",
+            "ANSWER_QUOTA_DUPLICATE": "Two items of the same type have overlapping formats",
+            "PERCENT_TOTAL_INVALID": "The \"Exactly\" items add up to {available, number}%, {required, number}% needed",
+            "ANSWER_QUOTA_TOTAL_MISMATCH": "The items come to {available, number} questions after conversion; the subject has {required, number}",
+            "NUMERIC_ANSWER_REQUIRED": "A numeric-answer item is needed: Short answer, at least {minimum, number} after conversion, formats only Integer, Decimal, Fraction"
+          }
+        },
+        "topics": {
+          "title": "Topic × difficulty table",
+          "hint": "A number is the minimum of a Required row; an empty cell (–) sets no limit. Moving a row to Reference only never blocks saving.",
+          "empty": "The subject has no topic rows yet.",
+          "caption": "Topic table of the subject by difficulty",
+          "columns": {
+            "name": "Topic",
+            "grade": "Grade",
+            "mapid": "MAPID",
+            "enforcement": "Level",
+            "actions": "Actions"
+          },
+          "untitled": "Row {position, number}",
+          "nameAria": "Topic name in row {position, number}",
+          "gradeAria": "Grade of {name}",
+          "gradePlaceholder": "Choose a grade",
+          "pending": "Awaiting mapping ({pending, number}/{total, number} codes)",
+          "replace": "Choose a node",
+          "replaceAria": "Choose a node for code {code}",
+          "drop": "Remove code",
+          "dropAria": "Remove code {code} from the topic row",
+          "pick": "Choose MAPID",
+          "pickAria": "Choose MAPID for {name}",
+          "cellAria": "{level} of {name}",
+          "cellInvalid": "Enter a whole number from 0",
+          "enforcementAria": "Level of {name}",
+          "enforcement": {
+            "REQUIRED": "Required",
+            "REFERENCE": "Reference only"
+          },
+          "removeAria": "Remove row {name}",
+          "add": "Add topic row",
+          "count": "{count, number}/{limit, number} rows",
+          "newRow": "New topic {index, number}",
+          "conflict": "No code of this row overlaps the subject's MAPID source",
+          "noMapid": "A topic row needs at least one MAPID"
+        }
       }
     }
   },
