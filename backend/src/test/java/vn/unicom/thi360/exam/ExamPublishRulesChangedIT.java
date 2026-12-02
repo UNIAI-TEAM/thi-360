@@ -65,37 +65,42 @@ class ExamPublishRulesChangedIT extends AbstractExamPublishIT {
     /** The system clock plus an offset the test moves once to cross a check deadline at a chosen moment. */
     static final class JumpingClock extends Clock {
         private volatile java.time.Duration offset = java.time.Duration.ZERO;
-        private volatile java.time.Duration expireOnCheckerSample = null;
-        private volatile int checkerSamples;
+        private volatile java.time.Duration expireAfterTheProofs = null;
+        private volatile boolean proved;
 
         void jump(java.time.Duration by) { offset = by; }
-        void reset() { offset = java.time.Duration.ZERO; expireOnCheckerSample = null; checkerSamples = 0; }
+        void reset() { offset = java.time.Duration.ZERO; expireAfterTheProofs = null; proved = false; }
         boolean jumped() { return !offset.isZero(); }
 
         /**
-         * Expires the clock at the second sample the checker body itself takes: the first is the guard before solving,
-         * the second the final guard after the result was assembled. Samples taken by the unit engine, the assembler,
-         * the source reads or the topic evidence run in other classes and never count, so nothing before the final
-         * guard sees the expired clock.
+         * Expires the clock at the first sample the checker takes itself once the unit engine has run: its final guard
+         * after the result was assembled. Samples of the unit engine, the assembler, the source reads or the topic
+         * evidence run in other classes and never expire it; which method of the checker takes a sample, and how many
+         * it takes before the units, does not matter.
          */
-        void expireOnLastSampleOfTheChecker(java.time.Duration by) { checkerSamples = 0; expireOnCheckerSample = by; }
+        void expireOnTheCheckersFirstSampleAfterTheProofs(java.time.Duration by) { proved = false; expireAfterTheProofs = by; }
 
-        private static boolean takenByTheCheckerBody() {
+        private static String sampler() {
             for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
                 String type = frame.getClassName();
                 if (type.equals("java.lang.Thread") || type.equals(JumpingClock.class.getName())) continue;
-                return type.endsWith(".DefaultExamChecker") && frame.getMethodName().equals("check");
+                return type;
             }
-            return false;
+            return "";
         }
 
         @Override public ZoneId getZone() { return ZoneOffset.UTC; }
         @Override public Clock withZone(ZoneId zone) { return this; }
         @Override public Instant instant() {
-            java.time.Duration armed = expireOnCheckerSample;
-            if (armed != null && takenByTheCheckerBody() && ++checkerSamples == 2) {
-                offset = armed;
-                expireOnCheckerSample = null;
+            java.time.Duration armed = expireAfterTheProofs;
+            if (armed != null) {
+                String sampler = sampler();
+                if (sampler.endsWith(".ExamCheckUnitEngine")) {
+                    proved = true;
+                } else if (proved && sampler.endsWith(".DefaultExamChecker")) {
+                    offset = armed;
+                    expireAfterTheProofs = null;
+                }
             }
             return Instant.now().plus(offset);
         }
@@ -429,7 +434,7 @@ class ExamPublishRulesChangedIT extends AbstractExamPublishIT {
         publishRefusedWith(exam, "RULES_CHANGED", "codes:QD02");
 
         org.mockito.Mockito.clearInvocations(units);
-        clock.expireOnLastSampleOfTheChecker(java.time.Duration.ofSeconds(125));
+        clock.expireOnTheCheckersFirstSampleAfterTheProofs(java.time.Duration.ofSeconds(125));
         JsonNode late = check(base, "{}");
         org.mockito.Mockito.verify(units, org.mockito.Mockito.never()).solveUnit(any(), any(), any());
         assertThat(clock.jumped()).as("the checker's last sample saw the expired clock").isTrue();

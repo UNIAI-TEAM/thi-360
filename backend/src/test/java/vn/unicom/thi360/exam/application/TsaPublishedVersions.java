@@ -65,9 +65,11 @@ final class TsaPublishedVersions {
         return versionNo;
     }
 
+    /** Removes the exam and every row hung on it; structure, check and block-ref rows go by ON DELETE CASCADE. */
     void delete(UUID examId) {
         jdbc.update("DELETE FROM commerce.storefront_product WHERE exam_id = ?", examId);
         jdbc.update("DELETE FROM exam.exam_version WHERE exam_id = ?", examId);
+        jdbc.update("DELETE FROM exam.exam WHERE id = ?", examId);
     }
 
     private JsonNode checkResult() {

@@ -113,22 +113,26 @@ class TsaCheckMessagesIT extends AbstractIntegrationTest {
         assertThat(TsaCheckSupport.VIETNAMESE.matcher(en).find()).isFalse();
     }
 
-    /** TSA AC 17: set C (child 10 single choice) is named at position 10 by skill; one set left is a row shortage. */
+    /**
+     * TSA AC 17: set C (child 10 single choice) is named at position 10 by skill; one set left is a row shortage. The
+     * row reads only the node of this test, so the reading sets other data puts in the bank never count.
+     */
     @Test
     void readingSetRejectedAtSkillPositionThenShortOfPassages() throws Exception {
-        TsaSourceFixture.InsertedSet first = readingSet(QuestionType.MATCHING);
-        TsaSourceFixture.InsertedSet second = readingSet(QuestionType.MATCHING);
-        TsaSourceFixture.InsertedSet wrong = readingSet(QuestionType.SINGLE_CHOICE);
-        TsaSourceFixture.InsertedSet foreign = readingSet(QuestionType.MULTIPLE_CHOICE);
+        UUID node = fixture.knowledgeRoot("VAN_AC17", "Đọc hiểu AC 17");
+        TsaSourceFixture.InsertedSet first = readingSet(node, QuestionType.MATCHING);
+        TsaSourceFixture.InsertedSet second = readingSet(node, QuestionType.MATCHING);
+        TsaSourceFixture.InsertedSet wrong = readingSet(node, QuestionType.SINGLE_CHOICE);
+        TsaSourceFixture.InsertedSet foreign = readingSet(node, QuestionType.MULTIPLE_CHOICE);
         UUID examId = TsaStructureFixtures.insertSubjectExam(jdbc, "VAN", 30, BigDecimal.valueOf(20));
         TsaCheckSupport.save(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), jdbc, entityManager, examId, TsaCheckSupport.onePart("Tư duy Đọc hiểu",
-                TsaStructureFixtures.readingSection("tsa-van", 20, null, List.of(),
+                TsaStructureFixtures.readingSection("tsa-van", 20, MapidMode.MATRIX,
+                        List.of(new MapidRule("src-van", MapidRuleType.SOURCE, null, List.of(node), null, null, null)),
                         List.of(TsaStructureFixtures.readingSetBlock("tsa-van-set", "Đọc hiểu", 2, 10)))));
 
         JsonNode passing = check(examId);
         assertThat(passing.path("status").asText()).as(passing.toPrettyString()).isEqualTo("VALID");
-        List<JsonNode> rejected = issues(passing, "SET_REJECTED_AT_POSITION").stream()
-                .filter(issue -> issue.path("questionCodes").path(0).asText().startsWith("TSA-TsaCheckMessagesIT-")).toList();
+        List<JsonNode> rejected = issues(passing, "SET_REJECTED_AT_POSITION");
         assertThat(rejected).as("sets C and D of this test, each at one position").hasSize(2);
         JsonNode warning = rejected.stream().filter(issue -> issue.path("questionCodes").path(0).asText().equals(wrong.code()))
                 .findFirst().orElseThrow();
@@ -161,7 +165,7 @@ class TsaCheckMessagesIT extends AbstractIntegrationTest {
     /** A stored set row whose child condition starts at position 0 is a structure error of the check, not a 500. */
     @Test
     void storedOutOfRangeChildConditionIsAStructureErrorNotAServerError() throws Exception {
-        readingSet(QuestionType.SINGLE_CHOICE);
+        readingSet(fixture.knowledgeRoot("VAN", "Đọc hiểu"), QuestionType.SINGLE_CHOICE);
         List<ChildCondition> conditions = new ArrayList<>(TsaStructureFixtures.readingChildConditions());
         conditions.set(0, new ChildCondition(0, 1, List.of(), QuestionType.SINGLE_CHOICE, null, "TH", "Ý chính"));
         QuestionBlock block = new QuestionBlock("tsa-van-set", "Đọc hiểu", QuestionType.QUESTION_SET, 20, 2, 10,
@@ -317,13 +321,13 @@ class TsaCheckMessagesIT extends AbstractIntegrationTest {
         assertThat(errors).allSatisfy(issue -> assertThat(issue.path("message").path("vi").asText()).isNotBlank());
     }
 
-    /** Ten children in the order of the reading positions, the tenth of type {@code tenth}. */
-    private TsaSourceFixture.InsertedSet readingSet(QuestionType tenth) {
-        var set = fixture.set("VAN");
+    /** Ten children under {@code node} in the order of the reading positions, the tenth of type {@code tenth}. */
+    private TsaSourceFixture.InsertedSet readingSet(UUID node, QuestionType tenth) {
+        var set = fixture.set("VAN").knowledge(node);
         for (ChildCondition condition : TsaStructureFixtures.readingChildConditions()) {
             QuestionType type = condition.from() == 10 ? tenth : condition.answerType();
             set.addChild(child -> {
-                child.type(type).level(condition.difficultyCode());
+                child.type(type).level(condition.difficultyCode()).knowledge(node);
                 switch (type) {
                     case SINGLE_CHOICE, MULTIPLE_CHOICE -> child.options(4);
                     case TRUE_FALSE -> child.statements(4);
