@@ -7848,6 +7848,7 @@
           "gradeTitle": "Khối lớp",
           "hint": "Mức áp dụng theo kỳ thi",
           "percent": "Tỷ lệ (%)",
+          "percentDecimals": "Tỷ lệ chỉ nhận tối đa {count, plural, other {# chữ số}} thập phân.",
           "percentTotal": "Tổng tỷ lệ {total, number}%, cần 100%",
           "questions": "Số câu",
           "quotas": {
@@ -8199,6 +8200,100 @@
         "conversionCaptionUnknown": "Số câu sau quy đổi, khối — câu",
         "conversionFloorUnknown": "Lấy phần nguyên: tổng được — câu, còn thiếu —.",
         "conversionRemainderUnknown": "Phân phần còn thiếu cho mục có phần thập phân lớn nhất (—); bằng nhau thì theo thứ tự hiển thị."
+      },
+      "math": {
+        "pendingMapping": "Chờ mapping ({pending, number}/{total, number} mã)",
+        "layout": {
+          "legend": "Cách thiết lập",
+          "POSITION": "Theo vị trí của mẫu",
+          "CUSTOM": "Theo phân bổ tùy chỉnh"
+        },
+        "switch": {
+          "toCustomTitle": "Chuyển sang phân bổ tùy chỉnh?",
+          "toPositionTitle": "Chuyển về theo vị trí của mẫu?",
+          "toCustomLead": "{positions, number} dòng vị trí và điều kiện của chúng sẽ được thay bằng {rows, number} dòng theo dạng trả lời. Lớp và độ khó mức môn lấy theo tổng của các dòng, mức Bắt buộc; quy tắc MAPID của môn và mục tiêu số câu giữ nguyên.",
+          "toPositionLead": "{rows, number} dòng đang có sẽ được thay bằng {positions, number} dòng vị trí của mẫu cùng quy tắc riêng của chúng. Lớp và độ khó mức môn bị bỏ; quy tắc MAPID của môn và mục tiêu số câu giữ nguyên.",
+          "replacedRows": "Dòng sẽ mất:",
+          "droppedRules": "{count, plural, other {# quy tắc MAPID riêng của dòng sẽ bị bỏ:}}",
+          "noDroppedRules": "Không có quy tắc MAPID riêng của dòng nào bị bỏ.",
+          "ruleWithCodes": "{rule} (mã chưa giải: {codes})",
+          "confirm": "Chuyển cách",
+          "cancel": "Hủy",
+          "loading": "Đang tải các dòng vị trí của mẫu…",
+          "loadError": "Không tải được các dòng vị trí của mẫu. Thử lại sau.",
+          "missing": "Không có mẫu TSA nào có các dòng vị trí của Toán."
+        },
+        "totals": {
+          "title": "Tổng tính từ các dòng (chỉ đọc)",
+          "types": "Dạng",
+          "grades": "Khối lớp",
+          "difficulties": "Độ khó"
+        },
+        "rowUnit": {
+          "legend": "Số câu của dòng",
+          "COUNT": "Số câu",
+          "PERCENT": "Tỷ lệ %"
+        },
+        "rowPercent": {
+          "total": "Tỷ lệ dòng {total} / 100 %",
+          "under": "Thiếu {gap} %",
+          "over": "Vượt {gap} %",
+          "label": "Tỷ lệ % của mục tiêu môn",
+          "converted": "= {count, number} câu trên mục tiêu {target, number}",
+          "convertedUnknown": "— câu (tổng tỷ lệ dòng chưa đủ 100 %)",
+          "zero": "Dòng nhận 0 câu với mục tiêu {count, number}",
+          "mixed": "Các dòng của môn phải cùng đơn vị Tỷ lệ %. Nhập tỷ lệ cho dòng này.",
+          "problem": {
+            "empty": "Nhập tỷ lệ từ 0 đến 100.",
+            "format": "Nhập số từ 0 đến 100, ví dụ 42,5.",
+            "decimals": "Tỷ lệ chỉ nhận tối đa một chữ số thập phân.",
+            "range": "Tỷ lệ không được lớn hơn 100."
+          }
+        },
+        "pending": {
+          "title": "Mã MAPID chờ mapping",
+          "hint": "Các mã này chưa có nút trong danh mục. Chọn nút thay hoặc xóa mã khỏi quy tắc của dòng; quy tắc khác giữ nguyên.",
+          "replace": "Chọn nút thay",
+          "replaceAria": "Chọn nút thay cho mã {code}",
+          "remove": "Xóa mã",
+          "removeAria": "Xóa mã {code} khỏi quy tắc của dòng",
+          "pickerDescription": "Chọn nút thay cho mã {code}"
+        },
+        "issues": {
+          "rowFormMixed": "Các dòng của Toán phải cùng một đơn vị số câu: dòng này chưa có tỷ lệ.",
+          "percentTotal": "Tỷ lệ các dòng cộng {sum} %, cần đủ 100 %.",
+          "rowZero": "Dòng nhận 0 câu với mục tiêu {count, number}.",
+          "rowZeroPercent": "Dòng có tỷ lệ 0 % nhận 0 câu.",
+          "percentDecimals": "Tỷ lệ chỉ nhận tối đa một chữ số thập phân."
+        },
+        "matrixUnit": {
+          "legendSubject": "Đơn vị của Khối lớp và Độ khó",
+          "legendRow": "Đơn vị ma trận của dòng",
+          "unitCount": "Số câu",
+          "unitPercent": "Tỷ lệ %",
+          "confirmTitle": "Đổi ma trận sang {unit}?",
+          "confirmDescription": "Đổi đơn vị sẽ xóa số đã nhập của Khối lớp và Độ khó. Nhập lại trong vùng soạn rồi bấm Áp dụng; Hủy thì giữ số cũ.",
+          "confirm": "Đổi đơn vị",
+          "cancel": "Hủy",
+          "apply": "Áp dụng",
+          "draftTitle": "Nhập lại theo {unit}",
+          "draftHint": "Bản đang soạn chưa đổi cho tới khi bấm Áp dụng.",
+          "denominator": "Mẫu số {count, number} câu",
+          "denominatorUnknown": "Chưa có mẫu số",
+          "grade": "Khối lớp",
+          "difficulty": "Độ khó",
+          "percentTotal": "Tổng {total} %",
+          "percentTotalInvalid": "Tổng {total} %, cần đủ 100 %",
+          "converted": "= {count, number} câu",
+          "cellPercentAria": "{dimension} {label}, tỷ lệ %",
+          "cellCountAria": "{dimension} {label}, số câu",
+          "breach": "{level}: các dòng đã chia {rows, number}, trần của môn {cap, number} ({names})",
+          "problem": {
+            "format": "Nhập số hợp lệ.",
+            "decimals": "Tỷ lệ chỉ nhận tối đa một chữ số thập phân.",
+            "range": "Tỷ lệ không được lớn hơn 100."
+          }
+        }
       }
     }
   },

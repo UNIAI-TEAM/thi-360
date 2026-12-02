@@ -56,6 +56,9 @@ interface BlockMatrixEditorProps {
 
 const CELL_INPUT = "h-9 w-16 px-2";
 
+/** Tỷ lệ có quá một chữ số thập phân (37,55): cặp TSA (`order="stored"`) báo lỗi tại ô, luật lưu của môn chặn lưu (B9 W3). */
+const moreThanTenths = (value: number) => Math.abs(Math.round(value * 10) - value * 10) > 1e-9;
+
 export function BlockMatrixEditor({
   block,
   axes,
@@ -80,6 +83,8 @@ export function BlockMatrixEditor({
   const { matrix } = block;
   const count = block.questionCount;
   const percent = matrix.unit === "PERCENT";
+  const tMath = useTranslations("exams.tsa.math.issues");
+  const tenthError = (value: number) => order === "stored" && percent && moreThanTenths(value);
   const allocation = computeAllocation(block, axes, order);
   const issues = declared
     ? validateMatrix(matrix, count, axes).filter(
@@ -309,6 +314,9 @@ export function BlockMatrixEditor({
                     const hintId = `${block.id}-src-${row}-${column}`;
                     const cell = budget?.cell(difficulty, grade, (value) => cellMatrix(row, column, value ?? 0));
                     const budgetId = `${block.id}-budget-${row}-${column}`;
+                    const cellValue = input[row]?.[column] ?? 0;
+                    const hasTenthError = tenthError(cellValue);
+                    const tenthId = `${block.id}-tenth-${row}-${column}`;
                     return (
                       <td key={difficulty} data-form-field={cell?.field} className="border-b border-border px-2 py-1.5 align-top">
                         <div className="flex flex-col items-end gap-0.5">
@@ -316,18 +324,20 @@ export function BlockMatrixEditor({
                             <BlockNumberInput
                               className={CELL_INPUT}
                               allowDecimal={percent}
-                              value={input[row]?.[column] ?? 0}
+                              value={cellValue}
                               budget={cell}
+                              aria-invalid={hasTenthError || undefined}
                               onValueChange={(value) => onChange(cellMatrix(row, column, value))}
                               aria-label={t("cellAria", {
                                 grade: labels.grade(grade),
                                 difficulty: labels.difficulty(difficulty),
                                 unit: unitSuffix,
                               })}
-                              aria-describedby={[availableState === "ready" && hintId, cell && `${block.id}-budget-${difficulty}`, cell?.error && budgetId].filter(Boolean).join(" ") || undefined}
+                              aria-describedby={[availableState === "ready" && hintId, cell && `${block.id}-budget-${difficulty}`, cell?.error && budgetId, hasTenthError && tenthId].filter(Boolean).join(" ") || undefined}
                             />
                             {percent && <span aria-hidden className="text-text-muted">%</span>}
                           </span>
+                          {hasTenthError && <TenthError id={tenthId} text={tMath("percentDecimals")} />}
                           {cell && <BudgetHint id={budgetId} note={null} error={cell.error} className="max-w-48 items-end text-right" />}
                           {sourceHint(hintId, allocation.grid?.[row]?.[column] ?? 0, grade, difficulty)}
                         </div>
@@ -439,6 +449,9 @@ export function BlockMatrixEditor({
                       const hintId = `${block.id}-${dimension.key}-src-${index}`;
                       const cell = dimension.key === "byDifficulty" ? budget?.cell(code, undefined, (value) => dimensionMatrix("byDifficulty", index, value ?? 0)) : undefined;
                       const budgetId = `${block.id}-budget-${code}`;
+                      const cellValue = values[index] ?? 0;
+                      const hasTenthError = tenthError(cellValue);
+                      const tenthId = `${block.id}-${dimension.key}-tenth-${index}`;
                       return (
                         <tr key={code}>
                           <RowHead>{dimension.label(code)}</RowHead>
@@ -448,14 +461,16 @@ export function BlockMatrixEditor({
                                 <BlockNumberInput
                                   className={CELL_INPUT}
                                   allowDecimal={percent}
-                                  value={values[index] ?? 0}
+                                  value={cellValue}
                                   budget={cell}
+                                  aria-invalid={hasTenthError || undefined}
                                   onValueChange={(value) => onChange(dimensionMatrix(dimension.key, index, value))}
                                   aria-label={t("dimensionAria", { label: dimension.label(code), unit: unitSuffix })}
-                                  aria-describedby={[availableState === "ready" && hintId, cell && budgetId].filter(Boolean).join(" ") || undefined}
+                                  aria-describedby={[availableState === "ready" && hintId, cell && budgetId, hasTenthError && tenthId].filter(Boolean).join(" ") || undefined}
                                 />
                                 {percent && <span aria-hidden className="text-text-muted">%</span>}
                               </span>
+                              {hasTenthError && <TenthError id={tenthId} text={tMath("percentDecimals")} />}
                               {cell && budget && <BudgetHint id={budgetId} note={budget.note(code)} error={cell.error} className="max-w-48 items-end text-right" />}
                               {sourceHint(
                                 hintId,
@@ -906,5 +921,13 @@ function AllocationStatus({
         </ul>
       )}
     </div>
+  );
+}
+
+function TenthError({ id, text }: { id: string; text: string }) {
+  return (
+    <span id={id} role="alert" className="max-w-48 text-right text-caption text-danger" data-tenth-error>
+      {text}
+    </span>
   );
 }

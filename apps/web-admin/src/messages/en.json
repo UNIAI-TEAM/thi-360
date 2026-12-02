@@ -7848,6 +7848,7 @@
           "gradeTitle": "Grade",
           "hint": "Enforcement follows the exam kind",
           "percent": "Percentage (%)",
+          "percentDecimals": "Percentages allow at most {count, plural, one {# decimal place} other {# decimal places}}.",
           "percentTotal": "Total percentage is {total, number}%, needs 100%",
           "questions": "Questions",
           "quotas": {
@@ -8199,6 +8200,100 @@
         "conversionCaptionUnknown": "Questions after conversion, block of —",
         "conversionFloorUnknown": "Take the whole parts: — questions in total, — missing.",
         "conversionRemainderUnknown": "Give the missing questions to the items with the largest fractions (—); ties go by display order."
+      },
+      "math": {
+        "pendingMapping": "Awaiting mapping ({pending, number}/{total, number} codes)",
+        "layout": {
+          "legend": "Setup",
+          "POSITION": "By template position",
+          "CUSTOM": "Custom allocation"
+        },
+        "switch": {
+          "toCustomTitle": "Switch to custom allocation?",
+          "toPositionTitle": "Switch back to template positions?",
+          "toCustomLead": "{positions, number} position rows and their conditions will be replaced by {rows, number} rows by answer type. Subject-level grade and difficulty take the row totals as Required; the subject's MAPID rules and question target stay.",
+          "toPositionLead": "{rows, number} current rows will be replaced by the template's {positions, number} position rows with their own rules. Subject-level grade and difficulty are removed; the subject's MAPID rules and question target stay.",
+          "replacedRows": "Rows that will be lost:",
+          "droppedRules": "{count, plural, one {# row MAPID rule will be removed:} other {# row MAPID rules will be removed:}}",
+          "noDroppedRules": "No row MAPID rules will be removed.",
+          "ruleWithCodes": "{rule} (unresolved codes: {codes})",
+          "confirm": "Switch",
+          "cancel": "Cancel",
+          "loading": "Loading the template's position rows…",
+          "loadError": "Could not load the template's position rows. Try again later.",
+          "missing": "No TSA template has Math position rows."
+        },
+        "totals": {
+          "title": "Totals from the rows (read-only)",
+          "types": "Type",
+          "grades": "Grade",
+          "difficulties": "Difficulty"
+        },
+        "rowUnit": {
+          "legend": "Row question count",
+          "COUNT": "Questions",
+          "PERCENT": "Percent"
+        },
+        "rowPercent": {
+          "total": "Row percentages {total} / 100%",
+          "under": "{gap}% short",
+          "over": "{gap}% over",
+          "label": "Percent of the subject target",
+          "converted": "= {count, number} questions of target {target, number}",
+          "convertedUnknown": "— questions (row percentages do not add up to 100%)",
+          "zero": "Row gets 0 questions with target {count, number}",
+          "mixed": "All rows of the subject must use Percent. Enter a percentage for this row.",
+          "problem": {
+            "empty": "Enter a percentage from 0 to 100.",
+            "format": "Enter a number from 0 to 100, for example 42.5.",
+            "decimals": "Percentages allow at most one decimal place.",
+            "range": "Percentages cannot exceed 100."
+          }
+        },
+        "pending": {
+          "title": "MAPID codes awaiting mapping",
+          "hint": "These codes have no node in the catalogue. Pick a replacement node or remove the code from the row's rule; other rules stay.",
+          "replace": "Pick replacement node",
+          "replaceAria": "Pick a replacement node for code {code}",
+          "remove": "Remove code",
+          "removeAria": "Remove code {code} from the row's rule",
+          "pickerDescription": "Pick a replacement node for code {code}"
+        },
+        "issues": {
+          "rowFormMixed": "All Math rows must use the same count unit: this row has no percentage.",
+          "percentTotal": "Row percentages add up to {sum}%; they must total 100%.",
+          "rowZero": "Row gets 0 questions with target {count, number}.",
+          "rowZeroPercent": "A 0% row gets 0 questions.",
+          "percentDecimals": "Percentages allow at most one decimal place."
+        },
+        "matrixUnit": {
+          "legendSubject": "Unit for Grade and Difficulty",
+          "legendRow": "Row matrix unit",
+          "unitCount": "Questions",
+          "unitPercent": "Percent",
+          "confirmTitle": "Switch the matrix to {unit}?",
+          "confirmDescription": "Changing the unit clears the numbers entered for Grade and Difficulty. Enter them again in the editor and press Apply; Cancel keeps the old numbers.",
+          "confirm": "Change unit",
+          "cancel": "Cancel",
+          "apply": "Apply",
+          "draftTitle": "Re-enter in {unit}",
+          "draftHint": "The draft does not change until you press Apply.",
+          "denominator": "Denominator {count, number} questions",
+          "denominatorUnknown": "No denominator yet",
+          "grade": "Grade",
+          "difficulty": "Difficulty",
+          "percentTotal": "Total {total}%",
+          "percentTotalInvalid": "Total {total}%; it must be 100%",
+          "converted": "= {count, number} questions",
+          "cellPercentAria": "{dimension} {label}, percent",
+          "cellCountAria": "{dimension} {label}, questions",
+          "breach": "{level}: rows already take {rows, number}, subject cap {cap, number} ({names})",
+          "problem": {
+            "format": "Enter a valid number.",
+            "decimals": "Percentages allow at most one decimal place.",
+            "range": "Percentages cannot exceed 100."
+          }
+        }
       }
     }
   },

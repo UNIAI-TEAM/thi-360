@@ -212,7 +212,11 @@ describe("AC-6: hàng chỉ tiêu dạng ở đầu môn DS", () => {
       { questionCount: 9 },
     );
     renderHeaderSection("TSA", unresolvedSection);
-    expect(screen.getByTestId("subject-allocated-value")).toHaveTextContent("— / 9 câu");
-    expect(screen.queryByText(/Thiếu|Vượt|Khớp/)).toBeNull();
+    const allocated = screen.getByTestId("subject-allocated-value");
+    expect(allocated).toHaveTextContent("— / 9 câu");
+    // D-121: vùng số câu đã phân bổ (ô giá trị và chip cạnh nó) không có Thiếu/Vượt/Khớp; dòng trạng thái tỷ lệ của các dòng Toán (T13, R-3) báo riêng thiếu 10 %.
+    const allocation = allocated.closest<HTMLElement>('[role="status"]')!;
+    expect(within(allocation).queryByText(/Thiếu|Vượt|Khớp/)).toBeNull();
+    expect(screen.getByTestId("row-percent-status")).toHaveTextContent("Thiếu 10 %");
   });
 });
