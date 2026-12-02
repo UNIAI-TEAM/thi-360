@@ -10,6 +10,7 @@ import {
   type MatchingAnswer as KitMatchingAnswer,
   type MultipleChoiceAnswer as KitMultipleChoiceAnswer,
   type QuestionOutcome,
+  type QuestionProps,
   type QuestionSetAnswer as KitQuestionSetAnswer,
   type ShortAnswerAnswer as KitShortAnswerAnswer,
   type SingleChoiceAnswer as KitSingleChoiceAnswer,
@@ -32,6 +33,17 @@ import type {
   PreviewTrialQuestionType,
   PreviewTrialSegment,
 } from "./types";
+
+export function extractTrialScoring(
+  paper: PreviewTrialPaperResponse,
+): QuestionProps["scoring"] {
+  const raw = paper.scoringPresentation;
+  if (!raw) return undefined;
+  return {
+    wholeItem: raw.wholeItem ?? [],
+    ...(raw.matchingLabel ? { matchingLabel: raw.matchingLabel } : {}),
+  };
+}
 
 export function toKitTrialQuestion(q: PreviewTrialQuestion): KitQuestion {
   const body = parseRawQuestionBody(q.body, { questionType: q.type });

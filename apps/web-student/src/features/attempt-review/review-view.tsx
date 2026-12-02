@@ -609,6 +609,7 @@ function LoadedReviewContent({
                     question={group.question}
                     value={group.value}
                     review={group.review}
+                    scoring={reviewData.scoringPresentation}
                   >
                     {group.children.length > 0 ? group.children : undefined}
                   </Question>

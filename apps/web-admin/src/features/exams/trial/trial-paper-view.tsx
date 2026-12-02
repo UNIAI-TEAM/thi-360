@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { DISPLAY_NUMBER_FORMAT } from "../display-number";
 import {
   buildSetAnswerValue,
+  extractTrialScoring,
   isTrialLeafAnswered,
   listPaperLeafQuestions,
   sliceTrialPartSegments,
@@ -216,6 +217,8 @@ export function TrialPaperView({
     return format.dateTime(new Date(ms), "dateTime");
   }, [initialExpiresAt, format]);
 
+  const scoring = useMemo(() => extractTrialScoring(paper), [paper]);
+
   return (
     <div
       style={headerHeight > 0 ? ({ "--attempt-sticky-top": `${headerHeight + 16}px` } as CSSProperties) : undefined}
@@ -337,6 +340,7 @@ export function TrialPaperView({
               audioRegistry={resolvedAudioRegistry}
               locked={submitting}
               audioClosedReason={audioClosedReason}
+              scoring={scoring}
               t={t}
             />
           ) : (
@@ -447,6 +451,7 @@ function TrialPartBody({
   audioRegistry,
   locked,
   audioClosedReason,
+  scoring,
   t,
 }: {
   part: PreviewTrialPart;
@@ -456,6 +461,7 @@ function TrialPartBody({
   audioRegistry: TrialAudioRegistry;
   locked: boolean;
   audioClosedReason: AudioClosedReason | null;
+  scoring: QuestionProps["scoring"];
   t: ReturnType<typeof useTranslations<"exams.trial">>;
 }) {
   const format = useFormatter();
@@ -507,6 +513,7 @@ function TrialPartBody({
                 audioRegistry={audioRegistry}
                 locked={locked}
                 audioClosedReason={audioClosedReason}
+                scoring={scoring}
                 t={t}
               />
             ))}
@@ -523,6 +530,7 @@ function TrialPartBody({
             audioRegistry={audioRegistry}
             locked={locked}
             audioClosedReason={audioClosedReason}
+            scoring={scoring}
             t={t}
           />
         ))
@@ -539,6 +547,7 @@ function TrialBlockView({
   audioRegistry,
   locked,
   audioClosedReason,
+  scoring,
   t,
 }: {
   block: PreviewTrialBlock;
@@ -548,6 +557,7 @@ function TrialBlockView({
   audioRegistry: TrialAudioRegistry;
   locked: boolean;
   audioClosedReason: AudioClosedReason | null;
+  scoring: QuestionProps["scoring"];
   t: ReturnType<typeof useTranslations<"exams.trial">>;
 }) {
   return (
@@ -571,6 +581,7 @@ function TrialBlockView({
           audioRegistry={audioRegistry}
           locked={locked}
           audioClosedReason={audioClosedReason}
+          scoring={scoring}
           t={t}
         />
       ))}
@@ -586,6 +597,7 @@ function TrialItemView({
   audioRegistry,
   locked,
   audioClosedReason,
+  scoring,
   t,
 }: {
   item: PreviewTrialItem;
@@ -595,6 +607,7 @@ function TrialItemView({
   audioRegistry: TrialAudioRegistry;
   locked: boolean;
   audioClosedReason: AudioClosedReason | null;
+  scoring: QuestionProps["scoring"];
   t: ReturnType<typeof useTranslations<"exams.trial">>;
 }) {
   if (item.kind === "SET" && item.set) {
@@ -665,6 +678,7 @@ function TrialItemView({
                 headingLevel={childProps.headingLevel}
                 matchUi={MATCHING_UI}
                 locked={locked}
+                scoring={scoring}
                 renderEditor={renderLocalizedEssayEditor}
               />
             );
@@ -719,6 +733,7 @@ function TrialItemView({
           value={answers[qId] ?? null}
           matchUi={MATCHING_UI}
           locked={locked}
+          scoring={scoring}
           renderEditor={renderLocalizedEssayEditor}
           onChange={(val) => onAnswerChange(qId, val)}
         />

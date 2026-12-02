@@ -11,6 +11,7 @@ import {
   ListCardTag,
   StatusChip,
   Table,
+  useUiStrings,
   type TableCards,
 } from "@thi360/ui";
 import {
@@ -37,6 +38,7 @@ import {
   computeObjectiveTotals,
   computePartScoreSummaries,
   extractClozeResultEntries,
+  extractTrialScoring,
   extractTrueFalseEntries,
   listPaperLeafQuestions,
   TRIAL_OUTCOME_TONE,
@@ -108,8 +110,18 @@ export function TrialResultView({
 }: TrialResultViewProps) {
   const t = useTranslations("exams.trial");
   const tContent = useTranslations("content.questionType");
+  const uiQuestionStrings = useUiStrings().question;
   const format = useFormatter();
   const headingRef = useRef<HTMLHeadingElement>(null);
+
+  const scoring = useMemo(() => extractTrialScoring(paper), [paper]);
+  const formatType = useMemo(
+    () => (type: NonNullable<PreviewGradedItem["type"]>) =>
+      type === "MATCHING" && scoring?.matchingLabel === "DRAG_DROP"
+        ? uiQuestionStrings.drag.typeLabel
+        : tContent(type),
+    [scoring?.matchingLabel, tContent, uiQuestionStrings.drag.typeLabel],
+  );
 
   useEffect(() => {
     if (focusHeadingOnMount) {
@@ -183,7 +195,7 @@ export function TrialResultView({
         header: t("result.columns.type"),
         cell: ({ row }) => (
           <span className="whitespace-nowrap text-text-secondary">
-            {tContent(row.original.type)}
+            {formatType(row.original.type)}
           </span>
         ),
       },
@@ -220,7 +232,7 @@ export function TrialResultView({
         ),
       },
     ],
-    [t, tContent, format],
+    [t, formatType, format],
   );
 
   const cards = useMemo<TableCards<GradedQuestionRow>>(
@@ -228,7 +240,7 @@ export function TrialResultView({
       render: (row) => (
         <ListCard
           title={t("result.questionLabel", { number: format.number(row.number) })}
-          caption={tContent(row.type)}
+          caption={formatType(row.type)}
           status={
             <StatusChip tone={TRIAL_OUTCOME_TONE[row.outcome]}>
               {t(`result.outcome.${row.outcome}`)}
@@ -256,7 +268,7 @@ export function TrialResultView({
         />
       ),
     }),
-    [t, tContent, format],
+    [t, formatType, format],
   );
 
   return (
