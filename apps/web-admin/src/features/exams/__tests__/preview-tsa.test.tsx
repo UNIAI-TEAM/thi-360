@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import en from "@/messages/en.json";
@@ -669,8 +669,10 @@ describe("R3-1: nút sinh đề giữ tên khi đang sinh lại và chặn bấm
 
     try {
       const generateBtn = await screen.findByRole("button", { name: viMessages.exams.preview.generate });
-      fireEvent.click(generateBtn);
-      fireEvent.click(generateBtn);
+      act(() => {
+        fireEvent.click(generateBtn);
+        fireEvent.click(generateBtn);
+      });
 
       await waitFor(() => expect(server.calls("POST", PREVIEW_PATH)).toHaveLength(1));
       expect(screen.getByRole("button", { name: viMessages.exams.preview.generate })).toHaveAttribute("aria-busy", "true");
@@ -685,8 +687,10 @@ describe("R3-1: nút sinh đề giữ tên khi đang sinh lại và chặn bấm
       await waitFor(() => expect(regenerateBtn).not.toHaveAttribute("aria-busy"));
 
       server.hold("POST", PREVIEW_PATH);
-      fireEvent.click(regenerateBtn);
-      fireEvent.click(regenerateBtn);
+      act(() => {
+        fireEvent.click(regenerateBtn);
+        fireEvent.click(regenerateBtn);
+      });
 
       await waitFor(() => expect(server.calls("POST", PREVIEW_PATH)).toHaveLength(2));
       expect(screen.getByRole("button", { name: viMessages.exams.preview.regenerate })).toHaveAttribute("aria-busy", "true");
