@@ -152,7 +152,7 @@ test.describe("TSA Đọc hiểu (T14)", () => {
     await expect(page.locator("[data-tsa-reading-totals-type]")).toHaveText("Theo dạng trả lời: Một đáp án 14 · Đúng/Sai 4 · Kéo thả 2");
     await expect(page.locator("[data-tsa-reading-totals-difficulty]")).toHaveText("Theo độ khó: Nhận biết 4 · Thông hiểu 8 · Vận dụng 8");
 
-    await editor.getByRole("combobox", { name: "Dạng trả lời ở vị trí 10" }).click();
+    await editor.getByRole("combobox", { name: "Dạng trả lời ở vị trí 10", exact: true }).click();
     await page.getByRole("option", { name: "Một đáp án", exact: true }).click();
     await expect(page.locator("[data-tsa-reading-totals-type]")).toHaveText("Theo dạng trả lời: Một đáp án 16 · Đúng/Sai 4");
 
@@ -207,10 +207,10 @@ test.describe("TSA Đọc hiểu (T14)", () => {
     const { id, sectionId, blockId } = await createReadingExam("AC5KB");
     const { editor } = await openRow(page, id, sectionId, blockId);
 
-    const skill = editor.getByRole("textbox", { name: "Kỹ năng ở vị trí 1" });
+    const skill = editor.getByRole("textbox", { name: "Kỹ năng ở vị trí 1", exact: true });
     await skill.focus();
     await page.keyboard.press("Tab");
-    const type = editor.getByRole("combobox", { name: "Dạng trả lời ở vị trí 1" });
+    const type = editor.getByRole("combobox", { name: "Dạng trả lời ở vị trí 1", exact: true });
     await expect(type).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("listbox")).toBeVisible();
@@ -219,12 +219,12 @@ test.describe("TSA Đọc hiểu (T14)", () => {
     await page.keyboard.press("Enter");
     await expect(type).not.toHaveText("Một đáp án");
     await page.keyboard.press("Tab");
-    await expect(editor.getByRole("combobox", { name: "Độ khó ở vị trí 1" })).toBeFocused();
+    await expect(editor.getByRole("combobox", { name: "Độ khó ở vị trí 1", exact: true })).toBeFocused();
 
-    const removeAll = editor.getByRole("button", { name: "Bỏ mọi điều kiện vị trí" });
+    const removeAll = editor.getByRole("button", { name: "Bỏ mọi điều kiện vị trí", exact: true });
     await tabTo(page, removeAll, "Shift+Tab", 12);
     await page.keyboard.press("Enter");
-    const dialog = page.getByRole("dialog", { name: "Bỏ mọi điều kiện vị trí?" });
+    const dialog = page.getByRole("dialog", { name: "Bỏ mọi điều kiện vị trí?", exact: true });
     await expect(dialog).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
@@ -233,10 +233,10 @@ test.describe("TSA Đọc hiểu (T14)", () => {
 
     await page.keyboard.press("Enter");
     await expect(dialog).toBeVisible();
-    await tabTo(page, dialog.getByRole("button", { name: "Bỏ điều kiện" }), "Tab", 10);
+    await tabTo(page, dialog.getByRole("button", { name: "Bỏ điều kiện", exact: true }), "Tab", 10);
     await page.keyboard.press("Enter");
     await expect(dialog).toBeHidden();
-    await expect(editor.getByRole("button", { name: "Bỏ mọi điều kiện vị trí" })).toHaveCount(0);
+    await expect(editor.getByRole("button", { name: "Bỏ mọi điều kiện vị trí", exact: true })).toHaveCount(0);
 
     const fixedRadio = editor.getByRole("radio", { name: "Cỡ cố định" });
     const rangedRadio = editor.getByRole("radio", { name: "Chùm trong khoảng" });
