@@ -1,9 +1,17 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { UiStringsProvider } from "@thi360/ui";
+import { APP_TIME_ZONE, INTL_FORMATS, normalizeUiLocale, resolveIntlLocale } from "@thi360/web-kit/preferences";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { IntlErrorCode, NextIntlClientProvider } from "next-intl";
+import type { AbstractIntlMessages, IntlError } from "next-intl";
+import type { ReactElement, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import en from "@/messages/en.json";
 import viMessages from "@/messages/vi.json";
 import { renderWithProviders } from "@/test/render";
 import { mapExamDetail } from "../api-mapping";
+import { ExamPreviewPanel } from "../components/exam-preview-panel";
 import { ExamReviewCheck } from "../components/exam-review-check";
 import { ExamStructureView } from "../components/exam-structure-view";
 import { mapIssue } from "../review-api";
@@ -392,5 +400,147 @@ describe("AC-1 (TSA AC 51): bước 4 hiện lỗi TSA và điều hướng theo
       `/exams/${EXAM_ID}/structure?section=sec-1&from=review`,
       `/exams/${EXAM_ID}/structure?block=blk-1&field=itemShape&from=review`,
     ]);
+  });
+});
+
+function renderWithIntlErrorSpy(
+  ui: ReactElement,
+  {
+    locale = "vi",
+    messages = viMessages,
+    onError,
+  }: { locale?: "vi" | "en"; messages?: AbstractIntlMessages; onError: (error: IntlError) => void },
+) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const uiLocale = normalizeUiLocale(locale);
+  function Wrapper({ children }: { children: ReactNode }) {
+    return (
+      <NextIntlClientProvider
+        locale={resolveIntlLocale(uiLocale)}
+        messages={messages}
+        timeZone={APP_TIME_ZONE}
+        formats={INTL_FORMATS}
+        onError={onError}
+      >
+        <UiStringsProvider locale={uiLocale}>
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        </UiStringsProvider>
+      </NextIntlClientProvider>
+    );
+  }
+  return render(ui, { wrapper: Wrapper });
+}
+
+function expectedAnswerQuotaLabel(
+  messages: typeof viMessages,
+  typeCode: keyof typeof viMessages.content.questionType,
+  formats: ReadonlyArray<keyof typeof viMessages.questions.detail.body.answerFormats>,
+): string {
+  return `${messages.content.questionType[typeCode]} · ${formats
+    .map((code) => messages.questions.detail.body.answerFormats[code])
+    .join(", ")}`;
+}
+
+describe("R1-1: khóa chỉ tiêu dạng ở câu lỗi bước 4 và màn xem trước thất bại", () => {
+  it("ANSWER_TYPE_SHORTAGE không có message với SHORT_ANSWER{INTEGER}: mapIssue tách formats, vi/en hiện nhãn đúng và không MISSING_MESSAGE", async () => {
+    const rawIssue = {
+      key: "hoa-short-int",
+      code: "ANSWER_TYPE_SHORTAGE",
+      severity: "ERROR",
+      group: "SOURCE",
+      subjectCode: "HOA",
+      sectionId: "sec-hoa",
+      answerType: "SHORT_ANSWER{INTEGER}",
+      required: 2,
+      available: 1,
+    };
+
+    const mapped = mapIssue(rawIssue as never);
+    expect(mapped.answerType).toBe("SHORT_ANSWER");
+    expect(mapped.answerFormats).toEqual(["INTEGER"]);
+
+    const detail = tsaExamWire();
+    for (const entry of [
+      { locale: "vi" as const, messages: viMessages, subjectName: "Hóa học" },
+      { locale: "en" as const, messages: en, subjectName: "Chemistry" },
+    ]) {
+      new FakeServer()
+        .on("GET", `${EXAM_PATH}/check`, { status: 200, body: wireCheck([rawIssue]) })
+        .on("GET", `${EXAM_PATH}/structure`, {
+          status: 200,
+          body: { examId: EXAM_ID, revision: detail.revision, parts: detail.parts, examQuotas: [] },
+        })
+        .install();
+      const onError = vi.fn<(error: IntlError) => void>();
+      const { container, unmount } = renderWithIntlErrorSpy(
+        <ExamReviewCheck exam={mapExamDetail(detail)} onPreview={() => {}} active />,
+        { locale: entry.locale, messages: entry.messages, onError },
+      );
+
+      await screen.findByText(entry.subjectName);
+      const errors = within(await screen.findByTestId("findings-errors"));
+      const expectedLabel = expectedAnswerQuotaLabel(entry.messages, "SHORT_ANSWER", ["INTEGER"]);
+      const escapedLabel = expectedLabel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      expect(errors.getByText(byTextContent(new RegExp(escapedLabel)))).toBeInTheDocument();
+      expect(container.textContent).not.toContain("questionType.");
+      expect(container.textContent).not.toContain("SHORT_ANSWER{");
+      expect(onError.mock.calls.map(([err]) => err.code)).not.toContain(IntlErrorCode.MISSING_MESSAGE);
+      expect(onError).not.toHaveBeenCalled();
+      unmount();
+    }
+  });
+
+  it("ExamPreviewPanel nhận FAILED với ANSWER_AT_LEAST_SHORTAGE và SHORT_ANSWER{DECIMAL,FRACTION,INTEGER}: không MISSING_MESSAGE, không lộ khóa thô", async () => {
+    const user = userEvent.setup();
+    const detail = tsaExamWire();
+    new FakeServer()
+      .on("POST", `${EXAM_PATH}/preview`, {
+        status: 200,
+        body: {
+          examId: EXAM_ID,
+          status: "FAILED",
+          reason: "INVALID",
+          version: null,
+          seed: 1,
+          generatedAt: "2026-12-02T01:00:00Z",
+          path: { pathId: "default", choices: [] },
+          issues: [
+            {
+              key: "preview-at-least-shortage",
+              code: "ANSWER_AT_LEAST_SHORTAGE",
+              severity: "ERROR",
+              group: "SOURCE",
+              subjectCode: "HOA",
+              sectionId: "sec-hoa",
+              answerType: "SHORT_ANSWER{DECIMAL,FRACTION,INTEGER}",
+              required: 2,
+              available: 1,
+            },
+          ],
+        },
+      })
+      .install();
+
+    const onError = vi.fn<(error: IntlError) => void>();
+    const { container } = renderWithIntlErrorSpy(
+      <ExamPreviewPanel
+        exam={mapExamDetail(detail)}
+        check={null}
+        initialPathId={null}
+        autoGenerate={false}
+        version={null}
+        onClearVersion={() => {}}
+        onShowCheck={() => {}}
+      />,
+      { locale: "vi", messages: viMessages, onError },
+    );
+
+    await user.click(await screen.findByRole("button", { name: viMessages.exams.preview.generate }));
+    expect(await screen.findByText(viMessages.exams.review.issueUnknown)).toBeInTheDocument();
+    expect(container.textContent).not.toContain("questionType.");
+    expect(container.textContent).not.toContain("SHORT_ANSWER{");
+    expect(container.textContent).not.toContain("ANSWER_AT_LEAST_SHORTAGE");
+    expect(onError.mock.calls.map(([err]) => err.code)).not.toContain(IntlErrorCode.MISSING_MESSAGE);
+    expect(onError).not.toHaveBeenCalled();
   });
 });

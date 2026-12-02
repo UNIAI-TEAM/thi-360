@@ -9,6 +9,7 @@ import { ExamPreviewCompliance, ExamPreviewComplianceBanner } from "../component
 import { ExamPreviewPanel } from "../components/exam-preview-panel";
 import { ExamPreviewPaper } from "../components/exam-preview-paper";
 import { ExamReviewCheck } from "../components/exam-review-check";
+import { complianceLevel, isAtLeastRow, parseCriterion } from "../review-compliance";
 import type { PreviewCompliance, PreviewPaper } from "../review-types";
 import type { ExamPart } from "../types";
 import { checkResultWire, EXAM_ID, EXAM_PATH, examDetailWire, FakeServer } from "./fake-exams-server";
@@ -240,7 +241,7 @@ describe("AC-4 (TSA AC 27) & xem trước TSA", () => {
     expect(within(dataRow).getByText(byTextContent("Động lượng · Thông hiểu"))).toBeInTheDocument();
     expect(within(dataRow).getByText("Động lượng").closest("[data-exam-content]")).not.toBeNull();
     const cells = within(dataRow).getAllByRole("cell");
-    expect(cells[3]).toHaveTextContent("1");
+    expect(cells[3]).toHaveTextContent(viMessages.exams.preview.compliance.requiredAtLeast.replace("{value}", "1"));
     expect(cells[4]).toHaveTextContent("0");
     expect(cells[5]).toHaveTextContent("−1");
     expect(within(dataRow).getByText(viMessages.exams.preview.compliance.result.REFERENCE_DEVIATION)).toBeInTheDocument();
@@ -249,6 +250,80 @@ describe("AC-4 (TSA AC 27) & xem trước TSA", () => {
     expect(headerChip).toHaveAttribute("data-tone", "warning");
     expect(container.querySelector(".border-warning\\/30")).not.toBeNull();
     expect(container.querySelector(".border-danger\\/30")).toBeNull();
+  });
+
+  it("R1-2: hàng TOPIC_MATRIX mức REFERENCE required 1 actual 2 với rowId chứa ':' hiện 'Động học · Thông hiểu', Đạt và không banner", async () => {
+    const paper: PreviewPaper = {
+      ...paperOf([partOf({ blocks: [] })]),
+      subjects: [{ sectionId: "sec-ly", subjectCode: "LY", questionCount: 14, quotas: [] }],
+    };
+    const row: PreviewCompliance = {
+      criterion: "TOPIC_MATRIX:ly:row-1/TH",
+      scope: "SECTION:sec-ly",
+      required: 1,
+      actual: 2,
+      enforcement: "REFERENCE",
+      basis: "QUESTION",
+      independent: false,
+      note: null,
+      originalRequired: null,
+      topicName: "Động học",
+    };
+
+    const { container } = renderWithProviders(
+      <>
+        <ExamPreviewComplianceBanner paper={paper} compliance={[row]} onOpenAllocation={() => {}} />
+        <ExamPreviewCompliance paper={paper} compliance={[row]} dropped={[]} />
+      </>,
+    );
+
+    await screen.findByText("Vật lí");
+    const table = await screen.findByRole("table", { name: viMessages.exams.preview.compliance.tableLabel });
+    const dataRow = within(table).getAllByRole("row")[1]!;
+    expect(within(dataRow).getByText(byTextContent("Động học · Thông hiểu"))).toBeInTheDocument();
+    expect(within(dataRow).getByText("Động học").closest("[data-exam-content]")).not.toBeNull();
+    const cells = within(dataRow).getAllByRole("cell");
+    expect(cells[3]).toHaveTextContent(viMessages.exams.preview.compliance.requiredAtLeast.replace("{value}", "1"));
+    expect(cells[4]).toHaveTextContent("2");
+    expect(cells[5]).toHaveTextContent("+1");
+    expect(within(dataRow).getByText(viMessages.exams.preview.compliance.result.OK)).toBeInTheDocument();
+
+    expect(screen.getByText(viMessages.exams.preview.compliance.allPassed)).toBeInTheDocument();
+    expect(screen.queryByText(/dòng lệch/)).toBeNull();
+    expect(container.querySelector(".border-warning\\/30")).toBeNull();
+    expect(container.querySelector(".border-danger\\/30")).toBeNull();
+  });
+
+  it("R1-2 unit: parseCriterion, isAtLeastRow và complianceLevel cho TOPIC_MATRIX", () => {
+    expect(parseCriterion("TOPIC_MATRIX:ly:row-1/TH")).toEqual({
+      kind: "TOPIC_MATRIX",
+      rowId: "ly:row-1",
+      difficultyCode: "TH",
+    });
+    expect(parseCriterion("TOPIC_MATRIX:a:b:c/VD")).toEqual({
+      kind: "TOPIC_MATRIX",
+      rowId: "a:b:c",
+      difficultyCode: "VD",
+    });
+    for (const raw of ["TOPIC_MATRIX:row-only", "TOPIC_MATRIX:/TH", "TOPIC_MATRIX:row-1/", "TOPIC_MATRIX:"]) {
+      expect(parseCriterion(raw)).toEqual({ kind: "UNKNOWN", raw });
+    }
+
+    const base: PreviewCompliance = {
+      criterion: "TOPIC_MATRIX:ly:row-1/TH",
+      scope: "SECTION:sec-ly",
+      required: 1,
+      actual: 2,
+      enforcement: "REFERENCE",
+      basis: "QUESTION",
+      independent: false,
+      note: null,
+      originalRequired: null,
+      topicName: "Động học",
+    };
+    expect(isAtLeastRow(base)).toBe(true);
+    expect(complianceLevel(base)).toBe("OK");
+    expect(complianceLevel({ ...base, actual: 0 })).toBe("REFERENCE_DEVIATION");
   });
 
   it("bộ Đọc hiểu có childConditions: mỗi câu con hiện đúng nhãn kỹ năng theo vị trí ở cả vi và en", async () => {
@@ -390,6 +465,7 @@ describe("AC-4 (TSA AC 27) & xem trước TSA", () => {
     expect(server.calls("POST", PREVIEW_PATH)).toHaveLength(1);
 
     const tablist = screen.getByRole("tablist", { name: PARTS_TABLIST_LABEL });
+    expect(tablist).toHaveAttribute("data-variant", "content");
     const tabs = within(tablist).getAllByRole("tab");
     expect(tabs.map((tab) => tab.textContent)).toEqual(["Tư duy Toán học", "Tư duy Đọc hiểu", "Tư duy Khoa học"]);
 
@@ -429,6 +505,7 @@ describe("AC-5 (TSA AC 89): bài TSA FULL Toán 39 câu -> 99 câu, 145 phút", 
     expect(screen.getByRole("heading", { name: /Tư duy Toán học · câu 1–39 · 55 phút/ })).toBeInTheDocument();
 
     const tablist = screen.getByRole("tablist", { name: PARTS_TABLIST_LABEL });
+    expect(tablist).toHaveAttribute("data-variant", "content");
     await user.click(within(tablist).getByRole("tab", { name: "Tư duy Đọc hiểu" }));
     expect(screen.getByRole("heading", { name: /Tư duy Đọc hiểu · câu 40–59 · 30 phút/ })).toBeInTheDocument();
 

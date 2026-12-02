@@ -91,11 +91,18 @@ function renderComplianceSurface(mapped: GeneratedPreview) {
   );
 }
 
+function sha256NormalizedLf(filePath: string): string {
+  return createHash("sha256").update(readFileSync(filePath, "utf8").replace(/\r\n/g, "\n")).digest("hex");
+}
+
 describe("AC-6 (TSA AC 103): chỉ tiêu dạng ở xem trước theo operator", () => {
   it(`bản chép fixture khớp sha256 của ${SOURCE_FIXTURE_PATH}`, () => {
+    const sourcePath = path.resolve(import.meta.dirname, "../../../../../..", SOURCE_FIXTURE_PATH);
     const copiedPath = path.resolve(import.meta.dirname, "fixtures/tsa-preview-answer-quota-positive.json");
-    const sha256 = createHash("sha256").update(readFileSync(copiedPath)).digest("hex");
-    expect(sha256).toBe(EXPECTED_FIXTURE_SHA256);
+    const sourceSha = sha256NormalizedLf(sourcePath);
+    const copiedSha = sha256NormalizedLf(copiedPath);
+    expect(copiedSha).toBe(sourceSha);
+    expect(copiedSha).toBe(EXPECTED_FIXTURE_SHA256);
   });
 
   it("phản hồi thật từ TsaPreviewComplianceIT: AT_LEAST 2/3 đạt, không lặp hàng giữa compliance và paper.subjects, không banner chặn", async () => {
