@@ -317,6 +317,8 @@ describe("AC-2 & AC-3: Form DS đầy đủ cho 5 cặp TSA, thao tác dòng & m
 
   it("AC-3: nhân bản dòng thành 47/40 vẫn lưu nháp được và tải lại giữ nguyên; sửa mục tiêu cập nhật phần, khóa ở LY/HOA/SINH FULL & PART", async () => {
     const user = userEvent.setup();
+    const SCIENCE_SET = { questionType: "QUESTION_SET", setCountRange: { min: 3, max: 3 }, setSizeRange: { min: 4, max: 5 } };
+    const NUMERIC_QUOTA = { unit: "COUNT", items: [{ answerType: "SHORT_ANSWER", value: 1, operator: "AT_LEAST", answerFormats: ["INTEGER", "DECIMAL", "FRACTION"] }] };
     const { server } = bootTsa({
       parts: [
         wirePart([
@@ -329,9 +331,10 @@ describe("AC-2 & AC-3: Form DS đầy đủ cho 5 cặp TSA, thao tác dòng & m
             ],
             { questionCount: 40 },
           ),
-          wireSection("sec-ly", "LY", [wireBlock("ly-1", { name: "Lý", questionCount: 14 })], { questionCount: 14 }),
-          wireSection("sec-hoa", "HOA", [wireBlock("hoa-1", { name: "Hóa", questionCount: 13 })], { questionCount: 13 }),
-          wireSection("sec-sinh", "SINH", [wireBlock("sinh-1", { name: "Sinh", questionCount: 13 })], { questionCount: 13 }),
+          // D-128: ba môn Khoa học như mẫu (một dòng chùm 3 × 4–5, mục "Điền định lượng: Ít nhất 1") để thỏa luật lưu T6.
+          wireSection("sec-ly", "LY", [wireBlock("ly-1", { ...SCIENCE_SET, name: "Lý", questionCount: 14 })], { questionCount: 14, answerQuotas: NUMERIC_QUOTA }),
+          wireSection("sec-hoa", "HOA", [wireBlock("hoa-1", { ...SCIENCE_SET, name: "Hóa", questionCount: 13 })], { questionCount: 13, answerQuotas: NUMERIC_QUOTA }),
+          wireSection("sec-sinh", "SINH", [wireBlock("sinh-1", { ...SCIENCE_SET, name: "Sinh", questionCount: 13 })], { questionCount: 13, answerQuotas: NUMERIC_QUOTA }),
         ]),
       ],
     });
