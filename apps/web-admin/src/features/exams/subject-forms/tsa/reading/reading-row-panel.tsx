@@ -16,6 +16,7 @@ import {
   editPosition,
   notCoveredOnce,
   pendingMapping,
+  rangeErrorEnd,
   positionCells,
   readingIssues,
   removePosition,
@@ -78,8 +79,8 @@ function ReadingSetPanel({ block, section, rules, axes, labels, reference, rawIn
   const countRange = text(issueAt("setCountRange"));
   const sizeRange = text(issueAt("setSizeRange"));
   const total = text(issueAt("questionCount"));
-  if (countRange) setErrors.setCountMin = countRange;
-  if (sizeRange) setErrors.setSizeMin = sizeRange;
+  if (countRange) setErrors[rangeErrorEnd(block.setCountRange, "setCountRange") === "max" ? "setCountMax" : "setCountMin"] = countRange;
+  if (sizeRange) setErrors[rangeErrorEnd(block.setSizeRange, "setSizeRange") === "max" ? "setSizeMax" : "setSizeMin"] = sizeRange;
   if (total) setErrors.questionCount = total;
   for (const key of SET_KEYS) {
     const entry = rawInputs.get(section.id, block.id, `set.${key}`);
@@ -250,7 +251,7 @@ function ReadingSetPanel({ block, section, rules, axes, labels, reference, rawIn
             {pendingRules.flatMap((rule) =>
               (rule.unresolved ?? []).map((node) => (
                 <li key={`${rule.id}-${node.code}`} className="flex flex-wrap items-center gap-2 text-body text-text">
-                  <span>{t("mapping.code", { code: node.code, name: node.name })}</span>
+                  <span data-exam-content>{t("mapping.code", { code: node.code, name: node.name })}</span>
                   <Button type="button" variant="link" size="sm" onClick={() => dropCode(rule, node.code)}>
                     {t("mapping.drop", { code: node.code })}
                   </Button>

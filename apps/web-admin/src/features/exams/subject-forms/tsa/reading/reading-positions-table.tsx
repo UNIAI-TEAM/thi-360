@@ -122,7 +122,7 @@ export function ReadingPositionsTable({ blockId, cells, types, difficulties, lab
                     <div className="flex flex-wrap items-center gap-1.5">
                       {refs.map((ref) => (
                         <span key={ref.nodeId} className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-subtle py-0.5 pr-0.5 pl-3 text-label text-text">
-                          <span className="min-w-0 wrap-anywhere">
+                          <span className="min-w-0 wrap-anywhere" data-exam-content>
                             <span className="font-semibold">{ref.code}</span> {ref.name}
                           </span>
                           <IconButton

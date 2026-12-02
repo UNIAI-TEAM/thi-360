@@ -257,6 +257,12 @@ const within = (range: CountRange | undefined, bound: CountRange) =>
 
 const rangeText = (range: CountRange) => span(range.min, range.max);
 
+/** Cận của khoảng mà lỗi `SET_RANGE_INVALID` chỉ tới: cận trên khi chỉ cận trên vượt giới hạn, còn lại cận dưới. */
+export function rangeErrorEnd(range: CountRange | undefined, field: "setCountRange" | "setSizeRange"): "min" | "max" {
+  const bound = field === "setCountRange" ? SET_COUNT_BOUND : SET_SIZE_BOUND;
+  return range !== undefined && range.min >= bound.min && range.min <= range.max && range.max > bound.max ? "max" : "min";
+}
+
 /** Số chùm nguyên k trong khoảng chia được `total` thành k chùm có cỡ trong khoảng (`SetPartition.counts`); `null`: không có. */
 export function setPartition(sets: CountRange, size: CountRange, total: number): CountRange | null {
   const min = Math.max(sets.min, Math.ceil(total / size.max));
