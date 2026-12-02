@@ -156,3 +156,25 @@ export function pendingMapping(section: Pick<ExamSection, "mapidRules">, blockId
   if (pending === 0) return null;
   return { pending, total: pending + rules.reduce((sum, rule) => sum + rule.nodeIds.length, 0) };
 }
+
+export type RowUnit = "COUNT" | "PERCENT";
+
+/** Đơn vị số câu của các dòng Toán tùy chỉnh (D-26): mọi dòng cùng một đơn vị, nên dòng tỷ lệ nào cũng quyết cả môn. */
+export function rowUnitOf(section: Pick<ExamSection, "blocks">): RowUnit {
+  return section.blocks.some((block) => block.questionPercent !== undefined) ? "PERCENT" : "COUNT";
+}
+
+/**
+ * Đổi đơn vị số câu của các dòng (bản tạm Q-T13-1, cách 1, chờ người yêu cầu): số của mọi dòng câu đơn bị xóa về 0
+ * theo đơn vị mới; người dùng nhập lại, lỗi "dòng nhận 0 câu" và tổng tỷ lệ chặn lưu tới khi đó. Không quy đổi ngầm.
+ */
+export function switchRowUnit(section: ExamSection, unit: RowUnit): ExamSection {
+  const blocks = section.blocks.map((block) => {
+    if (block.omitted === true || block.questionType === "QUESTION_SET" || block.questionType === "CLOZE") return block;
+    if (unit === "PERCENT") return { ...block, questionCount: null, questionPercent: 0 };
+    const counted = { ...block, questionCount: 0 };
+    delete counted.questionPercent;
+    return counted;
+  });
+  return { ...section, blocks };
+}
