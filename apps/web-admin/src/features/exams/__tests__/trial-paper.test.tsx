@@ -1023,5 +1023,82 @@ describe("Trang làm thử như học viên (/exams/[id]/preview/[previewId]/try
     expect(screen.getByText(/Ô 22:/)).toBeInTheDocument();
     expect(screen.getByText(/tự học/)).toBeInTheDocument();
   });
+
+  it.each([
+    { label: "câu đơn", asChild: false },
+    { label: "câu con của chùm", asChild: true },
+  ])("T10 AC-2: Ghép đôi $label kéo thả như học viên, khóa khi đang nộp và gửi đúng cặp", async ({ asChild }) => {
+    const user = userEvent.setup();
+    const question = {
+      number: 1,
+      questionId: "q-match",
+      code: "GD1",
+      versionNo: 1,
+      type: "MATCHING" as const,
+      content: "<p>Ghép mỗi mục với lựa chọn đúng</p>",
+      points: 2,
+      optionOrder: ["r2", "r1"],
+      body: {
+        type: "MATCHING",
+        left: [{ id: "l1", content: "<p>Trái 1</p>" }, { id: "l2", content: "<p>Trái 2</p>" }],
+        right: [{ id: "r1", content: "<p>Phải 1</p>" }, { id: "r2", content: "<p>Phải 2</p>" }],
+        reuseRight: false,
+      } as never,
+    };
+    const base = buildTrialPaperFixture();
+    const paper: PreviewTrialPaperResponse = {
+      ...base,
+      parts: [
+        {
+          ...base.parts![0]!,
+          blocks: [
+            {
+              ...base.parts![0]!.blocks![0]!,
+              items: asChild
+                ? [{ kind: "SET", set: { questionId: "set-1", passage: "<p>Ngữ liệu</p>", children: [question] } }]
+                : [{ kind: "QUESTION", question }],
+            },
+          ],
+        },
+      ],
+    };
+    let finishGrade!: (response: { status: number; body: unknown }) => void;
+    const pending = new Promise<{ status: number; body: unknown }>((resolve) => (finishGrade = resolve));
+    const server = new FakeServer().on("GET", PAPER_PATH, { status: 200, body: paper });
+    const bodies: unknown[] = [];
+    server.install();
+    const serverFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      if (!request.url.includes(GRADE_PATH)) return serverFetch(input, init);
+      bodies.push(await request.json());
+      const { status, body } = await pending;
+      return Response.json(body, { status });
+    });
+
+    const { container } = renderWithProviders(<PreviewTrialView examId={EXAM_ID} previewId={PREVIEW_ID} />);
+    const card = (id: string) => container.querySelector<HTMLButtonElement>(`[data-matching-card="${id}"]`)!;
+    const slot = (id: string) => container.querySelector<HTMLButtonElement>(`[data-matching-slot-button="${id}"]`)!;
+    await screen.findByRole("region", { name: "Khay lựa chọn" });
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect([...container.querySelectorAll("[data-matching-card]")].map((el) => el.getAttribute("data-matching-card"))).toEqual(["r2", "r1"]);
+
+    await user.click(card("r2"));
+    await user.click(slot("l1"));
+    await user.click(card("r1"));
+    expect(card("r1")).toHaveAttribute("aria-pressed", "true");
+    const heldSlot = slot("l2");
+    await user.click(screen.getByRole("button", { name: "Nộp bài & Chấm thử" }));
+
+    await waitFor(() => expect(card("r1")).toBeDisabled());
+    fireEvent.click(heldSlot);
+    expect(container.querySelector('[data-matching-slot="l2"]')).toHaveAttribute("data-slot-filled", "false");
+    expect(container.querySelector('[data-matching-slot="l1"]')).toHaveAttribute("data-slot-filled", "true");
+    expect(screen.queryByRole("button", { name: /bỏ ghép/i })).toBeDisabled();
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(JSON.stringify(bodies[0])).toContain('"pairs":{"l1":"r2"}');
+    finishGrade({ status: 500, body: { code: "INTERNAL_ERROR" } });
+    await waitFor(() => expect(card("r1")).toBeEnabled());
+  });
 });
 

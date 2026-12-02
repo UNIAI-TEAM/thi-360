@@ -93,9 +93,9 @@ describe("Bàn phím và tên truy cập (AC-17)", () => {
     await user.keyboard("{Enter}");
     expect(onValue).toHaveBeenLastCalledWith({ pairs: { l1: "r1", l2: null } });
     const clear1 = screen.getByRole("button", { name: t.matchClear(1) });
-    expect(slot1).toHaveClass("max-sm:scroll-mt-[calc(var(--attempt-sticky-top,0.5rem)+40dvh)]");
-    expect(clear1).toHaveClass("max-sm:scroll-mt-[calc(var(--attempt-sticky-top,0.5rem)+40dvh)]");
-    expect(slot1.closest("li")).not.toHaveClass("max-sm:scroll-mt-[calc(var(--attempt-sticky-top,0.5rem)+40dvh)]");
+    expect(slot1).toHaveClass("@max-[640px]:scroll-mt-[calc(var(--attempt-sticky-top,0.5rem)+40dvh)]");
+    expect(clear1).toHaveClass("@max-[640px]:scroll-mt-[calc(var(--attempt-sticky-top,0.5rem)+40dvh)]");
+    expect(slot1.closest("li")).not.toHaveClass("@max-[640px]:scroll-mt-[calc(var(--attempt-sticky-top,0.5rem)+40dvh)]");
 
     const card2 = document.querySelector('[data-matching-card="r2"]') as HTMLButtonElement;
     card2.focus();

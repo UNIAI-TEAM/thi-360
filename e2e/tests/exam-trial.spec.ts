@@ -735,11 +735,15 @@ test.describe("FA-4 Làm thử đề xem trước (Preview Trial)", () => {
       );
       const mtSection1 = first.trialPage.locator(`#trial-question-${mt1.questionId}`);
       await expect(mtSection1).toBeVisible();
-      const firstMatchCombo = mtSection1.getByRole("combobox").first();
-      await firstMatchCombo.click();
-      const optionTexts1 = await first.trialPage.locator('[role="option"]').allInnerTexts();
-      expect(optionTexts1.map((txt) => txt.replace(/^[a-z]\.\s*/i, "").trim())).toEqual(expectedMatchOrder1);
-      await first.trialPage.getByRole("option").first().click();
+      const trayCards1 = mtSection1.locator("[data-matching-card]");
+      await expect(trayCards1).toHaveCount(4);
+      const optionTexts1 = await trayCards1.locator(".rich-text-body").allInnerTexts();
+      expect(optionTexts1.map((txt) => txt.trim())).toEqual(expectedMatchOrder1);
+      const firstSlot1 = mtSection1.locator("[data-matching-slot]").first();
+      await trayCards1.first().click();
+      await firstSlot1.locator("[data-matching-slot-button]").click();
+      await expect(firstSlot1).toHaveAttribute("data-slot-filled", "true");
+      await expect(firstSlot1).toContainText(expectedMatchOrder1[0]!);
       await first.trialPage.close();
 
       // Lần sinh 2 trên trang vừa reload (cùng seed = 1 từ giao diện) -> thứ tự optionOrder giữ nguyên hoàn toàn

@@ -23,6 +23,7 @@ import {
   type AudioPlayAdapter,
   type AudioPlaybackSnapshot,
   Question,
+  type QuestionProps,
   filterAudioAttachments,
   isAudioMime,
   orderById,
@@ -168,6 +169,9 @@ const KNOWN_RETRY_START_ERRORS = new Set<string>([
   "SUBJECTS_INVALID",
   "RATE_LIMITED",
 ]);
+
+/** Quay lui giao diện Ghép đôi của màn làm bài: đổi về "select". */
+const MATCHING_UI: NonNullable<QuestionProps["matchUi"]> = "drag";
 
 type AttemptEndReason = "SUBMITTED" | "TIME_UP" | "CHOICE_TIMEOUT" | "FAULT_CLOSED";
 
@@ -1441,7 +1445,8 @@ export function AttemptPlayer({ attemptId, userId, deps = EMPTY_DEPS }: AttemptP
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      // Phím mũi tên đã được bảng ghép dùng để đổi focus thì không đổi câu.
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       if (document.querySelector('[role="dialog"]')) return;
       if (isEditableKeyboardTarget(event.target)) return;
 
@@ -2033,6 +2038,9 @@ export function AttemptPlayer({ attemptId, userId, deps = EMPTY_DEPS }: AttemptP
     activeAudioClosedReason = "PART_CLOSED";
   }
 
+  // Đồng hồ về 0 thì khóa ngay, không chờ máy chủ đóng phần ở lần tải lại trạng thái.
+  const isMatchingLocked = isReadOnly || (remainingMs !== null && remainingMs <= 0);
+
   const stickyTopCss =
     measuredHeaderHeight > 0
       ? `${measuredHeaderHeight + 16}px`
@@ -2138,6 +2146,8 @@ export function AttemptPlayer({ attemptId, userId, deps = EMPTY_DEPS }: AttemptP
                 .map((id) => [id, getFlagged(id)]),
             )}
             onToggleChildFlag={toggleItemFlag}
+            matchUi={MATCHING_UI}
+            locked={isMatchingLocked}
             renderEditor={
               hasEssayInUnit
                 ? (props) => <LazyEssayEditor {...props} readOnly={isReadOnly || props.readOnly} />
@@ -2170,6 +2180,8 @@ export function AttemptPlayer({ attemptId, userId, deps = EMPTY_DEPS }: AttemptP
             value={toKitAnswer(getAnswer(unit.id))}
             flagged={getFlagged(unit.id)}
             onToggleFlag={() => toggleItemFlag(unit.id)}
+            matchUi={MATCHING_UI}
+            locked={isMatchingLocked}
             renderEditor={
               hasEssayInUnit
                 ? (props) => <LazyEssayEditor {...props} readOnly={isReadOnly || props.readOnly} />

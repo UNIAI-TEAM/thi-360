@@ -26,7 +26,7 @@ function insertMathMatching(extraRight: { id: string; content: string }[] = []) 
     body: {
       ...base.body,
       left: [
-        { id: "l1", content: "<p>Ô (1)</p>" },
+        { id: "l1", content: "<p>Ô (1) \\(\\int x\\)</p>" },
         { id: "l2", content: "<p>Ô (2)</p>" },
       ],
       right: [
@@ -44,73 +44,72 @@ function insertMathMatching(extraRight: { id: string; content: string }[] = []) 
   fakeQuestions.insert(question);
 }
 
-const rowOf = (label: string) => {
-  const row = screen.getByText(label).closest("li");
-  if (!row) throw new Error(`Không thấy hàng của ${label}`);
+const resultRow = (label: string) => {
+  const row = within(screen.getByRole("group", { name: "Xem trước trên trình duyệt máy tính" })).getByText(label).closest("li");
+  if (!row) throw new Error(`Không thấy dòng kết quả ${label}`);
   return row;
 };
+const card = (id: string) => document.querySelector<HTMLElement>(`[data-matching-card="${id}"]`)!;
+const slot = (id: string) => document.querySelector<HTMLElement>(`[data-matching-slot-button="${id}"]`)!;
+
+async function openPreview() {
+  renderWithProviders(<QuestionPreviewView questionId="q-math-match" />);
+  await screen.findByRole("group", { name: "Xem trước trên trình duyệt máy tính" });
+  await screen.findByRole("region", { name: "Khay lựa chọn" });
+}
 
 describe("Xem trước câu Ghép đôi: công thức ở lựa chọn và đáp án", () => {
-  it("danh sách lựa chọn và ô đã chọn dựng công thức, không in mã LaTeX thô", async () => {
+  it("vế trái, thẻ trong khay và ô đã ghép dựng công thức, không in mã LaTeX thô", async () => {
     insertMathMatching();
-    renderWithProviders(<QuestionPreviewView questionId="q-math-match" />);
-    await screen.findByRole("group", { name: "Xem trước trên trình duyệt máy tính" });
+    await openPreview();
 
-    const select = () => screen.getByRole("combobox", { name: "Lựa chọn ghép với mục 1" });
-    await userEvent.click(select());
-    const options = await screen.findAllByRole("option");
-    // Chưa chọn + ba lựa chọn bên phải.
-    expect(options).toHaveLength(4);
-    await waitFor(() => expect(options[1]!.querySelector(".katex")).not.toBeNull());
-    expect(options[1]!.textContent).not.toContain("\\(");
-    expect(options[1]!.textContent).toMatch(/^1\./);
-    expect(within(options[2]!).getByText("Chữ thường")).toBeInTheDocument();
-    expect(options[2]!.querySelector(".katex")).toBeNull();
+    expect(document.querySelectorAll("[data-matching-card]")).toHaveLength(3);
+    await waitFor(() => expect(card("r1").querySelector(".katex")).not.toBeNull());
+    expect(card("r1").textContent).not.toContain("\\(");
+    expect(card("r1")).toHaveAccessibleName(/^Lựa chọn a\./);
+    expect(within(card("r2")).getByText("Chữ thường")).toBeInTheDocument();
+    expect(card("r2").querySelector(".katex")).toBeNull();
 
-    await userEvent.click(options[3]!);
-    await waitFor(() => expect(select().querySelector(".katex")).not.toBeNull());
-    expect(select().textContent).not.toContain("\\(");
-    expect(select().textContent).toMatch(/^3\./);
+    const left = slot("l1").closest("li")!.querySelector("[data-exam-content]")!;
+    await waitFor(() => expect(left.querySelector(".katex")).not.toBeNull());
+    expect(left.textContent).not.toContain("\\(");
+
+    await userEvent.click(card("r3"));
+    await userEvent.click(slot("l1"));
+    await waitFor(() => expect(slot("l1").querySelector(".katex")).not.toBeNull());
+    expect(slot("l1").textContent).not.toContain("\\(");
+    expect(slot("l1")).toHaveAccessibleName(/c\./);
   });
 
-  it("lựa chọn nhiều đoạn hiện một dòng cắt ngắn như học viên thấy, ở danh sách và ở ô đã chọn", async () => {
+  it("lựa chọn nhiều đoạn hiện đủ nội dung, xuống dòng, ở khay và ở ô đã ghép", async () => {
     insertMathMatching([{ id: "r4", content: "<p>Đoạn một \\(x^2\\)</p><p>Đoạn hai</p>" }]);
-    renderWithProviders(<QuestionPreviewView questionId="q-math-match" />);
-    await screen.findByRole("group", { name: "Xem trước trên trình duyệt máy tính" });
+    await openPreview();
 
-    const select = () => screen.getByRole("combobox", { name: "Lựa chọn ghép với mục 1" });
-    await userEvent.click(select());
-    const options = await screen.findAllByRole("option");
-    expect(options).toHaveLength(5);
-    const long = options[4]!;
-    await waitFor(() => expect(long.querySelector(".katex")).not.toBeNull());
-    // Cùng cách hiện với ô chọn của học viên: nội dung đề một dòng, cắt bằng dấu ba chấm, đoạn văn nối liền.
-    const contentOf = (root: Element) => {
-      const paragraph = within(root as HTMLElement).getByText("Đoạn hai");
-      const content = paragraph.closest(".rich-text-body");
-      if (!content) throw new Error("Không thấy vùng nội dung của lựa chọn");
-      return content;
+    expect(document.querySelectorAll("[data-matching-card]")).toHaveLength(4);
+    const expectFull = async (root: () => HTMLElement) => {
+      await waitFor(() => expect(root().querySelector(".katex")).not.toBeNull());
+      const content = within(root()).getByText("Đoạn hai").closest(".rich-text-body");
+      expect(content).toHaveClass("wrap-break-word");
+      expect(content).not.toHaveClass("truncate");
+      expect(content!.textContent).toContain("Đoạn một");
+      expect(content!.closest("[data-exam-content]")).not.toBeNull();
+      expect(root().textContent).not.toContain("\\(");
     };
-    expect(contentOf(long)).toHaveClass("truncate", "[&_p]:inline");
-    expect(contentOf(long).closest("[data-exam-content]")).not.toBeNull();
-    expect(long.textContent).toMatch(/^4\./);
-
-    await userEvent.click(long);
-    await waitFor(() => expect(select().querySelector(".katex")).not.toBeNull());
-    expect(contentOf(select())).toHaveClass("truncate", "[&_p]:inline");
-    expect(select().textContent).toMatch(/^4\./);
-    expect(select().textContent).not.toContain("\\(");
+    await expectFull(() => card("r4"));
+    await userEvent.click(card("r4"));
+    await userEvent.click(slot("l1"));
+    await expectFull(() => slot("l1"));
+    expect(slot("l1")).toHaveAccessibleName(/d\./);
   });
 
   it("dòng đáp án đúng sau khi chấm dựng công thức; đáp án chữ thường giữ nguyên", async () => {
     insertMathMatching();
-    renderWithProviders(<QuestionPreviewView questionId="q-math-match" />);
-    await screen.findByRole("group", { name: "Xem trước trên trình duyệt máy tính" });
+    await openPreview();
     // Bỏ trống cả hai mục: sau khi chấm, mỗi mục hiện đáp án đúng.
     await userEvent.click(screen.getByRole("button", { name: "Chấm thử" }));
 
-    const first = rowOf("Ô (1)");
-    const second = rowOf("Ô (2)");
+    const first = resultRow("Mục 1");
+    const second = resultRow("Mục 2");
     await waitFor(() => expect(first.querySelector(".katex")).not.toBeNull());
     expect(first.textContent).toContain("Ghép đúng với:");
     expect(first.textContent).not.toContain("\\(");

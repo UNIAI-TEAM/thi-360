@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import path from "node:path";
 import { loginAdmin } from "./helpers/editor-qa";
 import { createVerifiedAccount, submitLoginForm, WEB_URL, type SessionCookies } from "./helpers/mail";
 import { waitForPublishedExamSet } from "./helpers/published-exam-set";
@@ -6,6 +7,7 @@ import {
   answerCurrentUnit,
   purchaseExamViaUi,
   startAttemptFromPrepare,
+  waitForSavedStatus,
 } from "./helpers/attempt-fixtures";
 import {
   applyMatrixCookies,
@@ -14,6 +16,7 @@ import {
   launchMatrixBrowser,
   matrixCells,
   openMatrixContext,
+  visualDir,
   type MatrixCell,
   type MatrixLang,
 } from "./helpers/visual-matrix";
@@ -25,6 +28,7 @@ let playerCookies: SessionCookies;
 let preChoiceCookies: SessionCookies;
 let partChoiceCookies: SessionCookies;
 let takeoverCookies: SessionCookies;
+let matchingCookies: SessionCookies;
 let takeoverOwnerContext: BrowserContext | null = null;
 
 let hsaEntitlementId = "";
@@ -33,6 +37,7 @@ let submitAttemptId = "";
 let bcaEntitlementId = "";
 let partChoiceAttemptId = "";
 let takeoverAttemptId = "";
+let matchingAttemptId = "";
 
 async function openCell(
   cell: MatrixCell,
@@ -125,6 +130,13 @@ async function gotoAttemptAndEnsureActive(
   await ensureActivePlayerSession(page, lang);
 }
 
+function firstMatchingBoard(page: Page) {
+  return page
+    .locator("section[aria-labelledby$='-title']")
+    .filter({ has: page.locator("[data-matching-tray]") })
+    .first();
+}
+
 test.beforeAll(async () => {
   test.setTimeout(300_000);
   browser = await launchMatrixBrowser();
@@ -200,6 +212,24 @@ test.beforeAll(async () => {
   await ownerPage.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 20_000 });
   const takeoverPurchased = await purchaseExamViaUi(ownerPage, "DS-HSA-PART-MATH-MINI");
   takeoverAttemptId = await startAttemptFromPrepare(ownerPage, takeoverPurchased.entitlementId);
+
+  // 5) Người dùng cho màn Ghép đôi kéo thả: đặt sẵn một cặp để ảnh có cả ô đã ghép lẫn ô trống
+  const userMatching = await createVerifiedAccount("vis.matching");
+  matchingCookies = userMatching.cookies;
+  const ctx5 = await browser.newContext();
+  try {
+    await ctx5.addCookies(matchingCookies);
+    const p5 = await ctx5.newPage();
+    const purchased = await purchaseExamViaUi(p5, "DS-VSAT-ANH");
+    matchingAttemptId = await startAttemptFromPrepare(p5, purchased.entitlementId);
+    const board = firstMatchingBoard(p5);
+    await board.locator("[data-matching-card]").first().click();
+    await board.locator("[data-matching-slot-button]").first().click();
+    await expect(board.locator('[data-slot-filled="true"]')).toHaveCount(1);
+    await waitForSavedStatus(p5);
+  } finally {
+    await ctx5.close();
+  }
 });
 
 test.afterAll(async () => {
@@ -313,6 +343,26 @@ test.describe("Ma trận hiển thị 8 ô cho màn chuẩn bị & làm bài (AC
           ).toBeVisible({ timeout: 20_000 });
           await waitForDialogSettled(page);
           await expectMatrixClean(page, "takeover-dialog", cell);
+        } finally {
+          await context.close();
+        }
+      }
+
+      // 9. player-matching: một ô đã ghép, một thẻ đang cầm
+      {
+        const { context, page } = await openCell(cell, matchingCookies);
+        try {
+          await gotoAttemptAndEnsureActive(page, matchingAttemptId, cell.lang);
+          const board = firstMatchingBoard(page);
+          await expect(board.locator('[data-slot-filled="true"]')).toHaveCount(1, { timeout: 20_000 });
+          const card = board.locator("[data-matching-card]").first();
+          await card.click();
+          await expect(card).toHaveAttribute("aria-pressed", "true");
+          await expectMatrixClean(page, "player-matching", cell);
+          await board.screenshot({
+            path: path.join(visualDir(), `player-matching-board-${cellLabel(cell)}.png`),
+            style: "header { position: static !important; }",
+          });
         } finally {
           await context.close();
         }
