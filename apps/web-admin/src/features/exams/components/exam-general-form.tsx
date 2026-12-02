@@ -509,12 +509,15 @@ function ExamGeneralFormBody({
   };
 
   const totals = overviewTotals(rows, values.timing, sharedText);
-  const baselineShared = editingSaved && baseValues ? baseValues.sharedDuration : defaults.sharedDuration;
-  const baselineMaxScore = editingSaved && baseValues ? baseValues.maxScore : defaults.maxScore;
-  const tableEdited =
+  const editedAgainst = (baseline: Pick<ReturnType<typeof scopeDefaults>,"sharedDuration" | "maxScore" | "pointsByPart">) =>
     rowsDifferFromTemplate(rows) ||
-    (values.timing === "SHARED" && values.sharedDuration !== baselineShared) ||
-    (!showPoints && values.maxScore !== baselineMaxScore);
+    (values.timing === "SHARED" && values.sharedDuration !== baseline.sharedDuration) ||
+    (!baseline.pointsByPart && values.maxScore !== baseline.maxScore);
+  const tableEdited = editedAgainst({
+    sharedDuration: editingSaved && baseValues ? baseValues.sharedDuration : defaults.sharedDuration,
+    maxScore: editingSaved && baseValues ? baseValues.maxScore : defaults.maxScore,
+    pointsByPart: showPoints,
+  });
   const hasCellEdits = Object.keys(cellEdits).length > 0;
   const overviewChanged = editingSaved && Boolean(structure) && rowsDifferFromTemplate(rows);
   const maxScoreEdited = getFieldState("maxScore", formState).isDirty;
@@ -643,7 +646,10 @@ function ExamGeneralFormBody({
   const reloadForTemplates = useEffectEvent(() => {
     if (mode === "edit") return;
     const next = resolveScope(templates, kinds, reference.subjects, selection, {});
-    if (tableEdited) setPendingSelection(next);
+    // Bảng đang hiện được nạp khi chưa có mẫu: so với giá trị trống lúc nạp, không so với mẫu vừa về; nếu không, lựa chọn
+    // làm trong lúc mẫu còn tải bị coi là đã sửa bảng và chỉ hiện hộp "Đổi sang…?" thay vì nạp mẫu.
+    const loadedBlank = scopeDefaults(undefined, kindOptionFor(kinds, selection.kind), selection.scope, selection.buildMode);
+    if (editedAgainst(loadedBlank)) setPendingSelection(next);
     else applyScope(next, false);
   });
   useEffect(() => {
@@ -1053,6 +1059,7 @@ function ExamGeneralFormBody({
                 selection={selection}
                 errors={{ partCode: formState.errors.partCode?.message, subjectCode: formState.errors.subjectCode?.message }}
                 disabled={lockScope}
+                templatesLoading={templatesStatus === "loading"}
                 buildModeLocked={lockScope}
                 buildModeHint={isPublished ? tStep("buildModePublished") : undefined}
                 onChange={requestScope}

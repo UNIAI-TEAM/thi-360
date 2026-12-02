@@ -30,6 +30,7 @@ export function CreateExamScopeFields({
   selection,
   errors,
   disabled,
+  templatesLoading = false,
   showBuildMode = true,
   buildModeLocked = false,
   buildModeHint,
@@ -41,6 +42,8 @@ export function CreateExamScopeFields({
   selection: ScopeSelection;
   errors: { partCode?: string; subjectCode?: string };
   disabled?: boolean;
+  /** Mẫu chưa về: chưa biết môn nào có mẫu, ô Môn chờ thay vì chào mọi môn của danh mục. */
+  templatesLoading?: boolean;
   showBuildMode?: boolean;
   /** Bài đã có phiên bản công bố: cách dựng bài chỉ đọc; `buildModeHint` nêu lý do ngay dưới nhóm. */
   buildModeLocked?: boolean;
@@ -150,7 +153,7 @@ export function CreateExamScopeFields({
             {...controlProps}
             name="subjectCode"
             value={selection.subjectCode || undefined}
-            disabled={disabled}
+            disabled={disabled || templatesLoading}
             placeholder={t("subjectPlaceholder")}
             onValueChange={(subjectCode) => onChange({ subjectCode })}
             options={subjectOptions}

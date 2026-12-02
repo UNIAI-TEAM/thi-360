@@ -437,3 +437,42 @@ describe("bước 1 cho H-SCA, V-SAT: khóa dòng của mẫu (H42)", () => {
     expect(screen.queryByText("Mẫu đã khóa số câu")).toBeNull();
   }, 20_000);
 });
+
+describe("bước 1 khi mẫu cấu trúc về sau lựa chọn của người tạo (UNI-2995)", () => {
+  const BCA_FULL = wireTemplate("BCA_FULL", { kindCode: "BCA", scope: "FULL", durationMinutes: 150, maxScore: 100 }, [
+    part(1, "Phần 1 · Toán", 30, [section("MATH", 30)]),
+    part(2, "Phần 2 · Ngữ văn", 20, [section("LITERATURE", 20)]),
+  ]);
+
+  async function renderWithTemplatesHeld() {
+    backend = new ExamsBackend();
+    backend.server.on("GET", TEMPLATES_PATH, { status: 200, body: [...TEMPLATES, BCA_FULL] });
+    backend.server.hold("GET", TEMPLATES_PATH);
+    backend.install();
+    const user = userEvent.setup();
+    renderExamsUi(<ExamGeneralForm mode="create" />);
+    await screen.findByRole("form", { name: "Tạo bài thi" });
+    return user;
+  }
+  const subjectSelect = () => screen.getByRole("combobox", { name: /^Môn/ });
+
+  it("chọn kỳ thi lúc mẫu còn tải: mẫu về thì bảng tổng quan và thời lượng nạp theo mẫu, không hỏi đổi lựa chọn", async () => {
+    const user = await renderWithTemplatesHeld();
+    await pickKind(user, "BCA");
+    backend.server.release("GET", TEMPLATES_PATH);
+    expect(await screen.findByRole("textbox", { name: "Số câu của Phần 1 · Toán" })).toHaveValue("30");
+    expect(sharedDuration()).toHaveValue("150");
+    expect(screen.queryByText(/^Đổi sang/)).toBeNull();
+  }, 20_000);
+
+  it("ô Môn chờ mẫu về rồi mới chào các môn có mẫu, không chào cả danh mục", async () => {
+    const user = await renderWithTemplatesHeld();
+    await pickKind(user, "VSAT");
+    expect(subjectSelect()).toBeDisabled();
+    backend.server.release("GET", TEMPLATES_PATH);
+    await waitFor(() => expect(subjectSelect()).toBeEnabled());
+    await user.click(subjectSelect());
+    const options = await screen.findAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual(["Toán", "Ngữ văn", "Tiếng Anh"]);
+  }, 20_000);
+});
