@@ -1,0 +1,69 @@
+{
+  "attemptId" : "00000000-0000-7000-8000-000000000001",
+  "examId" : "00000000-0000-7000-8000-000000000002",
+  "examVersionNo" : 1,
+  "examName" : "Đề thi thử TSA chuẩn A1",
+  "examKindCode" : "TSA",
+  "scope" : "FULL",
+  "choices" : { },
+  "attemptNo" : 1,
+  "state" : "SCORED",
+  "regrading" : false,
+  "endReason" : "SUBMITTED",
+  "startedAt" : "2026-11-20T10:00:00Z",
+  "finishedAt" : "2026-11-20T10:00:00Z",
+  "gradedAt" : "2026-11-20T10:00:00Z",
+  "practiceScoring" : "RAW",
+  "rawScore" : 2.0,
+  "displayScore" : 2.0,
+  "rawMaxScore" : 3.0,
+  "scaleMax" : 3.0,
+  "resultView" : "SCORE_AND_ANSWERS",
+  "reviewAvailable" : true,
+  "compensated" : false,
+  "statistics" : {
+    "correctCount" : 2,
+    "partialCount" : 0,
+    "wrongCount" : 1,
+    "blankCount" : 0,
+    "pendingReviewCount" : 0,
+    "totalCount" : 3
+  },
+  "parts" : [ {
+    "partId" : "00000000-0000-7000-8000-000000000003",
+    "partCode" : "TOAN",
+    "partName" : "Tư duy Toán học",
+    "ord" : 0,
+    "skipped" : false,
+    "pendingReview" : false,
+    "score" : 2.0,
+    "maxScore" : 3.0,
+    "stats" : {
+      "correctCount" : 2,
+      "partialCount" : 0,
+      "wrongCount" : 1,
+      "blankCount" : 0,
+      "pendingReviewCount" : 0,
+      "totalCount" : 3
+    }
+  } ],
+  "subjects" : [ {
+    "code" : "TOAN",
+    "name" : "Toán học",
+    "pendingReview" : false,
+    "score" : 2.0,
+    "maxScore" : 3.0,
+    "stats" : {
+      "correctCount" : 2,
+      "partialCount" : 0,
+      "wrongCount" : 1,
+      "blankCount" : 0,
+      "pendingReviewCount" : 0,
+      "totalCount" : 3
+    }
+  } ],
+  "scoringPresentation" : {
+    "wholeItem" : [ "TRUE_FALSE", "MATCHING" ],
+    "matchingLabel" : "DRAG_DROP"
+  }
+}

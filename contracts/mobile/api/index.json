@@ -208,6 +208,14 @@
     "variant": "generation-failed"
   },
   {
+    "file": "api/attempts-detail-200-hsa.json",
+    "operationId": "getState",
+    "method": "GET",
+    "path": "/api/v1/me/attempts/{attemptId}",
+    "status": 200,
+    "variant": "hsa"
+  },
+  {
     "file": "api/attempts-detail-200-in-progress-per-part.json",
     "operationId": "getState",
     "method": "GET",
@@ -230,6 +238,14 @@
     "path": "/api/v1/me/attempts/{attemptId}",
     "status": 200,
     "variant": "starting"
+  },
+  {
+    "file": "api/attempts-detail-200-tsa.json",
+    "operationId": "getState",
+    "method": "GET",
+    "path": "/api/v1/me/attempts/{attemptId}",
+    "status": 200,
+    "variant": "tsa"
   },
   {
     "file": "api/attempts-detail-404-attempt-not-found.json",
@@ -360,6 +376,14 @@
     "variant": "grading"
   },
   {
+    "file": "api/attempts-result-200-hsa.json",
+    "operationId": "getResult",
+    "method": "GET",
+    "path": "/api/v1/me/attempts/{attemptId}/result",
+    "status": 200,
+    "variant": "hsa"
+  },
+  {
     "file": "api/attempts-result-200-pending-review.json",
     "operationId": "getResult",
     "method": "GET",
@@ -390,6 +414,14 @@
     "path": "/api/v1/me/attempts/{attemptId}/result",
     "status": 200,
     "variant": "system-fault"
+  },
+  {
+    "file": "api/attempts-result-200-tsa.json",
+    "operationId": "getResult",
+    "method": "GET",
+    "path": "/api/v1/me/attempts/{attemptId}/result",
+    "status": 200,
+    "variant": "tsa"
   },
   {
     "file": "api/attempts-result-200-vact.json",
@@ -1686,6 +1718,22 @@
     "path": "/api/v1/public/storefront/products",
     "status": 200,
     "variant": "empty"
+  },
+  {
+    "file": "api/storefront-products-list-200-hsa.json",
+    "operationId": "listStorefrontProducts",
+    "method": "GET",
+    "path": "/api/v1/public/storefront/products",
+    "status": 200,
+    "variant": "hsa"
+  },
+  {
+    "file": "api/storefront-products-list-200-tsa.json",
+    "operationId": "listStorefrontProducts",
+    "method": "GET",
+    "path": "/api/v1/public/storefront/products",
+    "status": 200,
+    "variant": "tsa"
   },
   {
     "file": "api/storefront-products-list-200.json",

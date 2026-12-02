@@ -1,0 +1,40 @@
+{
+  "items" : [ {
+    "code" : "A1MC-TSA-DEMO-01",
+    "name" : "Đề thi thử TSA chuẩn A1",
+    "summary" : "Fixture summary",
+    "coverUrl" : null,
+    "examKind" : {
+      "code" : "TSA",
+      "nameVi" : "Đánh giá tư duy ĐH Bách khoa Hà Nội (TSA)",
+      "nameEn" : "HUST Thinking Skills Assessment (TSA)"
+    },
+    "format" : "FULL",
+    "scopeLabel" : null,
+    "buildMode" : "STANDARD",
+    "questionCount" : {
+      "min" : 3,
+      "max" : 3
+    },
+    "durationMinutes" : {
+      "min" : 60,
+      "max" : 60
+    },
+    "attemptsGranted" : 3,
+    "listPrice" : 50000,
+    "price" : 50000,
+    "promotion" : null,
+    "versionNo" : 1,
+    "productType" : "EXAM",
+    "maxPoints" : 3,
+    "parts" : [ {
+      "name" : "Tư duy Toán học",
+      "questionCount" : 3,
+      "durationMinutes" : 60
+    } ]
+  } ],
+  "page" : 0,
+  "size" : 12,
+  "totalItems" : 1,
+  "totalPages" : 1
+}

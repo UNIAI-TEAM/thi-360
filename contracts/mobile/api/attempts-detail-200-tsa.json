@@ -1,0 +1,166 @@
+{
+  "serverNow" : "2026-11-20T10:00:00Z",
+  "attemptId" : "00000000-0000-7000-8000-000000000001",
+  "state" : "IN_PROGRESS",
+  "examId" : "00000000-0000-7000-8000-000000000002",
+  "examVersionNo" : 1,
+  "examName" : "Đề thi thử TSA chuẩn A1",
+  "examKindCode" : "TSA",
+  "scope" : "FULL",
+  "timing" : "PER_PART",
+  "navigationMode" : "SEQUENTIAL",
+  "attemptNo" : 1,
+  "choices" : { },
+  "startedAt" : "2026-11-20T10:00:00Z",
+  "maxScore" : 3.0,
+  "audioPlays" : [ ],
+  "parts" : [ {
+    "partId" : "00000000-0000-7000-8000-000000000003",
+    "partCode" : "TOAN",
+    "partName" : "Tư duy Toán học",
+    "ord" : 0,
+    "state" : "OPEN",
+    "durationMinutes" : 60,
+    "questionCount" : 3,
+    "maxPoints" : 3.0,
+    "startedAt" : "2026-11-20T10:00:00Z",
+    "deadlineAt" : "2026-11-20T11:00:00Z",
+    "closedAt" : null,
+    "choice" : null,
+    "choiceDeadlineAt" : null,
+    "items" : [ {
+      "itemId" : "00000000-0000-7000-8000-000000000004",
+      "parentItemId" : null,
+      "displayNo" : 1,
+      "unitCount" : 1,
+      "questionType" : "SINGLE_CHOICE",
+      "points" : 1.0,
+      "sectionId" : "sec-toan",
+      "componentCode" : "TOAN",
+      "blockId" : "b-sc",
+      "optionOrder" : [ "d", "b", "a", "c" ],
+      "flagged" : false,
+      "answerSeq" : 1,
+      "answer" : {
+        "type" : "SINGLE_CHOICE",
+        "optionId" : "a"
+      },
+      "content" : "<p>Câu hỏi một lựa chọn mẫu</p>",
+      "questionBody" : {
+        "type" : "SINGLE_CHOICE",
+        "options" : [ {
+          "id" : "d",
+          "content" : "<p>Phương án D</p>"
+        }, {
+          "id" : "b",
+          "content" : "<p>Phương án B</p>"
+        }, {
+          "id" : "a",
+          "content" : "<p>Phương án A</p>"
+        }, {
+          "id" : "c",
+          "content" : "<p>Phương án C</p>"
+        } ]
+      },
+      "attachments" : [ ]
+    }, {
+      "itemId" : "00000000-0000-7000-8000-000000000005",
+      "parentItemId" : null,
+      "displayNo" : 2,
+      "unitCount" : 1,
+      "questionType" : "TRUE_FALSE",
+      "points" : 1.0,
+      "sectionId" : "sec-toan",
+      "componentCode" : "TOAN",
+      "blockId" : "b-tf",
+      "optionOrder" : [ ],
+      "flagged" : false,
+      "answerSeq" : 1,
+      "answer" : {
+        "type" : "TRUE_FALSE",
+        "statements" : {
+          "s1" : true,
+          "s2" : false,
+          "s3" : true,
+          "s4" : true
+        }
+      },
+      "content" : "<p>Câu hỏi Đúng/Sai mẫu</p>",
+      "questionBody" : {
+        "type" : "TRUE_FALSE",
+        "statements" : [ {
+          "id" : "s1",
+          "content" : "<p>Mệnh đề 1</p>"
+        }, {
+          "id" : "s2",
+          "content" : "<p>Mệnh đề 2</p>"
+        }, {
+          "id" : "s3",
+          "content" : "<p>Mệnh đề 3</p>"
+        }, {
+          "id" : "s4",
+          "content" : "<p>Mệnh đề 4</p>"
+        } ]
+      },
+      "attachments" : [ ]
+    }, {
+      "itemId" : "00000000-0000-7000-8000-000000000006",
+      "parentItemId" : null,
+      "displayNo" : 3,
+      "unitCount" : 1,
+      "questionType" : "MATCHING",
+      "points" : 1.0,
+      "sectionId" : "sec-toan",
+      "componentCode" : "TOAN",
+      "blockId" : "b-ma",
+      "optionOrder" : [ "r3", "r2", "r4", "r1" ],
+      "flagged" : false,
+      "answerSeq" : 1,
+      "answer" : {
+        "type" : "MATCHING",
+        "pairs" : {
+          "l1" : "r1",
+          "l2" : "r2",
+          "l3" : "r3",
+          "l4" : "r4"
+        }
+      },
+      "content" : "<p>Câu hỏi ghép đôi mẫu</p>",
+      "questionBody" : {
+        "type" : "MATCHING",
+        "left" : [ {
+          "id" : "l1",
+          "content" : "<p>Vế trái 1</p>"
+        }, {
+          "id" : "l2",
+          "content" : "<p>Vế trái 2</p>"
+        }, {
+          "id" : "l3",
+          "content" : "<p>Vế trái 3</p>"
+        }, {
+          "id" : "l4",
+          "content" : "<p>Vế trái 4</p>"
+        } ],
+        "right" : [ {
+          "id" : "r3",
+          "content" : "<p>Vế phải 3</p>"
+        }, {
+          "id" : "r2",
+          "content" : "<p>Vế phải 2</p>"
+        }, {
+          "id" : "r4",
+          "content" : "<p>Vế phải 4</p>"
+        }, {
+          "id" : "r1",
+          "content" : "<p>Vế phải 1</p>"
+        } ],
+        "reuseRight" : false
+      },
+      "attachments" : [ ]
+    } ]
+  } ],
+  "scoringPresentation" : {
+    "wholeItem" : [ "TRUE_FALSE", "MATCHING" ],
+    "matchingLabel" : "DRAG_DROP"
+  }
+}

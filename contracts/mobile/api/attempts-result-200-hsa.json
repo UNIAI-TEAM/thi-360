@@ -1,0 +1,65 @@
+{
+  "attemptId" : "00000000-0000-7000-8000-000000000011",
+  "examId" : "00000000-0000-7000-8000-000000000012",
+  "examVersionNo" : 1,
+  "examName" : "Đề thi thử HSA chuẩn A1",
+  "examKindCode" : "HSA",
+  "scope" : "FULL",
+  "choices" : { },
+  "attemptNo" : 1,
+  "state" : "SCORED",
+  "regrading" : false,
+  "endReason" : "SUBMITTED",
+  "startedAt" : "2026-11-20T10:00:00Z",
+  "finishedAt" : "2026-11-20T10:00:00Z",
+  "gradedAt" : "2026-11-20T10:00:00Z",
+  "practiceScoring" : "RAW",
+  "rawScore" : 2.75,
+  "displayScore" : 2.75,
+  "rawMaxScore" : 3.0,
+  "scaleMax" : 3.0,
+  "resultView" : "SCORE_AND_ANSWERS",
+  "reviewAvailable" : true,
+  "compensated" : false,
+  "statistics" : {
+    "correctCount" : 2,
+    "partialCount" : 1,
+    "wrongCount" : 0,
+    "blankCount" : 0,
+    "pendingReviewCount" : 0,
+    "totalCount" : 3
+  },
+  "parts" : [ {
+    "partId" : "00000000-0000-7000-8000-000000000013",
+    "partCode" : "TOAN",
+    "partName" : "Toán học và xử lí số liệu",
+    "ord" : 0,
+    "skipped" : false,
+    "pendingReview" : false,
+    "score" : 2.75,
+    "maxScore" : 3.0,
+    "stats" : {
+      "correctCount" : 2,
+      "partialCount" : 1,
+      "wrongCount" : 0,
+      "blankCount" : 0,
+      "pendingReviewCount" : 0,
+      "totalCount" : 3
+    }
+  } ],
+  "subjects" : [ {
+    "code" : "TOAN",
+    "name" : "Toán học",
+    "pendingReview" : false,
+    "score" : 2.75,
+    "maxScore" : 3.0,
+    "stats" : {
+      "correctCount" : 2,
+      "partialCount" : 1,
+      "wrongCount" : 0,
+      "blankCount" : 0,
+      "pendingReviewCount" : 0,
+      "totalCount" : 3
+    }
+  } ]
+}

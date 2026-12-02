@@ -82,7 +82,8 @@ class MobileFixtureInventoryTest {
                 MobileAttemptContentFixturesIT.Fixtures.SET,
                 MobileResultFixturesIT.Fixtures.SET,
                 MobileProfileFixturesIT.Fixtures.SET,
-                MeAccountDeletionContractIT.Fixtures.SET);
+                MeAccountDeletionContractIT.Fixtures.SET,
+                TsaMobileContractIT.Fixtures.SET);
 
         for (Set<String> set : itSets) {
             for (String file : set) {
@@ -560,6 +561,13 @@ class MobileFixtureInventoryTest {
                 "api/me-account-deletion-400-wrong-old-password.json",
                 "api/me-account-deletion-403-account-deletion-not-allowed.json",
                 "api/me-account-deletion-409-account-deletion-blocked.json",
-                "api/me-account-deletion-429-login-throttled.json");
+                "api/me-account-deletion-429-login-throttled.json",
+                // A1 TSA/HSA (6)
+                "api/storefront-products-list-200-tsa.json",
+                "api/storefront-products-list-200-hsa.json",
+                "api/attempts-detail-200-tsa.json",
+                "api/attempts-detail-200-hsa.json",
+                "api/attempts-result-200-tsa.json",
+                "api/attempts-result-200-hsa.json");
     }
 }
