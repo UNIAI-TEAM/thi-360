@@ -7,6 +7,7 @@
 - **Đợt chạy:** `UNI-2820` (`UNI-2873`, Plan v9, Đặc tả Bản 10)
 - **Mốc đối chiếu:** `contracts/mobile/rich-text/formulas.json` (4.029 mục: 3.843 công thức KaTeX 0.19.1 dựng được + 186 công thức KaTeX từ chối), `docs/specs/fixtures/rich-text-samples.json` (43 mẫu HTML), 11 mẫu câu hỏi (`AND-Q` / `IOS-Q`), 226 tờ công thức (225 nhóm danh mục + 1 tờ `repo-sample`).
 - **Kết quả tổng hợp:** **216 / 216** cặp mẫu trực quan Đạt; **226 / 226** tờ công thức Android (RaTeX 0.1.16) Đạt; **226 / 226** tờ công thức iOS (SwaTex 0.6.0) Đạt; **0** công thức miễn trừ `D-8`; **0** sai lệch hay lỗi dựng trên cả hai nền tảng.
+- **Nguồn ảnh và người rà:** Ảnh sinh trên `8c0a5d21` (Android: emulator Pixel 7 API 34, 334 ảnh; iOS: job CI `custom-ac8-images`, Xcode 26.6, iPhone 17 iOS 26.5, 334 ảnh). Lead QA rà bằng mắt cả 668 ảnh ngày 2026-12-02; không phát hiện lệch hiển thị. Bốn ảnh câu hỏi Android (`SAMPLE-181`, `SAMPLE-183`, `SAMPLE-193`, `SAMPLE-195`) đổi cỡ do test chụp toàn bộ nội dung thay vì khung nhìn sau thay đổi giao diện màn câu hỏi ở UNI-2866. Ghi chú dữ liệu mẫu (dùng chung với web, không phải lỗi app): câu 32 có đáp án "56 · 56 phút" và mẫu matching dòng 3 "Bạn chọn: Chưa ghép" mà được điểm.
 
 ## Miễn trừ công thức (D-8)
 
@@ -208,9 +209,9 @@ Cả Android (`FormulaCorpusInstrumentedTest` / `pixel7-api34.json` & `pixel7-ap
 | `SAMPLE-178` | Câu hỏi | `question-clozeText` | iOS | Sáng | `780x1480` | Đạt |
 | `SAMPLE-179` | Câu hỏi | `question-clozeText` | Android | Tối | `1080x2201` | Đạt |
 | `SAMPLE-180` | Câu hỏi | `question-clozeText` | iOS | Tối | `780x1480` | Đạt |
-| `SAMPLE-181` | Câu hỏi | `question-essay` | Android | Sáng | `1080x2201` | Đạt |
+| `SAMPLE-181` | Câu hỏi | `question-essay` | Android | Sáng | `1080x2636` | Đạt |
 | `SAMPLE-182` | Câu hỏi | `question-essay` | iOS | Sáng | `780x1480` | Đạt |
-| `SAMPLE-183` | Câu hỏi | `question-essay` | Android | Tối | `1080x2201` | Đạt |
+| `SAMPLE-183` | Câu hỏi | `question-essay` | Android | Tối | `1080x2636` | Đạt |
 | `SAMPLE-184` | Câu hỏi | `question-essay` | iOS | Tối | `780x1480` | Đạt |
 | `SAMPLE-185` | Câu hỏi | `question-matching` | Android | Sáng | `1080x2201` | Đạt |
 | `SAMPLE-186` | Câu hỏi | `question-matching` | iOS | Sáng | `780x1480` | Đạt |
@@ -220,9 +221,9 @@ Cả Android (`FormulaCorpusInstrumentedTest` / `pixel7-api34.json` & `pixel7-ap
 | `SAMPLE-190` | Câu hỏi | `question-multiple` | iOS | Sáng | `780x1480` | Đạt |
 | `SAMPLE-191` | Câu hỏi | `question-multiple` | Android | Tối | `1080x2201` | Đạt |
 | `SAMPLE-192` | Câu hỏi | `question-multiple` | iOS | Tối | `780x1480` | Đạt |
-| `SAMPLE-193` | Câu hỏi | `question-set` | Android | Sáng | `1080x2201` | Đạt |
+| `SAMPLE-193` | Câu hỏi | `question-set` | Android | Sáng | `1080x4452` | Đạt |
 | `SAMPLE-194` | Câu hỏi | `question-set` | iOS | Sáng | `780x1480` | Đạt |
-| `SAMPLE-195` | Câu hỏi | `question-set` | Android | Tối | `1080x2201` | Đạt |
+| `SAMPLE-195` | Câu hỏi | `question-set` | Android | Tối | `1080x4452` | Đạt |
 | `SAMPLE-196` | Câu hỏi | `question-set` | iOS | Tối | `780x1480` | Đạt |
 | `SAMPLE-197` | Câu hỏi | `question-short` | Android | Sáng | `1080x2201` | Đạt |
 | `SAMPLE-198` | Câu hỏi | `question-short` | iOS | Sáng | `780x1480` | Đạt |
@@ -706,3 +707,19 @@ Cả Android (`FormulaCorpusInstrumentedTest` / `pixel7-api34.json` & `pixel7-ap
 | `IOS-SHEET-224` | `SX-33` | 9 | `816x912` | 0 | Đạt |
 | `IOS-SHEET-225` | `SX-34` | 14 | `816x1374` | 0 | Đạt |
 | `IOS-SHEET-226` | `repo-sample` | 2 | `816x242` | 0 | Đạt |
+
+## Hiệu năng (đặc tả mục 9, AC-5 của QA)
+
+iOS đã đo; Android HOÃN (P2-D-152, UNI-2986).
+
+iOS trên `8c0a5d21` (`ios-ui-test`, iPhone 17 iOS 26.5):
+
+| Phép đo | Số đo | Ngưỡng | Kết luận |
+| --- | --- | --- | --- |
+| Mở phần 50 câu | trung vị 1,537 s; `XCTClockMetric` trung bình 1,508 s | ≤ 2 s | Đạt |
+| Chọn phương án khi mạng chậm 3 s | hiện đã chọn sau 0,470 s, lời gọi lưu chưa trả về | hiện trước khi lưu trả về | Đạt |
+| Cuộn tờ đề 50 câu | `Scroll_DraggingAndDeceleration` 2,607 / 2,567 / 2,566 s | ≤ 5% khung chậm | Đo được, có giới hạn nền tảng (P2-D-78): simulator không cho tỉ lệ khung chậm |
+| Cuộn danh mục 60 thẻ | — | — | Không áp dụng (P2-D-133) |
+| Ma trận kích thước, cỡ chữ | ảnh chụp trong bộ unit/UI iOS | không tràn, không cắt | Đạt (ios-unit-test, ios-ui-test xanh) |
+
+Android: chưa đo, hoãn theo quyết định người yêu cầu P2-D-152, theo dõi ở UNI-2986. Lượt đo 09:14–09:18 bị loại do môi trường (mốc app Cài đặt 25,34% và 6,69%, vượt mức 5% của P2-D-77).

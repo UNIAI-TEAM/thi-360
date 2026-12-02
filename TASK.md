@@ -322,7 +322,7 @@ Issue cha: **UNI-2785**. Đặc tả `docs/specs/2026-11-25-app-hoc-vien-khung-x
 
 ## App học viên native — port cổng thi (`UNI-2820`)
 
-Issue cha: **UNI-2820**. Đặc tả `docs/specs/2026-11-26-app-hoc-vien-cong-thi.md` (Bản 10, 184 yêu cầu, 787 tiêu chí), kế hoạch `docs/plans/2026-11-26-app-hoc-vien-cong-thi.md` (Version 9, 33 task, 6 sóng, 237 điểm), thiết kế `docs/design/app-hoc-vien/`. Sóng 1–5 (`32/33` task, `229/237` điểm) đã merge vào `integration/app-hoc-vien-cong-thi` (PR #228–#272, base `a1b5bee9`, gồm `AND-PLAYER R2` PR #272 `P2-D-75` và `IOS-PAY R2` PR #271 `P2-D-76`); Sóng 6 QA (`UNI-2873`, `8` điểm) đang hoàn tất kiểm chứng trên nhánh `feature/UNI-2873-qa-nghiem-thu-dot-chay` (nghiệm thu trực quan: `docs/acceptance/app-hoc-vien-cong-thi.md`).
+Issue cha: **UNI-2820**. Đặc tả `docs/specs/2026-11-26-app-hoc-vien-cong-thi.md` (Bản 10, 184 yêu cầu, 787 tiêu chí), kế hoạch `docs/plans/2026-11-26-app-hoc-vien-cong-thi.md` (Version 9, 33 task, 6 sóng, 237 điểm), thiết kế `docs/design/app-hoc-vien/`. Sóng 1–5 (`32/33` task, `229/237` điểm) đã merge vào `integration/app-hoc-vien-cong-thi` (PR #228–#272, base `a1b5bee9`, gồm `AND-PLAYER R2` PR #272 `P2-D-75` và `IOS-PAY R2` PR #271 `P2-D-76`); Sóng 6 QA (`UNI-2873`, `8` điểm) nghiệm thu trên `8c0a5d21`, báo cáo QA và `docs/acceptance/app-hoc-vien-cong-thi.md`, chờ PR cuối.
 
 | Sóng | Task | Issue | Việc | Điểm | Trạng thái |
 |---|---|---|---|---:|---|
@@ -358,7 +358,7 @@ Issue cha: **UNI-2820**. Đặc tả `docs/specs/2026-11-26-app-hoc-vien-cong-th
 | 4 | AND-PLAYER | UNI-2866 | Android: màn làm bài (thanh trên, bảng câu hỏi, chuyển phần, chọn phần, hoàn thành phần, nộp bài) | 10 | in_review (merge PR #262 `74a3a159`, PR #272 `18f10143` R2 `P2-D-75`) |
 | 4 | IOS-PLAYER | UNI-2867 | iOS: màn làm bài (thanh trên, bảng câu hỏi, chuyển phần, chọn phần, hoàn thành phần, nộp bài) | 10 | in_review (merge PR #267, `f0e4080e`) |
 | 5 | DOC-1 | UNI-2872 | Cập nhật tài liệu kiến trúc, quy ước giao diện và README cho cổng thi app | 1 | in_review (merge PR #268, `41fe0c0e`) |
-| 6 | QA | UNI-2873 | Nghiệm thu đợt chạy (gỡ giữ chỗ, E2E đầu-cuối, cách ly tài khoản, đo hiệu năng, nghiệm thu trực quan 668 dòng) | 8 | in_review (đang kiểm chứng trên nhánh `feature/UNI-2873-qa-nghiem-thu-dot-chay` → `integration/app-hoc-vien-cong-thi`; tài liệu `docs/acceptance/app-hoc-vien-cong-thi.md`) |
+| 6 | QA | UNI-2873 | Nghiệm thu đợt chạy (gỡ giữ chỗ, E2E đầu-cuối, cách ly tài khoản, đo hiệu năng, nghiệm thu trực quan 668 dòng) | 8 | in_review (nghiệm thu trên 8c0a5d21; chờ PR cuối vào integration/app-hoc-vien-cong-thi) |
 
 ## Chịu tải 1000 người thi cùng lúc (yêu cầu thay đổi của UNI-2820)
 
