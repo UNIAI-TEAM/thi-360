@@ -550,10 +550,7 @@ test.describe("Màn chuẩn bị TSA khi bắt đầu lượt thất bại (R-11
     }
   });
 
-  test("backend thật: rút nguồn vị trí 2 -> hiện nhãn chỗ thiếu, không trừ lượt (đọc API), Thử lại gửi start mới", async (
-    _fixtures,
-    testInfo,
-  ) => {
+  test("backend thật: rút nguồn vị trí 2 -> hiện nhãn chỗ thiếu, không trừ lượt (đọc API), Thử lại gửi start mới", async ({}, testInfo) => {
     const entitlementId = fixture!.entitlementId;
     const cell: MatrixCell = { width: 1280, height: 900, mode: "light", lang: "vi" };
     const context = await openMatrixContext(browser, cell, WEB_URL);
@@ -574,10 +571,7 @@ test.describe("Màn chuẩn bị TSA khi bắt đầu lượt thất bại (R-11
   });
 
   for (const cell of matrixCells()) {
-    test(`${cellLabel(cell)}: 3 thông điệp tách biệt (shortage backend thật, timeout & lỗi hạ tầng), tương phản >= 4.5 và nút thử lại`, async (
-      _fixtures,
-      testInfo,
-    ) => {
+    test(`${cellLabel(cell)}: 3 thông điệp tách biệt (shortage backend thật, timeout & lỗi hạ tầng), tương phản >= 4.5 và nút thử lại`, async ({}, testInfo) => {
       const entitlementId = fixture!.entitlementId;
       const context = await openMatrixContext(browser, cell, WEB_URL);
       await context.addCookies(studentCookies);
