@@ -252,6 +252,7 @@ jobs:
 
       - name: Run Thi360Dev UI tests
         run: |
+          # Bỏ qua PortalSmokeUITests (cùng các bài smoke backend/demo) trên CI vì cần backend thật.
           xcodebuild -project Thi360.xcodeproj \
             -scheme Thi360Dev \
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
@@ -259,7 +260,6 @@ jobs:
             -onlyUsePackageVersionsFromResolvedFile \
             -skipPackagePluginValidation \
             test \
-            -retry-tests-on-failure -test-iterations 2 \
             -only-testing:Thi360UITests \
             -skip-testing:Thi360UITests/SmokeAgainstBackendUITests \
             -skip-testing:Thi360UITests/PortalSmokeUITests \
