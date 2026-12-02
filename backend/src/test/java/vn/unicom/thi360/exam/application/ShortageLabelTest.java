@@ -1,9 +1,11 @@
 package vn.unicom.thi360.exam.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -220,6 +222,187 @@ class ShortageLabelTest {
                 .hasValueSatisfying(s -> assertThat(s.partIndex()).isEqualTo(1));
     }
 
+    @Test
+    void omittedRowBeforePositionRowDoesNotShiftPosition() {
+        ExamSection math = new ExamSection("sec-toan", "TOAN", 4, null, null, null, null, List.of(
+                singleBlock("b-1", "Dòng 1", 3),
+                omittedBlock("b-omit", "Dòng bỏ qua", 5),
+                positionRow("b-pos", "Vị trí 4")));
+        Plan plan = singlePartPlan(partOf("p-math", "Tư duy Toán học", 4, List.of(math), List.of()));
+        PathResult result = new PathResult(
+                DUMMY_PATH, SolveStatus.INVALID, SolveReason.INSUFFICIENT_SOURCE,
+                "TOAN", "b-pos", List.of(), List.of(), null);
+
+        assertThat(PaperGenerationPlan.shortage(plan, result, SUBJECT_NAMES))
+                .contains(new Shortage(0, "sec-toan", "b-pos", new Label("Tư duy Toán học", null, 3, 4)));
+    }
+
+    @Test
+    void questionSetWithoutQuestionCountBeforePositionRowCountsSetProduct() {
+        ExamSection math = new ExamSection("sec-toan", "TOAN", 11, null, null, null, null, List.of(
+                setBlockWithoutQuestionCount("b-set", "Chùm không ghi questionCount", 2, 5),
+                positionRow("b-pos", "Vị trí 11")));
+        Plan plan = singlePartPlan(partOf("p-math", "Tư duy Toán học", 11, List.of(math), List.of()));
+        PathResult result = new PathResult(
+                DUMMY_PATH, SolveStatus.INVALID, SolveReason.INSUFFICIENT_SOURCE,
+                "TOAN", "b-pos", List.of(), List.of(), null);
+
+        assertThat(PaperGenerationPlan.shortage(plan, result, SUBJECT_NAMES))
+                .contains(new Shortage(0, "sec-toan", "b-pos", new Label("Tư duy Toán học", null, 2, 11)));
+    }
+
+    @Test
+    void positionRowAfterMultiQuestionRowsSeparatesRowNoFromPosition() {
+        ExamSection math = new ExamSection("sec-toan", "TOAN", 9, null, null, null, null, List.of(
+                singleBlock("b-1", "Khối 5", 5),
+                singleBlock("b-2", "Khối 3", 3),
+                positionRow("b-pos", "Vị trí 9")));
+        Plan plan = singlePartPlan(partOf("p-math", "Tư duy Toán học", 9, List.of(math), List.of()));
+        PathResult result = new PathResult(
+                DUMMY_PATH, SolveStatus.INVALID, SolveReason.INSUFFICIENT_SOURCE,
+                "TOAN", "b-pos", List.of(), List.of(), null);
+
+        assertThat(PaperGenerationPlan.shortage(plan, result, SUBJECT_NAMES))
+                .contains(new Shortage(0, "sec-toan", "b-pos", new Label("Tư duy Toán học", null, 3, 9)));
+    }
+
+    @Test
+    void twoSubjectsInPartSectionsAccumulatePositionAcrossPriorSubject() {
+        ExamSection ly = new ExamSection("sec-ly", "LY", 6, null, null, null, null, List.of(
+                singleBlock("ly-1", "Lí 6", 6)));
+        ExamSection toan = new ExamSection("sec-toan", "TOAN", 4, null, null, null, null, List.of(
+                singleBlock("toan-1", "Toán 3", 3),
+                positionRow("toan-pos", "Vị trí 10")));
+        Plan plan = singlePartPlan(partOf("p-multi", "Phần nhiều môn", 10, List.of(ly, toan), List.of()));
+        PathResult result = new PathResult(
+                DUMMY_PATH, SolveStatus.INVALID, SolveReason.INSUFFICIENT_SOURCE,
+                "TOAN", "toan-pos", List.of(), List.of(), null);
+
+        assertThat(PaperGenerationPlan.shortage(plan, result, SUBJECT_NAMES))
+                .contains(new Shortage(0, "sec-toan", "toan-pos", new Label("Phần nhiều môn", "Toán học", 2, 10)));
+    }
+
+    @Test
+    void mixBlocksSectionOmitsPositionButKeepsRowNo() {
+        ExamSection mixed = new ExamSection(
+                "sec-mix", "TOAN", 11, null, null, null, null,
+                List.of(singleBlock("b-1", "Khối 10", 10), positionRow("b-pos", "Vị trí xáo")),
+                List.of(), null, null, List.of(), Boolean.TRUE);
+        Plan plan = singlePartPlan(partOf("p-math", "Tư duy Toán học", 11, List.of(mixed), List.of()));
+        PathResult result = new PathResult(
+                DUMMY_PATH, SolveStatus.INVALID, SolveReason.INSUFFICIENT_SOURCE,
+                "TOAN", "b-pos", List.of(), List.of(), null);
+
+        assertThat(PaperGenerationPlan.shortage(plan, result, SUBJECT_NAMES))
+                .contains(new Shortage(0, "sec-mix", "b-pos", new Label("Tư duy Toán học", null, 2, null)));
+    }
+
+    @Test
+    void positionRowInChoiceOptionAndSubjectChoiceOptionOmitsPosition() {
+        ExamSection common = new ExamSection("sec-toan-common", "TOAN", 10, null, null, null, null,
+                List.of(singleBlock("b-common", "Chung 10", 10)));
+        ExamSection optLySec = new ExamSection("sec-ly-opt", "LY", 1, null, null, null, null,
+                List.of(positionRow("b-ly-pos", "Vị trí Lí")));
+        ExamPartOption choiceOpt = new ExamPartOption(
+                "opt-ly", OptionKind.SUBJECT, "LY", "Vật lí",
+                null, null, List.of(optLySec), List.of(), null);
+        ExamPart choicePart = new ExamPart(
+                "p-choice", 1, "Phần Tự chọn", 30, 11, 11, 11,
+                new PartParticipation(ParticipationMode.CHOICE, 1), BigDecimal.valueOf(11),
+                List.of(common), List.of(choiceOpt));
+        Plan choicePlan = new Plan(
+                new ExamStructureDocument(List.of(choicePart)), List.of("p-choice"), "opt-ly", Map.of());
+        PathResult choiceResult = new PathResult(
+                DUMMY_PATH, SolveStatus.INVALID, SolveReason.INSUFFICIENT_SOURCE,
+                "LY", "b-ly-pos", List.of(), List.of(), null);
+
+        assertThat(PaperGenerationPlan.shortage(choicePlan, choiceResult, SUBJECT_NAMES))
+                .contains(new Shortage(0, "sec-ly-opt", "b-ly-pos", new Label("Phần Tự chọn", "Vật lí", 1, null)));
+
+        ExamSection poolLy = new ExamSection("sec-ly-sc", "LY", 14, null, null, null, null,
+                List.of(singleBlock("ly-1", "Lí", 14)));
+        ExamSection poolToan = new ExamSection("sec-toan-sc", "TOAN", 1, null, null, null, null,
+                List.of(positionRow("toan-pos", "Vị trí Toán")));
+        ExamPartOption subjectChoiceOpt = new ExamPartOption(
+                "opt-sci", OptionKind.SUBJECT_CHOICE, "SCIENCE", "Lựa chọn",
+                1, List.of(1), List.of(poolLy, poolToan), List.of(), null);
+        ExamPart subjectChoicePart = new ExamPart(
+                "p-sc", 1, "Phần Lựa chọn", 30, 1, 1, 1,
+                new PartParticipation(ParticipationMode.CHOICE, 1), BigDecimal.ONE,
+                List.of(), List.of(subjectChoiceOpt));
+        Plan subjectChoicePlan = new Plan(
+                new ExamStructureDocument(List.of(subjectChoicePart)),
+                List.of("p-sc"), "opt-sci", Map.of("opt-sci", List.of("TOAN")));
+        PathResult subjectChoiceResult = new PathResult(
+                DUMMY_PATH, SolveStatus.INVALID, SolveReason.INSUFFICIENT_SOURCE,
+                "TOAN", "toan-pos", List.of(), List.of(), null);
+
+        assertThat(PaperGenerationPlan.shortage(subjectChoicePlan, subjectChoiceResult, SUBJECT_NAMES))
+                .contains(new Shortage(0, "sec-toan-sc", "toan-pos", new Label("Phần Lựa chọn", "Toán học", 1, null)));
+    }
+
+    @Test
+    void blankOrNullPartNameReturnsEmptyAndLabelRejectsBlankPartName() {
+        ExamSection sec = new ExamSection("sec-toan", "TOAN", 1, null, null, null, null,
+                List.of(positionRow("pos-1", "Vị trí 1")));
+        PathResult result = new PathResult(
+                DUMMY_PATH, SolveStatus.INVALID, SolveReason.INSUFFICIENT_SOURCE,
+                "TOAN", "pos-1", List.of(), List.of(), null);
+
+        for (String unnamed : Arrays.asList(null, "   ")) {
+            Plan plan = singlePartPlan(partOf("p-unnamed", unnamed, 1, List.of(sec), List.of()));
+            assertThat(PaperGenerationPlan.shortage(plan, result, SUBJECT_NAMES)).isEmpty();
+            assertThatThrownBy(() -> new Label(unnamed, null, 1, 1))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void unmatchedQuotaSectionIdFallsBackToSubjectCode() {
+        Plan plan = singlePartPlan(scienceThreeSubjectPart());
+
+        PathResult answerQuota = new PathResult(
+                DUMMY_PATH, SolveStatus.INVALID, SolveReason.SUBJECT_QUOTA_INFEASIBLE,
+                "HOA", null, List.of(), List.of(),
+                new QuotaRef("HOA", "merged-sec-hoa", "ANSWER", "SHORT_ANSWER"));
+        assertThat(PaperGenerationPlan.shortage(plan, answerQuota, SUBJECT_NAMES))
+                .contains(new Shortage(0, "sec-hoa", null, new Label("Tư duy Khoa học", "Hóa học", null, null)));
+
+        PathResult withBlock = new PathResult(
+                DUMMY_PATH, SolveStatus.INVALID, SolveReason.INSUFFICIENT_SOURCE,
+                "HOA", "hoa-set", List.of(), List.of(),
+                new QuotaRef("HOA", "merged-sec-hoa", "SET_TOTAL", "2-3"));
+        assertThat(PaperGenerationPlan.shortage(plan, withBlock, SUBJECT_NAMES))
+                .contains(new Shortage(0, "sec-hoa", null, new Label("Tư duy Khoa học", "Hóa học", null, null)));
+    }
+
+    @Test
+    void setTotalAndAnswerAtLeastQuotasPinToSubjectLevel() {
+        Plan plan = singlePartPlan(scienceThreeSubjectPart());
+
+        PathResult setTotal = new PathResult(
+                DUMMY_PATH, SolveStatus.INVALID, SolveReason.SUBJECT_QUOTA_INFEASIBLE,
+                "HOA", null, List.of(), List.of(),
+                new QuotaRef("HOA", "sec-hoa", "SET_TOTAL", "2-3"));
+        assertThat(PaperGenerationPlan.shortage(plan, setTotal, SUBJECT_NAMES))
+                .contains(new Shortage(0, "sec-hoa", null, new Label("Tư duy Khoa học", "Hóa học", null, null)));
+
+        PathResult answerAtLeast = new PathResult(
+                DUMMY_PATH, SolveStatus.INVALID, SolveReason.INSUFFICIENT_SOURCE,
+                "LY", null, List.of(), List.of(),
+                new QuotaRef("LY", "sec-ly", "ANSWER_AT_LEAST", "SHORT_ANSWER"));
+        assertThat(PaperGenerationPlan.shortage(plan, answerAtLeast, SUBJECT_NAMES))
+                .contains(new Shortage(0, "sec-ly", null, new Label("Tư duy Khoa học", "Vật lí", null, null)));
+    }
+
+    private static ExamPart partOf(
+            String id, String name, int questionCount, List<ExamSection> sections, List<ExamPartOption> options) {
+        return new ExamPart(
+                id, 1, name, 60, questionCount, questionCount, questionCount,
+                new PartParticipation(ParticipationMode.ALL, null), BigDecimal.valueOf(questionCount),
+                sections, options);
+    }
+
     private static Plan singlePartPlan(ExamPart part) {
         return new Plan(new ExamStructureDocument(List.of(part)), List.of(part.id()), "default", Map.of());
     }
@@ -293,5 +476,17 @@ class ShortageLabelTest {
         return new QuestionBlock(
                 id, name, QuestionType.QUESTION_SET, setCount * setSize, setCount, setSize, null, null, null,
                 null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null, null);
+    }
+
+    private static QuestionBlock setBlockWithoutQuestionCount(String id, String name, int setCount, int setSize) {
+        return new QuestionBlock(
+                id, name, QuestionType.QUESTION_SET, null, setCount, setSize, null, null, null,
+                null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null, null);
+    }
+
+    private static QuestionBlock omittedBlock(String id, String name, int count) {
+        return new QuestionBlock(
+                id, name, QuestionType.SINGLE_CHOICE, count, null, null, null, null, null, null, null,
+                BigDecimal.ONE, null, null, null, null, null, null, null, null, Boolean.TRUE, null, null);
     }
 }

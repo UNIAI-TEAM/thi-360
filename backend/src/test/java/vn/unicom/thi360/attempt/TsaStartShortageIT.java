@@ -15,7 +15,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -55,6 +57,7 @@ import vn.unicom.thi360.exam.ExamListingFixture;
 import vn.unicom.thi360.exam.application.ExamPreviewStore;
 import vn.unicom.thi360.exam.domain.BlockMatrix;
 import vn.unicom.thi360.exam.domain.ExamPart;
+import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.ItemShape;
 import vn.unicom.thi360.exam.domain.MapidMode;
 import vn.unicom.thi360.exam.domain.MapidRule;
@@ -70,6 +73,7 @@ import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingExam;
 import vn.unicom.thi360.exam.tsa.TsaSourceFixture;
 import vn.unicom.thi360.exam.tsa.TsaStructureFixtures;
 import vn.unicom.thi360.identity.spi.Permissions;
+import vn.unicom.thi360.questionbank.spi.AnswerFormat;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.testapi.MutableClock;
@@ -82,12 +86,13 @@ import vn.unicom.thi360.shared.testapi.MutableClock;
             "thi360.attempt.generation.queue-capacity=4",
             "thi360.attempt.generation.max-queue-wait=60s",
             "thi360.attempt.generation.stale-starting-after=2m",
-            // Keeps normal 1-question positions solvable while 3 candidates on one position trigger UNCONFIRMED.
-            "thi360.exam.solver.generate.max-candidates-per-block=2"
+            // Keeps 3-candidate science sets solvable while 5 candidates on one position trigger UNCONFIRMED.
+            "thi360.exam.solver.generate.max-candidates-per-block=4"
         })
 class TsaStartShortageIT extends AbstractIntegrationTest {
 
     private static final String PART_NAME_MATH = "Tư duy Toán học";
+    private static final String PART_NAME_SCIENCE = "Tư duy Khoa học";
 
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper objectMapper;
@@ -419,8 +424,8 @@ class TsaStartShortageIT extends AbstractIntegrationTest {
         UUID student = createStudent("tsa-unconf");
         GrantOrderResult.Line line = grant(student, exam.examId(), 2);
 
-        // Two extra candidates push position 1 to 3 > max-candidates-per-block=2 so real PaperSolver returns UNCONFIRMED.
-        for (int extra = 0; extra < 2; extra++) {
+        // Four extra candidates push position 1 to 5 > max-candidates-per-block=4 so real PaperSolver returns UNCONFIRMED.
+        for (int extra = 0; extra < 4; extra++) {
             UUID qId = exam.fixture().single("TOAN")
                     .type(QuestionType.SINGLE_CHOICE)
                     .grade("G12")
@@ -452,6 +457,229 @@ class TsaStartShortageIT extends AbstractIntegrationTest {
 
         assertEventAndLogsHideLocation(output, attemptId, "CANDIDATE_LIMIT_EXCEEDED");
         assertNoEntitlementDeducted(student, line, attemptId, 2);
+    }
+
+    @Test
+    void concurrentStartsWithDifferentKeysKeepSingleOpenOrAbortWithSameLabelAndPreserveAttempts()
+            throws Exception {
+        PublishedTsaMath exam = publishTsaMath40PositionExam("ac1-diff");
+        UUID student = createStudent("tsa-diff-keys");
+        GrantOrderResult.Line line = grant(student, exam.examId(), 2);
+
+        exam.fixture().retireQuestions(List.of(exam.pos26QuestionId()));
+
+        String key1 = "tsa-diff-1-" + UUID.randomUUID();
+        String key2 = "tsa-diff-2-" + UUID.randomUUID();
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch fire = new CountDownLatch(1);
+        try {
+            Callable<MvcResult> task1 = () -> {
+                ready.countDown();
+                assertThat(fire.await(10, TimeUnit.SECONDS)).isTrue();
+                return performStart(student, key1, line.entitlementId());
+            };
+            Callable<MvcResult> task2 = () -> {
+                ready.countDown();
+                assertThat(fire.await(10, TimeUnit.SECONDS)).isTrue();
+                return performStart(student, key2, line.entitlementId());
+            };
+            Future<MvcResult> f1 = pool.submit(task1);
+            Future<MvcResult> f2 = pool.submit(task2);
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            fire.countDown();
+
+            MvcResult r1 = f1.get(15, TimeUnit.SECONDS);
+            MvcResult r2 = f2.get(15, TimeUnit.SECONDS);
+            JsonNode j1 = json(r1);
+            JsonNode j2 = json(r2);
+            UUID id1 = UUID.fromString(j1.path("attemptId").asText());
+            UUID id2 = UUID.fromString(j2.path("attemptId").asText());
+            Set<UUID> attemptIds = new LinkedHashSet<>(List.of(id1, id2));
+            assertThat(attemptIds).hasSizeBetween(1, 2);
+
+            if ("ABORTED".equals(j1.path("state").asText())) {
+                assertPosition26Shortage(j1);
+            }
+            if ("ABORTED".equals(j2.path("state").asText())) {
+                assertPosition26Shortage(j2);
+            }
+
+            List<Integer> statuses = List.of(r1.getResponse().getStatus(), r2.getResponse().getStatus());
+            List<Boolean> resumedFlags = List.of(j1.path("resumed").asBoolean(), j2.path("resumed").asBoolean());
+            if (attemptIds.size() == 1) {
+                assertThat(statuses).containsExactlyInAnyOrder(202, 200);
+                assertThat(resumedFlags).containsExactlyInAnyOrder(false, true);
+            } else {
+                assertThat(statuses).containsExactly(202, 202);
+                assertThat(resumedFlags).containsExactly(false, false);
+            }
+
+            for (UUID attemptId : attemptIds) {
+                Attempt aborted = awaitAttemptState(attemptId, AttemptState.ABORTED);
+                assertThat(aborted.getAbortReason()).isEqualTo(AbortReason.GENERATION_FAILED);
+            }
+
+            for (UUID attemptId : attemptIds) {
+                MvcResult stateRes = performGetState(student, attemptId);
+                assertThat(stateRes.getResponse().getStatus()).isEqualTo(200);
+                JsonNode state = json(stateRes);
+                assertThat(state.path("state").asText()).isEqualTo("ABORTED");
+                assertThat(state.path("abortReason").asText()).isEqualTo("GENERATION_FAILED");
+                assertThat(state.path("retryable").asBoolean()).isTrue();
+                assertPosition26Shortage(state);
+
+                List<AttemptEvent> events = attemptEventRepository.findByAttemptIdOrderByAtAscIdAsc(attemptId).stream()
+                        .filter(ev -> ev.getType() == AttemptEventType.GENERATION_FAILED)
+                        .toList();
+                assertThat(events).hasSize(1);
+                assertNoEntitlementDeducted(student, line, attemptId, 2);
+            }
+
+            Integer attemptCount = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM attempt.attempt WHERE user_id = ? AND exam_id = ?",
+                    Integer.class,
+                    student,
+                    exam.examId());
+            assertThat(attemptCount).isEqualTo(attemptIds.size());
+            Integer releasedForGrant = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM commerce.entitlement_usage WHERE grant_id = ? AND state = 'RELEASED'",
+                    Integer.class,
+                    line.grantId());
+            assertThat(releasedForGrant).isEqualTo(attemptIds.size());
+
+            MvcResult replay1Res = performStart(student, key1, line.entitlementId());
+            MvcResult replay2Res = performStart(student, key2, line.entitlementId());
+            assertThat(replay1Res.getResponse().getStatus()).isEqualTo(200);
+            assertThat(replay2Res.getResponse().getStatus()).isEqualTo(200);
+            JsonNode replay1 = json(replay1Res);
+            JsonNode replay2 = json(replay2Res);
+            assertThat(replay1.path("attemptId").asText()).isEqualTo(id1.toString());
+            assertThat(replay2.path("attemptId").asText()).isEqualTo(id2.toString());
+            assertPosition26Shortage(replay1);
+            assertPosition26Shortage(replay2);
+            assertThat(replay2.path("shortage")).isEqualTo(replay1.path("shortage"));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void retriedAttemptAbortedAsStaleStartingDoesNotCarryPriorShortage() throws Exception {
+        PublishedTsaMath exam = publishTsaMath40PositionExam("ac1-retry-stale");
+        UUID student = createStudent("tsa-retry-stale");
+        GrantOrderResult.Line line = grant(student, exam.examId(), 2);
+
+        exam.fixture().retireQuestions(List.of(exam.pos26QuestionId()));
+
+        String key1 = "tsa-retry-1-" + UUID.randomUUID();
+        MvcResult res1 = performStart(student, key1, line.entitlementId());
+        assertThat(res1.getResponse().getStatus()).isEqualTo(202);
+        UUID attempt1 = UUID.fromString(json(res1).path("attemptId").asText());
+
+        Attempt aborted1 = awaitAttemptState(attempt1, AttemptState.ABORTED);
+        assertThat(aborted1.getAbortReason()).isEqualTo(AbortReason.GENERATION_FAILED);
+        JsonNode state1 = json(performGetState(student, attempt1));
+        assertPosition26Shortage(state1);
+        assertNoEntitlementDeducted(student, line, attempt1, 2);
+
+        CountDownLatch workerEntered = new CountDownLatch(1);
+        CountDownLatch releaseWorker = new CountDownLatch(1);
+        doAnswer(inv -> {
+            workerEntered.countDown();
+            assertThat(releaseWorker.await(15, TimeUnit.SECONDS)).isTrue();
+            return inv.callRealMethod();
+        }).when(examPreviewStore).loadVersion(exam.examId(), 1);
+
+        String key2 = "tsa-retry-2-" + UUID.randomUUID();
+        UUID attempt2;
+        try {
+            MvcResult res2 = performStart(student, key2, line.entitlementId());
+            assertThat(res2.getResponse().getStatus()).isEqualTo(202);
+            attempt2 = UUID.fromString(json(res2).path("attemptId").asText());
+            assertThat(attempt2).isNotEqualTo(attempt1);
+            assertThat(workerEntered.await(10, TimeUnit.SECONDS)).isTrue();
+
+            mutableClock.advance(Duration.ofMinutes(3));
+            assertThat(staleWorker.sweepStaleStarting()).isGreaterThanOrEqualTo(1);
+
+            CountDownLatch sentinelDone = new CountDownLatch(1);
+            generationExecutor.submit(sentinelDone::countDown, () -> { });
+            releaseWorker.countDown();
+            assertThat(sentinelDone.await(10, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            releaseWorker.countDown();
+        }
+
+        Attempt swept2 = attemptRepository.findById(attempt2).orElseThrow();
+        assertThat(swept2.getState()).isEqualTo(AttemptState.ABORTED);
+        assertThat(swept2.getAbortReason()).isEqualTo(AbortReason.STALE_STARTING);
+
+        MvcResult state2Res = performGetState(student, attempt2);
+        assertThat(state2Res.getResponse().getStatus()).isEqualTo(200);
+        JsonNode state2 = json(state2Res);
+        assertThat(state2.path("state").asText()).isEqualTo("ABORTED");
+        assertThat(state2.path("abortReason").asText()).isEqualTo("STALE_STARTING");
+        assertThat(state2.path("retryable").asBoolean()).isTrue();
+        assertThat(state2.has("shortage")).isFalse();
+
+        MvcResult replay2Res = performStart(student, key2, line.entitlementId());
+        assertThat(replay2Res.getResponse().getStatus()).isEqualTo(200);
+        JsonNode replay2 = json(replay2Res);
+        assertThat(replay2.path("attemptId").asText()).isEqualTo(attempt2.toString());
+        assertThat(replay2.path("state").asText()).isEqualTo("ABORTED");
+        assertThat(replay2.path("abortReason").asText()).isEqualTo("STALE_STARTING");
+        assertThat(replay2.has("shortage")).isFalse();
+
+        assertThat(attemptEventRepository.findByAttemptIdOrderByAtAscIdAsc(attempt2))
+                .allSatisfy(ev -> assertThat(ev.getData()).doesNotContainKey("shortage"));
+        assertPosition26Shortage(json(performGetState(student, attempt1)));
+        assertNoEntitlementDeducted(student, line, attempt2, 2);
+    }
+
+    @Test
+    void sciencePartQuestionSetShortageReportsCatalogSubjectNameAndRowWithoutPosition(CapturedOutput output)
+            throws Exception {
+        PublishedTsaScience exam = publishTsaSciencePartExam("ac4-sci-set");
+        UUID student = createStudent("tsa-sci-set");
+        GrantOrderResult.Line line = grant(student, exam.examId(), 2);
+        assertThat(prepareAttemptsLeft(student, line.entitlementId())).isEqualTo(2);
+
+        exam.fixture().retireQuestions(List.of(exam.hoaSetToRetireId()));
+
+        String key = "tsa-sci-" + UUID.randomUUID();
+        MvcResult startRes = performStart(student, key, line.entitlementId());
+        assertThat(startRes.getResponse().getStatus()).isEqualTo(202);
+        UUID attemptId = UUID.fromString(json(startRes).path("attemptId").asText());
+
+        Attempt aborted = awaitAttemptState(attemptId, AttemptState.ABORTED);
+        assertThat(aborted.getAbortReason()).isEqualTo(AbortReason.GENERATION_FAILED);
+
+        MvcResult stateRes = performGetState(student, attemptId);
+        assertThat(stateRes.getResponse().getStatus()).isEqualTo(200);
+        JsonNode state = json(stateRes);
+        assertThat(state.path("state").asText()).isEqualTo("ABORTED");
+        assertThat(state.path("abortReason").asText()).isEqualTo("GENERATION_FAILED");
+        assertThat(state.path("retryable").asBoolean()).isTrue();
+        assertScienceHoaSetShortage(state);
+
+        MvcResult replayRes = performStart(student, key, line.entitlementId());
+        assertThat(replayRes.getResponse().getStatus()).isEqualTo(200);
+        JsonNode replay = json(replayRes);
+        assertThat(replay.path("attemptId").asText()).isEqualTo(attemptId.toString());
+        assertThat(replay.path("state").asText()).isEqualTo("ABORTED");
+        assertThat(replay.path("abortReason").asText()).isEqualTo("GENERATION_FAILED");
+        assertScienceHoaSetShortage(replay);
+        assertThat(replay.path("shortage")).isEqualTo(state.path("shortage"));
+
+        assertNoEntitlementDeducted(student, line, attemptId, 2);
+
+        List<String> lines = abortedLogLines(output, attemptId);
+        assertThat(lines).isNotEmpty();
+        assertThat(lines).anySatisfy(lineText -> assertThat(lineText)
+                .contains("shortagePart=" + PART_NAME_SCIENCE)
+                .contains("shortageSubject=Hóa học")
+                .contains("shortageRow=1"));
     }
 
     private PublishedTsaMath publishTsaMath40PositionExam(String tag) throws Exception {
@@ -552,9 +780,75 @@ class TsaStartShortageIT extends AbstractIntegrationTest {
                         rules,
                         SectionLayout.POSITION,
                         rows));
+        checkAndPublish(examId, List.of(mathPart));
+        return new PublishedTsaMath(examId, fixture, pos1NodeId, pos26QuestionId);
+    }
+
+    private PublishedTsaScience publishTsaSciencePartExam(String tag) throws Exception {
+        String suffix = tag + "_" + UUID.randomUUID().toString().replace("-", "").substring(0, 6);
+        TsaSourceFixture fixture = new TsaSourceFixture(jdbc, objectMapper, suffix);
+
+        UUID lyNode = fixture.knowledgeRoot("SCI_LY", "Vật lí");
+        UUID hoaNode = fixture.knowledgeRoot("SCI_HOA", "Hóa học");
+        UUID sinhNode = fixture.knowledgeRoot("SCI_SINH", "Sinh học");
+        createdKnowledgeNodes.addAll(List.of(lyNode, hoaNode, sinhNode));
+
+        for (int size : List.of(5, 5, 4)) {
+            insertScienceSet(fixture, "LY", lyNode, size);
+        }
+        insertScienceSet(fixture, "HOA", hoaNode, 4);
+        insertScienceSet(fixture, "HOA", hoaNode, 4);
+        UUID hoaSetToRetireId = insertScienceSet(fixture, "HOA", hoaNode, 5);
+        for (int size : List.of(4, 4, 5)) {
+            insertScienceSet(fixture, "SINH", sinhNode, size);
+        }
+
+        UUID examId = TsaStructureFixtures.insertPartExam(jdbc, "SCIENCE", 60, BigDecimal.valueOf(40));
+        createdExams.add(examId);
+        ExamListingFixture.fill(jdbc, examId);
+
+        ExamSection lySec = TsaStructureFixtures.scienceSection(
+                "tsa-ly", "LY", 14, TsaStructureFixtures.scienceDefaultAnswerQuotas(), MapidMode.MATRIX,
+                List.of(new MapidRule("src-ly", MapidRuleType.SOURCE, null, List.of(lyNode), null, null, null)),
+                List.of());
+        ExamSection hoaSec = TsaStructureFixtures.scienceSection(
+                "tsa-hoa", "HOA", 13, TsaStructureFixtures.scienceDefaultAnswerQuotas(), MapidMode.MATRIX,
+                List.of(new MapidRule("src-hoa", MapidRuleType.SOURCE, null, List.of(hoaNode), null, null, null)),
+                List.of());
+        ExamSection sinhSec = TsaStructureFixtures.scienceSection(
+                "tsa-sinh", "SINH", 13, TsaStructureFixtures.scienceDefaultAnswerQuotas(), MapidMode.MATRIX,
+                List.of(new MapidRule("src-sinh", MapidRuleType.SOURCE, null, List.of(sinhNode), null, null, null)),
+                List.of());
+        ExamPart sciencePart = TsaStructureFixtures.partOf(
+                "p-sci", 1, PART_NAME_SCIENCE, 60, lySec, hoaSec, sinhSec);
+
+        checkAndPublish(examId, List.of(sciencePart));
+        return new PublishedTsaScience(examId, fixture, hoaSetToRetireId);
+    }
+
+    private UUID insertScienceSet(TsaSourceFixture fixture, String subjectCode, UUID node, int childCount) {
+        TsaSourceFixture.SetBuilder set = fixture.set(subjectCode).knowledge(node);
+        set.addChild(c -> c.type(QuestionType.SHORT_ANSWER)
+                .answerFormat(AnswerFormat.DECIMAL)
+                .grade("G12")
+                .level("TH")
+                .knowledge(node));
+        for (int i = 1; i < childCount; i++) {
+            set.addChild(c -> c.type(QuestionType.SINGLE_CHOICE)
+                    .options(4)
+                    .grade("G12")
+                    .level("TH")
+                    .knowledge(node));
+        }
+        UUID rootId = set.insert().id();
+        createdQuestions.add(rootId);
+        return rootId;
+    }
+
+    private void checkAndPublish(UUID examId, List<ExamPart> parts) throws Exception {
         long revAfterInsert = revisionOf(examId);
         TsaStructureFixtures.putStructure(
-                        mockMvc, objectMapper, asUser(Permissions.EXAM_MODIFY), examId, revAfterInsert, List.of(mathPart))
+                        mockMvc, objectMapper, asUser(Permissions.EXAM_MODIFY), examId, revAfterInsert, parts)
                 .andExpect(status().isOk());
 
         String checkBody = mockMvc.perform(post("/api/v1/admin/exams/{id}/check", examId)
@@ -581,8 +875,6 @@ class TsaStartShortageIT extends AbstractIntegrationTest {
                 .getResponse()
                 .getContentAsString(StandardCharsets.UTF_8);
         assertThat(objectMapper.readTree(pubRes).path("version").asInt()).isEqualTo(1);
-
-        return new PublishedTsaMath(examId, fixture, pos1NodeId, pos26QuestionId);
     }
 
     private UUID createStudent(String label) {
@@ -642,6 +934,15 @@ class TsaStartShortageIT extends AbstractIntegrationTest {
         assertThat(shortage.path("partName").asText()).isEqualTo(PART_NAME_MATH);
         assertThat(shortage.path("position").asInt()).isEqualTo(26);
         assertThat(shortage.has("subjectName")).isFalse();
+    }
+
+    private void assertScienceHoaSetShortage(JsonNode response) {
+        JsonNode shortage = response.path("shortage");
+        assertThat(shortage.isObject()).as("shortage object in %s", response).isTrue();
+        assertThat(shortage.path("partName").asText()).isEqualTo(PART_NAME_SCIENCE);
+        assertThat(shortage.path("subjectName").asText()).isEqualTo("Hóa học");
+        assertThat(shortage.path("rowNo").asInt()).isEqualTo(1);
+        assertThat(shortage.has("position")).isFalse();
     }
 
     private void assertNoEntitlementDeducted(
@@ -707,4 +1008,7 @@ class TsaStartShortageIT extends AbstractIntegrationTest {
 
     private record PublishedTsaMath(
             UUID examId, TsaSourceFixture fixture, UUID pos1NodeId, UUID pos26QuestionId) {}
+
+    private record PublishedTsaScience(
+            UUID examId, TsaSourceFixture fixture, UUID hoaSetToRetireId) {}
 }
