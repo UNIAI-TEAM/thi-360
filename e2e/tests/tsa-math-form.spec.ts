@@ -1,9 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { ADMIN_URL, adminApi, createKnowledgeTree, loginAdmin, RUN_ID, type AdminApi } from "./helpers/editor-qa";
 import { auditHorizontalOverflow } from "./helpers/visual-matrix";
-import { allSections, getStructure, saveStructureInUi, SCENARIO_TIMEOUT_MS } from "./helpers/wave-2b";
+import { allSections, getStructure, saveStructureInUi } from "./helpers/wave-2b";
 
-test.setTimeout(SCENARIO_TIMEOUT_MS);
+test.setTimeout(180_000);
 
 const openedApis: AdminApi[] = [];
 async function openAdmin(): Promise<AdminApi> {
@@ -50,8 +50,9 @@ async function openReferenceBlock(page: Page): Promise<Locator> {
 
 async function openMatrixUnitDraft(ref: Locator, page: Page, targetUnit: "Tỷ lệ %" | "Số câu"): Promise<Locator> {
   const unitGroup = ref.locator('[data-matrix-unit="SUBJECT"]');
+  await expect(unitGroup).toBeVisible();
   await unitGroup.getByRole("radio", { name: targetUnit, exact: true }).click();
-  const confirm = page.getByRole("dialog");
+  const confirm = page.getByRole("dialog", { name: `Đổi ma trận sang ${targetUnit}?` });
   await expect(confirm).toBeVisible();
   await confirm.getByRole("button", { name: "Đổi đơn vị", exact: true }).click();
   const draft = unitGroup.locator("[data-matrix-unit-draft]");
@@ -125,6 +126,13 @@ test.describe("Form Toán TSA (T13): tỷ lệ, vùng soạn đơn vị, mục t
     await draft.getByRole("button", { name: "Áp dụng", exact: true }).click();
     await expect(draft).toBeHidden();
 
+    // Mẫu TSA_SUBJECT_TOAN trong DB thật mở với 4 dòng COUNT (20/11/7/2): đổi sang Tỷ lệ % (D-107, không hộp xác nhận) cho dòng đầu = 50 %.
+    const header = page.locator("[data-math-header]");
+    await expect(header).toBeVisible();
+    await header.getByRole("radio", { name: "Tỷ lệ %", exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByTestId("row-percent-status")).toContainText("Tỷ lệ dòng 100 / 100 %");
+
     await page.locator("[data-form-row]").first().getByRole("button").first().click();
     await expect(page.locator('[data-form-field="questionPercent"] input')).toHaveValue("50");
 
@@ -189,7 +197,7 @@ test.describe("Form Toán TSA (T13): tỷ lệ, vùng soạn đơn vị, mục t
     await expect(ref.getByRole("group", { name: "Đơn vị nhập" })).toHaveCount(0);
 
     await ref.locator('[data-matrix-unit="SUBJECT"]').getByRole("radio", { name: "Tỷ lệ %", exact: true }).click();
-    const confirmCancel = page.getByRole("dialog");
+    const confirmCancel = page.getByRole("dialog", { name: "Đổi ma trận sang Tỷ lệ %?" });
     await confirmCancel.getByRole("button", { name: "Hủy", exact: true }).click();
     await expect(ref.locator("[data-matrix-unit-draft]")).toHaveCount(0);
     await expect(ref.getByRole("textbox", { name: "Độ khó: Thông hiểu, số câu" })).toHaveValue("17");
@@ -281,8 +289,19 @@ test.describe("Form Toán TSA (T13): tỷ lệ, vùng soạn đơn vị, mục t
       "T13-AC5",
       `TSA Math AC5 ${RUN_ID}`,
     );
+    const initial = await getStructure(admin, id);
+    const prepParts = structuredClone(initial.parts);
+    prepParts[0]!.durationMinutes = 60;
+    prepParts[0]!.maxPoints = null;
+    const prepPut = await admin.api.put(`${ADMIN_URL}/api/v1/admin/exams/${id}/structure`, {
+      headers: admin.headers,
+      data: { parts: prepParts, examQuotas: initial.examQuotas ?? [], expectedRevision: initial.revision },
+    });
+    expect(prepPut.status(), await prepPut.text()).toBe(200);
 
     await page.goto(`${ADMIN_URL}/exams/${id}/structure?section=${sectionId}`);
+    const header = page.locator("[data-math-header]");
+    await expect(header).toBeVisible();
     const targetInput = page.getByTestId("subject-target-input");
     await targetInput.fill("10");
 
@@ -303,11 +322,6 @@ test.describe("Form Toán TSA (T13): tỷ lệ, vùng soạn đơn vị, mục t
     await ref.getByRole("textbox", { name: "Độ khó: Vận dụng, số câu" }).fill("4");
     await ref.getByRole("textbox", { name: "Độ khó: Vận dụng cao, số câu" }).fill("1");
 
-    const header = page.locator("[data-math-header]");
-    await header.getByRole("radio", { name: "Số câu", exact: true }).click();
-    const unitDialog = page.getByRole("dialog");
-    await unitDialog.getByRole("button", { name: "Đổi đơn vị", exact: true }).click();
-
     await page.locator("[data-row-delete]").last().click();
     await expect(page.locator("[data-form-row]")).toHaveCount(3);
 
@@ -319,6 +333,13 @@ test.describe("Form Toán TSA (T13): tỷ lệ, vùng soạn đơn vị, mục t
       await editor.locator('input[data-form-field="COUNT"]').fill(value);
       await editor.getByRole("button", { name: "Về danh sách", exact: true }).click();
     }
+
+    // D-107: đổi đơn vị dòng giữa Số câu và Tỷ lệ % tính thẳng theo mục tiêu, không mở hộp xác nhận.
+    await header.getByRole("radio", { name: "Tỷ lệ %", exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByTestId("row-percent-status")).toContainText("Tỷ lệ dòng 100 / 100 %");
+    await header.getByRole("radio", { name: "Số câu", exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
 
     const matrixModeRadio = page.getByTestId("mapid-mode-matrix");
     if (!(await matrixModeRadio.isChecked())) await matrixModeRadio.check();
