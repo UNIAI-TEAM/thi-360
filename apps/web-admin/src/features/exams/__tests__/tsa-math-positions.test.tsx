@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeServer } from "./fake-exams-server";
 import { TEMPLATES } from "./subject-form-harness";
-import { MATH_AXES, mathReference, mathSection, openRow, renderMath, rowElements, rowOf, totalsOf } from "./tsa-math-harness";
+import { positionTotals } from "../subject-forms/tsa/math/layout";
+import { MATH_AXES, mathReference, mathSection, openRow, renderMath, rowElements, rowOf, totalOf, totalsOf } from "./tsa-math-harness";
 import { tsaWireTemplates } from "./tsa-payload-harness";
 
 vi.mock(import("@/features/content/api"), async (importOriginal) => {
@@ -138,5 +139,25 @@ describe("T13 AC-1: Toán TSA theo vị trí của mẫu", () => {
     expect(totalsOf("types")).toEqual([20, 11, 7, 2]);
     expect(totalsOf("grades")).toEqual([6, 15, 19, 0]);
     expect(totalsOf("difficulties")).toEqual([4, 17, 14, 5]);
+  });
+
+  it("positionTotals cộng đúng câu chùm setCount × setSize (6 câu thay vì 0) ở chế độ Theo vị trí", () => {
+    const base = mathSection("TSA_PART_MATH");
+    const setRow = {
+      ...base.blocks[0]!,
+      id: "pos-set",
+      name: "Vị trí chùm",
+      questionType: "QUESTION_SET" as const,
+      questionCount: null,
+      setCount: 2,
+      setSize: 3,
+    };
+    const blocks = [setRow, ...base.blocks.slice(1)];
+    expect(positionTotals(blocks, MATH_AXES).types.find((item) => item.code === "QUESTION_SET")).toEqual({
+      code: "QUESTION_SET",
+      count: 6,
+    });
+    renderMath({ ...base, blocks });
+    expect(totalOf("types", "QUESTION_SET")).toBe(6);
   });
 });

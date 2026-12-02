@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from "@testing-library/react";
+import { screen, waitFor, within, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -566,5 +566,107 @@ describe("đổi đơn vị dòng (Q-T13-1, D-107)", () => {
     await user.click(rowUnitGroup("Row question count").getByRole("radio", { name: "Questions" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText("Over by 1 questions")).toBeInTheDocument();
+  });
+
+  it("R1-3: gạt Tỷ lệ % → Số câu dọn rawInputs nhập dở (rỗng, abc, 37,55) và mở khóa nút Lưu", async () => {
+    const user = userEvent.setup();
+    for (const bad of ["", "abc", "37,55"]) {
+      const view = renderMath(customPercentSection([60, 40], 10));
+      await user.click(openRow("row-1"));
+      const input = within(document.querySelector<HTMLElement>('[data-form-row-editor="row-1"] [data-math-row-panel]')!).getByRole(
+        "textbox",
+        { name: "Tỷ lệ % của mục tiêu môn" },
+      );
+      await user.clear(input);
+      if (bad !== "") await user.type(input, bad);
+      expect(blockingOf(view.section(), view.rawInputs)).toContainEqual(
+        expect.objectContaining({ code: expect.stringMatching(/^PERCENT_INPUT:/), blockId: "row-1", field: "questionPercent" }),
+      );
+
+      await user.click(rowUnitGroup().getByRole("radio", { name: "Số câu" }));
+      expect(view.rawInputs.list()).toEqual([]);
+      expect(blockingOf(view.section(), view.rawInputs)).toEqual([]);
+      cleanup();
+    }
+
+    const parts = structuredClone(tsaTemplateWire("TSA_SUBJECT_TOAN").structure.parts) as unknown as Array<Record<string, unknown>>;
+    parts[0]!.durationMinutes = 60;
+    parts[0]!.maxPoints = null;
+    parts[0]!.questionCount = 10;
+    parts[0]!.questionCountOnPaper = 10;
+    parts[0]!.questionCountRequired = 10;
+    const section = (parts[0]!.sections as Array<Record<string, unknown>>)[0]!;
+    const blocks = (section.blocks as Array<Record<string, unknown>>).slice(0, 3);
+    blocks[0]!.questionPercent = 60;
+    blocks[1]!.questionPercent = 30;
+    blocks[2]!.questionPercent = 10;
+    section.blocks = blocks;
+    section.questionCount = 10;
+
+    const { server } = bootTsa({ templateCode: "TSA_SUBJECT_TOAN", parts });
+    openStructure(`?section=${section.id as string}`);
+    await screen.findByTestId("row-percent-status");
+
+    await user.click(openRow(blocks[0]!.id as string));
+    const percentInput = within(
+      document.querySelector<HTMLElement>(`[data-form-row-editor="${blocks[0]!.id as string}"] [data-math-row-panel]`)!,
+    ).getByRole("textbox", { name: "Tỷ lệ % của mục tiêu môn" });
+    await user.clear(percentInput);
+    await user.type(percentInput, "37,55");
+
+    await user.click(screen.getByRole("button", { name: "Tiếp tục: Thông tin bán" }));
+    expect(putCalls(server)).toHaveLength(0);
+
+    await user.click(rowUnitGroup().getByRole("radio", { name: "Số câu" }));
+    await user.click(screen.getByRole("button", { name: "Tiếp tục: Thông tin bán" }));
+    await waitFor(() => expect(putCalls(server)).toHaveLength(1));
+  });
+
+  it("R1-3: gạt Số câu → Tỷ lệ % dọn rawInputs nhập dở ở ô Số câu (abc) và mở khóa nút Lưu", async () => {
+    const user = userEvent.setup();
+    const view = renderMath(countSection([6, 4], 10));
+    await user.click(openRow("c-1"));
+    const countInput = within(document.querySelector<HTMLElement>('[data-form-row-editor="c-1"]')!).getByRole("textbox", {
+      name: /^Số câu/,
+    });
+    await user.tripleClick(countInput);
+    await user.keyboard("abc");
+    expect(blockingOf(view.section(), view.rawInputs)).toContainEqual(
+      expect.objectContaining({ code: "invalidNumber", blockId: "c-1", field: "COUNT" }),
+    );
+
+    await user.click(rowUnitGroup().getByRole("radio", { name: "Tỷ lệ %" }));
+    expect(view.rawInputs.list()).toEqual([]);
+    expect(blockingOf(view.section(), view.rawInputs)).toEqual([]);
+    cleanup();
+
+    const parts = structuredClone(tsaTemplateWire("TSA_SUBJECT_TOAN").structure.parts) as unknown as Array<Record<string, unknown>>;
+    parts[0]!.durationMinutes = 60;
+    parts[0]!.maxPoints = null;
+    const section = (parts[0]!.sections as Array<Record<string, unknown>>)[0]!;
+    const blocks = section.blocks as Array<Record<string, unknown>>;
+    const counts = [20, 11, 7, 2];
+    blocks.forEach((b, index) => {
+      b.questionCount = counts[index]!;
+      delete b.questionPercent;
+    });
+
+    const { server } = bootTsa({ templateCode: "TSA_SUBJECT_TOAN", parts });
+    openStructure(`?section=${section.id as string}`);
+    await screen.findByTestId("subject-target-input");
+
+    await user.click(openRow(blocks[0]!.id as string));
+    const editorCountInput = within(
+      document.querySelector<HTMLElement>(`[data-form-row-editor="${blocks[0]!.id as string}"]`)!,
+    ).getByRole("textbox", { name: /^Số câu/ });
+    await user.tripleClick(editorCountInput);
+    await user.keyboard("abc");
+
+    await user.click(screen.getByRole("button", { name: "Tiếp tục: Thông tin bán" }));
+    expect(putCalls(server)).toHaveLength(0);
+
+    await user.click(rowUnitGroup().getByRole("radio", { name: "Tỷ lệ %" }));
+    await user.click(screen.getByRole("button", { name: "Tiếp tục: Thông tin bán" }));
+    await waitFor(() => expect(putCalls(server)).toHaveLength(1));
   });
 });

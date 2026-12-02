@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toApiParts } from "../api-mapping";
@@ -17,6 +17,7 @@ vi.mock(import("@/features/content/api"), async (importOriginal) => {
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 afterEach(() => {
+  cleanup();
   vi.unstubAllGlobals();
 });
 
@@ -202,5 +203,110 @@ describe("T13 AC-2 (TSA AC 77): chuyển cách thiết lập, quy tắc MAPID v�
     const input = panel.getByRole("textbox", { name: "Tỷ lệ % của mục tiêu môn" });
     await user.type(input, "40");
     await waitFor(() => expect(blockingOf(view.section())).toEqual([]));
+  });
+
+  it("R1-3 Tùy chỉnh → Theo vị trí: Hủy giữ rawInputs dòng cũ; Chuyển cách dọn mục dòng cũ, giữ MATRIX_UNIT và mở khóa Lưu", async () => {
+    const user = userEvent.setup();
+    new FakeServer().on("GET", TEMPLATES, { status: 200, body: tsaWireTemplates() }).install();
+    const custom = mathSection("TSA_SUBJECT_TOAN");
+    const firstRowId = custom.blocks[0]!.id;
+    const view = renderMath(custom);
+
+    await user.click(openRow(firstRowId));
+    const percentInput = within(
+      document.querySelector<HTMLElement>(`[data-form-row-editor="${firstRowId}"] [data-math-row-panel]`)!,
+    ).getByRole("textbox", { name: "Tỷ lệ % của mục tiêu môn" });
+    await user.clear(percentInput);
+    await user.type(percentInput, "37,55");
+    view.rawInputs.set({ sectionId: custom.id, blockId: null, field: "matrixUnit", text: "", code: "MATRIX_UNIT" });
+    expect(blockingOf(view.section(), view.rawInputs)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: "PERCENT_INPUT:decimals", blockId: firstRowId, field: "questionPercent" }),
+        expect.objectContaining({ code: "MATRIX_UNIT", blockId: null, field: "matrixUnit" }),
+      ]),
+    );
+
+    await user.click(screen.getByRole("radio", { name: "Theo vị trí của mẫu" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Hủy" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(view.rawInputs.list()).toHaveLength(2);
+
+    await user.click(screen.getByRole("radio", { name: "Theo vị trí của mẫu" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Chuyển cách" }));
+    await waitFor(() => expect(rowElements()).toHaveLength(40));
+    expect(view.rawInputs.list()).toEqual([
+      { sectionId: custom.id, blockId: null, field: "matrixUnit", text: "", code: "MATRIX_UNIT" },
+    ]);
+    cleanup();
+
+    const baseParts = structuredClone(tsaTemplateWire("TSA_SUBJECT_TOAN").structure.parts) as unknown as Wire[];
+    baseParts[0]!.durationMinutes = 60;
+    baseParts[0]!.maxPoints = null;
+    const { server } = bootTsa({ templateCode: "TSA_SUBJECT_TOAN", parts: baseParts });
+    openStructure(`?section=${custom.id}`);
+    await screen.findByTestId("subject-target-input");
+
+    await user.click(openRow(firstRowId));
+    const editorPercentInput = within(
+      document.querySelector<HTMLElement>(`[data-form-row-editor="${firstRowId}"] [data-math-row-panel]`)!,
+    ).getByRole("textbox", { name: "Tỷ lệ % của mục tiêu môn" });
+    await user.clear(editorPercentInput);
+    await user.type(editorPercentInput, "37,55");
+
+    await user.click(screen.getByRole("button", { name: "Tiếp tục: Thông tin bán" }));
+    expect(putCalls(server)).toHaveLength(0);
+
+    await user.click(screen.getByRole("radio", { name: "Theo vị trí của mẫu" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Chuyển cách" }));
+    await waitFor(() => expect(rowElements()).toHaveLength(40));
+
+    await user.click(screen.getByRole("button", { name: "Tiếp tục: Thông tin bán" }));
+    await waitFor(() => expect(putCalls(server)).toHaveLength(1));
+  });
+
+  it("R1-3 Theo vị trí → Tùy chỉnh: Chuyển cách dọn sạch rawInputs dòng vị trí gõ dở (abc) và mở khóa nút Lưu", async () => {
+    const user = userEvent.setup();
+    const initial = mathSection("TSA_PART_MATH");
+    const firstRowId = initial.blocks[0]!.id;
+    const view = renderMath(initial);
+
+    await user.click(openRow(firstRowId));
+    const countInput = within(document.querySelector<HTMLElement>(`[data-form-row-editor="${firstRowId}"]`)!).getByRole(
+      "textbox",
+      { name: /^Số câu/ },
+    );
+    await user.tripleClick(countInput);
+    await user.keyboard("abc");
+    expect(blockingOf(view.section(), view.rawInputs)).toContainEqual(
+      expect.objectContaining({ code: "invalidNumber", blockId: firstRowId, field: "COUNT" }),
+    );
+
+    await user.click(screen.getByRole("radio", { name: "Theo phân bổ tùy chỉnh" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Chuyển cách" }));
+    await waitFor(() => expect(rowElements()).toHaveLength(4));
+    expect(view.rawInputs.list()).toEqual([]);
+    expect(blockingOf(view.section(), view.rawInputs)).toEqual([]);
+    cleanup();
+
+    const { server } = bootTsa({ templateCode: "TSA_PART_MATH" });
+    openStructure(`?section=${initial.id}`);
+    await screen.findByTestId("math-position-totals");
+
+    await user.click(openRow(firstRowId));
+    const editorCountInput = within(
+      document.querySelector<HTMLElement>(`[data-form-row-editor="${firstRowId}"]`)!,
+    ).getByRole("textbox", { name: /^Số câu/ });
+    await user.tripleClick(editorCountInput);
+    await user.keyboard("abc");
+
+    await user.click(screen.getByRole("button", { name: "Tiếp tục: Thông tin bán" }));
+    expect(putCalls(server)).toHaveLength(0);
+
+    await user.click(screen.getByRole("radio", { name: "Theo phân bổ tùy chỉnh" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Chuyển cách" }));
+    await waitFor(() => expect(rowElements()).toHaveLength(4));
+
+    await user.click(screen.getByRole("button", { name: "Tiếp tục: Thông tin bán" }));
+    await waitFor(() => expect(putCalls(server)).toHaveLength(1));
   });
 });
