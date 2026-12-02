@@ -15,6 +15,11 @@ import vn.unicom.thi360.questionbank.spi.QuestionType;
 
 /** Translates proven solver failures without inferring feasibility from aggregate counts. */
 final class ExamCheckSolverIssues {
+    /** Solver quotas only a kind with structure rules declares (TSA R-5), each with its own shortage code. */
+    private static final java.util.Map<String, String> TSA_QUOTAS = java.util.Map.of(
+            "ANSWER_AT_LEAST", "ANSWER_AT_LEAST_SHORTAGE",
+            "TOPIC_CELL", "TOPIC_CELL_SHORTAGE",
+            "SET_TOTAL", "SET_TOTAL_SHORTAGE");
     private final ExamCheckIssues issues;
     private final ExamStructureDocument document;
     private final long timeLimitSeconds;
@@ -53,6 +58,9 @@ final class ExamCheckSolverIssues {
             group = "STRUCTURE";
         } else if (quota != null && "ANSWER".equals(quota.kind())) {
             code = "ANSWER_TYPE_SHORTAGE";
+            group = "SOURCE";
+        } else if (quota != null && TSA_QUOTAS.containsKey(quota.kind())) {
+            code = TSA_QUOTAS.get(quota.kind());
             group = "SOURCE";
         } else if (quota != null && "CELL".equals(quota.kind())) {
             code = "CELL_SHORTAGE";
@@ -98,7 +106,7 @@ final class ExamCheckSolverIssues {
         if (uncertain) issue.put("timeLimitSeconds", timeLimitSeconds);
         if (quota != null) {
             switch (quota.kind()) {
-                case "ANSWER" -> issue.put("answerType", quota.key());
+                case "ANSWER", "ANSWER_AT_LEAST" -> issue.put("answerType", quota.key());
                 case "GRADE" -> { issue.put("dimension", "GRADE"); issue.put("gradeCode", quota.key()); }
                 case "DIFFICULTY" -> { issue.put("dimension", "DIFFICULTY"); issue.put("difficultyCode", quota.key()); }
                 case "CELL" -> {
@@ -106,9 +114,15 @@ final class ExamCheckSolverIssues {
                     issue.put("gradeCode", cell[0]);
                     if (cell.length > 1) issue.put("difficultyCode", cell[1]);
                 }
+                case "TOPIC_CELL" -> {
+                    int cut = quota.key().lastIndexOf('/');
+                    issue.put("rowId", quota.key().substring(0, cut));
+                    issue.put("difficultyCode", quota.key().substring(cut + 1));
+                }
                 default -> { }
             }
-            if (!List.of("ANSWER", "CELL", "GRADE", "DIFFICULTY").contains(quota.kind())) {
+            if (!List.of("ANSWER", "CELL", "GRADE", "DIFFICULTY").contains(quota.kind())
+                    && !TSA_QUOTAS.containsKey(quota.kind())) {
                 // A cap or a compiled topic quota carries the id of its MAPID rule (UNI-2758).
                 MapidRuleNaming.name(issue, MapidRuleNaming.section(document, quota.sectionId()), quota.key());
             }
@@ -123,7 +137,9 @@ final class ExamCheckSolverIssues {
                 }
             }
         }
-        return issues.key(issue);
+        issues.key(issue);
+        if (issue.hasNonNull("rowId")) issue.put("key", issue.path("key").asText() + "|row:" + issue.path("rowId").asText());
+        return issue;
     }
 
     private Location find(String subject, String group, String sectionId, List<SubjectPick> picks) {

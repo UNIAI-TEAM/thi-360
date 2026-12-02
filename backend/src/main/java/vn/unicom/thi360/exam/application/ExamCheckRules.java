@@ -172,7 +172,55 @@ public final class ExamCheckRules {
         }
         found.addAll(templateIssues());
         found.addAll(kindIssues());
+        found.addAll(mapidPendingIssues());
         return found;
+    }
+
+    /**
+     * MAPID_PENDING (spec R-6): one blocking issue per row whose own MAPID rules still name an unresolved template code,
+     * per Required topic-matrix row with one, and per section whose own rule has one. A Reference topic row never blocks.
+     */
+    private List<ObjectNode> mapidPendingIssues() {
+        List<ObjectNode> found = new ArrayList<>();
+        for (SectionContext context : sections.values()) {
+            if (context.directBlocks) continue;
+            ExamSection section = context.section;
+            Set<String> waiting = mapidPending(section);
+            if (section.mapidRules().stream().anyMatch(rule -> rule.groupId() == null && !rule.unresolved().isEmpty())) {
+                found.add(pending(sectionIssue("MAPID_PENDING", "SOURCE", context, null)));
+            }
+            for (QuestionBlock block : section.blocks()) {
+                if (!waiting.contains(block.id())) continue;
+                ObjectNode failure = sectionIssue("MAPID_PENDING", "SOURCE", context, null);
+                blockContext(failure, block);
+                found.add(pending(failure));
+            }
+            for (var row : section.topicMatrix()) {
+                if (!waiting.contains(row.id())) continue;
+                ObjectNode failure = sectionIssue("MAPID_PENDING", "SOURCE", context, null);
+                failure.put("rowId", row.id());
+                pending(failure);
+                failure.put("key", failure.path("key").asText() + "|row:" + row.id());
+                found.add(failure);
+            }
+        }
+        return found;
+    }
+
+    private ObjectNode pending(ObjectNode failure) {
+        return issues.target(issues.key(failure), null);
+    }
+
+    /** Ids of the rows of {@code section} that wait for MAPID: blocks with an own rule and Required topic rows. */
+    static Set<String> mapidPending(ExamSection section) {
+        Set<String> ids = new LinkedHashSet<>();
+        for (var rule : section.mapidRules()) {
+            if (rule.groupId() != null && !rule.unresolved().isEmpty()) ids.add(rule.groupId());
+        }
+        for (var row : section.topicMatrix()) {
+            if (row.enforcement() != QuotaEnforcement.REFERENCE && !row.unresolved().isEmpty()) ids.add(row.id());
+        }
+        return ids;
     }
 
     /** Every violation of the kind's check rules (plan B1 "Điểm móc") is a blocking structure issue. */

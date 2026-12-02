@@ -8,15 +8,19 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.exam.application.structure.KindCheckRules;
 import vn.unicom.thi360.exam.domain.BlockCounts;
+import vn.unicom.thi360.exam.domain.ChildCondition;
+import vn.unicom.thi360.exam.domain.CountRange;
 import vn.unicom.thi360.exam.domain.Exam;
 import vn.unicom.thi360.exam.domain.ExamContext;
 import vn.unicom.thi360.exam.domain.ExamKindProfile;
@@ -25,7 +29,9 @@ import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
 import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
+import vn.unicom.thi360.exam.domain.MatrixDimensionValue;
 import vn.unicom.thi360.exam.domain.OptionKind;
+import vn.unicom.thi360.exam.domain.QuestionBlock;
 import vn.unicom.thi360.exam.domain.ResolvedCounts;
 import vn.unicom.thi360.exam.domain.solver.ChosenOption;
 import vn.unicom.thi360.exam.domain.solver.PathResult;
@@ -39,6 +45,7 @@ import vn.unicom.thi360.exam.domain.solver.SolverLimits;
 import vn.unicom.thi360.exam.infrastructure.ExamKindProfileRepository;
 import vn.unicom.thi360.questionbank.spi.QuestionAttachmentPort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
+import vn.unicom.thi360.questionbank.spi.QuestionType;
 
 /** Runs exact configuration checks and the shared solver without holding a database transaction. */
 @Service
@@ -54,21 +61,23 @@ public class DefaultExamChecker implements ExamChecker {
     private final ExamCheckTemplateFacts templateFacts;
     private final KindCheckRules kindCheckRules;
     private final ExamKindProfileRepository profiles;
+    private final MessageSource messages;
 
     public DefaultExamChecker(SolverInputBuilder builder, SolverLimits limits,
             Clock clock, ObjectMapper mapper, CatalogLookup catalog, QuestionSourcePort source,
             QuestionAttachmentPort attachments, ExamCheckUnitEngine units, ExamCheckTemplateFacts templateFacts) {
-        this(builder, limits, clock, mapper, catalog, source, attachments, units, templateFacts, null, null);
+        this(builder, limits, clock, mapper, catalog, source, attachments, units, templateFacts, null, null, null);
     }
 
-    /** {@code kindCheckRules} null runs the check without the kind check rules. */
+    /** {@code kindCheckRules} null runs the check without the kind check rules; {@code messages} null writes no TSA message. */
     @Autowired
     public DefaultExamChecker(SolverInputBuilder builder, SolverLimits limits,
             Clock clock, ObjectMapper mapper, CatalogLookup catalog, QuestionSourcePort source,
             QuestionAttachmentPort attachments, ExamCheckUnitEngine units, ExamCheckTemplateFacts templateFacts,
-            KindCheckRules kindCheckRules, ExamKindProfileRepository profiles) {
+            KindCheckRules kindCheckRules, ExamKindProfileRepository profiles, MessageSource messages) {
         this.kindCheckRules = kindCheckRules;
         this.profiles = profiles;
+        this.messages = messages;
         this.builder = builder;
         this.limits = limits;
         this.clock = clock;
@@ -96,6 +105,16 @@ public class DefaultExamChecker implements ExamChecker {
 
     @Override
     public Evaluation check(ExamCheckSnapshotReader.Snapshot snapshot, Instant deadline, Duration budget, ExamCheckScope scope) {
+        ExamKindStructureRules kindRules = structureRules(snapshot.exam());
+        Evaluation evaluation = evaluate(snapshot, deadline, budget, scope, kindRules);
+        if (kindRules != null && messages != null) {
+            new TsaMessages(messages, catalog, snapshot.structure(), kindRules).describe(evaluation.result());
+        }
+        return evaluation;
+    }
+
+    private Evaluation evaluate(ExamCheckSnapshotReader.Snapshot snapshot, Instant deadline, Duration budget,
+            ExamCheckScope scope, ExamKindStructureRules kindRules) {
         var combinations = ExamCheckUnitCombinations.forStructure(catalog, snapshot.exam().getKindItemId(), snapshot.structure());
         String templateKind = templateFacts.kindCode(snapshot.exam());
         var rules = new ExamCheckRules(mapper, snapshot.exam(), snapshot.structure(), combinations,
@@ -104,7 +123,10 @@ public class DefaultExamChecker implements ExamChecker {
         Set<String> requested = scope.sections(snapshot.structure());
         List<ObjectNode> common = new ArrayList<>(rules.common().stream()
                 .filter(issue -> inScope(issue, scope, requested)).toList());
-        var assembler = new ExamCheckAssembler(mapper, clock, limits, structureRules(snapshot.exam()));
+        if (kindRules != null) {
+            common.addAll(setRejections(snapshot).stream().filter(issue -> inScope(issue, scope, requested)).toList());
+        }
+        var assembler = new ExamCheckAssembler(mapper, clock, limits, kindRules);
         // ADV:CR-4:21: a stored node id equal to the "{option}:blocks" holder name of any option makes the draft
         // ambiguous. Nothing is certifiable then, whatever the scope: one exam-level blocking structure error, no
         // solving, no unit proof read or written, and (assembled without proofs) no rules stamp.
@@ -634,5 +656,264 @@ public class DefaultExamChecker implements ExamChecker {
                     part.displaySegments()));
         }
         return new ExamStructureDocument(parts, document.examQuotas());
+    }
+
+    /**
+     * SET_REJECTED_AT_POSITION (TSA AC 17): a warning per READY set that a child position of a set row rejects, so the
+     * author sees why a set never comes up even while the check passes. Kinds with structure rules only.
+     */
+    private List<ObjectNode> setRejections(ExamCheckSnapshotReader.Snapshot snapshot) {
+        ExamCheckIssues factory = new ExamCheckIssues(mapper);
+        List<ObjectNode> found = new ArrayList<>();
+        SolverInputBuilder.SourceFilters filters = null;
+        for (ExamPart part : snapshot.structure().parts()) {
+            List<ExamSection> sections = new ArrayList<>(part.sections());
+            sections.addAll(part.subjectPool());
+            part.options().forEach(option -> sections.addAll(option.sections()));
+            for (ExamSection section : sections) {
+                for (QuestionBlock block : section.blocks()) {
+                    if (Boolean.TRUE.equals(block.omitted()) || block.childConditions().isEmpty()
+                            || block.questionType() != QuestionType.QUESTION_SET) continue;
+                    var subject = catalog.findActiveItem("SUBJECT", section.subjectCode());
+                    if (subject.isEmpty()) continue;
+                    if (filters == null) filters = builder.sourceFilters(snapshot.exam().getKindItemId());
+                    Set<String> seen = new java.util.HashSet<>();
+                    for (var filter : filters.of(section, block, subject.get().id())) {
+                        for (var rejection : source.explainSets(filter, limits.maxCandidatesPerBlock())) {
+                            String id = rejection.code() + "|pos:" + rejection.position();
+                            if (!seen.add(id + "|" + rejection.dimension())) continue;
+                            ObjectNode issue = factory.create("SET_REJECTED_AT_POSITION", "QUESTION_SET", "WARNING");
+                            issue.put("partId", part.id());
+                            issue.put("partName", part.name());
+                            issue.put("sectionId", section.id());
+                            issue.put("subjectCode", section.subjectCode());
+                            issue.put("blockId", block.id());
+                            issue.put("blockName", block.name());
+                            issue.putArray("questionCodes").add(rejection.code());
+                            issue.put("dimension", rejection.dimension().name());
+                            issue.put("expected", rejection.expected());
+                            if (rejection.actual() != null) issue.put("actual", rejection.actual());
+                            factory.key(issue);
+                            issue.put("key", issue.path("key").asText() + "|set:" + id);
+                            found.add(factory.target(issue, rejection.position()));
+                        }
+                    }
+                }
+            }
+        }
+        return found;
+    }
+
+    /**
+     * Writes {@code message: {vi, en}} on every TSA issue of a check result (plan T11, spec R-13: "phần · vị trí/dòng +
+     * điều cần + điều đang có"). The result is stored and read without a request locale, so both languages are written.
+     */
+    private static final class TsaMessages {
+        private static final Locale VI = Locale.of("vi");
+        private static final Set<String> CODES = Set.of("ROW_SHORTAGE", "SHARED_SOURCE_SHORTAGE",
+                "SET_REJECTED_AT_POSITION", "SET_TOTAL_SHORTAGE", "ANSWER_AT_LEAST_SHORTAGE", "TOPIC_CELL_SHORTAGE",
+                "MAPID_PENDING");
+        private static final Set<String> NUMERIC = Set.of("DECIMAL", "FRACTION", "INTEGER");
+        private final MessageSource messages;
+        private final CatalogLookup catalog;
+        private final ExamKindStructureRules rules;
+        private final Map<String, ExamSection> sections = new LinkedHashMap<>();
+
+        TsaMessages(MessageSource messages, CatalogLookup catalog, ExamStructureDocument document,
+                ExamKindStructureRules rules) {
+            this.messages = messages;
+            this.catalog = catalog;
+            this.rules = rules;
+            for (ExamPart part : document.parts()) {
+                part.sections().forEach(section -> sections.put(section.id(), section));
+                part.subjectPool().forEach(section -> sections.put(section.id(), section));
+                part.options().forEach(option -> option.sections().forEach(section -> sections.put(section.id(), section)));
+            }
+        }
+
+        void describe(com.fasterxml.jackson.databind.JsonNode node) {
+            if (node instanceof ObjectNode object && CODES.contains(object.path("code").asText())
+                    && object.has("severity") && !object.has("message")) {
+                ExamSection section = sections.get(object.path("sectionId").asText());
+                if (section != null) {
+                    ObjectNode message = object.putObject("message");
+                    message.put("vi", text(object, section, VI));
+                    message.put("en", text(object, section, Locale.ENGLISH));
+                }
+            }
+            node.forEach(this::describe);
+        }
+
+        private String text(ObjectNode issue, ExamSection section, Locale locale) {
+            String subject = subject(section.subjectCode(), locale);
+            QuestionBlock block = block(section, issue.path("blockId").asText(null));
+            String required = issue.path("required").asText("");
+            String available = issue.path("available").asText("");
+            return switch (issue.path("code").asText()) {
+                case "ROW_SHORTAGE" -> rowShortage(issue, section, block, subject, locale);
+                case "SHARED_SOURCE_SHORTAGE" -> {
+                    List<QuestionBlock> rows = new ArrayList<>();
+                    issue.path("blockIds").forEach(id -> {
+                        QuestionBlock row = block(section, id.asText());
+                        if (row != null) rows.add(row);
+                    });
+                    boolean positions = !rows.isEmpty() && rows.stream().allMatch(row -> Boolean.TRUE.equals(row.positionRow()));
+                    yield message("SHARED_SOURCE_SHORTAGE." + (positions ? "position" : "row"), locale, subject,
+                            String.join(", ", rows.stream().map(row -> ordinal(section, row)).toList()), available);
+                }
+                case "SET_REJECTED_AT_POSITION" -> {
+                    int position = issue.path("target").path("position").asInt();
+                    String label = block == null ? null : block.childConditions().stream()
+                            .filter(condition -> condition.from() != null && condition.to() != null
+                                    && condition.from() <= position && position <= condition.to()
+                                    && condition.label() != null && !condition.label().isBlank())
+                            .map(ChildCondition::label).findFirst().orElse(null);
+                    String dimension = issue.path("dimension").asText();
+                    yield message("SET_REJECTED_AT_POSITION", locale, subject,
+                            issue.path("questionCodes").path(0).asText(),
+                            label == null ? String.valueOf(position) : position + " – " + label,
+                            value(dimension, issue.path("expected").asText(null), locale),
+                            value(dimension, issue.path("actual").asText(null), locale));
+                }
+                case "SET_TOTAL_SHORTAGE" -> {
+                    var limits = rules.sections().get(section.subjectCode());
+                    yield message("SET_TOTAL_SHORTAGE", locale, subject,
+                            limits == null ? "" : range(limits.sets()), limits == null ? "" : range(limits.setSize()), required);
+                }
+                case "ANSWER_AT_LEAST_SHORTAGE" -> message("ANSWER_AT_LEAST_SHORTAGE", locale, subject,
+                        String.valueOf(section.questionCount()), required, answerLabel(issue.path("answerType").asText(), locale));
+                case "TOPIC_CELL_SHORTAGE" -> {
+                    List<String> names = new ArrayList<>();
+                    issue.path("rowIds").forEach(id -> names.add(rowName(section, id.asText())));
+                    if (names.isEmpty()) names.add(rowName(section, issue.path("rowId").asText()));
+                    yield message("TOPIC_CELL_SHORTAGE", locale, subject, String.join(" + ", names), required,
+                            name("QUESTION_LEVEL", issue.path("difficultyCode").asText(), locale), available);
+                }
+                default -> pending(issue, section, block, subject, locale);
+            };
+        }
+
+        private String rowShortage(ObjectNode issue, ExamSection section, QuestionBlock block, String subject, Locale locale) {
+            String required = issue.path("required").asText("");
+            String available = issue.path("available").asText("");
+            if (block == null) return message("ROW_SHORTAGE.row", locale, subject, "", required, available);
+            if (Boolean.TRUE.equals(block.positionRow())) {
+                StringBuilder details = new StringBuilder();
+                String grade = single(block.matrix() == null ? List.of() : block.matrix().byGrade());
+                String difficulty = single(block.matrix() == null ? List.of() : block.matrix().byDifficulty());
+                if (grade != null) details.append(message("detail.grade", locale, lowerFirst(name("GRADE", grade, locale), locale)));
+                if (difficulty != null) details.append(message("detail.difficulty", locale, name("QUESTION_LEVEL", difficulty, locale)));
+                if (block.topicLabel() != null && !block.topicLabel().isBlank()) {
+                    details.append(message("detail.topic", locale, block.topicLabel()));
+                }
+                return message("ROW_SHORTAGE.position", locale, subject, ordinal(section, block),
+                        lowerFirst(type(block.questionType().name(), locale), locale), details.toString());
+            }
+            if (block.setCountRange() != null || block.setSizeRange() != null) {
+                return message("ROW_SHORTAGE.sets", locale, subject, range(block.setCountRange()),
+                        range(block.setSizeRange()), String.valueOf(block.questionCount()));
+            }
+            if (!block.childConditions().isEmpty() && block.setCount() != null && block.setSize() != null) {
+                return message("ROW_SHORTAGE.passage", locale, subject, String.valueOf(block.setCount()),
+                        String.valueOf(block.setSize()), available);
+            }
+            return message("ROW_SHORTAGE.row", locale, subject, ordinal(section, block), required, available);
+        }
+
+        private String pending(ObjectNode issue, ExamSection section, QuestionBlock block, String subject, Locale locale) {
+            if (issue.hasNonNull("rowId")) {
+                var row = section.topicMatrix().stream().filter(item -> item.id().equals(issue.path("rowId").asText()))
+                        .findFirst().orElse(null);
+                if (row == null) return "";
+                return message("MAPID_PENDING.topic", locale, subject, row.name(), String.valueOf(row.unresolved().size()),
+                        String.valueOf(row.unresolved().size() + row.nodeIds().size()));
+            }
+            String groupId = block == null ? null : block.id();
+            int waiting = 0;
+            int total = 0;
+            for (var rule : section.mapidRules()) {
+                if (!java.util.Objects.equals(rule.groupId(), groupId)) continue;
+                waiting += rule.unresolved().size();
+                total += rule.unresolved().size() + rule.nodeIds().size();
+            }
+            if (block == null) {
+                return message("MAPID_PENDING.section", locale, subject, String.valueOf(waiting), String.valueOf(total));
+            }
+            return message("MAPID_PENDING." + (Boolean.TRUE.equals(block.positionRow()) ? "position" : "row"), locale,
+                    subject, ordinal(section, block), String.valueOf(waiting), String.valueOf(total));
+        }
+
+        private String message(String key, Locale locale, String... args) {
+            return messages.getMessage("exams.tsa.check." + key, args, locale);
+        }
+
+        private String subject(String code, Locale locale) {
+            String own = messages.getMessage("exams.tsa.check.subject." + code, null, null, locale);
+            return own != null ? own : name("SUBJECT", code, locale);
+        }
+
+        private String type(String code, Locale locale) {
+            return messages.getMessage("exams.tsa.check.type." + code, null, code, locale);
+        }
+
+        private String name(String group, String code, Locale locale) {
+            return catalog.findActiveItem(group, code)
+                    .map(item -> Locale.ENGLISH.equals(locale) ? item.nameEn() : item.nameVi()).orElse(code);
+        }
+
+        /** A raw rejection value in words: an answer type or a difficulty by its label, anything else as it is. */
+        private String value(String dimension, String value, Locale locale) {
+            if (value == null) return message("value.none", locale);
+            return switch (dimension) {
+                case "ANSWER_TYPE", "UNIT_TYPE" -> type(value, locale);
+                case "DIFFICULTY" -> name("QUESTION_LEVEL", value, locale);
+                default -> value;
+            };
+        }
+
+        /** The label of an answer-quota item from its key: numeric answers by name, else the answer type. */
+        private String answerLabel(String key, Locale locale) {
+            int brace = key.indexOf('{');
+            String type = brace < 0 ? key : key.substring(0, brace);
+            Set<String> formats = brace < 0 ? Set.of() : Set.of(key.substring(brace + 1, key.length() - 1).split(","));
+            if (formats.equals(NUMERIC)) return message("answer.numeric", locale);
+            String label = lowerFirst(type(type, locale), locale);
+            return formats.isEmpty() ? label : label + " " + key.substring(brace);
+        }
+
+        private static QuestionBlock block(ExamSection section, String id) {
+            if (id == null) return null;
+            return section.blocks().stream().filter(block -> id.equals(block.id())).findFirst().orElse(null);
+        }
+
+        private static String ordinal(ExamSection section, QuestionBlock block) {
+            return String.valueOf(section.blocks().indexOf(block) + 1);
+        }
+
+        private static String rowName(ExamSection section, String id) {
+            return section.topicMatrix().stream().filter(row -> row.id().equals(id)).map(row -> row.name())
+                    .findFirst().orElse(id);
+        }
+
+        /** The one code with a positive value of a position row's dimension, else null. */
+        private static String single(List<MatrixDimensionValue> values) {
+            List<String> codes = values.stream().filter(value -> value.value() != null && value.value().signum() > 0)
+                    .map(MatrixDimensionValue::code).toList();
+            return codes.size() == 1 ? codes.getFirst() : null;
+        }
+
+        private static String range(CountRange range) {
+            if (range == null) return "";
+            return range.min().equals(range.max()) ? String.valueOf(range.min()) : range.min() + "–" + range.max();
+        }
+
+        private static String range(List<Integer> bounds) {
+            if (bounds == null || bounds.size() != 2) return "";
+            return bounds.get(0).equals(bounds.get(1)) ? String.valueOf(bounds.get(0)) : bounds.get(0) + "–" + bounds.get(1);
+        }
+
+        private static String lowerFirst(String text, Locale locale) {
+            return text == null || text.isEmpty() ? "" : text.substring(0, 1).toLowerCase(locale) + text.substring(1);
+        }
     }
 }

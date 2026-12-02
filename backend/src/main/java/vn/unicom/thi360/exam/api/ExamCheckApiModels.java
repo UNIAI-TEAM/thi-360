@@ -16,7 +16,12 @@ public final class ExamCheckApiModels {
     @Schema(name = "ExamSectionState")
     public record SectionState(String partId, String sectionId, String subjectCode,
             @Schema(allowableValues = {"INCOMPLETE", "CHECKED", "NEEDS_CHECK"}) String state) { }
-
+    @Schema(name = "ExamIssueTarget", description = "Where a TSA issue points: blockId a row that takes questions,"
+            + " rowId a topic-matrix row, position a child position of a set")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Target(String partId, String sectionId, String blockId, String rowId, Integer position) { }
+    @Schema(name = "ExamIssueMessage", description = "Message of a TSA issue in both languages, written by the check")
+    public record Message(String vi, String en) { }
     @Schema(name = "ExamCheckIssue")
     public record Issue(String key, String code, String severity, String group, String partId,
                         String partName, String sectionId, String subjectCode, String blockId,
@@ -37,7 +42,28 @@ public final class ExamCheckApiModels {
                         @Schema(description = "Whole sets the source holds for the group")
                         Long availableSets,
                         @Schema(description = "Single questions of the subject that match the group's source nodes")
-                        Long availableSingles) { }
+                        Long availableSingles,
+                        @JsonInclude(JsonInclude.Include.NON_NULL)
+                        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, description = "Topic-matrix row a TSA issue names")
+                        String rowId,
+                        @JsonInclude(JsonInclude.Include.NON_NULL)
+                        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, description = "Rows that share the source of a SHARED_SOURCE_SHORTAGE, in row order")
+                        List<String> blockIds,
+                        @JsonInclude(JsonInclude.Include.NON_NULL)
+                        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, description = "Required topic-matrix rows that share the source of a TOPIC_CELL_SHORTAGE, in table order")
+                        List<String> rowIds,
+                        @JsonInclude(JsonInclude.Include.NON_NULL)
+                        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, description = "Value a set child of SET_REJECTED_AT_POSITION must have (raw code)")
+                        String expected,
+                        @JsonInclude(JsonInclude.Include.NON_NULL)
+                        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, description = "Value the set child of SET_REJECTED_AT_POSITION has (raw code); absent when none")
+                        String actual,
+                        @JsonInclude(JsonInclude.Include.NON_NULL)
+                        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+                        Target target,
+                        @JsonInclude(JsonInclude.Include.NON_NULL)
+                        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+                        Message message) { }
     @Schema(name = "ExamCheckGroup")
     public record Group(String group, String status, List<Issue> issues) { }
     @Schema(name = "ExamCheckChoice")

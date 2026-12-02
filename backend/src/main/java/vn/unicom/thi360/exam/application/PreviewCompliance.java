@@ -120,6 +120,7 @@ final class PreviewCompliance {
             }
             matrix(result, "SECTION:" + section.id(), section.matrix(), units);
             topics(result, "SECTION:" + section.id(), topicQuotas(section, section.topicQuotas()), units, knowledgeById);
+            topicMatrix(result, section, units, knowledgeById);
             for (QuestionBlock block : section.blocks()) {
                 if (!Boolean.TRUE.equals(block.omitted())) {
                     matrix(result, "BLOCK:" + block.id(), block.matrix(), perBlock.getOrDefault(block.id(), List.of()));
@@ -251,6 +252,34 @@ final class PreviewCompliance {
                     enforcement.name(), basis.name() + (assigned ? "" : "_INDEPENDENT"),
                     data.stream().anyMatch(Datum::dropped) ? "dropped 1" : null,
                     removed.signum() > 0 ? original : null, topicName(quota, knowledge)));
+        }
+    }
+
+    /**
+     * One row per cell with a count of the topic x difficulty table (TSA R-5): a Required row counts the units the
+     * solver assigned to the cell, a Reference row every unit of the paper that matches the row on its own grade and
+     * difficulty (a set child by its own attributes, D-24, P-12), independently of the other rows.
+     */
+    private static void topicMatrix(List<Compliance> result, ExamSection section, List<Datum> units,
+            Map<java.util.UUID, CatalogItemView> knowledge) {
+        for (TopicMatrixRow row : section.topicMatrix()) {
+            boolean assigned = row.enforcement() != QuotaEnforcement.REFERENCE;
+            for (TopicMatrixRow.Cell cell : row.cells()) {
+                if (cell.count() == null || cell.count() <= 0) continue;
+                String id = row.id() + "/" + cell.difficultyCode();
+                Predicate<Datum> matches = assigned
+                        ? datum -> datum.assignments().stream().anyMatch(a -> a.unitIndex() == datum.unitIndex()
+                                && "TOPIC_MATRIX".equals(a.level()) && section.id().equals(a.scopeId())
+                                && id.equals(a.quotaId()))
+                        : datum -> Objects.equals(row.gradeCode(), datum.unit().ownGradeCode())
+                                && Objects.equals(cell.difficultyCode(), datum.unit().ownDifficultyCode())
+                                && carries(datum, row.nodeIds(), knowledge);
+                BigDecimal actual = sum(units, QuotaBasis.QUESTION, datum -> !datum.dropped() && matches.test(datum));
+                result.add(new Compliance("TOPIC_MATRIX:" + id, "SECTION:" + section.id(),
+                        BigDecimal.valueOf(cell.count()), actual, assigned ? QuotaEnforcement.REQUIRED.name()
+                        : QuotaEnforcement.REFERENCE.name(), QuotaBasis.QUESTION.name() + (assigned ? "" : "_INDEPENDENT"),
+                        null, null, row.name()));
+            }
         }
     }
 

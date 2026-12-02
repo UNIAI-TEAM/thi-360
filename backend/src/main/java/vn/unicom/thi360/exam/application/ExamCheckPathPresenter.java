@@ -31,6 +31,7 @@ import vn.unicom.thi360.exam.domain.solver.AnswerTerm;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.exam.domain.solver.CountingUnit;
 import vn.unicom.thi360.exam.domain.solver.GroupQuota;
+import vn.unicom.thi360.exam.domain.solver.PathCandidate;
 import vn.unicom.thi360.exam.domain.solver.PathResult;
 import vn.unicom.thi360.exam.domain.solver.SectionOnPath;
 import vn.unicom.thi360.exam.domain.solver.SelectionResult;
@@ -109,13 +110,26 @@ final class ExamCheckPathPresenter {
         ArrayNode partIds = out.putArray("partIds");
         document.parts().forEach(part -> partIds.add(part.id()));
 
+        Map<String, SectionOnPath> shown = new LinkedHashMap<>();
+        path.sections().forEach(section -> shown.putIfAbsent(section.sectionId(), section));
+        List<List<SubjectPick>> tuples = new ArrayList<>();
+        if (!path.picks().isEmpty()) product(path.picks(), 0, new ArrayList<>(), tuples);
+        for (List<SubjectPick> tuple : tuples) {
+            for (SubjectPick pick : tuple) {
+                for (SectionOnPath section : pick.resolvedSections()) shown.putIfAbsent(section.sectionId(), section);
+            }
+        }
+        List<ObjectNode> structural = new ArrayList<>();
+        for (ObjectNode issue : structuralIssues) {
+            ObjectNode own = structureRules != null && ROW_SHORTAGES.contains(issue.path("code").asText())
+                    ? tsa(issue.deepCopy(), shown.values()) : issue;
+            if (own != null) structural.add(own);
+        }
         LinkedHashMap<String, ObjectNode> allIssues = new LinkedHashMap<>();
-        structuralIssues.forEach(issue -> add(allIssues, issue));
+        structural.forEach(issue -> add(allIssues, issue));
         ArrayNode selections = out.putArray("selections");
         Map<List<SubjectPick>, SelectionResult> evaluated = new LinkedHashMap<>();
         result.selections().forEach(selection -> evaluated.put(selection.picks(), selection));
-        List<List<SubjectPick>> tuples = new ArrayList<>();
-        if (!path.picks().isEmpty()) product(path.picks(), 0, new ArrayList<>(), tuples);
         for (List<SubjectPick> tuple : tuples) {
             SelectionResult selection = evaluated.get(tuple);
             ObjectNode value = selections.addObject();
@@ -133,8 +147,11 @@ final class ExamCheckPathPresenter {
                 if (selection.reason() != vn.unicom.thi360.exam.domain.solver.SolveReason.INSUFFICIENT_SOURCE
                         || selection.failingQuota() != null || !replacedBySpecificShortage(issue, structuralIssues)) {
                     diagnoseShortage(issue, tuple.stream().flatMap(pick -> pick.resolvedSections().stream()).toList());
-                    selectionIssues.add(issue);
-                    add(allIssues, issue);
+                    issue = tsa(issue, tuple.stream().flatMap(pick -> pick.resolvedSections().stream()).toList());
+                    if (issue != null) {
+                        selectionIssues.add(issue);
+                        add(allIssues, issue);
+                    }
                 }
             } else if (selection == null) {
                 ObjectNode issue = solverIssues.failure(vn.unicom.thi360.exam.domain.solver.SolveReason.DEADLINE_EXCEEDED,
@@ -142,7 +159,7 @@ final class ExamCheckPathPresenter {
                 selectionIssues.add(issue);
                 add(allIssues, issue);
             }
-            for (ObjectNode issue : structuralIssues) {
+            for (ObjectNode issue : structural) {
                 if (affectsSelection(issue, tuple)) selectionIssues.add(issue);
             }
             boolean selectionError = false, selectionUnconfirmed = false;
@@ -159,17 +176,11 @@ final class ExamCheckPathPresenter {
             if (result.reason() != vn.unicom.thi360.exam.domain.solver.SolveReason.INSUFFICIENT_SOURCE
                     || result.failingQuota() != null || !replacedBySpecificShortage(issue, structuralIssues)) {
                 diagnoseShortage(issue, path.sections());
-                add(allIssues, issue);
+                issue = tsa(issue, path.sections());
+                if (issue != null) add(allIssues, issue);
             }
         }
 
-        Map<String, SectionOnPath> shown = new LinkedHashMap<>();
-        path.sections().forEach(section -> shown.putIfAbsent(section.sectionId(), section));
-        for (List<SubjectPick> tuple : tuples) {
-            for (SubjectPick pick : tuple) {
-                for (SectionOnPath section : pick.resolvedSections()) shown.putIfAbsent(section.sectionId(), section);
-            }
-        }
         // Fetch each source once before resolving warnings, so the compact projection is copied only once.
         for (SectionOnPath section : shown.values()) for (GroupQuota group : section.groups()) sources.pool(group);
         Map<String, QuestionSourcePort.Candidate> served = new LinkedHashMap<>();
@@ -209,7 +220,7 @@ final class ExamCheckPathPresenter {
                 for (GroupQuota group : entry.getValue()) {
                     int required = group.kind() == GroupQuota.GroupKind.SET ? fixedCount(group)
                             : group.questionCount() == null ? Math.max(0, sectionCount - fixed) : group.questionCount();
-                    ObjectNode row = block(info, block, group, required, allIssues);
+                    ObjectNode row = block(info, section, block, group, required, allIssues);
                     if (combined == null) combined = row;
                     else {
                         combined.put("required", combined.path("required").asInt() + required);
@@ -343,7 +354,7 @@ final class ExamCheckPathPresenter {
         }
     }
 
-    private ObjectNode block(SectionInfo info, QuestionBlock block, GroupQuota group, int required,
+    private ObjectNode block(SectionInfo info, SectionOnPath section, QuestionBlock block, GroupQuota group, int required,
                              Map<String, ObjectNode> pathIssues) {
         ObjectNode out = mapper.createObjectNode();
         out.put("partId", info.part.id()); out.put("partName", info.part.name());
@@ -384,7 +395,8 @@ final class ExamCheckPathPresenter {
                         long singles = sources.singles(group);
                         if (singles >= 0) issue.put("availableSingles", singles);
                     }
-                    addBlockIssue(pathIssues, blockIssues, issue);
+                    issue = tsa(issue, List.of(section));
+                    if (issue != null) addBlockIssue(pathIssues, blockIssues, issue);
                 }
             }
         }
@@ -657,4 +669,176 @@ final class ExamCheckPathPresenter {
         return group.questionCount() == null ? 0 : group.questionCount();
     }
     private record SectionInfo(ExamPart part, String optionId, ExamSection section) { }
+
+    private static final Set<String> ROW_SHORTAGES = Set.of("CELL_SHORTAGE", "SET_SHORTAGE", "SLOT_SOURCE_SHORTAGE",
+            "ITEM_SHAPE_SHORTAGE", "ANSWER_FORMAT_SHORTAGE", "CHILD_CONDITION_SHORTAGE", "AUDIO_SHORTAGE", "POINTS_SHORTAGE");
+
+    /**
+     * The shortages of a kind with structure rules in its own codes (plan T11): a row's in ROW_SHORTAGE, rows that
+     * share one short source in SHARED_SOURCE_SHORTAGE, and the counts of the TSA quota the solver blamed. A row that
+     * waits for MAPID reports MAPID_PENDING only (one issue per row), so its shortage is dropped: null.
+     */
+    private ObjectNode tsa(ObjectNode issue, java.util.Collection<SectionOnPath> onPath) {
+        if (structureRules == null) return issue;
+        String code = issue.path("code").asText();
+        SectionOnPath section = sectionOf(issue, onPath);
+        SectionInfo info = section == null ? null : sections.get(section.sectionId());
+        if (info == null) return issue;
+        Set<String> waiting = ExamCheckRules.mapidPending(info.section);
+        String blockId = issue.path("blockId").asText(null);
+        if (blockId != null && waiting.contains(blockId)) return null;
+        if ("TOPIC_CELL_SHORTAGE".equals(code) && waiting.contains(issue.path("rowId").asText())) return null;
+        if (ROW_SHORTAGES.contains(code) && blockId != null) {
+            QuestionBlock block = info.section.blocks().stream().filter(b -> blockId.equals(b.id())).findFirst().orElse(null);
+            if (block != null) rowShortage(issue, info, section, block);
+        } else if ("SUBJECT_QUOTA_INFEASIBLE".equals(code) && !issue.hasNonNull("ruleId")
+                && !issue.hasNonNull("dimension")) {
+            sharedSource(issue, info, section);
+        } else if ("TOPIC_CELL_SHORTAGE".equals(code)) {
+            topicCell(issue, section);
+        } else if ("ANSWER_AT_LEAST_SHORTAGE".equals(code)) {
+            answerAtLeast(issue, info, section);
+        } else if ("SET_TOTAL_SHORTAGE".equals(code)) {
+            issue.put("required", section.questionCount() == null ? 0 : section.questionCount());
+        }
+        if (!issue.has("target") && Set.of("ROW_SHORTAGE", "SHARED_SOURCE_SHORTAGE", "TOPIC_CELL_SHORTAGE",
+                "ANSWER_AT_LEAST_SHORTAGE", "SET_TOTAL_SHORTAGE").contains(issue.path("code").asText())) {
+            issues.target(issue, null);
+        }
+        return issue;
+    }
+
+    private SectionOnPath sectionOf(ObjectNode issue, java.util.Collection<SectionOnPath> onPath) {
+        String sectionId = issue.path("sectionId").asText(null);
+        String subjectCode = issue.path("subjectCode").asText(null);
+        for (SectionOnPath section : onPath) {
+            if (sectionId != null ? sectionId.equals(section.sectionId()) : Objects.equals(subjectCode, section.subjectCode())) {
+                return section;
+            }
+        }
+        return null;
+    }
+
+    private List<GroupQuota> groupsOf(SectionOnPath section, String blockId) {
+        return section.groups().stream().filter(group -> blockId.equals(group.slotParent() == null ? group.groupId()
+                : group.slotParent().parentGroupId())).toList();
+    }
+
+    /** A set row counts the sets of its pool, any other row the numbered units it can draw on. */
+    private void rowShortage(ObjectNode issue, SectionInfo info, SectionOnPath section, QuestionBlock block) {
+        issue.put("code", "ROW_SHORTAGE");
+        issue.put("group", "SOURCE");
+        issue.put("sectionId", info.section.id());
+        issue.put("subjectCode", info.section.subjectCode());
+        issue.put("blockName", block.name());
+        List<GroupQuota> groups = groupsOf(section, block.id());
+        if (!groups.isEmpty() && sources.complete(groups)) {
+            boolean set = block.questionType() == vn.unicom.thi360.questionbank.spi.QuestionType.QUESTION_SET;
+            Integer resolved = BlockCounts.resolve(info.section, section.questionCount()).of(block.id());
+            if (set) {
+                issue.put("required", block.setCount() != null ? block.setCount() : resolved == null ? 0 : resolved);
+                issue.put("available", groups.stream().flatMap(group -> sources.pool(group).candidates().stream())
+                        .map(PathCandidate::questionId).distinct().count());
+            } else {
+                issue.put("required", resolved == null ? 0 : resolved);
+                issue.put("available", sources.union(groups).size());
+            }
+        }
+        issues.key(issue);
+        issues.target(issue, null);
+    }
+
+    /**
+     * Rows of single questions that need more questions together than their shared pool holds (Hall's condition on the
+     * pool of one row): the first such row in row order with every row whose pool lies inside its pool.
+     */
+    private void sharedSource(ObjectNode issue, SectionInfo info, SectionOnPath section) {
+        ResolvedCounts counts = BlockCounts.resolve(info.section, section.questionCount());
+        List<QuestionBlock> rows = new ArrayList<>();
+        List<Set<String>> pools = new ArrayList<>();
+        for (QuestionBlock block : info.section.blocks()) {
+            if (Boolean.TRUE.equals(block.omitted()) || block.questionType() == vn.unicom.thi360.questionbank.spi.QuestionType.QUESTION_SET) continue;
+            List<GroupQuota> groups = groupsOf(section, block.id());
+            if (groups.isEmpty()) continue;
+            if (!sources.complete(groups)) return;
+            Set<String> pool = new LinkedHashSet<>();
+            groups.forEach(group -> sources.pool(group).candidates().forEach(candidate -> pool.add(candidate.questionId())));
+            rows.add(block);
+            pools.add(pool);
+        }
+        for (int r = 0; r < rows.size(); r++) {
+            if (pools.get(r).isEmpty()) continue;
+            List<QuestionBlock> sharing = new ArrayList<>();
+            int need = 0;
+            for (int s = 0; s < rows.size(); s++) {
+                if (!pools.get(s).isEmpty() && pools.get(r).containsAll(pools.get(s))) {
+                    sharing.add(rows.get(s));
+                    Integer count = counts.of(rows.get(s).id());
+                    need += count == null ? 0 : count;
+                }
+            }
+            if (sharing.size() < 2 || need <= pools.get(r).size()) continue;
+            issue.put("code", "SHARED_SOURCE_SHORTAGE");
+            issue.put("sectionId", info.section.id());
+            issue.put("subjectCode", info.section.subjectCode());
+            issue.putNull("blockId");
+            issue.putNull("blockName");
+            issue.put("required", need);
+            issue.put("available", pools.get(r).size());
+            ArrayNode ids = issue.putArray("blockIds");
+            sharing.forEach(block -> ids.add(block.id()));
+            issues.key(issue);
+            issue.put("key", issue.path("key").asText() + "|rows:" + String.join(",",
+                    sharing.stream().map(QuestionBlock::id).toList()));
+            issues.target(issue, null);
+            return;
+        }
+    }
+
+    /**
+     * The blamed cell with every Required cell whose matching units all match it too: together they need the sum of
+     * their minimums from the units of the blamed cell (two rows on one node and difficulty need two questions).
+     */
+    private void topicCell(ObjectNode issue, SectionOnPath section) {
+        String id = issue.path("rowId").asText() + "/" + issue.path("difficultyCode").asText();
+        var cells = section.subjectQuota().topicMatrix();
+        var blamed = cells.stream().filter(cell -> cell.id().equals(id)).findFirst().orElse(null);
+        if (blamed == null || !sources.complete(section.groups())) return;
+        List<CountingUnit> units = sources.union(section.groups());
+        Set<Integer> matching = matching(blamed, units);
+        int need = 0;
+        Set<String> rowIds = new LinkedHashSet<>();
+        for (var cell : cells) {
+            Set<Integer> own = cell.id().equals(id) ? matching : matching(cell, units);
+            if (cell.min() <= 0 || !matching.containsAll(own) || !cell.id().equals(id) && own.isEmpty()) continue;
+            need += cell.min();
+            rowIds.add(cell.rowId());
+        }
+        issue.put("required", need);
+        issue.put("available", matching.size());
+        ArrayNode ids = issue.putArray("rowIds");
+        rowIds.forEach(ids::add);
+    }
+
+    private static Set<Integer> matching(vn.unicom.thi360.exam.domain.solver.TopicCell cell, List<CountingUnit> units) {
+        Set<Integer> found = new LinkedHashSet<>();
+        for (int i = 0; i < units.size(); i++) if (cell.matches(units.get(i))) found.add(i);
+        return found;
+    }
+
+    private void answerAtLeast(ObjectNode issue, SectionInfo info, SectionOnPath section) {
+        var quotas = info.section.answerQuotas();
+        if (quotas == null) return;
+        int count = section.questionCount() == null ? 0 : section.questionCount();
+        AnswerQuotaPlan.Result resolved = ExamCheckQuantities.resolveAnswerQuotas(quotas,
+                AnswerQuotaRoute.of(quotas, structureRules), count);
+        if (resolved == null || resolved.error() != null) return;
+        for (AnswerQuotaPlan.ResolvedAnswerQuota item : resolved.items()) {
+            if (!item.key().equals(issue.path("answerType").asText())) continue;
+            issue.put("required", item.required());
+            if (sources.complete(section.groups())) {
+                issue.put("available", rowHave(item, section, sources.union(section.groups())));
+            }
+        }
+    }
 }

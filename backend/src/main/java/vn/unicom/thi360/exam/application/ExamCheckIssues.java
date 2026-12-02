@@ -53,6 +53,17 @@ final class ExamCheckIssues {
         return issue;
     }
 
+    /** The target of a TSA issue (plan T11): where it points, from its own location fields. */
+    ObjectNode target(ObjectNode issue, Integer position) {
+        ObjectNode target = mapper.createObjectNode();
+        for (String field : List.of("partId", "sectionId", "blockId", "rowId")) {
+            if (issue.hasNonNull(field)) target.set(field, issue.get(field));
+        }
+        if (position != null) target.put("position", position);
+        issue.set("target", target);
+        return issue;
+    }
+
     private static String text(ObjectNode issue, String field) {
         return issue.path(field).isNull() || issue.path(field).isMissingNode() ? "" : issue.path(field).asText();
     }
