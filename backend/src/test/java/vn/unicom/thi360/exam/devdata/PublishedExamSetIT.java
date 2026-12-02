@@ -369,6 +369,11 @@ class PublishedExamSetIT extends AbstractIntegrationTest {
             if (!"MAIN".equals(exam.purpose())) {
                 continue;
             }
+            if ("TSA".equals(exam.kind())) {
+                assertThat(exam.miniCode()).as("TSA exam %s has no mini", exam.code()).isNull();
+                assertThat(count("SELECT count(*) FROM exam.exam WHERE code = '" + exam.code() + "-MINI'")).isZero();
+                continue;
+            }
             boolean locked = jdbc.queryForObject("SELECT fixed_counts OR fixed_block_counts FROM exam.exam_template "
                     + "WHERE code = ?", Boolean.class, exam.template());
             if (locked) {
@@ -431,6 +436,24 @@ class PublishedExamSetIT extends AbstractIntegrationTest {
                 .flatMap(part -> part.sections().stream()).map(PublishedExamPort.Section::audioRequirement)
                 .collect(Collectors.toSet());
         assertThat(audio).contains("REQUIRED", "FORBIDDEN");
+    }
+
+    @Test
+    void tsaExamsArePublished() {
+        record Expect(String exam, int parts, int questions) { }
+        for (Expect expect : List.of(
+                new Expect("DS-TSA-FULL", 3, 100),
+                new Expect("DS-TSA-PART-READING", 1, 20),
+                new Expect("DS-TSA-SUBJECT-HOA", 1, 13))) {
+            ServingExam serving = serving(expect.exam());
+            assertThat(serving.status()).as(expect.exam()).isEqualTo("PUBLISHED");
+            assertThat(serving.version().kindCode()).as(expect.exam()).isEqualTo("TSA");
+            assertThat(serving.version().parts()).as(expect.exam()).hasSize(expect.parts());
+            var path = serving.servingPaths().getFirst();
+            assertThat(path.questionCount()).as("questions of %s", expect.exam()).isEqualTo(expect.questions());
+            assertThat(path.maxPoints()).as("points of %s", expect.exam())
+                    .isEqualByComparingTo(BigDecimal.valueOf(expect.questions()));
+        }
     }
 
     @Test

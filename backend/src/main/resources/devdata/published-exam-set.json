@@ -45,6 +45,13 @@
   "voucherExam": "DS-HSA-MATH-VOUCHER",
   "scoreOnlyExam": "DS-HSA-MATH-SCORE-ONLY",
   "reviewExam": "DS-HSA-REVIEW",
+  "tsa": {
+    "fullExam": "DS-TSA-FULL",
+    "readingExam": "DS-TSA-PART-READING",
+    "hoaExam": "DS-TSA-SUBJECT-HOA",
+    "functionBranch": "DS-TSA-HAM-SO",
+    "questionPrefix": "DS-Q-TSA-"
+  },
   "imageQuestion": {
     "examCode": "DS-HSA-SUBJECT-TOAN",
     "questionCode": "DS-Q-IMAGE-001",
@@ -954,6 +961,66 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 39000,
+        "attemptsGranted": 3,
+        "resultView": "SCORE_AND_ANSWERS"
+      }
+    },
+    {
+      "code": "DS-TSA-FULL",
+      "productCode": "DS-TSA-FULL",
+      "name": "TSA đầy đủ (bộ dữ liệu)",
+      "kind": "TSA",
+      "scope": "FULL",
+      "partCode": null,
+      "subjectCode": null,
+      "template": "TSA_FULL",
+      "buildMode": "STANDARD",
+      "durationMinutes": null,
+      "size": "FULL",
+      "purpose": "MAIN",
+      "miniCode": null,
+      "listing": {
+        "priceVnd": 199000,
+        "attemptsGranted": 3,
+        "resultView": "SCORE_AND_ANSWERS"
+      }
+    },
+    {
+      "code": "DS-TSA-PART-READING",
+      "productCode": "DS-TSA-PART-READING",
+      "name": "TSA theo phần Đọc hiểu (bộ dữ liệu)",
+      "kind": "TSA",
+      "scope": "PART",
+      "partCode": "READING",
+      "subjectCode": null,
+      "template": "TSA_PART_READING",
+      "buildMode": "STANDARD",
+      "durationMinutes": null,
+      "size": "FULL",
+      "purpose": "MAIN",
+      "miniCode": null,
+      "listing": {
+        "priceVnd": 79000,
+        "attemptsGranted": 3,
+        "resultView": "SCORE_AND_ANSWERS"
+      }
+    },
+    {
+      "code": "DS-TSA-SUBJECT-HOA",
+      "productCode": "DS-TSA-SUBJECT-HOA",
+      "name": "TSA theo môn Hóa học (bộ dữ liệu)",
+      "kind": "TSA",
+      "scope": "SUBJECT",
+      "partCode": null,
+      "subjectCode": "HOA",
+      "template": "TSA_SUBJECT_HOA",
+      "buildMode": "STANDARD",
+      "durationMinutes": 20,
+      "size": "FULL",
+      "purpose": "MAIN",
+      "miniCode": null,
+      "listing": {
+        "priceVnd": 49000,
         "attemptsGranted": 3,
         "resultView": "SCORE_AND_ANSWERS"
       }

@@ -169,6 +169,15 @@ public class PublishedExamSetBuilder {
         if (def.review()) {
             overview = List.of(new ExamOverviewRequest.Row(firstPartId(def.template()), null, null, null,
                     def.mini() ? MINI_REVIEW_QUESTIONS : 10, minutes, null));
+        } else if (minutes != null && def.template() != null) {
+            ExamTemplate template = templates.findActive(def.template());
+            if (template != null && "PER_PART".equals(template.getTiming())
+                    && template.getStructure().path("parts").size() == 1
+                    && template.getStructure().path("parts").get(0).path("durationMinutes").isNull()) {
+                overview = List.of(new ExamOverviewRequest.Row(
+                        template.getStructure().path("parts").get(0).path("id").asText(),
+                        null, null, null, null, minutes, null));
+            }
         }
         ExamDetailResponse created = exams.createExam(key("create", def), new CreateExamRequest(def.kind(), def.scope(),
                 def.partCode(), def.subjectCode(), def.code(), def.name(), minutes, null, def.name(), null,

@@ -7,8 +7,11 @@ import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -25,7 +28,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.identity.spi.UserDirectory;
 import vn.unicom.thi360.questionbank.api.BulkQuestionStatusRequest;
-import vn.unicom.thi360.questionbank.api.QuestionAssetUploadResponse;
 import vn.unicom.thi360.questionbank.api.QuestionDetail;
 import vn.unicom.thi360.questionbank.api.SaveQuestionRequest;
 import vn.unicom.thi360.questionbank.application.DevQuestionAssetSeeder;
@@ -114,7 +116,7 @@ public class PublishedQuestionPoolBuilder {
         List<PoolSpec> specs = specs();
         int present = 0;
         UUID audio = specs.stream().anyMatch(spec -> spec.audio) ? ensureAudio() : null;
-        var chunksBySubject = new java.util.LinkedHashMap<String, List<Runnable>>();
+        var chunksBySubject = new LinkedHashMap<String, List<Runnable>>();
         int created = 0;
         for (PoolSpec spec : specs) {
             List<Integer> missing = new ArrayList<>();
@@ -130,6 +132,30 @@ public class PublishedQuestionPoolBuilder {
                 chunksBySubject.computeIfAbsent(spec.subject, ignored -> new ArrayList<>())
                         .add(() -> transaction.executeWithoutResult(status -> createChunk(spec, chunk, audio)));
                 created += chunk.size();
+            }
+        }
+        List<TsaQuestionPool.TsaQuestion> tsaMissing = new ArrayList<>();
+        for (TsaQuestionPool.TsaQuestion q : TsaQuestionPool.all()) {
+            if (existing.contains(q.code())) {
+                present++;
+            } else {
+                tsaMissing.add(q);
+            }
+        }
+        if (!tsaMissing.isEmpty()) {
+            Map<String, UUID> knowledgeByCode = loadKnowledgeIds();
+            Map<String, List<TsaQuestionPool.TsaQuestion>> tsaBySubject = new LinkedHashMap<>();
+            for (TsaQuestionPool.TsaQuestion q : tsaMissing) {
+                tsaBySubject.computeIfAbsent(q.subject(), ignored -> new ArrayList<>()).add(q);
+            }
+            for (var entry : tsaBySubject.entrySet()) {
+                List<TsaQuestionPool.TsaQuestion> list = entry.getValue();
+                for (int from = 0; from < list.size(); from += CHUNK) {
+                    List<TsaQuestionPool.TsaQuestion> chunk = list.subList(from, Math.min(list.size(), from + CHUNK));
+                    chunksBySubject.computeIfAbsent(entry.getKey(), ignored -> new ArrayList<>())
+                            .add(() -> transaction.executeWithoutResult(status -> createTsaChunk(chunk, knowledgeByCode)));
+                    created += chunk.size();
+                }
             }
         }
         List<Runnable> subjects = new ArrayList<>();
@@ -202,14 +228,40 @@ public class PublishedQuestionPoolBuilder {
     }
 
     private void createChunk(PoolSpec spec, List<Integer> chunk, UUID audioId) {
-        List<UUID> ids = new ArrayList<>();
+        List<SaveQuestionRequest> requests = new ArrayList<>(chunk.size());
         for (int n : chunk) {
-            QuestionDetail detail = questions.create(UUID.randomUUID().toString(), request(spec, n, audioId));
-            ids.add(detail.summary().id());
+            requests.add(request(spec, n, audioId));
+        }
+        createReadyChunk(requests, "Sample questions of " + spec.family + " are not ready: ");
+    }
+
+    private Map<String, UUID> loadKnowledgeIds() {
+        Map<String, UUID> map = new HashMap<>();
+        jdbc.query(
+                "SELECT code_normalized, id FROM catalog.catalog_item "
+                        + "WHERE group_id = '00000000-0000-7000-8100-000000000009' AND status = 1",
+                rs -> {
+                    map.put(rs.getString("code_normalized"), rs.getObject("id", UUID.class));
+                });
+        return map;
+    }
+
+    private void createTsaChunk(List<TsaQuestionPool.TsaQuestion> chunk, Map<String, UUID> knowledgeByCode) {
+        List<SaveQuestionRequest> requests = new ArrayList<>(chunk.size());
+        for (TsaQuestionPool.TsaQuestion q : chunk) {
+            requests.add(TsaQuestionPool.toRequest(q, knowledgeByCode));
+        }
+        createReadyChunk(requests, "TSA sample questions are not ready: ");
+    }
+
+    private void createReadyChunk(List<SaveQuestionRequest> requests, String failurePrefix) {
+        List<UUID> ids = new ArrayList<>(requests.size());
+        for (SaveQuestionRequest req : requests) {
+            ids.add(questions.create(UUID.randomUUID().toString(), req).summary().id());
         }
         var result = questions.bulkReady(UUID.randomUUID().toString(), new BulkQuestionStatusRequest(ids));
         if (!result.skipped().isEmpty()) {
-            throw new IllegalStateException("Sample questions of " + spec.family + " are not ready: " + result.skipped());
+            throw new IllegalStateException(failurePrefix + result.skipped());
         }
     }
 
