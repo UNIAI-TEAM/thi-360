@@ -25,10 +25,11 @@ import vn.unicom.thi360.exam.domain.TopicMatrixRow;
 import vn.unicom.thi360.exam.domain.UnresolvedNode;
 
 /**
- * Turns the MAPID codes a template names ({@code unresolved}) into the node ids of this environment, within the trees
- * of the template subjects (plan B1, P-4). Called once by {@code ExamTemplateService.templateDocument} for every path
- * that takes a template as the working document; never on a stored document. A code with no active node in the tree of
- * its section's subject stays in {@code unresolved}, so nothing of the template is lost (spec R-6).
+ * Turns the MAPID codes a template names ({@code unresolved}) into the node ids of this environment, within the tree
+ * of each section's subject (plan B1, P-4). Called once by {@code ExamTemplateService.templateDocument} for every path
+ * that takes a template as the working document, and once per template list; never on a stored document. A code with
+ * no active node in the tree of its section's subject stays in {@code unresolved}, so nothing of the template is lost
+ * (spec R-6).
  */
 @Component
 public class TemplateMapidResolver {
@@ -48,29 +49,41 @@ public class TemplateMapidResolver {
         this(null);
     }
 
-    public ExamStructureDocument resolve(ExamStructureDocument doc, Set<String> kindSubjects) {
-        Map<String, Set<String>> codesBySubject = codesBySubject(doc, kindSubjects);
-        if (codesBySubject.isEmpty()) {
-            return doc;
-        }
-        Map<String, Map<String, UUID>> nodesBySubject = nodesBySubject(codesBySubject);
-        return new ExamStructureDocument(
-                doc.parts().stream().map(part -> resolvePart(part, nodesBySubject)).toList(), doc.examQuotas());
+    public ExamStructureDocument resolve(ExamStructureDocument doc) {
+        return resolveAll(List.of(doc)).getFirst();
     }
 
-    private static Map<String, Set<String>> codesBySubject(ExamStructureDocument doc, Set<String> kindSubjects) {
+    /** One catalog read for all the documents (UNI-3009); a document that names no code comes back as given. */
+    public List<ExamStructureDocument> resolveAll(List<ExamStructureDocument> docs) {
+        List<Map<String, Set<String>>> codes = docs.stream().map(TemplateMapidResolver::codesBySubject).toList();
+        Map<String, Set<String>> wanted = new HashMap<>();
+        codes.forEach(named -> named.forEach((subject, set) ->
+                wanted.computeIfAbsent(subject, key -> new LinkedHashSet<>()).addAll(set)));
+        if (wanted.isEmpty()) {
+            return docs;
+        }
+        Map<String, Map<String, UUID>> nodesBySubject = nodesBySubject(wanted);
+        List<ExamStructureDocument> resolved = new ArrayList<>(docs.size());
+        for (int i = 0; i < docs.size(); i++) {
+            ExamStructureDocument doc = docs.get(i);
+            resolved.add(codes.get(i).isEmpty() ? doc : new ExamStructureDocument(
+                    doc.parts().stream().map(part -> resolvePart(part, nodesBySubject)).toList(), doc.examQuotas()));
+        }
+        return resolved;
+    }
+
+    private static Map<String, Set<String>> codesBySubject(ExamStructureDocument doc) {
         Map<String, Set<String>> codes = new HashMap<>();
         for (ExamPart part : doc.parts()) {
-            part.sections().forEach(section -> collect(section, kindSubjects, codes));
-            part.subjectPool().forEach(section -> collect(section, kindSubjects, codes));
-            part.options().forEach(option -> option.sections()
-                    .forEach(section -> collect(section, kindSubjects, codes)));
+            part.sections().forEach(section -> collect(section, codes));
+            part.subjectPool().forEach(section -> collect(section, codes));
+            part.options().forEach(option -> option.sections().forEach(section -> collect(section, codes)));
         }
         return codes;
     }
 
-    private static void collect(ExamSection section, Set<String> kindSubjects, Map<String, Set<String>> codes) {
-        if (section.subjectCode() == null || !kindSubjects.contains(section.subjectCode())) {
+    private static void collect(ExamSection section, Map<String, Set<String>> codes) {
+        if (section.subjectCode() == null) {
             return;
         }
         List<UnresolvedNode> named = new ArrayList<>();
@@ -80,7 +93,7 @@ public class TemplateMapidResolver {
                 .add(node.code()));
     }
 
-    /** One read of the active tree and one of its subject links per document, whatever the number of codes. */
+    /** One read of the active tree and one of its subject links, whatever the number of documents and codes. */
     private Map<String, Map<String, UUID>> nodesBySubject(Map<String, Set<String>> codesBySubject) {
         Set<String> wanted = new HashSet<>();
         codesBySubject.values().forEach(codes -> codes.forEach(code -> wanted.add(normalized(code))));

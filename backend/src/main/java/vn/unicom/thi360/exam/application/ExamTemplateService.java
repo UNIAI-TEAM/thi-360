@@ -2,18 +2,15 @@ package vn.unicom.thi360.exam.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.exam.api.ExamTemplateResponse;
 import vn.unicom.thi360.exam.domain.BlockCounts;
-import vn.unicom.thi360.exam.domain.ExamPart;
-import vn.unicom.thi360.exam.domain.ExamPartOption;
 import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.ExamStructureCodec;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
@@ -26,6 +23,9 @@ import vn.unicom.thi360.exam.infrastructure.ExamTemplateRepository;
 /** Đọc nguyên mẫu cấu trúc (exam_template) và chọn mẫu khớp phạm vi (spec 5.2). */
 @Service
 public class ExamTemplateService {
+
+    /** Jackson builds the deserializers of the structure records once per mapper, so every summary shares this one. */
+    private static final ExamStructureCodec SUMMARY_CODEC = new ExamStructureCodec(new ObjectMapper());
 
     private final ExamTemplateRepository templateRepository;
     private final ExamStructureCodec codec;
@@ -45,39 +45,30 @@ public class ExamTemplateService {
 
     /**
      * A template taken as a working document: its MAPID codes resolved once (plan B1 "Điểm móc"). Every path that
-     * creates, re-scopes or reloads an exam from a template, and the template GET, read it here; paths that only
-     * compare or hash a template read the raw JSON.
+     * creates, re-scopes or reloads an exam from a template reads it here, and {@link #listExamTemplates} resolves the
+     * templates it lists together; paths that only compare or hash a template read the raw JSON.
      */
     public ExamStructureDocument templateDocument(ExamTemplate template) {
-        return resolved(codec.read(template.getStructure()), template);
+        return mapidResolver.resolve(codec.read(template.getStructure()));
     }
 
-    private ExamStructureDocument resolved(ExamStructureDocument doc, ExamTemplate template) {
-        return mapidResolver.resolve(doc, subjects(doc, template.getSubjectCode()));
-    }
-
-    private static Set<String> subjects(ExamStructureDocument doc, String templateSubject) {
-        Set<String> codes = new LinkedHashSet<>();
-        if (templateSubject != null) codes.add(templateSubject);
-        for (ExamPart part : doc.parts()) {
-            part.sections().stream().map(ExamSection::subjectCode).forEach(codes::add);
-            part.subjectPool().stream().map(ExamSection::subjectCode).forEach(codes::add);
-            for (ExamPartOption option : part.options()) {
-                option.sections().stream().map(ExamSection::subjectCode).forEach(codes::add);
-            }
-        }
-        codes.remove(null);
-        return Set.copyOf(codes);
-    }
-
-    /** Toàn bộ mẫu (màn tra cứu nguyên mẫu); mới nhất theo năm cấu trúc trước. */
+    /**
+     * Mẫu của màn tra cứu nguyên mẫu, sắp theo mã; {@code kindCode}, {@code subjectCode} lọc không phân biệt hoa thường
+     * trước khi giải MAPID, nên mẫu bị lọc ra không đọc danh mục.
+     */
     @Transactional(readOnly = true)
-    public List<ExamTemplateResponse> listExamTemplates() {
-        List<ExamTemplateResponse> out = new ArrayList<>();
-        for (ExamTemplate t : templateRepository.findAll()) {
-            out.add(toResponse(t));
+    public List<ExamTemplateResponse> listExamTemplates(String kindCode, String subjectCode) {
+        List<ExamTemplate> templates = templateRepository.findAll().stream()
+                .filter(t -> kindCode == null || kindCode.equalsIgnoreCase(t.getKindCode()))
+                .filter(t -> subjectCode == null || subjectCode.equalsIgnoreCase(t.getSubjectCode()))
+                .sorted(Comparator.comparing(ExamTemplate::getCode))
+                .toList();
+        List<ExamStructureDocument> raw = templates.stream().map(t -> codec.read(t.getStructure())).toList();
+        List<ExamStructureDocument> resolved = mapidResolver.resolveAll(raw);
+        List<ExamTemplateResponse> out = new ArrayList<>(templates.size());
+        for (int i = 0; i < templates.size(); i++) {
+            out.add(toResponse(templates.get(i), raw.get(i), resolved.get(i)));
         }
-        out.sort(Comparator.comparing(ExamTemplateResponse::code));
         return out;
     }
 
@@ -187,9 +178,7 @@ public class ExamTemplateService {
                 .thenComparing(byYear).thenComparing(ExamTemplate::getCode)).orElseThrow();
     }
 
-    ExamTemplateResponse toResponse(ExamTemplate t) {
-        ExamStructureDocument raw = codec.read(t.getStructure());
-        ExamStructureDocument resolved = resolved(raw, t);
+    private ExamTemplateResponse toResponse(ExamTemplate t, ExamStructureDocument raw, ExamStructureDocument resolved) {
         // A template the resolver leaves as read goes out byte for byte as stored.
         JsonNode structure = resolved.equals(raw) ? t.getStructure() : codec.write(resolved);
         return new ExamTemplateResponse(
@@ -254,12 +243,11 @@ public class ExamTemplateService {
 
     private static void addSectionBlockCounts(JsonNode sections, java.util.Map<String, Integer> counts) {
         if (!sections.isArray()) return;
-        ExamStructureCodec codec = new ExamStructureCodec(new ObjectMapper());
         for (JsonNode sectionNode : sections) {
             if (!sectionNode.isObject()) continue;
-            var wrapper = new ObjectMapper().createObjectNode();
+            var wrapper = JsonNodeFactory.instance.objectNode();
             wrapper.putArray("parts").addObject().putArray("sections").add(sectionNode);
-            ExamSection section = codec.read(wrapper).parts().getFirst().sections().getFirst();
+            ExamSection section = SUMMARY_CODEC.read(wrapper).parts().getFirst().sections().getFirst();
             ResolvedCounts resolved = BlockCounts.resolve(section, null);
             for (QuestionBlock block : section.blocks()) {
                 if (Boolean.TRUE.equals(block.omitted())) continue;
@@ -274,12 +262,11 @@ public class ExamTemplateService {
 
     private static void addDirectBlockCounts(JsonNode blocks, java.util.Map<String, Integer> counts) {
         if (!blocks.isArray() || blocks.isEmpty()) return;
-        ObjectMapper mapper = new ObjectMapper();
-        var wrapper = mapper.createObjectNode();
+        var wrapper = JsonNodeFactory.instance.objectNode();
         var sectionNode = wrapper.putArray("parts").addObject().putArray("sections").addObject();
         sectionNode.put("id", "_direct");
         sectionNode.set("blocks", blocks);
-        ExamSection section = new ExamStructureCodec(mapper).read(wrapper).parts().getFirst().sections().getFirst();
+        ExamSection section = SUMMARY_CODEC.read(wrapper).parts().getFirst().sections().getFirst();
         ResolvedCounts resolved = BlockCounts.resolve(section, null);
         for (QuestionBlock block : section.blocks()) {
             if (Boolean.TRUE.equals(block.omitted())) continue;

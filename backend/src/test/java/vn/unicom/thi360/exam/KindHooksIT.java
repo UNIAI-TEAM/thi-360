@@ -2,8 +2,10 @@ package vn.unicom.thi360.exam;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -225,7 +227,7 @@ class KindHooksIT extends AbstractIntegrationTest {
                 .put("scope", "FULL")
                 .put("code", "HK-HSA-" + UUID.randomUUID().toString().substring(0, 8))
                 .put("name", "Hooks HSA"));
-        verify(mapidResolver, times(1)).resolve(any(), any());
+        verify(mapidResolver, times(1)).resolve(any());
 
         reset(mapidResolver);
         mockMvc.perform(patch("/api/v1/admin/exams/{id}", hsaId)
@@ -237,7 +239,7 @@ class KindHooksIT extends AbstractIntegrationTest {
                                 .put("partCode", "TOAN")
                                 .toString()))
                 .andExpect(status().isOk());
-        verify(mapidResolver, times(1)).resolve(any(), any());
+        verify(mapidResolver, times(1)).resolve(any());
 
         reset(mapidResolver);
         mockMvc.perform(patch("/api/v1/admin/exams/{id}", hsaId)
@@ -249,7 +251,7 @@ class KindHooksIT extends AbstractIntegrationTest {
                                 .put("subjectCode", "TOAN")
                                 .toString()))
                 .andExpect(status().isOk());
-        verify(mapidResolver, times(1)).resolve(any(), any());
+        verify(mapidResolver, times(1)).resolve(any());
 
         UUID hscaId = createExam(mapper.createObjectNode()
                 .put("kind", "HSCA")
@@ -270,7 +272,7 @@ class KindHooksIT extends AbstractIntegrationTest {
                                 .put("durationMinutes", 30)
                                 .toString()))
                 .andExpect(status().isOk());
-        verify(mapidResolver, times(1)).resolve(any(), any());
+        verify(mapidResolver, times(1)).resolve(any());
 
         JsonNode hsaStruct = structure(hsaId);
         ObjectNode editedParts = (ObjectNode) hsaStruct.path("parts").get(0).deepCopy();
@@ -291,7 +293,7 @@ class KindHooksIT extends AbstractIntegrationTest {
                                 .toString()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("EXAM_OVERVIEW_CONFIRM"));
-        verify(mapidResolver, times(1)).resolve(any(), any());
+        verify(mapidResolver, times(1)).resolve(any());
 
         reset(mapidResolver);
         mockMvc.perform(post("/api/v1/admin/exams/{id}/structure/template", hsaId)
@@ -304,14 +306,15 @@ class KindHooksIT extends AbstractIntegrationTest {
                                 .put("expectedRevision", revisionOf(hsaId))
                                 .toString()))
                 .andExpect(status().isOk());
-        verify(mapidResolver, times(1)).resolve(any(), any());
+        verify(mapidResolver, times(1)).resolve(any());
 
         Integer totalTemplates = jdbc.queryForObject("SELECT COUNT(*) FROM exam.exam_template", Integer.class);
         assertThat(totalTemplates).isNotNull().isPositive();
         reset(mapidResolver);
         mockMvc.perform(get("/api/v1/admin/exam-templates").with(asUser(Permissions.EXAM_VIEW)))
                 .andExpect(status().isOk());
-        verify(mapidResolver, times(totalTemplates)).resolve(any(), any());
+        verify(mapidResolver, times(1)).resolveAll(argThat(docs -> docs.size() == totalTemplates));
+        verify(mapidResolver, never()).resolve(any());
 
         JsonNode reloadedStruct = structure(hsaId);
         reset(mapidResolver);

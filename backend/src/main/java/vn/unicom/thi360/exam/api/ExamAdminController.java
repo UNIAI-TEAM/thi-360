@@ -73,10 +73,7 @@ public class ExamAdminController {
     @Operation(summary = "Danh sách mẫu cấu trúc")
     public List<ExamTemplateResponse> listTemplates(@RequestParam(required = false) String kind,
             @RequestParam(required = false) String subjectCode) {
-        return templates.listExamTemplates().stream()
-                .filter(t -> kind == null || kind.equalsIgnoreCase(t.kindCode()))
-                .filter(t -> subjectCode == null || subjectCode.equalsIgnoreCase(t.subjectCode()))
-                .toList();
+        return templates.listExamTemplates(kind, subjectCode);
     }
 
     @GetMapping("/exams/suggested-code")
