@@ -12,7 +12,7 @@ import { AudioChip, sectionAudio } from "../components/block-row-metrics";
 import { ExamName, labelBeforeName, richNodes } from "../components/exam-review-shared";
 import { KnowledgeScopeField } from "../components/knowledge-scope-field";
 import { MapidLegacyNotice, MapidSection } from "../components/mapid-section";
-import { ScrollableTable } from "../components/scrollable-table";
+import { FRAME_WIDE_CELL, ScrollableTable } from "../components/scrollable-table";
 import { EXAMS_QUERY_KEYS } from "../keys";
 import { AddRowButton } from "../components/add-row-button";
 import { findSection } from "../components/exam-structure-draft";
@@ -575,44 +575,46 @@ export function RowListForm({
                         )}
                         {isOpen && editing && editingIndex >= 0 && (
                           <tr data-form-row-editor-row={block.id}>
-                            <td colSpan={columns} className="border-b border-border bg-subtle/35 p-3 sm:p-4">
-                              <RowEditor
-                                key={editing.id}
-                                block={editing}
-                                section={section}
-                                kindCode={kindCode}
-                                entry={entry}
-                                position={editingIndex + 1}
-                                total={section.blocks.length}
-                                context={rowContext}
-                                template={template}
-                                axes={axes}
-                                labels={labels}
-                                reference={reference}
-                                topicError={topicError}
-                                onChange={(patch) => onChange((current) => writeRow(current, editing.id, patch))}
-                                onRules={(mapidRules) => onChange((current) => ({ ...current, mapidRules }))}
-                                onClose={closeEditor}
-                                focusNonce={focusNonce}
-                                focusField={focusField}
-                                sectionCount={count}
-                                budgetCount={budgetCount}
-                                rawInputs={rawInputs}
-                                split={splitState(editing, section, entry, rowContext)}
-                                counts={counts}
-                                rules={rules}
-                                RowPanel={panels?.RowPanel}
-                                panelProps={panelProps ?? undefined}
-                                ownsSetEditor={panels?.ownsSetEditor}
-                                onSplit={(parts) => {
-                                  rawInputs.clear(section.id, editing.id, COUNT_FIELD);
-                                  rawInputs.clear(section.id, editing.id, SPLIT_FIELD);
-                                  onChange((current) => {
-                                    const parent = readRow(current, editing.id);
-                                    return parent ? replaceWithSplit(current, parent.id, splitBlock(parent, parts)) : current;
-                                  });
-                                }}
-                              />
+                            <td colSpan={columns} className="border-b border-border bg-subtle/35 p-0">
+                              <div className={cn(FRAME_WIDE_CELL, "p-3 sm:p-4")}>
+                                <RowEditor
+                                  key={editing.id}
+                                  block={editing}
+                                  section={section}
+                                  kindCode={kindCode}
+                                  entry={entry}
+                                  position={editingIndex + 1}
+                                  total={section.blocks.length}
+                                  context={rowContext}
+                                  template={template}
+                                  axes={axes}
+                                  labels={labels}
+                                  reference={reference}
+                                  topicError={topicError}
+                                  onChange={(patch) => onChange((current) => writeRow(current, editing.id, patch))}
+                                  onRules={(mapidRules) => onChange((current) => ({ ...current, mapidRules }))}
+                                  onClose={closeEditor}
+                                  focusNonce={focusNonce}
+                                  focusField={focusField}
+                                  sectionCount={count}
+                                  budgetCount={budgetCount}
+                                  rawInputs={rawInputs}
+                                  split={splitState(editing, section, entry, rowContext)}
+                                  counts={counts}
+                                  rules={rules}
+                                  RowPanel={panels?.RowPanel}
+                                  panelProps={panelProps ?? undefined}
+                                  ownsSetEditor={panels?.ownsSetEditor}
+                                  onSplit={(parts) => {
+                                    rawInputs.clear(section.id, editing.id, COUNT_FIELD);
+                                    rawInputs.clear(section.id, editing.id, SPLIT_FIELD);
+                                    onChange((current) => {
+                                      const parent = readRow(current, editing.id);
+                                      return parent ? replaceWithSplit(current, parent.id, splitBlock(parent, parts)) : current;
+                                    });
+                                  }}
+                                />
+                              </div>
                             </td>
                           </tr>
                         )}
