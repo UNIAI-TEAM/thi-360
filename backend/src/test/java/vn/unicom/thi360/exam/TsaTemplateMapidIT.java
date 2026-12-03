@@ -1,6 +1,10 @@
 package vn.unicom.thi360.exam;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -14,6 +18,7 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,6 +32,7 @@ import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -40,9 +46,11 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.AbstractIntegrationTest;
+import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.exam.tsa.TsaStructureFixtures;
 import vn.unicom.thi360.identity.spi.Permissions;
 
@@ -76,6 +84,7 @@ class TsaTemplateMapidIT extends AbstractIntegrationTest {
     }
 
     @Autowired private ObjectMapper mapper;
+    @MockitoSpyBean private CatalogLookup catalog;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private EntityManager entityManager;
     @Autowired private Flyway flyway;
@@ -244,6 +253,121 @@ class TsaTemplateMapidIT extends AbstractIntegrationTest {
         }
         // FULL 40 + 1 + 35; ba mẫu phần 40, 1, 35; mẫu môn VAN 1, Khoa học 35.
         assertThat(resolved).isEqualTo(188);
+    }
+
+    /** UNI-3009: a template list reads the MAPID tree once at most, and not at all when no listed template names a code. */
+    @ParameterizedTest(name = "[{0}] -> {1}")
+    @CsvSource({"'',1", "?kind=TSA,1", "?kind=tsa&subjectCode=ly,1", "?kind=HSA,0"})
+    @Transactional
+    void aTemplateListReadsTheTreeOnceAtMost(String query, int reads) throws Exception {
+        hideSeededNodes();
+        loadTree();
+        clearInvocations(catalog);
+        perform(get("/api/v1/admin/exam-templates" + query), null).andExpect(status().isOk());
+        verify(catalog, times(reads)).listActiveGroupItems("KNOWLEDGE");
+        verify(catalog, times(reads)).findEffectiveItemRefs(any());
+    }
+
+    /** UNI-3009: the filters run before the MAPID step; a filtered list is still the matching part of the whole one. */
+    @Test
+    @Transactional
+    void aFilteredTemplateListIsTheMatchingPartOfTheWholeList() throws Exception {
+        hideSeededNodes();
+        loadTree();
+        JsonNode all = templates();
+        for (String[] filter : new String[][] {{"HSA", null}, {"tsa", null}, {"Tsa", "ly"}, {null, "TOAN"}}) {
+            var expected = mapper.createArrayNode();
+            all.forEach(template -> {
+                if (matches(template.path("kindCode"), filter[0]) && matches(template.path("subjectCode"), filter[1])) {
+                    expected.add(template);
+                }
+            });
+            var request = get("/api/v1/admin/exam-templates");
+            if (filter[0] != null) request.param("kind", filter[0]);
+            if (filter[1] != null) request.param("subjectCode", filter[1]);
+            assertThat(expected).as(String.join(",", Arrays.asList(filter))).isNotEmpty();
+            assertThat(json(perform(request, null).andExpect(status().isOk())))
+                    .as(String.join(",", Arrays.asList(filter))).isEqualTo(expected);
+        }
+    }
+
+    private static boolean matches(JsonNode value, String filter) {
+        return filter == null || filter.equalsIgnoreCase(value.asText(null));
+    }
+
+    /**
+     * UNI-3009: the kind filter now runs before the MAPID step. A template of another kind whose codes cannot resolve
+     * (a code with no node, a deactivated node) did not change the kind=HSA list before and still does not.
+     */
+    @Test
+    @Transactional
+    void aTemplateOfAnotherKindWithBrokenCodesLeavesTheHsaListAsItWas() throws Exception {
+        hideSeededNodes();
+        loadTree();
+        String before = text(get("/api/v1/admin/exam-templates?kind=HSA"));
+        copyTsaPartMath("UNI3009_BROKEN", "\"code\": \"0D1\"", "\"code\": \"UNI3009-NO-NODE\"");
+        setStatus(jdbc, jdbc.queryForObject("SELECT id FROM catalog.catalog_item WHERE group_id = ? AND code = '2D1'",
+                UUID.class, KNOWLEDGE), INACTIVE);
+        Map<String, List<String>> broken = resolution(listed("UNI3009_BROKEN"));
+        assertThat(broken.get("TOAN/rule/0")).containsExactly("code UNI3009-NO-NODE");
+        assertThat(broken.get("TOAN/rule/21")).containsExactly("code 2D1");
+        assertThat(text(get("/api/v1/admin/exam-templates?kind=HSA"))).isEqualTo(before);
+    }
+
+    /**
+     * UNI-3009, agreed change on the error path: a template that cannot be read or resolved (a code without text, an
+     * unknown mapidMode) fails only the lists that return it. Before, it failed the kind=HSA list as well.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"\"code\": \"0D1\"|\"code\": null",
+            "\"mapidMode\": \"[A-Z_]+\"|\"mapidMode\": \"NOPE\""})
+    @Transactional
+    void aTemplateThatCannotBeResolvedFailsOnlyTheListsThatReturnIt(String pattern, String replacement)
+            throws Exception {
+        String before = text(get("/api/v1/admin/exam-templates?kind=HSA"));
+        copyTsaPartMath("UNI3009_CORRUPT", pattern, replacement);
+        perform(get("/api/v1/admin/exam-templates"), null).andExpect(status().isInternalServerError());
+        perform(get("/api/v1/admin/exam-templates?kind=TSA"), null).andExpect(status().isInternalServerError());
+        assertThat(text(get("/api/v1/admin/exam-templates?kind=HSA"))).isEqualTo(before);
+    }
+
+    private void copyTsaPartMath(String code, String pattern, String replacement) {
+        assertThat(jdbc.update("""
+                INSERT INTO exam.exam_template (code, kind_code, scope, part_code, subject_code, structure_year,
+                    matrix_year, timing, duration_minutes, max_score, expert_note, label, summary, build_mode,
+                    is_default, structure, active, publishable, fixed_counts, fixed_block_counts, omitted_locked)
+                SELECT ?, kind_code, scope, part_code, subject_code, structure_year, matrix_year, timing,
+                    duration_minutes, max_score, expert_note, label, summary, build_mode, false,
+                    regexp_replace(structure::text, ?, ?, 'g')::jsonb, active, publishable, fixed_counts,
+                    fixed_block_counts, omitted_locked
+                FROM exam.exam_template WHERE code = 'TSA_PART_MATH' AND structure::text ~ ?""",
+                code, pattern, replacement, pattern)).isEqualTo(1);
+    }
+
+    private String text(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request)
+            throws Exception {
+        return perform(request, null).andExpect(status().isOk()).andReturn().getResponse()
+                .getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    /** UNI-3009: p50 about 25 ms on cty in develop 6fded378, about 600 ms in 8c3a808e; the bound only catches that. */
+    @Test
+    @Tag("perf")
+    @Transactional
+    void aTemplateListStaysFastOnTheWholeTree() throws Exception {
+        hideSeededNodes();
+        loadTree();
+        for (String query : List.of("", "?kind=HSA", "?kind=TSA")) {
+            long[] millis = new long[25];
+            for (int i = 0; i < millis.length; i++) {
+                long start = System.nanoTime();
+                perform(get("/api/v1/admin/exam-templates" + query), null).andExpect(status().isOk());
+                millis[i] = (System.nanoTime() - start) / 1_000_000;
+            }
+            long[] measured = Arrays.copyOfRange(millis, 5, millis.length);
+            Arrays.sort(measured);
+            assertThat(measured[measured.length / 2]).as("p50 ms of [" + query + "]").isLessThan(250);
+        }
     }
 
     @Test
