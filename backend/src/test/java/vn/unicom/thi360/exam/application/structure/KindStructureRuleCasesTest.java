@@ -1018,7 +1018,7 @@ class KindStructureRuleCasesTest {
     }
 
     private static String readTsaMigrationSql() {
-        String resource = "/db/migration/exam/V202612011601__tsa_kind_profile.sql";
+        String resource = "/db/migration/exam/V202612020131__tsa_kind_profile.sql";
         try (InputStream stream = KindStructureRuleCasesTest.class.getResourceAsStream(resource)) {
             if (stream != null) {
                 return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
@@ -1027,9 +1027,9 @@ class KindStructureRuleCasesTest {
             throw new UncheckedIOException(ex);
         }
         for (Path candidate : List.of(
-                Path.of("src", "main", "resources", "db", "migration", "exam", "V202612011601__tsa_kind_profile.sql"),
+                Path.of("src", "main", "resources", "db", "migration", "exam", "V202612020131__tsa_kind_profile.sql"),
                 Path.of("backend", "src", "main", "resources", "db", "migration", "exam",
-                        "V202612011601__tsa_kind_profile.sql"))) {
+                        "V202612020131__tsa_kind_profile.sql"))) {
             if (Files.isRegularFile(candidate)) {
                 try {
                     return Files.readString(candidate, StandardCharsets.UTF_8);
@@ -1038,6 +1038,6 @@ class KindStructureRuleCasesTest {
                 }
             }
         }
-        throw new IllegalStateException("Could not locate V202612011601__tsa_kind_profile.sql");
+        throw new IllegalStateException("Could not locate V202612020131__tsa_kind_profile.sql");
     }
 }

@@ -240,6 +240,7 @@ T6 điền thân hai lớp đầu, T8 điền thân lớp thứ ba; không task 
 ## B3. Migration, mã sinh và quy ước
 
 - Ba migration, mỗi cái một chủ: danh mục `TSA` (T1, `db/migration/catalog/`), cột `structure_rules` cùng hồ sơ TSA (T1, `db/migration/exam/`), 9 mẫu (T8, sinh bằng `build.mjs`, `db/migration/exam/`). Dấu thời gian lấy lúc mở PR, muộn hơn mọi migration trên `develop` (mốc ở `0a118dd2`: danh mục `V202611301900__hsca_official_name.sql` của #299, exam `V202611200713`); không `outOfOrder`; không sửa migration đã merge.
+- Hai migration T1 đổi số theo UNI-3013: danh mục `V202612020130`, hồ sơ `V202612020131`; cả hai chạy sau `V202612012326` của `develop` và trước bộ mẫu T8 (`V202612020133`).
 - Migration hồ sơ: chèn hồ sơ TSA khi chưa có (`ON CONFLICT DO NOTHING`), rồi chỉ đặt `structure_rules` khi đang `NULL`. Cột của 9 kỳ để `NULL`.
 - Điểm cắm ở form (T9): `row-editor.tsx` và `row-list-form.tsx` gọi `kindPanels[kind][subject]` gồm `SectionHeaderPanel`, `RowPanel`, `rowRules`. T9 đăng ký sẵn năm cặp TSA với thành phần rỗng đặt ở `subject-forms/tsa/{math,reading,science}/index.ts`; T13, T14, T15 mỗi task chỉ sửa thư mục của mình.
 - Luật web của bước 2 là phần tử thêm vào `formBlockingIssues` qua `rowRules`, chạy trên bản đang soạn của mọi môn (D-25); cùng bộ ca với máy chủ.

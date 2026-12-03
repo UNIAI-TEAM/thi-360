@@ -50,7 +50,7 @@ import vn.unicom.thi360.shared.security.TestSecurity;
 class CatalogSystemValuesMigrationIT {
 
     private static final String MIGRATION_SCRIPT = "db/migration/catalog/V202611191822__catalog_system_values.sql";
-    private static final String TSA_MIGRATION_SCRIPT = "db/migration/catalog/V202612011600__tsa_exam_kind.sql";
+    private static final String TSA_MIGRATION_SCRIPT = "db/migration/catalog/V202612020130__tsa_exam_kind.sql";
     private static final String CATALOG_SEED = "db/devdata/R__seed_catalog_dev_data.sql";
     private static final UUID TSA_ID = UUID.fromString("00000000-0000-7000-8400-000000000110");
 

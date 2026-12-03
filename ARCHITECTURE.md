@@ -250,7 +250,7 @@ App ──mọi request sau đó: `Authorization: Bearer <accessToken>`──►
 
 ### 5.10 Luật cấu trúc theo kỳ thi (`structure_rules`)
 
-Nguồn: đặc tả `docs/specs/2026-11-30-dang-de-tsa.md` (R-1 đến R-9), migration `exam/V202612011601__tsa_kind_profile.sql`.
+Nguồn: đặc tả `docs/specs/2026-11-30-dang-de-tsa.md` (R-1 đến R-9), migration `exam/V202612020131__tsa_kind_profile.sql`.
 
 ```
 exam.exam_kind_profile.structure_rules (jsonb, chỉ migration ghi; PUT hồ sơ kỳ không ghi, không xóa)

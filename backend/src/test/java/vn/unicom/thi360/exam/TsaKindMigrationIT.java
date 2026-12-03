@@ -25,15 +25,15 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.AbstractIntegrationTest;
 
 /**
- * T1 (UNI-2941, AC-1): kiểm thử migration danh mục TSA (V202612011600) và hồ sơ TSA kèm structure_rules (V202612011601).
+ * T1 (UNI-2941, AC-1): kiểm thử migration danh mục TSA (V202612020130) và hồ sơ TSA kèm structure_rules (V202612020131).
  */
 @Transactional
 class TsaKindMigrationIT extends AbstractIntegrationTest {
 
     private static final String EXAM_GROUP = "00000000-0000-7000-8100-000000000001";
     private static final String TSA_ID = "00000000-0000-7000-8400-000000000110";
-    private static final String CATALOG_MIGRATION = "db/migration/catalog/V202612011600__tsa_exam_kind.sql";
-    private static final String EXAM_MIGRATION = "db/migration/exam/V202612011601__tsa_kind_profile.sql";
+    private static final String CATALOG_MIGRATION = "db/migration/catalog/V202612020130__tsa_exam_kind.sql";
+    private static final String EXAM_MIGRATION = "db/migration/exam/V202612020131__tsa_kind_profile.sql";
     private static final List<String> NINE_KINDS =
             List.of("HSA", "QDA", "BCA", "VACT", "SPT", "SP2E", "THPTQG", "HSCA", "VSAT");
 

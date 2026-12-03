@@ -2,7 +2,7 @@
 
 > Dành cho người soạn ngân hàng câu hỏi. Kỳ TSA (Đánh giá tư duy ĐH Bách khoa Hà Nội) có ba phần: Tư duy Toán học, Tư duy Đọc hiểu, Tư duy Khoa học (Vật lí, Hóa học, Sinh học).
 >
-> Nguồn: đặc tả `docs/specs/2026-11-30-dang-de-tsa.md` (R-4, R-5, R-7, phụ lục B); bộ mẫu `backend/src/test/resources/templates/tsa.templates.mjs` (nạp bằng `exam/V202612020133__tsa_templates.sql`); luật của kỳ `exam/V202612011601__tsa_kind_profile.sql`. Số liệu dưới đây là của bài **vừa tạo từ mẫu**; quản trị viên sửa được cấu trúc của từng bài.
+> Nguồn: đặc tả `docs/specs/2026-11-30-dang-de-tsa.md` (R-4, R-5, R-7, phụ lục B); bộ mẫu `backend/src/test/resources/templates/tsa.templates.mjs` (nạp bằng `exam/V202612020133__tsa_templates.sql`); luật của kỳ `exam/V202612020131__tsa_kind_profile.sql`. Số liệu dưới đây là của bài **vừa tạo từ mẫu**; quản trị viên sửa được cấu trúc của từng bài.
 
 Trình soạn câu hỏi không biết câu sẽ dùng cho kỳ nào, nên không chặn khi soạn. Câu hoặc chùm sai hình dạng chỉ bị **bộ sinh đề bỏ qua**: kiểm tra toàn bài báo thiếu nguồn, đề không sinh được. Hướng dẫn này nêu những điều để câu được chọn.
 
