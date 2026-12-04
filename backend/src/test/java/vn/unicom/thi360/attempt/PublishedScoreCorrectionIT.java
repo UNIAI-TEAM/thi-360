@@ -1,7 +1,10 @@
 package vn.unicom.thi360.attempt;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -12,12 +15,15 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.ResultActions;
 import vn.unicom.thi360.AbstractKeycloakIntegrationTest;
 import vn.unicom.thi360.attempt.application.AttemptGradingService;
@@ -33,15 +39,18 @@ class PublishedScoreCorrectionIT extends AbstractKeycloakIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired KeycloakIdentityClient identities;
     @Autowired SecurityProperties security;
-    @Autowired AttemptGradingService grading;
+    @MockitoSpyBean AttemptGradingService grading;
     @Autowired OfficialGradeSource grades;
 
     @Test
     void independentApprovalPublishesOnlyIssuedVersionAndReplayRetainsOriginals() throws Exception {
-        Actor maker = actor();
-        Actor reviewer = actor();
-        UUID question = question();
-        UUID a = attempt(question, 1), b = attempt(question, 1), untouched = attempt(question, 2);
+        Actor maker = actor("GRADING.MODIFY");
+        Actor reviewer = actor("GRADING.MODIFY");
+        Actor editor = actor("QUESTION.MODIFY", "QUESTION.VIEW");
+        UUID question = createQuestion(editor);
+        ready(editor, question);
+        UUID a = attempt(question, 1), b = attempt(question, 1);
+        editQuestion(editor, question, false);
         var initial = grades.at(a, java.time.Instant.now()).orElseThrow();
         assertThat(initial.initialIssuance()).isTrue();
         assertThat(initial.previousId()).isNull();
@@ -54,6 +63,12 @@ class PublishedScoreCorrectionIT extends AbstractKeycloakIntegrationTest {
                 "ruleVersion", 2, "evidenceId", UUID.randomUUID())).andExpect(status().isOk())).path("id").asText());
         String entry = "/" + correction;
         call(maker, entry + "/publication", Map.of("version", 0)).andExpect(status().isConflict());
+        var working = response(call(maker, entry + "/preview", Map.of("version", 0)).andExpect(status().isConflict()));
+        assertThat(working.path("code").asText()).isEqualTo("CORRECTION_RULE_UNAVAILABLE");
+        assertThat(publications(correction)).isZero();
+        ready(editor, question);
+        UUID untouched = attempt(question, 2);
+        String approvedRule = publishedSnapshot(question, 2);
         JsonNode preview = response(call(maker, entry + "/preview", Map.of("version", 0)).andExpect(status().isOk()));
         assertThat(preview.path("targets")).hasSize(2);
         var ids = List.of(a, b).stream().sorted().toList();
@@ -73,6 +88,19 @@ class PublishedScoreCorrectionIT extends AbstractKeycloakIntegrationTest {
         assertThat(score(b)).isZero();
         assertThat(publications(correction)).isZero();
 
+        AtomicInteger writes = new AtomicInteger();
+        doAnswer(invocation -> {
+            if (writes.incrementAndGet() == 2) throw new IllegalStateException("Disposable fixture: interrupted publication");
+            return invocation.callRealMethod();
+        }).when(grading).publishCorrection(any(), any(), any());
+        call(maker, entry + "/publication", Map.of("version", 2)).andExpect(status().isInternalServerError());
+        assertThat(publications(correction)).isOne();
+        var retained = db.queryForMap("SELECT id, attempt_id FROM attempt.score_publication WHERE correction_id=?", correction);
+        assertThat(score((UUID) retained.get("attempt_id"))).isEqualByComparingTo("1");
+        assertThat(score(a.equals(retained.get("attempt_id")) ? b : a)).isZero();
+        editQuestion(editor, question, true);
+        ready(editor, question);
+        assertThat(publishedSnapshot(question, 2)).isEqualTo(approvedRule);
         var pool = Executors.newFixedThreadPool(2);
         try {
             Callable<Integer> publish = () -> call(maker, entry + "/publication", Map.of("version", 2))
@@ -83,6 +111,8 @@ class PublishedScoreCorrectionIT extends AbstractKeycloakIntegrationTest {
             pool.shutdownNow();
         }
         assertThat(publications(correction)).isEqualTo(2);
+        assertThat(db.queryForObject("SELECT id FROM attempt.score_publication WHERE correction_id=? AND attempt_id=?",
+                UUID.class, correction, retained.get("attempt_id"))).isEqualTo(retained.get("id"));
         var corrected = grades.at(a, java.time.Instant.now()).orElseThrow();
         assertThat(corrected.previousId()).isEqualTo(initial.id());
         assertThat(corrected.revision()).isEqualTo(initial.revision() + 1);
@@ -122,7 +152,7 @@ class PublishedScoreCorrectionIT extends AbstractKeycloakIntegrationTest {
 
     private record Actor(UUID id, String token) {}
 
-    private Actor actor() throws Exception {
+    private Actor actor(String... permissions) throws Exception {
         String username = "ex." + UUID.randomUUID();
         UUID id = identities.createUser(new KeycloakIdentityClient.CreateUserCommand(
                 username, null, "Exam", "Fixture", "Valid@1234", true, false, true));
@@ -134,10 +164,12 @@ class PublishedScoreCorrectionIT extends AbstractKeycloakIntegrationTest {
         db.update("INSERT INTO identity.role(id,code,code_normalized,name,access) VALUES (?,?,?,?,1)",
                 role, username, username, username);
         db.update("INSERT INTO identity.user_role(user_id,role_id) VALUES (?,?)", id, role);
-        assertThat(db.update("""
-                INSERT INTO identity.role_permission(role_id,permission_id) SELECT ?,id FROM identity.permission
-                WHERE code='GRADING.MODIFY'
-                """, role)).isOne();
+        for (String permission : permissions) {
+            assertThat(db.update("""
+                    INSERT INTO identity.role_permission(role_id,permission_id) SELECT ?,id FROM identity.permission
+                    WHERE code=?
+                    """, role, permission)).isOne();
+        }
         var login = mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsBytes(Map.of("identifier", username, "password", "Valid@1234"))))
                 .andExpect(status().isOk()).andReturn().getResponse();
@@ -156,20 +188,46 @@ class PublishedScoreCorrectionIT extends AbstractKeycloakIntegrationTest {
         return id;
     }
 
-    private UUID question() {
-        UUID id = UUID.randomUUID();
-        UUID subject = db.queryForObject("SELECT id FROM catalog.catalog_item WHERE code='TOAN' LIMIT 1", UUID.class);
-        db.update("""
-                INSERT INTO questionbank.question(id,code,type,status,subject_item_id,current_version_no,points)
-                VALUES (?,?,'SINGLE_CHOICE','READY',?,2,1)
-                """, id, "EX-" + id, subject);
-        for (int version = 1; version <= 2; version++) {
-            db.update("INSERT INTO questionbank.question_version(question_id,version_no,snapshot) VALUES (?,?,?::jsonb)",
-                    id, version, """
-                    {"points":1,"body":{"type":"SINGLE_CHOICE","options":[{"id":"a","correct":%s},{"id":"b","correct":%s}]}}
-                    """.formatted(version == 1, version == 2));
-        }
-        return id;
+    private static final String QUESTIONS = "/api/v1/admin/questions";
+
+    private UUID createQuestion(Actor editor) throws Exception {
+        var result = questionCommand(editor, post(QUESTIONS).header("Idempotency-Key", UUID.randomUUID().toString()),
+                questionBody(true)).andExpect(status().isCreated());
+        return UUID.fromString(response(result).at("/summary/id").asText());
+    }
+
+    private void editQuestion(Actor editor, UUID id, boolean firstCorrect) throws Exception {
+        var body = new java.util.HashMap<>(questionBody(firstCorrect));
+        body.put("expectedRevision", questionRevision(id));
+        questionCommand(editor, put(QUESTIONS + "/{id}", id), body).andExpect(status().isOk());
+    }
+
+    private void ready(Actor editor, UUID id) throws Exception {
+        questionCommand(editor, post(QUESTIONS + "/{id}/ready", id), Map.of("expectedRevision", questionRevision(id)))
+                .andExpect(status().isOk());
+    }
+
+    private ResultActions questionCommand(Actor editor, MockHttpServletRequestBuilder method, Object body) throws Exception {
+        return mockMvc.perform(method.header(HttpHeaders.AUTHORIZATION, "Bearer " + editor.token())
+                .header(HttpHeaders.ORIGIN, security.adminOrigins().getFirst())
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(body)));
+    }
+
+    private long questionRevision(UUID id) {
+        return db.queryForObject("SELECT revision FROM questionbank.question WHERE id=?", Long.class, id);
+    }
+
+    private String publishedSnapshot(UUID id, int version) {
+        return db.queryForObject("SELECT snapshot::text FROM questionbank.question_version WHERE question_id=? AND version_no=? AND ready_at IS NOT NULL",
+                String.class, id, version);
+    }
+
+    private Map<String,Object> questionBody(boolean firstCorrect) {
+        return Map.of("type","SINGLE_CHOICE","subjectCode","TOAN","gradeCode","G10","difficultyCode","NB",
+                "taskTypeCode","SINGLE","points",1,"content","<p>Correction fixture</p>",
+                "body", Map.of("type","SINGLE_CHOICE","options",List.of(
+                    Map.of("id","a","content","<p>A</p>","correct",firstCorrect),
+                    Map.of("id","b","content","<p>B</p>","correct",!firstCorrect))));
     }
 
     private UUID attempt(UUID question, int version) {

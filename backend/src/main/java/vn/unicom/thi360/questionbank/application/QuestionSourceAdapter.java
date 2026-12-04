@@ -214,6 +214,16 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
     @Override
     @Transactional(readOnly = true)
     public List<Version> loadVersions(List<VersionKey> versions) {
+        return versions(versions, false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Version> loadPublishedVersions(List<VersionKey> versions) {
+        return versions(versions, true);
+    }
+
+    private List<Version> versions(List<VersionKey> versions, boolean publishedOnly) {
         if (versions.isEmpty()) return List.of();
         var params = new MapSqlParameterSource();
         List<String> clauses = new ArrayList<>();
@@ -229,8 +239,10 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
                                 '{}'::jsonb)::text child_codes
                 from questionbank.question_version v
                 join questionbank.question q on q.id = v.question_id
-                where
-                """ + String.join(" or ", clauses), params, (rs, n) -> {
+                where (
+                """ + String.join(" or ", clauses) + ")" + (publishedOnly
+                        ? " and v.ready_at is not null and v.version_no is distinct from q.working_version_no" : ""),
+                params, (rs, n) -> {
                     try {
                         Map<UUID, String> children = new HashMap<>();
                         mapper.readTree(rs.getString("child_codes")).fields().forEachRemaining(entry ->

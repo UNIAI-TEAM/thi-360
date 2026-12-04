@@ -458,7 +458,7 @@ public class AttemptGradingService {
         var issued = new VersionKey(question, issuedVersion);
         var rule = new VersionKey(question, ruleVersion);
         var snapshots = new HashMap<VersionKey, JsonNode>();
-        for (var v : questionSourcePort.loadVersions(List.of(issued, rule))) snapshots.put(v.key(), v.snapshot());
+        for (var v : questionSourcePort.loadPublishedVersions(List.of(issued, rule))) snapshots.put(v.key(), v.snapshot());
         if (!snapshots.containsKey(issued) || !snapshots.containsKey(rule)) {
             throw new ConflictException("CORRECTION_RULE_UNAVAILABLE");
         }
