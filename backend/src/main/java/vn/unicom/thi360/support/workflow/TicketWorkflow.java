@@ -62,7 +62,7 @@ class TicketWorkflow {
         Row row =
                 db.sql(
                                 "SELECT assignee_id,assignee_realm,incident_id,state FROM"
-                                    + " support.ticket WHERE id=?")
+                                        + " support.ticket WHERE id=?")
                         .param(id)
                         .query(
                                 (r, i) ->
@@ -84,7 +84,8 @@ class TicketWorkflow {
                     case Assign c -> {
                         var target = c.recipient() == null ? actor : c.recipient();
                         requireRecipient(target, current.queueId());
-                        if (target.equals(row.assignee()))
+                        if ((c.recipient() == null && row.assignee() != null)
+                                || target.equals(row.assignee()))
                             throw new ConflictException("SUPPORT_ALREADY_ASSIGNED");
                         cases.startOrTransfer(id, current.version(), current.queueId());
                         assign(id, target);
@@ -129,7 +130,7 @@ class TicketWorkflow {
                             throw new NotFoundException(null);
                         db.sql(
                                         "UPDATE support.ticket SET incident_id=?,version=version+1"
-                                            + " WHERE id=?")
+                                                + " WHERE id=?")
                                 .param(
                                         1,
                                         c.action() == LinkAction.LINK ? c.incidentId() : null,
@@ -175,7 +176,7 @@ class TicketWorkflow {
                         ? null
                         : db.sql(
                                         "UPDATE support.incident SET revision=revision+1 WHERE id=?"
-                                            + " RETURNING revision")
+                                                + " RETURNING revision")
                                 .param(next.incident())
                                 .query(Long.class)
                                 .single();

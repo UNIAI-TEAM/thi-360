@@ -18,9 +18,11 @@ import java.util.*;
 @Import(SupportIncidentWorkflowIT.GraphProbe.class)
 class SupportIncidentWorkflowIT extends SupportHttpFixture {
     static final String DESK = "/api/v1/admin/support",
-            SEARCH = DESK + "/tickets?filterVersion=1&code=";
+            SEARCH = DESK + "/tickets/search?filterVersion=1&code=";
     @Autowired SupportWorkflowSource facts;
 
+    @org.springframework.boot.test.context.TestComponent
+    @io.swagger.v3.oas.annotations.Hidden
     @RestController
     static class GraphProbe {
         final SupportWorkflowGraph graph;

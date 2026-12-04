@@ -73,7 +73,8 @@ class WorkflowController {
         return workflow.apply(id, command);
     }
 
-    @GetMapping(value = "/tickets", params = "filterVersion")
+    @io.swagger.v3.oas.annotations.Operation(operationId = "searchSupportQueue")
+    @GetMapping("/tickets/search")
     @RequirePermission(Permissions.SUPPORT_VIEW)
     public Page<Entry> searchSupportQueue(
             @RequestParam int filterVersion,
