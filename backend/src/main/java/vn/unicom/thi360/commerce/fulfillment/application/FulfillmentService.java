@@ -137,9 +137,7 @@ public class FulfillmentService {
             return false;
         }
         boolean free = order.getPaymentMethod() == PaymentMethod.FREE;
-        if (free ? order.getAmountDueVnd() != 0 : refundProgress.lacksReconciledPrincipal(order.getId())) {
-            return false;
-        }
+        boolean paymentEligible = free ? order.getAmountDueVnd() == 0 : !refundProgress.lacksReconciledPrincipal(order.getId());
         if (refundProgress.isFullyRefunded(order.getId())) {
             Instant now = clock.instant();
             order.markRefunded(now);
@@ -168,6 +166,9 @@ public class FulfillmentService {
         }
         if (accountDeletionState.lockAndIsDeleted(order.getUserId())) {
             recordSkippedDeletedAccount(order, actorName);
+            return false;
+        }
+        if (!paymentEligible) {
             return false;
         }
 

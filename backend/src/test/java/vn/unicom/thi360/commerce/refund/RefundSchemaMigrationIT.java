@@ -29,7 +29,8 @@ class RefundSchemaMigrationIT extends AbstractIntegrationTest {
 
     private static final String REFUND_MIGRATION_VERSION = "202611210410";
     private static final List<String> SCHEMAS = List.of(
-            "shared", "identity", "catalog", "audit", "classroom", "questionbank", "exam", "commerce", "attempt");
+            "shared", "identity", "catalog", "audit", "classroom", "questionbank", "exam", "commerce", "attempt",
+            "support", "reporting");
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -200,6 +201,33 @@ class RefundSchemaMigrationIT extends AbstractIntegrationTest {
                     VALUES (?, ?, now(), 0, 0, 0, 0, '{}'::jsonb, now())
                     """, UUID.randomUUID(), Date.valueOf(reportDate)))
                     .isInstanceOf(DataIntegrityViolationException.class);
+            flyway(url, versionBefore(url, "202612031109")).migrate();
+            UUID manual = UUID.randomUUID();
+            isolated.update("""
+                    INSERT INTO commerce.refund
+                        (id,payment_id,order_id,amount_vnd,kind,state,reason,verified_system_error,
+                         external_ref,requested_by,requested_at,finished_at,idempotency_key,created_at,updated_at)
+                    VALUES (?,?,?,10000,'MANUAL','SUCCEEDED','Verified historical refund',true,
+                            ?,'admin',now(),now(),?,now(),now())
+                    """, manual, paymentId, orderId, "BANK-" + manual, "manual-" + manual);
+            String history = """
+                    SELECT id,payment_id,amount_vnd,kind,state,vnp_request_id,idempotency_key,finished_at
+                    FROM commerce.refund WHERE payment_id=? ORDER BY id
+                    """;
+            var oldCommands = isolated.queryForList(history, paymentId);
+            assertThat(oldCommands).extracting(row -> row.get("state")).contains("PROCESSING", "SUCCEEDED");
+
+            flyway(url, "202612031109").migrate();
+            assertThat(isolated.queryForList(history, paymentId)).isEqualTo(oldCommands);
+            assertThat(isolated.queryForObject("""
+                    SELECT count(*) FROM commerce.refund WHERE payment_id=? AND decision_id IS NOT NULL
+                    """, Integer.class, paymentId)).isZero();
+            assertThat(isolated.queryForObject("""
+                    SELECT count(*) FROM commerce.money_transition WHERE payment_id=?
+                    """, Integer.class, paymentId)).isZero();
+            assertThat(isolated.queryForObject("""
+                    SELECT count(*) FROM commerce.verified_refund_claim WHERE payment_id=?
+                    """, Integer.class, paymentId)).isZero();
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)");
         }

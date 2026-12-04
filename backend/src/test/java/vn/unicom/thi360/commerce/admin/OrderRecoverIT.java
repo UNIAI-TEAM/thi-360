@@ -325,9 +325,10 @@ class OrderRecoverIT extends AbstractIntegrationTest {
         jdbc.update("""
                 INSERT INTO commerce.refund
                     (id, vnp_request_id, idempotency_key, payment_id, order_id, amount_vnd, kind, state,
-                     reason, verified_system_error, requested_by, requested_by_id, requested_at,
+                     reason, verified_system_error, requested_by, requested_by_id, requested_at, finished_at,
                      created_at, updated_at, version)
-                VALUES (?, ?, ?, ?, ?, ?, 'API', ?, 'Test recover gate', true, 'ops', ?, now(), now(), now(), 0)
+                VALUES (?, ?, ?, ?, ?, ?, 'API', ?, 'Test recover gate', true, 'ops', ?, now(),
+                        CASE WHEN ? = 'SUCCEEDED' THEN now() END, now(), now(), 0)
                 """,
                 UUID.randomUUID(),
                 UUID.randomUUID().toString().replace("-", ""),
@@ -336,6 +337,6 @@ class OrderRecoverIT extends AbstractIntegrationTest {
                 orderId,
                 amountVnd,
                 state,
-                UUID.randomUUID());
+                UUID.randomUUID(), state);
     }
 }

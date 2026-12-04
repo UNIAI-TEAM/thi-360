@@ -163,7 +163,7 @@ class AdminOrderDetailIT extends AbstractIntegrationTest {
             assertThat(occurredAt).isAfterOrEqualTo(prevAt);
             prevAt = occurredAt;
         }
-        assertThat(actions).containsExactly("ENTITLEMENT_GRANTED", "REFUND_REQUESTED", "REFUND_SUCCEEDED");
+        assertThat(actions).containsExactly("ENTITLEMENT_GRANTED", "REFUND_REQUESTED", "REFUND_SUCCEEDED", "REFUND_CONFIRMED");
 
         // Mã đơn không tồn tại -> 404 ORDER_NOT_FOUND.
         mockMvc.perform(get("/api/v1/admin/orders/DHUNKNOWN999999")
