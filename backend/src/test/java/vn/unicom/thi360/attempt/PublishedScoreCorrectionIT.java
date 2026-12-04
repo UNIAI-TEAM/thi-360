@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import vn.unicom.thi360.AbstractKeycloakIntegrationTest;
 import vn.unicom.thi360.identity.infrastructure.KeycloakIdentityClient;
 import vn.unicom.thi360.shared.security.AuthCookieService;
+import vn.unicom.thi360.shared.security.SecurityProperties;
 
 @TestPropertySource(properties = "thi360.attempt.score-corrections.enabled=true")
 class PublishedScoreCorrectionIT extends AbstractKeycloakIntegrationTest {
@@ -29,6 +30,7 @@ class PublishedScoreCorrectionIT extends AbstractKeycloakIntegrationTest {
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper json;
     @Autowired KeycloakIdentityClient identities;
+    @Autowired SecurityProperties security;
 
     @Test
     void independentApprovalPublishesOnlyIssuedVersionAndReplayRetainsOriginals() throws Exception {
@@ -86,6 +88,7 @@ class PublishedScoreCorrectionIT extends AbstractKeycloakIntegrationTest {
 
     private ResultActions call(Actor actor, String route, Object body) throws Exception {
         return mockMvc.perform(post(PATH + route).header(HttpHeaders.AUTHORIZATION, "Bearer " + actor.token())
+                .header(HttpHeaders.ORIGIN, security.adminOrigins().getFirst())
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(body)));
     }
 
