@@ -45,7 +45,7 @@ public class JdbcCommerceLedgerFeed implements CommerceLedgerFeed {
                 : new Object[]{cursor.orderId(), Timestamp.from(cursor.at()), cursor.historyId(), checked(limit)};
         return jdbc.query("""
                 SELECT h.id, h.order_id, h.at, h.to_state, o.user_id, o.product_type,
-                       coalesce(o.bundle_id, o.exam_id) AS product_id, o.voucher_id, o.payment_method,
+                       coalesce(o.bundle_id, o.exam_id) AS product_id, o.voucher_id, o.payment_method, o.creation_channel,
                        o.created_at, CASE WHEN o.paid_at <= h.at THEN o.paid_at END AS paid_at,
                        CASE WHEN o.payment_method = 'FREE' THEN
                            (SELECT min(f.at) FROM commerce.order_history f WHERE f.order_id = h.order_id
@@ -57,7 +57,8 @@ public class JdbcCommerceLedgerFeed implements CommerceLedgerFeed {
                         rs.getTimestamp("at").toInstant(), rs.getObject("id", UUID.class)),
                         rs.getObject("user_id", UUID.class), rs.getString("product_type"),
                         rs.getObject("product_id", UUID.class), rs.getObject("voucher_id", UUID.class),
-                        rs.getString("to_state"), rs.getString("payment_method"), rs.getTimestamp("created_at").toInstant(),
+                        rs.getString("to_state"), rs.getString("payment_method"), rs.getString("creation_channel"),
+                        rs.getTimestamp("created_at").toInstant(),
                         instant(rs.getTimestamp("paid_at")), instant(rs.getTimestamp("free_at"))), args);
     }
 

@@ -41,8 +41,14 @@ public class LedgerSourceReader {
             var bucket = "FREE".equals(row.method()) ? OrderBucket.FREE
                     : "PENDING_PAYMENT".equals(row.toState()) ? OrderBucket.PENDING : OrderBucket.OTHER;
             var product = new Product(ProductType.valueOf(row.productType()), row.productId());
+            var origin = switch (row.creationChannel()) {
+                case null -> Channel.UNKNOWN;
+                case "WEB" -> Channel.WEB;
+                case "MOBILE" -> Channel.APP;
+                default -> throw new IllegalArgumentException("Unknown order creation channel");
+            };
             return new OrderInput(row.cursor(), new OrderVersion(row.cursor().orderId(), row.buyerId(), product,
-                    row.voucherId(), Channel.UNKNOWN, bucket, row.createdAt(), row.cursor().at(), row.paidAt(),
+                    row.voucherId(), origin, bucket, row.createdAt(), row.cursor().at(), row.paidAt(),
                     row.freeConfirmedAt()));
         }).toList();
     }

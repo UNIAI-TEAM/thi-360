@@ -28,7 +28,7 @@ public interface CommerceLedgerFeed {
         }
     }
     record OrderRow(HistoryCursor cursor, UUID buyerId, String productType, UUID productId, UUID voucherId,
-            String toState, String method, Instant createdAt, Instant paidAt, Instant freeConfirmedAt) {}
+            String toState, String method, String creationChannel, Instant createdAt, Instant paidAt, Instant freeConfirmedAt) {}
 
     /**
      * Reconcile history in one repeatable-read snapshot, starting with null. A later reconciliation must

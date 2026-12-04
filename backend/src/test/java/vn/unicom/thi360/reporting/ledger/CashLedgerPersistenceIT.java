@@ -33,7 +33,7 @@ class CashLedgerPersistenceIT extends LedgerPostgresFixture {
 
     @Test
     void calendarUsesPaidAtForPurchaseAndEachConfirmedTransitionForCash() {
-        UUID order = order(false);
+        UUID order = order(false, "WEB");
         pay(order, T);
         attempt(db, order, 1, "SUCCEEDED", false);
         UUID excess = attempt(db, order, 2, "FAILED", false);
@@ -48,17 +48,49 @@ class CashLedgerPersistenceIT extends LedgerPostgresFixture {
         var cut = cut();
         assertEquals(List.of(120000L, 120000L, -120000L),
                 List.of(daily(cut, 0).totals().net(), daily(cut, 1).totals().net(), daily(cut, 2).totals().net()));
-        assertEquals(Set.of(order), daily(cut, 0).paidOrderIds());
-        assertTrue(daily(cut, 1).paidOrderIds().isEmpty());
-        assertTrue(daily(cut, 2).buyerIds().isEmpty());
+        for (int offset = 0; offset < 3; offset++) {
+            var day = DAY.plusDays(offset);
+            var web = ledger.read(cut, new Window(day, day, Channel.WEB, null, null));
+            assertEquals(daily(cut, offset), web);
+            assertEquals(offset == 0 ? Set.of(order) : Set.of(), web.paidOrderIds());
+            assertEquals(offset == 0 ? 1 : 0, web.buyerIds().size());
+        }
         var total = ledger.read(cut, PERIOD);
         assertEquals(1, total.buyerIds().size());
         assertEquals(240000, total.totals().gross());
+        assertEquals(120000, total.totals().refund());
         assertEquals(120000, total.totals().net());
         assertEquals(decision, daily(cut, 2).rows().getFirst().movement().decisionId());
-        // Historic order has no channel column. A missing source must never be inferred to be WEB or APP.
-        assertEquals(total, ledger.read(cut, new Window(DAY, DAY.plusDays(2), Channel.UNKNOWN, null, null)));
-        assertTrue(ledger.read(cut, new Window(DAY, DAY.plusDays(2), Channel.APP, null, null)).rows().isEmpty());
+        assertEquals(total, ledger.read(cut, new Window(DAY, DAY.plusDays(2), Channel.WEB, null, null)));
+        var app = ledger.read(cut, new Window(DAY, DAY.plusDays(2), Channel.APP, null, null));
+        assertTrue(app.paidOrderIds().isEmpty());
+        assertEquals(0, app.totals().gross());
+    }
+
+    @Test
+    void mobileAndHistoricalNullStaySeparateInCashAndPinnedOrderRelations() {
+        var mobile = order(false, "MOBILE");
+        var legacy = order(false);
+        for (var id : List.of(mobile, legacy)) {
+            pay(id, T);
+            attempt(db, id, 1, "SUCCEEDED", false);
+        }
+        importer.reconcile();
+        var first = cut();
+        var app = ledger.read(first, new Window(DAY, DAY, Channel.APP, null, null));
+        var unknown = ledger.read(first, new Window(DAY, DAY, Channel.UNKNOWN, null, null));
+        assertEquals(Set.of(mobile), app.paidOrderIds());
+        assertEquals(Set.of(legacy), unknown.paidOrderIds());
+        assertEquals(120000, app.totals().net());
+        assertEquals(120000, unknown.totals().net());
+        var relations = new JdbcCashLedger(db).at(first, Set.of(mobile, legacy));
+        assertEquals(Channel.APP, relations.present().get(mobile).order().channel());
+        assertEquals(Channel.UNKNOWN, relations.present().get(legacy).order().channel());
+        assertThrows(DataIntegrityViolationException.class, () -> db.update(
+                "UPDATE commerce.purchase_order SET creation_channel='WEB' WHERE id=?", legacy));
+        importer.reconcile();
+        assertEquals(first, cut());
+        assertEquals(relations, new JdbcCashLedger(db).at(first, Set.of(mobile, legacy)));
     }
 
     @Test
