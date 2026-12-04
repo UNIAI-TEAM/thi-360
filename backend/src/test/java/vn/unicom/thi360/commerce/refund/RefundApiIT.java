@@ -77,6 +77,22 @@ class RefundApiIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void newPaymentHasNoDecisionsAndItsFullAmountIsAvailable() throws Exception {
+        var buyer = fixtures.createLearner(true, "vi");
+        var product = fixtures.insertOnSaleProduct("HSA", 120_000L, 2);
+        var order = fixtures.insertStubOrder(
+                buyer, product, OrderState.PAID, PaymentMethod.VNPAY, 120_000L, null, Instant.now());
+        var payment = insertSucceededPayment(order, 1, 120_000L, "90010040");
+
+        mockMvc.perform(get("/api/v1/admin/orders/{code}/payments/{paymentId}/refund-decisions",
+                        order.code(), payment.id()).with(asUser(UUID.randomUUID(), "viewer", Permissions.ORDER_VIEW)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paymentId").value(payment.id().toString()))
+                .andExpect(jsonPath("$.availableAmountVnd").value(120_000))
+                .andExpect(jsonPath("$.decisions").isEmpty());
+    }
+
+    @Test
     void fullApiRefundSendsType02RecordsScaledPaymentEventWritesAuditAndGetReturnsSame() throws Exception {
         LearnerAccount buyer = fixtures.createLearner(true, "vi");
         var product = fixtures.insertOnSaleProduct("HSA", 200_000L, 3);

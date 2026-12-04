@@ -1,5 +1,9 @@
 # PROGRESS — Thi 360
 
+### UNI-3021 · Hoàn tiền và khôi phục quyền (04/12/2026)
+
+MONEY bắt đầu phần backend trên `e63ed0d10`. Đã tách kiểm thử hoàn một phần khỏi ba ca chờ, đang xử lý và hoàn khoản dư; bổ sung phép đọc hạn mức của khoản mới và liên kết dòng đảo về lần hoàn gốc. Chưa chạy PostgreSQL/Testcontainers, chưa có kết quả đỏ/xanh. Phần giao diện, review và tích hợp chờ UIBASE.
+
 ### UNI-3020 · Phiếu và biên nhận (04/12/2026)
 
 Đã thêm migration 1105, API học viên và bàn hỗ trợ trên nhánh SUP. Ở base `8732f73f`, hai ca HTTP tra/tạo phiếu trả 404; cả năm ca hồi quy xem tài sản lời giải và bài thi của tôi đạt. Năm ca liên hệ công khai của web học viên đạt. Đang kiểm chứng giao dịch, giới hạn đọc và hợp đồng mobile trên đầu nhánh; chưa nghiệm thu, nhập nhánh hay phát hành.

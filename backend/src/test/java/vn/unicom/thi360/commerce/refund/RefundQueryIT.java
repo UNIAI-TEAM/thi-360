@@ -304,6 +304,13 @@ class RefundQueryIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.state").value("FAILED"))
                 .andExpect(jsonPath("$.vnpTransactionStatus").value("09"));
 
+        mockMvc.perform(get("/api/v1/admin/refunds/{id}", refund09Id)
+                        .with(asUser(adminId, "viewer", Permissions.ORDER_VIEW)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.requiresReconciliation").value(true))
+                .andExpect(jsonPath("$.reversal.originalRefundId").value(refund09Id))
+                .andExpect(jsonPath("$.reversal.amountVnd").value(200_000));
+
         Map<String, Object> order09Row = jdbc.queryForMap(
                 "SELECT state, needs_review, review_reason FROM commerce.purchase_order WHERE id = ?", order09.id());
         assertThat(order09Row.get("state")).isEqualTo("REFUNDED");
