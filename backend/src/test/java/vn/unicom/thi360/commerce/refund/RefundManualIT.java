@@ -113,6 +113,7 @@ class RefundManualIT extends AbstractIntegrationTest {
                                 "evidenceRef", "VNPAY-TICKET-2026-01"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("FAILED"))
+                .andExpect(jsonPath("$.verifiedGatewayDecline").value(false))
                 .andExpect(jsonPath("$.markFailedEvidence").value("VNPAY-TICKET-2026-01"));
 
         while (outboxRelay.relayBatch() > 0) {
@@ -171,6 +172,11 @@ class RefundManualIT extends AbstractIntegrationTest {
         // Ghi nhận 1 lần API FAILED (mã 91).
         doReturn(refundResult("91", "09", payment.txnRef(), 200_000L, "90040021")).when(vnpayGateway).refund(any());
         createRefund(adminId, order.code(), payment.id(), 200_000L, "API", "API bi 91", null, "FAILED");
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                        "/api/v1/admin/orders/" + order.code()).with(asUser(adminId, "ops-view", Permissions.ORDER_VIEW)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payments[0].refunds[0].decisionId").value(decision.toString()))
+                .andExpect(jsonPath("$.payments[0].refunds[0].verifiedGatewayDecline").value(true));
 
         // Ghi nhận MANUAL với reason trống/null hoặc externalRef > 200 ký tự -> 400 VALIDATION_FAILED bản địa hóa.
         mockMvc.perform(post("/api/v1/admin/orders/" + order.code() + "/payments/" + payment.id() + "/refunds")

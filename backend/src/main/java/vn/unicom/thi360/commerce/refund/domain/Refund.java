@@ -350,6 +350,8 @@ public class Refund {
         }
         verifiedDecline = true;
     }
+
+    public boolean isVerifiedGatewayDecline() { return verifiedDecline; }
     public String getVnpRequestId() { return vnpRequestId; }
     public UUID getPaymentId() { return paymentId; }
     public UUID getOrderId() { return orderId; }

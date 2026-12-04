@@ -36,6 +36,7 @@ public record RefundResponse(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant updatedAt,
         UUID decisionId,
+        boolean verifiedGatewayDecline,
         boolean requiresReconciliation,
         Correction reversal
 ) {
@@ -70,6 +71,7 @@ public record RefundResponse(
                 refund.getCreatedAt(),
                 refund.getUpdatedAt(),
                 refund.getDecisionId(),
+                refund.isVerifiedGatewayDecline(),
                 requiresReconciliation,
                 reversal);
     }
