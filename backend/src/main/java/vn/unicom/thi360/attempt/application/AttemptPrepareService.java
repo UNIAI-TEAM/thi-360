@@ -181,7 +181,8 @@ public class AttemptPrepareService {
                 structure.preChoice(),
                 structure.afterStartChoices(),
                 answerFormats,
-                listeningPolicy);
+                listeningPolicy,
+                desc.preparationToken());
     }
 
     private record AllowedOptions(

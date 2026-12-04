@@ -28,7 +28,13 @@ public record EntitlementDescription(
         GrantSource source,
         String orderCode,
         Instant grantedAt,
-        List<String> optionCodes) {
+        List<String> optionCodes,
+        String preparationToken) {
+
+    public EntitlementDescription(UUID examId, int attemptsLeft, UUID grantId, GrantSource source,
+            String orderCode, Instant grantedAt, List<String> optionCodes) {
+        this(examId, attemptsLeft, grantId, source, orderCode, grantedAt, optionCodes, null);
+    }
 
     public EntitlementDescription {
         optionCodes = optionCodes == null ? List.of() : List.copyOf(optionCodes);

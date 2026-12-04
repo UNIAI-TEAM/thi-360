@@ -22,7 +22,13 @@ public record EntitlementBenefits(
         Map<String, Object> benefits,
         String resultView,
         List<String> optionCodes,
-        int examVersionNo) {
+        int examVersionNo,
+        boolean preparationRequired) {
+
+    public EntitlementBenefits(UUID grantId, UUID examId, Map<String, Object> benefits, String resultView,
+            List<String> optionCodes, int examVersionNo) {
+        this(grantId, examId, benefits, resultView, optionCodes, examVersionNo, false);
+    }
 
     public EntitlementBenefits {
         benefits = benefits == null ? Map.of() : Map.copyOf(benefits);

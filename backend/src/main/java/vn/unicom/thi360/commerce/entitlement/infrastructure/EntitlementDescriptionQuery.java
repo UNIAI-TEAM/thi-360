@@ -1,69 +1,42 @@
 package vn.unicom.thi360.commerce.entitlement.infrastructure;
 
-import java.sql.Array;
-import java.time.OffsetDateTime;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import vn.unicom.thi360.commerce.classassignment.application.AssignmentStartWindowSource.Window;
+import vn.unicom.thi360.commerce.entitlement.application.GrantPreparationToken;
+import vn.unicom.thi360.commerce.entitlement.application.GrantStartWindowResolver;
 import vn.unicom.thi360.commerce.spi.EntitlementDescription;
-import vn.unicom.thi360.commerce.spi.GrantSource;
 
-/**
- * Reads what {@code EntitlementPort.describe} returns with one SQL statement, so the owner check, the attempts
- * left and the first usable grant come from one snapshot, and no entitlement or grant entity enters the caller's
- * persistence context (a later {@code reserve} in the same transaction must lock fresh rows).
- */
 @Component
 public class EntitlementDescriptionQuery {
+    private final GrantStartWindowResolver grants;
 
-    /** Owned entitlement and its first usable grant (E21: lowest seq); grant columns are null when none is left. */
-    static final String SQL = """
-            SELECT e.exam_id,
-                   e.attempts_total - e.attempts_used - e.attempts_reserved - e.attempts_revoked AS attempts_left,
-                   g.id AS grant_id, g.kind, g.order_code, g.granted_at, g.option_codes
-            FROM commerce.entitlement e
-            LEFT JOIN LATERAL (
-                SELECT x.id, x.kind, x.order_code, x.granted_at, x.option_codes
-                FROM commerce.entitlement_grant x
-                WHERE x.entitlement_id = e.id
-                  AND x.attempts - x.attempts_used - x.attempts_reserved - x.attempts_revoked > 0
-                ORDER BY x.seq
-                LIMIT 1
-            ) g ON true
-            WHERE e.id = ? AND e.user_id = ?
-            """;
+    private final GrantPreparationToken tokens;
 
-    private final JdbcTemplate jdbc;
-
-    public EntitlementDescriptionQuery(JdbcTemplate jdbc) {
-        this.jdbc = jdbc;
+    public EntitlementDescriptionQuery(GrantStartWindowResolver grants, GrantPreparationToken tokens) {
+        this.tokens = tokens;
+        this.grants = grants;
     }
 
-    /** Empty when the entitlement does not exist or is not the user's. */
     public Optional<EntitlementDescription> find(UUID userId, UUID entitlementId) {
-        return jdbc.query(SQL, (rs, row) -> {
-            UUID grantId = rs.getObject("grant_id", UUID.class);
-            if (grantId == null) {
-                return new EntitlementDescription(
-                        rs.getObject("exam_id", UUID.class), rs.getInt("attempts_left"), null, null, null, null,
-                        List.of());
-            }
-            Array optionCodes = rs.getArray("option_codes");
-            try {
-                return new EntitlementDescription(
-                        rs.getObject("exam_id", UUID.class),
-                        rs.getInt("attempts_left"),
-                        grantId,
-                        GrantSource.valueOf(rs.getString("kind")),
-                        rs.getString("order_code"),
-                        rs.getObject("granted_at", OffsetDateTime.class).toInstant(),
-                        Arrays.asList((String[]) optionCodes.getArray()));
-            } finally {
-                optionCodes.free();
-            }
-        }, entitlementId, userId).stream().findFirst();
+        var selection = grants.selections(userId, List.of(entitlementId)).get(entitlementId);
+        if (selection == null) return Optional.empty();
+        var grant = selection.first();
+        return Optional.of(grant == null
+                ? new EntitlementDescription(selection.examId(), 0, null, null, null, null, List.of())
+                : new EntitlementDescription(selection.examId(), selection.attemptsLeft(), grant.id(),
+                        grant.source(), grant.orderCode(), grant.grantedAt(), grant.options(), tokens.issue(userId, entitlementId, grant)));
+    }
+    public record Reservation(UUID grantId, boolean preparationRequired) {}
+
+    public Optional<Reservation> reservation(UUID owner, UUID entitlement, String token) {
+        var selection = grants.selections(owner, List.of(entitlement)).get(entitlement);
+        var next = selection == null ? null : selection.first();
+        if (token != null) tokens.verify(token, owner, entitlement, next);
+        if (next == null) return Optional.empty();
+        boolean ambiguous = selection.history().size() > 1 || !(next.window() instanceof Window.Unbounded);
+        return Optional.of(new Reservation(next.id(), ambiguous));
     }
 }

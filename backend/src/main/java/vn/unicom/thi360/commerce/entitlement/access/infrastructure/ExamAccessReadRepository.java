@@ -1,18 +1,16 @@
 package vn.unicom.thi360.commerce.entitlement.access.infrastructure;
 
-import java.sql.Array;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import vn.unicom.thi360.commerce.entitlement.access.api.MyExamBundleRef;
+import vn.unicom.thi360.commerce.entitlement.application.GrantStartWindowResolver;
 import vn.unicom.thi360.commerce.order.domain.ProductType;
 import vn.unicom.thi360.commerce.storefront.domain.SaleState;
 
@@ -26,7 +24,10 @@ public class ExamAccessReadRepository {
 
     private final JdbcTemplate jdbc;
 
-    public ExamAccessReadRepository(JdbcTemplate jdbc) {
+    private final GrantStartWindowResolver grantSelection;
+
+    public ExamAccessReadRepository(JdbcTemplate jdbc, GrantStartWindowResolver grantSelection) {
+        this.grantSelection = grantSelection;
         this.jdbc = jdbc;
     }
 
@@ -115,43 +116,8 @@ public class ExamAccessReadRepository {
                 rs.getInt("attempts_revoked"));
     }
 
-    /**
-     * The grants of each entitlement, oldest first (E21: lowest {@code seq} is the FIFO grant): whether a grant still has a
-     * usable attempt (the test {@code EntitlementDescriptionQuery} uses) and its purchased option codes (E25).
-     */
-    public Map<UUID, List<GrantOptions>> findGrantOptions(Collection<UUID> entitlementIds) {
-        Map<UUID, List<GrantOptions>> grants = new HashMap<>();
-        if (entitlementIds.isEmpty()) {
-            return grants;
-        }
-        jdbc.query("""
-                SELECT entitlement_id, option_codes,
-                       attempts - attempts_used - attempts_reserved - attempts_revoked > 0 AS usable
-                FROM commerce.entitlement_grant
-                WHERE entitlement_id = ANY (?)
-                ORDER BY entitlement_id, seq
-                """,
-                ps -> ps.setArray(1, ps.getConnection().createArrayOf("uuid", entitlementIds.toArray())),
-                rs -> {
-                    Array array = rs.getArray("option_codes");
-                    Set<String> codes = new LinkedHashSet<>();
-                    try {
-                        for (Object code : (Object[]) array.getArray()) {
-                            codes.add((String) code);
-                        }
-                    } catch (SQLException e) {
-                        throw new IllegalStateException("option_codes is not readable", e);
-                    } finally {
-                        try {
-                            array.free();
-                        } catch (SQLException ignored) {
-                            // the array was read already
-                        }
-                    }
-                    grants.computeIfAbsent(rs.getObject("entitlement_id", UUID.class), id -> new ArrayList<>())
-                            .add(new GrantOptions(rs.getBoolean("usable"), codes));
-                });
-        return grants;
+    public Map<UUID, GrantStartWindowResolver.Selection> findGrantOptions(UUID owner, Collection<UUID> entitlementIds) {
+        return grantSelection.selections(owner, entitlementIds);
     }
 
     private static final String PRODUCT_SELECT = """
@@ -184,10 +150,6 @@ public class ExamAccessReadRepository {
         public ProductRef(UUID examId, String code, String codeNormalized, SaleState saleState, String card) {
             this(ProductType.EXAM, examId, null, code, codeNormalized, saleState, card, null);
         }
-    }
-
-    /** One grant of an entitlement: whether it still has a usable attempt, and the option codes it bought. */
-    public record GrantOptions(boolean usable, Set<String> optionCodes) {
     }
 
     public record EntitlementRow(

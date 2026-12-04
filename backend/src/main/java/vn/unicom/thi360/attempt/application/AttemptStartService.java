@@ -70,6 +70,7 @@ import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.Version;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.VersionKey;
 import vn.unicom.thi360.questionbank.spi.QuestionUsageKind;
+import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.idempotency.IdempotentCommand;
 import vn.unicom.thi360.shared.ids.Ids;
@@ -416,17 +417,18 @@ public class AttemptStartService {
                 publishedExamPort
                         .findServing(desc.examId())
                         .orElseThrow(() -> new NotFoundException("EXAM_NOT_FOUND", null));
-        ResolvedStartPlan plan =
-                pathResolver.resolveStartPlan(serving, desc.optionCodes(), request.preChoice());
-
         UUID attemptId = Ids.newId();
         UUID generationToken = Ids.newId();
         long seed = secureRandom.nextLong();
 
         EntitlementBenefits benefits =
-                entitlementPort.reserve(userId, request.entitlementId(), attemptId);
-        if (!Objects.equals(benefits.optionCodes(), desc.optionCodes())) {
-            plan = pathResolver.resolveStartPlan(serving, benefits.optionCodes(), request.preChoice());
+                request.preparationToken() == null
+                        ? entitlementPort.reserve(userId, request.entitlementId(), attemptId)
+                        : entitlementPort.reservePrepared(userId, request.entitlementId(), attemptId, request.preparationToken());
+        ResolvedStartPlan plan =
+                pathResolver.resolveStartPlan(serving, benefits.optionCodes(), request.preChoice());
+        if (request.preparationToken() == null && benefits.preparationRequired()) {
+            throw new ConflictException("PREPARATION_STALE");
         }
         PublishedVersion version = plan.version();
         AttemptTiming timing = AttemptTiming.valueOf(version.timing());

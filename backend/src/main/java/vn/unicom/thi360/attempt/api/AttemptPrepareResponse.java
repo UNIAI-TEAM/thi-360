@@ -58,7 +58,8 @@ public record AttemptPrepareResponse(
         @Schema(description = "Các định dạng đáp án có trong đề", requiredMode = Schema.RequiredMode.REQUIRED)
         List<String> answerFormats,
         @Schema(description = "Chính sách nghe khi đề có phần audio; null nếu đề không có audio", nullable = true)
-        ListeningPolicyView listeningPolicy) {
+        ListeningPolicyView listeningPolicy,
+        @Schema(description = "Dấu chuẩn bị lượt thi do máy chủ cấp", nullable = true) String preparationToken) {
 
     public AttemptPrepareResponse {
         omittedGroups = omittedGroups == null ? List.of() : List.copyOf(omittedGroups);

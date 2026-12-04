@@ -55,6 +55,8 @@ public interface EntitlementPort {
      */
     EntitlementBenefits reserve(UUID userId, UUID entitlementId, UUID attemptId);
 
+    EntitlementBenefits reservePrepared(UUID userId, UUID entitlementId, UUID attemptId, String preparationToken);
+
     /**
      * Marks the reserved attempt as used; called when the attempt ends, for any
      * end reason of the attempt spec (submitted, time up, choice timeout,
