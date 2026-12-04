@@ -63,6 +63,35 @@ class AdminOrderDetailIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void showsOnlyTheSelectedOrdersAttemptCodesToOrderView() throws Exception {
+        var buyer = fixtures.createLearner(true, "vi");
+        var exam = fixtures.insertOnSaleProduct("HSA", 200_000L, 2);
+        var order = fixtures.insertStubOrder(buyer, exam, OrderState.PAID, PaymentMethod.VNPAY, 200_000L, null, Instant.now());
+        var other = fixtures.insertStubOrder(buyer, exam, OrderState.PAID, PaymentMethod.VNPAY, 200_000L, null, Instant.now());
+        var first = fixtures.insertStubPayment(order, 1, 200_000L, PaymentState.FAILED);
+        var second = fixtures.insertStubPayment(order, 2, 200_000L, PaymentState.SUCCEEDED);
+        var unrelated = fixtures.insertStubPayment(other, 1, 200_000L, PaymentState.CREATED);
+        String sql = "SELECT code FROM commerce.payment_lookup_code WHERE payment_id=?";
+        String firstCode = jdbc.queryForObject(sql, String.class, first.id());
+        String secondCode = jdbc.queryForObject(sql, String.class, second.id());
+        String otherCode = jdbc.queryForObject(sql, String.class, unrelated.id());
+        assertThat(firstCode).matches("TT-[0-9A-F]{16}").isNotEqualTo(secondCode);
+        var url = "/api/v1/admin/orders/" + order.code();
+        String detail = mockMvc.perform(get(url).with(asUser(UUID.randomUUID(), "viewer", Permissions.ORDER_VIEW)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payments.length()").value(2))
+                .andExpect(jsonPath("$.payments[0].id").value(first.id().toString()))
+                .andExpect(jsonPath("$.payments[0].lookupCode").value(firstCode))
+                .andExpect(jsonPath("$.payments[1].id").value(second.id().toString()))
+                .andExpect(jsonPath("$.payments[1].lookupCode").value(secondCode))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(detail).doesNotContain(otherCode);
+        String denied = mockMvc.perform(get(url).with(asUser(UUID.randomUUID(), "support", Permissions.SUPPORT_MODIFY)))
+                .andExpect(status().isForbidden()).andReturn().getResponse().getContentAsString();
+        assertThat(denied).doesNotContain(firstCode, secondCode, otherCode);
+    }
+
+    @Test
     void returnsCompleteSnapshotPaymentsRefundsGrantsHistoryAndAuditEventsAnd404OnUnknownCode() throws Exception {
         var buyer = fixtures.createLearner(true, "vi");
         var exam = fixtures.insertOnSaleProduct("HSA", 200_000L, 3);

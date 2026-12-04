@@ -97,6 +97,12 @@ class OrderCreateIT extends AbstractIntegrationTest {
         assertThat(json.path("order").path("payments").get(0).path("txnRef").asText())
                 .isEqualTo(orderCode + "01");
         assertThat(json.path("paymentUrl").asText()).contains("/mock-vnpay?");
+        String lookupSql = """
+                SELECT b.code FROM commerce.payment_lookup_code b JOIN commerce.payment p ON p.id=b.payment_id
+                WHERE p.order_id=?
+                """;
+        String lookupCode = jdbc.queryForObject(lookupSql, String.class, orderId);
+        assertThat(lookupCode).matches("TT-[0-9A-F]{16}");
 
         Integer redemptionCount = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM commerce.promotion_redemption WHERE order_id = ? AND promotion_id = ? AND state = 'RESERVED'",
@@ -114,6 +120,7 @@ class OrderCreateIT extends AbstractIntegrationTest {
         JsonNode replayJson = mapper.readTree(replay);
         assertThat(replayJson.path("order").path("id").asText()).isEqualTo(orderId.toString());
         assertThat(replayJson.path("paymentUrl").asText()).isEqualTo(json.path("paymentUrl").asText());
+        assertThat(jdbc.queryForObject(lookupSql, String.class, orderId)).isEqualTo(lookupCode);
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM commerce.purchase_order WHERE user_id = ?", Integer.class, buyer.id()))
                 .isEqualTo(1);

@@ -228,6 +228,11 @@ class RefundSchemaMigrationIT extends AbstractIntegrationTest {
             assertThat(isolated.queryForObject("""
                     SELECT count(*) FROM commerce.verified_refund_claim WHERE payment_id=?
                     """, Integer.class, paymentId)).isZero();
+
+            flyway(url, "202612031109.1").migrate();
+            assertThat(isolated.queryForList("SELECT code FROM commerce.payment_lookup_code WHERE payment_id=?",
+                    String.class, paymentId)).isEmpty();
+            verifyLookupCodeCollision(isolated, orderId);
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)");
         }
@@ -235,6 +240,34 @@ class RefundSchemaMigrationIT extends AbstractIntegrationTest {
 
     private static String jdbcUrlFor(String dbName) {
         return POSTGRES.getJdbcUrl().replace("/" + POSTGRES.getDatabaseName(), "/" + dbName);
+    }
+
+    private static void verifyLookupCodeCollision(JdbcTemplate isolated, UUID orderId) {
+        // Only this disposable historical database gets a deterministic entropy source.
+        isolated.execute("CREATE SEQUENCE commerce.lookup_test_codes");
+        isolated.execute("""
+                CREATE OR REPLACE FUNCTION commerce.next_payment_lookup_code() RETURNS text
+                LANGUAGE sql VOLATILE AS $$
+                    SELECT CASE WHEN nextval('commerce.lookup_test_codes') <= 2
+                        THEN 'TT-0000000000000001' ELSE 'TT-0000000000000002' END
+                $$
+                """);
+        String addAttempt = """
+                INSERT INTO commerce.payment(id, order_id, attempt_seq, txn_ref, vnp_create_date,
+                    vnp_expire_date, amount_vnd, state, is_duplicate, created_at, updated_at, version)
+                VALUES (?, ?, ?, ?, '20261121100000', '20261121101500', 150000, 'CREATED', false, now(), now(), 0)
+                """;
+        UUID first = UUID.randomUUID(), second = UUID.randomUUID();
+        isolated.update(addAttempt, first, orderId, 2, "MIGLOOKUP02");
+        isolated.update(addAttempt, second, orderId, 3, "MIGLOOKUP03");
+        String read = "SELECT code FROM commerce.payment_lookup_code WHERE payment_id=?";
+        assertThat(isolated.queryForObject(read, String.class, first)).isEqualTo("TT-0000000000000001");
+        assertThat(isolated.queryForObject(read, String.class, second)).isEqualTo("TT-0000000000000002");
+        assertThat(isolated.queryForObject("SELECT last_value FROM commerce.lookup_test_codes", Long.class)).isEqualTo(3);
+        assertThatThrownBy(() -> isolated.update("UPDATE commerce.payment_lookup_code SET code=? WHERE payment_id=?",
+                "TT-0000000000000003", first)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> isolated.update("DELETE FROM commerce.payment_lookup_code WHERE payment_id=?", first))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     private static String versionBefore(String url, String targetVersion) {

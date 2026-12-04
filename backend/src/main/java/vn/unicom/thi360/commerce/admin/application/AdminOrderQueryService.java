@@ -211,6 +211,7 @@ public class AdminOrderQueryService {
 
             List<PaymentSnapshot> paymentSnapshots = new ArrayList<>(payments.size());
             List<PaymentDetailView> paymentViews = new ArrayList<>(payments.size());
+            Map<UUID, String> lookupCodes = queryRepository.paymentLookupCodes(order.getId());
             for (Payment p : payments) {
                 List<Refund> pRefunds = refundsByPaymentId.getOrDefault(p.getId(), List.of());
                 long refundedVnd = 0L;
@@ -243,6 +244,7 @@ public class AdminOrderQueryService {
 
                 paymentViews.add(new PaymentDetailView(
                         p.getId(),
+                        lookupCodes.get(p.getId()),
                         p.getAttemptSeq(),
                         p.getTxnRef(),
                         p.getVnpTransactionNo(),

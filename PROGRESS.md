@@ -12,6 +12,8 @@ R1 `0c96ac23b`: 16 bộ PostgreSQL/Testcontainers đã chạy đủ 65 lượt �
 
 R2 `2401dca24`: 22/23 lượt đạt, 0 assertion lỗi, 1 lỗi thực thi, 0 bỏ qua. Năm ca chưa đạt R1 và ca API/worker tranh cấp sau hoàn chính một phần đều đạt. Ca nâng DB dừng ở helper khi gặp migration lặp không có phiên bản; chưa chạy tới bước kiểm lệnh lịch sử. Đã sửa bộ lọc của helper và thêm hai phép thử: hai nhân viên với hai phiếu thật cùng căn cứ; hoàn 50.000 rồi đảo qua nửa đêm với ID dòng gốc. Ba tệp thử mới/thay đổi đã biên dịch; cần chạy và review nguồn trước khi bàn giao riêng cho LEDGER.
 
+R3 `c942df264`: cả ba phương thức đã đạt; Maven và wrapper trả 0. Đối chiếu đúng ba XML gốc, định danh phương thức và 2.278 tệp đầu vào; đã trả lượt máy cho EXAM. Đã kiểm nâng DB giữ lệnh cũ, hai nhân viên/hai phiếu cùng quyết định và dòng đảo 50.000 sang ngày sau. Reviewer đang kiểm bằng chứng này để bàn giao riêng cho LEDGER. Chưa xác nhận nguồn ngân hàng thực, nguồn kênh tạo đơn, toàn bộ sự kiện hay kết quả giao diện. Phần giao diện đơn hàng đã được phép làm trên shell đã chốt.
+
 ### UNI-3020 · Phiếu và biên nhận (04/12/2026)
 
 Đã thêm migration 1105, API học viên và bàn hỗ trợ trên nhánh SUP. Ở base `8732f73f`, hai ca HTTP tra/tạo phiếu trả 404; cả năm ca hồi quy xem tài sản lời giải và bài thi của tôi đạt. Năm ca liên hệ công khai của web học viên đạt. Đang kiểm chứng giao dịch, giới hạn đọc và hợp đồng mobile trên đầu nhánh; chưa nghiệm thu, nhập nhánh hay phát hành.

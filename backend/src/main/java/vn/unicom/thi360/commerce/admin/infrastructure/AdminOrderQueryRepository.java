@@ -118,6 +118,18 @@ public class AdminOrderQueryRepository {
 
     private final NamedParameterJdbcTemplate jdbc;
 
+    public Map<UUID, String> paymentLookupCodes(UUID orderId) {
+        Map<UUID, String> codes = new HashMap<>();
+        jdbc.query("""
+                SELECT b.payment_id, b.code FROM commerce.payment_lookup_code b
+                JOIN commerce.payment p ON p.id = b.payment_id
+                WHERE p.order_id = :orderId
+                """, Map.of("orderId", orderId), rs -> {
+            codes.put(rs.getObject("payment_id", UUID.class), rs.getString("code"));
+        });
+        return codes;
+    }
+
     public AdminOrderQueryRepository(NamedParameterJdbcTemplate jdbc) {
         this.jdbc = Objects.requireNonNull(jdbc);
     }
