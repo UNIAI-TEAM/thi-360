@@ -44,7 +44,7 @@ public class PublishedScoreCorrections {
     public record View(UUID id, UUID questionId, int issuedVersion, int ruleVersion, UUID evidenceId,
                        UUID makerId, String state, long version, List<Target> targets) {}
     private record Case(UUID id, UUID question, int issued, int rule, UUID evidence, Principal maker,
-                        State state, long version, Receipt approval) {}
+                        State state, long version, String ruleDigest, Receipt approval) {}
 
     private final JdbcTemplate db;
     private final AttemptRepository attempts;
@@ -101,16 +101,19 @@ public class PublishedScoreCorrections {
         }
         List<UUID> ids = affected(entry);
         if (ids.isEmpty()) throw conflict("CORRECTION_EMPTY_SCOPE");
+        String pinnedRule = null;
         for (UUID attemptId : ids) {
             Attempt attempt = locked(attemptId);
             var proposal = grading.projectCorrection(attempt, entry.question(), entry.issued(), entry.rule());
+            if (pinnedRule != null && !pinnedRule.equals(proposal.ruleDigest())) throw conflict("CORRECTION_RULE_MISMATCH");
+            pinnedRule = proposal.ruleDigest();
             db.update("""
                     INSERT INTO attempt.score_correction_target
                       (correction_id, attempt_id, base_version, before_score, preview_score)
                     VALUES (?, ?, ?, ?, ?)
                     """, id, attemptId, attempt.getVersion(), attempt.getDisplayScore(), proposal.score().displayScore());
         }
-        db.update("UPDATE attempt.score_correction SET state = 'IN_REVIEW', version = version + 1 WHERE id = ?", id);
+        db.update("UPDATE attempt.score_correction SET state = 'IN_REVIEW', version = version + 1, rule_digest = ? WHERE id = ?", pinnedRule, id);
         recordCase("SCORE_CORRECTION_PREVIEWED", id, expectedVersion + 1);
         return view(find(id, false));
     }
@@ -126,7 +129,7 @@ public class PublishedScoreCorrections {
         Receipt receipt = delegations.requireCurrent(scope(entry, pinned));
         if (decision == Decision.APPROVE) {
             if (!pinned.equals(Set.copyOf(affected(entry)))) throw conflict("CORRECTION_SCOPE_CHANGED");
-            for (Target row : rows) verifyBase(locked(row.attemptId()), row);
+            for (Target row : rows) confirmedProjection(entry, locked(row.attemptId()), row);
         }
         db.update("""
                 UPDATE attempt.score_correction SET state = ?, version = version + 1, decided_at = ?,
@@ -168,9 +171,7 @@ public class PublishedScoreCorrections {
         Target target = targets.stream().filter(t -> t.attemptId().equals(attemptId)).findFirst().orElseThrow();
         if (target.publicationId() != null) return;
         Attempt attempt = locked(attemptId);
-        verifyBase(attempt, target);
-        var proposal = grading.projectCorrection(attempt, entry.question(), entry.issued(), entry.rule());
-        if (proposal.score().displayScore().compareTo(target.previewScore()) != 0) throw conflict("CORRECTION_RULE_MISMATCH");
+        var proposal = confirmedProjection(entry, attempt, target);
         String before = snapshot(attempt);
         var now = clock.instant();
         grading.publishCorrection(attempt, proposal, now);
@@ -190,6 +191,15 @@ public class PublishedScoreCorrections {
         audit.record(AuditEvent.builder("attempt", "SCORE_CORRECTED").target("RESULT", attemptId.toString(), null)
                 .transition(publication).reason("SOURCE_CORRECTION").after(Map.of("attemptId", attemptId.toString(),
                         "versionId", publication.toString(), "grantId", attempt.getGrantId().toString())).build());
+    }
+
+    private AttemptGradingService.CorrectionProjection confirmedProjection(Case entry, Attempt attempt, Target row) {
+        verifyBase(attempt, row);
+        var projection = grading.projectCorrection(attempt, entry.question(), entry.issued(), entry.rule());
+        if (!entry.ruleDigest().equals(projection.ruleDigest()) || projection.score().displayScore().compareTo(row.previewScore()) != 0) {
+            throw conflict("CORRECTION_RULE_MISMATCH");
+        }
+        return projection;
     }
 
     private String snapshot(Attempt attempt) {
@@ -246,7 +256,7 @@ public class PublishedScoreCorrections {
         return new Case(rs.getObject("id", UUID.class), rs.getObject("question_id", UUID.class),
                 rs.getInt("issued_question_version"), rs.getInt("rule_version"), rs.getObject("evidence_id", UUID.class),
                 new Principal(Realm.valueOf(rs.getString("maker_realm")), rs.getObject("maker_id", UUID.class)),
-                State.valueOf(rs.getString("state")), rs.getLong("version"), receipt);
+                State.valueOf(rs.getString("state")), rs.getLong("version"), rs.getString("rule_digest"), receipt);
     }
 
     private Session operator() {

@@ -11,6 +11,8 @@ CREATE TABLE attempt.score_correction (
     created_at timestamptz NOT NULL,
     state text NOT NULL DEFAULT 'DRAFT' CHECK (state IN ('DRAFT','IN_REVIEW','REJECTED','APPROVED')),
     version bigint NOT NULL DEFAULT 0,
+    rule_digest text,
+    CHECK ((state = 'DRAFT' AND rule_digest IS NULL) OR (state <> 'DRAFT' AND rule_digest IS NOT NULL AND length(rule_digest) = 64)),
     decided_at timestamptz,
     reviewer_id uuid,
     reviewer_realm text,
@@ -55,3 +57,14 @@ CREATE TABLE attempt.score_publication (
 
 CREATE INDEX ix_score_correction_issued_item ON attempt.attempt_item(question_id, question_version_no, attempt_id)
     WHERE in_scope;
+
+CREATE FUNCTION attempt.retain_score_history() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'Published score history and preview targets are immutable' USING ERRCODE = '55000';
+END;
+$$;
+
+CREATE TRIGGER correction_target_immutable BEFORE UPDATE OR DELETE ON attempt.score_correction_target
+    FOR EACH ROW EXECUTE FUNCTION attempt.retain_score_history();
+CREATE TRIGGER score_publication_immutable BEFORE UPDATE OR DELETE ON attempt.score_publication
+    FOR EACH ROW EXECUTE FUNCTION attempt.retain_score_history();

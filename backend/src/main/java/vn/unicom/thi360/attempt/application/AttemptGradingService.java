@@ -435,7 +435,7 @@ public class AttemptGradingService {
                 sections);
     }
 
-    public record CorrectionProjection(AggregatedScore score, Map<UUID, ItemGradeResult> changes) {
+    public record CorrectionProjection(AggregatedScore score, Map<UUID, ItemGradeResult> changes, String ruleDigest) {
         public CorrectionProjection {
             changes = Map.copyOf(changes);
         }
@@ -472,7 +472,18 @@ public class AttemptGradingService {
         }
         var score = ScoreAggregator.aggregate(toScoreInput(attempt, parts, items, loadSectionMetadata(attempt), changes));
         if (score.pendingReview()) throw new ConflictException("CORRECTION_RESULT_CHANGED");
-        return new CorrectionProjection(score, changes);
+        return new CorrectionProjection(score, changes, correctionDigest(snapshots.get(issued), snapshots.get(rule)));
+    }
+
+    private static String correctionDigest(JsonNode issued, JsonNode rule) {
+        try {
+            var digest = java.security.MessageDigest.getInstance("SHA-256");
+            digest.update(issued.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            digest.update((byte) 0);
+            return java.util.HexFormat.of().formatHex(digest.digest(rule.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     public void publishCorrection(Attempt locked, CorrectionProjection projection, Instant now) {
