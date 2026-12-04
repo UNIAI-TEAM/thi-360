@@ -1,7 +1,11 @@
 package vn.unicom.thi360.identity.application.scope;
 
+import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -11,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.identity.application.AuthzSnapshotService;
 import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.identity.spi.Permission;
+import vn.unicom.thi360.identity.spi.QueueCommandGuard;
 import vn.unicom.thi360.identity.spi.QueueRecipientEligibility;
 import vn.unicom.thi360.shared.api.ForbiddenException;
 import vn.unicom.thi360.shared.api.UnauthenticatedException;
@@ -22,9 +27,11 @@ import vn.unicom.thi360.shared.security.SessionStore;
 
 @Service
 @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
-public class LiveOperationsAccess implements OperationsAccess, QueueRecipientEligibility {
+public class LiveOperationsAccess implements OperationsAccess, QueueRecipientEligibility, QueueCommandGuard {
 
     private static final Set<Permission> QUEUE_MODIFY = Set.of(Permission.SUPPORT_VIEW, Permission.SUPPORT_MODIFY);
+
+    private record Principal(Realm realm, UUID id) {}
 
     private final CurrentUserProvider current;
     private final SessionStore sessions;
@@ -84,10 +91,55 @@ public class LiveOperationsAccess implements OperationsAccess, QueueRecipientEli
         }
         PermissionSet live = principalPermissions(recipientRealm, recipientId);
         return QUEUE_MODIFY.stream().allMatch(p -> live.hasCode(p.code()))
-                && Boolean.TRUE.equals(jdbc.queryForObject("""
-                        SELECT EXISTS (SELECT 1 FROM identity.ops_group_grant
-                            WHERE realm = ? AND principal_id = ? AND kind = 'QUEUE' AND group_key = ?)
-                        """, Boolean.class, recipientRealm.name(), recipientId, destinationQueueId.toString()));
+                && hasQueue(recipientRealm, recipientId, destinationQueueId, false);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireModify(UUID actorQueueId, Destination destination) {
+        CurrentUser user = current.requireCurrentUser();
+        Principal actor = new Principal(user.realm(), user.id());
+        Map<Principal, Set<UUID>> scopes = new TreeMap<>(Comparator.comparing(Principal::realm)
+                .thenComparing(Principal::id));
+        addQueue(scopes, actor, actorQueueId);
+        switch (destination) {
+            case SourceOnly ignored -> { }
+            case Unassigned target -> addQueue(scopes, actor, target.queueId());
+            case Assigned target -> addQueue(scopes, new Principal(target.recipientRealm(), target.recipientId()),
+                    target.queueId());
+            case null -> throw new ForbiddenException();
+        }
+        scopes.forEach((principal, queues) -> {
+            if (!activePrincipal(principal.realm(), principal.id(), true)
+                    || !queues.stream().allMatch(q -> hasQueue(principal.realm(), principal.id(), q, true))) {
+                throw new ForbiddenException();
+            }
+            if (principal.realm() == Realm.APP) {
+                PermissionSet locked = authz.lockQueuePermissions(principal.id());
+                if (!QUEUE_MODIFY.stream().allMatch(p -> locked.hasCode(p.code()))) {
+                    throw new ForbiddenException();
+                }
+            }
+        });
+        // Redis cannot participate in the PostgreSQL row locks; check the actor after any lock wait.
+        String sid = current.getCurrentSessionId().orElseThrow(UnauthenticatedException::new);
+        if (!sessions.existsForUser(sid, actor.id(), actor.realm())) {
+            throw new ForbiddenException();
+        }
+    }
+
+    private static void addQueue(Map<Principal, Set<UUID>> scopes, Principal principal, UUID queue) {
+        if (principal.realm() == null || principal.id() == null || queue == null) {
+            throw new ForbiddenException();
+        }
+        scopes.computeIfAbsent(principal, ignored -> new TreeSet<>()).add(queue);
+    }
+
+    private boolean hasQueue(Realm realm, UUID id, UUID queue, boolean lock) {
+        return exists("""
+                SELECT 1 FROM identity.ops_group_grant
+                WHERE realm = ? AND principal_id = ? AND kind = 'QUEUE' AND group_key = ?
+                """, lock, realm.name(), id, queue.toString());
     }
 
     @Override
@@ -164,9 +216,17 @@ public class LiveOperationsAccess implements OperationsAccess, QueueRecipientEli
     }
 
     private boolean activePrincipal(Realm realm, UUID principalId) {
-        String active = realm == Realm.MASTER
-                ? "SELECT EXISTS (SELECT 1 FROM identity.platform_admin WHERE id = ?)"
-                : "SELECT EXISTS (SELECT 1 FROM identity.user_account WHERE id = ? AND status = 2 AND deleted_at IS NULL)";
-        return Boolean.TRUE.equals(jdbc.queryForObject(active, Boolean.class, principalId));
+        return activePrincipal(realm, principalId, false);
+    }
+
+    private boolean activePrincipal(Realm realm, UUID principalId, boolean lock) {
+        String active = realm == Realm.MASTER ? "SELECT 1 FROM identity.platform_admin WHERE id = ?"
+                : "SELECT 1 FROM identity.user_account WHERE id = ? AND status = 2 AND deleted_at IS NULL";
+        return exists(active, lock, principalId);
+    }
+
+    private boolean exists(String query, boolean lock, Object... args) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (" + query + (lock ? " FOR SHARE)" : ")"),
+                Boolean.class, args));
     }
 }

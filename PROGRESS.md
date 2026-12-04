@@ -3,6 +3,9 @@
 ### UNI-3024 · Phân công và sự cố (04/12/2026)
 
 Đã nối lệnh nhận, chuyển, kết luận và lịch sử sự cố với phiếu SUP; bàn giao nguồn định danh cho METRIC/TRACE. Trên nền `5eea5d5e`, hai lệnh nhận cùng phiên bản trả 404/404 vì chưa có endpoint; một ca thất bại đúng tại so sánh HTTP, không chứng minh nền có ghi đè. Bản thử `93633055` đã biên dịch và đạt 3/3 ca lịch; bảy bộ HTTP/DB đã được cấp lượt sau MONEY và EXAM, chưa ghi nhận đạt. Lọc dùng đường `/admin/support/tickets/search` riêng để giữ hợp đồng danh sách cũ. Còn chờ kiểm quyền xuyên giao dịch từ ACCESS, review độc lập, ghép nguồn MONEY/EXAM và các cổng FLOW đầy đủ; chưa nhập hoặc phát hành.
+### UNI-3024 · Khóa quyền trong giao dịch thay đổi phiếu
+
+`QueueCommandGuard.requireModify` chạy trong giao dịch ghi của FLOW. Sau khi khóa phiếu, FLOW truyền nhóm nguồn và đích; identity giữ khóa chia sẻ trên các bản ghi cấp quyền cho người thao tác và người nhận đến khi giao dịch kết thúc. Bộ `QueueCommandGuardIT` đối chiếu hai thứ tự commit bằng hai kết nối PostgreSQL. Redis và trạng thái Keycloak bên ngoài không thuộc giao dịch này.
 
 ### UNI-3024 · Kiểm tra người nhận khi chuyển nhóm
 
