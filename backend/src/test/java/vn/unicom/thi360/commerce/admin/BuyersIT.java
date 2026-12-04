@@ -7,6 +7,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +29,17 @@ import vn.unicom.thi360.identity.spi.Permissions;
  * Kiểm thử danh sách người mua theo bài thi {@code GET /api/v1/admin/exams/{id}/buyers} (TM 9.3, AC-6).
  */
 class BuyersIT extends AbstractIntegrationTest {
+    @Autowired private vn.unicom.thi360.commerce.payment.infrastructure.PaymentRepository paymentRepository;
+
+    private void recordCollection(CommerceTestFixtures.StubOrder order, long amount, Instant paidAt) {
+        var format = DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
+        Instant created = paidAt.minusSeconds(60);
+        var payment = new vn.unicom.thi360.commerce.payment.domain.Payment(UUID.randomUUID(), order.id(), 1,
+                order.code() + "01", format.format(created), format.format(created.plusSeconds(900)), amount, created);
+        payment = paymentRepository.saveAndFlush(payment);
+        payment.markCountedSuccess(null, null, null, format.format(paidAt), "00", "00", paidAt);
+        paymentRepository.saveAndFlush(payment);
+    }
 
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper mapper;
@@ -61,10 +74,12 @@ class BuyersIT extends AbstractIntegrationTest {
         // Alice mua 2 đơn cho cùng bài thi (1 FULFILLED + 1 PAID).
         var aliceOrder1 = fixtures.insertStubOrder(
                 alice, exam, OrderState.PAID, PaymentMethod.VNPAY, 200_000L, null, t0);
+        recordCollection(aliceOrder1, 200_000L, t0);
         assertThat(fulfillmentService.fulfill(aliceOrder1.id())).isTrue();
 
         var aliceOrder2 = fixtures.insertStubOrder(
                 alice, exam, OrderState.PAID, PaymentMethod.VNPAY, 200_000L, null, t0.plusSeconds(1200));
+        recordCollection(aliceOrder2, 200_000L, t0.plusSeconds(1200));
 
         // Cho Alice dùng 1 lượt từ entitlement để kiểm tra attemptsUsed / attemptsRemaining.
         UUID aliceEntId = jdbc.queryForObject(
@@ -87,6 +102,7 @@ class BuyersIT extends AbstractIntegrationTest {
                 refundedOnlyUser, exam, OrderState.REFUNDED, PaymentMethod.VNPAY, 200_000L, null, t0);
         var bobOtherExam = fixtures.insertStubOrder(
                 bob, otherExam, OrderState.PAID, PaymentMethod.VNPAY, 150_000L, null, t0);
+        recordCollection(bobOtherExam, 150_000L, t0);
         assertThat(fulfillmentService.fulfill(bobOtherExam.id())).isTrue();
 
         UUID adminId = UUID.randomUUID();

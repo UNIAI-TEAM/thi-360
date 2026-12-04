@@ -33,6 +33,7 @@ import vn.unicom.thi360.identity.spi.Permissions;
  * và suy diễn trạng thái thanh toán / hoàn tiền theo TM 8.1 & 9.1 (AC-2, AC-3).
  */
 class AdminOrderListIT extends AbstractIntegrationTest {
+    @Autowired private vn.unicom.thi360.commerce.refund.infrastructure.RefundRepository refunds;
 
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper mapper;
@@ -302,6 +303,7 @@ class AdminOrderListIT extends AbstractIntegrationTest {
     }
 
     private void insertRefund(UUID orderId, UUID paymentId, long amountVnd, String state) {
+        UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO commerce.refund
                     (id, vnp_request_id, idempotency_key, payment_id, order_id, amount_vnd, kind, state,
@@ -309,13 +311,18 @@ class AdminOrderListIT extends AbstractIntegrationTest {
                      created_at, updated_at, version)
                 VALUES (?, ?, ?, ?, ?, ?, 'API', ?, 'Test refund', true, 'ops', ?, now(), now(), now(), 0)
                 """,
-                UUID.randomUUID(),
+                id,
                 UUID.randomUUID().toString().replace("-", ""),
                 "list-it-" + UUID.randomUUID(),
                 paymentId,
                 orderId,
                 amountVnd,
-                state,
+                state.equals("SUCCEEDED") ? "PROCESSING" : state,
                 UUID.randomUUID());
+        if (state.equals("SUCCEEDED")) {
+            var refund = refunds.findById(id).orElseThrow();
+            refund.markSucceeded("00", "00", null, "Fixture gateway completion", refund.getRequestedAt().plusSeconds(1));
+            refunds.saveAndFlush(refund);
+        }
     }
 }
