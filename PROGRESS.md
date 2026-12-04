@@ -10,6 +10,8 @@ Baseline PostgreSQL thật `94b7295f8`: 7/10 đạt, 3 lỗi assertion, 0 lỗi 
 
 R1 `0c96ac23b`: 16 bộ PostgreSQL/Testcontainers đã chạy đủ 65 lượt đúng danh sách; 60 đạt, 4 assertion lỗi, 1 lỗi dữ liệu thử, không bỏ qua. Cả ba ca đỏ ban đầu đã đạt. Migration 1109 đã áp dụng trên DB thử tạm. Đầu nhánh tiếp theo đã sửa thứ tự chốt để tài khoản đã xóa vẫn có một bản ghi ngừng cấp, cập nhật kỳ vọng sự kiện xác nhận và giờ thành công của fixture. Thêm kiểm API/worker cùng phục hồi sau hoàn chính một phần và nâng DB có lệnh cũ; đã biên dịch nhưng chưa chạy lại. Còn xác minh nguồn đầu vào vận hành, các ca liên phiếu và bàn giao đầy đủ. Phần giao diện, review bản ghép và tích hợp chờ UIBASE.
 
+R2 `2401dca24`: 22/23 lượt đạt, 0 assertion lỗi, 1 lỗi thực thi, 0 bỏ qua. Năm ca chưa đạt R1 và ca API/worker tranh cấp sau hoàn chính một phần đều đạt. Ca nâng DB dừng ở helper khi gặp migration lặp không có phiên bản; chưa chạy tới bước kiểm lệnh lịch sử. Đã sửa bộ lọc của helper và thêm hai phép thử: hai nhân viên với hai phiếu thật cùng căn cứ; hoàn 50.000 rồi đảo qua nửa đêm với ID dòng gốc. Ba tệp thử mới/thay đổi đã biên dịch; cần chạy và review nguồn trước khi bàn giao riêng cho LEDGER.
+
 ### UNI-3020 · Phiếu và biên nhận (04/12/2026)
 
 Đã thêm migration 1105, API học viên và bàn hỗ trợ trên nhánh SUP. Ở base `8732f73f`, hai ca HTTP tra/tạo phiếu trả 404; cả năm ca hồi quy xem tài sản lời giải và bài thi của tôi đạt. Năm ca liên hệ công khai của web học viên đạt. Đang kiểm chứng giao dịch, giới hạn đọc và hợp đồng mobile trên đầu nhánh; chưa nghiệm thu, nhập nhánh hay phát hành.

@@ -242,6 +242,7 @@ class RefundSchemaMigrationIT extends AbstractIntegrationTest {
         MigrationInfo[] all = flyway(url, null).info().all();
         return Arrays.stream(all)
                 .map(MigrationInfo::getVersion)
+                .filter(java.util.Objects::nonNull)
                 .filter(v -> v.compareTo(target) < 0)
                 .max(MigrationVersion::compareTo)
                 .orElseThrow()
