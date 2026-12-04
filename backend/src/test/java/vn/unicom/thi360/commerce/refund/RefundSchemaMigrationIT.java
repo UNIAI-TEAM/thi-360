@@ -233,6 +233,11 @@ class RefundSchemaMigrationIT extends AbstractIntegrationTest {
             assertThat(isolated.queryForList("SELECT code FROM commerce.payment_lookup_code WHERE payment_id=?",
                     String.class, paymentId)).isEmpty();
             verifyLookupCodeCollision(isolated, orderId);
+            flyway(url, "202612031109.2").migrate();
+            assertThat(isolated.queryForObject("SELECT creation_channel FROM commerce.purchase_order WHERE id=?",
+                    String.class, orderId)).isNull();
+            assertThatThrownBy(() -> isolated.update("UPDATE commerce.purchase_order SET creation_channel='WEB' WHERE id=?",
+                    orderId)).isInstanceOf(DataIntegrityViolationException.class);
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)");
         }

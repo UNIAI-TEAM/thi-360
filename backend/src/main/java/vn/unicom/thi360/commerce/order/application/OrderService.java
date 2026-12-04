@@ -524,6 +524,7 @@ public class OrderService {
                     1));
         }
 
+        newOrder.recordCreationChannel(channel);
         purchaseOrderRepository.saveAndFlush(newOrder);
 
         if (existingPending != null) {

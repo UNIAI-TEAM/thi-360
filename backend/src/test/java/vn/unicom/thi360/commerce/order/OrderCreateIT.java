@@ -111,7 +111,7 @@ class OrderCreateIT extends AbstractIntegrationTest {
 
         // Replay cùng Idempotency-Key và cùng body trả kết quả cũ (kể cả paymentUrl), không tạo đơn hay payment thứ hai.
         String replay = mockMvc.perform(post("/api/v1/me/orders")
-                        .with(fixtures.asLearner(buyer))
+                        .with(fixtures.asMobileLearner(buyer))
                         .header("Idempotency-Key", idkKey)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
@@ -121,6 +121,8 @@ class OrderCreateIT extends AbstractIntegrationTest {
         assertThat(replayJson.path("order").path("id").asText()).isEqualTo(orderId.toString());
         assertThat(replayJson.path("paymentUrl").asText()).isEqualTo(json.path("paymentUrl").asText());
         assertThat(jdbc.queryForObject(lookupSql, String.class, orderId)).isEqualTo(lookupCode);
+        assertThat(jdbc.queryForObject("SELECT creation_channel FROM commerce.purchase_order WHERE id=?",
+                String.class, orderId)).isEqualTo("WEB");
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM commerce.purchase_order WHERE user_id = ?", Integer.class, buyer.id()))
                 .isEqualTo(1);
