@@ -6,6 +6,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -19,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import vn.unicom.thi360.commerce.refund.application.RefundService;
+import vn.unicom.thi360.commerce.refund.application.RefundDecisions;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.security.RequirePermission;
 
@@ -32,8 +36,30 @@ public class RefundAdminController {
 
     private final RefundService refundService;
 
-    public RefundAdminController(RefundService refundService) {
+    private final RefundDecisions decisions;
+
+    public RefundAdminController(RefundService refundService, RefundDecisions decisions) {
+        this.decisions = decisions;
         this.refundService = Objects.requireNonNull(refundService, "refundService must not be null");
+    }
+
+    public record ApproveDecision(UUID verifiedClaimId, UUID sourceCaseId, @Positive long amountVnd,
+                                 UUID previousDecisionId, UUID ticketId, @NotBlank @Size(max = 1000) String reason) {}
+
+    @Operation(operationId = "listOrderRefundDecisions")
+    @RequirePermission(Permissions.ORDER_VIEW)
+    @GetMapping("/orders/{code}/payments/{paymentId}/refund-decisions")
+    public RefundDecisions.Summary decisions(@PathVariable String code, @PathVariable UUID paymentId) {
+        return decisions.list(code, paymentId);
+    }
+
+    @Operation(operationId = "approveOrderRefundDecision")
+    @RequirePermission(Permissions.ORDER_REFUND)
+    @PostMapping("/orders/{code}/payments/{paymentId}/refund-decisions")
+    public RefundDecisions.Decision approve(@PathVariable String code, @PathVariable UUID paymentId,
+                                            @Valid @RequestBody ApproveDecision body) {
+        return decisions.approve(code, paymentId, body.verifiedClaimId(), body.sourceCaseId(),
+                body.amountVnd(), body.previousDecisionId(), body.ticketId(), body.reason());
     }
 
     @Operation(operationId = "createOrderPaymentRefund", summary = "Tạo yêu cầu hoàn tiền qua API VNPAY hoặc ghi nhận thủ công")

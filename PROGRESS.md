@@ -4,7 +4,9 @@
 
 MONEY bắt đầu phần backend trên `e63ed0d10`. Baseline `94b7295f8` giữ nguyên cây mã sản phẩm; đã tách kiểm thử hoàn một phần khỏi ba ca đối chứng. Chọn 10 phương thức và đối chiếu 2.270 tệp nguồn/infra với bản đóng băng. Java, Docker và Maven sẵn sàng; chưa chạy PostgreSQL/Testcontainers nên chưa có kết quả đỏ/xanh.
 
-Đã giao riêng giao diện đọc nguồn cho LEDGER tại `a83b77808`: phân loại thu chính/dư, hoàn thành công và dòng đảo, liên kết ID gốc, mốc nghiệp vụ và mốc đọc. Đã chuyển chốt cấp quyền vào giao dịch chung của quản trị và worker; bước tạo hoàn và ghi thất bại tra khóa đối soát. Còn xác minh/cấp mã căn cứ chung, phần tích hợp còn lại và kiểm thử thật. Phần giao diện, review bản ghép và tích hợp chờ UIBASE.
+Baseline PostgreSQL thật `94b7295f8`: 7/10 đạt, 3 lỗi assertion, 0 lỗi thiết lập, 0 bỏ qua (Maven/wrapper 1/1). Sau hoàn chính 20.000 trên 120.000, đường cấp trả true; danh sách quyết định trả 404; phản hồi dòng đảo thiếu cờ đối soát. Hai quản trị/worker cấp một lần, đồng bộ lượt đã dùng và các ca đối chứng đều đạt.
+
+Đã giao riêng giao diện đọc nguồn cho LEDGER tại `a83b77808`; bản ứng viên chuyển migration chưa áp dụng sang 1109 theo điều phối. Chốt cấp quyền dùng chung giao dịch của quản trị/worker. Lệnh hoàn gắn với quyết định được duyệt tại nguồn; hai chứng từ cùng căn cứ nối về một quyết định; trả lại lệnh cũ, giữ liên kết dòng đảo và chặn hoàn bổ sung/hoàn tay sau đảo. Đã bổ sung kiểm chứng từ hoàn tay và tra phiếu theo chủ/nhóm, chuyển các caller Java sang bước duyệt căn cứ. Đã biên dịch 30 tệp Java đã thay đổi, chưa chạy PostgreSQL trên ứng viên. Còn xác minh nguồn đầu vào vận hành, các ca đồng thời/nâng DB và bàn giao đầy đủ. Phần giao diện, review bản ghép và tích hợp chờ UIBASE.
 
 ### UNI-3020 · Phiếu và biên nhận (04/12/2026)
 

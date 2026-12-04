@@ -61,15 +61,18 @@ class RefundFulfillmentGateIT extends AbstractIntegrationTest {
     private VnpayGateway vnpayGateway;
 
     private CommerceTestFixtures fixtures;
+    private VerifiedRefundClaimFixture claims;
 
     @BeforeEach
     void setUp() {
         Mockito.reset(vnpayGateway);
+        claims = new VerifiedRefundClaimFixture(jdbc, mapper, mockMvc, securityProperties.adminOrigins().getFirst());
         fixtures = new CommerceTestFixtures(jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport);
     }
 
     @AfterEach
     void tearDown() {
+        claims.cleanup();
         Mockito.reset(vnpayGateway);
         jdbc.update("DELETE FROM commerce.refund");
         fixtures.cleanup();
@@ -293,7 +296,7 @@ class RefundFulfillmentGateIT extends AbstractIntegrationTest {
                                 "amountVnd", amountVnd,
                                 "kind", "API",
                                 "reason", "Kiem tra gate cap quyen",
-                                "verifiedSystemError", true))))
+                                "decisionId", claims.first(orderCode, paymentId, amountVnd, asUser(adminId, "ops-admin", Permissions.ORDER_REFUND))))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.state").value(expectedState));
     }

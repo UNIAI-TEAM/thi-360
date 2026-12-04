@@ -124,6 +124,13 @@ CREATE TABLE commerce.verified_manual_settlement (
     amount_vnd bigint NOT NULL CHECK (amount_vnd > 0),
     verified_at timestamptz NOT NULL
 );
+CREATE TABLE commerce.refund_decision_ticket (
+    decision_id uuid NOT NULL REFERENCES commerce.refund_decision(id),
+    ticket_id uuid NOT NULL,
+    linked_by uuid NOT NULL,
+    linked_at timestamptz NOT NULL,
+    PRIMARY KEY (decision_id,ticket_id)
+);
 
 CREATE FUNCTION commerce.verify_excess_claim() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

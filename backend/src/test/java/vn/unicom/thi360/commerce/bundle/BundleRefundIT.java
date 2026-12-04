@@ -28,6 +28,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import vn.unicom.thi360.commerce.refund.VerifiedRefundClaimFixture;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.bundle.devdata.BundleDevDataBuilder;
@@ -72,6 +73,7 @@ class BundleRefundIT extends AbstractIntegrationTest {
     @Autowired private PromotionRepository promotionRepository;
 
     private CommerceTestFixtures fixtures;
+    private VerifiedRefundClaimFixture claims;
     private final List<UUID> trackedLearnerIds = new ArrayList<>();
     private final List<UUID> trackedActorIds = new ArrayList<>();
 
@@ -79,11 +81,13 @@ class BundleRefundIT extends AbstractIntegrationTest {
     void setUp() {
         PublishedExamSetSupport.ensureBuilt(context);
         bundleDevDataBuilder.build();
+        claims = new VerifiedRefundClaimFixture(jdbc, mapper, mockMvc, securityProperties.adminOrigins().getFirst());
         fixtures = new CommerceTestFixtures(jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport);
     }
 
     @AfterEach
     void tearDown() {
+        claims.cleanup();
         for (UUID userId : trackedLearnerIds) {
             jdbc.update("""
                     DELETE FROM commerce.refund
@@ -267,7 +271,7 @@ class BundleRefundIT extends AbstractIntegrationTest {
         RequestPostProcessor refundAdmin = fixtures.asManager(
                 adminId, "refund-admin", Permissions.ORDER_VIEW, Permissions.ORDER_REFUND);
         String body = mapper.writeValueAsString(new CreateRefundRequest(
-                amountVnd, RefundKind.API, reason, Boolean.TRUE, null));
+                amountVnd, RefundKind.API, reason, null, null, claims.next(orderCode, paymentId, amountVnd, refundAdmin), null));
         mockMvc.perform(post("/api/v1/admin/orders/{code}/payments/{paymentId}/refunds", orderCode, paymentId)
                         .with(refundAdmin)
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())

@@ -190,8 +190,12 @@ public class FulfillmentService {
                         item.getBenefits(),
                         item.getResultView()))
                 .toList();
-        entitlementGrantService.grantForOrder(
+        var granted = entitlementGrantService.grantForOrder(
                 new GrantOrderCommand(order.getId(), order.getCode(), order.getUserId(), lines));
+
+        granted.lines().stream().filter(line -> line.created()).forEach(line ->
+                auditRecorder.record(AuditEvent.Operation.GRANT_CREATED.on(line.grantId(), line.grantId())
+                        .after(Map.of("orderId", order.getId(), "examId", line.examId())).build()));
 
         Instant now = clock.instant();
         order.markFulfilled(now);

@@ -19,6 +19,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import vn.unicom.thi360.commerce.refund.VerifiedRefundClaimFixture;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
@@ -48,14 +49,17 @@ class LateSuccessReviewIT extends AbstractIntegrationTest {
     @Autowired private SecurityProperties securityProperties;
 
     private CommerceTestFixtures fixtures;
+    private VerifiedRefundClaimFixture claims;
 
     @BeforeEach
     void setUp() {
+        claims = new VerifiedRefundClaimFixture(jdbc, mapper, mockMvc, securityProperties.adminOrigins().getFirst());
         fixtures = new CommerceTestFixtures(jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport);
     }
 
     @AfterEach
     void tearDown() {
+        claims.cleanup();
         jdbc.update("DELETE FROM commerce.refund");
         fixtures.cleanup();
     }
@@ -255,7 +259,7 @@ class LateSuccessReviewIT extends AbstractIntegrationTest {
                                 "amountVnd", 200_000L,
                                 "kind", "API",
                                 "reason", "Hoan khoan REJECTED_AFTER_RECONCILE",
-                                "verifiedSystemError", true))))
+                                "decisionId", claims.excess(order.code(), p1.id(), 200_000L, asUser(UUID.randomUUID(), "ops-refund", Permissions.ORDER_REFUND))))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.state").value("SUCCEEDED"));
 

@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import vn.unicom.thi360.commerce.refund.VerifiedRefundClaimFixture;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.fulfillment.application.FulfillmentService;
@@ -46,14 +47,17 @@ class AdminOrderDetailIT extends AbstractIntegrationTest {
     @Autowired private SecurityProperties securityProperties;
 
     private CommerceTestFixtures fixtures;
+    private VerifiedRefundClaimFixture claims;
 
     @BeforeEach
     void setUp() {
+        claims = new VerifiedRefundClaimFixture(jdbc, mapper, mockMvc, securityProperties.adminOrigins().getFirst());
         fixtures = new CommerceTestFixtures(jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport);
     }
 
     @AfterEach
     void tearDown() {
+        claims.cleanup();
         jdbc.update("DELETE FROM commerce.refund");
         fixtures.cleanup();
     }
@@ -86,7 +90,7 @@ class AdminOrderDetailIT extends AbstractIntegrationTest {
                                 "amountVnd", 60_000L,
                                 "kind", "API",
                                 "reason", "Hoan mot phan chi tiet",
-                                "verifiedSystemError", true))))
+                                "decisionId", claims.first(order.code(), p2.id(), 60_000L, asUser(adminId, "ops-admin", Permissions.ORDER_REFUND))))))
                 .andExpect(status().isCreated());
 
         jdbc.update("""

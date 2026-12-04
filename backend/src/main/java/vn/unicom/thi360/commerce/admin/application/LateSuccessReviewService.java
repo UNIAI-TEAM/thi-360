@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.stereotype.Service;
 import vn.unicom.thi360.audit.spi.AuditEvent;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
+import vn.unicom.thi360.commerce.refund.application.MoneyAudit;
 import vn.unicom.thi360.commerce.admin.api.AdminOrderDetailResponse;
 import vn.unicom.thi360.commerce.admin.api.LateSuccessReviewRequest;
 import vn.unicom.thi360.commerce.admin.domain.LateSuccessDecision;
@@ -197,6 +198,7 @@ public class LateSuccessReviewService {
                             actor.username(),
                             "AUTO_EXCESS_AFTER_COUNTED:" + other.getTxnRef(),
                             now));
+                    MoneyAudit.collection(auditRecorder, other, true);
                     auditRecorder.record(AuditEvent.builder("commerce", "PAYMENT_EXCESS_RECEIVED")
                             .target("PURCHASE_ORDER", order.getId().toString(), order.getCode())
                             .reason("AUTO_EXCESS")
@@ -236,6 +238,7 @@ public class LateSuccessReviewService {
                     actor.username(),
                     "LATE_SUCCESS_ACCEPTED:" + txnRef + ":" + evidenceRef,
                     now));
+            MoneyAudit.collection(auditRecorder, payment, false);
             auditRecorder.record(AuditEvent.builder("commerce", "PAYMENT_LATE_SUCCESS_ACCEPTED")
                     .target("PURCHASE_ORDER", order.getId().toString(), order.getCode())
                     .reason(reason)
@@ -266,6 +269,7 @@ public class LateSuccessReviewService {
                 actor.username(),
                 "LATE_SUCCESS_REJECTED:" + txnRef + ":" + evidenceRef,
                 now));
+        MoneyAudit.collection(auditRecorder, payment, true);
         auditRecorder.record(AuditEvent.builder("commerce", "PAYMENT_LATE_SUCCESS_REJECTED")
                 .target("PURCHASE_ORDER", order.getId().toString(), order.getCode())
                 .reason(reason)

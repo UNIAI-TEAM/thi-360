@@ -18,6 +18,7 @@ import org.springframework.util.StringUtils;
 import vn.unicom.thi360.audit.spi.AuditActorType;
 import vn.unicom.thi360.audit.spi.AuditEvent;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
+import vn.unicom.thi360.commerce.refund.application.MoneyAudit;
 import vn.unicom.thi360.commerce.order.domain.OrderHistory;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
 import vn.unicom.thi360.commerce.order.domain.PurchaseOrder;
@@ -284,6 +285,7 @@ public class PaymentOutcomeApplier {
                     actor,
                     "EXCESS_AFTER_COUNTED:" + payment.getTxnRef(),
                     now));
+            MoneyAudit.collection(auditRecorder, payment, true);
             auditRecorder.record(AuditEvent.builder("commerce", "PAYMENT_EXCESS_RECEIVED")
                     .actor(null, "SYSTEM", List.of(), AuditActorType.SYSTEM)
                     .target("PURCHASE_ORDER", order.getId().toString(), order.getCode())
@@ -372,6 +374,7 @@ public class PaymentOutcomeApplier {
                         actor,
                         "EXCESS_AFTER_COUNTED:" + payment.getTxnRef(),
                         now));
+                MoneyAudit.collection(auditRecorder, payment, true);
                 auditRecorder.record(AuditEvent.builder("commerce", "PAYMENT_EXCESS_RECEIVED")
                         .actor(null, "SYSTEM", List.of(), AuditActorType.SYSTEM)
                         .target("PURCHASE_ORDER", order.getId().toString(), order.getCode())
@@ -474,6 +477,7 @@ public class PaymentOutcomeApplier {
                         "amountVnd", countedPayment.getAmountVnd(),
                         "state", OrderState.PAID.name()))
                 .build());
+        MoneyAudit.collection(auditRecorder, countedPayment, false);
         recordEvent(countedPayment.getId(), source, rawPayload, signatureValid, now, "PAYMENT_SUCCEEDED_00");
         return new ApplyResult("00", "Confirm Success", order.getId());
     }
@@ -535,6 +539,7 @@ public class PaymentOutcomeApplier {
                 actor,
                 "AUTO_EXCESS_AFTER_COUNTED:" + payment.getTxnRef(),
                 now));
+        MoneyAudit.collection(auditRecorder, payment, true);
         auditRecorder.record(AuditEvent.builder("commerce", "PAYMENT_EXCESS_RECEIVED")
                 .actor(null, "SYSTEM", List.of(), AuditActorType.SYSTEM)
                 .target("PURCHASE_ORDER", order.getId().toString(), order.getCode())

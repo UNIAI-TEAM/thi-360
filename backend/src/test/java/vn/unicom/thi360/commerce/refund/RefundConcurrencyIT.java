@@ -63,15 +63,18 @@ class RefundConcurrencyIT extends AbstractIntegrationTest {
     private VnpayGateway vnpayGateway;
 
     private CommerceTestFixtures fixtures;
+    private VerifiedRefundClaimFixture claims;
 
     @BeforeEach
     void setUp() {
         Mockito.reset(vnpayGateway);
+        claims = new VerifiedRefundClaimFixture(jdbc, mapper, mockMvc, securityProperties.adminOrigins().getFirst());
         fixtures = new CommerceTestFixtures(jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport);
     }
 
     @AfterEach
     void tearDown() {
+        claims.cleanup();
         Mockito.reset(vnpayGateway);
         jdbc.update("DELETE FROM commerce.refund");
         fixtures.cleanup();
@@ -102,7 +105,7 @@ class RefundConcurrencyIT extends AbstractIntegrationTest {
                 "amountVnd", 150_000L,
                 "kind", "API",
                 "reason", "Hoan dong thoi 10 luong",
-                "verifiedSystemError", true));
+                "decisionId", claims.first(order.code(), payment.id(), 150_000L, asUser(adminId, "conc-admin", Permissions.ORDER_REFUND))));
 
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         CountDownLatch ready = new CountDownLatch(threads);
@@ -133,8 +136,7 @@ class RefundConcurrencyIT extends AbstractIntegrationTest {
             for (Future<Integer> f : futures) {
                 statuses.add(f.get(30, TimeUnit.SECONDS));
             }
-            assertThat(statuses.stream().filter(s -> s == 201).count()).isEqualTo(1L);
-            assertThat(statuses.stream().filter(s -> s == 409).count()).isEqualTo(threads - 1L);
+            assertThat(statuses).hasSize(threads).containsOnly(201);
         } finally {
             pool.shutdownNow();
         }
@@ -174,7 +176,7 @@ class RefundConcurrencyIT extends AbstractIntegrationTest {
                 "amountVnd", 200_000L,
                 "kind", "API",
                 "reason", "Kiem tra timeout ngoai DB TX",
-                "verifiedSystemError", true));
+                "decisionId", claims.first(order.code(), payment.id(), 200_000L, asUser(adminId, "conc-admin", Permissions.ORDER_REFUND))));
 
         String raw = mockMvc.perform(post("/api/v1/admin/orders/" + order.code()
                         + "/payments/" + payment.id() + "/refunds")
@@ -242,7 +244,7 @@ class RefundConcurrencyIT extends AbstractIntegrationTest {
                 "amountVnd", 200_000L,
                 "kind", "API",
                 "reason", "Race refund vs query",
-                "verifiedSystemError", true));
+                "decisionId", claims.first(order.code(), payment.id(), 200_000L, asUser(adminId, "conc-admin", Permissions.ORDER_REFUND))));
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
             Future<Integer> createFuture = pool.submit(() -> mockMvc.perform(post("/api/v1/admin/orders/" + order.code()

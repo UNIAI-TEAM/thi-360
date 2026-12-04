@@ -47,6 +47,12 @@ public class Refund {
     @Column(name = "verified_system_error", nullable = false, updatable = false)
     private boolean verifiedSystemError;
 
+    @Column(name = "decision_id", updatable = false)
+    private UUID decisionId;
+
+    @Column(name = "verified_decline", nullable = false)
+    private boolean verifiedDecline;
+
     @Column(name = "external_ref", updatable = false)
     private String externalRef;
 
@@ -331,6 +337,19 @@ public class Refund {
     }
 
     public UUID getId() { return id; }
+    public UUID getDecisionId() { return decisionId; }
+
+    public void bindDecision(UUID id) {
+        if (decisionId != null) throw new IllegalStateException("Refund already bound to a decision");
+        decisionId = Objects.requireNonNull(id);
+    }
+
+    public void confirmGatewayDecline() {
+        if (kind != RefundKind.API || state != RefundState.FAILED) {
+            throw new IllegalStateException("Only a failed gateway command can be confirmed declined");
+        }
+        verifiedDecline = true;
+    }
     public String getVnpRequestId() { return vnpRequestId; }
     public UUID getPaymentId() { return paymentId; }
     public UUID getOrderId() { return orderId; }

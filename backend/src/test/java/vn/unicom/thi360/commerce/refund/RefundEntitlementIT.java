@@ -71,14 +71,17 @@ class RefundEntitlementIT extends AbstractIntegrationTest {
     @Autowired private OutboxRelay outboxRelay;
 
     private CommerceTestFixtures fixtures;
+    private VerifiedRefundClaimFixture claims;
 
     @BeforeEach
     void setUp() {
+        claims = new VerifiedRefundClaimFixture(jdbc, mapper, mockMvc, securityProperties.adminOrigins().getFirst());
         fixtures = new CommerceTestFixtures(jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport);
     }
 
     @AfterEach
     void tearDown() {
+        claims.cleanup();
         jdbc.update("DELETE FROM commerce.refund");
         fixtures.cleanup();
     }
@@ -361,7 +364,7 @@ class RefundEntitlementIT extends AbstractIntegrationTest {
                                 "amountVnd", amountVnd,
                                 "kind", "API",
                                 "reason", "Hoan tien kiem tra entitlement",
-                                "verifiedSystemError", true))))
+                                "decisionId", claims.next(orderCode, paymentId, amountVnd, asUser(adminId, "ops-admin", Permissions.ORDER_REFUND))))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.state").value("SUCCEEDED"));
     }

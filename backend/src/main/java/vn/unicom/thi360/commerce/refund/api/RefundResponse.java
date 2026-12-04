@@ -35,6 +35,7 @@ public record RefundResponse(
         Instant finishedAt,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant updatedAt,
+        UUID decisionId,
         boolean requiresReconciliation,
         Correction reversal
 ) {
@@ -68,6 +69,7 @@ public record RefundResponse(
                 refund.getFinishedAt(),
                 refund.getCreatedAt(),
                 refund.getUpdatedAt(),
+                refund.getDecisionId(),
                 requiresReconciliation,
                 reversal);
     }

@@ -25,6 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import vn.unicom.thi360.commerce.refund.VerifiedRefundClaimFixture;
 import vn.unicom.thi360.commerce.payment.gateway.MockVnpayGateway;
 import vn.unicom.thi360.commerce.payment.gateway.VnpaySigner;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
@@ -55,17 +56,20 @@ class BundleAccessIT extends AbstractBundleIT {
     private AttemptStatusProvider attemptStatusProvider;
 
     private CommerceTestFixtures fixtures;
+    private VerifiedRefundClaimFixture claims;
     private final java.util.List<UUID> projectedExamIds = new java.util.ArrayList<>();
     private final java.util.List<UUID> trackedLearnerIds = new java.util.ArrayList<>();
 
     @BeforeEach
     void initFixtures() {
         reset(attemptStatusProvider);
+        claims = new VerifiedRefundClaimFixture(jdbc, mapper, mockMvc, securityProperties.adminOrigins().getFirst());
         fixtures = new CommerceTestFixtures(jdbc, mapper, catalog, promotionRepository, testSecuritySupport);
     }
 
     @AfterEach
     void cleanFixtures() {
+        claims.cleanup();
         reset(attemptStatusProvider);
         for (UUID userId : trackedLearnerIds) {
             jdbc.update("""
@@ -284,7 +288,9 @@ class BundleAccessIT extends AbstractBundleIT {
                         .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(new CreateRefundRequest(
-                                150_000L, RefundKind.API, "Hoàn toàn bộ kiểm tra bundles[]", Boolean.TRUE, null))))
+                                150_000L, RefundKind.API, "Hoàn toàn bộ kiểm tra bundles[]", null, null,
+                                claims.first(refundedOrderCode, paymentId, 150_000L, fixtures.asManager(adminId,
+                                        "refund-acc-admin", Permissions.ORDER_REFUND)), null))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.state").value("SUCCEEDED"));
 

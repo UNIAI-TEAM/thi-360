@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.util.UUID;
 import vn.unicom.thi360.commerce.refund.domain.RefundKind;
 
 /** Yêu cầu tạo giao dịch hoàn tiền qua API VNPAY hoặc ghi nhận thủ công (TM 9.4). */
@@ -20,6 +21,8 @@ public record CreateRefundRequest(
         String reason,
         Boolean verifiedSystemError,
         @Size(max = 200, message = "{validation.refund.externalRef.size}")
-        String externalRef
+        String externalRef,
+        UUID decisionId,
+        Boolean confirmManualSettlement
 ) {
 }

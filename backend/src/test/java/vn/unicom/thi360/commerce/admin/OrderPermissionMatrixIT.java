@@ -20,6 +20,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import vn.unicom.thi360.commerce.refund.VerifiedRefundClaimFixture;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
@@ -44,14 +45,17 @@ class OrderPermissionMatrixIT extends AbstractIntegrationTest {
     @Autowired private SecurityProperties securityProperties;
 
     private CommerceTestFixtures fixtures;
+    private VerifiedRefundClaimFixture claims;
 
     @BeforeEach
     void setUp() {
+        claims = new VerifiedRefundClaimFixture(jdbc, mapper, mockMvc, securityProperties.adminOrigins().getFirst());
         fixtures = new CommerceTestFixtures(jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport);
     }
 
     @AfterEach
     void tearDown() {
+        claims.cleanup();
         jdbc.update("DELETE FROM commerce.refund");
         fixtures.cleanup();
     }
@@ -131,7 +135,8 @@ class OrderPermissionMatrixIT extends AbstractIntegrationTest {
                 "amountVnd", 100_000L,
                 "kind", "API",
                 "reason", "Kiem tra quyen hoan",
-                "verifiedSystemError", true));
+                "decisionId", claims.first(refundableOrder.code(), refundablePay.id(), 100_000L,
+                        asUser(UUID.randomUUID(), "refund-approver", Permissions.ORDER_REFUND))));
         String markFailedBody = mapper.writeValueAsString(Map.of(
                 "reason", "Xac nhan that bai",
                 "evidenceRef", "EV-PERM-MF"));

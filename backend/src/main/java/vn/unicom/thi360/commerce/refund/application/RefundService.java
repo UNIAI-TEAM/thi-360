@@ -82,6 +82,7 @@ public class RefundService {
     private static final DateTimeFormatter VNP_TIME_FMT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
     private final RefundRepository refundRepository;
+    private final RefundDecisions decisions;
     private final RefundGrantLookupRepository grantLookupRepository;
     private final PurchaseOrderRepository purchaseOrderRepository;
     private final OrderHistoryRepository orderHistoryRepository;
@@ -104,6 +105,7 @@ public class RefundService {
 
     public RefundService(
             RefundRepository refundRepository,
+            RefundDecisions decisions,
             RefundGrantLookupRepository grantLookupRepository,
             PurchaseOrderRepository purchaseOrderRepository,
             OrderHistoryRepository orderHistoryRepository,
@@ -122,6 +124,7 @@ public class RefundService {
             PlatformTransactionManager transactionManager,
             Clock clock) {
         this.refundRepository = Objects.requireNonNull(refundRepository);
+        this.decisions = Objects.requireNonNull(decisions);
         this.grantLookupRepository = Objects.requireNonNull(grantLookupRepository);
         this.purchaseOrderRepository = Objects.requireNonNull(purchaseOrderRepository);
         this.orderHistoryRepository = Objects.requireNonNull(orderHistoryRepository);
@@ -171,7 +174,7 @@ public class RefundService {
                 });
 
         // Khi phát lại idempotent hoặc hoàn thủ công 1 transaction: không gọi lại cổng VNPAY.
-        if (!freshlyCreated.get() || tx1.kind() == RefundKind.MANUAL) {
+        if (!freshlyCreated.get() || tx1.vnpRequestId() == null) {
             return loadRefundResponse(tx1.refundId());
         }
 
@@ -180,6 +183,7 @@ public class RefundService {
         Map<String, Object> rawPayload;
         boolean signatureValid;
         boolean gatewayException = false;
+        boolean verifiedDecline = false;
         try {
             String transactionType = (tx1.amountVnd() == tx1.paymentAmountVnd() && tx1.succeededSumBefore() == 0L)
                     ? "02"
@@ -199,6 +203,8 @@ public class RefundService {
             RefundResult result = vnpayGateway.refund(gatewayReq);
             decision = codeMapper.mapRefundResult(result, tx1.txnRef(), tx1.amountVnd());
             signatureValid = result != null && result.signatureValid();
+            verifiedDecline = signatureValid && decision.state() == RefundState.FAILED && !decision.opsAlert()
+                    && tx1.txnRef().equals(result.txnRef()) && Objects.equals(tx1.amountVnd(), result.amountVnd());
             rawPayload = buildRefundRawPayload(tx1.vnpRequestId(), result, decision);
         } catch (RuntimeException ex) {
             decision = codeMapper.mapRefundException(ex);
@@ -210,6 +216,7 @@ public class RefundService {
         }
 
         final RefundMappingDecision finalDecision = decision;
+        final boolean declineConfirmed = verifiedDecline;
         final Map<String, Object> finalRaw = rawPayload;
         final boolean finalSigValid = signatureValid;
         final boolean finalGatewayException = gatewayException;
@@ -221,7 +228,7 @@ public class RefundService {
                 finalDecision,
                 finalRaw,
                 finalSigValid,
-                finalGatewayException));
+                finalGatewayException, declineConfirmed));
     }
 
     public RefundResponse getRefund(UUID refundId) {
@@ -353,13 +360,6 @@ public class RefundService {
             CurrentUser actor,
             String idempotencyKey,
             CreateRefundRequest request) {
-        if (!Boolean.TRUE.equals(request.verifiedSystemError())) {
-            String msg = messages.get("REFUND_SYSTEM_ERROR_NOT_VERIFIED");
-            throw new BusinessRuleException(
-                    "REFUND_SYSTEM_ERROR_NOT_VERIFIED",
-                    msg,
-                    List.of(new FieldError("verifiedSystemError", "REFUND_SYSTEM_ERROR_NOT_VERIFIED", msg)));
-        }
         RefundKind effectiveKind = request.kind() != null ? request.kind() : RefundKind.API;
         if (effectiveKind == RefundKind.MANUAL && !StringUtils.hasText(request.externalRef())) {
             String msg = messages.get("REFUND_EXTERNAL_REF_REQUIRED");
@@ -381,6 +381,21 @@ public class RefundService {
         if (refundRepository.requiresReconciliation(payment.getId())) {
             throw new ConflictException("REFUND_RECONCILIATION_REQUIRED");
         }
+        var decision = decisions.require(paymentId, request.decisionId(), request.amountVnd());
+        if (effectiveKind == RefundKind.MANUAL && !Boolean.TRUE.equals(request.confirmManualSettlement())) {
+            throw new ConflictException("REFUND_SECOND_CONFIRMATION_REQUIRED");
+        }
+        var existing = decisions.command(decision.id(), effectiveKind);
+        if (existing.isPresent()) {
+            Refund command = refundRepository.findById(existing.get()).orElseThrow();
+            if (effectiveKind == RefundKind.MANUAL && !Objects.equals(command.getExternalRef(), request.externalRef())) {
+                throw new ConflictException("REFUND_DECISION_MISMATCH");
+            }
+            return new CreateRefundTx1Outcome(command.getId(), effectiveKind, null, payment.getTxnRef(),
+                    payment.getVnpTransactionNo(), payment.getVnpCreateDate(), command.getAmountVnd(),
+                    payment.getAmountVnd(), 0, order.getId(), paymentId, order.getCode(), actor.username());
+        }
+        if (decisions.needsSourceReview(paymentId)) throw new ConflictException("REFUND_RECONCILIATION_REQUIRED");
         if (refundRepository.existsActiveByPaymentId(payment.getId())) {
             throw new ConflictException("REFUND_ACTIVE_EXISTS");
         }
@@ -398,7 +413,7 @@ public class RefundService {
         Instant now = clock.instant();
 
         if (effectiveKind == RefundKind.MANUAL) {
-            if (!refundRepository.existsFailedApiByPaymentId(payment.getId())) {
+            if (!decisions.manualAllowed(decision.id(), request.externalRef(), request.amountVnd())) {
                 throw new ConflictException("REFUND_MANUAL_REQUIRES_FAILED_API");
             }
             UUID refundId = Ids.newId();
@@ -413,6 +428,7 @@ public class RefundService {
                     actor.id(),
                     now,
                     scopedColumnKey);
+            refund.bindDecision(decision.id());
             refundRepository.saveAndFlush(refund);
 
             auditRecorder.record(AuditEvent.builder("commerce", "REFUND_RECORDED_MANUALLY")
@@ -457,19 +473,10 @@ public class RefundService {
                 actor.id(),
                 now,
                 scopedColumnKey);
+        refund.bindDecision(decision.id());
         refundRepository.saveAndFlush(refund);
 
-        auditRecorder.record(AuditEvent.builder("commerce", "REFUND_REQUESTED")
-                .target("REFUND", refund.getId().toString(), order.getCode())
-                .reason(refund.getReason())
-                .after(Map.of(
-                        "orderCode", order.getCode(),
-                        "paymentId", payment.getId().toString(),
-                        "vnpRequestId", vnpRequestId,
-                        "amountVnd", refund.getAmountVnd(),
-                        "kind", RefundKind.API.name(),
-                        "state", RefundState.PROCESSING.name()))
-                .build());
+        MoneyAudit.refund(auditRecorder, AuditEvent.Operation.REFUND_REQUESTED, refund, refundId);
 
         return new CreateRefundTx1Outcome(
                 refundId,
@@ -495,7 +502,7 @@ public class RefundService {
             RefundMappingDecision decision,
             Map<String, Object> rawPayload,
             boolean signatureValid,
-            boolean gatewayException) {
+            boolean gatewayException, boolean verifiedDecline) {
         Instant now = clock.instant();
         PurchaseOrder order = purchaseOrderRepository.lockById(orderId)
                 .orElseThrow(() -> new NotFoundException("ORDER_NOT_FOUND", null));
@@ -557,6 +564,7 @@ public class RefundService {
                         decision.transactionNo(),
                         decision.message(),
                         now);
+                if (verifiedDecline) refund.confirmGatewayDecline();
                 refundRepository.saveAndFlush(refund);
                 auditRecorder.record(AuditEvent.builder("commerce", "REFUND_FAILED")
                         .target("REFUND", refund.getId().toString(), order.getCode())
@@ -677,6 +685,10 @@ public class RefundService {
                             decision.message(),
                             now);
                     refundRepository.saveAndFlush(refund);
+                    var reversal = refundRepository.reversal(refundId);
+                    MoneyAudit.refund(auditRecorder, reversal.isPresent() ? AuditEvent.Operation.REFUND_REVERSED
+                            : AuditEvent.Operation.REFUND_REJECTED, refund,
+                            reversal.map(RefundRepository.Reversal::getId).orElse(refundId));
                     String reviewReason = "REFUND_REJECTED_09:" + refund.getId();
                     order.flagNeedsReview(reviewReason, now);
                     purchaseOrderRepository.save(order);
@@ -744,6 +756,7 @@ public class RefundService {
             Refund refund,
             String actorUsername,
             Instant now) {
+        MoneyAudit.refund(auditRecorder, AuditEvent.Operation.REFUND_CONFIRMED, refund, refund.getId());
         if (!payment.isDuplicate()) {
             long totalSucceeded = refundRepository.sumSucceededAmountByPaymentId(payment.getId());
             if (totalSucceeded >= payment.getAmountVnd()) {
