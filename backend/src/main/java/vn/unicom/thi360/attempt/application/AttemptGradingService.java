@@ -21,6 +21,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import vn.unicom.thi360.attempt.correction.PublishedScoringRule;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptEvent;
 import vn.unicom.thi360.attempt.domain.AttemptEventType;
@@ -181,7 +182,7 @@ public class AttemptGradingService {
         rollUpAndPersistQuestionSetsIfChanged(items);
         List<SectionInput> sections = loadSectionMetadata(attempt);
 
-        AggregatedScore aggregated = ScoreAggregator.aggregate(toScoreInput(attempt, parts, items, sections));
+        AggregatedScore aggregated = ScoreAggregator.aggregate(toScoreInput(attempt, parts, items, sections, Map.of()));
         attempt.applyGradingResult(
                 aggregated.pendingReview(),
                 aggregated.rawMaxScore(),
@@ -397,7 +398,8 @@ public class AttemptGradingService {
             Attempt attempt,
             List<AttemptPart> parts,
             List<AttemptItem> items,
-            List<SectionInput> sections) {
+            List<SectionInput> sections,
+            Map<UUID, ItemGradeResult> changes) {
         List<PartInput> partInputs = parts.stream()
                 .map(p -> new PartInput(
                         p.getId(),
@@ -420,9 +422,9 @@ public class AttemptGradingService {
                         i.getUnitCount(),
                         i.isInScope(),
                         i.getPointsMax(),
-                        i.getEarnedPoints(),
-                        i.getOutcome(),
-                        i.getGradingDetail()))
+                        changes.containsKey(i.getId()) ? changes.get(i.getId()).earnedPoints() : i.getEarnedPoints(),
+                        changes.containsKey(i.getId()) ? changes.get(i.getId()).outcome() : i.getOutcome(),
+                        changes.containsKey(i.getId()) ? changes.get(i.getId()).gradingDetail() : i.getGradingDetail()))
                 .toList();
         return new ScoreAggregator.Input(
                 attempt.getExamKindCode(),
@@ -431,6 +433,57 @@ public class AttemptGradingService {
                 partInputs,
                 itemInputs,
                 sections);
+    }
+
+    public record CorrectionProjection(AggregatedScore score, Map<UUID, ItemGradeResult> changes) {
+        public CorrectionProjection {
+            changes = Map.copyOf(changes);
+        }
+    }
+
+    public CorrectionProjection projectCorrection(Attempt attempt, UUID question, int issuedVersion, int ruleVersion) {
+        if (attempt.getState() != AttemptState.SCORED || attempt.isRegrading()) {
+            throw new ConflictException("CORRECTION_RESULT_CHANGED");
+        }
+        var parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
+        var items = loadItemsInPaperOrder(attempt.getId(), parts);
+        var issued = new VersionKey(question, issuedVersion);
+        var rule = new VersionKey(question, ruleVersion);
+        var snapshots = new HashMap<VersionKey, JsonNode>();
+        for (var v : questionSourcePort.loadVersions(List.of(issued, rule))) snapshots.put(v.key(), v.snapshot());
+        if (!snapshots.containsKey(issued) || !snapshots.containsKey(rule)) {
+            throw new ConflictException("CORRECTION_RULE_UNAVAILABLE");
+        }
+        var changes = new HashMap<UUID, ItemGradeResult>();
+        Set<UUID> parents = new LinkedHashSet<>();
+        for (AttemptItem item : items) {
+            if (!item.isInScope() || !question.equals(item.getQuestionId()) || item.getQuestionVersionNo() != issuedVersion) continue;
+            JsonNode body = PublishedScoringRule.apply(item.getQuestionType(), snapshots.get(issued), snapshots.get(rule));
+            changes.put(item.getId(), ItemGrader.grade(item.getQuestionType(), body, item.getAnswer(), item.getPointsMax(),
+                    GradingPolicies.forKind(attempt.getExamKindCode())));
+            if (item.getParentItemId() != null) parents.add(item.getParentItemId());
+        }
+        if (changes.isEmpty()) throw new ConflictException("CORRECTION_SCOPE_CHANGED");
+        for (AttemptItem parent : items) {
+            if (!parents.contains(parent.getId())) continue;
+            var children = items.stream().filter(i -> i.isInScope() && parent.getId().equals(i.getParentItemId()))
+                    .map(i -> changes.containsKey(i.getId()) ? changes.get(i.getId()) : toCurrentItemGradeResult(i)).toList();
+            changes.put(parent.getId(), ItemGrader.rollUpQuestionSet(children, parent.getPointsMax()));
+        }
+        var score = ScoreAggregator.aggregate(toScoreInput(attempt, parts, items, loadSectionMetadata(attempt), changes));
+        if (score.pendingReview()) throw new ConflictException("CORRECTION_RESULT_CHANGED");
+        return new CorrectionProjection(score, changes);
+    }
+
+    public void publishCorrection(Attempt locked, CorrectionProjection projection, Instant now) {
+        var items = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(locked.getId());
+        for (var item : items) {
+            var grade = projection.changes().get(item.getId());
+            if (grade != null) item.recordGrading(grade.earnedPoints(), grade.outcome(), grade.gradingDetail());
+        }
+        var score = projection.score();
+        locked.applyGradingResult(false, score.rawMaxScore(), score.rawScore(), score.displayScore(), score.toResultJson(), now, now);
+        attemptRepository.saveAndFlush(locked);
     }
 
     private static String safeError(String errorMessage) {
