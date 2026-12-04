@@ -6,7 +6,10 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -14,7 +17,7 @@ import org.springframework.stereotype.Repository;
 import vn.unicom.thi360.reporting.ledger.LedgerProjection.*;
 
 @Repository
-public class JdbcCashLedger implements CashLedger {
+public class JdbcCashLedger implements CashLedger, CashOrderRelations {
     private record Candidate(UUID id, Observation<OrderVersion> history) {}
     private final JdbcTemplate db;
     private final NamedParameterJdbcTemplate named;
@@ -31,7 +34,7 @@ public class JdbcCashLedger implements CashLedger {
 
     @Override
     public Result read(Cut cut, Window window) {
-        if (cut.commerceWatermark() > pin().commerceWatermark()) throw new IllegalArgumentException("Unpublished cash watermark");
+        requirePublished(cut);
         ZoneId zone = ZoneId.of("Asia/Ho_Chi_Minh");
         var args = Map.of("start", Timestamp.from(window.from().atStartOfDay(zone).toInstant()),
                 "end", Timestamp.from(window.to().plusDays(1).atStartOfDay(zone).toInstant()),
@@ -51,11 +54,7 @@ public class JdbcCashLedger implements CashLedger {
                     ORDER BY effective_at DESC,observed DESC LIMIT 1
                 ) h ON true
                 """, args, (rs, n) -> new Candidate(uuid(rs,"candidate_id"),
-                uuid(rs,"history_id") == null ? null : new Observation<>(rs.getLong("observed"), new OrderVersion(
-                uuid(rs,"order_id"), uuid(rs,"buyer_id"), new Product(ProductType.valueOf(rs.getString("product_type")),
-                uuid(rs,"product_id")), uuid(rs,"voucher_id"), Channel.valueOf(rs.getString("channel")),
-                OrderBucket.valueOf(rs.getString("bucket")), time(rs,"created_at"), time(rs,"effective_at"),
-                time(rs,"paid_at"), time(rs,"free_confirmed_at")))));
+                uuid(rs,"history_id") == null ? null : new Observation<>(rs.getLong("observed"), orderVersion(rs))));
         var history = new ArrayList<Observation<OrderVersion>>();
         var ids = new ArrayList<UUID>();
         for (var c : candidates) {
@@ -75,6 +74,38 @@ public class JdbcCashLedger implements CashLedger {
                             uuid(rs,"corrects_id"), rs.getBoolean("excess"))))));
         }
         return LedgerProjection.read(cut, window, history, cash);
+    }
+
+    @Override
+    public Batch at(Cut cut, Set<UUID> serverOrderIds) {
+        if (serverOrderIds.size() > 500) throw new IllegalArgumentException("Expected at most 500 order IDs");
+        var ids = Set.copyOf(serverOrderIds);
+        requirePublished(cut);
+        if (ids.isEmpty()) return new Batch(Map.of(), Set.of());
+        var visible = named.query("""
+                SELECT DISTINCT ON (order_id) * FROM reporting.cash_order_history
+                WHERE order_id IN (:ids) AND effective_at<=:at AND observed<=:wm
+                ORDER BY order_id,effective_at DESC,observed DESC
+                """, Map.of("ids", ids, "wm", cut.commerceWatermark(), "at", Timestamp.from(cut.asOf())),
+                (rs, n) -> new Recorded(uuid(rs,"history_id"), rs.getLong("observed"), orderVersion(rs), null, null));
+        var present = new HashMap<UUID, Recorded>();
+        var missing = new HashSet<>(ids);
+        for (var relation : visible) {
+            present.put(relation.order().orderId(), relation);
+            missing.remove(relation.order().orderId());
+        }
+        return new Batch(present, missing);
+    }
+
+    private void requirePublished(Cut cut) {
+        if (cut.commerceWatermark() > pin().commerceWatermark()) throw new IllegalArgumentException("Unpublished cash watermark");
+    }
+
+    private static OrderVersion orderVersion(ResultSet rs) throws SQLException {
+        return new OrderVersion(uuid(rs,"order_id"), uuid(rs,"buyer_id"),
+                new Product(ProductType.valueOf(rs.getString("product_type")), uuid(rs,"product_id")), uuid(rs,"voucher_id"),
+                Channel.valueOf(rs.getString("channel")), OrderBucket.valueOf(rs.getString("bucket")),
+                time(rs,"created_at"), time(rs,"effective_at"), time(rs,"paid_at"), time(rs,"free_confirmed_at"));
     }
 
     private static UUID uuid(ResultSet rs, String field) throws SQLException { return rs.getObject(field, UUID.class); }
