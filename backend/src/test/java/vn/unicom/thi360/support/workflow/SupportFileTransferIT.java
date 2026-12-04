@@ -78,11 +78,11 @@ class SupportFileTransferIT extends EvidenceHttpFixture {
                 role);
         jdbc.update(
                 "INSERT INTO identity.role_permission(role_id,permission_id) SELECT ?,id FROM"
-                    + " identity.permission WHERE code IN ('SUPPORT.VIEW','SUPPORT.MODIFY')",
+                        + " identity.permission WHERE code IN ('SUPPORT.VIEW','SUPPORT.MODIFY')",
                 role);
         jdbc.update(
                 "INSERT INTO identity.ops_group_grant(realm,principal_id,kind,group_key)"
-                    + " VALUES('APP',?,'QUEUE',?)",
+                        + " VALUES('APP',?,'QUEUE',?)",
                 account.getId(),
                 group.toString());
         return login(true, WEB);

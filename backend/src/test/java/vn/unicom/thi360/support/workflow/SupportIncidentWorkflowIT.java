@@ -273,6 +273,90 @@ class SupportIncidentWorkflowIT extends SupportHttpFixture {
                 ticket);
     }
 
+    @Test
+    void changedQueueIncidentAndGraphAnchorsRequireReload() throws Exception {
+        var learner = login(false, ANDROID);
+        UUID owner = account.getId();
+        create(learner, ANDROID);
+        create(learner, ANDROID);
+        create(learner, ANDROID);
+        newAccount();
+        UUID destination = UUID.randomUUID();
+        staff(destination, "SUPPORT.VIEW", "SUPPORT.MODIFY");
+        UUID recipient = account.getId();
+        newAccount();
+        staff(QUEUE, "SUPPORT.VIEW", "SUPPORT.MODIFY");
+        var desk = login(true, null);
+        String search =
+                DESK
+                        + "/tickets/search?filterVersion=1&unassigned=true&accountId="
+                        + owner
+                        + "&size=1";
+        var first = ok(read(desk, search));
+        String firstTicket = first.required("items").get(0).required("ticketId").asText();
+        var cursor = first.required("nextCursor").asText();
+        ok(
+                send(
+                        desk,
+                        null,
+                        DESK + "/tickets/" + firstTicket + "/assignments",
+                        Map.of("expectedVersion", 0)));
+        read(desk, search + "&cursor=" + cursor).andExpect(status().isBadRequest());
+        assertThat(ok(read(desk, search)).required("total").asLong()).isEqualTo(2);
+        String incidents = DESK + "/incidents";
+        ok(send(desk, null, incidents, Map.of("queueId", QUEUE, "title", "Older fixture")));
+        String incident =
+                ok(send(desk, null, incidents, Map.of("queueId", QUEUE, "title", "Anchor fixture")))
+                        .required("incidentId")
+                        .asText();
+        String ticket = DESK + "/tickets/" + firstTicket;
+        ok(
+                send(
+                        desk,
+                        null,
+                        ticket + "/incident-links",
+                        Map.of(
+                                "expectedVersion",
+                                1,
+                                "incidentId",
+                                incident,
+                                "action",
+                                "LINK",
+                                "reason",
+                                "Fixture")));
+        ok(
+                send(
+                        desk,
+                        null,
+                        ticket + "/investigations",
+                        Map.of("expectedVersion", 2, "basis", "Fixture")));
+        var incidentPage = ok(read(desk, incidents + "?size=1"));
+        assertThat(incidentPage.required("items").get(0).required("incidentId").asText())
+                .isEqualTo(incident);
+        String graph = "/api/v1/admin/flow-test/graph/" + incident;
+        var graphCursor = ok(read(desk, graph)).required("nextAfterChangeId").asText();
+        ok(send(desk, null, ticket + "/transfers", transfer(3, destination, recipient)));
+        var stale =
+                read(
+                                desk,
+                                incidents
+                                        + "?size=1&cursor="
+                                        + incidentPage.required("nextCursor").asText())
+                        .andExpect(status().isBadRequest())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        assertThat(stale).doesNotContain(firstTicket, incident);
+        var staleGraph =
+                read(desk, graph + "?after=" + graphCursor)
+                        .andExpect(status().isBadRequest())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        assertThat(staleGraph).doesNotContain(firstTicket, incident, graphCursor);
+        assertThat(ok(read(desk, incidents + "?size=1")).required("total").asLong()).isPositive();
+    }
+
     private Map<String, Object> transfer(long version, UUID destination, UUID assignee) {
         return Map.of(
                 "expectedVersion",

@@ -22,14 +22,16 @@ import java.util.*;
 class WorkflowGraphReader implements SupportWorkflowGraph {
     private final JdbcClient db;
     private final OperationsAccess access;
-    private static final String EDGES =
+    private static final String VISIBLE_EDGES =
             """
-SELECT w.id,w.action,w.ticket_id,i.id AS visible_incident FROM support.workflow_change w
+FROM support.workflow_change w
 JOIN support.ticket ticket ON ticket.id=w.ticket_id
 LEFT JOIN support.incident i ON i.id=w.incident_id AND
 """
                     + TicketWorkflow.VISIBLE_INCIDENT
                     + " WHERE ticket.queue_id IN (:groups)";
+    private static final String EDGES =
+            "SELECT w.id,w.action,w.ticket_id,i.id AS visible_incident " + VISIBLE_EDGES;
 
     WorkflowGraphReader(JdbcClient db, OperationsAccess access) {
         this.db = db;
@@ -76,21 +78,31 @@ LEFT JOIN support.incident i ON i.id=w.incident_id AND
         Objects.requireNonNull(origin);
         var s = access.currentSession();
         var groups = access.queues(s, QueueAction.VIEW);
-        if (groups.isEmpty()) return new Page(List.of(), null);
-        String key = origin == Origin.TICKET ? "ticket_id" : "incident_id";
+        if (groups.isEmpty()) {
+            if (after != null) throw TicketWorkflow.invalid();
+            return new Page(List.of(), null);
+        }
         String order = origin == Origin.TICKET ? "ticket_version" : "incident_revision";
         String visibleOrigin = origin == Origin.TICKET ? "w.ticket_id=:id" : "i.id=:id";
-        String continuation =
+        var scope = TicketWorkflow.visibility(s, groups);
+        Long boundary =
                 after == null
-                        ? ""
-                        : " AND w."
-                                + order
-                                + "<(SELECT c."
-                                + order
-                                + " FROM support.workflow_change c JOIN support.ticket ct ON"
-                                + " ct.id=c.ticket_id WHERE c.id=:after AND c."
-                                + key
-                                + "=:id AND ct.queue_id IN (:groups))";
+                        ? null
+                        : db.sql(
+                                        "SELECT w."
+                                                + order
+                                                + " "
+                                                + VISIBLE_EDGES
+                                                + " AND "
+                                                + visibleOrigin
+                                                + " AND w.id=:after")
+                                .params(scope)
+                                .param("id", id)
+                                .param("after", after)
+                                .query(Long.class)
+                                .optional()
+                                .orElseThrow(TicketWorkflow::invalid);
+        String continuation = after == null ? "" : " AND w." + order + "<:boundary";
         var query =
                 db.sql(
                                 EDGES
@@ -100,10 +112,10 @@ LEFT JOIN support.incident i ON i.id=w.incident_id AND
                                         + " ORDER BY w."
                                         + order
                                         + " DESC LIMIT :n")
-                        .params(TicketWorkflow.visibility(s, groups))
+                        .params(scope)
                         .param("id", id)
                         .param("n", limit + 1);
-        if (after != null) query = query.param("after", after);
+        if (after != null) query = query.param("boundary", boundary);
         var rows = query.query((r, i) -> edge(r)).list();
         return new Page(
                 rows.stream().limit(limit).toList(),

@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.audit.spi.*;
 import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.identity.spi.OperationsAccess.QueueAction;
-import vn.unicom.thi360.identity.spi.QueueRecipientEligibility;
+import vn.unicom.thi360.identity.spi.QueueCommandGuard;
 import vn.unicom.thi360.shared.api.*;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.security.Realm;
@@ -29,7 +29,7 @@ class TicketWorkflow {
     private final SupportCaseChanges cases;
     private final OperationsAccess access;
     private final AuditRecorder audit;
-    private final QueueRecipientEligibility recipients;
+    private final QueueCommandGuard authority;
     private final Clock clock;
 
     TicketWorkflow(
@@ -38,13 +38,13 @@ class TicketWorkflow {
             OperationsAccess access,
             AuditRecorder audit,
             Clock clock,
-            QueueRecipientEligibility recipients) {
+            QueueCommandGuard authority) {
         this.db = db;
         this.cases = cases;
         this.access = access;
         this.audit = audit;
         this.clock = clock;
-        this.recipients = recipients;
+        this.authority = authority;
     }
 
     private record Row(Recipient assignee, UUID incident, String state) {}
@@ -56,6 +56,20 @@ class TicketWorkflow {
         var current = cases.lock(id);
         var groups = access.queues(session, QueueAction.MODIFY);
         if (!groups.contains(current.queueId())) throw new NotFoundException(null);
+        var actor = new Recipient(session.realm(), session.principalId());
+        var destination =
+                switch (command) {
+                    case Assign c ->
+                            assigned(
+                                    current.queueId(),
+                                    c.recipient() == null ? actor : c.recipient());
+                    case Transfer c ->
+                            c.recipient() == null
+                                    ? new QueueCommandGuard.Unassigned(c.destinationQueueId())
+                                    : assigned(c.destinationQueueId(), c.recipient());
+                    default -> new QueueCommandGuard.SourceOnly();
+                };
+        authority.requireModify(current.queueId(), destination);
         if (current.version() != command.expectedVersion())
             throw new ConflictException("VERSION_CONFLICT");
         if (current.resolved()) throw new ConflictException("SUPPORT_TICKET_RESOLVED");
@@ -78,12 +92,10 @@ class TicketWorkflow {
                                                 r.getString("state")))
                         .single();
         UUID change = Ids.newId();
-        var actor = new Recipient(session.realm(), session.principalId());
         var next =
                 switch (command) {
                     case Assign c -> {
                         var target = c.recipient() == null ? actor : c.recipient();
-                        requireRecipient(target, current.queueId());
                         if ((c.recipient() == null && row.assignee() != null)
                                 || target.equals(row.assignee()))
                             throw new ConflictException("SUPPORT_ALREADY_ASSIGNED");
@@ -94,10 +106,6 @@ class TicketWorkflow {
                     }
                     case Transfer c -> {
                         if (current.queueId().equals(c.destinationQueueId())) throw invalid();
-                        if (c.recipient() != null)
-                            requireRecipient(c.recipient(), c.destinationQueueId());
-                        else if (!groups.contains(c.destinationQueueId()))
-                            throw new NotFoundException(null);
                         cases.startOrTransfer(id, current.version(), c.destinationQueueId());
                         assign(id, c.recipient());
                         yield new Transition(
@@ -235,9 +243,8 @@ WHERE id=? AND ticket_id=? AND responded_at IS NULL AND received_at<=?
         return new Applied(change, current.version() + 1);
     }
 
-    private void requireRecipient(Recipient target, UUID destination) {
-        if (!recipients.isEligible(destination, target.realm(), target.id()))
-            throw new NotFoundException(null);
+    private static QueueCommandGuard.Assigned assigned(UUID queue, Recipient recipient) {
+        return new QueueCommandGuard.Assigned(queue, recipient.realm(), recipient.id());
     }
 
     private void advance(UUID ticket) {
@@ -256,6 +263,7 @@ WHERE id=? AND ticket_id=? AND responded_at IS NULL AND received_at<=?
         var session = access.currentSession();
         if (!access.queues(session, QueueAction.MODIFY).contains(command.queueId()))
             throw new NotFoundException(null);
+        authority.requireModify(command.queueId(), new QueueCommandGuard.SourceOnly());
         var id = Ids.newId();
         db.sql(
                         "INSERT INTO"

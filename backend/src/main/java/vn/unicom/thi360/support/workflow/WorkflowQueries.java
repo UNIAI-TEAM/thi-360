@@ -141,12 +141,17 @@ class WorkflowQueries {
         String after = "";
         if (cursor != null) {
             p.put("cursor", cursor);
+            var boundary =
+                    db.sql("SELECT received_at FROM support.ticket" + where + " AND id=:cursor")
+                            .params(p)
+                            .query(Timestamp.class)
+                            .optional()
+                            .orElseThrow(TicketWorkflow::invalid);
+            p.put("boundary", boundary);
             after =
                     " AND (received_at,id) "
                             + (f.oldestFirst() ? ">" : "<")
-                            + " (SELECT received_at,id FROM support.ticket"
-                            + where
-                            + " AND id=:cursor)";
+                            + " (:boundary,:cursor)";
         }
         p.put("limit", size + 1);
         var rows =
@@ -203,6 +208,15 @@ class WorkflowQueries {
         if (groups.isEmpty()) return new Page<>(List.of(), 0, null);
         var where = " FROM support.incident i WHERE " + TicketWorkflow.VISIBLE_INCIDENT;
         var scopeParams = TicketWorkflow.visibility(session, groups);
+        Timestamp boundary =
+                cursor == null
+                        ? null
+                        : db.sql("SELECT i.created_at" + where + " AND i.id=:cursor")
+                                .params(scopeParams)
+                                .param("cursor", cursor)
+                                .query(Timestamp.class)
+                                .optional()
+                                .orElseThrow(TicketWorkflow::invalid);
         long total =
                 db.sql("SELECT count(*)" + where).params(scopeParams).query(Long.class).single();
         var q =
@@ -211,14 +225,11 @@ class WorkflowQueries {
                                         + where
                                         + (cursor == null
                                                 ? ""
-                                                : " AND (i.created_at,i.id)<(SELECT"
-                                                      + " i.created_at,i.id"
-                                                        + where
-                                                        + " AND i.id=:cursor)")
+                                                : " AND (i.created_at,i.id)<(:boundary,:cursor)")
                                         + " ORDER BY i.created_at DESC,i.id DESC LIMIT :n")
                         .params(scopeParams)
                         .param("n", size + 1);
-        if (cursor != null) q = q.param("cursor", cursor);
+        if (cursor != null) q = q.param("cursor", cursor).param("boundary", boundary);
         var rows =
                 q.query(
                                 (r, i) ->
@@ -240,7 +251,7 @@ class WorkflowQueries {
         var row =
                 db.sql(
                                 "SELECT id,title,created_at FROM support.incident i WHERE i.id=:id"
-                                    + " AND "
+                                        + " AND "
                                         + TicketWorkflow.VISIBLE_INCIDENT)
                         .param("id", id)
                         .params(TicketWorkflow.visibility(session, groups))
@@ -255,7 +266,7 @@ class WorkflowQueries {
         var tickets =
                 db.sql(
                                 "SELECT id FROM support.ticket WHERE incident_id=:id AND queue_id"
-                                    + " IN (:groups) ORDER BY received_at DESC,id DESC")
+                                        + " IN (:groups) ORDER BY received_at DESC,id DESC")
                         .param("id", id)
                         .param("groups", groups)
                         .query(UUID.class)
@@ -294,8 +305,8 @@ LEFT JOIN support.incident i ON i.id=w.incident_id AND
                                         + (cursor == null
                                                 ? ""
                                                 : " AND w.ticket_version<(SELECT ticket_version"
-                                                      + " FROM support.workflow_change WHERE"
-                                                      + " id=:cursor AND ticket_id=:ticket)")
+                                                        + " FROM support.workflow_change WHERE"
+                                                        + " id=:cursor AND ticket_id=:ticket)")
                                         + " ORDER BY w.ticket_version DESC LIMIT :n")
                         .params(TicketWorkflow.visibility(session, groups))
                         .param("ticket", ticket)

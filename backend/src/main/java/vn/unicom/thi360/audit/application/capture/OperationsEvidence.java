@@ -75,6 +75,8 @@ public final class OperationsEvidence {
                 case "TICKET_RECEIVED", "TICKET_SUPPLEMENTED", "TICKET_ASSIGNED", "TICKET_TRANSFERRED",
                      "TICKET_LINKED", "TICKET_RESOLVED" ->
                         Set.of("ticketId", "teamId", "sourceResultId", "referenceId").contains(key) && isUuid(value);
+                case "TICKET_INVESTIGATED", "TICKET_CHANNEL_RECORDED", "TICKET_TECHNICAL_RESPONSE" ->
+                        key.equals("sourceResultId") && value instanceof UUID;
                 case "FILE_PROCESSED", "FILE_QUARANTINED", "FILE_REVOKED", "EXPORT_COMPLETED", "EXPORT_REVOKED" ->
                         Set.of("ticketId", "sourceResultId", "snapshotId").contains(key) && isUuid(value);
                 case "AI_TASK_REQUESTED", "AI_TASK_RUNNING", "AI_TASK_COMPLETED", "AI_TASK_FAILED" ->
