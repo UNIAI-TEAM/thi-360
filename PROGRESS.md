@@ -1,5 +1,25 @@
 # PROGRESS — Thi 360
 
+### UNI-3025 · Sổ thu hoàn (04/12/2026)
+
+Nhánh `feature/UNI-3025-ops-ledger` tại cty, nền `e63ed0d1`. Đã chạy mã dashboard cũ với phản hồi mẫu: ngày 1/2/3 hiện 120.000/0/0 đồng. Chạy trực tiếp lớp commerce ở nền xác nhận hoàn thành công ngày M1 đổi sang FAILED và ghi đè finishedAt ở M2 khi nhận 09.
+
+Đã viết bộ chiếu lịch sử đơn và biến động tiền trong reporting/ledger. 12 cửa sổ từ hợp đồng v1 và 8 ca bổ sung chạy bằng JDK 21/JUnit: 20/20 đạt, không bỏ qua; bộ ví dụ Node đạt 17/17. M1 giữ ròng 70.000, riêng ngày đảo ở M2 ghi +50.000. Đây là số liệu tham chiếu, chưa nối nguồn MONEY/EVENT hay chạy PostgreSQL. Chờ giao nguồn có mã chuyển trạng thái, thời điểm xác nhận và watermark để làm adapter, migration, kiểm thử tích hợp và review; chưa nghiệm thu.
+
+Đã nhận SQL nguồn MONEY 1106: 4.106 byte khớp Git blob `8ef1c1fd` và SHA-256 `4fa86ede…f25ee2`. Adapter đọc lịch sử đơn và nguồn chuyển tiền theo cặp (source_xid, source_seq) dưới ngưỡng xmin; giữ ID gốc của khoản đảo và để kênh chưa biết nếu không có bằng chứng. Cây kiểm thử `e8a764e6` trên nền EVENT `e63ed0d1` biên dịch được, 20/20 ca đơn vị đạt.
+
+LEDGER-SOURCE-01 tại cty: chạy đúng một lần `java @target/ledger-evidence/adapter-it.args`; Java thoát 0, JUnit XML 3/3 đạt, không lỗi hoặc bỏ qua. PostgreSQL áp dụng 86 migration của bản ghép thử đến MONEY 1106. Đã kiểm giao dịch về sai thứ tự, phân trang trong cùng xid, phân loại tiền muộn và liên kết hoàn/đảo theo ngày Việt Nam tại hai watermark. JVM và hai container thử đã dừng; đã trả lượt cho điều phối và TRACE. Bằng chứng tại `backend/target/ledger-evidence/source-01/`, XML SHA-256 `55e7ba8db0829149d0e1b83072475a31b598f8f136c43071435b52c706e5e195`. Chưa nghiệm thu: lần ghép cuối phải dùng MONEY 1109 thực, LEDGER 1111, hồi quy, review và QC. Chưa tạo migration LEDGER.
+
+Đợt lưu sổ: đã thêm migration báo cáo 1111, worker nhập hai luồng trong cùng giao dịch, khóa chống nhập trùng và truy vấn kỳ theo watermark đã lưu. Hợp đồng nội bộ `CashLedger.pin()/read(cut, window)` đã gửi điều phối chuyển REPORT. Không thấy trùng số 1111 trong các checkout/ref tại cty trước khi tạo. Vùng thử mới dùng đúng SQL MONEY 1109 (7.092 byte, blob `69d05434`), không dùng lại 1106. JDK 21 biên dịch được; 40/40 ca đơn vị đạt (12 cửa sổ hợp đồng, 8 ca replay, 20 ca ánh xạ hoàn hiện hữu). Đã chuẩn bị 3 ca nguồn và 7 ca PostgreSQL mới: lịch, phân loại, đảo, người mua/bundle/voucher, thiếu căn cứ, rollback/restart và hai importer đồng thời. Chưa chạy 10 ca trên bản này; chờ lượt cty riêng sau TRACE và METRIC. Chưa review, commit hay nghiệm thu.
+
+LEDGER-PERSIST-01: sau khi METRIC trả lượt, chạy đúng một lần trên cây `9226c70e`: `java @target/ledger-evidence/persistence-01/it.args`, Java thoát 0. Hai PostgreSQL thử đều áp dụng 87 migration đến 1111. `LedgerSourceFeedIT` đạt 3/3; `CashLedgerPersistenceIT` đạt 7/7, không lỗi hoặc bỏ qua. XML gốc SHA-256 `8c86d503fd332e81a8eb8ff245dcb7c58f9588d860f56bf25b6b68703713cefe`. Không còn JVM/container chạy; sáu container cũ vẫn dừng. Đã trả lượt cty, gửi ref cây `refs/review/UNI-3025/ledger-persist-01` để review. Đây là bản ghép thử SQL MONEY 1109; chưa xác nhận bộ hồi quy ứng dụng trên đầu nhánh producer ghép cuối, review độc lập hay QC.
+
+R1: đã giao đúng một reviewer cty `gpt-6-astra` xhigh, dispatch `ctx_16f59fd4faed`, chỉ đọc cây `9226c70e` và XML gốc. Đang chờ kết luận. Đã chuẩn bị bộ ghép dùng Git index riêng: kiểm commit MONEY đầy đủ, quan hệ tổ tiên với EVENT/integration và hash migration trước khi nhận mã lane. Phép kiểm âm từ chối base thiếu 1109. Danh sách dự kiến có 43 ca đơn vị và 52 ca tích hợp, gồm 42 ca ứng dụng commerce hiện hữu. Chưa chạy bộ này hoặc cấp lượt cty; cần đếm lại trên bản ghép cuối.
+
+Bàn giao MONEY R1 `0c96ac23`: đã kiểm 7.347 byte của SQL 1109, blob `837fb7ff`, SHA-256 `64d1834aa8119d0d34549a2fa30481d8ed4cb995e05e5ddfbf1cf6318558875a`. Bảy dòng mới tạo bảng liên kết quyết định–phiếu; LEDGER không đọc bảng này. Đã chốt hash mới cho lần ghép tiếp theo. Hai XML gốc của các lần kiểm trước giữ nguyên; chưa chạy PostgreSQL với bản MONEY R1 này.
+
+Reviewer yêu cầu sửa P1 (xid của dòng đảo có thể nhỏ hơn xid của dòng hoàn gốc) và P2 (lọt tiền đã xác nhận khi thiếu lịch sử đơn). Ứng viên R2 lưu nguyên ID nguồn được sửa; chỉ cộng đảo khi đủ hai chứng cứ tại cut. Khoản thu chưa có lịch sử đơn vẫn vào tổng không lọc/kênh chưa biết, chi tiết đánh dấu thiếu lịch sử và không tự sinh người mua, đơn hoặc thuộc tính sản phẩm. 41/41 ca đơn vị đạt. Chuẩn bị ba ca DB tái hiện trên R1 và 13 ca DB trên R2 với SQL MONEY mới; chưa chạy, chưa xác nhận R2 hoặc nghiệm thu.
+
 ### UNI-3020 · Phiếu và biên nhận (04/12/2026)
 
 Đã thêm migration 1105, API học viên và bàn hỗ trợ trên nhánh SUP. Ở base `8732f73f`, hai ca HTTP tra/tạo phiếu trả 404; cả năm ca hồi quy xem tài sản lời giải và bài thi của tôi đạt. Năm ca liên hệ công khai của web học viên đạt. Đang kiểm chứng giao dịch, giới hạn đọc và hợp đồng mobile trên đầu nhánh; chưa nghiệm thu, nhập nhánh hay phát hành.
