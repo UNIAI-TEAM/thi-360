@@ -605,7 +605,10 @@ describe("GradingItemView workflows", () => {
     await userEvent.click(screen.getByRole("button", { name: "Tải lại dữ liệu" }));
     await waitFor(() => expect(screen.getByLabelText("Tổng điểm câu")).toHaveValue("8,5"));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByLabelText("Tổng điểm câu")).toHaveFocus());
+    const currentScore = screen.getByLabelText("Tổng điểm câu");
+    expect(currentScore).toHaveFocus();
+    await userEvent.keyboard("{End}1");
+    expect(currentScore).toHaveValue("8,51");
   });
 
   it("không focus tiêu đề Đã chốt điểm khi chuyển sang itemId DONE khác không qua mở lại (R2-22)", async () => {
