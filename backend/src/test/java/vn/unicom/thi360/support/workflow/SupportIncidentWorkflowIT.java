@@ -20,6 +20,7 @@ class SupportIncidentWorkflowIT extends SupportHttpFixture {
     static final String DESK = "/api/v1/admin/support",
             SEARCH = DESK + "/tickets/search?filterVersion=1&code=";
     @Autowired SupportWorkflowSource facts;
+    @Autowired SupportResponseClockSource externalClocks;
 
     @org.springframework.boot.test.context.TestComponent
     @io.swagger.v3.oas.annotations.Hidden
@@ -60,7 +61,7 @@ class SupportIncidentWorkflowIT extends SupportHttpFixture {
         staff(QUEUE, "SUPPORT.VIEW", "SUPPORT.MODIFY");
         jdbc.update(
                 "INSERT INTO identity.ops_group_grant(realm,principal_id,kind,group_key)"
-                    + " VALUES('APP',?,'QUEUE',?)",
+                        + " VALUES('APP',?,'QUEUE',?)",
                 account.getId(),
                 b.toString());
         var both = login(true, null);
@@ -173,7 +174,7 @@ class SupportIncidentWorkflowIT extends SupportHttpFixture {
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM audit.operation_transition WHERE"
-                                    + " module='support' AND target_id=? AND transition_key=?",
+                                        + " module='support' AND target_id=? AND transition_key=?",
                                 Long.class,
                                 ticketA,
                                 "TICKET_LINKED:" + unlink))
@@ -249,6 +250,14 @@ class SupportIncidentWorkflowIT extends SupportHttpFixture {
                                 "respondedAt",
                                 received.plusSeconds(3600).toString())));
         var stopped = ok(read(desk, p + "/history")).required("items").get(0);
+        UUID receiptId = UUID.fromString(external.required("transitionId").asText());
+        UUID responseId = UUID.fromString(stopped.required("transitionId").asText());
+        var clocks = externalClocks.externalClocks(Set.of(receiptId, responseId, ticket));
+        assertThat(clocks).containsOnlyKeys(receiptId, responseId);
+        assertThat(clocks.get(receiptId)).isEqualTo(clocks.get(responseId));
+        assertThat(clocks.get(receiptId).receivedAt()).isEqualTo(received);
+        assertThat(clocks.get(receiptId).responseRecordedAt())
+                .isAfterOrEqualTo(clocks.get(receiptId).recordedAt());
         assertThat(stopped.required("humanResponseAt").asText())
                 .isEqualTo(received.plusSeconds(3600).toString());
         var after = facts.tickets(Set.of(ticket)).get(ticket);
