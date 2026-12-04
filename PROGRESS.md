@@ -1,5 +1,9 @@
 # PROGRESS — Thi 360
 
+### UNI-3024 · Kiểm tra người nhận khi chuyển nhóm
+
+Identity cung cấp `QueueRecipientEligibility.isEligible(destinationQueueId, recipientRealm, recipientId)`. FLOW kiểm quyền người thao tác riêng; SPI đọc danh tính, quyền sửa và phạm vi nhóm hiện tại của người nhận. Bộ `OpsQueueScopeIT` kiểm hai realm, sai nhóm, thu hồi quyền/nhóm và xóa tài khoản. Kết quả chạy trên đúng commit và PR được ghi ở UNI-3024.
+
 ### UNI-3023 · Minh chứng hỗ trợ (04/12/2026)
 
 Đã dựng bản đầu cho tiếp nhận byte theo kênh, kho tệp riêng, kiểm quyền đọc, cách ly và lịch xóa. Trên nền `e63ed0d1`, Failsafe chạy hai ca: đường FILE chưa tồn tại (404 thay vì 403), còn ca SUP kiểm kênh văn bản đạt. Kết quả 404 không chứng minh thu hồi tệp đã đọc. Đang chuẩn bị chạy các ca PostgreSQL/Keycloak/MinIO và xuất schema thật trên bản đóng băng; chưa có kết quả review, XCTest hay nghiệm thu.

@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.identity.application.AuthzSnapshotService;
 import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.identity.spi.Permission;
+import vn.unicom.thi360.identity.spi.QueueRecipientEligibility;
 import vn.unicom.thi360.shared.api.ForbiddenException;
 import vn.unicom.thi360.shared.api.UnauthenticatedException;
 import vn.unicom.thi360.shared.security.CurrentUser;
@@ -21,7 +22,9 @@ import vn.unicom.thi360.shared.security.SessionStore;
 
 @Service
 @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
-public class LiveOperationsAccess implements OperationsAccess {
+public class LiveOperationsAccess implements OperationsAccess, QueueRecipientEligibility {
+
+    private static final Set<Permission> QUEUE_MODIFY = Set.of(Permission.SUPPORT_VIEW, Permission.SUPPORT_MODIFY);
 
     private final CurrentUserProvider current;
     private final SessionStore sessions;
@@ -62,7 +65,7 @@ public class LiveOperationsAccess implements OperationsAccess {
     public Set<UUID> queues(Session session, QueueAction action) {
         var needed = switch (action) {
             case VIEW -> Set.of(Permission.SUPPORT_VIEW);
-            case MODIFY -> Set.of(Permission.SUPPORT_VIEW, Permission.SUPPORT_MODIFY);
+            case MODIFY -> QUEUE_MODIFY;
         };
         if (!hasAll(session, needed)) {
             throw new ForbiddenException();
@@ -71,6 +74,20 @@ public class LiveOperationsAccess implements OperationsAccess {
                 SELECT group_key::uuid FROM identity.ops_group_grant
                 WHERE realm = ? AND principal_id = ? AND kind = 'QUEUE'
                 """, UUID.class, session.realm().name(), session.principalId()));
+    }
+
+    @Override
+    public boolean isEligible(UUID destinationQueueId, Realm recipientRealm, UUID recipientId) {
+        if (destinationQueueId == null || recipientRealm == null || recipientId == null
+                || !activePrincipal(recipientRealm, recipientId)) {
+            return false;
+        }
+        PermissionSet live = principalPermissions(recipientRealm, recipientId);
+        return QUEUE_MODIFY.stream().allMatch(p -> live.hasCode(p.code()))
+                && Boolean.TRUE.equals(jdbc.queryForObject("""
+                        SELECT EXISTS (SELECT 1 FROM identity.ops_group_grant
+                            WHERE realm = ? AND principal_id = ? AND kind = 'QUEUE' AND group_key = ?)
+                        """, Boolean.class, recipientRealm.name(), recipientId, destinationQueueId.toString()));
     }
 
     @Override
@@ -132,18 +149,24 @@ public class LiveOperationsAccess implements OperationsAccess {
 
     private PermissionSet permissions(Session session) {
         requireLive(session);
-        return session.realm() == Realm.MASTER ? PermissionSet.all() : authz.currentManagePermissions(session.principalId());
+        return principalPermissions(session.realm(), session.principalId());
+    }
+
+    private PermissionSet principalPermissions(Realm realm, UUID principalId) {
+        return realm == Realm.MASTER ? PermissionSet.all() : authz.currentManagePermissions(principalId);
     }
 
     private void requireLive(Session session) {
-        if (!sessions.existsForUser(session.sessionId(), session.principalId(), session.realm())) {
+        if (!sessions.existsForUser(session.sessionId(), session.principalId(), session.realm())
+                || !activePrincipal(session.realm(), session.principalId())) {
             throw new ForbiddenException();
         }
-        String active = session.realm() == Realm.MASTER
+    }
+
+    private boolean activePrincipal(Realm realm, UUID principalId) {
+        String active = realm == Realm.MASTER
                 ? "SELECT EXISTS (SELECT 1 FROM identity.platform_admin WHERE id = ?)"
                 : "SELECT EXISTS (SELECT 1 FROM identity.user_account WHERE id = ? AND status = 2 AND deleted_at IS NULL)";
-        if (!Boolean.TRUE.equals(jdbc.queryForObject(active, Boolean.class, session.principalId()))) {
-            throw new ForbiddenException();
-        }
+        return Boolean.TRUE.equals(jdbc.queryForObject(active, Boolean.class, principalId));
     }
 }
