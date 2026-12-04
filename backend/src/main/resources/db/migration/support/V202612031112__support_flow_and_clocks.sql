@@ -1,0 +1,48 @@
+CREATE TABLE support.incident (
+    id uuid PRIMARY KEY,
+    queue_id uuid NOT NULL,
+    created_by uuid NOT NULL,
+    created_at timestamptz NOT NULL,
+    title varchar(160) NOT NULL CHECK (btrim(title) <> '')
+);
+
+ALTER TABLE support.ticket
+    ADD COLUMN assignee_id uuid,
+    ADD COLUMN incident_id uuid REFERENCES support.incident(id),
+    ADD COLUMN scope_version bigint NOT NULL DEFAULT 0 CHECK (scope_version >= 0);
+
+CREATE FUNCTION support.advance_ticket_scope() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    NEW.scope_version := OLD.scope_version + CASE WHEN NEW.queue_id <> OLD.queue_id THEN 1 ELSE 0 END;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER advance_ticket_scope BEFORE UPDATE ON support.ticket
+FOR EACH ROW EXECUTE FUNCTION support.advance_ticket_scope();
+
+CREATE TABLE support.workflow_change (
+    id uuid PRIMARY KEY,
+    ticket_id uuid NOT NULL REFERENCES support.ticket(id),
+    ticket_version bigint NOT NULL CHECK (ticket_version > 0),
+    scope_version bigint NOT NULL CHECK (scope_version >= 0),
+    action text NOT NULL CHECK (action IN ('ASSIGN','TRANSFER','LINK','UNLINK','INVESTIGATE','CLOSE','CHANNEL_RECEIPT')),
+    occurred_at timestamptz NOT NULL,
+    actor_id uuid NOT NULL,
+    queue_id uuid NOT NULL,
+    assignee_id uuid,
+    incident_id uuid REFERENCES support.incident(id),
+    reason varchar(2000),
+    UNIQUE(ticket_id,ticket_version)
+);
+CREATE INDEX workflow_by_incident ON support.ticket(incident_id) WHERE incident_id IS NOT NULL;
+CREATE INDEX incidents_by_queue ON support.incident(queue_id,created_at DESC,id DESC);
+
+CREATE TABLE support.channel_receipt (
+    id uuid PRIMARY KEY REFERENCES support.workflow_change(id),
+    ticket_id uuid NOT NULL REFERENCES support.ticket(id),
+    channel text NOT NULL CHECK (channel IN ('EMAIL','HOTLINE')),
+    source_reference varchar(160) NOT NULL CHECK (btrim(source_reference) <> ''),
+    received_at timestamptz NOT NULL,
+    UNIQUE(channel,source_reference)
+);
