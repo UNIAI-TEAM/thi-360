@@ -75,3 +75,63 @@ END;
 $$;
 CREATE TRIGGER protect_money_transition BEFORE UPDATE OR DELETE OR TRUNCATE ON commerce.money_transition
     FOR EACH STATEMENT EXECUTE FUNCTION commerce.protect_money_transition();
+
+CREATE TABLE commerce.verified_refund_claim (
+    id uuid PRIMARY KEY,
+    payment_id uuid NOT NULL REFERENCES commerce.payment(id) ON DELETE CASCADE,
+    source_type text NOT NULL CHECK (source_type IN ('EXCESS_COLLECTION','VERIFIED_SYSTEM_FAULT')),
+    source_case_id uuid NOT NULL,
+    ceiling_vnd bigint NOT NULL CHECK (ceiling_vnd > 0),
+    verified_at timestamptz NOT NULL,
+    UNIQUE (payment_id, source_type, source_case_id),
+    UNIQUE (payment_id, id)
+);
+-- Canonical findings from the source of the investigation; a ticket or refund request cannot mint one.
+CREATE TABLE commerce.refund_source_finding (
+    document_id uuid PRIMARY KEY,
+    canonical_case_id uuid NOT NULL,
+    payment_id uuid NOT NULL REFERENCES commerce.payment(id),
+    original_txn_ref text NOT NULL,
+    ceiling_vnd bigint NOT NULL CHECK (ceiling_vnd > 0),
+    verified_at timestamptz NOT NULL
+);
+CREATE INDEX idx_refund_finding_case ON commerce.refund_source_finding(payment_id,canonical_case_id);
+CREATE TABLE commerce.refund_decision (
+    id uuid PRIMARY KEY,
+    payment_id uuid NOT NULL,
+    verified_claim_id uuid NOT NULL,
+    amount_vnd bigint NOT NULL CHECK (amount_vnd > 0),
+    approved_by uuid NOT NULL,
+    approved_at timestamptz NOT NULL,
+    previous_id uuid,
+    UNIQUE (payment_id, verified_claim_id),
+    UNIQUE NULLS NOT DISTINCT (payment_id, previous_id),
+    UNIQUE (payment_id, id),
+    UNIQUE (payment_id, id, amount_vnd),
+    FOREIGN KEY (payment_id, verified_claim_id) REFERENCES commerce.verified_refund_claim(payment_id, id),
+    FOREIGN KEY (payment_id, previous_id) REFERENCES commerce.refund_decision(payment_id, id),
+    CHECK (previous_id IS DISTINCT FROM id)
+);
+ALTER TABLE commerce.refund
+    ADD COLUMN decision_id uuid,
+    ADD COLUMN verified_decline boolean NOT NULL DEFAULT false,
+    ADD FOREIGN KEY (payment_id, decision_id, amount_vnd) REFERENCES commerce.refund_decision(payment_id, id, amount_vnd),
+    ADD CHECK (NOT verified_decline OR (kind = 'API' AND state = 'FAILED'));
+CREATE UNIQUE INDEX uq_refund_command_per_decision ON commerce.refund(decision_id, kind) WHERE decision_id IS NOT NULL;
+CREATE TABLE commerce.verified_manual_settlement (
+    external_ref text PRIMARY KEY CHECK (btrim(external_ref) <> ''),
+    decision_id uuid NOT NULL UNIQUE REFERENCES commerce.refund_decision(id),
+    amount_vnd bigint NOT NULL CHECK (amount_vnd > 0),
+    verified_at timestamptz NOT NULL
+);
+
+CREATE FUNCTION commerce.verify_excess_claim() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO commerce.verified_refund_claim(id, payment_id, source_type, source_case_id, ceiling_vnd, verified_at)
+    VALUES (gen_random_uuid(), NEW.payment_id, 'EXCESS_COLLECTION', NEW.payment_id, NEW.amount_vnd, NEW.occurred_at);
+    RETURN NULL;
+END;
+$$;
+CREATE TRIGGER verify_excess_claim AFTER INSERT ON commerce.money_transition
+    FOR EACH ROW WHEN (NEW.kind = 'COLLECTION' AND NEW.payment_class = 'EXCESS')
+    EXECUTE FUNCTION commerce.verify_excess_claim();
