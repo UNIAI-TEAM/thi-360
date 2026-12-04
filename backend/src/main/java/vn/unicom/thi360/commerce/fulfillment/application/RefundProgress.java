@@ -9,7 +9,7 @@ public interface RefundProgress {
 
     boolean hasNonRejectedRefund(UUID orderId);
 
-    default boolean isFullyRefunded(UUID orderId) {
-        return false;
-    }
+    boolean isFullyRefunded(UUID orderId);
+
+    boolean lacksReconciledPrincipal(UUID orderId);
 }

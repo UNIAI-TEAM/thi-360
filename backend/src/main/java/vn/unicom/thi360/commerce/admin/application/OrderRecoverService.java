@@ -1,6 +1,5 @@
 package vn.unicom.thi360.commerce.admin.application;
 
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -11,14 +10,9 @@ import vn.unicom.thi360.audit.spi.AuditRecorder;
 import vn.unicom.thi360.commerce.admin.api.AdminOrderDetailResponse;
 import vn.unicom.thi360.commerce.admin.api.RecoverOrderRequest;
 import vn.unicom.thi360.commerce.fulfillment.application.FulfillmentService;
-import vn.unicom.thi360.commerce.fulfillment.application.RefundProgress;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
-import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
 import vn.unicom.thi360.commerce.order.domain.PurchaseOrder;
 import vn.unicom.thi360.commerce.order.infrastructure.PurchaseOrderRepository;
-import vn.unicom.thi360.commerce.payment.domain.Payment;
-import vn.unicom.thi360.commerce.payment.domain.PaymentState;
-import vn.unicom.thi360.commerce.payment.infrastructure.PaymentRepository;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.idempotency.IdempotentCommand;
@@ -32,8 +26,6 @@ import vn.unicom.thi360.shared.security.CurrentUserProvider;
 public class OrderRecoverService {
 
     private final PurchaseOrderRepository purchaseOrderRepository;
-    private final PaymentRepository paymentRepository;
-    private final RefundProgress refundProgress;
     private final FulfillmentService fulfillmentService;
     private final AdminOrderQueryService queryService;
     private final IdempotentCommand idempotentCommand;
@@ -42,16 +34,12 @@ public class OrderRecoverService {
 
     public OrderRecoverService(
             PurchaseOrderRepository purchaseOrderRepository,
-            PaymentRepository paymentRepository,
-            RefundProgress refundProgress,
             FulfillmentService fulfillmentService,
             AdminOrderQueryService queryService,
             IdempotentCommand idempotentCommand,
             CurrentUserProvider currentUserProvider,
             AuditRecorder auditRecorder) {
         this.purchaseOrderRepository = Objects.requireNonNull(purchaseOrderRepository);
-        this.paymentRepository = Objects.requireNonNull(paymentRepository);
-        this.refundProgress = Objects.requireNonNull(refundProgress);
         this.fulfillmentService = Objects.requireNonNull(fulfillmentService);
         this.queryService = Objects.requireNonNull(queryService);
         this.idempotentCommand = Objects.requireNonNull(idempotentCommand);
@@ -93,19 +81,6 @@ public class OrderRecoverService {
 
         if (order.getState() != OrderState.PAID) {
             throw new ConflictException("ORDER_RECOVERY_NOT_ALLOWED");
-        }
-
-        if (order.getPaymentMethod() != PaymentMethod.FREE) {
-            List<Payment> payments = paymentRepository.lockAllByOrderIdOrderByAttemptSeqAsc(order.getId());
-            boolean hasCountedPayment = payments.stream()
-                    .anyMatch(p -> p.getState() == PaymentState.SUCCEEDED && !p.isDuplicate());
-            if (!hasCountedPayment) {
-                throw new ConflictException("ORDER_RECOVERY_NOT_ALLOWED");
-            }
-            if (refundProgress.hasNonRejectedRefund(order.getId())
-                    || refundProgress.isFullyRefunded(order.getId())) {
-                throw new ConflictException("ORDER_RECOVERY_NOT_ALLOWED");
-            }
         }
 
         boolean fulfilled = fulfillmentService.fulfillLockedPaidOrder(order, actor.username(), reason);

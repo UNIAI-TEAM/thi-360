@@ -222,7 +222,8 @@ public class AdminOrderQueryService {
                         inProgressVnd += r.getAmountVnd();
                     }
                 }
-                long refundableVnd = p.getState() == PaymentState.SUCCEEDED
+                boolean reconciliation = refundRepository.requiresReconciliation(p.getId());
+                long refundableVnd = p.getState() == PaymentState.SUCCEEDED && !reconciliation
                         ? Math.max(0L, p.getAmountVnd() - refundedVnd - inProgressVnd)
                         : 0L;
 
@@ -235,7 +236,9 @@ public class AdminOrderQueryService {
                         p.getCreatedAt()));
 
                 List<RefundResponse> refundDtos = pRefunds.stream()
-                        .map(r -> RefundResponse.from(r, order, p))
+                        .map(r -> RefundResponse.from(r, order, p, reconciliation, !reconciliation ? null :
+                                refundRepository.reversal(r.getId()).map(c -> new RefundResponse.Correction(
+                                        c.getId(), c.getOriginalRefundId(), c.getCorrectsId(), c.getAmountVnd())).orElse(null)))
                         .toList();
 
                 paymentViews.add(new PaymentDetailView(

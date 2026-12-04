@@ -34,10 +34,15 @@ public record RefundResponse(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant requestedAt,
         Instant finishedAt,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant updatedAt
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant updatedAt,
+        boolean requiresReconciliation,
+        Correction reversal
 ) {
 
-    public static RefundResponse from(Refund refund, PurchaseOrder order, Payment payment) {
+    public record Correction(UUID id, UUID originalRefundId, UUID correctsId, long amountVnd) {}
+
+    public static RefundResponse from(Refund refund, PurchaseOrder order, Payment payment,
+                                      boolean requiresReconciliation, Correction reversal) {
         return new RefundResponse(
                 refund.getId(),
                 refund.getPaymentId(),
@@ -62,6 +67,8 @@ public record RefundResponse(
                 refund.getRequestedAt(),
                 refund.getFinishedAt(),
                 refund.getCreatedAt(),
-                refund.getUpdatedAt());
+                refund.getUpdatedAt(),
+                requiresReconciliation,
+                reversal);
     }
 }

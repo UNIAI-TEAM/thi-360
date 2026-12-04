@@ -2,7 +2,9 @@
 
 ### UNI-3021 · Hoàn tiền và khôi phục quyền (04/12/2026)
 
-MONEY bắt đầu phần backend trên `e63ed0d10`. Đã tách kiểm thử hoàn một phần khỏi ba ca chờ, đang xử lý và hoàn khoản dư; bổ sung phép đọc hạn mức của khoản mới và liên kết dòng đảo về lần hoàn gốc. Chưa chạy PostgreSQL/Testcontainers, chưa có kết quả đỏ/xanh. Phần giao diện, review và tích hợp chờ UIBASE.
+MONEY bắt đầu phần backend trên `e63ed0d10`. Baseline `94b7295f8` giữ nguyên cây mã sản phẩm; đã tách kiểm thử hoàn một phần khỏi ba ca đối chứng. Chọn 10 phương thức và đối chiếu 2.270 tệp nguồn/infra với bản đóng băng. Java, Docker và Maven sẵn sàng; chưa chạy PostgreSQL/Testcontainers nên chưa có kết quả đỏ/xanh.
+
+Đã giao riêng giao diện đọc nguồn cho LEDGER tại `a83b77808`: phân loại thu chính/dư, hoàn thành công và dòng đảo, liên kết ID gốc, mốc nghiệp vụ và mốc đọc. Đã chuyển chốt cấp quyền vào giao dịch chung của quản trị và worker; bước tạo hoàn và ghi thất bại tra khóa đối soát. Còn xác minh/cấp mã căn cứ chung, phần tích hợp còn lại và kiểm thử thật. Phần giao diện, review bản ghép và tích hợp chờ UIBASE.
 
 ### UNI-3020 · Phiếu và biên nhận (04/12/2026)
 

@@ -233,6 +233,9 @@ public class RefundService {
         QueryRefundSnapshot snapshot = readOnlyTx.execute(status -> {
             Refund refund = refundRepository.findById(refundId)
                     .orElseThrow(() -> new NotFoundException("REFUND_NOT_FOUND", null));
+            if (refund.getState() == RefundState.FAILED && refundRepository.reversal(refundId).isPresent()) {
+                return null;
+            }
             if (refund.getKind() == RefundKind.MANUAL || refund.getState() == RefundState.FAILED) {
                 throw new ConflictException("REFUND_QUERY_NOT_ALLOWED");
             }
@@ -253,6 +256,9 @@ public class RefundService {
                     txnNo);
         });
 
+        if (snapshot == null) {
+            return loadRefundResponse(refundId);
+        }
         String requestId = Ids.newId().toString().replace("-", "");
         QueryDecision decision;
         Map<String, Object> rawPayload;
@@ -316,6 +322,9 @@ public class RefundService {
                     .orElseThrow(() -> new NotFoundException("REFUND_NOT_FOUND", null));
             Payment payment = findPayment(payments, refund.getPaymentId());
 
+            if (refundRepository.requiresReconciliation(payment.getId())) {
+                throw new ConflictException("REFUND_RECONCILIATION_REQUIRED");
+            }
             if (refund.getState() != RefundState.UNKNOWN) {
                 throw new ConflictException("REFUND_NOT_UNKNOWN");
             }
@@ -334,7 +343,7 @@ public class RefundService {
                             "markFailedReason", refund.getMarkFailedReason()))
                     .build());
 
-            return RefundResponse.from(refund, order, payment);
+            return response(refund, order, payment);
         });
     }
 
@@ -368,6 +377,9 @@ public class RefundService {
 
         if (payment.getState() != PaymentState.SUCCEEDED) {
             throw new ConflictException("REFUND_PAYMENT_NOT_SUCCEEDED");
+        }
+        if (refundRepository.requiresReconciliation(payment.getId())) {
+            throw new ConflictException("REFUND_RECONCILIATION_REQUIRED");
         }
         if (refundRepository.existsActiveByPaymentId(payment.getId())) {
             throw new ConflictException("REFUND_ACTIVE_EXISTS");
@@ -519,7 +531,7 @@ public class RefundService {
                         reviewReason,
                         now));
             }
-            return RefundResponse.from(refund, order, payment);
+            return response(refund, order, payment);
         }
 
         switch (decision.state()) {
@@ -571,7 +583,7 @@ public class RefundService {
                 refundRepository.saveAndFlush(refund);
             }
         }
-        return RefundResponse.from(refund, order, payment);
+        return response(refund, order, payment);
     }
 
     private QueryApplyResult applyQueryResultInTx(
@@ -590,6 +602,10 @@ public class RefundService {
         Payment payment = findPayment(payments, paymentId);
         Refund refund = refundRepository.lockById(refundId)
                 .orElseThrow(() -> new NotFoundException("REFUND_NOT_FOUND", null));
+
+        if (refundRepository.reversal(refundId).isPresent()) {
+            return new QueryApplyResult(response(refund, order, payment), false);
+        }
 
         String outcome = buildEventOutcome(
                 "REFUND_QUERY", decision.outcome().name(), decision.responseCode(), signatureValid, gatewayException);
@@ -620,7 +636,7 @@ public class RefundService {
                         actorUsername,
                         reviewReason,
                         now));
-                return new QueryApplyResult(RefundResponse.from(refund, order, payment), false);
+                return new QueryApplyResult(response(refund, order, payment), false);
             }
             return new QueryApplyResult(null, true);
         }
@@ -715,7 +731,7 @@ public class RefundService {
                 // Giữ nguyên trạng thái hiện tại của refund.
             }
         }
-        return new QueryApplyResult(RefundResponse.from(refund, order, payment), false);
+        return new QueryApplyResult(response(refund, order, payment), false);
     }
 
     /**
@@ -798,6 +814,13 @@ public class RefundService {
                 order.getUserId());
     }
 
+    private RefundResponse response(Refund refund, PurchaseOrder order, Payment payment) {
+        var reversal = refundRepository.reversal(refund.getId())
+                .map(r -> new RefundResponse.Correction(r.getId(), r.getOriginalRefundId(), r.getCorrectsId(), r.getAmountVnd()))
+                .orElse(null);
+        return RefundResponse.from(refund, order, payment, refundRepository.requiresReconciliation(payment.getId()), reversal);
+    }
+
     private RefundResponse loadRefundResponse(UUID refundId) {
         return readOnlyTx.execute(status -> {
             Refund refund = refundRepository.findById(refundId)
@@ -806,7 +829,7 @@ public class RefundService {
                     .orElseThrow(() -> new NotFoundException("ORDER_NOT_FOUND", null));
             Payment payment = paymentRepository.findById(refund.getPaymentId())
                     .orElseThrow(() -> new NotFoundException("ORDER_PAYMENT_NOT_FOUND", null));
-            return RefundResponse.from(refund, order, payment);
+            return response(refund, order, payment);
         });
     }
 
