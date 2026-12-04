@@ -31,6 +31,11 @@ public interface AttemptRepository
             """, nativeQuery = true)
     List<AttemptActivityDay> activity(@Param("from") Instant from, @Param("until") Instant until);
 
+    @Query(value = "select attempt.capture_official_grade(:attemptId, :revisionId, :sourceKind, :initial, cast(:correction as uuid))",
+            nativeQuery = true)
+    UUID captureOfficialGrade(@Param("attemptId") UUID attemptId, @Param("revisionId") UUID revisionId,
+            @Param("sourceKind") String sourceKind, @Param("initial") boolean initial, @Param("correction") UUID correction);
+
     boolean existsByIdAndUserId(UUID id, UUID userId);
 
     Optional<Attempt> findByIdAndUserId(UUID id, UUID userId);

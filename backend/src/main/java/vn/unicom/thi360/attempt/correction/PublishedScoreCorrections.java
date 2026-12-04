@@ -188,6 +188,7 @@ public class PublishedScoreCorrections {
                 VALUES (?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?)
                 """, publication, id, attemptId, target.baseVersion(), resultVersion, before, snapshot(attempt),
                 actor.principalId(), actor.realm().name(), Timestamp.from(now));
+        attempts.captureOfficialGrade(attemptId, publication, "CORRECTION", false, publication);
         audit.record(AuditEvent.builder("attempt", "SCORE_CORRECTED").target("RESULT", attemptId.toString(), null)
                 .transition(publication).reason("SOURCE_CORRECTION").after(Map.of("attemptId", attemptId.toString(),
                         "versionId", publication.toString(), "grantId", attempt.getGrantId().toString())).build());

@@ -20,6 +20,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.ResultActions;
 import vn.unicom.thi360.AbstractKeycloakIntegrationTest;
+import vn.unicom.thi360.attempt.application.AttemptGradingService;
+import vn.unicom.thi360.attempt.spi.OfficialGradeSource;
 import vn.unicom.thi360.identity.infrastructure.KeycloakIdentityClient;
 import vn.unicom.thi360.shared.security.AuthCookieService;
 import vn.unicom.thi360.shared.security.SecurityProperties;
@@ -31,6 +33,8 @@ class PublishedScoreCorrectionIT extends AbstractKeycloakIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired KeycloakIdentityClient identities;
     @Autowired SecurityProperties security;
+    @Autowired AttemptGradingService grading;
+    @Autowired OfficialGradeSource grades;
 
     @Test
     void independentApprovalPublishesOnlyIssuedVersionAndReplayRetainsOriginals() throws Exception {
@@ -38,6 +42,14 @@ class PublishedScoreCorrectionIT extends AbstractKeycloakIntegrationTest {
         Actor reviewer = actor();
         UUID question = question();
         UUID a = attempt(question, 1), b = attempt(question, 1), untouched = attempt(question, 2);
+        var initial = grades.at(a, java.time.Instant.now()).orElseThrow();
+        assertThat(initial.initialIssuance()).isTrue();
+        assertThat(initial.previousId()).isNull();
+        assertThat(initial.displayScore()).isZero();
+        assertThat(initial.scaleMax()).isEqualByComparingTo(BigDecimal.ONE);
+        assertThat(grades.at(a, initial.effectiveAt().minusNanos(1000))).isEmpty();
+        assertThat(initial.items()).singleElement().satisfies(i -> assertThat(i.knowledge())
+                .isInstanceOf(OfficialGradeSource.Knowledge.Unobserved.class));
         UUID correction = UUID.fromString(response(call(maker, "", Map.of("questionId", question, "issuedVersion", 1,
                 "ruleVersion", 2, "evidenceId", UUID.randomUUID())).andExpect(status().isOk())).path("id").asText());
         String entry = "/" + correction;
@@ -71,6 +83,18 @@ class PublishedScoreCorrectionIT extends AbstractKeycloakIntegrationTest {
             pool.shutdownNow();
         }
         assertThat(publications(correction)).isEqualTo(2);
+        var corrected = grades.at(a, java.time.Instant.now()).orElseThrow();
+        assertThat(corrected.previousId()).isEqualTo(initial.id());
+        assertThat(corrected.revision()).isEqualTo(initial.revision() + 1);
+        assertThat(corrected.correctionPublicationId()).isEqualTo(corrected.id());
+        assertThat(corrected.source()).isEqualTo(OfficialGradeSource.Kind.CORRECTION);
+        assertThat(corrected.displayScore()).isEqualByComparingTo(BigDecimal.ONE);
+        assertThat(grades.at(a, initial.effectiveAt())).contains(initial);
+        assertThat(grades.at(a, corrected.effectiveAt())).contains(corrected);
+        assertThat(grades.revision(initial.id())).contains(initial);
+        assertThat(initial.items().getFirst().outcome()).isEqualTo(OfficialGradeSource.Outcome.WRONG);
+        assertThat(corrected.items().getFirst().outcome()).isEqualTo(OfficialGradeSource.Outcome.CORRECT);
+        assertThat(grades.at(untouched, corrected.effectiveAt()).orElseThrow().revision()).isOne();
         assertThat(score(a)).isEqualByComparingTo(BigDecimal.ONE);
         assertThat(score(b)).isEqualByComparingTo(BigDecimal.ONE);
         assertThat(score(untouched)).isZero();
@@ -154,8 +178,8 @@ class PublishedScoreCorrectionIT extends AbstractKeycloakIntegrationTest {
                 INSERT INTO attempt.attempt(id,user_id,exam_id,exam_version_no,entitlement_id,grant_id,exam_name,
                  exam_kind_code,scope,timing,navigation_mode,seed,generation_token,state,started_at,finished_at,
                  result_view,practice_scoring,max_score,raw_score,display_score,result,graded_at)
-                VALUES (?,?,?,1,?,?,'Exam fixture','HSA','PART','SHARED','SEQUENTIAL',1,?,'SCORED',now(),now(),
-                 'SCORE','RAW',1,0,0,'{"displayScore":0}',now())
+                VALUES (?,?,?,1,?,?,'Exam fixture','HSA','PART','SHARED','SEQUENTIAL',1,?,'GRADING',now(),now(),
+                 'SCORE','RAW',1,null,null,null,null)
                 """, id, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
         db.update("""
                 INSERT INTO attempt.attempt_part(id,attempt_id,part_code,part_name,ord,max_points,question_count_required,state,seed)
@@ -164,8 +188,10 @@ class PublishedScoreCorrectionIT extends AbstractKeycloakIntegrationTest {
         db.update("""
                 INSERT INTO attempt.attempt_item(id,attempt_id,part_id,section_id,block_id,ord,unit_count,question_id,
                  question_version_no,question_type,points_max,answer,earned_points,outcome)
-                VALUES (?,?,?,'s','b',0,1,?,?,'SINGLE_CHOICE',1,'{"type":"SINGLE_CHOICE","optionId":"b"}',0,'WRONG')
-                """, UUID.randomUUID(), id, part, question, version);
+                VALUES (?,?,?,'s','b',0,1,?,?,'SINGLE_CHOICE',1,?::jsonb,null,null)
+                """, UUID.randomUUID(), id, part, question, version,
+                "{\"type\":\"SINGLE_CHOICE\",\"optionId\":\"" + (version == 1 ? "b" : "a") + "\"}");
+        grading.gradeFinishedAttempt(id);
         return id;
     }
 

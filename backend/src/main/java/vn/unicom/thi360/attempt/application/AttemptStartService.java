@@ -835,7 +835,7 @@ public class AttemptStartService {
             AssembledItem src = assembled.get(i);
             UUID parentId = src.parentIndex() == null ? null : ids[src.parentIndex()];
             AttemptItem entity =
-                    AttemptItem.create(
+                    AttemptItem.issued(
                             ids[i],
                             attemptId,
                             partId,
@@ -851,7 +851,7 @@ public class AttemptStartService {
                             src.questionVersionNo(),
                             src.questionType(),
                             src.pointsMax(),
-                            src.optionOrder());
+                            src.optionOrder(), src.issuedMapids());
             if (parentId == null) {
                 rootItems.add(entity);
             } else {

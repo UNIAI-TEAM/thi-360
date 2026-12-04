@@ -163,7 +163,7 @@ class AttemptAudioFileCheckTest {
                             "ANH",
                             "blk-1",
                             BigDecimal.ONE,
-                            List.of("o1", "o2")));
+                            List.of("o1", "o2"), null));
         }
         return new AssembledPart(
                 items, questionIds.size() + 1, BigDecimal.valueOf(questionIds.size()), questionIds.size());

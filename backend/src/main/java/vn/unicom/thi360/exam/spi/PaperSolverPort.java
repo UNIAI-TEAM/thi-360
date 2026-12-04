@@ -1,6 +1,7 @@
 package vn.unicom.thi360.exam.spi;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -66,7 +67,15 @@ public interface PaperSolverPort {
     }
 
     /** A serving question version, the unit of {@code (questionId, versionNo)}. A question set is one root. */
-    record GeneratedQuestion(UUID questionId, int versionNo) {}
+    record GeneratedQuestion(UUID questionId, int versionNo, Map<UUID, List<UUID>> issuedUnitMapids) {
+        public GeneratedQuestion {
+            issuedUnitMapids = issuedUnitMapids.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
+                    Map.Entry::getKey, entry -> List.copyOf(entry.getValue())));
+        }
+        public GeneratedQuestion(UUID questionId, int versionNo) {
+            this(questionId, versionNo, Map.of());
+        }
+    }
 
     /**
      * Questions picked for one authored block of the published snapshot, in the order the solver picked them.

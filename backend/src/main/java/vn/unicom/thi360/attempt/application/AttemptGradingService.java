@@ -177,12 +177,17 @@ public class AttemptGradingService {
      * Re-aggregates scores on an already {@code FOR UPDATE}-locked {@link Attempt} (used by AT-4 and AT-5).
      */
     public AggregatedScore reaggregateLockedAttempt(Attempt attempt, Instant now) {
+        return reaggregateLockedAttempt(attempt, now, "ESSAY_FINAL");
+    }
+
+    private AggregatedScore reaggregateLockedAttempt(Attempt attempt, Instant now, String publicationKind) {
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
         List<AttemptItem> items = loadItemsInPaperOrder(attempt.getId(), parts);
         rollUpAndPersistQuestionSetsIfChanged(items);
         List<SectionInput> sections = loadSectionMetadata(attempt);
 
         AggregatedScore aggregated = ScoreAggregator.aggregate(toScoreInput(attempt, parts, items, sections, Map.of()));
+        boolean firstGrade = attempt.getGradedAt() == null && attempt.getDisplayScore() == null && !attempt.isRegrading();
         attempt.applyGradingResult(
                 aggregated.pendingReview(),
                 aggregated.rawMaxScore(),
@@ -191,7 +196,10 @@ public class AttemptGradingService {
                 aggregated.toResultJson(),
                 now,
                 now);
-        attemptRepository.save(attempt);
+        attemptRepository.saveAndFlush(attempt);
+        if (!aggregated.pendingReview()) {
+            attemptRepository.captureOfficialGrade(attempt.getId(), Ids.newId(), publicationKind, firstGrade, null);
+        }
         return aggregated;
     }
 
@@ -295,7 +303,7 @@ public class AttemptGradingService {
         }
 
         Instant now = Instant.now(clock);
-        AggregatedScore aggregated = reaggregateLockedAttempt(attempt, now);
+        AggregatedScore aggregated = reaggregateLockedAttempt(attempt, now, "AUTOMATIC");
 
         attemptEventRepository.save(new AttemptEvent(
                 Ids.newId(),

@@ -34,7 +34,8 @@ public class AttemptPaperAssembler {
             String componentCode,
             String blockId,
             BigDecimal pointsMax,
-            List<String> optionOrder) {
+            List<String> optionOrder,
+            List<UUID> issuedMapids) {
     }
 
     public record AssembledPart(
@@ -150,7 +151,8 @@ public class AttemptPaperAssembler {
                                     componentCode,
                                     blockId,
                                     childPoints,
-                                    childOptionOrder));
+                                    childOptionOrder,
+                                    gq.issuedUnitMapids().get(childId)));
                         }
                         items.add(new AssembledItem(
                                 null,
@@ -165,7 +167,7 @@ public class AttemptPaperAssembler {
                                 componentCode,
                                 blockId,
                                 setPoints,
-                                null));
+                                null, null));
                         items.addAll(childItems);
                     } else if (type == QuestionType.CLOZE) {
                         JsonNode blanks = body.path("blanks");
@@ -196,7 +198,7 @@ public class AttemptPaperAssembler {
                                 componentCode,
                                 blockId,
                                 clozePoints,
-                                null));
+                                null, gq.issuedUnitMapids().get(gq.questionId())));
                     } else {
                         BigDecimal points = snapshot.hasNonNull("points")
                                 ? snapshot.path("points").decimalValue()
@@ -220,7 +222,7 @@ public class AttemptPaperAssembler {
                                 componentCode,
                                 blockId,
                                 points,
-                                optionOrder));
+                                optionOrder, gq.issuedUnitMapids().get(gq.questionId())));
                     }
                 }
             }

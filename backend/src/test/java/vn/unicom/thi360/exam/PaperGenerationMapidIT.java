@@ -30,11 +30,13 @@ class PaperGenerationMapidIT extends PaperGenerationBaseIT {
     @Test
     void exactSubjectCountGroupMinimumOnlyInGroupAndSourceHoldThroughThePort() throws Exception {
         Subject subject = newSubject();
-        List<UUID> nodes = unrelatedKnowledgeNodes(3);
+        List<UUID> nodes = unrelatedKnowledgeNodes(4);
         UUID a = nodes.get(0);
         UUID b = nodes.get(1);
         UUID c = nodes.get(2);
         Set<UUID> carriersOfA = tagged(singles(subject, 30), a);
+        UUID extra = nodes.get(3);
+        for (UUID q : carriersOfA) jdbc.update("INSERT INTO questionbank.question_knowledge(question_id,knowledge_item_id,is_primary) VALUES (?,?,false)", q, extra);
         Set<UUID> carriersOfB = tagged(singles(subject, 30), b);
         Set<UUID> carriersOfC = tagged(singles(subject, 8), c);
         singles(subject, 12);
@@ -52,6 +54,14 @@ class PaperGenerationMapidIT extends PaperGenerationBaseIT {
             GeneratedPaper paper = port.generate(published.examId(), published.versionNo(), List.of("p1"), List.of(),
                     seed, Set.of());
 
+            for (var part : paper.parts()) for (var issuedSection : part.sections()) for (var group : issuedSection.groups()) {
+                for (var picked : group.questions()) {
+                    List<UUID> expectedNodes = carriersOfA.contains(picked.questionId()) ? List.of(a, extra)
+                            : carriersOfB.contains(picked.questionId()) ? List.of(b)
+                            : carriersOfC.contains(picked.questionId()) ? List.of(c) : List.of();
+                    assertThat(picked.issuedUnitMapids().get(picked.questionId())).containsExactlyInAnyOrderElementsOf(expectedNodes);
+                }
+            }
             List<UUID> all = roots(paper);
             assertThat(all).as("seed %d: 12 distinct questions", seed).hasSize(12).doesNotHaveDuplicates();
             assertThat(count(all, carriersOfA)).as("seed %d: A exactly 3 in the subject", seed).isEqualTo(3);

@@ -99,6 +99,10 @@ public class AttemptItem {
     @Column(name = "grading_detail", columnDefinition = "jsonb")
     private Map<String, Object> gradingDetail;
 
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "issued_mapid_ids", columnDefinition = "uuid[]", updatable = false)
+    private UUID[] issuedMapidIds;
+
     @Version
     @Column(name = "version", nullable = false)
     private Long version;
@@ -165,6 +169,16 @@ public class AttemptItem {
         return new AttemptItem(
                 id, attemptId, partId, subjectItemId, sectionId, componentCode, blockId, parentItemId,
                 ord, displayNo, unitCount, questionId, questionVersionNo, questionType, pointsMax, optionOrder, true);
+    }
+
+    public static AttemptItem issued(UUID id, UUID attemptId, UUID partId, UUID subjectItemId, String sectionId,
+            String componentCode, String blockId, UUID parentId, int ord, Integer displayNo, int unitCount,
+            UUID questionId, int questionVersion, QuestionType type, BigDecimal points, List<String> options,
+            List<UUID> mapids) {
+        var item = create(id, attemptId, partId, subjectItemId, sectionId, componentCode, blockId, parentId,
+                ord, displayNo, unitCount, questionId, questionVersion, type, points, options);
+        item.issuedMapidIds = mapids == null ? null : mapids.toArray(UUID[]::new);
+        return item;
     }
 
     public void recordAnswer(AnswerValue answer, long seq, Instant receivedAt) {
