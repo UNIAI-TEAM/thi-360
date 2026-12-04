@@ -25,7 +25,8 @@ final class SupportSlaCalendar {
         return workingHours(payment, 48, calendar, true);
     }
 
-    static Optional<Instant> workingDaysAfter(Instant origin, int days, Map<Integer, CalendarYear> calendar) {
+    static Optional<Instant> workingDaysAfter(
+            Instant origin, int days, Map<Integer, CalendarYear> calendar) {
         if (days <= 0) throw new IllegalArgumentException("Positive day count required");
         LocalDate day = origin.atZone(ZONE).toLocalDate();
         while (days > 0) {
@@ -38,8 +39,11 @@ final class SupportSlaCalendar {
         return Optional.of(at(day, CLOSE));
     }
 
-    private static Optional<Instant> workingHours(Instant start, int hours, Map<Integer, CalendarYear> calendar,
-                                                  boolean excludeHolidays) {
+    private static Optional<Instant> workingHours(
+            Instant start,
+            int hours,
+            Map<Integer, CalendarYear> calendar,
+            boolean excludeHolidays) {
         var remaining = Duration.ofHours(hours);
         for (LocalDate day = start.atZone(ZONE).toLocalDate(); ; day = day.plusDays(1)) {
             if (weekend(day)) continue;
@@ -58,7 +62,13 @@ final class SupportSlaCalendar {
         }
     }
 
-    private static boolean weekend(LocalDate day) { return day.getDayOfWeek().getValue() >= 6; }
-    private static Instant at(LocalDate day, LocalTime time) { return day.atTime(time).atZone(ZONE).toInstant(); }
+    private static boolean weekend(LocalDate day) {
+        return day.getDayOfWeek().getValue() >= 6;
+    }
+
+    private static Instant at(LocalDate day, LocalTime time) {
+        return day.atTime(time).atZone(ZONE).toInstant();
+    }
+
     private SupportSlaCalendar() {}
 }

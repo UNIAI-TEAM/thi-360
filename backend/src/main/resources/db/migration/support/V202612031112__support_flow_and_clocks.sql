@@ -10,6 +10,8 @@ CREATE TABLE support.incident (
 
 ALTER TABLE support.ticket
     ADD COLUMN assignee_id uuid,
+    ADD COLUMN internal_response_rule text NOT NULL DEFAULT 'WEB_APP_24_WEEKDAY_V1'
+        CHECK (internal_response_rule = 'WEB_APP_24_WEEKDAY_V1'),
     ADD COLUMN assignee_realm text CHECK (assignee_realm IN ('APP','MASTER')),
     ADD CONSTRAINT ticket_assignee_identity CHECK ((assignee_id IS NULL) = (assignee_realm IS NULL)),
     ADD COLUMN incident_id uuid REFERENCES support.incident(id),
@@ -30,7 +32,7 @@ CREATE TABLE support.workflow_change (
     ticket_id uuid NOT NULL REFERENCES support.ticket(id),
     ticket_version bigint NOT NULL CHECK (ticket_version > 0),
     scope_version bigint NOT NULL CHECK (scope_version >= 0),
-    action text NOT NULL CHECK (action IN ('ASSIGN','TRANSFER','LINK','UNLINK','INVESTIGATE','CLOSE','CHANNEL_RECEIPT')),
+    action text NOT NULL CHECK (action IN ('ASSIGN','TRANSFER','LINK','UNLINK','INVESTIGATE','CLOSE','CHANNEL_RECEIPT','TECHNICAL_RESPONSE')),
     occurred_at timestamptz NOT NULL,
     actor_id uuid NOT NULL,
     actor_realm text NOT NULL CHECK (actor_realm IN ('APP','MASTER')),
@@ -53,5 +55,13 @@ CREATE TABLE support.channel_receipt (
     channel text NOT NULL CHECK (channel IN ('EMAIL','HOTLINE')),
     source_reference varchar(160) NOT NULL CHECK (btrim(source_reference) <> ''),
     received_at timestamptz NOT NULL,
+    due_at timestamptz NOT NULL,
+    rule_version text NOT NULL CHECK (rule_version='TECHNICAL_24_WEEKDAY_V1'),
+    response_change_id uuid UNIQUE REFERENCES support.workflow_change(id),
+    response_reference varchar(160),
+    responded_at timestamptz,
+    CHECK ((response_change_id IS NULL) = (responded_at IS NULL)
+       AND (responded_at IS NULL) = (response_reference IS NULL)
+       AND (responded_at IS NULL OR responded_at >= received_at)),
     UNIQUE(ticket_id,channel,source_reference)
 );

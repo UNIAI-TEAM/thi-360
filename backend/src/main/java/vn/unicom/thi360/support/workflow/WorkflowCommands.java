@@ -2,29 +2,80 @@ package vn.unicom.thi360.support.workflow;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+
+import vn.unicom.thi360.shared.security.Realm;
+
 import java.time.Instant;
 import java.util.UUID;
-import vn.unicom.thi360.shared.security.Realm;
 
 final class WorkflowCommands {
     record Recipient(@NotNull Realm realm, @NotNull UUID id) {}
-    sealed interface Command permits Assign, Transfer, Close, Link, Investigation, ChannelReceipt {
+
+    sealed interface Command
+            permits Assign,
+                    Transfer,
+                    Close,
+                    Link,
+                    Investigation,
+                    ChannelReceipt,
+                    TechnicalResponse {
         Long expectedVersion();
     }
-    record Assign(@NotNull @PositiveOrZero Long expectedVersion, @Valid Recipient recipient) implements Command {}
-    record Transfer(@NotNull @PositiveOrZero Long expectedVersion, @NotNull UUID destinationQueueId,
-                    @Valid Recipient recipient, @NotBlank @Size(max=2000) String reason) implements Command {}
-    record Close(@NotNull @PositiveOrZero Long expectedVersion, @NotBlank @Size(max=2000) String conclusion,
-                 @NotBlank @Size(max=8000) String publicResponse) implements Command {}
-    enum LinkAction { LINK, UNLINK }
-    record Link(@NotNull @PositiveOrZero Long expectedVersion, @NotNull UUID incidentId,
-                @NotNull LinkAction action, @NotBlank @Size(max=2000) String reason) implements Command {}
-    record Investigation(@NotNull @PositiveOrZero Long expectedVersion,
-                         @NotBlank @Size(max=2000) String basis) implements Command {}
-    enum Channel { EMAIL, HOTLINE }
-    record ChannelReceipt(@NotNull @PositiveOrZero Long expectedVersion, @NotNull Channel channel,
-                          @NotBlank @Size(max=160) String sourceReference, @NotNull Instant receivedAt) implements Command {}
-    record NewIncident(@NotNull UUID queueId,@NotBlank @Size(max=160) String title) {}
-    record Applied(UUID transitionId,long version) {}
+
+    record Assign(@NotNull @PositiveOrZero Long expectedVersion, @Valid Recipient recipient)
+            implements Command {}
+
+    record Transfer(
+            @NotNull @PositiveOrZero Long expectedVersion,
+            @NotNull UUID destinationQueueId,
+            @Valid Recipient recipient,
+            @NotBlank @Size(max = 2000) String reason)
+            implements Command {}
+
+    record Close(
+            @NotNull @PositiveOrZero Long expectedVersion,
+            @NotBlank @Size(max = 2000) String conclusion,
+            @NotBlank @Size(max = 8000) String publicResponse)
+            implements Command {}
+
+    enum LinkAction {
+        LINK,
+        UNLINK
+    }
+
+    record Link(
+            @NotNull @PositiveOrZero Long expectedVersion,
+            @NotNull UUID incidentId,
+            @NotNull LinkAction action,
+            @NotBlank @Size(max = 2000) String reason)
+            implements Command {}
+
+    record Investigation(
+            @NotNull @PositiveOrZero Long expectedVersion, @NotBlank @Size(max = 2000) String basis)
+            implements Command {}
+
+    enum Channel {
+        EMAIL,
+        HOTLINE
+    }
+
+    record ChannelReceipt(
+            @NotNull @PositiveOrZero Long expectedVersion,
+            @NotNull Channel channel,
+            @NotBlank @Size(max = 160) String sourceReference,
+            @NotNull Instant receivedAt)
+            implements Command {}
+
+    record NewIncident(@NotNull UUID queueId, @NotBlank @Size(max = 160) String title) {}
+
+    record TechnicalResponse(
+            @NotNull @PositiveOrZero Long expectedVersion,
+            @NotNull UUID receiptId,
+            @NotBlank @Size(max = 160) String sourceReference,
+            @NotNull Instant respondedAt)
+            implements Command {}
+
+    record Applied(UUID transitionId, long version) {}
+
     private WorkflowCommands() {}
 }
