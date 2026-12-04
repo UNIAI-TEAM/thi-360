@@ -2,12 +2,16 @@ CREATE TABLE support.incident (
     id uuid PRIMARY KEY,
     queue_id uuid NOT NULL,
     created_by uuid NOT NULL,
+    creator_realm text NOT NULL CHECK (creator_realm IN ('APP','MASTER')),
+    revision bigint NOT NULL DEFAULT 0 CHECK (revision >= 0),
     created_at timestamptz NOT NULL,
     title varchar(160) NOT NULL CHECK (btrim(title) <> '')
 );
 
 ALTER TABLE support.ticket
     ADD COLUMN assignee_id uuid,
+    ADD COLUMN assignee_realm text CHECK (assignee_realm IN ('APP','MASTER')),
+    ADD CONSTRAINT ticket_assignee_identity CHECK ((assignee_id IS NULL) = (assignee_realm IS NULL)),
     ADD COLUMN incident_id uuid REFERENCES support.incident(id),
     ADD COLUMN scope_version bigint NOT NULL DEFAULT 0 CHECK (scope_version >= 0);
 
@@ -29,9 +33,14 @@ CREATE TABLE support.workflow_change (
     action text NOT NULL CHECK (action IN ('ASSIGN','TRANSFER','LINK','UNLINK','INVESTIGATE','CLOSE','CHANNEL_RECEIPT')),
     occurred_at timestamptz NOT NULL,
     actor_id uuid NOT NULL,
+    actor_realm text NOT NULL CHECK (actor_realm IN ('APP','MASTER')),
     queue_id uuid NOT NULL,
     assignee_id uuid,
+    assignee_realm text CHECK (assignee_realm IN ('APP','MASTER')),
     incident_id uuid REFERENCES support.incident(id),
+    incident_revision bigint,
+    CHECK ((incident_id IS NULL) = (incident_revision IS NULL)),
+    UNIQUE(incident_id,incident_revision),
     reason varchar(2000),
     UNIQUE(ticket_id,ticket_version)
 );
@@ -44,5 +53,5 @@ CREATE TABLE support.channel_receipt (
     channel text NOT NULL CHECK (channel IN ('EMAIL','HOTLINE')),
     source_reference varchar(160) NOT NULL CHECK (btrim(source_reference) <> ''),
     received_at timestamptz NOT NULL,
-    UNIQUE(channel,source_reference)
+    UNIQUE(ticket_id,channel,source_reference)
 );
