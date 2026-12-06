@@ -100,6 +100,9 @@ targets:
     deploymentTarget: "18.0"
     sources:
       - path: Thi360Tests
+      - path: ../../contracts/question
+        type: folder
+        buildPhase: resources
       # IOS-RICH (UNI-2863): read-only formula corpus, web renders, and HTML sample fixtures
       - path: ../../contracts/mobile/rich-text
         type: folder
