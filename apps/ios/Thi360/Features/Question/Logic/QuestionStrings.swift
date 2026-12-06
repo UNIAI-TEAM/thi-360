@@ -100,10 +100,6 @@ enum QuestionStrings {
         )
     }
 
-    static func matchPickLeft(leftNo: Int, locale: AppLocale) -> String {
-        text("question.matchPickLeft", locale: locale, replacements: ["leftNo": OptionOrder.formatInteger(leftNo, locale: locale)])
-    }
-
     static func essayWordCount(count: Int, min: Int?, locale: AppLocale) -> String {
         let countStr = OptionOrder.formatInteger(count, locale: locale)
         guard let min else {

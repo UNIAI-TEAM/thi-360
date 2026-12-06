@@ -498,7 +498,7 @@ final class PortalSmokeUITests: XCTestCase {
             let tfTrueButtons = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'question.\(itemId).tf.' AND identifier ENDSWITH '.true'"))
             let clozeFields = app.textFields.matching(NSPredicate(format: "identifier BEGINSWITH 'question.\(itemId).cloze.'"))
             let shortAnswerField = app.textFields["question.\(itemId).shortAnswerField"].firstMatch
-            let matchPickers = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'question.\(itemId).match.' AND identifier ENDSWITH '.picker'"))
+            let matchSlots = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'question.\(itemId).match.slot.'"))
             let essayInput = app.textViews["question.\(itemId).essayInput"].firstMatch
             let essayEditor = app.textViews["question.\(itemId).essayEditor"].firstMatch
             let essayAny = app.descendants(matching: .any).matching(identifier: "question.\(itemId).essayEditor").firstMatch
@@ -542,31 +542,22 @@ final class PortalSmokeUITests: XCTestCase {
                 shortAnswerField.typeText("42")
                 dismissAttemptKeyboard(in: app)
                 answeredTypes.insert("SHORT_ANSWER")
-            } else if matchPickers.count > 0 {
-                for i in 0..<matchPickers.count {
-                    let picker = matchPickers.element(boundBy: i)
-                    scrollUntilHittable(picker, in: app)
-                    picker.tap()
-
-                    let sheetOptions = app.buttons.matching(
-                        NSPredicate(
-                            format: "identifier BEGINSWITH 'question.\(itemId).matchSheet.' AND NOT identifier ENDSWITH '.clear' AND NOT identifier ENDSWITH '.close'"
-                        )
-                    )
-                    XCTAssertTrue(
-                        sheetOptions.firstMatch.waitForExistence(timeout: 5),
-                        "Expected matching sheet options for \(itemId)"
-                    )
-                    var target = sheetOptions.element(boundBy: i % sheetOptions.count)
-                    for optIndex in 0..<sheetOptions.count {
-                        let candidate = sheetOptions.element(boundBy: optIndex)
-                        if candidate.exists && candidate.isEnabled {
-                            target = candidate
-                            break
-                        }
+            } else if matchSlots.count > 0 {
+                let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'question.\(itemId).match.tray.'"))
+                for i in 0..<matchSlots.count {
+                    let slot = matchSlots.element(boundBy: i)
+                    if cards.count == 0 {
+                        let leftId = String(slot.identifier.dropFirst("question.\(itemId).match.slot.".count))
+                        let clear = app.buttons["question.\(itemId).match.\(leftId).clear"]
+                        scrollUntilHittable(clear, in: app)
+                        clear.tap()
                     }
-                    scrollUntilHittable(target, in: app)
-                    target.tap()
+                    let choice = cards.firstMatch
+                    XCTAssertTrue(choice.waitForExistence(timeout: 5), "Expected a matching choice for \(itemId)")
+                    scrollUntilHittable(choice, in: app)
+                    choice.tap()
+                    scrollUntilHittable(slot, in: app)
+                    slot.tap()
                 }
                 answeredTypes.insert("MATCHING")
             } else if essayInput.exists || essayEditor.exists || essayAny.exists {

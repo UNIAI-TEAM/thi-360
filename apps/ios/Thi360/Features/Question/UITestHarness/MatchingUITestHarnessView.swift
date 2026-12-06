@@ -14,6 +14,8 @@ struct MatchingUITestHarnessView: View {
     @State private var engine: EngineState
     @State private var saves = 0
     @State private var listener: Int32 = 0
+    @State private var inspector = QuestionInspectionSink()
+    @State private var waitForDrag = false
 
     init(locale: AppLocale) {
         self.locale = locale
@@ -63,27 +65,47 @@ struct MatchingUITestHarnessView: View {
                 }, locale: locale)
                 .padding()
             }
+            .environment(\.questionInspector, inspector)
         }
         .onAppear {
             // The old picker is modal. Deliver the player's interruption without dismissing it to tap a fixture button.
             let status = notify_register_dispatch(channel, &listener, .main) { _ in
-                switch interruption {
-                case .itemLock:
-                    engine.answers[item.id]?.sync = .locked
-                case .deadline:
-                    DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(150)) {
-                        engine.attempt?.parts?[0].state = .CLOSED
-                    }
-                case .takeover:
-                    engine.session = .evicted
+                if ProcessInfo.processInfo.environment["matchingInterruptOnDrag"] == "1" {
+                    waitForDrag = true
+                } else {
+                    interrupt()
                 }
             }
             precondition(status == NOTIFY_STATUS_OK)
+        }
+        .task(id: waitForDrag) {
+            guard waitForDrag else { return }
+            while !Task.isCancelled {
+                if inspector.nodes["question.\(item.id).match.dragPreview"] != nil {
+                    notify_post(channel + ".dragging")
+                    interrupt()
+                    return
+                }
+                do { try await Task.sleep(for: .milliseconds(20)) } catch { return }
+            }
         }
         .onChange(of: mode) { _, newMode in
             if newMode.isLocked { notify_post(channel + ".locked") }
         }
         .onDisappear { notify_cancel(listener) }
+    }
+
+    private func interrupt() {
+        switch interruption {
+        case .itemLock:
+            engine.answers[item.id]?.sync = .locked
+        case .deadline:
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(150)) {
+                engine.attempt?.parts?[0].state = .CLOSED
+            }
+        case .takeover:
+            engine.session = .evicted
+        }
     }
 }
 #endif
