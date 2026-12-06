@@ -192,7 +192,7 @@ struct MatchingBoard: View {
                                 } else {
                                     RoundedRectangle(cornerRadius: 12)
                                         .strokeBorder(palette.borderColor, style: StrokeStyle(lineWidth: 1, dash: [4]))
-                                        .frame(minHeight: 52).accessibilityHidden(true)
+                                        .frame(height: 52).accessibilityHidden(true)
                                 }
                             } else {
                                 Color.clear.gridCellUnsizedAxes(.vertical).accessibilityHidden(true)
@@ -259,6 +259,7 @@ struct MatchingBoard: View {
             rich(option.document)
         }
         .padding(8).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func tile(_ source: MatchingSource, option: MatchingEntry?, row: Int? = nil) -> some View {

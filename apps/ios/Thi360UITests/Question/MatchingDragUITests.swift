@@ -151,6 +151,22 @@ final class MatchingDragUITests: XCTestCase {
         XCTAssertLessThan(farSlot.frame.midY, farBefore - 50, "A stationary finger at the edge must continue scrolling")
     }
 
+    func testHoldingAtTopEdgeScrollsBackToEarlierSlots() throws {
+        let (app, _) = try launch(longList: true)
+        let card = control("tray.r3", app), firstSlot = control("slot.l1", app)
+        XCTAssertTrue(card.waitForExistence(timeout: 8))
+        let initial = firstSlot.frame.midY
+        let scroll = app.scrollViews.firstMatch
+        scroll.swipeUp(velocity: .slow)
+        let before = firstSlot.frame.midY
+        XCTAssertLessThan(before, initial - 100, "There must be room to scroll up")
+        XCTAssertTrue(card.isHittable)
+        let top = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.025))
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.2, thenDragTo: top, withVelocity: .fast, thenHoldForDuration: 0.8)
+        XCTAssertGreaterThan(firstSlot.frame.midY, before + 50, "Holding at the top must move the question toward its first slot")
+    }
+
     private func checkInterruptedPlacement(_ reason: String) throws {
         let (app, channel) = try launch(reason)
 

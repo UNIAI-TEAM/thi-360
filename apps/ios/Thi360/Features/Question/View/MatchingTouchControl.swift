@@ -49,6 +49,7 @@ final class MatchingCardButton: UIButton {
         return press
     }()
     private var scrollLink: CADisplayLink?
+    private var lastScrollTimestamp: CFTimeInterval?
     private var contact: UUID?
     private weak var scroll: UIScrollView?
     private var finger: CGPoint = .zero
@@ -112,6 +113,9 @@ final class MatchingCardButton: UIButton {
     @objc private func scrollAtEdge(_ link: CADisplayLink) {
         guard let window, hold.isEnabled else { stopScrolling(); return }
         guard let scroll else { return }
+        let now = link.timestamp
+        defer { lastScrollTimestamp = now }
+        guard let previous = lastScrollTimestamp, now > previous else { return }
         let viewport = scroll.convert(scroll.bounds, to: window)
         let edge: CGFloat = min(56, viewport.height / 5)
         guard edge > 0, (viewport.minX...viewport.maxX).contains(finger.x) else { return }
@@ -121,13 +125,14 @@ final class MatchingCardButton: UIButton {
         guard speed != 0 else { return }
         let minY = -scroll.adjustedContentInset.top
         let maxY = max(minY, scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height)
-        let y = min(maxY, max(minY, scroll.contentOffset.y + speed * (link.targetTimestamp - link.timestamp)))
+        let y = min(maxY, max(minY, scroll.contentOffset.y + speed * (now - previous)))
         if y != scroll.contentOffset.y { scroll.contentOffset.y = y }
     }
 
     private func stopScrolling() {
         scrollLink?.invalidate()
         scrollLink = nil
+        lastScrollTimestamp = nil
         scroll = nil
         contact = nil
     }

@@ -93,6 +93,32 @@ final class MatchingLayoutTests: XCTestCase {
                 attachment.lifetime = .keepAlways
                 add(attachment)
             }
+            func liveControl(_ location: String) throws -> MatchingCardButton {
+                try XCTUnwrap(QuestionViewTestHelper.findViews(ofType: MatchingCardButton.self, in: window)
+                    .first { $0.accessibilityIdentifier == "question.layout.match." + location && $0.window === window })
+            }
+            func checkLongChoice(_ location: String, phase: String) throws {
+                let control = try liveControl(location)
+                reveal(control)
+                let paragraph = try XCTUnwrap(QuestionViewTestHelper.findViews(ofType: RichTextKitTextView.self, in: window)
+                    .first { $0.text == "Natri hiđrocacbonat · sodium bicarbonate" })
+                let layout = try XCTUnwrap(paragraph.textLayoutManager)
+                var lines = [CGRect]()
+                layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: .ensuresLayout) { fragment in
+                    for line in fragment.textLineFragments where line.characterRange.length > 0 {
+                        let rect = line.typographicBounds.offsetBy(dx: fragment.layoutFragmentFrame.minX + paragraph.textContainerInset.left,
+                                                                  dy: fragment.layoutFragmentFrame.minY + paragraph.textContainerInset.top)
+                        lines.append(paragraph.convert(rect, to: control))
+                    }
+                    return true
+                }
+                let bounds = control.bounds
+                XCTAssertFalse(lines.isEmpty, phase)
+                for line in lines {
+                    XCTAssertTrue(bounds.contains(line), "\(phase): text line \(line) exceeds card \(bounds)")
+                }
+                try attach(phase)
+            }
             reveal(card)
             XCTAssertEqual(rendered(in: window).images, 1)
             XCTAssertEqual(rendered(in: window).formulas, 1)
@@ -117,6 +143,30 @@ final class MatchingLayoutTests: XCTestCase {
             XCTAssertTrue(slot.accessibilityLabel?.contains("Chart") == true)
             reveal(slot)
             try attach("slot")
+            try checkLongChoice("tray.r2", phase: "remaining-after-match")
+
+            let unpair = try XCTUnwrap(slot.accessibilityCustomActions?.first {
+                $0.name == QuestionStrings.matchClear(leftNo: 1, locale: locale)
+            })
+            XCTAssertTrue(unpair.actionHandler?(unpair) == true)
+            QuestionViewTestHelper.pumpRunLoop()
+            XCTAssertEqual(answer.value?.matchingPairs, [:])
+            try checkLongChoice("tray.r2", phase: "remaining-after-unpair")
+
+            func place(_ option: String) throws {
+                let button = try liveControl("tray." + option)
+                XCTAssertTrue(button.accessibilityActivate())
+                QuestionViewTestHelper.pumpRunLoop()
+                XCTAssertTrue(button.isSelected)
+                XCTAssertTrue(try liveControl("slot.l1").accessibilityActivate())
+                QuestionViewTestHelper.pumpRunLoop()
+            }
+            try place("r2")
+            XCTAssertEqual(answer.value?.matchingPairs, ["l1": "r2"])
+            try checkLongChoice("slot.l1", phase: "long-choice-in-slot")
+            try place("r1")
+            XCTAssertEqual(answer.value?.matchingPairs, ["l1": "r1"])
+            try checkLongChoice("tray.r2", phase: "remaining-after-replacement")
         }
     }
 
