@@ -7,6 +7,7 @@ enum QuestionUITestScenario: String {
     case clozeKeyboardScroll
     case questionSetSplitView
     case vietnameseTelexEssay
+    case matching
 
     static func fromLaunchArguments(_ arguments: [String] = ProcessInfo.processInfo.arguments) -> QuestionUITestScenario? {
         guard AppEnvironment.current.isDev,
@@ -35,6 +36,8 @@ struct QuestionUITestHarnessView: View {
             QuestionSetSplitViewHarnessView(locale: preferences.locale)
         case .vietnameseTelexEssay:
             VietnameseTelexEssayHarnessView(locale: preferences.locale)
+        case .matching:
+            MatchingUITestHarnessView(locale: preferences.locale)
         }
     }
 }
