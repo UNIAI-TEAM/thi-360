@@ -27,6 +27,17 @@ private extension View {
     }
 }
 
+private struct MatchingRichColumn: View {
+    let content: (CGFloat?) -> QuestionRichText
+    @State private var width: CGFloat?
+
+    var body: some View {
+        content(width)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}
+
 private struct MatchViewport: Equatable {
     var board: CGRect = .zero
     var scroll: CGRect?
@@ -244,9 +255,10 @@ struct MatchingBoard: View {
     private func number(_ index: Int) -> String { left[index].mark }
 
     private func rich(_ document: RichDocument) -> some View {
-        QuestionRichText(document: document, assets: assets, mode: mode.richContentMode,
-                         formulaEngine: formulaEngine, locale: locale)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        MatchingRichColumn { width in
+            QuestionRichText(document: document, assets: assets, mode: mode.richContentMode,
+                             formulaEngine: formulaEngine, locale: locale, fixedWidth: width)
+        }
     }
 
     private func card(_ option: MatchingEntry) -> some View {

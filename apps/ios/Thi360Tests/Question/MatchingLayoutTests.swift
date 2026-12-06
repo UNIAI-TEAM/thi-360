@@ -36,6 +36,43 @@ final class MatchingLayoutTests: XCTestCase {
         try await checkLayout(size, wide: size.width - 16 >= 600)
     }
 
+    func testMatchingRichFitsHorizontallyWithTheImageInASlotOrInTheTray() throws {
+        let sample = try QuestionTestFixtures.sample(key: "matchingRich")
+        let inset: CGFloat = 16
+        for (answer, imageLocation) in [(sample.submittedAnswer, "slot.mr-l2"), (nil, "tray.mr-r2")] {
+            let (window, _) = QuestionViewTestHelper.host(
+                GeometryReader { proxy in
+                    ScrollView {
+                        QuestionView(item: sample.item, answer: answer, fixedWidth: proxy.size.width - 2 * inset)
+                            .padding(inset)
+                    }
+                },
+                contentSizeCategory: .accessibilityExtraExtraExtraLarge
+            )
+            defer { window.isHidden = true }
+            let cards = QuestionViewTestHelper.findViews(ofType: MatchingCardButton.self, in: window)
+            let prefix = "question.\(sample.item.id).match."
+            let imageCard = try XCTUnwrap(cards.first { $0.accessibilityIdentifier == prefix + imageLocation })
+            let last = try XCTUnwrap(cards.first { $0.accessibilityIdentifier == prefix + "slot.mr-l6" })
+            let scroll = try XCTUnwrap(sequence(first: last as UIView, next: { $0.superview }).lazy.compactMap { $0 as? UIScrollView }.first)
+            for card in cards {
+                let frame = card.convert(card.bounds, to: window)
+                XCTAssertGreaterThanOrEqual(frame.minX, inset, card.accessibilityIdentifier ?? "")
+                XCTAssertLessThanOrEqual(frame.maxX, window.bounds.maxX - inset, card.accessibilityIdentifier ?? "")
+            }
+            let media = try XCTUnwrap(QuestionViewTestHelper.findViews(ofType: UIControl.self, in: window)
+                .first { $0.accessibilityIdentifier == "richContent.image.error" })
+            let mediaFrame = media.convert(media.bounds, to: imageCard)
+            XCTAssertTrue(imageCard.bounds.contains(mediaFrame), "\(imageLocation): image \(mediaFrame) outside card \(imageCard.bounds)")
+
+            let initial = last.convert(last.bounds, to: window)
+            XCTAssertGreaterThan(initial.minY, window.bounds.maxY)
+            scroll.scrollRectToVisible(last.convert(last.bounds, to: scroll), animated: false)
+            QuestionViewTestHelper.pumpRunLoop()
+            XCTAssertTrue(window.bounds.intersects(last.convert(last.bounds, to: window)))
+        }
+    }
+
     private func checkLayout(_ size: CGSize, wide: Bool) async throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "sample-chart", withExtension: "png"))
         let png = try Data(contentsOf: url)
