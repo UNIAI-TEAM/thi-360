@@ -1,5 +1,7 @@
 # TASK — Thi 360
 
+- **UNI-3052** · Bản mẫu dashboard: giữ menu và header bản 02, dùng nội dung báo cáo của bản trực, bổ sung bảng hồ sơ chờ, tỷ lệ nộp theo kỳ thi và tiền thu theo ngày.
+
 - **UNI-3051** · Dashboard vận hành: thống nhất bộ lọc theo UI kit; thanh menu có nhóm đóng/mở độc lập, thao tác cho tất cả nhóm và chế độ biểu tượng có danh sách nổi.
 
 - **UNI-3050** · Landing: đọc giá mới khi mở danh mục/chi tiết ngay sau khi bật hoặc dừng khuyến mãi; làm gọn phần giá và giữ thứ tự thao tác trên thẻ.
