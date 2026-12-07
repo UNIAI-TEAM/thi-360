@@ -10,6 +10,7 @@ import {
   ConfirmDialog,
   EmptyState,
   focusRing,
+  FormField,
   IconButton,
   Input,
   ListCard,
@@ -22,8 +23,10 @@ import {
 import { Eye, Pencil, Search, Shield, Trash2, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
+import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
 import { usePermissions } from "@/features/session/session-provider";
+import { FILTER_FORM, FILTER_SEARCH } from "@/features/users/components/list-filters";
 import {
   deleteRole as defaultDeleteRole,
   listPermissions as defaultListPermissions,
@@ -363,57 +366,37 @@ export function RolesTab({
 
   return (
     <div className="flex flex-col gap-4">
-      <Card padding="md" className="flex flex-wrap items-end gap-3">
-        <label className="flex min-w-[220px] flex-[2_1_240px] flex-col gap-1.5 text-caption text-text-muted">
-          <span>{t("rolesTab.filterSearchLabel")}</span>
-          <Input
-            type="search"
-            value={search}
-            leadingIcon={<Search />}
-            placeholder={t("rolesTab.filterSearchPlaceholder")}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              setPage(1);
-            }}
-          />
-        </label>
-
-        <fieldset className="flex flex-col gap-1.5">
-          <legend className="text-caption text-text-muted">
-            {t("rolesTab.filterAccessLabel")}
-          </legend>
-          <div className="inline-flex h-10 items-center gap-1 rounded-lg bg-subtle p-1">
-            {(
-              [
-                { value: "ALL", label: t("rolesTab.filterAccessAll") },
-                { value: "MANAGE", label: t("rolesTab.filterAccessManage") },
-                { value: "EXAM", label: t("rolesTab.filterAccessExam") },
-              ] as const
-            ).map((option) => {
-              const active = accessFilter === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    setAccessFilter(option.value);
-                    setPage(1);
-                  }}
-                  className={cn(
-                    "inline-flex h-8 items-center justify-center rounded-md px-3.5 text-label transition-colors duration-150 motion-reduce:transition-none",
-                    focusRing,
-                    active
-                      ? "bg-surface font-semibold text-primary-text shadow-xs"
-                      : "font-medium text-text-secondary hover:bg-surface/60",
-                  )}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
+      <Card padding="md" className="@container flex flex-col gap-3">
+        <StatusFilterTabs
+          legend={t("rolesTab.filterAccessLabel")}
+          options={[
+            { value: "ALL", label: t("rolesTab.filterAccessAll") },
+            { value: "MANAGE", label: t("rolesTab.filterAccessManage") },
+            { value: "EXAM", label: t("rolesTab.filterAccessExam") },
+          ]}
+          value={accessFilter}
+          onChange={(next) => {
+            setAccessFilter(next);
+            setPage(1);
+          }}
+        />
+        <div className={FILTER_FORM}>
+          <FormField label={t("rolesTab.filterSearchLabel")} className={FILTER_SEARCH}>
+            {(controlProps) => (
+              <Input
+                {...controlProps}
+                type="search"
+                value={search}
+                leadingIcon={<Search />}
+                placeholder={t("rolesTab.filterSearchPlaceholder")}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setPage(1);
+                }}
+              />
+            )}
+          </FormField>
+        </div>
       </Card>
 
       <Card padding="none" className="overflow-hidden">

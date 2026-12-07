@@ -282,7 +282,7 @@ describe("PromotionDetailView (AC-6, AC-7, AC-11, AC-12)", () => {
     expect(within(table).getByText("@learner01")).toBeInTheDocument();
     expect(within(table).getByText("Đang giữ chỗ")).toBeInTheDocument();
 
-    const searchInput = screen.getByRole("textbox", { name: "Tìm lượt sử dụng theo học viên hoặc mã đơn" });
+    const searchInput = screen.getByRole("searchbox", { name: "Tìm kiếm" });
     await user.type(searchInput, "ORD-2");
 
     await waitFor(() => {

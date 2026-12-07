@@ -52,8 +52,9 @@ function loginPlatformApiSession(): Promise<PlatformSession> {
       data: { identifier: "platform", password: PLATFORM_PASSWORD },
     });
     if (!loginRes.ok()) {
+      const status = loginRes.status();
       await loginApi.dispose();
-      throw new Error(`Platform API login failed: ${loginRes.status()} ${await loginRes.text()}`);
+      throw new Error(`Platform API login failed: HTTP ${status}`);
     }
     const storageState = await loginApi.storageState();
     const xsrf = storageState.cookies.find((cookie) => cookie.name === "thi360_xsrf")?.value ?? "";

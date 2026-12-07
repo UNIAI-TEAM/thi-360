@@ -27,6 +27,7 @@ import { FileText, Plus, Search, TriangleAlert } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useEffect, useId, useMemo, useState } from "react";
+import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import { useContentReference, useReferenceLookup } from "@/features/content/queries";
 import { usePermissions } from "@/features/session/session-provider";
 import {
@@ -335,109 +336,107 @@ export function ExamListView() {
 
       <Card padding="md" className="@container">
         <search>
-          <form aria-label={t("list.filters.ariaLabel")} onSubmit={(event) => event.preventDefault()} className={FILTER_FORM}>
-            <FormField label={t("list.filters.search")} className={FILTER_SEARCH}>
-              {(controlProps) => (
-                <Input
-                  {...controlProps}
-                  type="search"
-                  name="q"
-                  autoComplete="off"
-                  spellCheck={false}
-                  leadingIcon={<Search />}
-                  value={searchInput}
-                  onChange={(event) => setSearchInput(event.target.value)}
-                  placeholder={t("list.filters.searchPlaceholder")}
-                />
-              )}
-            </FormField>
-            <FormField label={t("list.filters.kind")} className={cn(FILTER_SELECT, "@3xl:min-w-32")}>
-              {(controlProps) => (
-                <Select
-                  {...controlProps}
-                  value={kind}
-                  onValueChange={(value) => {
-                    setKind(value as ExamKind | typeof ALL);
-                    setPage(1);
-                  }}
-                  options={[allOption, ...kindCodes.map((value) => option(value, kindLabel(value)))]}
-                />
-              )}
-            </FormField>
-            <FormField label={t("list.filters.subject")} className={cn(FILTER_SELECT, "@3xl:min-w-36")}>
-              {(controlProps) => (
-                <Select
-                  {...controlProps}
-                  value={subject}
-                  onValueChange={(value) => {
-                    setSubject(value);
-                    setPage(1);
-                  }}
-                  options={[
-                    allOption,
-                    ...(referenceQuery.data?.subjects ?? []).map((item) => option(item.code, item.name)),
-                  ]}
-                />
-              )}
-            </FormField>
-            <FormField label={t("list.filters.format")} className={cn(FILTER_SELECT, "@3xl:min-w-32")}>
-              {(controlProps) => (
-                <Select
-                  {...controlProps}
-                  value={examScope}
-                  onValueChange={(value) => {
-                    setExamScope(value as ExamScope | typeof ALL);
-                    setPage(1);
-                  }}
-                  options={[allOption, ...SCOPES.map((value) => option(value, t(`scope.${value}`)))]}
-                />
-              )}
-            </FormField>
-            <FormField label={t("list.filters.status")} className={cn(FILTER_SELECT, "@3xl:min-w-36")}>
-              {(controlProps) => (
-                <Select
-                  {...controlProps}
-                  value={status}
-                  onValueChange={(value) => {
-                    setStatus(value as ExamStatus | typeof ALL);
-                    setPage(1);
-                  }}
-                  options={[allOption, ...STATUSES.map((value) => option(value, t(`status.${value}`)))]}
-                />
-              )}
-            </FormField>
-            <FormField label={t("list.filters.check")} className={cn(FILTER_SELECT, "@3xl:min-w-40")}>
-              {(controlProps) => (
-                <Select
-                  {...controlProps}
-                  value={checkStatus}
-                  onValueChange={(value) => {
-                    setCheckStatus(value as ExamCheckStatus | typeof ALL);
-                    setPage(1);
-                  }}
-                  options={[allOption, ...CHECK_STATUSES.map((value) => option(value, t(`checkStatus.${value}`)))]}
-                />
-              )}
-            </FormField>
-            <div className={FILTER_TOGGLES}>
-              <div className="flex min-h-10 items-center gap-2">
-                <Checkbox
-                  id={unpublishedId}
-                  checked={unpublishedOnly}
-                  onCheckedChange={(checked) => {
-                    setUnpublishedOnly(checked === true);
-                    setPage(1);
-                  }}
-                />
-                <Label htmlFor={unpublishedId} className="cursor-pointer font-normal text-text">
-                  {t("list.filters.unpublishedOnly")}
-                </Label>
+          <form aria-label={t("list.filters.ariaLabel")} onSubmit={(event) => event.preventDefault()} className="flex flex-col gap-3">
+            <StatusFilterTabs
+              legend={t("list.filters.status")}
+              options={[allOption, ...STATUSES.map((value) => option(value, t(`status.${value}`)))]}
+              value={status}
+              onChange={(value) => {
+                setStatus(value as ExamStatus | typeof ALL);
+                setPage(1);
+              }}
+            />
+            <div className={FILTER_FORM}>
+              <FormField label={t("list.filters.search")} className={FILTER_SEARCH}>
+                {(controlProps) => (
+                  <Input
+                    {...controlProps}
+                    type="search"
+                    name="q"
+                    autoComplete="off"
+                    spellCheck={false}
+                    leadingIcon={<Search />}
+                    value={searchInput}
+                    onChange={(event) => setSearchInput(event.target.value)}
+                    placeholder={t("list.filters.searchPlaceholder")}
+                  />
+                )}
+              </FormField>
+              <FormField label={t("list.filters.kind")} className={cn(FILTER_SELECT, "@3xl:min-w-32")}>
+                {(controlProps) => (
+                  <Select
+                    {...controlProps}
+                    value={kind}
+                    onValueChange={(value) => {
+                      setKind(value as ExamKind | typeof ALL);
+                      setPage(1);
+                    }}
+                    options={[allOption, ...kindCodes.map((value) => option(value, kindLabel(value)))]}
+                  />
+                )}
+              </FormField>
+              <FormField label={t("list.filters.subject")} className={cn(FILTER_SELECT, "@3xl:min-w-36")}>
+                {(controlProps) => (
+                  <Select
+                    {...controlProps}
+                    value={subject}
+                    onValueChange={(value) => {
+                      setSubject(value);
+                      setPage(1);
+                    }}
+                    options={[
+                      allOption,
+                      ...(referenceQuery.data?.subjects ?? []).map((item) => option(item.code, item.name)),
+                    ]}
+                  />
+                )}
+              </FormField>
+              <FormField label={t("list.filters.format")} className={cn(FILTER_SELECT, "@3xl:min-w-32")}>
+                {(controlProps) => (
+                  <Select
+                    {...controlProps}
+                    value={examScope}
+                    onValueChange={(value) => {
+                      setExamScope(value as ExamScope | typeof ALL);
+                      setPage(1);
+                    }}
+                    options={[allOption, ...SCOPES.map((value) => option(value, t(`scope.${value}`)))]}
+                  />
+                )}
+              </FormField>
+              <FormField label={t("list.filters.check")} className={cn(FILTER_SELECT, "@3xl:min-w-40")}>
+                {(controlProps) => (
+                  <Select
+                    {...controlProps}
+                    value={checkStatus}
+                    onValueChange={(value) => {
+                      setCheckStatus(value as ExamCheckStatus | typeof ALL);
+                      setPage(1);
+                    }}
+                    options={[allOption, ...CHECK_STATUSES.map((value) => option(value, t(`checkStatus.${value}`)))]}
+                  />
+                )}
+              </FormField>
+              <div className={FILTER_TOGGLES}>
+                <div className="flex min-h-10 items-center gap-2">
+                  <Checkbox
+                    id={unpublishedId}
+                    checked={unpublishedOnly}
+                    onCheckedChange={(checked) => {
+                      setUnpublishedOnly(checked === true);
+                      setPage(1);
+                    }}
+                  />
+                  <Label htmlFor={unpublishedId} className="cursor-pointer font-normal text-text">
+                    {t("list.filters.unpublishedOnly")}
+                  </Label>
+                </div>
+                {hasActiveFilters && (
+                  <Button type="button" variant="secondary" size="sm" onClick={resetFilters}>
+                    {t("list.filters.clear")}
+                  </Button>
+                )}
               </div>
-              {hasActiveFilters && (
-                <Button type="button" variant="secondary" size="sm" onClick={resetFilters}>
-                  {t("list.filters.clear")}
-                </Button>
-              )}
             </div>
           </form>
         </search>

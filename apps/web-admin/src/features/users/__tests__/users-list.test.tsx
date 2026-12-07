@@ -651,6 +651,16 @@ describe("UsersListView (Slice 1)", () => {
       );
     });
 
+    // UNI-3056: trạng thái là dải radio ở đầu thanh lọc, giữ nguyên tham số status.
+    const statusGroup = screen.getByRole("group", { name: "Trạng thái" });
+    expect(within(statusGroup).getByRole("radio", { name: "Tất cả" })).toBeChecked();
+    await userEvent.click(within(statusGroup).getByRole("radio", { name: "Ngừng hoạt động" }));
+    await waitFor(() => {
+      expect(listUsersMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: "INACTIVE", classId: "00000000-0000-4000-8000-000000000301" }),
+      );
+    });
+
     await userEvent.click(screen.getByRole("button", { name: /Tạo tài khoản/ }));
     const dialogWithoutModify = screen.getByRole("dialog");
     expect(
@@ -862,10 +872,16 @@ describe("UsersListView: dùng được từ 360px (UNI-2586)", () => {
 
     const form = screen.getByRole("form", { name: "Bộ lọc tài khoản" });
     expect(form.parentElement).toHaveClass("@container");
-    expect(form).toHaveClass("grid", "grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]", "@3xl:flex");
+    // UNI-3056: dải trạng thái đứng đầu, hàng lọc chia lưới bên dưới.
+    expect(form.firstElementChild?.tagName).toBe("FIELDSET");
 
     const searchField = screen.getByLabelText("Tìm kiếm").closest(".col-span-full");
     expect(searchField).not.toBeNull();
+    expect(searchField!.parentElement).toHaveClass(
+      "grid",
+      "grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]",
+      "@3xl:flex",
+    );
     const toggles = screen.getByLabelText("Chưa đăng nhập").closest(".col-span-full")!;
     expect(toggles).toHaveClass("flex", "flex-wrap", "@3xl:contents");
     expect(toggles).toContainElement(screen.getByLabelText("Hiện tài khoản đã xóa"));

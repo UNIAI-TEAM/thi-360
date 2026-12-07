@@ -1,3 +1,4 @@
+import { expandedAdminNavigation } from "./helpers/admin-navigation";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Request } from "@playwright/test";
 
 import { adminApi, ADMIN_URL, loginAdmin, RUN_ID, WEB_URL } from "./helpers/editor-qa";
@@ -184,7 +185,7 @@ test.describe("Web Admin Orders, Buyers & Refund (FA-3)", () => {
         const page = await examCtx.newPage();
         await page.goto(`${ADMIN_URL}/exams/${encodeURIComponent(sharedExamId)}/listing`);
         await expect(page.getByRole("form", { name: "Thông tin bán" })).toBeVisible();
-        const menu = page.getByRole("navigation", { name: "Menu chính" });
+        const menu = await expandedAdminNavigation(page);
         await expect(menu.getByRole("link", { name: "Bài thi" })).toBeVisible();
         await expect(menu.getByRole("link", { name: "Đơn hàng" })).toHaveCount(0);
         await expect(page.getByRole("link", { name: /Người mua/ })).toHaveCount(0);
@@ -211,9 +212,8 @@ test.describe("Web Admin Orders, Buyers & Refund (FA-3)", () => {
         await loginAsCredentials(orderCtx, orderViewOnlyAdmin.username, ACCOUNT_PASSWORD, "vi");
         const page = await orderCtx.newPage();
         await page.goto(`${ADMIN_URL}/orders`);
-        await expect(
-          page.getByRole("navigation", { name: "Menu chính" }).getByRole("link", { name: "Đơn hàng" }),
-        ).toBeVisible();
+        const menu = await expandedAdminNavigation(page);
+        await expect(menu.getByRole("link", { name: "Đơn hàng" })).toBeVisible();
         await expect(page.getByRole("link", { name: orderCode, exact: true })).toBeVisible();
 
         await page.getByRole("link", { name: orderCode, exact: true }).click();

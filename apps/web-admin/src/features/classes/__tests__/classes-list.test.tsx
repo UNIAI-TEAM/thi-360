@@ -192,9 +192,9 @@ describe("ClassesListView", () => {
     // C-05: kết quả tìm kiếm được đọc qua vùng status.
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Không có lớp học nào"));
 
-    const statusTrigger = screen.getByRole("combobox", { name: "Trạng thái" });
-    await userEvent.click(statusTrigger);
-    await userEvent.click(await screen.findByRole("option", { name: "Ngừng sử dụng" }));
+    const statusGroup = screen.getByRole("group", { name: "Trạng thái" });
+    expect(within(statusGroup).getByRole("radio", { name: "Tất cả" })).toBeChecked();
+    await userEvent.click(within(statusGroup).getByRole("radio", { name: "Ngừng sử dụng" }));
 
     await waitFor(() => {
       expect(listMock).toHaveBeenLastCalledWith(
@@ -527,8 +527,11 @@ describe("ClassesListView: dùng được từ 360px (UNI-2586)", () => {
 
     const form = screen.getByRole("form", { name: "Bộ lọc lớp học" });
     expect(form.parentElement).toHaveClass("@container");
-    expect(form).toHaveClass("grid", "@3xl:flex");
-    expect(screen.getByLabelText("Tìm kiếm").closest(".col-span-full")).not.toBeNull();
+    // UNI-3056: dải trạng thái đứng đầu, hàng lọc chia lưới bên dưới.
+    expect(form.firstElementChild?.tagName).toBe("FIELDSET");
+    const searchField = screen.getByLabelText("Tìm kiếm").closest(".col-span-full");
+    expect(searchField).not.toBeNull();
+    expect(searchField!.parentElement).toHaveClass("grid", "@3xl:flex");
   });
 });
 

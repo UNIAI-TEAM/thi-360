@@ -71,8 +71,18 @@ test.describe("Danh sách không nhảy khi đổi bộ lọc (UNI-2577)", () =>
     const table = page.getByRole("table");
     const search = page.getByLabel("Tìm kiếm");
     const noMatch = "khong-co-tai-khoan-nao-ten-nay";
-    const contentHeight = () => page.evaluate(() => document.documentElement.scrollHeight);
-    const scrolls = () => page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight);
+    // Trang quản trị cuộn trong vùng nội dung #main (thanh trên và menu đứng yên), không cuộn cả tài liệu.
+    // Chiều cao nội dung tính theo khung nhìn: đỉnh vùng cuộn + chiều cao cuộn của nó.
+    const contentHeight = () =>
+      page.evaluate(() => {
+        const main = document.getElementById("main")!;
+        return Math.round(main.getBoundingClientRect().top + main.scrollHeight);
+      });
+    const scrolls = () =>
+      page.evaluate(() => {
+        const main = document.getElementById("main")!;
+        return main.scrollHeight > main.clientHeight;
+      });
     const headingLeft = () => left(page, "h1");
     // Giữ tham chiếu tới nút ở đầu trang: khi hộp thoại mở, tìm theo vai trò sẽ ra nút trong hộp thoại.
     const createButton = await page.getByRole("button", { name: "Tạo tài khoản" }).first().elementHandle();
@@ -95,7 +105,10 @@ test.describe("Danh sách không nhảy khi đổi bộ lọc (UNI-2577)", () =>
     await expect(page.getByText("Không tìm thấy tài khoản")).toBeHidden();
     await expect.poll(scrolls).toBe(true);
     // Thanh cuộn thật sự chiếm chỗ trong lượt chạy này, nếu không các so sánh bên dưới vô nghĩa.
-    const scrollbarWidth = await page.evaluate(() => window.innerWidth - document.documentElement.clientWidth);
+    const scrollbarWidth = await page.evaluate(() => {
+      const main = document.getElementById("main")!;
+      return main.offsetWidth - main.clientWidth;
+    });
     expect(scrollbarWidth).toBeGreaterThan(0);
     const headingBefore = await headingLeft();
     const buttonBefore = await createButtonRight();

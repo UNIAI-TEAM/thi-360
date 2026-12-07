@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { AppShell } from "@/features/shell/app-shell";
 import { SessionProvider } from "@/features/session/session-provider";
@@ -30,7 +31,10 @@ describe("breadcrumb của trang Cấp hàng loạt", () => {
     );
     expect(within(breadcrumb).getByText("Cấp hàng loạt")).toHaveAttribute("aria-current", "page");
     const nav = screen.getByRole("navigation", { name: "Menu chính" });
-    expect(within(nav).getByRole("link", { name: "Tài khoản" })).toHaveAttribute(
+    const group = within(nav).getByRole("button", { name: "Người dùng" });
+    group.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(await within(nav).findByRole("link", { name: "Tài khoản" })).toHaveAttribute(
       "aria-current",
       "page",
     );

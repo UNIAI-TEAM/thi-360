@@ -1,5 +1,5 @@
 .landing {
-  --landing-width: 90%;
+  --landing-width: min(90%, 93.75rem);
   position: relative;
   isolation: isolate;
 }

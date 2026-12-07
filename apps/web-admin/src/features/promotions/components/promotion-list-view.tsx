@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   EmptyState,
+  FormField,
   Input,
   ListCard,
   ListCardTag,
@@ -12,6 +13,7 @@ import {
   LiveStatus,
   PageHeader,
   Pagination,
+  Select,
   Table,
   type TableCards,
   StatusChip,
@@ -24,7 +26,9 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import { usePermissions } from "@/features/session/session-provider";
+import { FILTER_FORM, FILTER_SEARCH, FILTER_SELECT } from "@/features/users/components/list-filters";
 
 import { formatPromotionDateTime } from "../datetime";
 import { resolvePromotionErrorMessage } from "../errors";
@@ -34,13 +38,8 @@ import type { PromotionKind, PromotionKindFilter, PromotionStateFilter, Promotio
 import { PromotionCapWarningInline } from "./promotion-cap-warning-inline";
 import { PromotionRowActions } from "./promotion-row-actions";
 import { PromotionStatusChip } from "./promotion-status-chip";
-import { handleRadioGroupKeyDown } from "./radio-group-key";
 
 const PAGE_SIZE = 20;
-const FILTER_PILL_CLASS =
-  "relative inline-flex h-8 items-center rounded-full border px-3 text-caption font-medium transition-colors duration-150 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 motion-reduce:transition-none";
-const FILTER_PILL_SELECTED = "border-primary-fill bg-primary-fill text-on-primary";
-const FILTER_PILL_IDLE = "border-border bg-surface text-text-secondary hover:bg-subtle";
 const KIND_FILTER_OPTIONS: readonly PromotionKindFilter[] = ["ALL", "AUTO", "VOUCHER"];
 const STATE_FILTER_OPTIONS: readonly PromotionStateFilter[] = [
   "ALL",
@@ -479,6 +478,14 @@ export function PromotionListView() {
 
   const items = isOffline ? [] : (listQuery.data?.items ?? []);
   const totalItems = isOffline ? 0 : (listQuery.data?.totalItems ?? 0);
+  const kindFilterOptions = KIND_FILTER_OPTIONS.map((option) => ({
+    value: option,
+    label: t(`list.kindFilters.${option}`),
+  }));
+  const stateFilterOptions = STATE_FILTER_OPTIONS.map((option) => ({
+    value: option,
+    label: t(`list.stateFilters.${option}`),
+  }));
   const isFiltered = kind !== "ALL" || stateFilter !== "ALL" || debouncedQ.trim() !== "";
 
   const statusAnnouncement = liveMessage
@@ -544,89 +551,56 @@ export function PromotionListView() {
 
   const tablePanel = (
     <Card className="overflow-hidden p-0">
-      <div className="flex flex-col gap-3 border-b border-border p-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="relative w-full lg:max-w-sm">
-            <Search
-              aria-hidden
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-muted"
-            />
-            <Input
-              ref={searchInputRef}
-              value={searchInput}
-              onChange={(event) => handleSearchChange(event.target.value)}
-              placeholder={t("list.searchPlaceholder")}
-              aria-label={t("list.searchAria")}
-              className="pr-9 pl-9"
-            />
-            {searchInput && (
-              <button
-                type="button"
-                aria-label={t("actions.clearSearch")}
-                onClick={() => handleSearchChange("")}
-                className={cn(
-                  "absolute top-1/2 right-2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-text-muted hover:bg-subtle hover:text-text pointer-coarse:after:absolute pointer-coarse:after:-inset-2",
-                  focusRing,
-                )}
-              >
-                <X aria-hidden className="size-4" />
-              </button>
-            )}
-          </div>
+      <div className="@container flex flex-col gap-3 border-b border-border p-4">
+        <StatusFilterTabs
+          legend={t("list.stateGroupAria")}
+          options={stateFilterOptions}
+          value={stateFilter}
+          onChange={handleStateFilterChange}
+        />
 
-          <div className="flex flex-col gap-2 lg:items-end">
-            <div
-              role="radiogroup"
-              aria-label={t("list.kindGroupAria")}
-              className="flex flex-wrap items-center gap-1.5"
-            >
-              {KIND_FILTER_OPTIONS.map((option, index) => {
-                const selected = kind === option;
-                return (
+        <div className={FILTER_FORM}>
+          <FormField label={t("list.searchLabel")} className={FILTER_SEARCH}>
+            {(controlProps) => (
+              <div className="relative">
+                <Input
+                  {...controlProps}
+                  ref={searchInputRef}
+                  type="search"
+                  leadingIcon={<Search />}
+                  value={searchInput}
+                  onChange={(event) => handleSearchChange(event.target.value)}
+                  placeholder={t("list.searchPlaceholder")}
+                  className={cn(searchInput && "pr-9")}
+                />
+                {searchInput && (
                   <button
-                    key={option}
                     type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    tabIndex={selected ? 0 : -1}
-                    onClick={() => handleKindFilterChange(option)}
-                    onKeyDown={(event) =>
-                      handleRadioGroupKeyDown(event, KIND_FILTER_OPTIONS, index, handleKindFilterChange)
-                    }
-                    className={cn(FILTER_PILL_CLASS, selected ? FILTER_PILL_SELECTED : FILTER_PILL_IDLE, focusRing)}
+                    aria-label={t("actions.clearSearch")}
+                    onClick={() => handleSearchChange("")}
+                    className={cn(
+                      "absolute top-1/2 right-2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-text-muted hover:bg-subtle hover:text-text pointer-coarse:after:absolute pointer-coarse:after:-inset-2",
+                      focusRing,
+                    )}
                   >
-                    {t(`list.kindFilters.${option}`)}
+                    <X aria-hidden className="size-4" />
                   </button>
-                );
-              })}
-            </div>
+                )}
+              </div>
+            )}
+          </FormField>
 
-          <div
-            role="radiogroup"
-            aria-label={t("list.stateGroupAria")}
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            {STATE_FILTER_OPTIONS.map((option, index) => {
-              const selected = stateFilter === option;
-              return (
-                <button
-                  key={option}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  tabIndex={selected ? 0 : -1}
-                  onClick={() => handleStateFilterChange(option)}
-                  onKeyDown={(event) =>
-                    handleRadioGroupKeyDown(event, STATE_FILTER_OPTIONS, index, handleStateFilterChange)
-                  }
-                  className={cn(FILTER_PILL_CLASS, selected ? FILTER_PILL_SELECTED : FILTER_PILL_IDLE, focusRing)}
-                >
-                  {t(`list.stateFilters.${option}`)}
-                </button>
-              );
-            })}
-          </div>
-          </div>
+          <FormField label={t("list.columns.kind")} className={cn(FILTER_SELECT, "@3xl:max-w-64 @3xl:min-w-44")}>
+            {(controlProps) => (
+              <Select
+                {...controlProps}
+                name="kind"
+                options={kindFilterOptions}
+                value={kind}
+                onValueChange={(value) => handleKindFilterChange(parseInitialKind(value))}
+              />
+            )}
+          </FormField>
         </div>
 
         {!listQuery.isLoading && !listQuery.isError && !isOffline && (

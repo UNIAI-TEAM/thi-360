@@ -22,6 +22,7 @@ import {
   Button,
   Card,
   EmptyState,
+  FormField,
   Input,
   ListCard,
   ListCardTag,
@@ -38,6 +39,7 @@ import {
 } from "@thi360/ui";
 
 import { usePermissions } from "@/features/session/session-provider";
+import { FILTER_FORM, FILTER_SEARCH } from "@/features/users/components/list-filters";
 
 import { resolveOrderErrorMessage } from "../errors";
 import {
@@ -194,7 +196,6 @@ export function OrderListView() {
   const searchParams = useSearchParams();
   const permissions = usePermissions();
 
-  const searchId = useId();
   const fromId = useId();
   const toId = useId();
   const examFilterId = useId();
@@ -569,27 +570,21 @@ export function OrderListView() {
             updateUrlParams({ q: searchInput.trim(), page: 0 });
           }}
         >
-          <div className="flex flex-col gap-1">
-            <label htmlFor={searchId} className="text-field-label font-medium text-text-secondary">
-              {t("filters.searchLabel")}
-            </label>
-            <div className="flex items-center gap-2">
-              <div className="relative min-w-0 flex-1">
-                <Search
-                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-text-muted"
-                  aria-hidden="true"
-                />
+          <div className={FILTER_FORM}>
+            <FormField label={t("filters.searchLabel")} className={FILTER_SEARCH}>
+              {(controlProps) => (
                 <Input
-                  id={searchId}
+                  {...controlProps}
                   type="search"
                   maxLength={200}
+                  leadingIcon={<Search />}
                   value={searchInput}
                   onChange={(event) => setSearchDraft(event.target.value)}
                   placeholder={t("filters.searchPlaceholder")}
-                  aria-label={t("filters.searchLabel")}
-                  className="pl-9"
                 />
-              </div>
+              )}
+            </FormField>
+            <div className="col-span-full flex flex-wrap items-end gap-2 @3xl:col-auto">
               <Button
                 type="button"
                 variant="secondary"

@@ -169,7 +169,7 @@ export function PermissionsTab({
         padding="md"
         className={cn(FILTER_GRID, "@2xl:flex @2xl:flex-wrap @2xl:items-end")}
       >
-        <label className="col-span-full flex flex-col gap-1.5 text-caption text-text-muted @2xl:min-w-[220px] @2xl:flex-[2_1_240px]">
+        <label className="col-span-full flex flex-col gap-1.5 text-caption text-text-muted @2xl:max-w-[300px] @2xl:min-w-[220px] @2xl:flex-[2_1_240px]">
           <span>{t("permissionsTab.filterSearchLabel")}</span>
           <Input
             type="search"

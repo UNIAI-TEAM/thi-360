@@ -2828,6 +2828,9 @@
     }
   },
   "shell": {
+    "waitingGrading": "{count} câu tự luận chờ chấm",
+    "collapseLabel": "Thu gọn menu",
+    "closeLabel": "Đóng menu",
     "collapseMenu": "Thu gọn thanh menu",
     "expandMenu": "Mở rộng thanh menu",
     "collapseGroups": "Thu gọn tất cả nhóm",
@@ -8123,7 +8126,9 @@
         }
       },
       "reading": {
-        "row": { "title": "Bài đọc và điều kiện theo vị trí" },
+        "row": {
+          "title": "Bài đọc và điều kiện theo vị trí"
+        },
         "setForm": {
           "legend": "Cách khai chùm",
           "FIXED": "Cỡ cố định",
@@ -8135,7 +8140,9 @@
           "setSize": "Số câu con mỗi bài",
           "total": "Tổng {count, number} câu con"
         },
-        "flexible": { "total": "Tổng số câu con" },
+        "flexible": {
+          "total": "Tổng số câu con"
+        },
         "setFields": {
           "invalidNumber": "Nhập số nguyên từ 0 trở lên",
           "positiveNumber": "Nhập số nguyên từ 1 trở lên",
@@ -9868,7 +9875,7 @@
         "EXAM": "Bài thi chỉ định",
         "EXAM_KIND": "Theo loại bài thi"
       },
-      "searchAria": "Tìm khuyến mãi theo tên hoặc mã",
+      "searchLabel": "Tìm kiếm",
       "searchPlaceholder": "Tìm theo tên hoặc mã ưu đãi...",
       "stateFilters": {
         "ALL": "Tất cả",
@@ -9880,7 +9887,6 @@
       "stateGroupAria": "Lọc theo trạng thái hiệu lực",
       "summaryCount": "{total, plural, other {# khuyến mãi}}",
       "title": "Khuyến mãi",
-      "kindGroupAria": "Lọc theo loại khuyến mãi",
       "kindFilters": {
         "ALL": "Tất cả loại",
         "AUTO": "Tự động",
@@ -9930,7 +9936,6 @@
         "RELEASED": "Đã hoàn trả",
         "RESERVED": "Đang giữ chỗ"
       },
-      "searchAria": "Tìm lượt sử dụng theo học viên hoặc mã đơn",
       "searchPlaceholder": "Tìm theo mã đơn hoặc tài khoản",
       "statusLabels": {
         "CONFIRMED": "Đã xác nhận",
@@ -10215,7 +10220,7 @@
         "examKind": "Kỳ thi",
         "examKindAll": "Tất cả",
         "examKindsError": "Không tải được danh sách kỳ thi để lọc.",
-        "searchAria": "Tìm theo tên hoặc mã bộ đề",
+        "searchLabel": "Tìm kiếm",
         "searchPlaceholder": "Tìm theo tên hoặc mã bộ đề",
         "statusGroupAria": "Lọc theo trạng thái bộ đề",
         "statusOptions": {
@@ -10263,6 +10268,47 @@
     }
   },
   "opsDashboard": {
+    "firstCasePage": "Về trang đầu",
+    "monitorTitle": "Theo dõi vận hành",
+    "kindTitle": "Tỷ lệ nộp theo kỳ thi",
+    "kindHint": "Kỳ thi có tỷ lệ nộp thấp nhất đứng trước.",
+    "kind": "Kỳ thi",
+    "outstanding": "Chưa nộp",
+    "dailyReceipts": "Tiền thu theo ngày",
+    "dailyHint": "Theo ngày thu tiền, mới nhất trước. Chênh lệch so với hôm trước.",
+    "totalCollected": "Tổng thu trong kỳ",
+    "difference": "Chênh lệch",
+    "casesTitle": "Hồ sơ đang chờ",
+    "casesHint": "Danh sách hiện tại, không phụ thuộc kỳ báo cáo.",
+    "caseType": "Loại hồ sơ",
+    "caseId": "Mã hồ sơ",
+    "caseContent": "Nội dung",
+    "submittedAt": "Ngày nộp",
+    "paidAt": "Ngày thu tiền",
+    "createdAt": "Ngày tạo đơn",
+    "noCases": "Không có hồ sơ đang chờ ở nhóm này.",
+    "topProducts": "Sản phẩm bán chạy",
+    "productsDesc": "Theo tiền đã thu trong kỳ",
+    "noSales": "Chưa có đơn đã thu tiền trong kỳ này.",
+    "productExam": "Bài thi",
+    "productBundle": "Gói đề",
+    "productOther": "Sản phẩm",
+    "ordersCount": "{n, number} đơn",
+    "averageOrder": "Giá trị trung bình mỗi đơn",
+    "queueClear": "Không có việc đang chờ xử lý.",
+    "queueStamp": "Cập nhật lúc {time} · Chỉ hiện việc đang có",
+    "ageMinutes": "{n, number} phút",
+    "ageHours": "{n, number} giờ",
+    "ageDays": "{n, number} ngày",
+    "oldestAge": "Chờ lâu nhất {age}",
+    "unknownHint": "Cần tra soát với cổng thanh toán",
+    "duplicateHint": "Học viên đã trả nhiều lần cho một đơn",
+    "refundHint": "Cổng chưa xác nhận kết quả hoàn tiền",
+    "reviewHint": "Đơn được đánh dấu để kiểm tra thủ công",
+    "reportTitle": "Báo cáo theo kỳ",
+    "orders": "Đơn đã thu",
+    "vsPrevious": "So kỳ trước",
+    "points": "{n} điểm",
     "title": "Tổng quan vận hành",
     "range": "Báo cáo từ {from} đến {to} · UTC+7",
     "period": "Kỳ báo cáo",
@@ -10271,7 +10317,7 @@
     "starts": "Lượt bắt đầu",
     "submitted": "Lượt đã nộp",
     "rate": "Tỷ lệ nộp bài",
-    "receipts": "Giá trị đơn đã thu",
+    "receipts": "Tiền đã thu",
     "percentChange": "{n}% so với kỳ trước",
     "pointsChange": "{n} điểm % so với kỳ trước",
     "noBaseline": "Chưa có cơ sở so sánh",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildReport, listHref, metricValue, shiftDay, vnDay, type AttemptDay } from "./report";
+import { buildReport, listHref, metricValue, metricChange, shiftDay, vnDay, type AttemptDay } from "./report";
 
 const day = (date: string, starts: number, submitted: number): AttemptDay => ({
   day: date,
@@ -23,13 +23,18 @@ describe("dashboard reporting", () => {
         productId: "bundle",
         productName: "Bundle",
         productType: "BUNDLE",
-        orders: 1,
+        orders: 3,
         amountVnd: 50_000,
       },
     ]);
     expect(r.previous.starts).toBe(10);
-    expect(r.current).toEqual({ starts: 20, submitted: 10, receipts: 50_000 });
+    expect(r.current).toEqual({ starts: 20, submitted: 10, receipts: 50_000, orders: 3 });
     expect(metricValue(r.current, "rate")).toBe(50);
+    expect(r.daily.get("2026-11-30")?.orders).toBe(3);
+    expect(r.priorExams.get("exam:HSA")?.starts).toBe(10);
+    expect(metricChange(50, 40, "rate")).toBe(10);
+    expect(metricChange(10, 0, "orders")).toBeNull();
+    expect(listHref("orders", r.first, r.end)).toContain("/orders?");
     expect(r.exams[0]?.starts).toBe(20);
     expect(r.kinds).toEqual([["HSA", { current: 20, previous: 10 }]]);
     expect(r.daily.get("2026-11-25")?.starts).toBe(0);

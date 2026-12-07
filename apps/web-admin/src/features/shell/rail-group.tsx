@@ -1,36 +1,53 @@
 "use client";
 
 import { cn, focusRing } from "@thi360/ui";
+import { ChevronDown, type LucideIcon } from "lucide-react";
 import { useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
-import type { LucideIcon } from "lucide-react";
+import styles from "./shell.module.css";
 
 export type RailSelection = { id: string; pinned: boolean } | null;
 
-/** Keep the links next to their trigger in tab order, even when shown above the scrolling rail. */
+type Props = {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  active: boolean;
+  compact: boolean;
+  inlineOpen: boolean;
+  preview: boolean;
+  toggleInline: (next: boolean) => void;
+  selection: RailSelection;
+  onChange: (next: RailSelection) => void;
+  badge?: ReactNode;
+  badgeDescription?: string;
+  children: ReactNode;
+};
+
+/** One trigger per group. Expanded groups live inline; closed desktop groups preview the same links above the scrollport. */
 export function RailGroup({
   id,
   label,
   icon: Icon,
   active,
+  compact,
+  inlineOpen,
+  preview,
+  toggleInline,
   selection,
   onChange,
+  badge,
+  badgeDescription,
   children,
-}: {
-  id: string;
-  label: string;
-  icon: LucideIcon;
-  active: boolean;
-  selection: RailSelection;
-  onChange: (next: RailSelection) => void;
-  children: ReactNode;
-}) {
-  const root = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
+}: Props) {
+  const root = useRef<HTMLDivElement>(null),
+    button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const panelId = useId();
-  const anchor = "--nav-" + panelId.replace(/[^\w-]/g, "");
-  const open = selection?.id === id;
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const focusFirst = useRef(false);
+  const listId = useId(),
+    panelId = useId(),
+    anchor = "--nav-" + panelId.replace(/[^\w-]/g, "");
+  const open = preview && !inlineOpen && selection?.id === id;
 
   useLayoutEffect(() => {
     const content = panel.current,
@@ -49,24 +66,28 @@ export function RailGroup({
       }
     };
     place();
+    if (focusFirst.current) {
+      content.querySelector("a")?.focus();
+      focusFirst.current = false;
+    }
     const resize = () => {
       if (!trigger.getClientRects().length) onChange(null);
       else place();
     };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
       if (content.contains(document.activeElement)) trigger.focus();
       onChange(null);
     };
-    const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) onChange(null);
+    const outside = (e: PointerEvent) => {
+      if (e.target instanceof Node && !root.current?.contains(e.target)) onChange(null);
     };
     window.addEventListener("resize", resize);
     window.addEventListener("scroll", place, true);
     document.addEventListener("keydown", escape);
     document.addEventListener("pointerdown", outside);
     return () => {
-      clearTimeout(closeTimer.current);
+      clearTimeout(timer.current);
       content.hidePopover?.();
       window.removeEventListener("resize", resize);
       window.removeEventListener("scroll", place, true);
@@ -75,53 +96,104 @@ export function RailGroup({
     };
   }, [open, onChange]);
 
+  function openFromKeyboard() {
+    if (open) panel.current?.querySelector("a")?.focus();
+    else {
+      focusFirst.current = true;
+      onChange({ id, pinned: true });
+    }
+  }
+
   return (
     <div
       ref={root}
+      className={styles.group}
       onPointerEnter={(e) => {
-        clearTimeout(closeTimer.current);
-        if (e.pointerType !== "touch" && !open) onChange({ id, pinned: false });
+        clearTimeout(timer.current);
+        if (preview && !inlineOpen && e.pointerType !== "touch" && !open) onChange({ id, pinned: false });
       }}
       onPointerLeave={() => {
-        if (!open || selection.pinned) return;
-        // Allow a diagonal path from the group icon to the first link.
-        closeTimer.current = setTimeout(() => {
-          if (!panel.current?.contains(document.activeElement)) onChange(null);
-        }, 160);
+        if (open && !selection?.pinned)
+          timer.current = setTimeout(() => {
+            if (!panel.current?.contains(document.activeElement)) onChange(null);
+          }, 160);
       }}
       onBlur={(e) => {
-        if (open && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) onChange(null);
+        if (open && e.relatedTarget instanceof Node && !e.currentTarget.contains(e.relatedTarget))
+          onChange(null);
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowLeft" || (e.target === button.current && !inlineOpen && !open)) return;
+        e.preventDefault();
+        onChange(null);
+        if (e.target === button.current && inlineOpen) toggleInline(false);
+        button.current?.focus();
       }}
     >
       <button
         type="button"
         ref={button}
+        data-nav-row
         aria-label={label}
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
+        aria-description={!inlineOpen ? badgeDescription : undefined}
+        aria-expanded={inlineOpen || open}
+        aria-controls={open ? panelId : listId}
+        data-active={active}
+        data-preview={open}
         style={{ anchorName: anchor } as CSSProperties}
+        className={cn(styles.row, focusRing)}
         onClick={() => {
-          clearTimeout(closeTimer.current);
-          onChange(open && selection.pinned ? null : { id, pinned: true });
+          clearTimeout(timer.current);
+          if (compact) onChange(open && selection?.pinned ? null : { id, pinned: true });
+          else {
+            onChange(null);
+            toggleInline(!inlineOpen);
+          }
         }}
-        className={cn(
-          "relative grid size-11 place-items-center rounded-md text-text-secondary hover:bg-subtle",
-          focusRing,
-          active && "border border-primary-600 bg-primary-50 text-primary-text",
-          open && "bg-subtle text-text",
-        )}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowRight") return;
+          e.preventDefault();
+          if (compact) openFromKeyboard();
+          else {
+            onChange(null);
+            toggleInline(true);
+          }
+        }}
       >
-        <Icon className="size-5" aria-hidden />
+        <Icon aria-hidden className="size-[18px]" />
+        <span className={styles.rowLabel}>{label}</span>
+        {!inlineOpen && badge}
+        <ChevronDown aria-hidden className={cn(styles.chevron, "size-4")} />
       </button>
-      {open && (
+      <div
+        id={listId}
+        className={styles.branch}
+        data-open={inlineOpen}
+        inert={!inlineOpen}
+        aria-hidden={!inlineOpen}
+      >
+        <div className={styles.branchClip}>{children}</div>
+      </div>
+      {preview && (
         <div
+          data-flyout
+          inert={!open}
+          aria-hidden={!open}
+          data-open={open}
           id={panelId}
           ref={panel}
+          className={styles.flyout}
           style={{ positionAnchor: anchor } as CSSProperties}
-          className="fixed inset-auto z-50 m-0 hidden w-60 overflow-visible border-0 bg-transparent p-0 pl-2 text-text lg:block supports-[position-area:right_span-bottom]:[position-area:right_span-bottom] supports-[position-area:right_span-bottom]:[position-try-fallbacks:flip-block]"
         >
-          <div className="max-h-[calc(100dvh-1rem)] overflow-auto rounded-lg border border-border bg-surface p-2 shadow-md">
-            <p className="border-b border-border px-3 pt-1 pb-2 text-field-label font-semibold">{label}</p>
+          <div
+            className={cn(
+              styles.flyoutBox,
+              "rounded-lg border border-border bg-surface p-2 text-text shadow-md",
+            )}
+          >
+            <p className="border-b border-border px-2 pb-1.5 text-caption font-semibold text-text-muted">
+              {label}
+            </p>
             {children}
           </div>
         </div>

@@ -126,6 +126,20 @@ describe("danh sách bài thi, nhánh thật", () => {
     await waitFor(() => expect(server.calls("GET", LIST_PATH).at(-1)!.url.searchParams.get("subject")).toBe("INFORMATICS"));
   }, 20_000);
 
+  it("UNI-3056: trạng thái là dải radio ở đầu thanh lọc và vẫn gửi status cho máy chủ", async () => {
+    const server = listServer();
+    const user = userEvent.setup();
+    renderExamsUi(<ExamListView />);
+    await screen.findByRole("link", { name: "HSA FULL · Đề luyện số 1" });
+
+    const statusGroup = screen.getByRole("group", { name: "Trạng thái" });
+    expect(within(statusGroup).getAllByRole("radio")).toHaveLength(4);
+    expect(within(statusGroup).getByRole("radio", { name: "Tất cả" })).toBeChecked();
+    expect(screen.queryByRole("combobox", { name: "Trạng thái" })).not.toBeInTheDocument();
+    await user.click(within(statusGroup).getByRole("radio", { name: "Nháp" }));
+    await waitFor(() => expect(server.calls("GET", LIST_PATH).at(-1)!.url.searchParams.get("status")).toBe("DRAFT"));
+  }, 20_000);
+
   it("sao chép gửi POST /duplicate với tên bản sao", async () => {
     const server = listServer().on("POST", `${LIST_PATH}/:id/duplicate`, {
       status: 201,

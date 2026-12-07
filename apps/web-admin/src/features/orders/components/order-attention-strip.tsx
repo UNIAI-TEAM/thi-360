@@ -10,7 +10,7 @@ import type { OrderAttentionSummary, OrderAttentionType } from "../types";
 
 export const ATTENTION_BUCKET_SPECS: ReadonlyArray<{
   kind: OrderAttentionType;
-  field: keyof Omit<OrderAttentionSummary, "totalAttentionOrders">;
+  field: keyof Omit<OrderAttentionSummary, "totalAttentionOrders" | "oldestWaitingSince">;
 }> = [
   { kind: "LATE_SUCCESS_PENDING", field: "lateSuccessPending" },
   { kind: "PAID_UNFULFILLED", field: "paidUnfulfilled" },

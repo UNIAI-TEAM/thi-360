@@ -482,7 +482,7 @@ export function BulkAssignTab({
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
       <Card padding="none" className="min-w-0 flex-1 overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-border p-4">
+        <div className="@container flex flex-col gap-3 border-b border-border p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-title font-semibold text-text">
               {t("bulk.step1Title")}{" "}
@@ -499,7 +499,7 @@ export function BulkAssignTab({
           )}
 
           <div className="flex flex-wrap items-end gap-2.5">
-            <label className="flex min-w-[180px] flex-[2_1_190px] flex-col gap-1 text-caption text-text-muted">
+            <label className="flex min-w-[180px] flex-[2_1_190px] flex-col gap-1 text-caption text-text-muted @xl:max-w-[300px]">
               <span>{t("bulk.searchLabel")}</span>
               <Input
                 type="search"

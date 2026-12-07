@@ -1236,7 +1236,7 @@ function ExamGeneralFormBody({
 
           </form>
 
-          <div className="scroll-shadows-y flex min-w-0 flex-col gap-4 @5xl:sticky @5xl:top-4 @5xl:max-h-[calc(100dvh-2rem)] @5xl:overflow-y-auto">
+          <div className="scroll-shadows-y flex min-w-0 flex-col gap-4 @5xl:sticky @5xl:top-4 @5xl:max-h-[calc(100dvh-5.5rem)] @5xl:overflow-y-auto">
             <CreateExamSummaryPanel
               data={{
                 kindLabel: kindLabel(selection.kind),

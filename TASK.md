@@ -1,5 +1,6 @@
 # TASK — Thi 360
 
+- **UNI-3054** · Triển khai dashboard bản 02 với báo cáo thật, hồ sơ đang chờ, bảng tỷ lệ nộp và sổ thu theo ngày; cập nhật menu, header và lề chung của web quản trị.
 - **UNI-3052** · Bản mẫu dashboard: giữ menu và header bản 02, dùng nội dung báo cáo của bản trực, bổ sung bảng hồ sơ chờ, tỷ lệ nộp theo kỳ thi và tiền thu theo ngày.
 
 - **UNI-3051** · Dashboard vận hành: thống nhất bộ lọc theo UI kit; thanh menu có nhóm đóng/mở độc lập, thao tác cho tất cả nhóm và chế độ biểu tượng có danh sách nổi.

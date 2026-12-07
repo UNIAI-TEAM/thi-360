@@ -1,30 +1,60 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { useEffect, useRef, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { BreadcrumbLeafProvider } from "./breadcrumb-leaf";
 import { ShellMainProvider } from "./shell-main";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
+import { useNavPreference } from "./nav-preferences";
+import styles from "./shell.module.css";
 
-/**
- * Khung trang quản trị: sidebar 248px, thanh trên 56px, vùng nội dung nền `page` (DESIGN 5.8).
- *
- * Từ `lg` (1024px) sidebar cố định bên trái; dưới `lg` sidebar ẩn và menu mở trong ngăn kéo từ nút ở thanh trên.
- * Cột nội dung co theo cửa sổ (`min-w-0`), không có bề rộng tối thiểu và không tự cuộn ngang: nội dung rộng (bảng)
- * cuộn trong khung của chính nó, trang không bao giờ cuộn ngang. Lề nội dung 16px dưới `sm`, 24px từ `sm`.
- */
 export function AppShell({ children, skipLabel }: { children: ReactNode; skipLabel: string }) {
+  const [width, setWidth] = useNavPreference("width", "rail");
+  const expanded = width === "expanded";
+  const main = useRef<HTMLElement>(null);
+  const pathname = usePathname();
+  const previous = useRef(pathname);
+  useEffect(() => {
+    if (pathname !== previous.current && !window.location.hash && main.current) main.current.scrollTop = 0;
+    previous.current = pathname;
+  }, [pathname]);
+
+  useEffect(() => {
+    const toggle = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        event.key !== "[" ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey ||
+        !window.matchMedia("(min-width: 801px)").matches ||
+        document.querySelector('[role="dialog"], dialog[open]') ||
+        (event.target instanceof Element &&
+          event.target.closest('input, select, textarea, [contenteditable]:not([contenteditable="false"])'))
+      )
+        return;
+      event.preventDefault();
+      setWidth(expanded ? "rail" : "expanded");
+    };
+    document.addEventListener("keydown", toggle);
+    return () => document.removeEventListener("keydown", toggle);
+  }, [expanded, setWidth]);
+
   return (
     <BreadcrumbLeafProvider>
-      <div className="flex min-h-screen bg-page text-text">
+      <div className={styles.shell} data-expanded={expanded}>
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-sm focus:bg-surface focus:px-3 focus:py-2"
         >
           {skipLabel}
         </a>
-        <Sidebar />
-        <div data-testid="content-column" className="flex min-w-0 flex-1 flex-col">
-          <Topbar />
-          <main id="main" className="flex min-w-0 flex-col gap-5 p-4 sm:p-6">
+        <Topbar />
+        <Sidebar expanded={expanded} onToggle={() => setWidth(expanded ? "rail" : "expanded")} />
+        <div data-testid="content-column" className={styles.column}>
+          <main ref={main} id="main" tabIndex={-1} className={styles.main}>
             <ShellMainProvider>{children}</ShellMainProvider>
           </main>
         </div>

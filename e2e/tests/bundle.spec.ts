@@ -1,3 +1,4 @@
+import { expandedAdminNavigation } from "./helpers/admin-navigation";
 import { randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { adminApi, ADMIN_URL, loginAdmin, RUN_ID, WEB_URL, type AdminApi } from "./helpers/editor-qa";
@@ -70,7 +71,7 @@ test.describe("FB · Bộ đề trên web", () => {
       const adminPage = await adminCtx.newPage();
 
       await adminPage.goto(`${ADMIN_URL}/bundles`);
-      const menu = adminPage.getByRole("navigation", { name: "Menu chính" });
+      const menu = await expandedAdminNavigation(adminPage);
       await expect(menu.getByRole("link", { name: "Bộ đề", exact: true })).toBeVisible();
       await expect(adminPage.getByRole("heading", { level: 1, name: "Bộ đề" })).toBeVisible();
 

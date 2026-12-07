@@ -68,7 +68,7 @@ it("lets an operator find an action by name, apply its API code from page one, a
     await user.click(screen.getByRole("combobox", { name: "Hoạt động" }));
     await user.type(screen.getByRole("combobox", { expanded: true, name: /Lọc/ }), search);
     await user.click(await screen.findByRole("option", { name: label }));
-    await user.click(screen.getByRole("button", { name: "Lọc" }));
+    await vi.waitFor(() => expect(get.mock.lastCall?.[1].params.query.page).toBe(0));
   };
   await choose("Cập nhật giao diện hệ thống", "giao dien");
   expect(get.mock.lastCall?.[1].params.query).toMatchObject({ action: "APPEARANCE_UPDATED", page: 0 });

@@ -1,3 +1,4 @@
+import { clickAdminMenu } from "./helpers/admin-navigation";
 import { expect, type Page, test } from "@playwright/test";
 import { createPlatformApiContext } from "./helpers/platform";
 
@@ -29,7 +30,7 @@ test.describe("Quản lý lớp học (UNI-2547)", () => {
       await submitLoginForm(page, "platform", PLATFORM_PASSWORD);
       await expect(page).toHaveURL(new RegExp(`^${ADMIN_URL}/?$`));
 
-      await page.getByRole("link", { name: "Lớp học", exact: true }).click();
+      await clickAdminMenu(page, "Lớp học");
       await expect(page).toHaveURL(`${ADMIN_URL}/classes`);
       await expect(page.getByRole("heading", { name: "Lớp học" })).toBeVisible();
 
@@ -89,7 +90,7 @@ test.describe("Quản lý lớp học (UNI-2547)", () => {
       await expect(page.getByRole("link", { name: "student02" })).toBeHidden();
 
       // 5. Vào chi tiết tài khoản student01 -> tab Lớp học hiện lớp hiện tại và lịch sử chuyển lớp
-      await page.getByRole("link", { name: "Tài khoản", exact: true }).click();
+      await clickAdminMenu(page, "Tài khoản");
       await expect(page).toHaveURL(`${ADMIN_URL}/users`);
       await page.getByLabel("Tìm kiếm").fill("student01");
       await page.getByRole("link", { name: "student01", exact: true }).click();

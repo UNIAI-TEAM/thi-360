@@ -4,8 +4,9 @@ import { Button, Card, cn, focusRing, FormField, Input, Select } from "@thi360/u
 import { pickName } from "@thi360/web-kit/i18n";
 import { normalizeUiLocale } from "@thi360/web-kit/preferences";
 import { Search, X } from "lucide-react";
-import { useFormatter, useLocale, useTranslations } from "next-intl";
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { StatusFilterTabs, type StatusFilterOption } from "@/components/list-filter/status-filter-tabs";
 import { FILTER_FORM, FILTER_SEARCH, FILTER_SELECT } from "@/features/users/components/list-filters";
 import {
   GRADING_QUEUE_STATES,
@@ -62,9 +63,7 @@ export function GradingFiltersBar({
 }: GradingFiltersBarProps) {
   const t = useTranslations("grading.filters");
   const statusT = useTranslations("grading.status");
-  const format = useFormatter();
   const uiLocale = normalizeUiLocale(useLocale());
-  const statusName = useId();
   const chipsRef = useRef<HTMLDivElement>(null);
   const localSearchRef = useRef<HTMLInputElement>(null);
   const searchRef = searchInputRef ?? localSearchRef;
@@ -155,11 +154,7 @@ export function GradingFiltersBar({
     DONE: counts?.done,
   };
 
-  const statusOptions: Array<{
-    value: GradingQueueState | null;
-    label: string;
-    count: number | undefined;
-  }> = [
+  const statusOptions: Array<StatusFilterOption<GradingQueueState | null>> = [
     { value: null, label: t("statusAll"), count: counts?.total },
     ...GRADING_QUEUE_STATES.map((state) => ({
       value: state,
@@ -179,39 +174,12 @@ export function GradingFiltersBar({
           }}
           className="flex flex-col gap-3"
         >
-          <fieldset className="m-0 min-w-0 border-0 p-0">
-            <legend className="sr-only">{t("statusLegend")}</legend>
-            <div className="flex w-fit max-w-full flex-wrap gap-1 rounded-lg bg-subtle p-1">
-                {statusOptions.map((option) => (
-                  <label key={option.value ?? "all"} className="relative shrink-0 cursor-pointer">
-                    <input
-                      type="radio"
-                      name={statusName}
-                      value={option.value ?? ""}
-                      checked={filters.state === option.value}
-                      onChange={() => onChange({ state: option.value })}
-                      className="peer sr-only"
-                    />
-                    <span
-                      className={cn(
-                        "relative flex h-10 items-center gap-2 rounded-md px-3 text-label font-medium whitespace-nowrap text-text-muted pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center sm:px-3.5",
-                        "transition-colors duration-150 motion-reduce:transition-none hover:text-text",
-                        "peer-checked:bg-surface peer-checked:text-primary-text peer-checked:shadow-sm",
-                        "after:pointer-events-none after:absolute after:inset-x-2.5 after:bottom-1 peer-checked:after:border-b-2 peer-checked:after:border-current sm:after:inset-x-3",
-                        "peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary-text",
-                      )}
-                    >
-                      {option.label}
-                      {option.count !== undefined && (
-                        <span className="rounded-full bg-neutral-bg px-2 text-caption text-neutral tabular-nums">
-                          {format.number(option.count)}
-                        </span>
-                      )}
-                    </span>
-                  </label>
-                ))}
-            </div>
-          </fieldset>
+          <StatusFilterTabs
+            legend={t("statusLegend")}
+            options={statusOptions}
+            value={filters.state}
+            onChange={(state) => onChange({ state })}
+          />
 
           <div className={FILTER_FORM}>
             <FormField label={t("examSearch")} className={FILTER_SEARCH}>

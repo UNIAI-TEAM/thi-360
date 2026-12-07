@@ -216,7 +216,7 @@ export function ExamStructureList({
 
   return (
     <div className="flex flex-col border-b border-border bg-subtle/20 lg:border-r lg:border-b-0">
-      <nav aria-labelledby={titleId} className="flex min-h-0 flex-col lg:sticky lg:top-14 lg:max-h-[calc(100dvh-4.5rem)]">
+      <nav aria-labelledby={titleId} className="flex min-h-0 flex-col lg:sticky lg:top-4 lg:max-h-[calc(100dvh-5.5rem)]">
         <div className="flex items-baseline justify-between gap-2 border-b border-border px-4 py-3">
           <h2 id={titleId} className="text-title font-semibold text-text">
             {t("title")}

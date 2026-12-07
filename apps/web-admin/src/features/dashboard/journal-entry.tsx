@@ -2,8 +2,9 @@ import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { formatStructuredOrderReason, resolveOrderActorLabel } from "@/features/orders/audit-labels";
 import { formatOrderDateTime } from "@/features/orders/format";
+import { APP_TIME_ZONE } from "@thi360/web-kit/preferences";
 import type { AuditEvent } from "@/features/users/api";
-import s from "./dashboard.module.css";
+import s from "./operations-side.module.css";
 
 function targetHref(event: AuditEvent, permissions: ReadonlySet<string>) {
   const { targetType, targetId, targetLabel } = event;
@@ -26,7 +27,7 @@ function AppearanceDetails({ after }: { after?: Record<string, unknown> | null }
     : typeof preset === "string" && Object.hasOwn(presets, preset) ? presets[preset] : null;
   const mode = after?.mode === "dark" ? t("modeDark") : after?.mode === "light" ? t("modeLight") : null;
   const details = [name && `${t("paletteSection")}: ${name}`, mode && `${t("modeSection")}: ${mode}`].filter(Boolean);
-  return details.length ? <p className={s.muted}>{details.join(" · ")}</p> : null;
+  return details.length ? <p className={s.meta}>{details.join(" · ")}</p> : null;
 }
 
 export function JournalEntry({ event, actionLabel, permissions }: {
@@ -58,10 +59,10 @@ export function JournalEntry({ event, actionLabel, permissions }: {
     ? systemReasons[reason.rawText] : reason.localized ?? reason.rawText;
   return (
     <li>
-      <div className={s.line}>
-        <strong>{bulk && label && Object.hasOwn(bulkLabels, label) ? bulkLabels[label] : actionLabel}</strong>
-        <time className={s.muted} dateTime={event.occurredAt}>{formatOrderDateTime(event.occurredAt, locale)}</time>
-      </div>
+      <time dateTime={event.occurredAt} title={formatOrderDateTime(event.occurredAt, locale)}>
+        {new Date(event.occurredAt).toLocaleTimeString(locale, { timeZone: APP_TIME_ZONE, hour: "2-digit", minute: "2-digit" })}
+      </time>
+      <strong>{bulk && label && Object.hasOwn(bulkLabels, label) ? bulkLabels[label] : actionLabel}</strong>
       <small>
         {self ? type : t("performedBy")}: {self && href ? <Link href={href}>{actor.label}</Link> : actor.label}
         {showTarget && (target || href) && (
@@ -69,7 +70,7 @@ export function JournalEntry({ event, actionLabel, permissions }: {
         )}
       </small>
       {isAppearance && <AppearanceDetails after={event.after} />}
-      {note && <p className={s.muted}>{note}</p>}
+      {note && <p className={s.meta}>{note}</p>}
     </li>
   );
 }

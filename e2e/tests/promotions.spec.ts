@@ -1,3 +1,4 @@
+import { expandedAdminNavigation } from "./helpers/admin-navigation";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
 import { adminApi, ADMIN_URL, loginAdmin, RUN_ID, WEB_URL, type AdminApi } from "./helpers/editor-qa";
@@ -74,12 +75,13 @@ test.describe("FA-2: Web admin Khuyen mai", () => {
       await page.goto(`${ADMIN_URL}/promotions`);
 
       // Menu chính của platform admin hiện đầy đủ các mục Thương mại (Khuyến mãi, Bộ đề, Đơn hàng) và Lượt thi.
-      const menu = page.getByRole("navigation", { name: "Menu chính" });
+      const menu = await expandedAdminNavigation(page);
       for (const visible of ["Khuyến mãi", "Bộ đề", "Đơn hàng", "Lượt thi"]) {
         await expect(menu.getByRole("link", { name: visible })).toBeVisible();
       }
 
-      await page.getByRole("radio", { name: "Mã ưu đãi" }).click();
+      await page.getByRole("combobox", { name: "Loại khuyến mãi" }).click();
+      await page.getByRole("option", { name: "Mã ưu đãi" }).click();
       await page.locator("main").getByRole("link", { name: "Tạo voucher" }).first().click();
       await expect(page).toHaveURL(/\/promotions\/new\?kind=VOUCHER/);
 
@@ -107,7 +109,8 @@ test.describe("FA-2: Web admin Khuyen mai", () => {
 
       // Quay lai danh sach, loc Ma uu dai -> voucher vua tao xuat hien
       await page.getByRole("link", { name: "Danh sách khuyến mãi" }).click();
-      await page.getByRole("radio", { name: "Mã ưu đãi" }).click();
+      await page.getByRole("combobox", { name: "Loại khuyến mãi" }).click();
+      await page.getByRole("option", { name: "Mã ưu đãi" }).click();
       await expect(page.getByRole("link", { name: `${TAG}-VOUCHER` })).toBeVisible();
     } finally {
       await cleanupPromotion(api, createdId);
@@ -162,7 +165,7 @@ test.describe("FA-2: Web admin Khuyen mai", () => {
       await page.getByRole("button", { name: "Đăng nhập" }).click();
       await expect(page).toHaveURL(new RegExp(`^${ADMIN_URL}/?$`));
 
-      const menu = page.getByRole("navigation", { name: "Menu chính" });
+      const menu = await expandedAdminNavigation(page);
       await expect(menu.getByRole("link", { name: "Khuyến mãi" })).toBeVisible();
 
       await page.goto(`${ADMIN_URL}/promotions`);
@@ -235,11 +238,11 @@ test.describe("FA-2: Web admin Khuyen mai", () => {
       await page.getByRole("button", { name: "Đăng nhập" }).click();
       await expect(page).toHaveURL(new RegExp(`^${ADMIN_URL}/?$`));
 
-      const menu = page.getByRole("navigation", { name: "Menu chính" });
+      const menu = await expandedAdminNavigation(page);
       await expect(menu.getByRole("link", { name: "Khuyến mãi" })).toHaveCount(0);
 
       await page.goto(`${ADMIN_URL}/promotions`);
-      await expect(page.getByRole("radiogroup", { name: "Lọc theo loại khuyến mãi" })).toHaveCount(0);
+      await expect(page.getByRole("combobox", { name: "Loại khuyến mãi" })).toHaveCount(0);
       await expect(page.getByRole("heading", { name: "Bạn không có quyền vào trang này" })).toBeVisible();
     } finally {
       if (userId) {

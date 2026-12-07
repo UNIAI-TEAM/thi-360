@@ -114,6 +114,9 @@ class OrderAttentionIT extends AbstractIntegrationTest {
         mockMvc.perform(get("/api/v1/admin/orders/attention")
                         .with(asUser(adminId, "viewer", Permissions.ORDER_VIEW)))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.oldestWaitingSince.lateSuccessPending").value(FIXED_NOW.minusSeconds(60).toString()))
+                .andExpect(jsonPath("$.oldestWaitingSince.paidUnfulfilled").value(FIXED_NOW.toString()))
+                .andExpect(jsonPath("$.oldestWaitingSince.paymentUnknownOver24h").doesNotExist())
                 .andExpect(jsonPath("$.lateSuccessPending").value(1))
                 .andExpect(jsonPath("$.paidUnfulfilled").value(1))
                 .andExpect(jsonPath("$.paymentUnknownOver24h").value(0))
@@ -154,6 +157,7 @@ class OrderAttentionIT extends AbstractIntegrationTest {
                         .param("attention", "DUPLICATE_UNREFUNDED"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalItems").value(0))
+                .andExpect(jsonPath("$.attention.oldestWaitingSince.duplicateUnrefunded").doesNotExist())
                 .andExpect(jsonPath("$.attention.duplicateUnrefunded").value(0))
                 .andExpect(jsonPath("$.attention.totalAttentionOrders").value(5));
 

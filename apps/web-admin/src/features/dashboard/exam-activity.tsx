@@ -1,19 +1,17 @@
 "use client";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, FormField, Select } from "@thi360/ui";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Select } from "@thi360/ui";
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
-import { listHref, type AttemptDay, type ReceiptDay, type Report } from "./report";
+import { listHref, metricChange, type AttemptDay, type ReceiptDay, type Report } from "./report";
 import { formatMetric } from "./trend-panel";
 import s from "./dashboard.module.css";
 
 export function ExamActivity({
   report,
-  attempts,
   receipts,
 }: {
   report: Report;
-  attempts: AttemptDay[];
   receipts?: ReceiptDay[];
 }) {
   const t = useTranslations("opsDashboard"),
@@ -21,124 +19,61 @@ export function ExamActivity({
   const [kind, setKind] = useState(""),
     [limit, setLimit] = useState(10);
   const [exam, setExam] = useState<AttemptDay | null>(null);
-  const prior = attempts
-    .filter((row) => row.day < report.first && row.examId === exam?.examId && row.kind === exam?.kind)
-    .reduce((sum, row) => ({ starts: sum.starts + row.starts, submitted: sum.submitted + row.submitted }), {
-      starts: 0,
-      submitted: 0,
-    });
+  const prior = exam ? report.priorExams.get(exam.examId + ":" + exam.kind) : undefined;
   const money = receipts
     ?.filter((row) => row.day >= report.first && row.productType === "EXAM" && row.productId === exam?.examId)
     .reduce((sum, row) => sum + row.amountVnd, 0);
   const rows = report.exams.filter((x) => !kind || x.kind === kind);
-  const total = report.current,
-    percent = (a: number, b: number) => formatMetric("rate", b ? (a * 100) / b : null, locale);
-  const low = report.exams.reduce<(typeof rows)[number] | undefined>(
-    (a, b) => (!a || a.submitted / a.starts > b.submitted / b.starts ? b : a),
-    undefined,
-  );
+  const percent = (a: number, b: number) => formatMetric("rate", b ? (a * 100) / b : null, locale);
+  const signed = new Intl.NumberFormat(locale, { signDisplay: "exceptZero", maximumFractionDigits: 1 });
   return (
     <>
-      <div className={s.cols}>
-        <section className={s.panel}>
-          <h2>{t("byKind")}</h2>
-          <p className={s.sub}>{t("kindIntro")}</p>
-          {report.kinds.length === 0 && <p>{t("empty")}</p>}
-          {report.kinds.map(([code, v]) => (
-            <div className={s.bar} key={code}>
-              <Link href={listHref("starts", report.first, report.end, { kind: code })}>{code}</Link>
-              <i
-                style={{
-                  width:
-                    (report.kinds[0]![1].current ? (100 * v.current) / report.kinds[0]![1].current : 0) + "%",
-                }}
-              />
-              <b>{v.current.toLocaleString(locale)}</b>
-              <small>
-                {v.previous
-                  ? new Intl.NumberFormat(locale, {
-                      style: "percent",
-                      signDisplay: "exceptZero",
-                      maximumFractionDigits: 1,
-                    }).format(v.current / v.previous - 1)
-                  : "—"}
-              </small>
-            </div>
-          ))}
-        </section>
-        <section className={s.panel}>
-          <h2>{t("submission")}</h2>
-          <p className={s.sub}>{t("cohort")}</p>
-          <strong>{percent(total.submitted, total.starts)}</strong>
-          <div className={s.progress}>
-            <i style={{ width: (total.starts ? (100 * total.submitted) / total.starts : 0) + "%" }} />
-          </div>
-          <div className={s.line}>
-            <Link href={listHref("submitted", report.first, report.end)}>
-              {t("submittedCount", { n: total.submitted })}
-            </Link>
-            <Link href={listHref("starts", report.first, report.end, { submitted: "false" })}>
-              {t("outstandingCount", { n: total.starts - total.submitted })}
-            </Link>
-          </div>
-          {low && (
-            <p className={s.sub}>
-              {t("lowest")}{" "}
-              <Link href={listHref("starts", report.first, report.end, { exam: low.examId, kind: low.kind })}>
-                {low.examName} · {percent(low.submitted, low.starts)}
-              </Link>
-            </p>
-          )}
-        </section>
-      </div>
       <section className={s.panel}>
         <div className={s.head}>
           <div>
             <h2>{t("byExam")}</h2>
             <p className={s.sub}>{t("examIntro")}</p>
           </div>
-          <FormField label={t("filterKind")} className="min-w-40 max-w-full">
-            {(field) => (
-              <Select {...field} value={kind || "all"} onValueChange={(value) => {
-                setKind(value === "all" ? "" : value);
-                setLimit(10);
-              }} options={[{ value: "all", label: t("allKinds") }, ...report.kinds.map(([k]) => ({ value: k, label: k }))]} />
-            )}
-          </FormField>
+          <Select aria-label={t("filterKind")} className="w-auto max-w-full" value={kind || "all"} onValueChange={(value) => {
+            setKind(value === "all" ? "" : value);
+            setLimit(10);
+          }} options={[{ value: "all", label: t("allKinds") }, ...report.kinds.map(([k]) => ({ value: k, label: k }))]} />
         </div>
         {!rows.length ? (
           <p>{t("empty")}</p>
         ) : (
-          <table className={s.table + " " + s.stack}>
+          <table className={s.table + " " + s.examTable}>
             <thead>
               <tr>
-                {(["exam", "starts", "submitted", "rate"] as const).map((k) => (
+                {(["exam", "starts", "rate", "vsPrevious"] as const).map((k) => (
                   <th key={k}>{t(k)}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {rows.slice(0, limit).map((r) => (
-                <tr key={r.examId + r.kind}>
+              {rows.slice(0, limit).map((r) => {
+                const prev = report.priorExams.get(r.examId + ":" + r.kind);
+                const rate = r.starts ? (100 * r.submitted) / r.starts : null;
+                const oldRate = prev?.starts ? (100 * prev.submitted) / prev.starts : null;
+                const change = metricChange(rate, oldRate, "rate");
+                return <tr key={r.examId + r.kind}>
                   <td data-label={t("exam")}>
                     <div>
-                      <button className={s.link} onClick={() => setExam(r)}>
+                      <button className={s.examLink} onClick={() => setExam(r)}>
                         {r.examName}
                       </button>
                       <small>{r.kind}</small>
                     </div>
                   </td>
                   <td data-label={t("starts")}>{r.starts.toLocaleString(locale)}</td>
-                  <td data-label={t("submitted")}>
-                    <Link
-                      href={listHref("submitted", report.first, report.end, { exam: r.examId, kind: r.kind })}
-                    >
-                      {r.submitted.toLocaleString(locale)}
-                    </Link>
+                  <td data-label={t("rate")}><span className={s.rateCell}>
+                    {rate !== null && <meter min={0} max={100} value={rate} aria-hidden="true" />}
+                    {formatMetric("rate", rate, locale)}</span></td>
+                  <td data-label={t("vsPrevious")} className={change === null ? s.muted : change < 0 ? s.negative : s.positive}>
+                    {change === null ? "—" : t("points", { n: signed.format(change) })}
                   </td>
-                  <td data-label={t("rate")}>{percent(r.submitted, r.starts)}</td>
-                </tr>
-              ))}
+                </tr>;
+              })}
             </tbody>
           </table>
         )}
@@ -167,7 +102,7 @@ export function ExamActivity({
                 [t("starts"), exam.starts.toLocaleString(locale)],
                 [t("submitted"), exam.submitted.toLocaleString(locale)],
                 [t("rate"), percent(exam.submitted, exam.starts)],
-                [t("previous"), percent(prior.submitted, prior.starts)],
+                [t("previous"), percent(prior?.submitted ?? 0, prior?.starts ?? 0)],
                 ...(money === undefined ? [] : [[t("receipts"), formatMetric("receipts", money, locale)]]),
               ].map(([label, value]) => (
                 <div key={label}>
@@ -181,6 +116,9 @@ export function ExamActivity({
                 href={listHref("starts", report.first, report.end, { exam: exam.examId, kind: exam.kind })}
               >
                 {t("seeAttempts")}
+              </Link>
+              <Link href={listHref("submitted", report.first, report.end, { exam: exam.examId, kind: exam.kind })}>
+                {t("submittedCount", { n: exam.submitted })}
               </Link>
               <Link
                 href={listHref("starts", report.first, report.end, {

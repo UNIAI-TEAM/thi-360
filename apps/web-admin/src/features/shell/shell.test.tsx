@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as grading from "@/features/grading/api";
 import type * as SessionApi from "@/features/session/api";
 import { SessionProvider } from "@/features/session/session-provider";
 import { TEST_ADMIN_SESSION } from "@/test/fixtures";
@@ -22,11 +23,13 @@ vi.mock("@/features/session/api", async (importOriginal) => {
   return { ...actual, logout: mocks.logout };
 });
 beforeEach(() => {
+  window.localStorage.clear();
   mocks.pathname.current = "/";
 });
 
 afterEach(() => {
   mocks.logout.mockReset();
+  vi.restoreAllMocks();
 });
 
 function LeafPage({ label }: { label: string | undefined }) {
@@ -56,27 +59,14 @@ describe("AppShell", () => {
     );
 
     const nav = screen.getByRole("navigation", { name: "Menu chính" });
-    const dashboardLink = await waitFor(() =>
-      screen.getByRole("link", { name: "Bảng điều khiển" }),
-    );
+    const dashboardLink = await waitFor(() => screen.getByRole("link", { name: "Bảng điều khiển" }));
     expect(nav).toContainElement(dashboardLink);
     expect(dashboardLink).toHaveAttribute("aria-current", "page");
-    // Dấu hiệu mục đang mở vẽ bằng viền để còn thấy ở chế độ tương phản cao; mục khác không có thanh này.
-    expect(dashboardLink).toHaveClass("before:border-l-2", "before:border-primary-text");
-    expect(dashboardLink.className).not.toContain("before:bg-");
-    const otherLink = screen.getByRole("link", { name: "Tài khoản" });
-    expect(otherLink).not.toHaveAttribute("aria-current");
-    expect(otherLink.className).not.toContain("before:border-l-2");
-    // Vòng focus dùng chung của kit (màu đặc `primary-text`), không tự viết vòng mờ 30%.
-    expect(dashboardLink).toHaveClass("focus-visible:ring-primary-text");
-    expect(dashboardLink.className).not.toContain("ring-primary-600/30");
-
-    // Mỗi nhóm menu là một danh sách có tên; liên kết là mục của danh sách đó.
+    await userEvent.click(within(nav).getByRole("button", { name: "Mở rộng thanh menu" }));
+    await userEvent.click(within(nav).getByRole("button", { name: "Người dùng" }));
     const usersGroup = within(nav).getByRole("list", { name: "Người dùng" });
     expect(within(usersGroup).getAllByRole("listitem")).toHaveLength(2);
-    expect(usersGroup).toContainElement(otherLink);
-    expect(within(nav).getByRole("list", { name: "Tổng quan" })).toContainElement(dashboardLink);
-    expect(within(nav).getAllByRole("list")).toHaveLength(4);
+    expect(within(usersGroup).getByRole("link", { name: "Tài khoản" })).not.toHaveAttribute("aria-current");
 
     const breadcrumb = screen.getByRole("navigation", { name: "Vị trí hiện tại" });
     expect(breadcrumb).toHaveTextContent("Tổng quan");
@@ -98,7 +88,10 @@ describe("AppShell", () => {
     expect(screen.queryByRole("menuitem", { name: "Trang quản trị" })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Trang học viên" })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Hồ sơ" })).toBeNull();
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Đổi mật khẩu", "Đăng xuất"]);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Đổi mật khẩu",
+      "Đăng xuất",
+    ]);
     expect(screen.getByRole("menuitem", { name: "Đổi mật khẩu" })).toHaveAttribute(
       "href",
       "http://localhost:3000/change-password?source=account-menu",
@@ -118,78 +111,82 @@ describe("AppShell", () => {
     );
     const nav = within(screen.getByRole("navigation", { name: "Menu chính" }));
     const users = await nav.findByRole("button", { name: "Người dùng" });
-    await user.click(users);
-    expect(nav.queryByRole("list", { name: "Người dùng" })).toBeNull();
-    expect(nav.getByRole("list", { name: "Tổng quan" })).toBeVisible();
-    await user.click(nav.getByRole("button", { name: "Mở rộng tất cả nhóm" }));
-    expect(nav.getAllByRole("list")).toHaveLength(4);
-    await user.click(nav.getByRole("button", { name: "Thu gọn tất cả nhóm" }));
     expect(nav.queryAllByRole("list")).toHaveLength(0);
-    await user.click(nav.getByRole("button", { name: "Mở rộng tất cả nhóm" }));
-    await user.click(nav.getByRole("button", { name: "Thu gọn thanh menu" }));
-    expect(nav.queryAllByRole("list")).toHaveLength(0);
-    const railUsers = nav.getByRole("button", { name: "Người dùng" });
-    await user.hover(railUsers);
+    expect(nav.queryByRole("button", { name: "Thương mại" })).toBeNull();
+    await user.hover(users);
     const accounts = nav.getByRole("link", { name: "Tài khoản" });
     await user.hover(accounts);
     expect(accounts).toBeVisible();
-    expect(nav.queryByRole("link", { name: "Bảng điều khiển" })).toBeNull();
     await user.unhover(accounts);
     await waitFor(() => expect(nav.queryAllByRole("list")).toHaveLength(0));
-    railUsers.focus();
-    await user.keyboard("{Enter}{Tab}");
+    users.focus();
+    await user.keyboard("{ArrowRight}");
     expect(nav.getByRole("link", { name: "Tài khoản" })).toHaveFocus();
+    await user.keyboard("{End}");
+    expect(nav.getByRole("link", { name: "Lớp học" })).toHaveFocus();
     await user.keyboard("{Escape}");
-    expect(railUsers).toHaveFocus();
+    expect(users).toHaveFocus();
     expect(nav.queryAllByRole("list")).toHaveLength(0);
     await user.click(nav.getByRole("button", { name: "Mở rộng thanh menu" }));
-    expect(nav.queryAllByRole("list")).toHaveLength(0);
+    await user.hover(nav.getByRole("button", { name: "Người dùng" }));
+    expect(nav.getByRole("link", { name: "Tài khoản" })).toBeVisible();
     await user.click(nav.getByRole("button", { name: "Mở rộng tất cả nhóm" }));
-    expect(nav.getAllByRole("list")).toHaveLength(4);
+    expect(nav.getAllByRole("list")).toHaveLength(2);
+    await user.click(nav.getByRole("button", { name: "Thu gọn tất cả nhóm" }));
+    expect(nav.queryAllByRole("list")).toHaveLength(0);
+    await user.click(nav.getByRole("button", { name: "Thu gọn thanh menu" }));
+    expect(nav.queryByRole("button", { name: "Mở rộng tất cả nhóm" })).toBeNull();
   });
 
-  it("dưới lg: sidebar ẩn, cột nội dung co theo cửa sổ, không bề rộng tối thiểu, không tự cuộn ngang; lề hẹp dưới sm", async () => {
-    // jsdom không dàn trang và không áp media query: kiểm lớp quyết định bố cục ở 360px (e2e admin-responsive đo thật).
-    renderWithProviders(
-      <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
-        <AppShell skipLabel="Chuyển tới nội dung chính">
-          <p>Nội dung trang</p>
-        </AppShell>
-      </SessionProvider>,
-    );
-
-    const column = screen.getByTestId("content-column");
-    expect(column).toHaveClass("min-w-0", "flex-1", "flex-col");
-    expect(column.className).not.toMatch(/(^|\s)(min-w-120|overflow-x-auto|overflow-x-scroll)(\s|$)/);
-    expect(column.querySelector(".min-w-120")).toBeNull();
-    const main = screen.getByRole("main");
-    expect(screen.getAllByRole("main")).toHaveLength(1);
-    expect(column).toContainElement(main);
-    expect(main).toHaveAttribute("id", "main");
-    expect(main).toHaveClass("min-w-0", "p-4", "sm:p-6");
-    expect(main).not.toHaveClass("p-6");
-    expect(screen.getByRole("banner")).toHaveClass("px-4", "sm:px-6", "h-14");
-
-    const nav = screen.getByRole("navigation", { name: "Menu chính" });
-    expect(column).not.toContainElement(nav);
-    expect(nav).toHaveClass("hidden", "lg:flex", "w-62", "shrink-0");
-
-    // Lối tắt tới nội dung chính trỏ vào đúng `<main>`.
+  it("remembers the expanded menu and open groups; shortcut ignores editable fields", async () => {
+    const user = userEvent.setup();
+    const matchMedia = window.matchMedia.bind(window);
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...matchMedia(query),
+      matches: query === "(min-width: 801px)",
+    }));
+    const renderPage = () =>
+      renderWithProviders(
+        <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
+          <AppShell skipLabel="Chuyển tới nội dung chính">
+            <input aria-label="Search" />
+          </AppShell>
+        </SessionProvider>,
+      );
+    const view = renderPage();
+    const input = screen.getByRole("textbox");
+    await user.click(input);
+    await user.keyboard("[[");
+    expect(input).toHaveValue("[");
+    expect(screen.getByRole("button", { name: "Mở rộng thanh menu" })).toBeVisible();
+    input.blur();
+    await user.keyboard("[[");
+    await user.click(await screen.findByRole("button", { name: "Người dùng" }));
+    view.unmount();
+    renderPage();
+    expect(await screen.findByRole("link", { name: "Tài khoản" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Thu gọn thanh menu" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Chuyển tới nội dung chính" })).toHaveAttribute("href", "#main");
-    await waitFor(() => screen.getByRole("link", { name: "Bảng điều khiển" }));
+    expect(screen.getByRole("main")).toHaveAttribute("id", "main");
   });
 
-  it("sidebar dính đầu trang, cao hết viewport và tự cuộn khi menu dài hơn", async () => {
-    renderWithProviders(
-      <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
-        <AppShell skipLabel="Chuyển tới nội dung chính">
-          <p>Nội dung trang dài</p>
-        </AppShell>
-      </SessionProvider>,
-    );
-
-    const nav = await waitFor(() => screen.getByRole("navigation", { name: "Menu chính" }));
-    expect(nav).toHaveClass("sticky", "top-0", "h-dvh", "overflow-y-auto", "w-62");
+  it("only fetches and announces the waiting count for a permitted session", async () => {
+    const counts = vi
+      .spyOn(grading, "getGradingItemCounts")
+      .mockResolvedValue({ waiting: 7, inProgress: 1, done: 2, total: 10 });
+    const mount = (permissions: string[]) =>
+      renderWithProviders(
+        <SessionProvider loadSession={async () => ({ ...TEST_ADMIN_SESSION, permissions })}>
+          <AppShell skipLabel="main">Nội dung</AppShell>
+        </SessionProvider>,
+      );
+    const first = mount([]);
+    await screen.findByRole("link", { name: "Bảng điều khiển" });
+    expect(counts).not.toHaveBeenCalled();
+    first.unmount();
+    mount(["GRADING.VIEW", "CATALOG.VIEW"]);
+    const group = await screen.findByRole("button", { name: "Nội dung" });
+    await waitFor(() => expect(group).toHaveAccessibleDescription("7 câu tự luận chờ chấm"));
   });
 
   it("thanh trên ở 360px: breadcrumb chỉ còn trang hiện tại, menu avatar chỉ còn avatar và tên đăng nhập hiện trong menu", async () => {
@@ -233,7 +230,6 @@ describe("AppShell", () => {
 
     const banner = screen.getByRole("banner");
     const menuButton = within(banner).getByRole("button", { name: "Mở menu điều hướng" });
-    expect(menuButton).toHaveClass("lg:hidden");
     expect(menuButton).toHaveAttribute("aria-expanded", "false");
     expect(menuButton).toHaveAttribute("aria-haspopup", "dialog");
     expect(menuButton).not.toHaveAttribute("aria-controls");
@@ -251,8 +247,12 @@ describe("AppShell", () => {
     // Cùng danh sách với sidebar: bốn nhóm, mục đang mở đánh dấu như nhau. Sidebar nằm sau lớp phủ (aria-hidden).
     const drawerNav = within(drawer).getByRole("navigation", { name: "Menu chính" });
     expect(screen.getAllByRole("navigation", { name: "Menu chính" })).toEqual([drawerNav]);
-    expect(within(drawerNav).getAllByRole("list")).toHaveLength(4);
-    expect(within(drawerNav).getByRole("link", { name: "Bảng điều khiển" })).toHaveAttribute("aria-current", "page");
+    expect(within(drawerNav).queryAllByRole("list")).toHaveLength(0);
+    await userEvent.click(within(drawerNav).getByRole("button", { name: "Người dùng" }));
+    expect(within(drawerNav).getByRole("link", { name: "Bảng điều khiển" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     expect(within(drawer).getByText("Thi360 · Quản trị")).toBeInTheDocument();
 
     // jsdom không có router của Next: chặn điều hướng tải lại trang (sau khi handler của React đã chạy).
@@ -314,8 +314,6 @@ describe("AppShell", () => {
 
     expect(screen.queryByRole("navigation", { name: "Vị trí hiện tại" })).not.toBeInTheDocument();
     const trigger = await screen.findByRole("button", { name: "Menu tài khoản" });
-    // jsdom không dàn trang: `justify-end` là thứ giữ menu bên phải khi chỉ còn một phần tử.
-    expect(screen.getByRole("banner")).toHaveClass("justify-end");
     expect(screen.getByRole("banner")).toContainElement(trigger);
   });
 
@@ -332,10 +330,7 @@ describe("AppShell", () => {
     const breadcrumb = await screen.findByRole("navigation", { name: "Vị trí hiện tại" });
     await waitFor(() => expect(breadcrumb).toHaveTextContent("LOP-A"));
     expect(breadcrumb).toHaveTextContent("Người dùng");
-    expect(within(breadcrumb).getByRole("link", { name: "Lớp học" })).toHaveAttribute(
-      "href",
-      "/classes",
-    );
+    expect(within(breadcrumb).getByRole("link", { name: "Lớp học" })).toHaveAttribute("href", "/classes");
     expect(within(breadcrumb).getByText("LOP-A")).toHaveAttribute("aria-current", "page");
 
     rerender(

@@ -1,3 +1,4 @@
+import { clickAdminMenu } from "./helpers/admin-navigation";
 import { expect, type Page, test } from "@playwright/test";
 import { createPlatformApiContext } from "./helpers/platform";
 
@@ -55,7 +56,7 @@ test.describe("Hồ sơ học tập của học viên (UNI-2549)", () => {
       await submitLoginForm(page, username, password);
       await expect(page).toHaveURL(new RegExp(`^${ADMIN_URL}/?$`));
 
-      await page.getByRole("link", { name: "Tài khoản", exact: true }).click();
+      await clickAdminMenu(page, "Tài khoản");
       await expect(page).toHaveURL(`${ADMIN_URL}/users`);
 
       await page.getByLabel("Tìm kiếm").fill("student01");
@@ -165,7 +166,7 @@ test.describe("Hồ sơ học tập của học viên (UNI-2549)", () => {
       await submitLoginForm(page, username, password);
       await expect(page).toHaveURL(new RegExp(`^${ADMIN_URL}/?$`));
 
-      await page.getByRole("link", { name: "Tài khoản", exact: true }).click();
+      await clickAdminMenu(page, "Tài khoản");
       await expect(page).toHaveURL(`${ADMIN_URL}/users`);
 
       await page.getByLabel("Tìm kiếm").fill("student01");

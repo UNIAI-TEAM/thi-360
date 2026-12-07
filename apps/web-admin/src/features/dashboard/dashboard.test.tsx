@@ -57,7 +57,7 @@ describe("DashboardView: bốn trạng thái", () => {
 
   it("lỗi: hiện thông báo và nút Thử lại nạp lại phiên", async () => {
     loadMock.mockRejectedValueOnce(new ApiStatusError(500));
-    loadMock.mockResolvedValueOnce(TEST_ADMIN_SESSION);
+    loadMock.mockResolvedValueOnce({ ...TEST_ADMIN_SESSION, permissions: [] });
     renderDashboard();
 
     const retry = await screen.findByRole("button", { name: "Thử lại" });
@@ -66,8 +66,16 @@ describe("DashboardView: bốn trạng thái", () => {
     expect(await screen.findByRole("heading", { name: "Xin chào, Vận hành" })).toBeInTheDocument();
   });
 
+  it("phiên chỉ có quyền nhật ký được xem nhật ký mà không có báo cáo doanh thu", async () => {
+    loadMock.mockResolvedValue({ ...TEST_ADMIN_SESSION, permissions: ["AUDIT.VIEW"] });
+    renderDashboard();
+    expect(await screen.findByRole("heading", { name: "Nhật ký vận hành" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Sản phẩm bán chạy" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Tiền thu theo ngày" })).not.toBeInTheDocument();
+  });
+
   it("rỗng (không có mục lối tắt nào): chỉ hiện lời chào, không hiện khối Lối tắt", async () => {
-    loadMock.mockResolvedValue(TEST_ADMIN_SESSION);
+    loadMock.mockResolvedValue({ ...TEST_ADMIN_SESSION, permissions: [] });
     renderDashboard();
 
     expect(await screen.findByRole("heading", { name: "Xin chào, Vận hành" })).toBeInTheDocument();

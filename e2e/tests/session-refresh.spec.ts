@@ -1,3 +1,4 @@
+import { clickAdminMenu } from "./helpers/admin-navigation";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 
 const WEB_URL = (process.env.THI360_WEB_URL ?? "http://localhost:3000").replace(/\/+$/, "");
@@ -75,7 +76,7 @@ test.describe("Access token hết hạn: phiên tự làm mới, không tải l�
     const navigation = watchNavigation(page);
     await expireAccessToken(context);
 
-    await page.getByRole("link", { name: "Lớp học", exact: true }).click();
+    await clickAdminMenu(page, "Lớp học");
 
     await expect(page).toHaveURL(`${ADMIN_URL}/classes`);
     await expect(page.getByRole("heading", { level: 1, name: "Lớp học" })).toBeVisible();

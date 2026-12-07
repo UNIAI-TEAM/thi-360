@@ -1,4 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
+import { expandedAdminNavigation, openNavigationGroups } from "./helpers/admin-navigation";
+import { loginAdmin } from "./helpers/editor-qa";
 
 const WEB_URL = (process.env.THI360_WEB_URL ?? "http://localhost:3000").replace(/\/+$/, "");
 const ADMIN_URL = (process.env.THI360_ADMIN_URL ?? "http://localhost:3001").replace(/\/+$/, "");
@@ -48,12 +50,14 @@ async function expectNoHorizontalOverflow(page: Page, label: string) {
       offenders.push(`${name} right=${Math.round(rect.right)}`);
       if (offenders.length >= 5) break;
     }
-    return { scrollWidth: root.scrollWidth, clientWidth: limit, offenders };
+    const main = document.querySelector("main#main")!;
+    return { scrollWidth: root.scrollWidth, clientWidth: limit, mainOverflow: main.scrollWidth - main.clientWidth, offenders };
   });
   expect(
     result.scrollWidth,
     `${label}: trang cuộn ngang (scrollWidth ${result.scrollWidth} > clientWidth ${result.clientWidth}). ${result.offenders.join("; ")}`,
   ).toBeLessThanOrEqual(result.clientWidth);
+  expect(result.mainOverflow, `${label}: vùng main tràn ngang, bảng phải cuộn trong khung riêng`).toBeLessThanOrEqual(1);
 }
 
 /**
@@ -175,7 +179,9 @@ test.describe("Khung admin trên màn hẹp (UNI-2586)", () => {
     expect(box!.width).toBeLessThan(PHONE.width);
 
     // Điều hướng qua ngăn: tới trang mới, ngăn đóng, focus về nút menu.
-    await drawer.getByRole("navigation", { name: "Menu chính" }).getByRole("link", { name: "Tài khoản" }).click();
+    const drawerNav = drawer.getByRole("navigation", { name: "Menu chính" });
+    await openNavigationGroups(drawerNav);
+    await drawerNav.getByRole("link", { name: "Tài khoản" }).click();
     await expect(page).toHaveURL(new RegExp(`^${ADMIN_URL}/users`));
     await expect(drawer).toBeHidden();
     await expect(menuButton).toHaveAttribute("aria-expanded", "false");
@@ -187,6 +193,7 @@ test.describe("Khung admin trên màn hẹp (UNI-2586)", () => {
     // Esc.
     await menuButton.click();
     await expect(drawer).toBeVisible();
+    await openNavigationGroups(drawerNav);
     await expect(drawer.getByRole("link", { name: "Tài khoản" })).toHaveAttribute("aria-current", "page");
     await page.keyboard.press("Escape");
     await expect(drawer).toBeHidden();
@@ -220,16 +227,96 @@ test.describe("Khung admin trên màn hẹp (UNI-2586)", () => {
 test.describe("Khung admin trên màn rộng (UNI-2586)", () => {
   test.use({ viewport: DESKTOP });
 
-  test(`${DESKTOP.width}x${DESKTOP.height}: sidebar cố định hiện, không có nút menu, không cuộn ngang`, async ({ page }) => {
+  test("rail, header và lề nội dung trên dashboard, danh sách và trang lồng nhau", async ({ page }) => {
     await login(page);
     for (const path of SCREENS) {
       await openScreen(page, path);
       const sidebar = page.getByRole("navigation", { name: "Menu chính" });
       await expect(sidebar).toBeVisible();
-      const box = await sidebar.boundingBox();
-      expect(Math.round(box!.width)).toBe(248);
+      await expectDesktopGeometry(page, 64);
       await expect(page.getByRole("button", { name: "Mở menu điều hướng" })).toBeHidden();
       await expectNoHorizontalOverflow(page, path);
     }
   });
+
+  test("menu nổi bằng chuột và bàn phím, giữ nhóm và bề rộng sau điều hướng hoặc tải lại", async ({ page }) => {
+    await loginAdmin(page.context(), "vi");
+    await openScreen(page, "/users");
+    const sidebar = page.getByRole("navigation", { name: "Menu chính" });
+    const users = sidebar.getByRole("button", { name: "Người dùng", exact: true });
+    const accounts = sidebar.getByRole("link", { name: "Tài khoản", exact: true });
+
+    await users.hover();
+    await expect(accounts).toBeVisible();
+    await accounts.hover();
+    await expect(accounts).toHaveAttribute("aria-current", "page");
+    await users.focus();
+    await page.keyboard.press("Escape");
+    await expect(accounts).toBeHidden();
+    await page.keyboard.press("ArrowRight");
+    await expect(accounts).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(users).toBeFocused();
+
+    await page.keyboard.press("[");
+    await expectDesktopGeometry(page, 248);
+    const nav = await expandedAdminNavigation(page);
+    await nav.getByRole("link", { name: "Phân quyền" }).click();
+    await expect(page).toHaveURL(/\/rbac\/roles$/);
+    await page.reload();
+    await expect(nav.getByRole("link", { name: "Phân quyền" })).toHaveAttribute("aria-current", "page");
+    await expectDesktopGeometry(page, 248);
+
+    // The tightest desktop layout keeps its two gutters with a full sidebar beside the RBAC table.
+    await page.setViewportSize({ width: 801, height: 520 });
+    await expectDesktopGeometry(page, 248);
+    await expectNoHorizontalOverflow(page, "/rbac/roles @801, menu mở");
+    const main = page.locator("main#main");
+    await main.hover();
+    await page.mouse.wheel(0, 480);
+    const header = page.getByRole("banner").first();
+    await expect.poll(async () => Math.round((await header.boundingBox())?.y ?? -1)).toBe(0);
+    // Footer stays reachable even if the nested groups overflow their available height.
+    const shrink = nav.getByRole("button", { name: "Thu gọn thanh menu" });
+    await nav.getByRole("button", { name: "Thu gọn tất cả nhóm" }).click();
+    await expect(nav.locator('button[data-nav-row][aria-expanded="true"]')).toHaveCount(0);
+    await nav.getByRole("button", { name: "Mở rộng tất cả nhóm" }).click();
+    const groups = nav.locator("button[data-nav-row][aria-expanded]");
+    expect(await groups.count()).toBeGreaterThan(1);
+    await expect(nav.locator('button[data-nav-row][aria-expanded="false"]')).toHaveCount(0);
+    await nav.getByRole("button", { name: "Thu gọn tất cả nhóm" }).click();
+    await expect(nav.locator('button[data-nav-row][aria-expanded="true"]')).toHaveCount(0);
+    const footerBox = await shrink.boundingBox();
+    expect(footerBox).not.toBeNull();
+    expect(footerBox!.y + footerBox!.height).toBeLessThanOrEqual(520);
+    expect(footerBox!.y).toBeGreaterThan(440);
+    await shrink.click();
+    await expectDesktopGeometry(page, 64);
+
+    for (const width of [1280, 1024, 801, 800, 390]) {
+      await page.setViewportSize({ width, height: 840 });
+      await openScreen(page, "/exams/new");
+      await expect(page.getByRole("main")).toHaveCount(1);
+      await expectNoHorizontalOverflow(page, `/exams/new @${width}`);
+      if (width > 800) await expectDesktopGeometry(page, 64);
+      else await expect(page.getByRole("button", { name: "Mở menu điều hướng" })).toBeVisible();
+    }
+  });
 });
+
+/** Measure the rendered content edge, whether the gutter lives on main or its parent. */
+async function expectDesktopGeometry(page: Page, sidebarWidth: number) {
+  const nav = page.getByRole("navigation", { name: "Menu chính" });
+  await expect.poll(async () => Math.round((await nav.boundingBox())?.width ?? -1)).toBe(sidebarWidth);
+  const box = await nav.boundingBox();
+  const edges = await page.locator("main#main").evaluate(el => {
+    const rect = el.getBoundingClientRect(), style = getComputedStyle(el);
+    return {
+      left: rect.left + parseFloat(style.paddingLeft),
+      right: document.querySelector("header")!.getBoundingClientRect().right - rect.right + parseFloat(style.paddingRight),
+    };
+  });
+  expect(Math.round(edges.left - (box!.x + box!.width))).toBe(32);
+  expect(Math.round(edges.right)).toBe(32);
+  await expect.poll(async () => Math.round((await page.getByRole("banner").first().boundingBox())?.height ?? -1)).toBe(56);
+}

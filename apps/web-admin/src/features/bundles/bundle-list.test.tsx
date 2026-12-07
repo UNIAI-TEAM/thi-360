@@ -147,7 +147,7 @@ describe("BundleListView (AC-5)", () => {
     });
 
     // Search debounce 300ms
-    const search = screen.getByRole("searchbox", { name: "Tìm theo tên hoặc mã bộ đề" });
+    const search = screen.getByRole("searchbox", { name: "Tìm kiếm" });
     await user.type(search, "SP2E");
     await waitFor(
       () => {
@@ -236,7 +236,7 @@ describe("BundleListView (AC-5)", () => {
     expect(await screen.findByText("Bộ đề khôi phục")).toBeInTheDocument();
   });
 
-  it("R1-16/17: nhóm radio trạng thái hỗ trợ roving tabIndex, phím mũi tên và lớp forced-colors", async () => {
+  it("R1-16/17 & UNI-3056: dải trạng thái là nhóm radio thật có legend, phím mũi tên đổi trạng thái", async () => {
     const queries: Record<string, unknown>[] = [];
     fakeApi.get("/api/v1/admin/bundles", (call) => {
       const q = (call.options?.params as { query?: Record<string, unknown> } | undefined)?.query ?? {};
@@ -249,31 +249,26 @@ describe("BundleListView (AC-5)", () => {
 
     await screen.findByText("Bộ đề SP2E khối A00");
 
-    const allRadio = screen.getByRole("radio", { name: "Tất cả" });
-    const draftRadio = screen.getByRole("radio", { name: "Nháp" });
-    const publishedRadio = screen.getByRole("radio", { name: "Đang bán" });
-    const discontinuedRadio = screen.getByRole("radio", { name: "Ngừng bán" });
-
-    expect(allRadio).toHaveAttribute("tabindex", "0");
-    expect(draftRadio).toHaveAttribute("tabindex", "-1");
-    expect(publishedRadio).toHaveAttribute("tabindex", "-1");
-    expect(discontinuedRadio).toHaveAttribute("tabindex", "-1");
-    expect(allRadio).toHaveClass("forced-colors:border-2", "forced-colors:underline");
+    const statusGroup = screen.getByRole("group", { name: "Lọc theo trạng thái bộ đề" });
+    const allRadio = within(statusGroup).getByRole("radio", { name: "Tất cả" });
+    const draftRadio = within(statusGroup).getByRole("radio", { name: "Nháp" });
+    expect(within(statusGroup).getAllByRole("radio")).toHaveLength(4);
+    expect(within(statusGroup).getByRole("radio", { name: "Đang bán" })).not.toBeChecked();
+    expect(within(statusGroup).getByRole("radio", { name: "Ngừng bán" })).not.toBeChecked();
+    expect(allRadio).toBeChecked();
 
     allRadio.focus();
     await user.keyboard("{ArrowRight}");
 
     expect(document.activeElement).toBe(draftRadio);
-    expect(draftRadio).toHaveAttribute("aria-checked", "true");
-    expect(draftRadio).toHaveAttribute("tabindex", "0");
-    expect(allRadio).toHaveAttribute("tabindex", "-1");
+    expect(draftRadio).toBeChecked();
     await waitFor(() => {
       expect(queries.some((q) => q.status === "DRAFT")).toBe(true);
     });
 
     await user.keyboard("{ArrowLeft}");
     expect(document.activeElement).toBe(allRadio);
-    expect(allRadio).toHaveAttribute("aria-checked", "true");
+    expect(allRadio).toBeChecked();
   });
 
   it("R1-21: lỗi tải danh sách kỳ thi để lọc hiện role='alert' kèm Thử lại và khôi phục được", async () => {
@@ -311,7 +306,7 @@ describe("BundleListView (AC-5)", () => {
     renderBundlesUi(<BundleListView />);
 
     await screen.findByText("Bộ đề SP2E khối A00");
-    const search = screen.getByRole("searchbox", { name: "Tìm theo tên hoặc mã bộ đề" });
+    const search = screen.getByRole("searchbox", { name: "Tìm kiếm" });
 
     await user.type(search, "SP2E ");
     await waitFor(

@@ -587,7 +587,7 @@ export function PermissionUsersTab({
             "border-b border-border px-4 py-3 @xl:flex @xl:flex-wrap @xl:items-end",
           )}
         >
-          <label className="col-span-full flex flex-col gap-1.5 text-caption text-text-muted @xl:min-w-[200px] @xl:flex-[2_1_220px]">
+          <label className="col-span-full flex flex-col gap-1.5 text-caption text-text-muted @xl:max-w-[300px] @xl:min-w-[200px] @xl:flex-[2_1_220px]">
             <span>{t("permissionUsers.filterSearchLabel")}</span>
             <Input
               type="search"

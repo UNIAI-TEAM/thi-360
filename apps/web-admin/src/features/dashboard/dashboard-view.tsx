@@ -41,7 +41,7 @@ export function DashboardView() {
     );
   }
 
-  if (["ATTEMPT.VIEW", "ORDER.VIEW", "GRADING.VIEW"].some((code) => permissions.has(code))) {
+  if (["ATTEMPT.VIEW", "ORDER.VIEW", "GRADING.VIEW", "AUDIT.VIEW"].some((code) => permissions.has(code))) {
     return <OperationsDashboard permissions={permissions} />;
   }
 

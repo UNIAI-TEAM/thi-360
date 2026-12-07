@@ -1,3 +1,4 @@
+import { expandedAdminNavigation } from "./helpers/admin-navigation";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import {
@@ -863,7 +864,7 @@ test.describe("FA-4 Hàng chờ chấm tự luận & vận hành lượt thi", (
       // 1) Tài khoản chỉ có GRADING.VIEW
       const roPage = await roCtx.newPage();
       await roPage.goto(`${ADMIN_URL}/grading`);
-      const nav = roPage.getByRole("navigation", { name: "Menu chính" });
+      const nav = await expandedAdminNavigation(roPage);
       await expect(nav.getByRole("link", { name: "Chấm tự luận" })).toBeVisible();
       await expect(nav.getByRole("link", { name: "Lượt thi" })).toHaveCount(0);
 
@@ -888,7 +889,7 @@ test.describe("FA-4 Hàng chờ chấm tự luận & vận hành lượt thi", (
       const noPage = await noCtx.newPage();
       await noPage.goto(`${ADMIN_URL}/grading`);
       await expect(noPage.getByRole("heading", { name: "Bạn không có quyền vào trang này" })).toBeVisible();
-      const noNav = noPage.getByRole("navigation", { name: "Menu chính" });
+      const noNav = await expandedAdminNavigation(noPage);
       await expect(noNav.getByRole("link", { name: "Chấm tự luận" })).toHaveCount(0);
       await expect(noNav.getByRole("link", { name: "Lượt thi" })).toHaveCount(0);
 
@@ -918,7 +919,7 @@ test.describe("FA-4 Hàng chờ chấm tự luận & vận hành lượt thi", (
       const page = await opsCtx.newPage();
 
       await page.goto(`${ADMIN_URL}/attempts`);
-      const nav = page.getByRole("navigation", { name: "Menu chính" });
+      const nav = await expandedAdminNavigation(page);
       await expect(nav.getByRole("link", { name: "Lượt thi" })).toBeVisible();
       await expect(nav.getByRole("link", { name: "Chấm tự luận" })).toHaveCount(0);
 

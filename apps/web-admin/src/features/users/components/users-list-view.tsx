@@ -46,6 +46,7 @@ import {
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
 import { CLASSES_QUERY_KEYS } from "@/features/classes/api";
 import { Can } from "@/features/session/can";
@@ -554,119 +555,116 @@ function UsersListContent({
         <form
           aria-label={t("filters.ariaLabel")}
           onSubmit={(event) => event.preventDefault()}
-          className={FILTER_FORM}
+          className="flex flex-col gap-3"
         >
-          <FormField label={t("filters.searchLabel")} className={FILTER_SEARCH}>
-            {(controlProps) => (
-              <Input
-                {...controlProps}
-                ref={searchInputRef}
-                type="search"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                leadingIcon={<Search />}
-                value={searchInput}
-                onChange={(event) => setSearchInput(event.target.value)}
-                placeholder={t("filters.searchPlaceholder")}
-              />
-            )}
-          </FormField>
-
-          <FormField label={t("filters.sourceLabel")} className={cn(FILTER_SELECT, "@3xl:min-w-36")}>
-            {(controlProps) => (
-              <Select
-                {...controlProps}
-                value={source}
-                onValueChange={(value) => {
-                  setSource(value as SourceFilter);
-                  setPage(1);
-                }}
-                options={sourceOptions}
-              />
-            )}
-          </FormField>
-
-          <FormField label={t("filters.statusLabel")} className={cn(FILTER_SELECT, "@3xl:min-w-36")}>
-            {(controlProps) => (
-              <Select
-                {...controlProps}
-                value={status}
-                onValueChange={(value) => {
-                  setStatus(value as StatusFilter);
-                  setPage(1);
-                }}
-                options={statusOptions}
-              />
-            )}
-          </FormField>
-
-          {canViewRoles && (
-            <FormField label={t("filters.roleLabel")} className={cn(FILTER_SELECT, "@3xl:min-w-40")}>
+          <StatusFilterTabs
+            legend={t("filters.statusLabel")}
+            options={statusOptions}
+            value={status}
+            onChange={(value) => {
+              setStatus(value as StatusFilter);
+              setPage(1);
+            }}
+          />
+          <div className={FILTER_FORM}>
+            <FormField label={t("filters.searchLabel")} className={FILTER_SEARCH}>
               {(controlProps) => (
-                <Select
+                <Input
                   {...controlProps}
-                  value={roleId}
-                  onValueChange={(value) => {
-                    setRoleId(value);
-                    setPage(1);
-                  }}
-                  options={roleOptions}
+                  ref={searchInputRef}
+                  type="search"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  leadingIcon={<Search />}
+                  value={searchInput}
+                  onChange={(event) => setSearchInput(event.target.value)}
+                  placeholder={t("filters.searchPlaceholder")}
                 />
               )}
             </FormField>
-          )}
 
-          {canViewClasses && (
-            <FormField label={t("filters.classLabel")} className={cn(FILTER_SELECT, "@3xl:min-w-44")}>
+            <FormField label={t("filters.sourceLabel")} className={cn(FILTER_SELECT, "@3xl:min-w-36")}>
               {(controlProps) => (
                 <Select
                   {...controlProps}
-                  value={classId}
+                  value={source}
                   onValueChange={(value) => {
-                    setClassId(value);
+                    setSource(value as SourceFilter);
                     setPage(1);
                   }}
-                  options={classOptions}
+                  options={sourceOptions}
                 />
               )}
             </FormField>
-          )}
 
-          <div className={FILTER_TOGGLES}>
-            <div className="flex min-h-10 items-center gap-2">
-              <Checkbox
-                id={neverLoggedInId}
-                checked={neverLoggedIn}
-                onCheckedChange={(checked) => {
-                  setNeverLoggedIn(checked === true);
-                  setPage(1);
-                }}
-              />
-              <Label htmlFor={neverLoggedInId} className="cursor-pointer font-normal text-text">
-                {t("filters.neverLoggedIn")}
-              </Label>
-            </div>
-
-            <div className="flex min-h-10 items-center gap-2">
-              <Checkbox
-                id={includeDeletedId}
-                checked={includeDeleted}
-                onCheckedChange={(checked) => {
-                  setIncludeDeleted(checked === true);
-                  setPage(1);
-                }}
-              />
-              <Label htmlFor={includeDeletedId} className="cursor-pointer font-normal text-text">
-                {t("filters.includeDeleted")}
-              </Label>
-            </div>
-
-            {hasActiveFilters && (
-              <Button type="button" variant="secondary" size="sm" onClick={resetFilters}>
-                {t("filters.clear")}
-              </Button>
+            {canViewRoles && (
+              <FormField label={t("filters.roleLabel")} className={cn(FILTER_SELECT, "@3xl:min-w-40")}>
+                {(controlProps) => (
+                  <Select
+                    {...controlProps}
+                    value={roleId}
+                    onValueChange={(value) => {
+                      setRoleId(value);
+                      setPage(1);
+                    }}
+                    options={roleOptions}
+                  />
+                )}
+              </FormField>
             )}
+
+            {canViewClasses && (
+              <FormField label={t("filters.classLabel")} className={cn(FILTER_SELECT, "@3xl:min-w-44")}>
+                {(controlProps) => (
+                  <Select
+                    {...controlProps}
+                    value={classId}
+                    onValueChange={(value) => {
+                      setClassId(value);
+                      setPage(1);
+                    }}
+                    options={classOptions}
+                  />
+                )}
+              </FormField>
+            )}
+
+            <div className={FILTER_TOGGLES}>
+              <div className="flex min-h-10 items-center gap-2">
+                <Checkbox
+                  id={neverLoggedInId}
+                  checked={neverLoggedIn}
+                  onCheckedChange={(checked) => {
+                    setNeverLoggedIn(checked === true);
+                    setPage(1);
+                  }}
+                />
+                <Label htmlFor={neverLoggedInId} className="cursor-pointer font-normal text-text">
+                  {t("filters.neverLoggedIn")}
+                </Label>
+              </div>
+
+              <div className="flex min-h-10 items-center gap-2">
+                <Checkbox
+                  id={includeDeletedId}
+                  checked={includeDeleted}
+                  onCheckedChange={(checked) => {
+                    setIncludeDeleted(checked === true);
+                    setPage(1);
+                  }}
+                />
+                <Label htmlFor={includeDeletedId} className="cursor-pointer font-normal text-text">
+                  {t("filters.includeDeleted")}
+                </Label>
+              </div>
+
+              {hasActiveFilters && (
+                <Button type="button" variant="secondary" size="sm" onClick={resetFilters}>
+                  {t("filters.clear")}
+                </Button>
+              )}
+            </div>
           </div>
         </form>
       </Card>

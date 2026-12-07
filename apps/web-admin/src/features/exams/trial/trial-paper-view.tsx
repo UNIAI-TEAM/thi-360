@@ -224,7 +224,7 @@ export function TrialPaperView({
       style={headerHeight > 0 ? ({ "--attempt-sticky-top": `${headerHeight + 16}px` } as CSSProperties) : undefined}
       className="@container flex flex-col gap-5"
     >
-      <header ref={headerRef} className="sticky top-0 z-20 -mx-4 border-b border-border bg-surface/95 px-4 py-3 backdrop-blur-xs sm:-mx-6 sm:px-6">
+      <header ref={headerRef} className="sticky top-0 z-20 -mx-[var(--gutter,1rem)] border-b border-border bg-surface/95 px-[var(--gutter,1rem)] py-3 backdrop-blur-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             <Button

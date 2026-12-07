@@ -6,20 +6,23 @@ import {
   DrawerHeader,
   DrawerTitle,
   IconButton,
+  DrawerFooter,
+  Button,
 } from "@thi360/ui";
-import { Menu } from "lucide-react";
+import { Menu, PanelLeftClose } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useState } from "react";
-import { BrandMark, NavigationGroups } from "./sidebar";
+import styles from "./shell.module.css";
+import { BrandMark, GroupToggle, NavigationGroups } from "./sidebar";
 
-/** Cùng ngưỡng `lg` của Tailwind (64rem = 1024px): từ đây sidebar cố định thay cho ngăn menu. */
-const PERSISTENT_SIDEBAR_QUERY = "(min-width: 64rem)";
+/** Keep in sync with the desktop layout in shell.module.css. */
+const PERSISTENT_SIDEBAR_QUERY = "(min-width: 801px)";
 
 /**
- * Nút mở menu ở đầu thanh trên và ngăn menu trượt từ trái, chỉ dùng dưới `lg` (DESIGN 5.8). Ngăn menu dùng lại
+ * Nút mở menu ở đầu thanh trên và ngăn menu trượt từ trái, chỉ dùng tới 800px (DESIGN 5.8). Ngăn menu dùng lại
  * danh sách của sidebar. Đóng khi bấm một mục, khi đổi trang, bằng Esc, bấm nền mờ hoặc nút ×; `Drawer` của kit
- * trả focus về nút mở. Cửa sổ nới rộng tới `lg` khi ngăn đang mở thì ngăn tự đóng, vì sidebar đã hiện.
+ * trả focus về nút mở. Cửa sổ nới rộng qua 800px khi ngăn đang mở thì ngăn tự đóng, vì sidebar đã hiện.
  */
 export function NavDrawer() {
   const t = useTranslations("shell");
@@ -58,22 +61,31 @@ export function NavDrawer() {
         aria-controls={open ? contentId : undefined}
         onClick={() => onOpenChange(true)}
         // Màn cảm ứng: nút nhìn 40px, vùng bấm nới ra 44×44 bằng phần tử giả (DESIGN mục 8).
-        className="relative pointer-coarse:after:absolute pointer-coarse:after:-inset-0.5 lg:hidden"
+        className={
+          styles.mobileLauncher + " relative pointer-coarse:after:absolute pointer-coarse:after:-inset-0.5"
+        }
       />
       <DrawerContent
         id={contentId}
         side="left"
         closeLabel={t("navDrawer.close")}
         aria-describedby={undefined}
-        className="max-w-72 px-3 py-4 sm:px-3 sm:py-4"
+        className="max-w-62 px-3 py-4 sm:px-3 sm:py-4"
       >
         <DrawerHeader className="pb-2">
           <DrawerTitle className="sr-only">{t("navDrawer.title")}</DrawerTitle>
           <BrandMark />
         </DrawerHeader>
-        <nav aria-label={t("menuLabel")} className="flex flex-col gap-0.5">
-          <NavigationGroups onNavigate={() => setOpen(false)} />
+        <nav aria-label={t("menuLabel")} className={styles.drawerNav}>
+          <NavigationGroups drawer onNavigate={() => setOpen(false)} />
         </nav>
+        <DrawerFooter>
+          <Button variant="secondary" size="sm" onClick={() => setOpen(false)}>
+            <PanelLeftClose aria-hidden />
+            {t("closeLabel")}
+          </Button>
+          <GroupToggle />
+        </DrawerFooter>
       </DrawerContent>
     </Drawer>
   );

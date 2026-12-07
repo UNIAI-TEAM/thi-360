@@ -12,6 +12,7 @@ import {
 import { ChevronDown, ChevronRight, ChevronUp, Network, Search, SlidersHorizontal, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
+import { StatusFilterTabs, type StatusFilterOption } from "@/components/list-filter/status-filter-tabs";
 import { KnowledgePickerDialog } from "@/features/content/components/knowledge-picker-dialog";
 import { indexKnowledge } from "@/features/content/knowledge-tree";
 import { useReferenceLookup } from "@/features/content/queries";
@@ -71,7 +72,6 @@ export function QuestionFiltersBar({
   const contentT = useTranslations("content");
   const format = useFormatter();
   const lookup = useReferenceLookup(reference);
-  const statusName = useId();
   const solutionName = useId();
   const advancedId = useId();
   const chipsRef = useRef<HTMLDivElement>(null);
@@ -199,7 +199,7 @@ export function QuestionFiltersBar({
     requestAnimationFrame(() => searchRef.current?.focus());
   }
 
-  const statusOptions: Array<{ value: QuestionStatus | null; label: string; count: number | undefined }> = [
+  const statusOptions: Array<StatusFilterOption<QuestionStatus | null>> = [
     { value: null, label: t("statusAll"), count: counts?.total },
     ...QUESTION_STATUSES.map((status) => ({
       value: status,
@@ -212,42 +212,12 @@ export function QuestionFiltersBar({
     <search className="block">
       <Card padding="md" className="@container">
         <form aria-label={t("ariaLabel")} onSubmit={(event) => event.preventDefault()} className="flex flex-col gap-3">
-          <fieldset className="m-0 min-w-0 border-0 p-0">
-            <legend className="sr-only">{t("statusLegend")}</legend>
-            <div className="-m-1 flex max-w-[calc(100%+0.5rem)] overflow-x-auto p-1 [scrollbar-width:thin]">
-              <div className="flex w-fit gap-1 rounded-lg bg-subtle p-1">
-                {statusOptions.map((option) => (
-                  <label key={option.value ?? "all"} className="relative shrink-0 cursor-pointer">
-                    <input
-                      type="radio"
-                      name={statusName}
-                      value={option.value ?? ""}
-                      checked={filters.status === option.value}
-                      onChange={() => onChange({ status: option.value })}
-                      className="peer sr-only"
-                    />
-                    <span
-                      className={cn(
-                        "relative flex h-10 items-center gap-2 rounded-md px-3.5 text-label font-medium whitespace-nowrap text-text-muted",
-                        "transition-colors duration-150 motion-reduce:transition-none hover:text-text",
-                        "peer-checked:bg-surface peer-checked:text-primary-text peer-checked:shadow-sm",
-                        // Gạch chân ở mục đang chọn: không chỉ dựa vào màu (như Tabs kiểu segmented).
-                        "after:pointer-events-none after:absolute after:inset-x-3 after:bottom-1 peer-checked:after:border-b-2 peer-checked:after:border-current",
-                        "peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary-text",
-                      )}
-                    >
-                      {option.label}
-                      {option.count !== undefined && (
-                        <span className="rounded-full bg-neutral-bg px-2 text-caption text-neutral tabular-nums">
-                          {format.number(option.count)}
-                        </span>
-                      )}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </div>
-          </fieldset>
+          <StatusFilterTabs
+            legend={t("statusLegend")}
+            options={statusOptions}
+            value={filters.status}
+            onChange={(status) => onChange({ status })}
+          />
 
           <div className={FILTER_FORM}>
             <FormField label={t("search")} className={FILTER_SEARCH}>

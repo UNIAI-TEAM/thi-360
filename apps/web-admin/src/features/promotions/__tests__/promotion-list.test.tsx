@@ -104,21 +104,23 @@ describe("PromotionListView (AC-1, AC-7, AC-13, AC-14)", () => {
     const rows = screen.getAllByRole("row");
     expect(within(rows.find((r) => within(r).queryByText("Tự động HSA"))!).getByText("Tự động")).toBeInTheDocument();
     expect(within(rows.find((r) => within(r).queryByText("Voucher Tháng 11"))!).getByText("Mã ưu đãi")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Tất cả loại" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("combobox", { name: "Loại khuyến mãi" })).toHaveTextContent("Tất cả loại");
     expect(screen.getByRole("link", { name: "Tạo khuyến mãi" })).toHaveAttribute("href", "/promotions/new");
     const firstQuery = (fakeApi.calls[0]?.options?.params as { query?: Record<string, unknown> })?.query ?? {};
     expect(firstQuery).toMatchObject({ page: 0, size: 20 });
     expect(firstQuery.kind).toBeUndefined();
 
     // Lọc nhanh Tự động
-    await user.click(screen.getByRole("radio", { name: "Tự động" }));
+    await user.click(screen.getByRole("combobox", { name: "Loại khuyến mãi" }));
+    await user.click(await screen.findByRole("option", { name: "Tự động" }));
     await waitFor(() => expect(screen.queryByText("Voucher Tháng 11")).not.toBeInTheDocument());
     expect(screen.getByText("Tự động HSA")).toBeInTheDocument();
     expect(mockReplace).toHaveBeenLastCalledWith("/promotions?kind=AUTO", { scroll: false });
     expect(screen.getByRole("link", { name: "Tạo khuyến mãi" })).toHaveAttribute("href", "/promotions/new?kind=AUTO");
 
     // Lọc nhanh theo mã
-    await user.click(screen.getByRole("radio", { name: "Mã ưu đãi" }));
+    await user.click(screen.getByRole("combobox", { name: "Loại khuyến mãi" }));
+    await user.click(await screen.findByRole("option", { name: "Mã ưu đãi" }));
     expect(await screen.findByText("Voucher Tháng 11")).toBeInTheDocument();
     expect(screen.queryByText("Tự động HSA")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Tạo voucher" })).toHaveAttribute("href", "/promotions/new?kind=VOUCHER");
@@ -134,7 +136,7 @@ describe("PromotionListView (AC-1, AC-7, AC-13, AC-14)", () => {
     });
 
     // Tìm kiếm debounce 300ms, xóa rỗng gửi ngay (0ms)
-    const searchInput = screen.getByRole("textbox", { name: "Tìm khuyến mãi theo tên hoặc mã" });
+    const searchInput = screen.getByRole("searchbox", { name: "Tìm kiếm" });
     const countBeforeSearch = fakeApi.calls.length;
     vi.useFakeTimers();
     fireEvent.change(searchInput, { target: { value: "NOV" } });
@@ -495,7 +497,7 @@ describe("PromotionListView (AC-1, AC-7, AC-13, AC-14)", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(screen.getByText("KM trang 1")).toBeInTheDocument();
     });
-    const searchInput = screen.getByRole("textbox", { name: "Tìm khuyến mãi theo tên hoặc mã" });
+    const searchInput = screen.getByRole("searchbox", { name: "Tìm kiếm" });
     expect(searchInput).toHaveFocus();
   });
 
@@ -507,11 +509,11 @@ describe("PromotionListView (AC-1, AC-7, AC-13, AC-14)", () => {
     renderWithPermissions(<PromotionListView />);
 
     expect(await screen.findByText("Không có kết quả phù hợp")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Mã ưu đãi" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("combobox", { name: "Loại khuyến mãi" })).toHaveTextContent("Mã ưu đãi");
     expect(fakeApi.calls[0]?.options).toMatchObject({ params: { query: { kind: "VOUCHER" } } });
 
     await user.click(screen.getByRole("button", { name: "Xóa bộ lọc" }));
-    expect(screen.getByRole("radio", { name: "Tất cả loại" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("combobox", { name: "Loại khuyến mãi" })).toHaveTextContent("Tất cả loại");
     expect(mockReplace).toHaveBeenLastCalledWith("/promotions", { scroll: false });
     await waitFor(() => {
       const q = (fakeApi.calls.at(-1)?.options?.params as { query?: Record<string, unknown> })?.query ?? {};
@@ -532,7 +534,7 @@ describe("PromotionListView (AC-1, AC-7, AC-13, AC-14)", () => {
     expect(screen.queryByRole("link", { name: "Tạo khuyến mãi" })).not.toBeInTheDocument();
   });
 
-  it("R1-13/R1-19 & R1-38 & R1-43 & R1-55: hủy debounce khi đổi loại, xử lý mất mạng, phím mũi tên radiogroup và xóa liveMessage", async () => {
+  it("R1-13/R1-19 & R1-38 & R1-43 & R1-55: hủy debounce khi đổi loại, xử lý mất mạng, phím mũi tên dải trạng thái và xóa liveMessage", async () => {
     fakeApi.get(PROMO_LIST_PATH, (call) => {
       const q = (call.options?.params as { query?: Record<string, unknown> })?.query ?? {};
       return ok(
@@ -568,13 +570,14 @@ describe("PromotionListView (AC-1, AC-7, AC-13, AC-14)", () => {
     const allRadio = screen.getByRole("radio", { name: "Tất cả" });
     allRadio.focus();
     await user.keyboard("{ArrowRight}");
-    expect(screen.getByRole("radio", { name: "Đang chạy" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "Đang chạy" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "Đang chạy" })).toHaveFocus();
 
     // 3) R1-13/R1-19: Gõ từ khóa rồi đổi loại khuyến mãi ngay trước 300ms không bị bắn 2 đợt hoặc kẹt timer cũ
-    const searchInput = screen.getByRole("textbox", { name: "Tìm khuyến mãi theo tên hoặc mã" });
+    const searchInput = screen.getByRole("searchbox", { name: "Tìm kiếm" });
     await user.type(searchInput, "ABC");
-    await user.click(screen.getByRole("radio", { name: "Mã ưu đãi" }));
+    await user.click(screen.getByRole("combobox", { name: "Loại khuyến mãi" }));
+    await user.click(await screen.findByRole("option", { name: "Mã ưu đãi" }));
     expect(await screen.findByText("Voucher ABC")).toBeInTheDocument();
 
     const voucherCalls = fakeApi.calls.filter(

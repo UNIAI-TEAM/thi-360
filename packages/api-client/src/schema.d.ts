@@ -9058,6 +9058,18 @@ export interface components {
             /** @description Rỗng khi tài khoản chưa có bài nào */
             items: components["schemas"]["MyExamCard"][];
         };
+        OldestWaitingSince: {
+            /** Format: date-time */
+            duplicateUnrefunded?: string;
+            /** Format: date-time */
+            lateSuccessPending?: string;
+            /** Format: date-time */
+            paidUnfulfilled?: string;
+            /** Format: date-time */
+            paymentUnknownOver24h?: string;
+            /** Format: date-time */
+            refundUnknown?: string;
+        };
         /** @description Nhóm tự luận tạm bỏ qua: tên và điểm phần đó đã mang (TM 10.1, 2B K1) */
         OmittedEssayGroup: {
             name: string;
@@ -9089,6 +9101,7 @@ export interface components {
             lateSuccessPending: number;
             /** Format: int64 */
             needsReview: number;
+            oldestWaitingSince?: components["schemas"]["OldestWaitingSince"];
             /** Format: int64 */
             paidUnfulfilled: number;
             /** Format: int64 */

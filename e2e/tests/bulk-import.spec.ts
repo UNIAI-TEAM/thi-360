@@ -1,3 +1,4 @@
+import { clickAdminMenu, expandedAdminNavigation } from "./helpers/admin-navigation";
 import { expect, type Page, test } from "@playwright/test";
 import { createPlatformApiContext } from "./helpers/platform";
 
@@ -191,7 +192,7 @@ test.describe("Cấp tài khoản hàng loạt (UNI-2548)", () => {
       await submitLoginForm(page, "platform", PLATFORM_PASSWORD);
       await expect(page).toHaveURL(new RegExp(`^${ADMIN_URL}/?$`));
 
-      await page.getByRole("link", { name: "Tài khoản", exact: true }).click();
+      await clickAdminMenu(page, "Tài khoản");
       await expect(page).toHaveURL(`${ADMIN_URL}/users`);
 
       await page.getByRole("link", { name: "Cấp hàng loạt" }).click();
@@ -206,7 +207,7 @@ test.describe("Cấp tài khoản hàng loạt (UNI-2548)", () => {
         "/users",
       );
 
-      const mainNav = page.getByRole("navigation", { name: "Menu chính" });
+      const mainNav = await expandedAdminNavigation(page);
       await expect(mainNav.getByRole("link", { name: "Tài khoản", exact: true })).toHaveAttribute(
         "aria-current",
         "page",
@@ -341,7 +342,7 @@ test.describe("Cấp tài khoản hàng loạt (UNI-2548)", () => {
       await submitLoginForm(page, viewerUsername, viewerPassword);
       await expect(page).toHaveURL(new RegExp(`^${ADMIN_URL}/?$`));
 
-      await page.getByRole("link", { name: "Tài khoản", exact: true }).click();
+      await clickAdminMenu(page, "Tài khoản");
       await expect(page).toHaveURL(`${ADMIN_URL}/users`);
       await expect(page.getByRole("link", { name: "Cấp hàng loạt" })).toHaveCount(0);
 

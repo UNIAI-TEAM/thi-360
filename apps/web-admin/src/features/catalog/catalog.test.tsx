@@ -952,21 +952,14 @@ describe("CatalogView: bảng giá trị chọn cột theo bề rộng thẻ (VI
     }
   });
 
-  it("thẻ hẹp: ô tìm kiếm hết chiều ngang, ô chọn trạng thái trong lưới hai cột (một cột dưới 300px)", async () => {
+  it("thanh lọc: dải trạng thái ở trên, ô tìm kiếm hết chiều ngang khi thẻ hẹp và tối đa 300px khi rộng (UNI-3056)", async () => {
     renderCatalog({ search: "group=SUBJECT" });
     const filters = await screen.findByRole("search", { name: viMessages.catalog.filterFormLabel });
-    expect(filters).toHaveClass(
-      "grid",
-      "grid-cols-1",
-      "@min-[300px]:grid-cols-2",
-      "@min-[416px]:flex",
-      "@min-[416px]:flex-wrap",
-    );
+    const statusGroup = within(filters).getByRole("group", { name: "Trạng thái" });
+    expect(within(statusGroup).getByRole("radio", { name: "Mọi trạng thái" })).toBeChecked();
+    expect(within(statusGroup).getAllByRole("radio")).toHaveLength(3);
     const searchBox = within(filters).getByRole("searchbox", { name: "Tìm theo mã hoặc tên" });
-    expect(searchBox.closest(".col-span-full")).not.toBeNull();
-    const status = within(filters).getByRole("combobox", { name: /Trạng thái/ });
-    expect(status.parentElement).toHaveClass("min-w-0", "@min-[416px]:w-45");
-    expect(status.parentElement).not.toHaveClass("w-45");
+    expect(searchBox.parentElement?.parentElement).toHaveClass("w-full", "@min-[416px]:max-w-[300px]");
   });
 
   it("vùng nội dung hẹp: danh sách nhóm thu thành ô chọn, chọn nhóm khác đổi thẻ giá trị", async () => {

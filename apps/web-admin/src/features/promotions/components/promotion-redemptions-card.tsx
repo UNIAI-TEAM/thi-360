@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   EmptyState,
+  FormField,
   Input,
   ListCard,
   Pagination,
@@ -19,6 +20,9 @@ import { Search, Ticket, WifiOff, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo } from "react";
 
+import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
+import { FILTER_FORM, FILTER_SEARCH } from "@/features/users/components/list-filters";
+
 import { formatPromotionDateTime } from "../datetime";
 import { resolvePromotionErrorMessage } from "../errors";
 import { formatVnd } from "../format";
@@ -27,7 +31,6 @@ import type {
   PromotionRedemptionView,
   RedemptionStateFilter,
 } from "../types";
-import { handleRadioGroupKeyDown } from "./radio-group-key";
 
 const REDEMPTION_FILTERS: readonly RedemptionStateFilter[] = [
   "ALL",
@@ -219,71 +222,51 @@ export function PromotionRedemptionsCard({
 
   return (
     <Card className="overflow-hidden p-0">
-      <div className="flex flex-col gap-3 border-b border-border p-5">
+      <div className="@container flex flex-col gap-3 border-b border-border p-5">
         <div className="flex flex-col gap-1">
           <h2 className="text-title font-semibold text-text">{t("redemptions.title")}</h2>
           <p className="text-caption text-text-muted">{t("redemptions.description")}</p>
         </div>
 
-        <div className="flex flex-col gap-3">
-          <div className="relative w-full max-w-md">
-            <Search
-              aria-hidden
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-muted"
-            />
-            <Input
-              value={searchInput}
-              onChange={(event) => onSearchInputChange(event.target.value)}
-              placeholder={t("redemptions.searchPlaceholder")}
-              aria-label={t("redemptions.searchAria")}
-              className="pr-9 pl-9"
-            />
-            {searchInput && (
-              <button
-                type="button"
-                aria-label={t("actions.clearSearch")}
-                onClick={() => onSearchInputChange("")}
-                className={cn(
-                  "absolute top-1/2 right-2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-text-muted hover:bg-subtle hover:text-text pointer-coarse:after:absolute pointer-coarse:after:-inset-2",
-                  focusRing,
-                )}
-              >
-                <X aria-hidden className="size-4" />
-              </button>
-            )}
-          </div>
+        <StatusFilterTabs
+          legend={t("redemptions.columns.state")}
+          options={REDEMPTION_FILTERS.map((option) => ({
+            value: option,
+            label: t(`redemptions.filters.${option}`),
+          }))}
+          value={stateFilter}
+          onChange={onStateFilterChange}
+        />
 
-          <div
-            role="radiogroup"
-            aria-label={t("redemptions.columns.state")}
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            {REDEMPTION_FILTERS.map((option, index) => {
-              const selected = stateFilter === option;
-              return (
-                <button
-                  key={option}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  tabIndex={selected ? 0 : -1}
-                  onClick={() => onStateFilterChange(option)}
-                  onKeyDown={(event) =>
-                    handleRadioGroupKeyDown(event, REDEMPTION_FILTERS, index, onStateFilterChange)
-                  }
-                  className={cn(
-                    "relative inline-flex h-8 items-center rounded-full border px-3 text-caption font-medium transition-colors duration-150 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 motion-reduce:transition-none",
-                    selected
-                      ? "border-primary-fill bg-primary-fill text-on-primary"
-                      : "border-border bg-surface text-text-secondary hover:bg-subtle",
-                    focusRing,
-                  )}
-                >
-                  {t(`redemptions.filters.${option}`)}
-                </button>
-              );
-            })}
-          </div>
+        <div className={FILTER_FORM}>
+          <FormField label={t("list.searchLabel")} className={FILTER_SEARCH}>
+            {(controlProps) => (
+              <div className="relative">
+                <Input
+                  {...controlProps}
+                  type="search"
+                  leadingIcon={<Search />}
+                  value={searchInput}
+                  onChange={(event) => onSearchInputChange(event.target.value)}
+                  placeholder={t("redemptions.searchPlaceholder")}
+                  className={cn(searchInput && "pr-9")}
+                />
+                {searchInput && (
+                  <button
+                    type="button"
+                    aria-label={t("actions.clearSearch")}
+                    onClick={() => onSearchInputChange("")}
+                    className={cn(
+                      "absolute top-1/2 right-2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-text-muted hover:bg-subtle hover:text-text pointer-coarse:after:absolute pointer-coarse:after:-inset-2",
+                      focusRing,
+                    )}
+                  >
+                    <X aria-hidden className="size-4" />
+                  </button>
+                )}
+              </div>
+            )}
+          </FormField>
         </div>
       </div>
 

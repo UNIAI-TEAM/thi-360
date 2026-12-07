@@ -1,3 +1,4 @@
+import { expandedAdminNavigation } from "./helpers/admin-navigation";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { deflateSync } from "node:zlib";
 import { adminApi, ADMIN_URL, loginAdmin, RUN_ID, tinyPng, WEB_URL, type AdminApi } from "./helpers/editor-qa";
@@ -315,10 +316,10 @@ test.describe("FA-1: tab Thông tin bán", () => {
       await expect(page).toHaveURL(new RegExp(`^${ADMIN_URL}/?$`));
 
       // Menu: Bài thi và Bộ đề (cùng quyền EXAM.VIEW, thuộc nhóm Thương mại) hiện; các mục không có quyền vẫn ẩn.
-      const menu = page.getByRole("navigation", { name: "Menu chính" });
+      const menu = await expandedAdminNavigation(page);
       await expect(menu.getByRole("link", { name: "Bài thi" })).toBeVisible();
       await expect(menu.getByRole("link", { name: "Bộ đề" })).toBeVisible();
-      await expect(menu.getByText("Thương mại", { exact: true })).toBeVisible();
+      await expect(menu.getByRole("link", { name: "Bộ đề" })).toHaveAttribute("href", "/bundles");
       for (const hidden of ["Khuyến mãi", "Đơn hàng", "Lượt thi"]) {
         await expect(menu.getByRole("link", { name: hidden })).toHaveCount(0);
       }

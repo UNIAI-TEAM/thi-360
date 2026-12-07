@@ -36,7 +36,6 @@ import {
   ListCardTitleButton,
   LiveStatus,
   Pagination,
-  Select,
   Skeleton,
   StatusChip,
   Tooltip,
@@ -61,6 +60,7 @@ import {
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Fragment, type CSSProperties, type ReactNode, useCallback, useMemo } from "react";
+import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import type { CatalogGroupResponse, CatalogItemResponse, CatalogStatus } from "../api";
 import { useCatalogDndAccessibility, useCatalogSortableAttributes } from "../dnd-accessibility";
 import { useInlineOverflow } from "../scroll-region";
@@ -293,7 +293,7 @@ export function SimpleItemsPanel({
     onDragEnd: handleDragEnd,
   };
 
-  const statusOptions = [
+  const statusOptions: Array<{ value: StatusFilter; label: string }> = [
     { value: "ALL", label: t("allStatuses") },
     { value: "ACTIVE", label: t("statuses.ACTIVE") },
     { value: "INACTIVE", label: t("statuses.INACTIVE") },
@@ -469,14 +469,15 @@ export function SimpleItemsPanel({
         </div>
       </div>
 
-      <div
-        role="search"
-        aria-label={t("filterFormLabel")}
-        // Thẻ hẹp hơn 416px (điện thoại): ô tìm kiếm hết chiều ngang, ô chọn trong lưới hai cột (một cột dưới
-        // 300px). Rộng hơn thì giữ hàng flex như cũ (thẻ ở cửa sổ 1024px rộng khoảng 431px).
-        className="grid grid-cols-1 gap-2.5 px-5 pb-3.5 @min-[300px]:grid-cols-2 @min-[416px]:flex @min-[416px]:flex-wrap @min-[416px]:items-center"
-      >
-        <div className="col-span-full @min-[416px]:min-w-56 @min-[416px]:flex-1">
+      <div role="search" aria-label={t("filterFormLabel")} className="flex flex-col gap-2.5 px-5 pb-3.5">
+        <StatusFilterTabs
+          legend={t("statusFilterLabel")}
+          options={statusOptions}
+          value={statusFilter}
+          onChange={onStatusFilterChange}
+        />
+        {/* Ô tìm kiếm hết chiều ngang khi thẻ hẹp hơn 416px (điện thoại), rộng hơn thì tối đa 300px. */}
+        <div className="w-full @min-[416px]:max-w-[300px]">
           <Input
             type="search"
             aria-label={t("searchItemsPlaceholder")}
@@ -484,15 +485,6 @@ export function SimpleItemsPanel({
             leadingIcon={<Search />}
             value={searchQuery}
             onChange={(event) => onSearchChange(event.target.value)}
-          />
-        </div>
-        {/* Chỉ có một ô chọn: chiếm cả hàng trên điện thoại để nhãn "Mọi trạng thái" không bị ép xuống hai dòng. */}
-        <div className="col-span-full min-w-0 @min-[416px]:w-45 @min-[416px]:shrink-0">
-          <Select
-            aria-label={t("statusFilterLabel")}
-            options={statusOptions}
-            value={statusFilter}
-            onValueChange={(value) => onStatusFilterChange(value as StatusFilter)}
           />
         </div>
       </div>

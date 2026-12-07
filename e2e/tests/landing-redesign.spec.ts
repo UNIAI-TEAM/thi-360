@@ -447,7 +447,7 @@ test("FAQ: câu trả lời gập dần khi có chuyển động và mở ngay k
   await expect(answer).toBeHidden();
 });
 
-test("hero, hồ sơ, danh mục và FAQ căn khung 90%; chỉ phần nhấn của hero dùng Lora nghiêng", async ({ page }) => {
+test("hero, hồ sơ, danh mục và FAQ căn khung 90% (tối đa 1500px); chỉ phần nhấn của hero dùng Lora nghiêng", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(WEB_URL);
   await page.evaluate(() => document.fonts.ready);
@@ -467,12 +467,13 @@ test("hero, hồ sơ, danh mục và FAQ căn khung 90%; chỉ phần nhấn c�
   await expect(page.getByRole("tab", { selected: true })).toHaveCSS("font-family", font);
   await expect(hero.locator("em")).toHaveCSS("font-family", /lora/i);
   await expect(hero.locator("em")).toHaveCSS("font-style", "italic");
-  for (const width of [320, 600, 1440]) {
+  for (const width of [320, 600, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     const { clientWidth, scrollWidth, offenders } = await auditHorizontalOverflow(page);
     expect(scrollWidth, offenders.join(", ")).toBeLessThanOrEqual(clientWidth + 1);
     // Dùng clientWidth: thanh cuộn thật được trừ sẵn, khoảng trống giả bên phải thì không.
-    const gutter = clientWidth * 0.05;
+    // Khung = 90% bề rộng, tối đa 1500px (UNI-3055), căn giữa.
+    const gutter = (clientWidth - Math.min(clientWidth * 0.9, 1500)) / 2;
     for (const element of starts) {
       const left = await element.evaluate((el) => el.getBoundingClientRect().left);
       expect(Math.abs(left - gutter), `${element} · ${width}px`).toBeLessThanOrEqual(2);

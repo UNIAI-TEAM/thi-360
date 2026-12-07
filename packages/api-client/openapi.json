@@ -11936,6 +11936,31 @@
         "required" : [ "items" ],
         "type" : "object"
       },
+      "OldestWaitingSince" : {
+        "properties" : {
+          "duplicateUnrefunded" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "lateSuccessPending" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "paidUnfulfilled" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "paymentUnknownOver24h" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "refundUnknown" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "OmittedEssayGroup" : {
         "description" : "Nhóm tự luận tạm bỏ qua: tên và điểm phần đó đã mang (TM 10.1, 2B K1)",
         "properties" : {
@@ -12011,6 +12036,9 @@
           "needsReview" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "oldestWaitingSince" : {
+            "$ref" : "#/components/schemas/OldestWaitingSince"
           },
           "paidUnfulfilled" : {
             "format" : "int64",

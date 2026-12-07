@@ -2,9 +2,9 @@ import type { components } from "@thi360/api-client";
 
 export type AttemptDay = components["schemas"]["AttemptActivityDay"];
 export type ReceiptDay = components["schemas"]["OrderReceiptDay"];
-export type Metric = "starts" | "submitted" | "rate" | "receipts";
+export type Metric = "starts" | "submitted" | "rate" | "orders" | "receipts";
 export type Period = 7 | 30;
-export type Totals = { starts: number; submitted: number; receipts: number };
+export type Totals = { starts: number; submitted: number; orders: number; receipts: number };
 
 const DAY = 86_400_000;
 const VN_OFFSET = 7 * 3_600_000;
@@ -16,9 +16,10 @@ export function shiftDay(day: string, offset: number) {
 export function buildReport(end: string, days: Period, attempts: AttemptDay[], receipts: ReceiptDay[]) {
   const first = shiftDay(end, 1 - days);
   const dates = Array.from({ length: days * 2 }, (_, index) => shiftDay(first, index - days));
-  const empty = (): Totals => ({ starts: 0, submitted: 0, receipts: 0 });
+  const empty = (): Totals => ({ starts: 0, submitted: 0, orders: 0, receipts: 0 });
   const daily = new Map(dates.map((date) => [date, empty()]));
   const exams = new Map<string, AttemptDay>();
+  const priorExams = new Map<string, AttemptDay>();
   const kinds = new Map<string, { current: number; previous: number }>();
   const current = empty(),
     previous = empty();
@@ -34,20 +35,22 @@ export function buildReport(end: string, days: Period, attempts: AttemptDay[], r
     const kind = kinds.get(row.kind) ?? { current: 0, previous: 0 };
     kind[recent ? "current" : "previous"] += row.starts;
     kinds.set(row.kind, kind);
-    if (recent) {
-      const key = row.examId + ":" + row.kind;
-      const exam = exams.get(key);
-      if (exam) {
-        exam.starts += row.starts;
-        exam.submitted += row.submitted;
-      } else exams.set(key, { ...row });
-    }
+    const collection = recent ? exams : priorExams;
+    const key = row.examId + ":" + row.kind;
+    const exam = collection.get(key);
+    if (exam) {
+      exam.starts += row.starts;
+      exam.submitted += row.submitted;
+    } else collection.set(key, { ...row });
   }
   for (const row of receipts) {
     const point = daily.get(row.day);
     if (!point) continue;
     point.receipts += row.amountVnd;
-    (row.day >= first ? current : previous).receipts += row.amountVnd;
+    point.orders += row.orders;
+    const total = row.day >= first ? current : previous;
+    total.receipts += row.amountVnd;
+    total.orders += row.orders;
   }
   return {
     first,
@@ -57,17 +60,27 @@ export function buildReport(end: string, days: Period, attempts: AttemptDay[], r
     daily,
     current,
     previous,
+    priorExams,
     exams: [...exams.values()].sort((a, b) => b.starts - a.starts || a.examName.localeCompare(b.examName)),
     kinds: [...kinds].sort((a, b) => b[1].current - a[1].current),
   };
 }
 export type Report = ReturnType<typeof buildReport>;
+export function isSalesMetric(metric: Metric) {
+  return metric === "receipts" || metric === "orders";
+}
+/** Rates compare in percentage points; a missing or zero baseline is not a zero change. */
+export function metricChange(current: number | null, previous: number | null, metric: Metric) {
+  if (current === null || previous === null) return null;
+  if (metric === "rate") return current - previous;
+  return previous === 0 ? null : (current / previous - 1) * 100;
+}
 export function metricValue(t: Totals, metric: Metric): number | null {
   return metric === "rate" ? (t.starts ? (t.submitted * 100) / t.starts : null) : t[metric];
 }
 export function listHref(metric: Metric, from: string, to: string, extra: Record<string, string> = {}) {
   const query = new URLSearchParams({ from, to, ...extra });
-  if (metric === "receipts") {
+  if (isSalesMetric(metric)) {
     query.set("collected", "true");
     query.set("sort", "paidAt,desc");
     return "/orders?" + query;

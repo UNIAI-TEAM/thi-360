@@ -3,10 +3,11 @@
 import { Checkbox, FormField, Select } from "@thi360/ui";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { formatVnd } from "@/features/orders/format";
 import {
   listHref,
+  isSalesMetric,
   metricValue,
   shiftDay,
   type AttemptDay,
@@ -43,6 +44,8 @@ export function TrendPanel({
 }) {
   const t = useTranslations("opsDashboard"),
     locale = useLocale();
+  const fillId = useId();
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [compare, setCompare] = useState(true),
     [selected, select] = useState("");
   const day = report.dates.includes(selected) ? selected : "";
@@ -50,11 +53,13 @@ export function TrendPanel({
     report.dates.map((d) => metricValue(report.daily.get(shiftDay(d, n))!, metric));
   const values = series(0),
     previous = series(-report.days);
-  const max =
+  const rawMax =
     metric === "rate"
       ? 100
       : Math.max(1, ...values.map((v) => v ?? 0), ...(compare ? previous.map((v) => v ?? 0) : []));
-  const x = (i: number) => 4 + (i * 592) / (report.days - 1),
+  const step = 10 ** Math.floor(Math.log10(rawMax / 2));
+  const max = metric === "rate" ? 100 : Math.max(2, Math.ceil(rawMax / (2 * step)) * 2 * step);
+  const x = (i: number) => 5 + (i * 590) / (report.days - 1),
     y = (v: number) => 132 - (124 * v) / max;
   function path(seriesValues: (number | null)[]) {
     return seriesValues
@@ -67,13 +72,13 @@ export function TrendPanel({
   const link = (from: string, to: string, extra?: Record<string, string>) =>
     listHref(metric, from, to, extra);
   const entries =
-    metric === "receipts"
+    isSalesMetric(metric)
       ? receipts
           .filter((r) => r.day === day)
           .map((r) => ({
-            key: r.productId,
+            key: r.productType + ":" + r.productId,
             name: r.productName,
-            amount: r.amountVnd,
+            amount: metric === "orders" ? r.orders : r.amountVnd,
             href: link(day, day, { productId: r.productId }),
           }))
       : attempts
@@ -81,28 +86,31 @@ export function TrendPanel({
           .map((r) => ({
             key: r.examId + r.kind,
             name: r.examName,
-            amount: metricValue({ ...r, receipts: 0 }, metric),
+            amount: metricValue({ ...r, orders: 0, receipts: 0 }, metric),
             href: link(day, day, { exam: r.examId, kind: r.kind }),
           }));
   return (
-    <section className={styles.panel}>
-      <h2>{t("trend", { metric: t(metric) })}</h2>
-      <p className={styles.sub}>{t("daily")}</p>
-      <div className={styles.legend}>
-        <strong>{t("current")}</strong>
-        <label>
-          <Checkbox checked={compare} onCheckedChange={(value) => setCompare(value === true)} />
-          {t("previous")}
-        </label>
-      </div>
-      <svg
+    <div className={styles.trend}>
+      <label className={styles.compareToggle}>
+        <Checkbox checked={compare} onCheckedChange={(checked) => setCompare(checked === true)} />
+        <span aria-hidden="true" /> {t("previous")}
+      </label>
+      {!(isSalesMetric(metric) ? receipts : attempts).length ? <p className={styles.status}>{t("empty")}</p> :
+      <div className={styles.plot}>
+        <div className={styles.axisLabels} aria-hidden="true">
+          {[max, max / 2, 0].map((v) => <span key={v}>{new Intl.NumberFormat(locale, {
+            notation: "compact", maximumFractionDigits: 1,
+          }).format(v)}{metric === "rate" && "%"}</span>)}
+        </div>
+        <svg
         className={styles.chart}
         role="img"
-        aria-label={t("chartLabel", { max: number(max) })}
+        aria-label={t("trend", { metric: t(metric) }) + ". " + t("chartLabel", { max: number(max) })}
         viewBox="0 0 600 142"
         preserveAspectRatio="none"
         onClick={(e) => {
           const b = e.currentTarget.getBoundingClientRect();
+          setDetailsOpen(true);
           select(
             report.dates[
               Math.max(
@@ -113,6 +121,13 @@ export function TrendPanel({
           );
         }}
       >
+        <defs><linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+          <stop stopColor="var(--dashboard-series)" stopOpacity=".22" />
+          <stop offset="1" stopColor="var(--dashboard-series)" stopOpacity=".02" />
+        </linearGradient></defs>
+        {values.every(v => v !== null) && <path
+          d={path(values) + " L" + x(values.length - 1) + " 132 H" + x(0) + "Z"}
+          fill={`url(#${fillId})`} />}
         {[0, 0.5, 1].map((r) => (
           <line key={r} className={styles.grid} x1="0" x2="600" y1={y(max * r)} y2={y(max * r)} />
         ))}
@@ -135,7 +150,7 @@ export function TrendPanel({
         />
         {values.map((v, i) =>
           v !== null && (report.days === 7 || report.dates[i] === day) ? (
-            <circle key={i} cx={x(i)} cy={y(v)} r="3" fill="var(--color-primary-text)">
+            <circle key={i} cx={x(i)} cy={y(v)} r="3" fill="var(--dashboard-series)">
               <title>
                 {shortDay(report.dates[i]!, locale)} · {number(v)}
               </title>
@@ -143,11 +158,12 @@ export function TrendPanel({
           ) : null,
         )}
       </svg>
-      <div className={styles.line}>
-        <small>{shortDay(report.first, locale)}</small>
-        <small>{t("axis", { max: number(max) })}</small>
-        <small>{shortDay(report.end, locale)}</small>
-      </div>
+        <div className={styles.dateTicks} aria-hidden="true">
+          {[0, 1, 2, 3].map((n) => <span key={n}>{shortDay(report.dates[Math.round((report.days - 1) * n / 3)]!, locale)}</span>)}
+        </div>
+      </div>}
+      <details className={styles.details} open={detailsOpen} onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
+        <summary>{t("dailyTable")}</summary>
       <div className={styles.actionRow}>
         <FormField label={t("chooseDay")} className="min-w-36">
           {(field) => (
@@ -156,7 +172,7 @@ export function TrendPanel({
           )}
         </FormField>
         <Link href={link(day || report.first, day || report.end)}>
-          {t(metric === "receipts" ? "seeOrders" : "seeAttempts")} →
+          {t(isSalesMetric(metric) ? "seeOrders" : "seeAttempts")} →
         </Link>
       </div>
       {day && (
@@ -178,8 +194,6 @@ export function TrendPanel({
           )}
         </div>
       )}
-      <details className={styles.details}>
-        <summary>{t("dailyTable")}</summary>
         <div className={styles.dataTable}>
           <table className={styles.table}>
             <thead>
@@ -209,6 +223,6 @@ export function TrendPanel({
           </table>
         </div>
       </details>
-    </section>
+    </div>
   );
 }

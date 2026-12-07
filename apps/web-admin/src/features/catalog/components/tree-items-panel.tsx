@@ -88,6 +88,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
 import { getErrorStatus } from "@/lib/api/query-client";
 import {
@@ -1217,8 +1218,15 @@ export function TreeItemsPanel({
         className="mt-3 flex flex-col gap-3"
         aria-label={t("filterFormLabel")}
       >
+        <StatusFilterTabs
+          legend={t("statusFilterLabel")}
+          options={statusFilterOptions}
+          value={statusFilter}
+          onChange={setStatusFilter}
+        />
+
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="relative w-full min-w-56 sm:max-w-xs sm:flex-1">
+          <div className="relative w-full min-w-56 sm:max-w-[300px] sm:flex-1">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-muted"
@@ -1233,33 +1241,6 @@ export function TreeItemsPanel({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div
-              role="group"
-              aria-label={t("statusFilterLabel")}
-              className="inline-flex rounded-md border border-border bg-page p-0.5"
-            >
-              {statusFilterOptions.map((opt) => {
-                const active = statusFilter === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setStatusFilter(opt.value)}
-                    className={cn(
-                      "rounded-sm px-3 py-1.5 text-caption font-semibold transition-colors",
-                      focusRing,
-                      active
-                        ? "bg-surface text-primary-text shadow-xs"
-                        : "text-text-muted hover:text-text",
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-
             <Button
               variant="secondary"
               size="sm"

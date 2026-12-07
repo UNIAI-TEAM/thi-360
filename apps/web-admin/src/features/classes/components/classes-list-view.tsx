@@ -21,7 +21,6 @@ import {
   LiveStatus,
   PageHeader,
   Pagination,
-  Select,
   Skeleton,
   StatusChip,
   Table,
@@ -43,6 +42,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
 import { Can } from "@/features/session/can";
 import { ForbiddenView } from "@/features/session/forbidden-view";
@@ -63,7 +63,6 @@ import {
 import {
   FILTER_FORM,
   FILTER_SEARCH,
-  FILTER_SELECT,
   FILTER_TOGGLES,
 } from "@/features/users/components/list-filters";
 import { type ClassEditableFields, ClassFormDialog } from "./class-form-dialog";
@@ -368,42 +367,39 @@ function ClassesListContent({
         <form
           aria-label={t("filters.ariaLabel")}
           onSubmit={(event) => event.preventDefault()}
-          className={FILTER_FORM}
+          className="flex flex-col gap-3"
         >
-          <FormField label={t("filters.searchLabel")} className={FILTER_SEARCH}>
-            {(controlProps) => (
-              <Input
-                {...controlProps}
-                type="search"
-                leadingIcon={<Search />}
-                value={searchInput}
-                onChange={(event) => setSearchInput(event.target.value)}
-                placeholder={t("filters.searchPlaceholder")}
-              />
-            )}
-          </FormField>
+          <StatusFilterTabs
+            legend={t("filters.statusLabel")}
+            options={statusOptions}
+            value={status}
+            onChange={(value) => {
+              setStatus(value as StatusFilter);
+              setPage(1);
+            }}
+          />
+          <div className={FILTER_FORM}>
+            <FormField label={t("filters.searchLabel")} className={FILTER_SEARCH}>
+              {(controlProps) => (
+                <Input
+                  {...controlProps}
+                  type="search"
+                  leadingIcon={<Search />}
+                  value={searchInput}
+                  onChange={(event) => setSearchInput(event.target.value)}
+                  placeholder={t("filters.searchPlaceholder")}
+                />
+              )}
+            </FormField>
 
-          <FormField label={t("filters.statusLabel")} className={cn(FILTER_SELECT, "@3xl:min-w-40")}>
-            {(controlProps) => (
-              <Select
-                {...controlProps}
-                value={status}
-                onValueChange={(value) => {
-                  setStatus(value as StatusFilter);
-                  setPage(1);
-                }}
-                options={statusOptions}
-              />
+            {hasActiveFilters && (
+              <div className={FILTER_TOGGLES}>
+                <Button type="button" variant="secondary" size="sm" onClick={resetFilters}>
+                  {t("filters.clear")}
+                </Button>
+              </div>
             )}
-          </FormField>
-
-          {hasActiveFilters && (
-            <div className={FILTER_TOGGLES}>
-              <Button type="button" variant="secondary" size="sm" onClick={resetFilters}>
-                {t("filters.clear")}
-              </Button>
-            </div>
-          )}
+          </div>
         </form>
       </Card>
 

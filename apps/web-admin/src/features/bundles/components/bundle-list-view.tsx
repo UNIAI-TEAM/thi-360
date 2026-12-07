@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   EmptyState,
+  FormField,
   IconButton,
   Input,
   ListCard,
@@ -47,17 +48,17 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   type Dispatch,
-  type KeyboardEvent,
   type SetStateAction,
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
 } from "react";
 
+import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import { usePermissions } from "@/features/session/session-provider";
+import { FILTER_FORM, FILTER_SEARCH, FILTER_SELECT } from "@/features/users/components/list-filters";
 
 import { getBundle } from "../api";
 
@@ -156,8 +157,6 @@ export function BundleListView() {
   const lastSyncedSearchRef = useRef<string | null>(null);
   const searchTimerRef = useRef<number | null>(null);
   const refreshSeqRef = useRef(0);
-  const searchInputId = useId();
-  const examKindSelectId = useId();
 
   if (searchParamsKey !== prevSearchKey) {
     setPrevSearchKey(searchParamsKey);
@@ -634,31 +633,6 @@ export function BundleListView() {
     [kindLabelOf, locale, renderRowActions, t],
   );
 
-  const handleStatusRadioKeyDown = (
-    event: KeyboardEvent<HTMLButtonElement>,
-    currentIndex: number,
-  ) => {
-    let targetIndex = -1;
-    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
-      targetIndex = (currentIndex + 1) % STATUS_FILTER_OPTIONS.length;
-    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
-      targetIndex =
-        (currentIndex - 1 + STATUS_FILTER_OPTIONS.length) % STATUS_FILTER_OPTIONS.length;
-    } else if (event.key === "Home") {
-      targetIndex = 0;
-    } else if (event.key === "End") {
-      targetIndex = STATUS_FILTER_OPTIONS.length - 1;
-    }
-    if (targetIndex === -1) return;
-    event.preventDefault();
-    const nextOption = STATUS_FILTER_OPTIONS[targetIndex];
-    if (!nextOption) return;
-    handleStatusChange(nextOption);
-    const group = event.currentTarget.closest('[role="radiogroup"]');
-    const radios = group?.querySelectorAll<HTMLButtonElement>('[role="radio"]:not(:disabled)');
-    radios?.[targetIndex]?.focus();
-  };
-
   const resolveLiveTarget = (target: BundleActionTarget | null): BundleActionTarget | null => {
     if (!target) return null;
     const fresh = listQuery.data?.items.find((item) => item.id === target.id);
@@ -744,6 +718,10 @@ export function BundleListView() {
   const items = isOffline ? [] : (listQuery.data?.items ?? []);
   const totalItems = isOffline ? 0 : (listQuery.data?.totalItems ?? 0);
   const totalPages = isOffline ? 0 : (listQuery.data?.totalPages ?? 0);
+  const statusFilterOptions = STATUS_FILTER_OPTIONS.map((option) => ({
+    value: option,
+    label: t(`list.filters.statusOptions.${option}`),
+  }));
   const isFiltered = statusFilter !== "ALL" || examKindFilter !== "" || debouncedQ.trim() !== "";
 
   const statusAnnouncement = liveMessage
@@ -835,88 +813,61 @@ export function BundleListView() {
       <LiveStatus message={statusAnnouncement} />
 
       <Card padding="none" className="overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-border p-4">
-          <div
-            role="radiogroup"
-            aria-label={t("list.filters.statusGroupAria")}
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            {STATUS_FILTER_OPTIONS.map((option, index) => {
-              const selected = statusFilter === option;
-              return (
-                <button
-                  key={option}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  tabIndex={selected ? 0 : -1}
-                  onClick={() => handleStatusChange(option)}
-                  onKeyDown={(event) => handleStatusRadioKeyDown(event, index)}
-                  className={cn(
-                    "relative inline-flex h-8 items-center rounded-full border px-3 text-caption font-medium transition-colors duration-150 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 motion-reduce:transition-none",
-                    selected
-                      ? "border-primary-fill bg-primary-fill text-on-primary forced-colors:border-2 forced-colors:underline"
-                      : "border-border bg-surface text-text-secondary hover:bg-subtle",
-                    focusRing,
-                  )}
-                >
-                  {t(`list.filters.statusOptions.${option}`)}
-                </button>
-              );
-            })}
-          </div>
+        <div className="@container flex flex-col gap-3 border-b border-border p-4">
+          <StatusFilterTabs
+            legend={t("list.filters.statusGroupAria")}
+            options={statusFilterOptions}
+            value={statusFilter}
+            onChange={handleStatusChange}
+          />
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="relative min-w-0 flex-1">
-              <label htmlFor={searchInputId} className="sr-only">
-                {t("list.filters.searchAria")}
-              </label>
-              <Search
-                aria-hidden
-                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-muted"
-              />
-              <Input
-                id={searchInputId}
-                type="search"
-                value={searchInput}
-                onChange={(event) => handleSearchChange(event.target.value)}
-                placeholder={t("list.filters.searchPlaceholder")}
-                aria-label={t("list.filters.searchAria")}
-                className={cn("pl-9", searchInput && "pr-9")}
-              />
-              {searchInput && (
-                <button
-                  type="button"
-                  aria-label={t("actions.clearSearch")}
-                  onClick={() => handleSearchChange("")}
-                  className={cn(
-                    "absolute top-1/2 right-2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-text-muted hover:bg-subtle hover:text-text pointer-coarse:after:absolute pointer-coarse:after:-inset-2",
-                    focusRing,
+          <div className={FILTER_FORM}>
+            <FormField label={t("list.filters.searchLabel")} className={FILTER_SEARCH}>
+              {(controlProps) => (
+                <div className="relative">
+                  <Input
+                    {...controlProps}
+                    type="search"
+                    leadingIcon={<Search />}
+                    value={searchInput}
+                    onChange={(event) => handleSearchChange(event.target.value)}
+                    placeholder={t("list.filters.searchPlaceholder")}
+                    className={cn(searchInput && "pr-9")}
+                  />
+                  {searchInput && (
+                    <button
+                      type="button"
+                      aria-label={t("actions.clearSearch")}
+                      onClick={() => handleSearchChange("")}
+                      className={cn(
+                        "absolute top-1/2 right-2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-text-muted hover:bg-subtle hover:text-text pointer-coarse:after:absolute pointer-coarse:after:-inset-2",
+                        focusRing,
+                      )}
+                    >
+                      <X aria-hidden className="size-4" />
+                    </button>
                   )}
-                >
-                  <X aria-hidden className="size-4" />
-                </button>
+                </div>
               )}
-            </div>
+            </FormField>
 
-            <div className="flex items-center gap-2 sm:w-56">
-              <label htmlFor={examKindSelectId} className="shrink-0 text-label font-medium text-text-secondary">
-                {t("list.filters.examKind")}
-              </label>
-              <Select
-                id={examKindSelectId}
-                aria-label={t("list.filters.examKind")}
-                options={examKindOptions}
-                value={examKindFilter || "__ALL__"}
-                onValueChange={handleExamKindChange}
-                className="min-w-0 flex-1"
-              />
-            </div>
+            <FormField label={t("list.filters.examKind")} className={cn(FILTER_SELECT, "@3xl:max-w-64 @3xl:min-w-44")}>
+              {(controlProps) => (
+                <Select
+                  {...controlProps}
+                  options={examKindOptions}
+                  value={examKindFilter || "__ALL__"}
+                  onValueChange={handleExamKindChange}
+                />
+              )}
+            </FormField>
 
             {isFiltered && (
-              <Button type="button" variant="secondary" size="sm" onClick={handleClearFilters}>
-                {t("actions.clearFilters")}
-              </Button>
+              <div className="col-span-full flex items-end @3xl:col-auto">
+                <Button type="button" variant="secondary" onClick={handleClearFilters}>
+                  {t("actions.clearFilters")}
+                </Button>
+              </div>
             )}
           </div>
 

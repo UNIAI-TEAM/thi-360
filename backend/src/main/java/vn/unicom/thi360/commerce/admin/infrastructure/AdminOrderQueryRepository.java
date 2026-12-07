@@ -146,19 +146,19 @@ public class AdminOrderQueryRepository {
     public OrderAttentionSummary getAttentionSummary(Instant unknownThreshold24h) {
         String sql = """
                 WITH attn AS (
-                    SELECT DISTINCT p.order_id, 1 AS bucket
+                    SELECT p.order_id, 1 AS bucket, p.late_success_at AS since
                     FROM commerce.payment p
                     WHERE p.late_success_review = 'PENDING'
                     UNION ALL
-                    SELECT o.id AS order_id, 2 AS bucket
+                    SELECT o.id AS order_id, 2 AS bucket, o.paid_at AS since
                     FROM commerce.purchase_order o
                     WHERE o.state = 'PAID'
                     UNION ALL
-                    SELECT DISTINCT p.order_id, 3 AS bucket
+                    SELECT p.order_id, 3 AS bucket, p.created_at AS since
                     FROM commerce.payment p
                     WHERE p.state = 'UNKNOWN' AND p.created_at < :unknownThreshold24h
                     UNION ALL
-                    SELECT DISTINCT p.order_id, 4 AS bucket
+                    SELECT p.order_id, 4 AS bucket, p.updated_at AS since
                     FROM commerce.payment p
                     WHERE p.state = 'SUCCEEDED'
                       AND p.is_duplicate = true
@@ -168,11 +168,11 @@ public class AdminOrderQueryRepository {
                           WHERE r.payment_id = p.id AND r.state = 'SUCCEEDED'
                       ), 0)
                     UNION ALL
-                    SELECT o.id AS order_id, 5 AS bucket
+                    SELECT o.id AS order_id, 5 AS bucket, CAST(NULL AS timestamptz) AS since
                     FROM commerce.purchase_order o
                     WHERE o.needs_review = true
                     UNION ALL
-                    SELECT DISTINCT r.order_id, 6 AS bucket
+                    SELECT r.order_id, 6 AS bucket, r.requested_at AS since
                     FROM commerce.refund r
                     WHERE r.state = 'UNKNOWN'
                 )
@@ -183,7 +183,12 @@ public class AdminOrderQueryRepository {
                     COUNT(DISTINCT order_id) FILTER (WHERE bucket = 4) AS duplicate_unrefunded,
                     COUNT(DISTINCT order_id) FILTER (WHERE bucket = 5) AS needs_review,
                     COUNT(DISTINCT order_id) FILTER (WHERE bucket = 6) AS refund_unknown,
-                    COUNT(DISTINCT order_id) AS total_attention_orders
+                    COUNT(DISTINCT order_id) AS total_attention_orders,
+                    MIN(since) FILTER (WHERE bucket = 1) AS late_since,
+                    MIN(since) FILTER (WHERE bucket = 2) AS paid_since,
+                    MIN(since) FILTER (WHERE bucket = 3) AS unknown_since,
+                    MIN(since) FILTER (WHERE bucket = 4) AS duplicate_since,
+                    MIN(since) FILTER (WHERE bucket = 6) AS refund_since
                 FROM attn
                 """;
         MapSqlParameterSource params = new MapSqlParameterSource()
@@ -195,7 +200,11 @@ public class AdminOrderQueryRepository {
                 rs.getLong("duplicate_unrefunded"),
                 rs.getLong("needs_review"),
                 rs.getLong("refund_unknown"),
-                rs.getLong("total_attention_orders")));
+                rs.getLong("total_attention_orders"),
+                new OrderAttentionSummary.OldestWaitingSince(
+                        toInstant(rs.getTimestamp("paid_since")), toInstant(rs.getTimestamp("unknown_since")),
+                        toInstant(rs.getTimestamp("duplicate_since")), toInstant(rs.getTimestamp("refund_since")),
+                        toInstant(rs.getTimestamp("late_since")))));
     }
 
     public PagedOrderRows findOrders(OrderFilter filter, Instant unknownThreshold24h, PageQuery pageQuery) {
