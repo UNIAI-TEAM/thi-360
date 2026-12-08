@@ -12,62 +12,20 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { moitRegistrationUrl, SITE_CONTACT } from "@/lib/contact";
+import { SITE_CONTACT } from "@/lib/contact";
 import { coarseTextHitArea } from "@/lib/styles";
 import styles from "./public-footer.module.css";
 
-function MoitBadge({ href, label, line1, line2 }: { href: string; label: string; line1: string; line2: string }) {
+function MoitBadge({ href, label }: { href: string; label: string }) {
   return (
     <a
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={label}
       className={cn("inline-flex items-center rounded-md select-none", focusRing)}
     >
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 212 66"
-        className="h-12 w-auto"
-        aria-hidden
-      >
-        <rect x="34" y="13" width="174" height="40" rx="6" fill="#0d7cc7" />
-        <rect x="36" y="15" width="170" height="36" rx="5" fill="none" stroke="#ffffff" strokeOpacity="0.25" />
-        <circle cx="33" cy="33" r="30" fill="#ffffff" />
-        <circle cx="33" cy="33" r="24" fill="#0d7cc7" />
-        <path
-          d="M22 33.5 L29.5 41 L45 24.5"
-          fill="none"
-          stroke="#ffffff"
-          strokeWidth="5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <text
-          x="122"
-          y="30"
-          textAnchor="middle"
-          fill="#ffffff"
-          fontSize="13"
-          fontWeight="700"
-          fontFamily="sans-serif"
-          letterSpacing="0.4"
-        >
-          {line1}
-        </text>
-        <text
-          x="122"
-          y="45"
-          textAnchor="middle"
-          fill="#d9f0ff"
-          fontSize="10.5"
-          fontWeight="600"
-          fontFamily="sans-serif"
-          letterSpacing="0.3"
-        >
-          {line2}
-        </text>
-      </svg>
+      {/* eslint-disable-next-line @next/next/no-img-element -- badge tĩnh nhỏ của online.gov.vn, kích thước cố định */}
+      <img src="/moit-da-thong-bao.png" alt={label} width={230} height={86} className="h-12 w-auto" loading="lazy" />
     </a>
   );
 }
@@ -90,7 +48,6 @@ export function PublicFooter({ variant = "default" }: { variant?: "default" | "l
   const common = useTranslations("common");
   const t = useTranslations("footer");
   const landing = variant === "landing";
-  const moitUrl = moitRegistrationUrl();
 
   return (
     <footer className={cn(styles.footer, landing && styles.landing)}>
@@ -132,7 +89,7 @@ export function PublicFooter({ variant = "default" }: { variant?: "default" | "l
           <ul>
             {policies.map(([key, href]) => <li key={key}><Link href={href}>{t(`policies.${key}`)}</Link></li>)}
           </ul>
-          {moitUrl && <MoitBadge href={moitUrl} label={t("moitBadge.ariaLabel")} line1={t("moitBadge.line1")} line2={t("moitBadge.line2")} />}
+          <MoitBadge href={SITE_CONTACT.moitRegistration} label={t("moitBadge.ariaLabel")} />
         </div>
       </div>
       <div className={styles.bottom}>

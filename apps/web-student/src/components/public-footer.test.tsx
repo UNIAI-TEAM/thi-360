@@ -1,14 +1,11 @@
 import { screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import { SITE_CONTACT } from "@/lib/contact";
 import { coarseTextHitArea } from "@/lib/styles";
 import enMessages from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
 import { PublicFooter } from "./public-footer";
 import styles from "./public-footer.module.css";
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 describe("PublicFooter", () => {
   it("renders web logo, company details, 4 columns, legal links and copyright bar in Vietnamese without dead social links", () => {
@@ -37,16 +34,14 @@ describe("PublicFooter", () => {
     );
 
     expect(screen.queryByRole("link", { name: "Facebook" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Đã thông báo Bộ Công Thương" })).not.toBeInTheDocument();
     expect(screen.getByText("© 2026 Thi360 – All Rights Reserved.")).toBeInTheDocument();
   });
 
-  it("renders MOIT badge as an external link only when NEXT_PUBLIC_THI360_MOIT_URL is configured", () => {
-    vi.stubEnv("NEXT_PUBLIC_THI360_MOIT_URL", "https://online.gov.vn/Home/WebDetails/12345");
+  it("renders the MOIT badge linking to the online.gov.vn registration page in a new tab", () => {
     renderWithProviders(<PublicFooter />);
 
     const badgeLink = screen.getByRole("link", { name: "Đã thông báo Bộ Công Thương" });
-    expect(badgeLink).toHaveAttribute("href", "https://online.gov.vn/Home/WebDetails/12345");
+    expect(badgeLink).toHaveAttribute("href", SITE_CONTACT.moitRegistration);
     expect(badgeLink).toHaveAttribute("target", "_blank");
   });
 

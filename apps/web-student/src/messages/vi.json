@@ -821,9 +821,7 @@
       "taxId": "Mã số thuế: 0109600534 cấp ngày 16/04/2021 bởi Sở Kế hoạch và Đầu tư Tp Hà Nội"
     },
     "moitBadge": {
-      "ariaLabel": "Đã thông báo Bộ Công Thương",
-      "line1": "ĐÃ THÔNG BÁO",
-      "line2": "BỘ CÔNG THƯƠNG"
+      "ariaLabel": "Đã thông báo Bộ Công Thương"
     },
     "note": "Luyện thi trực tuyến theo đúng cấu trúc đề",
     "policies": {

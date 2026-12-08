@@ -10,10 +10,7 @@ export const SITE_CONTACT = {
   supportPhoneTel: "0961167606",
   /** Fanpage hỗ trợ: nút "Liên hệ hỗ trợ" ở landing mở trang này. */
   supportFacebook: "https://www.facebook.com/hsaeducation.com.vn",
+  /** Trang đã thông báo Bộ Công Thương trên online.gov.vn: badge ở footer dẫn tới đây. */
+  moitRegistration: "https://online.gov.vn/nen-tang/6ce6f98b-55f2-4882-8551-246fc2fe0ea7",
 } as const;
 
-/** Optional verified online.gov.vn registration URL; badge renders only when configured. */
-export function moitRegistrationUrl(): string | null {
-  const configured = process.env.NEXT_PUBLIC_THI360_MOIT_URL?.trim();
-  return configured ? configured : null;
-}

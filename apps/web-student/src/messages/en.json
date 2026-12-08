@@ -821,9 +821,7 @@
       "taxId": "Tax ID: 0109600534 issued on 16/04/2021 by Hanoi Department of Planning and Investment"
     },
     "moitBadge": {
-      "ariaLabel": "Registered with the Ministry of Industry and Trade",
-      "line1": "REGISTERED",
-      "line2": "MOIT VIETNAM"
+      "ariaLabel": "Registered with the Ministry of Industry and Trade"
     },
     "note": "Online practice that follows the real exam structure",
     "policies": {
