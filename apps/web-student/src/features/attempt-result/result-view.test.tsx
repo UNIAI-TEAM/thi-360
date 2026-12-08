@@ -969,4 +969,38 @@ describe("AttemptResultView · AC-1..AC-9, AC-17..AC-19, AC-22", () => {
     expect(fallbackDd).toHaveAttribute("data-exam-content");
     fallbackView.unmount();
   });
+
+  it("UNI-1792: không hiển thị liên kết hỗ trợ trên trang kết quả lượt thi", async () => {
+    const officialRevisionId = "00000000-0000-7000-8000-000000009999";
+    const viView = renderWithProviders(
+      <AttemptResultView
+        attemptId={ATTEMPT_UUID_1}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadResult={async () => makeResult({ officialRevisionId })}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+    );
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Đề HSA tổng hợp số 1" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Hỗ trợ kết quả này" })).toBeNull();
+    expect(viView.container.querySelector('a[href^="/account/support/new"]')).toBeNull();
+    viView.unmount();
+
+    const enView = renderWithProviders(
+      <AttemptResultView
+        attemptId={ATTEMPT_UUID_1}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadResult={async () => makeResult({ officialRevisionId })}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+      { locale: "en", messages: enMessages },
+    );
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Đề HSA tổng hợp số 1" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Get help with this result" })).toBeNull();
+    expect(enView.container.querySelector('a[href^="/account/support/new"]')).toBeNull();
+    enView.unmount();
+  });
 });

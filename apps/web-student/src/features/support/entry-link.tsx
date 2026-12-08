@@ -20,9 +20,9 @@ export function useSupportHref(learnerId: string | null) {
   }, [learnerId]);
   return learnerId && open === learnerId ? "/account/support" : "/#support";
 }
-export function SupportEntry({ kind, id, from }: { kind: "ORDER" | "ATTEMPT" | "RESULT"; id: string; from: string }) {
+export function SupportEntry({ kind, id, from }: { kind: "ORDER" | "ATTEMPT"; id: string; from: string }) {
   const t = useTranslations("supportFlow");
   return <Link prefetch={false} className="inline-flex min-h-11 items-center text-label font-semibold text-primary-text underline" href={composeLink(kind, id, from)}>
-    {id ? t(({ ORDER: "orderHelp", ATTEMPT: "attemptHelp", RESULT: "resultHelp" } as const)[kind]) : t("newTitle")}
+    {id ? t(({ ORDER: "orderHelp", ATTEMPT: "attemptHelp" } as const)[kind]) : t("newTitle")}
   </Link>;
 }

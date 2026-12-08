@@ -664,23 +664,6 @@
         }
       }
     },
-    "support.result": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Get help with this result"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hỗ trợ kết quả này"
-          }
-        }
-      }
-    },
     "support.RESULT": {
       "extractionState": "manual",
       "localizations": {

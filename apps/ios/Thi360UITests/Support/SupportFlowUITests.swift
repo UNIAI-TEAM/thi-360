@@ -254,7 +254,7 @@ final class SupportFlowUITests: XCTestCase {
         try login("A",fresh); inbox(fresh); backToSupportOrigin(fresh)
         XCTAssertTrue(fresh.buttons["account.support"].exists); fresh.terminate()
         let order=try SupportTestInput.value("HT_ORDER_CODE"), attempt=try SupportTestInput.uuid("HT_ATTEMPT_ID")
-        for (route,entry) in [("order/"+order,"order.support"),("history","history.support."+attempt),("result/"+attempt,"result.support")] {
+        for (route,entry) in [("order/"+order,"order.support"),("history","history.support."+attempt)] {
             let phone=app(url,reset:false,route:route,large:true)
             tap(phone.buttons[entry],phone)
             let editor=phone.textViews["support.editor.text"]
