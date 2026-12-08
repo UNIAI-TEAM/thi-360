@@ -193,6 +193,18 @@ class ExamApiFollowUpIT extends AbstractIntegrationTest {
     /** CR-1:5: a client that omits the empty arrays the server returns as [] saves exactly the same structure. */
     @Test
     void structurePutTreatsOmittedArraysAsEmpty() throws Exception {
+        JsonNode initial = mapper.readTree(mockMvc.perform(get(EXAM + "/structure").with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        // Save once with arrays intact so one-time legacy normalization (UNI-1769 answerTypeLocked: false) is settled.
+        ObjectNode baselineReq = mapper.createObjectNode();
+        baselineReq.set("parts", initial.path("parts").deepCopy());
+        baselineReq.put("expectedRevision", initial.path("revision").asLong());
+        mockMvc.perform(put(EXAM + "/structure").with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON).content(baselineReq.toString()))
+                .andExpect(status().isOk());
+        entityManager.flush();
+        entityManager.clear();
+
         JsonNode before = mapper.readTree(mockMvc.perform(get(EXAM + "/structure").with(asUser(Permissions.EXAM_VIEW)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         JsonNode parts = before.path("parts").deepCopy();

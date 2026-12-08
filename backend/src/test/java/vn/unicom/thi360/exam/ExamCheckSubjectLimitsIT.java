@@ -79,6 +79,18 @@ class ExamCheckSubjectLimitsIT extends AbstractSubjectLimitsIT {
         jdbc.update("UPDATE exam.exam SET question_count = 10, max_score = 10 WHERE id = ?", examId);
         entityManager.clear();
 
+        // UNI-1744 v2: changing a cell's question count flags it needsReview; confirm it at Step 3 before publishing.
+        JsonNode scoring = json(get(base + "/scoring").with(asUser(Permissions.EXAM_VIEW)), 200);
+        ObjectNode scoringReq = mapper.createObjectNode().put("expectedRevision", scoring.path("revision").asLong());
+        scoringReq.set("overrides", scoring.path("overrides").deepCopy());
+        ArrayNode reviewed = scoringReq.putArray("reviewedCellKeys");
+        for (JsonNode cell : scoring.path("cells")) {
+            if (cell.path("needsReview").asBoolean()) reviewed.add(cell.path("cellKey").asText());
+        }
+        assertThat(reviewed).as("edited SINGLE_CHOICE cell is flagged needsReview before confirmation").isNotEmpty();
+        json(put(base + "/scoring").with(asUser(Permissions.EXAM_MODIFY))
+                .contentType(MediaType.APPLICATION_JSON).content(scoringReq.toString()), 200);
+
         JsonNode checked = check(base);
         assertThat(checked.path("status").asText()).as(checked.toPrettyString()).isEqualTo("VALID");
         assertThat(codes(checked)).doesNotContain(SET_CODE, SHORT_CODE, "STRUCTURE_COUNT_LOCKED", "BLOCK_COUNT_LOCKED");

@@ -3,6 +3,7 @@ package vn.unicom.thi360.exam;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -87,6 +88,15 @@ abstract class PaperGenerationBaseIT extends AbstractIntegrationTest {
         jdbc.update("INSERT INTO exam.exam_structure(exam_id,parts,structure_hash) VALUES (?,?::jsonb,'ex2')",
                 id, partsJson);
         insertBlockRefs(id, mapper.readTree(partsJson));
+        if (kindItemId == null) {
+            // UNI-1744 v2: kind-less synthetic exams have no kind defaults; assign a 1-point exam fallback rule.
+            var scoringReq = mapper.createObjectNode().put("expectedRevision", 0L);
+            scoringReq.putObject("examRule").put("mode", "FIXED_POINTS").put("points", 1)
+                    .put("wrongPoints", 0).put("blankPoints", 0);
+            scoringReq.putArray("overrides");
+            json(put("/api/v1/admin/exams/" + id + "/scoring").with(asUser(Permissions.EXAM_MODIFY))
+                    .contentType(MediaType.APPLICATION_JSON).content(scoringReq.toString()), 200);
+        }
         return checkAndPublish(id);
     }
 
