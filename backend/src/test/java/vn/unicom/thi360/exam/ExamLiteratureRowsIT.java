@@ -213,8 +213,13 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
         save(base, before, edited);
         assertPointsAndScale(base, 10);
         assertThat(section(structure(base), "VAN").path("questionCount").asInt()).isEqualTo(6);
-        assertThat(codes(check(base))).contains("PART_POINTS_MISMATCH")
-                .doesNotContain("SECTION_TOTAL_MISMATCH", "PART_TOTAL_MISMATCH");
+        // UNI-1744 v2 (#418): Ngữ văn THPTQG dùng PART_TOTAL = 10 cho ô ESSAY, nên tắt 1 dòng chia đều 10/6 cho 6 câu
+        // còn lại (tổng điểm vẫn = 10, không lệch PART_POINTS_MISMATCH) và đánh dấu ô cần kiểm tra lại ở bước 3.
+        JsonNode off = check(base);
+        assertThat(off.path("totalPoints").decimalValue()).isEqualByComparingTo("10");
+        assertThat(codes(off)).contains("OMITTED_GROUPS_PRESENT")
+                .doesNotContain("PART_POINTS_MISMATCH", "SECTION_TOTAL_MISMATCH", "PART_TOTAL_MISMATCH");
+        assertThat(scoringCell(base, "VAN", "ESSAY").path("needsReview").asBoolean()).isTrue();
         toggle(base, false, last);
         assertPointsAndScale(base, 10);
         assertThat(section(structure(base), "VAN").path("questionCount").asInt()).isEqualTo(7);
@@ -347,6 +352,18 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
         save(base, before, edited);
         assertPointsAndScale(base, 14);
         assertThat(section(structure(base), "VAN").path("questionCount").asInt()).isEqualTo(10);
+        // UNI-1744 v2 (#418): ô ESSAY của Ngữ văn THPTQG giữ PART_TOTAL = 10 (8 câu ESSAY chia đều 10 + 2 câu
+        // SINGLE_CHOICE = 12 so với thang 14) cho tới khi người soạn cập nhật tổng điểm phần ở bước 3.
+        JsonNode beforeScoring = check(base);
+        assertThat(issues(beforeScoring).stream()
+                .filter(issue -> STRUCTURAL.contains(issue.path("code").asText())
+                        && "ERROR".equals(issue.path("severity").asText())
+                        && !"PART_POINTS_MISMATCH".equals(issue.path("code").asText())
+                        && !"POINTS_TOTAL_MISMATCH".equals(issue.path("code").asText()))
+                .toList()).isEmpty();
+        assertThat(beforeScoring.path("totalPoints").decimalValue()).isEqualByComparingTo("12");
+        assertThat(codes(beforeScoring)).contains("PART_POINTS_MISMATCH", "POINTS_TOTAL_MISMATCH");
+        updatePartTotal(base, "VAN", "ESSAY", new BigDecimal("12"));
         assertNoStructuralIssue(base);
     }
 
@@ -372,7 +389,16 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
         toggle(base, false, last);
         assertPointsAndScale(base, 10);
         assertThat(section(structure(base), "VAN").path("questionCount").asInt()).isEqualTo(8);
-        assertThat(codes(check(base))).contains("PART_POINTS_MISMATCH", "POINTS_TOTAL_MISMATCH");
+        // UNI-1744 v2 (#418): ô ESSAY của Ngữ văn THPTQG dùng PART_TOTAL = 10 nên 8 câu được chia đều 10/8 = 1,25 điểm
+        // (tổng vẫn = 10, không phát PART_POINTS_MISMATCH/POINTS_TOTAL_MISMATCH) và ô mang cờ cần kiểm tra lại.
+        JsonNode checked = check(base);
+        assertThat(checked.path("totalPoints").decimalValue()).isEqualByComparingTo("10");
+        assertThat(codes(checked)).doesNotContain("PART_POINTS_MISMATCH", "POINTS_TOTAL_MISMATCH",
+                "SECTION_TOTAL_MISMATCH");
+        assertThat(section(structure(base), "VAN").path("blocks"))
+                .allSatisfy(block -> assertThat(block.path("requiredPointsPerQuestion").decimalValue())
+                        .isEqualByComparingTo("1.25"));
+        assertThat(scoringCell(base, "VAN", "ESSAY").path("needsReview").asBoolean()).isTrue();
     }
 
     /** ES-D-10: the writing rows of SPT are outside its scale of 3; the administrator adds their points by hand. */
@@ -393,31 +419,57 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
     /** ES-D-8 after ES-D-10: in one save the added row moves the scale; after a saved omission it waits for a match. */
     @Test
     void afterASavedOmissionAddedRowsMoveTheScaleOnlyOnceItMatchesAgain() throws Exception {
+        // UNI-1744 v2 (#418): mọi dòng ESSAY trong cùng phần chia sẻ quy tắc của ô (25 điểm/câu), nên thêm dòng 2 câu
+        // (50 điểm) để giữ mức điểm khác biệt với dòng gốc (25 điểm).
         String base = create("BCA", "SUBJECT", null, "VAN", null);
         addEssay(base, 25);
         JsonNode before = structure(base);
         ObjectNode edited = before.deepCopy();
         ObjectNode section = section(edited, "VAN");
         omitted(edited, section, 0, true);
-        essay(edited, section, 30, new BigDecimal(30));
+        essay(edited, section, 2, 25, new BigDecimal(50));
         save(base, before, edited);
-        assertPointsAndScale(base, 80);
+        assertPointsAndScale(base, 100);
 
         base = create("BCA", "SUBJECT", null, "VAN", null);
         addEssay(base, 25);
         toggle(base, true, 0);
         before = structure(base);
         edited = before.deepCopy();
-        essay(edited, section(edited, "VAN"), 30, BigDecimal.ZERO);
+        essay(edited, section(edited, "VAN"), 2, 25, BigDecimal.ZERO);
         save(base, before, edited);
         assertPointsAndScale(base, 50);
         before = structure(base);
         edited = before.deepCopy();
-        ((ObjectNode) edited.at("/parts/0")).put("maxPoints", 55);
+        ((ObjectNode) edited.at("/parts/0")).put("maxPoints", 75);
         save(base, before, edited);
-        patchExam(base, "\"maxScore\":55");
-        addEssay(base, 10);
-        assertPointsAndScale(base, 65);
+        patchExam(base, "\"maxScore\":75");
+        addEssay(base, 25);
+        assertPointsAndScale(base, 100);
+        assertNoStructuralIssue(base);
+    }
+
+    /** UNI-3086: dòng mới thuộc ô biểu điểm đã có lấy điểm đã phản chiếu của ô khi dịch thang, không lấy điểm gửi lên. */
+    @Test
+    void addedRowInExistingCellMovesScaleByMirroredCellPoints() throws Exception {
+        String base = create("BCA", "SUBJECT", null, "VAN", null);
+        JsonNode before = structure(base);
+        ObjectNode edited = before.deepCopy();
+        essay(edited, section(edited, "VAN"), 1, 30, new BigDecimal(25));
+        save(base, before, edited);
+        assertPointsAndScale(base, 50);
+        assertThat(section(structure(base), "VAN").path("blocks"))
+                .allSatisfy(block -> assertThat(block.path("requiredPointsPerQuestion").decimalValue())
+                        .isEqualByComparingTo("25"));
+
+        before = structure(base);
+        edited = before.deepCopy();
+        ObjectNode section = section(edited, "VAN");
+        ((ArrayNode) section.path("blocks")).addObject().put("name", "Plain " + UUID.randomUUID())
+                .put("questionType", "ESSAY").put("questionCount", 1).putNull("requiredPointsPerQuestion");
+        grow(edited, section, 1, new BigDecimal(25));
+        save(base, before, edited);
+        assertPointsAndScale(base, 75);
         assertNoStructuralIssue(base);
     }
 
@@ -545,7 +597,7 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
 
     /** R2-13 with ES-D-10: one row omitted and another added, in one save or in two, loads back to the template. */
     @ParameterizedTest
-    @CsvSource({"RAW,true,55", "RAW,false,25", "LINEAR,true,55", "LINEAR,false,25"})
+    @CsvSource({"RAW,true,75", "RAW,false,25", "LINEAR,true,75", "LINEAR,false,25"})
     void loadingTheTemplateAgainAfterOneRowWasOmittedAndAnotherAdded(String scoring, boolean oneSave, int points)
             throws Exception {
         String base = create("BCA", "SUBJECT", null, "VAN", null);
@@ -559,7 +611,7 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
         ObjectNode edited = before.deepCopy();
         ObjectNode section = section(edited, "VAN");
         if (oneSave) omitted(edited, section, 0, true);
-        essay(edited, section, 30, new BigDecimal(points - 25));
+        essay(edited, section, 2, 25, new BigDecimal(points - 25));
         save(base, before, edited);
         assertPointsAndScale(base, points);
         JsonNode loaded = load(base, "KEEP_EDITED");
@@ -692,9 +744,13 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
 
     /** {@code partPoints} is what the web adds to the part. */
     private static void essay(ObjectNode structure, ObjectNode section, int points, BigDecimal partPoints) {
+        essay(structure, section, 1, points, partPoints);
+    }
+
+    private static void essay(ObjectNode structure, ObjectNode section, int questions, int points, BigDecimal partPoints) {
         ((ArrayNode) section.path("blocks")).addObject().put("name", "Essay " + UUID.randomUUID()).put("questionType", "ESSAY")
-                .put("questionCount", 1).put("requiredPointsPerQuestion", points);
-        grow(structure, section, 1, partPoints);
+                .put("questionCount", questions).put("requiredPointsPerQuestion", points);
+        grow(structure, section, questions, partPoints);
     }
 
     /** The THPTQG subject with a row of 3 x 1 at the end: 10 questions, 13 points. */
@@ -769,7 +825,72 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
         return items;
     }
 
+    private JsonNode scoring(String base) throws Exception {
+        return json(get(base + "/scoring").with(asUser(Permissions.EXAM_VIEW)), 200);
+    }
+
+    private JsonNode scoringCell(String base, String subjectCode, String questionType) throws Exception {
+        for (JsonNode cell : scoring(base).path("cells")) {
+            if (subjectCode.equals(cell.path("subjectCode").asText())
+                    && questionType.equals(cell.path("questionType").asText())) {
+                return cell;
+            }
+        }
+        throw new AssertionError("no scoring cell " + subjectCode + "/" + questionType);
+    }
+
+    /** UNI-1744 v2 (#418): xác nhận các ô cần kiểm tra lại sau khi bước 2 đổi số câu trước khi công bố. */
+    private void confirmScoringReview(String base) throws Exception {
+        JsonNode sheet = scoring(base);
+        ArrayNode reviewed = mapper.createArrayNode();
+        for (JsonNode cell : sheet.path("cells")) {
+            if (cell.path("needsReview").asBoolean()) {
+                reviewed.add(cell.path("cellKey").asText());
+            }
+        }
+        if (reviewed.isEmpty()) return;
+        ObjectNode body = mapper.createObjectNode();
+        body.put("expectedRevision", sheet.path("revision").asLong());
+        body.set("examRule", sheet.path("examRule"));
+        body.set("overrides", sheet.path("overrides"));
+        body.set("reviewedCellKeys", reviewed);
+        body.set("settings", sheet.path("settings"));
+        json(put(base + "/scoring").with(asUser(Permissions.EXAM_MODIFY))
+                .contentType(MediaType.APPLICATION_JSON).content(body.toString()), 200);
+    }
+
+    private void updatePartTotal(String base, String subjectCode, String questionType, BigDecimal partTotal)
+            throws Exception {
+        JsonNode sheet = scoring(base);
+        JsonNode cell = scoringCell(base, subjectCode, questionType);
+        ArrayNode overrides = sheet.path("overrides").deepCopy();
+        boolean updated = false;
+        for (JsonNode ov : overrides) {
+            if ("PART".equals(ov.path("scope").asText())
+                    && cell.path("partId").asText().equals(ov.path("partId").asText())
+                    && subjectCode.equals(ov.path("subjectCode").asText())
+                    && questionType.equals(ov.path("questionType").asText())) {
+                ((ObjectNode) ov).put("inputMode", "PART_TOTAL").put("partTotal", partTotal);
+                updated = true;
+            }
+        }
+        assertThat(updated).as("expected PART override for " + subjectCode + "/" + questionType).isTrue();
+        ArrayNode reviewed = mapper.createArrayNode();
+        for (JsonNode each : sheet.path("cells")) {
+            if (each.path("needsReview").asBoolean()) reviewed.add(each.path("cellKey").asText());
+        }
+        ObjectNode body = mapper.createObjectNode();
+        body.put("expectedRevision", sheet.path("revision").asLong());
+        body.set("examRule", sheet.path("examRule"));
+        body.set("overrides", overrides);
+        body.set("reviewedCellKeys", reviewed);
+        body.set("settings", sheet.path("settings"));
+        json(put(base + "/scoring").with(asUser(Permissions.EXAM_MODIFY))
+                .contentType(MediaType.APPLICATION_JSON).content(body.toString()), 200);
+    }
+
     private void publish(String base) throws Exception {
+        confirmScoringReview(base);
         UUID exam = id(base);
         ExamListingFixture.fill(jdbc, exam);
         entityManager.flush();

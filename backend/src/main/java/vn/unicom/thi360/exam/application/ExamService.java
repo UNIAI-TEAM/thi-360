@@ -1312,13 +1312,18 @@ public class ExamService {
         beforeStructure.put("structureHash", storedDoc == null ? null : hash(storedDoc));
         beforeStructure.put("changedPartIds", changedPartIds);
         Map<String, Object> afterStructure = new LinkedHashMap<>();
-        BigDecimal scaleChange = LiteratureScale.change(exam, kindCode, storedDoc, doc, catalogLookup);
+        ExamStructureDocument synced = scoringStore.sync(exam, storedDoc, doc, ExamScoringStore.Change.EDIT,
+                actor, now);
+        // UNI-3061: đồng bộ biểu điểm trước khi tính thang Ngữ văn để dòng mới thêm dùng đúng điểm đã phản chiếu của
+        // ô biểu điểm; các dòng đã có giữ điểm trước sửa để việc chia lại PART_TOTAL không bị hiểu nhầm là đổi thang.
+        ExamStructureDocument forScale = storedDoc == null ? synced : carryStoredPoints(synced, storedDoc);
+        BigDecimal scaleChange = LiteratureScale.change(exam, kindCode, storedDoc, forScale, catalogLookup);
         if (scaleChange.signum() != 0) {
             putScale(beforeStructure, exam);
             exam.shiftScale(scaleChange);
             putScale(afterStructure, exam);
         }
-        doc = writeStructure(exam, doc, true, actor, now, ExamScoringStore.Change.EDIT);
+        doc = writeStructure(exam, synced, true, actor, now, null);
 
         afterStructure.put("structureHash", structureRepository.findById(examId)
                 .map(ExamStructure::getStructureHash).orElse(null));
