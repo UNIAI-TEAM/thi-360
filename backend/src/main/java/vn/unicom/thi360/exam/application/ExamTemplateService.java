@@ -116,6 +116,16 @@ public class ExamTemplateService {
         return templateRepository.findStructureByCode(templateCode).orElseThrow();
     }
 
+    /**
+     * Raw structure document of a template without loading the {@link ExamTemplate} entity or resolving MAPID codes
+     * (used by scoring defaults, which read only reference points and expected scoring).
+     */
+    @Transactional(readOnly = true)
+    public ExamStructureDocument findRawStructure(String templateCode) {
+        if (templateCode == null || templateCode.isBlank()) return null;
+        return templateRepository.findStructureByCode(templateCode.trim()).map(codec::read).orElse(null);
+    }
+
     /** Select only the configured default; review templates are shared by subjects. */
     @Transactional(readOnly = true)
     public ExamTemplate findDefault(String kindCode, String scope, String partCode,

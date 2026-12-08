@@ -14,7 +14,6 @@ import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.exam.domain.Exam;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
-import vn.unicom.thi360.exam.domain.ExamTemplate;
 import vn.unicom.thi360.exam.domain.scoring.ExamKindScoringDefault;
 import vn.unicom.thi360.exam.domain.scoring.ExamScoring;
 import vn.unicom.thi360.exam.domain.scoring.ExamScoringSheet;
@@ -148,9 +147,8 @@ public class ExamScoringStore {
         ScoringCatalog sc = scoringCatalog();
         ExamStructureDocument basisDoc = doc;
         if (!docIsTemplate && exam.getTemplateCode() != null) {
-            ExamTemplate tpl = templates.findProvenance(exam.getTemplateCode());
-            if (tpl != null) {
-                ExamStructureDocument tplDoc = templates.templateDocument(tpl);
+            ExamStructureDocument tplDoc = templates.findRawStructure(exam.getTemplateCode());
+            if (tplDoc != null) {
                 // Ghép điểm gốc của mẫu vào doc hiện tại theo blockId để tái tạo đúng ghi đè mặc định của mẫu.
                 java.util.Map<String, BigDecimal> tplPoints = new java.util.HashMap<>();
                 java.util.Map<String, vn.unicom.thi360.exam.domain.BlockExpectedScoring> tplExpected = new java.util.HashMap<>();

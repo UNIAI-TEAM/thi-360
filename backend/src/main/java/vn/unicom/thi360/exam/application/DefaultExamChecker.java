@@ -119,8 +119,10 @@ public class DefaultExamChecker implements ExamChecker {
 
     private Map<String, ScoringRule> scoringRules(Exam exam, ExamStructureDocument document) {
         if (scoringStore == null || exam == null || exam.getId() == null) return Map.of();
+        ScoringEvaluation.Context ctx = ScoringEvaluation.Context.of(
+                scoringStore.kindCodeOf(exam), exam.getBuildMode(), exam.getScope(), exam.getMaxScore());
         return ScoringEvaluation.evaluate(document, scoringStore.load(exam, document),
-                scoringStore.scoringCatalog(), scoringStore.evaluationContext(exam, document)).rulesByBlock();
+                scoringStore.scoringCatalog(), ctx).rulesByBlock();
     }
 
     @Override
