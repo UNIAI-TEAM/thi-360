@@ -1,5 +1,4 @@
-import type { StatusTone } from "@thi360/ui";
-import { formatScore } from "@thi360/ui/question";
+import { formatScore, type StatusTone } from "@thi360/ui";
 import { pickName } from "@thi360/web-kit/i18n";
 import { APP_TIME_ZONE, normalizeUiLocale } from "@thi360/web-kit/preferences";
 import type {

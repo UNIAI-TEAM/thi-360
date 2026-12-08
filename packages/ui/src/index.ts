@@ -1,5 +1,10 @@
 export { cn } from "./lib/cn";
 export {
+  formatScore,
+  roundScoreValue,
+  SCORE_MAX_FRACTION_DIGITS,
+} from "./lib/format-score";
+export {
   getClickableRowProps,
   isInteractiveRowTarget,
   type ClickableRowOptions,

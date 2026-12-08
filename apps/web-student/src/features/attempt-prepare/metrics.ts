@@ -1,4 +1,4 @@
-import { roundScoreValue } from "@thi360/ui/question";
+import { roundScoreValue } from "@thi360/ui";
 import type { AttemptPrepareResponse, ChoiceOptionWithMetrics } from "./api";
 
 export interface SelectedPathMetrics {
