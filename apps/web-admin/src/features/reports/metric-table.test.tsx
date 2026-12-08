@@ -148,9 +148,14 @@ it("previews the applied commerce dimensions after the draft platform and vouche
   });
   const trigger = await screen.findByRole("button", { name: "Export CSV" });
   await selectFilter("Order platform","App");
+  const more = screen.getByRole("button",{name:"More filters"});
+  expect(more).toHaveAttribute("aria-expanded","false");
+  fireEvent.click(more);
+  expect(screen.getByLabelText("Voucher ID")).toBeVisible();
   fireEvent.change(screen.getByLabelText("Voucher ID"), {target: {value: draft}});
   fireEvent.click(trigger);
   const modal = await screen.findByRole("dialog");
+  for (const item of within(modal).getAllByText("Show filter value")) fireEvent.click(item);
   for (const value of ["Totals", "Website", voucher, "Exam", "original-product", "Full exam"])
     expect(within(modal).getByText(value, {exact: value !== "Totals"})).toBeVisible();
   expect(modal).not.toHaveTextContent(draft);
@@ -277,6 +282,7 @@ it("keeps each saved source cut in the matching ticket preview", async () => {
   const trigger=await screen.findByRole("button",{name:"Export CSV"});
   await selectFilter("Report detail","Resolved tickets");
   fireEvent.click(trigger);
+  fireEvent.click(within(await screen.findByRole("dialog")).getByText("Source checkpoints"));
   const target=within(await screen.findByRole("dialog")).getByRole("region",{name:"Source checkpoints"});
   expect(within(target).getAllByRole("term").map(node=>node.textContent)).toEqual(["Ticket intake · 1","Ticket intake · 2"]);
   const [zero,absent]=within(target).getAllByRole("definition");
@@ -311,8 +317,8 @@ it("does not replace missing history or an unpublished rate with zero", () => {
       }}
     />,
   );
-  expect(screen.getByText(/questions: 3/)).toBeVisible();
-  expect(screen.getByText("NO_HISTORY")).toBeVisible();
+  expect(screen.getByText(/Questions: 3/)).toBeVisible();
+  expect(screen.getByText("No history is available for this metric.")).toBeVisible();
   expect(screen.queryByText(/%|^0$/)).toBeNull();
 });
 it.each([
@@ -339,4 +345,13 @@ it.each([
       i === index ? amount.toLocaleString("en") : "—",
     ),
   );
+});
+
+it.each(["en", "vi"] as const)("keeps storage fields and unrecognised codes out of the report in %s", locale => {
+  const {container} = render(<MetricTable locale={locale} t={language(locale)} summary={{
+    dictionary:[{key:"gross", family:"MONEY", dateField:"confirmedAt", formula:"primary+excess", distinctKey:"sourceTransition"}],
+    totals:{gross:{availability:"SOURCE_UNAVAILABLE",reason:"FUTURE_SERVER_REASON"}},
+  }}/>);
+  expect(container).toHaveTextContent(language(locale)("help_gross"));
+  expect(container.textContent).not.toMatch(/confirmedAt|primary\+excess|sourceTransition|FUTURE_SERVER_REASON/);
 });

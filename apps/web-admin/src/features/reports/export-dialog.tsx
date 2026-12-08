@@ -3,11 +3,14 @@ import {
   Button,
   Dialog,
   DialogContent,
+  DialogHeader,
+  DialogFooter,
   DialogDescription,
   DialogTitle,
   DialogTrigger,
   LiveStatus,
 } from "@thi360/ui";
+import { Download } from "lucide-react";
 import * as api from "@thi360/api-client";
 import {
   columns,
@@ -59,6 +62,7 @@ export function ExportDialog({
     );
     return () => clearTimeout(timer);
   }, [job?.expiresAt]);
+  const createButton = useRef<HTMLButtonElement>(null);
   const id = saved?.summary.snapshotId;
   const expired = job?.expiresAt && Date.parse(job.expiresAt) <= clock;
   async function run(action: "create" | "check" | "csv" | "description") {
@@ -122,11 +126,15 @@ export function ExportDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button>{t("save")}</Button>
+        <Button variant="outline"><Download aria-hidden="true" />{t("save")}</Button>
       </DialogTrigger>
-      <DialogContent>
-        <DialogTitle>{t("save")}</DialogTitle>
-        <DialogDescription>{t("scope")}</DialogDescription>
+      <DialogContent onOpenAutoFocus={event => {
+        if (createButton.current) { event.preventDefault(); createButton.current.focus(); }
+      }}>
+        <DialogHeader>
+          <DialogTitle>{t("save")}</DialogTitle>
+          <DialogDescription>{t("scope")}</DialogDescription>
+        </DialogHeader>
         <AppliedScope saved={saved} mode={mode} locale={locale} t={t} />
         <p>
           {t("columns")}: {fields.map(t).join(", ")}
@@ -138,28 +146,30 @@ export function ExportDialog({
             )) && <p>{t("empty")}</p>}
         {error && <p role="alert">{t("error")}</p>}
         <LiveStatus className="not-sr-only" message={job?.state ? t(expired ? "EXPIRED" : job.state) : ""} />
-        {!job ? (
-          <Button disabled={busy} onClick={() => void run("create")}>
-            {t("confirm")}
-          </Button>
-        ) : (
-          <>
-            {job.expiresAt && <p>{t("until")}: <ReportTime iso={job.expiresAt} locale={locale} t={t} /></p>}
-            <Button disabled={busy} onClick={() => void run("check")}>
-              {t("refresh")}
+        {job?.expiresAt && <p>{t("until")}: <ReportTime iso={job.expiresAt} locale={locale} t={t} /></p>}
+        <DialogFooter>
+          {!job ? (
+            <Button ref={createButton} disabled={busy} onClick={() => void run("create")}>
+              {t("confirm")}
             </Button>
-            {!expired && job.state === "READY" && (
-              <>
-                <Button disabled={busy} onClick={() => void run("csv")}>
-                  {t("file")}
-                </Button>
-                <Button disabled={busy} onClick={() => void run("description")}>
-                  {t("description")}
-                </Button>
-              </>
-            )}
-          </>
-        )}
+          ) : (
+            <>
+              <Button variant="secondary" disabled={busy} onClick={() => void run("check")}>
+                {t("refresh")}
+              </Button>
+              {!expired && job.state === "READY" && (
+                <>
+                  <Button disabled={busy} onClick={() => void run("csv")}>
+                    {t("file")}
+                  </Button>
+                  <Button variant="secondary" disabled={busy} onClick={() => void run("description")}>
+                    {t("description")}
+                  </Button>
+                </>
+              )}
+            </>
+          )}
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

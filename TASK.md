@@ -1,4 +1,7 @@
 # TASK — Thi 360
+
+- **UNI-3083** · Làm lại màn báo cáo và thao tác xuất CSV. Đã duyệt trên local; Vitest 20/20.
+
 ## Vận hành PBI-24–26 · UNI-3010
 
 06/12: **21/24 task, 111/129 điểm** đã đạt local. Ca duyệt/công bố điểm và ca web → Android với hai tài khoản đạt trên cây ghép với `develop` `ee6b8755`. Còn ROLL với JAR nền chưa sửa, IOS (Mac để sau), và nghiệm thu QA liên nền trên bản cuối. Chỉ chạy CI sau đủ 24 task. Bằng chứng và giới hạn.

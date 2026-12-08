@@ -21,7 +21,7 @@ function SourceCuts({ saved, mode, locale, t }: {
   const sources = Object.entries(saved.summary.watermarks ?? {}).filter(([key]) =>
     !selected || key === selected || key.startsWith(selected + ":"));
   return <section aria-label={t("sourceCuts")} className="space-y-1">
-    <h3 className="font-semibold">{t("sourceCuts")}</h3>
+
     {sources.length ? <dl className="grid gap-1">
       {sources.map(([key, cut]) => {
         const [feed, ordinal] = key.split(":");
@@ -54,19 +54,21 @@ export function AppliedScope({ saved, mode, locale, t }: {
     voucherId: filter?.voucherId, ...filter?.dimensions,
   }).filter(([, value]) => value != null && value !== "");
   return (
-    <div className="grid gap-2 wrap-anywhere">
-      <p>{t(saved.group)} · {filter?.fromDate} — {filter?.toDate}</p>
+    <div className="grid gap-2 rounded-lg bg-subtle p-4 wrap-anywhere">
+      <p className="font-semibold">{t(saved.group)} · {filter?.fromDate} — {filter?.toDate}</p>
       <p>{t("level")}: {mode === "totals" ? t(mode) : t("detailRows") + " · " + t(mode)}</p>
       {dimensions.length > 0 && <dl className="flex flex-wrap gap-x-4 gap-y-1">
         {dimensions.map(([key, value]) => (
           <div key={key} className="min-w-0">
             <dt className="text-text-muted">{t(key)}</dt>
-            <dd>{["platform","feature","productType","form"].includes(key) ? t(String(value)) : value}</dd>
+            <dd>{key.endsWith("Id") || key === "status"
+              ? <details><summary className="cursor-pointer text-primary-text">{t("showFilterValue")}</summary>{value}</details>
+              : t(String(value))}</dd>
           </div>
         ))}
       </dl>}
       {asOf && <p>{t("cut")}: <ReportTime iso={asOf} locale={locale} t={t} /></p>}
-      <SourceCuts saved={saved} mode={mode} locale={locale} t={t} />
+      <details><summary className="cursor-pointer text-label font-medium text-primary-text">{t("sourceCuts")}</summary><SourceCuts saved={saved} mode={mode} locale={locale} t={t} /></details>
     </div>
   );
 }
