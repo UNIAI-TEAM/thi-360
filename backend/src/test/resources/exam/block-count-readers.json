@@ -35,6 +35,13 @@
     "reason": "compares setCount, setSize with null to name the set form"
   },
   {
+    "file": "vn/unicom/thi360/exam/domain/BlockCounts.java",
+    "method": "setUnitCount",
+    "kind": "b",
+    "owner": "UNI-1790",
+    "reason": "MAPID rules count each fixed question set as 1 unit (setCount instead of setCount x setSize)"
+  },
+  {
     "file": "vn/unicom/thi360/exam/application/LiteratureScale.java",
     "method": "isRest",
     "kind": "p",

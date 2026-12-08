@@ -7494,7 +7494,7 @@
         "titleEdit": "Edit rule",
         "type": {
           "COUNT": {
-            "description": "Sets an exact or minimum question count for the selected MAPIDs, including set sub-questions.",
+            "description": "Sets an exact or minimum count for the selected MAPIDs; each question set counts as 1 question (including random picks).",
             "label": "Question count by MAPID"
           },
           "ONLY_IN_GROUP": {

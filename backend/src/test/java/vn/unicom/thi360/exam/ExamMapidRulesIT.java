@@ -544,9 +544,10 @@ class ExamMapidRulesIT extends AbstractIntegrationTest {
             set(List.of(nodes.get(1)), List.of(nodes.get(1)));
         }
         String slots = setBlock("g3", 2, 2).replaceFirst("\\{", "{\"slots\":[{\"index\":1},{\"index\":2}],");
+        // UNI-1790: g3 has 2 sets x 2 sub-questions = 2 MAPID units, so EXACT 1 picks 1 set of C (2 children) + 1 set of B.
         UUID exam = exam(kind, section(10, "MATRIX", "[" + rule("s1", "SOURCE", "g1", a()) + ","
                 + rule("s2", "SOURCE", "g2", b()) + "," + rule("s4", "SOURCE", "g4", c()) + ","
-                + count("sets", "g3", "EXACT", 2, c()) + "]", block("g1", "SINGLE_CHOICE", 2),
+                + count("sets", "g3", "EXACT", 1, c()) + "]", block("g1", "SINGLE_CHOICE", 2),
                 block("g2", "SHORT_ANSWER", 2), slots, setBlock("g4", 1, 2)));
         assertValid(check(exam));
         for (int seed = 1; seed <= 3; seed++) {
@@ -557,7 +558,89 @@ class ExamMapidRulesIT extends AbstractIntegrationTest {
             assertThat(blockQuestionIds(paper, "g3")).hasSize(4);
             assertThat(carriers(blockQuestionIds(paper, "g3"), nodes.get(2))).isEqualTo(2);
             assertThat(carriers(blockQuestionIds(paper, "g4"), nodes.get(2))).isEqualTo(2);
-            assertThat(compliance(response, "MAPID:sets").path("actual").asInt()).isEqualTo(2);
+            assertThat(compliance(response, "MAPID:sets").path("actual").asInt()).isEqualTo(1);
+        }
+    }
+
+    /** UNI-1790: a 7-child question set counts as 1 MAPID unit across save, check and preview compliance. */
+    @Test
+    void aQuestionSetCountsAsOneMapidUnitAcrossCheckAndPreview() throws Exception {
+        arrange();
+        for (int i = 0; i < 6; i++) {
+            single("SINGLE_CHOICE", nodes.get(0));
+            single("SINGLE_CHOICE", nodes.get(1));
+        }
+        for (int i = 0; i < 3; i++) {
+            set(List.of(nodes.get(0)), List.of(nodes.get(0)), List.of(nodes.get(0)), List.of(nodes.get(0)),
+                    List.of(nodes.get(0)), List.of(nodes.get(0)), List.of(nodes.get(0)));
+            set(List.of(nodes.get(1)), List.of(nodes.get(1)), List.of(nodes.get(1)), List.of(nodes.get(1)),
+                    List.of(nodes.get(1)), List.of(nodes.get(1)), List.of(nodes.get(1)));
+        }
+        // 3 singles + 1 set x 7 children = 10 questions on paper, 4 MAPID units.
+        UUID exam = exam(section(10, "MATRIX", "["
+                + count("subj", null, "EXACT", 2, a()) + ","
+                + count("set", "g2", "EXACT", 1, a()) + "]",
+                block("g1", "SINGLE_CHOICE", 3), setBlock("g2", 1, 7)));
+        assertValid(check(exam));
+        for (int seed = 1; seed <= 3; seed++) {
+            JsonNode response = previewResponse(exam, seed);
+            JsonNode paper = response.path("paper");
+            assertThat(questionIds(paper)).hasSize(10);
+            assertThat(blockQuestionIds(paper, "g1")).hasSize(3);
+            assertThat(blockQuestionIds(paper, "g2")).hasSize(7);
+            // 1 single with A + 1 set of 7 children with A = 8 child questions, 2 MAPID units.
+            assertThat(carriers(blockQuestionIds(paper, "g1"), nodes.get(0))).isEqualTo(1);
+            assertThat(carriers(blockQuestionIds(paper, "g2"), nodes.get(0))).isEqualTo(7);
+            assertThat(compliance(response, "MAPID:subj").path("required").asInt()).isEqualTo(2);
+            assertThat(compliance(response, "MAPID:subj").path("actual").asInt()).isEqualTo(2);
+            assertThat(compliance(response, "MAPID:set").path("required").asInt()).isEqualTo(1);
+            assertThat(compliance(response, "MAPID:set").path("actual").asInt()).isEqualTo(1);
+        }
+        // Saving count=5 (> 4 MAPID units) is rejected with 422.
+        JsonNode current = structure(exam);
+        String overParts = "[{\"id\":\"part\",\"order\":1,\"name\":\"Part\",\"questionCount\":10,"
+                + "\"sections\":[" + section(10, "MATRIX", "[" + count("over", null, "AT_LEAST", 5, a()) + "]",
+                block("g1", "SINGLE_CHOICE", 3), setBlock("g2", 1, 7)) + "],\"options\":[]}]";
+        mockMvc.perform(put("/api/v1/admin/exams/{id}/structure", exam).with(asUser(Permissions.EXAM_MODIFY))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"expectedRevision\":"
+                        + current.path("revision").asLong() + ",\"parts\":" + overParts + "}"))
+                .andExpect(status().isUnprocessableEntity());
+    }
+
+    /** UNI-1790 (08/12): flexible set (e.g. V-ACT Math) counts MAPID by child question and supports percent rules. */
+    @Test
+    void aFlexibleSetCountsMapidByChildAndSupportsPercentRulesAcrossCheckAndPreview() throws Exception {
+        arrange();
+        for (int i = 0; i < 6; i++) {
+            single("SINGLE_CHOICE", nodes.get(0));
+            single("SINGLE_CHOICE", nodes.get(1));
+        }
+        for (int i = 0; i < 3; i++) {
+            set(List.of(nodes.get(0)), List.of(nodes.get(0)), List.of(nodes.get(0)));
+            set(List.of(nodes.get(1)), List.of(nodes.get(1)), List.of(nodes.get(1)));
+        }
+        // 4 singles + 6 flexible-set children = 10 questions on paper, 10 MAPID units; 40% = 4, 50% of 6 = 3.
+        String flexBlock = block("g2", "QUESTION_SET", 6);
+        String subjPercent = "{\"id\":\"subj\",\"type\":\"COUNT\",\"nodeIds\":[\"" + a()
+                + "\"],\"comparator\":\"EXACT\",\"percent\":40}";
+        String flexPercent = "{\"id\":\"flex\",\"type\":\"COUNT\",\"groupId\":\"g2\",\"nodeIds\":[\"" + a()
+                + "\"],\"comparator\":\"EXACT\",\"percent\":50}";
+        UUID exam = exam(section(10, "MATRIX", "[" + subjPercent + "," + flexPercent + "]",
+                block("g1", "SINGLE_CHOICE", 4), flexBlock));
+        assertValid(check(exam));
+        for (int seed = 1; seed <= 3; seed++) {
+            JsonNode response = previewResponse(exam, seed);
+            JsonNode paper = response.path("paper");
+            assertThat(questionIds(paper)).hasSize(10);
+            assertThat(blockQuestionIds(paper, "g1")).hasSize(4);
+            assertThat(blockQuestionIds(paper, "g2")).hasSize(6);
+            // 1 single with A + 1 set of 3 children with A = 4 child questions total, 3 in g2.
+            assertThat(carriers(blockQuestionIds(paper, "g1"), nodes.get(0))).isEqualTo(1);
+            assertThat(carriers(blockQuestionIds(paper, "g2"), nodes.get(0))).isEqualTo(3);
+            assertThat(compliance(response, "MAPID:subj").path("required").asInt()).isEqualTo(4);
+            assertThat(compliance(response, "MAPID:subj").path("actual").asInt()).isEqualTo(4);
+            assertThat(compliance(response, "MAPID:flex").path("required").asInt()).isEqualTo(3);
+            assertThat(compliance(response, "MAPID:flex").path("actual").asInt()).isEqualTo(3);
         }
     }
 

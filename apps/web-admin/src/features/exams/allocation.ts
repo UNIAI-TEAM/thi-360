@@ -1,3 +1,4 @@
+import { subjectMaxMapidUnits } from "./mapid-units";
 import { type MatrixAxes, sectionGroups, sum, validateMatrix } from "./matrix";
 import { configuredCount, resolveCounts } from "./row-counts";
 import type { ExamPart, ExamQuota, QuotaBasis, TopicQuota } from "./types";
@@ -154,9 +155,10 @@ export function saveBlockers(parts: readonly ExamPart[], axes: MatrixAxes): Save
       const groupIds = new Set(section.blocks.map((block) => block.id));
       const orphan = section.mapidRules?.find((rule) => !!rule.groupId && !groupIds.has(rule.groupId));
       if (orphan) blockers.push({ kind: "MAPID_GROUP", sectionId: section.id, blockId: null, ruleId: orphan.id });
-      // Cùng giới hạn với `ExamStructureValidator.validateMapidRules`: máy chủ từ chối lưu quy tắc nhiều câu hơn môn.
+      // Cùng giới hạn với `ExamStructureValidator.validateMapidRules`: máy chủ từ chối lưu quy tắc nhiều câu hơn số đơn vị MAPID của môn.
       const option = part.options.find((item) => item.id === optionId);
-      const units = section.questionCount ?? (option?.kind === "SUBJECT_CHOICE" && option.countsByPick?.length ? Math.max(...option.countsByPick) : null);
+      const choiceUnits = option?.kind === "SUBJECT_CHOICE" && option.countsByPick?.length ? Math.max(...option.countsByPick) : null;
+      const units = subjectMaxMapidUnits(section, choiceUnits);
       const excess = section.mapidMode === "MATRIX" && units !== null ? section.mapidRules?.find((rule) => (rule.count ?? 0) > units) : undefined;
       if (excess && units !== null) blockers.push({ kind: "MAPID_COUNT", sectionId: section.id, blockId: null, ruleId: excess.id, units });
       const counts = resolveCounts(section);

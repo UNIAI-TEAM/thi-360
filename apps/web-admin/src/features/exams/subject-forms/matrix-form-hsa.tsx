@@ -9,7 +9,7 @@ import { useMapidRuleText } from "../components/mapid-rules-table";
 import { MapidLegacyNotice, MapidSection } from "../components/mapid-section";
 import { TopicQuotaTable } from "../components/topic-quota-table";
 import { allocatedRuleQuestions } from "../mapid-rule-form-conflicts";
-import { groupEffectiveRules, mapidViewMode } from "../mapid-rules";
+import { groupEffectiveRules, mapidViewMode, subjectMapidUnits } from "../mapid-rules";
 import type { ExamSection, KnowledgeScope, QuestionBlock } from "../types";
 import type { MatrixBlockProps, MatrixKindSlotOptions } from "./matrix-block-props";
 import { structureOf } from "./matrix-form-model";
@@ -52,9 +52,9 @@ export function MatrixFormHsa({ section, entry, subjectName, total, axes, labels
   const mode = mapidViewMode(section);
   const strand = isHsaStrandSubject(section.subjectCode);
   const knowledgeIndex = useMemo(() => indexKnowledge(reference.knowledgeTree), [reference.knowledgeTree]);
-  const subjectTotal = total ?? structureOf(section).total;
+  const subjectTotal = subjectMapidUnits(section, total ?? structureOf(section).total);
   const allocated = allocatedRuleQuestions(section, section.mapidRules ?? [], knowledgeIndex);
-  const over = allocated - subjectTotal;
+  const over = subjectTotal !== null ? allocated - subjectTotal : 0;
 
   const mapidContent =
     mode !== null ? (
@@ -62,11 +62,11 @@ export function MatrixFormHsa({ section, entry, subjectName, total, axes, labels
         {strand && mode === "MATRIX" && (
           <div data-testid="hsa-mapid-allocation" className="flex flex-col gap-1 text-caption">
             <p className="font-medium text-text">
-              {subjectTotal > 0 || total !== null
+              {subjectTotal !== null && (subjectTotal > 0 || total !== null)
                 ? tHsa("allocationCount", { allocated, total: subjectTotal, free: Math.max(0, subjectTotal - allocated) })
                 : tHsa("allocationUnknown", { allocated })}
             </p>
-            {(subjectTotal > 0 || total !== null) && over > 0 && (
+            {subjectTotal !== null && (subjectTotal > 0 || total !== null) && over > 0 && (
               <p role="alert" className="text-danger">
                 {tHsa("allocationOver", { over })}
               </p>

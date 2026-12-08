@@ -1,8 +1,11 @@
 import type { KnowledgeIndexEntry } from "@/features/content/knowledge-tree";
 import type { QuestionType } from "@/features/content/types";
 import { countFromPercent } from "./allocation";
+import { setMapidUnitCount, subjectMapidUnits, subjectMaxMapidUnits } from "./mapid-units";
 import { isSetBlock } from "./matrix";
 import { configuredCount, configuredSets, resolveCounts } from "./row-counts";
+
+export { subjectMapidUnits, subjectMaxMapidUnits };
 import { subjectFormFor } from "./subject-forms/registry";
 import { effectiveScope } from "./subject-matrix";
 import type {
@@ -89,7 +92,7 @@ function withoutNodes(scope: QuestionBlock["knowledgeScope"]): QuestionBlock["kn
 /** Chỉ tiêu cũ theo từng nơi đặt: môn (`blockId` là `null`) rồi từng nhóm. */
 function quotasByLevel(section: ExamSection): Array<{ blockId: string | null; quotas: TopicQuota[]; units: number | null }> {
   return [
-    { blockId: null, quotas: legacyQuotas(section.topicQuotas), units: section.questionCount },
+    { blockId: null, quotas: legacyQuotas(section.topicQuotas), units: subjectMapidUnits(section) },
     ...section.blocks.map((block) => ({ blockId: block.id, quotas: legacyQuotas(block.topicQuotas), units: ruleUnits(section, { groupId: block.id }) })),
   ];
 }
@@ -120,10 +123,10 @@ export function legacyConversionIssue(section: ExamSection): LegacyIssue | null 
   if (issue) return issue;
   for (const { blockId, quotas, units } of quotasByLevel(section)) {
     if (quotas.length === 0) continue;
-    const total = section.questionCount;
-    if (total === null) return { code: "QUOTA_CHOICE", blockId };
+    const total = subjectMaxMapidUnits(section);
+    if (section.questionCount === null) return { code: "QUOTA_CHOICE", blockId };
     if (quotas.some((quota) => quota.percent != null && countFromPercent(quota.percent, units ?? 0) !== quota.count)) return { code: "QUOTA_PERCENT", blockId };
-    if (quotas.some((quota) => quota.count > total)) return { code: "QUOTA_COUNT", blockId };
+    if (total !== null && quotas.some((quota) => quota.count > total)) return { code: "QUOTA_COUNT", blockId };
   }
   return null;
 }
@@ -174,10 +177,14 @@ export function mapidViewMode(section: ExamSection): MapidMode | null {
   return hasLegacyMapid(section) ? null : "ALL";
 }
 
-/** Số câu của một nhóm trong môn của nó: số cố định, tỷ lệ đã giải, hoặc phần còn lại với nhóm lấy phần còn lại. */
+/**
+ * Số đơn vị MAPID của một nhóm trong môn (UNI-1790): nhóm câu chùm có số chùm cố định tính theo số chùm (mỗi chùm = 1 câu),
+ * chùm linh hoạt hoặc khoảng biến thiên đếm theo số câu con, nhóm câu đơn tính theo số cố định, tỷ lệ đã giải hoặc phần còn lại.
+ */
 function unitsInSection(section: Pick<ExamSection, "questionCount" | "blocks">, block: QuestionBlock): number | null {
+  if (isSetBlock(block)) return setMapidUnitCount(block);
   if (block.omitted === true) return configuredCount(block);
-  if (block.questionPercent === undefined && !isSetBlock(block) && configuredCount(block) === null) {
+  if (block.questionPercent === undefined && configuredCount(block) === null) {
     // 9 kỳ (R1-5): một nhóm lấy phần còn lại khác không bị trừ khỏi mẫu số của nhóm đang xét.
     const isolated: Pick<ExamSection, "questionCount" | "blocks"> = {
       questionCount: section.questionCount,
@@ -202,7 +209,7 @@ interface GroupSize {
   type: QuestionType | null;
 }
 
-/** Cỡ hiển thị của nhóm trong hộp thoại, ví dụ "1 chùm × 3 câu con = 3/50 câu". */
+/** Cỡ hiển thị của nhóm trong hộp thoại, ví dụ "1 chùm × 3 câu con" (mẫu số MAPID tính mỗi chùm = 1 câu). */
 export function groupSize(section: ExamSection, block: QuestionBlock): GroupSize {
   const { count: setCount, size: setSize } = configuredSets(block);
   const set = isSetBlock(block) && setCount && setSize;
@@ -212,7 +219,7 @@ export function groupSize(section: ExamSection, block: QuestionBlock): GroupSize
     size: set ? setSize : null,
     units: unitsInSection(section, block),
     remainder,
-    total: section.questionCount,
+    total: subjectMapidUnits(section),
     type: block.questionType,
   };
 }
@@ -233,7 +240,7 @@ export function ruleUnits(section: ExamSection, rule: Pick<MapidRule, "groupId" 
     const units = kindBlocks(section, rule.questionKind).map((block) => unitsInSection(section, block));
     return units.length === 0 || units.some((value) => value === null) ? null : units.reduce<number>((total, value) => total + (value ?? 0), 0);
   }
-  if (!rule.groupId) return section.questionCount;
+  if (!rule.groupId) return subjectMapidUnits(section);
   const block = section.blocks.find((item) => item.id === rule.groupId);
   return block ? unitsInSection(section, block) : null;
 }
@@ -484,8 +491,9 @@ export function ruleFormIssues(form: MapidRuleForm, section: ExamSection): RuleI
       if ((form.groupId !== null || form.questionKind !== null) && !groupGone && units !== null && resolvedCount > units) {
         issues.push("COUNT_ABOVE_GROUP");
       }
-      // Máy chủ từ chối cả bản lưu khi số câu của quy tắc vượt số câu của môn (`ExamStructureValidator.validateMapidRules`).
-      if (section.questionCount !== null && resolvedCount > section.questionCount) {
+      // Máy chủ từ chối cả bản lưu khi số câu của quy tắc vượt số đơn vị MAPID của môn (`ExamStructureValidator.validateMapidRules`).
+      const subjectTotal = subjectMaxMapidUnits(section);
+      if (subjectTotal !== null && resolvedCount > subjectTotal) {
         issues.push("COUNT_ABOVE_TOTAL");
       }
     }

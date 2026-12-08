@@ -170,8 +170,9 @@ public final class MapidRuleCompiler {
     private static int units(ExamSection section, List<String> blockIds) {
         var counts = BlockCounts.resolve(section, null);
         int total = 0;
-        for (String id : blockIds) {
-            Integer count = counts.of(id);
+        for (QuestionBlock block : section.blocks()) {
+            if (!blockIds.contains(block.id())) continue;
+            Integer count = BlockCounts.mapidUnits(section, block, counts);
             total += count == null ? 0 : count;
         }
         return total;
@@ -211,12 +212,13 @@ public final class MapidRuleCompiler {
     }
 
     private static int units(ExamSection section) {
-        return section.questionCount() == null ? 0 : section.questionCount();
+        Integer count = BlockCounts.mapidUnits(section);
+        return count == null ? 0 : count;
     }
 
-    /** Questions a group draws, as the solver reads them ({@link BlockCounts#resolve}); 0 when undetermined. */
+    /** MAPID units a group draws (UNI-1790: 1 per set for fixed-count sets, child/resolved count otherwise); 0 when undetermined. */
     private static int units(ExamSection section, QuestionBlock block) {
-        Integer count = BlockCounts.resolve(section, null).of(block.id());
+        Integer count = BlockCounts.mapidUnits(section, block);
         return count == null ? 0 : count;
     }
 

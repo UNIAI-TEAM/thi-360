@@ -64,7 +64,15 @@ final class ExamCheckUnitTopicEvidence {
             if (!clock.instant().isBefore(deadline)) return false;
             var pool = candidates.candidatesFor(group);
             if (pool.size() > maxCandidates || !clock.instant().isBefore(deadline)) return false;
-            for (var candidate : pool) for (var unit : candidate.units()) if (matches(quota, unit)) upperBound++;
+            boolean perSet = quota.mapid() && group.countsMapidPerSet();
+            for (var candidate : pool) {
+                for (var unit : candidate.units()) {
+                    if (matches(quota, unit)) {
+                        upperBound++;
+                        if (perSet) break;
+                    }
+                }
+            }
         }
         if (upperBound < quota.count()) {
             var location = new ExamCheckRules.EvidenceLocation(partId, section.sectionId(), section.subjectCode(),

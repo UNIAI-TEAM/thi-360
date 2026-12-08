@@ -112,9 +112,9 @@ describe("UNI-1707 MapidRuleDialog 2-column UX & 3-way cross-row checks", () => 
     expect(dialog.querySelector(".max-h-\\[60vh\\]")).toBeNull();
     expect(dialog.querySelector(".md\\:grid-cols-2")).not.toBeNull();
 
-    // Scope Select defaults to Toàn môn · 50 câu; Toàn môn shows EXACTLY 3 rule types (no ONLY_IN_GROUP)
+    // Scope Select defaults to Toàn môn · 48 câu (32 + 15 + 1 chùm); Toàn môn shows EXACTLY 3 rule types (no ONLY_IN_GROUP)
     const scopeBox = within(dialog).getByTestId("mapid-rule-scope");
-    expect(within(scopeBox).getByRole("combobox")).toHaveTextContent("Toàn môn · 50 câu");
+    expect(within(scopeBox).getByRole("combobox")).toHaveTextContent("Toàn môn · 48 câu");
     expect(within(dialog).getByTestId("mapid-rule-type-PRESENT")).toBeInTheDocument();
     expect(within(dialog).getByTestId("mapid-rule-type-COUNT")).toBeInTheDocument();
     expect(within(dialog).getByTestId("mapid-rule-type-SOURCE")).toBeInTheDocument();
@@ -138,7 +138,7 @@ describe("UNI-1707 MapidRuleDialog 2-column UX & 3-way cross-row checks", () => 
     // Multi-node hint always mentions "Khớp ít nhất một MAPID đã chọn"
     expect(dialog).toHaveTextContent("Khớp ít nhất một MAPID đã chọn");
 
-    // Pick 0D2-1 Hàm số on Chùm cuối (1 chùm × 3 câu con) with COUNT PERCENT 50% -> denominator 3, converted 2
+    // Pick 0D2-1 Hàm số on Chùm cuối (1 chùm × 3 câu con) with COUNT PERCENT 50% -> denominator 1 (1 set = 1 unit), converted 1
     await selectScope(u, /^Chùm cuối · 1 chùm × 3 câu con$/);
     await u.click(within(dialog).getByTestId("mapid-rule-type-COUNT"));
     await pickNode(u, "0D2-1");
@@ -147,20 +147,20 @@ describe("UNI-1707 MapidRuleDialog 2-column UX & 3-way cross-row checks", () => 
     const pct = within(dialog).getByTestId("mapid-rule-percent");
     await u.clear(pct);
     await u.type(pct, "50");
-    expect(within(dialog).getByTestId("mapid-rule-percent-result")).toHaveTextContent("= 2 câu trên mẫu số 3");
+    expect(within(dialog).getByTestId("mapid-rule-percent-result")).toHaveTextContent("= 1 câu trên mẫu số 1");
 
-    // Exceeding group capacity blocks saving with field error
+    // Exceeding group capacity (2 > 1 set) blocks saving with field error
     await u.click(within(dialog).getByRole("radio", { name: "Số câu" }));
     const count = within(dialog).getByTestId("mapid-rule-count");
     await u.clear(count);
-    await u.type(count, "4");
+    await u.type(count, "2");
     expect(within(dialog).getByTestId("mapid-rule-save")).toBeDisabled();
     expect(dialog).toHaveTextContent(/vượt số câu của nhóm/i);
 
-    // Valid count -> live summary matches
+    // Valid count -> live summary matches (1 chùm = 1 câu)
     await u.clear(count);
-    await u.type(count, "2");
-    expect(within(dialog).getByTestId("mapid-rule-summary")).toHaveTextContent("Trong 3 câu Chùm cuối, lấy đúng 2 câu thuộc Hàm số.");
+    await u.type(count, "1");
+    expect(within(dialog).getByTestId("mapid-rule-summary")).toHaveTextContent("Trong 1 câu Chùm cuối, lấy đúng 1 câu thuộc Hàm số.");
 
     // Unambiguously distinct ONLY_IN_GROUP vs SOURCE summaries
     await u.click(within(dialog).getByTestId("mapid-rule-type-ONLY_IN_GROUP"));
@@ -230,31 +230,31 @@ describe("UNI-1707 MapidRuleDialog 2-column UX & 3-way cross-row checks", () => 
     ];
     const latest = renderTable(makeSection({ mapidRules: initialRules }));
 
-    // 20 + 25 + 5 = 50 = số câu của môn: không cảnh báo.
+    // 20 + 25 + 3 = 48 = số đơn vị MAPID của môn (32 + 15 + 1 chùm): không cảnh báo.
     let dialog = await openAdd(u);
     await u.click(within(dialog).getByTestId("mapid-rule-type-COUNT"));
     await pickNode(u, "0D2-2");
     await u.click(within(within(dialog).getByTestId("mapid-rule-comparator")).getByRole("radio", { name: "Bằng" }));
     await u.clear(within(dialog).getByTestId("mapid-rule-count"));
-    await u.type(within(dialog).getByTestId("mapid-rule-count"), "5");
+    await u.type(within(dialog).getByTestId("mapid-rule-count"), "3");
     expect(within(dialog).queryByTestId("mapid-rule-over-total")).not.toBeInTheDocument();
 
-    // 20 + 25 + 10 = 55 > 50: cảnh báo, vẫn lưu được.
+    // 20 + 25 + 8 = 53 > 48: cảnh báo, vẫn lưu được.
     await u.clear(within(dialog).getByTestId("mapid-rule-count"));
-    await u.type(within(dialog).getByTestId("mapid-rule-count"), "10");
+    await u.type(within(dialog).getByTestId("mapid-rule-count"), "8");
     const warning = within(dialog).getByTestId("mapid-rule-over-total");
     expect(warning).toHaveAttribute("role", "note");
     expect(warning).toHaveTextContent(
-      "Các quy tắc của môn sẽ cần 55 câu, nhiều hơn 5 câu so với 50 câu đã chọn ở cấu trúc. Vẫn lưu được, nhưng đề có thể không ghép đủ các quy tắc.",
+      "Các quy tắc của môn sẽ cần 53 câu, nhiều hơn 5 câu so với 48 câu đã chọn ở cấu trúc. Vẫn lưu được, nhưng đề có thể không ghép đủ các quy tắc.",
     );
     expect(within(dialog).getByTestId("mapid-rule-save")).toBeEnabled();
     await u.click(within(dialog).getByTestId("mapid-rule-save"));
     expect(latest.rules).toHaveLength(3);
 
-    // Sửa quy tắc 25 câu: đang 55 nên vẫn cảnh báo; hạ xuống 15 thì 20 + 15 + 10 = 45, không tính trùng chính nó.
+    // Sửa quy tắc 25 câu: đang 53 nên vẫn cảnh báo; hạ xuống 15 thì 20 + 15 + 8 = 43, không tính trùng chính nó.
     await u.click(screen.getByRole("button", { name: /^Sửa quy tắc: .*Sự biến thiên/ }));
     dialog = dialogOf();
-    expect(within(dialog).getByTestId("mapid-rule-over-total")).toHaveTextContent("55 câu");
+    expect(within(dialog).getByTestId("mapid-rule-over-total")).toHaveTextContent("53 câu");
     await u.clear(within(dialog).getByTestId("mapid-rule-count"));
     await u.type(within(dialog).getByTestId("mapid-rule-count"), "15");
     expect(within(dialog).queryByTestId("mapid-rule-over-total")).not.toBeInTheDocument();
@@ -355,7 +355,7 @@ describe("UNI-1707 MapidRuleDialog 2-column UX & 3-way cross-row checks", () => 
 
     // Close and edit r-ex3 -> excludes itself, allows changing count 3 -> 4
     await u.click(within(dialog).getByRole("button", { name: "Hủy" }));
-    await u.click(screen.getByRole("button", { name: /^Sửa quy tắc: Toàn môn · Đúng 3\/50/ }));
+    await u.click(screen.getByRole("button", { name: /^Sửa quy tắc: Toàn môn · Đúng 3\/48/ }));
     dialog = dialogOf();
     await u.clear(within(dialog).getByTestId("mapid-rule-count"));
     await u.type(within(dialog).getByTestId("mapid-rule-count"), "4");
@@ -369,7 +369,7 @@ describe("UNI-1707 MapidRuleDialog 2-column UX & 3-way cross-row checks", () => 
     renderTable(makeSection(), "en");
     const dialog = await openAdd(u);
     const scopeBox = within(dialog).getByTestId("mapid-rule-scope");
-    expect(within(scopeBox).getByRole("combobox")).toHaveTextContent("Whole subject · 50 questions");
+    expect(within(scopeBox).getByRole("combobox")).toHaveTextContent("Whole subject · 48 questions");
     await selectScope(u, /^Chùm cuối · 1 set × 3 sub-questions$/);
     await pickNode(u, "0D2-1");
     expect(within(dialog).getByTestId("mapid-rule-summary")).toHaveTextContent(/at least 1 question/i);
@@ -586,5 +586,54 @@ describe("UNI-1707 MapidRuleDialog 2-column UX & 3-way cross-row checks", () => 
     await u.click(within(dialog).getByTestId("mapid-rule-save"));
     const saved = latest.rules.at(-1);
     expect(saved).toEqual({ id: expect.any(String), type: "PRESENT", groupId: "b-short", nodeIds: ["kn-0D1"] });
+  });
+
+  it("UNI-1790: V-ACT Toán (chùm linh hoạt 18 câu con) nhập tỷ lệ % bình thường và đếm theo câu con", async () => {
+    const u = userEvent.setup();
+    const vactMath = makeSection({
+      questionCount: 30,
+      blocks: [
+        { ...makeSection().blocks[0]!, id: "b-single", name: "Câu đơn", questionCount: 12 },
+        {
+          ...makeSection().blocks[2]!,
+          id: "b-flex",
+          name: "Chùm dữ kiện",
+          questionType: "QUESTION_SET",
+          questionCount: 18,
+          setCount: null,
+          setSize: null,
+        },
+      ],
+    });
+    const latest = renderTable(vactMath);
+
+    const dialog = await openAdd(u);
+    const scopeBox = within(dialog).getByTestId("mapid-rule-scope");
+    expect(within(scopeBox).getByRole("combobox")).toHaveTextContent("Toàn môn · 30 câu");
+
+    await u.click(within(dialog).getByTestId("mapid-rule-type-COUNT"));
+    await pickNode(u, "0D2-1");
+    await u.click(within(dialog).getByRole("radio", { name: "Tỷ lệ" }));
+    const pct = within(dialog).getByTestId("mapid-rule-percent");
+    await u.clear(pct);
+    await u.type(pct, "10");
+    expect(within(dialog).getByTestId("mapid-rule-percent-result")).toHaveTextContent("= 3 câu trên mẫu số 30");
+    expect(within(dialog).getByTestId("mapid-rule-save")).toBeEnabled();
+    await u.click(within(dialog).getByTestId("mapid-rule-save"));
+    expect(latest.rules).toEqual([
+      { id: expect.any(String), type: "COUNT", groupId: null, nodeIds: ["kn-0D2-1"], comparator: "AT_LEAST", count: 3, percent: 10 },
+    ]);
+
+    // Chọn riêng nhóm chùm linh hoạt: hiện 18 câu và nhập 50% = 9 câu trên mẫu số 18.
+    const dialog2 = await openAdd(u);
+    await selectScope(u, /^Chùm dữ kiện · 18 câu$/);
+    await u.click(within(dialog2).getByTestId("mapid-rule-type-COUNT"));
+    await pickNode(u, "0D2-2");
+    await u.click(within(dialog2).getByRole("radio", { name: "Tỷ lệ" }));
+    const pct2 = within(dialog2).getByTestId("mapid-rule-percent");
+    await u.clear(pct2);
+    await u.type(pct2, "50");
+    expect(within(dialog2).getByTestId("mapid-rule-percent-result")).toHaveTextContent("= 9 câu trên mẫu số 18");
+    expect(within(dialog2).getByTestId("mapid-rule-save")).toBeEnabled();
   });
 });

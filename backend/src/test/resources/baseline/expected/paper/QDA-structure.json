@@ -311,7 +311,7 @@
             "version" : "n:1"
           }, {
             "answer" : null,
-            "assignedTopicQuotaIds" : [ "mr-qda-cnt" ],
+            "assignedTopicQuotaIds" : [ ],
             "attachments" : [ ],
             "body" : {
               "options" : [ {
@@ -489,7 +489,7 @@
           "passage" : null,
           "question" : {
             "answer" : "5/4",
-            "assignedTopicQuotaIds" : [ ],
+            "assignedTopicQuotaIds" : [ "mr-qda-cnt" ],
             "attachments" : [ ],
             "body" : {
               "answerFormat" : "FRACTION",
@@ -2351,7 +2351,7 @@
             "version" : "n:1"
           }, {
             "answer" : null,
-            "assignedTopicQuotaIds" : [ "mr-qda-cnt" ],
+            "assignedTopicQuotaIds" : [ ],
             "attachments" : [ ],
             "body" : {
               "options" : [ {
@@ -2571,7 +2571,7 @@
           "passage" : null,
           "question" : {
             "answer" : "2/8",
-            "assignedTopicQuotaIds" : [ ],
+            "assignedTopicQuotaIds" : [ "mr-qda-cnt" ],
             "attachments" : [ ],
             "body" : {
               "answerFormat" : "FRACTION",
@@ -4391,7 +4391,7 @@
             "version" : "n:1"
           }, {
             "answer" : null,
-            "assignedTopicQuotaIds" : [ "mr-qda-cnt" ],
+            "assignedTopicQuotaIds" : [ ],
             "attachments" : [ ],
             "body" : {
               "options" : [ {
@@ -4611,7 +4611,7 @@
           "passage" : null,
           "question" : {
             "answer" : "2/8",
-            "assignedTopicQuotaIds" : [ ],
+            "assignedTopicQuotaIds" : [ "mr-qda-cnt" ],
             "attachments" : [ ],
             "body" : {
               "answerFormat" : "FRACTION",
@@ -6431,7 +6431,7 @@
             "version" : "n:1"
           }, {
             "answer" : null,
-            "assignedTopicQuotaIds" : [ "mr-qda-cnt" ],
+            "assignedTopicQuotaIds" : [ ],
             "attachments" : [ ],
             "body" : {
               "options" : [ {
@@ -6651,7 +6651,7 @@
           "passage" : null,
           "question" : {
             "answer" : "5/4",
-            "assignedTopicQuotaIds" : [ ],
+            "assignedTopicQuotaIds" : [ "mr-qda-cnt" ],
             "attachments" : [ ],
             "body" : {
               "answerFormat" : "FRACTION",
@@ -8471,7 +8471,7 @@
             "version" : "n:1"
           }, {
             "answer" : null,
-            "assignedTopicQuotaIds" : [ "mr-qda-cnt" ],
+            "assignedTopicQuotaIds" : [ ],
             "attachments" : [ ],
             "body" : {
               "options" : [ {
@@ -8649,7 +8649,7 @@
           "passage" : null,
           "question" : {
             "answer" : "5/4",
-            "assignedTopicQuotaIds" : [ ],
+            "assignedTopicQuotaIds" : [ "mr-qda-cnt" ],
             "attachments" : [ ],
             "body" : {
               "answerFormat" : "FRACTION",

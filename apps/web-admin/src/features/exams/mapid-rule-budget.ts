@@ -204,7 +204,7 @@ export function mapidRuleWarnings(section: ExamSection, knowledgeIndex: Knowledg
       const cap = budget.onlyGroup;
       if (cap && count > cap.units) push(rule, { code: "ABOVE_ONLY_GROUP", groupId: cap.groupId, units: cap.units, fix: cap.units });
       if (rule.comparator === "EXACT" && count < budget.allocated) {
-        const ceiling = Math.min(section.questionCount ?? Number.POSITIVE_INFINITY, cap?.units ?? Number.POSITIVE_INFINITY);
+        const ceiling = Math.min(ruleUnits(section, { groupId: null }) ?? Number.POSITIVE_INFINITY, cap?.units ?? Number.POSITIVE_INFINITY);
         push(rule, { code: "SUBJECT_BELOW_GROUPS", allocated: budget.allocated, shares: budget.shares, fix: budget.allocated <= ceiling ? budget.allocated : null });
       }
       continue;

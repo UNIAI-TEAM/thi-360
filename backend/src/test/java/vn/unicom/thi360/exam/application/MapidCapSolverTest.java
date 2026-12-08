@@ -134,22 +134,75 @@ class MapidCapSolverTest {
     }
 
     @Test
-    void everyChildOfASetCountsAsAUnit() {
-        add(QuestionType.QUESTION_SET, set("s1", List.of(A), List.of(A), List.of()));
+    void eachQuestionSetCountsAsOneMapidUnit() {
+        // UNI-1790: every question set counts as 1 MAPID unit regardless of how many sub-questions carry the node.
+        add(QuestionType.QUESTION_SET, set("s1", List.of(A), List.of(A), List.of(A)));
         add(QuestionType.QUESTION_SET, set("s2", List.of(A), List.of(), List.of()));
         add(QuestionType.QUESTION_SET, set("s3", List.of(), List.of(), List.of()));
         add(QuestionType.QUESTION_SET, set("s4", List.of(), List.of(), List.of()));
-        ExamSection section = section(6, List.of(setBlock("g1", 2, 3)), exact("capA", null, 2, A));
-        PathResult result = solve(section, SolveMode.check());
-        assertThat(result.status()).isEqualTo(SolveStatus.VALID);
-        assertThat(carriers(result, null, A, A1)).isEqualTo(2);
-        assertThat(picked(result, null)).hasSize(2).contains("s1").doesNotContain("s2");
+        // EXACT 2 on 2 sets: both s1 (3 children with A) and s2 (1 child with A) count as 1 unit each -> total 2.
+        ExamSection two = section(6, List.of(setBlock("g1", 2, 3)), exact("capA", null, 2, A));
+        PathResult twoResult = solve(two, SolveMode.check());
+        assertThat(twoResult.status()).isEqualTo(SolveStatus.VALID);
+        assertThat(picked(twoResult, null)).containsExactlyInAnyOrder("s1", "s2");
+        // EXACT 1 on 1 set with s1 ([A, A, A]): previously blocked by capUse=3>1, now valid because 1 set = 1 unit.
+        ExamSection one = section(3, List.of(setBlock("g1", 1, 3)), exact("capA", null, 1, A));
+        assertThat(solve(one, SolveMode.check()).status()).isEqualTo(SolveStatus.VALID);
+        // AT_LEAST 2 on 1 set with s1 ([A, A, A]): cannot be satisfied by 1 set even though 3 children carry A.
+        ExamSection impossible = section(3, List.of(setBlock("g1", 1, 3)),
+                new MapidRule("minA", MapidRuleType.COUNT, null, List.of(A), MapidComparator.AT_LEAST, 2, null));
+        assertThat(solve(impossible, SolveMode.check()).status()).isEqualTo(SolveStatus.INVALID);
+    }
+
+    @Test
+    void oneMixedMapidSetFillsAtMostOneMinimumPerScope() {
+        add(QuestionType.QUESTION_SET, set("mixed", List.of(A), List.of(B), List.of()));
+        ExamSection section = section(3, List.of(setBlock("g1", 1, 3)),
+                new MapidRule("minA", MapidRuleType.PRESENT, null, List.of(A), null, null, null),
+                new MapidRule("minB", MapidRuleType.PRESENT, null, List.of(B), null, null, null));
+        assertThat(solve(section, SolveMode.check()).status()).isEqualTo(SolveStatus.INVALID);
+    }
+
+    @Test
+    void flexibleSetAndVariableRangedSetCountMapidByChildQuestion() {
+        // V-ACT Math flexible set: a 3-child set with [A, A, B] contributes 2 for A and 1 for B (per child, not 1/set).
+        add(QuestionType.QUESTION_SET, set("flexAB", List.of(A), List.of(A), List.of(B)));
+        add(QuestionType.QUESTION_SET, set("flexFree", List.of(), List.of(), List.of()));
+        var flexBlock = new QuestionBlock("gFlex", "gFlex", QuestionType.QUESTION_SET, 3, null, null, null, null, null,
+                null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                List.of(), null);
+        ExamSection flexExact = section(3, List.of(flexBlock),
+                exact("exactA", null, 2, A),
+                exact("exactB", null, 1, B));
+        PathResult flexResult = solve(flexExact, SolveMode.check());
+        assertThat(flexResult.status()).isEqualTo(SolveStatus.VALID);
+        assertThat(picked(flexResult, "gFlex")).containsExactly("flexAB");
+        // EXACT 1 for A cannot accept flexAB (2 children carry A) and cannot be met by flexFree (0 children).
+        ExamSection flexCapExceeded = section(3, List.of(flexBlock), exact("capA", null, 1, A));
+        assertThat(solve(flexCapExceeded, SolveMode.check()).status()).isEqualTo(SolveStatus.INVALID);
+
+        // Variable-ranged set (minSets != maxSets) counts by child; fixed-ranged set (minSets == maxSets) counts 1/set.
+        var varRanged = new QuestionBlock("gVar", "gVar", QuestionType.QUESTION_SET, 3, null, null, null, null, null,
+                null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                List.of(), null, null, new vn.unicom.thi360.exam.domain.CountRange(1, 2),
+                new vn.unicom.thi360.exam.domain.CountRange(1, 3), null, null);
+        assertThat(solve(section(3, List.of(varRanged), exact("exactA", null, 2, A)), SolveMode.check()).status())
+                .isEqualTo(SolveStatus.VALID);
+
+        var fixedRanged = new QuestionBlock("gFixR", "gFixR", QuestionType.QUESTION_SET, 3, null, null, null, null,
+                null, null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                List.of(), null, null, new vn.unicom.thi360.exam.domain.CountRange(1, 1),
+                new vn.unicom.thi360.exam.domain.CountRange(1, 3), null, null);
+        assertThat(solve(section(3, List.of(fixedRanged), exact("exactA", null, 1, A)), SolveMode.check()).status())
+                .isEqualTo(SolveStatus.VALID);
+        assertThat(solve(section(3, List.of(fixedRanged), exact("exactA", null, 2, A)), SolveMode.check()).status())
+                .isEqualTo(SolveStatus.INVALID);
     }
 
     @Test
     void questionKindRulesBoundOnlyTheBlocksOfTheirKind() {
-        // uniworkos UNI-1770: g1 holds the single questions, g2 the one set; A is exact 2 among the singles and
-        // exact 0 among the set children, while the subject as a whole has no bound.
+        // uniworkos UNI-1770 + UNI-1790: g1 holds the single questions, g2 the one set; A is exact 2 among the singles
+        // and exact 0 (or exact 1) among the sets (1 set = 1 unit), while the subject as a whole has no bound.
         for (int i = 0; i < 4; i++) add(QuestionType.SHORT_ANSWER, candidate("a" + i, QuestionType.SHORT_ANSWER, A));
         for (int i = 0; i < 2; i++) add(QuestionType.SHORT_ANSWER, candidate("n" + i, QuestionType.SHORT_ANSWER));
         add(QuestionType.QUESTION_SET, set("setA", List.of(A), List.of(A), List.of(A)));
@@ -164,6 +217,14 @@ class MapidCapSolverTest {
             assertThat(carriers(result, "g1", A)).as("%s", mode).isEqualTo(2);
             assertThat(picked(result, "g2")).as("%s", mode).containsExactly("setFree");
         }
+        ExamSection oneSet = section(7, blocks,
+                kind("sets", MapidQuestionKind.SET, MapidComparator.EXACT, 1, A));
+        PathResult oneSetResult = solve(oneSet, SolveMode.check());
+        assertThat(oneSetResult.status()).isEqualTo(SolveStatus.VALID);
+        assertThat(picked(oneSetResult, "g2")).containsExactly("setA");
+        ExamSection twoSets = section(7, blocks,
+                kind("sets", MapidQuestionKind.SET, MapidComparator.AT_LEAST, 2, A));
+        assertThat(solve(twoSets, SolveMode.check()).status()).isEqualTo(SolveStatus.INVALID);
         ExamSection missing = section(7, blocks, kind("setB", MapidQuestionKind.SET, MapidComparator.AT_LEAST, 1, B));
         assertThat(solve(missing, SolveMode.check()).status()).isEqualTo(SolveStatus.INVALID);
     }

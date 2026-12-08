@@ -29,6 +29,10 @@ final class PreviewCompliance {
                          QuestionSourcePort.Unit unit, boolean dropped,
                          List<TopicAssignment> assignments, int unitIndex) {}
 
+    /** One retained or dropped MAPID counting unit (whole set for fixed-count sets, single/child unit otherwise; UNI-1790). */
+    private record PickDatum(String sectionId, String blockId,
+                             List<QuestionSourcePort.Unit> units, boolean dropped) {}
+
     static List<Compliance> evaluate(ExamStructureDocument document, SolvePath path,
             Map<String, GroupWitness> witnesses,
             Map<QuestionSourcePort.VersionKey, QuestionSourcePort.Candidate> candidates,
@@ -60,6 +64,8 @@ final class PreviewCompliance {
         List<Datum> data = new ArrayList<>();
         Map<String, List<Datum>> perSection = new LinkedHashMap<>();
         Map<String, List<Datum>> perBlock = new LinkedHashMap<>();
+        Map<String, List<PickDatum>> picksPerSection = new LinkedHashMap<>();
+        Map<String, List<PickDatum>> picksPerBlock = new LinkedHashMap<>();
         for (SectionOnPath section : selected) {
             for (var group : section.groups()) {
                 GroupWitness witness = witnesses.get(group.groupId());
@@ -68,6 +74,15 @@ final class PreviewCompliance {
                 for (QuestionPick pick : witness.picks()) {
                     var candidate = candidates.get(key(pick));
                     if (candidate == null) throw new IllegalStateException("Selected candidate missing");
+                    if (group.countsMapidPerSet()) {
+                        addPick(picksPerSection, picksPerBlock,
+                                new PickDatum(section.sectionId(), blockId, candidate.units(), false));
+                    } else {
+                        for (var unit : candidate.units()) {
+                            addPick(picksPerSection, picksPerBlock,
+                                    new PickDatum(section.sectionId(), blockId, List.of(unit), false));
+                        }
+                    }
                     for (int i = 0; i < candidate.units().size(); i++) {
                         add(data, perSection, perBlock, new Datum(section.sectionId(), section.subjectCode(),
                                 blockId, candidate.units().get(i), false, pick.topicAssignments(), i));
@@ -81,6 +96,8 @@ final class PreviewCompliance {
             SectionOnPath section = selected.stream().filter(s -> s.sectionId().equals(item.sectionId()))
                     .findFirst().orElseThrow();
             String block = droppedBlock(section, witnesses, candidates, blocks);
+            addPick(picksPerSection, picksPerBlock,
+                    new PickDatum(section.sectionId(), block, candidate.units(), true));
             add(data, perSection, perBlock, new Datum(section.sectionId(), section.subjectCode(), block,
                     candidate.units().getFirst(), true, item.pick().topicAssignments(), 0));
         }
@@ -128,7 +145,7 @@ final class PreviewCompliance {
                             perBlock.getOrDefault(block.id(), List.of()), knowledgeById);
                 }
             }
-            mapidRules(result, section, units, perBlock, knowledgeById);
+            mapidRules(result, section, picksPerSection.getOrDefault(section.id(), List.of()), picksPerBlock, knowledgeById);
         }
         examQuotas(result, document.examQuotas(), data);
         return List.copyOf(result);
@@ -147,6 +164,12 @@ final class PreviewCompliance {
         all.add(datum);
         sections.computeIfAbsent(datum.sectionId(), ignored -> new ArrayList<>()).add(datum);
         blocks.computeIfAbsent(datum.blockId(), ignored -> new ArrayList<>()).add(datum);
+    }
+
+    private static void addPick(Map<String, List<PickDatum>> sections,
+            Map<String, List<PickDatum>> blocks, PickDatum pick) {
+        sections.computeIfAbsent(pick.sectionId(), ignored -> new ArrayList<>()).add(pick);
+        blocks.computeIfAbsent(pick.blockId(), ignored -> new ArrayList<>()).add(pick);
     }
 
     private static String blockId(String groupId, Map<String, QuestionBlock> blocks) {
@@ -303,8 +326,13 @@ final class PreviewCompliance {
     /** The unit carries one of the nodes or a descendant of one (D23), as every MAPID rule counts it. */
     private static boolean carries(Datum datum, List<java.util.UUID> nodes,
             Map<java.util.UUID, CatalogItemView> knowledge) {
-        if (datum.unit().mapidIds() == null) return false;
-        for (var node : datum.unit().mapidIds()) {
+        return carries(datum.unit(), nodes, knowledge);
+    }
+
+    private static boolean carries(QuestionSourcePort.Unit unit, List<java.util.UUID> nodes,
+            Map<java.util.UUID, CatalogItemView> knowledge) {
+        if (unit.mapidIds() == null) return false;
+        for (var node : unit.mapidIds()) {
             for (var root : nodes) {
                 if (root.equals(node)) return true;
                 CatalogItemView parent = knowledge.get(root);
@@ -317,14 +345,15 @@ final class PreviewCompliance {
     }
 
     /**
-     * One row per PRESENT, COUNT and ONLY_IN_GROUP rule of a section in MATRIX mode (UNI-2758): {@code required}
-     * is what the compiler made of the rule, {@code actual} the units of its scope that carry its nodes (a set
-     * counts per child). PRESENT and COUNT report the subject ({@code SECTION:}) or the group ({@code BLOCK:});
-     * ONLY_IN_GROUP reports what carries the node outside its group, required 0, and a rule with a number adds
-     * {@code MAPID:<id>:COUNT} on its group. SOURCE rules are filters, not counts, and have no row.
+     * One row per PRESENT, COUNT and ONLY_IN_GROUP rule of a section in MATRIX mode (UNI-2758, UNI-1790):
+     * {@code required} is what the compiler made of the rule, {@code actual} the retained MAPID units of its scope that
+     * carry its nodes (1 per set for fixed-count sets, 1 per child unit for singles and flexible/variable-ranged sets).
+     * PRESENT and COUNT report the subject ({@code SECTION:}) or the group ({@code BLOCK:}); ONLY_IN_GROUP reports what
+     * carries the node outside its group, required 0, and a rule with a number adds {@code MAPID:<id>:COUNT} on its
+     * group. SOURCE rules are filters, not counts, and have no row.
      */
-    private static void mapidRules(List<Compliance> result, ExamSection declared, List<Datum> units,
-            Map<String, List<Datum>> perBlock, Map<java.util.UUID, CatalogItemView> knowledge) {
+    private static void mapidRules(List<Compliance> result, ExamSection declared, List<PickDatum> picks,
+            Map<String, List<PickDatum>> perBlock, Map<java.util.UUID, CatalogItemView> knowledge) {
         if (declared.mapidMode() != MapidMode.MATRIX) return;
         CompiledMapidRules compiled = MapidRuleCompiler.compile(declared);
         Map<String, Integer> minimums = new HashMap<>();
@@ -338,29 +367,38 @@ final class PreviewCompliance {
             if (rule.groupId() != null && declared.blocks().stream().noneMatch(block -> rule.groupId().equals(block.id()))) continue;
             BigDecimal number = BigDecimal.valueOf(exacts.containsKey(rule.id())
                     ? exacts.get(rule.id()) : minimums.getOrDefault(rule.id(), 0));
-            Predicate<Datum> carries = datum -> carries(datum, rule.nodeIds(), knowledge);
+            Predicate<PickDatum> carries = pick -> pick.units().stream().anyMatch(unit -> carries(unit, rule.nodeIds(), knowledge));
             String sectionScope = "SECTION:" + declared.id();
             if (rule.type() == MapidRuleType.ONLY_IN_GROUP) {
-                addRow(result, "MAPID:" + rule.id(), sectionScope, BigDecimal.ZERO, QuotaEnforcement.REQUIRED,
-                        QuotaBasis.QUESTION, units, datum -> !Objects.equals(rule.groupId(), datum.blockId())
-                                && carries.test(datum));
+                addPickRow(result, "MAPID:" + rule.id(), sectionScope, BigDecimal.ZERO,
+                        picks, pick -> !Objects.equals(rule.groupId(), pick.blockId()) && carries.test(pick));
                 if (rule.count() != null || rule.percent() != null) {
-                    addRow(result, "MAPID:" + rule.id() + ":COUNT", "BLOCK:" + rule.groupId(), number,
-                            QuotaEnforcement.REQUIRED, QuotaBasis.QUESTION,
+                    addPickRow(result, "MAPID:" + rule.id() + ":COUNT", "BLOCK:" + rule.groupId(), number,
                             perBlock.getOrDefault(rule.groupId(), List.of()), carries);
                 }
                 continue;
             }
             BigDecimal required = rule.type() == MapidRuleType.PRESENT ? BigDecimal.ONE : number;
             boolean subject = rule.groupId() == null;
-            // A rule of one question kind (uniworkos UNI-1770) counts only the units of the blocks of that kind.
-            List<Datum> scoped = rule.questionKind() == null ? units : units.stream().filter(datum ->
-                    declared.blocks().stream().anyMatch(block -> block.id().equals(datum.blockId()) && rule.covers(block)))
+            // A rule of one question kind (uniworkos UNI-1770) counts only the picks of the blocks of that kind.
+            List<PickDatum> scoped = rule.questionKind() == null ? picks : picks.stream().filter(pick ->
+                    declared.blocks().stream().anyMatch(block -> block.id().equals(pick.blockId()) && rule.covers(block)))
                     .toList();
-            addRow(result, "MAPID:" + rule.id(), subject ? sectionScope : "BLOCK:" + rule.groupId(), required,
-                    QuotaEnforcement.REQUIRED, QuotaBasis.QUESTION,
+            addPickRow(result, "MAPID:" + rule.id(), subject ? sectionScope : "BLOCK:" + rule.groupId(), required,
                     subject ? scoped : perBlock.getOrDefault(rule.groupId(), List.of()), carries);
         }
+    }
+
+    private static void addPickRow(List<Compliance> result, String criterion, String scope, BigDecimal required,
+            List<PickDatum> picks, Predicate<PickDatum> matches) {
+        long removedCount = picks.stream().filter(pick -> pick.dropped() && matches.test(pick)).count();
+        long actualCount = picks.stream().filter(pick -> !pick.dropped() && matches.test(pick)).count();
+        BigDecimal removed = BigDecimal.valueOf(removedCount);
+        BigDecimal actual = BigDecimal.valueOf(actualCount);
+        result.add(new Compliance(criterion, scope, required.subtract(removed), actual,
+                QuotaEnforcement.REQUIRED.name(), QuotaBasis.QUESTION.name(),
+                picks.stream().anyMatch(PickDatum::dropped) ? "dropped 1" : null,
+                removedCount > 0 ? required : null, null, null));
     }
 
     private static void examQuotas(List<Compliance> result, List<ExamQuota> quotas, List<Datum> all) {

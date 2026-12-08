@@ -78,7 +78,7 @@ final class PathSearch {
     // Independent upper bounds for topic minima; active only when the sub-problem has a MAPID cap,
     // a MATRIX-compiled quota or a topic matrix cell (topicOpt). The final flow still enforces exclusive
     // assignment per scope.
-    private record TopicNeed(int section, String groupScope, int count,
+    private record TopicNeed(int section, String groupScope, int count, boolean perCandidate,
             java.util.function.BiPredicate<String, CountingUnit> matches) {}
     private record TopicScope(int section, String id) {}
     private boolean topicOpt;
@@ -585,13 +585,13 @@ final class PathSearch {
         List<TopicNeed> needs = new ArrayList<>();
         for (int s = 0; s < ctx.sections().size(); s++) {
             for (TopicQuota quota : ctx.sections().get(s).subjectQuota().topicQuotas()) {
-                if (quota.count() > 0) needs.add(new TopicNeed(s, null, quota.count(), quota::matches));
+                if (quota.count() > 0) needs.add(new TopicNeed(s, null, quota.count(), quota.mapid(), quota::matches));
             }
             List<TopicCell> cells = ctx.sections().get(s).subjectQuota().topicMatrix();
             for (int c = 0; c < cells.size(); c++) {
                 TopicCell cell = cells.get(c);
                 if (cell.min() > 0 && !relaxation.cell(s, c)) {
-                    needs.add(new TopicNeed(s, null, cell.min(), (scope, unit) -> cell.matches(unit)));
+                    needs.add(new TopicNeed(s, null, cell.min(), false, (scope, unit) -> cell.matches(unit)));
                 }
             }
         }
@@ -603,7 +603,7 @@ final class PathSearch {
             List<TopicQuota> quotas = group.slotParent() == null
                     ? group.topicQuotas() : group.slotParent().topicQuotas();
             for (TopicQuota quota : quotas) {
-                if (quota.count() > 0) needs.add(new TopicNeed(ctx.sectionOf()[g], scope, quota.count(), quota::matches));
+                if (quota.count() > 0) needs.add(new TopicNeed(ctx.sectionOf()[g], scope, quota.count(), quota.mapid(), quota::matches));
             }
         }
         int nQ = needs.size();
@@ -616,7 +616,9 @@ final class PathSearch {
         pairTopic = new int[nPairs][nQ];
         for (int p = 0; p < nPairs; p++) {
             int g = pairGroup[p];
-            String scope = TopicAssignments.scopeId(ctx.groups().get(g).group());
+            GroupQuota group = ctx.groups().get(g).group();
+            boolean perSet = group.countsMapidPerSet();
+            String scope = TopicAssignments.scopeId(group);
             PathCandidate candidate = ctx.cands().get(g).get(pairMembers[p].getFirst()[1]);
             for (int q = 0; q < nQ; q++) {
                 if ((steps++ & 0x3FF) == 0) deadlineCheck.run();
@@ -624,7 +626,10 @@ final class PathSearch {
                 if (need.section() != ctx.sectionOf()[g]
                         || (need.groupScope() != null && !need.groupScope().equals(scope))) continue;
                 for (CountingUnit unit : candidate.units()) {
-                    if (need.matches().test(scope, unit)) pairTopic[p][q]++;
+                    if (need.matches().test(scope, unit)) {
+                        pairTopic[p][q]++;
+                        if (need.perCandidate() && perSet) break;
+                    }
                 }
             }
         }

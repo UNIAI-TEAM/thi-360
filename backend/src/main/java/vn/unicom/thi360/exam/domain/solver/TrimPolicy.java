@@ -132,12 +132,17 @@ public final class TrimPolicy {
             Map<String, PathCandidate> selected, QuestionPick dropped, TopicQuota quota, String scopeId) {
         int count = 0;
         for (GroupWitness groupWitness : witness.groups()) {
-            String scope = TopicAssignments.scopeId(groups.get(groupWitness.groupId()));
+            GroupQuota group = groups.get(groupWitness.groupId());
+            String scope = TopicAssignments.scopeId(group);
             if (scopeId != null && !scopeId.equals(scope)) continue;
+            boolean perSet = quota.mapid() && group.countsMapidPerSet();
             for (QuestionPick pick : groupWitness.picks()) {
                 if (pick.equals(dropped)) continue;
                 for (CountingUnit unit : selected.get(pick.questionId()).units()) {
-                    if (quota.matches(scope, unit)) count++;
+                    if (quota.matches(scope, unit)) {
+                        count++;
+                        if (perSet) break;
+                    }
                 }
             }
         }

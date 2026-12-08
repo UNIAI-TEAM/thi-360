@@ -146,6 +146,48 @@ class MapidRuleValidatorTest {
     }
 
     @Test
+    void matrixRuleCountIsBoundedByMapidUnitsWithSetCountedAsOne() {
+        // 3 singles + 1 set x 7 children = 10 questions on paper, 4 MAPID units (UNI-1790).
+        var single = new QuestionBlock("sc", "single", QuestionType.SINGLE_CHOICE, 3, null, null, null, null, null,
+                null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                List.of(), null);
+        var set = new QuestionBlock("set", "set", QuestionType.QUESTION_SET, 7, 1, 7, null, null, null,
+                null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                List.of(), null);
+        var ok = new ExamStructureDocument(List.of(new ExamPart("p", 1, "part", null, 10, null, null, null, null,
+                List.of(new ExamSection("s", "MATH", 10, null, null, null, null, List.of(single, set), List.of(), null,
+                        MapidMode.MATRIX, List.of(rule("ok", MapidRuleType.COUNT, null, MapidComparator.AT_LEAST, 4, null)))),
+                List.of())));
+        assertThatCode(() -> ExamStructureValidator.validate(ok)).doesNotThrowAnyException();
+
+        var over = new ExamStructureDocument(List.of(new ExamPart("p", 1, "part", null, 10, null, null, null, null,
+                List.of(new ExamSection("s", "MATH", 10, null, null, null, null, List.of(single, set), List.of(), null,
+                        MapidMode.MATRIX, List.of(rule("over", MapidRuleType.COUNT, null, MapidComparator.AT_LEAST, 5, null)))),
+                List.of())));
+        assertRejected(over);
+
+        // V-ACT Math flexible set (12 single + 18 flexible set children = 30 MAPID units): 30 accepted, 31 rejected.
+        var vactSingle = new QuestionBlock("sc", "single", QuestionType.SINGLE_CHOICE, 12, null, null, null, null, null,
+                null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                List.of(), null);
+        var vactFlex = new QuestionBlock("flex", "flex", QuestionType.QUESTION_SET, 18, null, null, null, null, null,
+                null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                List.of(), null);
+        var flexOk = new ExamStructureDocument(List.of(new ExamPart("p", 1, "part", null, 30, null, null, null, null,
+                List.of(new ExamSection("s", "TOAN", 30, null, null, null, null, List.of(vactSingle, vactFlex),
+                        List.of(), null, MapidMode.MATRIX,
+                        List.of(rule("okFlex", MapidRuleType.COUNT, null, MapidComparator.AT_LEAST, 30, null)))),
+                List.of())));
+        assertThatCode(() -> ExamStructureValidator.validate(flexOk)).doesNotThrowAnyException();
+        var flexOver = new ExamStructureDocument(List.of(new ExamPart("p", 1, "part", null, 30, null, null, null, null,
+                List.of(new ExamSection("s", "TOAN", 30, null, null, null, null, List.of(vactSingle, vactFlex),
+                        List.of(), null, MapidMode.MATRIX,
+                        List.of(rule("overFlex", MapidRuleType.COUNT, null, MapidComparator.AT_LEAST, 31, null)))),
+                List.of())));
+        assertRejected(flexOver);
+    }
+
+    @Test
     void acceptsAnyNumberOfRulesPerSection() {
         // uniworkos UNI-1718 (UNI-2822): the former limit of 20 rules per section is gone.
         List<MapidRule> rules = IntStream.range(0, 60)
