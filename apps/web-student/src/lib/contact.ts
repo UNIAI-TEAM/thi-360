@@ -8,6 +8,8 @@ export const SITE_CONTACT = {
   hotlineTel: "0988371194",
   supportPhone: "0961.167.606",
   supportPhoneTel: "0961167606",
+  /** Fanpage hỗ trợ: nút "Liên hệ hỗ trợ" ở landing mở trang này. */
+  supportFacebook: "https://www.facebook.com/hsaeducation.com.vn",
 } as const;
 
 /** Optional verified online.gov.vn registration URL; badge renders only when configured. */

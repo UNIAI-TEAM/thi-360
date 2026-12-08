@@ -178,11 +178,6 @@ export function SupportSection() {
   const t = useTranslations("landing.support");
   const contact = readSupportContact();
   const configured = hasSupportContact(contact);
-  const contactHref = contact.email
-    ? `mailto:${contact.email}`
-    : contact.phone
-      ? `tel:${contact.phone}`
-      : `mailto:${SITE_CONTACT.email}`;
   const rows = [
     { key: "phone", value: contact.phone, href: `tel:${contact.phone}` },
     { key: "email", value: contact.email, href: `mailto:${contact.email}` },
@@ -201,7 +196,7 @@ export function SupportSection() {
               </div>
             </div>
             <Button asChild size="lg" variant="primary" className={styles.contactButton}>
-              <a href={contactHref}><Headset aria-hidden />{t("contact")}</a>
+              <a href={SITE_CONTACT.supportFacebook} target="_blank" rel="noopener noreferrer"><Headset aria-hidden />{t("contact")}</a>
             </Button>
           </div>
           {configured && (
