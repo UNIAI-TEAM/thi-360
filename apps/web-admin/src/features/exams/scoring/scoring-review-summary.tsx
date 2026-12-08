@@ -1,8 +1,9 @@
 "use client";
 
-import { Card, Skeleton, StatusChip } from "@thi360/ui";
+import { Card, Skeleton, StatusChip, cn, focusRingInset } from "@thi360/ui";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
+import { useId } from "react";
 import { formatDisplayScore } from "../display-number";
 import { examTabHref, withFromReview } from "../editor-tabs";
 import { useExamScoring } from "./queries";
@@ -15,6 +16,7 @@ export function ScoringReviewSummary({ examId }: { examId: string }) {
   const t = useTranslations("exams.scoring.review");
   const tScoring = useTranslations("exams.scoring");
   const format = useFormatter();
+  const headingId = useId();
   const n = (value: number) => formatDisplayScore(format, value);
   const query = useExamScoring(examId);
 
@@ -33,7 +35,7 @@ export function ScoringReviewSummary({ examId }: { examId: string }) {
   return (
     <Card className="flex flex-col gap-3" data-testid="scoring-review-summary">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-title font-semibold text-text-primary">{t("title")}</h2>
+        <h2 id={headingId} className="text-title font-semibold text-text-primary">{t("title")}</h2>
         <div className="flex flex-wrap items-center gap-1.5">
           {!checks.scaleMatched ? (
             <StatusChip tone="danger">{t("scaleMismatch", { count: checks.mismatchedUnitIds.length })}</StatusChip>
@@ -55,7 +57,12 @@ export function ScoringReviewSummary({ examId }: { examId: string }) {
       </div>
 
       {units.length > 0 ? (
-        <div className="overflow-x-auto rounded-lg border border-border">
+        <div
+          role="region"
+          aria-labelledby={headingId}
+          tabIndex={0}
+          className={cn("overflow-x-auto rounded-lg border border-border", focusRingInset)}
+        >
           <table className="w-full min-w-[460px] text-left text-body">
             <thead className="bg-subtle text-caption text-text-muted">
               <tr>

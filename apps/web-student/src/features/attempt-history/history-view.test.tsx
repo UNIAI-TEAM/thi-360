@@ -753,6 +753,9 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
     expect(chip).toHaveClass("max-w-full", "whitespace-normal");
     expect(chip?.children).toHaveLength(1);
     expect(chip).toHaveTextContent("Bài thi theo phần · Phần Tự luận Ngữ văn");
+    // Link hỗ trợ trong <details> ở màn hẹp phải bọc tên đề bằng data-exam-content để bản en không lẫn ngôn ngữ.
+    const supportExamName = cardView.container.querySelector("details a [data-exam-content]");
+    expect(supportExamName).toHaveTextContent(partWithName.examName);
     cardView.unmount();
   });
 });

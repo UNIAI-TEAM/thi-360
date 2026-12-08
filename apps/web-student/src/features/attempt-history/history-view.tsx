@@ -340,7 +340,7 @@ export function AttemptHistoryView({
               <ul>{items.filter(item => item.action !== "CONTINUE" && item.attemptId).map(item =>
                 <li key={item.attemptId}><Link className="inline-flex min-h-11 items-center text-primary-text underline"
                   href={composeLink("ATTEMPT", item.attemptId!, `/history?${searchParamsKey}#support-${item.attemptId}`)}>
-                  {item.examName} · {formatAttemptDateTime(item.startedAt)}
+                  <span data-exam-content>{item.examName}</span> · {formatAttemptDateTime(item.startedAt)}
                 </Link></li>)}</ul>
             </details>}
         </header>

@@ -278,6 +278,10 @@ describe("tab Kiểm tra bản en: tóm tắt biểu điểm", () => {
 
     expect(vietnameseOutsideExamContent(summary)).toEqual([]);
     expect(examContentTexts(summary)).toEqual(["Tư duy Toán học", "Tư duy Khoa học"]);
+    // Bảng tổng hợp rộng hơn khung ở 390px phải là vùng cuộn có tên và vào được bằng phím (DESIGN.md).
+    const scroller = within(summary).getByRole("region");
+    expect(scroller).toHaveAttribute("tabindex", "0");
+    expect(scroller).toHaveAccessibleName();
   });
 });
 

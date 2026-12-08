@@ -52,7 +52,7 @@ export function ExamCover({ card }: { card: MyExamCardData }) {
             <g opacity=".82">{DIAGRAMS[ink]}</g>
           </g>
           <g fill="currentColor" fontFamily="inherit">
-            <text x="24" y="42" fontSize="10" fontWeight="600" letterSpacing="1.8" opacity=".78">
+            <text x="24" y="42" fontSize="10" fontWeight="600" letterSpacing="1.8">
               THI360
             </text>
             <text x="24" y="102" fontWeight="700" letterSpacing="-1" fontSize={examCodeFontSize(examCode)}>

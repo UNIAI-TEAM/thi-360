@@ -351,6 +351,16 @@ describe("MyExamCard · 8 tình huống TM 12 và AC-16", () => {
     expect(fallbackSvg).not.toBeNull();
     expect(fallbackSvg).toHaveAttribute("viewBox", "0 0 320 180");
     expect(fallbackSvg?.textContent).toContain("HSA");
+    // Nhãn THI360 giữ đủ độ mờ = 1 để đạt tương phản WCAG >= 4.5 trên mọi màu nền bìa.
+    const brandWatermark = Array.from(fallbackSvg?.querySelectorAll("text") ?? []).find(
+      (node) => node.textContent === "THI360",
+    );
+    expect(brandWatermark).toBeDefined();
+    expect(brandWatermark).not.toHaveAttribute("opacity");
+
+    // Tên kỳ thi tự xuống dòng thay vì bị cắt cụt (truncate) trên thẻ dọc hẹp.
+    const kindLine = screen.getByText("Đánh giá năng lực HSA");
+    expect(kindLine).not.toHaveClass("truncate");
 
     // Gộp format + môn + số câu + thời lượng vào một đoạn thông tin duy nhất.
     const infoLine = screen.getByText(/Bài thi theo môn/).closest("p");

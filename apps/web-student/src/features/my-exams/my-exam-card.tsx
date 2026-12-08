@@ -201,7 +201,7 @@ export function MyExamCard({
 
       <div className="flex flex-1 flex-col gap-3 p-4">
         <div className="flex min-w-0 flex-col gap-1.5">
-          <p title={examKindName} className="truncate text-caption font-medium text-text-muted">
+          <p title={examKindName} className="text-caption font-medium wrap-break-word text-text-muted">
             {examKindName}
           </p>
           <CardHeading
