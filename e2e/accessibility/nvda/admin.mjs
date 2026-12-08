@@ -50,8 +50,9 @@ export async function adminCases({browser,repo,eb,smoke,result,spoken,settled,ha
    const code=page.getByRole('searchbox',{name:'Mã đối tượng'}).or(page.getByRole('textbox',{name:'Mã đối tượng'}));
    await code.focus();const action=page.getByRole('textbox',{name:'Hành động',exact:true});
    await focus('Tab',action,'Hành động','Mã người thực hiện','NK-01: action filter');
+   const filtered=page.waitForResponse(r=>{const u=new URL(r.url());return u.pathname==='/api/v1/admin/audit-events'&&u.searchParams.get('action')==='READER_CHECK';});
    await action.fill('READER_CHECK');await page.keyboard.press('Enter');await page.waitForURL(u=>u.searchParams.get('action')==='READER_CHECK');
-   await page.getByText('Không có bản ghi phù hợp',{exact:true}).waitFor();assert(reads.some(u=>u.pathname==='/api/v1/admin/audit-events'&&u.searchParams.get('action')==='READER_CHECK'));
+   await filtered;await page.getByText('Không có bản ghi phù hợp',{exact:true}).waitFor();assert(reads.some(u=>u.pathname==='/api/v1/admin/audit-events'&&u.searchParams.get('action')==='READER_CHECK'));
    result.phase='reportPreview';await page.goto(origin+'/reports?snapshot=speech-cut&mode=totals');
    await page.locator('#report-result table').waitFor();
    const apply=button('Xem báo cáo'),level=page.getByRole('combobox',{name:/Kiểu báo cáo/});
