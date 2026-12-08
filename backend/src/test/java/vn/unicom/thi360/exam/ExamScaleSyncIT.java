@@ -26,15 +26,30 @@ class ExamScaleSyncIT extends AbstractIntegrationTest {
 
     @Test
     void linearScaleEditMovesTheReferenceAndTheCheckSeesIt() throws Exception {
-        JsonNode exam = create("{\"kind\":\"VACT\",\"scope\":\"SUBJECT\",\"subjectCode\":\"ANH\",\"durationMinutes\":45");
-        assertThat(exam.path("maxScore").decimalValue()).isEqualByComparingTo("300");
-        assertThat(exam.path("referenceMax").decimalValue()).isEqualByComparingTo("300");
-        JsonNode edited = patchExam(exam, "{\"maxScore\":50");
-        assertThat(edited.path("maxScore").decimalValue()).isEqualByComparingTo("50");
-        assertThat(edited.path("referenceMax").decimalValue()).isEqualByComparingTo("50");
-        JsonNode issue = pointsTotalIssue(edited.path("id").asText());
-        assertThat(issue.path("required").decimalValue()).isEqualByComparingTo("50");
-        assertThat(issue.path("available").decimalValue()).isEqualByComparingTo("300");
+        // V-ACT (LINEAR mặc định): đổi thang kéo referenceMax theo; từ UNI-1744 v2 (#418) V-ACT chấm IRT nên bước
+        // kiểm tra không kiểm tổng điểm theo từng câu (không phát POINTS_TOTAL_MISMATCH).
+        JsonNode vact = create("{\"kind\":\"VACT\",\"scope\":\"SUBJECT\",\"subjectCode\":\"ANH\",\"durationMinutes\":45");
+        assertThat(vact.path("maxScore").decimalValue()).isEqualByComparingTo("300");
+        assertThat(vact.path("referenceMax").decimalValue()).isEqualByComparingTo("300");
+        JsonNode vactEdited = patchExam(vact, "{\"maxScore\":50");
+        assertThat(vactEdited.path("maxScore").decimalValue()).isEqualByComparingTo("50");
+        assertThat(vactEdited.path("referenceMax").decimalValue()).isEqualByComparingTo("50");
+        assertThat(pointsTotalIssues(vactEdited.path("id").asText())).isEmpty();
+
+        // Đề LINEAR không phải IRT (HSA đổi sang LINEAR với referenceMax = maxScore = 50): đổi thang kéo
+        // referenceMax theo và bước kiểm tra thấy mốc mới trong POINTS_TOTAL_MISMATCH.
+        JsonNode hsa = create("{\"kind\":\"HSA\",\"scope\":\"SUBJECT\",\"subjectCode\":\"TOAN\"");
+        JsonNode hsaLinear = patchExam(hsa,
+                "{\"practiceScoring\":\"LINEAR\",\"confirmScoring\":true,\"referenceMax\":50");
+        assertThat(hsaLinear.path("practiceScoring").asText()).isEqualTo("LINEAR");
+        assertThat(hsaLinear.path("maxScore").decimalValue()).isEqualByComparingTo("50");
+        assertThat(hsaLinear.path("referenceMax").decimalValue()).isEqualByComparingTo("50");
+        JsonNode hsaEdited = patchExam(hsaLinear, "{\"maxScore\":40");
+        assertThat(hsaEdited.path("maxScore").decimalValue()).isEqualByComparingTo("40");
+        assertThat(hsaEdited.path("referenceMax").decimalValue()).isEqualByComparingTo("40");
+        JsonNode issue = pointsTotalIssue(hsaEdited.path("id").asText());
+        assertThat(issue.path("required").decimalValue()).isEqualByComparingTo("40");
+        assertThat(issue.path("available").decimalValue()).isEqualByComparingTo("50");
     }
 
     @Test
@@ -253,13 +268,18 @@ class ExamScaleSyncIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
     }
 
-    private JsonNode pointsTotalIssue(String id) throws Exception {
+    private java.util.List<JsonNode> pointsTotalIssues(String id) throws Exception {
         JsonNode result = mapper.readTree(mockMvc.perform(post("/api/v1/admin/exams/{id}/check", id)
                         .with(asUser(Permissions.EXAM_MODIFY))).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
         return result.path("groups").findValues("issues").stream()
                 .flatMap(rows -> java.util.stream.StreamSupport.stream(rows.spliterator(), false))
                 .filter(issue -> "POINTS_TOTAL_MISMATCH".equals(issue.path("code").asText()))
-                .findFirst().orElseThrow(() -> new AssertionError("no POINTS_TOTAL_MISMATCH in " + result));
+                .toList();
+    }
+
+    private JsonNode pointsTotalIssue(String id) throws Exception {
+        return pointsTotalIssues(id).stream()
+                .findFirst().orElseThrow(() -> new AssertionError("no POINTS_TOTAL_MISMATCH for exam " + id));
     }
 }
