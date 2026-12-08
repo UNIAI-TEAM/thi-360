@@ -2,6 +2,8 @@ package vn.unicom.thi360.exam.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -181,7 +183,8 @@ public class ExamScoringService {
         Map<String, ScoringEvaluation.Evaluated> byBlock = new HashMap<>();
         result.positions().forEach(position -> byBlock.put(position.position().blockId(), position));
         List<ExamScoringApi.TrialLine> lines = new ArrayList<>();
-        BigDecimal total = BigDecimal.ZERO;
+        BigInteger totalNum = BigInteger.ZERO;
+        BigInteger totalDen = BigInteger.ONE;
         BigDecimal max = BigDecimal.ZERO;
         List<FieldError> unknown = new ArrayList<>();
         for (int i = 0; i < request.answers().size(); i++) {
@@ -193,14 +196,49 @@ public class ExamScoringService {
             }
             ScoringRules.Scored scored = ScoringRules.apply(position.rule(), tally(answer, position));
             BigDecimal earned = scored.earned();
-            total = total.add(earned);
+            // Cộng chính xác theo phân số như ExactRational ở chấm thật (1/3 + 1/3 + 1/3 = 1, không lệch 0,9999999999).
+            BigInteger[] added = addFraction(totalNum, totalDen, scored.numerator(), scored.divisor());
+            totalNum = added[0];
+            totalDen = added[1];
             if (scored.max() != null) max = max.add(scored.max());
             lines.add(new ExamScoringApi.TrialLine(answer.blockId(), earned, scored.max(), scored.outcome().name(),
                     scored.reason(), position.level() == null ? null : position.level().name(), position.rule()));
         }
         if (!unknown.isEmpty()) throw invalid(unknown);
-        return new ExamScoringApi.TrialResponse(lines, total.stripTrailingZeros(), max.stripTrailingZeros(),
+        BigDecimal total = fractionToDecimal(totalNum, totalDen);
+        return new ExamScoringApi.TrialResponse(lines, total, plainDecimal(max),
                 sheet.settings().bandOf(total));
+    }
+
+    static BigInteger[] addFraction(BigInteger num, BigInteger den, BigDecimal itemNum, int itemDiv) {
+        if (itemNum.signum() == 0) return new BigInteger[] { num, den };
+        int scale = itemNum.scale();
+        BigInteger unscaled = itemNum.unscaledValue();
+        BigInteger p = scale >= 0 ? unscaled : unscaled.multiply(BigInteger.TEN.pow(-scale));
+        BigInteger q = scale >= 0 ? BigInteger.TEN.pow(scale).multiply(BigInteger.valueOf(itemDiv))
+                : BigInteger.valueOf(itemDiv);
+        BigInteger n = num.multiply(q).add(p.multiply(den));
+        if (n.signum() == 0) return new BigInteger[] { BigInteger.ZERO, BigInteger.ONE };
+        BigInteger d = den.multiply(q);
+        BigInteger g = n.abs().gcd(d);
+        return new BigInteger[] { n.divide(g), d.divide(g) };
+    }
+
+    static BigDecimal fractionToDecimal(BigInteger num, BigInteger den) {
+        if (num.signum() == 0) return BigDecimal.ZERO;
+        BigDecimal value;
+        try {
+            value = new BigDecimal(num).divide(new BigDecimal(den));
+        } catch (ArithmeticException nonTerminating) {
+            value = new BigDecimal(num).divide(new BigDecimal(den), 10, RoundingMode.HALF_UP);
+        }
+        return plainDecimal(value);
+    }
+
+    private static BigDecimal plainDecimal(BigDecimal value) {
+        if (value.signum() == 0) return BigDecimal.ZERO;
+        BigDecimal stripped = value.stripTrailingZeros();
+        return stripped.scale() < 0 ? stripped.setScale(0) : stripped;
     }
 
     static ScoringRules.Tally tally(ExamScoringApi.TrialAnswer answer, ScoringEvaluation.Evaluated position) {

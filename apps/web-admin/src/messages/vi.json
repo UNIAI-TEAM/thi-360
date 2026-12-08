@@ -6974,7 +6974,7 @@
         },
         "listing": "Thông tin bán chưa đủ để công bố:",
         "listingLink": "Sửa thông tin bán",
-        "scoring": "Biểu điểm còn dòng chưa thiết lập hoặc chưa đủ quy tắc nên chưa công bố được.",
+        "scoring": "Biểu điểm còn dòng chưa thiết lập, chưa đủ quy tắc hoặc cần kiểm tra lại nên chưa công bố được.",
         "scoringLink": "Mở bước Thiết lập điểm",
         "PATH_NOT_VALID": "Có đường lựa chọn không còn hợp lệ. Kiểm tra lại cấu hình rồi công bố.",
         "checkRequired": {

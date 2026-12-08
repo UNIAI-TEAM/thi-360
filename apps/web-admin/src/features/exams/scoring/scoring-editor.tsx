@@ -73,7 +73,7 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
   // Tính ngay trên màn hình theo cùng quy tắc với máy chủ; bài có phương án tự chọn lấy phương án lớn nhất.
   const examTotal = examTotalOf(lives);
   const blockingRows = lives.filter((live) => blocksPublish(live, scoring.issues, dirty));
-  const reviewRows = lives.filter((live) => live.needsReview);
+  const reviewRows = lives.filter((live) => !live.row.omitted && live.needsReview);
   const confirmRows = lives.filter((live) => live.row.basis === "NEEDS_CONFIRMATION" || live.rule?.mode === "QUESTION_POINTS");
   const parts = groupRows(scoring.rows);
   const examIssues = scoring.issues.filter((issue) => !issue.blockId);
@@ -501,11 +501,11 @@ function ScoringRowLine({
   if (row.omitted) chips.push({ tone: "neutral", text: t("status.omitted") });
   else if (!live.rule) chips.push({ tone: "danger", text: t("status.unset") });
   else if (live.missing.length) chips.push({ tone: "danger", text: t("status.incomplete") });
-  if (live.needsReview) chips.push({ tone: "danger", text: t("status.review") });
+  if (!row.omitted && live.needsReview) chips.push({ tone: "danger", text: t("status.review") });
   if (row.basis === "NEEDS_CONFIRMATION" || live.rule?.mode === "QUESTION_POINTS") chips.push({ tone: "warning", text: t("status.confirm") });
   if (issues.some((issue) => issue.blocking) && !chips.some((chip) => chip.tone === "danger")) chips.push({ tone: "danger", text: t("status.invalid") });
   if (!chips.length) chips.push({ tone: "success", text: t("status.ok") });
-  const previous = live.needsReview && row.previous ? row.previous : null;
+  const previous = !row.omitted && live.needsReview && row.previous ? row.previous : null;
 
   return (
     <tr
@@ -569,7 +569,7 @@ function ScoringRowLine({
               <PenLine aria-hidden />
               {t("edit")}
             </Button>
-            {live.needsReview ? (
+            {!row.omitted && live.needsReview ? (
               <Button type="button" variant="link" size="sm" onClick={onReviewed}>
                 {t("markReviewed")}
               </Button>

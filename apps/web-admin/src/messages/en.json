@@ -6974,7 +6974,7 @@
         },
         "listing": "The listing is not ready to publish:",
         "listingLink": "Edit listing",
-        "scoring": "The scoring sheet has rows that are not set or incomplete, so the exam can't be published.",
+        "scoring": "The scoring sheet has rows that are not set, incomplete or need a re-check, so the exam can't be published.",
         "scoringLink": "Open Scoring",
         "PATH_NOT_VALID": "A choice path is no longer valid. Check the configuration again, then publish.",
         "checkRequired": {

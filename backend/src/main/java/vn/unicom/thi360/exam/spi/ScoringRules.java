@@ -60,10 +60,22 @@ public final class ScoringRules {
 
         /** Điểm dạng thập phân, đủ chính xác cho hiển thị chấm thử (tối đa 10 chữ số lẻ, bỏ số 0 thừa). */
         public BigDecimal earned() {
-            BigDecimal value = divisor == 1 ? numerator
-                    : numerator.divide(BigDecimal.valueOf(divisor), 10, RoundingMode.HALF_UP);
-            return value.signum() == 0 ? BigDecimal.ZERO : value.stripTrailingZeros();
+            if (divisor == 1) return plainDecimal(numerator);
+            BigDecimal div = BigDecimal.valueOf(divisor);
+            BigDecimal value;
+            try {
+                value = numerator.divide(div);
+            } catch (ArithmeticException nonTerminating) {
+                value = numerator.divide(div, 10, RoundingMode.HALF_UP);
+            }
+            return plainDecimal(value);
         }
+    }
+
+    private static BigDecimal plainDecimal(BigDecimal value) {
+        if (value.signum() == 0) return BigDecimal.ZERO;
+        BigDecimal stripped = value.stripTrailingZeros();
+        return stripped.scale() < 0 ? stripped.setScale(0) : stripped;
     }
 
     /**

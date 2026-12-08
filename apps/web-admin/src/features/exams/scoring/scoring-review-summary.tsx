@@ -29,7 +29,7 @@ export function ScoringReviewSummary({ examId }: { examId: string }) {
 
   const scoring = query.data;
   const blocking = scoring.rows.filter((row) => row.issues.some((issue) => issue.blocking)).length;
-  const review = scoring.rows.filter((row) => row.needsReview).length;
+  const review = scoring.rows.filter((row) => !row.omitted && row.needsReview).length;
   const parts = [...new Map(scoring.rows.map((row) => [row.partId, row.partName])).entries()];
   const options = [...new Map(scoring.rows.filter((row) => row.optionId).map((row) => [row.optionId ?? "", row.optionName ?? row.optionCode ?? ""])).entries()];
 
