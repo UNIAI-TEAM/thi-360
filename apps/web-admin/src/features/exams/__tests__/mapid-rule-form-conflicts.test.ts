@@ -87,7 +87,7 @@ describe("mapid-rules form issues updates (AC-1707-4 & AC-1707-6)", () => {
     expect(ruleFormIssues(form, makeSection())).toContain("TYPE_REQUIRED");
   });
 
-  it("reports COUNT_ABOVE_GROUP when count exceeds target group units (including set group 1x3=3)", () => {
+  it("reports COUNT_ABOVE_GROUP when count exceeds target group units (including set group 1x3=1 set)", () => {
     const section = makeSection();
     expect(
       ruleFormIssues({ ...emptyRuleForm("r1", "b-short"), type: "COUNT", nodeIds: ["kn-hs-1"], count: 16 }, section),
@@ -96,11 +96,14 @@ describe("mapid-rules form issues updates (AC-1707-4 & AC-1707-6)", () => {
       ruleFormIssues({ ...emptyRuleForm("r1", "b-short"), type: "COUNT", nodeIds: ["kn-hs-1"], count: 15 }, section),
     ).not.toContain("COUNT_ABOVE_GROUP");
     expect(
-      ruleFormIssues({ ...emptyRuleForm("r1", "b-set"), type: "COUNT", nodeIds: ["kn-hs-1"], count: 4 }, section),
+      ruleFormIssues({ ...emptyRuleForm("r1", "b-set"), type: "COUNT", nodeIds: ["kn-hs-1"], count: 2 }, section),
     ).toContain("COUNT_ABOVE_GROUP");
     expect(
+      ruleFormIssues({ ...emptyRuleForm("r1", "b-set"), type: "COUNT", nodeIds: ["kn-hs-1"], count: 1 }, section),
+    ).not.toContain("COUNT_ABOVE_GROUP");
+    expect(
       ruleFormIssues(
-        { ...emptyRuleForm("r1", "b-set"), type: "ONLY_IN_GROUP", withNumber: true, nodeIds: ["kn-hs-1"], count: 4 },
+        { ...emptyRuleForm("r1", "b-set"), type: "ONLY_IN_GROUP", withNumber: true, nodeIds: ["kn-hs-1"], count: 2 },
         section,
       ),
     ).toContain("COUNT_ABOVE_GROUP");
@@ -112,11 +115,20 @@ describe("checkMapidRuleConflicts — 3-way cross-row check (AC-1707-7)", () => 
     const section = makeSection();
     expect(
       checkMapidRuleConflicts({
-        candidate: { id: "c1", type: "COUNT", groupId: "b-set", nodeIds: ["kn-hs-1"], comparator: "EXACT", count: 4 },
+        candidate: { id: "c1", type: "COUNT", groupId: "b-set", nodeIds: ["kn-hs-1"], comparator: "EXACT", count: 2 },
         section,
         knowledgeIndex,
       }),
-    ).toMatchObject({ kind: "CONFLICT", code: "CAPACITY_EXCEEDED", required: 4, available: 3 });
+    ).toMatchObject({ kind: "CONFLICT", code: "CAPACITY_EXCEEDED", required: 2, available: 1 });
+
+    // Whole-subject MAPID units = 32 + 15 + 1 set = 48 (not 50).
+    expect(
+      checkMapidRuleConflicts({
+        candidate: { id: "c1-sub", type: "COUNT", groupId: null, nodeIds: ["kn-hs-1"], comparator: "AT_LEAST", count: 49 },
+        section,
+        knowledgeIndex,
+      }),
+    ).toMatchObject({ kind: "CONFLICT", code: "CAPACITY_EXCEEDED", scopeGroupId: null, required: 49, available: 48 });
 
     const zeroGroup = makeSection([], {
       blocks: [block({ id: "b-zero", name: "Rỗng", questionType: "SINGLE_CHOICE", questionCount: 0 })],
@@ -270,13 +282,14 @@ describe("checkMapidRuleConflicts — 3-way cross-row check (AC-1707-7)", () => 
     });
 
     // Numbered ONLY_IN_GROUP vs unnumbered ONLY_IN_GROUP on distinct groups -> identical code, required, available, onlyGroupId, otherGroupId, nodeIds in BOTH orders (R1-2, R1-10)
-    const onlySetNumbered: MapidRule = { id: "only-set-2", type: "ONLY_IN_GROUP", groupId: "b-set", nodeIds: ["kn-hs-1"], comparator: "EXACT", count: 2 };
+    // b-set is 1 set x 3 children = 1 MAPID unit (UNI-1790), so count: 1 is within capacity and triggers ONLY_IN_GROUP_EXCLUDES_OTHER_GROUP.
+    const onlySetNumbered: MapidRule = { id: "only-set-1", type: "ONLY_IN_GROUP", groupId: "b-set", nodeIds: ["kn-hs-1"], comparator: "EXACT", count: 1 };
     const numFirst = checkMapidRuleConflicts({ candidate: onlyShort, section: makeSection([onlySetNumbered]), knowledgeIndex });
     const unnumFirst = checkMapidRuleConflicts({ candidate: onlySetNumbered, section: makeSection([onlyShort]), knowledgeIndex });
     expect(numFirst).toMatchObject({
       kind: "CONFLICT",
       code: "ONLY_IN_GROUP_EXCLUDES_OTHER_GROUP",
-      required: 2,
+      required: 1,
       onlyGroupId: "b-short",
       otherGroupId: "b-set",
       scopeGroupId: "b-set",
@@ -285,7 +298,7 @@ describe("checkMapidRuleConflicts — 3-way cross-row check (AC-1707-7)", () => 
     expect(unnumFirst).toMatchObject({
       kind: "CONFLICT",
       code: "ONLY_IN_GROUP_EXCLUDES_OTHER_GROUP",
-      required: 2,
+      required: 1,
       onlyGroupId: "b-short",
       otherGroupId: "b-set",
       scopeGroupId: "b-set",

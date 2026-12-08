@@ -142,7 +142,7 @@ describe("Chế độ MAPID của môn HSA", () => {
     expect(within(scopeFieldset).queryByRole("heading", { name: "Quy tắc MAPID" })).not.toBeInTheDocument();
     const [scopeCell, ruleCell] = ruleCells(within(table()).getByTestId("mapid-rule-row-r1"));
     expect(scopeCell).toHaveTextContent("Toàn môn");
-    expect(scopeCell).toHaveTextContent("50 câu");
+    expect(scopeCell).toHaveTextContent("48 câu");
     expect(ruleCell).toHaveTextContent("Phải có Mệnh đề và tập hợp");
     expect(screen.queryByTestId("mapid-paused-note")).not.toBeInTheDocument();
     await u.click(screen.getByRole("radio", { name: "Không giới hạn MAPID" }));
@@ -168,7 +168,7 @@ describe("Thêm quy tắc qua hộp thoại", () => {
     expect(latest.section.mapidRules![0]).not.toHaveProperty("count");
     const [scopeCell, ruleCell] = ruleCells(within(table()).getByTestId(`mapid-rule-row-${latest.section.mapidRules![0]!.id}`));
     expect(scopeCell).toHaveTextContent("Toàn môn");
-    expect(scopeCell).toHaveTextContent("50 câu");
+    expect(scopeCell).toHaveTextContent("48 câu");
     expect(ruleCell).toHaveTextContent("Phải có Mệnh đề và tập hợp");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
@@ -178,7 +178,7 @@ describe("Thêm quy tắc qua hộp thoại", () => {
     const latest = renderPanel(makeSection({ mapidMode: "MATRIX" }));
     const dialog = await openAdd(u);
     await selectScope(u, /^Trả lời ngắn · 15 câu$/);
-    expect(within(dialog).getByTestId("mapid-rule-scope")).toHaveTextContent("15/50 câu");
+    expect(within(dialog).getByTestId("mapid-rule-scope")).toHaveTextContent("15/48 câu");
     await u.click(within(dialog).getByTestId("mapid-rule-type-COUNT"));
     await pickTopic(u);
     await u.click(within(within(dialog).getByTestId("mapid-rule-comparator")).getByRole("radio", { name: "Bằng" }));
@@ -233,12 +233,12 @@ describe("Thêm quy tắc qua hộp thoại", () => {
     expect(ruleCell).toHaveTextContent("Chỉ nhóm này có Mệnh đề và tập hợp · Đúng 3/15 câu");
   });
 
-  it("Chỉ lấy nguồn từ các MAPID: không có ô số; chùm cuối hiện 1 chùm × 3 câu con và 3/50 câu", async () => {
+  it("Chỉ lấy nguồn từ các MAPID: không có ô số; chùm cuối hiện 1 chùm × 3 câu con và 1/48 câu (UNI-1790)", async () => {
     const u = user();
     const latest = renderPanel(makeSection({ mapidMode: "MATRIX" }));
     const dialog = await openAdd(u);
     await selectScope(u, /^Chùm cuối · 1 chùm × 3 câu con$/);
-    expect(within(dialog).getByTestId("mapid-rule-scope")).toHaveTextContent("3/50 câu");
+    expect(within(dialog).getByTestId("mapid-rule-scope")).toHaveTextContent("1/48 câu");
     await u.click(within(dialog).getByTestId("mapid-rule-type-SOURCE"));
     await pickTopic(u);
     expect(within(dialog).queryByTestId("mapid-rule-count")).not.toBeInTheDocument();
@@ -246,7 +246,7 @@ describe("Thêm quy tắc qua hộp thoại", () => {
     expect(latest.section.mapidRules).toEqual([expect.objectContaining({ type: "SOURCE", groupId: "b-set", nodeIds: [TOPIC.id] })]);
     const [scopeCell, ruleCell] = ruleCells(within(table()).getByTestId(`mapid-rule-row-${latest.section.mapidRules![0]!.id}`));
     expect(scopeCell).toHaveTextContent("Chùm cuối");
-    expect(scopeCell).toHaveTextContent("3 câu");
+    expect(scopeCell).toHaveTextContent("1 câu");
     expect(ruleCell).toHaveTextContent("Chỉ lấy từ Mệnh đề và tập hợp");
   });
 
@@ -399,6 +399,7 @@ describe("Bảng quy tắc", () => {
     renderPanel(
       makeSection({
         questionCount: 1,
+        blocks: [block({ id: "b-short", name: "Trả lời ngắn", questionType: "SHORT_ANSWER", questionCount: 15 })],
         mapidMode: "MATRIX",
         mapidRules: [
           { id: "r-one", type: "PRESENT", groupId: null, nodeIds: [TOPIC.id] },

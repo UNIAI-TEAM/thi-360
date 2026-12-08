@@ -207,11 +207,11 @@ public final class ExamStructureValidator {
         for (QuestionBlock block : section.blocks()) {
             blockIds.add(block.id());
         }
-        // A number above the units of the whole section can never be met and, summed over rules, would overflow the
-        // solver's int arithmetic (UNI-2758 R1-7). A rule above its own group is a conflict the check reports, so it
-        // stays saveable; rules of an ALL section are dormant drafts and are not bounded.
+        // A number above the MAPID units of the whole section (UNI-1790: each set counts as 1) can never be met and,
+        // summed over rules, would overflow the solver's int arithmetic (UNI-2758 R1-7). A rule above its own group is
+        // a conflict the check reports, so it stays saveable; rules of an ALL section are dormant drafts and are not bounded.
         Integer sectionUnits = section.mapidMode() != MapidMode.MATRIX ? null
-                : section.questionCount() != null ? section.questionCount() : choiceUnits;
+                : BlockCounts.mapidMaxUnits(section, choiceUnits);
         Set<String> ids = new HashSet<>();
         for (MapidRule rule : rules) {
             if (rule == null || rule.type() == null || rule.id() == null || rule.id().isBlank()

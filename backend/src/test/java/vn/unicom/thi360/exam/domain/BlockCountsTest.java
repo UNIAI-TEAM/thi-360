@@ -56,6 +56,42 @@ class BlockCountsTest {
         assertThat(BlockCounts.setForm(set(null, null, null, null))).isEqualTo(SetForm.FLEXIBLE);
     }
 
+    @Test
+    void mapidUnitsCountEachQuestionSetAndClozeAsOneUnit() {
+        QuestionBlock single = row("sc", 13, null);
+        QuestionBlock fixedSet = set(1, 7, null, null);
+        ExamSection section = new ExamSection("s", "TOAN", 20, null, null, null, null, List.of(single, fixedSet));
+
+        assertThat(BlockCounts.mapidUnits(section, single)).isEqualTo(13);
+        assertThat(BlockCounts.mapidUnits(section, fixedSet)).isEqualTo(1);
+        assertThat(BlockCounts.mapidUnits(section)).isEqualTo(14);
+        assertThat(BlockCounts.mapidMaxUnits(section, null)).isEqualTo(14);
+
+        QuestionBlock cloze = new QuestionBlock("cloze", null, QuestionType.CLOZE, 10, 2, 5, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                null);
+        QuestionBlock remainder = row("rem", null, null);
+        ExamSection withCloze = new ExamSection("s2", "ANH", 25, null, null, null, null, List.of(cloze, remainder));
+        assertThat(BlockCounts.mapidUnits(withCloze, cloze)).isEqualTo(2);
+        assertThat(BlockCounts.mapidUnits(withCloze, remainder)).isEqualTo(15);
+        assertThat(BlockCounts.mapidUnits(withCloze)).isEqualTo(17);
+
+        QuestionBlock flexible = set(null, null, null, null);
+        ExamSection withFlexible = new ExamSection("s3", "VAN", 20, null, null, null, null, List.of(single, flexible));
+        assertThat(BlockCounts.mapidUnits(withFlexible, flexible)).isNull();
+        assertThat(BlockCounts.mapidUnits(withFlexible)).isNull();
+        assertThat(BlockCounts.mapidMaxUnits(withFlexible, null)).isEqualTo(20);
+
+        QuestionBlock fixedRange = set(null, null, new CountRange(2, 2), new CountRange(3, 5));
+        ExamSection withFixedRange = new ExamSection("s4", "TOAN", 20, null, null, null, null, List.of(fixedRange));
+        assertThat(BlockCounts.mapidUnits(withFixedRange, fixedRange)).isEqualTo(2);
+        assertThat(BlockCounts.mapidUnits(withFixedRange)).isEqualTo(10);
+
+        ExamSection choice = new ExamSection("s5", "LY", null, null, null, null, null, List.of(fixedSet));
+        assertThat(BlockCounts.mapidUnits(choice)).isNull();
+        assertThat(BlockCounts.mapidMaxUnits(choice, 17)).isEqualTo(11);
+    }
+
     private static QuestionBlock row(String id, Integer count, BigDecimal percent) {
         return new QuestionBlock(id, null, QuestionType.SINGLE_CHOICE, count, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null, null, null, null, percent, null, null, null, null);

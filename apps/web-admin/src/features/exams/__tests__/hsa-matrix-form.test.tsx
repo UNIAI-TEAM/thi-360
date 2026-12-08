@@ -398,14 +398,16 @@ describe("HSA Sử & Địa lí: UNI-1723 & UNI-1724 (Cấu trúc lên đầu, �
     expect(structure.compareDocumentPosition(strand) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
 
     const alloc = screen.getByTestId("hsa-mapid-allocation");
-    expect(alloc).toHaveTextContent(/10 \/ 17/);
-    expect(alloc).toHaveTextContent(/còn tự do: 7/);
+    // UNI-1790: 14 câu đơn + 1 chùm (× 3 câu con) = 15 đơn vị MAPID.
+    expect(alloc).toHaveTextContent(/10 \/ 15/);
+    expect(alloc).toHaveTextContent(/còn tự do: 5/);
     expect(strand).toHaveTextContent(/không ấn định vị trí câu trong đề/);
 
     await type(user, rowCountInput("Trắc nghiệm độc lập"), "11");
     await type(user, structureInput("Số chùm"), "2");
-    expect(alloc).toHaveTextContent(/9 \/ 17/);
-    expect(alloc).toHaveTextContent(/còn tự do: 8/);
+    // 11 câu đơn + 2 chùm (× 3 câu con) = 13 đơn vị MAPID; 25% của 11 = 3 -> 5 + 3 + 1 = 9.
+    expect(alloc).toHaveTextContent(/9 \/ 13/);
+    expect(alloc).toHaveTextContent(/còn tự do: 4/);
     suBoot.view.unmount();
 
     await openHsa("sec-toan", [wirePart([wireHsaMath("sec-toan", { mapidMode: "MATRIX", mapidRules: [] })])]);
@@ -494,12 +496,12 @@ describe("HSA Sử & Địa lí: UNI-1723 & UNI-1724 (Cấu trúc lên đầu, �
       ]),
     ]);
     const alloc = screen.getByTestId("hsa-mapid-allocation");
-    expect(alloc).toHaveTextContent(/10 \/ 17/);
-    expect(alloc).toHaveTextContent(/còn tự do: 7/);
+    expect(alloc).toHaveTextContent(/10 \/ 15/);
+    expect(alloc).toHaveTextContent(/còn tự do: 5/);
     expect(within(alloc).queryByRole("alert")).not.toBeInTheDocument();
     overlapAndDeleted.view.unmount();
 
-    // 3. Hai nhóm riêng lẻ vượt tổng quy tắc toàn môn (2 + 2 > 3) vẫn tính 4; vượt tổng 17 bật role="alert".
+    // 3. Hai nhóm riêng lẻ vượt tổng quy tắc toàn môn (2 + 2 > 3) vẫn tính 4; vượt tổng 15 đơn vị MAPID bật role="alert".
     await openHsa("sec-su", [
       wirePart([
         wireHsaSocial("sec-su", "SU", {
@@ -514,8 +516,8 @@ describe("HSA Sử & Địa lí: UNI-1723 & UNI-1724 (Cấu trúc lên đầu, �
       ]),
     ]);
     const overAlloc = screen.getByTestId("hsa-mapid-allocation");
-    expect(overAlloc).toHaveTextContent(/20 \/ 17/);
-    expect(within(overAlloc).getByRole("alert")).toHaveTextContent("Đã vượt tổng số câu của môn 3 câu");
+    expect(overAlloc).toHaveTextContent(/20 \/ 15/);
+    expect(within(overAlloc).getByRole("alert")).toHaveTextContent("Đã vượt tổng số câu của môn 5 câu");
   });
 
   it("R1-8: fallback mapidMode === null của HSA vẽ KnowledgeScopeField, TopicQuotaTable, xóa everyChildInScope khi bỏ chọn và hiện topicError 422", async () => {
@@ -567,7 +569,7 @@ describe("HSA Sử & Địa lí: UNI-1723 & UNI-1724 (Cấu trúc lên đầu, �
           wireHsaSocial("sec-dia", "DIA", {
             mapidMode: "MATRIX",
             mapidRules: [
-              { id: "r1", type: "COUNT", groupId: null, nodeIds: ["kn-0D1"], comparator: "EXACT", count: 16 },
+              { id: "r1", type: "COUNT", groupId: null, nodeIds: ["kn-0D1"], comparator: "EXACT", count: 14 },
             ],
           }),
           wireHsaScience("sec-hoa", "HOA"),
@@ -582,7 +584,7 @@ describe("HSA Sử & Địa lí: UNI-1723 & UNI-1724 (Cấu trúc lên đầu, �
     const vnRe = /[àáảãạăắằẳẵặâấầẩẫậđèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵ]/i;
     expect(alloc.textContent).not.toMatch(vnRe);
     expect(strand.querySelector("h3")?.textContent).not.toMatch(vnRe);
-    expect(alloc).toHaveTextContent("MAPID allocated: 16 / 17 questions · remaining free: 1 question");
+    expect(alloc).toHaveTextContent("MAPID allocated: 14 / 15 questions · remaining free: 1 question");
     enView.unmount();
 
     boot({
@@ -591,7 +593,7 @@ describe("HSA Sử & Địa lí: UNI-1723 & UNI-1724 (Cấu trúc lên đầu, �
         wirePart([
           wireHsaSocial("sec-dia", "DIA", {
             mapidMode: "MATRIX",
-            mapidRules: [{ id: "r-over", type: "COUNT", groupId: null, nodeIds: ["kn-0D1"], comparator: "EXACT", count: 18 }],
+            mapidRules: [{ id: "r-over", type: "COUNT", groupId: null, nodeIds: ["kn-0D1"], comparator: "EXACT", count: 16 }],
           }),
           wireHsaScience("sec-hoa", "HOA"),
         ]),

@@ -528,7 +528,10 @@ final class Prep {
 
     private static final int[] NO_CAPS = new int[0];
 
-    /** Counting units of {@code c} that carry a node of each cap whose scope contains the group. */
+    /**
+     * MAPID cap usage of {@code c} for each cap whose scope contains the group (UNI-1790): every candidate — single
+     * question or question set — counts as 1 unit when any of its counting units carries a node of the cap.
+     */
     private static int[] capUse(List<ScopedCap> caps, PathCandidate c, int sectionIdx, String scopeId) {
         if (caps.isEmpty()) {
             return NO_CAPS;
@@ -539,11 +542,12 @@ final class Prep {
             if (!cap.appliesTo(sectionIdx, scopeId)) {
                 continue;
             }
+            units:
             for (CountingUnit u : c.units()) {
                 for (String id : u.mapidIds()) {
                     if (cap.nodes().contains(id)) {
-                        use[k]++;
-                        break;
+                        use[k] = 1;
+                        break units;
                     }
                 }
             }

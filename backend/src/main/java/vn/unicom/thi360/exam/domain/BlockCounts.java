@@ -117,6 +117,83 @@ public final class BlockCounts {
         return new ResolvedCounts(counts, sum, form, percentState);
     }
 
+    /**
+     * Exact MAPID unit count of a set block (UNI-1790): each question set or cloze counts as 1 unit, not by its child
+     * count. Fixed sets return {@code setCount}; ranged sets with {@code min == max} return that count; flexible or
+     * variable-ranged sets have an undetermined set count and return null.
+     */
+    private static Integer setUnitCount(QuestionBlock block) {
+        if (block.setCount() != null || block.setSize() != null) {
+            return block.setCount() != null && block.setSize() != null ? block.setCount() : null;
+        }
+        if (block.setCountRange() != null && block.setCountRange().min() != null
+                && block.setCountRange().min().equals(block.setCountRange().max())) {
+            return block.setCountRange().min();
+        }
+        return null;
+    }
+
+    /**
+     * MAPID units of one block (UNI-1790): 0 when omitted; for a set block ({@code QUESTION_SET}/{@code CLOZE}), the
+     * number of sets (1 per set, null if undetermined); for a single-question block, its resolved question count.
+     */
+    public static Integer mapidUnits(ExamSection section, QuestionBlock block) {
+        return mapidUnits(section, block, resolve(section, null));
+    }
+
+    /** Overload reusing an already-resolved {@link ResolvedCounts} for {@code section}. */
+    public static Integer mapidUnits(ExamSection section, QuestionBlock block, ResolvedCounts resolved) {
+        if (block == null) return null;
+        if (Boolean.TRUE.equals(block.omitted())) return 0;
+        if (isSet(block)) return setUnitCount(block);
+        return resolved.of(block.id());
+    }
+
+    /**
+     * MAPID units of the whole section (UNI-1790): section question count minus the extra child questions of each
+     * non-omitted set block ({@code children - sets}), so every set counts as 1 unit. Returns null when the section
+     * count is unknown, any non-omitted set block has an undetermined set count, or the difference is negative.
+     */
+    public static Integer mapidUnits(ExamSection section) {
+        return mapidUnits(section, (Integer) null);
+    }
+
+    public static Integer mapidUnits(ExamSection section, Integer countOverride) {
+        Integer total = countOverride != null ? countOverride : section.questionCount();
+        if (total == null) return null;
+        long excess = 0;
+        for (QuestionBlock block : section.blocks()) {
+            if (block == null || Boolean.TRUE.equals(block.omitted()) || !isSet(block)) continue;
+            Integer sets = setUnitCount(block);
+            Integer children = configured(block);
+            if (sets == null || children == null) return null;
+            excess += (long) children - sets;
+        }
+        long units = total - excess;
+        return units < 0 || units > Integer.MAX_VALUE ? null : Integer.valueOf((int) units);
+    }
+
+    /**
+     * Safe upper bound on MAPID units of a section for save-time validation (UNI-1790): subtracts the extra child
+     * questions of known fixed/exact-ranged sets without rejecting sections that contain flexible sets or drafts whose
+     * blocks temporarily exceed {@code total}.
+     */
+    public static Integer mapidMaxUnits(ExamSection section, Integer choiceUnits) {
+        Integer total = section.questionCount() != null ? section.questionCount() : choiceUnits;
+        if (total == null) return null;
+        long excess = 0;
+        for (QuestionBlock block : section.blocks()) {
+            if (block == null || Boolean.TRUE.equals(block.omitted()) || !isSet(block)) continue;
+            Integer sets = setUnitCount(block);
+            Integer children = configured(block);
+            if (sets == null || children == null) continue;
+            excess += (long) children - sets;
+        }
+        long units = total - excess;
+        if (units < 0) return total;
+        return units > Integer.MAX_VALUE ? null : Integer.valueOf((int) units);
+    }
+
     private static Integer remainder(ExamSection section, Integer total) {
         if (total == null || section.blocks().stream().filter(BlockCounts::isRemainder).count() != 1) {
             return null;

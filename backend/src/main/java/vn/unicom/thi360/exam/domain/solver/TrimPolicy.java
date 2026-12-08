@@ -137,7 +137,10 @@ public final class TrimPolicy {
             for (QuestionPick pick : groupWitness.picks()) {
                 if (pick.equals(dropped)) continue;
                 for (CountingUnit unit : selected.get(pick.questionId()).units()) {
-                    if (quota.matches(scope, unit)) count++;
+                    if (quota.matches(scope, unit)) {
+                        count++;
+                        if (quota.mapid()) break;
+                    }
                 }
             }
         }

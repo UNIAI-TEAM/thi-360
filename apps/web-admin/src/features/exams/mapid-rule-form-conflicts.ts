@@ -1,5 +1,5 @@
 import type { KnowledgeIndexEntry } from "@/features/content/knowledge-tree";
-import { isKindRule, ruleCount, ruleUnits } from "./mapid-rules";
+import { isKindRule, ruleCount, ruleUnits, subjectMaxMapidUnits } from "./mapid-rules";
 import type { ExamSection, MapidRule } from "./types";
 
 type MapidRuleConflictCode =
@@ -121,7 +121,7 @@ function normalizeRule(rule: MapidRule, section: ExamSection): NormalizedRule {
             : 0
           : 0;
   const exact = hasNumber && rule.comparator === "EXACT" ? min : null;
-  const units = groupId === null && !rule.questionKind ? section.questionCount : ruleUnits(section, rule);
+  const units = ruleUnits(section, rule);
   const nonEmpty = units === null || units > 0;
   return { rule, groupId, nodeIds: rule.nodeIds, hasNumber, min, exact, units, nonEmpty };
 }
@@ -160,14 +160,15 @@ export function checkMapidRuleConflicts({
       nodeIds: cand.nodeIds,
     };
   }
-  if (section.questionCount !== null && cand.min > section.questionCount) {
+  const subjectUnits = subjectMaxMapidUnits(section);
+  if (subjectUnits !== null && cand.min > subjectUnits) {
     return {
       kind: "CONFLICT",
       code: "CAPACITY_EXCEEDED",
       relatedRules: [],
       scopeGroupId: null,
       required: cand.min,
-      available: section.questionCount,
+      available: subjectUnits,
       nodeIds: cand.nodeIds,
     };
   }

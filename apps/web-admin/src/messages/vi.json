@@ -7494,7 +7494,7 @@
         "titleEdit": "Sửa quy tắc",
         "type": {
           "COUNT": {
-            "description": "Số câu thuộc MAPID bằng hoặc ít nhất một con số, kể cả câu con trong chùm và câu lấy ngẫu nhiên.",
+            "description": "Số câu thuộc MAPID bằng hoặc ít nhất một con số; mỗi câu chùm tính là 1 câu (gồm cả câu lấy ngẫu nhiên).",
             "label": "Số câu theo MAPID"
           },
           "ONLY_IN_GROUP": {

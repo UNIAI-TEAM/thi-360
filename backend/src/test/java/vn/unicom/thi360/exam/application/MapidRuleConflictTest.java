@@ -70,20 +70,22 @@ class MapidRuleConflictTest {
 
     @Test
     void groupMinimumAboveTheGroupUnitsIsFlaggedOnThatRule() {
-        var exact = conflicts(MapidMode.MATRIX, count("set", "g2", MapidComparator.EXACT, 4, A));
+        // g2 is 1 set x 3 sub-questions -> 1 MAPID unit (UNI-1790).
+        var exact = conflicts(MapidMode.MATRIX, count("set", "g2", MapidComparator.EXACT, 2, A));
         assertThat(exact).singleElement().satisfies(issue -> {
             assertThat(ruleIds(issue)).containsExactly("set");
             assertThat(issue.path("conflictKind").asText()).isEqualTo("GROUP_MINIMUM_ABOVE_GROUP_UNITS");
             assertThat(issue.path("blockId").asText()).isEqualTo("g2");
-            assertThat(issue.path("required").asInt()).isEqualTo(4);
-            assertThat(issue.path("available").asInt()).isEqualTo(3);
+            assertThat(issue.path("required").asInt()).isEqualTo(2);
+            assertThat(issue.path("available").asInt()).isEqualTo(1);
         });
+        assertThat(conflicts(MapidMode.MATRIX, count("setOk", "g2", MapidComparator.EXACT, 1, A))).isEmpty();
         assertThat(conflicts(MapidMode.MATRIX, count("short", "g1", MapidComparator.AT_LEAST, 16, A))).hasSize(1);
         assertThat(conflicts(MapidMode.MATRIX, count("short", "g1", MapidComparator.AT_LEAST, 15, A))).isEmpty();
         assertThat(conflicts(MapidMode.MATRIX, new MapidRule("pct", MapidRuleType.COUNT, "g1", List.of(A),
                 MapidComparator.AT_LEAST, null, new BigDecimal("100")))).isEmpty();
         var onlyWithCount = conflicts(MapidMode.MATRIX, new MapidRule("only", MapidRuleType.ONLY_IN_GROUP, "g2",
-                List.of(A), MapidComparator.AT_LEAST, 4, null));
+                List.of(A), MapidComparator.AT_LEAST, 2, null));
         assertThat(onlyWithCount).singleElement().satisfies(issue -> assertThat(ruleIds(issue)).containsExactly("only"));
     }
 
@@ -228,17 +230,17 @@ class MapidRuleConflictTest {
     @Test
     void subjectMinimumAboveTheOnlyGroupUnitsIsFlaggedOnTheGroup() {
         var only = new MapidRule("only", MapidRuleType.ONLY_IN_GROUP, "g2", List.of(A), null, null, null);
-        var over = ofKind(conflicts(MapidMode.MATRIX, only, count("subject", null, MapidComparator.AT_LEAST, 5, A)),
+        var over = ofKind(conflicts(MapidMode.MATRIX, only, count("subject", null, MapidComparator.AT_LEAST, 2, A)),
                 "SUBJECT_MINIMUM_ABOVE_ONLY_GROUP_UNITS");
         assertThat(over).singleElement().satisfies(issue -> {
             assertThat(ruleIds(issue)).containsExactly("only", "subject");
             assertThat(issue.path("severity").asText()).isEqualTo("ERROR");
             assertThat(issue.path("blockId").asText()).isEqualTo("g2");
-            assertThat(issue.path("required").asInt()).isEqualTo(5);
-            assertThat(issue.path("available").asInt()).isEqualTo(3);
+            assertThat(issue.path("required").asInt()).isEqualTo(2);
+            assertThat(issue.path("available").asInt()).isEqualTo(1);
         });
         // Declared first, an exact subject rule on a child node is caught too.
-        assertThat(ofKind(conflicts(MapidMode.MATRIX, count("subject", null, MapidComparator.EXACT, 4, CHILD),
+        assertThat(ofKind(conflicts(MapidMode.MATRIX, count("subject", null, MapidComparator.EXACT, 2, CHILD),
                 new MapidRule("only", MapidRuleType.ONLY_IN_GROUP, "g2", List.of(PARENT), null, null, null)),
                 "SUBJECT_MINIMUM_ABOVE_ONLY_GROUP_UNITS"))
                 .singleElement().satisfies(issue -> assertThat(ruleIds(issue)).containsExactly("subject", "only"));
@@ -247,7 +249,7 @@ class MapidRuleConflictTest {
     @Test
     void subjectMinimumWithinTheOnlyGroupUnitsIsFine() {
         var only = new MapidRule("only", MapidRuleType.ONLY_IN_GROUP, "g2", List.of(A), null, null, null);
-        assertThat(ofKind(conflicts(MapidMode.MATRIX, only, count("subject", null, MapidComparator.AT_LEAST, 3, A)),
+        assertThat(ofKind(conflicts(MapidMode.MATRIX, only, count("subject", null, MapidComparator.AT_LEAST, 1, A)),
                 "SUBJECT_MINIMUM_ABOVE_ONLY_GROUP_UNITS")).isEmpty();
         // Another node, a wider subject node the group does not cover, and a group-level count are not compared.
         assertThat(ofKind(conflicts(MapidMode.MATRIX, only, count("subject", null, MapidComparator.AT_LEAST, 5, B)),

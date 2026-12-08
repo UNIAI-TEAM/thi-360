@@ -121,6 +121,41 @@ class PreviewComplianceMapidTest {
         assertThat(rows).extracting(Compliance::criterion).noneMatch(criterion -> criterion.startsWith("MAPID:"));
     }
 
+    @Test
+    void questionSetCountsAsOneUnitInMapidComplianceWhileLegacyQuotasStayPerChild() {
+        var document = codec.read("""
+                {"parts":[{"id":"part","sections":[{"id":"math","subjectCode":"MATH","questionCount":5,
+                  "mapidMode":"MATRIX","mapidRules":[
+                    {"id":"subj","type":"COUNT","comparator":"EXACT","count":2,"nodeIds":["%1$s"]},
+                    {"id":"setOnly","type":"COUNT","groupId":"g2","comparator":"EXACT","count":1,"nodeIds":["%1$s"]},
+                    {"id":"setKind","type":"COUNT","questionKind":"SET","comparator":"EXACT","percent":100,"nodeIds":["%1$s"]}
+                  ],
+                  "blocks":[{"id":"g1","questionType":"SINGLE_CHOICE","questionCount":2},
+                            {"id":"g2","questionType":"QUESTION_SET","questionCount":3,"setCount":1,"setSize":3}]}]}]}
+                """.formatted(A));
+        UUID q1 = UUID.randomUUID(), q2 = UUID.randomUUID(), setId = UUID.randomUUID();
+        var section = new SectionOnPath("MATH", "math", 5, null,
+                List.of(GroupQuota.single("g1", 2), GroupQuota.set("g2", 1, 3, null)));
+        var setCandidate = new QuestionSourcePort.Candidate(setId, 1, setId, List.of(
+                new QuestionSourcePort.Unit(UUID.randomUUID(), "c1", QuestionType.SINGLE_CHOICE, "G12", "EASY", List.of(A), List.of(), BigDecimal.ONE),
+                new QuestionSourcePort.Unit(UUID.randomUUID(), "c2", QuestionType.SINGLE_CHOICE, "G12", "EASY", List.of(A_CHILD), List.of(), BigDecimal.ONE),
+                new QuestionSourcePort.Unit(UUID.randomUUID(), "c3", QuestionType.SINGLE_CHOICE, "G12", "EASY", List.of(A), List.of(), BigDecimal.ONE)),
+                null);
+        var compliance = PreviewCompliance.evaluate(document, SolvePath.of(0, List.of(section)),
+                Map.of("g1", new GroupWitness("g1", List.of(pick(q1), pick(q2))),
+                        "g2", new GroupWitness("g2", List.of(pick(setId)))),
+                Map.of(key(q1), candidate(q1, A), key(q2), candidate(q2, B), key(setId), setCandidate),
+                List.of(), List.of(item(A, "/a/"), item(A_CHILD, "/a/child/"), item(B, "/b/")));
+        // q1 (1) + setId (1, NOT 3) = 2 for the whole subject; 1 for g2; 1 for questionKind=SET (100% of 1 set = 1).
+        assertThat(compliance).contains(
+                new Compliance("MAPID:subj", "SECTION:math", BigDecimal.valueOf(2), BigDecimal.valueOf(2),
+                        "REQUIRED", "QUESTION", null),
+                new Compliance("MAPID:setOnly", "BLOCK:g2", BigDecimal.ONE, BigDecimal.ONE,
+                        "REQUIRED", "QUESTION", null),
+                new Compliance("MAPID:setKind", "SECTION:math", BigDecimal.ONE, BigDecimal.ONE,
+                        "REQUIRED", "QUESTION", null));
+    }
+
     private static QuestionPick pick(UUID id) {
         return new QuestionPick(id.toString(), 1);
     }

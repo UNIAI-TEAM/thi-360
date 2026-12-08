@@ -287,11 +287,42 @@ describe("Câu mô tả quy tắc", () => {
     expect(sentence).toMatchObject({ kind: "COUNT_EXACT", scope: "GROUP", amount: "3/15" });
     expect(sentence.group?.id).toBe("b1");
   });
-  it("COUNT cả môn theo tỷ lệ: số câu quy đổi theo 50 câu", () => {
-    expect(describeRule(s, { id: "r", type: "COUNT", groupId: null, nodeIds: ["n"], comparator: "AT_LEAST", count: 0, percent: 20 })).toMatchObject({ kind: "COUNT_AT_LEAST", scope: "SUBJECT", amount: "10/50 (20%)" });
+  it("COUNT cả môn theo tỷ lệ: mỗi câu chùm tính là 1 câu (32 + 15 + 1 chùm = 48 câu)", () => {
+    expect(describeRule(s, { id: "r", type: "COUNT", groupId: null, nodeIds: ["n"], comparator: "AT_LEAST", count: 0, percent: 20 })).toMatchObject({ kind: "COUNT_AT_LEAST", scope: "SUBJECT", amount: "10/48 (20%)" });
   });
-  it("chùm cuối tính theo câu con: 1 chùm × 3 câu con = 3", () => {
-    expect(describeRule(s, { id: "r", type: "COUNT", groupId: "b-set", nodeIds: ["n"], comparator: "AT_LEAST", count: 3 }).amount).toBe("3/3");
+  it("chùm cuối tính theo số chùm (UNI-1790): 1 chùm × 3 câu con = 1 câu", () => {
+    expect(describeRule(s, { id: "r", type: "COUNT", groupId: "b-set", nodeIds: ["n"], comparator: "AT_LEAST", count: 1 }).amount).toBe("1/1");
+    expect(ruleUnits(s, { groupId: "b-set" })).toBe(1);
+    expect(ruleUnits(s, { groupId: null })).toBe(48);
+    expect(ruleUnits(s, { groupId: null, questionKind: "SET" })).toBe(1);
+    expect(ruleUnits(s, { groupId: null, questionKind: "SINGLE" })).toBe(47);
+    expect(groupSize(s, s.blocks[2]!)).toMatchObject({ sets: 1, size: 3, units: 1, total: 48 });
+  });
+  it("chùm 1 × 7 câu con tính là 1 đơn vị MAPID, giới hạn số câu toàn môn và loại câu SET theo số chùm", () => {
+    const seven = section({
+      questionCount: 10,
+      blocks: [
+        block({ id: "b-sc", questionType: "SINGLE_CHOICE", questionCount: 3 }),
+        block({ id: "b-set7", questionType: "QUESTION_SET", questionCount: 7, setCount: 1, setSize: 7 }),
+      ],
+    });
+    expect(ruleUnits(seven, { groupId: "b-set7" })).toBe(1);
+    expect(ruleUnits(seven, { groupId: null })).toBe(4);
+    expect(ruleUnits(seven, { groupId: null, questionKind: "SET" })).toBe(1);
+    expect(ruleFormIssues({ id: "r", type: "COUNT", groupId: null, questionKind: null, nodeIds: ["n"], comparator: "AT_LEAST", withNumber: true, entry: "COUNT", count: 4, percent: 0 }, seven)).toEqual([]);
+    expect(ruleFormIssues({ id: "r", type: "COUNT", groupId: null, questionKind: null, nodeIds: ["n"], comparator: "AT_LEAST", withNumber: true, entry: "COUNT", count: 5, percent: 0 }, seven)).toEqual(["COUNT_ABOVE_TOTAL"]);
+    expect(ruleFormIssues({ id: "r", type: "COUNT", groupId: "b-set7", questionKind: null, nodeIds: ["n"], comparator: "EXACT", withNumber: true, entry: "COUNT", count: 2, percent: 0 }, seven)).toEqual(["COUNT_ABOVE_GROUP"]);
+    // Chùm linh hoạt (chưa khai số chùm) có mẫu số MAPID là null -> chặn nhập theo %.
+    const flex = section({
+      questionCount: 10,
+      blocks: [
+        block({ id: "b-sc", questionType: "SINGLE_CHOICE", questionCount: 3 }),
+        block({ id: "b-flex", questionType: "QUESTION_SET", questionCount: 7, setCount: null, setSize: null }),
+      ],
+    });
+    expect(ruleUnits(flex, { groupId: "b-flex" })).toBeNull();
+    expect(ruleUnits(flex, { groupId: null })).toBeNull();
+    expect(ruleFormIssues({ id: "r", type: "COUNT", groupId: null, questionKind: null, nodeIds: ["n"], comparator: "AT_LEAST", withNumber: true, entry: "PERCENT", count: 0, percent: 50 }, flex)).toEqual(["PERCENT_DENOMINATOR_UNKNOWN"]);
   });
   it("PRESENT, SOURCE không có số; ONLY_IN_GROUP có hoặc không kèm số", () => {
     expect(describeRule(s, { id: "r", type: "PRESENT", groupId: null, nodeIds: ["n"] })).toMatchObject({ kind: "PRESENT", amount: null });

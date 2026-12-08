@@ -36,6 +36,7 @@ import {
   type RuleIssue,
   ruleNeedsNumber,
   ruleUnits,
+  subjectMaxMapidUnits,
 } from "../mapid-rules";
 import type { ExamSection, MapidComparator, MapidQuestionKind, MapidRule, MapidRuleType, QuestionBlock } from "../types";
 import { BlockNumberInput } from "./block-number-input";
@@ -158,6 +159,8 @@ function RuleForm({ section, groups, subjectName, reference, rule, lockedScope, 
   const scopeValue = form.groupId === null ? (kind ? `${KIND_SCOPE}${kind}` : SUBJECT_SCOPE) : group ? group.id : "";
   const kindChoice = lockedScope === null && questionKinds.length > 0;
   const units = ruleUnits(view, form);
+  const subjectUnits = ruleUnits(view, { groupId: null });
+  const subjectMaxUnits = subjectMaxMapidUnits(view);
   const issues = ruleFormIssues(form, view);
   const needsNumber = ruleNeedsNumber(form.type, form.withNumber);
 
@@ -190,7 +193,7 @@ function RuleForm({ section, groups, subjectName, reference, rule, lockedScope, 
   const scopeOptions = [
     {
       value: SUBJECT_SCOPE,
-      label: section.questionCount === null ? t("scope.subject") : t("scope.subjectCount", { total: section.questionCount }),
+      label: subjectUnits === null ? t("scope.subject") : t("scope.subjectCount", { total: subjectUnits }),
     },
     ...(kindChoice ? questionKinds : kind ? [kind] : []).map(kindOption),
     ...(kindChoice ? [] : groups)
@@ -216,9 +219,9 @@ function RuleForm({ section, groups, subjectName, reference, rule, lockedScope, 
           }
           return t("scope.groupHintUnknown", { type: typeText(group) });
         })()
-        : section.questionCount === null
+        : subjectUnits === null
           ? t("scope.subjectHint", { subject: subjectName })
-          : t("scope.subjectHintCount", { subject: subjectName, total: section.questionCount });
+          : t("scope.subjectHintCount", { subject: subjectName, total: subjectUnits });
 
   const visibleTypes = form.groupId === null ? SUBJECT_RULE_TYPES : ALL_RULE_TYPES;
 
@@ -328,7 +331,7 @@ function RuleForm({ section, groups, subjectName, reference, rule, lockedScope, 
           ? t("issues.COUNT_ABOVE_KIND", { units: units ?? 0, kind })
           : t("issues.COUNT_ABOVE_GROUP", { units: units ?? 0, scope: markedScopeName })
         : blockingNumberIssue
-          ? t(`issues.${blockingNumberIssue}`, { total: section.questionCount ?? 0 })
+          ? t(`issues.${blockingNumberIssue}`, { total: subjectMaxUnits ?? 0 })
           : budget?.error
             ? budgetText
             : undefined;
@@ -367,9 +370,9 @@ function RuleForm({ section, groups, subjectName, reference, rule, lockedScope, 
         ? t("summary.scopeKindUnknown", { kind })
         : t("summary.scopeKind", { kind, units })
       : form.groupId === null
-        ? section.questionCount === null
+        ? subjectUnits === null
           ? t("summary.scopeSubject")
-          : t("summary.scopeSubjectCount", { total: section.questionCount })
+          : t("summary.scopeSubjectCount", { total: subjectUnits })
         : units === null
           ? t("summary.scopeGroupUnknown", { group: markedScopeName })
           : t("summary.scopeGroup", { units, group: markedScopeName });
@@ -729,7 +732,14 @@ function RuleForm({ section, groups, subjectName, reference, rule, lockedScope, 
                       {units === null
                         ? t("percentUnknown")
                         : t("percentResult", {
-                            count: ruleCount(view, { id: form.id, type: "COUNT", groupId: form.groupId, nodeIds: [], percent: form.percent }),
+                            count: ruleCount(view, {
+                              id: form.id,
+                              type: "COUNT",
+                              groupId: form.groupId,
+                              ...(form.groupId === null && form.questionKind ? { questionKind: form.questionKind } : {}),
+                              nodeIds: [],
+                              percent: form.percent,
+                            }),
                             units,
                           })}
                     </span>

@@ -42,7 +42,7 @@ const block = (over: Partial<QuestionBlock> = {}): QuestionBlock => ({
   ...over,
 });
 
-function makeSection(rules: MapidRule[], shortCount = 15): ExamSection {
+function makeSection(rules: MapidRule[], shortCount = 15, setCount = 1): ExamSection {
   return {
     id: "s1",
     subjectCode: "TOAN",
@@ -52,9 +52,9 @@ function makeSection(rules: MapidRule[], shortCount = 15): ExamSection {
     matrix: null,
     choiceGroup: null,
     blocks: [
-      block({ id: "b-single", name: "Trắc nghiệm", questionType: "SINGLE_CHOICE", questionCount: 32 }),
+      block({ id: "b-single", name: "Trắc nghiệm", questionType: "SINGLE_CHOICE", questionCount: 35 - setCount * 3 }),
       block({ id: "b-short", name: "Trả lời ngắn", questionType: "SHORT_ANSWER", questionCount: shortCount }),
-      block({ id: "b-set", name: "Chùm cuối", questionType: "QUESTION_SET", questionCount: 3, setCount: 1, setSize: 3 }),
+      block({ id: "b-set", name: "Chùm cuối", questionType: "QUESTION_SET", questionCount: setCount * 3, setCount, setSize: 3 }),
     ],
     mapidMode: "MATRIX",
     mapidRules: rules,
@@ -160,18 +160,18 @@ describe("UNI-2824 hộp thoại: ô số báo giới hạn ngay khi gõ", () =>
     expect(latest.rules).toHaveLength(3);
   });
 
-  it("MAPID chỉ xuất hiện ở nhóm A: số toàn môn không vượt số câu của nhóm A", async () => {
+  it("MAPID chỉ xuất hiện ở nhóm A: số toàn môn không vượt số câu của nhóm A (chùm 1×3 = 1 đơn vị MAPID)", async () => {
     const u = userEvent.setup();
     renderTable(makeSection([{ id: "r-only", type: "ONLY_IN_GROUP", groupId: "b-set", nodeIds: ["kn-0D2"] }]));
     const dialog = await openAdd(u);
     await u.click(within(dialog).getByTestId("mapid-rule-type-COUNT"));
     await pickNode(u, "0D2-1");
-    await setCount(u, dialog, "4");
+    await setCount(u, dialog, "2");
     expect(within(dialog).getByRole("alert")).toHaveTextContent(
-      "Hàm số chỉ xuất hiện ở nhóm Chùm cuối (3 câu) nên toàn môn có tối đa 3 câu.",
+      "Hàm số chỉ xuất hiện ở nhóm Chùm cuối (1 câu) nên toàn môn có tối đa 1 câu.",
     );
     expect(within(dialog).getByTestId("mapid-rule-save")).toBeDisabled();
-    await setCount(u, dialog, "3");
+    await setCount(u, dialog, "1");
     expect(within(dialog).getByTestId("mapid-rule-save")).toBeEnabled();
   });
 });
@@ -253,7 +253,8 @@ describe("UNI-2824 bảng quy tắc: cảnh báo trên dòng kèm nút sửa nha
 
   it("nâng toàn môn lên 4 thì các cảnh báo hết", async () => {
     const u = userEvent.setup();
-    const latest = renderTable(makeSection(brokenBudget()));
+    // 2 chùm × 3 câu con = 2 đơn vị MAPID nên nhóm Chùm cuối cần 2 là hợp lệ.
+    const latest = renderTable(makeSection(brokenBudget(), 15, 2));
     await u.click(screen.getByTestId("mapid-rule-fix-r-subj"));
     expect(latest.rules.find((rule) => rule.id === "r-subj")).toMatchObject({ count: 4 });
     expect(screen.queryAllByTestId(/^mapid-rule-warning-/)).toHaveLength(0);
