@@ -513,7 +513,9 @@ for (const cell of matrixCells()) {
         // 8. history-list
         setHistoryMode("list");
         await page.goto(`${WEB_URL}/history`);
-        await expect(page.getByText("Đề HSA tổng hợp số 1").first()).toBeVisible();
+        await expect(
+          page.locator('main table, main ul[role="list"]').getByText("Đề HSA tổng hợp số 1", { exact: true }).first(),
+        ).toBeVisible();
         await settle(page);
         await expectMatrixClean(page, "history-list", cell);
 

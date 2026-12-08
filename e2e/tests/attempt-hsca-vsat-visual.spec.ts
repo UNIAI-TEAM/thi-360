@@ -475,35 +475,41 @@ test.describe("Ma trận giao diện FS-7 · AC-15 (8 màn hình × 8 ô = 64 �
       await page.goto(`${WEB_URL}/attempts/${encodeURIComponent(hscaHoaAttemptId)}`);
       await ensureActivePlayerSession(page, "vi");
       await expect(page.locator('header [role="timer"]')).toBeVisible({ timeout: 25_000 });
+      let foundSymbolShortAnswer = false;
       for (let round = 0; round < 3; round += 1) {
         const hoaState = (await getAttemptStateApi(page.request, hscaHoaAttemptId)) as AttemptStateWithItemsPayload;
-        const matchedPart = (hoaState.parts ?? []).find((part) =>
-          (part.items ?? []).some((item) => item.questionType === "SHORT_ANSWER" && item.displayNo),
-        );
-        const symbolSa = matchedPart?.items?.find(
-          (item) =>
-            item.questionType === "SHORT_ANSWER" &&
-            item.displayNo &&
-            SYMBOL_BAR_ANSWER_FORMATS.has(item.questionBody?.answerFormat ?? ""),
-        );
-        const firstSa =
-          symbolSa ?? matchedPart?.items?.find((item) => item.questionType === "SHORT_ANSWER" && item.displayNo);
-        if (firstSa?.displayNo) {
-          hoaShortDisplayNo = firstSa.displayNo;
+        const symbolSa = (hoaState.parts ?? [])
+          .flatMap((part) => part.items ?? [])
+          .find(
+            (item) =>
+              item.questionType === "SHORT_ANSWER" &&
+              item.displayNo &&
+              SYMBOL_BAR_ANSWER_FORMATS.has(item.questionBody?.answerFormat ?? ""),
+          );
+        if (symbolSa?.displayNo) {
+          hoaShortDisplayNo = symbolSa.displayNo;
+          foundSymbolShortAnswer = true;
           break;
         }
         await page.getByRole("button", { name: "Hoàn thành phần" }).click();
         const dialog = page.getByRole("dialog");
         await expect(dialog).toBeVisible({ timeout: 10_000 });
+        const finishResPromise = page.waitForResponse(
+          (res) =>
+            res.url().includes(`/api/v1/me/attempts/${encodeURIComponent(hscaHoaAttemptId)}/parts/`) &&
+            res.url().endsWith("/finish") &&
+            res.request().method() === "POST",
+          { timeout: 20_000 },
+        );
         await dialog.getByRole("button", { name: "Hoàn thành phần" }).click();
-        await expect
-          .poll(async () => {
-            const st = (await getAttemptStateApi(page.request, hscaHoaAttemptId)) as AttemptStateWithItemsPayload;
-            return (st.parts ?? []).some((p) => (p.items ?? []).some((i) => i.questionType === "SHORT_ANSWER"));
-          }, { timeout: 15_000 })
-          .toBeTruthy()
-          .catch(() => undefined);
+        const finishRes = await finishResPromise;
+        expect(finishRes.status(), `POST finish part round ${round}: ${await finishRes.text()}`).toBe(200);
+        await expect(dialog).toBeHidden({ timeout: 15_000 });
       }
+      expect(
+        foundSymbolShortAnswer,
+        "DS-HSCA-HOA phải chuyển sang phần có câu SHORT_ANSWER dùng SymbolInputBar",
+      ).toBe(true);
     } finally {
       if (faultedExamId) {
         await setE2eAudioFault(faultedExamId, false).catch(() => undefined);

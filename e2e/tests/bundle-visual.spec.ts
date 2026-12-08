@@ -30,6 +30,7 @@ interface StudentSessionHolder {
 }
 
 let browser: Browser;
+let draftBundleCode = "";
 let reviewBundleCode = "";
 let reviewBundleId = "";
 let bundleOrderCode = "";
@@ -224,11 +225,12 @@ test.beforeAll(async () => {
       .filter((id): id is string => Boolean(id));
     expect(draftItemIds).toHaveLength(2);
 
+    draftBundleCode = `BO-VIS-DRAFT-${CLEAN_RUN_SUFFIX}`;
     const draftRes = await admin.api.post(`${ADMIN_URL}/api/v1/admin/bundles`, {
       headers: admin.headers,
       data: {
         examKindItemId: sp2eKind!.id,
-        code: `BO-VIS-DRAFT-${CLEAN_RUN_SUFFIX}`,
+        code: draftBundleCode,
         name: `Bộ đề nháp trực quan ${CLEAN_RUN_SUFFIX}`,
         summary: `Bản nháp kiểm thử trực quan ${CLEAN_RUN_SUFFIX}`,
         description: `Bộ đề ở trạng thái Nháp để kiểm tra danh sách admin ${CLEAN_RUN_SUFFIX}.`,
@@ -333,7 +335,8 @@ for (const cell of matrixCells()) {
         await expect(
           page.getByRole("heading", { level: 1, name: cell.lang === "vi" ? "Bộ đề" : "Bundles" }),
         ).toBeVisible();
-        await expect(page.getByText(sp2eBundle().code, { exact: true }).first()).toBeVisible();
+        await expect(page.getByText(draftBundleCode, { exact: true }).first()).toBeVisible();
+        await expect(page.getByText(reviewBundleCode, { exact: true }).first()).toBeVisible();
         await settle(page);
         await expectMatrixClean(page, "bundle-admin-list", cell, {
           elementOverflow: { scope: "main", allowAccessibleScroller: true },

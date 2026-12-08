@@ -383,15 +383,29 @@ async function fetchAdminContentReferenceEn(admin: AdminApi): Promise<{
 }
 
 async function fetchCatalogExamAllow(admin: AdminApi): Promise<RegExp[]> {
-  const res = await admin.api.get(`${ADMIN_URL}/api/v1/admin/catalog/groups/${EXAM_CATALOG_GROUP_ID}/items?size=100`, {
-    headers: admin.headers,
-  });
-  expect(res.status(), `GET catalog EXAM items: ${await res.text()}`).toBe(200);
-  const body = (await res.json()) as { items?: Array<{ nameVi?: string; nameEn?: string }> };
+  const [itemsRes, groupsRes] = await Promise.all([
+    admin.api.get(`${ADMIN_URL}/api/v1/admin/catalog/groups/${EXAM_CATALOG_GROUP_ID}/items?size=100`, {
+      headers: admin.headers,
+    }),
+    admin.api.get(`${ADMIN_URL}/api/v1/admin/catalog/groups?size=100`, {
+      headers: admin.headers,
+    }),
+  ]);
+  expect(itemsRes.status(), `GET catalog EXAM items: ${await itemsRes.text()}`).toBe(200);
+  expect(groupsRes.status(), `GET catalog groups: ${await groupsRes.text()}`).toBe(200);
+  const itemsBody = (await itemsRes.json()) as { items?: Array<{ nameVi?: string; nameEn?: string }> };
+  const groupsBody = (await groupsRes.json()) as { items?: Array<{ nameVi?: string; nameEn?: string }> };
   const names: string[] = [];
-  for (const item of body.items ?? []) {
+  for (const item of itemsBody.items ?? []) {
     if (item.nameVi) names.push(item.nameVi);
     if (item.nameEn) names.push(item.nameEn);
+  }
+  // Cột trái (và hộp chọn ở 390px) hiển thị mọi nhóm danh mục, gồm cả nhóm tuỳ chỉnh từ các spec khác trong cùng bộ CI.
+  for (const group of groupsBody.items ?? []) {
+    for (const label of [group.nameVi, group.nameEn]) {
+      if (!label) continue;
+      names.push(label, `${label} · Inactive`, `${label} · Ngừng sử dụng`);
+    }
   }
   return exactPatterns(names);
 }
