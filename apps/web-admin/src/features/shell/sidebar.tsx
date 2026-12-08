@@ -2,6 +2,7 @@
 
 import { BrandWordmark, cn, focusRing, Tooltip } from "@thi360/ui";
 import {
+  Workflow,
   BookOpen,
   GraduationCap,
   LayoutDashboard,
@@ -28,6 +29,7 @@ import styles from "./shell.module.css";
 
 const groupIcons: Record<string, LucideIcon> = {
   overview: LayoutDashboard,
+  operations: Workflow,
   users: Users,
   content: BookOpen,
   commerce: ShoppingBag,

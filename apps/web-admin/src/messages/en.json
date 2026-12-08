@@ -10645,6 +10645,13 @@
     "nextPage": "Next ›"
   },
   "desk": {
+    "resultCount": "{count, plural, one {# matching ticket} other {# matching tickets}}",
+    "codePlaceholder": "Enter a ticket ID",
+    "ticketColumn": "Support ticket",
+    "queueDescription": "Find student tickets, check assignments and open a ticket to handle the request.",
+    "resultsTitle": "Ticket list",
+    "emptyFiltered": "Try another status or clear the filters.",
+    "emptyQueue": "New tickets will appear here when a support request arrives.",
     "moreFilters": "More filters",
     "ASSIGN": "Handler assigned",
     "TRANSFER": "Ticket transferred to another team",

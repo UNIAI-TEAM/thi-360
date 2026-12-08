@@ -1,5 +1,9 @@
 # PROGRESS — Thi 360
 
+**08/12 · UNI-3084.** Bảng Hỗ trợ dùng cùng khung kết quả với Bài thi, bộ lọc thường dùng cùng hàng; nhóm Vận hành dùng icon Workflow. Edge đã kiểm icon, mở bộ lọc nâng cao, lọc 3 phiếu chưa giao và khung 375 px không tràn ngang.
+
+**08/12 · UNI-3084.** Làm lại hàng chờ Hỗ trợ quản trị: nhóm loại phiếu với mã phiếu, ưu tiên trạng thái, đặt bộ lọc nâng cao trước nút Áp dụng và dùng trạng thái trống chung. Vitest hàng chờ và bộ lọc: 11/11 đạt. Đã dựng preview local với dữ liệu mẫu; Edge hiển thị 9 phiếu, chọn Mới còn 3.
+
 **08/12 · UNI-3010/3032/3038.** Kiểm Android và bộ chọn iOS: 23/23 ca JVM, 7/7 ca trên Pixel và 2/2 đối chứng bộ chọn iOS đạt. Đã sửa tên Thi360 trên cả hai ngôn ngữ và kiểm thao tác mở kết quả rồi Back về đúng bộ lọc Lịch sử. Hai đối chứng iOS là phép kiểm chọn lớp, không thay kết quả XCTest. Màn trong Duo và kết quả CI cuối vẫn đang chờ.
 
 **08/12 · UNI-3032/3038.** Bản sửa và kết quả theo vùng: 37/37 ca backend từng lỗi đạt cả cục bộ và CI; đúng 5/5 ca hoàn tiền đạt với fixture riêng. Tiêu đề lượt thi tiếng Việt ở 320 px không còn tràn; ở 1280 px nhãn tiếng Anh vẫn một dòng. Bốn ảnh Nhật ký/truy vết và hai lời đọc bộ lọc đã được đối chiếu. Còn nghiệm thu màn trong Duo và tổng hợp trên bản cuối; 22/24.

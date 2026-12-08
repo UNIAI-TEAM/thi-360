@@ -10647,6 +10647,13 @@
     "nextPage": "Sau ›"
   },
   "desk": {
+    "resultCount": "{count, number} phiếu khớp bộ lọc",
+    "codePlaceholder": "Nhập mã phiếu",
+    "ticketColumn": "Phiếu hỗ trợ",
+    "queueDescription": "Tìm phiếu của học viên, kiểm tra người phụ trách và mở hồ sơ để xử lý.",
+    "resultsTitle": "Danh sách phiếu",
+    "emptyFiltered": "Thử đổi trạng thái hoặc xóa bộ lọc để tìm lại.",
+    "emptyQueue": "Phiếu mới sẽ xuất hiện tại đây khi có yêu cầu hỗ trợ.",
     "moreFilters": "Bộ lọc khác",
     "ASSIGN": "Đã giao người xử lý",
     "TRANSFER": "Đã chuyển nhóm phụ trách",

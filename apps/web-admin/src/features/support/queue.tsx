@@ -1,13 +1,14 @@
 "use client";
 import {useQuery} from "@tanstack/react-query";
 import {searchSupportQueue} from "@thi360/api-client";
-import {Button, Card, ListCard, PageHeader, StatusChip, Table, type TableProps} from "@thi360/ui";
+import {Button, Card, Checkbox, EmptyState, ListCard, PageHeader, StatusChip, Table, type TableProps} from "@thi360/ui";
 import {StatusFilterTabs} from "@/components/list-filter/status-filter-tabs";
 import {FilterInput,QuerySelect} from "@/components/list-filter/filter-fields";
 import {FILTER_FORM,FILTER_TOGGLES} from "@/features/users/components/list-filters";
 import {useRouter,useSearchParams} from "next/navigation";
+import {ArrowRight, Inbox, SlidersHorizontal} from "lucide-react";
 import Link from "next/link";
-import {useEffect,useMemo,useRef} from "react";
+import {useEffect,useMemo,useRef,useState} from "react";
 import {EventTime} from "@/features/audit/event-time";
 import {categories,cleanFilter,listHref,queueQuery,states} from "./filters";
 import {denied,scopeOptions,useDesk,Notice,type Desk} from "./shared";
@@ -15,13 +16,16 @@ import {denied,scopeOptions,useDesk,Notice,type Desk} from "./shared";
 type Item=NonNullable<Awaited<ReturnType<typeof searchSupportQueue>>["items"]>[number];
 type Row=Item & {ticketId:string};
 
+function ticketHref(id:string,filters:string){
+ return "/support/"+encodeURIComponent(id)+(filters?"?"+filters:"");
+}
 function TicketLink({id,filters}:{id:string;filters:string}){
  const ref=useRef<HTMLAnchorElement>(null);
  useEffect(()=>{
    if(location.hash==="#ticket-"+id && document.activeElement===document.body)ref.current?.focus();
  },[id]);
- return <a ref={ref} className="wrap-anywhere underline" id={"ticket-"+id}
-   href={"/support/"+encodeURIComponent(id)+(filters?"?"+filters:"")}>{id}</a>;
+ return <a ref={ref} className="wrap-anywhere rounded-sm text-caption text-text-muted hover:underline focus-visible:outline-primary-text" id={"ticket-"+id}
+   href={ticketHref(id,filters)}>{id}</a>;
 }
 
 function who(row:Row,t:Desk["t"]){
@@ -35,19 +39,44 @@ function received(row:Row,t:Desk["t"]){
 }
 function QueueRows({items,filters,t}:{items:Item[];filters:string;t:Desk["t"]}){
  const data=useMemo(()=>items.filter((row):row is Row=>!!row.ticketId),[items]);
+ const filtered=[...new URLSearchParams(filters).keys()].some(key=>!["assigneeRealm","oldestFirst"].includes(key));
  const columns=useMemo<TableProps<Row>["columns"]>(()=>[
-   {id:"ticket",header:t("code"),cell:({row})=><TicketLink id={row.original.ticketId} filters={filters}/>},
-   {id:"category",header:t("category"),accessorFn:(row:Row)=>row.category?t(row.category):t("unknown")},
+   {id:"ticket",header:t("ticketColumn"),cell:({row})=><div className="flex flex-col items-start py-1">
+     <div className="font-semibold text-primary-text"><span className="sr-only">{t("category")}: </span>{row.original.category?t(row.original.category):t("unknown")}</div>
+     <TicketLink id={row.original.ticketId} filters={filters}/>
+   </div>},
+   {id:"state",header:t("state"),cell:({row})=>status(row.original,t)},
    {id:"account",header:t("account"),accessorFn:(row:Row)=>row.accountId??t("unknown")},
    {id:"assignee",header:t("assignee"),accessorFn:row=>who(row,t)},
-   {id:"state",header:t("state"),cell:({row})=>status(row.original,t)},
    {id:"received",header:t("received"),cell:({row})=>received(row.original,t)},
  ],[filters,t]);
- return <Table columns={columns} data={data} getRowId={row=>row.ticketId} aria-label={t("queue")} className="[&_td]:wrap-anywhere"
-   empty={<p>{t("empty")}</p>} cards={{render:row=><ListCard
+ return <Table columns={columns} data={data} getRowId={row=>row.ticketId} rowHref={row=>ticketHref(row.ticketId,filters)} stickyColumns={{start:true}} aria-label={t("queue")} className="[&_td]:wrap-anywhere"
+   empty={<EmptyState headingLevel={2} icon={<Inbox/>} title={t("empty")} description={t(filtered ? "emptyFiltered" : "emptyQueue")}/>} cards={{render:row=><ListCard
      title={<TicketLink id={row.ticketId} filters={filters}/>} caption={row.category && t(row.category)}
      status={status(row,t)} meta={[{label:t("account"),value:row.accountId??t("unknown")},
        {label:t("assignee"),value:who(row,t)},{label:t("received"),value:received(row,t)}]}/>}}/>;
+}
+
+function QueueFilters({params,state,t}:{params:URLSearchParams;state:string|null;t:Desk["t"]}){
+ const [expanded,setExpanded]=useState(()=>["accountId","assigneeId","from","until","oldestFirst"].some(k=>Boolean(params.get(k))));
+ return ( <form action="/support" className="space-y-3">
+ {state&&<input type="hidden" name="state" value={state}/>}
+ <div className="flex flex-wrap items-end gap-3">
+ <div className="min-w-0 w-full @lg:w-72"><FilterInput placeholder={t("codePlaceholder")} label={t("code")} name="code" search defaultValue={params.get("code")??""}/></div>
+ <div className="w-full min-w-0 @sm:w-48"><QuerySelect name="category" initial={params.get("category")??""} label={t("category")} options={[{value:"",label:t("all")},...categories.map(v=>({value:v,label:t(v)}))]}/>
+ </div>
+ <label className="inline-flex min-h-10 items-center gap-2 text-label"><Checkbox name="unassigned" value="1" defaultChecked={params.get("unassigned")==="1"}/>{t("unassigned")}</label>
+ <div className="flex max-w-full flex-wrap items-center gap-2">
+ <Button type="button" variant="secondary" aria-expanded={expanded} aria-controls="support-filter-options" onClick={()=>setExpanded(!expanded)}><SlidersHorizontal aria-hidden className="size-4"/>{t("moreFilters")}</Button>
+ <Button type="submit">{t("apply")}</Button>
+ {Array.from(params.keys()).some(k=>k!=="assigneeRealm")&&<Button asChild variant="link"><Link href="/support">{t("clearFilters")}</Link></Button>}
+ </div></div>
+ <div id="support-filter-options" hidden={!expanded}>
+ <div className={FILTER_FORM+" border-t border-border pt-3"}>
+ {(["accountId","assigneeId","from","until"] as const).map(key=><FilterInput key={key} name={key} label={t(key==="accountId"?"account":key==="assigneeId"?"assignee":key)} defaultValue={params.get(key)??""} type={key==="from"||key==="until"?"date":"text"}/>)}
+ <QuerySelect name="assigneeRealm" initial={params.get("assigneeRealm")??"APP"} label={t("realm")} options={(["APP","MASTER"] as const).map(v=>({value:v,label:t(v)}))}/>
+ <div className={FILTER_TOGGLES}><label className="inline-flex min-h-10 items-center gap-2 text-label"><Checkbox name="oldestFirst" value="1" defaultChecked={params.get("oldestFirst")==="1"}/>{t("oldest")}</label></div>
+ </div></div></form>);
 }
 
 export function Queue(){
@@ -59,28 +88,19 @@ export function Queue(){
  if(!user) return <Notice desk={desk}/>;
  const next=new URLSearchParams(filters);if(query.data?.nextCursor) next.set("cursor",query.data.nextCursor);
  const state=states.find(v=>v===params.get("state"))??null;
- return <section className="flex w-full min-w-0 flex-col gap-5 break-words"><PageHeader title={t("queue")}/>
+ return <section className="flex w-full min-w-0 flex-col gap-5 break-words"><PageHeader title={t("queue")} description={t("queueDescription")}/>
  <Card padding="md" className="@container space-y-3">
  <StatusFilterTabs legend={t("state")} value={state} options={[{value:null,label:t("all")},...states.map(v=>({value:v,label:t(v)}))]}
    onChange={v=>{const p=new URLSearchParams(filters);p.delete("cursor");if(v)p.set("state",v);else p.delete("state");router.replace(listHref(p.toString()),{scroll:false});}}/>
- <form key={filters} action="/support" className="space-y-3">
- {state&&<input type="hidden" name="state" value={state}/>}
- <div className={FILTER_FORM}>
- <FilterInput label={t("code")} name="code" search defaultValue={params.get("code")??""}/>
- <QuerySelect name="category" initial={params.get("category")??""} label={t("category")} options={[{value:"",label:t("all")},...categories.map(v=>({value:v,label:t(v)}))]}/>
- <div className="col-span-full flex flex-wrap items-center gap-2"><Button type="submit">{t("apply")}</Button>
- <Button asChild variant="secondary"><Link href="/support">{t("clearFilters")}</Link></Button></div></div>
- <details open={["accountId","assigneeId","from","until","unassigned","oldestFirst"].some(k=>Boolean(params.get(k)))} className="border-t border-border pt-3">
- <summary className="cursor-pointer text-label font-medium">{t("moreFilters")}</summary>
- <div className={FILTER_FORM+" mt-3"}>
- {(["accountId","assigneeId","from","until"] as const).map(key=><FilterInput key={key} name={key} label={t(key==="accountId"?"account":key==="assigneeId"?"assignee":key)} defaultValue={params.get(key)??""} type={key==="from"||key==="until"?"date":"text"}/>)}
- <QuerySelect name="assigneeRealm" initial={params.get("assigneeRealm")??"APP"} label={t("realm")} options={(["APP","MASTER"] as const).map(v=>({value:v,label:t(v)}))}/>
- <div className={FILTER_TOGGLES}>{(["unassigned","oldestFirst"] as const).map(key=><label className="inline-flex items-center gap-2 text-label" key={key}><input name={key} type="checkbox" value="1" defaultChecked={params.get(key)==="1"}/>{t(key==="oldestFirst"?"oldest":key)}</label>)}</div>
- </div></details></form></Card>
+ <QueueFilters key={filters} params={params} state={state} t={t}/></Card>
  {!items||(query.isError&&denied(query.error))?<Notice desk={desk} error={query.error} reload={()=>void query.refetch()}/>:<>
  {query.isError&&<Notice desk={desk} error={query.error} reload={()=>void query.refetch()}/>}
- <p role="status">{t("total")}: {query.data?.total} · {t(params.get("oldestFirst")==="1"?"oldest":"latest")}</p>
+ <Card role="region" aria-label={t("resultsTitle")} padding="none" className="overflow-hidden">
+ <div role="status" className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+   <p className="text-body font-medium text-text tabular-nums">{query.data?.total == null ? t("resultsTitle") : t("resultCount",{count:query.data.total})}</p>
+   <p className="text-caption text-text-muted">{t(params.get("oldestFirst")==="1"?"oldest":"latest")}</p>
+ </div>
  <QueueRows items={items} filters={filters} t={t}/>
- {query.data?.nextCursor&&<a href={listHref(next.toString())}>{t("next")}</a>}</>}
+ {query.data?.nextCursor&&<div className="flex justify-end border-t border-border px-4 py-3"><Button asChild variant="secondary"><Link href={listHref(next.toString())}>{t("next")}<ArrowRight aria-hidden className="size-4"/></Link></Button></div>}</Card></>}
  </section>;
 }

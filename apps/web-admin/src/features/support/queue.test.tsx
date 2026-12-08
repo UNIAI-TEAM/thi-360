@@ -77,3 +77,14 @@ it("keeps the listed tickets when one background read fails and drops them on lo
   await act(async()=>{await client.refetchQueries({queryKey:["desk-queue"]});});
   await waitFor(()=>expect(screen.queryByRole("link",{name:id})).toBeNull());
 });
+
+it.each([
+  ["", "Phiếu mới sẽ xuất hiện tại đây khi có yêu cầu hỗ trợ."],
+  ["state=NEW", "Thử đổi trạng thái hoặc xóa bộ lọc để tìm lại."],
+])("explains the empty queue for query %s", async (search, message) => {
+  nav.search = search;
+  vi.spyOn(api, "searchSupportQueue").mockResolvedValue({items: [], total: 0});
+  renderWithProviders(<Queue/>);
+  const results = await screen.findByRole("region", {name: "Danh sách phiếu"});
+  expect(within(results).getByText(message)).toBeVisible();
+});
