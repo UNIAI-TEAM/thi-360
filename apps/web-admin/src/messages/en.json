@@ -6644,6 +6644,7 @@
         "SCORING_BAND_INVALID": "Invalid band",
         "SCORING_BAND_OVERLAP": "Bands overlap",
         "SCORING_BAND_GAP": "Bands leave a gap",
+        "SCORING_POOL_TYPE_POINTS_MISMATCH": "A mixed-type subject pool with varying question-type composition across choices must use the same points per question across all types",
         "UNKNOWN": "The scoring sheet has an issue to check"
       },
       "copyUnit": {

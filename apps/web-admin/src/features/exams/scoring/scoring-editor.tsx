@@ -115,6 +115,11 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
   const hasBlockingBand = draft.settings.bands.some(
     (b) => b.from === null || b.to === null || b.from > b.to || !b.label.trim(),
   );
+  const hasPoolTypePointsMismatch =
+    !dirty &&
+    liveCells.some(
+      (lc) => !lc.cell.omitted && lc.cell.issues.some((i) => i.code === "SCORING_POOL_TYPE_POINTS_MISMATCH"),
+    );
   const canCompleteStep3 =
     scaleMatched && allTypesHaveRules && !hasInvalidShape && !hasBlockingBand && (dirty || scoring.checks.canCompleteStep3);
 
@@ -670,6 +675,13 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                                   })}
                                 </div>
                               ) : null}
+                              {!dirty &&
+                              !cell.omitted &&
+                              cell.issues.some((i) => i.code === "SCORING_POOL_TYPE_POINTS_MISMATCH") ? (
+                                <div className="mt-0.5 text-caption text-danger" role="alert">
+                                  {t("issues.SCORING_POOL_TYPE_POINTS_MISMATCH")}
+                                </div>
+                              ) : null}
                             </td>
                             <td className="px-3 py-2.5 text-right tabular-nums">
                               {cell.omitted ? (
@@ -915,7 +927,11 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                     </Button>
                     {!canCompleteStep3 ? (
                       <p className="mt-1.5 text-caption text-danger" role="status">
-                        {!scaleMatched ? t("right.lockedByScale") : t("right.lockedByMissing")}
+                        {!scaleMatched
+                          ? t("right.lockedByScale")
+                          : hasPoolTypePointsMismatch
+                            ? t("issues.SCORING_POOL_TYPE_POINTS_MISMATCH")
+                            : t("right.lockedByMissing")}
                       </p>
                     ) : null}
                   </div>

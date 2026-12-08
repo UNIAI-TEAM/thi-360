@@ -1,6 +1,10 @@
 package vn.unicom.thi360.exam.domain.scoring;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -231,131 +235,318 @@ public final class ScoringPositions {
     }
 
     private static List<Cell> collapsePoolCells(ExamPart part, Map<String, CellBuilder> poolMap, int poolRequired) {
-        Map<QuestionType, Integer> paperByType = new LinkedHashMap<>();
-        Map<QuestionType, List<String>> blocksByType = new LinkedHashMap<>();
-        Map<QuestionType, Integer> unitsByType = new LinkedHashMap<>();
-        Map<QuestionType, Boolean> clusterByType = new LinkedHashMap<>();
+        Map<QuestionType, Integer> paperByType = new EnumMap<>(QuestionType.class);
+        Map<QuestionType, List<String>> blocksByType = new EnumMap<>(QuestionType.class);
+        Map<QuestionType, Integer> unitsByType = new EnumMap<>(QuestionType.class);
+        Set<QuestionType> unitsUnfixed = new HashSet<>();
+        Map<QuestionType, Boolean> clusterByType = new EnumMap<>(QuestionType.class);
         Map<String, Map<QuestionType, Integer>> bySubject = new LinkedHashMap<>();
         Map<String, Integer> subjectTotals = new LinkedHashMap<>();
-        Map<QuestionType, CellBuilder> omittedByType = new LinkedHashMap<>();
+
+        Map<QuestionType, Integer> omittedPaperByType = new EnumMap<>(QuestionType.class);
+        Map<QuestionType, List<String>> omittedBlocksByType = new EnumMap<>(QuestionType.class);
+        Map<QuestionType, Integer> omittedUnitsByType = new EnumMap<>(QuestionType.class);
+        Set<QuestionType> omittedUnitsUnfixed = new HashSet<>();
+        Map<QuestionType, Boolean> omittedClusterByType = new EnumMap<>(QuestionType.class);
 
         for (CellBuilder b : poolMap.values()) {
-            if (b.omitted || b.requiredCount <= 0) {
-                omittedByType.putIfAbsent(b.type, b);
+            if (b.omitted) {
+                omittedPaperByType.merge(b.type, b.onPaperCount, Integer::sum);
+                List<String> blocks = omittedBlocksByType.computeIfAbsent(b.type, ignored -> new ArrayList<>());
+                for (String blockId : b.blockIds) {
+                    if (!blocks.contains(blockId)) blocks.add(blockId);
+                }
+                mergePoolUnits(omittedUnitsByType, omittedUnitsUnfixed, b.type, b.units);
+                omittedClusterByType.merge(b.type, b.fromCluster, Boolean::logicalOr);
                 continue;
             }
+            if (b.requiredCount <= 0) continue;
+
             paperByType.merge(b.type, b.onPaperCount, Integer::sum);
             List<String> blocks = blocksByType.computeIfAbsent(b.type, ignored -> new ArrayList<>());
             for (String blockId : b.blockIds) {
                 if (!blocks.contains(blockId)) blocks.add(blockId);
             }
-            if (unitsByType.get(b.type) == null && b.units != null) unitsByType.put(b.type, b.units);
+            mergePoolUnits(unitsByType, unitsUnfixed, b.type, b.units);
             clusterByType.merge(b.type, b.fromCluster, Boolean::logicalOr);
 
             String subj = b.subjectCode == null ? "" : b.subjectCode;
-            bySubject.computeIfAbsent(subj, ignored -> new LinkedHashMap<>())
+            bySubject.computeIfAbsent(subj, ignored -> new EnumMap<>(QuestionType.class))
                     .merge(b.type, b.requiredCount, Integer::sum);
             subjectTotals.merge(subj, b.requiredCount, Integer::sum);
         }
 
         List<Cell> cells = new ArrayList<>();
         if (!paperByType.isEmpty()) {
-            Map<QuestionType, Integer> reqByType = pickRepresentativePoolCounts(
-                    bySubject, subjectTotals, paperByType, poolRequired);
+            PoolAnalysis analysis = analyzePool(bySubject, subjectTotals, paperByType, poolRequired);
             for (QuestionType type : paperByType.keySet()) {
-                cells.add(new Cell(part, null, null, type, reqByType.getOrDefault(type, 0),
-                        paperByType.get(type), unitsByType.get(type), false,
+                Integer units = unitsUnfixed.contains(type) ? null : unitsByType.get(type);
+                cells.add(new Cell(part, null, null, type, analysis.representativeCounts().getOrDefault(type, 0),
+                        paperByType.get(type), units, false,
                         Boolean.TRUE.equals(clusterByType.get(type)), List.copyOf(blocksByType.get(type))));
             }
         }
-        for (Map.Entry<QuestionType, CellBuilder> entry : omittedByType.entrySet()) {
-            if (!paperByType.containsKey(entry.getKey())) {
-                CellBuilder b = entry.getValue();
-                cells.add(new Cell(part, null, null, b.type, 0, b.onPaperCount, b.units, true, b.fromCluster,
-                        List.copyOf(b.blockIds)));
+        for (QuestionType type : omittedPaperByType.keySet()) {
+            if (!paperByType.containsKey(type)) {
+                Integer units = omittedUnitsUnfixed.contains(type) ? null : omittedUnitsByType.get(type);
+                cells.add(new Cell(part, null, null, type, 0, omittedPaperByType.get(type), units, true,
+                        Boolean.TRUE.equals(omittedClusterByType.get(type)),
+                        List.copyOf(omittedBlocksByType.get(type))));
             }
         }
         return cells;
     }
 
+    private static void mergePoolUnits(Map<QuestionType, Integer> unitsByType, Set<QuestionType> unitsUnfixed,
+            QuestionType type, Integer units) {
+        if (unitsUnfixed.contains(type)) return;
+        if (units == null) {
+            unitsByType.remove(type);
+            unitsUnfixed.add(type);
+            return;
+        }
+        Integer existing = unitsByType.get(type);
+        if (existing == null) {
+            unitsByType.put(type, units);
+        } else if (!existing.equals(units)) {
+            unitsByType.remove(type);
+            unitsUnfixed.add(type);
+        }
+    }
+
+    /** Kiểm tra một ô có phải ô kho môn tự chọn đã thu gọn hay không. */
+    static boolean isCollapsedPoolCell(Cell cell, Map<String, Position> posByBlock) {
+        if (cell == null || cell.subjectCode() != null || cell.option() != null || cell.blockIds().isEmpty()) {
+            return false;
+        }
+        boolean anyActive = false;
+        for (String blockId : cell.blockIds()) {
+            Position pos = posByBlock.get(blockId);
+            if (pos == null || pos.omitted()) continue;
+            if (!pos.pool()) return false;
+            anyActive = true;
+        }
+        return anyActive;
+    }
+
     /**
-     * Chọn tổ hợp đại diện từ kho môn tự chọn có tổng câu đúng bằng {@code poolRequired} và phủ đủ mọi dạng câu hỏi
-     * có mặt trên kho (vd. BCA: 1 môn = 15 TN; QDA: 2 môn KHTN = 48 TN + 2 TLN = 50). Nếu không có tổ hợp con khớp
-     * chính xác hoặc phủ đủ dạng câu, phân bổ theo tỷ lệ câu trên kho sao cho tổng đúng bằng {@code poolRequired}.
+     * Kiểm tra một phần có kho {@code subjectPool} đã thu gọn mà các tổ hợp môn hợp lệ mang cơ cấu dạng câu khác nhau
+     * (vd. QDA: KHTN gồm 48 TN + 2 TLN còn KHXH/Tiếng Anh gồm 50 TN). Khi đó nếu các dạng đặt điểm/câu khác nhau thì
+     * tổng điểm tối đa sẽ lệch theo môn thí sinh chọn.
      */
-    private static Map<QuestionType, Integer> pickRepresentativePoolCounts(
+    static boolean hasVaryingPoolTypeComposition(ExamPart part) {
+        if (part == null || part.subjectPool().isEmpty()) return false;
+        List<Position> partPositions = ofPart(part);
+        if (partPositions.isEmpty()) return false;
+
+        List<Position> shared = new ArrayList<>();
+        List<Position> pool = new ArrayList<>();
+        Map<String, List<Position>> byOption = new LinkedHashMap<>();
+        for (Position pos : partPositions) {
+            if (pos.option() != null) {
+                String optId = pos.option().id() != null ? pos.option().id()
+                        : (pos.option().code() != null ? pos.option().code() : "opt");
+                byOption.computeIfAbsent(optId, ignored -> new ArrayList<>()).add(pos);
+            } else if (pos.pool()) {
+                pool.add(pos);
+            } else {
+                shared.add(pos);
+            }
+        }
+        if (pool.isEmpty() || (!byOption.isEmpty() && allOptionsShareSameSubjectAndType(shared, byOption))) {
+            return false;
+        }
+        Map<String, CellBuilder> poolMap = accumulate(part, pool, null);
+        int poolTotal = poolMap.values().stream().filter(b -> !b.omitted).mapToInt(b -> b.requiredCount).sum();
+        int sharedTotal = shared.stream().filter(p -> !p.omitted())
+                .mapToInt(p -> p.scoredCount() == null ? 0 : p.scoredCount()).sum();
+        Integer partReq = part.questionCountRequired() != null ? part.questionCountRequired() : part.questionCount();
+        if (partReq == null || partReq <= sharedTotal || poolTotal <= partReq - sharedTotal) {
+            return false;
+        }
+
+        Map<QuestionType, Integer> paperByType = new EnumMap<>(QuestionType.class);
+        Map<String, Map<QuestionType, Integer>> bySubject = new LinkedHashMap<>();
+        Map<String, Integer> subjectTotals = new LinkedHashMap<>();
+        for (CellBuilder b : poolMap.values()) {
+            if (b.omitted || b.requiredCount <= 0) continue;
+            paperByType.merge(b.type, b.onPaperCount, Integer::sum);
+            String subj = b.subjectCode == null ? "" : b.subjectCode;
+            bySubject.computeIfAbsent(subj, ignored -> new EnumMap<>(QuestionType.class))
+                    .merge(b.type, b.requiredCount, Integer::sum);
+            subjectTotals.merge(subj, b.requiredCount, Integer::sum);
+        }
+        if (paperByType.size() < 2) return false;
+        return analyzePool(bySubject, subjectTotals, paperByType, partReq - sharedTotal).varyingTypeComposition();
+    }
+
+    private record PoolAnalysis(Map<QuestionType, Integer> representativeCounts, boolean varyingTypeComposition) {
+    }
+
+    private record TypeProfile(int[] counts) {
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof TypeProfile other && Arrays.equals(counts, other.counts);
+        }
+
+        @Override
+        public int hashCode() {
+            return Arrays.hashCode(counts);
+        }
+    }
+
+    /**
+     * Phân tích kho môn tự chọn theo tiêu chí tất định, hoàn toàn độc lập thứ tự môn tác giả nhập:
+     * <ul>
+     *   <li>Duyệt toàn bộ tổ hợp môn có tổng câu đúng bằng {@code poolRequired} (khi số môn {@code <= 16}) để xác định
+     *       các tổ hợp hợp lệ có mang cơ cấu dạng câu khác nhau hay không ({@code varyingTypeComposition}).</li>
+     *   <li>Chọn cơ cấu đại diện tốt nhất theo thứ tự ưu tiên: phủ nhiều dạng câu nhất → tối đa hóa số câu của các dạng
+     *       thiểu số (tăng dần) → thứ tự ổn định theo {@link QuestionType#ordinal()}.</li>
+     *   <li>Nếu không có tổ hợp con khớp chính xác hoặc phủ đủ dạng câu, phân bổ theo tỷ lệ câu trên kho.</li>
+     * </ul>
+     */
+    private static PoolAnalysis analyzePool(
             Map<String, Map<QuestionType, Integer>> bySubject,
             Map<String, Integer> subjectTotals,
             Map<QuestionType, Integer> paperByType,
             int poolRequired) {
         if (paperByType.size() == 1) {
             QuestionType only = paperByType.keySet().iterator().next();
-            return Map.of(only, poolRequired);
+            return new PoolAnalysis(Map.of(only, poolRequired), false);
         }
+        List<QuestionType> orderedTypes = new ArrayList<>(paperByType.keySet());
+        orderedTypes.sort(Comparator.comparingInt(Enum::ordinal));
         List<String> subjects = new ArrayList<>(bySubject.keySet());
+        int typeCount = orderedTypes.size();
+
         if (subjects.size() <= 16) {
-            List<String> best = findBestSubjectSubset(subjects, bySubject, subjectTotals, poolRequired,
-                    paperByType.size());
-            if (best != null) {
-                Map<QuestionType, Integer> counts = new LinkedHashMap<>();
-                for (String s : best) {
-                    bySubject.get(s).forEach((t, c) -> counts.merge(t, c, Integer::sum));
-                }
-                if (counts.size() == paperByType.size()) {
-                    return counts;
+            int n = subjects.size();
+            int[] totals = new int[n];
+            int[][] typeMatrix = new int[n][typeCount];
+            for (int i = 0; i < n; i++) {
+                String subj = subjects.get(i);
+                totals[i] = subjectTotals.getOrDefault(subj, 0);
+                Map<QuestionType, Integer> subMap = bySubject.get(subj);
+                for (int t = 0; t < typeCount; t++) {
+                    typeMatrix[i][t] = subMap.getOrDefault(orderedTypes.get(t), 0);
                 }
             }
+            int[] suffixSum = new int[n + 1];
+            for (int i = n - 1; i >= 0; i--) {
+                suffixSum[i] = suffixSum[i + 1] + totals[i];
+            }
+            int[] current = new int[typeCount];
+            Set<TypeProfile> distinctProfiles = new HashSet<>();
+            int[][] bestHolder = new int[1][];
+            searchPoolSubsets(0, 0, poolRequired, totals, suffixSum, typeMatrix, current, distinctProfiles, bestHolder);
+
+            if (!distinctProfiles.isEmpty()) {
+                boolean varying = distinctProfiles.size() > 1;
+                int[] best = bestHolder[0];
+                if (best != null && coveredTypeCount(best) == typeCount) {
+                    Map<QuestionType, Integer> counts = new EnumMap<>(QuestionType.class);
+                    for (int t = 0; t < typeCount; t++) {
+                        counts.put(orderedTypes.get(t), best[t]);
+                    }
+                    return new PoolAnalysis(counts, varying);
+                }
+                return new PoolAnalysis(apportionCounts(paperByType, poolRequired), varying);
+            }
         }
-        return apportionCounts(paperByType, poolRequired);
+        boolean varying = subjectsHaveDifferentTypeRatios(bySubject, subjectTotals, orderedTypes);
+        return new PoolAnalysis(apportionCounts(paperByType, poolRequired), varying);
     }
 
-    private static List<String> findBestSubjectSubset(
-            List<String> subjects,
-            Map<String, Map<QuestionType, Integer>> bySubject,
-            Map<String, Integer> subjectTotals,
-            int target,
-            int allTypesCount) {
-        List<String> current = new ArrayList<>();
-        List<String> best = new ArrayList<>();
-        int[] bestTypes = { -1 };
-        searchSubset(0, 0, target, allTypesCount, subjects, bySubject, subjectTotals, current, best, bestTypes);
-        return bestTypes[0] < 0 ? null : best;
-    }
-
-    private static void searchSubset(
+    private static void searchPoolSubsets(
             int idx,
             int sum,
             int target,
-            int allTypesCount,
-            List<String> subjects,
-            Map<String, Map<QuestionType, Integer>> bySubject,
-            Map<String, Integer> subjectTotals,
-            List<String> current,
-            List<String> best,
-            int[] bestTypes) {
-        if (bestTypes[0] == allTypesCount) return;
+            int[] totals,
+            int[] suffixSum,
+            int[][] typeMatrix,
+            int[] current,
+            Set<TypeProfile> distinctProfiles,
+            int[][] bestHolder) {
         if (sum == target) {
-            Set<QuestionType> types = new LinkedHashSet<>();
-            for (String s : current) types.addAll(bySubject.get(s).keySet());
-            if (types.size() > bestTypes[0]) {
-                bestTypes[0] = types.size();
-                best.clear();
-                best.addAll(current);
+            int[] snapshot = Arrays.copyOf(current, current.length);
+            if (distinctProfiles.add(new TypeProfile(snapshot))) {
+                if (bestHolder[0] == null || isBetterComposition(snapshot, bestHolder[0])) {
+                    bestHolder[0] = snapshot;
+                }
             }
             return;
         }
-        if (sum > target || idx >= subjects.size()) return;
-        String subject = subjects.get(idx);
-        current.add(subject);
-        searchSubset(idx + 1, sum + subjectTotals.getOrDefault(subject, 0), target, allTypesCount,
-                subjects, bySubject, subjectTotals, current, best, bestTypes);
-        current.remove(current.size() - 1);
-        searchSubset(idx + 1, sum, target, allTypesCount,
-                subjects, bySubject, subjectTotals, current, best, bestTypes);
+        if (sum > target || idx >= totals.length || sum + suffixSum[idx] < target) return;
+        int[] row = typeMatrix[idx];
+        for (int t = 0; t < current.length; t++) current[t] += row[t];
+        searchPoolSubsets(idx + 1, sum + totals[idx], target, totals, suffixSum, typeMatrix,
+                current, distinctProfiles, bestHolder);
+        for (int t = 0; t < current.length; t++) current[t] -= row[t];
+        searchPoolSubsets(idx + 1, sum, target, totals, suffixSum, typeMatrix,
+                current, distinctProfiles, bestHolder);
+    }
+
+    private static int coveredTypeCount(int[] counts) {
+        int covered = 0;
+        for (int c : counts) {
+            if (c > 0) covered++;
+        }
+        return covered;
+    }
+
+    private static boolean isBetterComposition(int[] candidate, int[] best) {
+        int candTypes = coveredTypeCount(candidate);
+        int bestTypes = coveredTypeCount(best);
+        if (candTypes != bestTypes) return candTypes > bestTypes;
+        int[] candSorted = sortedPositiveCounts(candidate, candTypes);
+        int[] bestSorted = sortedPositiveCounts(best, bestTypes);
+        for (int i = 0; i < candSorted.length; i++) {
+            if (candSorted[i] != bestSorted[i]) return candSorted[i] > bestSorted[i];
+        }
+        for (int i = 0; i < candidate.length; i++) {
+            if (candidate[i] != best[i]) return candidate[i] > best[i];
+        }
+        return false;
+    }
+
+    private static int[] sortedPositiveCounts(int[] counts, int positiveCount) {
+        int[] out = new int[positiveCount];
+        int p = 0;
+        for (int c : counts) {
+            if (c > 0) out[p++] = c;
+        }
+        Arrays.sort(out);
+        return out;
+    }
+
+    private static boolean subjectsHaveDifferentTypeRatios(
+            Map<String, Map<QuestionType, Integer>> bySubject,
+            Map<String, Integer> subjectTotals,
+            List<QuestionType> orderedTypes) {
+        String firstSubject = null;
+        int firstTotal = 0;
+        Map<QuestionType, Integer> firstCounts = null;
+        for (String subj : bySubject.keySet()) {
+            int total = subjectTotals.getOrDefault(subj, 0);
+            if (total <= 0) continue;
+            if (firstSubject == null) {
+                firstSubject = subj;
+                firstTotal = total;
+                firstCounts = bySubject.get(subj);
+                continue;
+            }
+            Map<QuestionType, Integer> curCounts = bySubject.get(subj);
+            for (QuestionType t : orderedTypes) {
+                long left = (long) firstCounts.getOrDefault(t, 0) * total;
+                long right = (long) curCounts.getOrDefault(t, 0) * firstTotal;
+                if (left != right) return true;
+            }
+        }
+        return false;
     }
 
     private static Map<QuestionType, Integer> apportionCounts(Map<QuestionType, Integer> weights, int target) {
-        Map<QuestionType, Integer> out = new LinkedHashMap<>();
+        Map<QuestionType, Integer> out = new EnumMap<>(QuestionType.class);
         int baseEach = target >= weights.size() ? 1 : 0;
         int remaining = target - baseEach * weights.size();
         long totalWeight = weights.values().stream().mapToLong(Integer::longValue).sum();
@@ -367,7 +558,10 @@ public final class ScoringPositions {
             remainders.add(Map.entry(entry.getKey(), exact - floor));
         }
         int allocated = out.values().stream().mapToInt(Integer::intValue).sum();
-        remainders.sort((a, b) -> Double.compare(b.getValue(), a.getValue()));
+        remainders.sort((a, b) -> {
+            int cmp = Double.compare(b.getValue(), a.getValue());
+            return cmp != 0 ? cmp : Integer.compare(a.getKey().ordinal(), b.getKey().ordinal());
+        });
         for (int i = 0; allocated < target && i < remainders.size(); i++) {
             QuestionType t = remainders.get(i).getKey();
             out.put(t, out.get(t) + 1);

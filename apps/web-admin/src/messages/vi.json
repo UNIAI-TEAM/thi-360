@@ -6644,6 +6644,7 @@
         "SCORING_BAND_INVALID": "Band điểm chưa hợp lệ",
         "SCORING_BAND_OVERLAP": "Các band điểm chồng lên nhau",
         "SCORING_BAND_GAP": "Các band điểm còn khoảng trống",
+        "SCORING_POOL_TYPE_POINTS_MISMATCH": "Kho môn tự chọn trộn dạng câu có cơ cấu khác nhau giữa các môn phải dùng cùng mức điểm mỗi câu giữa các dạng",
         "UNKNOWN": "Biểu điểm có mục cần kiểm tra"
       },
       "copyUnit": {

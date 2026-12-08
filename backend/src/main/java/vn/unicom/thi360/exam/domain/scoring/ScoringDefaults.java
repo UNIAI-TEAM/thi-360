@@ -93,6 +93,8 @@ public final class ScoringDefaults {
 
             List<ScoringRule> blockRules = new ArrayList<>();
             BigDecimal sumTotal = BigDecimal.ZERO;
+            Map<String, Integer> sectionCounts = new LinkedHashMap<>();
+            Map<String, ExactFraction> sectionTotals = new LinkedHashMap<>();
             boolean allHavePoints = true;
             boolean anyHasPoints = false;
             for (String blockId : cell.blockIds()) {
@@ -116,6 +118,9 @@ public final class ScoringDefaults {
                 BigDecimal maxEach = derived.maxPerQuestion(pos.unitsPerQuestion());
                 if (maxEach != null) {
                     sumTotal = sumTotal.add(maxEach.multiply(BigDecimal.valueOf(count)));
+                    String secKey = poolSectionKey(pos);
+                    sectionCounts.merge(secKey, count, Integer::sum);
+                    sectionTotals.merge(secKey, ExactFraction.of(maxEach).multiply(count), ExactFraction::add);
                 } else {
                     allHavePoints = false;
                 }
@@ -132,6 +137,17 @@ public final class ScoringDefaults {
             ScoringStatus status = statusForTemplate(first, kindCode, templateCode, kindDef);
             String src = templateCode != null ? templateCode : (kindCode != null ? kindCode : "Mẫu đề");
 
+            BigDecimal effectivePartTotal = null;
+            if (!uniform && allHavePoints && supportsPartTotal(first.mode())) {
+                if (ScoringPositions.isCollapsedPoolCell(cell, posByBlock)) {
+                    // Ô kho subjectPool đã thu gọn: tổng mặc định phải tính theo số câu phải làm của một lựa chọn môn
+                    // hợp lệ, không cộng dồn tất cả các môn trên kho.
+                    effectivePartTotal = uniformPoolSelectionTotal(sectionCounts, sectionTotals, cell.requiredCount());
+                } else if (sumTotal.signum() > 0) {
+                    effectivePartTotal = sumTotal;
+                }
+            }
+
             if (uniform) {
                 if (kindDef != null && rulesEquivalent(first, kindDef.rule())
                         && (templateCode == null || !SP2E_UNDEFINED_TEMPLATES.contains(templateCode))) {
@@ -143,13 +159,13 @@ public final class ScoringDefaults {
                         ExamScoringSheet.OverrideScope.PART, cell.partId(), cell.subjectCode(), cell.questionType(),
                         matchedTpl != null ? null : first, matchedTpl,
                         ExamScoringSheet.InputMode.PER_QUESTION, null, status, src));
-            } else if (allHavePoints && sumTotal.signum() > 0 && supportsPartTotal(first.mode())) {
+            } else if (effectivePartTotal != null && effectivePartTotal.signum() > 0) {
                 // Nhiều nhóm cùng phần × dạng câu khác điểm nhau → dùng cách nhập "Tổng điểm phần" để giữ đúng tổng.
                 ScoringRule shell = shellForPartTotal(first);
                 seenOverrideKeys.put(overrideKey, Boolean.TRUE);
                 overrides.add(new ExamScoringSheet.Override(
                         ExamScoringSheet.OverrideScope.PART, cell.partId(), cell.subjectCode(), cell.questionType(),
-                        shell, null, ExamScoringSheet.InputMode.PART_TOTAL, sumTotal.stripTrailingZeros(),
+                        shell, null, ExamScoringSheet.InputMode.PART_TOTAL, effectivePartTotal.stripTrailingZeros(),
                         status, src));
             } else {
                 // Không giữ được tổng qua chia đều → giữ quy tắc dòng đầu và đánh dấu "Cần kiểm tra lại".
@@ -162,6 +178,74 @@ public final class ScoringDefaults {
             }
         }
         return new ExamScoringSheet(source, null, overrides, tracks, ScoringSettings.defaults());
+    }
+
+    static String poolSectionKey(ScoringPositions.Position pos) {
+        if (pos == null) return "";
+        String subject = pos.subjectCode() == null ? "" : pos.subjectCode();
+        String sectionId = pos.sectionId() == null ? "" : pos.sectionId();
+        return subject + "|" + sectionId;
+    }
+
+    /**
+     * Tính tổng điểm thống nhất cho một lựa chọn môn hợp lệ (tổng số câu bằng {@code targetRequired}) trong ô kho
+     * {@code subjectPool} đã thu gọn. Chỉ trả giá trị khi mọi tổ hợp môn khớp {@code targetRequired} đều cho cùng một
+     * tổng điểm và mọi môn trong ô đều tham gia ít nhất một tổ hợp hợp lệ.
+     */
+    private static BigDecimal uniformPoolSelectionTotal(Map<String, Integer> sectionCounts,
+            Map<String, ExactFraction> sectionTotals, int targetRequired) {
+        if (targetRequired <= 0 || sectionCounts.isEmpty() || sectionCounts.size() > 16) return null;
+        List<String> keys = new ArrayList<>(sectionCounts.keySet());
+        int n = keys.size();
+        int[] counts = new int[n];
+        ExactFraction[] totals = new ExactFraction[n];
+        for (int i = 0; i < n; i++) {
+            String k = keys.get(i);
+            counts[i] = sectionCounts.getOrDefault(k, 0);
+            totals[i] = sectionTotals.getOrDefault(k, ExactFraction.ZERO);
+        }
+        int[] suffixCount = new int[n + 1];
+        for (int i = n - 1; i >= 0; i--) {
+            suffixCount[i] = suffixCount[i + 1] + counts[i];
+        }
+        boolean[] picked = new boolean[n];
+        boolean[] covered = new boolean[n];
+        ExactFraction[] unique = new ExactFraction[1];
+        boolean[] flags = new boolean[2]; // [0] = foundAny, [1] = conflict
+        searchPoolTotals(0, 0, ExactFraction.ZERO, targetRequired, counts, suffixCount, totals, picked, covered,
+                unique, flags);
+        if (!flags[0] || flags[1] || unique[0] == null) return null;
+        for (boolean c : covered) {
+            if (!c) return null;
+        }
+        BigDecimal value = unique[0].toDecimal();
+        return value.signum() > 0 ? value : null;
+    }
+
+    private static void searchPoolTotals(int idx, int sumCount, ExactFraction sumPoints, int target,
+            int[] counts, int[] suffixCount, ExactFraction[] totals, boolean[] picked, boolean[] covered,
+            ExactFraction[] unique, boolean[] flags) {
+        if (flags[1]) return;
+        if (sumCount == target) {
+            flags[0] = true;
+            if (unique[0] == null) {
+                unique[0] = sumPoints;
+            } else if (!unique[0].equals(sumPoints)) {
+                flags[1] = true;
+                return;
+            }
+            for (int i = 0; i < idx; i++) {
+                if (picked[i]) covered[i] = true;
+            }
+            return;
+        }
+        if (sumCount > target || idx >= counts.length || sumCount + suffixCount[idx] < target) return;
+        picked[idx] = true;
+        searchPoolTotals(idx + 1, sumCount + counts[idx], sumPoints.add(totals[idx]), target,
+                counts, suffixCount, totals, picked, covered, unique, flags);
+        picked[idx] = false;
+        searchPoolTotals(idx + 1, sumCount, sumPoints, target,
+                counts, suffixCount, totals, picked, covered, unique, flags);
     }
 
     /** Giữ chữ ký cũ cho {@code V202612071001__ExamScoringBackfill} và kiểm thử chuyển đổi. */

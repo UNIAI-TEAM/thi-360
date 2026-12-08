@@ -458,4 +458,84 @@ describe("ScoringEditor 3-column UI (UNI-1744 v2)", () => {
     expect(drawer).toHaveTextContent("5 × 0,8 · 1 × 2 · 1 × 4");
     expect(drawer).not.toHaveTextContent("1,43");
   });
+
+  it("hiển thị lỗi chặn SCORING_POOL_TYPE_POINTS_MISMATCH và khóa Hoàn tất bước 3 khi kho trộn dạng lệch điểm/câu", () => {
+    const base = thptqgMathScoring();
+    const mismatchIssue = {
+      code: "SCORING_POOL_TYPE_POINTS_MISMATCH",
+      cellKey: "p3||SINGLE_CHOICE",
+      field: "points",
+      blocking: true,
+      args: [],
+    };
+    const blockedScoring: ExamScoring = {
+      ...base,
+      setupMode: "BY_PART",
+      units: [
+        {
+          ...base.units[0]!,
+          unitId: "p3",
+          unitKind: "PART",
+          name: "Khoa học hoặc Tiếng Anh",
+          subjectCodes: ["LY", "HOA", "SINH", "SU", "DIA", "ANH"],
+          questionCount: 50,
+          actualTotal: 50,
+          targetScale: 50,
+          scaleMatch: true,
+        },
+      ],
+      cells: [
+        {
+          ...base.cells[0]!,
+          cellKey: "p3||SINGLE_CHOICE",
+          unitId: "p3",
+          partId: "p3",
+          partName: "Khoa học hoặc Tiếng Anh",
+          subjectCode: null,
+          questionType: "SINGLE_CHOICE",
+          requiredCount: 48,
+          onPaperCount: 172,
+          effectiveRule: rule({ mode: "FIXED_POINTS", points: 0.9583333333 }),
+          maxPerQuestion: 0.9583333333,
+          cellMax: 46,
+          issues: [mismatchIssue],
+        },
+        {
+          ...base.cells[2]!,
+          cellKey: "p3||SHORT_ANSWER",
+          unitId: "p3",
+          partId: "p3",
+          partName: "Khoa học hoặc Tiếng Anh",
+          subjectCode: null,
+          questionType: "SHORT_ANSWER",
+          requiredCount: 2,
+          onPaperCount: 3,
+          effectiveRule: rule({ mode: "FIXED_POINTS", points: 2 }),
+          maxPerQuestion: 2,
+          cellMax: 4,
+          issues: [{ ...mismatchIssue, cellKey: "p3||SHORT_ANSWER" }],
+        },
+      ],
+      overrides: [],
+      checks: {
+        ...base.checks,
+        scaleMatched: true,
+        allTypesHaveRules: true,
+        canCompleteStep3: false,
+      },
+      blocking: true,
+    };
+
+    renderWithProviders(
+      <ScoringEditor exam={MOCK_EXAM} scoring={blockedScoring} canEdit onConflict={vi.fn()} onSaved={vi.fn()} />,
+    );
+
+    expect(screen.getByTestId("scoring-complete-step3-btn")).toBeDisabled();
+    expect(screen.getByTestId("scoring-cell-SINGLE_CHOICE")).toHaveTextContent(
+      /Kho môn tự chọn trộn dạng câu có cơ cấu khác nhau giữa các môn phải dùng cùng mức điểm mỗi câu giữa các dạng/,
+    );
+    expect(screen.getByTestId("scoring-cell-SHORT_ANSWER")).toHaveTextContent(
+      /Kho môn tự chọn trộn dạng câu có cơ cấu khác nhau giữa các môn phải dùng cùng mức điểm mỗi câu giữa các dạng/,
+    );
+  });
 });

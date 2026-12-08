@@ -762,4 +762,216 @@ class ScoringScenariosTest {
         assertThat(qdaEval.pointsByBlock().get("b-anh-sc")).isEqualByComparingTo("1");
         assertThat(qdaEval.pointsByBlock().get("b-sinh-sa")).isEqualByComparingTo("1");
     }
+
+    @Test
+    void collapsedSubjectPoolPreservesPerBlockPointsWhenMatchingOneChoiceTotal() {
+        // Review 2c: BCA kho 4 môn, mỗi môn 10 câu × 1đ + 5 câu × 2đ = 20đ → tổng mặc định 20 (không phải 80),
+        // giữ nguyên điểm từng khối cho cả 4 môn, không báo "Lệch thang"; chỉ chia đều khi tác giả đổi tổng phần.
+        ExamStructureDocument bcaDoc = new ExamStructureCodec(MAPPER).read("""
+                {"parts":[
+                  {"id":"p3","order":3,"name":"Trắc nghiệm tự chọn","questionCount":15,"questionCountRequired":15,"maxPoints":20,
+                   "codeSource":{"source":"GLOBAL_LIST"},
+                   "subjectPool":[
+                     {"id":"s-ly","subjectCode":"LY","questionCount":15,"blocks":[
+                       {"id":"b-ly-1","name":"Nhận biết","questionType":"SINGLE_CHOICE","questionCount":10,"requiredPointsPerQuestion":1},
+                       {"id":"b-ly-2","name":"Vận dụng","questionType":"SINGLE_CHOICE","questionCount":5,"requiredPointsPerQuestion":2}]},
+                     {"id":"s-hoa","subjectCode":"HOA","questionCount":15,"blocks":[
+                       {"id":"b-hoa-1","name":"Nhận biết","questionType":"SINGLE_CHOICE","questionCount":10,"requiredPointsPerQuestion":1},
+                       {"id":"b-hoa-2","name":"Vận dụng","questionType":"SINGLE_CHOICE","questionCount":5,"requiredPointsPerQuestion":2}]},
+                     {"id":"s-sinh","subjectCode":"SINH","questionCount":15,"blocks":[
+                       {"id":"b-sinh-1","name":"Nhận biết","questionType":"SINGLE_CHOICE","questionCount":10,"requiredPointsPerQuestion":1},
+                       {"id":"b-sinh-2","name":"Vận dụng","questionType":"SINGLE_CHOICE","questionCount":5,"requiredPointsPerQuestion":2}]},
+                     {"id":"s-dia","subjectCode":"DIA","questionCount":15,"blocks":[
+                       {"id":"b-dia-1","name":"Nhận biết","questionType":"SINGLE_CHOICE","questionCount":10,"requiredPointsPerQuestion":1},
+                       {"id":"b-dia-2","name":"Vận dụng","questionType":"SINGLE_CHOICE","questionCount":5,"requiredPointsPerQuestion":2}]}
+                   ]}
+                ]}
+                """);
+        ExamScoringSheet bcaSheet = ScoringDefaults.fromTemplate(
+                new ExamScoringSheet.Source("BCA_FULL", "BCA", "FULL", null, null, null, null), bcaDoc, STANDARD);
+        ScoringEvaluation.Result eval = ScoringEvaluation.evaluate(bcaDoc, bcaSheet, STANDARD,
+                new ScoringEvaluation.Context("BCA", "STANDARD", "FULL", dec("20"), bcaSheet));
+
+        assertThat(eval.cells()).hasSize(1);
+        ScoringEvaluation.EvaluatedCell cell = eval.cells().getFirst();
+        assertThat(cell.inputMode()).isEqualTo(ExamScoringSheet.InputMode.PART_TOTAL);
+        assertThat(cell.partTotal()).isEqualByComparingTo("20");
+        assertThat(cell.cellMax()).isEqualByComparingTo("20");
+        assertThat(cell.preservesBlockPoints()).isTrue();
+        assertThat(cell.blockPoints()).extracting(ScoringEvaluation.BlockPoint::questionCount)
+                .containsExactly(10, 5);
+        assertThat(cell.blockPoints()).extracting(ScoringEvaluation.BlockPoint::pointsPerQuestion)
+                .containsExactly(dec("1"), dec("2"));
+        assertThat(cell.issues()).extracting(ScoringEvaluation.Issue::code)
+                .doesNotContain("SCORING_TOTAL_SPLIT_INEXACT");
+
+        var unit = eval.units().getFirst();
+        assertThat(unit.questionCount()).isEqualTo(15);
+        assertThat(unit.actualTotal()).isEqualByComparingTo("20");
+        assertThat(unit.targetScale()).isEqualByComparingTo("20");
+        assertThat(unit.scaleMatch()).isTrue();
+        assertThat(eval.checks().scaleMatched()).isTrue();
+        assertThat(eval.checks().canCompleteStep3()).isTrue();
+        assertThat(eval.blocking()).isFalse();
+
+        // Mọi khối của cả 4 môn đều giữ đúng 1đ / 2đ khi chấm và khi mirror lại cấu trúc.
+        for (String subj : List.of("ly", "hoa", "sinh", "dia")) {
+            assertThat(eval.pointsByBlock().get("b-" + subj + "-1")).isEqualByComparingTo("1");
+            assertThat(eval.pointsByBlock().get("b-" + subj + "-2")).isEqualByComparingTo("2");
+            assertThat(eval.rulesByBlock().get("b-" + subj + "-1").points()).isEqualByComparingTo("1");
+            assertThat(eval.rulesByBlock().get("b-" + subj + "-2").points()).isEqualByComparingTo("2");
+        }
+        ExamStructureDocument mirrored = ScoringSync.mirror(bcaDoc, bcaSheet, STANDARD,
+                new ScoringEvaluation.Context("BCA", "STANDARD", "FULL", dec("20"), bcaSheet));
+        for (var sec : mirrored.parts().getFirst().subjectPool()) {
+            assertThat(sec.blocks().get(0).requiredPointsPerQuestion()).isEqualByComparingTo("1");
+            assertThat(sec.blocks().get(1).requiredPointsPerQuestion()).isEqualByComparingTo("2");
+        }
+
+        // Khi tác giả đổi tổng phần 20 → 30 (khác tổng hiện tại) thì chia đều 30/15 = 2 đ/câu cho mọi khối.
+        ExamScoringSheet changed = bcaSheet.withOverrides(List.of(new ExamScoringSheet.Override(
+                ExamScoringSheet.OverrideScope.PART, "p3", null, QuestionType.SINGLE_CHOICE,
+                ScoringDefaults.shellForPartTotal(ScoringRule.fixed(dec("1"))), null,
+                ExamScoringSheet.InputMode.PART_TOTAL, dec("30"), ScoringStatus.CONVENTION, "Đổi tổng 30")));
+        ScoringEvaluation.Result eval30 = ScoringEvaluation.evaluate(bcaDoc, changed, STANDARD,
+                ScoringEvaluation.Context.of("BCA", "STANDARD", "FULL", dec("30")));
+        assertThat(eval30.cells().getFirst().preservesBlockPoints()).isFalse();
+        assertThat(eval30.pointsByBlock().get("b-ly-1")).isEqualByComparingTo("2");
+        assertThat(eval30.pointsByBlock().get("b-dia-2")).isEqualByComparingTo("2");
+    }
+
+    @Test
+    void mixedTypeSubjectPoolBlocksDifferentPerQuestionPointsAndIsOrderIndependent() {
+        // Review 2a + 2b: QDA với thứ tự kho SU, DIA, LY, HOA, SINH, ANH (đặt môn thuần TN lên trước KHTN).
+        ExamStructureDocument qdaReordered = new ExamStructureCodec(MAPPER).read("""
+                {"parts":[
+                  {"id":"p3","order":3,"name":"Khoa học hoặc Tiếng Anh","questionCount":50,"questionCountRequired":50,"maxPoints":50,
+                   "codeSource":{"source":"GLOBAL_LIST"},
+                   "subjectPool":[
+                     {"id":"s-su","subjectCode":"SU","questionCount":25,"blocks":[
+                       {"id":"b-su-sc","questionType":"SINGLE_CHOICE","questionCount":25,"requiredPointsPerQuestion":1}]},
+                     {"id":"s-dia","subjectCode":"DIA","questionCount":25,"blocks":[
+                       {"id":"b-dia-sc","questionType":"SINGLE_CHOICE","questionCount":25,"requiredPointsPerQuestion":1}]},
+                     {"id":"s-ly","subjectCode":"LY","questionCount":25,"blocks":[
+                       {"id":"b-ly-sc","questionType":"SINGLE_CHOICE","questionCount":24,"requiredPointsPerQuestion":1},
+                       {"id":"b-ly-sa","questionType":"SHORT_ANSWER","questionCount":1,"requiredPointsPerQuestion":1}]},
+                     {"id":"s-hoa","subjectCode":"HOA","questionCount":25,"blocks":[
+                       {"id":"b-hoa-sc","questionType":"SINGLE_CHOICE","questionCount":24,"requiredPointsPerQuestion":1},
+                       {"id":"b-hoa-sa","questionType":"SHORT_ANSWER","questionCount":1,"requiredPointsPerQuestion":1}]},
+                     {"id":"s-sinh","subjectCode":"SINH","questionCount":25,"blocks":[
+                       {"id":"b-sinh-sc","questionType":"SINGLE_CHOICE","questionCount":24,"requiredPointsPerQuestion":1},
+                       {"id":"b-sinh-sa","questionType":"SHORT_ANSWER","questionCount":1,"requiredPointsPerQuestion":1}]},
+                     {"id":"s-anh","subjectCode":"ANH","questionCount":50,"blocks":[
+                       {"id":"b-anh-sc","questionType":"SINGLE_CHOICE","questionCount":50,"requiredPointsPerQuestion":1}]}
+                   ]}
+                ]}
+                """);
+
+        // 1. Mặc định đồng nhất 1 đ/câu: không chặn, số câu theo dạng vẫn ổn định 48 TN / 2 TLN dù SU, DIA đứng đầu.
+        ExamScoringSheet defaultSheet = ScoringDefaults.fromTemplate(
+                new ExamScoringSheet.Source("QDA_FULL", "QDA", "FULL", null, null, null, null),
+                qdaReordered, STANDARD);
+        ScoringEvaluation.Result uniformEval = ScoringEvaluation.evaluate(qdaReordered, defaultSheet, STANDARD,
+                ScoringEvaluation.Context.of("QDA", "STANDARD", "FULL", dec("50")));
+        assertThat(uniformEval.cells()).extracting(c -> c.cell().questionType())
+                .containsExactly(QuestionType.SINGLE_CHOICE, QuestionType.SHORT_ANSWER);
+        assertThat(uniformEval.cells()).extracting(c -> c.cell().requiredCount()).containsExactly(48, 2);
+        assertThat(uniformEval.cells()).extracting(c -> c.cell().onPaperCount()).containsExactly(172, 3);
+        assertThat(uniformEval.checks().scaleMatched()).isTrue();
+        assertThat(uniformEval.checks().canCompleteStep3()).isTrue();
+        assertThat(uniformEval.blocking()).isFalse();
+        assertThat(uniformEval.allIssues()).extracting(ScoringEvaluation.Issue::code)
+                .doesNotContain(ScoringEvaluation.ISSUE_POOL_TYPE_POINTS_MISMATCH);
+
+        // 2. Đặt điểm/câu lệch giữa TN (tổng 46 → 46/48 đ/câu) và TLN (tổng 4 → 2 đ/câu):
+        // dù tổng 46 + 4 = 50 khớp thang nhưng KHXH/ANH chỉ đạt 50×46/48 = 47,92 → PHẢI chặn bước 3!
+        ExamScoringSheet splitMismatchSheet = defaultSheet.withOverrides(List.of(
+                new ExamScoringSheet.Override(ExamScoringSheet.OverrideScope.PART, "p3", null,
+                        QuestionType.SINGLE_CHOICE, ScoringDefaults.shellForPartTotal(ScoringRule.fixed(dec("1"))),
+                        null, ExamScoringSheet.InputMode.PART_TOTAL, dec("46"), ScoringStatus.CONVENTION, "TN 46đ"),
+                new ExamScoringSheet.Override(ExamScoringSheet.OverrideScope.PART, "p3", null,
+                        QuestionType.SHORT_ANSWER, ScoringDefaults.shellForPartTotal(ScoringRule.fixed(dec("1"))),
+                        null, ExamScoringSheet.InputMode.PART_TOTAL, dec("4"), ScoringStatus.CONVENTION, "TLN 4đ")));
+        ScoringEvaluation.Result splitBlocked = ScoringEvaluation.evaluate(qdaReordered, splitMismatchSheet, STANDARD,
+                ScoringEvaluation.Context.of("QDA", "STANDARD", "FULL", dec("50")));
+        assertThat(splitBlocked.units().getFirst().actualTotal()).isEqualByComparingTo("50");
+        assertThat(splitBlocked.checks().scaleMatched()).isTrue();
+        assertThat(splitBlocked.checks().canCompleteStep3()).isFalse();
+        assertThat(splitBlocked.blocking()).isTrue();
+        assertThat(splitBlocked.allIssues()).extracting(ScoringEvaluation.Issue::code)
+                .contains(ScoringEvaluation.ISSUE_POOL_TYPE_POINTS_MISMATCH);
+
+        // 3. Đặt điểm/câu theo PER_QUESTION khác nhau (TN 1đ, TLN 2đ): cũng chặn bước 3.
+        ExamScoringSheet perQuestionMismatch = defaultSheet.withOverrides(List.of(
+                new ExamScoringSheet.Override(ExamScoringSheet.OverrideScope.PART, "p3", null,
+                        QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("2")), null,
+                        ExamScoringSheet.InputMode.PER_QUESTION, null, ScoringStatus.CONVENTION, "TLN 2đ")));
+        ScoringEvaluation.Result perQBlocked = ScoringEvaluation.evaluate(qdaReordered, perQuestionMismatch, STANDARD,
+                ScoringEvaluation.Context.of("QDA", "STANDARD", "FULL", dec("52")));
+        assertThat(perQBlocked.checks().canCompleteStep3()).isFalse();
+        assertThat(perQBlocked.blocking()).isTrue();
+        assertThat(perQBlocked.allIssues()).extracting(ScoringEvaluation.Issue::code)
+                .contains(ScoringEvaluation.ISSUE_POOL_TYPE_POINTS_MISMATCH);
+
+        // 4. Kho trộn dạng mà mọi tổ hợp môn hợp lệ có CÙNG cơ cấu dạng câu (cả 3 môn đều 24 TN + 1 TLN = 25 câu, làm 50):
+        // đặt TN 1đ và TLN 2đ thì mọi lựa chọn đều 52đ → KHÔNG chặn.
+        ExamStructureDocument uniformCompPool = new ExamStructureCodec(MAPPER).read("""
+                {"parts":[
+                  {"id":"p3","order":3,"name":"Khoa học đồng cơ cấu","questionCount":50,"questionCountRequired":50,"maxPoints":52,
+                   "codeSource":{"source":"GLOBAL_LIST"},
+                   "subjectPool":[
+                     {"id":"s-ly","subjectCode":"LY","questionCount":25,"blocks":[
+                       {"id":"b-ly-sc","questionType":"SINGLE_CHOICE","questionCount":24,"requiredPointsPerQuestion":1},
+                       {"id":"b-ly-sa","questionType":"SHORT_ANSWER","questionCount":1,"requiredPointsPerQuestion":2}]},
+                     {"id":"s-hoa","subjectCode":"HOA","questionCount":25,"blocks":[
+                       {"id":"b-hoa-sc","questionType":"SINGLE_CHOICE","questionCount":24,"requiredPointsPerQuestion":1},
+                       {"id":"b-hoa-sa","questionType":"SHORT_ANSWER","questionCount":1,"requiredPointsPerQuestion":2}]},
+                     {"id":"s-sinh","subjectCode":"SINH","questionCount":25,"blocks":[
+                       {"id":"b-sinh-sc","questionType":"SINGLE_CHOICE","questionCount":24,"requiredPointsPerQuestion":1},
+                       {"id":"b-sinh-sa","questionType":"SHORT_ANSWER","questionCount":1,"requiredPointsPerQuestion":2}]}
+                   ]}
+                ]}
+                """);
+        ExamScoringSheet uniformCompSheet = ScoringDefaults.fromTemplate(
+                new ExamScoringSheet.Source("QDA_CUSTOM", "QDA", "FULL", null, null, null, null),
+                uniformCompPool, STANDARD);
+        ScoringEvaluation.Result uniformCompEval = ScoringEvaluation.evaluate(uniformCompPool, uniformCompSheet,
+                STANDARD, ScoringEvaluation.Context.of("QDA", "STANDARD", "FULL", dec("52")));
+        assertThat(uniformCompEval.checks().canCompleteStep3()).isTrue();
+        assertThat(uniformCompEval.blocking()).isFalse();
+        assertThat(uniformCompEval.allIssues()).extracting(ScoringEvaluation.Issue::code)
+                .doesNotContain(ScoringEvaluation.ISSUE_POOL_TYPE_POINTS_MISMATCH);
+    }
+
+    @Test
+    void collapsedSubjectPoolMergesOmittedBlocksAndClearsConflictingUnits() {
+        // Review mục 3: gộp đủ onPaperCount/blockIds cho các ô bị bỏ cùng dạng và trả unitsPerQuestion=null khi số ý
+        // giữa các môn trong kho khác nhau (4 ý vs 3 ý), không ép bậc thang 4 ý theo môn đầu tiên.
+        ExamStructureDocument poolDoc = new ExamStructureCodec(MAPPER).read("""
+                {"parts":[
+                  {"id":"p3","order":3,"name":"Kho tự chọn","questionCount":4,"questionCountRequired":4,"maxPoints":4,
+                   "subjectPool":[
+                     {"id":"s-1","subjectCode":"LY","questionCount":4,"blocks":[
+                       {"id":"b-1-tf","questionType":"TRUE_FALSE","questionCount":4,"itemShape":{"statements":4},"requiredPointsPerQuestion":1},
+                       {"id":"b-1-es","questionType":"ESSAY","questionCount":1,"omitted":true}]},
+                     {"id":"s-2","subjectCode":"HOA","questionCount":4,"blocks":[
+                       {"id":"b-2-tf","questionType":"TRUE_FALSE","questionCount":4,"itemShape":{"statements":3},"requiredPointsPerQuestion":1},
+                       {"id":"b-2-es","questionType":"ESSAY","questionCount":2,"omitted":true}]}
+                   ]}
+                ]}
+                """);
+        List<ScoringPositions.Cell> cells = ScoringPositions.cells(poolDoc);
+        assertThat(cells).hasSize(2);
+        ScoringPositions.Cell tfCell = cells.stream()
+                .filter(c -> c.questionType() == QuestionType.TRUE_FALSE).findFirst().orElseThrow();
+        assertThat(tfCell.unitsPerQuestion()).isNull();
+        assertThat(tfCell.requiredCount()).isEqualTo(4);
+        assertThat(tfCell.onPaperCount()).isEqualTo(8);
+
+        ScoringPositions.Cell essayCell = cells.stream()
+                .filter(c -> c.questionType() == QuestionType.ESSAY).findFirst().orElseThrow();
+        assertThat(essayCell.omitted()).isTrue();
+        assertThat(essayCell.onPaperCount()).isEqualTo(3);
+        assertThat(essayCell.blockIds()).containsExactlyInAnyOrder("b-1-es", "b-2-es");
+    }
 }

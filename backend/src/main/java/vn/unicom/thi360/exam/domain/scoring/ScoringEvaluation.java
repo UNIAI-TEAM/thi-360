@@ -30,6 +30,9 @@ public final class ScoringEvaluation {
     /** Các loại đề thiết lập và kiểm thang theo Phần (cột trái liệt kê Phần thay vì Môn). */
     public static final Set<String> PART_BASED_KINDS = Set.of("HSA", "QDA", "BCA", "TSA", "VACT");
 
+    /** Mã lỗi chặn khi kho môn tự chọn trộn nhiều dạng câu có cơ cấu khác nhau giữa các môn nhưng đặt điểm/câu lệch nhau. */
+    public static final String ISSUE_POOL_TYPE_POINTS_MISMATCH = "SCORING_POOL_TYPE_POINTS_MISMATCH";
+
     private static final BigDecimal SCALE_EPSILON = new BigDecimal("0.0001");
     static final BigDecimal BAND_GAP_STEP = new BigDecimal("0.01");
 
@@ -187,6 +190,7 @@ public final class ScoringEvaluation {
         for (ScoringPositions.Cell cell : rawCells) {
             evaluatedCells.add(evaluateCell(cell, effective, effectiveCatalog, kindCode, posByBlock));
         }
+        evaluatedCells = applyVaryingPoolTypePointsChecks(doc, evaluatedCells, posByBlock);
 
         SetupMode setupMode = resolveSetupMode(kindCode, rawCells);
 
@@ -411,8 +415,8 @@ public final class ScoringEvaluation {
 
     /**
      * Khi ô dùng {@code PART_TOTAL} và gồm nhiều khối active có điểm khác nhau mà tổng hiện tại của chúng đã bằng đúng
-     * {@code partTotal} (vd. Văn THPTQG 5×0,8 + 1×2 + 1×4 = 10), giữ nguyên điểm từng khối thay vì chia đều; chỉ chia
-     * đều lại khi người soạn đổi {@code partTotal} khác tổng hiện tại.
+     * {@code partTotal} (vd. Văn THPTQG 5×0,8 + 1×2 + 1×4 = 10, hoặc kho BCA mỗi môn 10×1 + 5×2 = 20), giữ nguyên điểm
+     * từng khối thay vì chia đều; chỉ chia đều lại khi người soạn đổi {@code partTotal} khác tổng hiện tại.
      */
     private static List<BlockPoint> preservedBlockPoints(ScoringPositions.Cell cell,
             Map<String, ScoringPositions.Position> posByBlock, ScoringRule baseRule,
@@ -428,27 +432,194 @@ public final class ScoringEvaluation {
         for (String blockId : cell.blockIds()) {
             ScoringPositions.Position pos = posByBlock.get(blockId);
             if (pos == null || pos.omitted()) continue;
-            BigDecimal raw = pos.block().requiredPointsPerQuestion();
+            BigDecimal perQ = blockPerQuestionPoints(pos);
             Integer count = pos.scoredCount();
-            if (raw == null || raw.signum() <= 0 || count == null || count <= 0) {
+            if (perQ == null || count == null || count <= 0) {
                 return List.of();
             }
-            BigDecimal perQ = pos.block().questionType() == QuestionType.CLOZE
-                    && pos.unitsPerQuestion() != null && pos.unitsPerQuestion() > 0
-                    ? plain(raw.multiply(BigDecimal.valueOf(pos.unitsPerQuestion())))
-                    : plain(raw);
             items.add(new BlockPoint(pos.blockId(), pos.block().name(), count, perQ));
             distinct.add(perQ);
             sum = sum.add(ExactFraction.of(perQ).multiply(count));
             totalCount += count;
         }
-        if (items.size() < 2 || distinct.size() < 2 || totalCount != cell.requiredCount()) {
+        if (items.size() < 2 || distinct.size() < 2) {
             return List.of();
         }
-        if (sum.toDecimal().compareTo(partTotal) != 0) {
+        if (totalCount == cell.requiredCount()) {
+            return sum.equals(ExactFraction.of(partTotal)) ? List.copyOf(items) : List.of();
+        }
+        if (ScoringPositions.isCollapsedPoolCell(cell, posByBlock)) {
+            return preservedPoolBlockPoints(cell, posByBlock, partTotal);
+        }
+        return List.of();
+    }
+
+    private record PoolSectionBlocks(String key, int count, ExactFraction total, List<BlockPoint> blocks) {
+    }
+
+    /**
+     * Kiểm tra ô kho {@code subjectPool} đã thu gọn có thể giữ điểm từng khối hay không: mọi tổ hợp môn hợp lệ có
+     * tổng số câu bằng {@code cell.requiredCount()} đều phải khớp đúng {@code partTotal} và mọi môn trong ô đều phải
+     * tham gia ít nhất một tổ hợp hợp lệ. Trả về danh sách khối đại diện (độc lập thứ tự môn) để hiển thị và đối khớp.
+     */
+    private static List<BlockPoint> preservedPoolBlockPoints(ScoringPositions.Cell cell,
+            Map<String, ScoringPositions.Position> posByBlock, BigDecimal partTotal) {
+        int targetCount = cell.requiredCount();
+        if (targetCount <= 0) return List.of();
+        Map<String, List<BlockPoint>> bySection = new LinkedHashMap<>();
+        for (String blockId : cell.blockIds()) {
+            ScoringPositions.Position pos = posByBlock.get(blockId);
+            if (pos == null || pos.omitted()) continue;
+            BigDecimal perQ = blockPerQuestionPoints(pos);
+            Integer count = pos.scoredCount();
+            if (perQ == null || count == null || count <= 0) return List.of();
+            String key = ScoringDefaults.poolSectionKey(pos);
+            bySection.computeIfAbsent(key, ignored -> new ArrayList<>())
+                    .add(new BlockPoint(pos.blockId(), pos.block().name(), count, perQ));
+        }
+        if (bySection.isEmpty() || bySection.size() > 16) return List.of();
+        List<PoolSectionBlocks> sections = bySection.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(e -> {
+                    int c = 0;
+                    ExactFraction t = ExactFraction.ZERO;
+                    for (BlockPoint bp : e.getValue()) {
+                        c += bp.questionCount();
+                        t = t.add(ExactFraction.of(bp.pointsPerQuestion()).multiply(bp.questionCount()));
+                    }
+                    return new PoolSectionBlocks(e.getKey(), c, t, List.copyOf(e.getValue()));
+                })
+                .toList();
+        int n = sections.size();
+        int[] suffixCount = new int[n + 1];
+        for (int i = n - 1; i >= 0; i--) {
+            suffixCount[i] = suffixCount[i + 1] + sections.get(i).count();
+        }
+        boolean[] picked = new boolean[n];
+        boolean[] covered = new boolean[n];
+        boolean[] flags = new boolean[2]; // [0] = foundAny, [1] = mismatch
+        List<BlockPoint> bestItems = new ArrayList<>();
+        int[] bestDistinct = { -1 };
+        searchPreservedPoolSubsets(0, 0, ExactFraction.ZERO, targetCount, ExactFraction.of(partTotal),
+                sections, suffixCount, picked, covered, flags, bestItems, bestDistinct);
+        if (!flags[0] || flags[1] || bestItems.size() < 2 || bestDistinct[0] < 2) {
             return List.of();
         }
-        return List.copyOf(items);
+        for (boolean c : covered) {
+            if (!c) return List.of();
+        }
+        return List.copyOf(bestItems);
+    }
+
+    private static void searchPreservedPoolSubsets(int idx, int sumCount, ExactFraction sumPoints, int targetCount,
+            ExactFraction targetPoints, List<PoolSectionBlocks> sections, int[] suffixCount, boolean[] picked,
+            boolean[] covered, boolean[] flags, List<BlockPoint> bestItems, int[] bestDistinct) {
+        if (flags[1]) return;
+        if (sumCount == targetCount) {
+            flags[0] = true;
+            if (!sumPoints.equals(targetPoints)) {
+                flags[1] = true;
+                return;
+            }
+            List<BlockPoint> candidate = new ArrayList<>();
+            Set<BigDecimal> distinct = new LinkedHashSet<>();
+            for (int i = 0; i < idx; i++) {
+                if (!picked[i]) continue;
+                covered[i] = true;
+                for (BlockPoint bp : sections.get(i).blocks()) {
+                    candidate.add(bp);
+                    distinct.add(bp.pointsPerQuestion());
+                }
+            }
+            if (distinct.size() > bestDistinct[0]) {
+                bestDistinct[0] = distinct.size();
+                bestItems.clear();
+                bestItems.addAll(candidate);
+            }
+            return;
+        }
+        if (sumCount > targetCount || idx >= sections.size() || sumCount + suffixCount[idx] < targetCount) return;
+        PoolSectionBlocks sec = sections.get(idx);
+        picked[idx] = true;
+        searchPreservedPoolSubsets(idx + 1, sumCount + sec.count(), sumPoints.add(sec.total()), targetCount,
+                targetPoints, sections, suffixCount, picked, covered, flags, bestItems, bestDistinct);
+        picked[idx] = false;
+        searchPreservedPoolSubsets(idx + 1, sumCount, sumPoints, targetCount,
+                targetPoints, sections, suffixCount, picked, covered, flags, bestItems, bestDistinct);
+    }
+
+    private static BigDecimal blockPerQuestionPoints(ScoringPositions.Position pos) {
+        if (pos == null || pos.omitted()) return null;
+        BigDecimal raw = pos.block().requiredPointsPerQuestion();
+        if (raw == null || raw.signum() <= 0) return null;
+        return pos.block().questionType() == QuestionType.CLOZE
+                && pos.unitsPerQuestion() != null && pos.unitsPerQuestion() > 0
+                ? plain(raw.multiply(BigDecimal.valueOf(pos.unitsPerQuestion())))
+                : plain(raw);
+    }
+
+    /**
+     * Kho môn tự chọn trộn nhiều dạng câu hỏi mà các tổ hợp môn hợp lệ có cơ cấu dạng câu khác nhau (vd. QDA: KHTN có
+     * 48 TN + 2 TLN còn KHXH/Anh có 50 TN): nếu điểm mỗi câu giữa các dạng khác nhau thì điểm tối đa phụ thuộc vào môn
+     * thí sinh chọn → gắn lỗi chặn {@link #ISSUE_POOL_TYPE_POINTS_MISMATCH} trên các ô thuộc kho của phần đó.
+     */
+    private static List<EvaluatedCell> applyVaryingPoolTypePointsChecks(ExamStructureDocument doc,
+            List<EvaluatedCell> evaluatedCells, Map<String, ScoringPositions.Position> posByBlock) {
+        if (doc == null || evaluatedCells.isEmpty()) return evaluatedCells;
+        Set<String> varyingPartIds = new LinkedHashSet<>();
+        for (ExamPart part : doc.parts()) {
+            if (ScoringPositions.hasVaryingPoolTypeComposition(part)) {
+                varyingPartIds.add(part.id());
+            }
+        }
+        if (varyingPartIds.isEmpty()) return evaluatedCells;
+
+        List<EvaluatedCell> updated = new ArrayList<>(evaluatedCells);
+        for (String partId : varyingPartIds) {
+            List<Integer> indices = new ArrayList<>();
+            for (int i = 0; i < updated.size(); i++) {
+                EvaluatedCell ec = updated.get(i);
+                if (!ec.cell().omitted() && !ec.isIrt()
+                        && Objects.equals(ec.cell().partId(), partId)
+                        && ScoringPositions.isCollapsedPoolCell(ec.cell(), posByBlock)) {
+                    indices.add(i);
+                }
+            }
+            if (indices.size() < 2) continue;
+
+            Set<ExactFraction> distinctPerQ = new LinkedHashSet<>();
+            for (int idx : indices) {
+                EvaluatedCell ec = updated.get(idx);
+                if (ec.preservesBlockPoints()) {
+                    for (String blockId : ec.cell().blockIds()) {
+                        BigDecimal perQ = blockPerQuestionPoints(posByBlock.get(blockId));
+                        if (perQ != null) distinctPerQ.add(ExactFraction.of(perQ));
+                    }
+                } else if (ec.inputMode() == ExamScoringSheet.InputMode.PART_TOTAL
+                        && ec.effectiveRule() != null
+                        && ScoringDefaults.supportsPartTotal(ec.effectiveRule().mode())
+                        && ec.partTotal() != null
+                        && ec.cell().requiredCount() > 0) {
+                    distinctPerQ.add(ExactFraction.of(ec.partTotal(), ec.cell().requiredCount()));
+                } else if (ec.maxPerQuestion() != null) {
+                    distinctPerQ.add(ExactFraction.of(ec.maxPerQuestion()));
+                }
+            }
+            if (distinctPerQ.size() <= 1) continue;
+
+            for (int idx : indices) {
+                EvaluatedCell ec = updated.get(idx);
+                List<Issue> nextIssues = new ArrayList<>(ec.issues());
+                nextIssues.add(new Issue(ISSUE_POOL_TYPE_POINTS_MISMATCH, ec.cell().cellKey(), "points", true,
+                        List.of()));
+                updated.set(idx, new EvaluatedCell(
+                        ec.cell(), ec.override(), ec.kindDefault(), ec.effectiveRule(), ec.level(),
+                        ec.ruleTemplateCode(), ec.ruleTemplateName(), ec.inputMode(), ec.partTotal(),
+                        ec.maxPerQuestion(), ec.cellMax(), ec.status(), ec.source(), ec.needsReview(),
+                        ec.previous(), List.copyOf(nextIssues), ec.blockPoints()));
+            }
+        }
+        return updated;
     }
 
     static ScoringRule applyBlockPoints(ScoringRule rule, BigDecimal points) {
@@ -679,6 +850,12 @@ public final class ScoringEvaluation {
             for (BlockPoint bp : cell.blockPoints()) {
                 if (Objects.equals(bp.blockId(), pos.blockId())) {
                     return applyBlockPoints(cell.effectiveRule(), bp.pointsPerQuestion());
+                }
+            }
+            if (cell.cell().blockIds().contains(pos.blockId())) {
+                BigDecimal perQ = blockPerQuestionPoints(pos);
+                if (perQ != null) {
+                    return applyBlockPoints(cell.effectiveRule(), perQ);
                 }
             }
         }
