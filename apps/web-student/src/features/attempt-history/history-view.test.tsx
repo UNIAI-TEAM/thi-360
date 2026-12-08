@@ -687,9 +687,10 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
   });
 
   it("UNI-1787: lịch sử lượt thi hiện tên phần thi (partName) thay cho mã phần thô ở vi/en và dự phòng partCode", async () => {
+    const partExamName = "BCA Đề luyện phần 1";
     const partWithName = makeItem({
       attemptId: "att-bca-part",
-      examName: "BCA Đề luyện phần 1",
+      examName: partExamName,
       examKindCode: "BCA",
       scope: "PART",
       partCode: "VAN_TU_LUAN",
@@ -755,7 +756,7 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
     expect(chip).toHaveTextContent("Bài thi theo phần · Phần Tự luận Ngữ văn");
     // Link hỗ trợ trong <details> ở màn hẹp phải bọc tên đề bằng data-exam-content để bản en không lẫn ngôn ngữ.
     const supportExamName = cardView.container.querySelector("details a [data-exam-content]");
-    expect(supportExamName).toHaveTextContent(partWithName.examName);
+    expect(supportExamName).toHaveTextContent(partExamName);
     cardView.unmount();
   });
 });
