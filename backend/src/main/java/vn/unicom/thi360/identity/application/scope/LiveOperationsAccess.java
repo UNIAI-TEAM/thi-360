@@ -2,11 +2,14 @@ package vn.unicom.thi360.identity.application.scope;
 
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -37,13 +40,15 @@ public class LiveOperationsAccess implements OperationsAccess, QueueCommandGuard
     private final SessionStore sessions;
     private final JdbcTemplate jdbc;
     private final AuthzSnapshotService authz;
+    private final Optional<UUID> intakeQueue;
 
     public LiveOperationsAccess(CurrentUserProvider current, SessionStore sessions, JdbcTemplate jdbc,
-            AuthzSnapshotService authz) {
+            AuthzSnapshotService authz, @Value("${thi360.operations.intake.queue-id:}") Optional<UUID> intakeQueue) {
         this.current = current;
         this.sessions = sessions;
         this.jdbc = jdbc;
         this.authz = authz;
+        this.intakeQueue = intakeQueue;
     }
 
     @Override
@@ -80,7 +85,15 @@ public class LiveOperationsAccess implements OperationsAccess, QueueCommandGuard
         return queueIds(session);
     }
 
+    // The platform admin bypasses every operations scope: all metric groups and every known queue
+    // (the configured intake queue plus any queue granted to anyone).
     private Set<UUID> queueIds(Session session) {
+        if (session.realm() == Realm.MASTER) {
+            var all = new HashSet<>(jdbc.queryForList(
+                    "SELECT DISTINCT group_key::uuid FROM identity.ops_group_grant WHERE kind = 'QUEUE'", UUID.class));
+            intakeQueue.ifPresent(all::add);
+            return Set.copyOf(all);
+        }
         return Set.copyOf(jdbc.queryForList("""
                 SELECT group_key::uuid FROM identity.ops_group_grant
                 WHERE realm = ? AND principal_id = ? AND kind = 'QUEUE'
@@ -93,7 +106,8 @@ public class LiveOperationsAccess implements OperationsAccess, QueueCommandGuard
     public Navigation navigation() {
         var session = currentSession();
         var granted = permissions(session);
-        return new Navigation(granted.hasCode(Permission.SUPPORT_VIEW.code()) && !queueIds(session).isEmpty(),
+        boolean platform = session.realm() == Realm.MASTER;
+        return new Navigation(granted.hasCode(Permission.SUPPORT_VIEW.code()) && (platform || !queueIds(session).isEmpty()),
                 granted.hasCode(Permission.REPORT_VIEW.code()) && !metrics(session).isEmpty(),
                 granted.hasCode(Permission.AUDIT_VIEW.code()));
     }
@@ -140,6 +154,9 @@ public class LiveOperationsAccess implements OperationsAccess, QueueCommandGuard
     }
 
     private boolean hasQueue(Realm realm, UUID id, UUID queue, boolean lock) {
+        if (realm == Realm.MASTER) {
+            return true;
+        }
         return exists("""
                 SELECT 1 FROM identity.ops_group_grant
                 WHERE realm = ? AND principal_id = ? AND kind = 'QUEUE' AND group_key = ?
@@ -212,6 +229,9 @@ public class LiveOperationsAccess implements OperationsAccess, QueueCommandGuard
     }
 
     private Set<MetricGroup> metrics(Session session) {
+        if (session.realm() == Realm.MASTER) {
+            return EnumSet.allOf(MetricGroup.class);
+        }
         return Set.copyOf(jdbc.query("""
                 SELECT group_key FROM identity.ops_group_grant
                 WHERE realm = ? AND principal_id = ? AND kind = 'METRIC'
