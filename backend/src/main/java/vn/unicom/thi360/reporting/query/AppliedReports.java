@@ -76,7 +76,11 @@ public class AppliedReports implements ReportSnapshotReader {
         Set<UUID> aggregateQueues = Set.of();
         if (filter.group() == MetricGroup.SUPPORT) {
             aggregateQueues = Set.copyOf(supportScope.currentAggregateQueueIds());
-            if (aggregateQueues.isEmpty()) throw new ForbiddenException();
+            // The platform admin passes every scope gate: with no queue yet it gets an empty support report,
+            // never a refusal. Other accounts still need a granted queue.
+            if (aggregateQueues.isEmpty() && owner.realm() != vn.unicom.thi360.shared.security.Realm.MASTER) {
+                throw new ForbiddenException();
+            }
         }
         long version = access.scopeVersion(owner);
         var dictionary = ReportDictionary.forGroups(Set.of(filter.group()));

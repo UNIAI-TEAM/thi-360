@@ -16,11 +16,15 @@ import vn.unicom.thi360.shared.security.ClientIpResolver;
 class PlatformAdminOpsBypassIT extends OperationsAccessFixture {
 
     private Cookie platform() throws Exception {
+        return platformLogin().getCookie(AuthCookieService.ACCESS_TOKEN_COOKIE);
+    }
+
+    private org.springframework.mock.web.MockHttpServletResponse platformLogin() throws Exception {
         return mockMvc.perform(post("/api/v1/auth/login")
                         .header(ClientIpResolver.X_FORWARDED_FOR, SelfRegistrationSupport.freshIp())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"identifier\":\"platform\",\"password\":\"" + TEST_PLATFORM_PASSWORD + "\"}"))
-                .andExpect(status().isOk()).andReturn().getResponse().getCookie(AuthCookieService.ACCESS_TOKEN_COOKIE);
+                .andExpect(status().isOk()).andReturn().getResponse();
     }
 
     @Test
@@ -42,6 +46,20 @@ class PlatformAdminOpsBypassIT extends OperationsAccessFixture {
             mockMvc.perform(get(ROOT + "/export?group=" + group + "&detail=TOTALS").cookie(admin))
                     .andExpect(status().isOk());
         }
+    }
+
+    @Test
+    void platformAdminAppliesTheSupportReportEvenWithoutAnyQueue() throws Exception {
+        var login = platformLogin();
+        Cookie admin = login.getCookie(AuthCookieService.ACCESS_TOKEN_COOKIE);
+        Cookie xsrf = login.getCookie(AuthCookieService.XSRF_COOKIE);
+        jdbc.update("DELETE FROM identity.ops_group_grant WHERE kind = 'QUEUE'");
+        mockMvc.perform(post("/api/v1/admin/reports/snapshots").cookie(admin, xsrf)
+                        .header(AuthCookieService.XSRF_HEADER, xsrf.getValue()).header("Origin", "http://localhost:3001")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"filterVersion\":1,\"filter\":{\"group\":\"SUPPORT\",\"fromDate\":\"2026-12-08\",\"toDate\":\"2026-12-08\"}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.snapshotId").exists());
     }
 
     @Test
