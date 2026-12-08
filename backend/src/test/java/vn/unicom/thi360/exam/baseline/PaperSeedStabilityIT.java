@@ -5,7 +5,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -25,12 +27,49 @@ class PaperSeedStabilityIT extends AbstractBaselineIT {
         String base = saveStructure(each);
         publish(base, file);
         ArrayNode seeds = mapper.createArrayNode();
+        Map<String, JsonNode> expectedMaps = new HashMap<>();
         for (long seed : each.seeds()) {
             ObjectNode row = seeds.addObject().put("seed", seed);
-            row.set("solver", BaselineAdapter.generate(mapper, port, id(base), 1, file, seed));
+            JsonNode solver = BaselineAdapter.generate(mapper, port, id(base), 1, file, seed);
+            for (JsonNode part : solver.required("parts")) {
+                for (JsonNode section : part.required("sections")) {
+                    for (JsonNode group : section.required("groups")) {
+                        for (JsonNode question : group.required("questions")) {
+                            String questionId = question.required("questionId").textValue();
+                            if (!expectedMaps.containsKey(questionId)) {
+                                expectedMaps.put(questionId, issuedMapids(UUID.fromString(questionId)));
+                            }
+                            checkMapids((ObjectNode) question, expectedMaps.get(questionId));
+                        }
+                    }
+                }
+            }
+            for (JsonNode dropped : solver.required("dropped")) {
+                checkMapids((ObjectNode) dropped.required("question"), mapper.createObjectNode());
+            }
+            row.set("solver", solver);
             row.set("preview", preview(base, file, seed).path("paper"));
         }
         verify(BaselineGroup.PAPER, each.id(), seeds);
+    }
+
+    private JsonNode issuedMapids(UUID root) throws Exception {
+        return mapper.readTree(jdbc.queryForObject("""
+                SELECT jsonb_object_agg(unit_id, nodes)::text FROM (
+                    SELECT q.id AS unit_id, COALESCE(jsonb_agg(k.knowledge_item_id ORDER BY k.knowledge_item_id)
+                            FILTER (WHERE k.knowledge_item_id IS NOT NULL), '[]'::jsonb) AS nodes
+                    FROM questionbank.question q
+                    LEFT JOIN questionbank.question_knowledge k ON k.question_id = q.id
+                    WHERE (q.id = ? AND q.type <> 'QUESTION_SET') OR q.parent_id = ?
+                    GROUP BY q.id
+                ) units
+                """, String.class, root, root));
+    }
+
+    // B predates issuance provenance. Check that field against the fixed corpus before comparing every legacy field.
+    private static void checkMapids(ObjectNode question, JsonNode expected) {
+        org.assertj.core.api.Assertions.assertThat(question.required("issuedUnitMapids")).isEqualTo(expected);
+        question.remove("issuedUnitMapids");
     }
 
     private JsonNode preview(String base, JsonNode file, long seed) throws Exception {

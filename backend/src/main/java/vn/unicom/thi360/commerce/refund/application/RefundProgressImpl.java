@@ -4,6 +4,8 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import vn.unicom.thi360.commerce.fulfillment.application.RefundProgress;
+import vn.unicom.thi360.commerce.payment.domain.PaymentState;
+import vn.unicom.thi360.commerce.payment.infrastructure.PaymentRepository;
 import vn.unicom.thi360.commerce.refund.infrastructure.RefundRepository;
 
 /**
@@ -15,8 +17,10 @@ import vn.unicom.thi360.commerce.refund.infrastructure.RefundRepository;
 public class RefundProgressImpl implements RefundProgress {
 
     private final RefundRepository refundRepository;
+    private final PaymentRepository payments;
 
-    public RefundProgressImpl(RefundRepository refundRepository) {
+    public RefundProgressImpl(RefundRepository refundRepository, PaymentRepository payments) {
+        this.payments = Objects.requireNonNull(payments);
         this.refundRepository = Objects.requireNonNull(refundRepository, "refundRepository must not be null");
     }
 
@@ -26,6 +30,14 @@ public class RefundProgressImpl implements RefundProgress {
             return false;
         }
         return refundRepository.existsNonRejectedRefundOnCountedPayment(orderId);
+    }
+
+    @Override
+    public java.util.Optional<UUID> reconciledPrincipal(UUID orderId) {
+        return payments.lockAllByOrderIdOrderByAttemptSeqAsc(orderId).stream()
+                .filter(payment -> payment.getState() == PaymentState.SUCCEEDED && !payment.isDuplicate())
+                .filter(payment -> !refundRepository.requiresReconciliation(payment.getId()))
+                .map(vn.unicom.thi360.commerce.payment.domain.Payment::getId).findFirst();
     }
 
     @Override

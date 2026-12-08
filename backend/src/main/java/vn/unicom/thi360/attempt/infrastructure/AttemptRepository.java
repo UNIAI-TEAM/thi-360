@@ -21,6 +21,15 @@ public interface AttemptRepository
         extends JpaRepository<Attempt, UUID>, JpaSpecificationExecutor<Attempt> {
 
     @Query(value = """
+            SELECT id FROM attempt.official_grade_revision
+            WHERE attempt_id = :attemptId AND grant_id = :grantId AND effective_at = :gradedAt
+              AND attempt_version <= :version
+            ORDER BY revision_no DESC LIMIT 1
+            """, nativeQuery = true)
+    Optional<UUID> displayedRevision(@Param("attemptId") UUID attemptId, @Param("grantId") UUID grantId,
+            @Param("gradedAt") Instant gradedAt, @Param("version") long version);
+
+    @Query(value = """
             SELECT to_char(coalesce(started_at, created_at) AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS day,
                    exam_id, max(exam_name), exam_kind_code, count(*),
                    count(*) FILTER (WHERE end_reason IN ('SUBMITTED','TIME_UP','CHOICE_TIMEOUT'))
@@ -30,6 +39,11 @@ public interface AttemptRepository
              ORDER BY day, exam_id
             """, nativeQuery = true)
     List<AttemptActivityDay> activity(@Param("from") Instant from, @Param("until") Instant until);
+
+    @Query(value = "select attempt.capture_official_grade(:attemptId, :revisionId, :sourceKind, :initial, cast(:correction as uuid))",
+            nativeQuery = true)
+    UUID captureOfficialGrade(@Param("attemptId") UUID attemptId, @Param("revisionId") UUID revisionId,
+            @Param("sourceKind") String sourceKind, @Param("initial") boolean initial, @Param("correction") UUID correction);
 
     boolean existsByIdAndUserId(UUID id, UUID userId);
 

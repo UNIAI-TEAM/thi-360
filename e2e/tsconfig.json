@@ -7,6 +7,9 @@
   },
   "include": [
     "playwright.config.ts",
-    "tests"
+    "correction-denial.config.ts",
+    "tests",
+    "fixtures/correction-denial",
+    "fixtures/ios-support"
   ]
 }

@@ -94,6 +94,17 @@ function renderView(options?: { locale?: "vi" | "en" }) {
   );
 }
 
+/** The header also reads the support intake state; only the deletion request consumes the scripted replies. */
+function deletionFetch(...replies: Array<() => Promise<Response>>) {
+  return vi.fn<typeof fetch>(async (input) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (!url.includes("/me/account/deletion")) return jsonResponse({ intakeAllowed: false }, 200);
+    const next = replies.shift();
+    if (!next) throw new Error("Unexpected extra account deletion request");
+    return next();
+  });
+}
+
 describe("DeleteAccountView", () => {
   it("#ready: hiện tiêu đề, giải thích, cảnh báo 3 lượt thi, ô mật khẩu, ô tích và bật/tắt nút theo đúng điều kiện (AC-1)", async () => {
     const user = userEvent.setup();
@@ -471,13 +482,10 @@ describe("DeleteAccountView", () => {
 
   it("#retryGets401: dưới QueryProvider thật, lần thử lại nhận 401 xử lý như 204 không qua chuyển hướng /login của QueryProvider; 403 không sang /forbidden (AC-18)", async () => {
     const providerNavigate = vi.fn();
-    const fetchMock = vi
-      .fn<typeof fetch>()
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-      .mockResolvedValueOnce(
-        jsonResponse({ code: "UNAUTHORIZED", message: "Unauthorized", fieldErrors: [], traceId: "t" }, 401),
-      );
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", deletionFetch(
+      () => Promise.reject(new TypeError("Failed to fetch")),
+      async () => jsonResponse({ code: "UNAUTHORIZED", message: "Unauthorized", fieldErrors: [], traceId: "t" }, 401),
+    ));
 
     const user = userEvent.setup();
     const { unmount } = render(
@@ -528,7 +536,7 @@ describe("DeleteAccountView", () => {
     const forbiddenFixture = loadFixture("me-account-deletion-403-account-deletion-not-allowed.json");
     vi.stubGlobal(
       "fetch",
-      vi.fn<typeof fetch>().mockResolvedValueOnce(jsonResponse(forbiddenFixture, 403)),
+      deletionFetch(async () => jsonResponse(forbiddenFixture, 403)),
     );
 
     render(

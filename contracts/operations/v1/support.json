@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "createRequest": {"requestKey":"SEND-A-1","category":"OTHER","description":"Chưa thấy kết quả."},
+  "sends": [
+    {"state":"NOT_SENT","requestKey":"SEND-A-1"},
+    {"state":"CHECKING","requestKey":"SEND-A-1"},
+    {"state":"RECEIVED","requestKey":"SEND-A-1","receipt":{"ticketId":"HT-24","receivedAt":"2026-12-01T17:01:00Z"}}
+  ],
+  "lookup": [
+    {"owner":"A","requestKey":"SEND-A-1","result":"RECORDED","ticketId":"HT-24"},
+    {"owner":"B","requestKey":"SEND-A-1","result":"NOT_RECORDED"}
+  ],
+  "messages": [
+    {"messageId":"MSG-P","visibility":"PUBLIC","text":"Đã nhận yêu cầu.","files":[{"id":"FILE-P","name":"ket-qua.pdf"}]},
+    {"messageId":"MSG-I","visibility":"INTERNAL","text":"Đã chuyển điều tra.","files":[{"id":"FILE-I","name":"doi-chieu.pdf"}]}
+  ],
+  "learnerMessages": {"items":[{"messageId":"MSG-P","text":"Đã nhận yêu cầu.","files":[{"id":"FILE-P","name":"ket-qua.pdf"}]}],"nextCursor":null},
+  "errors": [
+    {"case":"foreign","status":404,"body":{"code":"NOT_FOUND","message":"Không tìm thấy dữ liệu yêu cầu","fieldErrors":[],"traceId":"00000000-0000-4000-8000-000000000024"}},
+    {"case":"missing","status":404,"body":{"code":"NOT_FOUND","message":"Không tìm thấy dữ liệu yêu cầu","fieldErrors":[],"traceId":"00000000-0000-4000-8000-000000000024"}},
+    {"case":"admin-denied","status":403,"body":{"code":"FORBIDDEN","message":"Không có quyền thực hiện thao tác","fieldErrors":[],"traceId":"00000000-0000-4000-8000-000000000024"}},
+    {"case":"missing-description","status":400,"body":{"code":"VALIDATION_FAILED","message":"Dữ liệu không hợp lệ","fieldErrors":[{"field":"description","code":"NOTBLANK","message":"Cần nhập mô tả."}],"traceId":"00000000-0000-4000-8000-000000000024"}}
+  ],
+  "snapshot": {"request":{"filterVersion":1,"filter":{"group":"COMMERCE","fromDate":"2026-12-01","toDate":"2026-12-03","zone":"Asia/Ho_Chi_Minh"}},"accepted":{"snapshotId":"SNAP-1","definitionVersion":"v1","filterVersion":1,"scopeVersion":"team-commerce:7","watermarks":{"commerce":12,"attempt":4},"asOf":"2026-12-04T00:00:00Z"},"expired":{"status":410,"body":{"code":"REPORT_SNAPSHOT_EXPIRED","message":"Mốc dữ liệu đã hết hiệu lực. Vui lòng lập lại báo cáo.","fieldErrors":[],"traceId":"00000000-0000-4000-8000-000000000024"}}}
+}

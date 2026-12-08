@@ -300,6 +300,13 @@ class BulkAuthzIT extends AbstractKeycloakIntegrationTest {
         JsonNode persistedAfter = objectMapper.readTree(persistedAfterJson);
         assertThat(persistedAfter.get("skipReasons").get("DIRECT_PERMISSION_REQUIRES_MANAGE").asInt()).isEqualTo(1);
         assertThat(persistedAfter.get("skipReasons").get("USER_NOT_AVAILABLE").asInt()).isEqualTo(2);
+        var applied = jdbcTemplate.queryForList("""
+                SELECT e.after::text FROM audit.operation_transition t JOIN audit.audit_event e ON e.id=t.event_id
+                WHERE t.transition_key=? AND e.action='USER_PERMISSIONS_CHANGED' AND e.after->>'batchId'=?
+                """, String.class, "USER_PERMISSIONS_CHANGED:" + batchId, batchId);
+        assertThat(applied).hasSize(1);
+        assertThat(objectMapper.readTree(applied.getFirst()).get("permissionBits"))
+                .anySatisfy(bit -> assertThat(bit.asInt()).isEqualTo(vn.unicom.thi360.identity.spi.Permission.USER_VIEW.bitIndex()));
 
         // alreadyHasFromRole must NOT get a duplicate direct user_permission row
         assertThat(userPermissionRepository.findAllByIdUserId(alreadyHasFromRole.getId())).isEmpty();

@@ -80,6 +80,20 @@ final class AccountScopedStoreTests: XCTestCase {
         XCTAssertNil(read)
     }
 
+    func testWipedHandleCannotEraseDraftAfterNewLogin() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let provider = AccountScopedStoreProvider(rootDirectoryURL:root)
+        let old = try XCTUnwrap(provider.store(for:"A"))
+        try await provider.wipeAccount("A")
+        let fresh = try XCTUnwrap(provider.store(for:"A"))
+        try await fresh.write(Data([42]),namespace:"support",key:"draft")
+        try await old.delete(namespace:"support",key:"draft")
+        try await old.deleteNamespace("support")
+        let actual=await fresh.read(namespace:"support",key:"draft")
+        XCTAssertEqual(actual,Data([42]))
+    }
+
     func testConcurrentWriteAndWipe() async throws {
         let rootDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("thi360-concurrent-\(UUID().uuidString)", isDirectory: true)

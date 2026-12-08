@@ -17,6 +17,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import vn.unicom.thi360.identity.spi.ClientPresentation;
+import vn.unicom.thi360.shared.config.VerifiedIntakeChannel;
 import vn.unicom.thi360.shared.web.TraceIdFilter;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -100,8 +102,14 @@ public class SessionFilter extends OncePerRequestFilter {
             permissions = PermissionSet.empty();
         }
         CurrentUser currentUser = new CurrentUser(userId, username, realm, access, permissions);
-        SecurityContextHolder.getContext().setAuthentication(
-                new CurrentUserAuthenticationToken(currentUser, sid, sessionResult.session().channel()));
+        var session = sessionResult.session();
+        var proof = ClientPresentation.from(request);
+        var verifiedChannel = realm == session.realm() && proof != null
+                && proof.matches(userId, sid, session.channel()) && proof.bindingId().equals(session.clientBinding())
+                ? proof.channel() : VerifiedIntakeChannel.UNKNOWN;
+        var token = new CurrentUserAuthenticationToken(currentUser, sid, session.channel(), verifiedChannel);
+        SecurityContextHolder.getContext().setAuthentication(token);
+        request.setAttribute(CurrentUserAuthenticationToken.class.getName(), token);
         runWithUserMdc(currentUser, request, response, filterChain);
     }
 

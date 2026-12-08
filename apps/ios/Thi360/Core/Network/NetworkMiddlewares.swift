@@ -85,10 +85,16 @@ struct AuthBearerMiddleware: ClientMiddleware {
 
     private let tokenStore: any TokenStore
     private let refresher: TokenRefresher
+    private let requiredAccount: String?
 
-    init(tokenStore: any TokenStore, refresher: TokenRefresher) {
+    init(tokenStore: any TokenStore, refresher: TokenRefresher, requiredAccount: String? = nil) {
         self.tokenStore = tokenStore
         self.refresher = refresher
+        self.requiredAccount = requiredAccount
+    }
+
+    func bound(to account: String) -> Self {
+        Self(tokenStore: tokenStore, refresher: refresher, requiredAccount: account)
     }
 
     func intercept(
@@ -104,7 +110,8 @@ struct AuthBearerMiddleware: ClientMiddleware {
 
         let bufferedBodyData: Data?
         if let body {
-            bufferedBodyData = try await Data(collecting: body, upTo: 6_291_456)
+            let limit = operationID == Operations.putMySupportUpload.id ? 10 * 1024 * 1024 : 6_291_456
+            bufferedBodyData = try await Data(collecting: body, upTo: limit)
         } else {
             bufferedBodyData = nil
         }
@@ -114,6 +121,9 @@ struct AuthBearerMiddleware: ClientMiddleware {
         }
 
         let initialTokens = try tokenStore.read()
+        if let requiredAccount, initialTokens?.accountId != requiredAccount {
+            throw CancellationError()
+        }
         var authedRequest = request
         if let accessToken = initialTokens?.accessToken, !accessToken.isEmpty {
             authedRequest.headerFields[.authorization] = "Bearer \(accessToken)"
@@ -128,6 +138,9 @@ struct AuthBearerMiddleware: ClientMiddleware {
         }
 
         let refreshedTokens = try await refresher.refreshIfNeeded(failedAccessToken: failedAccessToken)
+        if let requiredAccount, refreshedTokens.accountId != requiredAccount {
+            throw CancellationError()
+        }
 
         var retryRequest = request
         retryRequest.headerFields[.authorization] = "Bearer \(refreshedTokens.accessToken)"

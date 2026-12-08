@@ -358,7 +358,8 @@ final class PrepareViewModel {
 
         guard let outcome = await startCommand.start(
             entitlementId: response.entitlementId,
-            preChoice: preChoiceInput
+            preChoice: preChoiceInput,
+            preparationToken: response.preparationToken
         ) else {
             return
         }
@@ -374,6 +375,12 @@ final class PrepareViewModel {
                 inMemoryPreChoice: preChoiceInput
             )
 
+        case .reloadPreparation:
+            endAutoRetryChain()
+            await startCommand.resetKey()
+            state.selection = .empty
+            state.start = .idle
+            await retryLoad()
         case let .refused(refusal):
             endAutoRetryChain()
             state.start = .refused(refusal)
@@ -550,7 +557,8 @@ final class PrepareViewModel {
             examKindLabel: examKindLabel,
             firstPartName: firstPart?.name,
             firstPartMinutes: firstPartMinutes,
-            timing: response.timing.rawValue
+            timing: response.timing.rawValue,
+            preparationToken: response.preparationToken
         )
     }
 }

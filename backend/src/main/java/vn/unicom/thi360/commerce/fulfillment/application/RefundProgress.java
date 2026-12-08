@@ -9,7 +9,8 @@ public interface RefundProgress {
 
     boolean hasNonRejectedRefund(UUID orderId);
 
-    default boolean isFullyRefunded(UUID orderId) {
-        return false;
-    }
+    boolean isFullyRefunded(UUID orderId);
+
+    /** Actual principal payment witnessed under the same locks used to decide fulfillment. */
+    java.util.Optional<UUID> reconciledPrincipal(UUID orderId);
 }

@@ -3,6 +3,8 @@ package vn.unicom.thi360.attempt;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
@@ -10,6 +12,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -43,19 +46,23 @@ import vn.unicom.thi360.attempt.domain.EssayGradeState;
 import vn.unicom.thi360.attempt.domain.ItemOutcome;
 import vn.unicom.thi360.attempt.domain.PartState;
 import vn.unicom.thi360.attempt.infrastructure.EssayGradeRepository;
-import vn.unicom.thi360.commerce.entitlement.application.EntitlementGrantService;
+import vn.unicom.thi360.commerce.refund.VerifiedRefundClaimFixture;
+import vn.unicom.thi360.shared.security.SecurityProperties;
 import vn.unicom.thi360.commerce.entitlement.application.GrantOrderResult;
+import vn.unicom.thi360.attempt.application.AttemptLifecycleService;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.VersionKey;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
 import vn.unicom.thi360.shared.outbox.OutboxRelay;
 
-class AdminAttemptOpsIT extends AbstractAttemptDsIT {
+@org.springframework.test.context.TestPropertySource(properties = "thi360.vnpay.mode=MOCK")
+class AdminAttemptOpsIT extends ExhaustedGenerationFixture {
 
+    @Autowired private AttemptLifecycleService lifecycle;
     @Autowired private OutboxRelay outboxRelay;
     @Autowired private EssayGradeRepository essayGradeRepository;
-    @Autowired private EntitlementGrantService entitlementGrantService;
+    @Autowired private SecurityProperties security;
     @Autowired private QuestionSourcePort questionSourcePort;
 
     @BeforeEach
@@ -224,34 +231,32 @@ class AdminAttemptOpsIT extends AbstractAttemptDsIT {
         Attempt attempt = startAndAwaitOpen(student, UUID.randomUUID().toString(), grant.entitlementId(), null);
         UUID sessionId = claimSession(student, attempt.getId());
 
-        List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
-        assertThat(parts).hasSize(3);
-        // Finish part 1 & part 2 -> part 3 enters AWAITING_CHOICE
-        assertThat(performFinishPart(student, attempt.getId(), parts.get(0).getId(), sessionId,
-                new FinishPartRequest(List.of())).getResponse().getStatus()).isEqualTo(200);
-        assertThat(performFinishPart(student, attempt.getId(), parts.get(1).getId(), sessionId,
-                new FinishPartRequest(List.of())).getResponse().getStatus()).isEqualTo(200);
-
-        AttemptPart part3 = awaitPartState(parts.get(2).getId(), PartState.AWAITING_CHOICE);
-        // Simulate persistent generation failure on part 3
-        jdbc.update(
-                """
-                UPDATE attempt.attempt_part
-                SET state = 'GENERATION_FAILED',
-                    generation_tries = 3,
-                    generation_error = 'GENERATION_FAILED'
-                WHERE id = ?
-                """,
-                part3.getId());
+        UUID evidence = exhaustSelectedPart(student, attempt, sessionId);
+        AttemptPart part3 = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId()).get(2);
 
         assertThat(countEntitlementUsage(attempt.getId(), "RESERVED")).isEqualTo(1);
+        var detail = mockMvc.perform(get("/api/v1/admin/attempts/{id}", attempt.getId())
+                .with(asUser(operator, "ops", Permissions.ATTEMPT_VIEW))).andReturn();
+        assertThat(detail.getResponse().getStatus()).isEqualTo(200);
+        assertThat(json(detail).path("faultEvidenceId").asText()).isEqualTo(evidence.toString());
+        UUID firstFailure = attemptEventRepository.findByAttemptIdOrderByAtAscIdAsc(attempt.getId()).stream()
+                .filter(e -> e.getType() == AttemptEventType.GENERATION_FAILED).findFirst().orElseThrow().getId();
+        for (UUID invalid : List.of(firstFailure, UUID.randomUUID())) {
+            var rejected = mockMvc.perform(post("/api/v1/admin/attempts/{id}/fault", attempt.getId())
+                    .with(asUser(operator, "ops", Permissions.ATTEMPT_COMPENSATE))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsBytes(new FaultAttemptRequest("Fixture incident", invalid)))).andReturn();
+            assertThat(rejected.getResponse().getStatus()).isEqualTo(409);
+            assertThat(json(rejected).path("code").asText()).isEqualTo("ATTEMPT_FAULT_UNVERIFIED");
+            assertThat(attemptRepository.findById(attempt.getId()).orElseThrow().getFinishedAt()).isNull();
+        }
 
         MvcResult faultRes = mockMvc.perform(
                         post("/api/v1/admin/attempts/{id}/fault", attempt.getId())
                                 .with(asUser(operator, "ops", Permissions.ATTEMPT_COMPENSATE))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(
-                                        new FaultAttemptRequest("Lỗi sinh đề phần 3 kéo dài"))))
+                                        new FaultAttemptRequest("Lỗi sinh đề phần 3 kéo dài", evidence))))
                 .andReturn();
         assertThat(faultRes.getResponse().getStatus()).isEqualTo(200);
         JsonNode faultJson = json(faultRes);
@@ -261,6 +266,7 @@ class AdminAttemptOpsIT extends AbstractAttemptDsIT {
         Attempt closedAttempt = attemptRepository.findById(attempt.getId()).orElseThrow();
         assertThat(closedAttempt.getEndReason()).isEqualTo(EndReason.FAULT_CLOSED);
         assertThat(closedAttempt.getFaultFlag()).isEqualTo("SYSTEM_FAULT");
+        assertThat(closedAttempt.getFaultEvidenceId()).isEqualTo(evidence);
 
         AttemptPart skippedPart3 = attemptPartRepository.findById(part3.getId()).orElseThrow();
         assertThat(skippedPart3.getState()).isEqualTo(PartState.SKIPPED);
@@ -293,7 +299,7 @@ class AdminAttemptOpsIT extends AbstractAttemptDsIT {
                         post("/api/v1/admin/attempts/{id}/fault", attempt.getId())
                                 .with(asUser(operator, "ops", Permissions.ATTEMPT_COMPENSATE))
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(objectMapper.writeValueAsString(new FaultAttemptRequest("Lần 2"))))
+                                .content(objectMapper.writeValueAsString(new FaultAttemptRequest("Lần 2", evidence))))
                 .andReturn();
         assertThat(dupFault.getResponse().getStatus()).isEqualTo(409);
         assertThat(json(dupFault).path("code").asText()).isEqualTo("ATTEMPT_ALREADY_FAULTED");
@@ -303,12 +309,12 @@ class AdminAttemptOpsIT extends AbstractAttemptDsIT {
     void faultOnClosedAttemptKeepsResult() throws Exception {
         UUID student = createStudent("ops-fault-closed");
         UUID operator = createManager("ops-fault-closed-admin");
-        GrantOrderResult.Line grant = grant(student, "DS-HSA-PART-MATH-MINI", 2, List.of());
+        GrantOrderResult.Line grant = grant(student, "DS-HSA-FULL-MINI", 2, List.of());
         Attempt attempt = startAndAwaitOpen(student, UUID.randomUUID().toString(), grant.entitlementId(), null);
         UUID sessionId = claimSession(student, attempt.getId());
 
-        assertThat(performSubmit(student, attempt.getId(), UUID.randomUUID().toString(), sessionId,
-                new SubmitAttemptRequest(List.of())).getResponse().getStatus()).isEqualTo(200);
+        UUID evidence = exhaustSelectedPart(student, attempt, sessionId);
+        lifecycle.closeAttempt(attempt.getId(), EndReason.FAULT_CLOSED, mutableClock.instant());
         drainAllOutbox();
 
         Attempt before = attemptRepository.findById(attempt.getId()).orElseThrow();
@@ -321,7 +327,7 @@ class AdminAttemptOpsIT extends AbstractAttemptDsIT {
                         post("/api/v1/admin/attempts/{id}/fault", attempt.getId())
                                 .with(asUser(operator, "ops", Permissions.ATTEMPT_COMPENSATE))
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(objectMapper.writeValueAsString(new FaultAttemptRequest("Sự cố mạng"))))
+                                .content(objectMapper.writeValueAsString(new FaultAttemptRequest("Sự cố mạng", evidence))))
                 .andReturn();
         assertThat(res.getResponse().getStatus()).isEqualTo(200);
 
@@ -340,7 +346,7 @@ class AdminAttemptOpsIT extends AbstractAttemptDsIT {
                             post("/api/v1/admin/attempts/{id}/fault", openAttempt.getId())
                                     .with(asUser(operator, "ops", Permissions.ATTEMPT_COMPENSATE))
                                     .contentType(MediaType.APPLICATION_JSON)
-                                    .content(objectMapper.writeValueAsString(new FaultAttemptRequest("Thử"))))
+                                    .content(objectMapper.writeValueAsString(new FaultAttemptRequest("Thử", null))))
                     .andReturn();
             assertThat(rejected.getResponse().getStatus()).isEqualTo(409);
             assertThat(json(rejected).path("code").asText()).isEqualTo("ATTEMPT_FAULT_NOT_ALLOWED");
@@ -352,11 +358,11 @@ class AdminAttemptOpsIT extends AbstractAttemptDsIT {
     void compensateOnlyFaultedOnce() throws Exception {
         UUID student = createStudent("ops-comp-student");
         UUID operator = createManager("ops-comp-admin");
-        GrantOrderResult.Line grant = grant(student, "DS-HSA-PART-MATH-MINI", 1, List.of());
+        GrantOrderResult.Line grant = grant(student, "DS-HSA-FULL-MINI", 1, List.of());
         Attempt attempt = startAndAwaitOpen(student, UUID.randomUUID().toString(), grant.entitlementId(), null);
         UUID sessionId = claimSession(student, attempt.getId());
-        assertThat(performSubmit(student, attempt.getId(), UUID.randomUUID().toString(), sessionId,
-                new SubmitAttemptRequest(List.of())).getResponse().getStatus()).isEqualTo(200);
+        UUID evidence = exhaustSelectedPart(student, attempt, sessionId);
+        lifecycle.closeAttempt(attempt.getId(), EndReason.FAULT_CLOSED, mutableClock.instant());
         drainAllOutbox();
 
         // Unfaulted attempt -> 409 ATTEMPT_NOT_FAULTED
@@ -374,7 +380,7 @@ class AdminAttemptOpsIT extends AbstractAttemptDsIT {
         assertThat(mockMvc.perform(post("/api/v1/admin/attempts/{id}/fault", attempt.getId())
                         .with(asUser(operator, "ops", Permissions.ATTEMPT_COMPENSATE))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new FaultAttemptRequest("Lỗi hệ thống"))))
+                        .content(objectMapper.writeValueAsString(new FaultAttemptRequest("Lỗi hệ thống", evidence))))
                 .andReturn().getResponse().getStatus()).isEqualTo(200);
 
         // Compensate -> 200 + 1 COMPENSATION grant + COMPENSATED event + student result updated
@@ -424,18 +430,19 @@ class AdminAttemptOpsIT extends AbstractAttemptDsIT {
 
         // Concurrent two-key race on a fresh faulted attempt -> only one succeeds
         UUID studentRace = createStudent("ops-comp-race");
-        GrantOrderResult.Line raceGrant = grant(studentRace, "DS-HSA-PART-MATH-MINI", 1, List.of());
+        GrantOrderResult.Line raceGrant = grant(studentRace, "DS-HSA-FULL-MINI", 1, List.of());
         Attempt raceAttempt = startAndAwaitOpen(studentRace, UUID.randomUUID().toString(), raceGrant.entitlementId(), null);
         UUID raceSession = claimSession(studentRace, raceAttempt.getId());
-        assertThat(performSubmit(studentRace, raceAttempt.getId(), UUID.randomUUID().toString(), raceSession,
-                new SubmitAttemptRequest(List.of())).getResponse().getStatus()).isEqualTo(200);
+        UUID raceEvidence = exhaustSelectedPart(studentRace, raceAttempt, raceSession);
+        lifecycle.closeAttempt(raceAttempt.getId(), EndReason.FAULT_CLOSED, mutableClock.instant());
         drainAllOutbox();
         assertThat(mockMvc.perform(post("/api/v1/admin/attempts/{id}/fault", raceAttempt.getId())
                         .with(asUser(operator, "ops", Permissions.ATTEMPT_COMPENSATE))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new FaultAttemptRequest("Fault race"))))
+                        .content(objectMapper.writeValueAsString(new FaultAttemptRequest("Fault race", raceEvidence))))
                 .andReturn().getResponse().getStatus()).isEqualTo(200);
 
+        UUID secondOperator = createManager("ops-comp-race-second");
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             CountDownLatch ready = new CountDownLatch(2);
@@ -454,7 +461,7 @@ class AdminAttemptOpsIT extends AbstractAttemptDsIT {
                 ready.countDown();
                 go.await();
                 return mockMvc.perform(post("/api/v1/admin/attempts/{id}/compensate", raceAttempt.getId())
-                                .with(asUser(operator, "ops", Permissions.ATTEMPT_COMPENSATE))
+                                .with(asUser(secondOperator, "ops2", Permissions.ATTEMPT_COMPENSATE))
                                 .header("Idempotency-Key", UUID.randomUUID().toString())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(new CompensateAttemptRequest("Race 2"))))
@@ -483,16 +490,16 @@ class AdminAttemptOpsIT extends AbstractAttemptDsIT {
     void compensateReplay() throws Exception {
         UUID student = createStudent("ops-replay-student");
         UUID operator = createManager("ops-replay-admin");
-        GrantOrderResult.Line grant = grant(student, "DS-HSA-PART-MATH-MINI", 1, List.of());
+        GrantOrderResult.Line grant = grant(student, "DS-HSA-FULL-MINI", 1, List.of());
         Attempt attempt = startAndAwaitOpen(student, UUID.randomUUID().toString(), grant.entitlementId(), null);
         UUID sessionId = claimSession(student, attempt.getId());
-        assertThat(performSubmit(student, attempt.getId(), UUID.randomUUID().toString(), sessionId,
-                new SubmitAttemptRequest(List.of())).getResponse().getStatus()).isEqualTo(200);
+        UUID evidence = exhaustSelectedPart(student, attempt, sessionId);
+        lifecycle.closeAttempt(attempt.getId(), EndReason.FAULT_CLOSED, mutableClock.instant());
         drainAllOutbox();
         assertThat(mockMvc.perform(post("/api/v1/admin/attempts/{id}/fault", attempt.getId())
                         .with(asUser(operator, "ops", Permissions.ATTEMPT_COMPENSATE))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new FaultAttemptRequest("Fault"))))
+                        .content(objectMapper.writeValueAsString(new FaultAttemptRequest("Fault", evidence))))
                 .andReturn().getResponse().getStatus()).isEqualTo(200);
 
         // Missing Idempotency-Key -> 400 IDEMPOTENCY_KEY_REQUIRED
@@ -542,31 +549,64 @@ class AdminAttemptOpsIT extends AbstractAttemptDsIT {
     void compensateRefundedGrant() throws Exception {
         UUID student = createStudent("ops-refunded-student");
         UUID operator = createManager("ops-refunded-admin");
-        GrantOrderResult.Line grant = grant(student, "DS-HSA-PART-MATH-MINI", 1, List.of());
+        GrantOrderResult.Line grant = grant(student, "DS-HSA-FULL-MINI", 1, List.of());
         Attempt attempt = startAndAwaitOpen(student, UUID.randomUUID().toString(), grant.entitlementId(), null);
         UUID sessionId = claimSession(student, attempt.getId());
-        assertThat(performSubmit(student, attempt.getId(), UUID.randomUUID().toString(), sessionId,
-                new SubmitAttemptRequest(List.of())).getResponse().getStatus()).isEqualTo(200);
+        UUID evidence = exhaustSelectedPart(student, attempt, sessionId);
+        lifecycle.closeAttempt(attempt.getId(), EndReason.FAULT_CLOSED, mutableClock.instant());
         drainAllOutbox();
 
         assertThat(mockMvc.perform(post("/api/v1/admin/attempts/{id}/fault", attempt.getId())
                         .with(asUser(operator, "ops", Permissions.ATTEMPT_COMPENSATE))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new FaultAttemptRequest("Fault before refund"))))
+                        .content(objectMapper.writeValueAsString(new FaultAttemptRequest("Fault before refund", evidence))))
                 .andReturn().getResponse().getStatus()).isEqualTo(200);
 
-        // Refund the source grant
-        entitlementGrantService.revokeUnused(grant.grantId());
+        var source = new VerifiedRefundClaimFixture(jdbc, objectMapper, mockMvc, security.adminOrigins().getFirst());
+        try {
+            refundSourceOrder(grant.grantId(), createManager("refund-operator"), source);
 
-        MvcResult res = mockMvc.perform(
-                        post("/api/v1/admin/attempts/{id}/compensate", attempt.getId())
-                                .with(asUser(operator, "ops", Permissions.ATTEMPT_COMPENSATE))
-                                .header("Idempotency-Key", UUID.randomUUID().toString())
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(objectMapper.writeValueAsString(new CompensateAttemptRequest("Cố bù sau hoàn"))))
-                .andReturn();
-        assertThat(res.getResponse().getStatus()).isEqualTo(409);
-        assertThat(json(res).path("code").asText()).isEqualTo("GRANT_REFUNDED");
+            MvcResult res = mockMvc.perform(
+                            post("/api/v1/admin/attempts/{id}/compensate", attempt.getId())
+                                    .with(asUser(operator, "ops", Permissions.ATTEMPT_COMPENSATE))
+                                    .header("Idempotency-Key", UUID.randomUUID().toString())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(objectMapper.writeValueAsString(new CompensateAttemptRequest("Cố bù sau hoàn"))))
+                    .andReturn();
+            assertThat(res.getResponse().getStatus()).isEqualTo(409);
+            assertThat(json(res).path("code").asText()).isEqualTo("GRANT_REFUNDED");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM commerce.entitlement_grant WHERE compensation_attempt_id=?",
+                    Integer.class, attempt.getId())).isZero();
+        } finally {
+            source.cleanup();
+        }
+    }
+
+    /** The purchase already supplied the grant used by the attempt. Refund that exact captured payment via MONEY. */
+    private void refundSourceOrder(UUID grantId, UUID refundOperator, VerifiedRefundClaimFixture source) throws Exception {
+        var captured = CapturedFaultPayment.forGrant(jdbc, grantId);
+        String code = captured.code();
+        long amount = captured.amount();
+        UUID payment = captured.id();
+        var staff = asUser(refundOperator, "refund-ops", Permissions.ORDER_REFUND, Permissions.ORDER_VIEW);
+        String origin = security.adminOrigins().getFirst();
+        var body = new java.util.LinkedHashMap<String, Object>(Map.of("kind", "API", "amountVnd", amount,
+                "reason", "Verified generation failure", "verifiedSystemError", true));
+        String route = "/api/v1/admin/orders/{code}/payments/{payment}/refunds";
+        mockMvc.perform(post(route, code, payment).with(staff).header("Origin", origin)
+                        .header("Idempotency-Key", UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(body)))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("REFUND_SYSTEM_ERROR_NOT_VERIFIED"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM commerce.refund WHERE payment_id=?", Integer.class, payment)).isZero();
+        UUID decision = source.first(code, payment, amount, staff);
+        body.put("decisionId", decision);
+        mockMvc.perform(post(route, code, payment).with(staff).header("Origin", origin)
+                        .header("Idempotency-Key", UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(body)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.decisionId").value(decision.toString()))
+                .andExpect(jsonPath("$.paymentId").value(payment.toString())).andExpect(jsonPath("$.state").value("SUCCEEDED"));
+        assertThat(jdbc.queryForObject("SELECT state FROM commerce.purchase_order WHERE id=?", String.class,
+                captured.orderId())).isEqualTo("REFUNDED");
     }
 
     @Test

@@ -1,8 +1,11 @@
 import {
+  ChartColumn,
   ClipboardCheck,
   ClipboardList,
   FileQuestion,
   GraduationCap,
+  Headset,
+  History,
   LayoutDashboard,
   List,
   Package,
@@ -27,15 +30,18 @@ import { hasPermission, type PermissionRequirement } from "@/features/session/pe
  * Ẩn mục theo quyền chỉ để tiện dùng; backend mới là nơi chặn.
  */
 
-export interface NavItem {
-  id: string;
+export type OperationId = "desk" | "reports" | "journal";
+
+type NavIdentity = { scoped: true; id: OperationId } | { scoped?: false; id: string };
+
+export type NavItem = NavIdentity & {
   href: string;
   icon: LucideIcon;
   /** Mã quyền hoặc danh sách "có một trong các mã". `null`: mọi người dùng trang quản trị đều thấy. */
   permission: PermissionRequirement | null;
   /** Đặt `true` cho mục không hiện thành thẻ lối tắt (chính trang Bảng điều khiển). */
   excludeFromShortcuts?: boolean;
-}
+};
 
 export interface NavGroup {
   id: string;
@@ -136,8 +142,16 @@ export const NAVIGATION: readonly NavGroup[] = [
     ],
   },
   {
+    id: "operations",
+    items: [
+      { id: "desk", scoped: true, href: "/support", icon: Headset, permission: "SUPPORT.VIEW" },
+      { id: "reports", scoped: true, href: "/reports", icon: ChartColumn, permission: "REPORT.VIEW" },
+    ],
+  },
+  {
     id: "system",
     items: [
+      { id: "journal", scoped: true, href: "/audit", icon: History, permission: "AUDIT.VIEW" },
       {
         id: "rbac",
         href: "/rbac",
@@ -160,9 +174,17 @@ export const NAVIGATION: readonly NavGroup[] = [
  */
 export const HIDDEN_NAV_ITEMS: readonly string[] = [];
 
-/** Hiện khi người dùng có quyền (mục không có quyền: mọi người dùng thấy). */
-function isVisible(item: NavItem, granted: ReadonlySet<string>): boolean {
-  return item.permission === null || hasPermission(granted, item.permission);
+/** Intersection of mounted routes and the current server-confirmed read scopes. */
+interface OperationAccess {
+  readonly entries: ReadonlySet<OperationId>;
+  readonly permissions: ReadonlySet<string>;
+}
+
+function isVisible(item: NavItem, granted: ReadonlySet<string>, entries?: ReadonlySet<OperationId>) {
+  return (
+    (!item.scoped || entries?.has(item.id) === true) &&
+    (item.permission === null || hasPermission(granted, item.permission))
+  );
 }
 
 /**
@@ -173,18 +195,23 @@ export function filterNavigation(
   groups: readonly NavGroup[],
   granted: ReadonlySet<string>,
   hiddenItems: readonly string[] = HIDDEN_NAV_ITEMS,
+  entries?: ReadonlySet<OperationId>,
 ): NavGroup[] {
   return groups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => !hiddenItems.includes(item.id) && isVisible(item, granted)),
+      items: group.items.filter((item) => !hiddenItems.includes(item.id) && isVisible(item, granted, entries)),
     }))
     .filter((group) => group.items.length > 0);
 }
 
 /** Các mục hiện thành thẻ lối tắt, đã lọc theo quyền, giữ thứ tự menu. */
-export function shortcutItems(groups: readonly NavGroup[], granted: ReadonlySet<string>): NavItem[] {
-  return filterNavigation(groups, granted)
+export function shortcutItems(
+  groups: readonly NavGroup[],
+  granted: ReadonlySet<string>,
+  entries?: ReadonlySet<OperationId>,
+): NavItem[] {
+  return filterNavigation(groups, granted, HIDDEN_NAV_ITEMS, entries)
     .flatMap((group) => group.items)
     .filter((item) => !item.excludeFromShortcuts);
 }
@@ -203,10 +230,12 @@ export interface BreadcrumbTrail {
 export function resolveBreadcrumb(
   groups: readonly NavGroup[],
   pathname: string,
+  access?: OperationAccess,
 ): BreadcrumbTrail | null {
   let best: BreadcrumbTrail | null = null;
   for (const group of groups) {
     for (const item of group.items) {
+      if (item.scoped && (!access || !isVisible(item, access.permissions, access.entries))) continue;
       if (!isActivePath(item, pathname)) continue;
       if (!best || item.href.length > best.item.href.length) best = { group, item };
     }

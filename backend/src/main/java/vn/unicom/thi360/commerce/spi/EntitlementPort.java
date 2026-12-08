@@ -56,6 +56,12 @@ public interface EntitlementPort {
     EntitlementBenefits reserve(UUID userId, UUID entitlementId, UUID attemptId);
 
     /**
+     * Reserves like {@link #reserve}, checking the preparation token first. Without a token, an ambiguous
+     * selection fails with {@code PREPARATION_STALE} before anything is reserved.
+     */
+    EntitlementBenefits reservePrepared(UUID userId, UUID entitlementId, UUID attemptId, String preparationToken);
+
+    /**
      * Marks the reserved attempt as used; called when the attempt ends, for any
      * end reason of the attempt spec (submitted, time up, choice timeout,
      * fault-closed).

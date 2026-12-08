@@ -56,15 +56,19 @@ class RefundManualIT extends AbstractIntegrationTest {
     private VnpayGateway vnpayGateway;
 
     private CommerceTestFixtures fixtures;
+    private VerifiedRefundClaimFixture claims;
+    private final Map<UUID,UUID> prepared = new java.util.HashMap<>();
 
     @BeforeEach
     void setUp() {
         Mockito.reset(vnpayGateway);
+        claims = new VerifiedRefundClaimFixture(jdbc, mapper, mockMvc, securityProperties.adminOrigins().getFirst());
         fixtures = new CommerceTestFixtures(jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport);
     }
 
     @AfterEach
     void tearDown() {
+        claims.cleanup();
         Mockito.reset(vnpayGateway);
         jdbc.update("DELETE FROM commerce.refund");
         fixtures.cleanup();
@@ -109,6 +113,7 @@ class RefundManualIT extends AbstractIntegrationTest {
                                 "evidenceRef", "VNPAY-TICKET-2026-01"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("FAILED"))
+                .andExpect(jsonPath("$.verifiedGatewayDecline").value(false))
                 .andExpect(jsonPath("$.markFailedEvidence").value("VNPAY-TICKET-2026-01"));
 
         while (outboxRelay.relayBatch() > 0) {
@@ -152,19 +157,26 @@ class RefundManualIT extends AbstractIntegrationTest {
         assertThat(fulfillmentService.fulfill(order.id())).isTrue();
 
         UUID adminId = UUID.randomUUID();
+        UUID decision = claims.first(order.code(), payment.id(), 200_000L, asUser(adminId, "ops-admin", Permissions.ORDER_REFUND));
+        prepared.put(payment.id(), decision);
         // Chưa từng có yêu cầu API FAILED -> 409 REFUND_MANUAL_REQUIRES_FAILED_API.
         mockMvc.perform(post("/api/v1/admin/orders/" + order.code() + "/payments/" + payment.id() + "/refunds")
                         .with(asUser(adminId, "ops-admin", Permissions.ORDER_REFUND))
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
                         .header("Idempotency-Key", "man-no-fail-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(200_000L, "MANUAL", "Thu cong som", true, "VCB-001")))
+                        .content(refundBody(200_000L, "MANUAL", "Thu cong som", decision, "VCB-001")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("REFUND_MANUAL_REQUIRES_FAILED_API"));
 
         // Ghi nhận 1 lần API FAILED (mã 91).
         doReturn(refundResult("91", "09", payment.txnRef(), 200_000L, "90040021")).when(vnpayGateway).refund(any());
         createRefund(adminId, order.code(), payment.id(), 200_000L, "API", "API bi 91", null, "FAILED");
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                        "/api/v1/admin/orders/" + order.code()).with(asUser(adminId, "ops-view", Permissions.ORDER_VIEW)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payments[0].refunds[0].decisionId").value(decision.toString()))
+                .andExpect(jsonPath("$.payments[0].refunds[0].verifiedGatewayDecline").value(true));
 
         // Ghi nhận MANUAL với reason trống/null hoặc externalRef > 200 ký tự -> 400 VALIDATION_FAILED bản địa hóa.
         mockMvc.perform(post("/api/v1/admin/orders/" + order.code() + "/payments/" + payment.id() + "/refunds")
@@ -172,7 +184,7 @@ class RefundManualIT extends AbstractIntegrationTest {
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
                         .header("Idempotency-Key", "man-blank-rsn-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(200_000L, "MANUAL", "   ", true, "VCB-001")))
+                        .content(refundBody(200_000L, "MANUAL", "   ", decision, "VCB-001")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 
@@ -181,7 +193,7 @@ class RefundManualIT extends AbstractIntegrationTest {
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
                         .header("Idempotency-Key", "man-null-rsn-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(200_000L, "MANUAL", null, true, "VCB-001")))
+                        .content(refundBody(200_000L, "MANUAL", null, decision, "VCB-001")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 
@@ -190,7 +202,7 @@ class RefundManualIT extends AbstractIntegrationTest {
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
                         .header("Idempotency-Key", "man-long-ref-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(200_000L, "MANUAL", "Chung tu qua dai", true, "X".repeat(201))))
+                        .content(refundBody(200_000L, "MANUAL", "Chung tu qua dai", decision, "X".repeat(201))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("externalRef"))
@@ -202,7 +214,7 @@ class RefundManualIT extends AbstractIntegrationTest {
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
                         .header("Idempotency-Key", "man-no-ref-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(200_000L, "MANUAL", "Thieu ma chung tu", true, "   ")))
+                        .content(refundBody(200_000L, "MANUAL", "Thieu ma chung tu", decision, "   ")))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("REFUND_EXTERNAL_REF_REQUIRED"));
 
@@ -241,6 +253,7 @@ class RefundManualIT extends AbstractIntegrationTest {
         doReturn(refundResult("91", "09", p1.txnRef(), 200_000L, "90040031")).when(vnpayGateway).refund(any());
         createRefund(adminId, order1.code(), p1.id(), 200_000L, "API", "Lan 1 fail 91", null, "FAILED");
 
+        UUID original1 = claims.latest(p1.id());
         doThrow(new RuntimeException("Timeout")).when(vnpayGateway).refund(any());
         createRefund(adminId, order1.code(), p1.id(), 200_000L, "API", "Lan 2 unknown", null, "UNKNOWN");
 
@@ -249,7 +262,7 @@ class RefundManualIT extends AbstractIntegrationTest {
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
                         .header("Idempotency-Key", "man-blk-unk-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(200_000L, "MANUAL", "Thu cong khi con UNKNOWN", true, "VCB-888")))
+                        .content(refundBody(200_000L, "MANUAL", "Thu cong khi con UNKNOWN", original1, "VCB-888")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("REFUND_ACTIVE_EXISTS"));
 
@@ -260,6 +273,7 @@ class RefundManualIT extends AbstractIntegrationTest {
         doReturn(refundResult("91", "09", p2.txnRef(), 200_000L, "90040032")).when(vnpayGateway).refund(any());
         createRefund(adminId, order2.code(), p2.id(), 200_000L, "API", "Lan 1 fail 91", null, "FAILED");
 
+        UUID original2 = claims.latest(p2.id());
         doReturn(refundResult("94", "", p2.txnRef(), 200_000L, "90040032")).when(vnpayGateway).refund(any());
         createRefund(adminId, order2.code(), p2.id(), 200_000L, "API", "Lan 2 processing", null, "PROCESSING");
 
@@ -268,7 +282,7 @@ class RefundManualIT extends AbstractIntegrationTest {
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
                         .header("Idempotency-Key", "man-blk-proc-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(200_000L, "MANUAL", "Thu cong khi con PROCESSING", true, "VCB-999")))
+                        .content(refundBody(200_000L, "MANUAL", "Thu cong khi con PROCESSING", original2, "VCB-999")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("REFUND_ACTIVE_EXISTS"));
     }
@@ -288,12 +302,20 @@ class RefundManualIT extends AbstractIntegrationTest {
     private String createRefund(
             UUID adminId, String orderCode, UUID paymentId, long amountVnd, String kind,
             String reason, String externalRef, String expectedState) throws Exception {
+        boolean manual = "MANUAL".equals(kind);
+        UUID decision = prepared.remove(paymentId);
+        if (manual) {
+            decision = claims.latest(paymentId);
+            claims.settlement(decision, externalRef, amountVnd);
+        } else if (decision == null) {
+            decision = claims.next(orderCode, paymentId, amountVnd, asUser(adminId, "ops-admin", Permissions.ORDER_REFUND));
+        }
         String raw = mockMvc.perform(post("/api/v1/admin/orders/" + orderCode + "/payments/" + paymentId + "/refunds")
                         .with(asUser(adminId, "ops-admin", Permissions.ORDER_REFUND))
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
                         .header("Idempotency-Key", "man-cr-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(amountVnd, kind, reason, true, externalRef)))
+                        .content(refundBody(amountVnd, kind, reason, decision, externalRef)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.state").value(expectedState))
                 .andReturn()
@@ -303,13 +325,14 @@ class RefundManualIT extends AbstractIntegrationTest {
     }
 
     private String refundBody(
-            long amountVnd, String kind, String reason, boolean verifiedSystemError, String externalRef)
+            long amountVnd, String kind, String reason, UUID decision, String externalRef)
             throws Exception {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("amountVnd", amountVnd);
         payload.put("kind", kind);
         payload.put("reason", reason);
-        payload.put("verifiedSystemError", verifiedSystemError);
+        payload.put("decisionId", decision);
+        if ("MANUAL".equals(kind)) payload.put("confirmManualSettlement", true);
         if (externalRef != null) {
             payload.put("externalRef", externalRef);
         }

@@ -134,6 +134,7 @@ class AttemptResultServiceUnitTest {
         service = new AttemptResultService(
                 accessGate,
                 attemptGuard,
+                mock(vn.unicom.thi360.attempt.infrastructure.AttemptRepository.class),
                 attemptPartRepository,
                 attemptItemRepository,
                 attemptEventRepository,

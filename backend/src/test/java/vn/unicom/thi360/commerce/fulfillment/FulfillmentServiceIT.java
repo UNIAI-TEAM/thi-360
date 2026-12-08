@@ -16,15 +16,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.entitlement.application.EntitlementGrantService;
 import vn.unicom.thi360.commerce.fulfillment.application.FulfillmentService;
 import vn.unicom.thi360.commerce.fulfillment.application.RefundProgress;
-import vn.unicom.thi360.commerce.order.domain.OrderState;
-import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
 import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService;
 import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService.ReserveRequest;
 import vn.unicom.thi360.commerce.promotion.domain.DiscountType;
@@ -47,7 +44,7 @@ class FulfillmentServiceIT extends AbstractIntegrationTest {
     @Autowired private FulfillmentService fulfillmentService;
     @Autowired private OutboxRelay outboxRelay;
 
-    @MockitoBean
+    @MockitoSpyBean
     private RefundProgress refundProgress;
 
     @MockitoSpyBean
@@ -71,8 +68,7 @@ class FulfillmentServiceIT extends AbstractIntegrationTest {
         var p1 = fixtures.insertOnSaleProduct("HSA", 200_000L, 4);
         var p2 = fixtures.insertOnSaleProduct("QDA", 200_000L, 2);
 
-        var okOrder = fixtures.insertStubOrder(
-                buyer, p1, OrderState.PAID, PaymentMethod.VNPAY, 200_000L, null, Instant.now());
+        var okOrder = fixtures.insertPaidOrder(buyer, p1, 200_000L, Instant.now());
         when(refundProgress.hasNonRejectedRefund(okOrder.id())).thenReturn(false);
 
         assertThat(fulfillmentService.fulfill(okOrder.id())).isTrue();
@@ -88,8 +84,7 @@ class FulfillmentServiceIT extends AbstractIntegrationTest {
                 .isEqualTo(1);
 
         // Đơn đang có refund chưa bị từ chối -> bỏ qua, giữ PAID.
-        var refundOrder = fixtures.insertStubOrder(
-                buyer, p2, OrderState.PAID, PaymentMethod.VNPAY, 200_000L, null, Instant.now());
+        var refundOrder = fixtures.insertPaidOrder(buyer, p2, 200_000L, Instant.now());
         when(refundProgress.hasNonRejectedRefund(refundOrder.id())).thenReturn(true);
         assertThat(fulfillmentService.fulfill(refundOrder.id())).isFalse();
         assertThat(jdbc.queryForObject("SELECT state FROM commerce.purchase_order WHERE id = ?", String.class, refundOrder.id()))
@@ -129,8 +124,7 @@ class FulfillmentServiceIT extends AbstractIntegrationTest {
                 5, PromotionScope.ALL);
 
         // AC-29: đơn PAID mang RESERVED promotion_redemption cùng option_codes, benefits, result_view đầy đủ.
-        var order1 = fixtures.insertStubOrder(
-                buyer, product, OrderState.PAID, PaymentMethod.VNPAY, 150_000L, null, Instant.now());
+        var order1 = fixtures.insertPaidOrder(buyer, product, 150_000L, Instant.now());
         jdbc.update("""
                 UPDATE commerce.purchase_order
                 SET promotion_id = ?, promotion_discount_vnd = 50000, discount_applied = 'PROMOTION_ONLY',
@@ -184,8 +178,7 @@ class FulfillmentServiceIT extends AbstractIntegrationTest {
                 .isEqualTo(1);
 
         // AC-40: mua thêm lần thứ 2 cùng (buyer, product) giữ nguyên 1 dòng entitlement với attempts_total cộng dồn và 2 grant.
-        var order2 = fixtures.insertStubOrder(
-                buyer, product, OrderState.PAID, PaymentMethod.VNPAY, 200_000L, null, Instant.now());
+        var order2 = fixtures.insertPaidOrder(buyer, product, 200_000L, Instant.now());
         jdbc.update("UPDATE commerce.purchase_order SET attempts_granted = 3 WHERE id = ?", order2.id());
         jdbc.update("UPDATE commerce.purchase_order_item SET attempts_granted = 3 WHERE order_id = ?", order2.id());
 

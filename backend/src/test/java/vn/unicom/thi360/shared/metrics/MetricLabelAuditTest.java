@@ -2,6 +2,7 @@ package vn.unicom.thi360.shared.metrics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -10,6 +11,24 @@ class MetricLabelAuditTest {
     /** Dòng thật của runner GitHub (Temurin 21.0.13.1) làm MetricsListenerIT đỏ trên CI. */
     private static final String JVM_INFO_FOUR_PART_VERSION =
             "jvm_info{runtime=\"OpenJDK Runtime Environment\",vendor=\"Eclipse Adoptium\",version=\"21.0.13.1+2-LTS\"} 1";
+
+    @Test
+    void tomcatConnectorNamesHideBoundAddressesAndKeepDistinctPorts() {
+        var meters = new SimpleMeterRegistry();
+        try {
+            meters.config().meterFilter(new MeterFilters().redactTomcatConnectorAddress());
+            String metric = "tomcat.threads.busy";
+            var first = meters.counter(metric, "name", "http-nio-127.0.0.1-auto-2");
+            var second = meters.counter(metric, "name", "http-nio-127.0.0.1-8080");
+            var unbound = meters.counter(metric, "name", "http-nio-auto-3");
+            assertThat(first.getId().getTag("name")).isEqualTo("http-nio-auto-2");
+            assertThat(second.getId().getTag("name")).isEqualTo("http-nio-8080");
+            assertThat(unbound.getId().getTag("name")).isEqualTo("http-nio-auto-3");
+            assertThat(meters.get(metric).counters()).hasSize(3);
+        } finally {
+            meters.close();
+        }
+    }
 
     @Test
     void jvmBuildVersionThatLooksLikeIpv4IsNotAnAddress() {

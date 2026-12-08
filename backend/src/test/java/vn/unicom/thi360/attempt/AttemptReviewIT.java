@@ -26,7 +26,6 @@ import vn.unicom.thi360.attempt.domain.AnswerValue;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
 import vn.unicom.thi360.attempt.domain.AttemptPart;
-import vn.unicom.thi360.attempt.domain.ItemOutcome;
 import vn.unicom.thi360.commerce.entitlement.application.GrantOrderResult;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.questionbank.api.BulkQuestionStatusRequest;
@@ -267,9 +266,7 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
                     .isEqualTo("/api/v1/me/attempts/" + attempt.getId() + "/assets/" + attAssetId);
         } finally {
             AttemptTestFixtures.cleanupSyntheticQuestions(jdbc, createdQuestions);
-            for (UUID assetId : createdAssets) {
-                jdbc.update("DELETE FROM questionbank.question_asset WHERE id = ?", assetId);
-            }
+            createdAssets.forEach(id -> AttemptTestFixtures.cleanupSyntheticAsset(jdbc, objectStorage, id));
         }
     }
 

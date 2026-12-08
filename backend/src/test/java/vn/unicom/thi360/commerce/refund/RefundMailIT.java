@@ -54,15 +54,18 @@ class RefundMailIT extends AbstractIntegrationTest {
     private VnpayGateway vnpayGateway;
 
     private CommerceTestFixtures fixtures;
+    private VerifiedRefundClaimFixture claims;
 
     @BeforeEach
     void setUp() {
         Mockito.reset(vnpayGateway);
+        claims = new VerifiedRefundClaimFixture(jdbc, mapper, mockMvc, securityProperties.adminOrigins().getFirst());
         fixtures = new CommerceTestFixtures(jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport);
     }
 
     @AfterEach
     void tearDown() {
+        claims.cleanup();
         Mockito.reset(vnpayGateway);
         jdbc.update("DELETE FROM commerce.refund");
         fixtures.cleanup();
@@ -166,7 +169,14 @@ class RefundMailIT extends AbstractIntegrationTest {
         body.put("amountVnd", amountVnd);
         body.put("kind", kind);
         body.put("reason", "Kiem tra thu hoan tien");
-        body.put("verifiedSystemError", true);
+        boolean manual = "MANUAL".equals(kind);
+        UUID decision = manual ? claims.latest(paymentId) : claims.first(orderCode, paymentId, amountVnd,
+                asUser(adminId, "ops-admin", Permissions.ORDER_REFUND));
+        body.put("decisionId", decision);
+        if (manual) {
+            claims.settlement(decision, externalRef, amountVnd);
+            body.put("confirmManualSettlement", true);
+        }
         if (externalRef != null) {
             body.put("externalRef", externalRef);
         }

@@ -3,10 +3,8 @@ package vn.unicom.thi360.commerce.entitlement.access.application;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -17,7 +15,6 @@ import java.util.UUID;
 import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,8 +29,9 @@ import vn.unicom.thi360.commerce.entitlement.access.domain.ExamAccessState;
 import vn.unicom.thi360.commerce.entitlement.access.domain.MyExamAction;
 import vn.unicom.thi360.commerce.entitlement.access.infrastructure.ExamAccessReadRepository;
 import vn.unicom.thi360.commerce.entitlement.access.infrastructure.ExamAccessReadRepository.EntitlementRow;
-import vn.unicom.thi360.commerce.entitlement.access.infrastructure.ExamAccessReadRepository.GrantOptions;
 import vn.unicom.thi360.commerce.entitlement.access.infrastructure.ExamAccessReadRepository.ProductRef;
+import vn.unicom.thi360.commerce.entitlement.application.GrantStartWindowResolver;
+import vn.unicom.thi360.commerce.entitlement.application.GrantStartWindowResolver.Selection;
 import vn.unicom.thi360.commerce.spi.AttemptStatusProvider;
 import vn.unicom.thi360.commerce.spi.AttemptStatusProvider.OpenAttempt;
 import vn.unicom.thi360.commerce.spi.AttemptStatusProvider.ResultAttempt;
@@ -66,6 +64,7 @@ public class MyExamsService {
     private static final String SUBJECT_GROUP = "SUBJECT";
 
     private final ExamAccessReadRepository repository;
+    private final GrantStartWindowResolver grantSelection;
     private final PendingOrderLookup pendingOrders;
     private final AttemptStatusSource attempts;
     private final PublishedExamPort exams;
@@ -75,16 +74,7 @@ public class MyExamsService {
 
     public MyExamsService(
             ExamAccessReadRepository repository,
-            PendingOrderLookup pendingOrders,
-            AttemptStatusSource attempts,
-            PublishedExamPort exams,
-            ObjectMapper mapper) {
-        this(repository, pendingOrders, attempts, exams, mapper, EmptyClassroomLookup.INSTANCE, null);
-    }
-
-    @Autowired
-    public MyExamsService(
-            ExamAccessReadRepository repository,
+            GrantStartWindowResolver grantSelection,
             PendingOrderLookup pendingOrders,
             AttemptStatusSource attempts,
             PublishedExamPort exams,
@@ -92,6 +82,7 @@ public class MyExamsService {
             ClassroomLookupPort classrooms,
             CatalogLookup catalog) {
         this.repository = repository;
+        this.grantSelection = grantSelection;
         this.pendingOrders = pendingOrders;
         this.attempts = attempts;
         this.exams = exams;
@@ -122,8 +113,8 @@ public class MyExamsService {
 
         Map<UUID, ProductRef> products = new HashMap<>();
         repository.findProductsByExamIds(examIds).forEach(p -> products.put(p.examId(), p));
-        Map<UUID, List<GrantOptions>> grants =
-                repository.findGrantOptions(entitlements.stream().map(EntitlementRow::id).toList());
+        Map<UUID, Selection> grants =
+                grantSelection.selections(userId, entitlements.stream().map(EntitlementRow::id).toList());
         Map<UUID, String> pendingByExam = new HashMap<>();
         pending.forEach(p -> pendingByExam.putIfAbsent(p.examId(), p.orderCode()));
         Map<UUID, List<MyExamBundleRef>> bundlesByExam = repository.findPurchasedBundlesByUser(userId);
@@ -181,7 +172,7 @@ public class MyExamsService {
             cards.add(card(
                     meta,
                     entitlement,
-                    rangeGrant(grants.getOrDefault(entitlement.id(), List.of())),
+                    grants.get(entitlement.id()),
                     open,
                     result,
                     pendingOrderCode,
@@ -195,7 +186,7 @@ public class MyExamsService {
     private MyExamCard card(
             CardMeta meta,
             EntitlementRow entitlement,
-            Set<String> grantOptionCodes,
+            Selection selection,
             OpenAttempt open,
             ResultAttempt result,
             String pendingOrderCode,
@@ -204,7 +195,7 @@ public class MyExamsService {
             Function<UUID, Optional<ServingExam>> serving) {
         boolean hasEntitlement = entitlement != null;
         boolean isClass = hasEntitlement && "CLASS".equals(entitlement.source());
-        int attemptsLeft = hasEntitlement ? entitlement.attemptsLeft() : 0;
+        int attemptsLeft = selection == null ? 0 : selection.attemptsLeft();
         ExamAccessState state = ExamAccessState.of(hasEntitlement, attemptsLeft, open != null,
                 pendingOrderCode != null && !hasEntitlement);
         boolean hasHistory = open != null || result != null
@@ -215,7 +206,7 @@ public class MyExamsService {
         IntRange minutes = meta.durationMinutes();
         Optional<ServingExam> servingExam = serving.apply(meta.examId());
         if (servingExam.isPresent()) {
-            List<ServingPath> paths = eligiblePaths(servingExam.get().servingPaths(), grantOptionCodes);
+            List<ServingPath> paths = eligiblePaths(servingExam.get().servingPaths(), selection == null ? null : Set.copyOf(selection.cardOptions()));
             // Nothing the buyer can be given (E25): no range, and not the public catalog range either.
             questions = paths.isEmpty() ? null : orElse(range(paths, ServingPath::questionCount), questions);
             minutes = paths.isEmpty() ? null : orElse(range(paths, ServingPath::durationMinutes), minutes);
@@ -343,21 +334,6 @@ public class MyExamsService {
     }
 
     /**
-     * The option codes of the grant whose serving paths the card shows (LT 5.1, E21): the oldest grant that still has
-     * a usable attempt — the FIFO grant {@code prepare} takes the next attempt from, never a union of the usable
-     * grants; when none has one left, the newest grant (the last purchase is what a top-up adds to). A grant without
-     * option codes serves every path; an entitlement without grants serves none.
-     */
-    private static Set<String> rangeGrant(List<GrantOptions> grants) {
-        for (GrantOptions grant : grants) {
-            if (grant.usable()) {
-                return grant.optionCodes();
-            }
-        }
-        return grants.isEmpty() ? Set.of() : grants.get(grants.size() - 1).optionCodes();
-    }
-
-    /**
      * The serving paths the one given grant can be served (E25): a path with choices is eligible when every choice is
      * among the grant's purchased option codes; a path with none is eligible for every grant. {@code null} option
      * codes (a paid order with no entitlement yet) keep every serving path. Empty when nothing is eligible.
@@ -417,28 +393,4 @@ public class MyExamsService {
             IntRange questionCount,
             IntRange durationMinutes,
             SaleState saleState) {}
-
-    private enum EmptyClassroomLookup implements ClassroomLookupPort {
-        INSTANCE;
-
-        @Override
-        public Optional<ClassroomInfo> findById(UUID classId) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Optional<ClassroomInfo> lockActiveOrInactiveById(UUID classId) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Map<UUID, ClassroomInfo> findByIds(Collection<UUID> classIds) {
-            return Map.of();
-        }
-
-        @Override
-        public List<UUID> findActiveMemberUserIds(UUID classId) {
-            return List.of();
-        }
-    }
 }

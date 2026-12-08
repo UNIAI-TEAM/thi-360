@@ -258,6 +258,7 @@ public class BundleAdminService {
         List<BundleItem> savedItems = replaceItems(bundleId, request.examIds(), false);
 
         auditRecorder.record(AuditEvent.builder(AUDIT_MODULE, "BUNDLE_CREATED")
+                .transition(bundle.getRevision())
                 .target(TARGET_TYPE, bundle.getId().toString(), bundle.getCode())
                 .after(auditState(bundle, request.examIds()))
                 .build());
@@ -323,6 +324,7 @@ public class BundleAdminService {
         List<BundleItem> savedItems = replaceItems(id, request.examIds(), true);
 
         auditRecorder.record(AuditEvent.builder(AUDIT_MODULE, "BUNDLE_UPDATED")
+                .transition(bundle.getRevision())
                 .target(TARGET_TYPE, bundle.getId().toString(), bundle.getCode())
                 .before(beforeState)
                 .after(auditState(bundle, request.examIds()))
@@ -423,6 +425,7 @@ public class BundleAdminService {
         }
 
         auditRecorder.record(AuditEvent.builder(AUDIT_MODULE, "BUNDLE_PUBLISHED")
+                .transition(bundle.getRevision())
                 .target(TARGET_TYPE, bundle.getId().toString(), bundle.getCode())
                 .after(Map.of(
                         "code", bundle.getCode(),
@@ -470,6 +473,7 @@ public class BundleAdminService {
         }
 
         auditRecorder.record(AuditEvent.builder(AUDIT_MODULE, "BUNDLE_DISCONTINUED")
+                .transition(bundle.getRevision())
                 .target(TARGET_TYPE, bundle.getId().toString(), bundle.getCode())
                 .after(Map.of(
                         "code", bundle.getCode(),

@@ -722,9 +722,9 @@ class AccountSelfDeletionIT extends AbstractAvatarMinioIT {
         jdbc.update("""
                 INSERT INTO commerce.refund
                     (id, vnp_request_id, idempotency_key, payment_id, order_id, amount_vnd, kind, state,
-                     reason, verified_system_error, requested_by, requested_by_id, requested_at,
+                     reason, requested_by, requested_by_id, requested_at, finished_at,
                      created_at, updated_at, version)
-                VALUES (?, ?, ?, ?, ?, 50000, 'API', 'SUCCEEDED', 'Retain check', true, 'ops', ?, now(), now(), now(), 0)
+                VALUES (?, ?, ?, ?, ?, 50000, 'API', 'SUCCEEDED', 'Retain check', 'ops', ?, now(), now(), now(), now(), 0)
                 """, refundId, UUID.randomUUID().toString().replace("-", ""), "ret-" + UUID.randomUUID(),
                 payment.id(), order.id(), UUID.randomUUID());
         var grant = commerceFixtures.grantOrder(

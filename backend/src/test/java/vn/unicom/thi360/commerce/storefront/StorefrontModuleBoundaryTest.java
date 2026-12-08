@@ -24,6 +24,8 @@ class StorefrontModuleBoundaryTest {
     private static final String FIXTURES = "/commerce/module-boundary/";
     private static final Pattern EXAM_REFERENCE = Pattern.compile("\\bvn\\.unicom\\.thi360\\.exam\\.(?!spi\\.)\\w+");
     private static final Pattern EXAM_SCHEMA = Pattern.compile("\"[^\"\\n]*\\bexam\\.\\w+[^\"\\n]*\"");
+    // A whole versioned signature domain ending in ':' is not a SQL schema reference.
+    private static final Pattern SIGNATURE_DOMAIN = Pattern.compile("\"thi360(?:\\.[a-z][a-z0-9-]*)+\\.v[0-9]+:\"");
 
     @Test
     void commerceProductCodeReadsTheExamModuleOnlyThroughItsSpi() throws IOException {
@@ -52,7 +54,11 @@ class StorefrontModuleBoundaryTest {
         Matcher reference = EXAM_REFERENCE.matcher(source);
         while (reference.find()) found.add(file + ": " + reference.group());
         Matcher literal = EXAM_SCHEMA.matcher(source);
-        while (literal.find()) found.add(file + ": SQL " + literal.group());
+        while (literal.find()) {
+            if (!SIGNATURE_DOMAIN.matcher(literal.group()).matches()) {
+                found.add(file + ": SQL " + literal.group());
+            }
+        }
         return found;
     }
 

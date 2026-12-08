@@ -3,10 +3,10 @@ name: iOS
 on:
   push:
     branches: [develop]
-    paths: ["apps/ios/**", "contracts/mobile/**", ".github/workflows/ios.yml"]
+    paths: ["apps/ios/**", "contracts/mobile/**", ".github/workflows/ios.yml", ".github/scripts/ios-test-scope.mjs"]
   pull_request:
     branches: [develop]
-    paths: ["apps/ios/**", "contracts/mobile/**", ".github/workflows/ios.yml"]
+    paths: ["apps/ios/**", "contracts/mobile/**", ".github/workflows/ios.yml", ".github/scripts/ios-test-scope.mjs"]
 
 permissions:
   contents: read
@@ -123,6 +123,8 @@ jobs:
         working-directory: apps/ios
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Show Xcode and Swift versions
         run: |
@@ -177,16 +179,15 @@ jobs:
           echo "udid=$SIM_ID" >> "$GITHUB_OUTPUT"
           xcrun simctl boot "$SIM_ID" || true
 
-      - name: Run Thi360Dev unit tests
+      - name: Run affected Thi360Dev unit tests
         run: |
-          xcodebuild -project Thi360.xcodeproj \
+          node ../../.github/scripts/ios-test-scope.mjs unit xcodebuild -project Thi360.xcodeproj \
             -scheme Thi360Dev \
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
             -clonedSourcePackagesDirPath .spm-cache \
             -onlyUsePackageVersionsFromResolvedFile \
             -skipPackagePluginValidation \
-            test \
-            -only-testing:Thi360Tests
+            test
 
   ui-test:
     runs-on: macos-26
@@ -196,6 +197,8 @@ jobs:
         working-directory: apps/ios
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Show Xcode and Swift versions
         run: |
@@ -250,17 +253,12 @@ jobs:
           echo "udid=$SIM_ID" >> "$GITHUB_OUTPUT"
           xcrun simctl boot "$SIM_ID" || true
 
-      - name: Run Thi360Dev UI tests
+      - name: Run affected Thi360Dev UI tests
         run: |
-          # Bỏ qua PortalSmokeUITests (cùng các bài smoke backend/demo) trên CI vì cần backend thật.
-          xcodebuild -project Thi360.xcodeproj \
+          node ../../.github/scripts/ios-test-scope.mjs ui xcodebuild -project Thi360.xcodeproj \
             -scheme Thi360Dev \
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
             -clonedSourcePackagesDirPath .spm-cache \
             -onlyUsePackageVersionsFromResolvedFile \
             -skipPackagePluginValidation \
-            test \
-            -only-testing:Thi360UITests \
-            -skip-testing:Thi360UITests/SmokeAgainstBackendUITests \
-            -skip-testing:Thi360UITests/PortalSmokeUITests \
-            -skip-testing:Thi360UITests/DemoHostReachabilityUITests
+            test

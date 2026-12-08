@@ -51,9 +51,10 @@ internal object AutoRetryFixtures {
 }
 
 internal class ScriptedPrepareApi(
-    private val prepareResponse: AttemptPrepareResponse = PrepareTestFixtures.loadPrepare("per-part"),
+    var prepareResponse: AttemptPrepareResponse = PrepareTestFixtures.loadPrepare("per-part"),
 ) : PrepareApi {
     val startKeys = mutableListOf<String>()
+    val startRequests = mutableListOf<StartAttemptRequest>()
     val stateCalls = mutableListOf<UUID>()
     private val startResults = ArrayDeque<ApiResult<StartAttemptResponse>>()
     /** When set, the next start call suspends here until the test completes it. */
@@ -74,6 +75,7 @@ internal class ScriptedPrepareApi(
         request: StartAttemptRequest,
     ): ApiResult<StartAttemptResponse> {
         startKeys += idempotencyKey
+        startRequests += request
         startGate?.let { gate ->
             startGate = null
             gate.await()

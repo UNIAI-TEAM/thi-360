@@ -22,6 +22,61 @@ import {
   renderAttemptsUi,
 } from "./attempt-fixtures";
 
+it.each(["same", "another actor", "another attempt", "permission removed"] as const)(
+  "restores the essay on page two without restoring a stale ticket context: %s",
+  async (source) => {
+    const id = crypto.randomUUID(), ticket = crypto.randomUUID();
+    const session = makeAttemptSession({
+      permissions: source === "permission removed" ? ["ATTEMPT.VIEW", "GRADING.VIEW"] : ["ATTEMPT.VIEW", "GRADING.VIEW", "SUPPORT.VIEW"],
+    });
+    const items = Array.from({ length: 21 }, (_, index) => makeAttemptItem({
+      itemId: index === 20 ? id : crypto.randomUUID(), displayNo: index + 1,
+      questionType: "ESSAY", inScope: true, outcome: "PENDING_REVIEW",
+    }));
+    fakeApi.get("/api/v1/admin/attempts/{id}", ok(makeAttemptDetail({ state: "PENDING_REVIEW", items })));
+    const path = "/attempts/" + ATTEMPT_1_ID;
+    history.replaceState(null, "", path + "#essay-" + id);
+    sessionStorage.setItem("attempts:essay-return", JSON.stringify({
+      actor: source === "another actor" ? "other" : session.realm + ":" + session.id,
+      attempt: source === "another attempt" ? crypto.randomUUID() : ATTEMPT_1_ID,
+      item: id, context: "?supportTicket=" + ticket,
+    }));
+    const rects = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue(
+      Object.assign([new DOMRect(0, 0, 120, 32)], { item: () => new DOMRect(0, 0, 120, 32) }),
+    );
+    try {
+      renderAttemptsUi(<AttemptDetailView attemptId={ATTEMPT_1_ID} />, { session });
+      await waitFor(() => expect(document.activeElement?.getAttribute("data-essay-item")).toBe(id));
+      expect(location.hash).toBe("");
+      expect(location.search).toBe(source === "same" ? "?supportTicket=" + ticket : "");
+      expect(sessionStorage.getItem("attempts:essay-return")).toBeNull();
+    } finally {
+      rects.mockRestore();
+      sessionStorage.removeItem("attempts:essay-return");
+      history.replaceState(null, "", "/");
+    }
+  },
+);
+
+it.each([
+  {state:"PENDING_REVIEW",read:true,shown:true},
+  {state:"SCORED",read:true,shown:true},
+  {state:"IN_PROGRESS",read:true,shown:false},
+  {state:"PENDING_REVIEW",read:false,shown:false},
+] as const)("offers only readable essay items: $state, grading view $read", async ({state,read,shown}) => {
+  const ids=["1","2","3","4"].map(n=>"55555555-0000-4000-8000-00000000000"+n);
+  const essay=makeAttemptItem({itemId:ids[0],inScope:true,questionType:"ESSAY",outcome:"PENDING_REVIEW"});
+  fakeApi.get("/api/v1/admin/attempts/{id}",ok(makeAttemptDetail({state,items:[essay,
+    {...essay,itemId:ids[1],inScope:false},{...essay,itemId:ids[2],outcome:"BLANK"},
+    {...essay,itemId:ids[3],questionType:"SHORT_ANSWER"}]})));
+  renderAttemptsUi(<AttemptDetailView attemptId={ATTEMPT_1_ID}/>,{session:makeAttemptSession({
+    permissions:read?["ATTEMPT.VIEW","GRADING.VIEW"]:["ATTEMPT.VIEW"],
+  })});
+  await screen.findByRole("heading",{name:viMessages.attempts.detail.answersTitle});
+  const links=Array.from(document.querySelectorAll<HTMLAnchorElement>('a[href^="/grading/"]'));
+  expect(new Set(links.map(a=>a.pathname))).toEqual(new Set(shown?["/grading/"+ids[0]]:[]));
+});
+
 vi.mock("next-intl/server", async () => {
   const { createTranslator } = await import("next-intl");
   return {
@@ -35,6 +90,8 @@ vi.mock("@/lib/api/client", async () => {
 });
 
 withRealApi();
+
+const SERVER_EVIDENCE = "07cca05c-cdfa-4109-ae92-81fd2d4efcef";
 
 beforeEach(() => {
   fakeApi.get("/api/v1/catalog/options", ok(ATTEMPT_EXAM_KIND_FIXTURES));
@@ -194,6 +251,7 @@ describe("AttemptDetailView", () => {
       ok(
         makeAttemptDetail({
           state: faulted ? "SCORED" : "IN_PROGRESS",
+          faultEvidenceId: SERVER_EVIDENCE,
           faultFlag: faulted ? "SYSTEM_FAULT" : undefined,
           faultReason: faulted ? "Phần 3 sinh đề lỗi 4 lần" : undefined,
         }),
@@ -227,9 +285,25 @@ describe("AttemptDetailView", () => {
       const faultCall = fakeApi.calls.find(
         (c) => c.method === "POST" && c.path === "/api/v1/admin/attempts/{id}/fault",
       );
-      expect(faultCall?.options?.body).toEqual({ reason: "Phần 3 sinh đề lỗi 4 lần" });
+      expect(faultCall?.options?.body).toEqual({ reason: "Phần 3 sinh đề lỗi 4 lần", evidenceId: SERVER_EVIDENCE });
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
+  });
+
+  it("does not offer fault closure for a failed part without server evidence", async () => {
+    fakeApi.get("/api/v1/admin/attempts/{id}", ok(makeAttemptDetail({ state: "IN_PROGRESS" })));
+    renderAttemptsUi(<AttemptDetailView attemptId={ATTEMPT_1_ID} />);
+    await screen.findByRole("heading", { level: 1, name: "Lượt 7C1E4B9A" });
+    expect(screen.queryByRole("button", { name: "Đánh dấu hỏng" })).not.toBeInTheDocument();
+  });
+
+  it("does not offer compensation for an open attempt with a flag and evidence", async () => {
+    fakeApi.get("/api/v1/admin/attempts/{id}", ok(makeAttemptDetail({
+      state: "IN_PROGRESS", faultFlag: "SYSTEM_FAULT", faultEvidenceId: SERVER_EVIDENCE,
+    })));
+    renderAttemptsUi(<AttemptDetailView attemptId={ATTEMPT_1_ID} />);
+    await screen.findByRole("heading", { level: 1, name: "Lượt 7C1E4B9A" });
+    expect(screen.queryByRole("button", { name: "Cấp bù 1 lượt" })).not.toBeInTheDocument();
   });
 
   it("cấp bù: chỉ hiện khi đã đánh dấu hỏng & chưa cấp bù, gửi Idempotency-Key, và hiện lỗi 409 GRANT_REFUNDED trong dialog (AC-14)", async () => {
@@ -246,6 +320,9 @@ describe("AttemptDetailView", () => {
       ok(
         makeAttemptDetail({
           state: "SCORED",
+          faultEvidenceId: SERVER_EVIDENCE,
+          finishedAt: "2026-11-17T03:15:00Z",
+          endReason: "FAULT_CLOSED",
           faultFlag: "SYSTEM_FAULT",
           faultReason: "Lỗi hệ thống",
           compensated,
@@ -301,6 +378,9 @@ describe("AttemptDetailView", () => {
       ok(
         makeAttemptDetail({
           state: "GRADING_ERROR",
+          faultEvidenceId: SERVER_EVIDENCE,
+          finishedAt: "2026-11-17T03:15:00Z",
+          endReason: "FAULT_CLOSED",
           faultFlag: "SYSTEM_FAULT",
           compensated: false,
         }),
@@ -371,6 +451,9 @@ describe("AttemptDetailView", () => {
         makeAttemptDetail({
           state: "GRADING_ERROR",
           gradingError: "NullPointer tại chấm câu 4",
+          faultEvidenceId: SERVER_EVIDENCE,
+          finishedAt: "2026-11-17T03:15:00Z",
+          endReason: "FAULT_CLOSED",
           faultFlag: "SYSTEM_FAULT",
           faultReason: "Sập worker chấm tự động",
           parts: [
@@ -486,6 +569,9 @@ describe("AttemptDetailView", () => {
         makeAttemptDetail({
           attemptId: ATTEMPT_1_ID,
           state: "GRADING_ERROR",
+          faultEvidenceId: SERVER_EVIDENCE,
+          finishedAt: "2026-11-17T03:15:00Z",
+          endReason: "SUBMITTED",
           faultFlag: conflictOn === "compensate" ? "SYSTEM_FAULT" : undefined,
           compensated: false,
           parts: [

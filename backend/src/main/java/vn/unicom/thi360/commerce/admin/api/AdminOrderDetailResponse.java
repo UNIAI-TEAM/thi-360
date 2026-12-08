@@ -104,6 +104,8 @@ public record AdminOrderDetailResponse(
 
     public record PaymentDetailView(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
+            @Schema(description = "Public payment lookup code; absent for attempts predating issuance.")
+            String lookupCode,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int attemptSeq,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String txnRef,
             String vnpTransactionNo,

@@ -1,6 +1,7 @@
 package vn.unicom.thi360.audit.application;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -19,6 +20,8 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import vn.unicom.thi360.audit.domain.SensitiveDataMasker;
 import vn.unicom.thi360.audit.infrastructure.AuditOutboxPayload;
+import vn.unicom.thi360.audit.infrastructure.capture.OperationTransitions;
+import vn.unicom.thi360.audit.application.capture.OperationsEvidence;
 import vn.unicom.thi360.audit.spi.AuditActorType;
 import vn.unicom.thi360.audit.spi.AuditEvent;
 import vn.unicom.thi360.audit.spi.AuditOutcome;
@@ -36,10 +39,12 @@ public class AuditRecorderImpl implements AuditRecorder {
 
     private final OutboxPublisher outboxPublisher;
     private final Clock clock;
+    private final OperationTransitions transitions;
 
-    public AuditRecorderImpl(OutboxPublisher outboxPublisher, Clock clock) {
+    public AuditRecorderImpl(OutboxPublisher outboxPublisher, Clock clock, OperationTransitions transitions) {
         this.outboxPublisher = outboxPublisher;
         this.clock = clock;
+        this.transitions = transitions;
     }
 
     @Override
@@ -48,35 +53,60 @@ public class AuditRecorderImpl implements AuditRecorder {
 
         UUID eventId = Ids.newId();
         Instant occurredAt = Instant.now(clock);
+        String transition = OperationsEvidence.transition(event);
+        boolean operational = transition != null;
+        if (operational && !transitions.claim(event, transition, eventId, occurredAt)) {
+            return;
+        }
         ResolvedActor actor = resolveActor(event);
         HttpServletRequest request = currentRequest();
         String traceId = resolveTraceId(request);
+        boolean sessionLogin = operational && "identity".equals(event.module()) && "LOGIN".equals(event.action());
+        if (sessionLogin && traceId != null) {
+            // Request IDs can contain client-supplied identifiers; keep only an opaque correlation in permanent evidence.
+            traceId = UUID.nameUUIDFromBytes(("thi360:audit:login-trace:" + traceId)
+                    .getBytes(StandardCharsets.UTF_8)).toString();
+        }
         String ip = resolveClientIp(request);
 
-        Map<String, Object> maskedBefore = SensitiveDataMasker.mask(event.before());
-        Map<String, Object> maskedAfter = SensitiveDataMasker.mask(event.after());
+        Map<String, Object> maskedBefore = operational ? OperationsEvidence.project(event.action(), event.before())
+                : SensitiveDataMasker.mask(event.before());
+        Map<String, Object> maskedAfter = operational ? OperationsEvidence.project(event.action(), event.after())
+                : SensitiveDataMasker.mask(event.after());
 
         AuditOutboxPayload payload = new AuditOutboxPayload(
                 eventId,
                 occurredAt,
                 actor.actorId(),
-                actor.actorUsername(),
+                operational ? null : actor.actorUsername(),
                 actor.actorRoles(),
                 actor.actorType(),
                 event.module(),
                 event.action(),
                 event.targetType(),
                 event.targetId(),
-                event.targetLabel(),
+                operational ? null : event.targetLabel(),
                 maskedBefore,
                 maskedAfter,
-                event.reason(),
+                operational ? OperationsEvidence.reason(event.reason()) : event.reason(),
                 event.outcome() != null ? event.outcome() : AuditOutcome.SUCCESS,
-                event.errorCode(),
+                operational ? OperationsEvidence.reason(event.errorCode()) : event.errorCode(),
                 traceId,
-                ip);
+                operational ? null : ip);
 
-        outboxPublisher.publish(eventId, AUDIT_OUTBOX_TOPIC, payload);
+        UUID deliveryId = operational ? Ids.newId() : eventId;
+        if (sessionLogin && traceId != null) {
+            String original = MDC.get(TraceIdFilter.MDC_TRACE_ID);
+            try {
+                MDC.put(TraceIdFilter.MDC_TRACE_ID, traceId);
+                outboxPublisher.publish(deliveryId, AUDIT_OUTBOX_TOPIC, payload);
+            } finally {
+                if (original == null) MDC.remove(TraceIdFilter.MDC_TRACE_ID);
+                else MDC.put(TraceIdFilter.MDC_TRACE_ID, original);
+            }
+        } else {
+            outboxPublisher.publish(deliveryId, AUDIT_OUTBOX_TOPIC, payload);
+        }
     }
 
     private ResolvedActor resolveActor(AuditEvent event) {

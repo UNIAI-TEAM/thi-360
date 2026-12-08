@@ -145,6 +145,7 @@ sealed interface StartOutcome {
 
     data class Opened(val attemptId: UUID, val state: OpenedState) : StartOutcome
     data class Refused(val refusal: StartRefusal) : StartOutcome
+    data object ReloadPreparation : StartOutcome
 }
 
 sealed interface WaitingPhase {

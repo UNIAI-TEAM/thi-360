@@ -16,6 +16,7 @@ data class StartContext(
     val firstPartName: String? = null,
     val firstPartMinutes: Int? = null,
     val timing: String? = null,
+    val preparationToken: String? = null,
 )
 
 class StartContextStore(

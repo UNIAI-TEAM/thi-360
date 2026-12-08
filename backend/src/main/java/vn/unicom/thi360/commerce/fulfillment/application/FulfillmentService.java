@@ -2,6 +2,7 @@ package vn.unicom.thi360.commerce.fulfillment.application;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -24,6 +25,7 @@ import vn.unicom.thi360.commerce.entitlement.application.GrantLine;
 import vn.unicom.thi360.commerce.entitlement.application.GrantOrderCommand;
 import vn.unicom.thi360.commerce.order.domain.OrderHistory;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
+import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
 import vn.unicom.thi360.commerce.order.domain.PurchaseOrder;
 import vn.unicom.thi360.commerce.order.domain.PurchaseOrderItem;
 import vn.unicom.thi360.commerce.order.infrastructure.OrderHistoryRepository;
@@ -49,6 +51,9 @@ public class FulfillmentService {
     private static final String REVIEW_REASON_ACCOUNT_DELETED = "ACCOUNT_DELETED";
     private static final String HISTORY_REASON_ACCOUNT_DELETED = "FULFILLMENT_SKIPPED_ACCOUNT_DELETED";
     private static final String AUDIT_ACTION_ACCOUNT_DELETED = "ORDER_FULFILLMENT_SKIPPED_ACCOUNT_DELETED";
+    private static final String REVIEW_REASON_PAYMENT_NOT_RECONCILED = "PAYMENT_NOT_RECONCILED";
+    private static final String HISTORY_REASON_PAYMENT_NOT_RECONCILED = "FULFILLMENT_SKIPPED_PAYMENT_NOT_RECONCILED";
+    private static final String AUDIT_ACTION_PAYMENT_NOT_RECONCILED = "ORDER_FULFILLMENT_SKIPPED_PAYMENT_NOT_RECONCILED";
 
     private final PurchaseOrderRepository purchaseOrderRepository;
     private final PurchaseOrderItemRepository purchaseOrderItemRepository;
@@ -116,6 +121,16 @@ public class FulfillmentService {
 
     private boolean fulfillInNewTx(UUID orderId) {
         PurchaseOrder order = purchaseOrderRepository.lockById(orderId).orElse(null);
+        return fulfillLockedPaidOrder(order, "SYSTEM", "FULFILLED");
+    }
+
+    /**
+     * Cấp quyền trên đơn {@code PAID} đã được khóa dòng trong transaction hiện tại của bên gọi
+     * (dùng chung cho {@link #fulfill(UUID)} và {@code OrderRecoverService} để tránh tự deadlock
+     * {@code REQUIRES_NEW}).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean fulfillLockedPaidOrder(PurchaseOrder order, String actorName, String historyReason) {
         if (order == null) {
             return false;
         }
@@ -125,11 +140,10 @@ public class FulfillmentService {
         if (order.getState() != OrderState.PAID) {
             return false;
         }
-        if (refundProgress.hasNonRejectedRefund(orderId)) {
-            log.info("Skipping fulfillment for order {} because a non-rejected refund exists", order.getCode());
-            return false;
-        }
-        if (refundProgress.isFullyRefunded(orderId)) {
+        boolean free = order.getPaymentMethod() == PaymentMethod.FREE;
+        var principal = free ? Optional.<UUID>empty() : refundProgress.reconciledPrincipal(order.getId());
+        boolean paymentEligible = free ? order.getAmountDueVnd() == 0 : principal.isPresent();
+        if (refundProgress.isFullyRefunded(order.getId())) {
             Instant now = clock.instant();
             order.markRefunded(now);
             purchaseOrderRepository.save(order);
@@ -152,27 +166,19 @@ public class FulfillmentService {
                     .build());
             return false;
         }
-        return fulfillLockedPaidOrder(order, "SYSTEM", "FULFILLED");
-    }
-
-    /**
-     * Cấp quyền trên đơn {@code PAID} đã được khóa dòng trong transaction hiện tại của bên gọi
-     * (dùng chung cho {@link #fulfill(UUID)} và {@code OrderRecoverService} để tránh tự deadlock
-     * {@code REQUIRES_NEW}).
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean fulfillLockedPaidOrder(PurchaseOrder order, String actorName, String historyReason) {
-        if (order == null) {
-            return false;
-        }
-        if (order.getState() == OrderState.FULFILLED) {
-            return true;
-        }
-        if (order.getState() != OrderState.PAID) {
+        if (refundProgress.hasNonRejectedRefund(order.getId())) {
             return false;
         }
         if (accountDeletionState.lockAndIsDeleted(order.getUserId())) {
-            recordSkippedDeletedAccount(order, actorName);
+            recordSkipped(order, actorName, REVIEW_REASON_ACCOUNT_DELETED,
+                    HISTORY_REASON_ACCOUNT_DELETED, AUDIT_ACTION_ACCOUNT_DELETED);
+            return false;
+        }
+        if (!paymentEligible) {
+            // Đơn đã thu nhưng chưa có khoản thu chính đối soát xong: không cấp quyền,
+            // nhưng phải hiện trong hàng chờ admin thay vì nằm im ở PAID.
+            recordSkipped(order, actorName, REVIEW_REASON_PAYMENT_NOT_RECONCILED,
+                    HISTORY_REASON_PAYMENT_NOT_RECONCILED, AUDIT_ACTION_PAYMENT_NOT_RECONCILED);
             return false;
         }
 
@@ -195,8 +201,17 @@ public class FulfillmentService {
                         item.getBenefits(),
                         item.getResultView()))
                 .toList();
-        entitlementGrantService.grantForOrder(
+        var granted = entitlementGrantService.grantForOrder(
                 new GrantOrderCommand(order.getId(), order.getCode(), order.getUserId(), lines));
+
+        granted.lines().stream().filter(line -> line.created()).forEach(line -> {
+            Map<String,Object> evidence = new LinkedHashMap<>();
+            evidence.put("orderId", order.getId());
+            evidence.put("examId", line.examId());
+            principal.ifPresent(id -> evidence.put("sourcePaymentId", id));
+            auditRecorder.record(AuditEvent.Operation.GRANT_CREATED.on(line.grantId(), line.grantId())
+                    .after(evidence).build());
+        });
 
         Instant now = clock.instant();
         order.markFulfilled(now);
@@ -223,16 +238,17 @@ public class FulfillmentService {
         return true;
     }
 
-    private void recordSkippedDeletedAccount(PurchaseOrder order, String actorName) {
+    private void recordSkipped(PurchaseOrder order, String actorName, String reviewReason,
+            String historyReason, String auditAction) {
         boolean alreadyLogged = orderHistoryRepository.findByOrderIdOrderByAtAsc(order.getId())
                 .stream()
-                .anyMatch(h -> HISTORY_REASON_ACCOUNT_DELETED.equals(h.getReason()));
+                .anyMatch(h -> historyReason.equals(h.getReason()));
         if (alreadyLogged) {
             return;
         }
         Instant now = clock.instant();
         if (!order.isNeedsReview()) {
-            order.flagNeedsReview(REVIEW_REASON_ACCOUNT_DELETED, now);
+            order.flagNeedsReview(reviewReason, now);
             purchaseOrderRepository.save(order);
         }
         orderHistoryRepository.save(new OrderHistory(
@@ -241,12 +257,12 @@ public class FulfillmentService {
                 OrderState.PAID,
                 OrderState.PAID,
                 StringUtils.hasText(actorName) ? actorName : "SYSTEM",
-                HISTORY_REASON_ACCOUNT_DELETED,
+                historyReason,
                 now));
-        auditRecorder.record(AuditEvent.builder("commerce", AUDIT_ACTION_ACCOUNT_DELETED)
+        auditRecorder.record(AuditEvent.builder("commerce", auditAction)
                 .actor(null, "SYSTEM", List.of(), AuditActorType.SYSTEM)
                 .target("PURCHASE_ORDER", order.getId().toString(), order.getCode())
-                .reason(HISTORY_REASON_ACCOUNT_DELETED)
+                .reason(historyReason)
                 .after(Map.of(
                         "orderCode", order.getCode(),
                         "state", OrderState.PAID.name(),

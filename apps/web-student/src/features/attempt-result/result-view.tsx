@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
+import { SupportEntry } from "@/features/support/entry-link";
 import { useEffect, useMemo, useState } from "react";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
 import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
@@ -715,6 +716,7 @@ export function AttemptResultView({
           </div>
         )}
 
+        {isStudent && result && !isNotFound && !isNotFinished && <SupportEntry kind="RESULT" id={result.officialRevisionId ?? ""} from={`/attempts/${normalizedAttemptId}/result`} />}
         {isStudent && result && !isNotFound && !isNotFinished && (
           <LoadedResultContent
             attemptId={normalizedAttemptId}

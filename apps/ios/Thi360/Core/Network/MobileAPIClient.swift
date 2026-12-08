@@ -75,12 +75,13 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
     private let acceptLanguage: AcceptLanguageMiddleware
     private let retryAfter: RetryAfterMiddleware
     private let bearer: AuthBearerMiddleware
+    private let presentation: NativePresentationMiddleware
     private let logging: NetworkLoggingMiddleware
 
     init(
         serverURL: URL,
         tokenStore: any TokenStore,
-        transport: any ClientTransport = URLSessionTransport(),
+        transport: any ClientTransport = NativeRedirectPolicy.transport,
         logger: RedactingAppLogger = RedactingAppLogger(),
         localeProvider: @escaping @Sendable () async -> AppLocale
     ) {
@@ -91,11 +92,14 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
         let retryAfter = RetryAfterMiddleware()
         let logging = NetworkLoggingMiddleware(logger: logger)
 
+        let presentation = NativePresentationMiddleware(server: serverURL, enrollment: NativeEnrollment.load(for: serverURL))
+        self.presentation = presentation
+
         let publicClient = Client(
             serverURL: serverURL,
             configuration: configuration,
             transport: transport,
-            middlewares: [acceptLanguage, retryAfter, logging]
+            middlewares: [acceptLanguage, retryAfter, logging, presentation]
         )
         self.publicClient = publicClient
 
@@ -118,7 +122,7 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
             serverURL: serverURL,
             configuration: configuration,
             transport: transport,
-            middlewares: [acceptLanguage, retryAfter, bearer, logging]
+            middlewares: [acceptLanguage, retryAfter, bearer, logging, presentation]
         )
     }
 
@@ -127,8 +131,13 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
             serverURL: serverURL,
             configuration: configuration,
             transport: transport,
-            middlewares: [acceptLanguage] + leadingMiddlewares + [retryAfter, bearer, logging]
+            middlewares: [acceptLanguage] + leadingMiddlewares + [retryAfter, bearer, logging, presentation]
         )
+    }
+
+    func makeSupportClient(account: String) -> Client {
+        Client(serverURL: serverURL, configuration: configuration, transport: transport,
+               middlewares: [acceptLanguage, retryAfter, bearer.bound(to: account), logging, presentation])
     }
 
     static func makeJSONDecoder() -> JSONDecoder {
@@ -158,9 +167,9 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
 
     func login(identifier: String, password: String) async throws -> SessionTokens {
         do {
-            let output = try await publicClient.mobileLogin(
-                body: .json(.init(identifier: identifier, password: password))
-            )
+            let output = try await NativePrincipal.$auth.withValue(.login(identifier)) {
+                try await publicClient.mobileLogin(body: .json(.init(identifier: identifier, password: password)))
+            }
             switch output {
             case let .ok(response):
                 let payload = try response.body.json
@@ -613,9 +622,9 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
         refreshToken: String
     ) async throws -> SessionTokens {
         do {
-            let output = try await client.mobileRefresh(
-                body: .json(.init(refreshToken: refreshToken))
-            )
+            let output = try await NativePrincipal.$auth.withValue(NativePrincipal.fromToken(refreshToken)) {
+                try await client.mobileRefresh(body: .json(.init(refreshToken: refreshToken)))
+            }
             switch output {
             case let .ok(response):
                 let payload = try response.body.json

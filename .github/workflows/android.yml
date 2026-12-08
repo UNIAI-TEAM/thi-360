@@ -25,6 +25,14 @@ jobs:
         working-directory: apps/android
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Select Android tests for the changed paths
+        id: scope
+        working-directory: .
+        env:
+          ANDROID_SCOPE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node apps/android/ci/test-scope.mjs plan
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -38,9 +46,17 @@ jobs:
         run: ./gradlew :app:assembleDevDebug :app:assembleDemoDebug
       - name: Verify 16 KB alignment of native libraries
         run: ./gradlew :app:check16KbAlignment
+      - name: Check affected JVM tests (dev and demo)
+        if: steps.scope.outputs.focused == 'true'
+        run: node ci/test-scope.mjs run jvm
       - name: Run JVM unit and UI tests (dev and demo)
+        if: steps.scope.outputs.focused != 'true'
         run: ./gradlew :app:testDevDebugUnitTest :app:testDemoDebugUnitTest
+      - name: Check affected Roborazzi screenshots
+        if: steps.scope.outputs.focused == 'true'
+        run: node ci/test-scope.mjs run visual
       - name: Verify Roborazzi screenshots
+        if: steps.scope.outputs.focused != 'true'
         run: ./gradlew :app:verifyRoborazziDevDebug
       - name: Run Android Lint
         run: ./gradlew :app:lintDevDebug
@@ -62,6 +78,14 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Select Android tests for the changed paths
+        id: scope
+        working-directory: .
+        env:
+          ANDROID_SCOPE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node apps/android/ci/test-scope.mjs plan
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -80,6 +104,7 @@ jobs:
       - name: Run instrumented tests, question samples, and 4-sharded formula corpus on Pixel 7 API 34 emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
+          FOCUSED_ANDROID: ${{ steps.scope.outputs.focused }}
           EMULATOR_TESTS: |
             set -euo pipefail
             diag="$PWD/apps/android/app/build/emulator-diagnostics"
@@ -126,7 +151,18 @@ jobs:
             }
             clear_boot_error_dialogs
             cd apps/android
-            ./gradlew :app:connectedDevDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notPackage=vn.unicom.thi360.smoke -Pandroid.testInstrumentationRunnerArguments.notClass=vn.unicom.thi360.feature.richcontent.FormulaCorpusInstrumentedTest,vn.unicom.thi360.feature.richcontent.FormulaSheetInstrumentedTest,vn.unicom.thi360.feature.richcontent.RichSamplesScreenshotInstrumentedTest,vn.unicom.thi360.feature.question.QuestionSamplesScreenshotInstrumentedTest
+            if [ "$FOCUSED_ANDROID" = true ]; then
+              node ci/test-scope.mjs run emulator
+              exit 0
+            fi
+            # The four support journeys need a separately enrolled client, real
+            # backend and an exclusive owner fixture. Their dedicated runner selects
+            # them by class/method and supplies the matching instrumentation args.
+            separate=vn.unicom.thi360.feature.richcontent.FormulaCorpusInstrumentedTest,vn.unicom.thi360.feature.richcontent.FormulaSheetInstrumentedTest,vn.unicom.thi360.feature.richcontent.RichSamplesScreenshotInstrumentedTest,vn.unicom.thi360.feature.question.QuestionSamplesScreenshotInstrumentedTest
+            for name in SupportPickerInstrumentedTest SupportReceiptInstrumentedTest SupportRecoveryInstrumentedTest WebReceiptInteropInstrumentedTest; do
+              separate="$separate,vn.unicom.thi360.feature.support.$name"
+            done
+            ./gradlew :app:connectedDevDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notPackage=vn.unicom.thi360.smoke "-Pandroid.testInstrumentationRunnerArguments.notClass=$separate"
             ./gradlew :app:connectedDevDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=vn.unicom.thi360.feature.question.QuestionSamplesScreenshotInstrumentedTest
             for shard in 0 1 2 3; do
               ./gradlew :app:connectedDevDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=vn.unicom.thi360.feature.richcontent.FormulaCorpusInstrumentedTest -Pandroid.testInstrumentationRunnerArguments.numShards=4 -Pandroid.testInstrumentationRunnerArguments.shardIndex=${shard}

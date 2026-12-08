@@ -19,6 +19,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import vn.unicom.thi360.commerce.refund.VerifiedRefundClaimFixture;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
@@ -48,14 +49,17 @@ class LateSuccessReviewIT extends AbstractIntegrationTest {
     @Autowired private SecurityProperties securityProperties;
 
     private CommerceTestFixtures fixtures;
+    private VerifiedRefundClaimFixture claims;
 
     @BeforeEach
     void setUp() {
+        claims = new VerifiedRefundClaimFixture(jdbc, mapper, mockMvc, securityProperties.adminOrigins().getFirst());
         fixtures = new CommerceTestFixtures(jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport);
     }
 
     @AfterEach
     void tearDown() {
+        claims.cleanup();
         jdbc.update("DELETE FROM commerce.refund");
         fixtures.cleanup();
     }
@@ -72,6 +76,7 @@ class LateSuccessReviewIT extends AbstractIntegrationTest {
         // Chuyển p1 sang FAILED rồi nhận IPN 00/00 -> Ca C (PENDING).
         callIpn(p1.txnRef(), 200_000L, "24", "02", "0");
         callIpn(p1.txnRef(), 200_000L, "00", "00", "90071001");
+        assertThat(jdbc.queryForList("select payment_id from commerce.purchase_grant_clock where order_id=?",UUID.class,order.id())).isEmpty();
 
         // Cũng kiểm tra ACCEPT trên đơn CANCELLED có voucher bị trả lại (reclaim voucher + không đặt needs_review).
         var voucher = fixtures.createVoucher(
@@ -121,6 +126,8 @@ class LateSuccessReviewIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.grants.length()").value(1));
 
         // ACCEPT đơn CANCELLED -> thu hồi lượt voucher + FULFILLED, không gắn needs_review.
+        assertThat(jdbc.queryForList("select payment_id from commerce.purchase_grant_clock where order_id=?",UUID.class,order.id()))
+                .containsExactly(p1.id());
         mockMvc.perform(post("/api/v1/admin/orders/" + cancelOrderCode + "/payments/" + cancelPaymentId + "/late-success")
                         .with(asUser(adminId, "ops-recover", Permissions.ORDER_RECOVER))
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
@@ -205,6 +212,22 @@ class LateSuccessReviewIT extends AbstractIntegrationTest {
                                 "evidenceRef", "RECON-REPLAY-1"))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"));
+        assertSingleLateDecision(p1.id(), "ACCEPTED");
+    }
+
+    private void assertSingleLateDecision(UUID payment, String resolution) {
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM audit.operation_transition
+                WHERE module='commerce' AND target_type='PAYMENT' AND target_id=?
+                    AND transition_key=?
+                """, Integer.class, payment, "LATE_PAYMENT_DECIDED:" + payment)).isOne();
+        while (outboxRelay.relayBatch() > 0) { /* deliver committed test events */ }
+        assertThat(jdbc.queryForList("""
+                SELECT e.after->>'resolution' FROM audit.operation_transition t JOIN audit.audit_event e ON e.id=t.event_id
+                JOIN shared.outbox_event o ON o.topic='audit' AND o.payload->>'id'=t.event_id::text
+                    AND o.processed_at IS NOT NULL AND o.payload->'after'=e.after
+                WHERE t.target_id=? AND t.transition_key=?
+                """, String.class, payment, "LATE_PAYMENT_DECIDED:" + payment)).containsExactly(resolution);
     }
 
     @Test
@@ -240,6 +263,7 @@ class LateSuccessReviewIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.payments[0].lateSuccessReview").value("REJECTED"))
                 .andExpect(jsonPath("$.payments[0].refundableAmountVnd").value(200_000L))
                 .andExpect(jsonPath("$.grants").isEmpty());
+        assertSingleLateDecision(p1.id(), "REJECTED");
 
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM commerce.entitlement_grant WHERE order_id = ?",
@@ -255,7 +279,7 @@ class LateSuccessReviewIT extends AbstractIntegrationTest {
                                 "amountVnd", 200_000L,
                                 "kind", "API",
                                 "reason", "Hoan khoan REJECTED_AFTER_RECONCILE",
-                                "verifiedSystemError", true))))
+                                "decisionId", claims.excess(order.code(), p1.id(), 200_000L, asUser(UUID.randomUUID(), "ops-refund", Permissions.ORDER_REFUND))))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.state").value("SUCCEEDED"));
 

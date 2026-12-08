@@ -100,7 +100,6 @@ export function makeRefund(overrides: Partial<RefundResponse> = {}): RefundRespo
     state: "SUCCEEDED",
     amountVnd: 299000,
     reason: "Double charge on replaced order",
-    verifiedSystemError: true,
     requestedBy: "admin.finance",
     requestedAt: "2026-11-21T03:00:00Z",
     finishedAt: "2026-11-21T03:00:02Z",

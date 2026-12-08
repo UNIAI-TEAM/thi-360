@@ -7,6 +7,21 @@ import XCTest
 @MainActor
 final class ContractFixturesTests: XCTestCase {
     private static let generatedOperationIds: Set<String> = [
+        Operations.putMySupportUpload.id,
+        Operations.getMySupportUpload.id,
+        Operations.removeMySupportUpload.id,
+        Operations.headMySupportFile.id,
+        Operations.getMySupportFile.id,
+        Operations.createSupportTicket.id,
+        Operations.getMySupportIntakeState.id,
+        Operations.listMySupportTickets.id,
+        Operations.getMySupportTicket.id,
+        Operations.listMySupportReceipts.id,
+        Operations.getMySupportReceipt.id,
+        Operations.addMySupportMessage.id,
+        Operations.listMySupportMessages.id,
+        Operations.getMySupportMessageReceipt.id,
+        Operations.listMySupportSources.id,
         Operations.changePassword.id,
         Operations.mobileLogin.id,
         Operations.mobileLogout.id,
@@ -89,6 +104,59 @@ final class ContractFixturesTests: XCTestCase {
             canonicalData,
             "iOS OpenAPI generator input must match contracts/mobile/openapi-mobile.json byte-for-byte"
         )
+    }
+
+    func testGeneratedEvidenceClientTransfersRawBytesInBothDirections() async throws {
+        let transport = ContractFakeTransport()
+        let client = Client(serverURL: URL(string: "https://fixture.invalid")!, transport: transport)
+        let receipt = try ContractFixtureLoader.loadApiFixture("evidence-putMySupportUpload-200.json")
+        for (ext, media) in [("png", "image/png"), ("jpeg", "image/jpeg"), ("pdf", "application/pdf")] {
+            let selected = try ContractFixtureLoader.loadData(relativePath: "evidence/sample.\(ext)")
+            let uploadPath = "/api/v1/me/support/uploads/native/\(ext)"
+            transport.register(method: .put, path: uploadPath) { request in
+                XCTAssertEqual(request.method, .put)
+                XCTAssertEqual(request.header(.contentType), media)
+                XCTAssertEqual(request.bodyData, selected)
+                return ContractFakeTransport.jsonResponse(statusCode: 200, data: receipt)
+            }
+            let input: Operations.putMySupportUpload.Input.Body
+            switch ext {
+            case "png": input = .png(HTTPBody(selected))
+            case "jpeg": input = .jpeg(HTTPBody(selected))
+            default: input = .pdf(HTTPBody(selected))
+            }
+            let uploaded = try await client.putMySupportUpload(path: .init(messageKey: "native", fileKey: ext), body: input)
+            guard case let .ok(status) = uploaded else { return XCTFail("Expected upload receipt") }
+            let id = try status.body.json.fileId
+            let filePath = "/api/v1/me/support/files/\(id)/content"
+            transport.register(method: .get, path: filePath) { request in
+                XCTAssertEqual(request.method, .get)
+                var fields = HTTPFields()
+                fields[.contentType] = media
+                return (HTTPResponse(status: .ok, headerFields: fields), HTTPBody(selected))
+            }
+            let download = try await client.getMySupportFile(path: .init(id: id))
+            guard case let .ok(response) = download else { return XCTFail("Expected binary download") }
+            let body: HTTPBody
+            switch ext {
+            case "png": body = try response.body.png
+            case "jpeg": body = try response.body.jpeg
+            default: body = try response.body.pdf
+            }
+            let received = try await Data(collecting: body, upTo: selected.count)
+            XCTAssertEqual(received, selected)
+            transport.registerEmpty(method: .head, path: filePath, statusCode: 200,
+                                    headers: ["Content-Type": media, "Content-Length": String(selected.count)])
+            guard case .ok = try await client.headMySupportFile(path: .init(id: id)) else {
+                return XCTFail("Expected header-only success")
+            }
+        }
+        let rejected = try ContractFixtureLoader.loadApiFixture("evidence-putMySupportUpload-415-unsupported-type.json")
+        transport.registerJSON(method: .put, path: "/api/v1/me/support/uploads/native/unsupported", statusCode: 415, data: rejected)
+        let output = try await client.putMySupportUpload(path: .init(messageKey: "native", fileKey: "unsupported"),
+            body: .png(HTTPBody(try ContractFixtureLoader.loadData(relativePath: "evidence/sample.png"))))
+        guard case let .unsupportedMediaType(error) = output else { return XCTFail("Expected 415") }
+        XCTAssertEqual(try error.body.json.code, "FILE_FORMAT")
     }
 
     func testGeneratedClientCoversEveryContractPath() throws {
@@ -328,7 +396,7 @@ final class ContractFixturesTests: XCTestCase {
         let data = try Data(contentsOf: specURL)
         let root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let paths = try XCTUnwrap(root["paths"] as? [String: [String: Any]])
-        let httpMethods: Set<String> = ["get", "post", "put", "patch", "delete"]
+        let httpMethods: Set<String> = ["get", "head", "post", "put", "patch", "delete"]
 
         var results: [OpenApiOperationInfo] = []
         for (path, pathItem) in paths.sorted(by: { $0.key < $1.key }) {
@@ -393,6 +461,34 @@ final class ContractFixturesTests: XCTestCase {
     ) throws {
         do {
             switch (entry.operationId, entry.status) {
+            case (Operations.putMySupportUpload.id, 200), (Operations.getMySupportUpload.id, 200):
+                try verifyDecodes(Components.Schemas.SupportUploadStatus.self, from: data, decoder: decoder)
+            case (Operations.headMySupportFile.id, 200), (Operations.removeMySupportUpload.id, 204):
+                XCTAssertTrue(data.isEmpty)
+            case (Operations.getMySupportFile.id, 404), (Operations.putMySupportUpload.id, 415):
+                try verifyDecodes(Components.Schemas.ApiError.self, from: data, decoder: decoder)
+            case (Operations.createSupportTicket.id, 200):
+                try verifyDecodes(Components.Schemas.TicketReceipt.self, from: data, decoder: decoder)
+            case (Operations.getMySupportIntakeState.id, 200):
+                try verifyDecodes(Components.Schemas.SupportIntakeState.self, from: data, decoder: decoder)
+            case (Operations.getMySupportIntakeState.id, 401):
+                try verifyDecodes(Components.Schemas.ApiError.self, from: data, decoder: decoder)
+            case (Operations.listMySupportTickets.id, 200):
+                try verifyDecodes(Components.Schemas.PageTicketView.self, from: data, decoder: decoder)
+            case (Operations.getMySupportTicket.id, 200):
+                try verifyDecodes(Components.Schemas.TicketView.self, from: data, decoder: decoder)
+            case (Operations.listMySupportReceipts.id, 200):
+                try verifyDecodes(Components.Schemas.PageTicketReceipt.self, from: data, decoder: decoder)
+            case (Operations.getMySupportReceipt.id, 200):
+                try verifyDecodes(Components.Schemas.TicketReceipt.self, from: data, decoder: decoder)
+            case (Operations.addMySupportMessage.id, 200):
+                try verifyDecodes(Components.Schemas.MessageReceipt.self, from: data, decoder: decoder)
+            case (Operations.listMySupportMessages.id, 200):
+                try verifyDecodes(Components.Schemas.PagePublicMessage.self, from: data, decoder: decoder)
+            case (Operations.getMySupportMessageReceipt.id, 200):
+                try verifyDecodes(Components.Schemas.MessageReceipt.self, from: data, decoder: decoder)
+            case (Operations.listMySupportSources.id, 200):
+                try verifyDecodes([Components.Schemas.SourceRef].self, from: data, decoder: decoder)
             case (Operations.mobileLogin.id, 200),
                  (Operations.mobileRefresh.id, 200),
                  (Operations.mobileVerifyRegistration.id, 201):

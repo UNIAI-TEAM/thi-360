@@ -12,13 +12,14 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import vn.unicom.thi360.attempt.AttemptTestFixtures;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.storage.ObjectStorage;
 
 /**
  * Test fixture loading test MP3 resources into {@link ObjectStorage} and
  * {@code questionbank.question_asset} under fresh UUIDs without touching existing dev seed assets,
- * cleaning up all created rows and storage objects on {@link #cleanup()}.
+ * retaining referenced assets on {@link #cleanup()}.
  */
 public final class AudioAssetFixture implements AutoCloseable {
 
@@ -89,14 +90,10 @@ public final class AudioAssetFixture implements AutoCloseable {
     public void cleanup() {
         for (int i = created.size() - 1; i >= 0; i--) {
             CreatedAsset asset = created.get(i);
-            storage.delete(asset.objectKey());
             jdbc.update(
                     "DELETE FROM attempt.audio_asset_duration WHERE asset_id = ?",
                     asset.assetId());
-            jdbc.update(
-                    "DELETE FROM questionbank.question_asset_ref WHERE asset_id = ?",
-                    asset.assetId());
-            jdbc.update("DELETE FROM questionbank.question_asset WHERE id = ?", asset.assetId());
+            AttemptTestFixtures.cleanupSyntheticAsset(jdbc, storage, asset.assetId());
         }
         created.clear();
     }

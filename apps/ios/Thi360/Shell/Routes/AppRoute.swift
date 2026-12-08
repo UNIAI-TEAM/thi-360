@@ -11,6 +11,7 @@ enum AppRoute: Hashable, Sendable {
     case result(attemptId: String)
     case review(attemptId: String)
     case profile
+    case support(SupportScreen)
     case profileVerifyEmail
     case deleteAccount
     case legal(LegalId)
@@ -26,6 +27,7 @@ enum AppRoute: Hashable, Sendable {
         case .result: "shell.route.name.result"
         case .review: "shell.route.name.review"
         case .profile: "shell.route.name.profile"
+        case .support: "shell.route.name.support"
         case .profileVerifyEmail: "shell.route.name.profileVerifyEmail"
         case .deleteAccount: "shell.route.name.deleteAccount"
         case .legal: "shell.route.name.legal"
@@ -43,6 +45,7 @@ enum AppRoute: Hashable, Sendable {
         case .result: "result"
         case .review: "review"
         case .profile: "profile"
+        case let .support(screen): screen.logicalName
         case .profileVerifyEmail: "profile/verify-email"
         case .deleteAccount: "account/delete"
         case .legal: "legal"
@@ -51,6 +54,7 @@ enum AppRoute: Hashable, Sendable {
 
     var parameterSummary: [(key: String, value: String)] {
         switch self {
+        case .support: return []
         case .orders, .myExams, .profile, .profileVerifyEmail, .deleteAccount:
             return []
         case let .order(orderCode):
@@ -100,6 +104,10 @@ enum AppRoute: Hashable, Sendable {
         }
 
         switch (segments.count, segments.first, segments.count > 1 ? segments[1] : nil) {
+        case (2, "account", "support"): return .support(.list)
+        case (3, "account", "support"):
+            if segments[2] == "new" { return .support(.compose(nil, nil)) }
+            return UUID(uuidString: segments[2]).map { .support(.detail($0)) }
         case (1, "orders", _):
             return .orders
         case (2, "order", let orderCode?) where !orderCode.isEmpty:

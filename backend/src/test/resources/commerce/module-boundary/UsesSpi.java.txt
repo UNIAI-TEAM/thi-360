@@ -4,5 +4,6 @@ import vn.unicom.thi360.exam.spi.PublishedExamPort;
 
 class UsesSpi {
     PublishedExamPort exams;
+    static final String SIGNATURE_DOMAIN = "thi360.exam.prepare.v1:";
     static final String SQL = "SELECT code FROM commerce.storefront_product WHERE exam_id = ?";
 }

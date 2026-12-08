@@ -2,6 +2,7 @@ import Foundation
 
 struct StartContext: Codable, Equatable, Sendable {
     let entitlementId: String
+    let preparationToken: String?
     let preChoice: PreparePreChoiceInput?
     let examTitle: String
     let examKindLabel: String
@@ -16,9 +17,11 @@ struct StartContext: Codable, Equatable, Sendable {
         examKindLabel: String,
         firstPartName: String? = nil,
         firstPartMinutes: Int? = nil,
-        timing: String? = nil
+        timing: String? = nil,
+        preparationToken: String? = nil
     ) {
         self.entitlementId = entitlementId
+        self.preparationToken = preparationToken
         self.preChoice = preChoice
         self.examTitle = examTitle
         self.examKindLabel = examKindLabel
@@ -27,7 +30,7 @@ struct StartContext: Codable, Equatable, Sendable {
         self.timing = timing
     }
 
-    func withPreChoice(_ preChoice: PreparePreChoiceInput?) -> StartContext {
+    func with(preChoice: PreparePreChoiceInput?, preparationToken: String?) -> StartContext {
         StartContext(
             entitlementId: entitlementId,
             preChoice: preChoice,
@@ -35,7 +38,8 @@ struct StartContext: Codable, Equatable, Sendable {
             examKindLabel: examKindLabel,
             firstPartName: firstPartName,
             firstPartMinutes: firstPartMinutes,
-            timing: timing
+            timing: timing,
+            preparationToken: preparationToken
         )
     }
 }

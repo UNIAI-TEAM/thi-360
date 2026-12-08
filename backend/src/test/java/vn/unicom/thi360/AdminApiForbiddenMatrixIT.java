@@ -14,6 +14,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -38,7 +39,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.core.MethodParameter;
-import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -429,7 +429,8 @@ class AdminApiForbiddenMatrixIT extends AbstractIntegrationTest {
             }
             if (field.isAnnotationPresent(NotNull.class)
                     || field.isAnnotationPresent(NotBlank.class)
-                    || field.isAnnotationPresent(NotEmpty.class)) {
+                    || field.isAnnotationPresent(NotEmpty.class)
+                    || (field.getType().isPrimitive() && field.isAnnotationPresent(Positive.class))) {
                 node.set(field.getName(), sampleValue(field.getGenericType(), field, depth));
             }
         }
@@ -443,7 +444,7 @@ class AdminApiForbiddenMatrixIT extends AbstractIntegrationTest {
         if (raw == String.class) {
             Size size = source.getAnnotation(Size.class);
             int length = Math.max(3, size == null ? 0 : size.min());
-            return objectMapper.getNodeFactory().textNode("ab1".repeat((length + 2) / 3).substring(0, length));
+            return objectMapper.getNodeFactory().textNode("AB1".repeat((length + 2) / 3).substring(0, length));
         }
         if (raw == UUID.class) {
             return objectMapper.getNodeFactory().textNode(UUID.randomUUID().toString());

@@ -1,0 +1,19 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries><package android:name="com.google.android.marvin.talkback" /></queries>
+    <application>
+        <provider android:name="vn.unicom.thi360.feature.support.LeaseDocuments"
+            android:authorities="vn.unicom.fixture.support.documents"
+            android:exported="true" android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter><action android:name="android.content.action.DOCUMENTS_PROVIDER" /></intent-filter>
+        </provider>
+        <service android:name="vn.unicom.thi360.feature.support.LeaseSpeech"
+            android:label="Support speech check" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.TTS_SERVICE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data android:name="android.speech.tts" android:resource="@xml/lease_speech" />
+        </service>
+    </application>
+</manifest>

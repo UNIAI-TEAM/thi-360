@@ -1,0 +1,6 @@
+# Include optional score-correction operations in generated clients. This profile
+# file is on the test classpath only; deployed services keep their configured flag.
+thi360:
+  attempt:
+    score-corrections:
+      enabled: true

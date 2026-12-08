@@ -1,0 +1,115 @@
+package vn.unicom.thi360.reporting.ledger;
+
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import vn.unicom.thi360.commerce.ledgerfeed.JdbcCommerceLedgerFeed;
+import vn.unicom.thi360.commerce.spi.CashMovementDisplaySource.Binding;
+
+@Testcontainers
+abstract class LedgerPostgresFixture {
+    @Container
+    static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:16-alpine");
+    protected static final Instant T = Instant.parse("2026-12-01T16:59:00Z");
+    protected static final LocalDate DAY = LocalDate.parse("2026-12-01");
+    protected DriverManagerDataSource source;
+    protected JdbcTemplate db;
+    protected LedgerSourceReader reader;
+
+    /** Stand-in for the producer SPI in isolated ledger tests: identities only, neither code evidenced. */
+    protected Map<UUID, Binding> unidentifiedCodes(Set<UUID> ids) {
+        var result = new HashMap<UUID, Binding>();
+        new NamedParameterJdbcTemplate(db).query("""
+                SELECT id, order_id, payment_id, refund_id FROM commerce.money_transition WHERE id IN (:ids)
+                """, Map.of("ids", ids), rs -> {
+                    var id = rs.getObject("id", UUID.class);
+                    result.put(id, new Binding(id, rs.getObject("order_id", UUID.class),
+                            rs.getObject("payment_id", UUID.class), rs.getObject("refund_id", UUID.class), null, null));
+                });
+        return result;
+    }
+
+    @BeforeAll
+    static void migrate() {
+        Flyway.configure().dataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword()).defaultSchema("shared")
+                .schemas("shared", "identity", "catalog", "audit", "classroom", "questionbank", "exam",
+                        "commerce", "attempt", "support", "reporting")
+                .placeholders(Map.of("auditAppRole", DB.getUsername())).load().migrate();
+    }
+
+    @BeforeEach
+    void isolatedCopyOfMigratedSchema() {
+        String name = "ledger_" + UUID.randomUUID().toString().replace("-", "");
+        String prefix = "jdbc:postgresql://" + DB.getHost() + ":" + DB.getMappedPort(5432) + "/";
+        new JdbcTemplate(new DriverManagerDataSource(prefix + "postgres", DB.getUsername(), DB.getPassword()))
+                .execute("CREATE DATABASE " + name + " TEMPLATE " + DB.getDatabaseName());
+        source = new DriverManagerDataSource(prefix + name, DB.getUsername(), DB.getPassword());
+        db = new JdbcTemplate(source);
+        reader = new LedgerSourceReader(new JdbcCommerceLedgerFeed(db));
+    }
+
+    protected UUID order(boolean free) {
+        return order(free, null);
+    }
+    protected UUID order(boolean free, String creationChannel) {
+        UUID id = UUID.randomUUID();
+        db.update("""
+                INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,product_type,
+                    exam_id,exam_version_no,product_code,product_name,list_price_vnd,discount_applied,amount_due_vnd,
+                    attempts_granted,result_view,payment_method,state,paid_at,created_at,updated_at,creation_channel)
+                VALUES (?,?,?,'ledger','Ledger','EXAM',?,1,?,'Example',120000,'NONE',?,1,
+                    'FULL_SOLUTION',?,?,?,?,?,?)
+                """, id, id.toString(), UUID.randomUUID(), UUID.randomUUID(), id.toString(), free ? 0 : 120000,
+                free ? "FREE" : "VNPAY", free ? "PAID" : "PENDING_PAYMENT", free ? Timestamp.from(T) : null,
+                Timestamp.from(T.minusSeconds(1)), Timestamp.from(T), creationChannel);
+        return id;
+    }
+    protected void history(UUID order, String from, String to, String reason, Instant at) {
+        db.update("INSERT INTO commerce.order_history(id,order_id,from_state,to_state,actor,reason,at) VALUES (?,?,?,?,'test',?,?)",
+                UUID.randomUUID(), order, from, to, reason, Timestamp.from(at));
+    }
+    protected UUID attempt(JdbcTemplate jdbc, UUID order, int n, String state, boolean excess) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO commerce.payment(id,order_id,attempt_seq,txn_ref,vnp_create_date,vnp_expire_date,
+                    amount_vnd,state,is_duplicate,created_at,updated_at)
+                VALUES (?,?,?,?,'20261201165900','20261201171500',120000,?,?,?,?)
+                """, id, order, n, id.toString(), state, excess, Timestamp.from(T), Timestamp.from(T));
+        return id;
+    }
+    protected void classify(UUID id, boolean excess, String decision) {
+        db.update("UPDATE commerce.payment SET state='SUCCEEDED',is_duplicate=?,late_success_review=?,updated_at=? WHERE id=?",
+                excess, decision, Timestamp.from(T.plusSeconds(60)), id);
+    }
+    protected UUID refund(UUID order, UUID payment, String state, Instant finished) {
+        return refund(order, payment, state, finished, 50000, null);
+    }
+    protected UUID refund(UUID order, UUID payment, String state, Instant finished, long vnd, UUID decision) {
+        UUID id = UUID.randomUUID();
+        db.update("""
+                INSERT INTO commerce.refund(id,vnp_request_id,payment_id,order_id,amount_vnd,kind,state,reason,
+                    requested_by,requested_at,finished_at,idempotency_key,created_at,updated_at,decision_id)
+                VALUES (?,?,?,?,?,'API',?,'example','test',?,?,?,?,?,?)
+                """, id, id.toString().replace("-", ""), payment, order, vnd, state, Timestamp.from(T),
+                finished == null ? null : Timestamp.from(finished), id.toString(), Timestamp.from(T), Timestamp.from(T), decision);
+        return id;
+    }
+    protected void reject09(UUID id) {
+        db.update("UPDATE commerce.refund SET state='FAILED',vnp_transaction_status='09',updated_at=?,finished_at=? WHERE id=?",
+                Timestamp.from(T.plusSeconds(86460)), Timestamp.from(T.plusSeconds(86460)), id);
+    }
+}

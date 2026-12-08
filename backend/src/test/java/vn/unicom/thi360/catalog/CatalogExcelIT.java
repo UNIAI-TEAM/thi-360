@@ -50,6 +50,7 @@ import vn.unicom.thi360.catalog.application.CatalogCacheService;
 import vn.unicom.thi360.identity.spi.Permissions;
 
 class CatalogExcelIT extends AbstractIntegrationTest {
+    @Autowired private vn.unicom.thi360.shared.outbox.OutboxRelay eventRelay;
 
     private static final UUID EXAM_GROUP_ID = UUID.fromString("00000000-0000-7000-8100-000000000001");
     private static final UUID SUBJECT_GROUP_ID = UUID.fromString("00000000-0000-7000-8100-000000000002");
@@ -352,6 +353,16 @@ class CatalogExcelIT extends AbstractIntegrationTest {
                 c1,
                 c2);
         assertThat(count).isEqualTo(2);
+
+        while (eventRelay.relayBatch(500) > 0) {}
+        for (UUID item : jdbcTemplate.queryForList("SELECT id FROM catalog.catalog_item WHERE group_id=? AND code IN (?,?)",
+                UUID.class, QUESTION_TAG_GROUP_ID, c1, c2)) {
+            assertThat(jdbcTemplate.queryForList("""
+                    SELECT e.id FROM audit.operation_transition t JOIN audit.audit_event e ON e.id=t.event_id
+                    WHERE t.target_id=? AND e.target_id=? AND t.transition_key=? AND e.after->>'groupId'=?
+                    """, UUID.class, item, item.toString(), "CATALOG_ITEM_CREATED:" + item, QUESTION_TAG_GROUP_ID.toString()))
+                    .hasSize(1);
+        }
 
         // Non-existent previewId -> 404
         mockMvc.perform(post("/api/v1/admin/catalog/groups/{id}/items/import/{previewId}/confirm",

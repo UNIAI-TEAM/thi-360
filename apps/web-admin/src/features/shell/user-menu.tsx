@@ -44,7 +44,7 @@ export function UserMenu() {
         className={cn(
           "relative flex h-10 items-center gap-2 rounded-full border border-border bg-surface py-0 pr-1 pl-1 text-label font-medium text-text-secondary transition-colors duration-150 hover:border-border-strong motion-reduce:transition-none sm:pr-2.5",
           // Màn cảm ứng: vùng bấm nới ra 44px bằng phần tử giả, không đổi kích thước nhìn thấy (DESIGN mục 8).
-          "pointer-coarse:after:absolute pointer-coarse:after:-inset-0.5",
+          "pointer-coarse:after:absolute pointer-coarse:after:-inset-0.75",
           focusRing,
         )}
       >

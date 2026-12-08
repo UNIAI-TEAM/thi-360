@@ -59,6 +59,15 @@ afterEach(() => {
 });
 
 describe("LoginView", () => {
+  it.each([
+    ["/account/support", true], ["http://localhost:3000/account/support/new?from=%2Fhistory", true],
+    ["/account/orders", false], ["/account/support-archive", false], ["https://outside.invalid/account/support", false],
+  ] as const)("public support recovery for callback %s", (callback, show) => {
+    mocks.callbackUrl = callback;
+    renderWithProviders(<LoginView/>);
+    const link = screen.queryByRole("link", { name: "Xem kênh liên hệ công khai" });
+    if (show) expect(link).toHaveAttribute("href", "/#support"); else expect(link).toBeNull();
+  });
   it("gửi identifier, password, callbackUrl và chuyển hướng theo redirectTo", async () => {
     mocks.callbackUrl = "http://localhost:3001/users";
     mocks.loginWithPassword.mockResolvedValue({

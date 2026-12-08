@@ -35,7 +35,15 @@ public class AuditPartitionManager {
         ZonedDateTime utc = instant.atZone(ZoneOffset.UTC);
         int year = utc.getYear();
         int quarter = (utc.getMonthValue() - 1) / 3 + 1;
-        return ensureQuarterPartition(year, quarter);
+        if (isQuarterPartitionAttached(year, quarter)) {
+            return false;
+        }
+        // A late first delivery must create a child owned by the same role as scheduled partitions.
+        String previousRole = jdbc.queryForObject("SELECT current_setting('role')", String.class);
+        assumeMaintenanceRoleForTransaction();
+        boolean created = ensureQuarterPartition(year, quarter);
+        jdbc.queryForObject("SELECT set_config('role', ?, true)", String.class, previousRole);
+        return created;
     }
 
     public boolean ensureQuarterPartition(int year, int quarter) {
@@ -128,6 +136,31 @@ public class AuditPartitionManager {
                 "SELECT COUNT(*) FROM " + qualified(canonical.tableName()),
                 Long.class);
         return count == null ? 0L : count;
+    }
+
+    public void lockQuarterForArchive(QuarterPartition partition) {
+        archiveGate(true);
+        QuarterPartition canonical = requireAttachedQuarterPartition(partition);
+        jdbc.execute("LOCK TABLE " + qualified(canonical.tableName()) + " IN ACCESS EXCLUSIVE MODE");
+    }
+
+    public void lockForDelivery() {
+        archiveGate(false);
+    }
+
+    private void archiveGate(boolean exclusive) {
+        // Relay checks IDs across both partition trees; DETACH locks their shared hot parent.
+        String lock = exclusive ? "pg_advisory_xact_lock" : "pg_advisory_xact_lock_shared";
+        jdbc.queryForObject("SELECT " + lock + "(?,?)", Object.class, 0x41554454, 0);
+    }
+
+    public boolean hasMissingArchiveKeys(QuarterPartition partition) {
+        String child = qualified(requireAttachedQuarterPartition(partition).tableName());
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM %s hot WHERE NOT EXISTS (
+                    SELECT 1 FROM audit.audit_event_archive cold
+                    WHERE cold.id = hot.id AND cold.occurred_at = hot.occurred_at))
+                """.formatted(child), Boolean.class));
     }
 
     public long copyQuarterPartitionToArchive(QuarterPartition partition) {

@@ -8,7 +8,6 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.reset;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -62,6 +61,9 @@ class AttemptChoiceFlowIT extends AbstractAttemptDsIT {
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
         AttemptPart p2 = parts.get(2);
         assertThat(p2.getState()).isEqualTo(PartState.AWAITING_CHOICE);
+        assertThat(attemptItemRepository.findByPartIdOrderByOrdAsc(p2.getId())).isEmpty();
+        assertIssuedLeavesMatchServingSource(parts.getFirst().getId());
+
 
         MvcResult choiceRes =
                 performChoice(
@@ -107,6 +109,19 @@ class AttemptChoiceFlowIT extends AbstractAttemptDsIT {
             units += item.path("unitCount").asInt();
         }
         assertThat(units).isEqualTo(50);
+        assertIssuedLeavesMatchServingSource(p2.getId());
+        var leaf = attemptItemRepository.findByPartIdOrderByOrdAsc(p2.getId()).stream()
+                .filter(item -> item.getQuestionType() != QuestionType.QUESTION_SET).findFirst().orElseThrow();
+        UUID laterTag = UUID.randomUUID();
+        jdbc.update("INSERT INTO questionbank.question_knowledge(question_id, knowledge_item_id, is_primary) VALUES (?,?,false)",
+                leaf.getQuestionId(), laterTag);
+        try {
+            assertThat(jdbc.queryForObject("SELECT ? = ANY(issued_mapid_ids) FROM attempt.attempt_item WHERE id=?",
+                    Boolean.class, laterTag, leaf.getId())).isFalse();
+        } finally {
+            jdbc.update("DELETE FROM questionbank.question_knowledge WHERE question_id=? AND knowledge_item_id=?",
+                    leaf.getQuestionId(), laterTag);
+        }
     }
 
     @Test
@@ -550,6 +565,15 @@ class AttemptChoiceFlowIT extends AbstractAttemptDsIT {
                             attempt.getExamId());
             assertThat(ledgerCount).isEqualTo(1);
         }
+    }
+
+    private void assertIssuedLeavesMatchServingSource(UUID part) {
+        assertThat(jdbc.queryForList("""
+                SELECT i.issued_mapid_ids IS NOT DISTINCT FROM ARRAY(
+                    SELECT k.knowledge_item_id FROM questionbank.question_knowledge k
+                    WHERE k.question_id=i.question_id ORDER BY k.knowledge_item_id
+                ) FROM attempt.attempt_item i WHERE i.part_id=? AND i.question_type <> 'QUESTION_SET'
+                """, Boolean.class, part)).isNotEmpty().containsOnly(true);
     }
 
     private AttemptSession advanceToPartThreeAwaitingChoice(

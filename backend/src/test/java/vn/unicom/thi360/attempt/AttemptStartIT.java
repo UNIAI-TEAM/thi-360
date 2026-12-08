@@ -1033,7 +1033,7 @@ class AttemptStartIT extends AbstractAttemptDsIT {
                             return inv.callRealMethod();
                         })
                 .when(entitlementPort)
-                .reserve(eq(userId), eq(g1.entitlementId()), any());
+                .reservePrepared(eq(userId), eq(g1.entitlementId()), any(), org.mockito.ArgumentMatchers.isNull());
 
         MvcResult res =
                 performStart(

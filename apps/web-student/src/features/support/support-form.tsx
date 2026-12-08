@@ -1,0 +1,175 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useQuery } from "@tanstack/react-query";
+import { Button, FormField } from "@thi360/ui";
+import { useTranslations } from "next-intl";
+import { useEffect, useRef, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import { z } from "zod";
+import { Attachments, type Attachment } from "./attachments";
+import { readEntrySource } from "./entry-source";
+import { confirmDraftDeparture } from "./draft-departure";
+import { IntakeDenied, deliver, supportError, type Category, type Intent, type Journal, type SupportApi } from "./submission";
+
+const fields = z.object({ category: z.enum(["ORDER", "ATTEMPT", "RESULT", "AI", "OTHER"]), text: z.string().trim().min(1).max(8000) });
+type Fields = z.infer<typeof fields>;
+const control = "min-h-11 w-full rounded-md border border-border bg-surface px-3 py-2 text-text";
+export function SupportForm({ api, owner, journal, authorize, denied, onSent, ticketId, related, initialKind, initialSource, from, cancel }: {
+  api: SupportApi; owner: string; journal: Journal; authorize: () => Promise<void>; denied: (err: unknown) => void;
+  onSent: (ticket: string) => void; cancel: () => void; ticketId?: string; related?: string;
+  initialKind?: Category; initialSource?: string; from?: string;
+}) {
+  const t = useTranslations("supportFlow");
+  const form = useForm<Fields>({ resolver: zodResolver(fields), defaultValues: { category: ticketId ? "OTHER" : initialKind, text: "" } });
+  const [category, text] = useWatch({ control: form.control, name: ["category", "text"] });
+  const [source, setSource] = useState(initialSource ?? "");
+  const [files, setFiles] = useState<Attachment[]>([]);
+  const [key, setKey] = useState<string>(() => crypto.randomUUID());
+  const [pending, setPending] = useState<Intent | null>(null);
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const gate = useRef(false);
+  const [fileBusy, setFileBusy] = useState(false);
+  const [error, setError] = useState<ReturnType<typeof supportError> | "unknown" | "notReady" | "sourceError" | null>(null);
+  const ai = useQuery({ queryKey: ["support", owner, "sources", "AI"], queryFn: () => api.listMySupportSources("AI"), enabled: !ticketId, gcTime: 0, retry: false });
+  const sources = useQuery({ queryKey: ["support", owner, "sources", category], queryFn: () => api.listMySupportSources(category),
+    enabled: !!category && !ticketId && category !== "AI" && category !== "OTHER", gcTime: 0, retry: false });
+  const options = (category === "AI" ? ai.data : sources.data)?.filter(s => s.kind === category) ?? [];
+  const suggested = options.find(row => row.id === source);
+  const entry = useQuery({ queryKey: ["support", owner, "entry", category, source, from],
+    enabled: !!source && !!from && !!category && !suggested && category === initialKind && source === initialSource,
+    queryFn: () => readEntrySource(owner, category, source, from!), retry: false, gcTime: 0 });
+  useEffect(() => {
+    let active = true;
+    Promise.all([journal.read(), journal.draft.read()]).then(([intent, draft]) => {
+      if (!active) return;
+      if (intent && ((intent.kind === "message" && intent.ticketId !== ticketId) || (intent.kind === "ticket" && ticketId))) {
+        setError("conflict"); return;
+      }
+      if (draft) {
+        form.reset({ category: draft.category, text: draft.text });
+        setSource(draft.source); setFiles(draft.files); setKey(draft.key);
+      }
+      setPending(intent); setReady(true);
+    }).catch(err => { if (active) setError(supportError(err)); });
+    return () => { active = false; };
+  }, [journal, ticketId, form]);
+  const dirty = !pending && (form.formState.isDirty || !!text || files.length > 0);
+  useEffect(() => {
+    if (ready && !pending && dirty) void journal.draft.save({ category: category || undefined, text, source, key, files })
+      .catch(err => setError(supportError(err)));
+  }, [ready, pending, dirty, journal, category, text, source, key, files]);
+  const leaving = useRef(false);
+  const departure = useRef<ReturnType<typeof confirmDraftDeparture> | null>(null);
+  useEffect(() => () => { departure.current?.editorUnmounted(); }, [journal]);
+  useEffect(() => {
+    if (!dirty) return;
+    function warn(event: BeforeUnloadEvent) {
+      if (leaving.current || (departure.current && !departure.current.signal.aborted)) return;
+      event.preventDefault(); event.returnValue = "";
+    }
+    function link(event: MouseEvent) {
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+      if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey ||
+          event.altKey || leaving.current || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
+      const next = new URL(link.href);
+      if (!["http:", "https:"].includes(next.protocol) ||
+          (next.origin === location.origin && next.pathname === location.pathname && next.search === location.search)) return;
+      if (!window.confirm(t("confirm"))) { event.preventDefault(); event.stopPropagation(); }
+      else {
+        departure.current?.cancel();
+        departure.current = confirmDraftDeparture(next, () => journal.draft.clear());
+      }
+    }
+    window.addEventListener("beforeunload", warn);
+    document.addEventListener("click", link, true);
+    return () => { window.removeEventListener("beforeunload", warn); document.removeEventListener("click", link, true); };
+  }, [dirty, journal, t]);
+  async function send(intent: Intent, mode: "submit" | "resume") {
+    if (!ready || gate.current || fileBusy) return;
+    gate.current = true; setBusy(true); setError(null);
+    let dispatched = false;
+    try {
+      await authorize();
+      if (mode === "submit") {
+        await journal.draft.save({ key, source, category, text, files });
+        await journal.save(intent);
+      }
+      setPending(intent);
+      dispatched = true;
+      const result = await deliver(api, intent, mode);
+      if (result.result !== "RECORDED" || !result.ticketId) throw new Error();
+      journal.clear(); journal.draft.clear(); leaving.current = true; onSent(result.ticketId);
+    } catch (err) {
+      const reason = supportError(err);
+      if (err instanceof IntakeDenied) {
+        if (mode === "submit") { journal.clear(); setPending(null); }
+        setError(reason); return;
+      }
+      if (dispatched && ["invalid", "badFile", "unavailable", "closed"].includes(reason)) {
+        // A resume error can come from either the receipt GET or the following POST.
+        // Only a fresh owner receipt can unlock a replayed command for correction.
+        try {
+          if (mode === "resume") {
+            const receipt = intent.kind === "ticket" ? await api.getMySupportReceipt(intent.command.requestKey) :
+              await api.getMySupportMessageReceipt(intent.ticketId, intent.command.messageKey);
+            if (receipt.result === "RECORDED" && receipt.ticketId) {
+              journal.clear(); journal.draft.clear(); leaving.current = true; onSent(receipt.ticketId); return;
+            }
+            if (receipt.result !== "NOT_RECORDED") throw new Error();
+          }
+          journal.clear(); setPending(null);
+        } catch (lookupError) { setError("unknown"); denied(lookupError); return; }
+      }
+      setError(dispatched && reason === "failed" ? "unknown" : reason); denied(err);
+    } finally { gate.current = false; setBusy(false); }
+  }
+  async function submit(values: Fields) {
+    if (pending) return;
+    if (files.some(f => f.state !== "READY" || !f.fileId)) { setError("notReady"); return; }
+    const ref = suggested ?? (source && entry.isSuccess && entry.data ? { kind: values.category, id: source } : undefined);
+    if (!ticketId && (source || values.category === "AI") && !ref) { setError("sourceError"); return; }
+    const fileIds = files.flatMap(f => f.fileId ? [f.fileId] : []);
+    await send(ticketId ? { kind: "message", ticketId, command: { messageKey: key, text: values.text, fileIds } }
+      : { kind: "ticket", command: { requestKey: key, category: values.category, description: values.text, fileIds,
+        ...(ref ? { source: ref } : {}), ...(related ? { relatedTicketId: related } : {}) } }, "submit");
+  }
+  const frozen = !ready || busy || fileBusy;
+  return <section className="grid min-w-0 gap-4 rounded-xl border border-border bg-surface p-4 sm:p-6">
+    {ticketId && <h2 className="text-title font-semibold">{t("reply")}</h2>}
+    {error && <p role="alert" className="text-danger">{t(error)}</p>}
+    {pending ? <>
+      <p role="status">{t("locked")}</p>
+      <p className="whitespace-pre-wrap wrap-anywhere">{pending.kind === "ticket" ? pending.command.description : pending.command.text}</p>
+      <Button type="button" disabled={frozen} onClick={() => void send(pending, "resume")}>{t("recover")}</Button>
+    </> : <form noValidate method="post" className="grid min-w-0 gap-4" onSubmit={event => void form.handleSubmit(submit)(event)}>
+      {!ticketId && <>
+        <FormField label={t("category")} required error={form.formState.errors.category && t("invalid")}>
+        {props => <select {...props} {...form.register("category", { onChange: () => setSource("") })} defaultValue={initialKind ?? ""} required disabled={frozen}
+            aria-invalid={!!form.formState.errors.category} className={control}>
+            <option value="">{t("choose")}</option>
+            {(["ORDER", "ATTEMPT", "RESULT", ...(ai.data?.some(s => s.kind === "AI") ? ["AI" as const] : []), "OTHER"] as const).map(k => <option key={k} value={k}>{t(k)}</option>)}
+          </select>}
+        </FormField>
+        {category && category !== "OTHER" && <FormField label={t("source")}>
+          {props => <select {...props} value={source} onChange={e => setSource(e.target.value)} disabled={frozen} className={control}>
+            <option value="">{t("none")}</option>
+            {source && !suggested && <option value={source}>{entry.data || t(entry.isFetching ? "loading" : "sourceError")}</option>}
+            {options.map(s => <option key={s.id} value={s.id}>{s.id}</option>)}
+          </select>}
+        </FormField>}
+        {sources.isError && <p role="alert">{t("sourceError")} <button type="button" onClick={() => void sources.refetch()}>{t("retry")}</button></p>}
+      </>}
+      <FormField label={t(ticketId ? "text" : "description")} required error={form.formState.errors.text && t("invalid")}>
+        {props => <textarea {...props} {...form.register("text")} required rows={5} maxLength={8000} disabled={frozen}
+          aria-invalid={!!form.formState.errors.text} className={control}/>}
+      </FormField>
+      <Attachments api={api} intentKey={key} files={files} update={setFiles} disabled={frozen} authorize={authorize} onBusy={setFileBusy} denied={denied}/>
+      <p role="status">{t(frozen ? "busy" : "notSent")}</p>
+      <div className="flex flex-wrap gap-2"><Button type="submit" disabled={frozen}>{t(ticketId ? "send" : "submit")}</Button>
+        <Button type="button" variant="secondary" disabled={frozen} onClick={() => { if (!dirty || window.confirm(t("confirm"))) { journal.draft.clear(); leaving.current = true; cancel(); } }}>{t("cancel")}</Button>
+      </div>
+    </form>}
+  </section>;
+}

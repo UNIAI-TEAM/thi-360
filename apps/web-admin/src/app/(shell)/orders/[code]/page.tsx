@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 
 import { OrderDetailView } from "@/features/orders/components/order-detail-view";
 import { safeDecodeCode } from "@/features/orders/format";
+import { TicketReturn } from "@/features/support/ticket-return";
 
 export async function generateMetadata({
   params,
@@ -20,5 +21,6 @@ export default async function OrderDetailPage({
   params: Promise<{ code: string }>;
 }) {
   const { code } = await params;
-  return <OrderDetailView code={safeDecodeCode(code)} />;
+  const orderCode=safeDecodeCode(code);
+  return <><TicketReturn kind="ORDER" sourceKey={orderCode}/><OrderDetailView code={orderCode}/></>;
 }

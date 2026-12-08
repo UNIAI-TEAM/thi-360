@@ -50,7 +50,9 @@ actor AccountScopedStore {
         try Self.excludeFromBackup(fileURL)
     }
 
+    /// A wiped handle has nothing left to delete and must never touch files written by a later sign-in.
     func delete(namespace: String, key: String) throws {
+        guard !isWiped else { return }
         let fileURL = try resolvedFileURL(namespace: namespace, key: key)
         let fileManager = FileManager.default
         if fileManager.fileExists(atPath: fileURL.path) {
@@ -59,6 +61,7 @@ actor AccountScopedStore {
     }
 
     func deleteNamespace(_ namespace: String) throws {
+        guard !isWiped else { return }
         let namespaceDir = try resolvedNamespaceURL(namespace: namespace)
         let fileManager = FileManager.default
         if fileManager.fileExists(atPath: namespaceDir.path) {

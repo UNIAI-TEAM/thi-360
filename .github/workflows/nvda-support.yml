@@ -1,0 +1,46 @@
+name: NVDA · student support filters
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - apps/web-student/src/features/support/list.tsx
+      - apps/web-student/src/components/student-state-filter.tsx
+      - apps/web-student/src/messages/vi.json
+      - apps/web-admin/src/features/support/**
+      - apps/web-admin/src/features/audit/**
+      - apps/web-admin/src/features/reports/**
+      - apps/web-admin/src/components/list-filter/**
+      - apps/web-admin/src/messages/vi.json
+      - packages/ui/src/**
+      - e2e/accessibility/nvda/**
+      - .github/workflows/nvda-support.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  support-filter:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm --filter @thi360/web-student... --filter @thi360/web-admin... --filter @thi360/e2e... install --frozen-lockfile
+      - run: pnpm --filter @thi360/e2e exec playwright install chromium
+      - run: pnpm --filter @thi360/e2e run test:nvda-unit
+      - name: Verify NV Access software and check the focused controls
+        shell: pwsh
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: ./e2e/accessibility/nvda/hosted.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nvda-support-filter
+          path: ${{ runner.temp }}/support-nvda/result.json
+          retention-days: 7
+          if-no-files-found: error

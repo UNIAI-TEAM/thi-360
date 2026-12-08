@@ -176,6 +176,7 @@ class ScoringPresentationTest {
                 List.of(),
                 List.of(),
                 null,
+                null,
                 null);
 
         JsonNode nullRoot = objectMapper.readTree(objectMapper.writeValueAsString(withoutPres));
@@ -215,10 +216,12 @@ class ScoringPresentationTest {
                 List.of(),
                 List.of(),
                 null,
-                ScoringPresentation.forKind("TSA"));
+                ScoringPresentation.forKind("TSA"),
+                "prepare-ticket");
 
         JsonNode setRoot = objectMapper.readTree(objectMapper.writeValueAsString(withPres));
         assertTsaScoringPresentationJson(setRoot);
+        assertThat(setRoot.path("preparationToken").asText()).isEqualTo("prepare-ticket");
         assertExistingNullFieldsSerialized(
                 setRoot,
                 "partCode",
@@ -308,6 +311,7 @@ class ScoringPresentationTest {
     void attemptResultResponseOmitsScoringPresentationWhenNullAndIncludesWhenSet() throws Exception {
         AttemptResultResponse withoutPres = new AttemptResultResponse(
                 UUID.randomUUID(),
+                null,
                 UUID.randomUUID(),
                 1,
                 "HSA Test",
@@ -348,8 +352,10 @@ class ScoringPresentationTest {
         JsonNode withoutRoot = objectMapper.readTree(objectMapper.writeValueAsString(withoutPres));
         assertThat(withoutRoot.has("scoringPresentation")).isFalse();
 
+        UUID officialRevisionId = UUID.randomUUID();
         AttemptResultResponse withPres = new AttemptResultResponse(
                 withoutPres.attemptId(),
+                officialRevisionId,
                 withoutPres.examId(),
                 1,
                 "TSA Test",
@@ -389,6 +395,7 @@ class ScoringPresentationTest {
                 ScoringPresentation.forKind("TSA"));
         JsonNode withRoot = objectMapper.readTree(objectMapper.writeValueAsString(withPres));
         assertTsaScoringPresentationJson(withRoot);
+        assertThat(withRoot.path("officialRevisionId").asText()).isEqualTo(officialRevisionId.toString());
     }
 
     @Test
@@ -613,6 +620,7 @@ class ScoringPresentationTest {
         AttemptResultService service = new AttemptResultService(
                 accessGate,
                 guard,
+                mock(AttemptRepository.class),
                 partRepo,
                 itemRepo,
                 eventRepo,

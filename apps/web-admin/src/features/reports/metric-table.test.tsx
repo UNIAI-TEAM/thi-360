@@ -1,0 +1,342 @@
+import { expect, it, vi } from "vitest";
+import { render, screen, within, fireEvent } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createApiClient } from "@thi360/api-client";
+import { Board } from "./board";
+import { createTranslator, type AbstractIntlMessages } from "next-intl";
+import enMessages from "@/messages/en.json";
+import viMessages from "@/messages/vi.json";
+import { reportLabels, type Summary } from "./model";
+import { MetricTable, ReportRows } from "./metric-table";
+
+async function selectFilter(label:string,option:string){
+  const user=userEvent.setup();
+  await user.click(screen.getByRole("combobox",{name:label}));
+  await user.click(await screen.findByRole("option",{name:option}));
+}
+
+const session = vi.hoisted(() => ({
+  permissions: ["REPORT.VIEW", "REPORT.EXPORT", "SUPPORT.VIEW"],
+}));
+vi.mock("@/features/session/session-provider", () => ({
+  useSession: () => ({
+    status: "ready",
+    session: { ...session, id: "owner", realm: "MASTER" },
+  }),
+}));
+vi.mock("next-intl", async (importActual) => {
+  const actual = await importActual<typeof import("next-intl")>();
+  const messages: import("next-intl").AbstractIntlMessages = (await import("@/messages/en.json")).default;
+  return { ...actual, useLocale: () => "en",
+    useTranslations: (namespace: string) => actual.createTranslator({ locale: "en", messages, namespace }) };
+});
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(location.search),
+}));
+vi.mock("@/lib/api/client", () => ({ createBrowserApiClient: () => client }));
+const dictionary = [
+  {
+    key: "received",
+    group: "SUPPORT" as const,
+    family: "SUPPORT",
+    unit: "ticket",
+  },
+];
+const summary: Summary & { snapshotId: string } = {
+  snapshotId: "original",
+  filter: { group: "SUPPORT", fromDate: "2026-11-01", toDate: "2026-11-01" },
+  asOf: "2026-11-02T00:00:00Z",
+  dictionary,
+  totals: { received: { availability: "DATA", value: 19 } },
+};
+let client: ReturnType<typeof createApiClient>;
+function board(mode: string, responses: Record<string, () => Response>, retained = summary, draftGroup?:string) {
+  const calls: Request[] = [];
+  client = createApiClient("https://test.invalid", {
+    fetch: async (req) => {
+      calls.push(req.clone());
+      const path = new URL(req.url).pathname.split("/reports/")[1]!;
+      if (path === "dictionary") return Response.json(retained.dictionary);
+      if (path === "snapshots/original") return Response.json(retained);
+      if (!responses[path]) throw Error("unexpected " + path);
+      return responses[path]!();
+    },
+  });
+  window.history.replaceState(
+    null,
+    "",
+    "/reports?snapshot=original&mode=" + mode + (draftGroup ? "&group="+encodeURIComponent(draftGroup) : ""),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Board />
+    </QueryClientProvider>,
+  );
+  return calls;
+}
+it("withholds the retained aggregate, count and export when ticket membership fails revalidation", async () => {
+  board("received", {
+    "snapshots/original/tickets": () =>
+      Response.json({ total: 19 }, { status: 403 }),
+  });
+  expect(await screen.findByRole("alert")).toHaveTextContent("current access");
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.queryByText("19")).toBeNull();
+  expect(screen.queryByText("Export CSV")).toBeNull();
+});
+it("keeps the original job intent during draft edits and clears the page on READY revocation", async () => {
+  const expires = new Date(Date.now() + 86_400_000);
+  expires.setUTCHours(19, 40, 0, 0);
+  const calls = board("received", {
+    "snapshots/original/tickets": () =>
+      Response.json({
+        snapshotId: "original",
+        items: [{ metric: "RECEIVED", businessDate: "2026-11-01" }],
+        total: 1,
+      }),
+    exports: () =>
+      Response.json({ jobId: "mine", state: "READY", expiresAt: expires.toISOString() }, { status: 202 }),
+    "exports/mine": () => Response.json({}, { status: 403 }),
+  });
+  await screen.findByRole("table");
+  expect(screen.getByLabelText("From date")).toHaveValue("2026-11-01");
+  expect(screen.getByLabelText("Through date")).toHaveValue("2026-11-01");
+  expect(within(screen.getByRole("navigation",{name:"Report group"})).getByRole("link",{current:"page"})).toHaveTextContent("Support");
+  expect(screen.getByRole("combobox",{name:"Report detail"})).toHaveTextContent("Received tickets");
+  fireEvent.change(screen.getByLabelText("From date"), {
+    target: { value: "2026-10-15" },
+  });
+  await selectFilter("Report detail","Resolved tickets");
+  fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+  const modal = await screen.findByRole("dialog");
+  const progress = within(modal).getByRole("status");
+  expect(progress).toBeEmptyDOMElement();
+  expect(modal).toHaveTextContent("2026-11-01");
+  expect(modal).not.toHaveTextContent("2026-10-15");
+  expect(modal).toHaveTextContent("Detail rows · Received tickets");
+  expect(modal).not.toHaveTextContent("Resolved tickets");
+  expect(modal.querySelector("time")).toHaveAttribute("datetime", summary.asOf);
+  expect(modal.querySelector("time")).toHaveTextContent(/7:00:00 AM.*Vietnam time/);
+  fireEvent.click(within(modal).getByText("Create private file"));
+  await within(modal).findByText("Download CSV");
+  expect(within(modal).getByRole("status")).toBe(progress);
+  expect(progress).toHaveTextContent("Ready");
+  const expiry = Array.from(modal.querySelectorAll("time")).find(node => node.dateTime === expires.toISOString());
+  expect(expiry).toHaveAttribute("datetime", expires.toISOString());
+  expect(expiry).toHaveTextContent(/2:40:00 AM.*Vietnam time/);
+  const post = calls.find((r) => r.method === "POST")!;
+  expect(await post.json()).toEqual({
+    snapshotId: "original",
+    detail: "TICKET_DETAILS",
+  });
+  expect(post.headers.get("Idempotency-Key")).toBeTruthy();
+  fireEvent.click(within(modal).getByText("Check status"));
+  await screen.findByRole("alert");
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(calls.some((r) => r.url.includes("download"))).toBe(false);
+});
+it("previews the applied commerce dimensions after the draft platform and voucher change", async () => {
+  const voucher = "a".repeat(8) + "-1111-4111-8111-" + "0".repeat(12);
+  const draft = voucher.replace("aaaa", "bbbb");
+  board("totals", {}, {
+    ...summary,
+    dictionary: [{ key: "net", group: "COMMERCE", family: "MONEY", unit: "VND" }],
+    filter: { ...summary.filter, group: "COMMERCE", platform: "WEB", voucherId: voucher,
+      product: { type: "EXAM", id: "original-product" }, dimensions: { form: "FULL" } },
+  });
+  const trigger = await screen.findByRole("button", { name: "Export CSV" });
+  await selectFilter("Order platform","App");
+  fireEvent.change(screen.getByLabelText("Voucher ID"), {target: {value: draft}});
+  fireEvent.click(trigger);
+  const modal = await screen.findByRole("dialog");
+  for (const value of ["Totals", "Website", voucher, "Exam", "original-product", "Full exam"])
+    expect(within(modal).getByText(value, {exact: value !== "Totals"})).toBeVisible();
+  expect(modal).not.toHaveTextContent(draft);
+  expect(within(modal).queryByText("App",{exact:true})).toBeNull();
+});
+it("preserves a queued ticket job on the next protected page", async () => {
+  let page = 0;
+  const calls = board("received", {
+    "snapshots/original/tickets": () =>
+      Response.json({
+        snapshotId: "original",
+        total: 2,
+        items: [
+          {
+            metric: "RECEIVED",
+            businessDate: ++page === 1 ? "2026-11-01" : "2026-11-02",
+          },
+        ],
+        nextCursor: page === 1 ? "opaque" : null,
+      }),
+    exports: () =>
+      Response.json({ jobId: "my-job", state: "QUEUED" }, { status: 202 }),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Export CSV" }));
+  fireEvent.click(screen.getByRole("button", { name: "Create private file" }));
+  await screen.findByText("Queued");
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+  await screen.findByText("2026-11-02");
+  fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+  expect(await screen.findByText("Queued")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Create private file" }),
+  ).toBeNull();
+  expect(calls.filter((r) => r.method === "POST")).toHaveLength(1);
+});
+const language = (locale: "vi" | "en") =>
+  reportLabels(createTranslator({ locale, messages: (locale === "vi" ? viMessages : enMessages) as AbstractIntlMessages, namespace: "reports" }));
+const t = language("en");
+it("opens a different draft group without changing the retained result or export intent", async () => {
+  const calls=board("received",{"snapshots/original/tickets":()=>Response.json({snapshotId:"original",
+    items:[{metric:"RECEIVED",businessDate:"2026-11-01"}],total:1})},
+    {...summary,dictionary:[...dictionary,{key:"net",group:"COMMERCE",family:"MONEY"}]},"COMMERCE");
+  const nav=await screen.findByRole("navigation",{name:"Report group"});
+  expect(within(nav).getByRole("link",{current:"page"})).toHaveTextContent("Sales and grants");
+  const support=within(nav).getByRole("link",{name:"Support"});
+  const url=new URL(support.getAttribute("href")!,location.origin);
+  expect(Object.fromEntries(url.searchParams)).toEqual({snapshot:"original",mode:"received",group:"SUPPORT"});
+  await screen.findByRole("table",{name:"Support"});
+  expect(screen.getByRole("combobox",{name:"Report detail"})).toHaveTextContent("Totals");
+  fireEvent.click(screen.getByRole("button",{name:"Export CSV"}));
+  expect(await screen.findByRole("dialog")).toHaveTextContent("Detail rows · Received tickets");
+  expect(calls.some(r=>r.method==="POST")).toBe(false);
+});
+it("keeps each cash amount attached to its own label in the narrow reconciliation list", () => {
+  const bounds=vi.spyOn(HTMLElement.prototype,"getBoundingClientRect").mockReturnValue(new DOMRect(0,0,320,300));
+  try {
+    render(<ReportRows t={t} locale="en" saved={{kind:"cash",group:"COMMERCE",summary,
+      rows:[{paymentAmountVnd:1000},{refundAmountVnd:250}],next:undefined}}/>);
+    const list=screen.getByRole("list",{name:t("cash")});
+    const [payment,refund]=within(list).getAllByRole("listitem");
+    expect(payment).toHaveTextContent("1,000");expect(payment).not.toHaveTextContent("250");
+    expect(refund).toHaveTextContent("250");expect(refund).not.toHaveTextContent("1,000");
+    for(const row of [payment!,refund!])for(const field of ["paymentAmountVnd","refundAmountVnd","reversalAmountVnd"])
+      expect(within(row).getByText(t(field))).toBeVisible();
+  } finally {bounds.mockRestore();}
+});
+it.each([
+  [1, 120000],
+  [0, 120000],
+  [0, -120000],
+  [1, 70000],
+  [1, 120000],
+])("keeps issued counts %i independent of net %i", (count, net) => {
+  render(
+    <MetricTable
+      t={t}
+      locale="vi"
+      summary={{
+        dictionary: [
+          { key: "people", family: "PURCHASE" },
+          { key: "paidOrders", family: "PURCHASE" },
+          { key: "net", family: "MONEY", unit: "VND" },
+        ],
+        totals: {
+          people: { availability: "DATA", value: count },
+          paidOrders: { availability: "DATA", value: count },
+          net: { availability: "DATA", value: net },
+        },
+      }}
+    />,
+  );
+  expect(
+    within(screen.getByRole("table", { name: "Money" })).getByText(
+      new RegExp(net.toLocaleString("vi").replaceAll(".", "\\.")),
+    ),
+  ).toBeVisible();
+  expect(
+    within(
+      screen.getByRole("table", { name: "Buyers and orders" }),
+    ).getAllByText(String(count)),
+  ).toHaveLength(2);
+});
+it.each([
+  ["vi", "Người dùng AI", "Đơn vị hạn mức đã dùng", "Chưa có dữ liệu từ AI"],
+  ["en", "AI users", "Quota units used", "No data from the AI source"],
+] as const)("distinguishes an unavailable AI source from confirmed zero in %s", (locale, users, units, missing) => {
+  render(<MetricTable locale={locale} t={language(locale)} summary={{
+    dictionary: [{key:"aiUsers",group:"AI",family:"AI_TASK"},{key:"chargedUnits",group:"AI",family:"AI_TASK"}],
+    totals:{aiUsers:{availability:"SOURCE_UNAVAILABLE",reason:"AI_USAGE_NOT_MEASURED"},
+      chargedUnits:{availability:"CONFIRMED_ZERO",value:0}},
+  }}/>);
+  const absent=screen.getByRole("row",{name:new RegExp(users)});
+  expect(absent).toHaveTextContent(missing);
+  expect(absent.querySelector("strong")).toBeNull();
+  expect(within(screen.getByRole("row",{name:new RegExp(units)})).getByText("0")).toBeVisible();
+});
+it("keeps each saved source cut in the matching ticket preview", async () => {
+  board("received", {"snapshots/original/tickets":()=>Response.json({snapshotId:"original",items:[],total:0})},
+    {...summary,watermarks:{
+      "TICKET_RECEIVED:1":{watermark:0,asOf:"2026-11-01T01:02:03Z"},
+      "TICKET_RECEIVED:2":{}, "TICKET_RESOLVED:1":{watermark:947},
+    }});
+  const trigger=await screen.findByRole("button",{name:"Export CSV"});
+  await selectFilter("Report detail","Resolved tickets");
+  fireEvent.click(trigger);
+  const target=within(await screen.findByRole("dialog")).getByRole("region",{name:"Source checkpoints"});
+  expect(within(target).getAllByRole("term").map(node=>node.textContent)).toEqual(["Ticket intake · 1","Ticket intake · 2"]);
+  const [zero,absent]=within(target).getAllByRole("definition");
+  expect(zero).toHaveTextContent("Version: 0");
+  expect(zero!.querySelector("time")).toHaveAttribute("datetime","2026-11-01T01:02:03Z");
+  expect(absent).toHaveTextContent("No checkpoint recorded");
+  expect(absent!.querySelector("time")).toBeNull();
+  expect(target).not.toHaveTextContent("947");
+});
+
+it("does not replace missing history or an unpublished rate with zero", () => {
+  render(
+    <MetricTable
+      t={t}
+      locale="en"
+      summary={{
+        dictionary: [
+          { key: "knowledgeRate", family: "KNOWLEDGE" },
+          { key: "issuedGrants", family: "GRANT" },
+        ],
+        totals: {
+          knowledgeRate: {
+            availability: "SOURCE_UNAVAILABLE",
+            reason: "NO_PUBLISHED_RULE",
+            observed: { questions: 3 },
+          },
+          issuedGrants: {
+            availability: "SOURCE_UNAVAILABLE",
+            reason: "NO_HISTORY",
+          },
+        },
+      }}
+    />,
+  );
+  expect(screen.getByText(/questions: 3/)).toBeVisible();
+  expect(screen.getByText("NO_HISTORY")).toBeVisible();
+  expect(screen.queryByText(/%|^0$/)).toBeNull();
+});
+it.each([
+  ["paymentAmountVnd", 120000, 0],
+  ["refundAmountVnd", 50000, 1],
+  ["reversalAmountVnd", 50000, 2],
+] as const)("shows %s only in its own column", (field, amount, index) => {
+  render(
+    <ReportRows
+      t={t}
+      locale="en"
+      saved={{
+        kind: "cash",
+        group: "COMMERCE",
+        summary,
+        rows: [{ [field]: amount }],
+        next: undefined,
+      }}
+    />,
+  );
+  const cells = within(screen.getAllByRole("row")[1]!).getAllByRole("cell");
+  cells.forEach((cell, i) =>
+    expect(cell).toHaveTextContent(
+      i === index ? amount.toLocaleString("en") : "—",
+    ),
+  );
+});

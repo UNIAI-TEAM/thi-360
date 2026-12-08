@@ -133,6 +133,10 @@ targets:
     deploymentTarget: "18.0"
     sources:
       - path: Thi360UITests
+      # Copy the fixture directory verbatim. Xcode rewrites individually bundled PNGs.
+      - path: ../../contracts/mobile/evidence
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: Thi360
     settings:

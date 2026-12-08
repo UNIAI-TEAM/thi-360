@@ -61,6 +61,7 @@ struct RedactingAppLogger: Sendable {
     static let redactedToken = "<redacted>"
 
     private static let sensitiveHeaderNames: Set<String> = [
+        "thi360-client-proof",
         "authorization",
         "cookie",
         "set-cookie",

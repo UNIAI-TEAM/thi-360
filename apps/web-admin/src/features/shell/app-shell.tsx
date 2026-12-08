@@ -47,6 +47,16 @@ export function AppShell({ children, skipLabel }: { children: ReactNode; skipLab
       <div className={styles.shell} data-expanded={expanded}>
         <a
           href="#main"
+          onClick={() => {
+            const firstControl = main.current?.querySelector<HTMLElement>(
+              "a[href], button, input:not([type=hidden]), select, textarea, [tabindex='0']",
+            );
+            if (!firstControl?.matches('[data-slot="detail-header"] > a:first-child')) return;
+            // Keep native fragment scrolling/history; move focus only after the skip reached main.
+            requestAnimationFrame(() => {
+              if (document.activeElement === main.current && firstControl.isConnected) firstControl.focus();
+            });
+          }}
           className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-sm focus:bg-surface focus:px-3 focus:py-2"
         >
           {skipLabel}

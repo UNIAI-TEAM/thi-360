@@ -35,7 +35,6 @@ import vn.unicom.thi360.identity.infrastructure.PermissionRepository;
 import vn.unicom.thi360.identity.infrastructure.RolePermissionRepository;
 import vn.unicom.thi360.identity.infrastructure.RoleRepository;
 import vn.unicom.thi360.identity.spi.Permission;
-import vn.unicom.thi360.identity.spi.PermissionObject;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.FieldError;
 import vn.unicom.thi360.shared.api.NotFoundException;
@@ -224,7 +223,7 @@ public class RoleService {
         List<String> savedCodes = replaceRolePermissions(role.getId(), normalized, actor.id(), now);
 
         Map<String, Object> after = roleAuditState(role, savedCodes);
-        recordAudit(actor, "ROLE_CREATED", role.getId(), role.getCode(), null, after, null);
+        recordAudit(actor, "ROLE_CREATED", role, null, after, null);
 
         return new RoleDetailResponse(
                 role.getId(),
@@ -321,7 +320,7 @@ public class RoleService {
         }
 
         Map<String, Object> after = roleAuditState(role, afterCodes);
-        recordAudit(actor, "ROLE_UPDATED", role.getId(), role.getCode(), before, after, null);
+        recordAudit(actor, "ROLE_UPDATED", role, before, after, null);
 
         return new RoleDetailResponse(
                 role.getId(),
@@ -359,7 +358,7 @@ public class RoleService {
         roleRepository.delete(role);
         roleRepository.flush();
 
-        recordAudit(actor, "ROLE_DELETED", role.getId(), role.getCode(), before, null, null);
+        recordAudit(actor, "ROLE_DELETED", role, before, null, null);
     }
 
     @Transactional
@@ -399,8 +398,7 @@ public class RoleService {
         recordAudit(
                 actor,
                 "ROLE_PERMISSIONS_CHANGED",
-                role.getId(),
-                role.getCode(),
+                role,
                 Map.of("permissionCodes", beforeCodes),
                 Map.of("permissionCodes", afterCodes),
                 null);
@@ -640,16 +638,16 @@ public class RoleService {
     private void recordAudit(
             CurrentUser actor,
             String action,
-            UUID targetId,
-            String targetLabel,
+            Role role,
             Map<String, Object> before,
             Map<String, Object> after,
             String reason) {
         AuditActorType actorType = actor.realm() == Realm.MASTER ? AuditActorType.PLATFORM : AuditActorType.USER;
         auditRecorder.record(AuditEvent.builder(MODULE, action)
-                .target("ROLE", targetId.toString(), targetLabel)
-                .before(before)
-                .after(after)
+                .target("ROLE", role.getId().toString(), role.getCode())
+                .transition(role.getVersion())
+                .before(withPermissionBits(before))
+                .after(withPermissionBits(after))
                 .reason(reason)
                 .actor(actor.id(), actor.username(), null, actorType)
                 .build());
@@ -665,6 +663,16 @@ public class RoleService {
         state.put("system", role.isSystem());
         state.put("permissionCodes", permissionCodes);
         return state;
+    }
+
+    static Map<String, Object> withPermissionBits(Map<String, Object> state) {
+        if (state == null || !(state.get("permissionCodes") instanceof List<?> codes)) {
+            return state;
+        }
+        var fields = new LinkedHashMap<>(state);
+        fields.put("permissionBits", codes.stream().filter(String.class::isInstance).map(String.class::cast)
+                .map(Permission::findByCode).flatMap(java.util.Optional::stream).map(Permission::bitIndex).sorted().toList());
+        return fields;
     }
 
     private static RoleSummaryResponse mapSummary(ResultSet rs) throws SQLException {

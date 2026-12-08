@@ -62,6 +62,7 @@ const KNOWN_ANSWER_FORMATS = new Set<string>([
 
 const KNOWN_START_ERRORS = new Set<string>([
   "NO_ATTEMPTS_LEFT",
+  "PREPARATION_STALE",
   "CHOICE_NOT_ALLOWED",
   "NO_SERVING_OPTION",
   "SUBJECTS_INVALID",
@@ -70,6 +71,7 @@ const KNOWN_START_ERRORS = new Set<string>([
 
 type StartErrorKey =
   | "NO_ATTEMPTS_LEFT"
+  | "PREPARATION_STALE"
   | "CHOICE_NOT_ALLOWED"
   | "NO_SERVING_OPTION"
   | "SUBJECTS_INVALID"
@@ -183,6 +185,7 @@ export function PrepareView({
     subjectCodes: string[];
   } | null>(null);
   const [starting, setStarting] = useState(false);
+  const [mustReload, setMustReload] = useState(false);
   const [startError, setStartError] = useState<StartErrorKey | null>(null);
   const [retryError, setRetryError] = useState<StartErrorKey | null>(null);
   const [waitingAttempt, setWaitingAttempt] = useState<WaitingAttempt | null>(null);
@@ -232,7 +235,7 @@ export function PrepareView({
     chain: AutoRetryChain,
     signal?: AbortSignal,
   ): Promise<AutoRestartOutcome> {
-    if (!session || inFlightStartRef.current) return "replaced";
+    if (!session || mustReload || inFlightStartRef.current) return "replaced";
     inFlightStartRef.current = true;
     setStarting(true);
     if (fromRetry) {
@@ -254,6 +257,7 @@ export function PrepareView({
       const response = await onStartAttempt(
         {
           entitlementId,
+          ...(data.preparationToken ? { preparationToken: data.preparationToken } : {}),
           ...(preChoicePayload ? { preChoice: preChoicePayload } : {}),
         },
         idempotencyKey,
@@ -297,7 +301,12 @@ export function PrepareView({
     } catch (err) {
       if (signal?.aborted) return "replaced";
       const code = mapStartError(err);
-      if (fromRetry) {
+      if (code === "PREPARATION_STALE") {
+        setMustReload(true);
+        setSelectionState(null);
+        setWaitingAttempt(null);
+        setStartError(code);
+      } else if (fromRetry) {
         setRetryError(code);
       } else {
         setStartError(code);
@@ -311,7 +320,7 @@ export function PrepareView({
 
   // Waiting / preparing screen (from clicking Start OR reloading while openAttempt is STARTING, AC-3, AC-4, AC-5)
   const openStartingId =
-    !waitingAttempt && prepare?.openAttempt?.state === "STARTING" && prepare.openAttempt.attemptId
+    !mustReload && !waitingAttempt && prepare?.openAttempt?.state === "STARTING" && prepare.openAttempt.attemptId
       ? prepare.openAttempt.attemptId
       : null;
   const activeWaiting: WaitingAttempt | null =
@@ -501,7 +510,17 @@ export function PrepareView({
             selectedOption={selectedOption}
             preChoiceOptions={preChoiceOptions}
             starting={starting}
-            startError={startError}
+            startError={mustReload ? "PREPARATION_STALE" : startError}
+            refreshPreparation={async () => {
+              const result = await prepareQuery.refetch();
+              if (result.isSuccess) {
+                setSelectionState(null);
+                setMustReload(false);
+                setStartError(null);
+                setRetryError(null);
+              }
+            }}
+            refreshing={prepareQuery.isFetching}
             onSelectOption={(code) => {
               setStartError(null);
               setSelectionState({ key: preChoiceKey, optionCode: code, subjectCodes: [] });
@@ -541,6 +560,8 @@ function PopulatedPrepareContent({
   preChoiceOptions,
   starting,
   startError,
+  refreshPreparation,
+  refreshing,
   onSelectOption,
   onToggleSubject,
   onClickStart,
@@ -554,6 +575,8 @@ function PopulatedPrepareContent({
   preChoiceOptions: ChoiceOptionWithMetrics[];
   starting: boolean;
   startError: StartErrorKey | null;
+  refreshPreparation: () => Promise<void>;
+  refreshing: boolean;
   onSelectOption: (code: string) => void;
   onToggleSubject: (subjectCode: string, maxSelect: number) => void;
   onClickStart: (preChoicePayload?: StartAttemptRequest["preChoice"]) => void;
@@ -561,6 +584,7 @@ function PopulatedPrepareContent({
 }) {
   const t = useTranslations("prepare");
   const tsa = useTranslations("attempt.tsa.prepare");
+  const common = useTranslations("common");
   const supportSummary = formatSupportSummary();
   const examKindName = pickName(prepare.examKind, locale) || prepare.examKind.code || "";
   const scopeLabel = resolveScopeLabel(prepare);
@@ -604,6 +628,7 @@ function PopulatedPrepareContent({
       (!needsSubjectSelection || selectedSubjectCodes.length === requiredSubjects));
 
   const canStart =
+    startError !== "PREPARATION_STALE" &&
     !hasOpenInProgress &&
     prepare.attemptsLeft > 0 &&
     !noServingOptions &&
@@ -1150,6 +1175,11 @@ function PopulatedPrepareContent({
                   <TriangleAlert aria-hidden className="mt-0.5 size-4.5 shrink-0" />
                   <div className="flex flex-col gap-1">
                     <span className="font-semibold">{t(`startErrors.${startError}`)}</span>
+                    {startError === "PREPARATION_STALE" && (
+                      <Button type="button" variant="secondary" loading={refreshing} onClick={() => void refreshPreparation()}>
+                        {common("retry")}
+                      </Button>
+                    )}
                     {startError === "NO_SERVING_OPTION" && (
                       <span className="text-text-secondary">
                         {supportSummary

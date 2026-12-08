@@ -159,7 +159,7 @@ class AdminAttemptPermissionsIT extends AbstractAttemptDsIT {
     private MockHttpServletRequestBuilder postFault(UUID id) {
         return post("/api/v1/admin/attempts/{id}/fault", id)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(toJson(new FaultAttemptRequest("Lý do")));
+                .content(toJson(new FaultAttemptRequest("Lý do", UUID.randomUUID())));
     }
 
     private MockHttpServletRequestBuilder postCompensate(UUID id) {

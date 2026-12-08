@@ -32,6 +32,10 @@ extension AppRouter {
         push(.orders)
     }
 
+    func openSupport(_ screen: SupportScreen = .list) {
+        push(.support(screen))
+    }
+
     func openOrder(orderCode: String) {
         push(.order(orderCode: orderCode))
     }

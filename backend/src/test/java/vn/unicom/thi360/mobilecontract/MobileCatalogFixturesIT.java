@@ -22,7 +22,10 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import vn.unicom.thi360.AbstractIntegrationTest;
+import vn.unicom.thi360.support.PublishedExamSetSupport;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.entitlement.application.EntitlementGrantService;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
@@ -53,6 +56,12 @@ import vn.unicom.thi360.shared.security.ClientIpResolver;
 import vn.unicom.thi360.shared.security.RateLimitFilter;
 
 public class MobileCatalogFixturesIT extends AbstractIntegrationTest {
+    @DynamicPropertySource
+    static void isolatedDatabase(DynamicPropertyRegistry registry) {
+        PublishedExamSetSupport.pointAt(registry, PublishedExamSetSupport.createDatabase(
+                POSTGRES, "storefront_contract_" + UUID.randomUUID().toString().replace("-", "")));
+    }
+
 
     public static final class Fixtures {
         public static final Set<String> SET = Set.of(

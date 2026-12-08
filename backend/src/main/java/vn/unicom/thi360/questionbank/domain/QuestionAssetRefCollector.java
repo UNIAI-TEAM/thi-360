@@ -75,6 +75,18 @@ public final class QuestionAssetRefCollector {
         }
     }
 
+    public static Set<UUID> revisionAssetIdsOf(QuestionSnapshot snapshot) {
+        Set<UUID> ids = assetIdsOf(snapshot);
+        if (snapshot.body() instanceof QuestionBody.QuestionSetBody set) {
+            for (QuestionBody.ChildQuestion child : set.children()) {
+                collectHtml(child.content(), ids);
+                collectHtml(child.solution(), ids);
+                collectBody(child.body(), ids);
+            }
+        }
+        return ids;
+    }
+
     private static void collectOptions(List<QuestionBody.ChoiceOption> options, Set<UUID> ids) {
         for (QuestionBody.ChoiceOption o : nullToEmpty(options)) {
             collectHtml(o.content(), ids);

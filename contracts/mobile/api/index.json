@@ -632,6 +632,14 @@
     "variant": "no-serving-option"
   },
   {
+    "file": "api/attempts-start-409-preparation-stale.json",
+    "operationId": "start",
+    "method": "POST",
+    "path": "/api/v1/me/attempts",
+    "status": 409,
+    "variant": "preparation-stale"
+  },
+  {
     "file": "api/attempts-start-422-choice-not-allowed.json",
     "operationId": "start",
     "method": "POST",
@@ -886,6 +894,54 @@
     "path": "/api/v1/me/entitlements/{entitlementId}/prepare",
     "status": 404,
     "variant": "not-found"
+  },
+  {
+    "file": "api/evidence-getMySupportFile-404-unknown.json",
+    "operationId": "getMySupportFile",
+    "method": "GET",
+    "path": "/api/v1/me/support/files/{id}/content",
+    "status": 404,
+    "variant": "unknown"
+  },
+  {
+    "file": "api/evidence-getMySupportUpload-200.json",
+    "operationId": "getMySupportUpload",
+    "method": "GET",
+    "path": "/api/v1/me/support/uploads/{messageKey}/{fileKey}",
+    "status": 200,
+    "variant": ""
+  },
+  {
+    "file": "api/evidence-headMySupportFile-200.json",
+    "operationId": "headMySupportFile",
+    "method": "HEAD",
+    "path": "/api/v1/me/support/files/{id}/content",
+    "status": 200,
+    "variant": ""
+  },
+  {
+    "file": "api/evidence-putMySupportUpload-200.json",
+    "operationId": "putMySupportUpload",
+    "method": "PUT",
+    "path": "/api/v1/me/support/uploads/{messageKey}/{fileKey}",
+    "status": 200,
+    "variant": ""
+  },
+  {
+    "file": "api/evidence-putMySupportUpload-415-unsupported-type.json",
+    "operationId": "putMySupportUpload",
+    "method": "PUT",
+    "path": "/api/v1/me/support/uploads/{messageKey}/{fileKey}",
+    "status": 415,
+    "variant": "unsupported-type"
+  },
+  {
+    "file": "api/evidence-removeMySupportUpload-204.json",
+    "operationId": "removeMySupportUpload",
+    "method": "DELETE",
+    "path": "/api/v1/me/support/uploads/{messageKey}/{fileKey}",
+    "status": 204,
+    "variant": ""
   },
   {
     "file": "api/exam-access-query-200.json",
@@ -1750,6 +1806,166 @@
     "path": "/api/v1/public/storefront/products",
     "status": 429,
     "variant": "rate-limited"
+  },
+  {
+    "file": "api/support-addMySupportMessage-200.json",
+    "operationId": "addMySupportMessage",
+    "method": "POST",
+    "path": "/api/v1/me/support/tickets/{id}/messages",
+    "status": 200,
+    "variant": "support"
+  },
+  {
+    "file": "api/support-createSupportTicket-200.json",
+    "operationId": "createSupportTicket",
+    "method": "POST",
+    "path": "/api/v1/me/support/tickets",
+    "status": 200,
+    "variant": "support"
+  },
+  {
+    "file": "api/support-createSupportTicket-403-closed-channel.json",
+    "operationId": "createSupportTicket",
+    "method": "POST",
+    "path": "/api/v1/me/support/tickets",
+    "status": 403,
+    "variant": "closed-channel"
+  },
+  {
+    "file": "api/support-createSupportTicket-409-intent-conflict.json",
+    "operationId": "createSupportTicket",
+    "method": "POST",
+    "path": "/api/v1/me/support/tickets",
+    "status": 409,
+    "variant": "intent-conflict"
+  },
+  {
+    "file": "api/support-getMySupportIntakeState-200-closed.json",
+    "operationId": "getMySupportIntakeState",
+    "method": "GET",
+    "path": "/api/v1/me/support/intake-state",
+    "status": 200,
+    "variant": "closed"
+  },
+  {
+    "file": "api/support-getMySupportIntakeState-200.json",
+    "operationId": "getMySupportIntakeState",
+    "method": "GET",
+    "path": "/api/v1/me/support/intake-state",
+    "status": 200,
+    "variant": "approved"
+  },
+  {
+    "file": "api/support-getMySupportIntakeState-401-unauthenticated.json",
+    "operationId": "getMySupportIntakeState",
+    "method": "GET",
+    "path": "/api/v1/me/support/intake-state",
+    "status": 401,
+    "variant": "unauthenticated"
+  },
+  {
+    "file": "api/support-getMySupportMessageReceipt-200-missing.json",
+    "operationId": "getMySupportMessageReceipt",
+    "method": "GET",
+    "path": "/api/v1/me/support/tickets/{id}/receipts/{messageKey}",
+    "status": 200,
+    "variant": "missing"
+  },
+  {
+    "file": "api/support-getMySupportMessageReceipt-200.json",
+    "operationId": "getMySupportMessageReceipt",
+    "method": "GET",
+    "path": "/api/v1/me/support/tickets/{id}/receipts/{messageKey}",
+    "status": 200,
+    "variant": "support"
+  },
+  {
+    "file": "api/support-getMySupportReceipt-200-missing.json",
+    "operationId": "getMySupportReceipt",
+    "method": "GET",
+    "path": "/api/v1/me/support/receipts/{requestKey}",
+    "status": 200,
+    "variant": "missing"
+  },
+  {
+    "file": "api/support-getMySupportReceipt-200.json",
+    "operationId": "getMySupportReceipt",
+    "method": "GET",
+    "path": "/api/v1/me/support/receipts/{requestKey}",
+    "status": 200,
+    "variant": "support"
+  },
+  {
+    "file": "api/support-getMySupportTicket-200.json",
+    "operationId": "getMySupportTicket",
+    "method": "GET",
+    "path": "/api/v1/me/support/tickets/{id}",
+    "status": 200,
+    "variant": "support"
+  },
+  {
+    "file": "api/support-getMySupportTicket-404-unknown.json",
+    "operationId": "getMySupportTicket",
+    "method": "GET",
+    "path": "/api/v1/me/support/tickets/{id}",
+    "status": 404,
+    "variant": "unknown"
+  },
+  {
+    "file": "api/support-listMySupportMessages-200-attached.json",
+    "operationId": "listMySupportMessages",
+    "method": "GET",
+    "path": "/api/v1/me/support/tickets/{id}/messages",
+    "status": 200,
+    "variant": "attached"
+  },
+  {
+    "file": "api/support-listMySupportMessages-200.json",
+    "operationId": "listMySupportMessages",
+    "method": "GET",
+    "path": "/api/v1/me/support/tickets/{id}/messages",
+    "status": 200,
+    "variant": "support"
+  },
+  {
+    "file": "api/support-listMySupportReceipts-200.json",
+    "operationId": "listMySupportReceipts",
+    "method": "GET",
+    "path": "/api/v1/me/support/receipts",
+    "status": 200,
+    "variant": "support"
+  },
+  {
+    "file": "api/support-listMySupportSources-200-owned.json",
+    "operationId": "listMySupportSources",
+    "method": "GET",
+    "path": "/api/v1/me/support/sources",
+    "status": 200,
+    "variant": "owned"
+  },
+  {
+    "file": "api/support-listMySupportSources-200.json",
+    "operationId": "listMySupportSources",
+    "method": "GET",
+    "path": "/api/v1/me/support/sources",
+    "status": 200,
+    "variant": "support"
+  },
+  {
+    "file": "api/support-listMySupportTickets-200.json",
+    "operationId": "listMySupportTickets",
+    "method": "GET",
+    "path": "/api/v1/me/support/tickets",
+    "status": 200,
+    "variant": "support"
+  },
+  {
+    "file": "api/support-listMySupportTickets-400-invalid-size.json",
+    "operationId": "listMySupportTickets",
+    "method": "GET",
+    "path": "/api/v1/me/support/tickets",
+    "status": 400,
+    "variant": "invalid-size"
   },
   {
     "file": "api/vnpay-return-200-failed.json",

@@ -19,7 +19,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import vn.unicom.thi360.AbstractIntegrationTest;
+import vn.unicom.thi360.support.PublishedExamSetSupport;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.admin.AdminTestClockConfig.AdminMutableClock;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
@@ -35,6 +38,12 @@ import vn.unicom.thi360.identity.spi.Permissions;
  */
 @Import(AdminTestClockConfig.class)
 class OrderAttentionIT extends AbstractIntegrationTest {
+    @DynamicPropertySource
+    static void isolatedDatabase(DynamicPropertyRegistry registry) {
+        PublishedExamSetSupport.pointAt(registry, PublishedExamSetSupport.createDatabase(
+                POSTGRES, "attention_" + UUID.randomUUID().toString().replace("-", "")));
+    }
+
 
     private static final Instant FIXED_NOW = Instant.parse("2026-11-21T12:00:00Z");
 
@@ -186,9 +195,10 @@ class OrderAttentionIT extends AbstractIntegrationTest {
         jdbc.update("""
                 INSERT INTO commerce.refund
                     (id, vnp_request_id, idempotency_key, payment_id, order_id, amount_vnd, kind, state,
-                     reason, verified_system_error, requested_by, requested_by_id, requested_at,
-                     created_at, updated_at, version)
-                VALUES (?, ?, ?, ?, ?, ?, 'API', ?, 'Test attention refund', true, 'ops', ?, now(), now(), now(), 0)
+                     reason, requested_by, requested_by_id, requested_at,
+                     created_at, updated_at, finished_at, version)
+                VALUES (?, ?, ?, ?, ?, ?, 'API', ?, 'Test attention refund', 'ops', ?, now(), now(), now(),
+                        CASE WHEN ? THEN now() END, 0)
                 """,
                 UUID.randomUUID(),
                 UUID.randomUUID().toString().replace("-", ""),
@@ -197,6 +207,7 @@ class OrderAttentionIT extends AbstractIntegrationTest {
                 orderId,
                 amountVnd,
                 state,
-                UUID.randomUUID());
+                UUID.randomUUID(),
+                "SUCCEEDED".equals(state));
     }
 }

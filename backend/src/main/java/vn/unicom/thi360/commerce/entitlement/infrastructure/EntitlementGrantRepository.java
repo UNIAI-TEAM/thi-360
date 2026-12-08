@@ -4,7 +4,6 @@ import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -48,9 +47,9 @@ public interface EntitlementGrantRepository extends JpaRepository<EntitlementGra
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT g FROM EntitlementGrant g
-            WHERE g.entitlementId = :entitlementId
+            WHERE g.entitlementId = :entitlementId AND g.id = :grantId AND g.revokedAt IS NULL
               AND g.attempts - g.attemptsUsed - g.attemptsReserved - g.attemptsRevoked > 0
             ORDER BY g.seq ASC
             """)
-    List<EntitlementGrant> lockWithAttemptsLeft(@Param("entitlementId") UUID entitlementId, Pageable page);
+    Optional<EntitlementGrant> lockWithAttemptsLeft(@Param("entitlementId") UUID entitlementId, @Param("grantId") UUID grantId);
 }

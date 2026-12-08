@@ -392,6 +392,23 @@
         }
       }
     },
+    "shell.route.name.support" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Support"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hỗ trợ"
+          }
+        }
+      }
+    },
     "shell.route.name.profileVerifyEmail" : {
       "extractionState" : "manual",
       "localizations" : {

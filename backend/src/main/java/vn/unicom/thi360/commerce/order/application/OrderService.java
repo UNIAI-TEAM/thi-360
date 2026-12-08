@@ -31,7 +31,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
-import vn.unicom.thi360.audit.spi.AuditActorType;
 import vn.unicom.thi360.audit.spi.AuditEvent;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
 import vn.unicom.thi360.commerce.bundle.domain.BundleSnapshot;
@@ -524,6 +523,7 @@ public class OrderService {
                     1));
         }
 
+        newOrder.recordCreationChannel(channel);
         purchaseOrderRepository.saveAndFlush(newOrder);
 
         if (existingPending != null) {

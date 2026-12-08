@@ -42,12 +42,14 @@ public class QuestionAssetCleanupJob {
                     AND NOT EXISTS (
                         SELECT 1 FROM questionbank.question_asset_ref r
                         WHERE r.asset_id = c.id)
+                    AND NOT EXISTS (SELECT 1 FROM questionbank.question_content_revision_asset h WHERE h.asset_id = c.id)
                   ORDER BY c.created_at
                   LIMIT ?
                   FOR UPDATE SKIP LOCKED)
               AND NOT EXISTS (
                   SELECT 1 FROM questionbank.question_asset_ref r
                   WHERE r.asset_id = a.id)
+              AND NOT EXISTS (SELECT 1 FROM questionbank.question_content_revision_asset h WHERE h.asset_id = a.id)
             RETURNING a.id, a.object_key
             """;
 

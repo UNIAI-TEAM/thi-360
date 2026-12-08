@@ -7,6 +7,7 @@ import { BookOpen, Compass, History, Receipt, UserRound } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { withCallbackUrl } from "@/features/account/account-links";
 import { StudentUserMenu, StudentUserMenuPlaceholder } from "@/features/home/student-user-menu";
+import { useSupportHref } from "@/features/support/entry-link";
 import type { StudentSession } from "@/features/session/api";
 import { studentContainer } from "@/lib/styles";
 
@@ -47,6 +48,10 @@ export function StudentHeader({
 
   const workspace = variant === "workspace";
   const studentNav = account.kind === "user" && account.session.access === "EXAM";
+  // Trên trang hỗ trợ, trang đã tự đọc quyền gửi phiếu; menu trỏ về chính trang này, không đọc lại.
+  const onSupport = pathname?.startsWith("/account/support") ?? false;
+  const intakeHref = useSupportHref(studentNav && !onSupport ? account.session.id : null);
+  const supportHref = onSupport ? "/account/support" : intakeHref;
   const ordered = workspace ? [NAV_ITEMS[0], NAV_ITEMS[1], NAV_ITEMS[3], NAV_ITEMS[2]] : NAV_ITEMS;
   const exploreActive = pathname === "/";
   return (
@@ -121,7 +126,7 @@ export function StudentHeader({
             <LocaleSwitcher className={isLanding ? "border-transparent bg-transparent" : undefined} />
           </div>
           {account.kind === "loading" && <StudentUserMenuPlaceholder />}
-          {account.kind === "user" && <StudentUserMenu session={account.session} />}
+          {account.kind === "user" && <StudentUserMenu session={account.session} supportHref={supportHref} />}
           {account.kind === "guest" && (
             <div className={cn("flex items-center", isLanding ? "gap-0.5 sm:gap-2" : "gap-2")}>
               <Button asChild variant={isLanding ? "link" : "secondary"} className={cn("h-11", isLanding && "rounded-none border-l border-border px-1.5 text-field-label text-text sm:px-4 sm:text-label")}>

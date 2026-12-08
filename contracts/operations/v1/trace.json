@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "links": [
+    {"from":{"kind":"PAYMENT","id":"TT-2401"},"to":{"kind":"ORDER","id":"DH-2401"}},
+    {"from":{"kind":"ORDER","id":"DH-2401"},"to":{"kind":"GRANT","id":"GR-2401"},"sourcePaymentId":"TT-2401"},
+    {"from":{"kind":"GRANT","id":"GR-2401"},"to":{"kind":"ATTEMPT","id":"LT-2401"}},
+    {"from":{"kind":"ATTEMPT","id":"LT-2401"},"to":{"kind":"EXAM_SNAPSHOT","id":"EX-2401","version":"v3"}},
+    {"from":{"kind":"EXAM_SNAPSHOT","id":"EX-2401","version":"v3"},"to":{"kind":"QUESTION","id":"Q-1","version":"v1"}},
+    {"from":{"kind":"ATTEMPT","id":"LT-2401"},"to":{"kind":"RESULT","id":"RS-2401","version":"v2"}},
+    {"from":{"kind":"RESULT","id":"RS-2401","version":"v2"},"to":{"kind":"RESULT","id":"RS-2401","version":"v1"}},
+    {"from":{"kind":"PAYMENT","id":"TT-2501"},"to":{"kind":"ORDER","id":"DH-2501"}},
+    {"from":{"kind":"ORDER","id":"DH-2501"},"to":{"kind":"GRANT","id":"GR-2501"},"sourcePaymentId":"TT-2501"},
+    {"from":{"kind":"GRANT","id":"GR-2501"},"to":{"kind":"ATTEMPT","id":"LT-2501"}},
+    {"from":{"kind":"PAYMENT_ATTEMPT","id":"TRY-2401"},"to":{"kind":"ORDER","id":"DH-2401"}},
+    {"from":{"kind":"PAYMENT_ATTEMPT","id":"TRY-2402"},"to":{"kind":"ORDER","id":"DH-2401"}},
+    {"from":{"kind":"ATTEMPT","id":"LT-FAULT"},"to":{"kind":"COMPENSATION","id":"ADJ-24"}},
+    {"from":{"kind":"COMPENSATION","id":"ADJ-24"},"to":{"kind":"GRANT","id":"GR-COMP"}},
+    {"from":{"kind":"ASSIGNMENT","id":"ASSIGN-1"},"to":{"kind":"GRANT","id":"GR-CLASS"}},
+    {"from":{"kind":"CLASS","id":"CLASS-1"},"to":{"kind":"ASSIGNMENT","id":"ASSIGN-1"}},
+    {"from":{"kind":"PAYMENT","id":"TT-2402"},"to":{"kind":"ORDER","id":"DH-2401"}},
+    {"from":{"kind":"PAYMENT","id":"TT-2402"},"to":{"kind":"REFUND","id":"RF-2402"}},
+    {"from":{"kind":"PAYMENT","id":"TT-2501"},"to":{"kind":"REFUND","id":"RF-2501"}},
+    {"from":{"kind":"REFUND","id":"RF-2501"},"to":{"kind":"LEDGER_ENTRY","id":"L-2503"}},
+    {"from":{"kind":"EXAM_SNAPSHOT","id":"EX-2401","version":"v3"},"to":{"kind":"MATRIX","id":"MX-1","version":"v2"}},
+    {"from":{"kind":"ORDER","id":"DH-2401"},"to":{"kind":"PRODUCT","id":"PROD-1","version":"v1"}}
+  ],
+  "examples": [
+    {"scope":"FULL","direction":"FORWARD","origin":{"kind":"PAYMENT","id":"TT-2401"},"expected":{"state":"PRESENT","targets":[{"kind":"ORDER","id":"DH-2401"},{"kind":"GRANT","id":"GR-2401"},{"kind":"ATTEMPT","id":"LT-2401"},{"kind":"EXAM_SNAPSHOT","id":"EX-2401","version":"v3"},{"kind":"QUESTION","id":"Q-1","version":"v1"},{"kind":"RESULT","id":"RS-2401","version":"v2"},{"kind":"RESULT","id":"RS-2401","version":"v1"},{"kind":"MATRIX","id":"MX-1","version":"v2"},{"kind":"PRODUCT","id":"PROD-1","version":"v1"}]}},
+    {"scope":"FULL","direction":"REVERSE","origin":{"kind":"ATTEMPT","id":"LT-2401"},"expected":{"state":"PRESENT","targets":[{"kind":"GRANT","id":"GR-2401"},{"kind":"ORDER","id":"DH-2401"},{"kind":"PAYMENT","id":"TT-2401"},{"kind":"PAYMENT_ATTEMPT","id":"TRY-2401"},{"kind":"PAYMENT_ATTEMPT","id":"TRY-2402"},{"kind":"PAYMENT","id":"TT-2402"}]}},
+    {"scope":"FULL","direction":"FORWARD","origin":{"kind":"PAYMENT","id":"TT-2501"},"expected":{"state":"PRESENT","targets":[{"kind":"ORDER","id":"DH-2501"},{"kind":"GRANT","id":"GR-2501"},{"kind":"ATTEMPT","id":"LT-2501"},{"kind":"REFUND","id":"RF-2501"},{"kind":"LEDGER_ENTRY","id":"L-2503"}]}},
+    {"scope":"FULL","direction":"REVERSE","origin":{"kind":"ATTEMPT","id":"LT-2501"},"expected":{"state":"PRESENT","targets":[{"kind":"GRANT","id":"GR-2501"},{"kind":"ORDER","id":"DH-2501"},{"kind":"PAYMENT","id":"TT-2501"}]}},
+    {"scope":"FULL","direction":"REVERSE","origin":{"kind":"GRANT","id":"GR-COMP"},"expected":{"state":"PRESENT","targets":[{"kind":"COMPENSATION","id":"ADJ-24"},{"kind":"ATTEMPT","id":"LT-FAULT"}]}},
+    {"scope":"FULL","direction":"REVERSE","origin":{"kind":"GRANT","id":"GR-CLASS"},"expected":{"state":"PRESENT","targets":[{"kind":"ASSIGNMENT","id":"ASSIGN-1"},{"kind":"CLASS","id":"CLASS-1"}]}},
+    {"scope":"FULL","direction":"FORWARD","origin":{"kind":"PAYMENT","id":"TT-2402"},"expected":{"state":"PRESENT","targets":[{"kind":"ORDER","id":"DH-2401"},{"kind":"PRODUCT","id":"PROD-1","version":"v1"},{"kind":"REFUND","id":"RF-2402"}]}}
+  ],
+  "unavailable": [
+    {"scope":"AUDIT_WITHOUT_ATTEMPT","direction":"FORWARD","origin":{"kind":"GRANT","id":"GR-2501"},"requestedKind":"ATTEMPT","expected":{"state":"RESTRICTED"}},
+    {"scope":"AUDIT_WITHOUT_ORDER","direction":"REVERSE","origin":{"kind":"GRANT","id":"GR-2401"},"requestedKind":"ORDER","expected":{"state":"RESTRICTED"}},
+    {"scope":"FULL","direction":"REVERSE","origin":{"kind":"GRANT","id":"GR-CLASS"},"requestedKind":"ORDER","expected":{"state":"NOT_APPLICABLE"}},
+    {"scope":"FULL","direction":"FORWARD","origin":{"kind":"ORDER","id":"DH-FREE"},"requestedKind":"PAYMENT","expected":{"state":"NOT_APPLICABLE"}},
+    {"scope":"FULL","direction":"FORWARD","origin":{"kind":"PAYMENT","id":"TT-PENDING"},"requestedKind":"GRANT","expected":{"state":"NOT_YET"}},
+    {"scope":"FULL","direction":"REVERSE","origin":{"kind":"ATTEMPT","id":"LT-HSA"},"requestedKind":"OPTIONAL_PART_SNAPSHOT","expected":{"state":"NOT_YET"}},
+    {"scope":"FULL","direction":"REVERSE","origin":{"kind":"ATTEMPT","id":"LT-LEGACY"},"requestedKind":"GRANT","expected":{"state":"MISSING_SOURCE"}},
+    {"scope":"FULL","direction":"FORWARD","origin":{"kind":"ORDER","id":"DH-LEGACY"},"requestedKind":"GRANT","expected":{"state":"MISSING_SOURCE"}}
+  ],
+  "events": [
+    {"eventId":"EV-1","correlationId":"REQ-1","occurredAt":"2026-12-01T16:59:00Z","target":{"kind":"PAYMENT","id":"TT-2401"},"actor":{"kind":"SYSTEM","id":"payment-worker"},"action":"PAYMENT_CONFIRMED","result":"SUCCEEDED"},
+    {"eventId":"EV-2","correlationId":"REQ-1","occurredAt":"2026-12-01T16:59:01Z","target":{"kind":"ORDER","id":"DH-2401"},"actor":{"kind":"SYSTEM","id":"payment-worker"},"action":"ORDER_PAID","result":"SUCCEEDED"},
+    {"eventId":"EV-3","correlationId":"REQ-2","occurredAt":"2026-12-01T16:59:02Z","target":{"kind":"PAYMENT","id":"TT-2501"},"actor":{"kind":"SYSTEM","id":"payment-worker"},"action":"PAYMENT_CONFIRMED","result":"SUCCEEDED"}
+  ],
+  "directLookup": [
+    {"target":{"kind":"PAYMENT","id":"TT-2401"},"expectedEventIds":["EV-1"]},
+    {"target":{"kind":"PAYMENT","id":"TT-2501"},"expectedEventIds":["EV-3"]}
+  ],
+  "navigation": {"from":"/support/tickets/HT-24","url":"/audit?targetType=PAYMENT&targetId=TT-2401&returnTo=%2Fsupport%2Ftickets%2FHT-24"}
+}

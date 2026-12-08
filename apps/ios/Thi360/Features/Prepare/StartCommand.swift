@@ -106,13 +106,15 @@ final class StartCommand: Sendable {
 
     func start(
         entitlementId: String,
-        preChoice: PreparePreChoiceInput? = nil
+        preChoice: PreparePreChoiceInput? = nil,
+        preparationToken: String? = nil
     ) async -> StartOutcome? {
         do {
             guard let response = try await operation.run({ key in
                 try await self.api.startAttempt(
                     entitlementId: entitlementId,
                     preChoice: preChoice,
+                    preparationToken: preparationToken,
                     idempotencyKey: key
                 )
             }) else {
@@ -120,6 +122,10 @@ final class StartCommand: Sendable {
             }
             return .opened(attemptId: response.attemptId, response.state)
         } catch {
+            if case let .api(status, payload) = MobileApiError.classify(error),
+               status == 409, payload.code == "PREPARATION_STALE" {
+                return .reloadPreparation
+            }
             return .refused(StartErrorMessage.refusal(from: error))
         }
     }

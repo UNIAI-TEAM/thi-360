@@ -183,7 +183,8 @@ public class AttemptPrepareService {
                 structure.afterStartChoices(),
                 answerFormats,
                 listeningPolicy,
-                ScoringPresentation.forKind(version.kindCode()));
+                ScoringPresentation.forKind(version.kindCode()),
+                desc.preparationToken());
     }
 
     private record AllowedOptions(

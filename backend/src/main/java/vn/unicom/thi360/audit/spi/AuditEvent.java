@@ -20,7 +20,9 @@ public record AuditEvent(
         UUID actorId,
         String actorUsername,
         List<String> actorRoles,
-        AuditActorType actorType
+        AuditActorType actorType,
+        String transitionId,
+        UUID correctsEventId
 ) {
     public AuditEvent {
         if (module == null || module.isBlank()) {
@@ -33,6 +35,12 @@ public record AuditEvent(
         after = after == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(after));
         outcome = outcome == null ? AuditOutcome.SUCCESS : outcome;
         actorRoles = actorRoles == null ? null : List.copyOf(actorRoles);
+        if (transitionId != null && !transitionId.matches("[0-9]{1,19}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")) {
+            throw new IllegalArgumentException("Invalid source transition ID");
+        }
+        if (correctsEventId != null && transitionId == null) {
+            throw new IllegalArgumentException("A correction requires its own transition ID");
+        }
     }
 
     public static AuditEvent of(
@@ -57,6 +65,8 @@ public record AuditEvent(
                 reason,
                 outcome,
                 errorCode,
+                null,
+                null,
                 null,
                 null,
                 null,
@@ -96,6 +106,34 @@ public record AuditEvent(
         return new Builder(module, action);
     }
 
+    public enum Operation {
+        PAYMENT_CONFIRMED("commerce", "PAYMENT"), EXCESS_PAYMENT_CONFIRMED("commerce", "PAYMENT"),
+        LATE_PAYMENT_DECIDED("commerce", "PAYMENT"), ORDER_PAID("commerce", "ORDER"),
+        GRANT_CREATED("commerce", "GRANT"), GRANT_RESTORED("commerce", "GRANT"), GRANT_REVOKED("commerce", "GRANT"),
+        REFUND_REQUESTED("commerce", "REFUND"), REFUND_CONFIRMED("commerce", "REFUND"),
+        REFUND_REJECTED("commerce", "REFUND"), REFUND_REVERSED("commerce", "REFUND"),
+        ATTEMPT_FAULT_MARKED("attempt", "ATTEMPT"), ATTEMPT_COMPENSATED("attempt", "ATTEMPT"),
+        ESSAY_GRADED("attempt", "ATTEMPT"), ATTEMPT_REGRADED("attempt", "ATTEMPT"),
+        SCORE_CORRECTED("attempt", "RESULT"),
+        TICKET_RECEIVED("support", "TICKET"), TICKET_SUPPLEMENTED("support", "TICKET"),
+        FILE_PROCESSED("support", "FILE"), FILE_QUARANTINED("support", "FILE"), FILE_REVOKED("support", "FILE"),
+        TICKET_ASSIGNED("support", "TICKET"), TICKET_TRANSFERRED("support", "TICKET"),
+        TICKET_LINKED("support", "TICKET"), TICKET_RESOLVED("support", "TICKET"),
+        EXPORT_COMPLETED("reporting", "EXPORT"), EXPORT_REVOKED("reporting", "EXPORT");
+
+        private final String module;
+        private final String targetType;
+
+        Operation(String module, String targetType) {
+            this.module = module;
+            this.targetType = targetType;
+        }
+
+        public Builder on(UUID source, UUID transition) {
+            return builder(module, name()).target(targetType, source.toString(), null).transition(transition);
+        }
+    }
+
     public static final class Builder {
         private final String module;
         private final String action;
@@ -111,6 +149,8 @@ public record AuditEvent(
         private String actorUsername;
         private List<String> actorRoles;
         private AuditActorType actorType;
+        private String transitionId;
+        private UUID correctsEventId;
 
         private Builder(String module, String action) {
             this.module = module;
@@ -192,7 +232,27 @@ public record AuditEvent(
                     actorId,
                     actorUsername,
                     actorRoles,
-                    actorType);
+                    actorType,
+                    transitionId,
+                    correctsEventId);
+        }
+
+        public Builder transition(UUID sourceTransitionId) {
+            transitionId = java.util.Objects.requireNonNull(sourceTransitionId).toString();
+            return this;
+        }
+
+        public Builder transition(long sourceRevision) {
+            if (sourceRevision < 0) {
+                throw new IllegalArgumentException("Negative source revision");
+            }
+            transitionId = Long.toString(sourceRevision);
+            return this;
+        }
+
+        public Builder corrects(UUID originalEventId) {
+            correctsEventId = java.util.Objects.requireNonNull(originalEventId);
+            return this;
         }
     }
 }

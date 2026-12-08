@@ -128,6 +128,9 @@ describe("OrderDetailView · AC-14 & AC-21", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "Đơn DH261117K7M2Q9" })).toBeInTheDocument();
     expect(screen.getByText("Chờ thanh toán")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Hỗ trợ đơn này" })).toHaveAttribute(
+      "href", "/account/support/new?kind=ORDER&source=ord-1&from=%2Faccount%2Forders%2FDH261117K7M2Q9",
+    );
     expect(screen.getByText("DH261117K7M2Q901")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Danh sách giao dịch thanh toán" })).toBeNull();
     const paymentsTable = screen.getByRole("table", { name: "Danh sách giao dịch thanh toán" });

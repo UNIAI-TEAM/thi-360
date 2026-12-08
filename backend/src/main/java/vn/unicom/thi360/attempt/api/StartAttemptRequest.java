@@ -13,7 +13,12 @@ public record StartAttemptRequest(
         UUID entitlementId,
         @Valid
         @Schema(description = "Lựa chọn trước khi bắt đầu (nếu bài có phần chọn trước)", nullable = true)
-        PreChoiceInput preChoice) {
+        PreChoiceInput preChoice,
+        @jakarta.validation.constraints.Size(max = 64) String preparationToken) {
+
+    public StartAttemptRequest(UUID entitlementId, PreChoiceInput preChoice) {
+        this(entitlementId, preChoice, null);
+    }
 
     public record PreChoiceInput(
             @Schema(description = "Mã phương án hoặc mã tổ hợp đã chọn", requiredMode = Schema.RequiredMode.REQUIRED)

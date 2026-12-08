@@ -3,7 +3,7 @@ import XCTest
 @testable import Thi360
 
 final class RouteTableTests: XCTestCase {
-    func testAllTwelveRoutesHaveDistinctLogicalNamesAndLocalizedKeys() {
+    func testAllRoutesHaveDistinctLogicalNamesAndLocalizedKeys() {
         let allRoutes: [AppRoute] = [
             .orders,
             .order(orderCode: "ORD-1"),
@@ -14,17 +14,21 @@ final class RouteTableTests: XCTestCase {
             .result(attemptId: "att-1"),
             .review(attemptId: "att-1"),
             .profile,
+            .support(.list),
             .profileVerifyEmail,
             .deleteAccount,
             .legal(.terms)
         ]
 
-        XCTAssertEqual(allRoutes.count, 12)
-        XCTAssertEqual(Set(allRoutes.map(\.logicalName)).count, 12)
+        XCTAssertEqual(allRoutes.count, 13)
+        XCTAssertEqual(Set(allRoutes.map(\.logicalName)).count, 13)
 
         for route in allRoutes {
-            XCTAssertFalse(ShellStrings.text(route.nameKey, locale: .vi).isEmpty, "Missing vi name for \(route.logicalName)")
-            XCTAssertFalse(ShellStrings.text(route.nameKey, locale: .en).isEmpty, "Missing en name for \(route.logicalName)")
+            for locale in [AppLocale.vi, .en] {
+                let name = ShellStrings.text(route.nameKey, locale: locale)
+                XCTAssertFalse(name.isEmpty, "Missing \(locale) name for \(route.logicalName)")
+                XCTAssertNotEqual(name, route.nameKey, "Unresolved \(locale) name for \(route.logicalName)")
+            }
         }
     }
 

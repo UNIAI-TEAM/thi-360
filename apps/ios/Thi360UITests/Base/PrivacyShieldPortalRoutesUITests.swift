@@ -99,6 +99,13 @@ final class PrivacyShieldPortalRoutesUITests: XCTestCase {
         XCTAssertFalse(app.tabBars.firstMatch.exists, "Attempt screen must be chromeless")
 
         XCUIDevice.shared.press(.home)
+        let other = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        other.activate()
+        // Start measuring the timeout only once the app really lost its foreground scene.
+        let background = NSPredicate { _, _ in
+            app.state == .runningBackground || app.state == .runningBackgroundSuspended
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: background, object: nil)], timeout: 8), .completed)
         Thread.sleep(forTimeInterval: 3.0)
         app.activate()
 

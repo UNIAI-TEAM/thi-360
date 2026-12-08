@@ -1,7 +1,9 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Select } from "@thi360/ui";
+import { Button, Select } from "@thi360/ui";
+import Link from "next/link";
+import { NAVIGATION, shortcutItems, type OperationId } from "@/lib/navigation";
 import { ArrowUpRight, CalendarDays } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
@@ -16,7 +18,12 @@ import { ShiftJournal } from "./shift-journal";
 import { formatMetric, TrendPanel } from "./trend-panel";
 import s from "./dashboard.module.css";
 
-export function OperationsDashboard({ permissions }: { permissions: ReadonlySet<string> }) {
+export function OperationsDashboard({ permissions, entries }: {
+  permissions: ReadonlySet<string>;
+  entries?: ReadonlySet<OperationId>;
+}) {
+  const nav = useTranslations("nav");
+  const destinations = shortcutItems(NAVIGATION, permissions, entries).filter((item) => item.scoped);
   const t = useTranslations("opsDashboard"), common = useTranslations("common"), locale = useLocale();
   const canViewAttempts = permissions.has("ATTEMPT.VIEW"), canViewOrders = permissions.has("ORDER.VIEW"),
     canGrade = permissions.has("GRADING.VIEW"), canAudit = permissions.has("AUDIT.VIEW");
@@ -68,6 +75,15 @@ export function OperationsDashboard({ permissions }: { permissions: ReadonlySet<
             options={[7, 30].map((n) => ({ value: String(n), label: t("days", { n }) }))} />
         </div>}
       </header>
+      {destinations.length > 0 && (
+        <nav aria-label={nav("groups.operations")} className="flex flex-wrap gap-2">
+          {destinations.map((item) => (
+            <Button key={item.id} asChild variant="outline" className="min-h-11">
+              <Link href={item.href}>{nav(`items.${item.id}.label`)}</Link>
+            </Button>
+          ))}
+        </nav>
+      )}
       <div className={metric && hasSide ? s.columns : s.single}>
         {metric && <div className={s.column}>
           <section className={s.report} aria-labelledby="report-title">

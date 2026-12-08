@@ -293,6 +293,7 @@ public class AttemptAdminService {
                 toAttemptPosition(attempt.getLastPosition()),
                 attempt.getFaultFlag(),
                 attempt.getFaultReason(),
+                attempt.getFaultEvidenceId() == null ? faultEvidence(attemptId) : attempt.getFaultEvidenceId(),
                 compensated,
                 attempt.getCreatedAt(),
                 attempt.getUpdatedAt(),
@@ -336,15 +337,19 @@ public class AttemptAdminService {
             throw new ConflictException("ATTEMPT_ALREADY_FAULTED", null);
         }
 
+        if (request.evidenceId() == null || !request.evidenceId().equals(faultEvidence(attemptId))) {
+            throw new ConflictException("ATTEMPT_FAULT_UNVERIFIED", null);
+        }
         Instant now = clock.instant();
         if (attempt.getState() == AttemptState.IN_PROGRESS) {
             attemptLifecycleService.closeAttempt(attemptId, EndReason.FAULT_CLOSED, now);
         }
-        attempt.markFault(SYSTEM_FAULT_FLAG, trimmedReason, now);
+        attempt.markFault(SYSTEM_FAULT_FLAG, trimmedReason, request.evidenceId(), now);
         attemptRepository.saveAndFlush(attempt);
 
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("faultFlag", attempt.getFaultFlag());
+        after.put("faultEvidenceId", request.evidenceId().toString());
         after.put("state", attempt.getState().name());
         if (attempt.getEndReason() != null) {
             after.put("endReason", attempt.getEndReason().name());
@@ -381,6 +386,14 @@ public class AttemptAdminService {
             throw new ConflictException("ATTEMPT_NOT_FAULTED", null);
         }
 
+        boolean closed = switch (attempt.getState()) {
+            case GRADING, GRADING_ERROR, PENDING_REVIEW, SCORED -> true;
+            default -> false;
+        };
+        if (!closed || attempt.getStartedAt() == null || attempt.getFinishedAt() == null || attempt.getEndReason() == null
+                || attempt.getFaultEvidenceId() == null || !attempt.getFaultEvidenceId().equals(faultEvidence(attemptId))) {
+            throw new ConflictException("ATTEMPT_FAULT_UNVERIFIED", null);
+        }
         CompensationResult result = entitlementPort.compensate(attemptId, actor.id(), reason);
         Instant now = clock.instant();
         attemptEventRepository.save(new AttemptEvent(
@@ -394,6 +407,7 @@ public class AttemptAdminService {
                         "entitlementId", result.entitlementId().toString(),
                         "grantId", result.grantId().toString(),
                         "adminId", actor.id().toString(),
+                        "faultEvidenceId", attempt.getFaultEvidenceId().toString(),
                         "reason", reason)));
 
         auditRecorder.record(AuditEvent.builder("attempt", "ATTEMPT_COMPENSATED")
@@ -401,10 +415,16 @@ public class AttemptAdminService {
                 .reason(reason)
                 .after(Map.of(
                         "entitlementId", result.entitlementId().toString(),
-                        "grantId", result.grantId().toString()))
+                        "grantId", result.grantId().toString(),
+                        "faultEvidenceId", attempt.getFaultEvidenceId().toString()))
                 .build());
 
         return new CompensateAttemptResponse(attemptId, result.entitlementId(), result.grantId(), true);
+    }
+
+    private UUID faultEvidence(UUID attemptId) {
+        return attemptEventRepository.exhaustedGenerationEvidence(attemptId, clock.instant(),
+                PartGenerationRetryWorker.RETRY_DELAYS.size()).orElse(null);
     }
 
     private void restoreFinalizedEssayItems(UUID attemptId) {

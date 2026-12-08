@@ -16,6 +16,7 @@ import org.junit.Test
 import vn.unicom.thi360.core.network.ApiError
 import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.generated.model.StartAttemptResponse
+import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.feature.prepare.AutoRetryFixtures.attemptId
 import vn.unicom.thi360.feature.prepare.AutoRetryFixtures.busyStart
 import vn.unicom.thi360.feature.prepare.AutoRetryFixtures.startingStart
@@ -32,6 +33,25 @@ class PrepareViewModelAutoRetryTest {
         val (root, created) = AutoRetryFixtures.tempStore("thi360-vm-auto-retry-")
         storeRoot = root
         store = created
+    }
+
+    @Test
+    fun stalePreparationReloadsWithoutSpendingAnotherAttempt() = runTest {
+        val first = PrepareTestFixtures.loadPrepare("per-part")
+        val api = ScriptedPrepareApi(first)
+        val vm = viewModel(api)
+        val oldToken = requireNotNull(first.preparationToken)
+        api.prepareResponse = first.copy(preparationToken = "fresh-proof")
+        api.enqueueStart(ApiResult.HttpFailure(409, ApiError("PREPARATION_STALE", "Reload")))
+        vm.startAttempt()
+        runCurrent()
+        assertEquals(listOf(oldToken), api.startRequests.map { it.preparationToken })
+        assertEquals("fresh-proof", (vm.state.value.load as LoadState.Loaded).value.preparationToken)
+        api.enqueueStart(ApiResult.Success(startingStart(attemptId(1))))
+        vm.startAttempt()
+        runCurrent()
+        assertEquals(listOf(oldToken, "fresh-proof"), api.startRequests.map { it.preparationToken })
+        assertTrue(api.startKeys[0] != api.startKeys[1])
     }
 
     @After

@@ -20,6 +20,7 @@ import {
 } from "@thi360/ui";
 
 import { usePermissions } from "@/features/session/session-provider";
+import { SourceJournalEntry } from "@/features/support/journal-entry";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 
 import {
@@ -44,6 +45,7 @@ import type {
   RefundResponse,
 } from "../types";
 import { ContinueFulfillDialog } from "./continue-fulfill-dialog";
+import { RefundCreditConfirmation } from "./refund-credit-confirmation";
 import { LateSuccessDialog } from "./late-success-dialog";
 import {
   GrantStateChip,
@@ -55,6 +57,7 @@ import {
   PaymentClassificationChip,
   RefundRowStateChip,
 } from "./order-status-chips";
+import { OriginalRefundDisclosure } from "./original-refund-disclosure";
 import { RefundDialog } from "./refund-dialog";
 
 const KNOWN_REVIEW_REASONS = new Set([
@@ -63,6 +66,7 @@ const KNOWN_REVIEW_REASONS = new Set([
   "REFUND_UNKNOWN",
   "LATE_SUCCESS_PENDING",
   "DUPLICATE_UNREFUNDED",
+  "PAYMENT_NOT_RECONCILED",
 ]);
 
 const KNOWN_PAYMENT_METHODS = new Set(["VNPAY", "FREE"]);
@@ -110,13 +114,15 @@ interface RefundRowItem {
 
 export function canContinueFulfill(order: AdminOrderDetailResponse): boolean {
   if (order.state !== "PAID") return false;
-  if (order.paymentMethod === "FREE") return true;
+  if (order.paymentMethod === "FREE") return order.amountDueVnd === 0;
   const counted = order.payments.find((p) => p.state === "SUCCEEDED" && !p.duplicate);
   if (!counted) return false;
   const hasActiveRefund = counted.refunds.some(
     (r) => r.state === "PROCESSING" || r.state === "UNKNOWN",
   );
-  return !hasActiveRefund && counted.refundedAmountVnd < counted.amountVnd;
+  return !hasActiveRefund && counted.refundedAmountVnd === 0 &&
+    counted.inProgressRefundAmountVnd === 0 && counted.amountVnd > 0 &&
+    counted.refundableAmountVnd === counted.amountVnd;
 }
 
 function selectPrimaryRefundCandidate(
@@ -417,15 +423,15 @@ export function OrderDetailView({ code }: { code: string }) {
   const paymentColumns: ComponentProps<typeof Table<PaymentDetailView>>["columns"] = useMemo(
     () => [
       {
-        id: "txnRef",
-        header: t("detail.payments.txnRef"),
+        id: "lookupCode",
+        header: t("dialogs.refund.lookupCode"),
         cell: ({ row }) => {
           const payment = row.original;
           const bankMeta = [payment.bankCode, payment.cardType].filter(Boolean).join(" · ");
           return (
             <div className="flex max-w-[190px] min-w-0 flex-col gap-0.5">
               <span className="font-mono text-xs font-semibold wrap-anywhere text-text">
-                #{formatAttemptSeq(payment.attemptSeq)} · {payment.txnRef}
+                #{formatAttemptSeq(payment.attemptSeq)} · {payment.lookupCode ?? t("dialogs.refund.lookupUnavailable")}
               </span>
               {payment.vnpTransactionNo ? (
                 <span className="text-caption wrap-anywhere text-text-secondary">
@@ -615,6 +621,7 @@ export function OrderDetailView({ code }: { code: string }) {
             canRefund &&
             refund.kind === "API" &&
             (refund.state === "UNKNOWN" || refund.state === "PROCESSING");
+          if (refund.kind === "API" && refund.state === "FAILED" && refund.requiresReconciliation && refund.reversal?.originalRefundId === refund.id) return <OriginalRefundDisclosure refund={refund} />;
           if (!canQueryRefund) {
             return <span className="block text-right text-xs text-text-secondary">—</span>;
           }
@@ -758,6 +765,7 @@ export function OrderDetailView({ code }: { code: string }) {
         ].join(" · ")}
         actions={
           <>
+            <SourceJournalEntry source={{kind:"order",code:order.code}}/>
             <Button asChild variant="secondary">
               <Link href={`/orders?q=${encodeURIComponent(order.buyer.username)}`}>
                 <span>{t("detail.actions.viewBuyerOrders")}</span>
@@ -1151,7 +1159,7 @@ export function OrderDetailView({ code }: { code: string }) {
                   <ListCard
                     title={
                       <span className="font-mono text-xs font-semibold wrap-anywhere">
-                        #{formatAttemptSeq(payment.attemptSeq)} · {payment.txnRef}
+                        #{formatAttemptSeq(payment.attemptSeq)} · {payment.lookupCode ?? t("dialogs.refund.lookupUnavailable")}
                       </span>
                     }
                     caption={
@@ -1297,7 +1305,7 @@ export function OrderDetailView({ code }: { code: string }) {
                         </p>
                       ) : null}
                     </div>
-                    {canQueryRefund ? (
+                    {refund.kind === "API" && refund.state === "FAILED" && refund.requiresReconciliation && refund.reversal?.originalRefundId === refund.id ? <OriginalRefundDisclosure refund={refund} /> : canQueryRefund ? (
                       <div className="relative z-1 flex flex-wrap gap-2 pt-1">
                         <Button
                           type="button"
@@ -1317,6 +1325,11 @@ export function OrderDetailView({ code }: { code: string }) {
           />
         )}
       </Card>
+
+      {canRefund && allRefunds.map(({ refund, payment }) => refund.decisionId ? (
+        <RefundCreditConfirmation key={refund.id} orderId={refund.orderId}
+          paymentId={payment.id} decisionId={refund.decisionId} refundId={refund.id} />
+      ) : null)}
 
       {/* Block 4: Order History & Audit Log Timeline */}
       <Card className="p-5">

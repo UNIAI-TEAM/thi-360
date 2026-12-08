@@ -1,5 +1,6 @@
 package vn.unicom.thi360.feature.history
 
+import vn.unicom.thi360.feature.support.SupportEntry
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -1380,6 +1381,7 @@ private fun HistoryAttemptCard(
                 }
             }
 
+            SupportEntry("ATTEMPT", attemptIdStr)
             if (canContinue) {
                 Button(
                     onClick = { onContinueAttempt(attemptIdStr) },

@@ -5,5 +5,9 @@ spring:
       minimum-idle: 0
 
 thi360:
+  reporting:
+    export:
+      # Integration tests drive jobs explicitly. A cached worker context must not claim a sibling test's job.
+      scheduling-enabled: false
   s3:
     mode: memory

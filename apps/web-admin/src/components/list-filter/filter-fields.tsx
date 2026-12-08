@@ -1,0 +1,29 @@
+"use client";
+
+import { FormField, Input, Select } from "@thi360/ui";
+import { useState, type ComponentProps } from "react";
+import { FILTER_SEARCH, FILTER_SELECT } from "@/features/users/components/list-filters";
+
+export function FilterInput({label, search, ...props}: ComponentProps<typeof Input> & {label:string; search?:boolean}) {
+  return <FormField label={label} className={search ? FILTER_SEARCH : FILTER_SELECT+" @3xl:min-w-36"}>
+    {field => <Input {...props} {...field} />}
+  </FormField>;
+}
+
+type ChoiceProps = {
+  label:string; options:{value:string; label:string}[]; value:string; onChange:(value:string)=>void;
+};
+export function FilterSelect({label,options,value,onChange}:ChoiceProps) {
+  // Radix reserves the empty value for a placeholder; the API uses it for "All".
+  const all="__all__";
+  return <FormField label={label} className={FILTER_SELECT+" @3xl:min-w-40"}>
+    {field => <Select {...field} value={value || all} options={options.map(o=>({...o,value:o.value || all}))}
+      onValueChange={v=>onChange(v===all ? "" : v)} />}
+  </FormField>;
+}
+
+export function QuerySelect({name,initial,label,options}:{name:string;initial:string} & Pick<ChoiceProps,"label"|"options">) {
+  const [value,setValue]=useState(initial);
+  return <><FilterSelect label={label} options={options} value={value} onChange={setValue}/>
+    {value && <input name={name} value={value} type="hidden"/>}</>;
+}

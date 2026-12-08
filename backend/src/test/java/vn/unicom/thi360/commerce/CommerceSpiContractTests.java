@@ -21,14 +21,16 @@ class CommerceSpiContractTests {
 
     /** The exact SPI AT-1 / CM-4a build against (plan B1, AD-8): name, parameter types, result type. */
     @Test
-    void entitlementPortDeclaresExactlyTheSixContractSignatures() {
+    void entitlementPortDeclaresExactlyTheReservationAndUsageContracts() {
         Method[] declared = EntitlementPort.class.getDeclaredMethods();
 
-        assertThat(declared).hasSize(6);
+        assertThat(declared).hasSize(7);
         assertContractMethod(
                 declared, "describe", EntitlementDescription.class, UUID.class, UUID.class);
         assertContractMethod(
                 declared, "reserve", EntitlementBenefits.class, UUID.class, UUID.class, UUID.class);
+        assertContractMethod(declared, "reservePrepared", EntitlementBenefits.class,
+                UUID.class, UUID.class, UUID.class, String.class);
         assertContractMethod(declared, "confirmUse", void.class, UUID.class);
         assertContractMethod(declared, "release", void.class, UUID.class);
         assertContractMethod(declared, "benefitsOf", EntitlementBenefits.class, UUID.class);
@@ -42,7 +44,7 @@ class CommerceSpiContractTests {
     void describeAndReserveResultsCarryTheExamOfTheGrant() {
         assertThat(components(EntitlementDescription.class)).containsExactly(
                 "UUID examId", "int attemptsLeft", "UUID grantId", "GrantSource source",
-                "String orderCode", "Instant grantedAt", "List optionCodes");
+                "String orderCode", "Instant grantedAt", "List optionCodes", "String preparationToken");
         assertThat(components(EntitlementBenefits.class)).containsExactly(
                 "UUID grantId", "UUID examId", "Map benefits", "String resultView",
                 "List optionCodes", "int examVersionNo");

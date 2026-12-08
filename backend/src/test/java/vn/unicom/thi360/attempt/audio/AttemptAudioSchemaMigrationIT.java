@@ -68,7 +68,9 @@ class AttemptAudioSchemaMigrationIT extends AbstractIntegrationTest {
                     "questionbank",
                     "exam",
                     "commerce",
-                    "attempt");
+                    "attempt",
+                    "support",
+                    "reporting");
 
     @DynamicPropertySource
     static void dsDatabase(DynamicPropertyRegistry registry) {

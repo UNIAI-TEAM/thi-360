@@ -30,6 +30,8 @@ import {
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
+import { SupportEntry } from "@/features/support/entry-link";
+import { composeLink } from "@/features/support/context";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
@@ -146,6 +148,7 @@ export function AttemptHistoryView({
   loadSubjects?: CatalogOptionsLoader;
 }) {
   const t = useTranslations("history");
+  const support = useTranslations("supportFlow");
   const common = useTranslations("common");
   const locale = useLocale();
   const router = useRouter();
@@ -322,6 +325,15 @@ export function AttemptHistoryView({
             )}
           </div>
           <p className="text-body text-text-secondary">{t("subtitle")}</p>
+          {isStudent && cardMode && showItems && items.some(item => item.action !== "CONTINUE") &&
+            <details className="rounded-lg border border-border bg-surface px-3">
+              <summary className="cursor-pointer py-3 font-semibold text-primary-text">{support("attemptHelp")}</summary>
+              <ul>{items.filter(item => item.action !== "CONTINUE" && item.attemptId).map(item =>
+                <li key={item.attemptId}><Link className="inline-flex min-h-11 items-center text-primary-text underline"
+                  href={composeLink("ATTEMPT", item.attemptId!, `/history?${searchParamsKey}#support-${item.attemptId}`)}>
+                  {item.examName} · {formatAttemptDateTime(item.startedAt)}
+                </Link></li>)}</ul>
+            </details>}
         </header>
 
         {sessionQuery.isLoading && !sessionQuery.isPaused && (
@@ -695,6 +707,7 @@ export function AttemptHistoryView({
 
                       return (
                         <CardListItem key={item.attemptId}>
+                          <span id={`support-${item.attemptId}`} />
                           <div className="min-w-0 flex-1">
                             <ListCard
                               title={
@@ -812,7 +825,7 @@ export function AttemptHistoryView({
                           const href = resolveAttemptHref(item);
 
                           return (
-                            <tr key={item.attemptId} className="align-middle hover:bg-subtle">
+                            <tr id={`support-${item.attemptId}`} key={item.attemptId} className="align-middle hover:bg-subtle">
                               <td className="min-w-44 px-4 py-3.5">
                                 <div className="flex flex-col gap-0.5">
                                   <span data-exam-content className="font-semibold text-text">
@@ -881,6 +894,7 @@ export function AttemptHistoryView({
                                 </StatusChip>
                               </td>
                               <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                                {item.action !== "CONTINUE" && item.attemptId && <SupportEntry kind="ATTEMPT" id={item.attemptId} from={`/history?${searchParamsKey}#support-${item.attemptId}`} />}
                                 <Button
                                   asChild
                                   variant={item.action === "CONTINUE" ? "exam" : "secondary"}

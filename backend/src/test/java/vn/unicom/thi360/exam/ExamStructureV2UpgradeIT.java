@@ -82,7 +82,8 @@ class ExamStructureV2UpgradeIT {
 
     private static Flyway flyway(PostgreSQLContainer<?> postgres, String target) {
         var config = Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
-                .schemas("shared", "identity", "catalog", "audit", "classroom", "questionbank", "exam")
+                .schemas("shared", "identity", "catalog", "audit", "classroom", "questionbank", "exam",
+                        "commerce", "attempt", "support", "reporting")
                 .defaultSchema("shared").locations("classpath:db/migration")
                 .placeholders(Map.of("auditAppRole", postgres.getUsername()));
         if (target != null) config.target(target);

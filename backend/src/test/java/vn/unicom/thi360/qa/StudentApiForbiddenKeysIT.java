@@ -137,7 +137,6 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
     private final List<UUID> createdOrderIds = new ArrayList<>();
     private final List<UUID> createdQuestions = new ArrayList<>();
     private final List<UUID> createdAssets = new ArrayList<>();
-    private final List<String> createdObjectKeys = new ArrayList<>();
 
     @BeforeEach
     void setUpDsAndStorefront() throws Exception {
@@ -176,22 +175,13 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
                     createdQuestions.clear();
                 } finally {
                     try {
-                        for (UUID assetId : createdAssets) {
-                            jdbc.update("DELETE FROM questionbank.question_asset WHERE id = ?", assetId);
-                        }
+                        createdAssets.forEach(id -> AttemptTestFixtures.cleanupSyntheticAsset(jdbc, objectStorage, id));
                         createdAssets.clear();
                     } finally {
                         try {
-                            for (String key : createdObjectKeys) {
-                                objectStorage.delete(key);
-                            }
-                            createdObjectKeys.clear();
+                            jdbc.update("DELETE FROM shared.idempotency_key WHERE key LIKE 'fk-sol-%'");
                         } finally {
-                            try {
-                                jdbc.update("DELETE FROM shared.idempotency_key WHERE key LIKE 'fk-sol-%'");
-                            } finally {
-                                redisTemplate.delete(RateLimitFilter.PUBLIC_KEY_PREFIX + PUBLIC_CLIENT_IP);
-                            }
+                            redisTemplate.delete(RateLimitFilter.PUBLIC_KEY_PREFIX + PUBLIC_CLIENT_IP);
                         }
                     }
                 }
@@ -1120,12 +1110,11 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
     private UUID saveSolutionAsset(String fileName, String mime, byte[] bytes) throws Exception {
         UUID id = Ids.newId();
         String objectKey = "questions/qa-fk/" + id + "-" + fileName;
-        objectStorage.put(objectKey, bytes, mime);
-        createdObjectKeys.add(objectKey);
         byte[] sha256 = MessageDigest.getInstance("SHA-256").digest(bytes);
         questionAssetRepository.saveAndFlush(new QuestionAsset(
                 id, QuestionAssetKind.IMAGE, objectKey, fileName, mime, bytes.length, sha256, 8, 8, Ids.newId(), Instant.now()));
         createdAssets.add(id);
+        objectStorage.put(objectKey, bytes, mime);
         return id;
     }
 

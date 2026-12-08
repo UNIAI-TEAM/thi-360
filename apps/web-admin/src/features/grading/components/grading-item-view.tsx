@@ -17,9 +17,10 @@ import { normalizeUiLocale } from "@thi360/web-kit/preferences";
 import { TriangleAlert, WifiOff } from "lucide-react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FormProvider, useForm, type FieldErrors } from "react-hook-form";
 import { usePermissions, useSession } from "@/features/session/session-provider";
+import { useSearchParams } from "next/navigation";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { getErrorStatus } from "@/lib/api/query-client";
 import {
@@ -240,11 +241,14 @@ function ItemHeader({
 
   const state: GradingQueueState = detail.state ?? "WAITING";
   const attemptCode = shortAttemptCode(detail.attemptId);
+  const { can } = usePermissions();
+  const fromAttempt = useSearchParams()?.get("from")==="attempt" && can("ATTEMPT.VIEW") && detail.attemptId && detail.itemId;
   const kindLabel = resolveExamKindLabel(detail.examKindCode, examKinds, uiLocale);
 
   return (
     <DetailHeader
-      back={{ href: "/grading", label: tCommon("backTo.grading") }}
+      back={fromAttempt ? {href:"/attempts/"+encodeURIComponent(detail.attemptId!)+"#essay-"+encodeURIComponent(detail.itemId!),label:tCommon("backTo.attemptDetail")} :
+        { href: "/grading", label: tCommon("backTo.grading") }}
       linkComponent={Link}
       title={t("detail.heading", { code: attemptCode, number: detail.displayNo ?? 0 })}
       chips={
@@ -588,6 +592,13 @@ function OwnedDraftFormWorkspace({
   const mountedRef = useRef(true);
   const rafRef = useRef<number | null>(null);
   const prevStaleNoticeRef = useRef(false);
+  const scoreToFocus = useRef<"criteria.0" | "totalPoints" | null>(null);
+
+  useLayoutEffect(() => {
+    if (reloading || !scoreToFocus.current) return;
+    setFocus(scoreToFocus.current);
+    scoreToFocus.current = null;
+  }, [reloading, setFocus]);
 
   const scheduleFocus = useCallback((fn: () => void) => {
     if (rafRef.current !== null) {
@@ -874,9 +885,7 @@ function OwnedDraftFormWorkspace({
       setConfirming(false);
       reset(toItemFormValues(nextDetail, decimalSeparator));
       announce("");
-      const targetField =
-        (nextDetail.rubric?.length ?? 0) > 0 ? ("criteria.0" as const) : ("totalPoints" as const);
-      scheduleFocus(() => setFocus(targetField));
+      scoreToFocus.current = nextDetail.rubric?.length ? "criteria.0" : "totalPoints";
     } finally {
       if (mountedRef.current) {
         setReloading(false);

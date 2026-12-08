@@ -10,7 +10,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -608,11 +607,16 @@ class TsaVersionPinnedIT extends AbstractIntegrationTest {
     }
 
     private Attempt startAndAwaitOpen(UUID userId, UUID entitlementId) throws Exception {
+        var prepared = mockMvc.perform(get("/api/v1/me/entitlements/{id}/prepare", entitlementId)
+                        .with(AttemptTestFixtures.asExamUser(userId, "learner")))
+                .andExpect(status().isOk()).andReturn();
+        String token = objectMapper.readTree(prepared.getResponse().getContentAsByteArray())
+                .path("preparationToken").asText(null);
         MvcResult res = mockMvc.perform(post("/api/v1/me/attempts")
                         .with(AttemptTestFixtures.asExamUser(userId, "learner"))
                         .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new StartAttemptRequest(entitlementId, null))))
+                        .content(objectMapper.writeValueAsString(new StartAttemptRequest(entitlementId, null, token))))
                 .andExpect(status().isAccepted())
                 .andReturn();
         UUID attemptId = UUID.fromString(json(res).path("attemptId").asText());

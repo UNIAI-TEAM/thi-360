@@ -46,7 +46,7 @@ public class AuthzSnapshotService implements SessionAuthzResolver, SmartInitiali
     public static final Duration SNAPSHOT_TTL = Duration.ofDays(30);
     public static final Duration VERSION_TTL = Duration.ofDays(60);
 
-    private static final String BUILD_SNAPSHOT_SQL =
+    private static final String SNAPSHOT_SQL =
             """
             WITH active_roles AS (
                 SELECT r.id, r.access
@@ -54,28 +54,41 @@ public class AuthzSnapshotService implements SessionAuthzResolver, SmartInitiali
                 JOIN identity.role r ON r.id = ur.role_id
                 WHERE ur.user_id = ?
                   AND r.status = 1
+                %s
             ),
             has_manage AS (
                 SELECT EXISTS (SELECT 1 FROM active_roles WHERE access = 1) AS is_manage
             ),
-            effective_bits AS (
+            role_bits AS (
                 SELECT p.bit_index
                 FROM active_roles ar
                 JOIN identity.role_permission rp ON rp.role_id = ar.id
                 JOIN identity.permission p ON p.id = rp.permission_id
-                UNION
+                %s
+            ),
+            direct_bits AS (
                 SELECT p.bit_index
                 FROM identity.user_permission up
                 JOIN identity.permission p ON p.id = up.permission_id
                 CROSS JOIN has_manage hm
                 WHERE up.user_id = ?
                   AND hm.is_manage = true
+                %s
+            ),
+            effective_bits AS (
+                SELECT bit_index FROM role_bits UNION SELECT bit_index FROM direct_bits
             )
             SELECT (SELECT is_manage FROM has_manage) AS is_manage,
                    eb.bit_index
             FROM (SELECT NULL::int AS bit_index) dummy
             LEFT JOIN effective_bits eb ON true
             """;
+
+    private static final String BUILD_SNAPSHOT_SQL = SNAPSHOT_SQL.formatted("", "", "");
+    private static final String LOCK_QUEUE_BITS_SQL = SNAPSHOT_SQL.formatted(
+            "ORDER BY r.id FOR SHARE OF r, ur",
+            "WHERE p.code IN ('SUPPORT.VIEW','SUPPORT.MODIFY') ORDER BY rp.role_id, p.id FOR SHARE OF rp, p",
+            "AND p.code IN ('SUPPORT.VIEW','SUPPORT.MODIFY') ORDER BY p.id FOR SHARE OF up, p");
 
     private static final String FIND_USER_IDS_BY_ROLE_SQL =
             "SELECT user_id FROM identity.user_role WHERE role_id = ?";
@@ -193,6 +206,18 @@ public class AuthzSnapshotService implements SessionAuthzResolver, SmartInitiali
         return result;
     }
 
+    public PermissionSet currentManagePermissions(UUID userId) {
+        return managePermissions(queryEffectiveAuthz(userId));
+    }
+
+    public PermissionSet lockQueuePermissions(UUID userId) {
+        return managePermissions(queryEffectiveAuthz(userId, LOCK_QUEUE_BITS_SQL));
+    }
+
+    private PermissionSet managePermissions(DbAuthzResult result) {
+        return result.access() == Access.MANAGE ? permissionCatalog.decode(result.bits()) : PermissionSet.empty();
+    }
+
     public void evict(UUID userId) {
         if (userId == null) {
             return;
@@ -245,10 +270,14 @@ public class AuthzSnapshotService implements SessionAuthzResolver, SmartInitiali
     }
 
     private DbAuthzResult queryEffectiveAuthz(UUID userId) {
+        return queryEffectiveAuthz(userId, BUILD_SNAPSHOT_SQL);
+    }
+
+    private DbAuthzResult queryEffectiveAuthz(UUID userId, String sql) {
         BitSet bits = new BitSet();
         boolean[] isManage = {false};
         jdbcTemplate.query(
-                BUILD_SNAPSHOT_SQL,
+                sql,
                 rs -> {
                     if (rs.getBoolean("is_manage")) {
                         isManage[0] = true;

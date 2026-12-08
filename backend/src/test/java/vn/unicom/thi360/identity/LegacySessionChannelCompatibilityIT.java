@@ -1,0 +1,39 @@
+package vn.unicom.thi360.identity;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import vn.unicom.thi360.shared.security.SessionStore;
+
+class LegacySessionChannelCompatibilityIT extends IntakeSessionFixture {
+    @Autowired SessionStore sessions;
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void legacyFamiliesCanReadButNeverWriteAndLogoutRevokesBothCredentials(boolean web) throws Exception {
+        var old = login(web, null);
+        readProfile(old);
+        writes(old, null, 403);
+        var next = refresh(old, null);
+        readProfile(next);
+        writes(next, web ? WEB : ANDROID, 403);
+        mockMvc.perform(tokenRequest(next, "logout")).andExpect(status().isNoContent());
+        for (var s : new Session[]{old, next}) {
+            mockMvc.perform(s.authorize(get("/api/v1/me"))).andExpect(status().isUnauthorized());
+            mockMvc.perform(tokenRequest(s, "refresh")).andExpect(status().isUnauthorized());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void accountRevocationEndsTheRefreshedFamily(boolean web) throws Exception {
+        var session = refresh(login(web, null), null);
+        readProfile(session);
+        sessions.deleteAllSessions(account.getId());
+        mockMvc.perform(session.authorize(get("/api/v1/me"))).andExpect(status().isUnauthorized());
+        mockMvc.perform(tokenRequest(session, "refresh")).andExpect(status().isUnauthorized());
+    }
+}

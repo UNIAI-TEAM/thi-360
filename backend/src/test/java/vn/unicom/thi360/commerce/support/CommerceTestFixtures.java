@@ -7,7 +7,6 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -321,6 +320,12 @@ public class CommerceTestFixtures {
                 product.attemptsGranted());
         orderIds.add(orderId);
         return new StubOrder(orderId, orderCode);
+    }
+
+    public StubOrder insertPaidOrder(LearnerAccount buyer, StoredTestProduct product, long amountVnd, Instant paidAt) {
+        StubOrder order = insertStubOrder(buyer, product, OrderState.PAID, PaymentMethod.VNPAY, amountVnd, null, paidAt);
+        insertStubPayment(order, 1, amountVnd, PaymentState.SUCCEEDED);
+        return order;
     }
 
     public StubPayment insertStubPayment(StubOrder order, int attemptSeq, long amountVnd, PaymentState state) {

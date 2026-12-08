@@ -196,6 +196,7 @@ public class QuestionImportCommitService {
         counts.put("errorRowCount", validationResult.summary().error());
         counts.put("missingKnowledgeCount", missingKnowledge);
         audit.record(AuditEvent.builder("QUESTION", "QUESTION.IMPORT")
+                .transition(saved.getId())
                 .target("QUESTION_IMPORT", saved.getId().toString(), null).after(counts).build());
         String objectKey = upload.getObjectKey();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {

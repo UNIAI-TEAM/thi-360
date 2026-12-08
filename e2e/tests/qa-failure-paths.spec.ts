@@ -1,3 +1,4 @@
+import { moneyE2eSkipReason, moneyE2eStack, seedFullPrincipalDocument } from "./helpers/verified-refund-claim";
 import { randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 
@@ -350,7 +351,7 @@ test.describe("AC-18 QA failure paths (IPN replay, late expiry, timeout submit, 
     }
   });
 
-  test("4. Lỗi sinh đề/thiếu tệp khi bắt đầu hoàn lượt tự động & lỗi hệ thống ở Phần 3 -> FAULT_CLOSED -> cấp bù đúng 1 lượt (409 lần 2)", async ({
+  test("4. Thiếu tệp khi bắt đầu tự trả lượt; phần 3 sinh thành công không được đánh dấu hỏng hoặc cấp bù", async ({
     browser,
   }) => {
     const { cookies } = await createVerifiedAccount("qa.fp4");
@@ -383,7 +384,7 @@ test.describe("AC-18 QA failure paths (IPN replay, late expiry, timeout submit, 
       const hscaExam = (await getMyExams(page)).find((item) => item.entitlementId === hsca.entitlementId);
       expect(hscaExam?.attemptsLeft).toBe(3);
 
-      // 4b. Học viên làm HSA đầy đủ tới Phần 3 -> admin đánh dấu FAULT_CLOSED -> cấp bù 1 lượt (+1 & banner /result & 409 lần 2)
+      // 4b. Sinh phần 3 thành công: giữ lượt đang làm. Ca bù khi hết lượt thử sinh đề nằm trong grading-attempts.spec.ts (AC-14/15).
       const hsa = await purchaseExamViaUi(page, "DS-HSA-FULL-MINI");
       const attemptId = await startAttemptFromPrepare(page, hsa.entitlementId);
 
@@ -420,70 +421,37 @@ test.describe("AC-18 QA failure paths (IPN replay, late expiry, timeout submit, 
       const afterStart = (await getMyExams(page)).find((item) => item.entitlementId === hsa.entitlementId);
       expect(afterStart?.attemptsLeft).toBe(2);
 
-      // Admin mở /attempts/[id] đánh dấu lỗi hệ thống và cấp bù đúng 1 lượt
-      const adminCtx = await browser.newContext();
+      const detailUrl = ADMIN_URL + "/api/v1/admin/attempts/" + attemptId;
+      const detail = await admin.api.get(detailUrl);
+      expect(detail.status()).toBe(200);
+      const initial = await detail.json();
+      expect(initial).toMatchObject({ state: "IN_PROGRESS", compensated: false });
+      expect(initial.faultEvidenceId ?? null).toBeNull();
+
+      const staff = await browser.newContext();
       try {
-        await loginAdmin(adminCtx, "vi");
-        const adminPage = await adminCtx.newPage();
-        await adminPage.goto(`${ADMIN_URL}/attempts/${encodeURIComponent(attemptId)}`);
-        await expect(adminPage.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 20_000 });
-
-        await adminPage.getByRole("button", { name: "Đánh dấu hỏng" }).click();
-        const faultDialog = adminPage.getByRole("dialog");
-        await expect(faultDialog).toBeVisible();
-        await faultDialog.getByLabel(/Lý do/).fill("Loi he thong o Phan 3 QA E2E");
-        await faultDialog.getByRole("button", { name: "Đánh dấu hỏng và đóng lượt" }).click();
-        await expect(faultDialog).toBeHidden({ timeout: 15_000 });
-
-        await expect
-          .poll(
-            async () => {
-              const res = await admin.api.get(`${ADMIN_URL}/api/v1/admin/attempts/${encodeURIComponent(attemptId)}`);
-              if (!res.ok()) return "";
-              const body = (await res.json()) as { endReason?: string; faultFlag?: string };
-              return `${body.endReason ?? ""}:${body.faultFlag ?? ""}`;
-            },
-            { message: "attempt becomes FAULT_CLOSED with SYSTEM_FAULT", timeout: 15_000 },
-          )
-          .toBe("FAULT_CLOSED:SYSTEM_FAULT");
-
-        await adminPage.getByRole("button", { name: "Cấp bù 1 lượt" }).click();
-        const compDialog = adminPage.getByRole("dialog");
-        await expect(compDialog).toBeVisible();
-        await compDialog.getByLabel(/Lý do/).fill("Cap bu 1 luot do loi he thong QA E2E");
-        await compDialog.getByRole("button", { name: "Cấp bù 1 lượt" }).click();
-        await expect(compDialog).toBeHidden({ timeout: 15_000 });
-        await expect(adminPage.getByText("Lượt đã đánh dấu hỏng và đã cấp bù 1 lượt.").first()).toBeVisible({
-          timeout: 15_000,
-        });
+        await loginAdmin(staff, "vi");
+        const detailPage = await staff.newPage();
+        const loaded = detailPage.waitForResponse(r => new URL(r.url()).pathname === new URL(detailUrl).pathname && r.request().method() === "GET");
+        await detailPage.goto(ADMIN_URL + "/attempts/" + attemptId);
+        expect((await loaded).status()).toBe(200);
+        await expect(detailPage.getByRole("heading", { level: 1 })).toContainText(attemptId.slice(0, 8).toUpperCase());
+        await expect(detailPage.getByRole("button", { name: "Đánh dấu hỏng" })).toHaveCount(0);
+        await expect(detailPage.getByRole("button", { name: "Cấp bù 1 lượt" })).toHaveCount(0);
       } finally {
-        await adminCtx.close();
+        await staff.close();
       }
-
-      // Học viên nhận lại +1 lượt và thấy banner cấp bù ở /result
-      await expect
-        .poll(
-          async () => (await getMyExams(page)).find((item) => item.entitlementId === hsa.entitlementId)?.attemptsLeft,
-          { message: "student attemptsLeft restored to 3 after compensation", timeout: 15_000 },
-        )
-        .toBe(3);
-
-      await page.goto(`${WEB_URL}/attempts/${encodeURIComponent(attemptId)}/result`);
-      await expect(page.getByText("Lượt bị ảnh hưởng bởi lỗi hệ thống, đã cấp bù 1 lượt").first()).toBeVisible({
-        timeout: 20_000,
+      const denied = await admin.api.post(detailUrl + "/fault", {
+        headers: admin.headers,
+        data: { reason: "Thiếu sự kiện lỗi sinh phần thi", evidenceId: randomUUID() },
       });
-
-      // Gọi compensate lần 2 qua Admin API phải trả 409 ALREADY_COMPENSATED và không cộng thêm lượt
-      const duplicateCompRes = await admin.api.post(`${ADMIN_URL}/api/v1/admin/attempts/${encodeURIComponent(attemptId)}/compensate`, {
-        headers: { ...admin.headers, "idempotency-key": randomUUID() },
-        data: { reason: "Thu cap bu lan 2" },
-      });
-      expect(duplicateCompRes.status(), await duplicateCompRes.text()).toBe(409);
-      const duplicateCompBody = (await duplicateCompRes.json()) as { code?: string };
-      expect(duplicateCompBody.code).toBe("ALREADY_COMPENSATED");
-
-      const finalHsa = (await getMyExams(page)).find((item) => item.entitlementId === hsa.entitlementId);
-      expect(finalHsa?.attemptsLeft).toBe(3);
+      expect(denied.status()).toBe(409);
+      expect((await denied.json()).code).toBe("ATTEMPT_FAULT_UNVERIFIED");
+      const unchanged = await admin.api.get(detailUrl);
+      expect(unchanged.status()).toBe(200);
+      expect(await unchanged.json()).toMatchObject({ state: "IN_PROGRESS", compensated: false });
+      const finalExam = (await getMyExams(page)).find(item => item.entitlementId === hsa.entitlementId);
+      expect(finalExam?.attemptsLeft).toBe(afterStart?.attemptsLeft);
     } finally {
       if (faultedAudioExamId) {
         await setAudioFault(faultedAudioExamId, false).catch(() => undefined);
@@ -496,6 +464,7 @@ test.describe("AC-18 QA failure paths (IPN replay, late expiry, timeout submit, 
   test("5. Hoàn tiền toàn bộ khi học viên đang có lượt IN_PROGRESS: lượt còn lại về 0, không thể mở lượt mới, lượt đang làm vẫn nộp SCORED", async ({
     browser,
   }) => {
+    test.skip(!moneyE2eStack, moneyE2eSkipReason);
     const { cookies } = await createVerifiedAccount("qa.fp5");
     const { context, page } = await openStudentPage(browser, cookies);
 
@@ -528,8 +497,10 @@ test.describe("AC-18 QA failure paths (IPN replay, late expiry, timeout submit, 
         await adminPage.getByRole("button", { name: "Hoàn tiền" }).first().click();
         const dialog = adminPage.getByRole("dialog");
         await expect(dialog).toBeVisible();
-        await dialog.getByLabel(/Xác nhận đây là lỗi hệ thống/).check();
+        await dialog.getByLabel("Mã chứng từ nguồn").fill(await seedFullPrincipalDocument(adminCtx.request, orderCode));
         await dialog.getByLabel(/Lý do hoàn tiền/).fill("Hoan tien toan bo khi dang lam bai QA E2E");
+        await dialog.getByRole("button", { name: "Kiểm tra quyết định" }).click();
+        await expect(dialog.getByText("Xác nhận gửi lệnh hoàn tới cổng")).toBeVisible();
         await dialog.getByRole("button", { name: "Gửi yêu cầu hoàn tiền" }).click();
         await expect(dialog).toBeHidden({ timeout: 25_000 });
         await expect(adminPage.getByText("Đã hoàn toàn bộ").first()).toBeVisible({ timeout: 15_000 });

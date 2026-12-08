@@ -139,6 +139,29 @@ describe("PrepareView", () => {
     vi.unstubAllGlobals();
   });
 
+  it("sends the proof from preparation and requires a new confirmation after a stale grant", async () => {
+    const user = userEvent.setup();
+    const load = vi.fn().mockResolvedValueOnce(makePrepare({ preparationToken: "first-proof", preChoice: undefined }))
+      .mockResolvedValue(makePrepare({ preparationToken: "fresh-proof", preChoice: undefined }));
+    const start = vi.fn<AttemptStarter>()
+      .mockRejectedValueOnce(new ApiStatusError(409, "PREPARATION_STALE", { code: "PREPARATION_STALE" }))
+      .mockResolvedValue({ attemptId: "attempt-2", state: "IN_PROGRESS", resumed: false, retryable: false });
+    const navigate = vi.fn();
+    renderWithProviders(<PrepareView entitlementId="ent-1" loadCurrentSession={async () => STUDENT_SESSION}
+      loadPrepare={load} onStartAttempt={start} navigate={navigate} />);
+    await user.click(await screen.findByRole("button", { name: "Bắt đầu bài thi" }));
+    expect(start.mock.calls[0]?.[0]).toEqual({ entitlementId: "ent-1", preparationToken: "first-proof" });
+    const warning = await screen.findByRole("alert");
+    expect(warning).toHaveTextContent(viMessages.prepare.startErrors.PREPARATION_STALE);
+    expect(screen.getByRole("button", { name: "Bắt đầu bài thi" })).toBeDisabled();
+    await user.click(within(warning).getByRole("button"));
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+    expect(start).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Bắt đầu bài thi" }));
+    expect(start.mock.calls[1]?.[0]).toEqual({ entitlementId: "ent-1", preparationToken: "fresh-proof" });
+    expect(navigate).toHaveBeenCalledWith("/attempts/attempt-2");
+  });
+
   it("hiển thị đầy đủ thông tin chuẩn bị (LT 5.1, BS 17.1) và trạng thái 404 (AC-1)", async () => {
     const prepare = makePrepare({
       omittedGroups: [{ name: "Nhóm Viết tự luận", points: 10 }],

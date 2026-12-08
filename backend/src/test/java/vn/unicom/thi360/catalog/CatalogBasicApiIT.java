@@ -599,7 +599,8 @@ class CatalogBasicApiIT extends AbstractIntegrationTest {
         assertThat(payload.get("actorType").asText()).isEqualTo("USER");
         assertThat(payload.get("actorRoles").isArray()).isTrue();
         assertThat(payload.get("actorRoles").size()).isGreaterThan(0);
-        assertThat(payload.get("reason").asText()).isEqualTo(expectedReason);
+        assertThat(payload.get("reason").asText()).isEqualTo("OPERATOR_REASON_PROVIDED");
+        assertThat(rows.getFirst()).doesNotContain(expectedReason);
     }
 
     private static String suffix() {

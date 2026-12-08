@@ -59,6 +59,7 @@ public record AdminAttemptDetailResponse(
         AttemptPosition lastPosition,
         String faultFlag,
         String faultReason,
+        UUID faultEvidenceId,
         boolean compensated,
         Instant createdAt,
         Instant updatedAt,

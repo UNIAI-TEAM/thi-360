@@ -1,0 +1,17 @@
+# Gửi yêu cầu hỗ trợ trên Thi360
+
+**Dự thảo để duyệt — chưa có hiệu lực.** Hiện chính sách công bố mô tả hỗ trợ qua email/điện thoại. Nội dung dưới đây chỉ áp dụng sau khi Thi360 công bố phiên bản và ngày hiệu lực cho kênh bạn dùng.
+
+Nếu không đăng nhập được, hoặc web, ứng dụng Android hay iOS của bạn chưa mở gửi yêu cầu, hãy dùng liên hệ công khai. Email hỗ trợ: **hsaeducation.jsc@gmail.com**; số hỗ trợ kỹ thuật theo điều kiện giao dịch: **0974187313**. Bạn không cần tải tệp lên để liên hệ.
+
+**Khi kênh được mở.** Bạn có thể mô tả vấn đề về đơn, quyền làm bài, kết quả hoặc dịch vụ. Thi360 ghi loại yêu cầu, nội dung bạn gửi, mã tài khoản, giờ máy chủ tiếp nhận, kênh/nền tảng và phiên bản nếu có để phản hồi và theo dõi vụ việc. Bạn có thể nêu tham chiếu của mình nếu biết; không cần gửi toàn bộ bài làm. Bạn chỉ thấy trao đổi công khai trên phiếu của chính mình. Nhân viên được giao hỗ trợ đọc phần cần thiết; ghi chú/tệp điều tra nội bộ không hiển thị cho học viên.
+
+**Tệp là tùy chọn.** Mỗi lần gửi, bạn có thể chọn tối đa 3 tệp PDF, JPEG hoặc PNG, mỗi tệp tối đa 10 MiB. Trên Android và iOS, bộ chọn của hệ điều hành chỉ gửi những tệp bạn chủ động chọn; không đọc cả thư viện hoặc tự chụp. Việc chọn ảnh đại diện vẫn là chức năng riêng. Tệp chỉ có thể được xem/tải khi đã qua kiểm tra loại, an toàn và quyền truy cập. Hãy che thông tin thẻ và không gửi mật khẩu, OTP hay khóa. Nếu phát hiện nội dung đó trong tin hoặc tệp, Thi360 chặn ngay việc đọc/tải, kể cả liên kết cũ, cách ly để người phụ trách dữ liệu xử lý xóa an toàn và đề nghị bạn gửi lại bản đã che.
+
+**Thời gian lưu.** Tệp chưa gắn vào tin bị xóa sau 24 giờ kể từ khi tải lên. Khi phiếu còn mở, nội dung nhận diện và tệp của từng tin bị xóa sau 90 ngày kể từ lúc nhận; mã phiếu và trạng thái có thể giữ để tiếp tục xử lý. Nếu đóng phiếu trước khi nội dung hết hạn, thời hạn là 90 ngày từ lúc đóng. Đóng muộn không khôi phục nội dung đã xóa. Khi bạn tự xóa tài khoản, quyền truy cập dừng ngay kể cả qua liên kết cũ; Thi360 dừng phiếu mở, xóa nội dung nhận diện và tệp. Đăng ký lại cùng email không khôi phục phiếu cũ.
+
+Nếu có căn cứ hợp lệ để giải quyết tranh chấp, người có thẩm quyền chỉ bảo toàn phần tối thiểu trong hồ sơ hạn chế, có người chịu trách nhiệm và ngày xét lại. Nội dung đó không có trong trao đổi thường, báo cáo, CSV hay nhật ký. Khi bỏ giữ, Thi360 xét hạn gốc, xóa ngay nếu đã đến hạn hoặc bạn đã xóa tài khoản. Chỉ sự kiện nghiệp vụ tối thiểu được giữ vĩnh viễn để giải trình; không đưa nội dung tin/tệp vào sự kiện. Chứng từ kế toán chính thức được giữ riêng theo quy định kế toán, thuế. Tệp báo cáo chỉ dành người tạo có đủ quyền, tối đa 24 giờ từ khi sẵn sàng; không đưa thông tin liên hệ hoặc nội dung hỗ trợ vào CSV.
+
+**Phản hồi và hoàn tiền.** Đối với email/hotline hỗ trợ kỹ thuật, thời hạn phản hồi là 24 giờ làm việc (08:00–17:30 thứ Hai–thứ Sáu). Với phiếu web/app, Thi360 đề xuất theo dõi riêng cùng khung giờ từ biên nhận đến phản hồi công khai đầu tiên của nhân viên. Nếu yêu cầu hoàn tiền theo §6c, hãy gửi **email hỗ trợ** trong 7 ngày kể từ sự việc, kèm mã đơn, tên đăng nhập và mô tả. Phiếu trên web/app hoặc cuộc gọi không thay email này. Thi360 phản hồi email hợp lệ trong 3 ngày làm việc; khi chấp thuận, tiền được hoàn về phương thức ban đầu trong 7 ngày làm việc theo điều kiện giao dịch. Biên nhận gửi lệnh cho cổng không xác nhận tiền đã về.
+
+Để yêu cầu bản sao, xóa dữ liệu hoặc khiếu nại về thông tin cá nhân, dùng **hsaeducation.jsc@gmail.com** hoặc **0968964334** theo chính sách bảo mật đang công bố.

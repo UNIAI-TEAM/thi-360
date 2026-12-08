@@ -13,7 +13,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Timestamp;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -95,7 +94,7 @@ public class MobileResultFixturesIT extends AbstractIntegrationTest {
     public static final Set<String> FIXTURES = Fixtures.SET;
 
     private static final Set<String> RESULT_DYNAMIC_FIELDS = Set.of(
-            "attemptId", "examId", "partId", "startedAt", "finishedAt", "gradedAt");
+            "attemptId", "officialRevisionId", "examId", "partId", "startedAt", "finishedAt", "gradedAt");
 
     private static final Set<String> REVIEW_DYNAMIC_FIELDS = Set.of(
             "attemptId",

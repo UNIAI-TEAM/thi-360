@@ -29,6 +29,9 @@ import vn.unicom.thi360.shared.security.ClientIpResolver;
 import vn.unicom.thi360.shared.security.RateLimitFilter;
 
 class AuditCurrentUserActorIT extends AbstractKeycloakIntegrationTest {
+    @org.junit.jupiter.api.extension.RegisterExtension
+    final LiveAuditListCaller liveAudit = new LiveAuditListCaller();
+
 
     private static final String TEST_IP = "203.0.113.71";
 
@@ -96,7 +99,7 @@ class AuditCurrentUserActorIT extends AbstractKeycloakIntegrationTest {
         }
 
         mockMvc.perform(get("/api/v1/admin/audit-events")
-                        .with(asPlatformAdmin())
+                        .with(liveAudit.request())
                         .param("actorId", userId.toString())
                         .param("action", "PASSWORD_CHANGED"))
                 .andExpect(status().isOk())

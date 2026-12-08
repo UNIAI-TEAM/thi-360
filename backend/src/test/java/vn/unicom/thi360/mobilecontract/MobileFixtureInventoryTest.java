@@ -75,6 +75,8 @@ class MobileFixtureInventoryTest {
         Set<String> certifiedUnion = new TreeSet<>();
         List<Set<String>> itSets = List.of(
                 MobileContractFixturesIT.Fixtures.SET,
+                vn.unicom.thi360.identity.SupportMobileFixtureIT.Fixtures.SET,
+                vn.unicom.thi360.identity.EvidenceAdmissionIT.Fixtures.SET,
                 MobileCatalogFixturesIT.Fixtures.SET,
                 MobileCommerceFixturesIT.Fixtures.SET,
                 MobileMyExamsFixturesIT.Fixtures.SET,
@@ -139,7 +141,7 @@ class MobileFixtureInventoryTest {
             String path = pathEntry.getKey();
             pathEntry.getValue().fields().forEachRemaining(methodEntry -> {
                 String method = methodEntry.getKey().toUpperCase(Locale.ROOT);
-                if (!Set.of("GET", "POST", "PUT", "PATCH", "DELETE").contains(method)) {
+                if (!Set.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE").contains(method)) {
                     return;
                 }
                 JsonNode opNode = methodEntry.getValue();
@@ -273,6 +275,21 @@ class MobileFixtureInventoryTest {
 
     private static Map<String, String> buildNewPrefixMap() {
         Map<String, String> m = new LinkedHashMap<>();
+        m.put("evidence-putMySupportUpload", "putMySupportUpload");
+        m.put("evidence-getMySupportUpload", "getMySupportUpload");
+        m.put("evidence-removeMySupportUpload", "removeMySupportUpload");
+        m.put("evidence-headMySupportFile", "headMySupportFile");
+        m.put("evidence-getMySupportFile", "getMySupportFile");
+        m.put("support-createSupportTicket", "createSupportTicket");
+        m.put("support-getMySupportIntakeState", "getMySupportIntakeState");
+        m.put("support-listMySupportTickets", "listMySupportTickets");
+        m.put("support-getMySupportTicket", "getMySupportTicket");
+        m.put("support-listMySupportReceipts", "listMySupportReceipts");
+        m.put("support-getMySupportReceipt", "getMySupportReceipt");
+        m.put("support-addMySupportMessage", "addMySupportMessage");
+        m.put("support-listMySupportMessages", "listMySupportMessages");
+        m.put("support-getMySupportMessageReceipt", "getMySupportMessageReceipt");
+        m.put("support-listMySupportSources", "listMySupportSources");
         m.put("storefront-filters", "getStorefrontFilters");
         m.put("storefront-products-list", "listStorefrontProducts");
         m.put("storefront-products-detail", "getStorefrontProduct");
@@ -320,6 +337,32 @@ class MobileFixtureInventoryTest {
     private static Set<String> buildExpectedFixtures() {
         return Set.of(
                 // Phase 1 auth (15)
+                "api/evidence-getMySupportFile-404-unknown.json",
+                "api/evidence-getMySupportUpload-200.json",
+                "api/evidence-headMySupportFile-200.json",
+                "api/evidence-putMySupportUpload-200.json",
+                "api/evidence-putMySupportUpload-415-unsupported-type.json",
+                "api/evidence-removeMySupportUpload-204.json",
+                "api/support-addMySupportMessage-200.json",
+                "api/support-createSupportTicket-200.json",
+                "api/support-createSupportTicket-403-closed-channel.json",
+                "api/support-createSupportTicket-409-intent-conflict.json",
+                "api/support-getMySupportIntakeState-200-closed.json",
+                "api/support-getMySupportIntakeState-200.json",
+                "api/support-getMySupportIntakeState-401-unauthenticated.json",
+                "api/support-getMySupportMessageReceipt-200-missing.json",
+                "api/support-getMySupportMessageReceipt-200.json",
+                "api/support-getMySupportReceipt-200-missing.json",
+                "api/support-getMySupportReceipt-200.json",
+                "api/support-getMySupportTicket-200.json",
+                "api/support-getMySupportTicket-404-unknown.json",
+                "api/support-listMySupportMessages-200-attached.json",
+                "api/support-listMySupportMessages-200.json",
+                "api/support-listMySupportReceipts-200.json",
+                "api/support-listMySupportSources-200-owned.json",
+                "api/support-listMySupportSources-200.json",
+                "api/support-listMySupportTickets-200.json",
+                "api/support-listMySupportTickets-400-invalid-size.json",
                 "auth/login-200.json",
                 "auth/login-200-must-change-password.json",
                 "auth/login-400-validation-failed.json",
@@ -447,6 +490,7 @@ class MobileFixtureInventoryTest {
                 "api/attempts-start-200-aborted.json",
                 "api/attempts-start-400-idempotency-key-required.json",
                 "api/attempts-start-409-no-attempts-left.json",
+                "api/attempts-start-409-preparation-stale.json",
                 "api/attempts-start-409-no-serving-option.json",
                 "api/attempts-start-422-choice-not-allowed.json",
                 "api/attempts-start-422-subjects-invalid.json",

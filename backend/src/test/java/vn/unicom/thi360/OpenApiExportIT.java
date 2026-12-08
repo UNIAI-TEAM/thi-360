@@ -47,6 +47,18 @@ class OpenApiExportIT extends AbstractIntegrationTest {
         assertObjectKeysSorted(root, "$");
 
         JsonNode schemas = root.path("components").path("schemas");
+        String summaries = "/responses/200/content/application~1json/schema/$ref";
+        var money = root.path("paths").path("/api/v1/admin/orders/{code}/payments/{paymentId}/refund-decisions").path("get");
+        var correspondence = root.path("paths").path("/api/v1/admin/support/tickets/{id}/refund-clock").path("get");
+        assertThat(money.at(summaries).asText()).isEqualTo("#/components/schemas/Summary");
+        assertThat(correspondence.path("responses").path("200").path("content").findValuesAsText("$ref"))
+                .contains("#/components/schemas/RefundCorrespondenceSummary");
+        assertThat(schemas.path("Summary").path("properties").has("claims")).isTrue();
+        assertThat(schemas.path("RefundCorrespondenceSummary").path("properties").has("firstEmail")).isTrue();
+        var assessment = root.path("paths").path("/api/v1/admin/support/tickets/{ticket}/incidents/{incident}/grants/{grant}/outage-assessment");
+        assertThat(assessment.path("post").at(summaries).asText()).isEqualTo("#/components/schemas/TicketOutageAssessmentReceipt");
+        assertThat(schemas.path("TicketOutageAssessmentReceipt").at("/properties/decision/$ref").asText())
+                .isEqualTo("#/components/schemas/TicketOutageDecision");
         assertThat(root.at("/paths/~1api~1v1~1admin~1exams~1{id}~1overview/put").isMissingNode()).isFalse();
         assertThat(root.at("/paths/~1api~1v1~1admin~1exams~1{id}~1structure~1summary/get").isMissingNode()).isFalse();
         assertThat(schemas.path("ExamTemplateResponse").path("properties").has("isDefault")).isTrue();
@@ -177,10 +189,43 @@ class OpenApiExportIT extends AbstractIntegrationTest {
         assertThat(schemas.path("ProfileResponse").path("required").toString())
                 .contains("username", "fullName", "emailVerified").doesNotContain("phone", "avatarUrl", "pendingEmail");
 
+        for (String path : java.util.List.of("/api/v1/me/support/files/{id}/content",
+                "/api/v1/admin/support/files/{id}/content","/api/v1/admin/support/files/{id}/holds/{caseId}/content")) {
+            assertEvidenceDownload(root.path("paths").path(path));
+        }
+        assertEvidenceUpload(root.path("paths"));
+        var routes = root.required("paths");
+        assertThat(routes.required("/api/v1/admin/grading/corrections/{id}/approval").has("post")).isTrue();
+        assertThat(routes.required("/api/v1/me/attempts/{attemptId}/result/revisions").has("get")).isTrue();
         Path targetOut = Path.of("target", "openapi.json");
         Files.createDirectories(targetOut.getParent());
         Files.writeString(targetOut, openApiJson, StandardCharsets.UTF_8);
         assertThat(Files.readString(targetOut, StandardCharsets.UTF_8)).doesNotContain("\r");
+    }
+
+    static void assertEvidenceUpload(JsonNode paths) {
+        var responses=paths.required("/api/v1/me/support/uploads/{messageKey}/{fileKey}").required("put").required("responses");
+        var error=responses.required("415").required("content");
+        assertThat(error.properties()).hasSize(1);
+        assertThat(error.at("/application~1json/schema/$ref").asText()).isEqualTo("#/components/schemas/ApiError");
+        assertThat(responses.required("200").at("/content/application~1json/schema/$ref").asText()).isEqualTo("#/components/schemas/SupportUploadStatus");
+    }
+
+    static void assertEvidenceDownload(JsonNode route) {
+        JsonNode responses=route.required("get").required("responses");
+        JsonNode content=responses.required("200").required("content");
+        assertThat(content.properties()).extracting(java.util.Map.Entry::getKey)
+                .containsExactlyInAnyOrder("image/png","image/jpeg","application/pdf");
+        content.forEach(media -> {
+            assertThat(media.at("/schema/type").asText()).isEqualTo("string");
+            assertThat(media.at("/schema/format").asText()).isEqualTo("binary");
+        });
+        responses.properties().stream().filter(e->!e.getKey().equals("200")).forEach(e->{
+            var error=e.getValue().required("content");
+            assertThat(error.properties()).hasSize(1);
+            assertThat(error.at("/application~1json/schema/$ref").asText()).isEqualTo("#/components/schemas/ApiError");
+        });
+        if (route.has("head")) route.required("head").required("responses").forEach(r -> assertThat(r.has("content")).isFalse());
     }
 
     static String serializeDeterministicLf(ObjectMapper mapper, JsonNode root)

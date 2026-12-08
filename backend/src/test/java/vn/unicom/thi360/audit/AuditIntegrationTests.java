@@ -54,6 +54,9 @@ import vn.unicom.thi360.shared.web.TraceIdFilter;
 
 @ExtendWith(OutputCaptureExtension.class)
 class AuditIntegrationTests extends AbstractIntegrationTest {
+    @org.junit.jupiter.api.extension.RegisterExtension
+    final LiveAuditListCaller liveAudit = new LiveAuditListCaller();
+
 
     @Autowired
     private AuditRecorder auditRecorder;
@@ -81,6 +84,9 @@ class AuditIntegrationTests extends AbstractIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private Flyway applicationFlyway;
 
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -394,14 +400,14 @@ class AuditIntegrationTests extends AbstractIntegrationTest {
 
             // Default API query without 'from' reads active table only (2023 Q1 row is not in active table)
             mockMvc.perform(get("/api/v1/admin/audit-events")
-                            .with(asPlatformAdmin())
+                            .with(liveAudit.request())
                             .param("targetId", "u-2023"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.totalItems").value(0));
 
             // API query with old 'from' reads archive and returns the 2023 Q1 row
             mockMvc.perform(get("/api/v1/admin/audit-events")
-                            .with(asPlatformAdmin())
+                            .with(liveAudit.request())
                             .param("targetId", "u-2023")
                             .param("from", "2023-01-01T00:00:00Z")
                             .param("to", "2023-12-31T23:59:59Z"))
@@ -412,7 +418,7 @@ class AuditIntegrationTests extends AbstractIntegrationTest {
 
             // API query with only an old 'to' reads archive and returns the 2023 Q1 row
             mockMvc.perform(get("/api/v1/admin/audit-events")
-                            .with(asPlatformAdmin())
+                            .with(liveAudit.request())
                             .param("targetId", "u-2023")
                             .param("to", "2023-12-31T23:59:59Z"))
                     .andExpect(status().isOk())
@@ -502,7 +508,7 @@ class AuditIntegrationTests extends AbstractIntegrationTest {
         assertThat(outboxRelay.relayBatch()).isEqualTo(1);
 
         mockMvc.perform(get("/api/v1/admin/audit-events")
-                        .with(asPlatformAdmin())
+                        .with(liveAudit.request())
                         .param("action", "LOGIN")
                         .param("actorId", actorId.toString())
                         .param("targetType", "USER")
@@ -519,7 +525,7 @@ class AuditIntegrationTests extends AbstractIntegrationTest {
 
         // Invalid time range returns 400 VALIDATION_FAILED
         mockMvc.perform(get("/api/v1/admin/audit-events")
-                        .with(asPlatformAdmin())
+                        .with(liveAudit.request())
                         .param("from", "2026-11-10T00:00:00Z")
                         .param("to", "2026-11-01T00:00:00Z"))
                 .andExpect(status().isBadRequest())
@@ -534,7 +540,7 @@ class AuditIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
 
         mockMvc.perform(get("/api/v1/admin/audit-events")
-                        .with(asUser("AUDIT.VIEW")))
+                        .with(liveAudit.request()))
                 .andExpect(status().isOk());
     }
 
@@ -566,7 +572,7 @@ class AuditIntegrationTests extends AbstractIntegrationTest {
             Flyway.configure()
                     .dataSource(isolatedJdbcUrl, migratorRole, migratorPass)
                     .defaultSchema("shared")
-                    .schemas("shared", "identity", "catalog", "audit")
+                    .schemas(applicationFlyway.getConfiguration().getSchemas())
                     .table("flyway_schema_history")
                     .locations("classpath:db/migration")
                     .placeholders(Map.of("auditAppRole", appRole))
@@ -850,7 +856,7 @@ class AuditIntegrationTests extends AbstractIntegrationTest {
                             AbstractIntegrationTest.POSTGRES.getUsername(),
                             AbstractIntegrationTest.POSTGRES.getPassword())
                     .defaultSchema("shared")
-                    .schemas("shared", "identity", "catalog", "audit")
+                    .schemas(applicationFlyway.getConfiguration().getSchemas())
                     .table("flyway_schema_history")
                     .locations("classpath:db/migration")
                     .placeholders(Map.of("auditAppRole", AbstractIntegrationTest.POSTGRES.getUsername()))

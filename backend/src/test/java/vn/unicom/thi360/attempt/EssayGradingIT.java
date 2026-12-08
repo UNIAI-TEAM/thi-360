@@ -13,9 +13,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +23,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.attempt.api.EssayCriterionInput;
+import vn.unicom.thi360.attempt.spi.OfficialGradeSource;
 import vn.unicom.thi360.attempt.api.FinalizeEssayRequest;
 import vn.unicom.thi360.attempt.api.FinalAnswerChange;
 import vn.unicom.thi360.attempt.api.FinishPartRequest;
@@ -54,6 +53,7 @@ class EssayGradingIT extends AbstractAttemptDsIT {
 
     @Autowired private OutboxRelay outboxRelay;
     @Autowired private EssayGradeRepository essayGradeRepository;
+    @Autowired private OfficialGradeSource grades;
     @Autowired private QuestionSourcePort questionSourcePort;
 
     @BeforeEach
@@ -466,6 +466,7 @@ class EssayGradingIT extends AbstractAttemptDsIT {
 
         EssaySubmission sub = submitSingleBcaEssay(student, "<p>Bài làm kiểm tra mở lại</p>");
 
+        assertThat(OfficialGradeAt.at(jdbc, grades, sub.attemptId(), mutableClock.instant())).isEmpty();
         performClaim(graderA, sub.essayItemId());
         MvcResult firstFin = performFinalize(graderA, sub.essayItemId(),
                 new FinalizeEssayRequest(null, null, new BigDecimal("18.25"), "Chấm lần 1"));
@@ -473,6 +474,11 @@ class EssayGradingIT extends AbstractAttemptDsIT {
         BigDecimal oldRaw = new BigDecimal(json(firstFin).path("rawScore").asText());
         BigDecimal oldDisplay = new BigDecimal(json(firstFin).path("displayScore").asText());
         Instant oldGradedAt = Instant.parse(json(firstFin).path("gradedAt").asText());
+
+        var firstGrade = OfficialGradeAt.at(jdbc, grades, sub.attemptId(), oldGradedAt).orElseThrow();
+        assertThat(firstGrade.source()).isEqualTo(OfficialGradeSource.Kind.ESSAY_FINAL);
+        assertThat(firstGrade.initialIssuance()).isTrue();
+        assertThat(firstGrade.displayScore()).isEqualByComparingTo(oldDisplay);
 
         // Reopen with reason
         mutableClock.advance(Duration.ofMinutes(5));
@@ -489,6 +495,7 @@ class EssayGradingIT extends AbstractAttemptDsIT {
         Attempt afterReopen = attemptRepository.findById(sub.attemptId()).orElseThrow();
         assertThat(afterReopen.getState()).isEqualTo(AttemptState.PENDING_REVIEW);
         assertThat(afterReopen.isRegrading()).isTrue();
+        assertThat(OfficialGradeAt.at(jdbc, grades, sub.attemptId(), mutableClock.instant())).contains(firstGrade);
         assertThat(afterReopen.getRawScore()).isEqualByComparingTo(oldRaw);
         assertThat(afterReopen.getDisplayScore()).isEqualByComparingTo(oldDisplay);
         assertThat(afterReopen.getGradedAt()).isEqualTo(oldGradedAt);
@@ -537,6 +544,11 @@ class EssayGradingIT extends AbstractAttemptDsIT {
         assertThat(reScored.getState()).isEqualTo(AttemptState.SCORED);
         assertThat(reScored.isRegrading()).isFalse();
         assertThat(reScored.getRawScore()).isEqualByComparingTo("21.00");
+        var finalGrade = OfficialGradeAt.at(jdbc, grades, sub.attemptId(), reScored.getGradedAt()).orElseThrow();
+        assertThat(finalGrade.previousId()).isEqualTo(firstGrade.id());
+        assertThat(finalGrade.rawScore()).isEqualByComparingTo("21.00");
+        assertThat(finalGrade.source()).isEqualTo(OfficialGradeSource.Kind.ESSAY_FINAL);
+        assertThat(OfficialGradeAt.at(jdbc, grades, sub.attemptId(), oldGradedAt)).contains(firstGrade);
         assertThat(attemptEventRepository.existsByAttemptIdAndType(sub.attemptId(), AttemptEventType.REGRADED))
                 .isTrue();
     }

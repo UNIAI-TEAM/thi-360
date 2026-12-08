@@ -29,7 +29,8 @@ class RefundSchemaMigrationIT extends AbstractIntegrationTest {
 
     private static final String REFUND_MIGRATION_VERSION = "202611210410";
     private static final List<String> SCHEMAS = List.of(
-            "shared", "identity", "catalog", "audit", "classroom", "questionbank", "exam", "commerce", "attempt");
+            "shared", "identity", "catalog", "audit", "classroom", "questionbank", "exam", "commerce", "attempt",
+            "support", "reporting");
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -200,13 +201,127 @@ class RefundSchemaMigrationIT extends AbstractIntegrationTest {
                     VALUES (?, ?, now(), 0, 0, 0, 0, '{}'::jsonb, now())
                     """, UUID.randomUUID(), Date.valueOf(reportDate)))
                     .isInstanceOf(DataIntegrityViolationException.class);
+            flyway(url, versionBefore(url, "202612031109")).migrate();
+            UUID manual = UUID.randomUUID();
+            isolated.update("""
+                    INSERT INTO commerce.refund
+                        (id,payment_id,order_id,amount_vnd,kind,state,reason,verified_system_error,
+                         external_ref,requested_by,requested_at,finished_at,idempotency_key,created_at,updated_at)
+                    VALUES (?,?,?,10000,'MANUAL','SUCCEEDED','Verified historical refund',true,
+                            ?,'admin',now(),now(),?,now(),now())
+                    """, manual, paymentId, orderId, "BANK-" + manual, "manual-" + manual);
+            String history = """
+                    SELECT id,payment_id,amount_vnd,kind,state,vnp_request_id,idempotency_key,finished_at
+                    FROM commerce.refund WHERE payment_id=? ORDER BY id
+                    """;
+            var oldCommands = isolated.queryForList(history, paymentId);
+            assertThat(oldCommands).extracting(row -> row.get("state")).contains("PROCESSING", "SUCCEEDED");
+
+            flyway(url, "202612031109").migrate();
+            assertThat(isolated.queryForList(history, paymentId)).isEqualTo(oldCommands);
+            assertThat(isolated.queryForObject("""
+                    SELECT count(*) FROM commerce.refund WHERE payment_id=? AND decision_id IS NOT NULL
+                    """, Integer.class, paymentId)).isZero();
+            assertThat(isolated.queryForObject("""
+                    SELECT count(*) FROM commerce.money_transition WHERE payment_id=?
+                    """, Integer.class, paymentId)).isZero();
+            assertThat(isolated.queryForObject("""
+                    SELECT count(*) FROM commerce.verified_refund_claim WHERE payment_id=?
+                    """, Integer.class, paymentId)).isZero();
+
+            flyway(url, "202612031109.1").migrate();
+            assertThat(isolated.queryForList("SELECT code FROM commerce.payment_lookup_code WHERE payment_id=?",
+                    String.class, paymentId)).isEmpty();
+            verifyLookupCodeCollision(isolated, orderId);
+            flyway(url, "202612031109.2").migrate();
+            assertThat(isolated.queryForObject("SELECT creation_channel FROM commerce.purchase_order WHERE id=?",
+                    String.class, orderId)).isNull();
+            assertThatThrownBy(() -> isolated.update("UPDATE commerce.purchase_order SET creation_channel='WEB' WHERE id=?",
+                    orderId)).isInstanceOf(DataIntegrityViolationException.class);
+
+            // Prior migration history contains a real refund command but no audit capture.
+            // Seed archived source rows before 1109.3, then prove the upgrade makes a pending obligation only.
+            UUID historicalOriginal = UUID.randomUUID(), historicalReversal = UUID.randomUUID();
+            isolated.update("""
+                    INSERT INTO commerce.money_transition(id,kind,payment_class,payment_id,order_id,refund_id,amount_vnd,occurred_at)
+                    VALUES (?,'REFUND','PRINCIPAL',?,?,?,10000,now()-interval '1 day')
+                    """,historicalOriginal,paymentId,orderId,manual);
+            isolated.update("""
+                    INSERT INTO commerce.money_transition(id,kind,payment_class,payment_id,order_id,refund_id,amount_vnd,occurred_at,corrects_id)
+                    VALUES (?,'REVERSAL','PRINCIPAL',?,?,?,10000,now(),?)
+                    """,historicalReversal,paymentId,orderId,manual,historicalOriginal);
+            flyway(url, "202612031109.3").migrate();
+            assertThat(isolated.queryForList("SELECT reversal_id FROM commerce.pending_refund_audit_correction", UUID.class))
+                    .containsExactly(historicalReversal);
+            assertThat(isolated.queryForObject("SELECT corrects_id FROM commerce.money_transition WHERE id=?", UUID.class,
+                    historicalReversal)).isEqualTo(historicalOriginal);
+            flyway(url, "202612031109.4").migrate();
+            assertThat(isolated.queryForObject("SELECT count(*) FROM commerce.refund_lookup_code", Long.class)).isZero();
+            verifyRefundCodeCollision(isolated, orderId, paymentId);
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)");
         }
     }
 
+    private static void verifyRefundCodeCollision(JdbcTemplate isolated, UUID orderId, UUID paymentId) {
+        isolated.execute("CREATE SEQUENCE commerce.refund_test_codes");
+        isolated.execute("""
+                CREATE OR REPLACE FUNCTION commerce.next_refund_lookup_code() RETURNS text LANGUAGE sql VOLATILE AS $$
+                    SELECT CASE WHEN nextval('commerce.refund_test_codes') <= 2
+                        THEN 'RF-0000000000000001' ELSE 'RF-0000000000000002' END
+                $$
+                """);
+        String insert = """
+                INSERT INTO commerce.refund
+                    (id,payment_id,order_id,amount_vnd,kind,state,reason,verified_system_error,
+                     external_ref,requested_by,requested_at,finished_at,idempotency_key,created_at,updated_at)
+                VALUES (?,?,?,1000,'MANUAL','SUCCEEDED','Fixture',true,?,'admin',now(),now(),?,now(),now())
+                """;
+        String read = "SELECT code FROM commerce.refund_lookup_code WHERE refund_id=?";
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+        isolated.update(insert, a, paymentId, orderId, "fixture-" + a, a.toString());
+        assertThat(isolated.queryForObject(read, String.class, a)).isEqualTo("RF-0000000000000001");
+        isolated.update("DELETE FROM commerce.refund WHERE id=?", a);
+        isolated.update(insert, b, paymentId, orderId, "fixture-" + b, b.toString());
+        assertThat(isolated.queryForObject(read, String.class, b)).isEqualTo("RF-0000000000000002");
+        assertThat(isolated.queryForObject(read, String.class, a)).isEqualTo("RF-0000000000000001");
+        assertThat(isolated.queryForObject("SELECT last_value FROM commerce.refund_test_codes", Long.class)).isEqualTo(3);
+        assertThatThrownBy(() -> isolated.update("UPDATE commerce.refund_lookup_code SET code='RF-0000000000000003' WHERE refund_id=?", b))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> isolated.update("DELETE FROM commerce.refund_lookup_code WHERE refund_id=?", a))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
     private static String jdbcUrlFor(String dbName) {
         return POSTGRES.getJdbcUrl().replace("/" + POSTGRES.getDatabaseName(), "/" + dbName);
+    }
+
+    private static void verifyLookupCodeCollision(JdbcTemplate isolated, UUID orderId) {
+        // Only this disposable historical database gets a deterministic entropy source.
+        isolated.execute("CREATE SEQUENCE commerce.lookup_test_codes");
+        isolated.execute("""
+                CREATE OR REPLACE FUNCTION commerce.next_payment_lookup_code() RETURNS text
+                LANGUAGE sql VOLATILE AS $$
+                    SELECT CASE WHEN nextval('commerce.lookup_test_codes') <= 2
+                        THEN 'TT-0000000000000001' ELSE 'TT-0000000000000002' END
+                $$
+                """);
+        String addAttempt = """
+                INSERT INTO commerce.payment(id, order_id, attempt_seq, txn_ref, vnp_create_date,
+                    vnp_expire_date, amount_vnd, state, is_duplicate, created_at, updated_at, version)
+                VALUES (?, ?, ?, ?, '20261121100000', '20261121101500', 150000, 'CREATED', false, now(), now(), 0)
+                """;
+        UUID first = UUID.randomUUID(), second = UUID.randomUUID();
+        isolated.update(addAttempt, first, orderId, 2, "MIGLOOKUP02");
+        isolated.update(addAttempt, second, orderId, 3, "MIGLOOKUP03");
+        String read = "SELECT code FROM commerce.payment_lookup_code WHERE payment_id=?";
+        assertThat(isolated.queryForObject(read, String.class, first)).isEqualTo("TT-0000000000000001");
+        assertThat(isolated.queryForObject(read, String.class, second)).isEqualTo("TT-0000000000000002");
+        assertThat(isolated.queryForObject("SELECT last_value FROM commerce.lookup_test_codes", Long.class)).isEqualTo(3);
+        assertThatThrownBy(() -> isolated.update("UPDATE commerce.payment_lookup_code SET code=? WHERE payment_id=?",
+                "TT-0000000000000003", first)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> isolated.update("DELETE FROM commerce.payment_lookup_code WHERE payment_id=?", first))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     private static String versionBefore(String url, String targetVersion) {
@@ -214,6 +329,7 @@ class RefundSchemaMigrationIT extends AbstractIntegrationTest {
         MigrationInfo[] all = flyway(url, null).info().all();
         return Arrays.stream(all)
                 .map(MigrationInfo::getVersion)
+                .filter(java.util.Objects::nonNull)
                 .filter(v -> v.compareTo(target) < 0)
                 .max(MigrationVersion::compareTo)
                 .orElseThrow()

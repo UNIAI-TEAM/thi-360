@@ -219,15 +219,7 @@ final class AccountIsolationSmokeTest: XCTestCase {
         scrollUntilHittable(logoutButton, in: app)
         logoutButton.tap()
 
-        let confirmById = app.alerts.buttons["account.logout.confirmButton"].firstMatch
-        if confirmById.waitForExistence(timeout: 5) {
-            confirmById.tap()
-        } else {
-            let confirmByTitle = app.alerts.buttons["Đăng xuất"].firstMatch
-            XCTAssertTrue(confirmByTitle.waitForExistence(timeout: 5))
-            confirmByTitle.tap()
-        }
-        XCTAssertTrue(app.textFields["login.identifierField"].firstMatch.waitForExistence(timeout: timeout))
+        AccountLogoutAlert.confirm(in: app, timeout: timeout)
     }
 
     private func scrollUntilHittable(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 6) {

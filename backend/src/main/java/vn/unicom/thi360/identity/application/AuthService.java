@@ -3,6 +3,7 @@ package vn.unicom.thi360.identity.application;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.JWTParser;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.charset.StandardCharsets;
 import java.text.ParseException;
 import java.time.Clock;
 import java.time.Instant;
@@ -22,6 +23,7 @@ import vn.unicom.thi360.audit.spi.AuditEvent;
 import vn.unicom.thi360.audit.spi.AuditActorType;
 import vn.unicom.thi360.audit.spi.AuditOutcome;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
+import vn.unicom.thi360.identity.spi.ClientPresentation;
 import vn.unicom.thi360.identity.domain.Normalizer;
 import vn.unicom.thi360.identity.domain.PasswordPolicy;
 import vn.unicom.thi360.identity.domain.PlatformAdmin;
@@ -355,7 +357,8 @@ public class AuthService {
         Instant now = Instant.now(clock);
 
         SessionStore.SessionCreateResult sessionResult = sessionStore.createSessionIfNotRevoked(
-                sid, account.getId(), Realm.APP, revocationGeneration, LoginChannel.MOBILE);
+                sid, account.getId(), Realm.APP, revocationGeneration, LoginChannel.MOBILE,
+                ClientPresentation.currentBinding(account.getId(), "", LoginChannel.MOBILE));
         if (!sessionResult.accepted()) {
             keycloakClient.logout(keycloakProperties.realm(), LoginChannel.MOBILE, tokens.refreshToken());
             securityLog.atWarn()
@@ -369,7 +372,7 @@ public class AuthService {
         if (normalizedIdentifier != null) {
             loginThrottle.reset(normalizedIdentifier);
         }
-        persistAppLoginSuccess(account, now, requestedLocale, LoginChannel.MOBILE);
+        persistAppLoginSuccess(account, now, requestedLocale, LoginChannel.MOBILE, sid);
         return toMobileLoginResult(tokens, account.isMustChangePassword());
     }
 
@@ -471,7 +474,8 @@ public class AuthService {
         Instant now = Instant.now(clock);
 
         SessionStore.SessionCreateResult sessionResult =
-                sessionStore.createSessionIfNotRevoked(sid, account.getId(), Realm.APP, revocationGeneration);
+                sessionStore.createSessionIfNotRevoked(sid, account.getId(), Realm.APP, revocationGeneration,
+                        LoginChannel.WEB, ClientPresentation.currentBinding(account.getId(), "", LoginChannel.WEB));
         if (!sessionResult.accepted()) {
             keycloakClient.logout(keycloakProperties.realm(), tokens.refreshToken());
             securityLog.atWarn()
@@ -488,7 +492,7 @@ public class AuthService {
         SessionAuthzResolver.AuthzSnapshot authz = resolveAuthz(account.getId(), Realm.APP);
         String ctx = ctxCookieSigner.sign(account.getId(), Realm.APP, authz.access(), authz.version());
         String redirectTo = redirectResolver.resolve(authz.access(), account.isMustChangePassword(), callbackUrl);
-        persistAppLoginSuccess(account, now, localeCookieValue, LoginChannel.WEB);
+        persistAppLoginSuccess(account, now, localeCookieValue, LoginChannel.WEB, sid);
 
         authCookieService.setAuthCookies(
                 response,
@@ -505,7 +509,8 @@ public class AuthService {
             UserAccount account,
             Instant now,
             String requestedLocale,
-            LoginChannel channel) {
+            LoginChannel channel,
+            String sid) {
         transactionTemplate.executeWithoutResult(status -> {
             UserAccount fresh = userAccountRepository.findById(account.getId()).orElse(account);
             fresh.markLoggedIn(now);
@@ -513,12 +518,7 @@ public class AuthService {
                 fresh.changePreferredLocale(requestedLocale);
             }
             userAccountRepository.save(fresh);
-            auditRecorder.record(AuditEvent.builder(MODULE, "LOGIN")
-                    .actor(fresh.getId(), fresh.getUsername(), List.of(), AuditActorType.USER)
-                    .target("USER", fresh.getId().toString(), fresh.getUsername())
-                    .after(Map.of("realm", Realm.APP.name(), "channel", channel.name()))
-                    .outcome(AuditOutcome.SUCCESS)
-                    .build());
+            recordSessionLogin(fresh.getId(), Realm.APP, channel, sid);
         });
     }
 
@@ -568,7 +568,8 @@ public class AuthService {
 
         long revocationGeneration = sessionStore.currentRevocationGeneration(userId);
         SessionStore.SessionCreateResult sessionResult =
-                sessionStore.createSessionIfNotRevoked(sid, userId, Realm.MASTER, revocationGeneration);
+                sessionStore.createSessionIfNotRevoked(sid, userId, Realm.MASTER, revocationGeneration,
+                        LoginChannel.WEB, ClientPresentation.currentBinding(userId, "", LoginChannel.WEB));
         if (!sessionResult.accepted()) {
             keycloakClient.logout(keycloakProperties.platformRealm(), tokens.refreshToken());
             securityLog.atWarn()
@@ -588,12 +589,7 @@ public class AuthService {
                     })
                     .orElseGet(() -> new PlatformAdmin(userId, username, now));
             platformAdminRepository.save(admin);
-            auditRecorder.record(AuditEvent.builder(MODULE, "LOGIN")
-                    .actor(userId, username, List.of(keycloakProperties.platformRole()), AuditActorType.PLATFORM)
-                    .target("PLATFORM_ADMIN", userId.toString(), username)
-                    .after(Map.of("realm", Realm.MASTER.name(), "channel", LoginChannel.WEB.name()))
-                    .outcome(AuditOutcome.SUCCESS)
-                    .build());
+            recordSessionLogin(userId, Realm.MASTER, LoginChannel.WEB, sid);
         });
 
         SessionAuthzResolver.AuthzSnapshot authz = resolveAuthz(userId, Realm.MASTER);
@@ -681,13 +677,8 @@ public class AuthService {
             mustChangePassword = account.isMustChangePassword();
         }
 
-        if (!oldSid.equals(newSid)) {
-            if (!sessionStore.rotateSession(oldSid, newSid, userId, verifiedRealm, revocationGeneration)) {
-                keycloakClient.logout(targetRealmName, tokens.refreshToken());
-                authCookieService.clearAuthCookies(response);
-                throw new UnauthenticatedException("SESSION_REVOKED", null);
-            }
-        } else if (!sessionStore.isSessionActiveForGeneration(oldSid, userId, verifiedRealm, revocationGeneration)) {
+        if (!sessionStore.refreshSession(session, newSid, revocationGeneration,
+                ClientPresentation.currentBinding(userId, oldSid, LoginChannel.WEB))) {
             keycloakClient.logout(targetRealmName, tokens.refreshToken());
             authCookieService.clearAuthCookies(response);
             throw new UnauthenticatedException("SESSION_REVOKED", null);
@@ -775,12 +766,8 @@ public class AuthService {
             throw new ForbiddenException("APP_STUDENT_ONLY", null);
         }
 
-        if (!oldSid.equals(newSid)) {
-            if (!sessionStore.rotateSession(oldSid, newSid, userId, Realm.APP, revocationGeneration)) {
-                keycloakClient.logout(appRealm, LoginChannel.MOBILE, tokens.refreshToken());
-                throw new UnauthenticatedException("SESSION_REVOKED", null);
-            }
-        } else if (!sessionStore.isSessionActiveForGeneration(oldSid, userId, Realm.APP, revocationGeneration)) {
+        if (!sessionStore.refreshSession(session, newSid, revocationGeneration,
+                ClientPresentation.currentBinding(userId, oldSid, LoginChannel.MOBILE))) {
             keycloakClient.logout(appRealm, LoginChannel.MOBILE, tokens.refreshToken());
             throw new UnauthenticatedException("SESSION_REVOKED", null);
         }
@@ -985,6 +972,20 @@ public class AuthService {
                 ? keycloakProperties.platformRealm()
                 : keycloakProperties.realm();
         keycloakClient.logout(realmName, refreshToken);
+    }
+
+    private void recordSessionLogin(UUID userId, Realm realm, LoginChannel channel, String sid) {
+        boolean platform = realm == Realm.MASTER;
+        UUID transition = UUID.nameUUIDFromBytes(("thi360:identity:LOGIN:" + realm.name() + ":" + sid)
+                .getBytes(StandardCharsets.UTF_8));
+        auditRecorder.record(AuditEvent.builder(MODULE, "LOGIN")
+                .transition(transition)
+                .actor(userId, null, platform ? List.of(keycloakProperties.platformRole()) : List.of(),
+                        platform ? AuditActorType.PLATFORM : AuditActorType.USER)
+                .target(platform ? "PLATFORM_ADMIN" : "USER", userId.toString(), null)
+                .after(Map.of("realm", realm.name(), "channel", channel.name()))
+                .outcome(AuditOutcome.SUCCESS)
+                .build());
     }
 
     private void recordLogoutAudit(UUID userId, String username, Realm realm) {

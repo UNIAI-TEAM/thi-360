@@ -5,11 +5,14 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.commerce.entitlement.domain.Entitlement;
+import vn.unicom.thi360.audit.spi.AuditEvent;
+import vn.unicom.thi360.audit.spi.AuditRecorder;
 import vn.unicom.thi360.commerce.entitlement.domain.EntitlementGrant;
 import vn.unicom.thi360.commerce.entitlement.infrastructure.EntitlementGrantRepository;
 import vn.unicom.thi360.shared.api.NotFoundException;
@@ -28,12 +31,15 @@ public class EntitlementGrantService {
     private final EntitlementRowLocker locker;
     private final EntitlementGrantRepository grantRepository;
     private final Clock clock;
+    private final AuditRecorder auditRecorder;
 
     public EntitlementGrantService(
-            EntitlementRowLocker locker, EntitlementGrantRepository grantRepository, Clock clock) {
+            EntitlementRowLocker locker, EntitlementGrantRepository grantRepository, Clock clock,
+            AuditRecorder auditRecorder) {
         this.locker = locker;
         this.grantRepository = grantRepository;
         this.clock = clock;
+        this.auditRecorder = auditRecorder;
     }
 
     /**
@@ -89,9 +95,19 @@ public class EntitlementGrantService {
         EntitlementGrant grant = grantRepository.lockById(grantId)
                 .orElseThrow(() -> new NotFoundException("NOT_FOUND", null));
         Instant now = clock.instant();
+        boolean firstClassRevocation = grant.getClassAssignmentId() != null && !grant.isRefunded();
         int revoked = grant.revokeUnused(now);
         if (revoked > 0) {
             entitlement.revoke(revoked, now);
+        }
+        if (firstClassRevocation) {
+            auditRecorder.record(AuditEvent.builder("commerce", "CLASS_GRANT_REVOKED")
+                    .target("GRANT", grantId.toString(), null)
+                    .transition(grantId)
+                    .reason("CLASS_ASSIGNMENT_REVOKED")
+                    .after(Map.of("assignmentId", grant.getClassAssignmentId(), "entitlementId", entitlementId,
+                            "examId", grant.getExamId(), "attempts", revoked))
+                    .build());
         }
         return revoked;
     }

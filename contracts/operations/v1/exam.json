@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "compensation": [
+    {"id":"RUNNING","originalAttempt":"LT-RUNNING","status":"IN_PROGRESS","systemFault":false,"source":"ACTIVE","tickets":[],"grantsAdded":0,"outcome":"RESUME"},
+    {"id":"FAULT","originalAttempt":"LT-FAULT","status":"FAULT_CLOSED","systemFault":true,"source":"ACTIVE","tickets":["HT-24","HT-25"],"grantsAdded":1,"outcome":"ADJ-24"},
+    {"id":"UNFLAGGED","originalAttempt":"LT-UNFLAGGED","status":"CLOSED","systemFault":false,"source":"ACTIVE","tickets":[],"grantsAdded":0,"outcome":"DENY"},
+    {"id":"REFUNDED","originalAttempt":"LT-REFUNDED","status":"FAULT_CLOSED","systemFault":true,"source":"FULLY_REFUNDED","tickets":[],"grantsAdded":0,"outcome":"DENY"},
+    {"id":"DEVICE","originalAttempt":"LT-DEVICE","status":"CLOSED","systemFault":false,"source":"ACTIVE","tickets":[],"grantsAdded":0,"outcome":"DENY"},
+    {"id":"NOT_OPEN","originalAttempt":"LT-NOT_OPEN","status":"STARTING","systemFault":false,"source":"ACTIVE","tickets":[],"grantsAdded":0,"outcome":"RELEASE_RESERVATION"}
+  ],
+  "faultHistory": {"attemptId":"LT-FAULT","reason":"NEXT_SECTION_GENERATION_FAILED","before":{"answers":"ANS-24:v1","attemptHistory":"HIST-24:v1","grade":"GRADE-24:v1"},"after":{"answers":"ANS-24:v1","attemptHistory":"HIST-24:v1","grade":"GRADE-24:v1"},"confirmations":[{"ticketId":"HT-24","actor":"A","adjustmentId":"ADJ-24"},{"ticketId":"HT-25","actor":"B","adjustmentId":"ADJ-24"}]},
+  "retry": {"status":"GRADING_ERROR","snapshot":"EX-2401:v3","bankVersion":"v4","before":{"score":7,"rules":"v1"},"result":{"score":7,"rules":"v1","officialVersions":1},"repeatScored":"DENY"},
+  "essay": {"published":6,"duringReopen":6,"afterFinalize":8,"retainedVersions":[6,8]},
+  "correction": {"question":"Q-1","version":"v1","requester":"content-A","approver":"academic-B","rows":[{"attempt":"LT-1","questionVersion":"v1","before":6,"preview":7,"afterApproval":6,"published":7,"versionsAfterReplay":2},{"attempt":"LT-2","questionVersion":"v1","before":7,"preview":8,"afterApproval":7,"published":8,"versionsAfterReplay":2},{"attempt":"LT-3","questionVersion":"v2","before":9,"preview":null,"afterApproval":9,"published":9,"versionsAfterReplay":1}]},
+  "ai": [
+    {"available":true,"synthetic":true,"source":{"kind":"AI_RESPONSE","id":"AI-1","version":"v1"},"category":"AI"},
+    {"available":false,"source":null,"category":"OTHER","score":null}
+  ]
+}

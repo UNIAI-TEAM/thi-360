@@ -129,6 +129,7 @@ public class ExamListingService {
         }
         if (request.coverAssetId() != null) covers.clearOrphaned(request.coverAssetId());
         audit.record(AuditEvent.builder("EXAM", "EXAM_LISTING_UPDATED")
+                .transition(current)
                 .target("EXAM", exam.getId().toString(), exam.getCode())
                 .before(before)
                 .after(auditView(exam, listing.fields()))

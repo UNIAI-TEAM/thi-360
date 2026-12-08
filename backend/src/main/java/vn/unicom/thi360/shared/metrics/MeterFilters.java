@@ -1,6 +1,7 @@
 package vn.unicom.thi360.shared.metrics;
 
 import io.micrometer.core.instrument.Meter;
+import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.config.MeterFilter;
 import io.micrometer.core.instrument.distribution.DistributionStatisticConfig;
 import java.time.Duration;
@@ -37,6 +38,21 @@ class MeterFilters {
     @Bean
     MeterFilter dropAddressTags() {
         return MeterFilter.ignoreTags(ADDRESS_TAGS.toArray(String[]::new));
+    }
+
+    // Tomcat embeds the bind address in connector names (http-nio-127.0.0.1-auto-1).
+    // Keep the protocol and port/auto index so connectors still have separate counters.
+    @Bean
+    MeterFilter redactTomcatConnectorAddress() {
+        return new MeterFilter() {
+            @Override
+            public Meter.Id map(Meter.Id id) {
+                String name = id.getTag("name");
+                if (!id.getName().startsWith("tomcat.") || name == null) return id;
+                String connector = name.replaceFirst("^(.*?-(?:nio2?|apr))-(?!auto-[0-9]+$).+?-(auto-[0-9]+|[0-9]+)$", "$1-$2");
+                return connector.equals(name) ? id : id.withTag(Tag.of("name", connector));
+            }
+        };
     }
 
     @Bean

@@ -7,6 +7,7 @@ protocol PrepareAPIClientProtocol: Sendable {
     func startAttempt(
         entitlementId: String,
         preChoice: PreparePreChoiceInput?,
+        preparationToken: String?,
         idempotencyKey: String
     ) async throws -> StartAttemptResult
     func getAttemptState(attemptId: String) async throws -> AttemptPollResult
@@ -123,6 +124,7 @@ final class PrepareAPI: PrepareAPIClientProtocol, Sendable {
     func startAttempt(
         entitlementId: String,
         preChoice: PreparePreChoiceInput?,
+        preparationToken: String?,
         idempotencyKey: String
     ) async throws -> StartAttemptResult {
         let box = PrepareWireCallBox()
@@ -132,7 +134,8 @@ final class PrepareAPI: PrepareAPIClientProtocol, Sendable {
                     headers: .init(Idempotency_hyphen_Key: idempotencyKey),
                     body: .json(.init(
                         entitlementId: entitlementId,
-                        preChoice: preChoice?.generatedInput
+                        preChoice: preChoice?.generatedInput,
+                        preparationToken: preparationToken
                     ))
                 )
                 switch output {
@@ -274,6 +277,7 @@ struct PreviewEmptyPrepareAPI: PrepareAPIClientProtocol {
     func startAttempt(
         entitlementId: String,
         preChoice: PreparePreChoiceInput?,
+        preparationToken: String?,
         idempotencyKey: String
     ) async throws -> StartAttemptResult {
         throw MobileApiError.network(.notConnectedToInternet)

@@ -3,6 +3,7 @@ package vn.unicom.thi360.core.network
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import retrofit2.Response
 import vn.unicom.thi360.core.catalog.CatalogOptionsCache
@@ -134,6 +135,7 @@ object Thi360ApiFactory {
         startLocked: Boolean = false,
         sessionCleanup: SessionCleanup? = null,
         resolveAccountIdOnAuth: Boolean = true,
+        nativePresentation: NativeClientPresentation? = null,
         catalogOptionsClockMillis: () -> Long = { System.nanoTime() / 1_000_000L },
     ): Thi360SessionStack {
         val normalizedBaseUrl = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
@@ -149,6 +151,7 @@ object Thi360ApiFactory {
             .writeTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .addInterceptor(acceptLanguageInterceptor)
             .addInterceptor(redactingLogger)
+            .apply { if (nativePresentation != null) addNetworkInterceptor(PresentationInterceptor(normalizedBaseUrl.toHttpUrl(), nativePresentation)) }
             .build()
 
         val publicApiClient = ApiClient(
@@ -195,6 +198,7 @@ object Thi360ApiFactory {
             .addInterceptor(acceptLanguageInterceptor)
             .addInterceptor(AuthHeaderInterceptor { sessionManager.currentAccessToken() })
             .addInterceptor(redactingLogger)
+            .apply { if (nativePresentation != null) addNetworkInterceptor(PresentationInterceptor(normalizedBaseUrl.toHttpUrl(), nativePresentation)) }
             .authenticator(TokenAuthenticator(sessionManager))
             .build()
 

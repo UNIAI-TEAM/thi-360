@@ -58,7 +58,6 @@ import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamQuota;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
 import vn.unicom.thi360.exam.domain.ExamSection;
-import vn.unicom.thi360.exam.domain.ExamStatus;
 import vn.unicom.thi360.exam.domain.ExamStructure;
 import vn.unicom.thi360.exam.domain.ExamStructureCodec;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
@@ -603,6 +602,7 @@ public class ExamService {
         rewriteBlockRefs(exam.getId(), doc);
 
         auditRecorder.record(AuditEvent.builder("EXAM", "EXAM.CREATE")
+                .transition(exam.getId())
                 .target("EXAM", exam.getId().toString(), exam.getCode())
                 .after(Map.of("kind", kindItem.code(),
                         "scope", scopeChoice.scope(),
@@ -889,10 +889,13 @@ public class ExamService {
             throw codeTaken();
         }
 
+        var after = examInfoSnapshot(exam);
+        after.put("nameChanged", !Objects.equals(before.get("name"), after.get("name")));
         auditRecorder.record(AuditEvent.builder("EXAM", "EXAM.UPDATE")
+                .transition(request.expectedRevision())
                 .target("EXAM", exam.getId().toString(), exam.getCode())
                 .before(before)
-                .after(examInfoSnapshot(exam))
+                .after(after)
                 .build());
         return getExamDetail(examId);
     }
@@ -909,6 +912,7 @@ public class ExamService {
         doc = writeStructure(exam, doc, stored != null && stored.isEdited(), actorId(), Instant.now(clock),
                 ExamScoringStore.Change.EDIT);
         auditRecorder.record(AuditEvent.builder("EXAM", "EXAM.OVERVIEW_UPDATE")
+                .transition(request.expectedRevision())
                 .target("EXAM", exam.getId().toString(), exam.getCode())
                 .build());
         return toDetail(exam, doc);
@@ -1068,6 +1072,7 @@ public class ExamService {
         doc = writeStructure(exam, doc, false, actor, now, ExamScoringStore.Change.TEMPLATE);
 
         auditRecorder.record(AuditEvent.builder("EXAM", "EXAM.TEMPLATE_LOAD")
+                .transition(request.expectedRevision())
                 .target("EXAM", exam.getId().toString(), exam.getCode())
                 .after(Map.of("templateCode", template.getCode(), "topologyReplaced", topologyReplaced,
                         "scoringReset", scoringReset))
@@ -1280,7 +1285,6 @@ public class ExamService {
         rejectSegmentsOutsideSubject(exam, incoming.parts());
         ExamStructure stored = structureRepository.findById(examId).orElse(null);
         ExamStructureDocument storedDoc = stored == null ? null : readStoredStructure(stored);
-        String beforeHash = stored == null ? null : stored.getStructureHash();
         ExamTemplate template = exam.getTemplateCode() == null ? null
                 : templateService.findActive(exam.getTemplateCode());
         if (exam.getTemplateCode() != null && template == null) {
@@ -1305,7 +1309,7 @@ public class ExamService {
         if (LiteratureScale.applies(exam, kindCode)) LiteratureRows.requireOmittedKept(storedDoc, doc);
         List<String> changedPartIds = changedPartIds(storedDoc, doc);
         Map<String, Object> beforeStructure = new LinkedHashMap<>();
-        beforeStructure.put("structureHash", beforeHash);
+        beforeStructure.put("structureHash", storedDoc == null ? null : hash(storedDoc));
         beforeStructure.put("changedPartIds", changedPartIds);
         Map<String, Object> afterStructure = new LinkedHashMap<>();
         BigDecimal scaleChange = LiteratureScale.change(exam, kindCode, storedDoc, doc, catalogLookup);
@@ -1320,6 +1324,7 @@ public class ExamService {
                 .map(ExamStructure::getStructureHash).orElse(null));
         afterStructure.put("changedPartIds", changedPartIds);
         auditRecorder.record(AuditEvent.builder("EXAM", "EXAM.STRUCTURE_UPDATE")
+                .transition(request.expectedRevision())
                 .target("EXAM", exam.getId().toString(), exam.getCode())
                 .before(beforeStructure)
                 .after(afterStructure)
@@ -1441,6 +1446,7 @@ public class ExamService {
         rewriteBlockRefs(copy.getId(), doc);
 
         auditRecorder.record(AuditEvent.builder("EXAM", "EXAM.DUPLICATE")
+                .transition(copy.getId())
                 .target("EXAM", copy.getId().toString(), copy.getCode())
                 .after(Map.of("sourceExamId", examId.toString()))
                 .build());

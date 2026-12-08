@@ -261,6 +261,7 @@ struct AttemptResultVactComponentItem: Identifiable, Equatable, Hashable, Sendab
 
 struct AttemptResult: Equatable, Hashable, Sendable {
     let attemptId: String
+    let officialRevisionId: String?
     let examName: String
     let examKindCode: String?
     let scope: AttemptResultScope?
@@ -291,6 +292,7 @@ struct AttemptResult: Equatable, Hashable, Sendable {
 
     init(dto: Components.Schemas.AttemptResultResponse, fallbackAttemptId: String) {
         self.attemptId = dto.attemptId ?? fallbackAttemptId
+        self.officialRevisionId = dto.officialRevisionId
         self.examName = dto.examName ?? ""
         self.examKindCode = Self.nonEmpty(dto.examKindCode)
         self.scope = AttemptResultScope(rawValue: dto.scope)

@@ -39,6 +39,36 @@ describe("OrderDetailView (AC-4, AC-9, AC-10, AC-15, AC-17)", () => {
     resetMockNavigation("/orders/DH-261121-0001", "");
   });
 
+  it.each(["matching", "forbidden", "other refund"] as const)(
+    "reads the original reversed command without enabling another payout: %s", async (variant) => {
+      const user = userEvent.setup();
+      const original = makeRefund({ kind: "API", state: "FAILED", decisionId: "original-decision",
+        vnpRequestId: "original-command", requiresReconciliation: true, amountVnd: 50000 });
+      const refund = { ...original, reversal: { id: "reversal", correctsId: "recorded",
+        originalRefundId: original.id, amountVnd: 50000 } };
+      fakeApi.get("/api/v1/admin/orders/{code}", ok(makeOrderDetail({payments: [
+        makePayment({ id: refund.paymentId, refunds: [refund], refundableAmountVnd: 0 }),
+      ]})));
+      const read = vi.fn(() => variant === "forbidden" ? fail(403, { code: "FORBIDDEN" }) :
+        ok(variant === "matching" ? refund : { ...refund, id: "another-refund" }));
+      fakeApi.get("/api/v1/admin/refunds/{id}", read);
+      renderOrdersUi(<OrderDetailView code="DH-261121-0001" />, { locale: "en" });
+      const summary = (await screen.findAllByText("Read original refund"))[0]!;
+      expect(read).not.toHaveBeenCalled();
+      await user.click(summary);
+      if (variant === "matching") {
+        const row = await screen.findByText(/Command original-command/);
+        expect(row).toHaveTextContent("original-decision");
+        expect(row).toHaveTextContent(/50[,.\s]000/);
+        expect(row).toHaveTextContent("does not confirm bank credit");
+      } else {
+        expect(await screen.findByText("The original refund record is unavailable.")).toBeVisible();
+        expect(screen.queryByText(/Command original-command/)).toBeNull();
+      }
+      expect(read).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("hiện đầy đủ 4 khối chi tiết đơn hàng, quyền thi, thanh toán, hoàn tiền và lịch sử (AC-4, R1-60, R1-61, R1-68)", async () => {
     fakeApi.get("/api/v1/admin/orders/{code}", () =>
       ok(
@@ -122,7 +152,7 @@ describe("OrderDetailView (AC-4, AC-9, AC-10, AC-15, AC-17)", () => {
     expect(screen.getByText("Còn hiệu lực")).toBeInTheDocument();
 
     // Block 3 payments concrete values
-    expect(screen.getByText("#01 · TXN-261121-0001-01")).toBeInTheDocument();
+    expect(screen.getByText("#01 · Chưa có mã tra cứu")).toBeInTheDocument();
     expect(screen.getByText("Giao dịch ghi nhận đơn")).toBeInTheDocument();
 
     // Block 4 REFUND_REJECTED_09 danger dot (R1-60) & deterministic equal-timestamp ordering (R1-61)
@@ -314,6 +344,7 @@ describe("OrderDetailView (AC-4, AC-9, AC-10, AC-15, AC-17)", () => {
         makeOrderDetail({
           state: "PAID",
           paymentMethod: "FREE",
+            amountDueVnd: 0,
           payments: [],
           productName: "De IELTS Academic 09",
           attemptsGranted: 2,
@@ -367,6 +398,20 @@ describe("OrderDetailView (AC-4, AC-9, AC-10, AC-15, AC-17)", () => {
         detail: makeOrderDetail({
           state: "PAID",
           payments: [makePayment({ refunds: [makeRefund({ state: "PROCESSING" })] })],
+        }),
+      },
+      {
+        label: "PAID_PARTIALLY_REFUNDED_PRINCIPAL",
+        detail: makeOrderDetail({
+          state: "PAID",
+          payments: [makePayment({ amountVnd: 120000, refundedAmountVnd: 20000, refundableAmountVnd: 100000 })],
+        }),
+      },
+      {
+        label: "PAID_PRINCIPAL_UNDER_RECONCILIATION",
+        detail: makeOrderDetail({
+          state: "PAID",
+          payments: [makePayment({ amountVnd: 120000, refundedAmountVnd: 0, refundableAmountVnd: 0 })],
         }),
       },
       {

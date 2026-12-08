@@ -24,7 +24,7 @@ class ProfileMigrationUpgradeIT extends AbstractIntegrationTest {
 
     private static final String LANE_MIGRATION_DESCRIPTION = "password reset and avatar";
     private static final List<String> SCHEMAS = List.of(
-            "shared", "identity", "catalog", "audit", "classroom", "questionbank", "exam", "commerce", "attempt");
+            "shared", "identity", "catalog", "audit", "classroom", "questionbank", "exam", "commerce", "attempt", "support", "reporting");
 
     @Autowired
     private JdbcTemplate jdbcTemplate;

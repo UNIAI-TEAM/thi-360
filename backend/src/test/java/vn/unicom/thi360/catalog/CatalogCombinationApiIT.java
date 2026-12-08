@@ -723,17 +723,28 @@ class CatalogCombinationApiIT extends AbstractIntegrationTest {
                 .findFirst()
                 .orElseThrow();
 
+        assertThat(created.at("/combination/sourceNote").asText()).isEqualTo("Ghi chú ban đầu");
+        assertThat(objectMapper.readTree(updated.getResponse().getContentAsString())
+                .at("/combination/sourceNote").asText()).isEqualTo("Ghi chú sửa tại chỗ");
+        assertThat(updatedEvent.before()).doesNotContainKey("sourceNote");
+        assertThat(updatedEvent.after()).doesNotContainKey("sourceNote");
+        List<String> deliveries = jdbcTemplate.queryForList("""
+                SELECT payload::text FROM shared.outbox_event WHERE topic='audit' AND payload->>'targetId'=?
+                """, String.class, itemId.toString());
+        assertThat(deliveries).isNotEmpty();
+        for (String delivery : deliveries) {
+            assertThat(objectMapper.readTree(delivery).toString()).doesNotContain("Ghi chú ban đầu", "Ghi chú sửa tại chỗ");
+        }
+        assertThat(objectMapper.writeValueAsString(updatedEvent)).doesNotContain("Ghi chú ban đầu", "Ghi chú sửa tại chỗ");
         assertThat(updatedEvent.before())
                 .containsEntry("versionId", v1Id.toString())
                 .containsEntry("versionNo", 1)
                 .containsEntry("examItemId", SAMPLE_HSA_ID.toString())
-                .containsEntry("sourceNote", "Ghi chú ban đầu")
                 .containsEntry("subjectItemIds", List.of(SAMPLE_TOAN_ID.toString(), SAMPLE_VAN_ID.toString()));
         assertThat(updatedEvent.after())
                 .containsEntry("versionId", v2Id)
                 .containsEntry("versionNo", 2)
                 .containsEntry("examItemId", SAMPLE_QDA_ID.toString())
-                .containsEntry("sourceNote", "Ghi chú sửa tại chỗ")
                 .containsEntry("subjectItemIds", List.of(
                         SAMPLE_ANH_ID.toString(), SAMPLE_TOAN_ID.toString(), SAMPLE_LY_ID.toString()));
 

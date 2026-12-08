@@ -3,9 +3,11 @@ package vn.unicom.thi360.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -37,6 +39,8 @@ import vn.unicom.thi360.shared.security.SessionAuthzResolver;
 
 class PermissionCatalogSyncTest extends AbstractIntegrationTest {
 
+    private static final int SYSTEM_ADMIN_DEFAULT_COUNT = 27;
+
     @Autowired
     private PermissionRepository permissionRepository;
 
@@ -58,6 +62,19 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Test
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    void synchronizedCatalogCanBeCheckedOnAReadOnlyRestore() {
+        String key = "identity.permission_upgrade.content_admin_defaults";
+        assertThat(jdbcTemplate.queryForObject("SHOW transaction_read_only", String.class)).isEqualTo("on");
+        String marker = jdbcTemplate.queryForObject(
+                "SELECT value::text FROM shared.system_setting WHERE key = ?", String.class, key);
+        assertThat(marker).isNotBlank();
+        permissionCatalogSync.sync();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT value::text FROM shared.system_setting WHERE key = ?", String.class, key)).isEqualTo(marker);
+    }
+
     /** BS 7 / plan B3: chín quyền của đợt 3, theo thứ tự bit 18..26. */
     private static final List<String> WAVE3_CODES = List.of(
             Permissions.PROMOTION_VIEW, Permissions.PROMOTION_MODIFY,
@@ -71,6 +88,20 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
         Permissions.EXAM_VIEW, Permissions.EXAM_MODIFY, Permissions.EXAM_PUBLISH,
         Permissions.GRADING_VIEW, Permissions.GRADING_MODIFY, Permissions.ATTEMPT_VIEW
     };
+
+    @Test
+    void catalogLocalizesOperationsLabelsForTheRequestedLanguage() throws Exception {
+        for (String language : List.of("vi", "en")) {
+            boolean english = language.equals("en");
+            mockMvc.perform(get("/api/v1/admin/permissions").param("q", "REPORT.EXPORT")
+                            .header("Accept-Language", language).with(asUser(Permissions.PERMISSION_VIEW)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].groupName").value(english ? "Reports" : "Báo cáo"))
+                    .andExpect(jsonPath("$[0].name").value(english ? "Export reports" : "Xuất báo cáo"))
+                    .andExpect(jsonPath("$[0].description").value(english
+                            ? "Export reports for assigned metric groups" : "Xuất báo cáo trong phạm vi được cấp"));
+        }
+    }
 
     @Test
     void afterStartup_permissionTableMatchesEnumAndBits_andRerunningIsIdempotent_andPreservesExtraRows() {
@@ -117,7 +148,9 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
 
     @Test
     void fourSystemRolesAreSeededWithSpecDefaultPermissions() {
-        assertSystemRole("system_admin", Access.MANAGE, Permission.values().length);
+        assertSystemRole("system_admin", Access.MANAGE, SYSTEM_ADMIN_DEFAULT_COUNT);
+        assertThat(codesOfRole("system_admin")).doesNotContain(
+                Permissions.SUPPORT_VIEW, Permissions.SUPPORT_MODIFY, Permissions.REPORT_VIEW, Permissions.REPORT_EXPORT);
         assertSystemRole("content_admin", Access.MANAGE, 10,
                 Permissions.CATALOG_VIEW, Permissions.CATALOG_MODIFY,
                 Permissions.QUESTION_VIEW, Permissions.QUESTION_MODIFY,
@@ -303,7 +336,7 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
 
             // Vai trò hệ thống nhận lại 5 quyền mới: mọi quyền trừ AUDIT.VIEW bị tháo tay
             assertThat(rolePermissionRepository.findAllByIdRoleId(adminRoleId))
-                    .hasSize(Permission.values().length - 1);
+                    .hasSize(SYSTEM_ADMIN_DEFAULT_COUNT - 1);
             Set<String> adminCodes = permissionRepository
                     .findAllById(rolePermissionRepository.findAllByIdRoleId(adminRoleId).stream()
                             .map(rp -> rp.getId().getPermissionId())
@@ -494,7 +527,7 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
         assertThat(codesOfRole("system_admin")).containsAll(WAVE3_CODES);
         assertThat(rolePermissionRepository.findAllByIdRoleId(
                 roleRepository.findByCodeNormalized("system_admin").orElseThrow().getId()))
-                .hasSize(Permission.values().length);
+                .hasSize(SYSTEM_ADMIN_DEFAULT_COUNT);
     }
 
     @Test
@@ -550,7 +583,7 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
 
             Set<String> adminCodes = codesOfRole("system_admin");
             assertThat(adminCodes).containsAll(WAVE3_CODES);
-            assertThat(adminCodes).hasSize(Permission.values().length - 1);
+            assertThat(adminCodes).hasSize(SYSTEM_ADMIN_DEFAULT_COUNT - 1);
 
             // Grant bị tháo tay KHÔNG bị khôi phục
             assertThat(adminCodes).doesNotContain(removedCode);

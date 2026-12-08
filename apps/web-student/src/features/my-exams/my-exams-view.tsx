@@ -7,6 +7,7 @@ import { Compass, FileText, Package, Search, TriangleAlert } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useState } from "react";
+import { StudentStateFilter } from "@/components/student-state-filter";
 import { selectShelf, shelfStates, type ShelfState } from "./shelf-filter";
 import type { StudentSession } from "@/features/session/api";
 import { coarseTextHitArea } from "@/lib/styles";
@@ -194,16 +195,9 @@ export function MyExamsView({
 
           {ownedCards.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div role="group" aria-label={t("filter.label")} className="flex flex-wrap gap-1.5">
-                {shelfStates.map((value) => (
-                  <button key={value} type="button" aria-pressed={state === value} onClick={() => setState(value)}
-                    className={cn("inline-flex min-h-10 items-center gap-2 rounded-full border px-3 text-caption font-semibold pointer-coarse:min-h-11",
-                      state === value ? "border-primary-fill bg-primary-fill text-on-primary" : "border-border bg-surface text-text-secondary hover:bg-subtle", focusRing)}>
-                    {value === "ALL" ? t("filter.all") : t(`status.${value}`)}
-                    <span className="tabular-nums">{value === "ALL" ? ownedCards.length : ownedCards.filter((card) => card.state === value).length}</span>
-                  </button>
-                ))}
-              </div>
+              <StudentStateFilter label={t("filter.label")} value={state} onChange={setState}
+                options={shelfStates.map(value=>({value,label:value==="ALL"?t("filter.all"):t(`status.${value}`),
+                  count:value==="ALL"?ownedCards.length:ownedCards.filter(card=>card.state===value).length}))}/>
               <div className="w-full sm:w-56"><Input type="search" value={term} onChange={(event) => setTerm(event.target.value)}
                 aria-label={t("filter.search")} placeholder={t("filter.search")} leadingIcon={<Search aria-hidden />} /></div>
             </div>

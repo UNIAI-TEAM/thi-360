@@ -21,6 +21,7 @@ import vn.unicom.thi360.core.network.MutableConnectivityMonitor
 import vn.unicom.thi360.core.network.Thi360ApiFactory
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
+import vn.unicom.thi360.core.preferences.ThemeMode
 import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.storage.Tokens
 import vn.unicom.thi360.feature.myexams.MyExamsSessionMemory
@@ -51,6 +52,7 @@ internal class AppRootTestHarness(private val composeRule: ComposeContentTestRul
         locale: AppLocale = AppLocale.VI,
         controller: NavHostController? = null,
         clockMillis: (() -> Long)? = null,
+        themeMode: ThemeMode? = null,
     ) {
         val stack = Thi360ApiFactory.createSessionStack(
             baseUrl = server.url("/"),
@@ -68,7 +70,7 @@ internal class AppRootTestHarness(private val composeRule: ComposeContentTestRul
                 LocalMyExamsClockOverride provides clockMillis,
             ) {
                 AppRoot(
-                    preferences = AppPreferences(locale = locale),
+                    preferences = AppPreferences(locale = locale, themeMode = themeMode),
                     onSelectLocale = {},
                     onSelectThemeMode = {},
                     navController = current,

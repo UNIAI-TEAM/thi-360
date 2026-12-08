@@ -115,12 +115,21 @@ final class PaperGenerationAssembler {
             List<GeneratedQuestion> questions = byBlock.computeIfAbsent(blockId, id -> new ArrayList<>());
             if (witness != null) {
                 for (QuestionPick pick : witness.picks()) {
-                    questions.add(question(pick));
                     var candidate = candidates.get(new QuestionSourcePort.VersionKey(
                             UUID.fromString(pick.questionId()), pick.versionNo()));
                     if (candidate == null) {
                         throw PaperGenerationPlan.failed("picked question has no candidate: " + pick.questionId());
                     }
+                    Map<UUID, List<UUID>> byUnit = new HashMap<>();
+                    for (var unit : candidate.units()) {
+                        if (unit.questionId() == null || unit.mapidIds() == null) continue;
+                        var nodes = unit.mapidIds().stream().distinct().sorted().toList();
+                        var prior = byUnit.putIfAbsent(unit.questionId(), nodes);
+                        if (prior != null && !prior.equals(nodes)) {
+                            throw PaperGenerationPlan.failed("inconsistent MAPID source for one issued unit");
+                        }
+                    }
+                    questions.add(new GeneratedQuestion(candidate.questionId(), candidate.versionNo(), byUnit));
                     units += candidate.units().size();
                 }
             }

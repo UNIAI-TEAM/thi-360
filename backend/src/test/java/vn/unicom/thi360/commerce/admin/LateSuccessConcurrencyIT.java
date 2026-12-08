@@ -25,6 +25,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import vn.unicom.thi360.commerce.refund.VerifiedRefundClaimFixture;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.fulfillment.application.FulfillmentService;
@@ -56,14 +57,17 @@ class LateSuccessConcurrencyIT extends AbstractIntegrationTest {
     @Autowired private SecurityProperties securityProperties;
 
     private CommerceTestFixtures fixtures;
+    private VerifiedRefundClaimFixture claims;
 
     @BeforeEach
     void setUp() {
+        claims = new VerifiedRefundClaimFixture(jdbc, mapper, mockMvc, securityProperties.adminOrigins().getFirst());
         fixtures = new CommerceTestFixtures(jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport);
     }
 
     @AfterEach
     void tearDown() {
+        claims.cleanup();
         jdbc.update("DELETE FROM commerce.refund");
         fixtures.cleanup();
     }
@@ -180,7 +184,7 @@ class LateSuccessConcurrencyIT extends AbstractIntegrationTest {
                                 "amountVnd", 200_000L,
                                 "kind", "API",
                                 "reason", "Hoan khoan thu thua p2",
-                                "verifiedSystemError", true))))
+                                "decisionId", claims.excess(order.code(), p2.id(), 200_000L, asUser(UUID.randomUUID(), "ops-refund", Permissions.ORDER_REFUND))))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.state").value("SUCCEEDED"));
 
@@ -209,6 +213,13 @@ class LateSuccessConcurrencyIT extends AbstractIntegrationTest {
         assertThat(jdbc.queryForObject(
                 "SELECT late_success_review FROM commerce.payment WHERE id = ?", String.class, p1.id()))
                 .isEqualTo("AUTO_EXCESS");
+        while (outboxRelay.relayBatch() > 0) { /* deliver committed test events */ }
+        assertThat(jdbc.queryForList("""
+                SELECT e.after->>'resolution' FROM audit.operation_transition t JOIN audit.audit_event e ON e.id=t.event_id
+                JOIN shared.outbox_event o ON o.topic='audit' AND o.payload->>'id'=t.event_id::text
+                    AND o.processed_at IS NOT NULL AND o.payload->'after'=e.after
+                WHERE t.target_id=? AND t.transition_key=?
+                """, String.class, p1.id(), "LATE_PAYMENT_DECIDED:" + p1.id())).containsExactly("AUTO_EXCESS");
         assertThat(jdbc.queryForObject(
                 "SELECT is_duplicate FROM commerce.payment WHERE id = ?", Boolean.class, p1.id()))
                 .isTrue();

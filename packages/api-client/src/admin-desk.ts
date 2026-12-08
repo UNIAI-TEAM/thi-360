@@ -1,0 +1,260 @@
+import type { ApiClient, components, operations } from "./index";
+type S = components["schemas"];
+type Query<K extends keyof operations> = NonNullable<operations[K]["parameters"]["query"]>;
+const init = { cache: "no-store", redirect: "error" } as const;
+const filePath = "/api/v1/admin/support/files/{id}/content";
+const maxFile = 10 * 1024 * 1024;
+const conflicts = ["VERSION_CONFLICT", "SUPPORT_TICKET_RESOLVED", "SUPPORT_INTENT_CONFLICT",
+  "SUPPORT_ALREADY_ASSIGNED", "SUPPORT_ALREADY_LINKED", "SUPPORT_NOT_IN_PROGRESS", "SUPPORT_FILE_LIMIT",
+  "SUPPORT_VERSION_CONFLICT"] as const;
+export class DeskHttpError extends Error {
+  constructor(readonly status: number, readonly code?: (typeof conflicts)[number]) {
+    super("Support desk request failed (HTTP " + status + ")");
+    this.name = "DeskHttpError";
+  }
+}
+function check(r: { response: Response; error?: unknown }, expected: number) {
+  if (r.response.status === expected && !r.response.redirected) return;
+  const e = r.error;
+  const code = r.response.status === 409 && typeof e === "object" && e !== null && "code" in e ? conflicts.find(v => v === e.code) : undefined;
+  throw new DeskHttpError(r.response.status, code);
+}
+function data<T>(r: {response: Response; data?: T; error?: unknown}) {
+  check(r, 200);
+  if (r.data == null) throw new TypeError("Missing desk response");
+  return r.data;
+}
+function segment(id: string) {
+  if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) throw new TypeError("Invalid resource identifier");
+  return id;
+}
+function version(n: number) {
+  if (!Number.isSafeInteger(n) || n < 0) throw new TypeError("Invalid expectedVersion");
+  return n;
+}
+function deskTicket(t: S["DeskTicket"], id?: string) {
+  if (!t.ticket || !t.ticket.ticketId || (id && id !== t.ticket.ticketId) || t.version === undefined) throw new TypeError("Invalid desk ticket");
+  const { ticketId, receivedAt, state, category } = t.ticket;
+  const target=t.destination;
+  const destination=id && target?.key && (target.kind==="ORDER"||target.kind==="ATTEMPT")
+    ? {kind:target.kind,key:target.key,...(target.kind==="ORDER"&&target.grantClock?{grantClock:target.grantClock}:{})} : undefined;
+  return { ownerId: t.ownerId, queueId: t.queueId, version: version(t.version), ...(destination?{destination}:{}), ticket: {ticketId, receivedAt, state, category} };
+}
+type StaffDraft = Omit<S["StaffMessage"], "text">;
+export type DeskPublicReply = StaffDraft & { publicText: string };
+export type DeskInternalNote = StaffDraft & { internalText: string };
+function receipt(r: S["MessageReceipt"], id: string, key: string) {
+  if (r.ticketId !== id || r.messageKey !== key || !Array.isArray(r.fileIds) ||
+      (r.result !== "RECORDED" && r.result !== "NOT_RECORDED") ||
+      (r.result === "RECORDED" && !r.messageId)) throw new TypeError("Invalid staff message receipt");
+  return r;
+}
+function applied(r: S["Applied"]) {
+  if (!r.transitionId || r.version == null) throw new TypeError("Invalid workflow acknowledgement");
+  return {transitionId: r.transitionId, version: version(r.version)};
+}
+const guarded = new WeakSet<ApiClient>();
+function guardFile(c: ApiClient) {
+  if (guarded.has(c)) return;
+  c.use({ async onResponse({schemaPath, options, response}) {
+    if (schemaPath !== filePath || options.parseAs !== "stream" || response.ok || !response.body) return;
+    await response.body.cancel();
+    return new Response(null, {status: response.status});
+  } });
+  guarded.add(c);
+}
+export async function getDeskSupportFile(c: ApiClient, id: string): Promise<Blob> {
+  guardFile(c);
+  const r = await c.GET(filePath, {...init, params:{path:{id:segment(id)}}, parseAs:"stream"});
+  if (r.response.status !== 200 || r.response.redirected) {
+    if (r.response.ok) await r.response.body?.cancel();
+    check(r,200);
+  }
+  const h=r.response.headers, mime=h.get("content-type")?.split(";")[0]?.trim(), raw=h.get("content-length"), size=Number(raw);
+  if (!r.response.body || !mime || !["image/jpeg","image/png","application/pdf"].includes(mime) ||
+      h.get("content-disposition") !== "attachment" || h.get("x-content-type-options") !== "nosniff" ||
+      !raw || !/^\d+$/.test(raw) || size < 1 || size > maxFile) {
+    await r.response.body?.cancel(); throw new TypeError("Invalid evidence headers");
+  }
+  const reader=r.response.body.getReader(), parts:ArrayBuffer[]=[];
+  let seen=0;
+  try {
+    for (;;) {
+      const {done,value}=await reader.read(); if (done) break;
+      seen+=value.byteLength;
+      if (seen>size) { await reader.cancel(); throw new TypeError("Evidence exceeds declared size"); }
+      parts.push(new Uint8Array(value).buffer);
+    }
+  } finally {reader.releaseLock();}
+  if (seen!==size) throw new TypeError("Incomplete evidence");
+  return new Blob(parts,{type:mime});
+}
+
+export async function listSupportIncidents(c: ApiClient, query: Query<"listSupportIncidents"> = {}) {
+  const r = data(await c.GET("/api/v1/admin/support/incidents", { ...init, params: { query } }));
+  return r;
+}
+
+export async function createSupportIncident(c: ApiClient, command: S["NewIncident"]) {
+  const r = data(await c.POST("/api/v1/admin/support/incidents", { ...init, body: {
+    queueId: command.queueId,
+    title: command.title,
+  } }));
+  return r;
+}
+
+export async function getSupportIncident(c: ApiClient, id: string) {
+  const r = data(await c.GET("/api/v1/admin/support/incidents/{id}", { ...init, params: { path: { id: segment(id) } } }));
+  return r;
+}
+
+export async function listSupportQueue(c: ApiClient, query: Query<"listSupportQueue"> = {}) {
+  const r = data(await c.GET("/api/v1/admin/support/tickets", { ...init, params: { query } }));
+  return { items: r.items.map(t => deskTicket(t)), nextCursor: r.nextCursor };
+}
+
+export async function searchSupportQueue(c: ApiClient, query: Query<"searchSupportQueue">) {
+  if (query.filterVersion !== 1) throw new TypeError("Unsupported queue filter version");
+  const r = data(await c.GET("/api/v1/admin/support/tickets/search", { ...init, params: { query } }));
+  return r;
+}
+
+export async function getSupportDeskTicket(c: ApiClient, id: string) {
+  const r = data(await c.GET("/api/v1/admin/support/tickets/{id}", { ...init, params: { path: { id: segment(id) } } }));
+  return deskTicket(r, id);
+}
+
+export async function assignSupportTicket(c: ApiClient, id: string, command: S["Assign"]) {
+  const r = data(await c.POST("/api/v1/admin/support/tickets/{id}/assignments", { ...init, params: { path: { id: segment(id) } }, body: {
+    expectedVersion: version(command.expectedVersion),
+    recipient: command.recipient && { realm: command.recipient.realm, id: command.recipient.id },
+  } }));
+  return applied(r);
+}
+
+export async function recordChannelReceiptSupportTicket(c: ApiClient, id: string, command: S["ChannelReceipt"]) {
+  const r = data(await c.POST("/api/v1/admin/support/tickets/{id}/channel-receipts", { ...init, params: { path: { id: segment(id) } }, body: {
+    channel: command.channel,
+    expectedVersion: version(command.expectedVersion),
+    receivedAt: command.receivedAt,
+    sourceReference: command.sourceReference,
+  } }));
+  return applied(r);
+}
+
+export async function closeSupportTicket(c: ApiClient, id: string, command: S["Close"]) {
+  if (!command.conclusion.trim() || !command.publicResponse.trim()) throw new TypeError("Closure requires both texts");
+  const r = data(await c.POST("/api/v1/admin/support/tickets/{id}/closure", { ...init, params: { path: { id: segment(id) } }, body: {
+    conclusion: command.conclusion,
+    expectedVersion: version(command.expectedVersion),
+    publicResponse: command.publicResponse,
+  } }));
+  return applied(r);
+}
+
+export async function getSupportTicketHistory(c: ApiClient, id: string, query: Query<"getSupportTicketHistory"> = {}) {
+  const r = data(await c.GET("/api/v1/admin/support/tickets/{id}/history", { ...init, params: { path: { id: segment(id) }, query } }));
+  return r;
+}
+
+export async function linkSupportTicket(c: ApiClient, id: string, command: S["Link"]) {
+  const r = data(await c.POST("/api/v1/admin/support/tickets/{id}/incident-links", { ...init, params: { path: { id: segment(id) } }, body: {
+    action: command.action,
+    expectedVersion: version(command.expectedVersion),
+    incidentId: command.incidentId,
+    reason: command.reason,
+  } }));
+  return applied(r);
+}
+
+export async function investigateSupportTicket(c: ApiClient, id: string, command: S["Investigation"]) {
+  const r = data(await c.POST("/api/v1/admin/support/tickets/{id}/investigations", { ...init, params: { path: { id: segment(id) } }, body: {
+    basis: command.basis,
+    expectedVersion: version(command.expectedVersion),
+  } }));
+  return applied(r);
+}
+
+export async function listSupportDeskMessages(c: ApiClient, id: string, query: Query<"listSupportDeskMessages"> = {}) {
+  const r = data(await c.GET("/api/v1/admin/support/tickets/{id}/messages", { ...init, params: { path: { id: segment(id) }, query } }));
+  const publicMessages: S["DeskMessage"][] = [], internalNotes: S["DeskMessage"][] = [];
+  for (const m of r.items) {
+    switch (m.kind) {
+      case "NOTE": internalNotes.push(m); break;
+      case "INITIAL": case "SUPPLEMENT": case "REPLY": case "CONCLUSION": publicMessages.push(m); break;
+      default: throw new TypeError("Unknown staff message kind");
+    }
+  }
+  return { publicMessages, internalNotes, nextCursor: r.nextCursor };
+}
+
+export async function addInternalSupportNote(c: ApiClient, id: string, command: DeskInternalNote) {
+  const r = data(await c.POST("/api/v1/admin/support/tickets/{id}/notes", { ...init, params: { path: { id: segment(id) } }, body: {
+    expectedVersion: version(command.expectedVersion),
+    fileIds: command.fileIds,
+    messageKey: command.messageKey,
+    text: command.internalText,
+  } }));
+  return receipt(r, id, command.messageKey);
+}
+
+export async function getRefundCorrespondenceClock(c: ApiClient, id: string) {
+  const r = data(await c.GET("/api/v1/admin/support/tickets/{id}/refund-clock", { ...init, params: { path: { id: segment(id) } } }));
+  return r;
+}
+
+export async function attestRefundCorrespondence(c: ApiClient, id: string, command: S["RefundClockStamp"]) {
+  const r = data(await c.POST("/api/v1/admin/support/tickets/{id}/refund-clock/evidence", { ...init, params: { path: { id: segment(id) } }, body: {
+    effectiveAt: command.effectiveAt,
+    emailFields: command.emailFields,
+    evidenceId: command.evidenceId,
+    expectedVersion: version(command.expectedVersion),
+    kind: command.kind,
+    relatedEmail: command.relatedEmail,
+  } }));
+  return applied(r);
+}
+
+export async function replyToSupportTicket(c: ApiClient, id: string, command: DeskPublicReply) {
+  const r = data(await c.POST("/api/v1/admin/support/tickets/{id}/replies", { ...init, params: { path: { id: segment(id) } }, body: {
+    expectedVersion: version(command.expectedVersion),
+    fileIds: command.fileIds,
+    messageKey: command.messageKey,
+    text: command.publicText,
+  } }));
+  return receipt(r, id, command.messageKey);
+}
+
+export async function recordSupportTechnicalResponse(c: ApiClient, id: string, command: S["TechnicalResponse"]) {
+  const r = data(await c.POST("/api/v1/admin/support/tickets/{id}/technical-responses", { ...init, params: { path: { id: segment(id) } }, body: {
+    expectedVersion: version(command.expectedVersion),
+    receiptId: command.receiptId,
+    respondedAt: command.respondedAt,
+    sourceReference: command.sourceReference,
+  } }));
+  return applied(r);
+}
+
+export async function transferSupportTicket(c: ApiClient, id: string, command: S["Transfer"]) {
+  const r = data(await c.POST("/api/v1/admin/support/tickets/{id}/transfers", { ...init, params: { path: { id: segment(id) } }, body: {
+    destinationQueueId: command.destinationQueueId,
+    expectedVersion: version(command.expectedVersion),
+    reason: command.reason,
+    recipient: command.recipient && { realm: command.recipient.realm, id: command.recipient.id },
+  } }));
+  return applied(r);
+}
+
+export async function quarantineSupportMessage(c: ApiClient, ticket: string, message: string) {
+  check(await c.POST("/api/v1/admin/support/tickets/{ticket}/messages/{message}/quarantine", { ...init, params: { path: { ticket: segment(ticket), message: segment(message) } } }), 204);
+}
+
+export async function assessTicketOutageEntitlement(c: ApiClient, ticket: string, incident: string,
+  grant: string, expectedVersion: number) {
+  const r = data(await c.POST("/api/v1/admin/support/tickets/{ticket}/incidents/{incident}/grants/{grant}/outage-assessment",
+    { ...init, params: { path: { ticket: segment(ticket), incident: segment(incident), grant: segment(grant) } },
+      body: { expectedVersion: version(expectedVersion) } }));
+  if (!r.transitionId || r.ticketVersion !== expectedVersion + 1 || !r.decision?.status || !r.decision.reason)
+    throw new TypeError("Invalid outage assessment receipt");
+  return r;
+}

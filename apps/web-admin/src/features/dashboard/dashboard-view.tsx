@@ -15,7 +15,7 @@ import { NAVIGATION, shortcutItems } from "@/lib/navigation";
 export function DashboardView() {
   const t = useTranslations();
   const state = useSession();
-  const { permissions } = usePermissions();
+  const { permissions, entries } = usePermissions();
 
   if (state.status === "loading") {
     return (
@@ -42,10 +42,10 @@ export function DashboardView() {
   }
 
   if (["ATTEMPT.VIEW", "ORDER.VIEW", "GRADING.VIEW", "AUDIT.VIEW"].some((code) => permissions.has(code))) {
-    return <OperationsDashboard permissions={permissions} />;
+    return <OperationsDashboard permissions={permissions} entries={entries}/>;
   }
 
-  const shortcuts = shortcutItems(NAVIGATION, permissions);
+  const shortcuts = shortcutItems(NAVIGATION, permissions, entries);
   const name = state.session.fullName.trim() || state.session.username;
 
   return (

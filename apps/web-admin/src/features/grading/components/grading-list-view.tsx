@@ -1,5 +1,6 @@
 "use client";
 
+import { ScoreCorrectionPanel } from "./score-correction-panel";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
   Button,
@@ -288,6 +289,8 @@ export function GradingListView({ deps }: GradingListViewProps) {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title={t("list.title")} description={t("list.description")} />
+
+      {process.env.NEXT_PUBLIC_SCORE_CORRECTIONS_ENABLED === "true" && <ScoreCorrectionPanel />}
 
       <GradingFiltersBar
         filters={filters}

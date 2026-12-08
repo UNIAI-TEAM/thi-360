@@ -6,13 +6,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
-import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import java.time.LocalDate
@@ -36,6 +37,7 @@ import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.storage.Tokens
 import vn.unicom.thi360.feature.myexams.MyExamsSessionMemory
+import vn.unicom.thi360.feature.result.ResultTestTags
 import vn.unicom.thi360.shell.AppRoot
 import vn.unicom.thi360.shell.Destination
 import vn.unicom.thi360.shell.ShellTestTags
@@ -310,13 +312,11 @@ class HistoryFilterTest {
         val stack = createActiveStack(AppLocale.VI)
         AppSessionContainer.setTestStack(app, stack)
         val memory = MyExamsSessionMemory.forSession(stack, app.connectivityMonitor)
-        var capturedNavController: NavHostController? = null
         var configEpoch by mutableIntStateOf(0)
 
         composeRule.setContent {
             key(configEpoch) {
                 val navController = rememberNavController()
-                capturedNavController = navController
                 AppRoot(
                     preferences = AppPreferences(locale = AppLocale.VI),
                     onSelectLocale = {},
@@ -358,10 +358,13 @@ class HistoryFilterTest {
         }
 
         val countBeforeResult = server.requestCount("GET", "/api/v1/me/attempts")
+        composeRule.onNodeWithTag(HistoryTestTags.LIST).performScrollToNode(
+            hasTestTag(HistoryTestTags.rowViewResultButton(scored.attemptId.toString())),
+        )
         composeRule.onNodeWithTag(HistoryTestTags.rowViewResultButton(scored.attemptId.toString()))
-            .performClick()
-        composeRule.waitForIdle()
-        composeRule.runOnIdle { checkNotNull(capturedNavController).popBackStack() }
+            .assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag(ResultTestTags.screenFor(scored.attemptId.toString())).assertIsDisplayed()
+        composeRule.onNodeWithTag(ResultTestTags.BACK_BUTTON).assertIsDisplayed().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             server.requestCount("GET", "/api/v1/me/attempts") > countBeforeResult
         }

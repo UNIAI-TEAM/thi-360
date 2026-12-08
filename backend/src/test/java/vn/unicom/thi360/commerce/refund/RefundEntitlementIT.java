@@ -71,14 +71,17 @@ class RefundEntitlementIT extends AbstractIntegrationTest {
     @Autowired private OutboxRelay outboxRelay;
 
     private CommerceTestFixtures fixtures;
+    private VerifiedRefundClaimFixture claims;
 
     @BeforeEach
     void setUp() {
+        claims = new VerifiedRefundClaimFixture(jdbc, mapper, mockMvc, securityProperties.adminOrigins().getFirst());
         fixtures = new CommerceTestFixtures(jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport);
     }
 
     @AfterEach
     void tearDown() {
+        claims.cleanup();
         jdbc.update("DELETE FROM commerce.refund");
         fixtures.cleanup();
     }
@@ -336,6 +339,22 @@ class RefundEntitlementIT extends AbstractIntegrationTest {
 
         assertThat(revokedAttempts(buyer.id(), p1.examId())).isEqualTo(2);
         assertThat(revokedAttempts(buyer.id(), p2.examId())).isEqualTo(3);
+        var sourceGrants = jdbc.queryForList("SELECT id FROM commerce.entitlement_grant WHERE order_id=?", UUID.class, order.id());
+        assertThat(jdbc.queryForList("""
+                SELECT t.target_id FROM audit.operation_transition t JOIN commerce.refund r
+                    ON t.transition_key='GRANT_REVOKED:' || r.id::text
+                WHERE t.module='commerce' AND t.target_type='GRANT' AND r.order_id=?
+                """, UUID.class, order.id())).containsExactlyInAnyOrderElementsOf(sourceGrants);
+        while (outboxRelay.relayBatch() > 0) { /* deliver committed test events */ }
+        assertThat(jdbc.queryForList("""
+                SELECT g.id FROM commerce.entitlement_grant g JOIN commerce.refund r ON r.order_id=g.order_id
+                JOIN audit.operation_transition t ON t.target_id=g.id AND t.transition_key='GRANT_REVOKED:' || r.id::text
+                JOIN audit.audit_event e ON e.id=t.event_id
+                JOIN shared.outbox_event o ON o.topic='audit' AND o.payload->>'id'=t.event_id::text
+                    AND o.processed_at IS NOT NULL AND o.payload->'after'=e.after
+                WHERE g.order_id=? AND e.after->>'refundId'=r.id::text
+                  AND e.after->'revokedAttempts'=to_jsonb(g.attempts_revoked)
+                """, UUID.class, order.id())).containsExactlyInAnyOrderElementsOf(sourceGrants);
     }
 
     private CommerceTestFixtures.StubPayment insertSucceededPayment(
@@ -361,7 +380,7 @@ class RefundEntitlementIT extends AbstractIntegrationTest {
                                 "amountVnd", amountVnd,
                                 "kind", "API",
                                 "reason", "Hoan tien kiem tra entitlement",
-                                "verifiedSystemError", true))))
+                                "decisionId", claims.next(orderCode, paymentId, amountVnd, asUser(adminId, "ops-admin", Permissions.ORDER_REFUND))))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.state").value("SUCCEEDED"));
     }

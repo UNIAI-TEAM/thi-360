@@ -9,7 +9,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,7 +23,6 @@ import vn.unicom.thi360.commerce.entitlement.access.application.PendingOrderLook
 import vn.unicom.thi360.commerce.fulfillment.application.FulfillmentService;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
 import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
-import vn.unicom.thi360.commerce.pricing.PriceCalculator;
 import vn.unicom.thi360.commerce.pricing.PurchaseHistory;
 import vn.unicom.thi360.commerce.promotion.domain.DiscountType;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionAudienceType;
@@ -72,9 +70,7 @@ class OrderPortsIT extends AbstractIntegrationTest {
         fixtures.insertStubOrder(
                 buyer, product, OrderState.CANCELLED, PaymentMethod.VNPAY,
                 200_000L, Instant.now().plusSeconds(600), null);
-        var paidOrder = fixtures.insertStubOrder(
-                buyer, product, OrderState.PAID, PaymentMethod.VNPAY,
-                200_000L, null, Instant.now());
+        var paidOrder = fixtures.insertPaidOrder(buyer, product, 200_000L, Instant.now());
         assertThat(purchaseHistory.hasFulfilledOrder(buyer.id())).isFalse();
 
         // Báo giá FIRST_ORDER vẫn hợp lệ khi chưa có đơn FULFILLED.
@@ -111,9 +107,7 @@ class OrderPortsIT extends AbstractIntegrationTest {
                 200_000L, Instant.now().plusSeconds(600), null);
         assertThat(pendingOrderLookup.findPaidUnfulfilled(buyer.id())).isEmpty();
 
-        var paidOrder = fixtures.insertStubOrder(
-                buyer, product, OrderState.PAID, PaymentMethod.VNPAY,
-                200_000L, null, Instant.now());
+        var paidOrder = fixtures.insertPaidOrder(buyer, product, 200_000L, Instant.now());
 
         var found = pendingOrderLookup.findPaidUnfulfilled(buyer.id());
         assertThat(found).hasSize(1);
@@ -127,9 +121,7 @@ class OrderPortsIT extends AbstractIntegrationTest {
 
         // R1-26: cấp xong đơn 1 -> còn lượt CAN_START; thêm đơn 2 PAID chưa cấp -> CAN_START + hasPendingFulfillment=true.
         assertThat(fulfillmentService.fulfill(paidOrder.id())).isTrue();
-        var secondPaidOrder = fixtures.insertStubOrder(
-                buyer, product, OrderState.PAID, PaymentMethod.VNPAY,
-                200_000L, null, Instant.now());
+        var secondPaidOrder = fixtures.insertPaidOrder(buyer, product, 200_000L, Instant.now());
 
         var canStartWithPending = examAccessService.query(buyer.id(), List.of(product.code()));
         assertThat(canStartWithPending.getFirst().state()).isEqualTo(ExamAccessState.CAN_START);

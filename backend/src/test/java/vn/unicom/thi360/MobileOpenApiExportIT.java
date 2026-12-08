@@ -72,7 +72,15 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
 
         JsonNode exportedRoot = objectMapper.readTree(mobileOpenApiJson);
         JsonNode exportedPaths = exportedRoot.path("paths");
-        assertThat(MOBILE_OPERATIONS).hasSize(49);
+        OpenApiExportIT.assertEvidenceDownload(exportedPaths.required("/api/v1/me/support/files/{id}/content"));
+        OpenApiExportIT.assertEvidenceUpload(exportedPaths);
+        assertThat(MOBILE_OPERATIONS).hasSize(59);
+        JsonNode intake = exportedPaths.required("/api/v1/me/support/intake-state").required("get");
+        assertThat(intake.required("operationId").asText()).isEqualTo("getMySupportIntakeState");
+        assertThat(intake.at("/responses/200/content/application~1json/schema/$ref").asText())
+                .isEqualTo("#/components/schemas/SupportIntakeState");
+        assertThat(intake.at("/responses/401/content/application~1json/schema/$ref").asText())
+                .isEqualTo("#/components/schemas/ApiError");
         assertThat(exportedPaths.size()).isEqualTo(MOBILE_OPERATIONS.size());
         for (Map.Entry<String, List<String>> entry : MOBILE_OPERATIONS.entrySet()) {
             JsonNode pathItem = exportedPaths.path(entry.getKey());
@@ -632,6 +640,16 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         ops.put("/api/v1/auth/change-password", List.of("post"));
         ops.put("/api/v1/me", List.of("get"));
         ops.put("/api/v1/me/profile", List.of("get", "patch"));
+        ops.put("/api/v1/me/support/intake-state", List.of("get"));
+        ops.put("/api/v1/me/support/tickets", List.of("get", "post"));
+        ops.put("/api/v1/me/support/tickets/{id}", List.of("get"));
+        ops.put("/api/v1/me/support/receipts", List.of("get"));
+        ops.put("/api/v1/me/support/receipts/{requestKey}", List.of("get"));
+        ops.put("/api/v1/me/support/tickets/{id}/messages", List.of("get", "post"));
+        ops.put("/api/v1/me/support/tickets/{id}/receipts/{messageKey}", List.of("get"));
+        ops.put("/api/v1/me/support/sources", List.of("get"));
+        ops.put("/api/v1/me/support/uploads/{messageKey}/{fileKey}", List.of("put", "get", "delete"));
+        ops.put("/api/v1/me/support/files/{id}/content", List.of("get", "head"));
         ops.put("/api/v1/me/avatar", List.of("put", "delete"));
         ops.put("/api/v1/avatars/{assetId}", List.of("get"));
         ops.put("/api/v1/me/email/verification", List.of("post"));

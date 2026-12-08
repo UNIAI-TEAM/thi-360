@@ -120,7 +120,7 @@ abstract class AbstractAttemptAssetMinioIT extends AbstractAttemptDsIT {
     @AfterEach
     void cleanupAssetFixtures() {
         AttemptTestFixtures.cleanupSyntheticQuestions(jdbc, questions);
-        assets.forEach(id -> jdbc.update("DELETE FROM questionbank.question_asset WHERE id = ?", id));
+        assets.forEach(id -> AttemptTestFixtures.cleanupSyntheticAsset(jdbc, storage, id));
         keycloakUsers.forEach(keycloakClient::deleteUser);
         questions.clear();
         assets.clear();

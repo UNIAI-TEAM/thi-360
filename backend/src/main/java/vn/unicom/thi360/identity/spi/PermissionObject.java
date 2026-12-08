@@ -13,7 +13,9 @@ public enum PermissionObject {
     PROMOTION("PROMOTION", "Khuyến mãi"),
     ORDER("ORDER", "Đơn hàng"),
     GRADING("GRADING", "Chấm bài"),
-    ATTEMPT("ATTEMPT", "Lượt thi");
+    ATTEMPT("ATTEMPT", "Lượt thi"),
+    SUPPORT("SUPPORT", "Hỗ trợ"),
+    REPORT("REPORT", "Báo cáo");
 
     private final String code;
     private final String displayName;

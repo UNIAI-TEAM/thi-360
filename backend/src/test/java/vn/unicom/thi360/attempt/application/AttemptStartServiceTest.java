@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -183,10 +184,9 @@ class AttemptStartServiceTest {
                                         BigDecimal.TEN)),
                         "path-1");
         when(pathResolver.resolveStartPlan(serving, List.of(), null)).thenReturn(plan);
-        when(entitlementPort.reserve(any(), any(), any()))
-                .thenReturn(
-                        new EntitlementBenefits(
-                                grantId, examId, Map.of(), "SCORE_AND_ANSWERS", List.of(), 1));
+        when(entitlementPort.reservePrepared(any(), any(), any(), isNull()))
+                .thenReturn(new EntitlementBenefits(
+                        grantId, examId, Map.of(), "SCORE_AND_ANSWERS", List.of(), 1));
 
         AtomicReference<Attempt> savedAttempt = new AtomicReference<>();
         when(attemptRepository.saveAndFlush(any(Attempt.class)))
@@ -432,7 +432,7 @@ class AttemptStartServiceTest {
                                                 5,
                                                 BigDecimal.TEN)),
                                 "path-1"));
-        when(entitlementPort.reserve(any(), any(), any()))
+        when(entitlementPort.reservePrepared(any(), any(), any(), isNull()))
                 .thenThrow(new ConflictException("NO_ATTEMPTS_LEFT"));
         when(idempotentCommand.execute(any(), any(), any(), eq(StartCommandResult.class), any()))
                 .thenAnswer(
@@ -570,10 +570,9 @@ class AttemptStartServiceTest {
                                         BigDecimal.valueOf(5))),
                         "path-1");
         when(pathResolver.resolveStartPlan(serving, List.of(), null)).thenReturn(multiPlan);
-        when(entitlementPort.reserve(any(), any(), any()))
-                .thenReturn(
-                        new EntitlementBenefits(
-                                grantId, examId, Map.of(), "SCORE_AND_ANSWERS", List.of(), 1));
+        when(entitlementPort.reservePrepared(any(), any(), any(), isNull()))
+                .thenReturn(new EntitlementBenefits(
+                        grantId, examId, Map.of(), "SCORE_AND_ANSWERS", List.of(), 1));
 
         AtomicReference<Attempt> savedAttempt = new AtomicReference<>();
         when(attemptRepository.saveAndFlush(any(Attempt.class)))

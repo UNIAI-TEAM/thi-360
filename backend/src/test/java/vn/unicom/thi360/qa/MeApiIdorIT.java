@@ -120,7 +120,6 @@ class MeApiIdorIT extends AbstractIntegrationTest {
     private final List<UUID> createdOrderIds = new ArrayList<>();
     private final List<UUID> createdQuestions = new ArrayList<>();
     private final List<UUID> createdAssets = new ArrayList<>();
-    private final List<String> createdObjectKeys = new ArrayList<>();
 
     @BeforeEach
     void setUp() throws Exception {
@@ -158,19 +157,10 @@ class MeApiIdorIT extends AbstractIntegrationTest {
                     createdQuestions.clear();
                 } finally {
                     try {
-                        for (UUID assetId : createdAssets) {
-                            jdbc.update("DELETE FROM questionbank.question_asset WHERE id = ?", assetId);
-                        }
+                        createdAssets.forEach(id -> AttemptTestFixtures.cleanupSyntheticAsset(jdbc, objectStorage, id));
                         createdAssets.clear();
                     } finally {
-                        try {
-                            for (String key : createdObjectKeys) {
-                                objectStorage.delete(key);
-                            }
-                            createdObjectKeys.clear();
-                        } finally {
-                            jdbc.update("DELETE FROM shared.idempotency_key WHERE key LIKE 'qa-idor-%'");
-                        }
+                        jdbc.update("DELETE FROM shared.idempotency_key WHERE key LIKE 'qa-idor-%'");
                     }
                 }
             }
@@ -1416,12 +1406,11 @@ class MeApiIdorIT extends AbstractIntegrationTest {
     private UUID saveAsset(String fileName, String mime, byte[] bytes) throws Exception {
         UUID id = Ids.newId();
         String objectKey = "questions/qa-idor/" + id + "-" + fileName;
-        objectStorage.put(objectKey, bytes, mime);
-        createdObjectKeys.add(objectKey);
         byte[] sha256 = MessageDigest.getInstance("SHA-256").digest(bytes);
         questionAssetRepository.saveAndFlush(new QuestionAsset(
                 id, QuestionAssetKind.IMAGE, objectKey, fileName, mime, bytes.length, sha256, 8, 8, Ids.newId(), Instant.now()));
         createdAssets.add(id);
+        objectStorage.put(objectKey, bytes, mime);
         return id;
     }
 

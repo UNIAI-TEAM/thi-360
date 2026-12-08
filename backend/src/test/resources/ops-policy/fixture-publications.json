@@ -1,0 +1,32 @@
+{
+  "WEB": {
+    "channel": "WEB",
+    "version": "fixture-1",
+    "effectiveAt": "2020-01-01T00:00:00Z",
+    "viSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "enSha256": "4444444444444444444444444444444444444444444444444444444444444444",
+    "operationsApproval": "test-ops-WEB",
+    "privacyApproval": "test-privacy-WEB",
+    "publicationRef": "test-publication-WEB"
+  },
+  "ANDROID": {
+    "channel": "ANDROID",
+    "version": "fixture-1",
+    "effectiveAt": "2020-01-01T00:00:00Z",
+    "viSha256": "2222222222222222222222222222222222222222222222222222222222222222",
+    "enSha256": "5555555555555555555555555555555555555555555555555555555555555555",
+    "operationsApproval": "test-ops-ANDROID",
+    "privacyApproval": "test-privacy-ANDROID",
+    "publicationRef": "test-publication-ANDROID"
+  },
+  "IOS": {
+    "channel": "IOS",
+    "version": "fixture-1",
+    "effectiveAt": "2020-01-01T00:00:00Z",
+    "viSha256": "3333333333333333333333333333333333333333333333333333333333333333",
+    "enSha256": "6666666666666666666666666666666666666666666666666666666666666666",
+    "operationsApproval": "test-ops-IOS",
+    "privacyApproval": "test-privacy-IOS",
+    "publicationRef": "test-publication-IOS"
+  }
+}

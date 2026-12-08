@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.stereotype.Service;
 import vn.unicom.thi360.audit.spi.AuditEvent;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
+import vn.unicom.thi360.commerce.refund.application.MoneyAudit;
 import vn.unicom.thi360.commerce.admin.api.AdminOrderDetailResponse;
 import vn.unicom.thi360.commerce.admin.api.LateSuccessReviewRequest;
 import vn.unicom.thi360.commerce.admin.domain.LateSuccessDecision;
@@ -188,6 +189,8 @@ public class LateSuccessReviewService {
                 if (!other.getId().equals(paymentId)
                         && other.getLateSuccessReview() == LateSuccessReview.PENDING) {
                     other.markAutoExcessFromPendingReview(now);
+                    MoneyAudit.lateDecision(auditRecorder, other, LateSuccessReview.AUTO_EXCESS);
+                    MoneyAudit.collection(auditRecorder, other, true);
                     paymentRepository.save(other);
                     orderHistoryRepository.save(new OrderHistory(
                             Ids.newId(),
@@ -217,7 +220,7 @@ public class LateSuccessReviewService {
                     && hasPaidReplacement(order, replacementChainIds, lockedOrders);
             List<PurchaseOrder> paidPredecessors = findPaidOrdersByIds(predecessorIds, orderId, lockedOrders);
 
-            order.markPaid(now);
+            order.markPaid(paymentId, now);
             if (flagCurrentDoubleCharge) {
                 recordDoubleChargeFlag(order, txnRef, Map.of("txnRef", txnRef), now, actor.username());
             } else {
@@ -236,6 +239,8 @@ public class LateSuccessReviewService {
                     actor.username(),
                     "LATE_SUCCESS_ACCEPTED:" + txnRef + ":" + evidenceRef,
                     now));
+            MoneyAudit.collection(auditRecorder, payment, false);
+            MoneyAudit.lateDecision(auditRecorder, payment, LateSuccessReview.ACCEPTED);
             auditRecorder.record(AuditEvent.builder("commerce", "PAYMENT_LATE_SUCCESS_ACCEPTED")
                     .target("PURCHASE_ORDER", order.getId().toString(), order.getCode())
                     .reason(reason)
@@ -266,6 +271,8 @@ public class LateSuccessReviewService {
                 actor.username(),
                 "LATE_SUCCESS_REJECTED:" + txnRef + ":" + evidenceRef,
                 now));
+        MoneyAudit.collection(auditRecorder, payment, true);
+        MoneyAudit.lateDecision(auditRecorder, payment, LateSuccessReview.REJECTED);
         auditRecorder.record(AuditEvent.builder("commerce", "PAYMENT_LATE_SUCCESS_REJECTED")
                 .target("PURCHASE_ORDER", order.getId().toString(), order.getCode())
                 .reason(reason)

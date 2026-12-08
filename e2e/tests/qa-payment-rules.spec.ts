@@ -8,6 +8,7 @@ interface AdminOrderPaymentView {
   id: string;
   attemptSeq: number;
   txnRef: string;
+  lookupCode?: string | null;
   state: string;
   duplicate: boolean;
   excessReason?: string | null;
@@ -137,7 +138,10 @@ test.describe("AC-25 BS 14 khoản thu thừa từ thanh toán nhiều lần", (
 
         await adminPage.waitForURL(new RegExp(`/orders/${orderCode}`));
         await expect(adminPage.getByRole("heading", { name: new RegExp(orderCode) })).toBeVisible();
-        await expect(adminPage.getByText(txnRef1).first()).toBeVisible();
+        const snapshot = await fetchAdminOrderDetail(activeAdmin.api, orderCode);
+        const excess = snapshot.payments.find(p => p.txnRef === txnRef1 && p.duplicate);
+        expect(excess?.lookupCode).toMatch(/^TT-[0-9A-F]{16}$/);
+        await expect(adminPage.getByText(excess!.lookupCode!, { exact: false }).first()).toBeVisible();
         await expect(adminPage.getByText(/Thu thừa \(cần hoàn\)|Thu thừa sau khi đơn đã ghi nhận đủ/).first()).toBeVisible();
 
         const payment1RefundBtn = adminPage
@@ -151,8 +155,16 @@ test.describe("AC-25 BS 14 khoản thu thừa từ thanh toán nhiều lần", (
         const dialog = adminPage.getByRole("dialog");
         await expect(dialog).toBeVisible();
         await expect(dialog.getByText("Khoản thu thừa cần hoàn trả").first()).toBeVisible();
-        await dialog.getByLabel(/Xác nhận đây là lỗi hệ thống/).check();
+        const summary = await adminCtx.request.get(`${ADMIN_URL}/api/v1/admin/orders/${encodeURIComponent(orderCode)}/payments/${excess!.id}/refund-decisions`);
+        expect(summary.status()).toBe(200);
+        const source = await summary.json() as {paymentId: string; claims: {id: string; sourceType: string; sourceCaseId: string}[]};
+        expect(source.paymentId).toBe(excess!.id);
+        const claims = source.claims.filter(c => c.sourceType === "EXCESS_COLLECTION" && c.sourceCaseId === excess!.id);
+        expect(claims).toHaveLength(1);
+        await dialog.getByLabel("Căn cứ đã đối chiếu").selectOption(claims[0]!.id);
         await dialog.getByLabel(/Lý do hoàn tiền/).fill("Hoan rieng khoan thu thua giao dich lan 1 theo BS 14");
+        await dialog.getByRole("button", { name: "Kiểm tra quyết định" }).click();
+        await expect(dialog.getByText("Xác nhận gửi lệnh hoàn tới cổng")).toBeVisible();
         await dialog.getByRole("button", { name: "Gửi yêu cầu hoàn tiền" }).click();
         await expect(dialog).toBeHidden({ timeout: 15_000 });
 

@@ -149,6 +149,9 @@ public class Attempt {
     @Column(name = "fault_flag")
     private String faultFlag;
 
+    @Column(name = "fault_evidence_id")
+    private UUID faultEvidenceId;
+
     @Column(name = "fault_reason")
     private String faultReason;
 
@@ -356,12 +359,13 @@ public class Attempt {
     }
 
     /** Marks an attempt with a system fault flag and reason while preserving closed scores/results (LT F20, AC-13). */
-    public void markFault(String faultFlag, String faultReason, Instant now) {
+    public void markFault(String faultFlag, String faultReason, UUID evidenceId, Instant now) {
         if (faultFlag == null || faultFlag.isBlank()) {
             throw new IllegalArgumentException("faultFlag must not be blank");
         }
         this.faultFlag = faultFlag.trim();
         this.faultReason = faultReason;
+        this.faultEvidenceId = Objects.requireNonNull(evidenceId);
         this.updatedAt = Objects.requireNonNull(now, "now must not be null");
     }
 
@@ -551,6 +555,8 @@ public class Attempt {
     public String getGradingError() {
         return gradingError;
     }
+
+    public UUID getFaultEvidenceId() { return faultEvidenceId; }
 
     public String getFaultFlag() {
         return faultFlag;

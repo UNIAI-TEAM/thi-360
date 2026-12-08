@@ -18,8 +18,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.fulfillment.application.FulfillmentService;
-import vn.unicom.thi360.commerce.order.domain.OrderState;
-import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 
@@ -51,8 +49,7 @@ class FulfillmentConcurrencyIT extends AbstractIntegrationTest {
     void concurrentFulfillCallsGrantAndQueueMailExactlyOnce() throws Exception {
         var buyer = fixtures.createLearner(true, "vi");
         var product = fixtures.insertOnSaleProduct("HSA", 200_000L, 5);
-        var order = fixtures.insertStubOrder(
-                buyer, product, OrderState.PAID, PaymentMethod.VNPAY, 200_000L, null, Instant.now());
+        var order = fixtures.insertPaidOrder(buyer, product, 200_000L, Instant.now());
 
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);

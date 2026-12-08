@@ -101,8 +101,8 @@ describe("resolveBreadcrumb", () => {
 });
 
 describe("NAVIGATION của đợt 1", () => {
-  it("có đủ sáu nhóm Tổng quan, Người dùng, Nội dung, Thương mại, Học viên, Hệ thống và mục Cấu hình chung", () => {
-    expect(NAVIGATION.map((g) => g.id)).toEqual(["overview", "users", "content", "commerce", "learners", "system"]);
+  it("giữ thứ tự nhóm hiện có, thêm Vận hành trước Hệ thống", () => {
+    expect(NAVIGATION.map((g) => g.id)).toEqual(["overview", "users", "content", "commerce", "learners", "operations", "system"]);
     const contentGroup = NAVIGATION.find((g) => g.id === "content");
     expect(contentGroup?.items).toEqual(
       expect.arrayContaining([
@@ -302,5 +302,31 @@ describe("menu của đợt 3 (FA-1 & FA-4)", () => {
     const groups = filterNavigation(NAVIGATION, granted, ["attempts"]);
     expect(idsOf(groups, "commerce")).toEqual(["promotions", "orders", "bundles"]);
     expect(idsOf(groups, "learners")).toBeUndefined();
+  });
+});
+
+describe("operations entry points", () => {
+  it.each([
+    ["desk", "/support", "SUPPORT.VIEW", "operations"],
+    ["reports", "/reports", "REPORT.VIEW", "operations"],
+    ["journal", "/audit", "AUDIT.VIEW", "system"],
+  ] as const)("%s requires a reachable destination, current scope and read permission", (id, href, read, group) => {
+    const all = NAVIGATION.flatMap((section) => section.items);
+    const entry = all.find((item) => item.id === id);
+    expect(entry).toMatchObject({ href, permission: read });
+    const granted = new Set([read]);
+    expect(shortcutItems(NAVIGATION, granted).some((item) => item.id === id)).toBe(false);
+    expect(resolveBreadcrumb(NAVIGATION, href)).toBeNull();
+
+    const available = { entries: new Set([id]), permissions: granted };
+    const visible = filterNavigation(NAVIGATION, granted, [], available.entries);
+    expect(shortcutItems(NAVIGATION, granted, available.entries)).toContain(entry);
+    expect(visible.find((section) => section.id === group)?.items).toContain(entry);
+    expect(resolveBreadcrumb(visible, href, available)?.item).toBe(entry);
+    expect(resolveBreadcrumb(NAVIGATION, href, { ...available, permissions: new Set() })).toBeNull();
+    expect(filterNavigation(NAVIGATION, new Set([read.replace("VIEW", "MODIFY")]), [], available.entries)
+      .flatMap((section) => section.items)).not.toContain(entry);
+    expect(filterNavigation(NAVIGATION, new Set(), [], available.entries)
+      .flatMap((section) => section.items)).not.toContain(entry);
   });
 });

@@ -36,6 +36,7 @@ class QuestionImportCommitIT extends AbstractIntegrationTest {
     private static final String URL = "/api/v1/admin/question-imports/uploads";
     @Autowired private ObjectMapper mapper;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private vn.unicom.thi360.shared.outbox.OutboxRelay eventRelay;
     @Autowired private ObjectStorage storage;
     @MockitoSpyBean private AuditRecorder audit;
     @Autowired private StringRedisTemplate redisTemplate;
@@ -98,6 +99,13 @@ class QuestionImportCommitIT extends AbstractIntegrationTest {
         verify(audit, times(1)).record(argThat(event -> "QUESTION.IMPORT".equals(event.action())
                 && Integer.valueOf(1).equals(event.after().get("createdCount"))
                 && !event.after().toString().contains("<")));
+        while (eventRelay.relayBatch(500) > 0) {}
+        UUID importId = jdbc.queryForObject("SELECT import_id FROM questionbank.question_import_upload WHERE id=?",
+                UUID.class, id);
+        assertThat(jdbc.queryForList("""
+                SELECT e.id FROM audit.operation_transition t JOIN audit.audit_event e ON e.id=t.event_id
+                WHERE t.target_id=? AND e.actor_id=? AND t.transition_key=? AND e.after->>'createdCount'='1'
+                """, UUID.class, importId, actor, "QUESTION.IMPORT:" + importId)).hasSize(1);
     }
 
     @Test

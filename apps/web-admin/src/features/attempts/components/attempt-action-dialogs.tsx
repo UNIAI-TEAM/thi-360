@@ -83,6 +83,7 @@ function FaultDialogBody({
   const isOpen = attempt.state === "IN_PROGRESS";
 
   async function handleConfirm() {
+    if (!attempt.faultEvidenceId) return;
     const trimmed = reason.trim();
     if (!trimmed) {
       setConfirmedEmpty(true);
@@ -91,7 +92,7 @@ function FaultDialogBody({
     }
     setSubmitError(null);
     try {
-      await faultMutation.mutateAsync({ reason: trimmed });
+      await faultMutation.mutateAsync({ reason: trimmed, evidenceId: attempt.faultEvidenceId });
       notify.success(t("successToast", { code: attemptCode }));
       onSuccess();
       onClose();
@@ -129,6 +130,10 @@ function FaultDialogBody({
               </dd>
             </div>
           )}
+          <div className="flex flex-col gap-0.5">
+            <dt className="text-caption text-text-muted">{t("evidenceLabel")}</dt>
+            <dd className="m-0 break-all font-mono text-caption">{attempt.faultEvidenceId}</dd>
+          </div>
           {failedParts.length > 0 && (
             <div className="flex flex-col gap-0.5">
               <dt className="text-caption text-text-muted">{t("failedPartLabel")}</dt>

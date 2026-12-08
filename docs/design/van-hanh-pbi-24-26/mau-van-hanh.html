@@ -1,0 +1,835 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Bàn vận hành · Thi 360 · Mẫu PBI 24–26</title>
+<style>
+:root{color-scheme:light;--page:#f7f8f9;--surface:#fff;--subtle:#f1f2f4;--line:#e8e8ec;--text:#11181c;--secondary:#3a3a42;--muted:#6b6b72;--green:#047857;--green-dark:#064e3b;--selected:#ecfdf5;--focus:#059669;--amber:#8d460b;--amber-bg:#fffbeb;--red:#b91c1c;--red-bg:#fef2f2;--info:#0e677d;--info-bg:#ecfeff;--s1:.25rem;--s2:.5rem;--s3:.75rem;--s4:1rem;--s5:1.25rem;--s6:1.5rem;--s8:2rem;--r1:.5rem;--r2:.625rem;--r3:.75rem;--r4:1rem;--pill:999px;--label:.875rem;--caption:.78125rem;--heading:1.375rem;--title:1.125rem;--big:1.75rem}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--page);color:var(--text);font:400 var(--label)/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
+h1,h2,h3,p{margin:0}
+h1{font-size:var(--heading);line-height:1.35;letter-spacing:-.025em}
+h2{font-size:var(--title);line-height:1.4;letter-spacing:-.012em}
+h3{font-size:1rem;line-height:1.45}
+button,input,select,textarea{font:inherit}
+input,select,textarea{inline-size:100%;min-inline-size:0;border:1px solid #85858d;border-radius:var(--r2);background:var(--surface);color:var(--text);padding:var(--s2) var(--s3);min-block-size:2.5rem}
+input[type=file]{border-style:dashed}
+textarea{resize:vertical}
+label{display:block;font-weight:650;margin-block-end:var(--s1)}
+small,.small{font-size:var(--caption)}
+a{color:var(--green);text-underline-offset:.2em}
+:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+[tabindex="-1"]{scroll-margin-block-start:var(--s4)}
+.icon{inline-size:1.125rem;block-size:1.125rem;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.muted{color:var(--muted)}
+.kicker{font-size:var(--caption);font-weight:750;text-transform:uppercase;letter-spacing:.09em;color:var(--green)}
+.mono,td,.metric strong{font-variant-numeric:tabular-nums}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:var(--caption);font-weight:650}
+.sr{position:absolute;inline-size:1px;block-size:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.skip{position:absolute;inset:var(--s3) auto auto var(--s3);z-index:5;background:var(--surface);padding:var(--s3)}
+.skip:not(:focus){transform:translateY(-200%)}
+.shell{display:grid;grid-template-columns:15.5rem minmax(0,1fr);min-block-size:100vh}
+.side{display:flex;flex-direction:column;gap:var(--s6);background:var(--surface);border-inline-end:1px solid var(--line);padding:0 var(--s4) var(--s4)}
+.brand{min-block-size:3.5rem;display:flex;align-items:center;gap:var(--s3);padding-inline:var(--s2);white-space:nowrap;color:var(--green-dark);font-size:1.125rem;font-weight:800;letter-spacing:-.03em}
+.brand-mark{display:grid;place-items:center;inline-size:2.125rem;block-size:2.125rem;border-radius:var(--r2);background:var(--green);color:#fff}
+.brand-mark .icon{inline-size:1.375rem;block-size:1.375rem;stroke-width:1.9}
+.nav{display:grid;gap:var(--s1)}
+.nav .kicker{color:var(--muted);margin:0 var(--s2) var(--s1)}
+.nav a,.menu-links a{display:flex;align-items:center;gap:var(--s2);text-decoration:none;color:var(--secondary);padding:var(--s2) var(--s3);min-block-size:2.5rem;border-radius:var(--r1);font-weight:625}
+.nav a:hover,.menu-links a:hover{background:var(--subtle)}
+.nav a[aria-current],.menu-links a[aria-current]{color:var(--green);background:var(--selected);box-shadow:inset 3px 0 var(--focus)}
+.nav .split{margin-block-start:var(--s5)}
+.side-note{margin-block-start:auto;border-block-start:1px solid var(--line);padding:var(--s4) var(--s2) var(--s2);color:var(--muted);font-size:var(--caption)}
+.side-note strong{display:block;color:var(--text);font-size:var(--label);margin-block-end:var(--s1)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);min-block-size:3.5rem;padding:var(--s2) var(--s6);background:var(--surface);border-block-end:1px solid var(--line)}
+.top-left,.identity,.cluster{display:flex;align-items:center;gap:var(--s3);min-inline-size:0}
+.cluster{flex-wrap:wrap}
+.crumb{display:flex;align-items:center;gap:var(--s2);color:var(--muted);font-size:var(--caption)}
+.crumb strong{color:var(--text)}
+.avatar{display:grid;place-items:center;border-radius:50%;inline-size:2rem;block-size:2rem;background:var(--selected);color:var(--green);font-size:var(--caption);font-weight:800}
+.top .mobile-menu{display:none}
+main{padding:var(--s6);max-inline-size:86rem;margin-inline:auto}
+main>section{display:grid;gap:var(--s5)}
+.page-head,.panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s3);flex-wrap:wrap}
+.page-head p:not(.kicker),.panel-head p{margin-block-start:var(--s1)}
+.introline{display:flex;align-items:center;gap:var(--s2);margin-block-end:var(--s1)}
+.meta{color:var(--muted);font-size:var(--caption)}
+.btn,.link-btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);max-inline-size:100%;min-block-size:2.5rem;text-decoration:none;border-radius:var(--r2);padding:var(--s2) var(--s3);border:1px solid #85858d;background:var(--surface);color:var(--secondary);font-weight:675;text-align:center;cursor:pointer}
+.btn:hover,.link-btn:hover{background:var(--subtle)}
+.primary{color:#fff;background:var(--green);border-color:var(--green)}
+.primary:hover{background:var(--green-dark)}
+.ghost{border-color:transparent;background:transparent}
+.text-link{display:inline-flex;align-items:center;gap:var(--s1);min-block-size:2.25rem;font-weight:700}
+.badge{display:inline-flex;align-items:center;gap:.375rem;padding:.1875rem .625rem;border-radius:var(--pill);font-size:var(--caption);font-weight:700;line-height:1.45;background:var(--subtle);color:var(--secondary)}
+.badge:before{content:"";inline-size:.375rem;block-size:.375rem;background:currentColor;border-radius:50%;flex:none}
+.good{background:var(--selected);color:var(--green)}
+.warn{background:var(--amber-bg);color:var(--amber)}
+.bad{background:var(--red-bg);color:var(--red)}
+.info{background:var(--info-bg);color:var(--info)}
+.notice{display:flex;align-items:flex-start;gap:var(--s3);padding:var(--s3) var(--s4);border-radius:var(--r3);background:var(--selected);border:1px solid #c7e6d6;color:var(--green-dark)}
+.notice .icon{margin-block-start:2px}
+.notice.warn{background:var(--amber-bg);border-color:#f1dbac;color:var(--amber)}
+.notice.bad{background:var(--red-bg);border-color:#efc7c7;color:var(--red)}
+.panel{min-inline-size:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r3)}
+.pad,.panel-head,.panel-foot{padding:var(--s4) var(--s5)}
+.stack{display:grid;gap:var(--s4);align-content:start}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s3)}
+.metric{padding:var(--s4) var(--s5);display:grid;align-content:start;gap:var(--s1)}
+.metric-label{display:flex;justify-content:space-between;gap:var(--s2);align-items:center;font-weight:700;color:var(--secondary)}
+.metric-emblem{display:grid;place-items:center;border-radius:var(--r1);inline-size:2rem;block-size:2rem;flex:none}
+.metric strong{font-size:var(--big);line-height:1.25;letter-spacing:-.045em}
+.metric small{color:var(--muted)}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:var(--s3);align-items:end}
+.form-grid>div{min-inline-size:0}
+.filter-band{border-block-start:1px solid var(--line);border-block-end:1px solid var(--line);background:#fbfcfc}
+.helper{color:var(--muted);font-size:var(--caption);margin-block-start:var(--s1)}
+.table-zone{max-inline-size:100%;overflow:auto}
+.queue-cards{display:none;list-style:none;margin:0;padding:0}
+.queue-cards li{display:grid;gap:var(--s2);padding:var(--s3) var(--s4);border-block-end:1px solid var(--line)}
+.queue-cards .text-link{min-block-size:2rem}
+table{border-collapse:separate;border-spacing:0;inline-size:100%;text-align:start}
+th,td{text-align:start;vertical-align:middle;padding:var(--s2) var(--s3);border-block-end:1px solid var(--line)}
+tr>*:first-child{padding-inline-start:var(--s5)}
+tr>*:last-child{padding-inline-end:var(--s5)}
+thead th{background:var(--subtle);color:var(--secondary);font-size:var(--caption)}
+tbody tr:hover{background:#fbfcfc}
+th[scope=row]{font-weight:650}
+td .meta,th .meta{display:block;font-weight:400}
+.pager{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:var(--s2)}
+.two{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:var(--s4);align-items:start}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3);margin:0}
+.facts>div{border-block-start:1px solid var(--line);padding-block-start:var(--s2)}
+dt{color:var(--muted);font-size:var(--caption)}
+dd{margin:0;font-weight:650}
+.timeline{list-style:none;margin:0;padding:0}
+.timeline li{position:relative;padding:0 0 var(--s4) var(--s5);margin-inline-start:.375rem;border-inline-start:1px solid #a7cdbb}
+.timeline li:last-child{padding-block-end:0;border-inline-color:transparent}
+.timeline li:before{content:"";position:absolute;inset-inline-start:-.35rem;inset-block-start:.375rem;inline-size:.625rem;block-size:.625rem;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px var(--selected)}
+.timeline li p{margin-block-start:var(--s1)}
+.spread{display:flex;justify-content:space-between;flex-wrap:wrap;gap:var(--s3);align-items:center}
+.empty{padding:var(--s5);color:var(--muted)}
+.actions{display:flex;flex-wrap:wrap;gap:var(--s2)}
+.trace-chain{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s2);padding:0;margin:0;list-style:none}
+.trace-chain li{position:relative;border:1px solid #c7e6d6;border-radius:var(--r2);background:var(--selected);padding:var(--s3)}
+.trace-chain span{display:block;color:var(--green-dark);font-size:var(--caption)}
+.trace-chain strong{display:block;margin-block-start:var(--s1)}
+.group-list{margin:0;padding-inline-start:1.25rem;color:var(--secondary)}
+.group-list li+li{margin-block-start:var(--s1)}
+.student-wrap{inline-size:100%;margin-inline:auto}
+.student-wrap.phone{max-inline-size:24.375rem;border:1px solid var(--line);border-radius:var(--r4);background:var(--surface);padding:var(--s3)}
+.student-hero{padding:var(--s5);background:var(--green-dark);color:#fff;border-radius:var(--r3);display:grid;gap:var(--s1)}
+.student-hero .kicker{color:#a7e3c2}
+.student-hero h2{font-size:1.4rem}
+.student-hero p{max-inline-size:55ch}
+.student-form{display:grid;gap:var(--s4)}
+.student-wrap.phone .two{grid-template-columns:1fr}
+.student-wrap.phone :is(input,textarea,select){font-size:1rem}
+button[aria-pressed=true]{border-color:var(--green);background:var(--selected);color:var(--green)}
+.status:empty,.error:empty{display:none}
+.error{color:var(--red);font-weight:650}
+[aria-invalid=true]{border-color:var(--red)}
+dialog{border:1px solid var(--line);inline-size:min(43rem,calc(100% - 2rem));max-block-size:calc(100% - 2rem);border-radius:var(--r4);padding:0;color:var(--text);overscroll-behavior:contain;box-shadow:0 24px 75px #11181c30}
+dialog::backdrop{background:#11181c85}
+dialog header,dialog footer{background:var(--surface);position:sticky;z-index:1;padding:var(--s4) var(--s5)}
+dialog header{inset-block-start:0;border-block-end:1px solid var(--line)}
+dialog footer{inset-block-end:0;border-block-start:1px solid var(--line);display:flex;justify-content:flex-end}
+dialog .pad{padding-block:var(--s5)}
+details summary{cursor:pointer;font-weight:700;color:var(--green);padding-block:var(--s2)}
+details>p,details>ul{margin-block-start:var(--s2)}
+@media (max-width:63.99rem){
+  .shell{display:block}.side{display:none}.top .mobile-menu{display:inline-flex}.menu-links{display:grid;gap:var(--s2)}
+  #menu-dialog{inline-size:min(18rem,calc(100% - 2rem));block-size:100%;max-block-size:100%;margin:0 auto 0 0;border-radius:0 var(--r4) var(--r4) 0}
+}
+@media (max-width:48rem){
+  .two{grid-template-columns:1fr}.trace-chain{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:39.99rem){
+  main,.top{padding:var(--s4)}.crumb-prefix,.identity .avatar{display:none}.top{gap:var(--s2)}.top-left{gap:var(--s2)}
+  .top .badge{max-inline-size:8.5rem}.pad,.panel-head,.panel-foot{padding:var(--s4)}
+  .metrics{grid-template-columns:1fr;gap:var(--s2)}.metric{grid-template-columns:minmax(0,1fr) auto;gap:var(--s1) var(--s3);align-items:center}.metric-label{justify-content:flex-start}.metric strong{grid-column:2;grid-row:1}.metric small{grid-row:2;grid-column:1 / -1}.metric-emblem{inline-size:1.5rem;block-size:1.5rem}.metric-emblem .icon{inline-size:1rem;block-size:1rem}
+  .student-wrap :is(input,textarea,select){font-size:1rem}
+  .table-zone table{min-inline-size:35rem}
+  #queue-table-wrap{display:none}.queue-cards{display:block}
+}
+@media (pointer:coarse),(max-width:39.99rem){
+  :is(.btn,.link-btn,input,select,summary,.text-link,.menu-links a){min-block-size:2.75rem}
+  .student-wrap :is(.btn,.link-btn,input,select,textarea){min-block-size:3rem}
+}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
+<symbol id="i-brand" viewBox="0 0 24 24"><path d="m3 12 4-7h10l4 7-4 7H7zM8 12l3 3 5-6"/></symbol>
+<symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 5h16v13H4zM4 12h4l2 3h4l2-3h4"/></symbol>
+<symbol id="i-report" viewBox="0 0 24 24"><path d="M4 4v16h16M8 16v-4m5 4V8m5 8V5"/></symbol>
+<symbol id="i-audit" viewBox="0 0 24 24"><path d="M8 5h8m-7-2h6v4H9zM7 5H5v16h14V5h-2m-8 7h6m-6 4h6"/></symbol>
+<symbol id="i-student" viewBox="0 0 24 24"><path d="m2 9 10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5m4-2v7"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></symbol>
+<symbol id="i-time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+</svg>
+<a class="skip" href="#main">Đến nội dung chính</a>
+<div class="shell">
+<aside class="side">
+<div class="brand"><span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-brand"/></svg></span>Thi 360</div>
+<nav class="nav" aria-label="Điều hướng chính" id="desktop-links"></nav>
+<div class="side-note"><strong>Hồ sơ thiết kế</strong>PBI 24–26 · UNI-3010<br>Phiên bản minh họa ngoại tuyến</div>
+</aside>
+<div class="workspace">
+<header class="top">
+<div class="top-left">
+<button type="button" class="btn ghost mobile-menu" id="open-menu" aria-label="Mở menu điều hướng" aria-haspopup="dialog" aria-controls="menu-dialog" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
+<div class="crumb"><span class="crumb-prefix">Bàn vận hành <span aria-hidden="true">/</span></span><strong id="crumb">Hàng chờ hỗ trợ</strong></div>
+</div>
+<div class="identity"><span class="badge good">Bản minh họa</span><span class="avatar" aria-hidden="true">360</span></div>
+</header>
+<main id="main" tabindex="-1">
+<noscript><p class="notice">Bật JavaScript để walkthrough hoạt động. Tệp không cần mạng.</p></noscript>
+<section id="view-queue" aria-labelledby="queue-title">
+<header class="page-head">
+<div><p class="kicker">Vận hành · PBI 24</p><h1 id="queue-title" tabindex="-1">Hàng chờ hỗ trợ</h1><p class="muted">Theo dõi yêu cầu, đối chiếu dữ liệu và chọn hướng xử lý.</p></div>
+<a class="link-btn" href="#hoc-vien">Xem phía học viên <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+</header>
+<div class="metrics" id="queue-metrics" aria-label="Tổng số yêu cầu theo trạng thái"></div>
+<div class="panel">
+<div class="panel-head"><div><h2 id="queue-table-title">Danh sách yêu cầu</h2><p class="meta">Trạng thái và mã hồ sơ dùng thử · 03/12/2026</p></div></div>
+<search class="pad filter-band" aria-label="Lọc yêu cầu">
+<form class="form-grid" id="queue-filter" method="get" action="" aria-labelledby="queue-table-title">
+<div><label for="queue-search">Mã yêu cầu, tài khoản</label><input type="search" id="queue-search" name="query" placeholder="VD: HT-1042" autocomplete="off" spellcheck="false"></div>
+<div><label for="queue-kind">Loại vấn đề</label><select id="queue-kind" name="kind"><option value="">Tất cả loại</option><option>Thanh toán</option><option>Lượt thi</option><option>AI</option><option>Nội dung</option></select></div>
+<div><label for="queue-owner">Người xử lý</label><select id="queue-owner" name="owner"><option value="">Tất cả</option><option>Nhóm vận hành</option><option>Nhóm nội dung</option><option>Chưa phân công</option></select></div>
+<div><label for="queue-status">Trạng thái</label><select id="queue-status" name="status"><option value="">Tất cả trạng thái</option><option>Mới</option><option>Đang xử lý</option><option>Đã xử lý</option></select></div>
+<div><label for="queue-date">Ngày tiếp nhận</label><select id="queue-date" name="day"><option value="">Mọi ngày</option><option value="03">03/12/2026</option><option value="02">02/12/2026</option></select></div>
+<div class="actions"><button type="submit" class="btn primary">Áp dụng</button><button type="button" class="btn" data-reset>Xóa lọc</button></div>
+</form>
+</search>
+<div id="queue-table-wrap" class="table-zone" role="region" aria-labelledby="queue-table-title" tabindex="0">
+<table><caption class="sr">Yêu cầu hỗ trợ phù hợp bộ lọc</caption>
+<thead><tr><th scope="col">Yêu cầu</th><th scope="col">Tài khoản</th><th scope="col">Người xử lý</th><th scope="col">Trạng thái</th><th scope="col">Tiếp nhận (UTC+7)</th></tr></thead><tbody id="queue-rows"></tbody></table>
+</div>
+<ul id="queue-cards" class="queue-cards" aria-labelledby="queue-table-title"></ul>
+<div id="queue-empty" class="empty" hidden>Không có yêu cầu phù hợp. Hãy xóa bộ lọc hoặc thử mã khác.</div>
+<div class="panel-foot pager"><span class="meta" id="queue-count" role="status"></span><span class="meta">Sắp theo thời điểm tiếp nhận mới nhất</span></div>
+</div>
+<div class="notice"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><div><strong>Chỉ để duyệt thiết kế.</strong> Mọi dữ liệu đều hư cấu; thao tác trong mẫu không gửi yêu cầu, đổi quyền hay di chuyển tiền.</div></div>
+</section>
+<section id="view-case" aria-labelledby="case-title" hidden>
+<header class="page-head">
+<div><a class="text-link" href="#ho-tro">← Danh sách yêu cầu</a><div class="cluster"><h1 tabindex="-1" id="case-title"></h1><span id="case-status" class="badge"></span></div><p class="muted" id="case-meta"></p></div>
+</header>
+<div class="two">
+<div class="panel pad stack">
+<h2>Trao đổi và kết quả đối chiếu</h2>
+<ol class="timeline" id="case-timeline"></ol>
+</div>
+<div class="stack">
+<div class="panel pad stack">
+<h2>Dữ liệu liên quan</h2>
+<dl class="facts" id="case-facts"></dl>
+<a id="case-trace" class="text-link" href="#vet/TT-2401">Mở vết đối chiếu <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+</div>
+<div class="panel pad stack">
+<h2>Bước xử lý</h2>
+<p class="muted" id="case-advice"></p>
+<div>
+<label for="case-action">Chọn hướng xem trước</label><select id="case-action"></select>
+</div>
+<div><button type="button" class="btn primary" id="open-action" aria-haspopup="dialog">Xem tóm tắt xử lý</button></div>
+</div>
+</div>
+</div>
+</section>
+<section id="view-reports" aria-labelledby="report-title" hidden>
+<header class="page-head">
+<div><p class="kicker">Vận hành · PBI 25</p><h1 tabindex="-1" id="report-title">Báo cáo và đối soát</h1><p class="muted">Đối chiếu tổng thu, tổng hoàn và số ròng với giao dịch xác nhận.</p></div>
+<button class="btn primary" type="button" id="open-export" aria-haspopup="dialog">Xem trước bản xuất</button>
+</header>
+<div class="panel">
+<div class="panel-head"><div><h2 id="report-filter-title">Phạm vi báo cáo</h2><p class="meta">Cập nhật mẫu: 03/12/2026, 11:00 (UTC+7) · Chỉ có một kỳ thi và một phiên bản trong tập mẫu.</p></div></div>
+<search class="pad filter-band" aria-label="Lọc báo cáo"><form id="report-filter" class="form-grid" method="get" action="" aria-labelledby="report-filter-title">
+<div><label for="report-example">Ví dụ đối soát</label><select name="example" id="report-example"><option value="orders">Các đơn đã thanh toán</option><option value="excess">Một đơn có thu dư và hoàn dư</option></select></div>
+<div><label for="report-date">Khoảng thời gian</label><select name="date" id="report-date"><option value="all">01–03/12/2026</option><option value="01">01/12/2026</option><option value="03">03/12/2026</option><option value="02">02/12/2026</option></select></div>
+<div><label for="report-platform">Nền tảng đặt đơn</label><select name="platform" id="report-platform"><option value="">Mọi nền tảng</option><option>Web</option><option>Ứng dụng</option></select></div>
+<div class="actions"><button class="btn primary" type="submit">Áp dụng</button><button class="btn" type="button" data-reset>Xóa lọc</button></div>
+</form></search>
+<div class="panel-foot"><p id="report-scope" class="meta" role="status"></p></div>
+</div>
+<div class="metrics" id="report-metrics" aria-label="Số liệu doanh thu"></div>
+<div class="panel">
+<div class="panel-head"><div><h2 id="reconcile-title">Giao dịch đối soát</h2><p class="meta" id="reconcile-subtitle"></p></div></div>
+<div class="table-zone" role="region" aria-labelledby="reconcile-title" tabindex="0" id="report-table-wrap">
+<table><caption class="sr">Dòng tiền xác nhận trong phạm vi đang xem</caption><thead><tr><th scope="col">Giao dịch</th><th scope="col">Đơn hàng</th><th scope="col">Loại dòng tiền</th><th scope="col">Xác nhận (UTC+7)</th><th scope="col">Số tiền</th></tr></thead><tbody id="report-rows"></tbody></table>
+</div>
+<div id="report-empty" class="empty" hidden>Không có giao dịch xác nhận trong phạm vi này.</div>
+</div>
+<div class="two">
+<div class="panel pad stack">
+<h2>Định nghĩa cho số đang xem</h2>
+<dl class="facts"><div><dt>Người mua duy nhất</dt><dd id="buyer-count"></dd></div><div><dt>Đơn thu đã xác nhận</dt><dd id="order-count"></dd></div></dl>
+<ul class="group-list"><li>Người mua và đơn được đếm theo ngày xác nhận khoản thu chính của đơn, độc lập với ngày cấp quyền và ngày dòng tiền. Thu dư và hoàn không tạo người mua hay đơn mới.</li><li>Số ròng = thực thu trừ hoàn đã xác nhận. Đơn chưa xác nhận và yêu cầu hoàn đang chờ không được tính.</li></ul><p class="meta">Chọn ví dụ “Một đơn có thu dư và hoàn dư”, rồi lọc từng ngày: ngày 1 có khoản mua; ngày 2 có tiền thu dư, không thêm người mua; ngày 3 có hoàn dư, số ròng ngày đó âm. Bản xem trước xuất dùng đúng ví dụ và ngày đã áp dụng.</p>
+</div>
+<div class="panel pad">
+<h2>Các nhóm chỉ số còn lại</h2>
+<details><summary>Xem quy tắc tổng hợp</summary><ul class="group-list">
+<li>Tách quyền đã cấp và lượt bắt đầu, hoàn thành, lỗi kỹ thuật. Loại lượt xem trước, dữ liệu thử và lần xử lý lặp khỏi chỉ số sử dụng thật.</li>
+<li>Điểm phân theo bài, phần, môn và thang điểm. Chủ đề cần củng cố dùng phân loại tại snapshot theo FR-15.</li>
+<li>Tách tác vụ AI thành công và thất bại; lỗi AI không làm mất thống kê thi. Yêu cầu hỗ trợ có nhóm riêng.</li>
+</ul></details>
+</div>
+</div>
+</section>
+<section id="view-audit" aria-labelledby="audit-title" hidden>
+<header class="page-head">
+<div><p class="kicker">Vận hành · PBI 26</p><h1 tabindex="-1" id="audit-title">Nhật ký vận hành</h1><p class="muted">Tra cứu sự kiện và mở chuỗi liên kết đến đơn, quyền và lượt thi.</p></div>
+</header>
+<div class="panel">
+<div class="panel-head"><h2 id="audit-filter-title">Điều kiện tra cứu</h2></div>
+<search class="pad filter-band" aria-label="Tìm sự kiện"><form id="audit-filter" class="form-grid" method="get" action="" aria-labelledby="audit-filter-title">
+<div><label for="audit-query">Mã đối tượng / tài khoản</label><input id="audit-query" name="query" type="search" placeholder="VD: TT-2401 hoặc LT-2304" spellcheck="false" autocomplete="off"></div>
+<div><label for="audit-kind">Nguồn sự kiện</label><select id="audit-kind" name="actor"><option value="">Tất cả nguồn</option><option>Tự động</option><option>Quản trị viên</option></select></div>
+<div><label for="audit-scope">Quyền mô phỏng</label><select id="audit-scope" name="scope"><option value="allowed">Có quyền xem chi tiết</option><option value="denied">Thiếu quyền xem chi tiết</option></select></div>
+<div class="actions"><button type="submit" class="btn primary">Tra cứu</button><button type="button" class="btn" data-reset>Xóa lọc</button></div>
+</form></search>
+<div class="panel-foot meta" role="status" id="audit-count"></div>
+</div>
+<div id="audit-denied" class="notice bad" hidden><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><div><strong>Không có quyền xem nhật ký chi tiết.</strong><p>Hệ thống thật phải kiểm quyền trước khi truy vấn. Mẫu không hiển thị sự kiện, số kết quả hoặc dữ liệu liên quan ở nhánh này.</p></div></div>
+<div id="audit-results" class="panel">
+<div class="panel-head"><h2 id="audit-results-title">Sự kiện khớp trực tiếp</h2><span class="badge">Chỉ đọc</span></div>
+<div id="audit-table-wrap" class="table-zone" role="region" aria-labelledby="audit-results-title" tabindex="0">
+<table><caption class="sr">Sự kiện nhật ký ở phạm vi hiện tại</caption><thead><tr><th scope="col">Sự kiện</th><th scope="col">Đối tượng</th><th scope="col">Người / dịch vụ</th><th scope="col">Kết quả</th><th scope="col">Giờ máy chủ (UTC+7)</th></tr></thead><tbody id="audit-rows"></tbody></table>
+</div>
+<p id="audit-empty" class="empty" hidden>Không tìm thấy sự kiện. Kiểm tra lại mã hoặc nguồn sự kiện.</p>
+</div>
+</section>
+<section id="view-trace" aria-labelledby="trace-title" hidden>
+<header class="page-head">
+<div><a class="text-link" href="#nhat-ky">← Nhật ký vận hành</a><h1 id="trace-title" tabindex="-1">Chi tiết vết đối chiếu</h1><p class="muted" id="trace-subtitle"></p></div>
+</header>
+<div id="trace-denied" class="notice bad" hidden>Không có quyền xem chi tiết. <a href="#nhat-ky">Về điều kiện tra cứu</a></div>
+<div id="trace-detail" class="stack">
+<div class="panel pad stack"><h2>Đối tượng được liên kết</h2><ol class="trace-chain" id="trace-chain"></ol></div>
+<div class="two">
+<div class="panel pad stack"><h2>Dòng sự kiện</h2><ol class="timeline" id="trace-timeline"></ol></div>
+<div class="panel pad stack"><h2>Tham chiếu được phép</h2><dl class="facts" id="trace-facts"></dl><p class="meta">Nhật ký chỉ đọc; không chứa mật khẩu, token, khóa tích hợp hay dữ liệu thẻ.</p></div>
+</div>
+</div>
+</section>
+<section id="view-student" aria-labelledby="student-title" hidden>
+<header class="page-head">
+<div><p class="kicker">Cổng học viên · PBI 24</p><h1 id="student-title" tabindex="-1">Hỗ trợ cho học viên</h1><p class="muted">Mở yêu cầu và theo dõi phản hồi từ tài khoản của mình.</p></div>
+<div class="actions" role="group" aria-label="Khung minh họa"><button type="button" class="btn" id="show-web" aria-pressed="true">Web</button><button type="button" class="btn" id="show-phone" aria-pressed="false">App điện thoại</button></div>
+</header>
+<div class="student-wrap stack" id="student-wrap">
+<div class="student-hero">
+<p class="kicker">Trợ giúp · Tài khoản mẫu HV-07</p>
+<h2>Bạn cần giúp gì?</h2>
+<p>Gửi vấn đề gặp phải khi thanh toán, thi hoặc dùng AI. Bạn có thể quay lại đây để xem tiến độ.</p>
+</div>
+<div class="two">
+<div class="panel pad stack">
+<div class="spread"><h2 id="student-form-title">Gửi yêu cầu</h2><button type="button" class="btn" id="fill-sample">Điền ví dụ</button></div>
+<p class="meta">Chỉ nhập dữ liệu giả. Không nhập mật khẩu, mã OTP hoặc thông tin thẻ.</p>
+<form id="student-form" class="student-form" method="post" action="" aria-labelledby="student-form-title">
+<div><label for="student-kind">Loại vấn đề (bắt buộc)</label><select id="student-kind" name="kind" required><option value="">Chọn loại vấn đề</option><option>Thanh toán</option><option>Lượt thi</option><option>Nội dung</option><option>AI</option><option>Khác</option></select></div>
+<div><label for="student-ref">Mã liên quan (nếu có)</label><input id="student-ref" name="reference" maxlength="20" placeholder="VD: DH-2401" autocomplete="off" spellcheck="false" aria-describedby="student-ref-hint student-ref-error"><p class="helper" id="student-ref-hint">Mã đơn, lượt thi hoặc nội dung AI thuộc tài khoản của bạn. AI và AI-0811 là dữ liệu giả mô phỏng nguồn đang có, không chứng minh đã tích hợp; có thể gửi vấn đề chung với loại Khác và không nhập mã.</p><p id="student-ref-error" class="error" role="alert"></p></div>
+<div><label for="student-message">Mô tả vấn đề (bắt buộc)</label><textarea id="student-message" name="description" required minlength="12" maxlength="480" rows="4" aria-describedby="student-message-hint student-message-error"></textarea><p class="helper" id="student-message-hint">Từ 12–480 ký tự. Mô tả việc bạn đang làm khi gặp vấn đề.</p><p id="student-message-error" class="error" role="alert"></p></div>
+<div><label for="student-file">Tệp minh chứng (nếu có)</label><input type="file" name="attachment" id="student-file" aria-describedby="student-file-hint"><p class="helper" id="student-file-hint">Chỉ đánh dấu có tệp trong phiên minh họa; không đọc, lưu hay tải tệp lên.</p></div>
+<div class="actions"><button class="btn primary" type="submit">Gửi yêu cầu mẫu</button></div>
+</form>
+</div>
+<div class="panel pad stack">
+<h2 id="student-tracking" tabindex="-1">Yêu cầu của tôi</h2>
+<p id="student-feedback" class="status small" role="status"></p>
+<div id="student-requests" class="stack"></div>
+</div>
+</div>
+</div>
+</section>
+</main>
+</div>
+</div>
+<dialog id="menu-dialog" aria-labelledby="menu-title">
+<header class="spread"><h2 id="menu-title">Thi 360</h2><form method="dialog"><button class="btn ghost" aria-label="Đóng menu" autofocus><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></form></header>
+<nav class="menu-links pad" aria-label="Điều hướng trên màn hẹp" id="mobile-links"></nav>
+</dialog>
+<dialog id="preview-dialog" aria-labelledby="preview-title">
+<header class="spread"><div><p class="kicker" id="preview-context"></p><h2 id="preview-title"></h2></div><form method="dialog"><button class="btn ghost" aria-label="Đóng bản xem trước"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></form></header>
+<div class="pad stack" id="preview-body"></div>
+<footer><form method="dialog"><button class="btn" autofocus>Quay lại</button></form></footer>
+</dialog>
+<script>
+'use strict';
+
+const get = (id) => document.getElementById(id);
+const icon = (name) => '<svg class="icon" aria-hidden="true"><use href="#i-' + name + '"/></svg>';
+const badge = (text, tone = '') => '<span class="badge ' + tone + '">' + text + '</span>';
+const facts = (items) => items.map(([key, value]) => '<div><dt>' + key + '</dt><dd>' + value + '</dd></div>').join('');
+const timeline = (items) => items.map(([title, meta, body]) =>
+  '<li><strong>' + title + '</strong><div class="meta">' + meta + '</div><p>' + body + '</p></li>').join('');
+const metrics = (items) => items.map(([label, value, description, tone, emblem]) =>
+  '<div class="metric panel"><div class="metric-label"><span>' + label + '</span><span class="metric-emblem ' + tone + '">' +
+  icon(emblem) + '</span></div><strong>' + value + '</strong><small>' + description + '</small></div>').join('');
+const statusTone = { 'Mới': 'info', 'Đang xử lý': 'warn', 'Đã xử lý': 'good' };
+
+const cases = [
+  {
+    id: 'HT-1042', title: 'Đã thanh toán, chưa thấy quyền vào thi', kind: 'Thanh toán', user: 'HV-07',
+    owner: 'Nhóm vận hành', status: 'Đang xử lý', time: '10:42', day: '03',
+    facts: [['Đơn hàng', 'DH-2401'], ['Giao dịch', 'TT-2401 · Đã xác nhận'], ['Quyền mua', 'Q-2401 · Đã cấp'], ['Liên kết yêu cầu', 'YC-6401']],
+    advice: 'Quyền đã được cấp trong lần xử lý lại. Kiểm tra bản ghi hiện tại trước khi cân nhắc bất kỳ thao tác tiếp theo.',
+    actions: ['recover', 'refund'], trace: true,
+    timeline: [
+      ['Học viên gửi yêu cầu', '10:42 · 03/12/2026 · Web', 'Mình đã thanh toán nhưng trang Bài thi của tôi chưa hiện bài đã mua.'],
+      ['Đối chiếu đơn và quyền', '10:46 · Nhóm vận hành', 'Giao dịch thu 150.000 ₫ đã xác nhận. Lần xử lý đầu ghi nhận gián đoạn khi cấp quyền.'],
+      ['Kiểm tra kết quả xử lý lại', '10:49 · Nhân sự vận hành mẫu', 'Đã có đúng một bản ghi quyền Q-2401. Chờ học viên kiểm tra lại bài thi.'],
+    ],
+  },
+  {
+    id: 'HT-1041', title: 'Lượt thi đóng do lỗi sinh đề', kind: 'Lượt thi', user: 'HV-07',
+    owner: 'Nhóm vận hành', status: 'Đang xử lý', time: '10:53', day: '03',
+    facts: [['Lượt thi', 'LT-2304 · Đã đóng'], ['Quyền nguồn', 'Q-2401'], ['Sự cố', 'SC-028 · Đã xác minh'], ['Liên kết yêu cầu', 'HT-1039 · Cùng sự cố']],
+    advice: 'Đã xác minh lỗi hệ thống. Cấp bù cần phê duyệt và quyền phù hợp; đối chiếu lượt gốc và yêu cầu trùng trước khi thao tác.',
+    actions: ['compensate', 'refund'], trace: true,
+    timeline: [
+      ['Học viên báo lỗi', '10:53 · 03/12/2026 · Ứng dụng', 'Không mở được phần tiếp theo của bài thi.'],
+      ['Đã xác minh lỗi', '10:54 · Nhóm vận hành', 'Lượt đã đóng và được đánh dấu lỗi hệ thống. Giữ nguyên dữ liệu của lượt cũ.'],
+      ['Liên kết yêu cầu cùng sự cố', '10:56 · Nhóm vận hành', 'HT-1039 và HT-1041 trỏ cùng lượt; chỉ xử lý một lần.'],
+    ],
+  },
+  {
+    id: 'HT-1040', title: 'Giải thích AI cần kiểm tra lại', kind: 'AI', user: 'HV-12',
+    owner: 'Chưa phân công', status: 'Mới', time: '10:22', day: '03',
+    facts: [['Nội dung gốc', 'AI-0922'], ['Lượt liên quan', 'LT-2480'], ['Trạng thái', 'Chờ phân loại']],
+    advice: 'Chuyển cho nhóm quản lý AI cùng tham chiếu nội dung gốc được phép.',
+    actions: ['ai'], timeline: [['Học viên gửi yêu cầu', '10:22 · 03/12/2026 · Web', 'Phần giải thích không khớp với câu hỏi đang xem.']],
+  },
+  {
+    id: 'HT-1039', title: 'Báo lại lỗi ở cùng lượt thi', kind: 'Lượt thi', user: 'HV-07',
+    owner: 'Nhóm vận hành', status: 'Đã xử lý', time: '10:55', day: '03',
+    facts: [['Lượt thi', 'LT-2304'], ['Hồ sơ xử lý chính', 'HT-1041'], ['Sự cố', 'SC-028']],
+    advice: 'Hồ sơ đã được gắn với yêu cầu xử lý chính. Dùng HT-1041 để tra tiến độ thay vì xử lý trùng.',
+    actions: ['duplicate'], trace: true,
+    timeline: [['Đã gộp cùng sự cố', '10:56 · 03/12/2026 · Nhóm vận hành', 'Thông tin được theo dõi trong HT-1041.']],
+  },
+  {
+    id: 'HT-1038', title: 'Kiểm tra diễn đạt câu hỏi', kind: 'Nội dung', user: 'HV-18',
+    owner: 'Nhóm nội dung', status: 'Đã xử lý', time: '16:10', day: '02',
+    facts: [['Câu hỏi', 'CH-0320'], ['Phiên bản', 'Phiên bản 3'], ['Nhóm xử lý', 'Nội dung']],
+    advice: 'Phiên bản của lượt thi giữ nguyên. Kết quả rà soát đề xuất chỉnh ở lần công bố tiếp theo.',
+    actions: ['content'], timeline: [['Phản hồi rà soát', '17:05 · 02/12/2026 · Nhóm nội dung', 'Đã ghi nhận đề xuất sửa cách diễn đạt ở phiên bản tiếp theo.']],
+  },
+];
+
+const actions = {
+  recover: {
+    label: 'Phục hồi quyền',
+    gate: 'Đã có quyền mua. Không cần xử lý lại.',
+    detail: 'Phục hồi qua chức năng xử lý lại của đơn khi khoản thu chính đã xác nhận và thiếu quyền. Chặn phục hồi nếu khoản chính đã hoàn thành công dù chỉ một phần hoặc có khoản hoàn chưa rõ; hoàn khoản dư không thay đổi khoản chính được tính. Quyền đã có có thể được giữ sau hoàn một phần. Chức năng kiểm quyền, kiểm trùng và lưu lần xử lý.',
+    reason: 'Lần xử lý lại trước đó đã tạo đúng quyền mua Q-2401.',
+  },
+  refund: {
+    label: 'Xem xét hoàn tiền',
+    gate: 'Không có quyết định hoàn trong hồ sơ mẫu.',
+    detail: 'Người có quyền dùng chức năng hoàn của đơn; kiểm tra chính sách và giao dịch gốc. Chỉ cập nhật theo kết quả hoàn đã xác nhận.',
+    reason: 'Thiếu điều kiện duyệt hoàn; lỗi thiết bị hoặc nhập sai đáp án không tự được coi là lỗi hệ thống.',
+  },
+  compensate: {
+    label: 'Xem xét cấp bù lượt',
+    gate: 'Chờ phê duyệt; chưa cấp bù.',
+    detail: 'Kiểm tra quyền nguồn chưa hoàn hết và chưa cấp bù cho LT-2304. Nếu được duyệt, người có quyền ghi lý do và tạo đúng một bản ghi cấp bù gắn với lượt hỏng. Giữ nguyên lượt cũ.',
+    reason: 'Lỗi sinh đề đã xác minh; kiểm tra trên cả hai yêu cầu thuộc SC-028.',
+  },
+  ai: {
+    label: 'Chuyển nhóm quản lý AI',
+    gate: 'Đề xuất chuyển chuyên môn.',
+    detail: 'Chuyển tham chiếu AI-0922 cho nhóm có quyền xem và kiểm tra nội dung gốc.',
+    reason: 'Cần xác minh phản hồi AI theo ngữ cảnh câu hỏi.',
+  },
+  duplicate: {
+    label: 'Xử lý yêu cầu trùng',
+    gate: 'Đã liên kết với hồ sơ HT-1041.',
+    detail: 'Theo dõi kết quả ở hồ sơ chính. Không tạo thêm lần hoàn hoặc cấp bù.',
+    reason: 'Cùng sự cố SC-028 và cùng lượt LT-2304.',
+  },
+  content: {
+    label: 'Xem vòng chuyển nhóm nội dung',
+    gate: 'Đã chuyển chuyên môn.',
+    detail: 'Bàn giao tham chiếu CH-0320 phiên bản 3 cho nhóm nội dung và giữ nguyên snapshot lượt đã sinh.',
+    reason: 'Cần làm rõ diễn đạt ở lần công bố kế tiếp.',
+  },
+};
+
+const ledger = [
+  { id:'TT-2401', order:'DH-2401', buyer:'HV-07', day:'03', time:'10:40', platform:'Web', amount:150000, kind:'Thu chính', confirmed:true },
+  { id:'TT-2402', order:'DH-2402', buyer:'HV-07', day:'03', time:'10:12', platform:'Web', amount:120000, kind:'Thu chính', confirmed:true },
+  { id:'TT-2403', order:'DH-2403', buyer:'HV-12', day:'02', time:'17:12', platform:'Web', amount:90000, kind:'Thu chính', confirmed:true },
+  { id:'HTI-081', order:'DH-2403', buyer:'HV-12', day:'03', time:'09:18', platform:'Web', amount:90000, kind:'Hoàn chính', confirmed:true },
+  { id:'TT-2404', order:'DH-2404', buyer:'HV-23', day:'03', time:'10:32', platform:'Web', amount:150000, kind:'Thu', confirmed:false },
+  { id:'HTI-082', order:'DH-2402', buyer:'HV-07', day:'03', time:'10:35', platform:'Web', amount:120000, kind:'Hoàn', confirmed:false },
+];
+const excessLedger = [
+  { id:'TT-3101', order:'DH-3101', buyer:'HV-31', day:'01', time:'23:59', platform:'Web', amount:120000, kind:'Thu chính', confirmed:true },
+  { id:'TT-3102', order:'DH-3101', buyer:'HV-31', day:'02', time:'09:10', platform:'Web', amount:120000, kind:'Thu dư', confirmed:true },
+  { id:'HTI-3102', order:'DH-3101', buyer:'HV-31', day:'03', time:'10:30', platform:'Web', amount:120000, kind:'Hoàn dư', confirmed:true },
+];
+const fmt = new Intl.NumberFormat('vi-VN');
+const money = (amount) => fmt.format(amount) + ' ₫';
+
+const events = [
+  { id:'SK-6406', subject:'LT-2304', actor:'Vận hành mẫu', source:'Quản trị viên', time:'10:54', result:'Đã ghi nhận', tone:'good', title:'Đánh dấu lỗi hệ thống', note:'Lượt giữ trạng thái đã đóng. Lý do: ràng buộc sinh đề không thỏa. Chưa cấp bù.' },
+  { id:'SK-6405', subject:'LT-2304', actor:'Dịch vụ sinh đề', source:'Tự động', time:'10:52', result:'Lỗi kỹ thuật', tone:'bad', title:'Không sinh được phần tiếp theo', note:'Ràng buộc cấu trúc phần không thỏa trong phiên bản ma trận M-18/v3. Không ghi dữ liệu câu trả lời.' },
+  { id:'SK-6404', subject:'LT-2304', actor:'Dịch vụ lượt thi', source:'Tự động', time:'10:51', result:'Thành công', tone:'good', title:'Khởi tạo lượt thi', note:'Dùng Q-2401; snapshot S-2304, câu hỏi tập CH/v8, ma trận M-18/v3. Chưa có kết quả chấm.' },
+  { id:'SK-6403', subject:'Q-2401', actor:'Vận hành mẫu', source:'Quản trị viên', time:'10:49', result:'Thành công', tone:'good', title:'Xử lý lại cấp quyền', note:'Trước: thiếu quyền. Sau: Q-2401. Lý do: giao dịch xác nhận, lần đầu gián đoạn khi cấp quyền.' },
+  { id:'SK-6402', subject:'DH-2401', actor:'Dịch vụ cấp quyền', source:'Tự động', time:'10:40', result:'Lỗi kỹ thuật', tone:'bad', title:'Lần cấp quyền đầu gián đoạn', note:'Không ghi bản ghi cấp quyền. Đối chiếu lại với giao dịch đã xác nhận.' },
+  { id:'SK-6401', subject:'TT-2401', actor:'Dịch vụ thanh toán', source:'Tự động', time:'10:40', result:'Thành công', tone:'good', title:'Xác nhận giao dịch thu', note:'Thu 150.000 ₫ cho DH-2401. Trạng thái giao dịch đổi từ đang chờ sang đã xác nhận.' },
+];
+events.push({ id:'SK-6501', subject:'TT-2501', actor:'Dịch vụ thanh toán', source:'Tự động', time:'11:02', result:'Thành công', tone:'good', title:'Xác nhận thu cho hồ sơ khác', note:'Khoản thu đã xác nhận; quyền chưa được cấp.' });
+const traceGroups = [
+  { keys:['TT-2401','DH-2401','Q-2401','LT-2304','S-2304','HV-07','M-18/v3','YC-6401','CH/v8'], eventIds:['SK-6401','SK-6402','SK-6403','SK-6404','SK-6405','SK-6406'] },
+  { keys:['TT-2501','DH-2501'], eventIds:['SK-6501'] },
+];
+const traceKeys = traceGroups.flatMap((group) => group.keys);
+const navigation = [
+  ['ho-tro','Hàng chờ hỗ trợ','queue'],
+  ['bao-cao','Báo cáo và đối soát','report'],
+  ['nhat-ky','Nhật ký vận hành','audit'],
+  ['hoc-vien','Cổng học viên','student'],
+];
+const navMarkup = '<p class="kicker">Tác nghiệp</p>' + navigation.map(([key, label, emblem], index) =>
+  (index === 3 ? '<p class="kicker split">Góc nhìn học viên</p>' : '') +
+  '<a href="#' + key + '">' + icon(emblem) + label + '</a>').join('');
+get('desktop-links').innerHTML = navMarkup;
+get('mobile-links').innerHTML = navMarkup;
+
+const formData = (id) => Object.fromEntries(new FormData(get(id)));
+let activeCase = cases[0];
+let reportFilters = { date:'all', platform:'' };
+let reportSlice = {};
+let auditAccess = 'allowed';
+
+const showRows = (prefix, markup, count) => {
+  get(prefix + '-rows').innerHTML = markup;
+  get(prefix + '-table-wrap').hidden = count === 0;
+  get(prefix + '-empty').hidden = count !== 0;
+};
+
+function renderQueue(filters = {}) {
+  const query = (filters.query || '').trim().toLocaleLowerCase('vi');
+  const statuses = [
+    ['Mới', 'Chờ phân loại', 'info', 'queue'],
+    ['Đang xử lý', 'Đã có người phụ trách', 'warn', 'time'],
+    ['Đã xử lý', 'Đã ghi kết quả', 'good', 'check'],
+  ];
+  const matches = cases.filter((item) => (!query || (item.id + ' ' + item.user).toLowerCase().includes(query)) &&
+    (!filters.kind || item.kind === filters.kind) && (!filters.status || item.status === filters.status) &&
+    (!filters.owner || item.owner === filters.owner) && (!filters.day || item.day === filters.day))
+    .sort((a, b) => (b.day + b.time).localeCompare(a.day + a.time));
+  get('queue-metrics').innerHTML = metrics(statuses.map(([label, caption, tone, emblem]) =>
+    [label, cases.filter((item) => item.status === label).length, caption + ' · Toàn hàng chờ', tone, emblem]));
+  showRows('queue', matches.map((item) =>
+    '<tr><th scope="row"><a class="text-link" href="#ho-so/' + item.id + '">' + item.title +
+    '</a><span class="meta"><span class="mono">' + item.id + '</span> · ' + item.kind + '</span></th><td class="mono">' +
+    item.user + '</td><td>' + item.owner + '</td><td>' + badge(item.status, statusTone[item.status]) +
+    '</td><td>' + item.time + ' · ' + item.day + '/12</td></tr>').join(''), matches.length);
+  get('queue-cards').innerHTML = matches.map((item) => '<li><div class="spread"><span class="mono">' + item.id +
+    '</span>' + badge(item.status, statusTone[item.status]) + '</div><a class="text-link" href="#ho-so/' + item.id +
+    '">' + item.title + '</a><p class="meta">' + item.kind + ' · ' + item.user + ' · ' + item.time + ' ' + item.day + '/12' +
+    '</p><p class="meta">Người xử lý: ' + item.owner + '</p></li>').join('');
+  get('queue-cards').hidden = matches.length === 0;
+  get('queue-count').textContent = matches.length + ' / ' + cases.length + ' yêu cầu';
+}
+
+function renderCase(item) {
+  activeCase = item;
+  get('case-title').textContent = item.title;
+  get('case-status').textContent = item.status;
+  get('case-status').className = 'badge ' + statusTone[item.status];
+  get('case-meta').textContent = item.id + ' · ' + item.kind + ' · ' + item.user + ' · ' + item.owner;
+  get('case-facts').innerHTML = facts(item.facts);
+  get('case-timeline').innerHTML = timeline(item.timeline);
+  get('case-advice').textContent = item.advice;
+  get('case-trace').hidden = !item.trace;
+  get('case-trace').href = item.kind === 'Lượt thi' ? '#vet/LT-2304' : '#vet/TT-2401';
+  get('case-action').replaceChildren(...item.actions.map((id) => new Option(actions[id].label, id)));
+}
+
+function renderReport(filters = reportFilters) {
+  reportFilters = filters;
+  const excessExample = filters.example === 'excess';
+  const matches = (excessExample ? excessLedger : ledger).filter((item) => (filters.date === 'all' || item.day === filters.date) &&
+    (!filters.platform || item.platform === filters.platform));
+  const confirmed = matches.filter((item) => item.confirmed);
+  const counted = confirmed.filter((item) => item.kind === 'Thu chính');
+  const received = confirmed.filter((item) => ['Thu chính','Thu dư'].includes(item.kind));
+  const refunded = confirmed.filter((item) => ['Hoàn chính','Hoàn dư'].includes(item.kind));
+  const gross = received.reduce((sum, item) => sum + item.amount, 0);
+  const returns = refunded.reduce((sum, item) => sum + item.amount, 0);
+  const net = gross - returns;
+  const period = filters.date === 'all' ? '01–03/12/2026' : filters.date + '/12/2026';
+  reportSlice = { example: excessExample ? 'Một đơn có thu dư và hoàn dư' : 'Các đơn đã thanh toán', period, platform: filters.platform || 'Mọi nền tảng', gross, returns, net, count: confirmed.length };
+  get('report-scope').textContent = reportSlice.example + ' · ' + reportSlice.period + ' · ' + reportSlice.platform + ' · Kỳ thi mẫu A / Phiên bản 2';
+  get('reconcile-subtitle').textContent = confirmed.length + ' dòng đã xác nhận · ' +
+    (matches.length - confirmed.length) + ' dòng chưa xác nhận bị loại';
+  get('buyer-count').textContent = new Set(counted.map((item) => item.buyer)).size;
+  get('order-count').textContent = new Set(counted.map((item) => item.order)).size;
+  get('report-metrics').innerHTML = metrics([
+    ['Thực thu', money(gross), 'Tiền thu xác nhận', 'good', 'check'],
+    ['Đã hoàn', money(returns), 'Tiền hoàn xác nhận', 'warn', 'time'],
+    ['Số ròng', money(net), 'Thực thu trừ đã hoàn', 'info', 'report'],
+  ]);
+  showRows('report', confirmed.map((item) =>
+    '<tr><th scope="row" class="mono">' + (item.id === 'TT-2401' ?
+      '<a class="text-link" href="#vet/TT-2401">' + item.id + '</a>' : item.id) +
+    '</th><td class="mono">' + item.order + '</td><td>' + badge(item.kind, item.kind.startsWith('Thu') ? 'good' : 'warn') +
+    '</td><td>' + item.time + ' · ' + item.day + '/12</td><td>' + money(item.amount) + '</td></tr>').join(''), confirmed.length);
+}
+
+function renderAudit(filters = { scope:'allowed' }) {
+  auditAccess = filters.scope;
+  const permitted = auditAccess === 'allowed';
+  get('audit-denied').hidden = permitted;
+  get('audit-results').hidden = !permitted;
+  if (!permitted) {
+    showRows('audit', '', 0);
+    get('audit-count').textContent = 'Chi tiết bị giới hạn theo quyền.';
+    return;
+  }
+  const query = (filters.query || '').trim().toUpperCase();
+  const matches = events.filter((event) => (!query ||
+    [event.id, event.subject, event.actor].some((value) => value.toUpperCase().includes(query))) &&
+    (!filters.actor || event.source === filters.actor));
+  showRows('audit', matches.map((event) =>
+    '<tr><th scope="row"><a class="text-link" href="#vet/' + event.id + '">' + event.title +
+    '</a><span class="meta mono">' + event.id + '</span></th><td class="mono">' + event.subject +
+    '</td><td>' + event.actor + '<span class="meta">' + event.source + '</span></td><td>' +
+    badge(event.result, event.tone) + '</td><td>' + event.time + ' · 03/12</td></tr>').join(''), matches.length);
+  get('audit-count').textContent = matches.length + ' sự kiện khớp trực tiếp';
+}
+
+function renderTrace(key) {
+  const picked = events.find((event) => event.id === key);
+  const permitted = auditAccess === 'allowed';
+  get('trace-denied').hidden = permitted;
+  get('trace-detail').hidden = !permitted;
+  const group = traceGroups.find((candidate) => candidate.keys.includes(key) || candidate.eventIds.includes(key));
+  get('trace-subtitle').textContent = permitted ? 'Chuỗi liên quan · ' + (picked ? picked.title : 'Tra cứu từ ' + key) : '';
+  if (!permitted) {
+    get('trace-chain').replaceChildren();
+    get('trace-facts').replaceChildren();
+    get('trace-timeline').replaceChildren();
+    return;
+  }
+  const second = group === traceGroups[1];
+  const chain = second ? [
+    ['Giao dịch thu', 'TT-2501'], ['Đơn hàng', 'DH-2501'], ['Quyền nguồn', 'Chưa phát sinh'],
+    ['Lượt thi', 'Chưa có dữ liệu để nối'], ['Cạnh liên quan', 'Bị giới hạn'], ['Nguồn lớp', 'Không áp dụng'],
+  ] : [['Giao dịch thu', 'TT-2401'], ['Đơn hàng', 'DH-2401'], ['Quyền nguồn', 'Q-2401'], ['Lượt thi', 'LT-2304']];
+  get('trace-chain').innerHTML = chain.map(([label, value]) => '<li><span>' + label + '</span>' +
+    (group.keys.includes(value) ? '<a class="text-link mono" href="#vet/' + value + '">' + value + '</a>' : '<strong>' + value + '</strong>') + '</li>').join('');
+  get('trace-facts').innerHTML = facts(second ? [['Quyền và lượt', 'Chưa có dữ liệu để nối'], ['Cạnh bị giới hạn', 'Không hiển thị định danh hay nội dung']] : [
+    ['Tài khoản mẫu', 'HV-07'], ['Snapshot', 'S-2304'], ['Phiên bản bộ câu', 'CH/v8'],
+    ['Phiên bản ma trận', 'M-18/v3'], ['Kết quả', 'Chưa có kết quả chấm'], ['Sự cố', 'SC-028'],
+  ]);
+  const ordered = events.filter((event) => group.eventIds.includes(event.id)).slice().reverse();
+  get('trace-timeline').innerHTML = timeline(ordered.map((event) => [
+    event.title + (event === picked ? ' · Sự kiện đang xem' : ''),
+    event.id + ' · ' + event.time + ' UTC+7 · ' + event.source + ': ' + event.actor + ' · ' + event.result,
+    event.note,
+  ]));
+}
+
+const studentRequests = [
+  { id:'HT-1042', title:'Đã thanh toán, chưa thấy quyền vào thi', kind:'Thanh toán', status:'Đang xử lý',
+    reference:'DH-2401', progress:'Bên hỗ trợ đã kiểm tra quyền vào thi. Bạn thử tải lại mục Bài thi của tôi và phản hồi nếu vẫn chưa thấy bài.' },
+];
+function renderStudent() {
+  const list = get('student-requests');
+  list.replaceChildren(...studentRequests.map((request) => {
+    const panel = document.createElement('article');
+    panel.className = 'panel pad';
+    const heading = document.createElement('h3');
+    heading.textContent = request.title;
+    const line = document.createElement('p');
+    line.className = 'meta';
+    line.textContent = request.id + ' · ' + request.kind + (request.reference ? ' · ' + request.reference : '');
+    const pill = document.createElement('p');
+    pill.innerHTML = badge(request.status, statusTone[request.status]);
+    const detail = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Theo dõi ' + request.id;
+    const progress = document.createElement('p');
+    progress.textContent = request.progress;
+    detail.append(summary, progress);
+    panel.append(heading, line, pill, detail);
+    return panel;
+  }));
+}
+
+function preview(context, title, body) {
+  get('preview-context').textContent = context;
+  get('preview-title').textContent = title;
+  get('preview-body').innerHTML = body;
+  get('preview-dialog').showModal();
+}
+
+get('open-action').addEventListener('click', () => {
+  const action = actions[get('case-action').value];
+  preview('Xem trước · PBI 24', action.label, '<p class="notice warn"><strong>' + action.gate +
+    '</strong></p><dl class="facts">' + facts([['Yêu cầu', activeCase.id], ['Tài khoản mẫu', activeCase.user],
+    ['Căn cứ', action.reason], ['Người thao tác', 'Cần tài khoản có quyền phù hợp']]) +
+    '</dl><p>' + action.detail + '</p><p class="meta">Bản tóm tắt chỉ để duyệt. Không tạo tác vụ tài chính hoặc sửa quyền.</p>');
+});
+get('open-export').addEventListener('click', () => {
+  preview('Xem trước · PBI 25', 'Phạm vi bản xuất tổng hợp', '<dl class="facts">' + facts([
+    ['Ví dụ đối soát', reportSlice.example], ['Thời gian', reportSlice.period], ['Nền tảng đặt đơn', reportSlice.platform],
+    ['Kỳ thi / phiên bản', 'Kỳ thi mẫu A / Phiên bản 2'], ['Cập nhật dữ liệu', '03/12/2026, 11:00 (UTC+7)'],
+    ['Thực thu', money(reportSlice.gross)], ['Đã hoàn', money(reportSlice.returns)],
+    ['Số ròng', money(reportSlice.net)], ['Dòng đối soát đã xác nhận', reportSlice.count],
+  ]) + '</dl><div class="notice"><div><strong>Phạm vi quyền: Tổng hợp.</strong> Bản xuất cá nhân hoặc giao dịch chi tiết cần quyền riêng. Mẫu không tạo tệp.</div></div>');
+});
+
+function bindFilters(id, render) {
+  const form = get(id);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    render(formData(id));
+  });
+  form.querySelector('[data-reset]').addEventListener('click', () => {
+    form.reset();
+    render(formData(id));
+  });
+}
+bindFilters('queue-filter', renderQueue);
+bindFilters('report-filter', renderReport);
+bindFilters('audit-filter', renderAudit);
+
+const menu = get('menu-dialog');
+const menuButton = get('open-menu');
+menuButton.addEventListener('click', () => {
+  menu.showModal();
+  menuButton.setAttribute('aria-expanded', 'true');
+});
+menu.addEventListener('close', () => menuButton.setAttribute('aria-expanded', 'false'));
+menu.addEventListener('click', (event) => {
+  if (event.target !== menu) return;
+  const rect = menu.getBoundingClientRect();
+  if (event.clientX > rect.right || event.clientX < rect.left || event.clientY > rect.bottom || event.clientY < rect.top) menu.close();
+});
+window.matchMedia('(min-width: 64rem)').addEventListener('change', (event) => {
+  if (event.matches && menu.open) {
+    menu.close();
+    document.querySelector('#desktop-links [aria-current]')?.focus();
+  }
+});
+get('mobile-links').addEventListener('click', (event) => {
+  const link = event.target.closest('a');
+  if (link && menu.open) {
+    menu.close();
+    if (link.hash === location.hash) route(true);
+  }
+});
+get('show-phone').addEventListener('click', () => studentLayout(true));
+get('show-web').addEventListener('click', () => studentLayout(false));
+function studentLayout(isPhone) {
+  get('student-wrap').classList.toggle('phone', isPhone);
+  get('show-web').setAttribute('aria-pressed', String(!isPhone));
+  get('show-phone').setAttribute('aria-pressed', String(isPhone));
+}
+
+const referenceInput = get('student-ref');
+const messageInput = get('student-message');
+const studentForm = get('student-form');
+function setError(input, errorId, message) {
+  input.setCustomValidity(message);
+  get(errorId).textContent = message;
+  if (message) input.setAttribute('aria-invalid', 'true');
+  else input.removeAttribute('aria-invalid');
+}
+referenceInput.addEventListener('input', () => setError(referenceInput, 'student-ref-error', ''));
+messageInput.addEventListener('input', () => setError(messageInput, 'student-message-error', ''));
+get('fill-sample').addEventListener('click', () => {
+  get('student-kind').value = 'AI';
+  referenceInput.value = 'AI-0811';
+  messageInput.value = 'Mình muốn kiểm tra lại phần giải thích cho câu hỏi mẫu.';
+  setError(referenceInput, 'student-ref-error', '');
+  setError(messageInput, 'student-message-error', '');
+  get('student-kind').focus();
+});
+studentForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const reference = referenceInput.value.trim().toUpperCase();
+  if (reference && !['DH-2401', 'LT-2304', 'AI-0811'].includes(reference)) {
+    setError(referenceInput, 'student-ref-error', 'Mã không có trong dữ liệu thuộc tài khoản mẫu. Hãy thử DH-2401, LT-2304 hoặc AI-0811.');
+    referenceInput.reportValidity();
+    return;
+  }
+  if (messageInput.value.trim().length < 12) {
+    setError(messageInput, 'student-message-error', 'Hãy mô tả vấn đề bằng ít nhất 12 ký tự.');
+    messageInput.reportValidity();
+    return;
+  }
+  const id = 'HT-M' + String(studentRequests.length).padStart(2, '0');
+  const hasAttachment = get('student-file').files.length > 0;
+  studentRequests.unshift({ id, title:'Yêu cầu mẫu mới', kind:get('student-kind').value,
+    status:'Mới', reference, progress:'Đã tiếp nhận trong bản minh họa. Bạn có thể xem trạng thái tại đây trong phiên đang mở.' +
+    (hasAttachment ? ' Có đánh dấu tệp minh chứng.' : '') });
+  studentForm.reset();
+  renderStudent();
+  get('student-feedback').textContent = 'Đã tạo ' + id + ' trong phiên minh họa.';
+  get('student-tracking').focus();
+});
+
+function route(moveFocus) {
+  if (location.hash === '#main') return;
+  const [part, id] = location.hash.slice(1).split('/');
+  const routes = {
+    'ho-tro':['queue', 'ho-tro'], 'bao-cao':['reports','bao-cao'],
+    'nhat-ky':['audit','nhat-ky'], 'hoc-vien':['student','hoc-vien'],
+  };
+  let [view, nav] = Object.hasOwn(routes, part) ? routes[part] : routes['ho-tro'];
+  if (part === 'ho-so') {
+    const item = cases.find((candidate) => candidate.id === id);
+    if (item) {
+      renderCase(item);
+      view = 'case';
+    }
+  }
+  if (part === 'vet') {
+    const known = traceKeys.includes(id) || events.some((event) => event.id === id);
+    if (known) {
+      renderTrace(id);
+      view = 'trace';
+    } else {
+      view = 'audit';
+    }
+    nav = 'nhat-ky';
+  }
+  for (const section of document.querySelectorAll('main > section')) section.hidden = section.id !== 'view-' + view;
+  for (const link of document.querySelectorAll('.nav a, .menu-links a')) {
+    if (link.hash === '#' + nav) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  const heading = document.querySelector('#view-' + view + ' h1');
+  get('crumb').textContent = heading.textContent;
+  document.title = heading.textContent + ' · Thi 360 · Mẫu PBI 24–26';
+  if (moveFocus) {
+    window.scrollTo(0, 0);
+    heading.focus({ preventScroll:true });
+  }
+}
+
+renderQueue();
+renderReport();
+renderAudit();
+renderStudent();
+route(Boolean(location.hash));
+window.addEventListener('hashchange', () => route(true));
+</script>
+</body>
+</html>

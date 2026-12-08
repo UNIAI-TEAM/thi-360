@@ -160,6 +160,9 @@ export async function proxyApiRequest(
   }
   headers.set("accept-language", locale);
   headers.set("x-request-id", requestId);
+  const privateFile = ["GET", "HEAD"].includes(request.method) &&
+    /^v1\/admin\/(?:reports\/exports\/[^/]+\/download|support\/files\/[^/]+\/content)$/.test(path.join("/"));
+  if (privateFile) headers.set("accept-encoding", "identity");
 
   // App học viên native (UNI-2785) xác thực bằng Bearer thay cho cookie. Khi bật `forwardBearerAuthorization`,
   // chỉ chuyển tiếp đúng dạng Bearer; dạng khác (Basic, chuỗi lạ) bị bỏ như mọi header ngoài danh sách.
@@ -284,6 +287,8 @@ export async function proxyApiRequest(
   // (Content-Encoding khác identity), fetch có thể đã giải mã body nên độ dài trên dây không còn
   // đúng cho body proxy gửi đi: không chuyển tiếp Content-Length trong trường hợp đó.
   const upstreamAcceptRanges = upstream.headers.get("accept-ranges");
+  const exactAttachment = privateFile && upstream.status === 200 &&
+    /^attachment(?:;|$)/i.test(responseHeaders.get("content-disposition") ?? "");
   const upstreamContentEncoding = upstream.headers.get("content-encoding");
   const hasNonIdentityEncoding =
     upstreamContentEncoding !== null &&
@@ -292,8 +297,8 @@ export async function proxyApiRequest(
       .map((token) => token.trim().toLowerCase())
       .some((token) => token !== "" && token !== "identity");
   if (
-    !hasNonIdentityEncoding &&
-    (upstream.status === 206 ||
+    !hasNonIdentityEncoding && !responseHopOnly.has("content-length") &&
+    (exactAttachment || upstream.status === 206 ||
       (upstreamAcceptRanges !== null && /(^|,)\s*bytes\s*(,|$)/i.test(upstreamAcceptRanges)))
   ) {
     const upstreamContentLength = upstream.headers.get("content-length");
@@ -311,6 +316,8 @@ export async function proxyApiRequest(
     responseHeaders.set("cache-control", "private, no-store");
     responseHeaders.delete("etag");
   }
+  // The browser verifies the declared length against the actual downloaded bytes.
+  if (exactAttachment) responseHeaders.append("cache-control", "no-transform");
   if (!responseHopOnly.has("set-cookie")) {
     for (const cookie of upstream.headers.getSetCookie()) {
       responseHeaders.append("set-cookie", cookie);

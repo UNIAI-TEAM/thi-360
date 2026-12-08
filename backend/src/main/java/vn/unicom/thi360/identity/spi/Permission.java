@@ -226,7 +226,39 @@ public enum Permission {
             26,
             Access.MANAGE,
             "Đánh dấu hỏng và cấp bù",
-            "Đánh dấu lượt thi hỏng vì lỗi hệ thống và cấp một lượt bù");
+            "Đánh dấu lượt thi hỏng vì lỗi hệ thống và cấp một lượt bù"),
+    SUPPORT_VIEW(
+            PermissionObject.SUPPORT,
+            Kind.VIEW,
+            Permissions.SUPPORT_VIEW,
+            27,
+            Access.MANAGE,
+            "Xem phiếu hỗ trợ",
+            "Xem phiếu hỗ trợ trong nhóm được cấp"),
+    SUPPORT_MODIFY(
+            PermissionObject.SUPPORT,
+            Kind.MODIFY,
+            Permissions.SUPPORT_MODIFY,
+            28,
+            Access.MANAGE,
+            "Xử lý phiếu hỗ trợ",
+            "Cập nhật phiếu hỗ trợ trong nhóm được cấp"),
+    REPORT_VIEW(
+            PermissionObject.REPORT,
+            Kind.VIEW,
+            Permissions.REPORT_VIEW,
+            29,
+            Access.MANAGE,
+            "Xem báo cáo",
+            "Xem báo cáo trong phạm vi được cấp"),
+    REPORT_EXPORT(
+            PermissionObject.REPORT,
+            Kind.EXTRA,
+            Permissions.REPORT_EXPORT,
+            30,
+            Access.MANAGE,
+            "Xuất báo cáo",
+            "Xuất báo cáo trong phạm vi được cấp");
 
     public enum Kind {
         VIEW,

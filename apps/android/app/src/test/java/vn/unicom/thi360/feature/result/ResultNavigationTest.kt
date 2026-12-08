@@ -7,6 +7,9 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.navigation.compose.rememberNavController
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -50,6 +53,41 @@ class ResultNavigationTest {
     @After
     fun tearDown() {
         server.shutdown()
+    }
+
+    @Test
+    @Config(qualifiers = "vi-rVN")
+    fun supportFromResultUsesPublishedRevisionAndBackKeepsAttempt() {
+        val attempt = ResultTestFixtures.ATTEMPT_UUID_1
+        val revision = java.util.UUID.randomUUID().toString()
+        val response = org.json.JSONObject(ResultTestFixtures.readIndexedRaw("getResult", 200, "scored"))
+            .put("officialRevisionId", revision)
+        server.respondJson("GET", "/api/v1/me/attempts/$attempt/result", 200, response.toString())
+        val deps = createDeps()
+        lateinit var nav: AppNavigator
+        composeRule.setContent {
+            val controller = rememberNavController()
+            nav = AppNavigator(controller)
+            CompositionLocalProvider(LocalResultDependenciesOverride provides deps) {
+                Thi360App(preferences = AppPreferences(locale = AppLocale.VI), navController = controller, navigator = nav)
+            }
+        }
+        composeRule.runOnIdle { nav.openResult(attempt) }
+        composeRule.waitUntil(10_000L) {
+            composeRule.onAllNodes(androidx.compose.ui.test.hasTestTag(ResultTestTags.TOTAL_SCORE_VALUE))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(ResultTestTags.CONTENT_LIST).performScrollToNode(hasText("Báo vấn đề"))
+        composeRule.onNodeWithText("Báo vấn đề").performClick()
+        composeRule.runOnIdle {
+            val form = nav.navController.currentBackStackEntry?.arguments
+            assertEquals("RESULT", form?.getString("category"))
+            assertEquals(revision, form?.getString("source"))
+            check(nav.back())
+        }
+        composeRule.runOnIdle {
+            assertEquals(attempt, nav.navController.currentBackStackEntry?.arguments?.getString(AppRoute.ARG_ATTEMPT_ID))
+        }
     }
 
     private fun createDeps(

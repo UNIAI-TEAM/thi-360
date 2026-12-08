@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="support_title">Yêu cầu hỗ trợ</string>
+    <string name="support_report">Báo vấn đề</string>
+    <string name="support_back">Quay lại</string>
+    <string name="support_closed">Để được hỗ trợ, hãy dùng thông tin liên hệ dưới đây.</string>
+    <string name="support_choose">Chọn yêu cầu để xem trao đổi.</string>
+    <string name="support_new">Gửi yêu cầu hỗ trợ</string>
+    <string name="support_all">Tất cả trạng thái</string>
+    <string name="support_empty">Không có yêu cầu nào trong danh sách này.</string>
+    <string name="support_deadline">Chưa có hạn phản hồi cho yêu cầu này.</string>
+    <string name="support_deadline_at">Hạn phản hồi: %1$s</string>
+    <string name="support_related">Yêu cầu liên quan</string>
+    <string name="support_you">Bạn</string>
+    <string name="support_team">@string/app_name</string>
+    <string name="support_state_new">Mới</string>
+    <string name="support_state_progress">Đang xử lý</string>
+    <string name="support_state_resolved">Đã xử lý</string>
+    <string name="support_order">Thanh toán và quyền sử dụng</string>
+    <string name="support_attempt">Làm bài và nộp bài</string>
+    <string name="support_result">Kết quả và nội dung câu</string>
+    <string name="support_ai">Phản hồi AI</string>
+    <string name="support_other">Khác</string>
+    <string name="support_leave">Quay lại và giữ bản nháp cho tài khoản này?</string>
+    <string name="support_stay">Tiếp tục soạn</string>
+    <string name="support_reply">Bổ sung thông tin</string>
+    <string name="support_error">Không thể hoàn tất. Vui lòng kiểm tra và thử lại.</string>
+    <string name="support_unlinked">Đã bỏ liên kết cũ khi đổi loại vấn đề.</string>
+    <string name="support_source">Chọn thông tin liên quan</string>
+    <string name="support_none">Không liên kết</string>
+    <string name="support_description">Mô tả vấn đề</string>
+    <string name="support_file_hint">Tối đa 3 tệp PDF, JPEG hoặc PNG, mỗi tệp 10 MiB. Hãy che mật khẩu, OTP và thông tin thẻ.</string>
+    <string name="support_pick">Chọn tệp</string>
+    <string name="support_file_number">Tệp %1$d</string>
+    <string name="support_ready">Đã kiểm tra</string>
+    <string name="support_scanning">Đang kiểm tra tệp</string>
+    <string name="support_unsent">Chưa gửi</string>
+    <string name="support_unsafe">Không thể dùng tệp này. Hãy bỏ tệp để tiếp tục.</string>
+    <string name="support_remove">Bỏ tệp</string>
+    <string name="support_checking">Đang kiểm tra lần gửi</string>
+    <string name="support_send">Gửi</string>
+    <string name="support_next_page">Trang tiếp theo</string>
+    <string name="support_sent">Đã nhận tin bổ sung.</string>
+    <string name="support_receipts">Biên nhận</string>
+    <string name="support_offline">Ngoại tuyến · Danh sách đã kiểm tra lúc %1$s</string>
+</resources>

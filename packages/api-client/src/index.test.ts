@@ -2,6 +2,8 @@ import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
   createApiClient,
   type ApiError,
+  type components,
+  type paths,
   type FieldError,
   type PingResponse,
 } from "./index";
@@ -111,4 +113,48 @@ describe("createApiClient", () => {
     expectTypeOf<FieldError["code"]>().toEqualTypeOf<string>();
     expectTypeOf<FieldError["message"]>().toEqualTypeOf<string>();
   });
+});
+
+it("keeps published revisions distinct from question imports in the generated contract", () => {
+  type S = components["schemas"];
+  type Import = paths["/api/v1/admin/question-imports"]["get"]["responses"][200]["content"]["*/*"][number];
+  type Score = paths["/api/v1/me/attempts/{attemptId}/result/revisions"]["get"]["responses"][200]["content"]["*/*"][number];
+  type Attempt = paths["/api/v1/me/attempts"]["get"]["responses"][200]["content"]["*/*"]["items"][number];
+  expectTypeOf<Import>().toEqualTypeOf<S["QuestionImportHistoryEntry"]>();
+  expectTypeOf<Score>().toEqualTypeOf<S["PublishedScoreHistoryItem"]>();
+  expectTypeOf<Attempt>().toEqualTypeOf<S["AttemptHistoryItem"]>();
+  expectTypeOf<"fileName" extends keyof Score ? true : false>().toEqualTypeOf<false>();
+  expectTypeOf<"publicationId" extends keyof Import ? true : false>().toEqualTypeOf<false>();
+  type Intake = paths["/api/v1/me/support/intake-state"]["get"]["responses"];
+  expectTypeOf<Intake[200]["content"]["application/json"]>().toEqualTypeOf<{ intakeAllowed: boolean }>();
+  expectTypeOf<Intake[401]["content"]["application/json"]>().toEqualTypeOf<ApiError>();
+  type Detail = paths["/api/v1/me/support/tickets/{id}"]["get"]["responses"][200]["content"]["*/*"];
+  type Listed = paths["/api/v1/me/support/tickets"]["get"]["responses"][200]["content"]["*/*"]["items"][number];
+  expectTypeOf<Listed>().toEqualTypeOf<Detail>();
+  expectTypeOf<Detail["latestVisibleAt"]>().toEqualTypeOf<string | undefined>();
+  expectTypeOf<Detail["shortTitle"]>().toEqualTypeOf<string | undefined>();
+  expectTypeOf<Detail["publicDeadlineAt"]>().toEqualTypeOf<string | null | undefined>();
+});
+
+it("exposes the admin refund decision summary, approval, and reconciliation fields", () => {
+  type S = components["schemas"];
+  type Route = paths["/api/v1/admin/orders/{code}/payments/{paymentId}/refund-decisions"];
+  type Summary = Route["get"]["responses"][200]["content"]["application/json"];
+  type Command = Route["post"]["requestBody"]["content"]["application/json"];
+  type Decision = Route["post"]["responses"][200]["content"]["application/json"];
+  expectTypeOf<Summary>().toEqualTypeOf<S["Summary"]>();
+  expectTypeOf<Summary["claims"]>().toEqualTypeOf<S["Claim"][] | undefined>();
+  expectTypeOf<Summary["decisions"]>().toEqualTypeOf<Decision[] | undefined>();
+  expectTypeOf<Summary["heldAmountVnd"]>().toEqualTypeOf<number | undefined>();
+  expectTypeOf<Command>().toEqualTypeOf<S["ApproveDecision"]>();
+  expectTypeOf<Command["reason"]>().toEqualTypeOf<string>();
+  expectTypeOf<Command["previousDecisionId"]>().toEqualTypeOf<string | undefined>();
+  expectTypeOf<Decision>().toEqualTypeOf<S["Decision"]>();
+  expectTypeOf<Decision["verifiedClaimId"]>().toEqualTypeOf<string | undefined>();
+  expectTypeOf<S["CreateRefundRequest"]["decisionId"]>().toEqualTypeOf<string | undefined>();
+  expectTypeOf<S["RefundResponse"]["reversal"]>().toEqualTypeOf<S["Correction"] | undefined>();
+  expectTypeOf<S["RefundResponse"]["verifiedGatewayDecline"]>().toEqualTypeOf<boolean | undefined>();
+  expectTypeOf<S["RefundResponse"]["requiresReconciliation"]>().toEqualTypeOf<boolean | undefined>();
+  expectTypeOf<S["PaymentDetailView"]["excessReason"]>().toEqualTypeOf<
+    "AFTER_COUNTED" | "REJECTED_AFTER_RECONCILE" | undefined>();
 });

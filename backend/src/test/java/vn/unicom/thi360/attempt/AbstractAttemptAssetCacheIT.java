@@ -67,9 +67,7 @@ abstract class AbstractAttemptAssetCacheIT extends AbstractAttemptDsIT {
     void cleanupAssetFixtures() {
         assetSetStore.reset();
         AttemptTestFixtures.cleanupSyntheticQuestions(jdbc, createdQuestions);
-        for (UUID id : createdAssets) {
-            jdbc.update("DELETE FROM questionbank.question_asset WHERE id = ?", id);
-        }
+        createdAssets.forEach(id -> AttemptTestFixtures.cleanupSyntheticAsset(jdbc, objectStorage, id));
         createdQuestions.clear();
         createdAssets.clear();
     }

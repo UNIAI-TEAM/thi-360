@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="support_title">Support requests</string>
+    <string name="support_report">Report a problem</string>
+    <string name="support_back">Back</string>
+    <string name="support_closed">For help, use the contact information below.</string>
+    <string name="support_choose">Select a request to read the conversation.</string>
+    <string name="support_new">New support request</string>
+    <string name="support_all">All statuses</string>
+    <string name="support_empty">There are no requests in this list.</string>
+    <string name="support_deadline">No response deadline is available for this request.</string>
+    <string name="support_deadline_at">Response deadline: %1$s</string>
+    <string name="support_related">Related request</string>
+    <string name="support_you">You</string>
+    <string name="support_team">@string/app_name</string>
+    <string name="support_state_new">New</string>
+    <string name="support_state_progress">In progress</string>
+    <string name="support_state_resolved">Resolved</string>
+    <string name="support_order">Payment and access</string>
+    <string name="support_attempt">Taking and submitting an exam</string>
+    <string name="support_result">Results and question content</string>
+    <string name="support_ai">AI feedback</string>
+    <string name="support_other">Other</string>
+    <string name="support_leave">Go back and keep this draft for this account?</string>
+    <string name="support_stay">Keep editing</string>
+    <string name="support_reply">Add a message</string>
+    <string name="support_error">Could not finish. Please check and try again.</string>
+    <string name="support_unlinked">The previous reference was removed when the category changed.</string>
+    <string name="support_source">Choose a reference</string>
+    <string name="support_none">No reference</string>
+    <string name="support_description">Description</string>
+    <string name="support_file_hint">Choose up to 3 PDF, JPEG or PNG files, 10 MiB each. Hide passwords, one-time codes and card details.</string>
+    <string name="support_pick">Choose file</string>
+    <string name="support_file_number">File %1$d</string>
+    <string name="support_ready">Ready</string>
+    <string name="support_scanning">Checking file</string>
+    <string name="support_unsent">Not sent</string>
+    <string name="support_unsafe">This file cannot be used. Remove it to continue.</string>
+    <string name="support_remove">Remove file</string>
+    <string name="support_checking">Checking submission</string>
+    <string name="support_send">Send</string>
+    <string name="support_next_page">Next page</string>
+    <string name="support_sent">Your message was received.</string>
+    <string name="support_receipts">Receipts</string>
+    <string name="support_offline">Offline · List last checked at %1$s</string>
+</resources>

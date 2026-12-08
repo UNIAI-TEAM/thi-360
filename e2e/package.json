@@ -6,7 +6,8 @@
   "scripts": {
     "test": "playwright test",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:nvda-unit": "node --test accessibility/nvda/spoken-role.test.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.52.0",

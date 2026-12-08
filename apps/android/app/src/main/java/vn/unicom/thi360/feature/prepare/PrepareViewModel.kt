@@ -269,6 +269,7 @@ class PrepareViewModel(
             val outcome = startCommand.start(
                 entitlementId = response.entitlementId,
                 preChoice = preChoiceInput,
+                preparationToken = response.preparationToken,
             ) ?: return@launch
 
             when (outcome) {
@@ -283,6 +284,12 @@ class PrepareViewModel(
                     )
                 }
 
+                StartOutcome.ReloadPreparation -> {
+                    autoRetryChain = null
+                    startCommand.resetKey()
+                    _state.update { it.copy(start = StartState.Idle, selection = PreChoiceSelection()) }
+                    retryLoad()
+                }
                 is StartOutcome.Refused -> {
                     autoRetryChain = null
                     _state.update { it.copy(start = StartState.Refused(outcome.refusal)) }
@@ -695,6 +702,7 @@ class PrepareViewModel(
         return StartContext(
             entitlementId = response.entitlementId.toString(),
             preChoice = preChoiceInput,
+            preparationToken = response.preparationToken,
             examTitle = response.examName,
             examKindLabel = examKindLabel,
             firstPartName = firstPart?.name,

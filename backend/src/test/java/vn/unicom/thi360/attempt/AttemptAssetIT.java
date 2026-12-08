@@ -943,11 +943,6 @@ class AttemptAssetIT extends AbstractAttemptDsIT {
     }
 
     private void cleanupSyntheticAssets(List<UUID> assetIds) {
-        if (assetIds.isEmpty()) {
-            return;
-        }
-        for (UUID id : assetIds) {
-            jdbc.update("DELETE FROM questionbank.question_asset WHERE id = ?", id);
-        }
+        assetIds.forEach(id -> AttemptTestFixtures.cleanupSyntheticAsset(jdbc, objectStorage, id));
     }
 }

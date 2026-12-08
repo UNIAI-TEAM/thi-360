@@ -10,6 +10,8 @@ struct AppRouteView: View {
 
     var body: some View {
         switch route {
+        case let .support(screen):
+            SupportRouteView(screen: screen, router: router, locale: preferences.locale)
         case .orders:
             OrderRoutes.orders(destination: destination, router: router, preferences: preferences)
         case let .order(orderCode):

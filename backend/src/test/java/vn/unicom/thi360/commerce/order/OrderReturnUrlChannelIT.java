@@ -100,6 +100,8 @@ class OrderReturnUrlChannelIT extends AbstractKeycloakIntegrationTest {
         var product = fixtures.insertOnSaleProduct("HSA", 200_000L, 3);
 
         JsonNode created = createOrderJson(fixtures.asMobileLearner(buyer), buyer.id(), product.code(), 1, 200_000L);
+        assertThat(jdbc.queryForObject("SELECT creation_channel FROM commerce.purchase_order WHERE code=?",
+                String.class, created.path("order").path("code").asText())).isEqualTo("MOBILE");
         assertThat(created.path("next").asText()).isEqualTo("REDIRECT");
         String paymentUrl = created.path("paymentUrl").asText();
         Map<String, String> params = parseQueryParams(paymentUrl);
@@ -132,6 +134,8 @@ class OrderReturnUrlChannelIT extends AbstractKeycloakIntegrationTest {
                 .isEqualTo(expectedWebReturnUrl());
 
         JsonNode mobileReused = createOrderJson(fixtures.asMobileLearner(buyer), buyer.id(), product.code(), 1, 200_000L);
+        assertThat(jdbc.queryForObject("SELECT creation_channel FROM commerce.purchase_order WHERE code=?",
+                String.class, mobileReused.path("order").path("code").asText())).isEqualTo("WEB");
         assertThat(mobileReused.path("order").path("id").asText()).isEqualTo(orderId);
         assertThat(mobileReused.path("order").path("code").asText()).isEqualTo(orderCode);
         assertThat(mobileReused.path("order").path("payments")).hasSize(2);

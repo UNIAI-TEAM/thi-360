@@ -8,6 +8,7 @@ struct OrderDetailView: View {
     let onOpenOrder: (String) -> Void
     let onBackToOrders: () -> Void
     let onSwitchAccount: () -> Void
+    var onSupport: ((UUID) -> Void)? = nil
 
     @Environment(\.brandPalette) private var palette
     @Environment(\.statusPalette) private var statusPalette
@@ -142,6 +143,10 @@ struct OrderDetailView: View {
             }
 
             headerCard(order: order)
+            if let onSupport, let id = UUID(uuidString: order.id) {
+                Button(SupportStrings.text("support.order", locale)) { onSupport(id) }
+                    .frame(minHeight: 44).accessibilityIdentifier("order.support")
+            }
 
             if order.state == .PAID {
                 paidCheckingBanner(order: order)

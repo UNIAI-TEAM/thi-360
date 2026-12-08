@@ -64,7 +64,8 @@ public record AttemptPrepareResponse(
         @Schema(
                 description = "Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả; không có với kỳ thi chấm thông thường",
                 nullable = true)
-        ScoringPresentation scoringPresentation) {
+        ScoringPresentation scoringPresentation,
+        @Schema(description = "Dấu chuẩn bị lượt thi do máy chủ cấp", nullable = true) String preparationToken) {
 
     public AttemptPrepareResponse {
         omittedGroups = omittedGroups == null ? List.of() : List.copyOf(omittedGroups);

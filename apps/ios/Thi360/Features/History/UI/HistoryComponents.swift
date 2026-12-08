@@ -686,6 +686,7 @@ struct HistoryRowCardView: View {
     let locale: AppLocale
     let onContinue: (String) -> Void
     let onViewResult: (String) -> Void
+    var onSupport: ((String) -> Void)? = nil
 
     @Environment(\.brandPalette) private var palette
     @Environment(\.statusPalette) private var statusPalette
@@ -823,6 +824,20 @@ struct HistoryRowCardView: View {
                     choiceBlock
                     rowActionButton(isContinue: isContinue, isViewResult: isViewResult)
                 }
+            }
+
+            if let onSupport {
+                Button {
+                    onSupport(item.attemptId)
+                } label: {
+                    Text(SupportStrings.text("support.attempt", locale))
+                        .font(.subheadline)
+                        .foregroundStyle(palette.primaryTextColor)
+                        .frame(minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("history.support.\(item.attemptId)")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

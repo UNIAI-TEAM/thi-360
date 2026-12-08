@@ -326,6 +326,9 @@ public interface QuestionSourcePort {
 
     List<Version> loadVersions(List<VersionKey> versions);
 
+    /** Only immutable revisions the question owner has marked ready, including superseded revisions. */
+    List<Version> loadPublishedVersions(List<VersionKey> versions);
+
     Map<UUID, Long> sourceRevisions(Collection<UUID> subjectIds);
 
     /** Lock question rows in ascending ID order and record usage in the caller's transaction. */

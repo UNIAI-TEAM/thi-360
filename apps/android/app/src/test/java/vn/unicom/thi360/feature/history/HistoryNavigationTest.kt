@@ -2,10 +2,12 @@ package vn.unicom.thi360.feature.history
 
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
@@ -219,6 +221,7 @@ class HistoryNavigationTest {
         composeRule.runOnIdle { nav.popBackStack() }
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag(HistoryTestTags.LIST).performScrollToNode(hasTestTag(HistoryTestTags.rowTitle(scoredId)))
         composeRule.onNodeWithTag(HistoryTestTags.rowTitle(scoredId)).performClick()
         composeRule.waitForIdle()
         assertEquals(scoredId, nav.currentBackStackEntry?.arguments?.getString(AppRoute.ARG_ATTEMPT_ID))

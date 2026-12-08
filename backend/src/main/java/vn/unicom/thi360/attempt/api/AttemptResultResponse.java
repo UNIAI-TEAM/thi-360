@@ -16,6 +16,7 @@ import vn.unicom.thi360.attempt.domain.EndReason;
         description = "Kết quả lượt thi của học viên (LT §10.1, F14–F16, F20; không chứa đáp án hay hướng dẫn chấm)")
 public record AttemptResultResponse(
         UUID attemptId,
+        @Schema(description = "Official grade revision shown for this attempt", nullable = true) UUID officialRevisionId,
         UUID examId,
         int examVersionNo,
         String examName,

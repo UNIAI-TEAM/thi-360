@@ -36,6 +36,7 @@ final class WaitingPollerTests: XCTestCase {
         func startAttempt(
             entitlementId: String,
             preChoice: PreparePreChoiceInput?,
+            preparationToken: String?,
             idempotencyKey: String
         ) async throws -> StartAttemptResult {
             throw MobileApiError.network(.notConnectedToInternet)
@@ -210,20 +211,30 @@ final class WaitingPollerTests: XCTestCase {
             api: stack.api
         )
 
+        func settledPollCount(_ expected: Int) async -> Bool {
+            await clock.waitUntil {
+                self.pollCount(stack, id: "att-bg-1") == expected && clock.activeSleeperCount == 2
+            }
+        }
+
         poller.start(initiallyForeground: true)
+        let initialTimersArmed = await settledPollCount(0)
+        XCTAssertTrue(initialTimersArmed)
         await clock.advance(by: 1.0)
-        XCTAssertEqual(pollCount(stack, id: "att-bg-1"), 1)
+        let firstPollCompleted = await settledPollCount(1)
+        XCTAssertTrue(firstPollCompleted)
 
         poller.setForeground(false)
         await clock.advance(by: 15.0)
         XCTAssertEqual(pollCount(stack, id: "att-bg-1"), 1, "No polls may fire while app is backgrounded")
 
         poller.setForeground(true)
-        await clock.settleAsync()
-        XCTAssertEqual(pollCount(stack, id: "att-bg-1"), 2, "Returning to foreground must poll immediately")
+        let resumedWithoutAdvancingTime = await settledPollCount(2)
+        XCTAssertTrue(resumedWithoutAdvancingTime, "Returning to foreground must poll immediately")
 
         await clock.advance(by: 1.0)
-        XCTAssertEqual(pollCount(stack, id: "att-bg-1"), 3, "Foreground resumes 1s cadence")
+        let nextPollCompleted = await settledPollCount(3)
+        XCTAssertTrue(nextPollCompleted, "Foreground resumes 1s cadence")
 
         poller.stop()
         poller.setForeground(true)

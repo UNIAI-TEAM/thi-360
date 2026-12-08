@@ -317,6 +317,7 @@ public class CatalogAdminService {
                 "CATALOG_GROUP_CREATED",
                 "CATALOG_GROUP",
                 group.getId(),
+                group.getVersion(),
                 group.getCode(),
                 null,
                 groupAuditState(group, savedRefs),
@@ -427,6 +428,7 @@ public class CatalogAdminService {
                 action,
                 "CATALOG_GROUP",
                 group.getId(),
+                group.getVersion(),
                 group.getCode(),
                 before,
                 groupAuditState(group, updatedRefs),
@@ -466,6 +468,7 @@ public class CatalogAdminService {
                 "CATALOG_GROUP_DELETED",
                 "CATALOG_GROUP",
                 groupId,
+                group.getVersion(),
                 group.getCode(),
                 before,
                 null,
@@ -683,6 +686,7 @@ public class CatalogAdminService {
                 "CATALOG_ITEM_CREATED",
                 "CATALOG_ITEM",
                 item.getId(),
+                item.getVersion(),
                 item.getCode(),
                 null,
                 itemAuditState(item, response.ownRefs(), response.combination()),
@@ -852,6 +856,7 @@ public class CatalogAdminService {
                 action,
                 "CATALOG_ITEM",
                 item.getId(),
+                item.getVersion(),
                 item.getCode(),
                 before,
                 itemAuditState(item, response.ownRefs(), response.combination()),
@@ -869,6 +874,7 @@ public class CatalogAdminService {
                     "COMBINATION_VERSION_CREATED",
                     "COMBINATION_VERSION",
                     newCombinationVersion.getId(),
+                    newCombinationVersion.getVersionNo(),
                     item.getCode() + ":v" + newCombinationVersion.getVersionNo(),
                     null,
                     versionAudit,
@@ -974,10 +980,13 @@ public class CatalogAdminService {
 
         catalogItemRepository.flush();
         catalogCacheService.evictGroupAndDependents(groupId, group.getCodeNormalized());
+        group.markUpdated(now, actor.id());
+        catalogGroupRepository.saveAndFlush(group);
         recordAudit(
                 "CATALOG_ITEM_REORDERED",
                 "CATALOG_GROUP",
                 groupId,
+                group.getVersion(),
                 group.getCode(),
                 null,
                 Map.of("itemIds", requestedIds, "parentId", commonParentId == null ? "" : commonParentId.toString()),
@@ -1024,6 +1033,7 @@ public class CatalogAdminService {
                 "CATALOG_ITEM_DELETED",
                 "CATALOG_ITEM",
                 itemId,
+                item.getVersion(),
                 item.getCode(),
                 before,
                 null,
@@ -1299,6 +1309,7 @@ public class CatalogAdminService {
                 "CATALOG_ITEM_MOVED",
                 "CATALOG_ITEM",
                 itemId,
+                reloaded.getVersion(),
                 reloaded.getCode(),
                 Map.of("parentId", oldParentId.toString(), "path", oldPrefix),
                 Map.of("parentId", newParentId.toString(), "path", reloaded.getPath()),
@@ -1343,6 +1354,7 @@ public class CatalogAdminService {
                     "CATALOG_GROUP_UPDATED",
                     "CATALOG_GROUP",
                     groupId,
+                    group.getVersion(),
                     group.getCode(),
                     null,
                     Map.of("addedRefGroupId", refGroupId.toString()),
@@ -1381,6 +1393,7 @@ public class CatalogAdminService {
                 "CATALOG_GROUP_UPDATED",
                 "CATALOG_GROUP",
                 groupId,
+                group.getVersion(),
                 group.getCode(),
                 Map.of("removedRefGroupId", refGroupId.toString()),
                 null,
@@ -1419,6 +1432,7 @@ public class CatalogAdminService {
                     "CATALOG_ITEM_REFS_UPDATED",
                     "CATALOG_ITEM",
                     itemId,
+                    item.getVersion(),
                     item.getCode(),
                     Map.of("ownRefs", toRefIds(beforeRefs)),
                     Map.of("ownRefs", toRefIds(afterRefs)),
@@ -1455,6 +1469,7 @@ public class CatalogAdminService {
                 "CATALOG_ITEM_REFS_UPDATED",
                 "CATALOG_ITEM",
                 itemId,
+                item.getVersion(),
                 item.getCode(),
                 Map.of("ownRefs", toRefIds(beforeRefs)),
                 Map.of("ownRefs", toRefIds(afterRefs)),
@@ -1733,15 +1748,17 @@ public class CatalogAdminService {
             String action,
             String targetType,
             UUID targetId,
+            long revision,
             String targetLabel,
             Map<String, Object> before,
             Map<String, Object> after,
             String reason) {
         auditRecorder.record(AuditEvent.builder(MODULE, action)
+                .transition(revision)
                 .target(targetType, targetId.toString(), targetLabel)
                 .before(before)
                 .after(after)
-                .reason(reason)
+                .reason(reason == null || reason.isBlank() ? null : "OPERATOR_REASON_PROVIDED")
                 .build());
     }
 

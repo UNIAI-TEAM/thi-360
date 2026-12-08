@@ -16,13 +16,14 @@ import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.DiscountApplied;
+import vn.unicom.thi360.shared.security.LoginChannel;
 
 /**
  * Đơn hàng chụp đầy đủ thông tin sản phẩm, giá và quyền lợi tại thời điểm tạo (TM 8.1, 16.3).
  */
 @Entity
 @Table(name = "purchase_order", schema = "commerce")
-public class PurchaseOrder {
+public class PurchaseOrder extends org.springframework.data.domain.AbstractAggregateRoot<PurchaseOrder> {
 
     @Id
     private UUID id;
@@ -131,6 +132,17 @@ public class PurchaseOrder {
 
     @Column(name = "fulfillment_tries", nullable = false)
     private int fulfillmentTries;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "creation_channel", updatable = false)
+    private LoginChannel creationChannel;
+
+    public void recordCreationChannel(LoginChannel channel) {
+        if (version != null || creationChannel != null) {
+            throw new IllegalStateException("Creation channel can only be recorded for a new order");
+        }
+        creationChannel = Objects.requireNonNull(channel);
+    }
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -335,10 +347,13 @@ public class PurchaseOrder {
                 PaymentMethod.FREE, OrderState.PAID, null, now, now);
     }
 
-    public void markPaid(Instant now) {
+    public record CountedPayment(UUID orderId, UUID paymentId, Instant receivedAt) {}
+
+    public void markPaid(UUID countedPaymentId, Instant now) {
         this.state = OrderState.PAID;
         if (this.paidAt == null) {
             this.paidAt = Objects.requireNonNull(now, "now must not be null");
+            registerEvent(new CountedPayment(id, Objects.requireNonNull(countedPaymentId), paidAt));
         }
         this.updatedAt = now;
     }

@@ -121,7 +121,8 @@ private struct OrderDetailRouteHostView: View {
                         onBackToOrders: { router.back() },
                         onSwitchAccount: {
                             Task { await sessionStore.signOut() }
-                        }
+                        },
+                        onSupport: { id in router.openSupport(.compose(.init(kind: .order, id: id), nil)) }
                     )
                 } else {
                     Color.clear

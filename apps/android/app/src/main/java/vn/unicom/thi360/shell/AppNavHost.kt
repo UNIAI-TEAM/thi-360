@@ -113,6 +113,7 @@ import vn.unicom.thi360.shell.routes.myExamsGraph
 import vn.unicom.thi360.shell.routes.paymentGraph
 import vn.unicom.thi360.shell.routes.prepareGraph
 import vn.unicom.thi360.shell.routes.profileGraph
+import vn.unicom.thi360.shell.routes.supportGraph
 import vn.unicom.thi360.shell.routes.resultGraph
 
 internal sealed interface ActiveResetOverlay {
@@ -1008,6 +1009,7 @@ fun AppNavHost(
             paymentGraph(tab = Destination.MyExams, navigator = navigator)
             prepareGraph(tab = Destination.MyExams, navigator = navigator)
             resultGraph(tab = Destination.MyExams, navigator = navigator)
+            supportGraph(tab = Destination.MyExams, navigator = navigator)
             myExamsExtraRoutes()
         }
 
@@ -1023,6 +1025,7 @@ fun AppNavHost(
             paymentGraph(tab = Destination.History, navigator = navigator)
             prepareGraph(tab = Destination.History, navigator = navigator)
             resultGraph(tab = Destination.History, navigator = navigator)
+            supportGraph(tab = Destination.History, navigator = navigator)
         }
 
         navigation(
@@ -1045,6 +1048,7 @@ fun AppNavHost(
             paymentGraph(tab = Destination.Account, navigator = navigator)
             prepareGraph(tab = Destination.Account, navigator = navigator)
             resultGraph(tab = Destination.Account, navigator = navigator)
+            supportGraph(tab = Destination.Account, navigator = navigator)
             legalGraph(
                 tab = Destination.Account,
                 navigator = navigator,

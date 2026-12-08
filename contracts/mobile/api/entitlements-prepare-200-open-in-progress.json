@@ -1,4 +1,5 @@
 {
+  "preparationToken" : "fixture-preparation-token",
   "entitlementId" : "00000000-0000-7000-8000-000000000001",
   "examId" : "00000000-0000-7000-8000-000000000002",
   "examCode" : "DS-HSA-PART-MATH-MINI",

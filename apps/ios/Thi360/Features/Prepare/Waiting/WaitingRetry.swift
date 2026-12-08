@@ -117,9 +117,14 @@ final class WaitingRetry: Sendable {
             return .reloadPrepare
         }
 
+        // A freshly loaded preparation supersedes the token saved with the waiting attempt.
+        let preparationToken = prepareResponse?.preparationToken
+            ?? inMemoryContext?.preparationToken
+            ?? savedContext?.preparationToken
         guard let outcome = await startCommand.start(
             entitlementId: resolvedEntitlementId,
-            preChoice: preChoicePayload
+            preChoice: preChoicePayload,
+            preparationToken: preparationToken
         ) else {
             return .alreadyInFlight
         }
@@ -127,7 +132,7 @@ final class WaitingRetry: Sendable {
         switch outcome {
         case let .opened(newAttemptId, openedState):
             let baseContext = inMemoryContext ?? savedContext ?? fallbackContextBuilder?(preChoicePayload)
-            let updatedContext = baseContext?.withPreChoice(preChoicePayload)
+            let updatedContext = baseContext?.with(preChoice: preChoicePayload, preparationToken: preparationToken)
             if let updatedContext {
                 _ = try? await startContextStore.move(
                     from: attemptId,
@@ -142,6 +147,8 @@ final class WaitingRetry: Sendable {
                 context: updatedContext
             )
 
+        case .reloadPreparation:
+            return .reloadPrepare
         case let .refused(refusal):
             return .refused(refusal)
         }
@@ -160,7 +167,8 @@ final class WaitingRetry: Sendable {
 
         guard let outcome = await startCommand.start(
             entitlementId: resolvedEntitlementId,
-            preChoice: context.preChoice
+            preChoice: context.preChoice,
+            preparationToken: context.preparationToken
         ) else {
             return .alreadyInFlight
         }
@@ -179,6 +187,8 @@ final class WaitingRetry: Sendable {
                 context: context
             )
 
+        case .reloadPreparation:
+            return .openPrepare(entitlementId: resolvedEntitlementId)
         case let .refused(refusal):
             switch refusal {
             case .choiceNotAllowed, .subjectsInvalid:

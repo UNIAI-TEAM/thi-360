@@ -22,6 +22,18 @@ final class SessionStore {
     private let skipsLaunchValidation: Bool
     private var hasTriggeredLaunchValidation = false
     @ObservationIgnored private var isSigningOut = false
+    @ObservationIgnored private var supportBinding: SupportServices?
+
+    func currentSupportServices() -> SupportServices? {
+        guard state == .active, let owner = currentAccountId, let store = currentAccountStore() else {
+            supportBinding = nil
+            return nil
+        }
+        if let existing = supportBinding, existing.store === store { return existing }
+        let service = SupportServices(owner: owner, store: store, client: apiClient)
+        supportBinding = service
+        return service
+    }
 
     init(
         tokenStore: any TokenStore,
@@ -124,6 +136,7 @@ final class SessionStore {
                 await apiClient.refresher.invalidate()
                 try? tokenStore.clear()
                 biometricManager?.clearForSessionEnd()
+                supportBinding = nil
                 onSessionCleared?()
                 connectivityState = .online
                 state = .signedOut(reason: .studentOnly(username: trimmedIdentifier))
@@ -150,6 +163,7 @@ final class SessionStore {
             try tokenStore.write(newTokens)
             await fetchAndPersistAccountIdIfMissing()
             biometricManager?.clearForSessionEnd()
+            supportBinding = nil
             onSessionReplaced?()
             connectivityState = .online
             state = newTokens.mustChangePassword ? .mustChangePassword : .active
@@ -170,6 +184,7 @@ final class SessionStore {
             if apiError.statusCode == 403, apiError.apiCode == "APP_STUDENT_ONLY" {
                 try? tokenStore.clear()
                 biometricManager?.clearForSessionEnd()
+                supportBinding = nil
                 onSessionCleared?()
                 connectivityState = .online
                 state = .signedOut(reason: .studentOnly(username: trimmedIdentifier))
@@ -239,6 +254,7 @@ final class SessionStore {
     func clearLocalSession(reason: SignedOutReason = .none) async {
         try? tokenStore.clear()
         biometricManager?.clearForSessionEnd()
+        supportBinding = nil
         onSessionCleared?()
         connectivityState = .online
         state = .signedOut(reason: reason)
@@ -269,6 +285,7 @@ final class SessionStore {
 
         try? tokenStore.clear()
         biometricManager?.clearForSessionEnd()
+        supportBinding = nil
         onSessionCleared?()
         connectivityState = .online
         state = .signedOut(reason: reason)
@@ -292,11 +309,13 @@ final class SessionStore {
             }
         case .expired:
             biometricManager?.clearForSessionEnd()
+            supportBinding = nil
             onSessionCleared?()
             connectivityState = .online
             state = .signedOut(reason: .expired)
         case let .studentOnly(username):
             biometricManager?.clearForSessionEnd()
+            supportBinding = nil
             onSessionCleared?()
             connectivityState = .online
             state = .signedOut(reason: .studentOnly(username: username))

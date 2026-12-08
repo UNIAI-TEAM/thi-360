@@ -15,6 +15,16 @@ class PermissionSetNormalizerTest {
     private final PermissionSetNormalizer normalizer = new PermissionSetNormalizer();
 
     @Test
+    void configuringOperationsGrantsAddsOnlyTheViewOfTheSameObject() {
+        assertThat(normalizer.normalize(EnumSet.of(Permission.SUPPORT_MODIFY)))
+                .containsExactlyInAnyOrder(Permission.SUPPORT_VIEW, Permission.SUPPORT_MODIFY);
+        assertThat(normalizer.normalize(EnumSet.of(Permission.REPORT_EXPORT)))
+                .containsExactlyInAnyOrder(Permission.REPORT_VIEW, Permission.REPORT_EXPORT);
+        assertThat(normalizer.normalize(EnumSet.of(Permission.REPORT_VIEW)))
+                .containsExactly(Permission.REPORT_VIEW);
+    }
+
+    @Test
     void normalize_roleWithOnlyUserModify_addsUserView() {
         Set<Permission> result = normalizer.normalize(EnumSet.of(Permission.USER_MODIFY));
 

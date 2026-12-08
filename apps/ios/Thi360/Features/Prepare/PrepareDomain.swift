@@ -190,6 +190,7 @@ enum AttemptOpenState: Equatable, Sendable {
 }
 
 enum StartOutcome: Equatable, Sendable {
+    case reloadPreparation
     case opened(attemptId: String, AttemptOpenState)
     case refused(StartRefusal)
 }

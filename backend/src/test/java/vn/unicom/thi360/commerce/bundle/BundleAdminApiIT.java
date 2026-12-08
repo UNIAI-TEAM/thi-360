@@ -83,6 +83,11 @@ class BundleAdminApiIT extends AbstractBundleIT {
                 ORDER BY occurred_at ASC
                 """, String.class, bundleId.toString());
         assertThat(actions).containsExactly("BUNDLE_CREATED", "BUNDLE_UPDATED");
+        assertThat(jdbc.queryForList("""
+                SELECT t.event_id FROM audit.operation_transition t JOIN audit.audit_event e ON e.id=t.event_id
+                WHERE t.target_id=? AND e.target_id=? AND e.actor_id=? AND e.action='BUNDLE_UPDATED'
+                AND (e.after->>'listPriceVnd')::bigint=180000 AND e.before->>'listPriceVnd'<>e.after->>'listPriceVnd'
+                """, UUID.class, bundleId, bundleId.toString(), actor)).hasSize(1);
     }
 
     @Test

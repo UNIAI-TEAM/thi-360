@@ -21,6 +21,7 @@ import {
 import { ArrowLeft, Clock, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
+import { SupportEntry } from "@/features/support/entry-link";
 import { useEffect, useRef, useState } from "react";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
 import { withCallbackUrl } from "@/features/account/account-links";
@@ -393,6 +394,7 @@ export function OrderDetailView({
                 </div>
               </div>
 
+              <SupportEntry kind="ORDER" id={order.id} from={`/account/orders/${encodeURIComponent(order.code)}`} />
               {order.state === "PENDING_PAYMENT" && (
                 <div className="flex flex-wrap items-center gap-2.5">
                   <Button

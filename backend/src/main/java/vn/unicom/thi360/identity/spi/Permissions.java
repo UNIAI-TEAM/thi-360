@@ -29,6 +29,10 @@ public final class Permissions {
     public static final String GRADING_MODIFY = "GRADING.MODIFY";
     public static final String ATTEMPT_VIEW = "ATTEMPT.VIEW";
     public static final String ATTEMPT_COMPENSATE = "ATTEMPT.COMPENSATE";
+    public static final String SUPPORT_VIEW = "SUPPORT.VIEW";
+    public static final String SUPPORT_MODIFY = "SUPPORT.MODIFY";
+    public static final String REPORT_VIEW = "REPORT.VIEW";
+    public static final String REPORT_EXPORT = "REPORT.EXPORT";
 
     private Permissions() {
     }

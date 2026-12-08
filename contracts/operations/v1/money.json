@@ -1,0 +1,294 @@
+{
+  "version": 1,
+  "currency": "VND",
+  "zone": "Asia/Ho_Chi_Minh",
+  "scenarios": {
+    "threeDays": {
+      "orders": [{"id":"DH-2401","personId":"BUYER-A","platform":"WEB","created_at":"2026-11-30T16:55:00Z","paid_at":"2026-12-01T16:59:00Z","fulfilled_at":"2026-12-01T17:02:00Z","grantId":"GR-2401","openedOn":"ANDROID"}],
+      "rows": [
+        {"id":"L-2401","orderId":"DH-2401","kind":"PRIMARY","paymentId":"TT-2401","vnd":120000,"confirmedAt":"2026-12-01T16:59:00Z"},
+        {"id":"L-2402","orderId":"DH-2401","kind":"EXCESS","paymentId":"TT-2402","vnd":120000,"confirmedAt":"2026-12-01T17:00:00Z"},
+        {"id":"L-2403","orderId":"DH-2401","kind":"REFUND_EXCESS","paymentId":"TT-2402","vnd":120000,"confirmedAt":"2026-12-02T17:01:00Z","refundId":"RF-2402","decisionId":"RD-2402","ticketClosedAt":"2026-12-03T18:00:00Z"}
+      ],
+      "afterExcessRefund": {"grantId":"GR-2401","attemptId":"LT-2401","attemptsUsedBefore":1,"attemptsUsedAfter":1,"access":"RETAINED"}
+    },
+    "reversal": {
+      "orders": [{"id":"DH-2501","personId":"BUYER-B","platform":"WEB","created_at":"2026-12-01T15:00:00Z","paid_at":"2026-12-01T16:59:03Z"}],
+      "rows": [
+        {"id":"L-2501","orderId":"DH-2501","kind":"PRIMARY","paymentId":"TT-2501","vnd":120000,"confirmedAt":"2026-12-01T16:59:02Z"},
+        {"id":"L-2502","orderId":"DH-2501","kind":"REFUND_PRIMARY","paymentId":"TT-2501","vnd":50000,"confirmedAt":"2026-12-02T10:00:00Z","refundId":"RF-2501","decisionId":"RD-2501"},
+        {"id":"L-2503","orderId":"DH-2501","kind":"REVERSAL","paymentId":"TT-2501","vnd":50000,"confirmedAt":"2026-12-03T10:00:00Z","refundId":"RF-2501","decisionId":"RD-2501","reverses":"L-2502","reasonCode":"09","requiresReview":true}
+      ]
+    },
+    "repeatBuyer": {
+      "orders": [
+        {"id":"DH-1","personId":"BUYER-C","platform":"WEB","created_at":"2026-12-01T15:00:00Z","paid_at":"2026-12-01T16:00:00Z","productId":"BUNDLE-1","itemIds":["EX-A","EX-B"]},
+        {"id":"DH-2","personId":"BUYER-C","platform":"WEB","created_at":"2026-12-01T15:00:00Z","paid_at":"2026-12-02T09:00:00Z"},
+        {"id":"DH-FREE","personId":"BUYER-D","platform":"WEB","created_at":"2026-12-01T15:00:00Z","paid_at":null,"state":"FREE","confirmedAt":"2026-12-01T16:10:00Z"},
+        {"id":"DH-WAIT","personId":"BUYER-E","platform":"WEB","created_at":"2026-12-01T15:00:00Z","paid_at":null,"state":"PENDING"}
+      ],
+      "rows": [
+        {"id":"L-1","orderId":"DH-1","kind":"PRIMARY","paymentId":"TT-1","vnd":120000,"confirmedAt":"2026-12-01T16:00:00Z"},
+        {"id":"L-2","orderId":"DH-2","kind":"PRIMARY","paymentId":"TT-2","vnd":80000,"confirmedAt":"2026-12-02T09:00:00Z"},
+        {"id":"L-3","orderId":"DH-2","kind":"EXCESS","paymentId":"TT-3","vnd":50000,"confirmedAt":"2026-12-02T11:00:00Z"},
+        {"id":"L-4","orderId":"DH-2","kind":"REFUND_EXCESS","paymentId":"TT-3","vnd":50000,"confirmedAt":"2026-12-02T12:00:00Z","refundId":"RF-3","decisionId":"RD-3"}
+      ],
+      "deliveryRowIds": ["L-1","L-2","L-1","L-3","L-3","L-4"],
+      "productBreakdown": [{"productId":"BUNDLE-1","primaryVnd":120000}]
+    },
+    "late": {
+      "orders": [
+        {"id":"DH-A","personId":"BUYER-L","platform":"WEB","created_at":"2026-12-01T15:00:00Z","paid_at":"2026-12-02T08:00:00Z"},
+        {"id":"DH-R","personId":"BUYER-R","platform":"WEB","created_at":"2026-12-01T15:00:00Z","paid_at":null},
+        {"id":"DH-X","personId":"BUYER-X","platform":"WEB","created_at":"2026-12-01T15:00:00Z","paid_at":"2026-12-02T09:00:00Z"},
+        {"id":"DH-I","personId":"BUYER-I","platform":"WEB","created_at":"2026-12-01T15:00:00Z","paid_at":"2026-12-02T06:00:00Z"}
+      ],
+      "rows": [
+        {"id":"L-A","orderId":"DH-A","kind":"PRIMARY","paymentId":"TT-A","vnd":40000,"confirmedAt":"2026-12-02T08:00:00Z","classification":"ACCEPT"},
+        {"id":"L-R","orderId":"DH-R","kind":"EXCESS","paymentId":"TT-R","vnd":20000,"confirmedAt":"2026-12-02T08:30:00Z","classification":"REFUND"},
+        {"id":"L-X1","orderId":"DH-X","kind":"PRIMARY","paymentId":"TT-X1","vnd":60000,"confirmedAt":"2026-12-02T09:00:00Z"},
+        {"id":"L-X2","orderId":"DH-X","kind":"EXCESS","paymentId":"TT-X2","vnd":60000,"confirmedAt":"2026-12-02T09:01:00Z","classification":"AUTO_EXCESS"},
+        {"id":"L-I1","orderId":"DH-I","kind":"PRIMARY","paymentId":"TT-I1","vnd":70000,"confirmedAt":"2026-12-02T06:00:00Z"},
+        {"id":"L-I2","orderId":"DH-I","kind":"EXCESS","paymentId":"TT-I2","vnd":70000,"confirmedAt":"2026-12-02T06:01:00Z","classification":"AFTER_COUNTED"}
+      ],
+      "lateNotices": [
+        {"paymentId":"TT-A","bankReportedAt":"2026-12-01T16:40:00Z","initialState":"FAILED/PENDING"},
+        {"paymentId":"TT-R","bankReportedAt":"2026-12-01T16:40:00Z","initialState":"FAILED/PENDING"},
+        {"paymentId":"TT-X2","bankReportedAt":"2026-12-01T16:40:00Z","initialState":"FAILED/PENDING"},
+        {"paymentId":"TT-I2","bankReportedAt":"2026-12-02T06:01:00Z","initialState":"AFTER_COUNTED"}
+      ],
+      "deliveryRowIds": ["L-A","L-A","L-R","L-R","L-X1","L-X2","L-X2","L-I1","L-I2","L-I2"]
+    }
+  },
+  "windows": [
+    {
+      "id": "day1",
+      "scenario": "threeDays",
+      "filter": {"from":"2026-12-01","to":"2026-12-01","platform":"WEB"},
+      "snapshotId": "SNAP-day1",
+      "rowIds": ["L-2401"],
+      "orderIds": ["DH-2401"],
+      "personIds": ["BUYER-A"],
+      "totals": {"people":1,"paidOrders":1,"primary":120000,"excess":0,"gross":120000,"refund":0,"reversed":0,"netRefund":0,"net":120000},
+      "cut": "M2",
+      "detailCsv": "rowId,kind,vnd,netVnd,refundId,reverses,reasonCode,label\r\nL-2401,PRIMARY,120000,120000,,,,\r\n"
+    },
+    {
+      "id": "day2",
+      "scenario": "threeDays",
+      "filter": {"from":"2026-12-02","to":"2026-12-02","platform":"WEB"},
+      "snapshotId": "SNAP-day2",
+      "rowIds": ["L-2402"],
+      "orderIds": [],
+      "personIds": [],
+      "totals": {"people":0,"paidOrders":0,"primary":0,"excess":120000,"gross":120000,"refund":0,"reversed":0,"netRefund":0,"net":120000},
+      "cut": "M2",
+      "detailCsv": "rowId,kind,vnd,netVnd,refundId,reverses,reasonCode,label\r\nL-2402,EXCESS,120000,120000,,,,\r\n"
+    },
+    {
+      "id": "day3",
+      "scenario": "threeDays",
+      "filter": {"from":"2026-12-03","to":"2026-12-03","platform":"WEB"},
+      "snapshotId": "SNAP-day3",
+      "rowIds": ["L-2403"],
+      "orderIds": [],
+      "personIds": [],
+      "totals": {"people":0,"paidOrders":0,"primary":0,"excess":0,"gross":0,"refund":120000,"reversed":0,"netRefund":120000,"net":-120000},
+      "cut": "M2",
+      "detailCsv": "rowId,kind,vnd,netVnd,refundId,reverses,reasonCode,label\r\nL-2403,REFUND_EXCESS,120000,-120000,RF-2402,,,\r\n"
+    },
+    {
+      "id": "days1-3",
+      "scenario": "threeDays",
+      "filter": {"from":"2026-12-01","to":"2026-12-03","platform":"WEB"},
+      "snapshotId": "SNAP-days1-3",
+      "rowIds": ["L-2401","L-2402","L-2403"],
+      "orderIds": ["DH-2401"],
+      "personIds": ["BUYER-A"],
+      "totals": {"people":1,"paidOrders":1,"primary":120000,"excess":120000,"gross":240000,"refund":120000,"reversed":0,"netRefund":120000,"net":120000},
+      "cut": "M2",
+      "detailCsv": "rowId,kind,vnd,netVnd,refundId,reverses,reasonCode,label\r\nL-2401,PRIMARY,120000,120000,,,,\r\nL-2402,EXCESS,120000,120000,,,,\r\nL-2403,REFUND_EXCESS,120000,-120000,RF-2402,,,\r\n"
+    },
+    {
+      "id": "opened-on-app",
+      "scenario": "threeDays",
+      "filter": {"from":"2026-12-01","to":"2026-12-03","platform":"APP"},
+      "snapshotId": "SNAP-opened-on-app",
+      "rowIds": [],
+      "orderIds": [],
+      "personIds": [],
+      "totals": {"people":0,"paidOrders":0,"primary":0,"excess":0,"gross":0,"refund":0,"reversed":0,"netRefund":0,"net":0},
+      "cut": "M2",
+      "detailCsv": "rowId,kind,vnd,netVnd,refundId,reverses,reasonCode,label\r\n"
+    },
+    {
+      "id": "M1",
+      "scenario": "reversal",
+      "filter": {"from":"2026-12-01","to":"2026-12-03","platform":"WEB"},
+      "snapshotId": "M1",
+      "rowIds": ["L-2501","L-2502"],
+      "orderIds": ["DH-2501"],
+      "personIds": ["BUYER-B"],
+      "totals": {"people":1,"paidOrders":1,"primary":120000,"excess":0,"gross":120000,"refund":50000,"reversed":0,"netRefund":50000,"net":70000},
+      "cut": "M1",
+      "detailCsv": "rowId,kind,vnd,netVnd,refundId,reverses,reasonCode,label\r\nL-2501,PRIMARY,120000,120000,,,,\r\nL-2502,REFUND_PRIMARY,50000,-50000,RF-2501,,,\r\n"
+    },
+    {
+      "id": "M2",
+      "scenario": "reversal",
+      "filter": {"from":"2026-12-01","to":"2026-12-03","platform":"WEB"},
+      "snapshotId": "M2",
+      "rowIds": ["L-2501","L-2502","L-2503"],
+      "orderIds": ["DH-2501"],
+      "personIds": ["BUYER-B"],
+      "totals": {"people":1,"paidOrders":1,"primary":120000,"excess":0,"gross":120000,"refund":50000,"reversed":50000,"netRefund":0,"net":120000},
+      "cut": "M2",
+      "detailCsv": "rowId,kind,vnd,netVnd,refundId,reverses,reasonCode,label\r\nL-2501,PRIMARY,120000,120000,,,,\r\nL-2502,REFUND_PRIMARY,50000,-50000,RF-2501,,,\r\nL-2503,REVERSAL,50000,50000,RF-2501,L-2502,09,\r\n"
+    },
+    {
+      "id": "09-day",
+      "scenario": "reversal",
+      "filter": {"from":"2026-12-03","to":"2026-12-03","platform":"WEB"},
+      "snapshotId": "SNAP-09-day",
+      "rowIds": ["L-2503"],
+      "orderIds": [],
+      "personIds": [],
+      "totals": {"people":0,"paidOrders":0,"primary":0,"excess":0,"gross":0,"refund":0,"reversed":50000,"netRefund":-50000,"net":50000},
+      "cut": "M2",
+      "detailCsv": "rowId,kind,vnd,netVnd,refundId,reverses,reasonCode,label\r\nL-2503,REVERSAL,50000,50000,RF-2501,L-2502,09,\r\n"
+    },
+    {
+      "id": "original-day-at-M2",
+      "scenario": "reversal",
+      "filter": {"from":"2026-12-02","to":"2026-12-02","platform":"WEB"},
+      "snapshotId": "SNAP-original-day-at-M2",
+      "rowIds": ["L-2502"],
+      "orderIds": [],
+      "personIds": [],
+      "totals": {"people":0,"paidOrders":0,"primary":0,"excess":0,"gross":0,"refund":50000,"reversed":0,"netRefund":50000,"net":-50000},
+      "cut": "M2",
+      "detailCsv": "rowId,kind,vnd,netVnd,refundId,reverses,reasonCode,label\r\nL-2502,REFUND_PRIMARY,50000,-50000,RF-2501,,,\r\n"
+    },
+    {
+      "id": "repeat-buyer",
+      "scenario": "repeatBuyer",
+      "filter": {"from":"2026-12-01","to":"2026-12-03","platform":"WEB"},
+      "snapshotId": "SNAP-repeat-buyer",
+      "rowIds": ["L-1","L-2","L-3","L-4"],
+      "orderIds": ["DH-1","DH-2"],
+      "personIds": ["BUYER-C"],
+      "totals": {"people":1,"paidOrders":2,"primary":200000,"excess":50000,"gross":250000,"refund":50000,"reversed":0,"netRefund":50000,"net":200000},
+      "cut": "M2",
+      "detailCsv": "rowId,kind,vnd,netVnd,refundId,reverses,reasonCode,label\r\nL-1,PRIMARY,120000,120000,,,,'=Synthetic\r\nL-2,PRIMARY,80000,80000,,,,\r\nL-3,EXCESS,50000,50000,,,,\r\nL-4,REFUND_EXCESS,50000,-50000,RF-3,,,\r\n"
+    },
+    {
+      "id": "await-classification",
+      "scenario": "late",
+      "filter": {"from":"2026-12-01","to":"2026-12-01","platform":"WEB"},
+      "snapshotId": "SNAP-await-classification",
+      "rowIds": [],
+      "orderIds": [],
+      "personIds": [],
+      "totals": {"people":0,"paidOrders":0,"primary":0,"excess":0,"gross":0,"refund":0,"reversed":0,"netRefund":0,"net":0},
+      "cut": "M2",
+      "detailCsv": "rowId,kind,vnd,netVnd,refundId,reverses,reasonCode,label\r\n"
+    },
+    {
+      "id": "classified",
+      "scenario": "late",
+      "filter": {"from":"2026-12-02","to":"2026-12-02","platform":"WEB"},
+      "snapshotId": "SNAP-classified",
+      "rowIds": ["L-A","L-R","L-X1","L-X2","L-I1","L-I2"],
+      "orderIds": ["DH-A","DH-X","DH-I"],
+      "personIds": ["BUYER-L","BUYER-X","BUYER-I"],
+      "totals": {"people":3,"paidOrders":3,"primary":170000,"excess":150000,"gross":320000,"refund":0,"reversed":0,"netRefund":0,"net":320000},
+      "cut": "M2",
+      "detailCsv": "rowId,kind,vnd,netVnd,refundId,reverses,reasonCode,label\r\nL-A,PRIMARY,40000,40000,,,,\r\nL-R,EXCESS,20000,20000,,,,\r\nL-X1,PRIMARY,60000,60000,,,,\r\nL-X2,EXCESS,60000,60000,,,,\r\nL-I1,PRIMARY,70000,70000,,,,\r\nL-I2,EXCESS,70000,70000,,,,\r\n"
+    }
+  ],
+  "refundDecisions": {
+    "paymentId": "TT-CLAIM",
+    "verifiedVnd": 120000,
+    "requests": [
+      {"requestKey":"SEND-A","actor":"A","ticketId":"HT-24","claimId":"BASIS-1","amount":30000,"observed":"CONCURRENT","decisionId":"RD-1","outcome":"LOST_RESPONSE"},
+      {"requestKey":"SEND-B","actor":"B","ticketId":"HT-25","claimId":"BASIS-1","amount":30000,"observed":"CONCURRENT","decisionId":"RD-1","outcome":"JOIN"},
+      {"requestKey":"SEND-B2","actor":"B","ticketId":"HT-25","claimId":"BASIS-1","amount":30000,"observed":"SUCCEEDED","decisionId":"RD-1","outcome":"REPLAY"},
+      {"requestKey":"SEND-A2","actor":"A","ticketId":"HT-24","claimId":"BASIS-2","amount":90000,"observed":"SUPPLEMENT_APPROVED","decisionId":"RD-2","outcome":"NEW"}
+    ],
+    "settlements": [{"decisionId":"RD-1","claimId":"BASIS-1","payoutId":"PAYOUT-1","amount":30000,"remaining":90000},{"decisionId":"RD-2","previousDecisionId":"RD-1","claimId":"BASIS-2","payoutId":"PAYOUT-2","amount":90000,"remaining":0}],
+    "denials": [
+      {"reason":"CHANGED_AMOUNT","requestedVnd":31000,"outcome":"REJECTED","newPayouts":0,"afterDecisionId":"RD-1","input":{"decisionId":"RD-1","claimId":"BASIS-1"}},
+      {"reason":"CHANGED_BASIS","requestedVnd":30000,"outcome":"REJECTED","newPayouts":0,"afterDecisionId":"RD-1","input":{"decisionId":"RD-1","claimId":"BASIS-2"}},
+      {"reason":"EXCEEDS_REMAINING","requestedVnd":90001,"outcome":"REJECTED","newPayouts":0,"afterDecisionId":"RD-1","input":{"claimId":"BASIS-2"}},
+      {"reason":"UNVERIFIED","requestedVnd":30000,"outcome":"REJECTED","newPayouts":0,"afterDecisionId":"RD-1","input":{"verified":false}},
+      {"reason":"NO_REASON","requestedVnd":30000,"outcome":"REJECTED","newPayouts":0,"afterDecisionId":"RD-1","input":{"reason":null}},
+      {"reason":"NO_PERMISSION","requestedVnd":30000,"outcome":"FORBIDDEN","newPayouts":0,"afterDecisionId":"RD-1","input":{"permissions":["SUPPORT.VIEW"]}},
+      {"reason":"UNKNOWN","requestedVnd":30000,"outcome":"QUERY_ONLY","newPayouts":0,"afterDecisionId":"RD-1","input":{"activeRefundState":"UNKNOWN"}},
+      {"reason":"PROCESSING","requestedVnd":30000,"outcome":"QUERY_ONLY","newPayouts":0,"afterDecisionId":"RD-1","input":{"activeRefundState":"PROCESSING"}},
+      {"reason":"REVERSED_09","requestedVnd":50000,"outcome":"QUERY_ONLY","newPayouts":0,"afterDecisionId":"RD-1","input":{"activeRefundState":"REVERSED","reasonCode":"09"}}
+    ]
+  },
+  "reports": {
+    "applied": "M1",
+    "detail": {"snapshotId":"M1","rowIds":["L-2501","L-2502"]},
+    "aggregate": {"snapshotId":"M1","totals":{"people":1,"paidOrders":1,"primary":120000,"excess":0,"gross":120000,"refund":50000,"reversed":0,"netRefund":50000,"net":70000}},
+    "aggregateCsv": "people,paidOrders,primary,excess,gross,refund,reversed,netRefund,net\r\n1,1,120000,0,120000,50000,0,50000,70000\r\n",
+    "csvMetadata": {
+      "snapshotId": "M1",
+      "currency": "VND",
+      "zone": "Asia/Ho_Chi_Minh",
+      "group": "COMMERCE",
+      "level": "AGGREGATE",
+      "scopeVersion": "team-commerce:7",
+      "definitionVersion": "v1",
+      "filterVersion": 1,
+      "watermarks": {"commerce":8},
+      "fromDate": "2026-12-01",
+      "toDate": "2026-12-03",
+      "platform": "WEB",
+      "createdAt": "2026-12-03T10:05:00Z",
+      "readyAt": "2026-12-03T10:10:00Z",
+      "expiresAt": "2026-12-04T10:10:00Z",
+      "rowCount": 1
+    },
+    "expiredSnapshot": {"status":410,"code":"REPORT_SNAPSHOT_EXPIRED","nextAction":"REAPPLY"},
+    "unsupportedDimension": {"dimension":"SUBJECT","group":"MONEY","state":"NOT_APPLICABLE"},
+    "authorizedOriginalDayLink": {"rowId":"L-2502","reversalOutsidePeriod":"L-2503"},
+    "csvLabel": {"rowId":"L-1","source":"=Synthetic","cell":"'=Synthetic"},
+    "freeOrders": ["DH-FREE"],
+    "pendingOrders": ["DH-WAIT"],
+    "applyExample": {"initial":"days1-3","draft":{"platform":"APP"},"beforeApply":{"screen":"SNAP-days1-3","details":"SNAP-days1-3","export":"SNAP-days1-3"},"afterApply":{"screen":"SNAP-opened-on-app","details":"SNAP-opened-on-app","export":"SNAP-opened-on-app"}}
+  },
+  "exports": {
+    "creatorId": "STAFF-A",
+    "scopeVersion": "team-commerce:7",
+    "authority": {
+      "VIEW_ONLY": {"actorId":"STAFF-A","permissions":["REPORT.VIEW"],"groups":["COMMERCE"],"scopeVersion":"team-commerce:7"},
+      "EXPORT_ONLY": {"actorId":"STAFF-A","permissions":["REPORT.EXPORT"],"groups":["COMMERCE"],"scopeVersion":"team-commerce:7"},
+      "BOTH": {"actorId":"STAFF-A","permissions":["REPORT.VIEW","REPORT.EXPORT"],"groups":["COMMERCE"],"scopeVersion":"team-commerce:7"},
+      "FULL": {"actorId":"STAFF-A","permissions":["REPORT.VIEW","REPORT.EXPORT","ORDER.VIEW"],"groups":["COMMERCE"],"scopeVersion":"team-commerce:7"},
+      "SCOPE_LOST": {"actorId":"STAFF-A","permissions":["REPORT.VIEW","REPORT.EXPORT","ORDER.VIEW"],"groups":[],"scopeVersion":"team-commerce:8"},
+      "RESTORED": {"actorId":"STAFF-A","permissions":["REPORT.VIEW","REPORT.EXPORT","ORDER.VIEW"],"groups":["COMMERCE"],"scopeVersion":"team-commerce:9"},
+      "OTHER": {"actorId":"STAFF-B","permissions":["REPORT.VIEW","REPORT.EXPORT"],"groups":["COMMERCE"],"scopeVersion":"team-commerce:7"}
+    },
+    "gates": [
+      {"id":"view-only","gate":"CREATE","level":"AGGREGATE","authority":"VIEW_ONLY","at":"2026-12-03T10:05:00Z","expected":"FORBIDDEN","response":{"status":403,"fileBytes":0}},
+      {"id":"export-only","gate":"CREATE","level":"AGGREGATE","authority":"EXPORT_ONLY","at":"2026-12-03T10:05:00Z","expected":"FORBIDDEN","response":{"status":403,"fileBytes":0}},
+      {"id":"aggregate","gate":"CREATE","level":"AGGREGATE","authority":"BOTH","at":"2026-12-03T10:05:00Z","expected":"ALLOW"},
+      {"id":"detail","gate":"CREATE","level":"DETAIL","authority":"BOTH","at":"2026-12-03T10:05:00Z","expected":"FORBIDDEN","response":{"status":403,"fileBytes":0}},
+      {"id":"detail-ok","gate":"CREATE","level":"DETAIL","authority":"FULL","at":"2026-12-03T10:05:00Z","expected":"ALLOW"},
+      {"id":"group-lost","gate":"RUN","level":"AGGREGATE","authority":"SCOPE_LOST","at":"2026-12-03T10:06:00Z","expected":"REVOKED","response":{"status":403,"fileBytes":0}},
+      {"id":"scope-lost","gate":"READY","level":"DETAIL","authority":"SCOPE_LOST","at":"2026-12-03T10:10:00Z","expected":"REVOKED","response":{"status":403,"fileBytes":0}},
+      {"id":"permission-lost","gate":"DOWNLOAD","level":"DETAIL","authority":"VIEW_ONLY","at":"2026-12-03T10:30:00Z","expected":"REVOKED","response":{"status":403,"fileBytes":0}},
+      {"id":"regained","gate":"DOWNLOAD","level":"DETAIL","authority":"RESTORED","at":"2026-12-03T10:30:00Z","expected":"REVOKED","response":{"status":403,"fileBytes":0}},
+      {"id":"other-owner","gate":"DOWNLOAD","level":"AGGREGATE","authority":"OTHER","at":"2026-12-03T10:30:00Z","expected":"NOT_FOUND","response":{"status":404,"fileBytes":0}},
+      {"id":"before-expiry","gate":"DOWNLOAD","level":"AGGREGATE","authority":"BOTH","at":"2026-12-04T10:09:59Z","expected":"ALLOW"},
+      {"id":"at-expiry","gate":"DOWNLOAD","level":"AGGREGATE","authority":"BOTH","at":"2026-12-04T10:10:00Z","expected":"EXPIRED","response":{"status":410,"fileBytes":0}},
+      {"id":"after-expiry","gate":"DOWNLOAD","level":"AGGREGATE","authority":"BOTH","at":"2026-12-04T10:10:01Z","expected":"EXPIRED","response":{"status":410,"fileBytes":0}}
+    ]
+  },
+  "cuts": {
+    "M1": {"asOf":"2026-12-02T16:59:00Z","definitionVersion":"v1","filterVersion":1,"scopeVersion":"team-commerce:7","watermarks":{"commerce":8}},
+    "M2": {"asOf":"2026-12-03T16:59:00Z","definitionVersion":"v1","filterVersion":1,"scopeVersion":"team-commerce:7","watermarks":{"commerce":12}}
+  }
+}

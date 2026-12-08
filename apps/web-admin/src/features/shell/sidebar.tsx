@@ -48,9 +48,9 @@ export function BrandMark({ className }: { className?: string }) {
 /** A single icon beside the width control operates only on groups the user can see. */
 export function GroupToggle() {
   const t = useTranslations("shell");
-  const { permissions } = usePermissions();
+  const { permissions, entries } = usePermissions();
   const [saved, setSaved] = useNavPreference("openGroups", "");
-  const groups = filterNavigation(NAVIGATION, permissions).filter((group) => group.items.length > 1);
+  const groups = filterNavigation(NAVIGATION, permissions, undefined, entries).filter((group) => group.items.length > 1);
   if (!groups.length) return null;
   const opened = new Set(saved.split(","));
   const allOpen = groups.every((group) => opened.has(group.id));
@@ -149,8 +149,8 @@ export function NavigationGroups({
 }) {
   const t = useTranslations(),
     pathname = usePathname();
-  const { isLoading, permissions } = usePermissions();
-  const groups = filterNavigation(NAVIGATION, permissions);
+  const { isLoading, permissions, entries } = usePermissions();
+  const groups = filterNavigation(NAVIGATION, permissions, undefined, entries);
   const [saved, setSaved] = useNavPreference("openGroups", "");
   const expanded = new Set(saved.split(",").filter(Boolean));
   const [flyout, setFlyout] = useState<RailSelection>(null);

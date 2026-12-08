@@ -24,10 +24,12 @@ class StartCommand(
     suspend fun start(
         entitlementId: UUID,
         preChoice: PreChoiceInput? = null,
+        preparationToken: String? = null,
     ): StartOutcome? {
         val request = StartAttemptRequest(
             entitlementId = entitlementId,
             preChoice = preChoice,
+            preparationToken = preparationToken,
         )
         val result = idempotentCall.execute { key ->
             api.start(idempotencyKey = key, request = request)
@@ -35,9 +37,12 @@ class StartCommand(
 
         return when (result) {
             is ApiResult.Success -> mapOpened(result.data)
-            is ApiResult.HttpFailure,
-            is ApiResult.NetworkFailure,
-            -> StartOutcome.Refused(StartErrorMessage.fromApiFailure(result))
+            is ApiResult.HttpFailure -> if (result.statusCode == 409 && result.error?.code == "PREPARATION_STALE") {
+                StartOutcome.ReloadPreparation
+            } else {
+                StartOutcome.Refused(StartErrorMessage.fromApiFailure(result))
+            }
+            is ApiResult.NetworkFailure -> StartOutcome.Refused(StartErrorMessage.fromApiFailure(result))
         }
     }
 

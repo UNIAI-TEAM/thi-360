@@ -56,7 +56,6 @@ import vn.unicom.thi360.catalog.api.CombinationVersionResponse;
 import vn.unicom.thi360.catalog.domain.CatalogGroup;
 import vn.unicom.thi360.catalog.domain.CatalogItem;
 import vn.unicom.thi360.catalog.domain.CatalogItemRef;
-import vn.unicom.thi360.catalog.domain.CatalogItemRefId;
 import vn.unicom.thi360.catalog.domain.CatalogNormalizer;
 import vn.unicom.thi360.catalog.infrastructure.CatalogGroupRepository;
 import vn.unicom.thi360.catalog.infrastructure.CatalogItemRefRepository;
@@ -1377,6 +1376,7 @@ public class CatalogExcelService {
             catalogItemRefRepository.saveAll(newRefs);
             catalogItemRefRepository.flush();
             auditRecorder.record(AuditEvent.builder(MODULE, "CATALOG_ITEM_REFS_UPDATED")
+                    .transition(previewId)
                     .target("CATALOG_ITEM", additions.rootItemId().toString(), additions.rootCodeNormalized())
                     .after(Map.of("addedRefItemIds", newRefs.stream().map(r -> r.getRefItemId().toString()).toList()))
                     .build());
@@ -1681,6 +1681,7 @@ public class CatalogExcelService {
 
     private void recordItemCreatedAudit(CatalogItem item) {
         auditRecorder.record(AuditEvent.builder(MODULE, "CATALOG_ITEM_CREATED")
+                .transition(item.getId())
                 .target("CATALOG_ITEM", item.getId().toString(), item.getCode())
                 .after(Map.of(
                         "groupId", item.getGroupId().toString(),

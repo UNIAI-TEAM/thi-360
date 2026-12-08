@@ -33,6 +33,22 @@ const webEnv: Record<string, string> = {
 };
 export default defineConfig({
   testDir: "./tests",
+  // orders-refund-decision runs only through its own Java-provisioned config. With isolated fixtures, CI runs
+  // the specs below in their own jobs (Java fixture first), so the shared stack skips them.
+  testIgnore: [
+    "**/orders-refund-decision.spec.ts",
+    ...(process.env.E2E_ISOLATED_FIXTURES === "1" ? [
+      "**/operations/web-native-receipt.spec.ts", "**/operations-reports.spec.ts",
+      "**/operations/report-cuts.spec.ts", "**/operations/desk-journal-roundtrip.spec.ts",
+      "**/admin-support-desk.spec.ts", "**/operations/desk-incident-membership.spec.ts",
+      "**/operations/support-audit-layout.spec.ts", "**/published-score-correction.spec.ts",
+      "**/operations/eligible-grant-prepare.spec.ts",
+    ] : []),
+  ],
+  // The sibling fixture runs this same case with two enrolled learners. @legacy
+  // remains here against the ordinary API, with no holder or intake permission.
+  // The grading fault case (AC-14, AC-15) runs in the exam job through FaultAttemptsBrowserIT.
+  grepInvert: process.env.E2E_ISOLATED_FIXTURES === "1" ? /@open order submission|\(AC-14, AC-15\)/ : undefined,
   fullyParallel: false,
   workers: 1,
   timeout: 60_000,

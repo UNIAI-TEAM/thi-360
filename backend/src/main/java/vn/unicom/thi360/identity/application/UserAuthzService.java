@@ -1,5 +1,8 @@
 package vn.unicom.thi360.identity.application;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -124,6 +127,8 @@ public class UserAuthzService {
     private final CurrentUserProvider currentUserProvider;
     private final AuditRecorder auditRecorder;
     private final JdbcTemplate jdbcTemplate;
+    @PersistenceContext
+    private EntityManager entities;
     private final Clock clock;
     private final AppMessages messages;
 
@@ -248,9 +253,10 @@ public class UserAuthzService {
                 actor,
                 "USER_ROLES_CHANGED",
                 userId,
+                user,
                 user.getUsername(),
-                Map.of("roleCodes", beforeCodes),
-                Map.of("roleCodes", afterCodes),
+                Map.of("roleCodes", beforeCodes, "roleIds", existingByRoleId.keySet().stream().sorted().toList()),
+                Map.of("roleCodes", afterCodes, "roleIds", targetRoleIds.stream().sorted().toList()),
                 null);
 
         return buildUserRolesResponse(userId);
@@ -386,6 +392,7 @@ public class UserAuthzService {
                 actor,
                 "USER_PERMISSIONS_CHANGED",
                 userId,
+                user,
                 user.getUsername(),
                 Map.of("permissionCodes", beforeCodes),
                 Map.of("permissionCodes", afterCodes),
@@ -637,15 +644,21 @@ public class UserAuthzService {
             CurrentUser actor,
             String action,
             UUID targetId,
+            UserAccount user,
             String targetLabel,
             Map<String, Object> before,
             Map<String, Object> after,
             String reason) {
         AuditActorType actorType = actor.realm() == Realm.MASTER ? AuditActorType.PLATFORM : AuditActorType.USER;
+        if (before.equals(after)) {
+            return;
+        }
+        entities.lock(user, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
         auditRecorder.record(AuditEvent.builder(MODULE, action)
+                .transition(user.getVersion())
                 .target("USER", targetId.toString(), targetLabel)
-                .before(before)
-                .after(after)
+                .before(RoleService.withPermissionBits(before))
+                .after(RoleService.withPermissionBits(after))
                 .reason(reason)
                 .actor(actor.id(), actor.username(), null, actorType)
                 .build());

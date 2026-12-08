@@ -84,6 +84,7 @@ import vn.unicom.thi360.questionbank.spi.QuestionAttachmentPort.Attachment;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.VersionKey;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
+import vn.unicom.thi360.attempt.infrastructure.AttemptRepository;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.ForbiddenException;
 import vn.unicom.thi360.shared.api.NotFoundException;
@@ -101,6 +102,7 @@ public class AttemptResultService {
 
     private final AttemptAccessGate accessGate;
     private final AttemptGuard attemptGuard;
+    private final AttemptRepository attempts;
     private final AttemptPartRepository attemptPartRepository;
     private final AttemptItemRepository attemptItemRepository;
     private final AttemptEventRepository attemptEventRepository;
@@ -121,6 +123,7 @@ public class AttemptResultService {
     public AttemptResultService(
             AttemptAccessGate accessGate,
             AttemptGuard attemptGuard,
+            AttemptRepository attempts,
             AttemptPartRepository attemptPartRepository,
             AttemptItemRepository attemptItemRepository,
             AttemptEventRepository attemptEventRepository,
@@ -135,6 +138,7 @@ public class AttemptResultService {
             AttemptSegmentResultBuilder segmentResultBuilder) {
         this.accessGate = Objects.requireNonNull(accessGate);
         this.attemptGuard = Objects.requireNonNull(attemptGuard);
+        this.attempts = Objects.requireNonNull(attempts);
         this.attemptPartRepository = Objects.requireNonNull(attemptPartRepository);
         this.attemptItemRepository = Objects.requireNonNull(attemptItemRepository);
         this.attemptEventRepository = Objects.requireNonNull(attemptEventRepository);
@@ -193,6 +197,7 @@ public class AttemptResultService {
                     : null;
             return new AttemptResultResponse(
                     attempt.getId(),
+                    null,
                     attempt.getExamId(),
                     attempt.getExamVersionNo(),
                     attempt.getExamName(),
@@ -295,8 +300,13 @@ public class AttemptResultService {
 
         List<SegmentResultView> segmentViews = segmentResultBuilder.build(publishedVersion, parts, items);
 
+        UUID revisionId = displayScore != null && attempt.getGrantId() != null
+                && attempt.getGradedAt() != null && attempt.getVersion() != null
+                ? attempts.displayedRevision(attemptId, attempt.getGrantId(), attempt.getGradedAt(), attempt.getVersion()).orElse(null)
+                : null;
         return new AttemptResultResponse(
                 attempt.getId(),
+                revisionId,
                 attempt.getExamId(),
                 attempt.getExamVersionNo(),
                 attempt.getExamName(),

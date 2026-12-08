@@ -1,3 +1,4 @@
+import { findEntitlementId, startAttemptToInProgress, submitAndWaitScored } from "./helpers/scored-attempt";
 import { randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { ADMIN_URL, adminApi, createKnowledgeTree, loginAdmin, RUN_ID, type AdminApi } from "./helpers/editor-qa";
@@ -16,25 +17,9 @@ import { ensureExamScoring } from "./helpers/exam-scoring";
  */
 test.setTimeout(300_000);
 
-const API_URL = (process.env.THI360_API_URL ?? "http://localhost:8080").replace(/\/+$/, "");
-
 interface AdminListingResponse {
   revision: number;
   minPriceVnd?: number | null;
-}
-
-interface AttemptStatePayload {
-  state: string;
-  navigationMode?: string | null;
-  parts?: Array<{ partId: string; partCode: string; ord: number; state: string }>;
-}
-
-function xsrfFromCookies(cookies: SessionCookies): string {
-  return cookies.find((c) => c.name === "thi360_xsrf")?.value ?? "";
-}
-
-function cookieHeader(cookies: SessionCookies): string {
-  return cookies.map((c) => `${c.name}=${c.value}`).join("; ");
 }
 
 async function buyExamViaCheckout(
@@ -61,172 +46,6 @@ async function buyExamViaCheckout(
   } finally {
     await ctx.close();
   }
-}
-
-async function findEntitlementId(
-  request: APIRequestContext,
-  examCode: string,
-): Promise<{ entitlementId: string; attemptsLeft: number }> {
-  const res = await request.get(`${WEB_URL}/api/v1/me/exams`);
-  expect(res.ok(), `GET /api/v1/me/exams: ${res.status()}`).toBe(true);
-  const body = (await res.json()) as {
-    items: Array<{
-      entitlementId?: string | null;
-      code: string;
-      attemptsLeft: number;
-    }>;
-  };
-  const match = body.items.find((item) => item.code === examCode);
-  expect(match, `Missing entitlement for ${examCode}`).toBeDefined();
-  expect(match?.entitlementId, `Missing entitlementId for ${examCode}`).toBeTruthy();
-  return {
-    entitlementId: match!.entitlementId!,
-    attemptsLeft: match!.attemptsLeft,
-  };
-}
-
-async function startAttemptToInProgress(
-  request: APIRequestContext,
-  cookies: SessionCookies,
-  entitlementId: string,
-): Promise<{ attemptId: string; sessionId: string }> {
-  const xsrf = xsrfFromCookies(cookies);
-  const startRes = await request.post(`${WEB_URL}/api/v1/me/attempts`, {
-    headers: {
-      origin: WEB_URL,
-      "x-xsrf-token": xsrf,
-      "Idempotency-Key": randomUUID(),
-    },
-    data: { entitlementId },
-  });
-  expect(startRes.ok(), `POST /api/v1/me/attempts: ${startRes.status()} ${await startRes.text()}`).toBe(true);
-  const { attemptId } = (await startRes.json()) as { attemptId: string };
-
-  let inProgress = false;
-  for (let i = 0; i < 60; i++) {
-    const stateRes = await request.get(`${WEB_URL}/api/v1/me/attempts/${attemptId}`);
-    expect(stateRes.ok(), `GET /attempts/${attemptId}: ${stateRes.status()}`).toBe(true);
-    const stateBody = (await stateRes.json()) as { state: string };
-    if (stateBody.state === "IN_PROGRESS") {
-      inProgress = true;
-      break;
-    }
-    if (stateBody.state === "ABORTED") {
-      throw new Error(`Attempt ${attemptId} aborted while starting`);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
-  }
-  expect(inProgress, `Attempt ${attemptId} did not enter IN_PROGRESS`).toBe(true);
-
-  const sessionRes = await request.post(`${API_URL}/api/v1/me/attempts/${attemptId}/session`, {
-    headers: {
-      cookie: cookieHeader(cookies),
-      origin: WEB_URL,
-      "x-xsrf-token": xsrf,
-    },
-    data: { takeover: true },
-  });
-  expect(sessionRes.ok(), `POST /session: ${sessionRes.status()} ${await sessionRes.text()}`).toBe(true);
-  const { sessionId } = (await sessionRes.json()) as { sessionId: string };
-
-  return { attemptId, sessionId };
-}
-
-async function advanceSequentialPartsToLast(
-  request: APIRequestContext,
-  cookies: SessionCookies,
-  attemptId: string,
-  sessionId: string,
-  afterStartOptionCode = "ANH",
-): Promise<void> {
-  const xsrf = xsrfFromCookies(cookies);
-  const apiHeaders = {
-    cookie: cookieHeader(cookies),
-    origin: WEB_URL,
-    "x-xsrf-token": xsrf,
-    "X-Attempt-Session": sessionId,
-  };
-
-  for (let step = 0; step < 40; step++) {
-    const stateRes = await request.get(`${WEB_URL}/api/v1/me/attempts/${attemptId}`);
-    expect(stateRes.ok(), `GET /attempts/${attemptId}: ${stateRes.status()}`).toBe(true);
-    const stateBody = (await stateRes.json()) as AttemptStatePayload;
-    if (stateBody.navigationMode !== "SEQUENTIAL") {
-      return;
-    }
-    const parts = [...(stateBody.parts ?? [])].sort((a, b) => a.ord - b.ord);
-    if (parts.length <= 1 || parts[parts.length - 1]?.state === "OPEN") {
-      return;
-    }
-
-    const openNonLast = parts.slice(0, -1).find((p) => p.state === "OPEN");
-    if (openNonLast) {
-      const finishRes = await request.post(
-        `${API_URL}/api/v1/me/attempts/${attemptId}/parts/${openNonLast.partId}/finish`,
-        { headers: apiHeaders, data: {} },
-      );
-      expect(
-        finishRes.ok(),
-        `POST /parts/${openNonLast.partId}/finish: ${finishRes.status()} ${await finishRes.text()}`,
-      ).toBe(true);
-      continue;
-    }
-
-    const awaitingPart = parts.find((p) => p.state === "AWAITING_CHOICE");
-    if (awaitingPart) {
-      const choiceRes = await request.post(
-        `${API_URL}/api/v1/me/attempts/${attemptId}/parts/${awaitingPart.partId}/choice`,
-        {
-          headers: { ...apiHeaders, "Idempotency-Key": randomUUID() },
-          data: { optionCode: afterStartOptionCode },
-        },
-      );
-      expect(
-        choiceRes.ok(),
-        `POST /parts/${awaitingPart.partId}/choice: ${choiceRes.status()} ${await choiceRes.text()}`,
-      ).toBe(true);
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      continue;
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-
-  throw new Error(`Sequential attempt ${attemptId} did not reach last OPEN part in time`);
-}
-
-async function submitAndWaitScored(
-  request: APIRequestContext,
-  cookies: SessionCookies,
-  attemptId: string,
-  sessionId: string,
-): Promise<{ examId: string }> {
-  await advanceSequentialPartsToLast(request, cookies, attemptId, sessionId);
-
-  const xsrf = xsrfFromCookies(cookies);
-  const submitRes = await request.post(`${API_URL}/api/v1/me/attempts/${attemptId}/submit`, {
-    headers: {
-      cookie: cookieHeader(cookies),
-      origin: WEB_URL,
-      "x-xsrf-token": xsrf,
-      "Idempotency-Key": randomUUID(),
-      "X-Attempt-Session": sessionId,
-    },
-    data: {},
-  });
-  expect(submitRes.ok(), `POST /submit: ${submitRes.status()} ${await submitRes.text()}`).toBe(true);
-
-  for (let i = 0; i < 45; i++) {
-    const res = await request.get(`${WEB_URL}/api/v1/me/attempts/${attemptId}/result`);
-    if (res.ok()) {
-      const data = (await res.json()) as { state: string; examId: string };
-      if (data.state === "SCORED" || data.state === "PENDING_REVIEW") {
-        return { examId: data.examId };
-      }
-    }
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
-  }
-  throw new Error(`Attempt ${attemptId} did not finish grading`);
 }
 
 async function createDeterministicSolutionImageExam(

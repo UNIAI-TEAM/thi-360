@@ -77,7 +77,15 @@ public class PermissionCatalogSync implements SmartInitializingSingleton {
             Permission.EXAM_PUBLISH);
 
     private static final Map<String, Set<Permission>> SYSTEM_ROLE_DEFAULTS = Map.of(
-            "system_admin", EnumSet.allOf(Permission.class),
+            "system_admin", EnumSet.of(
+                    Permission.USER_VIEW, Permission.USER_MODIFY, Permission.USER_ASSIGN, Permission.USER_LEARNING_VIEW,
+                    Permission.CLASS_VIEW, Permission.CLASS_MODIFY, Permission.ROLE_VIEW, Permission.ROLE_MODIFY,
+                    Permission.PERMISSION_VIEW, Permission.CATALOG_VIEW, Permission.CATALOG_MODIFY,
+                    Permission.AUDIT_VIEW, Permission.APPEARANCE_MODIFY, Permission.QUESTION_VIEW, Permission.QUESTION_MODIFY,
+                    Permission.EXAM_VIEW, Permission.EXAM_MODIFY, Permission.EXAM_PUBLISH,
+                    Permission.PROMOTION_VIEW, Permission.PROMOTION_MODIFY, Permission.ORDER_VIEW,
+                    Permission.ORDER_REFUND, Permission.ORDER_RECOVER, Permission.GRADING_VIEW, Permission.GRADING_MODIFY,
+                    Permission.ATTEMPT_VIEW, Permission.ATTEMPT_COMPENSATE),
             "content_admin", EnumSet.of(
                     Permission.CATALOG_VIEW,
                     Permission.CATALOG_MODIFY,
@@ -197,7 +205,10 @@ public class PermissionCatalogSync implements SmartInitializingSingleton {
             }
 
             permissionRepository.flush();
-            seedSystemRoleDefaults(idByCode, now);
+            // An empty role on an installed catalog may be a deliberate revocation.
+            if (existingByCode.isEmpty()) {
+                seedSystemRoleDefaults(idByCode, now);
+            }
             // Thứ tự có chủ ý: xét "còn đúng bộ grant đợt 2 cũ" TRƯỚC khi gán ba mặc định đợt 3
             // vừa tạo, nếu không bộ grant mới sẽ bị coi là vai trò đã tùy biến (R1-2).
             upgradeContentAdminDefaultsOnce(idByCode, now);
@@ -299,6 +310,13 @@ public class PermissionCatalogSync implements SmartInitializingSingleton {
      * phục một grant bị gỡ cố ý. Ảnh chụp quyền của người dùng thuộc vai trò bị xóa sau commit.
      */
     private void upgradeContentAdminDefaultsOnce(Map<String, UUID> idByCode, Instant now) {
+        // A completed migration must not require INSERT rights on a read-only restore.
+        // Keep the atomic insert below for first startup.
+        if (Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM shared.system_setting WHERE key = ?)",
+                Boolean.class, CONTENT_ADMIN_UPGRADE_KEY))) {
+            return;
+        }
         int inserted = jdbc.update(
                 "INSERT INTO shared.system_setting (key, value) VALUES (?, ?::jsonb)"
                         + " ON CONFLICT (key) DO NOTHING",

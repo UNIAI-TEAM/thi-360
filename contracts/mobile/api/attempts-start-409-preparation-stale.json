@@ -1,0 +1,6 @@
+{
+  "code" : "PREPARATION_STALE",
+  "message" : "Thông tin chuẩn bị thi đã thay đổi. Vui lòng tải lại trước khi bắt đầu.",
+  "fieldErrors" : [ ],
+  "traceId" : "fixture-trace-id"
+}

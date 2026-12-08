@@ -1,0 +1,17 @@
+{
+  "items": [
+    {
+      "messageId": "00000000-0000-0000-0000-000000000077",
+      "author": "LEARNER",
+      "receivedAt": "2026-12-04T03:00:00Z",
+      "text": "With file",
+      "files": [
+        {
+          "id": "00000000-0000-0000-0000-000000000077",
+          "name": "fixture.pdf"
+        }
+      ]
+    }
+  ],
+  "nextCursor": "opaque"
+}

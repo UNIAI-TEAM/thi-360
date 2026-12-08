@@ -56,6 +56,7 @@ final class ScriptedStartAPI: PrepareAPIClientProtocol, @unchecked Sendable {
     func startAttempt(
         entitlementId: String,
         preChoice: PreparePreChoiceInput?,
+        preparationToken: String?,
         idempotencyKey: String
     ) async throws -> StartAttemptResult {
         let (index, reply) = lock.withLock { () -> (Int, StartReply) in

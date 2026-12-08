@@ -1,0 +1,75 @@
+package vn.unicom.thi360.support.workflow;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+import vn.unicom.thi360.support.workflow.spi.OutageEntitlementAdjustments;
+import vn.unicom.thi360.support.workflow.spi.OutageEntitlementAdjustments.Result;
+import vn.unicom.thi360.identity.spi.OperationsAccess;
+import vn.unicom.thi360.identity.spi.Permissions;
+import vn.unicom.thi360.identity.spi.QueueCommandGuard;
+import vn.unicom.thi360.shared.api.ConflictException;
+import vn.unicom.thi360.shared.api.NotFoundException;
+import vn.unicom.thi360.shared.security.RequirePermission;
+import vn.unicom.thi360.support.intake.spi.SupportCaseChanges;
+
+@RestController
+class TicketOutageAssessment {
+    @Schema(name="AssessTicketOutageRequest")
+    record Request(@NotNull @PositiveOrZero Long expectedVersion) {}
+    @Schema(name="TicketOutageAssessmentReceipt")
+    record Receipt(UUID transitionId,long ticketVersion,Result decision) {}
+    private final SupportCaseChanges tickets;
+    private final OperationsAccess access;
+    private final QueueCommandGuard authority;
+    private final OutageEntitlementAdjustments adjustments;
+    private final TicketWorkflow workflow;
+    private final JdbcTemplate db;
+    private final ObjectMapper json;
+
+    TicketOutageAssessment(SupportCaseChanges tickets, OperationsAccess access, QueueCommandGuard authority,
+            OutageEntitlementAdjustments adjustments,TicketWorkflow workflow,JdbcTemplate db,ObjectMapper json) {
+        this.tickets=tickets; this.access=access; this.authority=authority; this.adjustments=adjustments;
+        this.workflow=workflow; this.db=db; this.json=json;
+    }
+
+    @Transactional
+    @PostMapping(value = "/api/v1/admin/support/tickets/{ticket}/incidents/{incident}/grants/{grant}/outage-assessment",
+            produces = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
+    @RequirePermission({Permissions.SUPPORT_VIEW,Permissions.SUPPORT_MODIFY})
+    @Operation(operationId="assessTicketOutageEntitlement")
+    public Receipt assess(@PathVariable UUID ticket,@PathVariable UUID incident,@PathVariable UUID grant,
+                          @RequestBody @Valid Request request) throws JsonProcessingException {
+        var current=tickets.lock(ticket);
+        var queues=access.queues(access.currentSession(), OperationsAccess.QueueAction.MODIFY);
+        if(!queues.contains(current.queueId())) throw new NotFoundException("NOT_FOUND",null);
+        authority.requireModify(current.queueId(),new QueueCommandGuard.SourceOnly());
+        if(!incident.equals(db.queryForObject("SELECT incident_id FROM support.ticket WHERE id=?",UUID.class,ticket)))
+            throw new NotFoundException("NOT_FOUND",null);
+        var recorded=db.queryForList("""
+                SELECT change_id,decision::text AS answer FROM support.ticket_outage_assessment
+                WHERE ticket_id=? AND incident_id=? AND requested_grant_id=? AND expected_version=?
+                """,ticket,incident,grant,request.expectedVersion());
+        if(!recorded.isEmpty()) {
+            var row=recorded.getFirst();
+            return new Receipt((UUID)row.get("change_id"),request.expectedVersion()+1,
+                    json.readValue((String)row.get("answer"),Result.class));
+        }
+        if(current.resolved() || current.version()!=request.expectedVersion()) throw new ConflictException("SUPPORT_VERSION_CONFLICT");
+        var decision=adjustments.adjust(current.ownerId(),grant,incident);
+        var change=workflow.apply(ticket,new WorkflowCommands.Investigation(current.version(),decision.reason()));
+        db.update("""
+                INSERT INTO support.ticket_outage_assessment(change_id,ticket_id,incident_id,requested_grant_id,expected_version,decision)
+                VALUES(?,?,?,?,?,?::jsonb)
+                """,change.transitionId(),ticket,incident,grant,current.version(),json.writeValueAsString(decision));
+        return new Receipt(change.transitionId(),change.version(),decision);
+    }
+}

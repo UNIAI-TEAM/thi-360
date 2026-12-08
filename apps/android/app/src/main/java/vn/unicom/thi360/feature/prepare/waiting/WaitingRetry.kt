@@ -83,15 +83,20 @@ class WaitingRetry(
             RetryPreChoiceResolution.MustReturnToPrepare -> return WaitingRetryOutcome.ReloadPrepare
         }
 
+        // A freshly loaded preparation supersedes the token saved with the waiting attempt.
+        val preparationToken = prepareResponse?.preparationToken
+            ?: inMemoryContext?.preparationToken
+            ?: savedContext?.preparationToken
         val outcome = startCommand.start(
             entitlementId = resolvedEntitlementId,
             preChoice = preChoicePayload,
+            preparationToken = preparationToken,
         ) ?: return WaitingRetryOutcome.AlreadyInFlight
 
         return when (outcome) {
             is StartOutcome.Opened -> {
                 val baseContext = inMemoryContext ?: savedContext ?: fallbackContextBuilder?.invoke(preChoicePayload)
-                val updatedContext = baseContext?.copy(preChoice = preChoicePayload)
+                val updatedContext = baseContext?.copy(preChoice = preChoicePayload, preparationToken = preparationToken)
                 if (updatedContext != null) {
                     startContextStore.moveTo(
                         oldAttemptId = attemptId,
@@ -107,6 +112,7 @@ class WaitingRetry(
                 )
             }
 
+            StartOutcome.ReloadPreparation -> WaitingRetryOutcome.ReloadPrepare
             is StartOutcome.Refused -> WaitingRetryOutcome.Refused(outcome.refusal)
         }
     }
@@ -123,6 +129,7 @@ class WaitingRetry(
         val outcome = startCommand.start(
             entitlementId = entitlementUuid,
             preChoice = context.preChoice,
+            preparationToken = context.preparationToken,
         ) ?: return WaitingRetryOutcome.AlreadyInFlight
 
         return when (outcome) {
@@ -140,6 +147,7 @@ class WaitingRetry(
                 )
             }
 
+            StartOutcome.ReloadPreparation -> WaitingRetryOutcome.OpenPrepare(context.entitlementId)
             is StartOutcome.Refused -> when (outcome.refusal) {
                 StartRefusal.ChoiceNotAllowed,
                 StartRefusal.SubjectsInvalid,

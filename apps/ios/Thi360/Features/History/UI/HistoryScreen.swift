@@ -227,6 +227,9 @@ struct HistoryScreen: View {
                                 },
                                 onViewResult: { attemptId in
                                     navigationHandler.handleViewResult(attemptId: attemptId)
+                                },
+                                onSupport: UUID(uuidString: item.attemptId).map { id -> (String) -> Void in
+                                    { _ in router.openSupport(.compose(.init(kind: .attempt, id: id), nil)) }
                                 }
                             )
                             .onAppear {

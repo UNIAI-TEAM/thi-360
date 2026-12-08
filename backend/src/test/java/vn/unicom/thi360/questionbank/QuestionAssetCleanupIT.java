@@ -10,7 +10,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -26,12 +25,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.questionbank.application.QuestionAssetCleanupJob;
 import vn.unicom.thi360.shared.storage.ObjectStorage;
+import vn.unicom.thi360.support.PublishedExamSetSupport;
 
 /**
  * Worker dọn tệp mồ côi (plan D/BE-2b): orphan > 24h mất cả dòng lẫn object (sau commit);
@@ -39,7 +41,7 @@ import vn.unicom.thi360.shared.storage.ObjectStorage;
  * để lại ref lơ lửng — insert ref chặn delete nhờ khóa FK của Postgres.
  *
  * <p>Không {@code @Transactional}: object storage chỉ xóa sau khi commit thật, và race test
- * cần hai giao dịch song song. Dữ liệu dọn bằng {@link #removeFixture()}.
+ * cần hai giao dịch song song. Lịch sử bất biến và các tệp nó tham chiếu sống trong DB riêng của bộ test.
  */
 class QuestionAssetCleanupIT extends AbstractIntegrationTest {
 
@@ -53,8 +55,11 @@ class QuestionAssetCleanupIT extends AbstractIntegrationTest {
     @MockitoSpyBean private ObjectStorage objectStorage;
     @Autowired private PlatformTransactionManager txManager;
 
-    /** Asset id tạo trong test này — dọn cả ý định xóa object sót lại. */
-    private final List<UUID> createdAssets = new CopyOnWriteArrayList<>();
+    @DynamicPropertySource
+    static void isolatedHistoryDatabase(DynamicPropertyRegistry registry) {
+        PublishedExamSetSupport.pointAt(registry, PublishedExamSetSupport.createDatabase(POSTGRES,
+                "asset_cleanup_" + UUID.randomUUID().toString().replace("-", "")));
+    }
 
     @Override
     protected org.springframework.test.web.servlet.request.RequestPostProcessor asUser(String... permissions) {
@@ -62,23 +67,13 @@ class QuestionAssetCleanupIT extends AbstractIntegrationTest {
     }
 
     @AfterEach
-    void removeFixture() {
-        String ids = "SELECT id FROM questionbank.question WHERE created_by = ?";
-        jdbc.update("DELETE FROM questionbank.question_asset_ref WHERE question_id IN (" + ids + ")", actor);
-        if (!createdAssets.isEmpty()) {
-            String marks = String.join(", ",
-                    java.util.Collections.nCopies(createdAssets.size(), "?"));
-            jdbc.update("DELETE FROM questionbank.question_asset_pending_delete WHERE asset_id IN ("
-                    + marks + ")", createdAssets.toArray());
-        }
-        jdbc.update("DELETE FROM questionbank.question_asset WHERE uploaded_by = ?", actor);
-        jdbc.update("DELETE FROM questionbank.question_knowledge WHERE question_id IN (" + ids + ")", actor);
-        jdbc.update("DELETE FROM questionbank.question_tag WHERE question_id IN (" + ids + ")", actor);
-        jdbc.update("DELETE FROM questionbank.question_version WHERE question_id IN (" + ids + ")", actor);
-        jdbc.update("DELETE FROM questionbank.question_source_code_claim WHERE question_id IN (" + ids + ")", actor);
-        jdbc.update("DELETE FROM questionbank.question WHERE created_by = ? AND parent_id IS NOT NULL", actor);
-        jdbc.update("DELETE FROM questionbank.question WHERE created_by = ? AND parent_id IS NULL", actor);
-        jdbc.update("DELETE FROM shared.idempotency_key WHERE scope LIKE ?", actor + ":question.%");
+    void removeUnreferencedFixtureAssets() {
+        jdbc.queryForList("""
+                DELETE FROM questionbank.question_asset a WHERE uploaded_by=?
+                  AND NOT EXISTS (SELECT 1 FROM questionbank.question_asset_ref r WHERE r.asset_id=a.id)
+                  AND NOT EXISTS (SELECT 1 FROM questionbank.question_content_revision_asset h WHERE h.asset_id=a.id)
+                RETURNING object_key
+                """, String.class, actor).forEach(objectStorage::delete);
     }
 
     private UUID newAsset(Instant createdAt) {
@@ -91,7 +86,6 @@ class QuestionAssetCleanupIT extends AbstractIntegrationTest {
                         + " 10, ?, 4, 4, ?, ?)",
                 id, key, new byte[32], actor, Timestamp.from(createdAt));
         objectStorage.put(key, new byte[] {1, 2, 3}, "image/png");
-        createdAssets.add(id);
         return id;
     }
 

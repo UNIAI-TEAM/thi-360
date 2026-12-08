@@ -45,9 +45,24 @@ async function openMenu() {
 }
 
 describe("StudentUserMenu", () => {
-  it("chỉ có Đổi mật khẩu và Đăng xuất: không lặp Hồ sơ, Trang học viên của thanh điều hướng (UNI-2877)", async () => {
+  it("Hỗ trợ mở liên hệ công khai; không lặp Hồ sơ và Trang học viên", async () => {
     await openMenu();
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Đổi mật khẩu", "Đăng xuất"]);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Hỗ trợ", "Đổi mật khẩu", "Đăng xuất"]);
+    expect(screen.getByRole("menuitem", { name: "Hỗ trợ" })).toHaveAttribute("href", "/#support");
+  });
+
+  it("đổi về liên hệ công khai ngay khi điểm tiếp nhận không còn khả dụng", async () => {
+    const { rerender } = renderWithProviders(<StudentUserMenu session={STUDENT} supportHref="/account/support" />);
+    const user = userEvent.setup();
+    const trigger = screen.getByRole("button", { name: "Menu tài khoản" });
+    trigger.focus();
+    await user.keyboard("{Enter}");
+    const item = screen.getByRole("menuitem", { name: "Hỗ trợ" });
+    expect(item).toHaveAttribute("href", "/account/support");
+    rerender(<StudentUserMenu session={STUDENT} />);
+    expect(item).toHaveAttribute("href", "/#support");
+    await user.keyboard("{Escape}");
+    expect(trigger).toHaveFocus();
   });
 
   it("Đăng xuất gọi API rồi về trang chủ /, không về /login (AC-10)", async () => {

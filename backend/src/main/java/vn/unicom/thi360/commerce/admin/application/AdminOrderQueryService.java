@@ -63,6 +63,8 @@ import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.api.PageQuery;
 import vn.unicom.thi360.shared.api.ReportWindow;
 import vn.unicom.thi360.shared.api.ValidationException;
+import vn.unicom.thi360.identity.spi.Permission;
+import vn.unicom.thi360.shared.security.CurrentUserProvider;
 import vn.unicom.thi360.shared.web.AppMessages;
 
 /**
@@ -80,6 +82,7 @@ public class AdminOrderQueryService {
     private final OrderHistoryRepository orderHistoryRepository;
     private final PaymentRepository paymentRepository;
     private final RefundRepository refundRepository;
+    private final CurrentUserProvider currentUser;
     private final AuditQuery auditQuery;
     private final AppMessages messages;
     private final TransactionTemplate readOnlyTx;
@@ -92,6 +95,7 @@ public class AdminOrderQueryService {
             OrderHistoryRepository orderHistoryRepository,
             PaymentRepository paymentRepository,
             RefundRepository refundRepository,
+            CurrentUserProvider currentUser,
             AuditQuery auditQuery,
             AppMessages messages,
             PlatformTransactionManager transactionManager,
@@ -102,6 +106,7 @@ public class AdminOrderQueryService {
         this.orderHistoryRepository = Objects.requireNonNull(orderHistoryRepository);
         this.paymentRepository = Objects.requireNonNull(paymentRepository);
         this.refundRepository = Objects.requireNonNull(refundRepository);
+        this.currentUser = Objects.requireNonNull(currentUser);
         this.auditQuery = Objects.requireNonNull(auditQuery);
         this.messages = Objects.requireNonNull(messages);
         TransactionTemplate ro = new TransactionTemplate(Objects.requireNonNull(transactionManager));
@@ -211,6 +216,7 @@ public class AdminOrderQueryService {
 
             List<PaymentSnapshot> paymentSnapshots = new ArrayList<>(payments.size());
             List<PaymentDetailView> paymentViews = new ArrayList<>(payments.size());
+            Map<UUID, String> lookupCodes = queryRepository.paymentLookupCodes(order.getId());
             for (Payment p : payments) {
                 List<Refund> pRefunds = refundsByPaymentId.getOrDefault(p.getId(), List.of());
                 long refundedVnd = 0L;
@@ -222,7 +228,8 @@ public class AdminOrderQueryService {
                         inProgressVnd += r.getAmountVnd();
                     }
                 }
-                long refundableVnd = p.getState() == PaymentState.SUCCEEDED
+                boolean reconciliation = refundRepository.requiresReconciliation(p.getId());
+                long refundableVnd = p.getState() == PaymentState.SUCCEEDED && !reconciliation
                         ? Math.max(0L, p.getAmountVnd() - refundedVnd - inProgressVnd)
                         : 0L;
 
@@ -234,12 +241,17 @@ public class AdminOrderQueryService {
                         refundedVnd,
                         p.getCreatedAt()));
 
+                // Dòng REVERSAL của money_transition mang payment_id của khoản thu và không bị xóa,
+                // nên có phần đảo thì requiresReconciliation luôn đúng: bỏ qua truy vấn khi không cần đối soát.
                 List<RefundResponse> refundDtos = pRefunds.stream()
-                        .map(r -> RefundResponse.from(r, order, p))
+                        .map(r -> RefundResponse.from(r, order, p, reconciliation, !reconciliation ? null :
+                                refundRepository.reversal(r.getId()).map(c -> new RefundResponse.Correction(
+                                        c.getId(), c.getOriginalRefundId(), c.getCorrectsId(), c.getAmountVnd())).orElse(null)))
                         .toList();
 
                 paymentViews.add(new PaymentDetailView(
                         p.getId(),
+                        lookupCodes.get(p.getId()),
                         p.getAttemptSeq(),
                         p.getTxnRef(),
                         p.getVnpTransactionNo(),
@@ -293,28 +305,7 @@ public class AdminOrderQueryService {
                             h.getId(), h.getFromState(), h.getToState(), h.getActor(), h.getReason(), h.getAt()))
                     .toList();
 
-            PageQuery newestAuditPage = PageQuery.of(
-                    0, DETAIL_AUDIT_LIMIT, null, Set.of(), Sort.by(Sort.Order.desc("occurredAt")));
-            Map<UUID, AuditEventView> mergedAudit = new LinkedHashMap<>();
-            for (AuditEventView ev : auditQuery.findByTarget(
-                    "PURCHASE_ORDER", order.getId().toString(), newestAuditPage).items()) {
-                mergedAudit.put(ev.id(), ev);
-            }
-            for (Refund r : refunds) {
-                for (AuditEventView ev : auditQuery.findByTarget(
-                        "REFUND", r.getId().toString(), newestAuditPage).items()) {
-                    mergedAudit.put(ev.id(), ev);
-                }
-            }
-            Comparator<AuditEventView> chronologicalOrder = Comparator.comparing(
-                            AuditEventView::occurredAt, Comparator.nullsLast(Comparator.naturalOrder()))
-                    .thenComparing(AuditEventView::id);
-            List<AuditEventItem> auditEvents = mergedAudit.values().stream()
-                    .sorted(chronologicalOrder.reversed())
-                    .limit(DETAIL_AUDIT_LIMIT)
-                    .sorted(chronologicalOrder)
-                    .map(AuditEventItem::from)
-                    .toList();
+            List<AuditEventItem> auditEvents = auditForViewer(order, refunds);
 
             return new AdminOrderDetailResponse(
                     order.getId(),
@@ -403,5 +394,34 @@ public class AdminOrderQueryService {
 
     private static String normalizeCode(String raw) {
         return raw == null ? "" : raw.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private List<AuditEventItem> auditForViewer(PurchaseOrder order, List<Refund> refunds) {
+        boolean permitted = currentUser.getCurrentUser().map(user ->
+                user.permissions().hasBit(Permission.ORDER_VIEW.bitIndex())
+                        && user.permissions().hasBit(Permission.AUDIT_VIEW.bitIndex())).orElse(false);
+        if (!permitted) return List.of();
+        PageQuery newestAuditPage = PageQuery.of(
+                0, DETAIL_AUDIT_LIMIT, null, Set.of(), Sort.by(Sort.Order.desc("occurredAt")));
+        Map<UUID, AuditEventView> mergedAudit = new LinkedHashMap<>();
+        for (AuditEventView ev : auditQuery.findByTarget(
+                "PURCHASE_ORDER", order.getId().toString(), newestAuditPage).items()) {
+            mergedAudit.put(ev.id(), ev);
+        }
+        for (Refund r : refunds) {
+            for (AuditEventView ev : auditQuery.findByTarget(
+                    "REFUND", r.getId().toString(), newestAuditPage).items()) {
+                mergedAudit.put(ev.id(), ev);
+            }
+        }
+        Comparator<AuditEventView> chronologicalOrder = Comparator.comparing(
+                        AuditEventView::occurredAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(AuditEventView::id);
+        return mergedAudit.values().stream()
+                .sorted(chronologicalOrder.reversed())
+                .limit(DETAIL_AUDIT_LIMIT)
+                .sorted(chronologicalOrder)
+                .map(AuditEventItem::from)
+                .toList();
     }
 }

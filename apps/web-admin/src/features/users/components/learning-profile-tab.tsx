@@ -26,6 +26,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { Fragment, type ReactNode, useMemo } from "react";
 import { formatDisplayScore } from "@/features/exams/display-number";
 import { usePermissions } from "@/features/session/session-provider";
+import { ProfileSupportEntry } from "@/features/support/profile-entry";
 import { type StudentLearning, type UsersApiDeps, USERS_QUERY_KEYS } from "../api";
 
 type StudentLearningEntitlement = StudentLearning["entitlements"][number];
@@ -516,13 +517,13 @@ export function LearningProfileTab({ userId, getUserLearning }: LearningProfileT
           className={block.fullWidth ? "flex flex-col gap-2 @2xl:col-span-2" : "flex flex-col gap-2"}
         >
           <SectionTitle title={t(`learning.blocks.${block.key}.title`)} />
-          <EmptyState
+          {block.key==="supportRequests" && can("SUPPORT.VIEW") ? <ProfileSupportEntry accountId={userId}/> : <EmptyState
             icon={block.icon}
             headingLevel={3}
             title={t("learning.emptyTitle")}
             description={t(`learning.blocks.${block.key}.description`)}
             className="py-8"
-          />
+          />}
         </Card>
       ))}
     </div>

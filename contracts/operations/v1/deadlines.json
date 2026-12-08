@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "zone": "Asia/Ho_Chi_Minh",
+  "calendar": {"id":"fixture-vn-2026-27:v1","workdays":[1,2,3,4,5],"open":"08:00","close":"17:30","holidays":["2027-01-01"]},
+  "clocks": [
+    {"clock":"technical-email","start":"2026-12-04T09:30:00Z","due":"2026-12-09T05:00:00Z","stopsAt":"HUMAN_TECH_REPLY","doesNotStopAt":["AUTO_REPLY","APP_RECEIPT"]},
+    {"clock":"grant-after-payment","start":"2026-12-31T09:30:00Z","due":"2027-01-08T10:00:00Z","stopsAt":"GRANT_CREATED","doesNotStopAt":["STAFF_REPLY","TICKET_CLOSED"]},
+    {"clock":"refund-email","start":"2026-12-10T02:00:00Z","due":"2026-12-17T16:59:59.999Z","stopsAt":"EMAIL_RECEIVED","doesNotStopAt":["TICKET_CREATED"]},
+    {"clock":"refund-response","start":"2026-12-10T03:00:00Z","due":"2026-12-15T10:30:00Z","stopsAt":"STAFF_RESPONSE","doesNotStopAt":["AUTO_REPLY"]},
+    {"clock":"refund-credit","start":"2026-12-15T05:00:00Z","due":"2026-12-24T10:30:00Z","stopsAt":"MATCHED_ORIGINAL_METHOD_CREDIT","doesNotStopAt":["GATEWAY_SUBMITTED","SUCCEEDED","00/06","UNMATCHED_CREDIT"]}
+  ],
+  "thresholds": [
+    {"kind":"UNFULFILLED","elapsedMinutes":4320,"started":0,"eligible":false},
+    {"kind":"UNFULFILLED","elapsedMinutes":4321,"started":0,"eligible":true},
+    {"kind":"UNFULFILLED","elapsedMinutes":4321,"started":1,"eligible":false},
+    {"kind":"OUTAGE","elapsedMinutes":2879,"extendMinutes":0},
+    {"kind":"OUTAGE","elapsedMinutes":2880,"extendMinutes":2880}
+  ],
+  "email": {"ticketDate":"2026-12-17","receivedDate":"2026-12-18","timely":false},
+  "refundEligibility": [
+    {"basis":"EXCESS","started":1,"primaryVnd":120000,"excessVnd":120000,"expected":{"action":"REVIEW_EXCESS","eligibleVnd":120000,"primaryGrant":"RETAIN"}},
+    {"basis":"PAYMENT_AFTER_DELETION","deletedAt":"2026-12-01T02:00:00Z","paidAt":"2026-12-01T03:00:00Z","paidVnd":120000,"expected":{"action":"PROACTIVE_REFUND","eligibleVnd":120000,"grant":"DO_NOT_CREATE"}},
+    {"basis":"UNANNOUNCED_WITHDRAWAL","changedDate":"2026-12-10","requestDate":"2026-12-17","unusedVnd":80000,"expected":{"action":"REVIEW_UNUSED","eligibleVnd":80000}},
+    {"basis":"UNANNOUNCED_WITHDRAWAL","changedDate":"2026-12-10","requestDate":"2026-12-18","unusedVnd":80000,"expected":{"action":"OUTSIDE_WINDOW","eligibleVnd":0}}
+  ],
+  "credit": {"atDeadline":"DUE_UNCONFIRMED","late09":"REOPEN_RECONCILIATION","additionalPayouts":0},
+  "unknownClock": {"start":null,"due":null,"state":"UNKNOWN"}
+}

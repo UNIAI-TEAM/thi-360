@@ -126,19 +126,24 @@ class WaitingRetryTest {
         assertTrue(opened is StartOutcome.Opened)
         store.save(oldAttemptId, ctx)
 
+        val freshPrepare = PrepareTestFixtures.loadPrepare("pre-choice").copy(preparationToken = "fresh-preparation")
         val restarted = retry.retry(
             attemptId = oldAttemptId,
             origin = WaitingOrigin.Prepare,
             entitlementId = entitlementId,
-            prepareResponse = PrepareTestFixtures.loadPrepare("pre-choice"),
+            prepareResponse = freshPrepare,
             inMemoryPreChoice = initialPreChoice,
-            inMemoryContext = ctx,
+            inMemoryContext = ctx.copy(preparationToken = "stale-preparation"),
         )
 
         assertTrue(restarted is WaitingRetryOutcome.Restarted)
         assertEquals(newAttemptId, (restarted as WaitingRetryOutcome.Restarted).newAttemptId)
         assertNull(store.read(oldAttemptId))
-        assertEquals(ctx, store.read(newAttemptId))
+        assertEquals(ctx.copy(preparationToken = "fresh-preparation"), store.read(newAttemptId))
+        val retried = Json.parseToJsonElement(
+            harness.server.requests("POST", "/api/v1/me/attempts")[1].body.readUtf8(),
+        ).jsonObject
+        assertEquals("fresh-preparation", retried["preparationToken"]?.jsonPrimitive?.content)
 
         val refused = retry.retry(
             attemptId = newAttemptId,

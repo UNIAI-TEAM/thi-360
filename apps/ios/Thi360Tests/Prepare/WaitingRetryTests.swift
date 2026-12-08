@@ -342,6 +342,30 @@ final class WaitingRetryTests: XCTestCase {
         XCTAssertEqual(movedContext, ctx)
         XCTAssertNil(oldContext)
     }
+
+    func testPrepareRetryPrefersTheFreshlyLoadedPreparationToken() async throws {
+        let (_, fresh) = try PrepareTestFixtures.mutatePrepare(variant: "per-part") { $0["preparationToken"] = "fresh-proof" }
+        let restarted = try PrepareTestFixtures.makeStartData(status: 202, variant: "starting", attemptId: "att-fresh-2")
+        let stack = try PrepareTestStackFactory.makeStack { transport in
+            transport.registerJSON(method: .post, path: "/api/v1/me/attempts", statusCode: 202, data: restarted)
+        }
+        defer { PrepareTestStackFactory.cleanup(stack) }
+        let stale = StartContext(entitlementId: fresh.entitlementId, examTitle: "Đề thi mẫu", examKindLabel: "HSA",
+                                 preparationToken: "stale-proof")
+        try await stack.startContextStore.save(stale, attemptId: "att-fresh-1")
+        let retry = WaitingRetry(startCommand: StartCommand(api: stack.api), startContextStore: stack.startContextStore)
+
+        let outcome = await retry.retry(attemptId: "att-fresh-1", origin: .prepare, prepareResponse: fresh, inMemoryContext: stale)
+
+        guard case let .restarted(newAttemptId, _, _, context) = outcome else { return XCTFail("Unexpected \(outcome)") }
+        XCTAssertEqual(newAttemptId, "att-fresh-2")
+        XCTAssertEqual(context?.preparationToken, "fresh-proof")
+        let request = try XCTUnwrap(stack.transport.requests(method: .post, path: "/api/v1/me/attempts").first)
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.bodyData)) as? [String: Any])
+        XCTAssertEqual(body["preparationToken"] as? String, "fresh-proof")
+        let moved = await stack.startContextStore.read(attemptId: "att-fresh-2")
+        XCTAssertEqual(moved?.preparationToken, "fresh-proof")
+    }
 }
 
 private final class LockedStep: @unchecked Sendable {

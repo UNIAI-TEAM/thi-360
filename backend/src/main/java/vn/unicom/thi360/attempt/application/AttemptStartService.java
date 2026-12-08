@@ -47,7 +47,6 @@ import vn.unicom.thi360.attempt.domain.AttemptItem;
 import vn.unicom.thi360.attempt.domain.AttemptPart;
 import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.domain.AttemptTiming;
-import vn.unicom.thi360.attempt.domain.NavigationMode;
 import vn.unicom.thi360.attempt.infrastructure.AttemptAudioPlayRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptEventRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptItemRepository;
@@ -422,18 +421,14 @@ public class AttemptStartService {
                 publishedExamPort
                         .findServing(desc.examId())
                         .orElseThrow(() -> new NotFoundException("EXAM_NOT_FOUND", null));
-        ResolvedStartPlan plan =
-                pathResolver.resolveStartPlan(serving, desc.optionCodes(), request.preChoice());
-
         UUID attemptId = Ids.newId();
         UUID generationToken = Ids.newId();
         long seed = secureRandom.nextLong();
 
         EntitlementBenefits benefits =
-                entitlementPort.reserve(userId, request.entitlementId(), attemptId);
-        if (!Objects.equals(benefits.optionCodes(), desc.optionCodes())) {
-            plan = pathResolver.resolveStartPlan(serving, benefits.optionCodes(), request.preChoice());
-        }
+                entitlementPort.reservePrepared(userId, request.entitlementId(), attemptId, request.preparationToken());
+        ResolvedStartPlan plan =
+                pathResolver.resolveStartPlan(serving, benefits.optionCodes(), request.preChoice());
         PublishedVersion version = plan.version();
         AttemptTiming timing = AttemptTiming.valueOf(version.timing());
         Instant now = clock.instant();
@@ -879,7 +874,7 @@ public class AttemptStartService {
             AssembledItem src = assembled.get(i);
             UUID parentId = src.parentIndex() == null ? null : ids[src.parentIndex()];
             AttemptItem entity =
-                    AttemptItem.create(
+                    AttemptItem.issued(
                             ids[i],
                             attemptId,
                             partId,
@@ -895,7 +890,7 @@ public class AttemptStartService {
                             src.questionVersionNo(),
                             src.questionType(),
                             src.pointsMax(),
-                            src.optionOrder());
+                            src.optionOrder(), src.issuedMapids());
             entity.freezeScoringRule(src.scoringRule());
             if (parentId == null) {
                 rootItems.add(entity);

@@ -7,6 +7,10 @@ import vn.unicom.thi360.core.legal.LegalId
 import vn.unicom.thi360.shell.Destination
 
 sealed interface AppRoute {
+    data object Support : AppRoute
+    data class SupportForm(val category: String = "OTHER", val source: java.util.UUID? = null, val related: java.util.UUID? = null) : AppRoute
+    data class SupportTicket(val id: java.util.UUID) : AppRoute
+
     data object Orders : AppRoute
 
     data class Order(val orderCode: String) : AppRoute {
@@ -58,6 +62,8 @@ sealed interface AppRoute {
         const val ARG_ATTEMPT_ID = "attemptId"
         const val ARG_LEGAL_ID = "id"
 
+        const val SUPPORT_FORM = "support/new?category={category}&source={source}&related={related}"
+        const val SUPPORT_TICKET = "support/{ticket}"
         const val ORDERS_PATH = "orders"
         const val ORDER_PATTERN = "order/{$ARG_ORDER_CODE}"
         const val MY_EXAMS_PATH = "my-exams"
@@ -88,6 +94,13 @@ sealed interface AppRoute {
         }.getOrNull()
 
         fun buildSubPath(route: AppRoute): String = when (route) {
+            Support -> "support"
+            is SupportTicket -> "support/${route.id}"
+            is SupportForm -> buildString {
+                append("support/new?category=").append(encodeSegment(route.category))
+                route.source?.let { append("&source=").append(it) }
+                route.related?.let { append("&related=").append(it) }
+            }
             Orders -> ORDERS_PATH
             is Order -> "order/${encodeSegment(route.orderCode)}"
             MyExams -> MY_EXAMS_PATH
@@ -122,6 +135,21 @@ object AppRouteParser {
         val segments = strippedPath.split('/')
 
         return when (segments.firstOrNull()) {
+            "support" -> when {
+                segments.size == 1 && query.isEmpty() -> AppRoute.Support
+                segments == listOf("support", "new") && query.keys.all { it in setOf("category", "source", "related") } ->
+                    runCatching {
+                        val category = query["category"] ?: "OTHER"
+                        require(category in setOf("ORDER", "ATTEMPT", "RESULT", "AI", "OTHER"))
+                        AppRoute.SupportForm(category, query["source"]?.let(java.util.UUID::fromString),
+                            query["related"]?.let(java.util.UUID::fromString))
+                    }.getOrNull()
+                segments.size == 2 && query.isEmpty() -> runCatching {
+                    AppRoute.SupportTicket(java.util.UUID.fromString(segments[1]))
+                }.getOrNull()
+                else -> null
+            }
+
             "orders" -> if (segments.size == 1 && query.isEmpty()) AppRoute.Orders else null
 
             "order" -> {

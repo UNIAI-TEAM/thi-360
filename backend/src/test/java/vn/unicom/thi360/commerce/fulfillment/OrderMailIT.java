@@ -13,8 +13,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.fulfillment.application.FulfillmentService;
-import vn.unicom.thi360.commerce.order.domain.OrderState;
-import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 
@@ -49,12 +47,9 @@ class OrderMailIT extends AbstractIntegrationTest {
         var unverified = fixtures.createLearner(false, "vi");
         var product = fixtures.insertOnSaleProduct("HSA", 200_000L, 2);
 
-        var viOrder = fixtures.insertStubOrder(
-                viVerified, product, OrderState.PAID, PaymentMethod.VNPAY, 200_000L, null, Instant.now());
-        var enOrder = fixtures.insertStubOrder(
-                enVerified, product, OrderState.PAID, PaymentMethod.VNPAY, 200_000L, null, Instant.now());
-        var unverifiedOrder = fixtures.insertStubOrder(
-                unverified, product, OrderState.PAID, PaymentMethod.VNPAY, 200_000L, null, Instant.now());
+        var viOrder = fixtures.insertPaidOrder(viVerified, product, 200_000L, Instant.now());
+        var enOrder = fixtures.insertPaidOrder(enVerified, product, 200_000L, Instant.now());
+        var unverifiedOrder = fixtures.insertPaidOrder(unverified, product, 200_000L, Instant.now());
 
         assertThat(fulfillmentService.fulfill(viOrder.id())).isTrue();
         assertThat(fulfillmentService.fulfill(enOrder.id())).isTrue();

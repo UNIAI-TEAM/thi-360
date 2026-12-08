@@ -72,14 +72,7 @@ public class AuditQueryService implements AuditQuery {
                 ? new AuditQueryCriteria(null, null, null, null, null, null)
                 : criteria;
 
-        if (effectiveCriteria.from() != null
-                && effectiveCriteria.to() != null
-                && effectiveCriteria.to().isBefore(effectiveCriteria.from())) {
-            throw new ValidationException(List.of(
-                    new FieldError("to", "INVALID_TIME_RANGE", messages.get("validation.audit.timeRange.invalid"))));
-        }
-
-        boolean includeArchive = shouldIncludeArchive(effectiveCriteria.from(), effectiveCriteria.to());
+        boolean includeArchive = includeArchive(effectiveCriteria.from(), effectiveCriteria.to());
         return PageResponse.from(repository.findEvents(effectiveCriteria, includeArchive, pageQuery.toPageable()));
     }
 
@@ -92,7 +85,11 @@ public class AuditQueryService implements AuditQuery {
         return currentQuarterStart.minusMonths(properties.archiveAfterQuarters() * 3L).toInstant();
     }
 
-    private boolean shouldIncludeArchive(Instant from, Instant to) {
+    public boolean includeArchive(Instant from, Instant to) {
+        if (from != null && to != null && to.isBefore(from)) {
+            throw new ValidationException(List.of(
+                    new FieldError("to", "INVALID_TIME_RANGE", messages.get("validation.audit.timeRange.invalid"))));
+        }
         Instant cutoff = archiveCutoffInstant();
         if (from != null) {
             return from.isBefore(cutoff);

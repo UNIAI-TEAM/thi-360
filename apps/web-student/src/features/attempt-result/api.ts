@@ -36,6 +36,15 @@ export async function loadAttemptResult(attemptId: string): Promise<AttemptResul
   return data;
 }
 
+export async function loadOfficialResultRevision(revisionId: string) {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.GET("/api/v1/me/attempts/result-revisions/{revisionId}", {
+    params: { path: { revisionId } },
+  });
+  if (!response.ok || !data) throw toApiStatusError(response.status, error as never);
+  return data;
+}
+
 export async function loadCatalogOptions(group: CatalogGroupCode): Promise<CatalogOptionResponse[]> {
   const client = createBrowserApiClient();
   const { data, error, response } = await client.GET("/api/v1/catalog/options", {

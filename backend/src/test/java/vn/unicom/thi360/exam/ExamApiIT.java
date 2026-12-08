@@ -238,8 +238,13 @@ class ExamApiIT extends AbstractIntegrationTest {
                 "SELECT payload::text FROM shared.outbox_event WHERE topic='audit' "
                         + "AND payload->>'action'='EXAM.UPDATE' AND payload->>'targetId'=?",
                 String.class, id));
-        assertThat(metadataAudit.path("before").path("name").asText()).isEqualTo(before.path("name").asText());
-        assertThat(metadataAudit.path("after").path("name").asText()).isEqualTo("Updated name");
+        assertThat(mapper.readTree(mockMvc.perform(get(EXAM).with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("name").asText())
+                .isEqualTo("Updated name");
+        assertThat(metadataAudit.path("before").has("name")).isFalse();
+        assertThat(metadataAudit.path("after").has("name")).isFalse();
+        assertThat(metadataAudit.path("after").path("nameChanged").asBoolean()).isTrue();
+        assertThat(metadataAudit.toString()).doesNotContain(before.path("name").asText(), "Updated name");
 
         var structure = mapper.readTree(mockMvc.perform(get(EXAM + "/structure")
                         .with(asUser(Permissions.EXAM_VIEW)))

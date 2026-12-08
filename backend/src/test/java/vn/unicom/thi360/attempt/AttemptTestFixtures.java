@@ -14,7 +14,6 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import vn.unicom.thi360.commerce.entitlement.application.EntitlementGrantService;
 import vn.unicom.thi360.commerce.entitlement.application.GrantLine;
@@ -28,6 +27,7 @@ import vn.unicom.thi360.shared.security.CurrentUserAuthenticationToken;
 import vn.unicom.thi360.shared.security.PermissionSet;
 import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.shared.security.TestSecurity.SimulatedPrincipal;
+import vn.unicom.thi360.shared.storage.ObjectStorage;
 import vn.unicom.thi360.shared.testapi.MutableClock;
 import vn.unicom.thi360.support.PublishedExamSetSupport;
 
@@ -174,13 +174,29 @@ public final class AttemptTestFixtures {
         jdbc.update("DELETE FROM identity.user_account WHERE id = ?", userId);
     }
 
-    /** Removes synthetic questions (and any children/ledgers/versions) created by a test. */
+    /** Keep the whole question family when immutable history refers to a root or a child. */
     public static void cleanupSyntheticQuestions(JdbcTemplate jdbc, List<UUID> rootQuestionIds) {
         if (rootQuestionIds == null || rootQuestionIds.isEmpty()) {
             return;
         }
         for (UUID rootId : rootQuestionIds) {
             if (rootId == null) {
+                continue;
+            }
+            boolean hasHistory = Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM questionbank.question_content_revision r
+                        JOIN questionbank.question q ON q.id = r.question_id
+                        WHERE q.id = ? OR q.parent_id = ?)
+                    """, Boolean.class, rootId, rootId));
+            if (hasHistory) {
+                jdbc.update("""
+                        UPDATE questionbank.question SET deleted_at = now()
+                        WHERE (id = ? OR parent_id = ?) AND deleted_at IS NULL
+                        """, rootId, rootId);
+                jdbc.update("""
+                        DELETE FROM questionbank.question_source_code_claim WHERE question_id IN
+                            (SELECT id FROM questionbank.question WHERE id = ? OR parent_id = ?)
+                        """, rootId, rootId);
                 continue;
             }
             List<UUID> allIds = jdbc.queryForList(
@@ -199,5 +215,14 @@ public final class AttemptTestFixtures {
             jdbc.update("DELETE FROM questionbank.question WHERE parent_id = ?", rootId);
             jdbc.update("DELETE FROM questionbank.question WHERE id = ?", rootId);
         }
+    }
+
+    public static void cleanupSyntheticAsset(JdbcTemplate jdbc, ObjectStorage storage, UUID assetId) {
+        jdbc.queryForList("""
+                DELETE FROM questionbank.question_asset a WHERE a.id = ?
+                  AND NOT EXISTS (SELECT 1 FROM questionbank.question_asset_ref WHERE asset_id = a.id)
+                  AND NOT EXISTS (SELECT 1 FROM questionbank.question_content_revision_asset WHERE asset_id = a.id)
+                RETURNING object_key
+                """, String.class, assetId).forEach(storage::delete);
     }
 }

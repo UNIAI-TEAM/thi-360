@@ -2,6 +2,7 @@ package vn.unicom.thi360.audit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static vn.unicom.thi360.audit.trace.AuditMigrationFixture.applicationSchemas;
 
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -63,7 +64,7 @@ class AuditSharedRoleIntegrationTests {
             Flyway.configure()
                     .dataSource(sharedDbUrl, sharedRole, sharedPass)
                     .defaultSchema("shared")
-                    .schemas("shared", "identity", "catalog", "audit")
+                    .schemas(applicationSchemas())
                     .table("flyway_schema_history")
                     .locations("classpath:db/migration")
                     .placeholders(Map.of("auditAppRole", sharedRole))
@@ -305,7 +306,7 @@ class AuditSharedRoleIntegrationTests {
             Flyway.configure()
                     .dataSource(dbUrl, migratorRole, migratorPass)
                     .defaultSchema("shared")
-                    .schemas("shared", "identity", "catalog", "audit")
+                    .schemas(applicationSchemas())
                     .table("flyway_schema_history")
                     .locations("classpath:db/migration")
                     .placeholders(Map.of("auditAppRole", appRole))

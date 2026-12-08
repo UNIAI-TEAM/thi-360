@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import vn.unicom.thi360.commerce.refund.VerifiedRefundClaimFixture;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.fulfillment.application.FulfillmentService;
@@ -46,16 +47,48 @@ class AdminOrderDetailIT extends AbstractIntegrationTest {
     @Autowired private SecurityProperties securityProperties;
 
     private CommerceTestFixtures fixtures;
+    private VerifiedRefundClaimFixture claims;
 
     @BeforeEach
     void setUp() {
+        claims = new VerifiedRefundClaimFixture(jdbc, mapper, mockMvc, securityProperties.adminOrigins().getFirst());
         fixtures = new CommerceTestFixtures(jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport);
     }
 
     @AfterEach
     void tearDown() {
+        claims.cleanup();
         jdbc.update("DELETE FROM commerce.refund");
         fixtures.cleanup();
+    }
+
+    @Test
+    void showsOnlyTheSelectedOrdersAttemptCodesToOrderView() throws Exception {
+        var buyer = fixtures.createLearner(true, "vi");
+        var exam = fixtures.insertOnSaleProduct("HSA", 200_000L, 2);
+        var order = fixtures.insertStubOrder(buyer, exam, OrderState.PAID, PaymentMethod.VNPAY, 200_000L, null, Instant.now());
+        var other = fixtures.insertStubOrder(buyer, exam, OrderState.PAID, PaymentMethod.VNPAY, 200_000L, null, Instant.now());
+        var first = fixtures.insertStubPayment(order, 1, 200_000L, PaymentState.FAILED);
+        var second = fixtures.insertStubPayment(order, 2, 200_000L, PaymentState.SUCCEEDED);
+        var unrelated = fixtures.insertStubPayment(other, 1, 200_000L, PaymentState.CREATED);
+        String sql = "SELECT code FROM commerce.payment_lookup_code WHERE payment_id=?";
+        String firstCode = jdbc.queryForObject(sql, String.class, first.id());
+        String secondCode = jdbc.queryForObject(sql, String.class, second.id());
+        String otherCode = jdbc.queryForObject(sql, String.class, unrelated.id());
+        assertThat(firstCode).matches("TT-[0-9A-F]{16}").isNotEqualTo(secondCode);
+        var url = "/api/v1/admin/orders/" + order.code();
+        String detail = mockMvc.perform(get(url).with(asUser(UUID.randomUUID(), "viewer", Permissions.ORDER_VIEW)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payments.length()").value(2))
+                .andExpect(jsonPath("$.payments[0].id").value(first.id().toString()))
+                .andExpect(jsonPath("$.payments[0].lookupCode").value(firstCode))
+                .andExpect(jsonPath("$.payments[1].id").value(second.id().toString()))
+                .andExpect(jsonPath("$.payments[1].lookupCode").value(secondCode))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(detail).doesNotContain(otherCode);
+        String denied = mockMvc.perform(get(url).with(asUser(UUID.randomUUID(), "support", Permissions.SUPPORT_MODIFY)))
+                .andExpect(status().isForbidden()).andReturn().getResponse().getContentAsString();
+        assertThat(denied).doesNotContain(firstCode, secondCode, otherCode);
     }
 
     @Test
@@ -86,15 +119,15 @@ class AdminOrderDetailIT extends AbstractIntegrationTest {
                                 "amountVnd", 60_000L,
                                 "kind", "API",
                                 "reason", "Hoan mot phan chi tiet",
-                                "verifiedSystemError", true))))
+                                "decisionId", claims.first(order.code(), p2.id(), 60_000L, asUser(adminId, "ops-admin", Permissions.ORDER_REFUND))))))
                 .andExpect(status().isCreated());
 
         jdbc.update("""
                 INSERT INTO commerce.refund
                     (id, vnp_request_id, idempotency_key, payment_id, order_id, amount_vnd, kind, state,
-                     reason, verified_system_error, requested_by, requested_by_id, requested_at,
+                     reason, requested_by, requested_by_id, requested_at,
                      created_at, updated_at, version)
-                VALUES (?, ?, ?, ?, ?, 40000, 'API', 'PROCESSING', 'Dang cho 94', true, 'ops-admin', ?,
+                VALUES (?, ?, ?, ?, ?, 40000, 'API', 'PROCESSING', 'Dang cho 94', 'ops-admin', ?,
                         now(), now(), now(), 0)
                 """,
                 UUID.randomUUID(),
@@ -108,8 +141,17 @@ class AdminOrderDetailIT extends AbstractIntegrationTest {
             // Đẩy sự kiện ENTITLEMENT_GRANTED vào audit.audit_event.
         }
 
-        String raw = mockMvc.perform(get("/api/v1/admin/orders/" + order.code().toLowerCase())
-                        .with(asUser(adminId, "viewer", Permissions.ORDER_VIEW)))
+        String url = "/api/v1/admin/orders/" + order.code().toLowerCase();
+        mockMvc.perform(get(url).with(asUser(UUID.randomUUID(), "order-viewer", Permissions.ORDER_VIEW)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.orderId").value(order.id().toString()))
+                .andExpect(jsonPath("$.orderHistory.length()").value(1))
+                .andExpect(jsonPath("$.auditEvents").isArray())
+                .andExpect(jsonPath("$.auditEvents.length()").value(0));
+        mockMvc.perform(get(url).with(asUser(UUID.randomUUID(), "auditor", Permissions.AUDIT_VIEW)))
+                .andExpect(status().isForbidden());
+        String raw = mockMvc.perform(get(url)
+                        .with(asUser(adminId, "viewer", Permissions.ORDER_VIEW, Permissions.AUDIT_VIEW)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.orderId").value(order.id().toString()))
                 .andExpect(jsonPath("$.code").value(order.code()))
@@ -159,7 +201,7 @@ class AdminOrderDetailIT extends AbstractIntegrationTest {
             assertThat(occurredAt).isAfterOrEqualTo(prevAt);
             prevAt = occurredAt;
         }
-        assertThat(actions).containsExactly("ENTITLEMENT_GRANTED", "REFUND_REQUESTED", "REFUND_SUCCEEDED");
+        assertThat(actions).containsExactly("ENTITLEMENT_GRANTED", "REFUND_REQUESTED", "REFUND_SUCCEEDED", "REFUND_CONFIRMED");
 
         // Mã đơn không tồn tại -> 404 ORDER_NOT_FOUND.
         mockMvc.perform(get("/api/v1/admin/orders/DHUNKNOWN999999")

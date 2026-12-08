@@ -59,15 +59,18 @@ class RefundQueryIT extends AbstractIntegrationTest {
     private VnpayGateway vnpayGateway;
 
     private CommerceTestFixtures fixtures;
+    private VerifiedRefundClaimFixture claims;
 
     @BeforeEach
     void setUp() {
         Mockito.reset(vnpayGateway);
+        claims = new VerifiedRefundClaimFixture(jdbc, mapper, mockMvc, securityProperties.adminOrigins().getFirst());
         fixtures = new CommerceTestFixtures(jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport);
     }
 
     @AfterEach
     void tearDown() {
+        claims.cleanup();
         Mockito.reset(vnpayGateway);
         jdbc.update("DELETE FROM commerce.refund");
         fixtures.cleanup();
@@ -213,13 +216,16 @@ class RefundQueryIT extends AbstractIntegrationTest {
         var p2 = insertSucceededPayment(order2, 1, 200_000L, "90030044");
         doReturn(refundResult(true, "91", "09", p2.txnRef(), 200_000L, "90030044"))
                 .when(vnpayGateway).refund(any());
-        createApiRefundExpectState(adminId, order2.code(), p2.id(), 200_000L, "FAILED");
+        String failedId = createApiRefundExpectState(adminId, order2.code(), p2.id(), 200_000L, "FAILED");
+        UUID decisionId = jdbc.queryForObject("SELECT decision_id FROM commerce.refund WHERE id=?",
+                UUID.class, UUID.fromString(failedId));
+        claims.settlement(decisionId, "VCB-MANUAL-33", 200_000L);
 
         String manualBody = mapper.writeValueAsString(Map.of(
                 "amountVnd", 200_000L,
                 "kind", "MANUAL",
                 "reason", "Chuyen khoan hoan thu cong",
-                "verifiedSystemError", true,
+                "decisionId", decisionId, "confirmManualSettlement", true,
                 "externalRef", "VCB-MANUAL-33"));
         String manualRaw = mockMvc.perform(post("/api/v1/admin/orders/" + order2.code()
                         + "/payments/" + p2.id() + "/refunds")
@@ -303,6 +309,34 @@ class RefundQueryIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("FAILED"))
                 .andExpect(jsonPath("$.vnpTransactionStatus").value("09"));
+
+        mockMvc.perform(get("/api/v1/admin/refunds/{id}", refund09Id)
+                        .with(asUser(adminId, "viewer", Permissions.ORDER_VIEW)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.requiresReconciliation").value(true))
+                .andExpect(jsonPath("$.reversal.originalRefundId").value(refund09Id))
+                .andExpect(jsonPath("$.reversal.amountVnd").value(200_000));
+
+        UUID reversedDecision = claims.latest(payment09.id());
+        var secondActor = asUser(UUID.randomUUID(), "ops-review", Permissions.ORDER_REFUND);
+        claims.settlement(reversedDecision, "BANK-CORRECTION-" + refund09Id, 200_000);
+        mockMvc.perform(post("/api/v1/admin/orders/{code}/payments/{id}/refunds", order09.code(), payment09.id())
+                        .with(secondActor).header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
+                        .header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of("decisionId", reversedDecision, "amountVnd", 200_000,
+                                "kind", "MANUAL", "externalRef", "BANK-CORRECTION-" + refund09Id,
+                                "confirmManualSettlement", true, "reason", "Check the original decision"))))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REFUND_RECONCILIATION_REQUIRED"));
+        mockMvc.perform(post("/api/v1/admin/refunds/{id}/query", refund09Id)
+                        .with(secondActor).header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.reversal.originalRefundId").value(refund09Id));
+        assertThat(jdbc.queryForList("""
+                SELECT kind FROM commerce.money_transition WHERE refund_id=? ORDER BY source_seq
+                """, String.class, UUID.fromString(refund09Id))).containsExactly("REFUND", "REVERSAL");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM commerce.refund WHERE decision_id=?", Long.class,
+                reversedDecision)).isEqualTo(1L);
+        Mockito.verify(vnpayGateway, Mockito.times(1)).refund(any());
+        Mockito.verify(vnpayGateway, Mockito.times(1)).queryDr(any());
 
         Map<String, Object> order09Row = jdbc.queryForMap(
                 "SELECT state, needs_review, review_reason FROM commerce.purchase_order WHERE id = ?", order09.id());
@@ -402,7 +436,7 @@ class RefundQueryIT extends AbstractIntegrationTest {
                 "amountVnd", amountVnd,
                 "kind", "API",
                 "reason", "Kiem tra querydr",
-                "verifiedSystemError", true));
+                "decisionId", claims.first(orderCode, paymentId, amountVnd, asUser(adminId, "ops-admin", Permissions.ORDER_REFUND))));
         String raw = mockMvc.perform(post("/api/v1/admin/orders/" + orderCode + "/payments/" + paymentId + "/refunds")
                         .with(asUser(adminId, "ops-admin", Permissions.ORDER_REFUND))
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())

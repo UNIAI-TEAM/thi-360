@@ -18,8 +18,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.AbstractKeycloakIntegrationTest;
+import vn.unicom.thi360.audit.capture.LoginEvidenceAssertions;
 import vn.unicom.thi360.shared.outbox.OutboxRelay;
 import vn.unicom.thi360.shared.security.AuthCookieService;
 import vn.unicom.thi360.shared.security.ClientIpResolver;
@@ -37,6 +39,8 @@ class AuditPlatformLoginIT extends AbstractKeycloakIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired private JdbcTemplate jdbc;
 
     @BeforeEach
     @AfterEach
@@ -100,13 +104,18 @@ class AuditPlatformLoginIT extends AbstractKeycloakIntegrationTest {
         assertThat(event.get("action").asText()).isEqualTo("LOGIN");
         assertThat(event.get("module").asText()).isEqualTo("identity");
         assertThat(event.get("actorId").asText()).isEqualTo(platformId);
-        assertThat(event.get("actorUsername").asText()).isEqualTo("platform");
+        assertThat(event.hasNonNull("actorUsername")).isFalse();
         assertThat(event.get("actorType").asText()).isEqualTo("PLATFORM");
         assertThat(event.get("targetType").asText()).isEqualTo("PLATFORM_ADMIN");
         assertThat(event.get("targetId").asText()).isEqualTo(platformId);
-        assertThat(event.get("targetLabel").asText()).isEqualTo("platform");
+        assertThat(event.hasNonNull("targetLabel")).isFalse();
         assertThat(event.get("outcome").asText()).isEqualTo("SUCCESS");
         assertThat(event.path("after").path("realm").asText()).isEqualTo("MASTER");
+        assertThat(event.path("after").path("channel").asText()).isEqualTo("WEB");
+        var eventId = LoginEvidenceAssertions.assertSessionEvidence(jdbc, java.util.UUID.fromString(platformId),
+                "MASTER", "WEB", atCookie.getValue(), loginRes.getResponse()
+                        .getCookie(AuthCookieService.REFRESH_TOKEN_COOKIE).getValue(), "\"platform\"", TEST_PLATFORM_PASSWORD, TEST_IP);
+        assertThat(event.path("id").asText()).isEqualTo(eventId.toString());
 
         MvcResult byActorRes = mockMvc.perform(get("/api/v1/admin/audit-events")
                         .param("actorId", platformId)
@@ -122,7 +131,7 @@ class AuditPlatformLoginIT extends AbstractKeycloakIntegrationTest {
             if (event.get("id").asText().equals(item.path("id").asText())) {
                 foundByActorId = true;
                 assertThat(item.path("actorId").asText()).isEqualTo(platformId);
-                assertThat(item.path("actorUsername").asText()).isEqualTo("platform");
+                assertThat(item.hasNonNull("actorUsername")).isFalse();
                 assertThat(item.path("actorType").asText()).isEqualTo("PLATFORM");
                 break;
             }

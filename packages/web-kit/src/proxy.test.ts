@@ -636,6 +636,20 @@ describe("proxyApiRequest byte range (UNI-2698)", () => {
     expect(res.headers.get("content-length")).toBe("3");
   });
 
+  it("preserves exact file length for private downloads without advertising range support", async () => {
+    const path = ["v1","admin","reports","exports","job-1","download"];
+    fetchMock.mockResolvedValueOnce(new Response("a,b", {headers: {
+      "content-type":"text/csv", "content-length":"3", "content-disposition":"attachment; filename=report.csv",
+      "cache-control":"no-store",
+    }}));
+    const response = await handlers.GET(new NextRequest("http://localhost/api/"+path.join("/")), context(...path));
+    expect(lastHeaders().get("accept-encoding")).toBe("identity");
+    expect(response.headers.get("content-length")).toBe("3");
+    expect(response.headers.get("cache-control")).toContain("no-transform");
+    expect(response.headers.get("accept-ranges")).toBeNull();
+    expect(await response.text()).toBe("a,b");
+  });
+
   it("upstream nén (Content-Encoding khác identity) thì không chuyển tiếp Content-Length", async () => {
     // Độ dài trên dây mô tả body còn nén; proxy gửi body đã giải mã nên length đó sai.
     fetchMock.mockResolvedValueOnce(

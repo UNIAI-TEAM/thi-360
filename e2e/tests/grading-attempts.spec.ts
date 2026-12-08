@@ -1,3 +1,5 @@
+import { faultCompensation } from "./helpers/fault-compensation";
+import { runExamFixture } from "./helpers/run-exam-fixture";
 import { expandedAdminNavigation } from "./helpers/admin-navigation";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
@@ -5,7 +7,6 @@ import {
   advanceTestClock,
   answerCurrentUnit,
   ensureDsReady,
-  getMyExams,
   getTestClockNow,
   purchaseExamViaUi,
   resetTestClock,
@@ -102,27 +103,6 @@ interface GradingDetailResponse {
     comment: string | null;
     criteria?: Array<{ id: string; points: number; comment?: string | null }>;
   } | null;
-}
-
-interface OrderListResponse {
-  items: Array<{
-    orderId: string;
-    code: string;
-    buyerUsername: string;
-    orderState: string;
-    paymentStatus: string;
-    refundStatus: string;
-  }>;
-}
-
-interface OrderDetailResponse {
-  code: string;
-  payments: Array<{
-    id: string;
-    state: string;
-    amountVnd: number;
-    refundableAmountVnd: number;
-  }>;
 }
 
 interface AttemptResultSummary {
@@ -668,181 +648,6 @@ test.describe("FA-4 Hàng chờ chấm tự luận & vận hành lượt thi", (
     }
   });
 
-  test("đánh dấu hỏng rồi cấp bù, giữ lũy đẳng và chặn 409 khi đã hoàn tiền (AC-14, AC-15)", async ({
-    browser,
-  }) => {
-    const admin = await adminApi();
-
-    // Subflow A: Đánh dấu hỏng lượt đang làm + cấp bù 1 lượt + kiểm tra học viên thấy banner F20
-    const stuA = await registerAnonStudent("fltA");
-    const ctxStuA = await browser.newContext();
-    let attemptA = "";
-    try {
-      await ctxStuA.addCookies(stuA.cookies);
-      await ctxStuA.addCookies([{ name: "thi360_locale", value: "vi", url: WEB_URL }]);
-      const pageStuA = await ctxStuA.newPage();
-
-      const purchasedA = await purchaseExamViaUi(pageStuA, "DS-BCA-FULL-MINI");
-      attemptA = await startAttemptFromPrepare(pageStuA, purchasedA.entitlementId, { preChoiceCode: "CA1" });
-      await pageStuA.waitForLoadState("networkidle");
-
-      const myExamsBefore = await getMyExams(pageStuA);
-      const entryBefore = myExamsBefore.find((e) => e.entitlementId === purchasedA.entitlementId);
-      const remainingBefore = entryBefore?.attemptsLeft ?? 0;
-
-      const opsCtx = await browser.newContext();
-      try {
-        await loginAdmin(opsCtx, "vi");
-        const opsPage = await opsCtx.newPage();
-        await opsPage.goto(`${ADMIN_URL}/attempts/${attemptA}`);
-
-        const codeA = attemptA.slice(0, 8).toUpperCase();
-        await expect(opsPage.getByRole("heading", { level: 1, name: new RegExp(`Lượt ${codeA}`) })).toBeVisible();
-        await expect(opsPage.getByRole("button", { name: "Cấp bù 1 lượt" })).toHaveCount(0);
-
-        // Kiểm tra validation lý do rỗng khi Đánh dấu hỏng
-        await opsPage.getByRole("button", { name: "Đánh dấu hỏng" }).click();
-        const faultDialog = opsPage.getByRole("dialog");
-        await expect(faultDialog).toBeVisible();
-        await faultDialog.getByRole("button", { name: /Đánh dấu hỏng/ }).click();
-        await expect(faultDialog.getByText("Nhập lý do đánh dấu lượt hỏng.")).toBeVisible();
-
-        await faultDialog.getByLabel(/Lý do/).fill("Loi ket noi may chu khi thi FA4");
-        await faultDialog.getByRole("button", { name: /Đánh dấu hỏng/ }).click();
-        await expect(
-          opsPage.getByRole("alert").filter({ hasText: "Lượt đã được đánh dấu hỏng do lỗi hệ thống." }),
-        ).toBeVisible();
-        await expect(opsPage.getByRole("button", { name: "Cấp bù 1 lượt" })).toBeVisible();
-
-        // Cấp bù 1 lượt (bắt Idempotency-Key + kiểm tra lý do rỗng)
-        const compensateHeaders: Array<string | undefined> = [];
-        opsPage.on("request", (req) => {
-          if (req.method() === "POST" && req.url().includes(`/attempts/${attemptA}/compensate`)) {
-            compensateHeaders.push(req.headers()["idempotency-key"]);
-          }
-        });
-
-        await opsPage.getByRole("button", { name: "Cấp bù 1 lượt" }).click();
-        const compDialog = opsPage.getByRole("dialog");
-        await expect(compDialog).toBeVisible();
-        await compDialog.getByRole("button", { name: "Cấp bù 1 lượt" }).click();
-        await expect(compDialog.getByText("Nhập lý do cấp bù lượt.")).toBeVisible();
-
-        await compDialog.getByLabel(/Lý do/).fill("Cap bu 1 luot do loi he thong FA4");
-        await compDialog.getByRole("button", { name: "Cấp bù 1 lượt" }).click();
-        await expect(
-          opsPage.getByRole("alert").filter({ hasText: "Lượt đã đánh dấu hỏng và đã cấp bù 1 lượt." }),
-        ).toBeVisible();
-        await expect(opsPage.getByRole("complementary").getByText("Đã cấp bù 1 lượt").first()).toBeVisible();
-        await expect(opsPage.getByRole("button", { name: "Cấp bù 1 lượt" })).toHaveCount(0);
-        expect(compensateHeaders[0]).toBeTruthy();
-
-        // Kiểm tra lũy đẳng khi gọi lặp lại compensate API không cộng thêm lượt
-        const retryComp = await admin.api.post(`${ADMIN_URL}/api/v1/admin/attempts/${attemptA}/compensate`, {
-          headers: { ...admin.headers, "idempotency-key": randomUUID() },
-          data: { reason: "Thu goi lap lai FA4" },
-        });
-        expect(retryComp.status()).toBe(409);
-      } finally {
-        await opsCtx.close();
-      }
-
-      // Kiểm tra lượt còn lại của học viên tăng đúng +1 và hiện banner F20 ở /result + /history
-      await expect
-        .poll(async () => {
-          const items = await getMyExams(pageStuA);
-          return items.find((e) => e.entitlementId === purchasedA.entitlementId)?.attemptsLeft ?? -1;
-        })
-        .toBe(remainingBefore + 1);
-
-      await pageStuA.goto(`${WEB_URL}/attempts/${attemptA}/result`);
-      await expect(pageStuA.getByText("Lượt bị ảnh hưởng bởi lỗi hệ thống, đã cấp bù 1 lượt")).toBeVisible();
-
-      await pageStuA.goto(`${WEB_URL}/history`);
-      await expect(
-        pageStuA.getByText("Lượt bị ảnh hưởng bởi lỗi hệ thống, đã cấp bù 1 lượt").first(),
-      ).toBeVisible();
-    } finally {
-      await ctxStuA.close();
-    }
-
-    // Subflow B: Đơn hàng đã hoàn tiền hết -> GRANT_REFUNDED 409 khi bấm Cấp bù 1 lượt
-    const stuB = await registerAnonStudent("fltB");
-    const ctxStuB = await browser.newContext();
-    let attemptB = "";
-    try {
-      await ctxStuB.addCookies(stuB.cookies);
-      await ctxStuB.addCookies([{ name: "thi360_locale", value: "vi", url: WEB_URL }]);
-      const pageStuB = await ctxStuB.newPage();
-      const purchasedB = await purchaseExamViaUi(pageStuB, "DS-BCA-FULL-MINI");
-      attemptB = await startAttemptFromPrepare(pageStuB, purchasedB.entitlementId, { preChoiceCode: "CA1" });
-    } finally {
-      await ctxStuB.close();
-    }
-
-    // Đánh dấu hỏng lượt B rồi hoàn tiền đơn hàng của học viên B
-    const faultRes = await admin.api.post(`${ADMIN_URL}/api/v1/admin/attempts/${attemptB}/fault`, {
-      headers: { ...admin.headers, "idempotency-key": randomUUID() },
-      data: { reason: "Loi he thong truoc khi hoan tien FA4" },
-    });
-    expect(faultRes.status(), await faultRes.text()).toBe(200);
-
-    const ordersRes = await admin.api.get(
-      `${ADMIN_URL}/api/v1/admin/orders?q=${encodeURIComponent(stuB.account.username)}&size=10`,
-    );
-    expect(ordersRes.status()).toBe(200);
-    const ordersJson = (await ordersRes.json()) as OrderListResponse;
-    const order = ordersJson.items.find((o) => o.buyerUsername === stuB.account.username);
-    expect(order, "Phải tìm thấy đơn hàng của học viên B").toBeDefined();
-
-    const detailRes = await admin.api.get(`${ADMIN_URL}/api/v1/admin/orders/${order!.code}`);
-    expect(detailRes.status()).toBe(200);
-    const orderDetail = (await detailRes.json()) as OrderDetailResponse;
-    const paidPayment = orderDetail.payments.find((p) => p.state === "SUCCEEDED" && p.refundableAmountVnd > 0);
-    expect(paidPayment, "Phải có khoản thanh toán SUCCEEDED").toBeDefined();
-
-    const refundRes = await admin.api.post(
-      `${ADMIN_URL}/api/v1/admin/orders/${order!.code}/payments/${paidPayment!.id}/refunds`,
-      {
-        headers: { ...admin.headers, "idempotency-key": randomUUID() },
-        data: {
-          amountVnd: paidPayment!.refundableAmountVnd,
-          kind: "API",
-          reason: "Hoan tien toan bo truoc khi kiem tra cap bu FA4",
-          verifiedSystemError: true,
-        },
-      },
-    );
-    expect(refundRes.status(), await refundRes.text()).toBe(201);
-    const refundBody = (await refundRes.json()) as { state?: string };
-    expect(refundBody.state).toBe("SUCCEEDED");
-
-    const opsCtxB = await browser.newContext();
-    try {
-      await loginAdmin(opsCtxB, "vi");
-      const pageB = await opsCtxB.newPage();
-      await pageB.goto(`${ADMIN_URL}/attempts/${attemptB}`);
-      await pageB.getByRole("button", { name: "Cấp bù 1 lượt" }).click();
-      const dialog = pageB.getByRole("dialog");
-      await dialog.getByLabel(/Lý do/).fill("Thu cap bu don da hoan tien FA4");
-
-      const [compResp] = await Promise.all([
-        pageB.waitForResponse(
-          (r) => r.url().includes(`/attempts/${attemptB}/compensate`) && r.request().method() === "POST",
-        ),
-        dialog.getByRole("button", { name: "Cấp bù 1 lượt" }).click(),
-      ]);
-      expect(compResp.status()).toBe(409);
-      const errBody = (await compResp.json()) as { code?: string };
-      expect(errBody.code).toBe("GRANT_REFUNDED");
-      await expect(
-        dialog.getByText("Không cấp bù được: lần cấp mà lượt này đã dùng đã được hoàn tiền hết."),
-      ).toBeVisible();
-    } finally {
-      await opsCtxB.close();
-    }
-  });
-
   test("vai trò tùy chỉnh chấm: chỉ xem vs không có quyền (AC-9, AC-31)", async ({ browser }) => {
     const admin = await adminApi();
     const submitted = await submitBcaMiniEssayAttempt(
@@ -971,19 +776,7 @@ test.describe("FA-4 Hàng chờ chấm tự luận & vận hành lượt thi", (
       `Bai luan kiem tra ma tran anh man hinh 8 o FA4 ${RUN_ID}.`,
     );
 
-    // Đánh dấu hỏng & cấp bù trước để trang chi tiết lượt hiển thị đầy đủ trạng thái, banner và lịch sử sự kiện
-    const faultRes = await admin.api.post(`${ADMIN_URL}/api/v1/admin/attempts/${submitted.attemptId}/fault`, {
-      headers: { ...admin.headers, "idempotency-key": randomUUID() },
-      data: { reason: "Du lieu ma tran anh man hinh FA4" },
-    });
-    expect(faultRes.status(), await faultRes.text()).toBe(200);
-    const compRes = await admin.api.post(`${ADMIN_URL}/api/v1/admin/attempts/${submitted.attemptId}/compensate`, {
-      headers: { ...admin.headers, "idempotency-key": randomUUID() },
-      data: { reason: "Cap bu cho ma tran anh man hinh FA4" },
-    });
-    expect(compRes.status(), await compRes.text()).toBe(200);
-
-    // Tạo phiên đăng nhập admin 1 lần để dùng chung trên 8 ô, tránh chạm giới hạn /auth/login
+    // The compensated detail matrix runs with the actual exhausted-generation case below.
     const seedCtx = await browser.newContext();
     await loginAdmin(seedCtx, "vi");
     // Admin chủ động claim câu để form chấm hiển thị đầy đủ vùng nhập điểm và đếm chữ
@@ -1041,21 +834,6 @@ test.describe("FA-4 Hàng chờ chấm tự luận & vận hành lượt thi", (
             },
           });
 
-          await page.goto(`${ADMIN_URL}/attempts/${submitted.attemptId}`);
-          await expect(
-            page.getByRole("heading", {
-              level: 1,
-              name: new RegExp(`(?:Lượt|Attempt) ${submitted.shortCode}`),
-            }),
-          ).toBeVisible({ timeout: 20_000 });
-          await expect(
-            page.getByRole("heading", { name: /Dòng sự kiện|Event timeline/ }),
-          ).toBeVisible({ timeout: 20_000 });
-          await waitAdminSettled(page);
-          await expectMatrixClean(page, "fa4-attempt-detail", cell, {
-            allowLanguage,
-            elementOverflow: overflowOpts,
-          });
         } finally {
           await ctx.close();
         }
@@ -1064,4 +842,15 @@ test.describe("FA-4 Hàng chờ chấm tự luận & vận hành lượt thi", (
       await matrixBrowser.close();
     }
   });
+});
+
+test("đánh dấu hỏng rồi cấp bù, giữ lũy đẳng và chặn 409 khi đã hoàn tiền (AC-14, AC-15); giao diện lượt đã bù (AC-29)", async ({ browser }, info) => {
+  if (process.env.EXAM_FAULT_FIXTURE === "1") {
+    // The file-level 180 s limit would override fault.config.ts.
+    test.setTimeout(240_000);
+    await faultCompensation(browser);
+  } else {
+    test.setTimeout(12 * 60_000);
+    await runExamFixture("fault", info.outputPath("fault-provision.log"));
+  }
 });

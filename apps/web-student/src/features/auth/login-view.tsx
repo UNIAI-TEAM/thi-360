@@ -18,6 +18,8 @@ import {
 } from "@/features/account/account-links";
 import { AUTH_BRAND_PANEL_CLASS, AuthBrandDecor, AuthPageStage } from "@/features/auth/auth-backdrop";
 import { loginWithPassword } from "@/features/session/api";
+import { validateCallbackUrl } from "@thi360/web-kit/redirect";
+import { webUrl } from "@/lib/env";
 import { ApiStatusError } from "@/lib/api/client";
 import { coarseTextHitArea, touchFieldText } from "@/lib/styles";
 
@@ -58,6 +60,9 @@ export function LoginView({
   const common = useTranslations("common");
   const searchParams = useSearchParams();
   const callbackUrl = searchParams.get("callbackUrl") ?? undefined;
+  const support = useTranslations("supportFlow");
+  const safeCallback = validateCallbackUrl(callbackUrl, [webUrl()]);
+  const isSupportCallback = safeCallback && /^\/account\/support(?:\/|$)/.test(new URL(safeCallback, webUrl()).pathname);
   const reason = searchParams.get("reason");
   // Vừa đặt lại mật khẩu xong (về từ `/reset-password`): báo thành công, không tự đăng nhập (TM 5.4).
   const passwordResetDone = searchParams.get(PASSWORD_RESET_DONE_PARAM) === PASSWORD_RESET_DONE_VALUE;
@@ -213,6 +218,7 @@ export function LoginView({
             </Button>
           </form>
 
+          {isSupportCallback && <Link href="/#support" className={cn("font-medium text-primary-text hover:underline", coarseTextHitArea)}>{support("contact")}</Link>}
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-field-label">
             <Link
               href={withCallbackUrl("/forgot-password", callbackUrl)}

@@ -2,16 +2,13 @@ package vn.unicom.thi360.commerce.entitlement.application;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.commerce.entitlement.domain.Entitlement;
 import vn.unicom.thi360.commerce.entitlement.domain.EntitlementGrant;
 import vn.unicom.thi360.commerce.entitlement.domain.EntitlementUsage;
 import vn.unicom.thi360.commerce.entitlement.domain.UsageState;
-import vn.unicom.thi360.commerce.entitlement.infrastructure.EntitlementDescriptionQuery;
 import vn.unicom.thi360.commerce.entitlement.infrastructure.EntitlementGrantRepository;
 import vn.unicom.thi360.commerce.entitlement.infrastructure.EntitlementRepository;
 import vn.unicom.thi360.commerce.entitlement.infrastructure.EntitlementUsageRepository;
@@ -69,6 +66,17 @@ public class EntitlementPortImpl implements EntitlementPort {
     @Override
     @Transactional
     public EntitlementBenefits reserve(UUID userId, UUID entitlementId, UUID attemptId) {
+        return reserveNext(userId, entitlementId, attemptId, null, false);
+    }
+
+    @Override
+    @Transactional
+    public EntitlementBenefits reservePrepared(UUID userId, UUID entitlementId, UUID attemptId, String preparationToken) {
+        return reserveNext(userId, entitlementId, attemptId, preparationToken, true);
+    }
+
+    private EntitlementBenefits reserveNext(UUID userId, UUID entitlementId, UUID attemptId, String preparationToken,
+            boolean startCommand) {
         // Ownership is checked without loading the row, so the entity read after the lock is fresh.
         if (!entitlementRepository.existsByIdAndUserId(entitlementId, userId)) {
             throw new NotFoundException("NOT_FOUND", null);
@@ -80,12 +88,14 @@ public class EntitlementPortImpl implements EntitlementPort {
             return replayReservation(existing, entitlement);
         }
 
-        List<EntitlementGrant> next =
-                grantRepository.lockWithAttemptsLeft(entitlement.getId(), PageRequest.of(0, 1));
-        if (next.isEmpty()) {
-            throw new ConflictException(ERROR_NO_ATTEMPTS_LEFT);
+        var next = descriptionQuery.reservation(userId, entitlementId, preparationToken)
+                .orElseThrow(() -> new ConflictException(ERROR_NO_ATTEMPTS_LEFT));
+        if (startCommand && preparationToken == null && next.preparationRequired()) {
+            // Client cũ không gửi dấu: từ chối trước khi giữ lượt.
+            throw new ConflictException("PREPARATION_STALE");
         }
-        EntitlementGrant grant = next.get(0);
+        EntitlementGrant grant = grantRepository.lockWithAttemptsLeft(entitlementId, next.grantId())
+                .orElseThrow(() -> new ConflictException(ERROR_NO_ATTEMPTS_LEFT));
         Instant now = clock.instant();
         grant.reserveOne();
         entitlement.reserveOne(now);

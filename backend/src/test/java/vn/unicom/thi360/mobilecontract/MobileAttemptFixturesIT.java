@@ -130,6 +130,7 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
                 "api/attempts-start-200-aborted.json",
                 "api/attempts-start-400-idempotency-key-required.json",
                 "api/attempts-start-409-no-attempts-left.json",
+                "api/attempts-start-409-preparation-stale.json",
                 "api/attempts-start-409-no-serving-option.json",
                 "api/attempts-start-422-choice-not-allowed.json",
                 "api/attempts-start-422-subjects-invalid.json",
@@ -332,24 +333,24 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
         var hsaFull = grant(student, "DS-HSA-FULL-MINI", 3, List.of());
         certifier.certify("api/entitlements-prepare-200-per-part.json", 200,
                 performPrepare(student, hsaFull.entitlementId()),
-                Set.of("entitlementId", "examId", "orderCode", "grantedAt"));
+                Set.of("preparationToken", "entitlementId", "examId", "orderCode", "grantedAt"));
 
         var hscaShared = grant(student, "DS-HSCA-TOAN", 2, List.of());
         certifier.certify("api/entitlements-prepare-200-shared.json", 200,
                 performPrepare(student, hscaShared.entitlementId()),
-                Set.of("entitlementId", "examId", "orderCode", "grantedAt"));
+                Set.of("preparationToken", "entitlementId", "examId", "orderCode", "grantedAt"));
 
         var freeNavExam = publishThptqgMath2025Exam();
         var freeNavLine = AttemptTestFixtures.grantExam(
                 grantService, student, freeNavExam.examId(), 2, List.of(), "SCORE_AND_ANSWERS", freeNavExam.versionNo());
         certifier.certify("api/entitlements-prepare-200-free-navigation.json", 200,
                 performPrepare(student, freeNavLine.entitlementId()),
-                Set.of("entitlementId", "examId", "examCode", "orderCode", "grantedAt"));
+                Set.of("preparationToken", "entitlementId", "examId", "examCode", "orderCode", "grantedAt"));
 
         var sptPreChoice = grant(student, "DS-SPT-INFORMATICS-MINI", 2, List.of("CS"));
         certifier.certify("api/entitlements-prepare-200-pre-choice.json", 200,
                 performPrepare(student, sptPreChoice.entitlementId()),
-                Set.of("entitlementId", "examId", "orderCode", "grantedAt"));
+                Set.of("preparationToken", "entitlementId", "examId", "orderCode", "grantedAt"));
 
         UUID exPurchaseUser = createStudent("mc-prep-ex-pur");
         var exPurchase = grant(exPurchaseUser, "DS-HSA-PART-MATH-MINI", 1, List.of());
@@ -379,21 +380,21 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
         UUID activeClassEntId = insertCustomEntitlement(activeClassUser, mathExamId, "CLASS", "CLASS", activeClassId, 2, 0);
         certifier.certify("api/entitlements-prepare-200-class.json", 200,
                 performPrepare(activeClassUser, activeClassEntId),
-                Set.of("entitlementId", "examId", "classId", "className", "grantedAt"));
+                Set.of("preparationToken", "entitlementId", "examId", "classId", "className", "grantedAt"));
 
         UUID openInProgUser = createStudent("mc-prep-open-ip");
         var openInProgLine = grant(openInProgUser, "DS-HSA-PART-MATH-MINI", 2, List.of());
         startAndAwaitOpen(openInProgUser, "prep-open-ip", openInProgLine.entitlementId(), null);
         certifier.certify("api/entitlements-prepare-200-open-in-progress.json", 200,
                 performPrepare(openInProgUser, openInProgLine.entitlementId()),
-                Set.of("entitlementId", "examId", "orderCode", "grantedAt", "attemptId", "startedAt"));
+                Set.of("preparationToken", "entitlementId", "examId", "orderCode", "grantedAt", "attemptId", "startedAt"));
 
         UUID openStartingUser = createStudent("mc-prep-open-st");
         var openStartingLine = grant(openStartingUser, "DS-HSA-PART-MATH-MINI", 2, List.of());
         createStartingAttemptRow(openStartingUser, openStartingLine);
         certifier.certify("api/entitlements-prepare-200-open-starting.json", 200,
                 performPrepare(openStartingUser, openStartingLine.entitlementId()),
-                Set.of("entitlementId", "examId", "orderCode", "grantedAt", "attemptId", "startedAt"));
+                Set.of("preparationToken", "entitlementId", "examId", "orderCode", "grantedAt", "attemptId", "startedAt"));
 
         certifier.certify("api/entitlements-prepare-403-attempt-access-forbidden.json", 403,
                 mockMvc.perform(get("/api/v1/me/entitlements/{id}/prepare", hsaFull.entitlementId())
@@ -407,6 +408,18 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
     }
 
     private void certifyStartAndDetailFixtures() throws Exception {
+        UUID changed = createStudent("mc-prepare-changed");
+        var oldGrant = grant(changed, "DS-HSA-PART-MATH-MINI", 1, List.of());
+        var nextGrant = grant(changed, "DS-HSA-PART-MATH-MINI", 1, List.of());
+        var preparation = json(performPrepare(changed, oldGrant.entitlementId())).required("preparationToken");
+        assertThat(preparation.asText()).isNotBlank();
+        grantService.revokeUnused(oldGrant.grantId());
+        certifier.certify("api/attempts-start-409-preparation-stale.json", 409,
+                mockMvc.perform(post("/api/v1/me/attempts").with(AttemptTestFixtures.asExamUser(changed, "learner"))
+                        .header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new StartAttemptRequest(nextGrant.entitlementId(), null,
+                                preparation.asText())))).andReturn(), Set.of("traceId"));
+
         UUID uStart = createStudent("mc-start-ok");
         var startLine = grant(uStart, "DS-HSA-PART-MATH-MINI", 2, List.of());
 

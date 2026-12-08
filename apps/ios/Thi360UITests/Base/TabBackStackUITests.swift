@@ -76,7 +76,10 @@ final class TabBackStackUITests: XCTestCase {
             return
         }
         let button = app.buttons[identifier].firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 5))
-        button.tap()
+        if button.waitForExistence(timeout: 2) { button.tap(); return }
+        // A folded Duo exposes the native tab as a labelled rail button outside a TabBar.
+        let rail = app.buttons.matching(NSPredicate(format: "label == %@", title)).firstMatch
+        XCTAssertTrue(rail.waitForExistence(timeout: 5) && rail.isHittable)
+        rail.tap()
     }
 }

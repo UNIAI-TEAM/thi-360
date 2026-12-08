@@ -1,0 +1,306 @@
+import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { ADMIN_URL } from "./helpers/editor-qa";
+import { runBoardHost } from "./helpers/board-browser/host";
+
+// Supplied by the isolated host turn: authenticated owner and foreign sessions,
+// covered business dates and the independent expected CSV for each selection.
+type Fixture = {
+  owner: string;
+  foreign: string;
+  cases: {
+    name: string;
+    group: string;
+    mode: "cash" | "received" | "resolved";
+    day: string;
+    csv: string;
+  }[];
+};
+const caseNames = ["payment", "refund", "reversal", "ticket", "resolved"] as const;
+const detailLabels = {
+  vi: { cash: "Các khoản tiền gốc", received: "Yêu cầu đã nhận", resolved: "Yêu cầu đã xử lý" },
+  en: { cash: "Original cash fields", received: "Received tickets", resolved: "Resolved tickets" },
+} as const;
+async function fixture(): Promise<Fixture> {
+  const path = process.env.BOARD_BROWSER_FIXTURE;
+  if (!path)
+    throw new Error(
+      "BOARD_BROWSER_FIXTURE is required for the isolated report journeys",
+    );
+  const data: Fixture = JSON.parse(await readFile(path, "utf8"));
+  expect(data.cases.map(c => c.name).sort()).toEqual([...caseNames].sort());
+  return data;
+}
+if (process.env.BOARD_BROWSER_TURN !== "registered") {
+  test.describe.configure({retries: 0});
+  test("provision the retained reports and verify their exports", async ({}, info) => {
+    await runBoardHost(info);
+  });
+} else {
+  for (const [width, locale] of [
+    [320, "vi"],
+    [1280, "en"],
+  ] as const) {
+    test("missing AI coverage stays with its cut when switching groups at " + width, async ({browser}, info) => {
+      const f = await fixture();
+      const day = f.cases.find(c => c.name === "ticket")!.day;
+      const ctx = await browser.newContext({storageState:f.owner, viewport:{width,height:800},
+        colorScheme:width === 320 ? "dark" : "light"});
+      try {
+        await ctx.addCookies([{name:"thi360_locale",value:locale,url:ADMIN_URL}]);
+        const page = await ctx.newPage();
+        await page.goto(ADMIN_URL + "/reports");
+        const tabs = page.getByRole("navigation",{name:/Report group|Nhóm báo cáo/});
+        const result = page.locator("#report-result");
+        const metric = (name: string) => result.getByRole(width === 320 ? "listitem" : "row")
+          .filter({has:page.locator("#metric-" + name)});
+        const select = async (group: "AI" | "SUPPORT" | "EXAM_LEARNING") => {
+          const tab = tabs.locator('a[href$="group=' + group + '"]');
+          await tab.press("Enter");
+          await expect(tab).toHaveAttribute("aria-current","page");
+        };
+        const apply = async (group: "AI" | "SUPPORT" | "EXAM_LEARNING") => {
+          const [response] = await Promise.all([
+            page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/admin/reports/snapshots" && r.request().method() === "POST"),
+            page.getByRole("button",{name:/Apply at a new cut|Áp dụng tại mốc mới/}).press("Enter"),
+          ]);
+          expect(response.status()).toBe(200);
+          expect(response.request().postDataJSON().filter).toMatchObject({group,fromDate:day,toDate:day});
+          const {snapshotId} = await response.json();
+          expect(snapshotId).toMatch(/^[0-9a-f-]{36}$/i);
+          await expect(page).toHaveURL(url => url.searchParams.get("snapshot") === snapshotId);
+          await expect(result).toContainText(snapshotId);
+          const saved = await ctx.request.get(ADMIN_URL + "/api/v1/admin/reports/snapshots/" + snapshotId);
+          expect(saved.status()).toBe(200);
+          const summary = await saved.json();
+          expect(summary).toMatchObject({snapshotId,filter:{group,fromDate:day,toDate:day}});
+          return summary;
+        };
+        await select("AI");
+        await page.getByLabel(/From date|Từ ngày/).fill(day);
+        await page.getByLabel(/Through date|Đến ngày/).fill(day);
+        const ai = await apply("AI");
+        expect(ai.totals.tasks.availability).toBe("SOURCE_UNAVAILABLE");
+        expect(ai.totals.tasks.value ?? null).toBeNull();
+        const missing = locale === "vi" ? "Chưa có dữ liệu từ AI" : "No data from the AI source";
+        await expect(metric("tasks")).toContainText(missing);
+        await expect(metric("tasks").locator("strong")).toHaveCount(0);
+        await expect(metric("aiUsers")).toContainText(locale === "vi" ? "Người dùng AI" : "AI users");
+        await expect(metric("chargedUnits")).toContainText(locale === "vi" ? "Đơn vị hạn mức đã dùng" : "Quota units used");
+        await select("SUPPORT");
+        await expect(result).toContainText(ai.snapshotId);
+        await expect(metric("tasks")).toContainText(missing);
+        const support = await apply("SUPPORT");
+        expect(support.snapshotId).not.toBe(ai.snapshotId);
+        expect(support.totals.received).toMatchObject({availability:"DATA",value:1});
+        expect(support.totals.resolved).toMatchObject({availability:"CONFIRMED_ZERO",value:0});
+        await expect(metric("received").locator("strong")).toHaveText("1");
+        await expect(metric("resolved").locator("strong")).toHaveText("0");
+        await expect(metric("tasks")).toHaveCount(0);
+        await page.goBack();
+        await expect(result).toContainText(ai.snapshotId);
+        await expect(metric("tasks")).toContainText(missing);
+        await expect(metric("tasks").locator("strong")).toHaveCount(0);
+        const returned = new URL(page.url()).searchParams.get("snapshot");
+        expect(returned).toBe(ai.snapshotId);
+        await select("EXAM_LEARNING");
+        const exam = await apply("EXAM_LEARNING");
+        expect(exam.snapshotId).not.toBe(ai.snapshotId);
+        await expect(metric("started")).toBeVisible();
+        await expect(metric("tasks")).toHaveCount(0);
+        await info.attach("ai-source-switch-" + width, {contentType:"application/json",
+          body:JSON.stringify({width,locale,day,ai:ai.snapshotId,missing:ai.totals.tasks.availability,
+            support:support.snapshotId,received:support.totals.received.value,resolved:support.totals.resolved.value,
+            back:returned,exam:exam.snapshotId})});
+      } finally { await ctx.close(); }
+    });
+
+    for (const name of caseNames) test(
+      name + ": retained report, owner export and foreign denial at " + width,
+      async ({ browser }, info) => {
+        test.setTimeout(180000);
+        const f = await fixture();
+        const ctx = await browser.newContext({
+          storageState: f.owner,
+          viewport: { width, height: 800 },
+          colorScheme: width === 320 ? "dark" : "light",
+        });
+        const other = await browser.newContext({ storageState: f.foreign });
+        try {
+          await ctx.addCookies([
+            { name: "thi360_locale", value: locale, url: ADMIN_URL },
+          ]);
+          const page = await ctx.newPage();
+          const c = f.cases.find(c => c.name === name)!;
+          await page.goto(ADMIN_URL + "/reports");
+          const tabs=page.getByRole("navigation",{name:/Report group|Nhóm báo cáo/});
+          const groupLink=tabs.locator('a[href$="group='+encodeURIComponent(c.group)+'"]');
+          await groupLink.focus();
+          await page.keyboard.press("Enter");
+          await expect(groupLink).toHaveAttribute("aria-current","page");
+          await page.getByLabel(/From date|Từ ngày/).fill(c.day);
+          await page.getByLabel(/Through date|Đến ngày/).fill(c.day);
+          const detail = page.getByRole("combobox", { name: /Report detail|Mức dữ liệu/ });
+          const option = detailLabels[locale][c.mode];
+          await detail.click();
+          await page.getByRole("option", { name: option, exact: true }).click();
+          await expect(detail).toHaveText(option);
+          const route = "/api/v1/admin/reports/snapshots/" +
+            (c.mode === "cash" ? "cash-source-fields" : "tickets");
+          const [issued] = await Promise.all([
+            page.waitForResponse(r => new URL(r.url()).pathname === route &&
+              r.request().method() === "POST"),
+            page.getByRole("button", {
+              name: /Apply at a new cut|Áp dụng tại mốc mới/,
+            }).click(),
+          ]);
+          expect(issued.status()).toBe(200);
+          const { snapshotId: id } = await issued.json();
+          expect(id).toMatch(/^[a-f0-9-]{36}$/i);
+          await expect(page).toHaveURL(url => url.searchParams.get("snapshot") === id);
+          const empty = c.mode === "resolved";
+          const emptyLabel = /No matching rows|Không có dòng phù hợp/;
+          if (empty) await expect(page.locator("#report-result").getByRole("status"))
+            .toHaveText(emptyLabel, {timeout: 30000});
+          else {
+            const result=page.locator("#report-result").getByRole(width===320?"list":"table");
+            await expect(result.first()).toBeVisible({timeout:30000});
+            expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+          }
+          const summaryRead = await ctx.request.get(
+            ADMIN_URL + "/api/v1/admin/reports/snapshots/" + id,
+          );
+          expect(summaryRead.status()).toBe(200);
+          const summary = await summaryRead.json();
+          if (name === "payment") {
+            await page.screenshot({path:info.outputPath("BC-01-" + width + ".png")});
+          }
+          await page.getByLabel(/From date|Từ ngày/).fill("2000-01-01");
+          await page
+            .getByRole("link", {
+              name: /Reconcile snapshot|Đối chiếu mốc đã lưu/,
+            })
+            .click();
+          await expect(page).toHaveURL((url) =>
+            url.pathname === "/reports/reconcile" && url.searchParams.get("snapshot") === id,
+          );
+          await expect(page.locator("#report-result")).toContainText(id, {timeout: 30000});
+          await expect(page.locator('header[data-slot="detail-header"]').getByRole("heading",{level:1})).toBeVisible();
+          if(!empty)await expect(page.locator("#report-result").getByRole(width===320?"list":"table").first()).toBeVisible();
+          if (name === "payment") {
+            await page.screenshot({path:info.outputPath("BC-02-" + width + ".png")});
+          }
+          const trigger = page.getByRole("button", {
+            name: /Export CSV|Xuất CSV/,
+          });
+          await trigger.focus();
+          await page.keyboard.press("Enter");
+          await expect(page.getByRole("dialog")).toBeVisible();
+          await page.keyboard.press("Escape");
+          await expect(trigger).toBeFocused();
+          await trigger.click();
+          const modal = page.getByRole("dialog");
+          const status=modal.getByRole("status");
+          await expect(status).toBeEmpty();
+          await expect(modal).toContainText(c.day);
+          if (name === "payment") {
+            await page.screenshot({path:info.outputPath("BC-03-" + width + ".png")});
+          }
+          if (empty) await expect(modal).toContainText(emptyLabel);
+          const posted = page.waitForResponse(
+            (r) =>
+              r.url().endsWith("/reports/exports") &&
+              r.request().method() === "POST",
+          );
+          await modal
+            .getByRole("button", {
+              name: /Create private file|Tạo tệp riêng/,
+            })
+            .click();
+          const created = await posted;
+          expect(created.status()).toBe(202);
+          expect(created.request().postDataJSON().snapshotId).toBe(id);
+          const { jobId } = await created.json();
+          const download = modal.getByRole("button", {
+            name: /Download CSV|Tải CSV/,
+          });
+          await expect(async () => {
+            if (!(await download.isVisible()))
+              await modal
+                .getByRole("button", {
+                  name: /Check status|Kiểm tra trạng thái/,
+                })
+                .click();
+            await expect(download).toBeVisible({ timeout: 1000 });
+          }).toPass({ timeout: 30000 });
+          await expect(status).toHaveText(locale==="vi"?"Sẵn sàng":"Ready");
+          for (const format of ["csv", "description"] as const) {
+            const file = page.waitForEvent("download");
+            await (
+              format === "csv"
+                ? download
+                : modal.getByRole("button", {
+                    name: /Download description|Tải mô tả/,
+                  })
+            ).click();
+            const bytes = await readFile((await (await file).path())!);
+            if (format === "csv")
+              expect(bytes).toEqual(await readFile(c.csv));
+            else {
+              const meta = JSON.parse(bytes.toString("utf8"));
+              expect(meta).toMatchObject({
+                snapshotId: id, asOf: summary.asOf, filter: summary.filter,
+                zone: "Asia/Ho_Chi_Minh", rowCount: empty ? 0 : 1,
+                level: c.mode === "cash" ? "ORDER_DETAILS" : "TICKET_DETAILS",
+              });
+              expect(meta.filter).toMatchObject({ group: c.group, fromDate: c.day, toDate: c.day });
+              const marks = Object.fromEntries(Object.entries(summary.watermarks)
+                .filter(([key]) => c.mode === "cash" ? key === "commerce" :
+                  key.split(":")[0] === (empty ? "TICKET_RESOLVED" : "TICKET_RECEIVED")));
+              expect(Object.keys(marks)).toHaveLength(c.mode === "cash" ? 1 : 2);
+              expect(meta.watermarks).toEqual(marks);
+              const checkpoints = modal.getByRole("region",{name:locale==="vi"?"Mốc dữ liệu từng nguồn":"Source checkpoints"});
+              const labels = c.mode === "cash" ? ["Cash ledger","Sổ giao dịch"] : c.mode === "received"
+                ? ["Ticket intake","Tiếp nhận phiếu"] : ["Ticket closures","Xử lý phiếu"];
+              const terms = checkpoints.getByRole("term");
+              await expect(terms).toHaveCount(Object.keys(marks).length);
+              for (const key of Object.keys(marks)) {
+                const ordinal=key.split(":")[1];
+                const label=labels[locale==="vi"?1:0]!+(ordinal?" · "+ordinal:"");
+                const term=checkpoints.getByText(label,{exact:true});
+                const value=term.locator("..").getByRole("definition");
+                const cut=meta.watermarks[key];
+                if (cut.watermark!=null) await expect(value.getByText((locale==="vi"?"Phiên bản: ":"Version: ")+cut.watermark,{exact:true})).toBeVisible();
+                if (cut.asOf) await expect(value.locator("time")).toHaveAttribute("datetime",cut.asOf);
+                else await expect(value.locator("time")).toHaveCount(0);
+              }
+              await info.attach(c.name + "-description-" + width, {
+                contentType: "application/json",
+                body: JSON.stringify({ snapshotId: id, filter: meta.filter,
+                  asOf: meta.asOf, watermarks: marks, level: meta.level, columns: meta.columns,
+                  rowCount: meta.rowCount, sha256: createHash("sha256").update(bytes).digest("hex") }),
+              });
+            }
+            const denied = await other.request.get(
+              ADMIN_URL +
+                "/api/v1/admin/reports/exports/" +
+                jobId +
+                "/download?format=" +
+                format,
+            );
+            expect([403, 404]).toContain(denied.status());
+            expect(denied.headers()["content-disposition"]).toBeUndefined();
+          }
+          await info.attach(c.name + "-" + width, {
+            body: await page.screenshot(),
+            contentType: "image/png",
+          });
+        } finally {
+          await ctx.close();
+          await other.close();
+        }
+      },
+    );
+  }
+}

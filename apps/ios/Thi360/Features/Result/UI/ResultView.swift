@@ -7,6 +7,7 @@ struct ResultView: View {
     let onContinueAttempt: (String) -> Void
     let onGoMyExams: () -> Void
     let onGoHistory: () -> Void
+    var onSupport: ((UUID?) -> Void)? = nil
     var autoLoadOnAppear: Bool = true
 
     @Environment(\.brandPalette) private var palette
@@ -723,6 +724,11 @@ struct ResultView: View {
         let historyTitle = ResultStrings.text("result.backToHistory", locale: locale)
 
         return VStack(alignment: .leading, spacing: 10) {
+            if let onSupport {
+                Button(SupportStrings.text("support.result",locale)) {
+                    onSupport(result.officialRevisionId.flatMap(UUID.init(uuidString:)))
+                }.frame(minHeight:44).accessibilityIdentifier("result.support")
+            }
             if result.canOpenReview {
                 let reviewTitle = ResultStrings.text(
                     result.state == .pendingReview ? "result.actions.reviewAutoGraded" : "result.actions.reviewFull",

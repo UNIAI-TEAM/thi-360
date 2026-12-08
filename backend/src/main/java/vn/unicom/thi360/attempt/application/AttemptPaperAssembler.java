@@ -38,6 +38,7 @@ public class AttemptPaperAssembler {
             String blockId,
             BigDecimal pointsMax,
             List<String> optionOrder,
+            List<UUID> issuedMapids,
             ScoringRule scoringRule) {
 
         /** An item graded the old way, by the points of the issued question version. */
@@ -45,7 +46,7 @@ public class AttemptPaperAssembler {
                 int questionVersionNo, QuestionType questionType, UUID subjectItemId, String sectionId,
                 String componentCode, String blockId, BigDecimal pointsMax, List<String> optionOrder) {
             this(parentIndex, ord, displayNo, unitCount, questionId, questionVersionNo, questionType, subjectItemId,
-                    sectionId, componentCode, blockId, pointsMax, optionOrder, null);
+                    sectionId, componentCode, blockId, pointsMax, optionOrder, null, null);
         }
     }
 
@@ -183,7 +184,7 @@ public class AttemptPaperAssembler {
                                     blockId,
                                     childPoints,
                                     childOptionOrder,
-                                    childRule));
+                                    gq.issuedUnitMapids().get(childId), childRule));
                         }
                         items.add(new AssembledItem(
                                 null,
@@ -198,7 +199,7 @@ public class AttemptPaperAssembler {
                                 componentCode,
                                 blockId,
                                 setPoints,
-                                null));
+                                null, null, null));
                         items.addAll(childItems);
                     } else if (type == QuestionType.CLOZE) {
                         JsonNode blanks = body.path("blanks");
@@ -234,8 +235,7 @@ public class AttemptPaperAssembler {
                                 componentCode,
                                 blockId,
                                 clozePoints,
-                                null,
-                                clozeRule));
+                                null, gq.issuedUnitMapids().get(gq.questionId()), clozeRule));
                     } else {
                         ScoringRule rule = rules.get(blockId);
                         BigDecimal points = pointsMax(rule, type, body, snapshot.hasNonNull("points")
@@ -260,8 +260,7 @@ public class AttemptPaperAssembler {
                                 componentCode,
                                 blockId,
                                 points,
-                                optionOrder,
-                                rule));
+                                optionOrder, gq.issuedUnitMapids().get(gq.questionId()), rule));
                     }
                 }
             }

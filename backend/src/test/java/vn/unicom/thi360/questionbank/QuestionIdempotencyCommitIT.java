@@ -22,14 +22,8 @@ class QuestionIdempotencyCommitIT extends AbstractIntegrationTest {
     @Autowired private ObjectMapper mapper;
 
     @AfterEach
-    void removeOnlyFixture() {
-        String ids = "SELECT id FROM questionbank.question WHERE created_by = ?";
-        jdbc.update("DELETE FROM questionbank.question_knowledge WHERE question_id IN (" + ids + ")", actor);
-        jdbc.update("DELETE FROM questionbank.question_tag WHERE question_id IN (" + ids + ")", actor);
-        jdbc.update("DELETE FROM questionbank.question_version WHERE question_id IN (" + ids + ")", actor);
-        jdbc.update("DELETE FROM questionbank.question_source_code_claim WHERE question_id IN (" + ids + ")", actor);
-        jdbc.update("DELETE FROM questionbank.question WHERE created_by = ? AND parent_id IS NOT NULL", actor);
-        jdbc.update("DELETE FROM questionbank.question WHERE created_by = ? AND parent_id IS NULL", actor);
+    void retireOnlyFixture() {
+        jdbc.update("UPDATE questionbank.question SET deleted_at = now() WHERE created_by = ? AND deleted_at IS NULL", actor);
         jdbc.update("DELETE FROM shared.idempotency_key WHERE scope LIKE ?", actor + ":question.%");
     }
 

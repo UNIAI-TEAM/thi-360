@@ -32,6 +32,18 @@ it("shows the real grading queue to a grader without requesting financial or att
   expect(attention).not.toHaveBeenCalled();
 });
 
+it("removes operation links when the current session loses the destination scope or read permission", () => {
+  const permissions = new Set(["SUPPORT.VIEW", "REPORT.EXPORT"]);
+  const entries = new Set(["desk", "reports"] as const);
+  const { rerender } = renderWithProviders(<OperationsDashboard permissions={permissions} entries={entries} />);
+  expect(screen.getByRole("link", { name: "Hỗ trợ" })).toHaveAttribute("href", "/support");
+  expect(screen.queryByRole("link", { name: "Báo cáo" })).not.toBeInTheDocument();
+  rerender(<OperationsDashboard permissions={permissions} />);
+  expect(screen.queryByRole("link", { name: "Hỗ trợ" })).not.toBeInTheDocument();
+  rerender(<OperationsDashboard permissions={new Set()} entries={entries} />);
+  expect(screen.queryByRole("navigation", { name: "Vận hành" })).not.toBeInTheDocument();
+});
+
 it("bảng Hồ sơ đang chờ: bấm cả dòng mở chi tiết hồ sơ, Ctrl+click mở tab mới", async () => {
   const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
   vi.spyOn(grades, "listGradingItems").mockResolvedValue({

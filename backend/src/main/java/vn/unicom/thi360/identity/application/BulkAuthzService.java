@@ -585,11 +585,16 @@ public class BulkAuthzService {
                 Map<String, Object> after = new LinkedHashMap<>();
                 after.put("batchId", batchId.toString());
                 after.put(stateField, ev.afterCodes());
+                if (request.target() == BulkAuthzTarget.ROLE) {
+                    before.put("removedRoleIds", ev.removedIds());
+                    after.put("addedRoleIds", ev.addedIds());
+                }
 
                 auditRecorder.record(AuditEvent.builder(MODULE, itemAction)
+                        .transition(batchId)
                         .target("USER", ev.item().userId().toString(), ev.item().username())
-                        .before(before)
-                        .after(after)
+                        .before(RoleService.withPermissionBits(before))
+                        .after(RoleService.withPermissionBits(after))
                         .reason(trimmedReason)
                         .actor(actor.id(), actor.username(), null, actorType)
                         .build());
@@ -614,6 +619,7 @@ public class BulkAuthzService {
         summaryAfter.put("skipReasons", skipReasons);
 
         auditRecorder.record(AuditEvent.builder(MODULE, "AUTHZ_BULK_APPLIED")
+                .transition(batchId)
                 .target("AUTHZ_BULK", batchId.toString(), request.action() + ":" + request.target())
                 .after(summaryAfter)
                 .reason(trimmedReason)

@@ -1,3 +1,4 @@
+import { moneyE2eSkipReason, moneyE2eStack, seedFullPrincipalDocument } from "./helpers/verified-refund-claim";
 import { randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
@@ -25,6 +26,7 @@ function readXsrfCookie(
 }
 
 test.describe("QA Core Flow — AC-7: Hoàn tiền toàn bộ thu hồi lượt thi chưa dùng", () => {
+  test.skip(!moneyE2eStack, moneyE2eSkipReason);
   test.setTimeout(120_000);
 
   test.beforeAll(async ({ browser }) => {
@@ -96,10 +98,12 @@ test.describe("QA Core Flow — AC-7: Hoàn tiền toàn bộ thu hồi lượt 
       const refundDialog = adminPage.getByRole("dialog");
       await expect(refundDialog).toBeVisible();
 
-      await refundDialog.getByLabel(/Xác nhận đây là lỗi hệ thống/).check();
+      await refundDialog.getByLabel("Mã chứng từ nguồn").fill(await seedFullPrincipalDocument(adminCtx.request, orderCode));
       await refundDialog
         .getByLabel(/Lý do hoàn tiền/)
         .fill("QA-E2E full refund revoke unused attempts");
+      await refundDialog.getByRole("button", { name: "Kiểm tra quyết định" }).click();
+      await expect(refundDialog.getByText("Xác nhận gửi lệnh hoàn tới cổng")).toBeVisible();
       await refundDialog.getByRole("button", { name: "Gửi yêu cầu hoàn tiền" }).click();
 
       await expect(refundDialog).toHaveCount(0, { timeout: 25_000 });

@@ -1,0 +1,98 @@
+import {afterEach, expect, it, vi} from "vitest";
+import {fireEvent,screen,within} from "@testing-library/react";
+import * as api from "@thi360/api-client";
+import userEvent from "@testing-library/user-event";
+import {renderWithProviders} from "@/test/render";
+import {Detail} from "./detail";
+
+const id="05d69396-9182-43ce-bb90-815947b821b1";
+const attempt="a10848a9-30fe-4cd7-9eb5-541c9d2c01cc";
+const operator={id:"operator",realm:"APP",permissions:["SUPPORT.VIEW"]};
+vi.mock("@/features/session/session-provider",()=>({useSession:()=>({status:"ready",session:operator})}));
+vi.mock("next/navigation",()=>({useSearchParams:()=>new URLSearchParams("category=ORDER&cursor=next&draft=private")}));
+afterEach(()=>vi.restoreAllMocks());
+
+it.each([
+  {category:"ORDER",kind:"ORDER",key:"DH20261206",permission:"ORDER.VIEW",route:"/orders/DH20261206"},
+  {category:"RESULT",kind:"ATTEMPT",key:attempt,permission:"ATTEMPT.VIEW",route:"/attempts/"+attempt},
+] as const)("opens only the verified $category destination and keeps the queue on return",async row=>{
+  operator.permissions=["SUPPORT.VIEW",row.permission];
+  const ticket={ticketId:id,category:row.category,state:"IN_PROGRESS" as const,receivedAt:"2026-12-02T10:00:00Z"};
+  vi.spyOn(api,"getSupportDeskTicket").mockResolvedValue({version:2,ownerId:"owner",queueId:"team",ticket,destination:{kind:row.kind,key:row.key}});
+  vi.spyOn(api,"listSupportDeskMessages").mockResolvedValue({publicMessages:[],internalNotes:[],nextCursor:undefined});
+  const view=renderWithProviders(<Detail id={id}/>);
+  const link=await screen.findByRole("link",{name:row.kind==="ORDER"?"Mở đơn hàng liên quan":"Mở lượt thi liên quan"});
+  const url=new URL(link.getAttribute("href")!,"http://localhost");
+  expect(url.pathname).toBe(row.route);
+  expect(Object.fromEntries(url.searchParams)).toEqual({supportTicket:id,queue:"category=ORDER&cursor=next"});
+  operator.permissions=["SUPPORT.VIEW"];
+  view.rerender(<Detail id={id}/>);
+  expect(screen.queryByRole("link",{name:/Mở (đơn hàng|lượt thi) liên quan/})).toBeNull();
+  expect(await screen.findByText("Chưa có đích nghiệp vụ đã xác minh.")).toBeVisible();
+});
+
+it("shows the frozen purchase deadline only while the operator can open the order",async()=>{
+  operator.permissions=["SUPPORT.VIEW","ORDER.VIEW"];
+  vi.spyOn(api,"getSupportDeskTicket").mockResolvedValue({version:3,ownerId:"owner",queueId:"team",
+    ticket:{ticketId:id,category:"ORDER",state:"NEW",receivedAt:"2027-01-04T10:00:00Z"},
+    destination:{kind:"ORDER",key:"DH1",grantClock:{state:"DUE_UNGRANTED",receivedAt:"2026-12-31T09:30:00Z",
+      dueAt:"2027-01-08T10:00:00Z",ruleVersion:"VERIFIED_PAYMENT_48H_V1",calendars:{"2027":{version:"v7",source:"official"}}}}});
+  vi.spyOn(api,"listSupportDeskMessages").mockResolvedValue({publicMessages:[],internalNotes:[],nextCursor:undefined});
+  const view=renderWithProviders(<Detail id={id}/>);
+  expect(await screen.findByText("Đến hạn chưa cấp đủ bài, cần đối soát")).toBeVisible();
+  const due=screen.getByText("Hạn cấp bài",{selector:"dt"}).nextElementSibling!;
+  expect(due).toHaveTextContent("17:00");expect(due.querySelector("time")).toHaveAttribute("datetime","2027-01-08T10:00:00Z");
+  expect(screen.getByText("Cấp bài trong 48 giờ làm việc kể từ khi xác nhận thanh toán hợp lệ")).toBeVisible();
+  const calendar=screen.getByText("2027",{selector:"summary"});
+  expect(calendar).toBeVisible();expect(screen.getByText("v7")).not.toBeVisible();
+  fireEvent.click(calendar);
+  expect(screen.getByText("v7")).toBeVisible();expect(screen.getByText("official")).toBeVisible();
+  operator.permissions=["SUPPORT.VIEW"];view.rerender(<Detail id={id}/>);
+  expect(screen.queryByText("Thời hạn cấp bài")).toBeNull();expect(screen.queryByText("2027")).toBeNull();expect(screen.queryByText("official")).toBeNull();
+});
+
+it("never builds a destination from the ticket or owner when the source does not resolve",async()=>{
+  operator.permissions=["SUPPORT.VIEW","ORDER.VIEW","ATTEMPT.VIEW"];
+  vi.spyOn(api,"getSupportDeskTicket").mockResolvedValue({version:4,ownerId:attempt,queueId:"team",
+    ticket:{ticketId:id,category:"AI",state:"NEW",receivedAt:"2026-12-02T10:00:00Z"}});
+  vi.spyOn(api,"listSupportDeskMessages").mockResolvedValue({publicMessages:[],internalNotes:[],nextCursor:undefined});
+  renderWithProviders(<Detail id={id}/>);
+  expect(await screen.findByText("Chưa có đích nghiệp vụ đã xác minh.")).toBeVisible();
+  for(const link of screen.getAllByRole("link")) expect(link.getAttribute("href")).not.toMatch(/\/(orders|attempts|grading)\//);
+});
+
+it("assigns the ticket to the chosen account realm",async()=>{
+  operator.permissions=["SUPPORT.VIEW","SUPPORT.MODIFY"];
+  const staff="8b0d3c1e-5f2a-4c7d-9e1b-2a3c4d5e6f70";
+  vi.spyOn(api,"getSupportDeskTicket").mockResolvedValue({version:5,ownerId:"owner",queueId:"team",
+    ticket:{ticketId:id,category:"OTHER",state:"IN_PROGRESS",receivedAt:"2026-12-02T10:00:00Z"}});
+  vi.spyOn(api,"listSupportDeskMessages").mockResolvedValue({publicMessages:[],internalNotes:[],nextCursor:undefined});
+  vi.spyOn(api,"getSupportTicketHistory").mockResolvedValue({items:[]});
+  const assign=vi.spyOn(api,"assignSupportTicket").mockResolvedValue(undefined as never);
+  renderWithProviders(<Detail id={id}/>);
+  fireEvent.click(await screen.findByRole("button",{name:"Giao cho nhân viên"}));
+  const user=userEvent.setup();
+  const realm=screen.getByRole("combobox",{name:"Loại tài khoản phụ trách"});
+  expect(realm).toHaveTextContent("Ứng dụng");
+  fireEvent.change(screen.getByLabelText("Mã người phụ trách"),{target:{value:staff}});
+  await user.click(realm);
+  await user.click(await screen.findByRole("option",{name:"Nền tảng"}));
+  fireEvent.click(screen.getByRole("button",{name:"Xác nhận"}));
+  await vi.waitFor(()=>expect(assign).toHaveBeenCalledWith(expect.anything(),id,{expectedVersion:5,recipient:{realm:"MASTER",id:staff}}));
+});
+
+it("keeps the open case and its reply draft when a background read fails",async()=>{
+  operator.permissions=["SUPPORT.VIEW","SUPPORT.MODIFY"];
+  const ticket=vi.spyOn(api,"getSupportDeskTicket").mockResolvedValue({version:6,ownerId:"owner",queueId:"team",
+    ticket:{ticketId:id,category:"OTHER",state:"IN_PROGRESS",receivedAt:"2026-12-02T10:00:00Z"}});
+  vi.spyOn(api,"listSupportDeskMessages").mockResolvedValue({publicMessages:[],internalNotes:[],nextCursor:undefined});
+  vi.spyOn(api,"getSupportTicketHistory").mockResolvedValue({items:[]});
+  const {client}=renderWithProviders(<Detail id={id}/>);
+  fireEvent.click(await screen.findByRole("button",{name:"Phản hồi công khai"}));
+  const draft=within(screen.getByRole("dialog")).getByRole("textbox");
+  fireEvent.change(draft,{target:{value:"typed draft"}});
+  ticket.mockRejectedValue(new api.DeskHttpError(500));
+  await client.refetchQueries({queryKey:["desk-ticket"]});
+  expect(await screen.findByText("Không tải được dữ liệu.",{exact:false})).toBeVisible();
+  expect(within(screen.getByRole("dialog")).getByRole("textbox")).toHaveValue("typed draft");
+});

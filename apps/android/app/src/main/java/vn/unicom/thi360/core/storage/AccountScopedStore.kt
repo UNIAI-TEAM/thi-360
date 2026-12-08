@@ -78,6 +78,7 @@ class AccountScopedStore(
         validateSegment(namespace, "namespace")
         validateSegment(key, "key")
         accountLock.withLock {
+            if (isInvalidated()) return@withLock
             val target = entryFile(namespace, key)
             if (target.exists()) {
                 target.delete()
@@ -88,11 +89,16 @@ class AccountScopedStore(
     fun deleteNamespace(namespace: String) {
         validateSegment(namespace, "namespace")
         accountLock.withLock {
+            if (isInvalidated()) return@withLock
             val nsDir = namespaceDir(namespace)
             if (nsDir.exists()) {
                 nsDir.deleteRecursively()
             }
         }
+    }
+
+    internal fun existingFile(namespace: String, key: String): File? = accountLock.withLock {
+        if (isInvalidated()) null else entryFile(namespace, key).takeIf { it.isFile }
     }
 
     internal fun entryFileForTest(namespace: String, key: String): File = entryFile(namespace, key)

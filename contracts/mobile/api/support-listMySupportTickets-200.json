@@ -1,0 +1,16 @@
+{
+  "items": [
+    {
+      "ticketId": "62c8dcab-f997-4461-8d57-758306316dbb",
+      "category": "OTHER",
+      "shortTitle": "Mobile contract",
+      "state": "NEW",
+      "receivedAt": "2026-12-04T03:00:00Z",
+      "latestVisibleAt": "2026-12-04T03:00:00Z",
+      "publicDeadlineAt": null,
+      "relatedTicketId": null,
+      "source": null
+    }
+  ],
+  "nextCursor": null
+}

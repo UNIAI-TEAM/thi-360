@@ -80,12 +80,8 @@ class FulfillmentRetryWorkerIT extends AbstractIntegrationTest {
         var recentProduct = fixtures.insertOnSaleProduct("HSA", 200_000L, 3);
         var staleProduct = fixtures.insertOnSaleProduct("QDA", 200_000L, 3);
 
-        var recentPaid = fixtures.insertStubOrder(
-                buyer, recentProduct, OrderState.PAID, PaymentMethod.VNPAY,
-                200_000L, null, Instant.now().minus(5, ChronoUnit.MINUTES));
-        var stalePaid = fixtures.insertStubOrder(
-                buyer, staleProduct, OrderState.PAID, PaymentMethod.VNPAY,
-                200_000L, null, Instant.now().minus(35, ChronoUnit.MINUTES));
+        var recentPaid = fixtures.insertPaidOrder(buyer, recentProduct, 200_000L, Instant.now().minus(5, ChronoUnit.MINUTES));
+        var stalePaid = fixtures.insertPaidOrder(buyer, staleProduct, 200_000L, Instant.now().minus(35, ChronoUnit.MINUTES));
 
         retryWorker.retryPendingFulfillments();
 
@@ -163,14 +159,10 @@ class FulfillmentRetryWorkerIT extends AbstractIntegrationTest {
         Set<UUID> blockedOrderIds = new HashSet<>();
         for (int i = 0; i < 20; i++) {
             var blockedBuyer = fixtures.createLearner();
-            var blocked = fixtures.insertStubOrder(
-                    blockedBuyer, product, OrderState.PAID, PaymentMethod.VNPAY,
-                    200_000L, null, Instant.now().minus(10, ChronoUnit.MINUTES).minusSeconds(20L - i));
+            var blocked = fixtures.insertPaidOrder(blockedBuyer, product, 200_000L, Instant.now().minus(10, ChronoUnit.MINUTES).minusSeconds(20L - i));
             blockedOrderIds.add(blocked.id());
         }
-        var healthyNewer = fixtures.insertStubOrder(
-                healthyBuyer, product, OrderState.PAID, PaymentMethod.VNPAY,
-                200_000L, null, Instant.now().minus(1, ChronoUnit.MINUTES));
+        var healthyNewer = fixtures.insertPaidOrder(healthyBuyer, product, 200_000L, Instant.now().minus(1, ChronoUnit.MINUTES));
 
         doAnswer(inv -> {
             UUID id = inv.getArgument(0);

@@ -61,15 +61,18 @@ class RefundFulfillmentGateIT extends AbstractIntegrationTest {
     private VnpayGateway vnpayGateway;
 
     private CommerceTestFixtures fixtures;
+    private VerifiedRefundClaimFixture claims;
 
     @BeforeEach
     void setUp() {
         Mockito.reset(vnpayGateway);
+        claims = new VerifiedRefundClaimFixture(jdbc, mapper, mockMvc, securityProperties.adminOrigins().getFirst());
         fixtures = new CommerceTestFixtures(jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport);
     }
 
     @AfterEach
     void tearDown() {
+        claims.cleanup();
         Mockito.reset(vnpayGateway);
         jdbc.update("DELETE FROM commerce.refund");
         fixtures.cleanup();
@@ -120,10 +123,9 @@ class RefundFulfillmentGateIT extends AbstractIntegrationTest {
         jdbc.update("""
                 INSERT INTO commerce.refund
                     (id, vnp_request_id, idempotency_key, payment_id, order_id, amount_vnd, kind, state,
-                     reason, verified_system_error, requested_by, requested_by_id, requested_at, finished_at,
+                     reason, requested_by, requested_by_id, requested_at, finished_at,
                      created_at, updated_at, version)
-                VALUES (?, ?, ?, ?, ?, 200000, 'API', 'SUCCEEDED', 'Direct seeded full refund', true,
-                        'ops', ?, now(), now(), now(), now(), 0)
+                VALUES (?, ?, ?, ?, ?, 200000, 'API', 'SUCCEEDED', 'Direct seeded full refund', 'ops', ?, now(), now(), now(), now(), 0)
                 """,
                 UUID.randomUUID(),
                 UUID.randomUUID().toString().replace("-", ""),
@@ -155,10 +157,9 @@ class RefundFulfillmentGateIT extends AbstractIntegrationTest {
         jdbc.update("""
                 INSERT INTO commerce.refund
                     (id, vnp_request_id, idempotency_key, payment_id, order_id, amount_vnd, kind, state,
-                     reason, verified_system_error, requested_by, requested_by_id, requested_at, finished_at,
+                     reason, requested_by, requested_by_id, requested_at, finished_at,
                      created_at, updated_at, version)
-                VALUES (?, ?, ?, ?, ?, 200000, 'API', 'SUCCEEDED', 'Worker seeded full refund', true,
-                        'ops', ?, now(), now(), now(), now(), 0)
+                VALUES (?, ?, ?, ?, ?, 200000, 'API', 'SUCCEEDED', 'Worker seeded full refund', 'ops', ?, now(), now(), now(), now(), 0)
                 """,
                 UUID.randomUUID(),
                 UUID.randomUUID().toString().replace("-", ""),
@@ -174,15 +175,10 @@ class RefundFulfillmentGateIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void activeRefundOnCountedPaymentHoldsPaidWhilePartialOrDuplicateRefundAllowsFulfillment() throws Exception {
+    void unknownPrincipalRefundHoldsUntilVerifiedFailure() throws Exception {
         var buyer = fixtures.createLearner(true, "vi");
         var productUnknown = fixtures.insertOnSaleProduct("HSA", 200_000L, 2);
-        var productProc = fixtures.insertOnSaleProduct("QDA", 200_000L, 2);
-        var productPartial = fixtures.insertOnSaleProduct("BCA", 200_000L, 2);
-        var productDup = fixtures.insertOnSaleProduct("VACT", 200_000L, 2);
         UUID adminId = UUID.randomUUID();
-
-        // Kịch bản 1: UNKNOWN trên khoản được tính -> giữ PAID, không cấp quyền.
         var orderUnknown = fixtures.insertStubOrder(
                 buyer, productUnknown, OrderState.PAID, PaymentMethod.VNPAY, 200_000L, null, Instant.now());
         var pUnknown = insertSucceededPayment(orderUnknown, 1, 200_000L, false, "90060021");
@@ -193,41 +189,6 @@ class RefundFulfillmentGateIT extends AbstractIntegrationTest {
         assertThat(orderState(orderUnknown.id())).isEqualTo("PAID");
         assertThat(grantCount(orderUnknown.id())).isZero();
 
-        // Kịch bản 2: PROCESSING (94) trên khoản được tính -> giữ PAID, không cấp quyền.
-        var orderProc = fixtures.insertStubOrder(
-                buyer, productProc, OrderState.PAID, PaymentMethod.VNPAY, 200_000L, null, Instant.now());
-        var pProc = insertSucceededPayment(orderProc, 1, 200_000L, false, "90060022");
-        doReturn(refundResult("94", "", pProc.txnRef(), 200_000L, "90060022")).when(vnpayGateway).refund(any());
-        createApiRefund(adminId, orderProc.code(), pProc.id(), 200_000L, "PROCESSING");
-
-        assertThat(fulfillmentService.fulfill(orderProc.id())).isFalse();
-        assertThat(orderState(orderProc.id())).isEqualTo("PAID");
-        assertThat(grantCount(orderProc.id())).isZero();
-
-        // Kịch bản 3: Hoàn một phần SUCCEEDED (không còn active) -> vẫn được cấp quyền.
-        Mockito.reset(vnpayGateway);
-        var orderPartial = fixtures.insertStubOrder(
-                buyer, productPartial, OrderState.PAID, PaymentMethod.VNPAY, 200_000L, null, Instant.now());
-        var pPartial = insertSucceededPayment(orderPartial, 1, 200_000L, false, "90060023");
-        createApiRefund(adminId, orderPartial.code(), pPartial.id(), 50_000L, "SUCCEEDED");
-
-        assertThat(fulfillmentService.fulfill(orderPartial.id())).isTrue();
-        assertThat(orderState(orderPartial.id())).isEqualTo("FULFILLED");
-        assertThat(grantCount(orderPartial.id())).isEqualTo(1);
-
-        // Kịch bản 4: Hoàn đang UNKNOWN trên khoản TRÙNG (is_duplicate=true) không chặn cấp quyền.
-        var orderDup = fixtures.insertStubOrder(
-                buyer, productDup, OrderState.PAID, PaymentMethod.VNPAY, 200_000L, null, Instant.now());
-        insertSucceededPayment(orderDup, 1, 200_000L, false, "90060024");
-        var pDup = insertSucceededPayment(orderDup, 2, 200_000L, true, "90060025");
-        doThrow(new RuntimeException("Timeout dup")).when(vnpayGateway).refund(any());
-        createApiRefund(adminId, orderDup.code(), pDup.id(), 200_000L, "UNKNOWN");
-
-        assertThat(fulfillmentService.fulfill(orderDup.id())).isTrue();
-        assertThat(orderState(orderDup.id())).isEqualTo("FULFILLED");
-        assertThat(grantCount(orderDup.id())).isEqualTo(1);
-
-        // Chuyển refund UNKNOWN của orderUnknown sang FAILED qua /mark-failed -> worker mở khóa và cấp quyền FULFILLED.
         UUID unknownRefundId = jdbc.queryForObject(
                 "SELECT id FROM commerce.refund WHERE payment_id = ?", UUID.class, pUnknown.id());
         mockMvc.perform(post("/api/v1/admin/refunds/" + unknownRefundId + "/mark-failed")
@@ -243,7 +204,57 @@ class RefundFulfillmentGateIT extends AbstractIntegrationTest {
         retryWorker.retryPendingFulfillments();
         assertThat(orderState(orderUnknown.id())).isEqualTo("FULFILLED");
         assertThat(grantCount(orderUnknown.id())).isEqualTo(1);
+    }
+
+    @Test
+    void processingPrincipalRefundHoldsWorker() throws Exception {
+        var buyer = fixtures.createLearner(true, "vi");
+        var productProc = fixtures.insertOnSaleProduct("QDA", 200_000L, 2);
+        UUID adminId = UUID.randomUUID();
+        var orderProc = fixtures.insertStubOrder(
+                buyer, productProc, OrderState.PAID, PaymentMethod.VNPAY, 200_000L, null, Instant.now());
+        var pProc = insertSucceededPayment(orderProc, 1, 200_000L, false, "90060022");
+        doReturn(refundResult("94", "", pProc.txnRef(), 200_000L, "90060022")).when(vnpayGateway).refund(any());
+        createApiRefund(adminId, orderProc.code(), pProc.id(), 200_000L, "PROCESSING");
+
+        assertThat(fulfillmentService.fulfill(orderProc.id())).isFalse();
         assertThat(orderState(orderProc.id())).isEqualTo("PAID");
+        assertThat(grantCount(orderProc.id())).isZero();
+        retryWorker.retryPendingFulfillments();
+        assertThat(orderState(orderProc.id())).isEqualTo("PAID");
+        assertThat(grantCount(orderProc.id())).isZero();
+    }
+
+    @Test
+    void partialPrincipalRefundPreservesPaidOrderWithoutNewGrant() throws Exception {
+        var buyer = fixtures.createLearner(true, "vi");
+        var productPartial = fixtures.insertOnSaleProduct("BCA", 120_000L, 2);
+        UUID adminId = UUID.randomUUID();
+        var orderPartial = fixtures.insertStubOrder(
+                buyer, productPartial, OrderState.PAID, PaymentMethod.VNPAY, 120_000L, null, Instant.now());
+        var pPartial = insertSucceededPayment(orderPartial, 1, 120_000L, false, "90060023");
+        createApiRefund(adminId, orderPartial.code(), pPartial.id(), 20_000L, "SUCCEEDED");
+
+        assertThat(fulfillmentService.fulfill(orderPartial.id())).isFalse();
+        assertThat(orderState(orderPartial.id())).isEqualTo("PAID");
+        assertThat(grantCount(orderPartial.id())).isZero();
+    }
+
+    @Test
+    void pendingExcessRefundAllowsPrincipalFulfillment() throws Exception {
+        var buyer = fixtures.createLearner(true, "vi");
+        var productDup = fixtures.insertOnSaleProduct("VACT", 200_000L, 2);
+        UUID adminId = UUID.randomUUID();
+        var orderDup = fixtures.insertStubOrder(
+                buyer, productDup, OrderState.PAID, PaymentMethod.VNPAY, 200_000L, null, Instant.now());
+        insertSucceededPayment(orderDup, 1, 200_000L, false, "90060024");
+        var pDup = insertSucceededPayment(orderDup, 2, 200_000L, true, "90060025");
+        doThrow(new RuntimeException("Timeout dup")).when(vnpayGateway).refund(any());
+        createApiRefund(adminId, orderDup.code(), pDup.id(), 200_000L, "UNKNOWN");
+
+        assertThat(fulfillmentService.fulfill(orderDup.id())).isTrue();
+        assertThat(orderState(orderDup.id())).isEqualTo("FULFILLED");
+        assertThat(grantCount(orderDup.id())).isEqualTo(1);
     }
 
     private String queryExamAccessState(CommerceTestFixtures.LearnerAccount buyer, String productCode) throws Exception {
@@ -283,7 +294,7 @@ class RefundFulfillmentGateIT extends AbstractIntegrationTest {
                                 "amountVnd", amountVnd,
                                 "kind", "API",
                                 "reason", "Kiem tra gate cap quyen",
-                                "verifiedSystemError", true))))
+                                "decisionId", claims.first(orderCode, paymentId, amountVnd, asUser(adminId, "ops-admin", Permissions.ORDER_REFUND))))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.state").value(expectedState));
     }

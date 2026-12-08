@@ -760,6 +760,39 @@ final class PrepareViewTests: XCTestCase {
         }
     }
 
+    func testStalePreparationReloadsWithoutSpendingAnotherAttempt() async throws {
+        let data = try PrepareTestFixtures.loadIndexedData(operationId: Operations.prepare.id, status: 200, variant: "per-part")
+        var fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let oldToken = try XCTUnwrap(fixture["preparationToken"] as? String)
+        let entitlement = try XCTUnwrap(fixture["entitlementId"] as? String)
+        let path = "/api/v1/me/entitlements/" + entitlement + "/prepare"
+        let start = "/api/v1/me/attempts"
+        let conflict = try PrepareTestFixtures.loadIndexedData(operationId: Operations.start.id, status: 409, variant: "preparation-stale")
+        let stack = try PrepareTestStackFactory.makeStack { transport in
+            transport.registerJSON(method: .get, path: path, data: data)
+            transport.registerJSON(method: .post, path: start, statusCode: 409, data: conflict)
+        }
+        defer { PrepareTestStackFactory.cleanup(stack) }
+        let vm = PrepareViewModel(entitlementId: entitlement, api: stack.api)
+        await vm.loadIfNeeded()
+        fixture["preparationToken"] = "fresh-proof"
+        stack.transport.registerJSON(method: .get, path: path, data: try JSONSerialization.data(withJSONObject: fixture))
+        await vm.startAttemptAndWait()
+        XCTAssertEqual(stack.transport.requests(method: .get, path: path).count, 2)
+        XCTAssertEqual(stack.transport.requests(method: .post, path: start).count, 1)
+
+        // A second explicit tap must use the newly decoded token and a new idempotency key.
+        await vm.startAttemptAndWait()
+        let requests = stack.transport.requests(method: .post, path: start)
+        let tokens = try requests.map { request in
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.bodyData)) as? [String: Any])
+            return try XCTUnwrap(body["preparationToken"] as? String)
+        }
+        XCTAssertEqual(tokens, [oldToken, "fresh-proof"])
+        let header = try XCTUnwrap(HTTPField.Name("Idempotency-Key"))
+        XCTAssertNotEqual(requests.first?.headers[header], requests.last?.headers[header])
+    }
+
     func testReenterStarting() async throws {
         let openStartingData = try PrepareTestFixtures.loadIndexedData(
             operationId: Operations.prepare.id,

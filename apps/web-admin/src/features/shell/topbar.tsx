@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { NAVIGATION, resolveBreadcrumb } from "@/lib/navigation";
+import { usePermissions } from "@/features/session/session-provider";
 import { useBreadcrumbLeaf } from "./breadcrumb-leaf";
 import { NavDrawer } from "./nav-drawer";
 import { BrandMark } from "./sidebar";
@@ -20,7 +21,8 @@ import { UserMenu } from "./user-menu";
 export function Topbar({ rightSlot }: { rightSlot?: ReactNode } = {}) {
   const t = useTranslations();
   const pathname = usePathname();
-  const trail = resolveBreadcrumb(NAVIGATION, pathname);
+  const { permissions, entries } = usePermissions();
+  const trail = resolveBreadcrumb(NAVIGATION, pathname, entries ? { permissions, entries } : undefined);
   const leaf = useBreadcrumbLeaf();
   const leafLabel = trail && pathname !== trail.item.href ? leaf : null;
   const items = trail

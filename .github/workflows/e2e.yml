@@ -27,8 +27,18 @@ jobs:
   select:
     runs-on: ubuntu-latest
     outputs:
-      run: ${{ steps.sel.outputs.run }}
       args: ${{ steps.sel.outputs.args }}
+      refund: ${{ steps.sel.outputs.refund }}
+      board: ${{ steps.sel.outputs.board }}
+      desk_journal: ${{ steps.sel.outputs.desk_journal }}
+      student_order: ${{ steps.sel.outputs.student_order }}
+      board_scope: ${{ steps.sel.outputs.board_scope }}
+      desk_layout: ${{ steps.sel.outputs.desk_layout }}
+      desk_transfer: ${{ steps.sel.outputs.desk_transfer }}
+      desk_incident: ${{ steps.sel.outputs.desk_incident }}
+      shared: ${{ steps.sel.outputs.shared }}
+      receipt: ${{ steps.sel.outputs.receipt }}
+      exam: ${{ steps.sel.outputs.exam }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,8 +54,9 @@ jobs:
           IN_FULL: ${{ inputs.full }}
         run: |
           set -euo pipefail
+          all_exam="FaultAttemptsBrowserIT EligibleGrantBrowserIT ScoreCorrectionApprovalBrowserIT ScoreCorrectionDenialBrowserIT"
           if [ "$EVENT" = "workflow_dispatch" ] && [ "$IN_FULL" = "true" ]; then
-            { echo "run=true"; echo "args="; } >> "$GITHUB_OUTPUT"
+            { echo "args="; echo "refund=true"; echo "shared=true"; echo "board=true"; echo "desk_journal=true"; echo "student_order=true"; echo "receipt=true"; echo "desk_layout=true"; echo "desk_transfer=true"; echo "desk_incident=true"; echo "exam=$all_exam"; } >> "$GITHUB_OUTPUT"
             echo "Full suite (manual run)" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -57,27 +68,168 @@ jobs:
             names="$IN_SPECS"
           fi
           args=""
+          refund=false
+          board=false
+          board_host=false
+          desk_journal=false
+          student_order=false
+          desk_layout=false
+          desk_transfer=false
+          desk_incident=false
+          receipt=false
+          exam=""
+          if [ "$EVENT" = "pull_request" ] && ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- e2e/prepare-runner.mjs e2e/prepare-result.mjs e2e/prepare.config.ts e2e/fault.config.ts e2e/correction-approval.config.ts e2e/correction-denial.config.ts e2e/fixtures/correction-denial/ e2e/tests/helpers/run-exam-fixture.ts e2e/tests/helpers/maven-run.ts e2e/tests/helpers/next-ready.mjs e2e/tests/helpers/scored-attempt.ts e2e/tests/helpers/prepare-login.ts backend/src/test/java/vn/unicom/thi360/attempt/FaultAttemptsBrowserIT.java backend/src/test/java/vn/unicom/thi360/attempt/EligibleGrantBrowserIT.java backend/src/test/java/vn/unicom/thi360/attempt/ScoreCorrectionApprovalBrowserIT.java backend/src/test/java/vn/unicom/thi360/attempt/ScoreCorrectionDenialBrowserIT.java; then
+            exam="$all_exam"
+          fi
+          if [ "$EVENT" = "pull_request" ] && ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- e2e/fixtures/web-receipt/; then
+            receipt=true
+          fi
+          if [ "$EVENT" = "pull_request" ] && ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- e2e/fixtures/web-order/ e2e/fixtures/web-receipt/WebReceiptBrowserIT.java e2e/fixtures/web-receipt/web-peer.cjs; then
+            student_order=true
+          fi
+          if [ "$EVENT" = "pull_request" ] && ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- e2e/tests/helpers/money-browser/ backend/src/test/java/vn/unicom/thi360/commerce/refund/OrdersDecisionBrowserIT.java backend/src/test/java/vn/unicom/thi360/commerce/refund/VerifiedRefundClaimFixture.java; then
+            refund=true
+          fi
+          set -f
           for n in $names; do
-            n="$(basename "$n")"
+            n="${n#e2e/tests/}"
+            n="${n#tests/}"
+            [[ "$n" =~ ^([A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.spec\.ts$ ]] || continue
             if [ -f "e2e/tests/$n" ]; then
+              if [ "$n" = "operations/web-native-receipt.spec.ts" ]; then
+                receipt=true
+                continue
+              fi
+              case "$n" in
+                orders-refund-decision.spec.ts) refund=true; continue ;;
+                operations/report-cuts.spec.ts) board=true; continue ;;
+                operations-reports.spec.ts) board=true; board_host=true; continue ;;
+                operations/desk-journal-roundtrip.spec.ts) desk_journal=true; continue ;;
+                student-support.spec.ts) student_order=true ;; # @legacy stays in the shared suite
+                admin-support-desk.spec.ts) desk_transfer=true; continue ;;
+                operations/desk-incident-membership.spec.ts) desk_incident=true; continue ;;
+                grading-attempts.spec.ts) exam="$exam FaultAttemptsBrowserIT" ;; # the other grading tests stay shared
+                published-score-correction.spec.ts) exam="$exam ScoreCorrectionApprovalBrowserIT"; continue ;;
+                operations/eligible-grant-prepare.spec.ts) exam="$exam EligibleGrantBrowserIT"; continue ;;
+              esac
+              if [ "$n" = "operations/support-audit-layout.spec.ts" ]; then
+                desk_layout=true
+                continue
+              fi
               case " $args " in *" tests/$n "*) ;; *) args="$args tests/$n" ;; esac
             else
               echo "::warning::e2e spec not found: $n"
             fi
           done
           args="${args# }"
-          if [ -z "$args" ]; then
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "No affected e2e specs; skipped (full suite paused, UNI-3063)." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            echo "Specs: $args" >> "$GITHUB_STEP_SUMMARY"
+          echo "desk_transfer=$desk_transfer" >> "$GITHUB_OUTPUT"
+          echo "desk_incident=$desk_incident" >> "$GITHUB_OUTPUT"
+          echo "refund=$refund" >> "$GITHUB_OUTPUT"
+          echo "receipt=$receipt" >> "$GITHUB_OUTPUT"
+          echo "board=$board" >> "$GITHUB_OUTPUT"
+          echo "desk_journal=$desk_journal" >> "$GITHUB_OUTPUT"
+          echo "student_order=$student_order" >> "$GITHUB_OUTPUT"
+          echo "exam=$(printf '%s\n' $exam | sort -u | xargs)" >> "$GITHUB_OUTPUT"
+          if [ "$board" = true ] && [ "$board_host" = false ]; then
+            echo "board_scope=header-filter" >> "$GITHUB_OUTPUT"
+          fi
+          if [ "$desk_layout" = true ]; then
+            echo "desk_layout=true" >> "$GITHUB_OUTPUT"
+            echo "Support and audit filters: one isolated browser test" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -n "$args" ]; then
+            echo "shared=true" >> "$GITHUB_OUTPUT"
+            echo "Shared specs: $args" >> "$GITHUB_STEP_SUMMARY"
           fi
           echo "args=$args" >> "$GITHUB_OUTPUT"
 
+  refund:
+    needs: select
+    if: needs.select.outputs.refund == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @thi360/e2e exec playwright install --with-deps chromium
+      - name: Verify the five refund journeys with their private fixture
+        working-directory: backend
+        env:
+          MONEY_BROWSER_STAGE: ${{ github.workspace }}
+          MONEY_BROWSER_RESULTS: ${{ runner.temp }}/refund-browser.json
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          set -euo pipefail
+          export THI360_CTX_SECRET="$(openssl rand -hex 32)"
+          ./mvnw -B -ntp '-Dit.test=OrdersDecisionBrowserIT#scopedBrowserJourneysUseTheRealPrivateProducer' test-compile failsafe:integration-test failsafe:verify
+          python3 -c 'from xml.etree import ElementTree as E; x=E.parse("target/failsafe-reports/TEST-vn.unicom.thi360.identity.OrdersDecisionBrowserIT.xml").getroot(); assert [x.get(k) for k in ("tests","errors","failures","skipped")]==["1","0","0","0"] and x.find("testcase").get("name")=="scopedBrowserJourneysUseTheRealPrivateProducer"'
+          node ../e2e/tests/helpers/money-browser/verify.mjs "$MONEY_BROWSER_RESULTS" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Identify failed refund cases without publishing fixture data
+        if: failure()
+        env:
+          MONEY_BROWSER_RESULTS: ${{ runner.temp }}/refund-browser.json
+        run: |
+          if [ -s "$MONEY_BROWSER_RESULTS" ]; then
+            node -e 'const r=JSON.parse(require("fs").readFileSync(process.env.MONEY_BROWSER_RESULTS)); console.log("Chromium counts:",r.stats.expected,r.stats.unexpected,r.stats.flaky,r.stats.skipped); for(const s of r.suites.flatMap(x=>x.specs)){for(const result of s.tests.flatMap(t=>t.results)){if(result.status!=="passed")console.log(s.title,result.status,(result.errors||[]).map(e=>e.location?e.location.file.split("/").pop()+":"+e.location.line:"").join(" "));}}'
+          fi
+
+  receipt:
+    if: needs.select.outputs.receipt == 'true' || needs.select.outputs.student_order == 'true'
+    needs: select
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @thi360/e2e exec playwright install --with-deps chromium
+      - run: pnpm --filter @thi360/web-student build
+      - name: Stage the private web peer on the test classpath
+        id: web_peer
+        working-directory: backend
+        run: |
+          test ! -e src/test/java/vn/unicom/thi360/identity/WebReceiptBrowserIT.java
+          cp ../e2e/fixtures/web-receipt/WebReceiptBrowserIT.java src/test/java/vn/unicom/thi360/identity/
+      - name: Verify web receipt on a fresh realm, database and bucket
+        if: needs.select.outputs.receipt == 'true'
+        working-directory: backend
+        run: |
+          ./mvnw -B -ntp '-Dtest=WebReceiptBrowserIT#webWriter' test
+          python3 -c 'from xml.etree import ElementTree as E; x=E.parse("target/surefire-reports/TEST-vn.unicom.thi360.identity.WebReceiptBrowserIT.xml").getroot(); assert [x.get(k) for k in ("tests","errors","failures","skipped")]==["1","0","0","0"] and x.find("testcase").get("name")=="webWriter"'
+
+      - name: Verify checkout, receipt recovery and file access with two enrolled accounts
+        if: "!cancelled() && steps.web_peer.outcome == 'success' && needs.select.outputs.student_order == 'true'"
+        working-directory: backend
+        run: |
+          test ! -e src/test/java/vn/unicom/thi360/identity/WebOrderBrowserIT.java
+          cp ../e2e/fixtures/web-order/WebOrderBrowserIT.java src/test/java/vn/unicom/thi360/identity/
+          ./mvnw -B -ntp '-Dtest=WebOrderBrowserIT#checkoutReceipt' test
+          python3 -c 'from xml.etree import ElementTree as E; x=E.parse("target/surefire-reports/TEST-vn.unicom.thi360.identity.WebOrderBrowserIT.xml").getroot(); assert [x.get(k) for k in ("tests","errors","failures","skipped")]==["1","0","0","0"] and x.find("testcase").get("name")=="checkoutReceipt"'
+
   e2e:
     needs: select
-    if: needs.select.outputs.run == 'true'
+    if: needs.select.outputs.shared == 'true'
+    env:
+      COMPOSE_PROJECT_NAME: money-e2e-ci-${{ github.run_id }}-${{ github.run_attempt }}-1
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -97,6 +249,11 @@ jobs:
       - name: Start Compose dev services
         run: |
           docker compose -f infra/docker-compose.yml up -d
+          postgres_id="$(docker compose -f infra/docker-compose.yml ps -q postgres)"
+          test -n "$postgres_id"
+          echo "MONEY_E2E_POSTGRES_CONTAINER=$postgres_id" >> "$GITHUB_ENV"
+          echo "MONEY_E2E_POSTGRES_DATABASE=${THI360_DB_NAME:-thi360}" >> "$GITHUB_ENV"
+          echo "MONEY_E2E_POSTGRES_USER=${THI360_DB_USER:-thi360}" >> "$GITHUB_ENV"
           init_cid="$(docker compose -f infra/docker-compose.yml ps -a -q keycloak-init)"
           if [ -z "$init_cid" ] || [ "$(docker wait "$init_cid")" != "0" ]; then
             docker compose -f infra/docker-compose.yml logs keycloak-init || true
@@ -113,6 +270,7 @@ jobs:
         run: pnpm --filter @thi360/web-student --filter @thi360/web-admin build
       - name: Run Playwright E2E
         env:
+          E2E_ISOLATED_FIXTURES: "1"
           E2E_BACKEND_CMD: java -jar target/thi360-backend-0.1.0-SNAPSHOT.jar --spring.profiles.active=api,worker,dev,e2e
           E2E_USE_BUILT: "1"
           THI360_S3_ENDPOINT: "http://localhost:9360"
@@ -140,3 +298,111 @@ jobs:
       - name: Stop Compose dev services
         if: always()
         run: docker compose -f infra/docker-compose.yml down
+
+  exam:
+    needs: select
+    if: needs.select.outputs.exam != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @thi360/e2e exec playwright install --with-deps chromium
+      - name: Verify exam journeys on their own realm, database and web servers
+        working-directory: backend
+        env:
+          CLASSES: ${{ needs.select.outputs.exam }}
+          EXAM_PRIVATE_STAGE: ${{ github.workspace }}
+          EXAM_WEB_PORT: "23241"
+          EXAM_ADMIN_PORT: "23242"
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          set -euo pipefail
+          for c in $CLASSES; do
+            ./mvnw -B -ntp "-Dtest=$c" test
+            python3 - "$c" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          x = ET.parse(f"target/surefire-reports/TEST-vn.unicom.thi360.attempt.{sys.argv[1]}.xml").getroot()
+          assert int(x.get("tests")) > 0 and [x.get(k) for k in ("errors","failures","skipped")] == ["0","0","0"], sys.argv[1]
+          PY
+          done
+
+  isolated-admin:
+    needs: select
+    if: needs.select.outputs.board == 'true' || needs.select.outputs.desk_journal == 'true' || needs.select.outputs.desk_layout == 'true' || needs.select.outputs.desk_transfer == 'true' || needs.select.outputs.desk_incident == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @thi360/e2e exec playwright install --with-deps chromium
+      - id: built_admin
+        run: pnpm --filter @thi360/web-admin build
+      - name: Verify selected report journeys
+        if: needs.select.outputs.board == 'true'
+        env:
+          BOARD_BROWSER_SCOPE: ${{ needs.select.outputs.board_scope }}
+          PLAYWRIGHT_HTML_OPEN: never
+        run: pnpm --filter @thi360/e2e test --config tests/helpers/board-browser/host.config.ts --reporter=list,html
+      - name: Verify selected support journeys with their own fixtures
+        if: "!cancelled() && steps.built_admin.outcome == 'success' && (needs.select.outputs.desk_layout == 'true' || needs.select.outputs.desk_transfer == 'true' || needs.select.outputs.desk_incident == 'true' || needs.select.outputs.desk_journal == 'true')"
+        working-directory: backend
+        env:
+          DESK_BROWSER_STAGE: ${{ github.workspace }}
+          LAYOUT: ${{ needs.select.outputs.desk_layout }}
+          TRANSFER: ${{ needs.select.outputs.desk_transfer }}
+          JOURNAL: ${{ needs.select.outputs.desk_journal }}
+          INCIDENT: ${{ needs.select.outputs.desk_incident }}
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          export THI360_CTX_SECRET="$(openssl rand -hex 32)"
+          verify_desk() {
+            export DESK_BROWSER_SCOPE="$1" DESK_BROWSER_RESULTS="$RUNNER_TEMP/desk-results/$1"
+            mkdir -p "$DESK_BROWSER_RESULTS"
+            ./mvnw -B -ntp "-Dit.test=DeskBrowserIT#$2" test-compile failsafe:integration-test failsafe:verify
+            python3 - "$2" "$3" <<'PY'
+          import json, os, pathlib, sys, xml.etree.ElementTree as ET
+          browser = json.loads((pathlib.Path(os.environ["DESK_BROWSER_RESULTS"]) / "browser.json").read_bytes())
+          assert [browser["stats"][k] for k in ("expected","unexpected","skipped","flaky")] == [1,0,0,0]
+          assert [pathlib.Path(s["file"]).name for s in browser["suites"]] == [sys.argv[2]]
+          if sys.argv[2] == "desk-journal-roundtrip.spec.ts":
+              spec, = browser["suites"][0]["specs"]
+              test, = spec["tests"]
+              result, = test["results"]
+              assert {"order-roundtrip", "attempt-roundtrip", "order-chain", "attempt-chain", "attempt-access-change"} <= {a["name"] for a in result["attachments"]}
+          fixture = ET.parse("target/failsafe-reports/TEST-vn.unicom.thi360.identity.DeskBrowserIT.xml").getroot()
+          assert [fixture.get(k) for k in ("tests","errors","failures","skipped")] == ["1","0","0","0"]
+          assert fixture.find("testcase").get("name") == sys.argv[1]
+          PY
+          }
+          if [ "$LAYOUT" = true ]; then verify_desk header-filter supportAndAuditFiltersOnRealPages support-audit-layout.spec.ts; fi
+          if [ "$TRANSFER" = true ]; then verify_desk transfer transferChangesTwoOpenDesks admin-support-desk.spec.ts; fi
+          if [ "$JOURNAL" = true ]; then verify_desk journal journalReturnsToFilteredSource desk-journal-roundtrip.spec.ts; fi
+          if [ "$INCIDENT" = true ]; then verify_desk incident incidentMembershipAt320 desk-incident-membership.spec.ts; fi
+      - uses: actions/upload-artifact@v4
+        if: always() && (needs.select.outputs.desk_layout == 'true' || needs.select.outputs.desk_transfer == 'true' || needs.select.outputs.desk_incident == 'true' || needs.select.outputs.desk_journal == 'true')
+        with:
+          name: support-browser-evidence
+          path: |
+            ${{ runner.temp }}/desk-results/*/artifacts/**/*.png
+            ${{ runner.temp }}/desk-results/*/browser.json

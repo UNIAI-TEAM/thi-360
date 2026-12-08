@@ -12,7 +12,7 @@ import {
   Skeleton,
 } from "@thi360/ui";
 import { initialsOf } from "@thi360/web-kit/client";
-import { ChevronDown, KeyRound, LogOut, ShieldCheck } from "lucide-react";
+import { ChevronDown, Headset, KeyRound, LogOut, ShieldCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { CHANGE_PASSWORD_MENU_SOURCE } from "@/features/auth/change-password-view";
@@ -31,12 +31,15 @@ export function StudentUserMenuPlaceholder() {
 
 export function StudentUserMenu({
   session,
+  supportHref = "/#support",
   navigate = (url: string) => window.location.assign(url),
 }: {
   session: StudentSession;
+  supportHref?: "/#support" | "/account/support";
   navigate?: (url: string) => void;
 }) {
   const t = useTranslations("userMenu");
+  const support = useTranslations("support");
   const home = useTranslations("home");
 
   async function onLogout() {
@@ -83,6 +86,12 @@ export function StudentUserMenu({
             </a>
           </DropdownMenuItem>
         )}
+        <DropdownMenuItem asChild>
+          <Link href={supportHref}>
+            <Headset aria-hidden />
+            {support("menuLabel")}
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link href={`/change-password?source=${CHANGE_PASSWORD_MENU_SOURCE}`}>
             <KeyRound aria-hidden />

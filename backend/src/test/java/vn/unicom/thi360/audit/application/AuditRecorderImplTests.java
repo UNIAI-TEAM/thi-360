@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.security.core.context.SecurityContextHolder;
 import vn.unicom.thi360.audit.infrastructure.AuditOutboxPayload;
+import vn.unicom.thi360.audit.infrastructure.capture.OperationTransitions;
 import vn.unicom.thi360.audit.spi.AuditActorType;
 import vn.unicom.thi360.audit.spi.AuditEvent;
 import vn.unicom.thi360.shared.outbox.OutboxPublisher;
@@ -37,7 +38,7 @@ class AuditRecorderImplTests {
     @Test
     void resolveActor_withAppCurrentUserToken_setsUuidUsernameRolesAndUserType() {
         OutboxPublisher outboxPublisher = mock(OutboxPublisher.class);
-        AuditRecorderImpl recorder = new AuditRecorderImpl(outboxPublisher, FIXED_CLOCK);
+        AuditRecorderImpl recorder = new AuditRecorderImpl(outboxPublisher, FIXED_CLOCK, mock(OperationTransitions.class));
 
         UUID actorId = UUID.fromString("11111111-1111-1111-1111-111111111111");
         CurrentUser principal = new CurrentUser(
@@ -65,7 +66,7 @@ class AuditRecorderImplTests {
     @Test
     void resolveActor_withMasterCurrentUserToken_setsUuidUsernameRolesAndPlatformType() {
         OutboxPublisher outboxPublisher = mock(OutboxPublisher.class);
-        AuditRecorderImpl recorder = new AuditRecorderImpl(outboxPublisher, FIXED_CLOCK);
+        AuditRecorderImpl recorder = new AuditRecorderImpl(outboxPublisher, FIXED_CLOCK, mock(OperationTransitions.class));
 
         UUID actorId = UUID.fromString("22222222-2222-2222-2222-222222222222");
         CurrentUser principal = new CurrentUser(
@@ -93,7 +94,7 @@ class AuditRecorderImplTests {
     @Test
     void resolveActor_withExplicitActorOverride_overridesSecurityContextPrincipal() {
         OutboxPublisher outboxPublisher = mock(OutboxPublisher.class);
-        AuditRecorderImpl recorder = new AuditRecorderImpl(outboxPublisher, FIXED_CLOCK);
+        AuditRecorderImpl recorder = new AuditRecorderImpl(outboxPublisher, FIXED_CLOCK, mock(OperationTransitions.class));
 
         UUID contextId = UUID.fromString("11111111-1111-1111-1111-111111111111");
         CurrentUser principal = new CurrentUser(
@@ -124,7 +125,7 @@ class AuditRecorderImplTests {
     @Test
     void resolveActor_withoutAuthentication_fallsBackToSystem() {
         OutboxPublisher outboxPublisher = mock(OutboxPublisher.class);
-        AuditRecorderImpl recorder = new AuditRecorderImpl(outboxPublisher, FIXED_CLOCK);
+        AuditRecorderImpl recorder = new AuditRecorderImpl(outboxPublisher, FIXED_CLOCK, mock(OperationTransitions.class));
 
         recorder.record(AuditEvent.success(
                 "audit", "AUDIT_ARCHIVED", "AUDIT_PARTITION", "audit_event_2023q1", "audit_event_2023q1"));

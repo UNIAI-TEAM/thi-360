@@ -20,6 +20,25 @@ import type {
   RefundResponse,
 } from "./types";
 
+const decisionRoute = "/api/v1/admin/orders/{code}/payments/{paymentId}/refund-decisions";
+type Approval = paths[typeof decisionRoute]["post"]["requestBody"]["content"]["application/json"];
+
+export async function readRefundDecisions(code: string, paymentId: string, signal?: AbortSignal) {
+  const { data, error, response } = await createBrowserApiClient().GET(decisionRoute, {
+    params: { path: { code, paymentId } }, signal,
+  });
+  if (!data || error) throw toOrderApiError(response.status, error);
+  return data;
+}
+
+export async function approveRefundDecision(code: string, paymentId: string, body: Approval) {
+  const { data, error, response } = await createBrowserApiClient().POST(decisionRoute, {
+    params: { path: { code, paymentId } }, body,
+  });
+  if (!data || error) throw toOrderApiError(response.status, error);
+  return data;
+}
+
 export async function listAdminOrders(
   params: OrdersListQueryParams,
   signal?: AbortSignal,

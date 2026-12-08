@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -437,7 +436,7 @@ class AttemptGradingIT extends AbstractAttemptDsIT {
                 }
                 tx.executeWithoutResult(status -> {
                     Attempt locked = attemptRepository.findByIdForUpdate(attempt.getId()).orElseThrow();
-                    attemptGradingService.reaggregateLockedAttempt(locked, Instant.now());
+                    attemptGradingService.reaggregateLockedAttempt(locked, mutableClock.instant());
                 });
             });
             Future<?> regradeFuture = pool.submit(() -> {

@@ -26,6 +26,7 @@ object AccountTestTags {
 
     const val PROFILE_ROW = "account_profile_row"
     const val ORDERS_ROW = "account_orders_row"
+    const val SUPPORT_ROW = "account_support_row"
     const val CHANGE_PASSWORD_ROW = "account_change_password_row"
     const val BIOMETRIC_ROW = "account_biometric_row"
     const val BIOMETRIC_SWITCH = "account_biometric_switch"

@@ -62,18 +62,73 @@ class RefundApiIT extends AbstractIntegrationTest {
     private VnpayGateway vnpayGateway;
 
     private CommerceTestFixtures fixtures;
+    private VerifiedRefundClaimFixture claims;
 
     @BeforeEach
     void setUp() {
         Mockito.reset(vnpayGateway);
+        claims = new VerifiedRefundClaimFixture(jdbc, mapper, mockMvc, securityProperties.adminOrigins().getFirst());
         fixtures = new CommerceTestFixtures(jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport);
     }
 
     @AfterEach
     void tearDown() {
         Mockito.reset(vnpayGateway);
+        claims.cleanup();
         cleanRefundData();
         fixtures.cleanup();
+    }
+
+    @Test
+    void newPaymentHasNoDecisionsAndItsFullAmountIsAvailable() throws Exception {
+        var buyer = fixtures.createLearner(true, "vi");
+        var product = fixtures.insertOnSaleProduct("HSA", 120_000L, 2);
+        var order = fixtures.insertStubOrder(
+                buyer, product, OrderState.PAID, PaymentMethod.VNPAY, 120_000L, null, Instant.now());
+        var payment = insertSucceededPayment(order, 1, 120_000L, "90010040");
+
+        mockMvc.perform(get("/api/v1/admin/orders/{code}/payments/{paymentId}/refund-decisions",
+                        order.code(), payment.id()).with(asUser(UUID.randomUUID(), "viewer", Permissions.ORDER_VIEW)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paymentId").value(payment.id().toString()))
+                .andExpect(jsonPath("$.availableAmountVnd").value(120_000))
+                .andExpect(jsonPath("$.decisions").isEmpty());
+    }
+
+    @Test
+    void twoVerifiedDocumentsForOneCauseResolveToOneDecisionAndOneCommand() throws Exception {
+        var buyer = fixtures.createLearner(true, "vi");
+        var product = fixtures.insertOnSaleProduct("HSA", 120_000L, 2);
+        var order = fixtures.insertStubOrder(buyer, product, OrderState.PAID, PaymentMethod.VNPAY,
+                120_000L, null, Instant.now());
+        var payment = insertSucceededPayment(order, 1, 120_000L, "90010444");
+        var first = asUser(UUID.randomUUID(), "refund-a", Permissions.ORDER_REFUND);
+        var second = asUser(UUID.randomUUID(), "refund-b", Permissions.ORDER_REFUND);
+        UUID cause = UUID.randomUUID();
+        UUID docA = claims.finding(payment.id(), cause, 30_000);
+        UUID docB = claims.finding(payment.id(), cause, 30_000);
+        UUID decision = claims.approve(order.code(), payment.id(), docA, 30_000, null, first);
+        doReturn(refundResult(true, "00", "05", payment.txnRef(), 30_000, "90010444", "03"))
+                .when(vnpayGateway).refund(any());
+        String body = refundBody(30_000, "API", "Verified case", true, decision);
+        String command = null;
+        for (var actor : java.util.List.of(first, second)) {
+            assertThat(claims.approve(order.code(), payment.id(), docB, 30_000, null, actor)).isEqualTo(decision);
+            var reply = mockMvc.perform(post("/api/v1/admin/orders/{code}/payments/{id}/refunds", order.code(), payment.id())
+                            .with(actor).header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
+                            .header("Idempotency-Key", UUID.randomUUID().toString())
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.decisionId").value(decision.toString()))
+                    .andExpect(jsonPath("$.state").value("SUCCEEDED")).andReturn().getResponse();
+            String id = mapper.readTree(reply.getContentAsByteArray()).required("id").asText();
+            if (command == null) command = id;
+            else assertThat(id).isEqualTo(command);
+        }
+        verify(vnpayGateway, times(1)).refund(any());
+        mockMvc.perform(get("/api/v1/admin/orders/{code}/payments/{id}/refund-decisions", order.code(), payment.id())
+                        .with(asUser(UUID.randomUUID(), "viewer", Permissions.ORDER_VIEW)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.decisions.length()").value(1))
+                .andExpect(jsonPath("$.availableAmountVnd").value(90_000));
     }
 
     @Test
@@ -86,13 +141,14 @@ class RefundApiIT extends AbstractIntegrationTest {
         assertThat(fulfillmentService.fulfill(order.id())).isTrue();
 
         UUID adminId = UUID.randomUUID();
+        UUID approved = claims.first(order.code(), payment.id(), 200_000L, asUser(adminId, "ops-admin", Permissions.ORDER_REFUND));
         String responseJson = mockMvc.perform(post("/api/v1/admin/orders/" + order.code()
                         + "/payments/" + payment.id() + "/refunds")
                         .with(asUser(adminId, "ops-admin", Permissions.ORDER_REFUND, Permissions.ORDER_VIEW))
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
                         .header("Idempotency-Key", "idem-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(200_000L, "API", "Khach yeu cau hoan toan bo", true, null)))
+                        .content(refundBody(200_000L, "API", "Khach yeu cau hoan toan bo", true, approved)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.orderId").value(order.id().toString()))
                 .andExpect(jsonPath("$.orderCode").value(order.code()))
@@ -168,6 +224,8 @@ class RefundApiIT extends AbstractIntegrationTest {
         assertThat(fulfillmentService.fulfill(order.id())).isTrue();
 
         UUID adminId = UUID.randomUUID();
+        var approver = asUser(adminId, "ops-admin", Permissions.ORDER_REFUND);
+        UUID firstDecision = claims.first(order.code(), payment.id(), 80_000L, approver);
         String firstKey = "partial-1-" + UUID.randomUUID();
         String firstRaw = mockMvc.perform(post("/api/v1/admin/orders/" + order.code()
                         + "/payments/" + payment.id() + "/refunds")
@@ -175,7 +233,7 @@ class RefundApiIT extends AbstractIntegrationTest {
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
                         .header("Idempotency-Key", firstKey)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(80_000L, "API", "Hoan mot phan lan 1", true, null)))
+                        .content(refundBody(80_000L, "API", "Hoan mot phan lan 1", true, firstDecision)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.state").value("SUCCEEDED"))
                 .andExpect(jsonPath("$.amountVnd").value(80_000L))
@@ -191,7 +249,7 @@ class RefundApiIT extends AbstractIntegrationTest {
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
                         .header("Idempotency-Key", firstKey)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(80_000L, "API", "Hoan mot phan lan 1", true, null)))
+                        .content(refundBody(80_000L, "API", "Hoan mot phan lan 1", true, firstDecision)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(firstRefundId));
 
@@ -202,18 +260,19 @@ class RefundApiIT extends AbstractIntegrationTest {
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
                         .header("Idempotency-Key", firstKey)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(90_000L, "API", "Hoan mot phan lan 1", true, null)))
+                        .content(refundBody(90_000L, "API", "Hoan mot phan lan 1", true, firstDecision)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"));
 
         // Lần hoàn một phần thứ 2 vẫn dùng transactionType = 03 và đơn vẫn ở FULFILLED.
+        UUID secondDecision = claims.next(order.code(), payment.id(), 50_000L, approver);
         mockMvc.perform(post("/api/v1/admin/orders/" + order.code()
                         + "/payments/" + payment.id() + "/refunds")
                         .with(asUser(adminId, "ops-admin", Permissions.ORDER_REFUND))
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
                         .header("Idempotency-Key", "partial-2-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(50_000L, "API", "Hoan mot phan lan 2", true, null)))
+                        .content(refundBody(50_000L, "API", "Hoan mot phan lan 2", true, secondDecision)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.state").value("SUCCEEDED"))
                 .andExpect(jsonPath("$.amountVnd").value(50_000L));
@@ -268,26 +327,16 @@ class RefundApiIT extends AbstractIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 
-        mockMvc.perform(post("/api/v1/admin/orders/" + order.code()
-                        + "/payments/" + payment.id() + "/refunds")
-                        .with(asUser(adminId, "ops-admin", Permissions.ORDER_REFUND))
-                        .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
-                        .header("Idempotency-Key", "over-1-" + UUID.randomUUID())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(70_001L, "API", "Vuot 1 dong", true, null)))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("REFUND_AMOUNT_EXCEEDED"));
-
-        mockMvc.perform(post("/api/v1/admin/orders/" + order.code()
-                        + "/payments/" + payment.id() + "/refunds")
-                        .with(asUser(adminId, "ops-admin", Permissions.ORDER_REFUND))
-                        .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
-                        .header("Idempotency-Key", "over-" + UUID.randomUUID())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(80_000L, "API", "Vuot so du", true, null)))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("REFUND_AMOUNT_EXCEEDED"));
-
+        for (long overLimit : new long[] {70_001L, 80_000L}) {
+            var proof = claims.finding(payment.id(), UUID.randomUUID(), overLimit);
+            mockMvc.perform(post("/api/v1/admin/orders/{code}/payments/{id}/refund-decisions", order.code(), payment.id())
+                            .with(approver).header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(mapper.writeValueAsBytes(Map.of("sourceCaseId", proof, "amountVnd", overLimit,
+                                    "previousDecisionId", secondDecision, "reason", "Limit check"))))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REFUND_AMOUNT_EXCEEDED"));
+        }
+        UUID lastDecision = claims.next(order.code(), payment.id(), 70_000L, approver);
         // Thiếu Idempotency-Key -> 400 IDEMPOTENCY_KEY_REQUIRED.
         mockMvc.perform(post("/api/v1/admin/orders/" + order.code()
                         + "/payments/" + payment.id() + "/refunds")
@@ -305,7 +354,7 @@ class RefundApiIT extends AbstractIntegrationTest {
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
                         .header("Idempotency-Key", "exact-rem-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(70_000L, "API", "Hoan not so con lai", true, null)))
+                        .content(refundBody(70_000L, "API", "Hoan not so con lai", true, lastDecision)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.state").value("SUCCEEDED"))
                 .andExpect(jsonPath("$.amountVnd").value(70_000L));
@@ -352,17 +401,17 @@ class RefundApiIT extends AbstractIntegrationTest {
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
                         .header("Idempotency-Key", "code94-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(200_000L, "API", "Dang xu ly 94", true, null)))
+                        .content(refundBody(200_000L, "API", "Dang xu ly 94", true, claims.first(o1.code(), p1.id(), 200_000L, asUser(adminId, "ops-admin", Permissions.ORDER_REFUND)))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.state").value("PROCESSING"))
                 .andExpect(jsonPath("$.vnpResponseCode").value("94"));
 
-        mockMvc.perform(post("/api/v1/admin/orders/" + o1.code() + "/payments/" + p1.id() + "/refunds")
+        mockMvc.perform(post("/api/v1/admin/orders/{code}/payments/{id}/refund-decisions", o1.code(), p1.id())
                         .with(asUser(adminId, "ops-admin", Permissions.ORDER_REFUND))
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
-                        .header("Idempotency-Key", "code94-dup-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(200_000L, "API", "Thu lai khi dang PROCESSING", true, null)))
+                        .content(mapper.writeValueAsBytes(Map.of("sourceCaseId", claims.finding(p1.id(), UUID.randomUUID(), 200_000L),
+                                "amountVnd", 200_000L, "reason", "Independent finding under active hold"))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("REFUND_ACTIVE_EXISTS"));
 
@@ -377,17 +426,17 @@ class RefundApiIT extends AbstractIntegrationTest {
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
                         .header("Idempotency-Key", "code02-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(200_000L, "API", "Loi 02 tu VNPAY", true, null)))
+                        .content(refundBody(200_000L, "API", "Loi 02 tu VNPAY", true, claims.first(o2.code(), p2.id(), 200_000L, asUser(adminId, "ops-admin", Permissions.ORDER_REFUND)))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.state").value("UNKNOWN"))
                 .andExpect(jsonPath("$.vnpResponseCode").value("02"));
 
-        mockMvc.perform(post("/api/v1/admin/orders/" + o2.code() + "/payments/" + p2.id() + "/refunds")
+        mockMvc.perform(post("/api/v1/admin/orders/{code}/payments/{id}/refund-decisions", o2.code(), p2.id())
                         .with(asUser(adminId, "ops-admin", Permissions.ORDER_REFUND))
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
-                        .header("Idempotency-Key", "code02-dup-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(200_000L, "API", "Thu lai khi dang UNKNOWN", true, null)))
+                        .content(mapper.writeValueAsBytes(Map.of("sourceCaseId", claims.finding(p2.id(), UUID.randomUUID(), 200_000L),
+                                "amountVnd", 200_000L, "reason", "Independent finding under active hold"))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("REFUND_ACTIVE_EXISTS"));
 
@@ -402,7 +451,7 @@ class RefundApiIT extends AbstractIntegrationTest {
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
                         .header("Idempotency-Key", "badsig-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(200_000L, "API", "Sai chu ky", true, null)))
+                        .content(refundBody(200_000L, "API", "Sai chu ky", true, claims.first(o3.code(), p3.id(), 200_000L, asUser(adminId, "ops-admin", Permissions.ORDER_REFUND)))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.state").value("UNKNOWN"));
 
@@ -423,7 +472,7 @@ class RefundApiIT extends AbstractIntegrationTest {
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
                         .header("Idempotency-Key", "code91-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(refundBody(200_000L, "API", "Giao dich khong tim thay 91", true, null)))
+                        .content(refundBody(200_000L, "API", "Giao dich khong tim thay 91", true, claims.first(o4.code(), p4.id(), 200_000L, asUser(adminId, "ops-admin", Permissions.ORDER_REFUND)))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.state").value("FAILED"))
                 .andExpect(jsonPath("$.vnpResponseCode").value("91"))
@@ -453,15 +502,15 @@ class RefundApiIT extends AbstractIntegrationTest {
     }
 
     private String refundBody(
-            long amountVnd, String kind, String reason, boolean verifiedSystemError, String externalRef)
+            long amountVnd, String kind, String reason, boolean verifiedSystemError, UUID decision)
             throws Exception {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("amountVnd", amountVnd);
         payload.put("kind", kind);
         payload.put("reason", reason);
         payload.put("verifiedSystemError", verifiedSystemError);
-        if (externalRef != null) {
-            payload.put("externalRef", externalRef);
+        if (decision != null) {
+            payload.put("decisionId", decision);
         }
         return mapper.writeValueAsString(payload);
     }

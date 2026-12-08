@@ -1,17 +1,12 @@
 package vn.unicom.thi360.questionbank.application;
 
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +27,9 @@ import vn.unicom.thi360.questionbank.api.SaveQuestionRequest;
 import vn.unicom.thi360.questionbank.api.UpdateQuestionRequest;
 import vn.unicom.thi360.questionbank.api.UpdateQuestionResponse;
 import vn.unicom.thi360.questionbank.domain.Question;
+import vn.unicom.thi360.questionbank.infrastructure.QuestionContentRevisions;
+import vn.unicom.thi360.identity.spi.Permissions;
+import vn.unicom.thi360.shared.security.RequirePermission;
 import vn.unicom.thi360.questionbank.domain.QuestionBody;
 import vn.unicom.thi360.questionbank.domain.QuestionBodyValidator;
 import vn.unicom.thi360.questionbank.domain.QuestionAssetRef;
@@ -108,7 +106,7 @@ public class QuestionService {
     private final QuestionMapper mapper;
     private final AppMessages messages;
     private final EntityManager entityManager;
-    private final ObjectMapper objectMapper;
+    private final QuestionContentRevisions contentRevisions;
 
     public QuestionService(
             QuestionRepository questionRepository,
@@ -127,7 +125,7 @@ public class QuestionService {
             QuestionMapper mapper,
             AppMessages messages,
             EntityManager entityManager,
-            ObjectMapper objectMapper) {
+            QuestionContentRevisions contentRevisions) {
         this.questionRepository = questionRepository;
         this.versionRepository = versionRepository;
         this.knowledgeRepository = knowledgeRepository;
@@ -144,7 +142,7 @@ public class QuestionService {
         this.mapper = mapper;
         this.messages = messages;
         this.entityManager = entityManager;
-        this.objectMapper = objectMapper;
+        this.contentRevisions = contentRevisions;
     }
 
     // ---------------------------------------------------------------- tạo / sửa
@@ -1457,9 +1455,17 @@ public class QuestionService {
             String action, Question question, Map<String, Object> before, Map<String, Object> after) {
         auditRecorder.record(AuditEvent.builder(MODULE, action)
                 .target(TARGET, question.getId().toString(), question.getCode())
+                .transition(question.getRevision())
                 .before(before)
                 .after(after)
                 .build());
+    }
+
+    @RequirePermission(Permissions.QUESTION_VIEW)
+    @Transactional(readOnly = true)
+    public QuestionSnapshot contentRevision(UUID questionId, UUID revisionId) {
+        return contentRevisions.find(questionId, revisionId)
+                .orElseThrow(() -> new NotFoundException(ERR_VERSION_NOT_FOUND, null));
     }
 
     private Map<String, Object> auditState(Question question) {
@@ -1482,15 +1488,12 @@ public class QuestionService {
                 .map(k -> Map.of("itemId", k.itemId(), "primary", k.primary())).toList());
         state.put("tagItemIds", snapshot == null ? List.of() : snapshot.tagItemIds());
         state.put("attachmentIds", snapshot == null ? List.of() : snapshot.attachmentIds());
-        state.put("snapshotSha256", snapshot == null ? null : snapshotFingerprint(snapshot));
-        return state;
-    }
-    private String snapshotFingerprint(QuestionSnapshot snapshot) {
-        try {
-            return HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(objectMapper.writeValueAsBytes(snapshot)));
-        } catch (NoSuchAlgorithmException | JsonProcessingException e) {
-            throw new IllegalStateException("Cannot fingerprint question snapshot", e);
+        if (snapshot != null) {
+            entityManager.flush();
+            var revision = contentRevisions.capture(question.getId(), snapshot);
+            state.put("snapshotSha256", revision.fingerprint());
+            state.put("versionId", revision.id());
         }
+        return state;
     }
 }

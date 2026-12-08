@@ -143,6 +143,16 @@ android {
         }
         getByName("androidTest") {
             assets.directories.add(richTextAndroidTestAssetsDir.get().asFile.path)
+            assets.directories.add(rootProject.file("../../contracts/mobile/evidence").path)
+        }
+        if (providers.gradleProperty("intakeDeviceFixture").orNull == "true") {
+            // A separately built devDebug APK for the leased emulator. Never included in demo/release.
+            getByName("androidTest").kotlin.directories.add(project.file("src/intakeDeviceFixture/androidTest").path)
+            maybeCreate("devDebug").apply {
+                kotlin.directories.add(project.file("src/intakeDeviceFixture/kotlin").path)
+                resources.directories.add(project.file("src/intakeDeviceFixture/resources").path)
+                assets.directories.add(layout.buildDirectory.dir("generated/intake-lease/public").get().asFile.path)
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 package vn.unicom.thi360.feature.orders.ui
 
+import vn.unicom.thi360.feature.support.SupportEntry
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -316,6 +317,7 @@ internal fun OrderDetailPaneContent(
                         }
                     }
 
+                    SupportEntry("ORDER", order.id.toString())
                     OrderDetailActionsRow(
                         order = order,
                         actionsDisabled = actionsDisabled,

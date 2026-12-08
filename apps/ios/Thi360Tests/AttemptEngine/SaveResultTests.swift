@@ -42,6 +42,7 @@ final class SaveResultTests: XCTestCase {
                 && engine.state.save == .saved
         }
         XCTAssertTrue(asyncAssertResult2)
+        await engine.waitForIdleForTesting()
         let draftAfterSave = await store.read(namespace: "attempt", key: "draft:\(server.attemptId):\(item1)")
         XCTAssertNil(draftAfterSave, "Draft must be deleted once latest seq is SAVED")
 
