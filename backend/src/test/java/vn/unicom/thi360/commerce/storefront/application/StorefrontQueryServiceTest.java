@@ -148,7 +148,8 @@ class StorefrontQueryServiceTest {
         PriceCalculator prices = mock(PriceCalculator.class);
         PublishedExamPort port = mock(PublishedExamPort.class);
         StorefrontQueryService service = new StorefrontQueryService(
-                repository, mock(CatalogLookup.class), prices, port, objectMapper, mock(AppMessages.class));
+                repository, mock(CatalogLookup.class), prices, port, mock(BundleCoverService.class), objectMapper,
+                mock(AppMessages.class));
 
         UUID bundleId = UUID.randomUUID();
         UUID examId1 = UUID.randomUUID();
@@ -210,7 +211,8 @@ class StorefrontQueryServiceTest {
         PriceCalculator prices = mock(PriceCalculator.class);
         PublishedExamPort port = mock(PublishedExamPort.class);
         StorefrontQueryService service = new StorefrontQueryService(
-                repository, mock(CatalogLookup.class), prices, port, objectMapper, mock(AppMessages.class));
+                repository, mock(CatalogLookup.class), prices, port, mock(BundleCoverService.class), objectMapper,
+                mock(AppMessages.class));
 
         UUID bundleId = UUID.randomUUID();
         UUID examId = UUID.randomUUID();
