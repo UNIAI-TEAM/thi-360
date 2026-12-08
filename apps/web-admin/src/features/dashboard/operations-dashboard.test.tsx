@@ -32,6 +32,16 @@ it("shows the real grading queue to a grader without requesting financial or att
   expect(attention).not.toHaveBeenCalled();
 });
 
+it("does not show an Audit log shortcut on the overview even with the journal entry", () => {
+  const permissions = new Set(["SUPPORT.VIEW", "REPORT.VIEW", "AUDIT.VIEW"]);
+  const entries = new Set(["desk", "reports", "journal"] as const);
+  renderWithProviders(<OperationsDashboard permissions={permissions} entries={entries} />);
+  const shortcuts = screen.getByRole("navigation", { name: "Vận hành" });
+  expect(within(shortcuts).getByRole("link", { name: "Hỗ trợ" })).toHaveAttribute("href", "/support");
+  expect(within(shortcuts).getByRole("link", { name: "Báo cáo" })).toHaveAttribute("href", "/reports");
+  expect(within(shortcuts).queryByRole("link", { name: "Nhật ký" })).not.toBeInTheDocument();
+});
+
 it("removes operation links when the current session loses the destination scope or read permission", () => {
   const permissions = new Set(["SUPPORT.VIEW", "REPORT.EXPORT"]);
   const entries = new Set(["desk", "reports"] as const);

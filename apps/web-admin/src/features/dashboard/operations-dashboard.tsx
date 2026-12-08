@@ -23,7 +23,10 @@ export function OperationsDashboard({ permissions, entries }: {
   entries?: ReadonlySet<OperationId>;
 }) {
   const nav = useTranslations("nav");
-  const destinations = shortcutItems(NAVIGATION, permissions, entries).filter((item) => item.scoped);
+  // Nhật ký đã có ở menu Hệ thống; tổng quan chỉ giữ lối tắt Hỗ trợ và Báo cáo.
+  const destinations = shortcutItems(NAVIGATION, permissions, entries).filter(
+    (item) => item.scoped && item.id !== "journal",
+  );
   const t = useTranslations("opsDashboard"), common = useTranslations("common"), locale = useLocale();
   const canViewAttempts = permissions.has("ATTEMPT.VIEW"), canViewOrders = permissions.has("ORDER.VIEW"),
     canGrade = permissions.has("GRADING.VIEW"), canAudit = permissions.has("AUDIT.VIEW");

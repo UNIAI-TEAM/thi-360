@@ -10,6 +10,7 @@ const labels = {
     dashboard: "Bảng điều khiển", overview: "Tổng quan vận hành", trail: "Vị trí hiện tại",
     openNav: "Mở menu điều hướng", mainMenu: "Menu chính", orders: "Đơn hàng",
     journal: "Nhật ký", system: "Hệ thống", commerce: "Thương mại",
+    operations: "Vận hành", desk: "Hỗ trợ", reports: "Báo cáo",
     period: "Kỳ báo cáo", filters: "Bộ lọc", table: "Bảng danh sách đơn hàng",
   },
   en: {
@@ -18,6 +19,7 @@ const labels = {
     dashboard: "Dashboard", overview: "Operations overview", trail: "Current location",
     openNav: "Open navigation menu", mainMenu: "Main menu", orders: "Orders",
     journal: "Audit log", system: "System", commerce: "Commerce",
+    operations: "Operations", desk: "Support", reports: "Reports",
     period: "Reporting period", filters: "Filters", table: "Orders list table",
   },
 } as const;
@@ -213,9 +215,13 @@ for (const viewport of viewports) {
           await expect(main.getByRole("combobox", { name: t.period })).toBeVisible();
           const access = await page.request.get(ADMIN_URL + "/api/v1/admin/operations/entries");
           expect(access.status()).toBe(200);
-          expect(await access.json()).toEqual({ desk: false, reports: false, journal: true });
-          await expectNoQueueOrReports(main);
-          await expect(main.getByRole("link", { name: t.journal, exact: true })).toHaveAttribute("href", "/audit");
+          // UNI-3082: platform admin bỏ qua mọi phạm vi vận hành, nên thấy đủ Hỗ trợ, Báo cáo, Nhật ký.
+          expect(await access.json()).toEqual({ desk: true, reports: true, journal: true });
+          const shortcuts = main.getByRole("navigation", { name: t.operations });
+          await expect(shortcuts.getByRole("link", { name: t.desk, exact: true })).toHaveAttribute("href", "/support");
+          await expect(shortcuts.getByRole("link", { name: t.reports, exact: true })).toHaveAttribute("href", "/reports");
+          // Tổng quan không còn lối tắt Nhật ký (đã có ở menu Hệ thống).
+          await expect(main.locator('a[href="/audit"]')).toHaveCount(0);
           await capture(page, `admin-dashboard-${sample}`);
           const nav = page.getByRole("navigation", { name: t.mainMenu });
           const open = page.getByRole("button", { name: t.openNav });
@@ -225,7 +231,8 @@ for (const viewport of viewports) {
             await expect(page.getByRole("dialog").locator(":focus")).toHaveCount(1);
           }
           await expect(nav.getByRole("link", { name: t.dashboard })).toHaveAttribute("aria-current", "page");
-          await expectNoQueueOrReports(nav);
+          await openNavLink(nav, t.operations, t.desk, "/support");
+          await openNavLink(nav, t.operations, t.reports, "/reports");
           await openNavLink(nav, t.system, t.journal, "/audit");
           if (touch) await capture(page, `admin-drawer-${sample}`);
           await (await openNavLink(nav, t.commerce, t.orders, "/orders")).click();
