@@ -704,6 +704,94 @@ class AttemptResultServiceUnitTest {
         }
     }
 
+    @Test
+    void partScopeAttemptResolvesPartNameInResultAndHistoryEvenWhileGrading() {
+        UUID userId = UUID.randomUUID();
+        UUID attemptId = UUID.randomUUID();
+        Attempt attempt = Attempt.start(
+                attemptId,
+                userId,
+                UUID.randomUUID(),
+                1,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "BCA Tự luận Ngữ văn",
+                UUID.randomUUID(),
+                "BCA",
+                "PART",
+                "VAN_TU_LUAN",
+                null,
+                AttemptTiming.SHARED,
+                NavigationMode.SEQUENTIAL,
+                Map.of(),
+                1L,
+                UUID.randomUUID(),
+                "FULL_SOLUTION",
+                "RAW",
+                null,
+                new BigDecimal("25.00"),
+                null,
+                NOW);
+        attempt.open(1, NOW, NOW.plusSeconds(3600));
+        attempt.close(EndReason.SUBMITTED, NOW.plusSeconds(100), NOW.plusSeconds(100));
+
+        AttemptPart part = AttemptPart.createPending(
+                UUID.randomUUID(),
+                attemptId,
+                "VAN_TU_LUAN",
+                "Tự luận Ngữ văn",
+                0,
+                null,
+                1,
+                new BigDecimal("25.00"),
+                1L);
+        when(accessGate.requireLearner()).thenReturn(userId);
+        when(attemptGuard.requireOwnedAttempt(attemptId, userId)).thenReturn(attempt);
+        when(attemptEventRepository.existsByAttemptIdAndType(attemptId, AttemptEventType.COMPENSATED))
+                .thenReturn(false);
+        when(attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId)).thenReturn(List.of(part));
+        when(catalogLookup.listGroupItems("SUBJECT")).thenReturn(List.of());
+        when(attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attemptId))
+                .thenReturn(List.of());
+        when(publishedExamPort.loadVersion(attempt.getExamId(), attempt.getExamVersionNo()))
+                .thenReturn(Optional.empty());
+
+        // GRADING state (before parts breakdown is populated)
+        AttemptResultResponse grading = service.getResult(attemptId);
+        assertThat(grading.partCode()).isEqualTo("VAN_TU_LUAN");
+        assertThat(grading.partName()).isEqualTo("Tự luận Ngữ văn");
+
+        // SCORED state
+        attempt.applyGradingResult(
+                false,
+                new BigDecimal("25.00"),
+                new BigDecimal("20.00"),
+                new BigDecimal("20.00"),
+                Map.of(),
+                NOW.plusSeconds(110),
+                NOW.plusSeconds(110));
+        AttemptResultResponse scored = service.getResult(attemptId);
+        assertThat(scored.partCode()).isEqualTo("VAN_TU_LUAN");
+        assertThat(scored.partName()).isEqualTo("Tự luận Ngữ văn");
+
+        // Multi-part PART scope joins names in order; non-PART scopes return null
+        AttemptPart part2 = AttemptPart.createPending(
+                UUID.randomUUID(),
+                attemptId,
+                "TN_BAT_BUOC",
+                "Trắc nghiệm bắt buộc",
+                1,
+                null,
+                65,
+                new BigDecimal("60.00"),
+                2L);
+        assertThat(AttemptHistoryService.resolveScopePartName(attempt, List.of(part, part2)))
+                .isEqualTo("Tự luận Ngữ văn, Trắc nghiệm bắt buộc");
+
+        Attempt subjectAttempt = scoredHsaAttempt(UUID.randomUUID(), userId, UUID.randomUUID());
+        assertThat(AttemptHistoryService.resolveScopePartName(subjectAttempt, List.of(part))).isNull();
+    }
+
     private static ReviewItemView itemViewById(AttemptReviewResponse review, UUID itemId) {
         return review.items().stream()
                 .filter(i -> i.itemId().equals(itemId))

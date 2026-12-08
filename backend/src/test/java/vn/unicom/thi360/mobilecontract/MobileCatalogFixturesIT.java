@@ -369,13 +369,13 @@ public class MobileCatalogFixturesIT extends AbstractIntegrationTest {
                 new IntRange(90, 90), new IntRange(135, 135),
                 attemptsGranted, listPriceVnd, listPriceVnd, null, 1, "BUNDLE");
         BundleDetailItem item1 = new BundleDetailItem(
-                memberExamId, memberExamCode, "Phần Tư duy định lượng", "PART", "P1",
+                memberExamId, memberExamCode, "Phần Tư duy định lượng", "PART", "P1", "Toán học và Xử lí số liệu",
                 new LocalizedName("Toán học", "Mathematics"), "STANDARD",
                 new IntRange(50, 50), new IntRange(75, 75),
                 new DecimalRange(BigDecimal.valueOf(50), BigDecimal.valueOf(50)),
                 attemptsGranted, benefits, "FULL_SOLUTION", 1);
         BundleDetailItem item2 = new BundleDetailItem(
-                UUID.randomUUID(), "SUB-VAN-01", "Môn Ngữ văn", "SUBJECT", null,
+                UUID.randomUUID(), "SUB-VAN-01", "Môn Ngữ văn", "SUBJECT", null, null,
                 new LocalizedName("Ngữ văn", "Literature"), "STANDARD",
                 new IntRange(40, 40), new IntRange(60, 60),
                 new DecimalRange(BigDecimal.valueOf(50), BigDecimal.valueOf(50)),

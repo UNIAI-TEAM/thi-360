@@ -1206,7 +1206,7 @@ private fun HistoryAttemptCard(
         ?: item.scope?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.history_noChoice)
     val scopeDetail = when (val detail = HistoryRowFormat.resolveScopeDetail(item, subjectMap, locale)) {
-        is FormattedScopeDetail.Part -> stringResource(R.string.history_scopeDetails_PART, detail.partCode)
+        is FormattedScopeDetail.Part -> stringResource(R.string.history_scopeDetails_PART, detail.partLabel)
         is FormattedScopeDetail.Subject ->
             stringResource(R.string.history_scopeDetails_SUBJECT, detail.subjectName)
         null -> null

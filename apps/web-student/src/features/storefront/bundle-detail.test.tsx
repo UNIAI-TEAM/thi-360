@@ -391,4 +391,43 @@ describe("BundleDetailView (AC-3, AC-4, AC-11, AC-12, AC-17, A7.7)", () => {
     expect(enBtn).toBeDisabled();
     expect(screen.getByRole("link", { name: "Back to the exam catalog" })).toHaveAttribute("href", "/#exams");
   });
+
+  it("UNI-1787: hiện tên phần thi (partName) thay cho mã phần thô ở dòng phạm vi PART, dự phòng partCode khi thiếu", () => {
+    const product: ProductDetail = {
+      ...BUNDLE_DETAIL,
+      items: [
+        {
+          ...BUNDLE_DETAIL.items![1]!,
+          examId: "ex-bca-van",
+          code: "BCA-VAN-01",
+          name: "BCA Tự luận Ngữ văn",
+          scope: "PART",
+          partCode: "VAN_TU_LUAN",
+          partName: "Tự luận Ngữ văn",
+          subjectName: null,
+        },
+        {
+          ...BUNDLE_DETAIL.items![1]!,
+          examId: "ex-legacy-part",
+          code: "BCA-LEGACY-01",
+          name: "Đề theo phần cũ",
+          scope: "PART",
+          partCode: "TN_BAT_BUOC",
+          partName: null,
+          subjectName: null,
+        },
+      ],
+    };
+
+    const viView = renderWithProviders(<BundleDetailView product={product} />);
+    const partSpan = screen.getByText("Tự luận Ngữ văn");
+    expect(partSpan).toHaveAttribute("data-exam-content");
+    expect(screen.queryByText("VAN_TU_LUAN")).toBeNull();
+    expect(screen.getByText("TN_BAT_BUOC")).toHaveAttribute("data-exam-content");
+    viView.unmount();
+
+    renderWithProviders(<BundleDetailView product={product} />, { locale: "en", messages: enMessages });
+    expect(screen.getByText("Tự luận Ngữ văn")).toHaveAttribute("data-exam-content");
+    expect(screen.queryByText("VAN_TU_LUAN")).toBeNull();
+  });
 });

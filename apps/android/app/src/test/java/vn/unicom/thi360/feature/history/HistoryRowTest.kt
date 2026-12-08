@@ -192,4 +192,40 @@ class HistoryRowTest {
         composeRule.onNodeWithTag(HistoryTestTags.rowScore(scored.attemptId.toString()))
             .assertTextEquals("7.25/10")
     }
+
+    @Test
+    fun partScopeDisplaysPartNameInsteadOfRawPartCode() {
+        val bcaPart = HistoryTestFixtures.makeAttempt(
+            idSeed = "bca-part",
+            examName = "BCA Đề luyện phần 1",
+            examKindCode = "BCA",
+            scope = "PART",
+            partCode = "VAN_TU_LUAN",
+            partName = "Tự luận Ngữ văn",
+        )
+        composeRule.setContent {
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                HistoryScreen(
+                    feedState = HistoryFeedState(
+                        loadState = LoadState.Loaded(HistoryPage(listOf(bcaPart), 0, 1, 1, false)),
+                    ),
+                    showCompactBrandHeader = false,
+                    onSearchInputChanged = {},
+                    onSearchSubmit = {},
+                    onSelectKind = {},
+                    onSelectScope = {},
+                    onSelectFromDate = {},
+                    onSelectToDate = {},
+                    onClearAllFilters = {},
+                    onLoadNextPage = {},
+                    onRetry = {},
+                    onGoToMyExams = {},
+                    onContinueAttempt = {},
+                    onOpenResult = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Bài thi theo phần · Phần Tự luận Ngữ văn").assertExists()
+        composeRule.onNodeWithText("VAN_TU_LUAN", substring = true).assertDoesNotExist()
+    }
 }

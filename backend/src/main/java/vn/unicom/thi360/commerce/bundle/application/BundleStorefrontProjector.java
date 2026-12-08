@@ -115,6 +115,7 @@ public class BundleStorefrontProjector {
             String name = snapItem.name();
             String scope = snapItem.scope();
             String partCode = snapItem.partCode();
+            String partName = snapItem.partName();
             var subjectName = snapItem.subjectName();
             String buildMode = snapItem.buildMode();
             int itemVersionNo = snapItem.versionNo();
@@ -130,6 +131,7 @@ public class BundleStorefrontProjector {
                 name = v.name();
                 scope = v.scope();
                 partCode = v.partCode();
+                partName = BundleExamSnapshotSupport.resolvePartName(v);
                 subjectName = liveSubject.name();
                 buildMode = "REVIEW".equals(v.buildMode()) ? "REVIEW" : "STANDARD";
                 itemVersionNo = v.versionNo();
@@ -138,6 +140,9 @@ public class BundleStorefrontProjector {
                 pRange = liveMetrics.maxPoints();
                 subjectIds.addAll(snapshotSupport.collectSubjectIds(live, subjects));
             } else {
+                if ((partName == null || partName.isBlank()) && live != null && live.version() != null) {
+                    partName = BundleExamSnapshotSupport.resolvePartName(live.version());
+                }
                 if (snapItem.subjectItemId() != null) {
                     subjectIds.add(snapItem.subjectItemId());
                 } else if (snapItem.subjectCode() != null) {
@@ -176,6 +181,7 @@ public class BundleStorefrontProjector {
                     name,
                     scope,
                     partCode,
+                    partName,
                     subjectName,
                     buildMode == null ? "STANDARD" : buildMode,
                     qRange,

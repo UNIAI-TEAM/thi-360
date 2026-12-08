@@ -121,4 +121,38 @@ final class HistoryRowFormatTests: XCTestCase {
             XCTAssertEqual(HistoryRowFormat.formatScopeLine(for: vactItem, subjectMap: subjects, locale: .vi), "Bài thi theo môn · Môn Toán")
         }
     }
+
+    func testPartScopePrefersPartNameOverRawPartCode() throws {
+        let namedJSON = try MyExamsTestFixtures.cloneHistoryItemJSON(templateState: "SCORED") { item in
+            item["attemptId"] = "att-bca-part-1"
+            item["scope"] = "PART"
+            item["partCode"] = "VAN_TU_LUAN"
+            item["partName"] = "Tự luận Ngữ văn"
+            item["subjectCode"] = NSNull()
+        }
+        let blankNameJSON = try MyExamsTestFixtures.cloneHistoryItemJSON(templateState: "SCORED") { item in
+            item["attemptId"] = "att-bca-part-2"
+            item["scope"] = "PART"
+            item["partCode"] = "TN_BAT_BUOC"
+            item["partName"] = "   "
+            item["subjectCode"] = NSNull()
+        }
+
+        let page = try MyExamsTestFixtures.decodeHistoryPage(
+            from: try MyExamsTestFixtures.makeHistoryPagePayload(items: [namedJSON, blankNameJSON])
+        )
+
+        XCTAssertEqual(
+            HistoryRowFormat.formatScopeLine(for: page.items[0], subjectMap: [:], locale: .vi),
+            "Bài thi theo phần · Phần Tự luận Ngữ văn"
+        )
+        XCTAssertEqual(
+            HistoryRowFormat.formatScopeLine(for: page.items[0], subjectMap: [:], locale: .en),
+            "Section exam · Section Tự luận Ngữ văn"
+        )
+        XCTAssertEqual(
+            HistoryRowFormat.formatScopeLine(for: page.items[1], subjectMap: [:], locale: .vi),
+            "Bài thi theo phần · Phần TN_BAT_BUOC"
+        )
+    }
 }

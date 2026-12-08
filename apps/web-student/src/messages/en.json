@@ -933,7 +933,7 @@
     "paginationLabel": "Practice history pagination",
     "regradingNote": "Score before regrading",
     "scopeDetails": {
-      "PART": "Section {code}",
+      "PART": "Section <examContent>{code}</examContent>",
       "SUBJECT": "Subject {name}"
     },
     "scopes": {

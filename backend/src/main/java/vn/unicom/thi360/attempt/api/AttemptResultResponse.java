@@ -23,6 +23,7 @@ public record AttemptResultResponse(
         String examKindCode,
         String scope,
         String partCode,
+        String partName,
         String subjectCode,
         Map<String, AttemptChoiceSummary> choices,
         Integer attemptNo,

@@ -1087,10 +1087,12 @@ function LoadedResultContent({
             <dt className="text-caption text-text-muted">{t("info.scope")}</dt>
             <dd className="font-semibold wrap-break-word text-text">{scopeLabel}</dd>
           </div>
-          {result.partCode && (
+          {(result.partName?.trim() || result.partCode?.trim()) && (
             <div className="flex flex-col gap-0.5">
               <dt className="text-caption text-text-muted">{t("info.part")}</dt>
-              <dd className="font-semibold wrap-break-word text-text">{result.partCode}</dd>
+              <dd data-exam-content className="font-semibold wrap-break-word text-text">
+                {result.partName?.trim() || result.partCode?.trim()}
+              </dd>
             </div>
           )}
           {result.subjectCode && (

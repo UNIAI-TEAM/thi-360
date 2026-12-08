@@ -814,11 +814,11 @@ struct ResultView: View {
                     label: ResultStrings.text("result.info.scope", locale: locale),
                     value: scopeLabel
                 )
-                if let partCode = result.partCode {
+                if let partLabel = result.partName ?? result.partCode {
                     infoRow(
                         id: "result.info.part",
                         label: ResultStrings.text("result.info.part", locale: locale),
-                        value: partCode
+                        value: partLabel
                     )
                 }
                 if let subjectCode = result.subjectCode {

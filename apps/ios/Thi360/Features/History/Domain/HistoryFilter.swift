@@ -195,6 +195,7 @@ struct HistoryAttemptItem: Equatable, Hashable, Identifiable, Sendable {
     let examKindCode: String?
     let scope: String?
     let partCode: String?
+    let partName: String?
     let subjectCode: String?
     let choices: [HistoryAttemptChoice]
     let attemptNo: Int?

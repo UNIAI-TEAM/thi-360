@@ -141,9 +141,9 @@ export function ListCardTitleButton({ onClick, children }: { onClick: () => void
 }
 
 /** Chip phân loại chỉ để đọc, màu trung tính, cao bằng chip trạng thái (DESIGN.md mục 5.3). */
-export function ListCardTag({ children }: { children: ReactNode }) {
+export function ListCardTag({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <Chip variant="tag" className="h-6 border-border bg-surface px-2.5 text-text-secondary">
+    <Chip variant="tag" className={cn("h-6 border-border bg-surface px-2.5 text-text-secondary", className)}>
       {children}
     </Chip>
   );

@@ -166,6 +166,28 @@ class HistoryRowFormatTest {
             HistoryRowFormat.resolveScopeDetail(partAttempt, subjects, AppLocale.VI),
         )
 
+        val partWithNameAttempt = HistoryTestFixtures.makeAttempt(
+            idSeed = "p-named",
+            scope = "PART",
+            partCode = "VAN_TU_LUAN",
+            partName = "Tự luận Ngữ văn",
+        )
+        assertEquals(
+            FormattedScopeDetail.Part("Tự luận Ngữ văn"),
+            HistoryRowFormat.resolveScopeDetail(partWithNameAttempt, subjects, AppLocale.VI),
+        )
+
+        val partWithBlankNameAttempt = HistoryTestFixtures.makeAttempt(
+            idSeed = "p-blank-name",
+            scope = "PART",
+            partCode = "TN_BAT_BUOC",
+            partName = "   ",
+        )
+        assertEquals(
+            FormattedScopeDetail.Part("TN_BAT_BUOC"),
+            HistoryRowFormat.resolveScopeDetail(partWithBlankNameAttempt, subjects, AppLocale.VI),
+        )
+
         val subjectAttempt = HistoryTestFixtures.makeAttempt(idSeed = "sub", scope = "SUBJECT", subjectCode = "TOAN")
         assertEquals(
             FormattedScopeDetail.Subject("Toán"),

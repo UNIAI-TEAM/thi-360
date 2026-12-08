@@ -72,6 +72,7 @@ final class ResultViewTests: XCTestCase {
 
         let noChoicesResult = try ResultTestFixtures.decodeResult(variant: "scored") { root in
             root.removeValue(forKey: "partCode")
+            root.removeValue(forKey: "partName")
             root.removeValue(forKey: "subjectCode")
             root.removeValue(forKey: "endReason")
             root["choices"] = [:]
@@ -95,6 +96,39 @@ final class ResultViewTests: XCTestCase {
         XCTAssertNil(sink2.nodes["result.info.subject"])
         XCTAssertNil(sink2.nodes["result.info.endReason"])
         XCTAssertTrue(sink2.nodes["result.info.choices"]?.label.contains("Không có") == true)
+    }
+
+    func testInfoCardDisplaysPartNameInsteadOfRawPartCode() throws {
+        let result = try ResultTestFixtures.decodeResult(variant: "scored") { root in
+            root["scope"] = "PART"
+            root["partCode"] = "VAN_TU_LUAN"
+            root["partName"] = "Tự luận Ngữ văn"
+            root["parts"] = []
+        }
+
+        let (sessionStore, _, _, _) = try SessionTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        )
+        let vm = ResultViewModel(attemptId: result.attemptId, repository: ResultRepository(apiClient: sessionStore.apiClient))
+        vm.setStateForTesting(loadState: .loaded(value: result, stale: false))
+
+        let (window, _, sink, _) = ResultViewTestHelper.host(
+            ResultView(
+                viewModel: vm,
+                locale: .vi,
+                onOpenReview: { _ in },
+                onContinueAttempt: { _ in },
+                onGoMyExams: {},
+                onGoHistory: {},
+                autoLoadOnAppear: false
+            ),
+            size: CGSize(width: 390, height: 1400)
+        )
+        defer { window.isHidden = true }
+
+        let partLabel = try XCTUnwrap(sink.nodes["result.info.part"]?.label)
+        XCTAssertTrue(partLabel.contains("Tự luận Ngữ văn"))
+        XCTAssertFalse(partLabel.contains("VAN_TU_LUAN"))
     }
 
     func testFaultBanners() throws {

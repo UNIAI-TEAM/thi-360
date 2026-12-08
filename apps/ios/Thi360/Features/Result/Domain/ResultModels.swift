@@ -266,6 +266,7 @@ struct AttemptResult: Equatable, Hashable, Sendable {
     let examKindCode: String?
     let scope: AttemptResultScope?
     let partCode: String?
+    let partName: String?
     let subjectCode: String?
     let attemptNo: Int?
     let state: AttemptResultState
@@ -297,6 +298,7 @@ struct AttemptResult: Equatable, Hashable, Sendable {
         self.examKindCode = Self.nonEmpty(dto.examKindCode)
         self.scope = AttemptResultScope(rawValue: dto.scope)
         self.partCode = Self.nonEmpty(dto.partCode)
+        self.partName = Self.nonEmpty(dto.partName)
         self.subjectCode = Self.nonEmpty(dto.subjectCode)
         self.attemptNo = dto.attemptNo.map(Int.init)
         self.state = AttemptResultState(contractState: dto.state)

@@ -2,9 +2,14 @@ package vn.unicom.thi360.exam.spi;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Read gate to what is published (TM 3, EX-1): for the storefront (commerce), bundles and the attempt module. It
@@ -25,6 +30,45 @@ public interface PublishedExamPort {
 
     /** One version as it was published; empty when the exam has no such version. */
     Optional<PublishedVersion> loadVersion(UUID examId, int versionNo);
+
+    /** Lookup key for batch version queries ({@code versionNo <= 0} falls back to the latest serving version). */
+    record VersionKey(UUID examId, int versionNo) { }
+
+    /**
+     * Batch-resolves the part names of {@code PART}-scope exam versions in structure order (joined by {@code ", "}),
+     * preferring the requested {@code versionNo > 0} and falling back to the latest serving version. Non-{@code PART}
+     * exams, missing versions, and versions without non-blank part names are omitted from the returned map.
+     */
+    default Map<VersionKey, String> loadPartNames(Collection<VersionKey> keys) {
+        if (keys == null || keys.isEmpty()) {
+            return Map.of();
+        }
+        Map<VersionKey, String> resolved = new LinkedHashMap<>();
+        for (VersionKey key : keys) {
+            if (key == null || key.examId() == null || resolved.containsKey(key)) {
+                continue;
+            }
+            Optional<PublishedVersion> versionOpt = key.versionNo() > 0
+                    ? loadVersion(key.examId(), key.versionNo())
+                    : Optional.empty();
+            PublishedVersion version = versionOpt
+                    .or(() -> findServing(key.examId()).map(ServingExam::version))
+                    .orElse(null);
+            if (version == null || !"PART".equals(version.scope()) || version.parts() == null || version.parts().isEmpty()) {
+                continue;
+            }
+            String joined = version.parts().stream()
+                    .sorted(Comparator.comparing(Part::order, Comparator.nullsLast(Comparator.naturalOrder())))
+                    .map(Part::name)
+                    .filter(name -> name != null && !name.isBlank())
+                    .map(String::trim)
+                    .collect(Collectors.joining(", "));
+            if (!joined.isEmpty()) {
+                resolved.put(key, joined);
+            }
+        }
+        return resolved;
+    }
 
     /**
      * The scoring sheet frozen with a version (UNI-3061): the effective rule of every block id of the snapshot and the

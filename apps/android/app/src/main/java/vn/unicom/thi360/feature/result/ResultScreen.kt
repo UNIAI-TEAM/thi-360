@@ -1063,8 +1063,10 @@ private fun ResultInfoCard(
         if (scopeLabel.isNotBlank()) {
             add(stringResource(R.string.result_info_scope) to scopeLabel)
         }
-        result.partCode?.takeIf { it.isNotBlank() }?.let { code ->
-            add(stringResource(R.string.result_info_part) to code)
+        val partLabel = result.partName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: result.partCode?.trim()?.takeIf { it.isNotEmpty() }
+        partLabel?.let { label ->
+            add(stringResource(R.string.result_info_part) to label)
         }
         result.subjectCode?.takeIf { it.isNotBlank() }?.let { code ->
             val label = ResultFormat.resolveCatalogLabel(code, subjects, locale)

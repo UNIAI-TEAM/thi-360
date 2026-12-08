@@ -55,6 +55,7 @@
       "name" : "Phần Tư duy định lượng",
       "scope" : "PART",
       "partCode" : "P1",
+      "partName" : "Toán học và Xử lí số liệu",
       "subjectName" : {
         "nameVi" : "Toán học",
         "nameEn" : "Mathematics"
@@ -88,6 +89,7 @@
       "name" : "Môn Ngữ văn",
       "scope" : "SUBJECT",
       "partCode" : null,
+      "partName" : null,
       "subjectName" : {
         "nameVi" : "Ngữ văn",
         "nameEn" : "Literature"

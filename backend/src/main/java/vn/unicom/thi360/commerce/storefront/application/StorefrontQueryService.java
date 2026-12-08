@@ -5,9 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -19,6 +21,7 @@ import vn.unicom.thi360.commerce.bundle.application.BundleCoverService;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.PriceResult;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.PricedProduct;
+import vn.unicom.thi360.commerce.storefront.api.BundleDetailItem;
 import vn.unicom.thi360.commerce.storefront.api.ProductCard;
 import vn.unicom.thi360.commerce.storefront.api.ProductDetail;
 import vn.unicom.thi360.commerce.storefront.api.StorefrontFilters;
@@ -223,7 +226,7 @@ public class StorefrontQueryService {
         if (stored.saleState() != SaleState.ON_SALE) {
             throw new NotFoundException(StorefrontErrorCodes.PRODUCT_NOT_FOUND, null);
         }
-        ProductDetail detail = read(stored.detail(), ProductDetail.class);
+        ProductDetail detail = enrichBundlePartNames(read(stored.detail(), ProductDetail.class));
         return detail.withPrice(prices.priceOf(
                 new PricedProduct(stored.examId(), stored.bundleId(), stored.examKindItemId(), stored.listPriceVnd())));
     }
@@ -296,6 +299,45 @@ public class StorefrontQueryService {
     private static int compareUuidUnsigned(UUID a, UUID b) {
         int msb = Long.compareUnsigned(a.getMostSignificantBits(), b.getMostSignificantBits());
         return msb != 0 ? msb : Long.compareUnsigned(a.getLeastSignificantBits(), b.getLeastSignificantBits());
+    }
+
+    private ProductDetail enrichBundlePartNames(ProductDetail detail) {
+        if (!"BUNDLE".equals(detail.productType()) || detail.items().isEmpty()) {
+            return detail;
+        }
+        Set<PublishedExamPort.VersionKey> keys = new LinkedHashSet<>();
+        for (BundleDetailItem item : detail.items()) {
+            if (needsPartNameLookup(item)) {
+                keys.add(new PublishedExamPort.VersionKey(item.examId(), item.versionNo()));
+            }
+        }
+        if (keys.isEmpty()) {
+            return detail;
+        }
+        Map<PublishedExamPort.VersionKey, String> resolvedByKey = port.loadPartNames(keys);
+        if (resolvedByKey == null || resolvedByKey.isEmpty()) {
+            return detail;
+        }
+        boolean changed = false;
+        List<BundleDetailItem> updated = new ArrayList<>(detail.items().size());
+        for (BundleDetailItem item : detail.items()) {
+            if (needsPartNameLookup(item)) {
+                String resolved = resolvedByKey.get(new PublishedExamPort.VersionKey(item.examId(), item.versionNo()));
+                if (resolved != null && !resolved.isBlank()) {
+                    updated.add(item.withPartName(resolved.trim()));
+                    changed = true;
+                    continue;
+                }
+            }
+            updated.add(item);
+        }
+        return changed ? detail.withItems(updated) : detail;
+    }
+
+    private static boolean needsPartNameLookup(BundleDetailItem item) {
+        return "PART".equals(item.scope())
+                && (item.partName() == null || item.partName().isBlank())
+                && item.examId() != null;
     }
 
     private <T> T read(String json, Class<T> type) {

@@ -156,13 +156,14 @@ enum HistoryRowFormat {
         }
 
         if rawScope == "PART",
-           let partCode = item.partCode?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !partCode.isEmpty
+           let partLabel = [item.partName, item.partCode]
+               .compactMap({ $0?.trimmingCharacters(in: .whitespacesAndNewlines) })
+               .first(where: { !$0.isEmpty })
         {
             let detail = MyExamsStrings.text(
                 "history.scopeDetails.PART",
                 locale: locale,
-                replacements: ["code": partCode],
+                replacements: ["code": partLabel],
                 bundle: bundle
             )
             return "\(scopeLabel) · \(detail)"

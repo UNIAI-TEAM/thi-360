@@ -4,14 +4,21 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import java.sql.Array;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -118,6 +125,92 @@ public class PublishedExamReader implements PublishedExamPort {
     public Optional<PublishedVersion> loadVersion(UUID examId, int versionNo) {
         return rows("WHERE v.exam_id = ? AND v.version_no = " + versionNo, examId).stream().findFirst()
                 .map(row -> version(examId, row));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<VersionKey, String> loadPartNames(Collection<VersionKey> keys) {
+        if (keys == null || keys.isEmpty()) {
+            return Map.of();
+        }
+        Set<UUID> examIds = new LinkedHashSet<>();
+        for (VersionKey key : keys) {
+            if (key != null && key.examId() != null) {
+                examIds.add(key.examId());
+            }
+        }
+        if (examIds.isEmpty()) {
+            return Map.of();
+        }
+
+        Map<UUID, Map<Integer, String>> partsByExamAndVersion = new HashMap<>(examIds.size() * 2);
+        Map<UUID, String> latestServingPartsByExam = new HashMap<>(examIds.size() * 2);
+        UUID[] idArray = examIds.toArray(UUID[]::new);
+
+        jdbc.query(
+                "SELECT v.exam_id, v.version_no, v.state, e.status, v.parts::text "
+                        + "FROM exam.exam_version v "
+                        + "JOIN exam.exam e ON e.id = v.exam_id "
+                        + "WHERE v.exam_id = ANY(?) AND v.config->>'scope' = 'PART' "
+                        + "ORDER BY v.exam_id, v.version_no DESC",
+                ps -> {
+                    Array sqlArray = ps.getConnection().createArrayOf("uuid", idArray);
+                    ps.setArray(1, sqlArray);
+                },
+                rs -> {
+                    UUID examId = rs.getObject(1, UUID.class);
+                    int versionNo = rs.getInt(2);
+                    String state = rs.getString(3);
+                    String examStatus = rs.getString(4);
+                    String partsJson = rs.getString(5);
+                    if (examId == null || partsJson == null) {
+                        return;
+                    }
+                    partsByExamAndVersion
+                            .computeIfAbsent(examId, ignored -> new HashMap<>())
+                            .put(versionNo, partsJson);
+                    if ("SERVING".equals(state) && !"DRAFT".equals(examStatus)) {
+                        latestServingPartsByExam.putIfAbsent(examId, partsJson);
+                    }
+                });
+
+        Map<VersionKey, String> resolved = new LinkedHashMap<>();
+        Map<String, String> parsedCache = new HashMap<>();
+        for (VersionKey key : keys) {
+            if (key == null || key.examId() == null || resolved.containsKey(key)) {
+                continue;
+            }
+            Map<Integer, String> byVersion = partsByExamAndVersion.get(key.examId());
+            String partsJson = key.versionNo() > 0 && byVersion != null ? byVersion.get(key.versionNo()) : null;
+            if (partsJson == null) {
+                partsJson = latestServingPartsByExam.get(key.examId());
+            }
+            if (partsJson == null) {
+                continue;
+            }
+            String partName = parsedCache.computeIfAbsent(partsJson, this::extractPartNamesFromSnapshot);
+            if (!partName.isEmpty()) {
+                resolved.put(key, partName);
+            }
+        }
+        return resolved;
+    }
+
+    private String extractPartNamesFromSnapshot(String partsJson) {
+        JsonNode parts = json(partsJson).path("parts");
+        if (!parts.isArray() || parts.isEmpty()) {
+            return "";
+        }
+        record OrderedPartName(Integer order, String name) { }
+        List<OrderedPartName> ordered = new ArrayList<>(parts.size());
+        for (JsonNode part : parts) {
+            String name = text(part, "name");
+            if (name != null && !name.isBlank()) {
+                ordered.add(new OrderedPartName(integer(part, "order"), name.trim()));
+            }
+        }
+        ordered.sort(Comparator.comparing(OrderedPartName::order, Comparator.nullsLast(Comparator.naturalOrder())));
+        return ordered.stream().map(OrderedPartName::name).collect(Collectors.joining(", "));
     }
 
     /**

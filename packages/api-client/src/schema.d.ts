@@ -5338,6 +5338,7 @@ export interface components {
             gradedAt?: string;
             maxScore?: number;
             partCode?: string;
+            partName?: string;
             practiceScoring?: string;
             rawScore?: number;
             regrading?: boolean;
@@ -5534,6 +5535,7 @@ export interface components {
              */
             officialRevisionId?: string;
             partCode?: string;
+            partName?: string;
             parts?: components["schemas"]["AttemptResultPart"][];
             pendingReviewLabel?: string;
             /** @description Ghi chú cố định dưới điểm luyện tập V-ACT (BS §3) */
@@ -6370,6 +6372,7 @@ export interface components {
             maxPoints?: components["schemas"]["DecimalRange"] | null;
             name: string;
             partCode?: string | null;
+            partName?: string | null;
             questionCount?: components["schemas"]["IntRange"] | null;
             /** @description SCORE, SCORE_AND_ANSWERS hoặc FULL_SOLUTION */
             resultView?: string | null;

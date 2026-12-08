@@ -685,4 +685,74 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
       onlineManager.setOnline(true);
     }
   });
+
+  it("UNI-1787: lịch sử lượt thi hiện tên phần thi (partName) thay cho mã phần thô ở vi/en và dự phòng partCode", async () => {
+    const partWithName = makeItem({
+      attemptId: "att-bca-part",
+      examName: "BCA Đề luyện phần 1",
+      examKindCode: "BCA",
+      scope: "PART",
+      partCode: "VAN_TU_LUAN",
+      partName: "Tự luận Ngữ văn",
+    });
+    const partFallback = makeItem({
+      attemptId: "att-legacy-part",
+      examName: "Đề phần cũ",
+      examKindCode: "BCA",
+      scope: "PART",
+      partCode: "TN_TU_CHON",
+      partName: undefined,
+    });
+
+    const viView = renderWithProviders(
+      <AttemptHistoryView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadHistory={async () => ({ items: [partWithName, partFallback], page: 0, size: 20, totalItems: 2, totalPages: 1 })}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+    );
+
+    const partNameNode = await screen.findByText("Tự luận Ngữ văn");
+    expect(partNameNode).toHaveAttribute("data-exam-content");
+    expect(partNameNode.parentElement).toHaveTextContent("Phần Tự luận Ngữ văn");
+    expect(screen.queryByText(/VAN_TU_LUAN/)).toBeNull();
+    expect(screen.getByText("TN_TU_CHON").parentElement).toHaveTextContent("Phần TN_TU_CHON");
+    viView.unmount();
+
+    const enView = renderWithProviders(
+      <AttemptHistoryView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadHistory={async () => ({ items: [partWithName], page: 0, size: 20, totalItems: 1, totalPages: 1 })}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+      { locale: "en", messages: enMessages },
+    );
+
+    const enPartNameNode = await screen.findByText("Tự luận Ngữ văn");
+    expect(enPartNameNode).toHaveAttribute("data-exam-content");
+    expect(enPartNameNode.parentElement).toHaveTextContent("Section Tự luận Ngữ văn");
+    expect(screen.queryByText(/VAN_TU_LUAN/)).toBeNull();
+    enView.unmount();
+
+    // Chế độ thẻ màn hẹp (360px): bọc trong 1 span để Chip inline-flex không tách gap-2 giữa "Phần" và tên phần, và cho phép xuống dòng
+    installContainerWidth(PHONE_CONTENT_WIDTH);
+    const cardView = renderWithProviders(
+      <AttemptHistoryView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadHistory={async () => ({ items: [partWithName], page: 0, size: 20, totalItems: 1, totalPages: 1 })}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+    );
+    const cardPartName = await screen.findByText("Tự luận Ngữ văn");
+    expect(cardPartName).toHaveAttribute("data-exam-content");
+    const chip = cardPartName.closest('[data-variant="tag"]');
+    expect(chip).not.toBeNull();
+    expect(chip).toHaveClass("max-w-full", "whitespace-normal");
+    expect(chip?.children).toHaveLength(1);
+    expect(chip).toHaveTextContent("Bài thi theo phần · Phần Tự luận Ngữ văn");
+    cardView.unmount();
+  });
 });

@@ -10,6 +10,7 @@ public record BundleDetailItem(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
         @Schema(description = "PART hoặc SUBJECT", requiredMode = Schema.RequiredMode.REQUIRED) String scope,
         @Schema(types = {"string", "null"}) String partCode,
+        @Schema(types = {"string", "null"}) String partName,
         @Schema(nullable = true) LocalizedName subjectName,
         @Schema(description = "STANDARD hoặc REVIEW", requiredMode = Schema.RequiredMode.REQUIRED) String buildMode,
         @Schema(nullable = true) IntRange questionCount,
@@ -34,7 +35,12 @@ public record BundleDetailItem(
             int attemptsGranted,
             DetailBenefits benefits,
             String resultView) {
-        this(examId, code, name, scope, partCode, subjectName, buildMode, questionCount, durationMinutes, maxPoints,
-                attemptsGranted, benefits, resultView, 1);
+        this(examId, code, name, scope, partCode, null, subjectName, buildMode, questionCount, durationMinutes,
+                maxPoints, attemptsGranted, benefits, resultView, 1);
+    }
+
+    public BundleDetailItem withPartName(String resolvedPartName) {
+        return new BundleDetailItem(examId, code, name, scope, partCode, resolvedPartName, subjectName, buildMode,
+                questionCount, durationMinutes, maxPoints, attemptsGranted, benefits, resultView, versionNo);
     }
 }
