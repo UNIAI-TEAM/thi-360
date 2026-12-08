@@ -20,6 +20,16 @@ it("switches status from a paged filtered queue without carrying its old cursor"
   expect(nav.replace).toHaveBeenCalledWith("/support?category=ORDER&state=IN_PROGRESS",{scroll:false});
 });
 
+it("applies the filter form on the client without a full page load and without empty fields",async()=>{
+  nav.search="state=NEW&cursor=old-page";
+  nav.replace.mockClear();
+  vi.spyOn(api,"searchSupportQueue").mockResolvedValue({items:[],total:0});
+  renderWithProviders(<Queue/>);
+  fireEvent.change(await screen.findByLabelText("Mã phiếu"),{target:{value:" T-42 "}});
+  fireEvent.click(screen.getByRole("button",{name:"Áp dụng"}));
+  expect(nav.replace).toHaveBeenCalledWith("/support?code=T-42&state=NEW&assigneeRealm=APP",{scroll:false});
+});
+
 it.each([320,1100])("shows who owns and handles each ticket at a container width of %i", async width => {
   nav.search="";
   vi.spyOn(HTMLElement.prototype,"getBoundingClientRect").mockReturnValue(new DOMRect(0,0,width,100));

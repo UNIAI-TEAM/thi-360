@@ -10,7 +10,8 @@ import { Back } from "./shared";
 import { SESSION_QUERY_KEY } from "@/features/session/api";
 import { act } from "@testing-library/react";
 import { fireEvent } from "@testing-library/react";
-const mocks = vi.hoisted(() => ({ list: vi.fn(), session: vi.fn() }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), session: vi.fn(), push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock("@thi360/api-client", async (importActual) => ({
   ...(await importActual<typeof import("@thi360/api-client")>()),
   listAuditEvents: mocks.list,
@@ -85,6 +86,14 @@ it("carries a verified source through pagination and GET form submission", async
   expect(
     new FormData(second.container.querySelector("form")!).get("returnTo"),
   ).toBe(source);
+  // Find navigates on the client (no full page load) and drops empty fields from the URL.
+  mocks.push.mockClear();
+  fireEvent.submit(second.container.querySelector("form")!);
+  expect(mocks.push).toHaveBeenCalledTimes(1);
+  const pushed = new URL(mocks.push.mock.calls[0]![0] as string, location.origin);
+  expect(pushed.pathname).toBe("/audit");
+  expect(pushed.searchParams.get("returnTo")).toBe(source);
+  expect([...pushed.searchParams.values()].every((value) => value !== "")).toBe(true);
   ref.mockRestore();
   history.replaceState(null, "", "/");
   sessionStorage.clear();

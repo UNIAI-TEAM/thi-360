@@ -3,7 +3,7 @@ import {useQuery} from "@tanstack/react-query";
 import {searchSupportQueue} from "@thi360/api-client";
 import {Button, Card, Checkbox, EmptyState, ListCard, PageHeader, StatusChip, Table, type TableProps} from "@thi360/ui";
 import {StatusFilterTabs} from "@/components/list-filter/status-filter-tabs";
-import {FilterInput,QuerySelect} from "@/components/list-filter/filter-fields";
+import {FilterInput,QuerySelect,formQuery} from "@/components/list-filter/filter-fields";
 import {FILTER_FORM,FILTER_TOGGLES} from "@/features/users/components/list-filters";
 import {useRouter,useSearchParams} from "next/navigation";
 import {ArrowRight, Inbox, SlidersHorizontal} from "lucide-react";
@@ -57,9 +57,9 @@ function QueueRows({items,filters,t}:{items:Item[];filters:string;t:Desk["t"]}){
        {label:t("assignee"),value:who(row,t)},{label:t("received"),value:received(row,t)}]}/>}}/>;
 }
 
-function QueueFilters({params,state,t}:{params:URLSearchParams;state:string|null;t:Desk["t"]}){
+function QueueFilters({params,state,t,onApply}:{params:URLSearchParams;state:string|null;t:Desk["t"];onApply:(query:URLSearchParams)=>void}){
  const [expanded,setExpanded]=useState(()=>["accountId","assigneeId","from","until","oldestFirst"].some(k=>Boolean(params.get(k))));
- return ( <form action="/support" className="space-y-3">
+ return ( <form action="/support" className="space-y-3" onSubmit={e=>{e.preventDefault();onApply(formQuery(e.currentTarget));}}>
  {state&&<input type="hidden" name="state" value={state}/>}
  <div className="flex flex-wrap items-end gap-3">
  <div className="min-w-0 w-full @lg:w-72"><FilterInput placeholder={t("codePlaceholder")} label={t("code")} name="code" search defaultValue={params.get("code")??""}/></div>
@@ -92,7 +92,7 @@ export function Queue(){
  <Card padding="md" className="@container space-y-3">
  <StatusFilterTabs legend={t("state")} value={state} options={[{value:null,label:t("all")},...states.map(v=>({value:v,label:t(v)}))]}
    onChange={v=>{const p=new URLSearchParams(filters);p.delete("cursor");if(v)p.set("state",v);else p.delete("state");router.replace(listHref(p.toString()),{scroll:false});}}/>
- <QueueFilters key={filters} params={params} state={state} t={t}/></Card>
+ <QueueFilters key={filters} params={params} state={state} t={t} onApply={q=>router.replace(listHref(q.toString()),{scroll:false})}/></Card>
  {!items||(query.isError&&denied(query.error))?<Notice desk={desk} error={query.error} reload={()=>void query.refetch()}/>:<>
  {query.isError&&<Notice desk={desk} error={query.error} reload={()=>void query.refetch()}/>}
  <Card role="region" aria-label={t("resultsTitle")} padding="none" className="overflow-hidden">

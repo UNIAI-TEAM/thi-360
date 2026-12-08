@@ -4,6 +4,15 @@ import { FormField, Input, Select } from "@thi360/ui";
 import { useState, type ComponentProps } from "react";
 import { FILTER_SEARCH, FILTER_SELECT } from "@/features/users/components/list-filters";
 
+/** Non-empty fields of a GET filter form, for a client-side navigation instead of a full page load. */
+export function formQuery(form: HTMLFormElement): URLSearchParams {
+  const query = new URLSearchParams();
+  for (const [key, value] of new FormData(form)) {
+    if (typeof value === "string" && value.trim()) query.append(key, value.trim());
+  }
+  return query;
+}
+
 export function FilterInput({label, search, ...props}: ComponentProps<typeof Input> & {label:string; search?:boolean}) {
   return <FormField label={label} className={search ? FILTER_SEARCH : FILTER_SELECT+" @3xl:min-w-36"}>
     {field => <Input {...props} {...field} />}

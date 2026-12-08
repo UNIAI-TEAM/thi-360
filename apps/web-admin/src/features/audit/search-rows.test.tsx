@@ -6,6 +6,7 @@ import en from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
 import { Search } from "./search";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("./shared", async (original) => ({
   ...(await original<typeof import("./shared")>()),
   Gate: ({ children }: { children: (scope: string) => ReactNode }) => children("reader"),

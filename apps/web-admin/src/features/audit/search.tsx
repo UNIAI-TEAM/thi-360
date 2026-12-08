@@ -15,11 +15,13 @@ import {
   Table,
   type TableProps,
 } from "@thi360/ui";
-import { History } from "lucide-react";
+import { ChevronDown, ChevronUp, History, SlidersHorizontal } from "lucide-react";
+import Link from "next/link";
 import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
-import { FilterInput, QuerySelect } from "@/components/list-filter/filter-fields";
+import { FilterInput, QuerySelect, formQuery } from "@/components/list-filter/filter-fields";
+import { useRouter } from "next/navigation";
 import { FILTER_FORM } from "@/features/users/components/list-filters";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserApiClient } from "@/lib/api/client";
 import {
   resolveAuditActionLabel,
@@ -265,6 +267,7 @@ function Results({ scope, search }: { scope: string; search: string }) {
     format = useFormatter(),
     params = new URLSearchParams(search),
     q = readFilters(params);
+  const router = useRouter();
   const source = useReturnPath(params.get("returnTo"), scope);
   const result = useQuery({
     queryKey: ["journal", scope, "list", q],
@@ -279,6 +282,7 @@ function Results({ scope, search }: { scope: string; search: string }) {
   };
   const outcome = q?.outcome ?? null;
   const otherFields = fields.filter((k) => k !== "targetId" && k !== "action");
+  const [moreOpen, setMoreOpen] = useState(() => otherFields.some((k) => Boolean(params.get(k))));
   const reset = source ? "/audit?" + new URLSearchParams({ returnTo: source }) : "/audit";
   if (
     result.isError &&
@@ -321,10 +325,18 @@ function Results({ scope, search }: { scope: string; search: string }) {
             if (source) next.set("returnTo", source);
             if (value) next.set("outcome", value);
             else next.delete("outcome");
-            location.assign("/audit?" + next);
+            router.push("/audit?" + next, { scroll: false });
           }}
         />
-        <form key={search} action="/audit" className="space-y-3">
+        <form
+          key={search}
+          action="/audit"
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            router.push("/audit?" + formQuery(event.currentTarget), { scroll: false });
+          }}
+        >
           {source && <input type="hidden" name="returnTo" value={source} />}
           {outcome && <input type="hidden" name="outcome" value={outcome} />}
           <div className={FILTER_FORM}>
@@ -353,17 +365,24 @@ function Results({ scope, search }: { scope: string; search: string }) {
             />
             <div className="col-span-full flex flex-wrap items-center gap-2">
               <Button type="submit">{t("find")}</Button>
+              <Button
+                type="button"
+                variant="secondary"
+                aria-expanded={moreOpen}
+                aria-controls="audit-filter-options"
+                onClick={() => setMoreOpen((open) => !open)}
+              >
+                <SlidersHorizontal aria-hidden="true" />
+                {t("moreFilters")}
+                {moreOpen ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+              </Button>
               <Button asChild variant="secondary">
-                <a href={reset}>{t("clearFilters")}</a>
+                <Link href={reset} scroll={false}>{t("clearFilters")}</Link>
               </Button>
             </div>
           </div>
-          <details
-            open={otherFields.some((k) => Boolean(params.get(k)))}
-            className="border-t border-border pt-3"
-          >
-            <summary className="cursor-pointer text-label font-medium">{t("moreFilters")}</summary>
-            <div className={FILTER_FORM + " mt-3"}>
+          <div id="audit-filter-options" hidden={!moreOpen} className="border-t border-border pt-3">
+            <div className={FILTER_FORM}>
               {otherFields.map((k) => {
                 const day = k === "from" || k === "to";
                 return (
@@ -377,7 +396,7 @@ function Results({ scope, search }: { scope: string; search: string }) {
                 );
               })}
             </div>
-          </details>
+          </div>
         </form>
       </Card>
       {!q ? (
