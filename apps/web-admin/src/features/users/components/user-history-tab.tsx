@@ -18,39 +18,7 @@ import { useCallback, useMemo, useState } from "react";
 import { type AuditEvent, type UsersApiDeps, USERS_QUERY_KEYS } from "../api";
 import { formatUserDateTime } from "../utils";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
-
-const KNOWN_AUDIT_ACTIONS: Record<string, true> = {
-  AUTHZ_BULK_APPLIED: true,
-  BUNDLE_COVER_UPLOADED: true,
-  BUNDLE_CREATED: true,
-  BUNDLE_DISCONTINUED: true,
-  BUNDLE_PUBLISHED: true,
-  BUNDLE_UPDATED: true,
-  CLASS_MEMBER_ADDED: true,
-  CLASS_MEMBER_REMOVED: true,
-  CLASS_MEMBER_TRANSFERRED: true,
-  ENTITLEMENT_REVOKED: true,
-  LOGIN: true,
-  LOGIN_FAILED: true,
-  LOGOUT: true,
-  ORDER_FULFILLED_MANUALLY: true,
-  PASSWORD_CHANGED: true,
-  PAYMENT_LATE_SUCCESS_ACCEPTED: true,
-  PAYMENT_LATE_SUCCESS_REJECTED: true,
-  REFUND_FAILED: true,
-  REFUND_RECORDED_MANUALLY: true,
-  REFUND_REQUESTED: true,
-  REFUND_SUCCEEDED: true,
-  SESSION_REVOKED: true,
-  USER_ACTIVATED: true,
-  USER_CREATED: true,
-  USER_DEACTIVATED: true,
-  USER_DELETED: true,
-  USER_PASSWORD_RESET: true,
-  USER_PERMISSIONS_CHANGED: true,
-  USER_ROLES_CHANGED: true,
-  USER_UPDATED: true,
-};
+import { resolveAuditActionLabel, useAuditActionLabels } from "@/lib/audit-labels";
 
 const PAGE_SIZE = 20;
 
@@ -80,10 +48,12 @@ export function UserHistoryTab({ userId, listUserAuditEvents }: UserHistoryTabPr
     placeholderData: keepPreviousWhileSameScope(USERS_QUERY_KEYS.audit(userId, queryParams)),
   });
 
-  /** Tên hành động hiển thị; mã lạ (sự kiện mới chưa có bản dịch) hiện nguyên mã. */
+  const actionLabels = useAuditActionLabels();
+
+  /** Tên hành động hiển thị từ nguồn dùng chung; mã lạ dự phòng dạng dễ đọc. */
   const actionLabel = useCallback(
-    (action: string) => (Object.hasOwn(KNOWN_AUDIT_ACTIONS, action) ? t(`auditActions.${action}`) : action),
-    [t],
+    (action: string) => resolveAuditActionLabel(action, actionLabels),
+    [actionLabels],
   );
 
   const columns = useMemo<ColumnDef<AuditEvent>[]>(

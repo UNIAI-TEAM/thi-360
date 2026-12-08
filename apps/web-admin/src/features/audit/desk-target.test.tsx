@@ -111,7 +111,7 @@ it("opens exact DESK filters and discards visible rows and total on live permiss
       <Search search="targetType=ATTEMPT&targetId=attempt" />
     </QueryClientProvider>,
   );
-  const link = await screen.findByRole("link", { name: "REQUEST_SENT" });
+  const link = await screen.findByRole("link", { name: "Request sent" });
   expect(link.getAttribute("href")).toContain("targetId=attempt");
   expect(mocks.list.mock.calls[0]?.[1]).toMatchObject({
     targetType: "ATTEMPT",

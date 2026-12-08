@@ -1,37 +1,25 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Select } from "@thi360/ui";
-import { useLocale, useTranslations, type AbstractIntlMessages } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { createBrowserApiClient } from "@/lib/api/client";
+import { resolveAuditActionLabel, useAuditActionLabels } from "@/lib/audit-labels";
 import { ApiStatusError } from "@/lib/api/query-client";
 import { vnDateStartToIso } from "@/features/orders/format";
 import { JournalEntry } from "./journal-entry";
 import s from "./operations-side.module.css";
 
-// Dotted audit codes such as EXAM.CREATE are nested keys in next-intl catalogs.
-function addActions(labels: Map<string, string>, messages: AbstractIntlMessages, prefix = "") {
-  for (const [key, value] of Object.entries(messages)) {
-    if (key === "UNKNOWN_ACTION") continue;
-    if (typeof value === "string") labels.set(prefix + key, value);
-    else addActions(labels, value, prefix + key + ".");
-  }
-}
-
 export function ShiftJournal({ today, permissions }: { today: string; permissions: ReadonlySet<string> }) {
   const t = useTranslations("opsDashboard"),
     common = useTranslations("common"),
-    messages = useTranslations(),
     locale = useLocale();
-  const { actions, options } = useMemo(() => {
-    const actions = new Map<string, string>();
-    for (const group of ["catalog.auditActions", "orders.auditActions", "users.auditActions", "opsDashboard.actions"]) {
-      addActions(actions, messages.raw(group));
-    }
-    const options = Array.from(actions, ([value, label]) => ({ value, label }))
+  const actions = useAuditActionLabels();
+  const options = useMemo(() => {
+    const sorted = Array.from(actions, ([value, label]) => ({ value, label }))
       .sort((a, b) => a.label.localeCompare(b.label, locale));
-    return { actions, options: [{ value: "all", label: t("allActions") }, ...options] };
-  }, [locale, messages, t]);
+    return [{ value: "all", label: t("allActions") }, ...sorted];
+  }, [actions, locale, t]);
   const [page, setPage] = useState(0),
     [action, filter] = useState("");
   const query = useQuery({
@@ -75,7 +63,7 @@ export function ShiftJournal({ today, permissions }: { today: string; permission
           <ol className={s.timeline}>
             {query.data.items.map((event) => (
               <JournalEntry key={event.id} event={event} permissions={permissions}
-                actionLabel={actions.get(event.action) ?? t("otherActivity")} />
+                actionLabel={resolveAuditActionLabel(event.action, actions, t("otherActivity"))} />
             ))}
           </ol>
           {(page > 0 || page + 1 < query.data.totalPages) && (

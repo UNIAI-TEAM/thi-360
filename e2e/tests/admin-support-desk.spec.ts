@@ -148,10 +148,12 @@ if(process.env.DESK_BROWSER_CASE) test("transfer removes the open ticket from th
     await expect(record).toContainText(item.accountId);
     await expect(record).toContainText(item.assignee?.id??(locale==="vi"?"Chưa giao":"Unassigned"));
     await expect(record.locator("time")).toHaveAttribute("datetime",item.receivedAt);
-    const localTime=new Intl.DateTimeFormat(locale==="vi"?"vi-VN":"en",{
-      timeZone:"Asia/Ho_Chi_Minh",timeZoneName:"longOffset",year:"numeric",month:"2-digit",day:"2-digit",
+    // "HH:mm:ss dd/MM/yyyy" theo giờ Việt Nam, không kèm GMT, giống nhau ở vi và en.
+    const p=Object.fromEntries(new Intl.DateTimeFormat("en-GB",{
+      timeZone:"Asia/Ho_Chi_Minh",year:"numeric",month:"2-digit",day:"2-digit",
       hourCycle:"h23",hour:"2-digit",minute:"2-digit",second:"2-digit",
-    }).format(new Date(item.receivedAt));
+    }).formatToParts(new Date(item.receivedAt)).map(x=>[x.type,x.value]));
+    const localTime=`${p.hour==="24"?"00":p.hour}:${p.minute}:${p.second} ${p.day}/${p.month}/${p.year}`;
     await expect(record.locator("time")).toHaveText(localTime);
     const stateLabels=locale==="vi"?{NEW:"Mới",IN_PROGRESS:"Đang xử lý",RESOLVED:"Đã đóng"}:{NEW:"New",IN_PROGRESS:"In progress",RESOLVED:"Resolved"};
     expect(Object.keys(stateLabels)).toContain(item.state);
