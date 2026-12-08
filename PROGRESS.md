@@ -1,8 +1,13 @@
 # PROGRESS — Thi 360
 
+**08/12 · UNI-3083 local.** Đã đồng bộ origin/develop d1cbb106e, giữ sửa đổi báo cáo. Localhost:3001/reports chạy với backend :8080 và trang đăng nhập :3000. Đã cấp quyền xem/xuất và bốn nhóm báo cáo cho sys.admin ở DB dev mới. Chrome đăng nhập 200, áp dụng bộ lọc tạo snapshot 200 và mở được hộp Xuất CSV.
+
 **08/12 · UNI-3084.** Bảng Hỗ trợ dùng cùng khung kết quả với Bài thi, bộ lọc thường dùng cùng hàng; nhóm Vận hành dùng icon Workflow. Edge đã kiểm icon, mở bộ lọc nâng cao, lọc 3 phiếu chưa giao và khung 375 px không tràn ngang.
 
 **08/12 · UNI-3084.** Làm lại hàng chờ Hỗ trợ quản trị: nhóm loại phiếu với mã phiếu, ưu tiên trạng thái, đặt bộ lọc nâng cao trước nút Áp dụng và dùng trạng thái trống chung. Vitest hàng chờ và bộ lọc: 11/11 đạt. Đã dựng preview local với dữ liệu mẫu; Edge hiển thị 9 phiếu, chọn Mới còn 3.
+**08/12 · UNI-3083, sửa theo ảnh mẫu.** Gộp tab nhóm và bộ lọc vào một Card như Ngân hàng câu hỏi; Bộ lọc khác mở ngay dưới hàng chính. Vitest báo cáo 20/20. Chrome dùng dữ liệu mẫu ở 1530/320 px: đã kiểm mở/đóng, không tràn trang và chụp ảnh mới.
+
+**08/12 · UNI-3083.** Làm lại màn báo cáo, giải thích chỉ số bằng tiếng Việt/Anh và đặt Xuất CSV ở đầu kết quả. 20/20 Vitest; TypeScript và ESLint đạt. Chrome dùng dữ liệu mẫu: 320/1280 px không tràn ngang, mở/đóng hộp xuất trả focus đúng nút. Chưa triển khai.
 
 **08/12 · UNI-3010/3032/3038.** Kiểm Android và bộ chọn iOS: 23/23 ca JVM, 7/7 ca trên Pixel và 2/2 đối chứng bộ chọn iOS đạt. Đã sửa tên Thi360 trên cả hai ngôn ngữ và kiểm thao tác mở kết quả rồi Back về đúng bộ lọc Lịch sử. Hai đối chứng iOS là phép kiểm chọn lớp, không thay kết quả XCTest. Màn trong Duo và kết quả CI cuối vẫn đang chờ.
 

@@ -17,7 +17,7 @@ function Grid({
   const heading=useId();
   const columns:TableProps<GridRow>["columns"]=heads.map((header,i)=>({id:String(i),header,cell:gridCell}));
   return <section className="min-w-0">
-    <h3 id={heading} className="py-3 text-h3 font-semibold">{title}</h3>
+    <h3 id={heading} className="pb-2 pt-3 text-h3 font-semibold">{title}</h3>
     <Table aria-label={title} aria-labelledby={heading} columns={columns}
       data={rows.map((cells,i)=>({id:String(i),cells}))} getRowId={row=>row.id} empty={null}
       className="[&_td]:align-top [&_td]:wrap-anywhere"
@@ -58,6 +58,7 @@ export function MetricTable({
               return [
                 reconcileHref && d.key ? (
                   <Link
+                    className="font-medium text-primary-text underline underline-offset-4"
                     id={"metric-" + d.key}
                     href={
                       reconcileHref + "&metric=" + encodeURIComponent(d.key)
@@ -70,7 +71,7 @@ export function MetricTable({
                 ),
                 <div key="measure">
                   {numeric && m.value != null && (
-                    <strong>
+                    <strong className="text-h3 tabular-nums">
                       {new Intl.NumberFormat(
                         locale,
                         d.unit === "VND"
@@ -79,44 +80,27 @@ export function MetricTable({
                       ).format(m.value)}{" "}
                     </strong>
                   )}
-                  {t(d.group === "AI" && m?.availability === "SOURCE_UNAVAILABLE"
+                  {m?.availability !== "DATA" && t(d.group === "AI" && m?.availability === "SOURCE_UNAVAILABLE"
                     ? "aiSourceUnavailable" : m?.availability ?? "unavailable")}
-                  {m?.reason && !(d.group === "AI" && m.reason === "AI_TASK") && <p>{t(m.reason)}</p>}
+                  {m?.reason && !numeric && !(d.group === "AI" && m.reason === "AI_TASK") && <p>{t(m.reason)}</p>}
                   {m?.observed && (
                     <p>
                       {t("observed")}:{" "}
                       {Object.entries({ ...m.observed, ...m.observed.outcomes })
                         .filter(([, v]) => typeof v === "number")
-                        .map(([k, v]) => k + ": " + v)
+                        .map(([k, v]) => t(k) + ": " + new Intl.NumberFormat(locale).format(Number(v)))
                         .join(" · ")}
                     </p>
                   )}
                   {numeric &&
                     m.distribution?.map((b, i) => (
                       <p key={i}>
-                        {[b.method, b.scaleRef, b.rawMax, b.scaleMax].join(
-                          " / ",
-                        )}
-                        :{" "}
-                        {b.buckets
-                          ?.map((v) => v.display + " → " + v.attempts)
-                          .join(" · ")}
+                        {t("scoreScale")} {i + 1} ({t("maximum")}: {b.scaleMax ?? b.rawMax}):{" "}
+                        {b.buckets?.map(v => v.display + " " + t("points") + ": " + v.attempts + " " + t("attempts")).join(" · ")}
                       </p>
                     ))}
                 </div>,
-                <details key="definition">
-                  <summary>
-                    {d.unit} · {d.dateField}
-                  </summary>
-                  {[d.distinctKey, d.formula, d.exclusion, d.ruleVersion].join(
-                    " · ",
-                  )}
-                  {d.denominator && (
-                    <p>
-                      {t("denominator")}: {d.denominator}
-                    </p>
-                  )}
-                </details>,
+                t("help_" + d.key),
               ];
             })}
         />

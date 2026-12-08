@@ -6,9 +6,9 @@ export type Filter = Schema["ReportFilter"];
 export type Group = NonNullable<Filter["group"]>;
 export type Mode = "totals" | "cash" | "received" | "resolved";
 export type T = (key: string) => string;
-/** Wraps the `reports` translator so a server code without a label shows as the code itself. */
+/** Wraps the `reports` translator so a server code without a label has a readable fallback. */
 export function reportLabels(tr: { (key: string): string; has(key: string): boolean }): T {
-  return (key) => (tr.has(key) ? tr(key) : key);
+  return (key) => (tr.has(key) ? tr(key) : tr("unspecified"));
 }
 export function failure(e: unknown) {
   if (e instanceof api.ReportHttpError) {

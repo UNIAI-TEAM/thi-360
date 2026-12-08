@@ -1,9 +1,10 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useId, useState, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getReportDictionary } from "@thi360/api-client";
-import { Button, Card, DetailHeader, NavTabs, NavTab, PageHeader } from "@thi360/ui";
+import { Button, Card, EmptyState, DetailHeader, NavTabs, NavTab, PageHeader } from "@thi360/ui";
 import { useLocale, useTranslations } from "next-intl";
+import { ChartColumn, ChevronDown, ChevronUp, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useSession } from "@/features/session/session-provider";
@@ -111,6 +112,8 @@ function BoardContent({
   );
   const [draftFrom, setFrom] = useState<string>(),
     [draftTo, setTo] = useState<string>();
+  const advancedId = useId();
+  const [advancedOpen,setAdvancedOpen] = useState(false);
   const [drafts, setDrafts] = useState<Partial<Record<Group,GroupDraft>>>({});
   const [busy, setBusy] = useState(false),
     [issue, setIssue] = useState("");
@@ -233,15 +236,16 @@ function BoardContent({
     <section className="flex w-full min-w-0 flex-col gap-5 text-text">
       {reconcile ? <DetailHeader title={t("details")} linkComponent={ReturnLink}
         back={{label:t("back"),href:url+(returnMetric ? "#metric-"+returnMetric : "#report-result")}}/>
-        : <PageHeader title={t("title")}/>}
-      {!reconcile && groups.length>0 && <NavTabs aria-label={t("group")}>
-        {groups.map(g=><NavTab key={g} asChild current={g===group}><Link scroll={false}
-          href={url+(snapshot ? "&" : "?")+"group="+encodeURIComponent(g)}>{t(g)}</Link></NavTab>)}
-      </NavTabs>}
-      {!reconcile && requestedGroup!==null && dict.isSuccess && !group && <p role="alert">{t("denied")}</p>}
+        : <PageHeader title={t("title")} description={t("intro")}/>}
       {!reconcile && (
         <Card padding="md" className="@container">
-          <form className="space-y-3" onSubmit={event=>{event.preventDefault();void applyDraft();}}>
+          <form aria-label={t("filters")} className="flex flex-col gap-3" onSubmit={event=>{event.preventDefault();void applyDraft();}}>
+            {groups.length > 0 && <NavTabs aria-label={t("group")} className="w-fit max-w-full rounded-lg bg-subtle p-1 [&_ul]:m-0 [&_ul]:flex-wrap [&_ul]:overflow-visible [&_ul]:p-0">
+              {groups.map(g => <NavTab key={g} asChild current={g===group} className="px-3.5 aria-[current=page]:bg-surface aria-[current=page]:shadow-sm">
+                <Link scroll={false} href={url+(snapshot ? "&" : "?")+"group="+encodeURIComponent(g)}>{t(g)}</Link>
+              </NavTab>)}
+            </NavTabs>}
+            {requestedGroup!==null && dict.isSuccess && !group && <p role="alert">{t("denied")}</p>}
             <div className={FILTER_FORM}>
               <FilterInput label={t("from")} type="date" required value={from} max={to} onChange={e=>setFrom(e.target.value)}/>
               <FilterInput label={t("to")} type="date" required value={to} min={from} onChange={e=>setTo(e.target.value)}/>
@@ -252,10 +256,16 @@ function BoardContent({
                 options={["totals",...(group==="COMMERCE"&&permissions.includes("ORDER.VIEW")?["cash"]:[]),
                   ...(group==="SUPPORT"&&permissions.includes("SUPPORT.VIEW")?["received","resolved"]:[])].map(value=>({value,label:t(value)}))}/>
               <Button disabled={busy||!group||dict.isError} type="submit">{t("apply")}</Button>
+              {(group==="EXAM_LEARNING" || group==="COMMERCE") && (
+                <Button type="button" variant="secondary" aria-expanded={advancedOpen} aria-controls={advancedId}
+                  onClick={() => setAdvancedOpen(open => !open)}>
+                  <SlidersHorizontal aria-hidden="true" />{t("dimensions")}
+                  {advancedOpen ? <ChevronUp aria-hidden="true"/> : <ChevronDown aria-hidden="true"/>}
+                </Button>
+              )}
             </div>
             {(group==="EXAM_LEARNING"||group==="COMMERCE")&&
-              <details className="border-t border-border pt-3">
-                <summary className="cursor-pointer text-label font-medium">{t("dimensions")}</summary>
+              <div id={advancedId} hidden={!advancedOpen} className="border-t border-border">
                 <div className={FILTER_FORM+" mt-3"}>
                   {(group==="COMMERCE"?["voucherId","productId","productVersionId","examId","subjectId"]:["productVersionId","examId","subjectId"]).map(k=>
                     <FilterInput key={k} label={t(k)} value={extra[k]??""} pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
@@ -266,23 +276,38 @@ function BoardContent({
                     options={[{value:"",label:t("all")},...["FULL","SECTION","SUBJECT","TOPIC"].map(value=>({value,label:t(value)}))]}/>
                   <FilterInput label={t("status")} value={extra.status??""} pattern="[A-Z][A-Z0-9_]{0,39}" onChange={e=>setExtra({...extra,status:e.target.value})}/>
                 </div>
-              </details>}
+              </div>}
           </form>
         </Card>
       )}
-      {dict.isError && <p role="alert">{t(failure(dict.error))}</p>}
-      <div id="report-result" tabIndex={-1} className="space-y-4">
+      <Card id="report-result" tabIndex={-1} padding="md" className="min-w-0 space-y-5 sm:p-6">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+          <h2 className="text-h2 font-semibold">{t("applied")}</h2>
+          {snapshot &&
+            permissions.includes("REPORT.EXPORT") &&
+            !saved.isError &&
+            !dict.isError &&
+            !issue && (
+              <ExportDialog
+                key={snapshot + ":" + selected}
+                client={client}
+                saved={saved.isFetching || busy ? undefined : result}
+                mode={selected}
+                locale={locale}
+                t={t}
+                onFailure={denied}
+              />
+            )}
+        </header>
         {issue || saved.isError || dict.isError ? (
           <p role="alert">{t(issue || failure(saved.error ?? dict.error))}</p>
         ) : busy || (snapshot && saved.isFetching) || dict.isLoading ? (
           <p role="status">{t("loading")}</p>
         ) : !result || !snapshot ? (
-          <p role="status">{t(groups.length ? "waiting" : "empty")}</p>
+          <div role="status"><EmptyState icon={<ChartColumn />} headingLevel={3} title={t(groups.length ? "choosePeriod" : "empty")} description={groups.length ? t("waiting") : undefined} /></div>
         ) : (
           <>
-            <h2 className="text-h2 font-semibold">{t("applied")}</h2>
             <AppliedScope saved={result} mode={selected} locale={locale} t={t} />
-            <p className="wrap-anywhere">{result.summary.snapshotId} · {result.summary.definitionVersion}</p>
             <ReportRows
               saved={result}
               t={t}
@@ -301,29 +326,14 @@ function BoardContent({
             )}
             <div className="flex flex-wrap gap-4">
               {!reconcile && (
-                <Link href={url.replace("/reports?", "/reports/reconcile?")}>
+                <Link className="font-medium text-primary-text underline underline-offset-4" href={url.replace("/reports?", "/reports/reconcile?")}>
                   {t("details")}
                 </Link>
               )}
             </div>
           </>
         )}
-      </div>
-      {snapshot &&
-        permissions.includes("REPORT.EXPORT") &&
-        !saved.isError &&
-        !dict.isError &&
-        !issue && (
-          <ExportDialog
-            key={snapshot + ":" + selected}
-            client={client}
-            saved={saved.isFetching || busy ? undefined : result}
-            mode={selected}
-            locale={locale}
-            t={t}
-            onFailure={denied}
-          />
-        )}
+      </Card>
     </section>
   );
 }

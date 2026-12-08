@@ -63,14 +63,15 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
         const apply = async (group: "AI" | "SUPPORT" | "EXAM_LEARNING") => {
           const [response] = await Promise.all([
             page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/admin/reports/snapshots" && r.request().method() === "POST"),
-            page.getByRole("button",{name:/Apply at a new cut|Áp dụng tại mốc mới/}).press("Enter"),
+            page.getByRole("button",{name:/Apply at a new cut|Xem báo cáo/}).press("Enter"),
           ]);
           expect(response.status()).toBe(200);
           expect(response.request().postDataJSON().filter).toMatchObject({group,fromDate:day,toDate:day});
           const {snapshotId} = await response.json();
           expect(snapshotId).toMatch(/^[0-9a-f-]{36}$/i);
           await expect(page).toHaveURL(url => url.searchParams.get("snapshot") === snapshotId);
-          await expect(result).toContainText(snapshotId);
+          await expect(result).toContainText(day);
+          await expect(result).not.toContainText(snapshotId);
           const saved = await ctx.request.get(ADMIN_URL + "/api/v1/admin/reports/snapshots/" + snapshotId);
           expect(saved.status()).toBe(200);
           const summary = await saved.json();
@@ -89,7 +90,7 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
         await expect(metric("aiUsers")).toContainText(locale === "vi" ? "Người dùng AI" : "AI users");
         await expect(metric("chargedUnits")).toContainText(locale === "vi" ? "Đơn vị hạn mức đã dùng" : "Quota units used");
         await select("SUPPORT");
-        await expect(result).toContainText(ai.snapshotId);
+        await expect(page).toHaveURL(url => url.searchParams.get("snapshot") === ai.snapshotId);
         await expect(metric("tasks")).toContainText(missing);
         const support = await apply("SUPPORT");
         expect(support.snapshotId).not.toBe(ai.snapshotId);
@@ -99,7 +100,7 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
         await expect(metric("resolved").locator("strong")).toHaveText("0");
         await expect(metric("tasks")).toHaveCount(0);
         await page.goBack();
-        await expect(result).toContainText(ai.snapshotId);
+        await expect(page).toHaveURL(url => url.searchParams.get("snapshot") === ai.snapshotId);
         await expect(metric("tasks")).toContainText(missing);
         await expect(metric("tasks").locator("strong")).toHaveCount(0);
         const returned = new URL(page.url()).searchParams.get("snapshot");
@@ -141,7 +142,7 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
           await expect(groupLink).toHaveAttribute("aria-current","page");
           await page.getByLabel(/From date|Từ ngày/).fill(c.day);
           await page.getByLabel(/Through date|Đến ngày/).fill(c.day);
-          const detail = page.getByRole("combobox", { name: /Report detail|Mức dữ liệu/ });
+          const detail = page.getByRole("combobox", { name: /Report detail|Kiểu báo cáo/ });
           const option = detailLabels[locale][c.mode];
           await detail.click();
           await page.getByRole("option", { name: option, exact: true }).click();
@@ -152,7 +153,7 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
             page.waitForResponse(r => new URL(r.url()).pathname === route &&
               r.request().method() === "POST"),
             page.getByRole("button", {
-              name: /Apply at a new cut|Áp dụng tại mốc mới/,
+              name: /Apply at a new cut|Xem báo cáo/,
             }).click(),
           ]);
           expect(issued.status()).toBe(200);
@@ -179,13 +180,13 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
           await page.getByLabel(/From date|Từ ngày/).fill("2000-01-01");
           await page
             .getByRole("link", {
-              name: /Reconcile snapshot|Đối chiếu mốc đã lưu/,
+              name: /Reconcile snapshot|Xem chi tiết đối chiếu/,
             })
             .click();
           await expect(page).toHaveURL((url) =>
             url.pathname === "/reports/reconcile" && url.searchParams.get("snapshot") === id,
           );
-          await expect(page.locator("#report-result")).toContainText(id, {timeout: 30000});
+          await expect(page.locator("#report-result")).toContainText(c.day, {timeout: 30000});
           await expect(page.locator('header[data-slot="detail-header"]').getByRole("heading",{level:1})).toBeVisible();
           if(!empty)await expect(page.locator("#report-result").getByRole(width===320?"list":"table").first()).toBeVisible();
           if (name === "payment") {
@@ -215,7 +216,7 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
           );
           await modal
             .getByRole("button", {
-              name: /Create private file|Tạo tệp riêng/,
+              name: /Create private file|Tạo tệp CSV/,
             })
             .click();
           const created = await posted;
@@ -260,6 +261,7 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
                   key.split(":")[0] === (empty ? "TICKET_RESOLVED" : "TICKET_RECEIVED")));
               expect(Object.keys(marks)).toHaveLength(c.mode === "cash" ? 1 : 2);
               expect(meta.watermarks).toEqual(marks);
+              await modal.locator("summary").filter({hasText:locale==="vi"?"Mốc dữ liệu từng nguồn":"Source checkpoints"}).click();
               const checkpoints = modal.getByRole("region",{name:locale==="vi"?"Mốc dữ liệu từng nguồn":"Source checkpoints"});
               const labels = c.mode === "cash" ? ["Cash ledger","Sổ giao dịch"] : c.mode === "received"
                 ? ["Ticket intake","Tiếp nhận phiếu"] : ["Ticket closures","Xử lý phiếu"];

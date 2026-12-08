@@ -54,10 +54,10 @@ export async function adminCases({browser,repo,eb,smoke,result,spoken,settled,ha
    await page.getByText('Không có bản ghi phù hợp',{exact:true}).waitFor();assert(reads.some(u=>u.pathname==='/api/v1/admin/audit-events'&&u.searchParams.get('action')==='READER_CHECK'));
    result.phase='reportPreview';await page.goto(origin+'/reports?snapshot=speech-cut&mode=totals');
    await page.locator('#report-result table').waitFor();
-   const apply=button('Áp dụng tại mốc mới'),level=page.getByRole('combobox',{name:/Mức dữ liệu/});
-   await level.focus();await focus('Tab',apply,'Áp dụng tại mốc mới','Xuất CSV','BC-01: apply at new cut');
-   const trigger=button('Xuất CSV'),create=button('Tạo tệp riêng');
-   await trigger.focus();await focus('Enter',create,'Tạo tệp riêng',null,'BC-03: open preview');
+   const apply=button('Xem báo cáo'),level=page.getByRole('combobox',{name:/Kiểu báo cáo/});
+   await level.focus();await focus('Tab',apply,'Xem báo cáo','Xuất CSV','BC-01: apply at new cut');
+   const trigger=button('Xuất CSV'),create=button('Tạo tệp CSV');
+   await trigger.focus();await focus('Enter',create,'Tạo tệp CSV',null,'BC-03: open preview');
    assert(await page.getByRole('dialog').isVisible());
    await focus('Escape',trigger,'Xuất CSV',null,'BC-03: close preview restores focus','button');
    assert.equal(await page.getByRole('dialog').count(),0);assert.deepEqual(bad,[]);assert(reads.length>0);
