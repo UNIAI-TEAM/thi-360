@@ -28,15 +28,17 @@ export async function inspectReceipt(page:Page,info:TestInfo,admin:string,q:Samp
   await expect(page.locator("html")).toHaveAttribute("data-theme",theme);
   const focus=page.locator('[id="event-'+q.eventId+'"]');
   await expect(focus).toBeVisible();
-  const clock=await page.evaluate(({stamp,lang})=>new Intl.DateTimeFormat(lang==="vi"?"vi-VN":"en",{
-    timeZone:"Asia/Ho_Chi_Minh",timeZoneName:"longOffset",year:"numeric",month:"2-digit",day:"2-digit",
+  // "HH:mm:ss dd/MM/yyyy" theo giờ Việt Nam, không kèm GMT, giống nhau ở vi và en.
+  const clock=await page.evaluate((stamp)=>{const p=Object.fromEntries(new Intl.DateTimeFormat("en-GB",{
+    timeZone:"Asia/Ho_Chi_Minh",year:"numeric",month:"2-digit",day:"2-digit",
     hourCycle:"h23",hour:"2-digit",minute:"2-digit",second:"2-digit",
-  }).format(new Date(stamp)),{stamp:row.occurredAt as string,lang});
+  }).formatToParts(new Date(stamp)).map(x=>[x.type,x.value]));
+    return `${p.hour==="24"?"00":p.hour}:${p.minute}:${p.second} ${p.day}/${p.month}/${p.year}`;},row.occurredAt as string);
   const layout=width===320?"list":"table";
   const results=page.getByRole(layout,{name:t.title,exact:true});
   const item=results.getByRole(width===320?"listitem":"row").filter({has:focus});
   await expect(item).toHaveCount(1);
-  await expect(item).toContainText(q.id);
+  await expect(item).not.toContainText(q.id);
   const onList=item.locator("time");
   await expect(onList).toHaveAttribute("datetime",row.occurredAt);
   await expect(onList).toHaveText(clock);

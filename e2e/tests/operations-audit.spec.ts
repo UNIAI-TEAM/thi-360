@@ -236,7 +236,7 @@ if (process.env.THI360_JOURNAL_SUITE === "provisioned") {
         await expect(edge.getByText(locale==="vi"?"Liên kết đã ghi nhận":"Recorded link",{exact:true})).toBeVisible();
         if(step.evidenceOccurredAt){
           await expect(edge.locator("time")).toHaveAttribute("datetime",step.evidenceOccurredAt);
-          await expect(edge.locator("time")).toContainText(/GMT\+07:00/);
+          await expect(edge.locator("time")).toHaveText(/^\d{2}:\d{2}:\d{2} \d{2}\/\d{2}\/\d{4}$/);
         }else await expect(edge.locator("time")).toHaveCount(0);
         expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
         if(index+1<steps.length){
