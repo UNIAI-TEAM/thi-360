@@ -407,6 +407,9 @@
           "partCode" : {
             "type" : "string"
           },
+          "partName" : {
+            "type" : "string"
+          },
           "practiceScoring" : {
             "type" : "string"
           },
@@ -826,6 +829,9 @@
             "type" : "string"
           },
           "partCode" : {
+            "type" : "string"
+          },
+          "partName" : {
             "type" : "string"
           },
           "parts" : {
@@ -1773,6 +1779,9 @@
             "type" : "string"
           },
           "partCode" : {
+            "type" : [ "string", "null" ]
+          },
+          "partName" : {
             "type" : [ "string", "null" ]
           },
           "questionCount" : {

@@ -88,4 +88,12 @@ public record ProductDetail(
                 description, objectives, audience, parts, choices, scoring, omittedEssayGroups, benefits, resultView,
                 productType, items);
     }
+
+    /** The same detail with updated bundle items (e.g. lazily resolved part names on legacy projections). */
+    public ProductDetail withItems(List<BundleDetailItem> updatedItems) {
+        return new ProductDetail(code, name, summary, coverUrl, examKind, format, scopeLabel, buildMode, questionCount,
+                durationMinutes, maxPoints, attemptsGranted, listPrice, price, promotion, versionNo,
+                description, objectives, audience, parts, choices, scoring, omittedEssayGroups, benefits, resultView,
+                productType, updatedItems);
+    }
 }

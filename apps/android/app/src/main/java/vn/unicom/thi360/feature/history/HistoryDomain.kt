@@ -130,7 +130,7 @@ data class FormattedChoiceEntry(
 )
 
 sealed interface FormattedScopeDetail {
-    data class Part(val partCode: String) : FormattedScopeDetail
+    data class Part(val partLabel: String) : FormattedScopeDetail
     data class Subject(val subjectName: String) : FormattedScopeDetail
 }
 
@@ -206,8 +206,12 @@ object HistoryRowFormat {
         subjectMap: Map<String, CatalogOptionItem>,
         locale: AppLocale,
     ): FormattedScopeDetail? {
-        if (item.scope == HistoryScope.PART.wireValue && !item.partCode.isNullOrBlank()) {
-            return FormattedScopeDetail.Part(item.partCode)
+        if (item.scope == HistoryScope.PART.wireValue) {
+            val partLabel = item.partName?.trim()?.takeIf { it.isNotEmpty() }
+                ?: item.partCode?.trim()?.takeIf { it.isNotEmpty() }
+            if (partLabel != null) {
+                return FormattedScopeDetail.Part(partLabel)
+            }
         }
         if (item.scope == HistoryScope.SUBJECT.wireValue && !item.subjectCode.isNullOrBlank()) {
             val subjectName = resolveCatalogLabel(item.subjectCode, subjectMap, locale)

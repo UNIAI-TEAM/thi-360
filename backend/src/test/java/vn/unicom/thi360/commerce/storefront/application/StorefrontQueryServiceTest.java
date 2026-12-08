@@ -20,6 +20,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -27,12 +28,22 @@ import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.catalog.spi.CatalogStatus;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator;
+import vn.unicom.thi360.commerce.pricing.PriceCalculator.PriceResult;
+import vn.unicom.thi360.commerce.storefront.api.BundleDetailItem;
+import vn.unicom.thi360.commerce.storefront.api.DetailBenefits;
+import vn.unicom.thi360.commerce.storefront.api.DetailScoring;
+import vn.unicom.thi360.commerce.storefront.api.ExamKindRef;
+import vn.unicom.thi360.commerce.storefront.api.ProductDetail;
 import vn.unicom.thi360.commerce.storefront.api.StorefrontFilters;
 import vn.unicom.thi360.commerce.storefront.api.StorefrontFilters.CatalogKind;
 import vn.unicom.thi360.commerce.storefront.api.StorefrontFilters.KindFilter;
+import vn.unicom.thi360.commerce.storefront.domain.SaleState;
 import vn.unicom.thi360.commerce.storefront.infrastructure.StorefrontProductRepository;
 import vn.unicom.thi360.commerce.storefront.infrastructure.StorefrontProductRepository.Count;
+import vn.unicom.thi360.commerce.storefront.infrastructure.StorefrontProductRepository.StoredProduct;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
+import vn.unicom.thi360.exam.spi.PublishedExamPort.Part;
+import vn.unicom.thi360.exam.spi.PublishedExamPort.PublishedVersion;
 import vn.unicom.thi360.shared.web.AppMessages;
 
 class StorefrontQueryServiceTest {
@@ -97,6 +108,50 @@ class StorefrontQueryServiceTest {
 
         assertThat(schemas.path("CatalogKind")).isEqualTo(expectedCatalogKind);
         assertThat(schemas.path("StorefrontFilters")).isEqualTo(expectedStorefrontFilters);
+    }
+
+    @Test
+    void bundleDetailEnrichesMissingPartNameFromPublishedVersion() throws Exception {
+        StorefrontProductRepository repository = mock(StorefrontProductRepository.class);
+        PriceCalculator prices = mock(PriceCalculator.class);
+        PublishedExamPort port = mock(PublishedExamPort.class);
+        StorefrontQueryService service = new StorefrontQueryService(
+                repository, mock(CatalogLookup.class), prices, port, objectMapper, mock(AppMessages.class));
+
+        UUID bundleId = UUID.randomUUID();
+        UUID examId = UUID.randomUUID();
+        UUID kindId = UUID.randomUUID();
+        DetailBenefits benefits = new DetailBenefits(false, false, false, null);
+        BundleDetailItem legacyPartItem = new BundleDetailItem(
+                examId, "BCA-VAN-01", "BCA Tự luận Ngữ văn", "PART", "VAN_TU_LUAN", null,
+                null, "STANDARD", null, null, null, 2, benefits, "FULL_SOLUTION", 1);
+        ProductDetail storedDetail = new ProductDetail(
+                "BO-BCA-01", "Bộ đề BCA", null, null,
+                new ExamKindRef("BCA", "BCA", "BCA"), "BUNDLE", null, "STANDARD",
+                null, null, null, 2, 100_000L, 100_000L, null, 1,
+                null, null, null, List.of(), List.of(), new DetailScoring(null, null, null, null),
+                List.of(), benefits, "FULL_SOLUTION", "BUNDLE", List.of(legacyPartItem));
+
+        StoredProduct stored = new StoredProduct(
+                UUID.randomUUID(), null, kindId, "BO-BCA-01", "Bộ đề BCA",
+                SaleState.ON_SALE, 1, 100_000L, 2, "{}", objectMapper.writeValueAsString(storedDetail),
+                vn.unicom.thi360.commerce.order.domain.ProductType.BUNDLE, bundleId);
+        when(repository.findByCode("bo-bca-01")).thenReturn(Optional.of(stored));
+        when(prices.priceOf(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new PriceResult(100_000L, 100_000L, null));
+        PublishedVersion version = new PublishedVersion(
+                examId, 1, "SERVING", "PUBLISHED", java.time.Instant.now(),
+                "BCA-VAN-01", "BCA Tự luận Ngữ văn", kindId, "BCA", "PART", "VAN_TU_LUAN",
+                null, "STANDARD", "SHARED", null, null, null, "RAW", null,
+                List.of(new Part("p1", 1, "Tự luận Ngữ văn", null, 1, 1, 1, "ALL", null, null,
+                        List.of(), List.of(), List.of(), List.of(), List.of(), List.of())),
+                List.of(), List.of(), List.of(), List.of());
+        when(port.loadVersion(examId, 1)).thenReturn(Optional.of(version));
+
+        ProductDetail result = service.detail("BO-BCA-01");
+        assertThat(result.items()).hasSize(1);
+        assertThat(result.items().get(0).partCode()).isEqualTo("VAN_TU_LUAN");
+        assertThat(result.items().get(0).partName()).isEqualTo("Tự luận Ngữ văn");
     }
 
     private static CatalogItemView examItem(

@@ -181,6 +181,7 @@ public class AttemptResultService {
                 && (attempt.getState() == AttemptState.SCORED || attempt.getState() == AttemptState.PENDING_REVIEW);
 
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId);
+        String partName = AttemptHistoryService.resolveScopePartName(attempt, parts);
         Map<String, AttemptChoiceSummary> choices = AttemptChoiceViews.merge(attempt, parts);
         ScoringPresentation scoringPresentation = ScoringPresentation.forKind(attempt.getExamKindCode());
 
@@ -199,6 +200,7 @@ public class AttemptResultService {
                     attempt.getExamKindCode(),
                     attempt.getScope(),
                     attempt.getPartCode(),
+                    partName,
                     subjectCode,
                     choices,
                     attempt.getAttemptNo(),
@@ -303,6 +305,7 @@ public class AttemptResultService {
                 attempt.getExamKindCode(),
                 attempt.getScope(),
                 attempt.getPartCode(),
+                partName,
                 subjectCode,
                 choices,
                 attempt.getAttemptNo(),

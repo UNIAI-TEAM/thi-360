@@ -50,6 +50,7 @@ public record BundleSnapshot(
             String name,
             String scope,
             String partCode,
+            String partName,
             UUID subjectItemId,
             String subjectCode,
             LocalizedName subjectName,

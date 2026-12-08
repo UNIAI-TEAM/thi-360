@@ -6,6 +6,7 @@
   "examKindCode" : "HSA",
   "scope" : "PART",
   "partCode" : "TOAN",
+  "partName" : "Toán học và xử lí số liệu",
   "choices" : { },
   "attemptNo" : 1,
   "state" : "GRADING",

@@ -923,4 +923,50 @@ describe("AttemptResultView · AC-1..AC-9, AC-17..AC-19, AC-22", () => {
       onlineManager.setOnline(true);
     }
   });
+
+  it("UNI-1787: thông tin lượt thi ở màn kết quả hiện tên phần thi (partName) thay cho mã phần thô và dự phòng partCode", async () => {
+    const withNameView = renderWithProviders(
+      <AttemptResultView
+        attemptId={ATTEMPT_UUID_1}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadResult={async () =>
+          makeResult({
+            scope: "PART",
+            partCode: "VAN_TU_LUAN",
+            partName: "Tự luận Ngữ văn",
+            parts: [],
+          })
+        }
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+    );
+
+    const partNameDd = await screen.findByText("Tự luận Ngữ văn");
+    expect(partNameDd).toHaveAttribute("data-exam-content");
+    expect(screen.queryByText("VAN_TU_LUAN")).toBeNull();
+    withNameView.unmount();
+
+    const fallbackView = renderWithProviders(
+      <AttemptResultView
+        attemptId={ATTEMPT_UUID_1}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadResult={async () =>
+          makeResult({
+            scope: "PART",
+            partCode: "TN_BAT_BUOC",
+            partName: undefined,
+            parts: [],
+          })
+        }
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+      { locale: "en", messages: enMessages },
+    );
+
+    const fallbackDd = await screen.findByText("TN_BAT_BUOC");
+    expect(fallbackDd).toHaveAttribute("data-exam-content");
+    fallbackView.unmount();
+  });
 });

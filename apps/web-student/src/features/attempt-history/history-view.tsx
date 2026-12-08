@@ -31,7 +31,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
 import { StudentWorkspaceMain } from "@/components/student-workspace";
 import {
@@ -118,10 +118,19 @@ function formatHistoryScopeDetail(
   subjectMap: ReadonlyMap<string, CatalogOptionResponse>,
   locale: string,
   t: ReturnType<typeof useTranslations>,
-): { scopeLabel: string; detail: string | null } {
+): { scopeLabel: string; detail: ReactNode | null } {
   const scopeLabel = isValidHistoryScope(item.scope) ? t(`scopes.${item.scope}`) : (item.scope ?? "—");
-  if (item.scope === "PART" && item.partCode) {
-    return { scopeLabel, detail: t("scopeDetails.PART", { code: item.partCode }) };
+  if (item.scope === "PART") {
+    const partLabel = item.partName?.trim() || item.partCode?.trim();
+    if (partLabel) {
+      return {
+        scopeLabel,
+        detail: t.rich("scopeDetails.PART", {
+          code: partLabel,
+          examContent: (chunks) => <span data-exam-content>{chunks}</span>,
+        }),
+      };
+    }
   }
   if (item.scope === "SUBJECT" && item.subjectCode) {
     return {
@@ -721,7 +730,13 @@ export function AttemptHistoryView({
                               tags={
                                 <>
                                   <ListCardTag>
-                                    {detail ? `${scopeLabel} · ${detail}` : scopeLabel}
+                                    {detail ? (
+                                      <>
+                                        {scopeLabel} · {detail}
+                                      </>
+                                    ) : (
+                                      scopeLabel
+                                    )}
                                   </ListCardTag>
                                   {item.examKindCode === "VACT" && showScore && (
                                     <ListCardTag>{t("vactPracticeNote")}</ListCardTag>

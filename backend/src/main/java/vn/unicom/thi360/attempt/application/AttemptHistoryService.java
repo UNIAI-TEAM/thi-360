@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.data.domain.Page;
@@ -198,6 +199,7 @@ public class AttemptHistoryService {
                 : null;
 
         Map<String, AttemptChoiceSummary> choices = AttemptChoiceViews.merge(attempt, parts);
+        String partName = resolveScopePartName(attempt, parts);
 
         return new AttemptHistoryItem(
                 attempt.getId(),
@@ -207,6 +209,7 @@ public class AttemptHistoryService {
                 attempt.getExamKindCode(),
                 attempt.getScope(),
                 attempt.getPartCode(),
+                partName,
                 subjectCode,
                 choices,
                 attempt.getAttemptNo(),
@@ -226,6 +229,18 @@ public class AttemptHistoryService {
                 attempt.getFaultFlag(),
                 attempt.getFaultReason(),
                 compensatedIds.contains(attempt.getId()));
+    }
+
+    static String resolveScopePartName(Attempt attempt, List<AttemptPart> parts) {
+        if (!"PART".equals(attempt.getScope()) || parts == null || parts.isEmpty()) {
+            return null;
+        }
+        String joined = parts.stream()
+                .map(AttemptPart::getPartName)
+                .filter(name -> name != null && !name.isBlank())
+                .map(String::trim)
+                .collect(Collectors.joining(", "));
+        return joined.isEmpty() ? null : joined;
     }
 
     private static BigDecimal resolveScaleMax(Attempt attempt) {

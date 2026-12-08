@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +19,7 @@ import vn.unicom.thi360.catalog.spi.CatalogStatus;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.PriceResult;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.PricedProduct;
+import vn.unicom.thi360.commerce.storefront.api.BundleDetailItem;
 import vn.unicom.thi360.commerce.storefront.api.ProductCard;
 import vn.unicom.thi360.commerce.storefront.api.ProductDetail;
 import vn.unicom.thi360.commerce.storefront.api.StorefrontFilters;
@@ -219,7 +221,7 @@ public class StorefrontQueryService {
         if (stored.saleState() != SaleState.ON_SALE) {
             throw new NotFoundException(StorefrontErrorCodes.PRODUCT_NOT_FOUND, null);
         }
-        ProductDetail detail = read(stored.detail(), ProductDetail.class);
+        ProductDetail detail = enrichBundlePartNames(read(stored.detail(), ProductDetail.class));
         return detail.withPrice(prices.priceOf(
                 new PricedProduct(stored.examId(), stored.bundleId(), stored.examKindItemId(), stored.listPriceVnd())));
     }
@@ -289,6 +291,52 @@ public class StorefrontQueryService {
     private static int compareUuidUnsigned(UUID a, UUID b) {
         int msb = Long.compareUnsigned(a.getMostSignificantBits(), b.getMostSignificantBits());
         return msb != 0 ? msb : Long.compareUnsigned(a.getLeastSignificantBits(), b.getLeastSignificantBits());
+    }
+
+    private ProductDetail enrichBundlePartNames(ProductDetail detail) {
+        if (!"BUNDLE".equals(detail.productType()) || detail.items().isEmpty()) {
+            return detail;
+        }
+        boolean needsLookup = detail.items().stream().anyMatch(StorefrontQueryService::needsPartNameLookup);
+        if (!needsLookup) {
+            return detail;
+        }
+        boolean changed = false;
+        List<BundleDetailItem> updated = new ArrayList<>(detail.items().size());
+        for (BundleDetailItem item : detail.items()) {
+            if (needsPartNameLookup(item)) {
+                String resolved = resolvePartNameFromPort(item.examId(), item.versionNo());
+                if (resolved != null) {
+                    updated.add(item.withPartName(resolved));
+                    changed = true;
+                    continue;
+                }
+            }
+            updated.add(item);
+        }
+        return changed ? detail.withItems(updated) : detail;
+    }
+
+    private static boolean needsPartNameLookup(BundleDetailItem item) {
+        return "PART".equals(item.scope())
+                && (item.partName() == null || item.partName().isBlank())
+                && item.examId() != null;
+    }
+
+    private String resolvePartNameFromPort(UUID examId, int versionNo) {
+        var versionOpt = versionNo > 0 ? port.loadVersion(examId, versionNo) : java.util.Optional.<PublishedExamPort.PublishedVersion>empty();
+        PublishedExamPort.PublishedVersion version = versionOpt
+                .or(() -> port.findServing(examId).map(PublishedExamPort.ServingExam::version))
+                .orElse(null);
+        if (version == null || !"PART".equals(version.scope()) || version.parts() == null || version.parts().isEmpty()) {
+            return null;
+        }
+        String joined = version.parts().stream()
+                .map(PublishedExamPort.Part::name)
+                .filter(name -> name != null && !name.isBlank())
+                .map(String::trim)
+                .collect(Collectors.joining(", "));
+        return joined.isEmpty() ? null : joined;
     }
 
     private <T> T read(String json, Class<T> type) {

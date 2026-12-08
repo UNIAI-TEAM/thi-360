@@ -928,7 +928,7 @@
     "paginationLabel": "Phân trang lịch sử luyện thi",
     "regradingNote": "Điểm trước khi chấm lại",
     "scopeDetails": {
-      "PART": "Phần {code}",
+      "PART": "Phần <examContent>{code}</examContent>",
       "SUBJECT": "Môn {name}"
     },
     "scopes": {

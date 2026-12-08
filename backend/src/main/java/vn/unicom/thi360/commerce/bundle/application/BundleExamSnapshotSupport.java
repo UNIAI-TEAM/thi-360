@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
@@ -145,6 +146,7 @@ public class BundleExamSnapshotSupport {
                 v.name(),
                 v.scope(),
                 v.partCode(),
+                resolvePartName(v),
                 v.subjectItemId(),
                 subject.code(),
                 subject.name(),
@@ -154,6 +156,22 @@ public class BundleExamSnapshotSupport {
                 metrics.durationMinutes(),
                 metrics.maxPoints(),
                 position);
+    }
+
+    public static String resolvePartName(PublishedVersion version) {
+        if (version == null || !"PART".equals(version.scope())) {
+            return null;
+        }
+        List<Part> parts = version.parts();
+        if (parts == null || parts.isEmpty()) {
+            return null;
+        }
+        String joined = parts.stream()
+                .map(Part::name)
+                .filter(name -> name != null && !name.isBlank())
+                .map(String::trim)
+                .collect(Collectors.joining(", "));
+        return joined.isEmpty() ? null : joined;
     }
 
     public BundleItemView toItemView(

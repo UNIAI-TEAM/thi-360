@@ -145,6 +145,7 @@ final class HistoryAPI: HistoryAPIClientProtocol, Sendable {
                 examKindCode: item.examKindCode,
                 scope: item.scope,
                 partCode: item.partCode,
+                partName: item.partName,
                 subjectCode: item.subjectCode,
                 choices: sortedChoices,
                 attemptNo: item.attemptNo.map(Int.init),
