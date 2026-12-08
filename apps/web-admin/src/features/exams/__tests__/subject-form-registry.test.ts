@@ -70,12 +70,12 @@ describe("Bảng đăng ký biểu mẫu theo môn (FTM R-1)", () => {
     expect(at("BCA", "SU")).toMatchObject({ enforcement: "FIXED_REFERENCE", mapidFlow: "HSA_RULES", setSource: true });
     // uniworkos 1729: BCA Tiếng Anh dùng ma trận như các môn BCA còn lại (Tham khảo cố định, không nhập %, không Nguồn chùm), không khai khối lớp.
     expect(at("BCA", "ANH")).toMatchObject({ form: "MATRIX", percentEntry: "NONE", enforcement: "FIXED_REFERENCE", hideGrade: true, gradeOptional: false, flexibleSets: false, mapidFlow: "HSA_RULES", setSource: false, rowsEditable: "NONE" });
-    expect(at("VACT", "TOAN")).toMatchObject({ percentEntry: "TWO_COLUMNS", enforcement: "REFERENCE_WITH_APPLY", gradeMixedColumn: true, flexibleSets: true, mapidFlow: "HSA_RULES", setSource: true });
-    expect(at("VACT", "VIETNAMESE")).toMatchObject({ gradeOptional: true, flexibleSets: false, gradeMixedColumn: false });
-    // uniworkos 1767: Tư duy khoa học cùng kiểu form và cách nhập với Tiếng Việt (MT hai cột Số câu, Tỷ lệ, khối lớp ẩn mặc định).
-    expect(at("VACT", "SCIENTIFIC_THINKING")).toMatchObject({ form: "MATRIX", percentEntry: "TWO_COLUMNS", enforcement: "REFERENCE_WITH_APPLY", gradeOptional: true, flexibleSets: false, mapidFlow: "HSA_RULES", setSource: true, rowsEditable: "NONE" });
-    // uniworkos 1766: Tiếng Anh dùng ma trận như các môn V-ACT còn lại (hai cột Số câu / Tỷ lệ, Nguồn chùm), không khai khối lớp.
-    expect(at("VACT", "ANH")).toMatchObject({ form: "MATRIX", percentEntry: "TWO_COLUMNS", enforcement: "REFERENCE_WITH_APPLY", hideGrade: true, gradeOptional: false, flexibleSets: false, mapidFlow: "HSA_RULES", setSource: true, rowsEditable: "NONE" });
+    expect(at("VACT", "TOAN")).toMatchObject({ percentEntry: "TWO_COLUMNS", enforcement: "REFERENCE_WITH_APPLY", gradeMixedColumn: true, flexibleSets: true, mapidFlow: "HSA_RULES", setSource: false });
+    expect(at("VACT", "VIETNAMESE")).toMatchObject({ gradeOptional: true, flexibleSets: false, gradeMixedColumn: false, setSource: false });
+    // uniworkos 1767: Tư duy khoa học cùng kiểu form và cách nhập với Tiếng Việt (MT hai cột Số câu, Tỷ lệ, khối lớp ẩn mặc định, không Nguồn chùm).
+    expect(at("VACT", "SCIENTIFIC_THINKING")).toMatchObject({ form: "MATRIX", percentEntry: "TWO_COLUMNS", enforcement: "REFERENCE_WITH_APPLY", gradeOptional: true, flexibleSets: false, mapidFlow: "HSA_RULES", setSource: false, rowsEditable: "NONE" });
+    // uniworkos 1766: Tiếng Anh dùng ma trận như các môn V-ACT còn lại (hai cột Số câu / Tỷ lệ, không Nguồn chùm), không khai khối lớp.
+    expect(at("VACT", "ANH")).toMatchObject({ form: "MATRIX", percentEntry: "TWO_COLUMNS", enforcement: "REFERENCE_WITH_APPLY", hideGrade: true, gradeOptional: false, flexibleSets: false, mapidFlow: "HSA_RULES", setSource: false, rowsEditable: "NONE" });
     // uniworkos 1760, 1761: môn dạng danh sách dòng của SP2E, SPT, THPTQG, H-SCA như HSA: chỉ nhập số câu, mục tiêu bắt buộc.
     expect(at("THPTQG", "LY")).toMatchObject({ form: "ROWS", percentEntry: "NONE", enforcement: "FIXED_REQUIRED" });
     expect(at("HSCA", "TOAN")).toMatchObject({ form: "ROWS", percentEntry: "NONE", enforcement: "FIXED_REQUIRED", combinedMatrix: "NONE" });

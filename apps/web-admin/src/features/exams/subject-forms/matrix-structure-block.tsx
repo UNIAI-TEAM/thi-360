@@ -914,7 +914,7 @@ export function MatrixStructureBlock({
         <span className="text-text-muted">{mixed ? t("stripHintMixed") : t("stripHintDefault")}</span>
       </div>
 
-      {/* Điều kiện nguồn chùm (QDA, BCA, V-ACT) */}
+      {/* Set-source condition (BCA history only) */}
       {entry.setSource && hasSetBlock && (
         <div className="border-t border-border p-4">
           <MatrixSetSource {...props} />

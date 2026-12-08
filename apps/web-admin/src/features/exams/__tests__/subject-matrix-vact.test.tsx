@@ -60,13 +60,15 @@ const openToan = async (section: Wire = wireVactMath()) => {
 const dimension = (title: "Khối lớp" | "Độ khó") => within(screen.getByRole("heading", { level: 4, name: title }).closest("[data-form-field]") as HTMLElement);
 
 describe("V-ACT Toán MT: hai cột Số câu / Tỷ lệ (R-9, CR-2 AC-5)", () => {
-  it("vactMathMixedGrade: V-ACT Toán có cột Liên lớp; mức áp dụng Chỉ đối chiếu kèm nút Áp dụng khi sinh đề", async () => {
+  it("vactMathMixedGrade: V-ACT Toán có cột Liên lớp; mức áp dụng Chỉ đối chiếu kèm nút Áp dụng khi sinh đề; không hiện Nguồn chùm", async () => {
     await openToan();
     const grade = dimension("Khối lớp");
     expect(grade.getByLabelText("Liên lớp")).toHaveValue("1");
     expect(grade.getAllByRole("textbox").length).toBeGreaterThanOrEqual(4);
     expect(grade.getByText("Chỉ đối chiếu")).toBeInTheDocument();
     expect(grade.getByRole("switch", { name: "Áp dụng khi sinh đề" })).not.toBeChecked();
+    expect(document.querySelector('[data-form-field="SET_SOURCE"]')).toBeNull();
+    expect(screen.queryByRole("heading", { level: 4, name: "Nguồn chùm" })).not.toBeInTheDocument();
   });
 
   it("vactPercentStorage: độ khó 25/50/25% của 30 hiện 8/15/7 và lưu unit PERCENT 25/50/25; ghi chỉ trên hai cột", async () => {
@@ -289,6 +291,8 @@ describe("V-ACT Tư duy khoa học MT như Tiếng Việt, Toán (uniworkos 1767
     await screen.findByRole("heading", { level: 3, name: "Cấu trúc thành phần câu hỏi" });
     expect(document.querySelector('[data-subject-form="ROWS"]')).toBeNull();
     expect(screen.queryByRole("heading", { level: 4, name: "Khối lớp" })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-form-field="SET_SOURCE"]')).toBeNull();
+    expect(screen.queryByRole("heading", { level: 4, name: "Nguồn chùm" })).not.toBeInTheDocument();
     const difficulty = dimension("Độ khó");
     await type(user, difficulty.getByRole("textbox", { name: "Tỷ lệ của Nhận biết" }), "25");
     await type(user, difficulty.getByRole("textbox", { name: "Tỷ lệ của Thông hiểu" }), "50");
@@ -327,6 +331,8 @@ describe("V-ACT Tiếng Anh MT, không khai khối lớp (uniworkos 1766)", () =
     expect(document.querySelector('[data-form-kind="MATRIX"]')).not.toBeNull();
     expect(document.querySelector('[data-subject-form="ROWS"]')).toBeNull();
     expect(screen.queryByRole("heading", { level: 4, name: "Khối lớp" })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-form-field="SET_SOURCE"]')).toBeNull();
+    expect(screen.queryByRole("heading", { level: 4, name: "Nguồn chùm" })).not.toBeInTheDocument();
     expect(document.querySelector('[data-form-field="GRADE"]')).toBeNull();
     const difficultySection = screen.getByRole("region", { name: "Độ khó" });
     expect(within(difficultySection).queryByRole("button", { name: "Thêm điều kiện" })).not.toBeInTheDocument();
@@ -345,29 +351,21 @@ describe("V-ACT Tiếng Anh MT, không khai khối lớp (uniworkos 1766)", () =
     expect((sent.blocks as Wire[])[4]).toMatchObject({ questionType: "QUESTION_SET", questionCount: 8, setCount: 1, setSize: 8 });
   });
 
-  it("mở trực tiếp từ mẫu chuẩn VACT_SUBJECT_ANH vào MT; chọn nhãn ở Nguồn chùm áp cho cả hai dòng chùm đọc hiểu", async () => {
-    const user = userEvent.setup();
+  it("mở trực tiếp từ mẫu chuẩn VACT_SUBJECT_ANH vào MT: ẩn Khối lớp và không hiện Nguồn chùm (uniworkos 1766)", async () => {
     const template = rawTemplate("VACT_SUBJECT_ANH");
     const wireParts = template.structure.parts as unknown as Wire[];
     const sectionId = (wireParts[0]!.sections as Wire[])[0]!.id as string;
-    const { server } = boot({ kind: "VACT", parts: wireParts, templates: [template], examOverrides: { templateCode: "VACT_SUBJECT_ANH", scope: "SUBJECT" } });
+    boot({ kind: "VACT", parts: wireParts, templates: [template], examOverrides: { templateCode: "VACT_SUBJECT_ANH", scope: "SUBJECT" } });
     openStructure(`?section=${sectionId}`);
     await screen.findByRole("heading", { level: 3, name: "Cấu trúc thành phần câu hỏi" });
     expect(document.querySelector('[data-form-kind="MATRIX"]')).not.toBeNull();
+    expect(document.querySelector('[data-subject-form="ROWS"]')).toBeNull();
     expect(screen.queryByRole("heading", { level: 4, name: "Khối lớp" })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-form-field="GRADE"]')).toBeNull();
     expect(screen.queryByTestId("full-form-notice")).not.toBeInTheDocument();
-    const setSource = document.querySelector('[data-form-field="SET_SOURCE"]') as HTMLElement;
-    expect(setSource).not.toBeNull();
-    await user.click(within(setSource).getByRole("button", { name: "Thêm điều kiện" }));
-    await user.click(await screen.findByRole("menuitem", { name: /Nhãn nguồn/ }));
-    const firstTag = within(setSource).getAllByRole("checkbox")[0]!;
-    await user.click(firstTag);
-    await user.click(screen.getByRole("button", { name: "Tiếp tục: Thiết lập điểm" }));
-    await waitFor(() => expect(putCalls(server)).toHaveLength(1));
-    const blocks = sectionsOf(putCalls(server)[0]!.body)[sectionId]!.blocks as Wire[];
-    expect(blocks[0]!.tagCodes).toEqual([]);
-    expect((blocks[3]!.tagCodes as string[]).length).toBe(1);
-    expect(blocks[4]!.tagCodes).toEqual(blocks[3]!.tagCodes);
+    expect(document.querySelector('[data-form-field="SET_SOURCE"]')).toBeNull();
+    expect(screen.queryByRole("heading", { level: 4, name: "Nguồn chùm" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Thêm điều kiện" })).not.toBeInTheDocument();
   });
 
   it("bài nháp V-ACT Tiếng Anh cũ dạng dòng (có ma trận và nhãn trên từng dòng) mở thiết lập đầy đủ kèm thông báo, không lỗi", async () => {

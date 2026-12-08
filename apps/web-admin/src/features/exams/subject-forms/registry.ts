@@ -171,7 +171,8 @@ function buildEntry(kind: SubjectFormExamKind, subject: string, form: SubjectFor
     ...(limited ? { setCount: { ...SCIENCE_SET_COUNT }, shortAnswerMin: SCIENCE_LIMITS[subject]! } : {}),
     flexibleSets: kind === "VACT" && subject === "TOAN",
     mapidFlow: !matrix && (kind === "TSA" || ROW_RULE_SUBJECTS.includes(subject)) ? "ROW_RULES" : "HSA_RULES",
-    setSource: matrix && (kind === "VACT" || (kind === "BCA" && subject === "SU")),
+    // Only BCA history carries a set-source tag (SU_TU_LIEU_LICH_SU) in its template; V-ACT matches the other kinds (uniworkos 1766).
+    setSource: matrix && kind === "BCA" && subject === "SU",
     rowsEditable:
       kind === "TSA" && !matrix ? "FULL" : subject === "VAN" ? "ADD_AND_REMOVE" : kind === "HSCA" && subject === "ANH" ? "ADD_AND_SPLIT" : "NONE",
     rowsRemovable: !matrix && subject === "ANH" && ROW_ADJUSTED_KINDS.includes(kind),
