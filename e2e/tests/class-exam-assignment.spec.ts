@@ -105,10 +105,10 @@ test.describe("Giao bài thi theo lớp học (UNI-2774)", () => {
       await expect(assignmentsTable.getByText("Đang hiệu lực")).toBeVisible();
       await expect(assignmentsTable.getByText("1 HV · đã dùng 0, còn 2")).toBeVisible();
 
-      // 3. Học viên mở /home thấy thẻ "Bài theo lớp · <Tên lớp>", không có nút Mua thêm lượt, mở được /prepare
+      // 3. Học viên mở /home thấy nhãn lớp "<Tên lớp>" (kèm "Bài theo lớp:" cho trình đọc màn hình), không có nút Mua thêm lượt, mở được /prepare
       await studentPage.goto(`${WEB_URL}/home`);
       await expect(studentPage.getByRole("heading", { level: 1, name: "Bài thi của tôi" })).toBeVisible();
-      await expect(studentPage.getByText(`Bài theo lớp · ${className}`)).toBeVisible();
+      await expect(studentPage.getByTitle(className).first()).toContainText(`Bài theo lớp: ${className}`);
       await expect(studentPage.getByRole("link", { name: /Mua thêm lượt|Mua lại/ })).toHaveCount(0);
 
       const startLink = studentPage.getByRole("link", { name: "Bắt đầu" }).first();

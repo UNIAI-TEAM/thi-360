@@ -1,40 +1,62 @@
+"use client";
+
 import { useState } from "react";
 import type { MyExamCardData } from "./api";
 
-const diagrams = [
-  <g key="orbits" transform="translate(51 78)">
-    <ellipse rx="31" ry="11" transform="rotate(-25)" />
-    <ellipse rx="31" ry="11" transform="rotate(33)" />
-    <ellipse rx="12" ry="27" />
+const HATCHING = Array.from({ length: 18 }, (_, index) => `M${-160 + index * 28} 190l210 -200`).join(" ");
+
+const DIAGRAMS = [
+  <g key="orbits" transform="translate(238 108)">
+    <ellipse rx="50" ry="18" transform="rotate(-25)" />
+    <ellipse rx="50" ry="18" transform="rotate(33)" />
+    <ellipse rx="18" ry="44" />
   </g>,
-  <path key="triangle" d="m19 94 34-38 30 39H19Zm34-38-7 39M30 82l39-8m-30-5 22 26" />,
-  <path key="curve" d="M17 86h68M39 103V54M17 96c16 0 16-30 30-26s16 25 37 0" />,
-  <path key="plot" d="M15 96h71M22 91V78h8v13zm16 0V67h8v24zm16 0V72h8v19zm16 0V58h8v33z" />,
+  <path key="triangle" d="M188 148 242 62 290 148H188Zm54-86-12 86m-24-28 62-12m-48-8 36 44" />,
+  <path key="curve" d="M180 124h114M216 156V62M180 142c24 0 26-50 48-44s26 42 66 0" />,
+  <path key="plot" d="M178 148h118M190 140v-22h14v22zm26 0V98h14v42zm26 0v-32h14v32zm26 0V82h14v58z" />,
 ];
+
+function examCodeFontSize(code: string): number {
+  if (code.length <= 4) return 44;
+  if (code.length <= 6) return 34;
+  return Math.max(20, Math.floor(185 / code.length));
+}
 
 export function ExamCover({ card }: { card: MyExamCardData }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const ink = Array.from(card.code).reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % diagrams.length;
+  const src = card.coverUrl?.trim() ?? "";
+  const ink = Array.from(card.code).reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % DIAGRAMS.length;
+  const examCode = card.examKind.code.trim().toUpperCase();
+
   return (
-    <div aria-hidden className="workspace-cover shadow-xs" data-ink={ink}>
-      {card.coverUrl && failedUrl !== card.coverUrl ? (
+    <div aria-hidden="true" className="workspace-cover" data-ink={ink}>
+      {src && failedUrl !== src ? (
         // eslint-disable-next-line @next/next/no-img-element -- authenticated same-origin cover, with an illustrated fallback.
-        <img alt="" loading="lazy" src={card.coverUrl} onError={() => setFailedUrl(card.coverUrl ?? null)} />
+        <img
+          ref={(img) => {
+            if (img?.complete && img.naturalWidth === 0) setFailedUrl(src);
+          }}
+          alt=""
+          width={640}
+          height={360}
+          loading="lazy"
+          decoding="async"
+          src={src}
+          onError={() => setFailedUrl(src)}
+        />
       ) : (
-        <svg viewBox="0 0 100 125" focusable="false">
-          <g fill="none" stroke="currentColor">
-            <path opacity=".3" d="M6 2v120M14 13h72m-72 92h72" />
-            {diagrams[ink]}
+        <svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" focusable="false">
+          <path d={HATCHING} fill="none" stroke="currentColor" strokeWidth="1.2" opacity=".08" />
+          <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <path opacity=".24" d="M12 16v148M24 128h112" />
+            <g opacity=".82">{DIAGRAMS[ink]}</g>
           </g>
           <g fill="currentColor" fontFamily="inherit">
-            <text x="14" y="26" fontSize="7" letterSpacing="1.1">
+            <text x="24" y="42" fontSize="10" fontWeight="600" letterSpacing="1.8" opacity=".78">
               THI360
             </text>
-            <text x="13" y="46" fontWeight="700" fontSize={card.examKind.code.length > 5 ? 16 : 21}>
-              {card.examKind.code}
-            </text>
-            <text x="14" y="116" fontSize="7">
-              {card.format}
+            <text x="24" y="102" fontWeight="700" letterSpacing="-1" fontSize={examCodeFontSize(examCode)}>
+              {examCode}
             </text>
           </g>
         </svg>

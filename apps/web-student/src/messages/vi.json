@@ -974,7 +974,6 @@
     },
     "card": {
       "attemptsLeft": "Lượt còn lại",
-      "classAssigned": "Bài theo lớp · {className}",
       "classAssignedNoName": "Bài theo lớp",
       "minutesPerAttempt": "{value} phút mỗi lượt",
       "purchased": "Đã mua"

@@ -974,7 +974,6 @@
     },
     "card": {
       "attemptsLeft": "Remaining attempts",
-      "classAssigned": "Class exam · {className}",
       "classAssignedNoName": "Class exam",
       "minutesPerAttempt": "{value} minutes per attempt",
       "purchased": "Purchased"
