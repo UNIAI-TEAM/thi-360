@@ -874,13 +874,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Section {code}"
+            "value" : "Section <examContent>{code}</examContent>"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Phần {code}"
+            "value" : "Phần <examContent>{code}</examContent>"
           }
         }
       }

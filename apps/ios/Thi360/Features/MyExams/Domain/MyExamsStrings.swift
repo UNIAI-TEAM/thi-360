@@ -51,6 +51,15 @@ enum MyExamsStrings {
         }
     }
 
+    private static let examStartTag = "<examContent>"
+    private static let examEndTag = "</examContent>"
+
+    static func strippingExamContentTags(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: examStartTag, with: "")
+            .replacingOccurrences(of: examEndTag, with: "")
+    }
+
     static func crossReferenceParts(
         examName: String,
         bundleName: String,
@@ -63,8 +72,6 @@ enum MyExamsStrings {
             replacements: ["examName": examName, "bundleName": bundleName],
             bundle: bundle
         )
-        let examStartTag = "<examContent>"
-        let examEndTag = "</examContent>"
         let bundleStartTag = "<bundleLink>"
         let bundleEndTag = "</bundleLink>"
 
@@ -73,9 +80,7 @@ enum MyExamsStrings {
               let bundleStart = raw.range(of: bundleStartTag, range: examEnd.upperBound..<raw.endIndex),
               let bundleEnd = raw.range(of: bundleEndTag, range: bundleStart.upperBound..<raw.endIndex)
         else {
-            let stripped = raw
-                .replacingOccurrences(of: examStartTag, with: "")
-                .replacingOccurrences(of: examEndTag, with: "")
+            let stripped = strippingExamContentTags(raw)
                 .replacingOccurrences(of: bundleStartTag, with: "")
                 .replacingOccurrences(of: bundleEndTag, with: "")
             return CrossReferenceParts(prefix: stripped, examName: "", middle: "", bundleName: bundleName, suffix: "")

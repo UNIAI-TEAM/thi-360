@@ -160,12 +160,14 @@ enum HistoryRowFormat {
                .compactMap({ $0?.trimmingCharacters(in: .whitespacesAndNewlines) })
                .first(where: { !$0.isEmpty })
         {
-            let detail = MyExamsStrings.text(
-                "history.scopeDetails.PART",
-                locale: locale,
-                replacements: ["code": partLabel],
-                bundle: bundle
+            let detailTemplate = MyExamsStrings.strippingExamContentTags(
+                MyExamsStrings.text(
+                    "history.scopeDetails.PART",
+                    locale: locale,
+                    bundle: bundle
+                )
             )
+            let detail = detailTemplate.replacingOccurrences(of: "{code}", with: partLabel)
             return "\(scopeLabel) · \(detail)"
         }
 
