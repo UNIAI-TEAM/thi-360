@@ -213,6 +213,8 @@ class TsaSeedsIT extends AbstractIntegrationTest {
             TsaStructureFixtures.putStructure(
                     mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), examId, revision, List.of(part))
                     .andExpect(status().isOk());
+            TsaPaperReader.confirmScoringReview(
+                    mockMvc, mapper, asUser(Permissions.EXAM_VIEW, Permissions.EXAM_MODIFY), examId);
 
             JsonNode checkResult = TsaCheckSupport.check(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), examId);
             assertThat(checkResult.path("status").asText()).as(checkResult.toPrettyString()).isEqualTo("VALID");

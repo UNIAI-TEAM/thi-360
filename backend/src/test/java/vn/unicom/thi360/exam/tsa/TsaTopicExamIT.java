@@ -177,6 +177,8 @@ class TsaTopicExamIT extends AbstractIntegrationTest {
             TsaStructureFixtures.putStructure(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), examId, revBeforePut,
                     List.of(TsaStructureFixtures.partOf(partId, 1, "Toán", 30, fixed)))
                     .andExpect(status().isOk());
+            TsaPaperReader.confirmScoringReview(
+                    mockMvc, mapper, asUser(Permissions.EXAM_VIEW, Permissions.EXAM_MODIFY), examId);
 
             JsonNode validCheck = TsaCheckSupport.check(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), examId);
             assertThat(validCheck.path("status").asText()).as(validCheck.toPrettyString()).isEqualTo("VALID");
@@ -245,6 +247,8 @@ class TsaTopicExamIT extends AbstractIntegrationTest {
             TsaStructureFixtures.putStructure(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), examId, rev,
                     List.of(TsaStructureFixtures.partOf(partId, 1, "Toán", 30, section)))
                     .andExpect(status().isOk());
+            TsaPaperReader.confirmScoringReview(
+                    mockMvc, mapper, asUser(Permissions.EXAM_VIEW, Permissions.EXAM_MODIFY), examId);
 
             JsonNode checkResult = TsaCheckSupport.check(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), examId);
             assertThat(checkResult.path("status").asText()).as(checkResult.toPrettyString()).isEqualTo("VALID");
@@ -331,6 +335,8 @@ class TsaTopicExamIT extends AbstractIntegrationTest {
             TsaStructureFixtures.putStructure(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), examId, rev,
                     List.of(TsaStructureFixtures.partOf(partId, 1, "Toán", 60, validSection)))
                     .andExpect(status().isOk());
+            TsaPaperReader.confirmScoringReview(
+                    mockMvc, mapper, asUser(Permissions.EXAM_VIEW, Permissions.EXAM_MODIFY), examId);
 
             JsonNode validCheck = TsaCheckSupport.check(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), examId);
             assertThat(validCheck.path("status").asText()).as(validCheck.toPrettyString()).isEqualTo("VALID");

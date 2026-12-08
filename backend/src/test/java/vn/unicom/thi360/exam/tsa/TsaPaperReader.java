@@ -3,6 +3,7 @@ package vn.unicom.thi360.exam.tsa;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -550,6 +551,48 @@ final class TsaPaperReader {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         return mapper.readTree(raw);
+    }
+
+    /**
+     * UNI-3061 / UNI-1744 v2: editing structure question counts flags affected scoring cells as {@code needsReview},
+     * which blocks publish until confirmed in Step 3.
+     */
+    static void confirmScoringReview(
+            MockMvc mockMvc, ObjectMapper mapper, RequestPostProcessor auth, UUID examId) throws Exception {
+        String getRaw = mockMvc.perform(get("/api/v1/admin/exams/{id}/scoring", examId).with(auth))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode scoring = mapper.readTree(getRaw);
+        ArrayNode reviewed = mapper.createArrayNode();
+        for (JsonNode cell : scoring.path("cells")) {
+            if (cell.path("needsReview").asBoolean(false)) {
+                reviewed.add(cell.path("cellKey").asText());
+            }
+        }
+        assertThat(reviewed)
+                .as("expected at least one scoring cell flagged needsReview after structure edit")
+                .isNotEmpty();
+
+        ObjectNode body = mapper.createObjectNode();
+        body.put("expectedRevision", scoring.path("revision").asLong());
+        body.set("examRule", scoring.path("examRule"));
+        body.set("overrides", scoring.path("overrides"));
+        body.set("reviewedCellKeys", reviewed);
+        body.set("settings", scoring.path("settings"));
+
+        String putRaw = mockMvc.perform(put("/api/v1/admin/exams/{id}/scoring", examId)
+                        .with(auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.toString()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode updated = mapper.readTree(putRaw);
+        assertThat(updated.path("checks").path("needsReviewCount").asInt())
+                .as("scoring needsReviewCount after confirmation: %s", putRaw)
+                .isZero();
+        assertThat(updated.path("blocking").asBoolean())
+                .as("scoring blocking after confirmation: %s", putRaw)
+                .isFalse();
     }
 
     static ResultActions publish(

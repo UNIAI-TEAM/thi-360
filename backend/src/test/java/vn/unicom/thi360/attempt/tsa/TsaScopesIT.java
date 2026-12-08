@@ -291,6 +291,7 @@ class TsaScopesIT extends AbstractTsaAttemptIT {
         assertThat(json(patchV1).path("questionCount").asInt()).isEqualTo(99);
         assertThat(json(patchV1).path("maxScore").decimalValue()).isEqualByComparingTo("99");
 
+        confirmScoringReview(editedExamId);
         int v1 = checkAndPublish(editedExamId, "AC-89 v1 (39q Math, 55m)");
         assertThat(v1).isEqualTo(1);
         drainOutbox();
@@ -657,6 +658,7 @@ class TsaScopesIT extends AbstractTsaAttemptIT {
                         mathPercentParts(rowB, rowA))
                 .andExpect(status().isOk());
 
+        confirmScoringReview(examId);
         assertThat(checkAndPublish(examId, "percent v2")).isEqualTo(2);
         drainOutbox();
 
@@ -692,6 +694,42 @@ class TsaScopesIT extends AbstractTsaAttemptIT {
                 mockMvc.perform(get("/api/v1/admin/exams/{id}/structure", examId).with(asExamAdmin()))
                         .andExpect(status().isOk())
                         .andReturn());
+    }
+
+    private void confirmScoringReview(UUID examId) throws Exception {
+        JsonNode scoring =
+                json(
+                        mockMvc.perform(get("/api/v1/admin/exams/{id}/scoring", examId).with(asExamAdmin()))
+                                .andExpect(status().isOk())
+                                .andReturn());
+        ArrayNode reviewed = objectMapper.createArrayNode();
+        for (JsonNode cell : scoring.path("cells")) {
+            if (cell.path("needsReview").asBoolean(false)) {
+                reviewed.add(cell.path("cellKey").asText());
+            }
+        }
+        assertThat(reviewed)
+                .as("expected at least one scoring cell flagged needsReview after structure edit")
+                .isNotEmpty();
+
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("expectedRevision", scoring.path("revision").asLong());
+        body.set("examRule", scoring.path("examRule"));
+        body.set("overrides", scoring.path("overrides"));
+        body.set("reviewedCellKeys", reviewed);
+        body.set("settings", scoring.path("settings"));
+
+        JsonNode updated =
+                json(
+                        mockMvc.perform(
+                                        put("/api/v1/admin/exams/{id}/scoring", examId)
+                                                .with(asExamAdmin())
+                                                .contentType(MediaType.APPLICATION_JSON)
+                                                .content(body.toString()))
+                                .andExpect(status().isOk())
+                                .andReturn());
+        assertThat(updated.path("checks").path("needsReviewCount").asInt()).isZero();
+        assertThat(updated.path("blocking").asBoolean()).isFalse();
     }
 
     private record TemplateFull(UUID id, String code) {}
