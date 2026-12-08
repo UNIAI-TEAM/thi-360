@@ -100,7 +100,19 @@ abstract class LedgerPostgresFixture {
     }
     protected UUID refund(UUID order, UUID payment, String state, Instant finished, long vnd, UUID decision) {
         UUID id = UUID.randomUUID();
-        db.update("""
+        boolean hasVerifiedSystemError = Boolean.TRUE.equals(db.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema='commerce' AND table_name='refund' AND column_name='verified_system_error'
+                )
+                """, Boolean.class));
+        db.update(hasVerifiedSystemError
+                ? """
+                INSERT INTO commerce.refund(id,vnp_request_id,payment_id,order_id,amount_vnd,kind,state,reason,
+                    verified_system_error,requested_by,requested_at,finished_at,idempotency_key,created_at,updated_at,decision_id)
+                VALUES (?,?,?,?,?,'API',?,'example',true,'test',?,?,?,?,?,?)
+                """
+                : """
                 INSERT INTO commerce.refund(id,vnp_request_id,payment_id,order_id,amount_vnd,kind,state,reason,
                     requested_by,requested_at,finished_at,idempotency_key,created_at,updated_at,decision_id)
                 VALUES (?,?,?,?,?,'API',?,'example','test',?,?,?,?,?,?)

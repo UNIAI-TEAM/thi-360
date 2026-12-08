@@ -146,11 +146,11 @@ class AuditAppLoginIT extends AbstractKeycloakIntegrationTest {
         assertThat(event.get("module").asText()).isEqualTo("identity");
         assertThat(event.get("action").asText()).isEqualTo("LOGIN");
         assertThat(event.get("actorId").asText()).isEqualTo(userId.toString());
-        assertThat(event.hasNonNull("actorUsername")).isFalse();
+        assertThat(event.get("actorUsername").asText()).isEqualTo(username);
         assertThat(event.get("actorType").asText()).isEqualTo("USER");
         assertThat(event.get("targetType").asText()).isEqualTo("USER");
         assertThat(event.get("targetId").asText()).isEqualTo(userId.toString());
-        assertThat(event.hasNonNull("targetLabel")).isFalse();
+        assertThat(event.get("targetLabel").asText()).isEqualTo(username);
         assertThat(event.get("outcome").asText()).isEqualTo("SUCCESS");
         assertThat(event.path("after").path("realm").asText()).isEqualTo("APP");
         assertThat(event.path("after").path("channel").asText()).isEqualTo("WEB");

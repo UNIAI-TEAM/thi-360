@@ -147,16 +147,23 @@ class DevDataInitializerIT extends AbstractKeycloakIntegrationTest {
         Cookie opsAccessCookie = opsLogin.getResponse().getCookie(AuthCookieService.ACCESS_TOKEN_COOKIE);
         assertThat(opsAccessCookie).isNotNull();
 
-        MvcResult usersResult = mockMvc.perform(get("/api/v1/admin/users")
-                        .param("size", "100")
-                        .cookie(opsAccessCookie))
-                .andExpect(status().isOk())
-                .andReturn();
-
-        JsonNode usersBody = objectMapper.readTree(usersResult.getResponse().getContentAsString());
         Map<String, JsonNode> listedByUsername = new HashMap<>();
-        for (JsonNode item : usersBody.path("items")) {
-            listedByUsername.put(item.path("username").asText(), item);
+        int page = 0;
+        int totalPages = 1;
+        while (page < totalPages) {
+            MvcResult usersResult = mockMvc.perform(get("/api/v1/admin/users")
+                            .param("page", String.valueOf(page))
+                            .param("size", "100")
+                            .cookie(opsAccessCookie))
+                    .andExpect(status().isOk())
+                    .andReturn();
+
+            JsonNode usersBody = objectMapper.readTree(usersResult.getResponse().getContentAsString());
+            for (JsonNode item : usersBody.path("items")) {
+                listedByUsername.put(item.path("username").asText(), item);
+            }
+            totalPages = usersBody.path("totalPages").asInt(1);
+            page++;
         }
         for (String seededUsername : EXPECTED_ROLES.keySet()) {
             JsonNode listed = listedByUsername.get(seededUsername);

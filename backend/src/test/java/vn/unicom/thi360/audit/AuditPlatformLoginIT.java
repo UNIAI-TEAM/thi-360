@@ -104,7 +104,7 @@ class AuditPlatformLoginIT extends AbstractKeycloakIntegrationTest {
         assertThat(event.get("action").asText()).isEqualTo("LOGIN");
         assertThat(event.get("module").asText()).isEqualTo("identity");
         assertThat(event.get("actorId").asText()).isEqualTo(platformId);
-        assertThat(event.hasNonNull("actorUsername")).isFalse();
+        assertThat(event.get("actorUsername").asText()).isEqualTo("platform");
         assertThat(event.get("actorType").asText()).isEqualTo("PLATFORM");
         assertThat(event.get("targetType").asText()).isEqualTo("PLATFORM_ADMIN");
         assertThat(event.get("targetId").asText()).isEqualTo(platformId);
@@ -131,7 +131,7 @@ class AuditPlatformLoginIT extends AbstractKeycloakIntegrationTest {
             if (event.get("id").asText().equals(item.path("id").asText())) {
                 foundByActorId = true;
                 assertThat(item.path("actorId").asText()).isEqualTo(platformId);
-                assertThat(item.hasNonNull("actorUsername")).isFalse();
+                assertThat(item.path("actorUsername").asText()).isEqualTo("platform");
                 assertThat(item.path("actorType").asText()).isEqualTo("PLATFORM");
                 break;
             }

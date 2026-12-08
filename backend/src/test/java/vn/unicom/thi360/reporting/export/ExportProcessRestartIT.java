@@ -22,7 +22,7 @@ class ExportProcessRestartIT extends ExportHttpFixture {
     @org.junit.jupiter.api.io.TempDir Path proof;
     final Instant t=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
     Process start(String mode) throws Exception {
-        var args=proof.resolve("java-classpath.args");
+        var args=proof.resolve(mode+"-classpath.args");
         String cp=System.getProperty("surefire.test.class.path").replace('\\','/');
         Files.writeString(args,"-cp\n\""+cp+"\"\n");
         var p=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java").toString(),
@@ -49,7 +49,10 @@ class ExportProcessRestartIT extends ExportHttpFixture {
             var a=start("worker-a"); var b=start("worker-b");
             var timeout=System.nanoTime()+TimeUnit.SECONDS.toNanos(90);
             while(!Files.exists(proof.resolve("worker-a.ready")) || !Files.exists(proof.resolve("worker-b.ready"))) {
-                assertTrue(a.isAlive() && b.isAlive() && System.nanoTime()<timeout,"fresh workers failed to rendezvous"); Thread.sleep(100);
+                assertTrue(a.isAlive() && b.isAlive() && System.nanoTime()<timeout,
+                        () -> "fresh workers failed to rendezvous (a.alive=" + a.isAlive() + ", b.alive=" + b.isAlive()
+                                + ", a.log=" + tailLog("worker-a.log") + ", b.log=" + tailLog("worker-b.log") + ")");
+                Thread.sleep(100);
             }
             Files.createFile(proof.resolve("go")); int ea=exit(a),eb=exit(b);
             Files.writeString(proof.resolve("process-exits.txt"),"stage "+crash.pid()+" 73\na "+a.pid()+" "+ea+"\nb "+b.pid()+" "+eb+"\n");
@@ -72,6 +75,17 @@ class ExportProcessRestartIT extends ExportHttpFixture {
         } finally {
             env.getPropertySources().remove("restart-intake");
             for(var p:children) if(p.isAlive()){p.destroyForcibly();assertTrue(p.waitFor(10,TimeUnit.SECONDS));}
+        }
+    }
+
+    private String tailLog(String name) {
+        try {
+            var file = proof.resolve(name);
+            if (!Files.exists(file)) return "<missing>";
+            String content = Files.readString(file);
+            return content.length() > 1000 ? content.substring(content.length() - 1000) : content;
+        } catch (Exception ex) {
+            return "<unreadable: " + ex + ">";
         }
     }
 }
