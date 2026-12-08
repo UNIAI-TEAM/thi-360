@@ -16,6 +16,7 @@ import {
 } from "./helpers/wave-2b";
 
 test.setTimeout(SCENARIO_TIMEOUT_MS);
+test.use({ actionTimeout: 30_000, navigationTimeout: 45_000 });
 
 /** Sáu nhóm của THPTQG Tiếng Anh theo addendum mục 4 (T §6.1): dải câu, số câu, bộ × cỡ chùm. */
 const ENGLISH_GROUPS = [

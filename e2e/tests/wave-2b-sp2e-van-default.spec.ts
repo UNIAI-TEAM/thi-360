@@ -17,6 +17,7 @@ import {
 } from "./helpers/wave-2b";
 
 test.setTimeout(SCENARIO_TIMEOUT_MS);
+test.use({ actionTimeout: 30_000, navigationTimeout: 45_000 });
 
 /**
  * Nghiệm thu 2B mục 16, kịch bản 5 (K7, K15): SP2E Ngữ văn theo môn, mẫu mặc định "Đề minh họa cũ" (SP2E_VAN_OLD): Đọc hiểu

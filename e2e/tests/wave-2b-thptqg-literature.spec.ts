@@ -16,6 +16,7 @@ import {
 } from "./helpers/wave-2b";
 
 test.setTimeout(SCENARIO_TIMEOUT_MS);
+test.use({ actionTimeout: 30_000, navigationTimeout: 45_000 });
 
 /**
  * Nghiệm thu bổ sung V-ACT/THPTQG, kịch bản 9 (D11, H26): THPTQG Ngữ văn lưu được nhưng không công bố được. Bước 1 báo bài

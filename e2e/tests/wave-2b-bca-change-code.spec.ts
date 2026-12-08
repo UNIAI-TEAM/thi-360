@@ -20,6 +20,7 @@ import {
 } from "./helpers/wave-2b";
 
 test.setTimeout(SCENARIO_TIMEOUT_MS);
+test.use({ actionTimeout: 30_000, navigationTimeout: 45_000 });
 
 /**
  * Nghiệm thu 2B mục 16, kịch bản 3: BCA đổi mã khi sinh thử (2B mục 8, R-15). Đề thử mã CA1 (Vật lí) đổi sang CA3

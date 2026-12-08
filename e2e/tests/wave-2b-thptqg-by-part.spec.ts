@@ -18,6 +18,7 @@ import {
 } from "./helpers/wave-2b";
 
 test.setTimeout(SCENARIO_TIMEOUT_MS);
+test.use({ actionTimeout: 30_000, navigationTimeout: 45_000 });
 
 /** Bước 1 của bài THPTQG theo phần: phạm vi "Theo phần", môn chọn sau phạm vi. */
 const byPart = (subject: string, code: string, name: string): UiExamSpec => ({

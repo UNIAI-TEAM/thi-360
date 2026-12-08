@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN_URL, adminApi, createKnowledgeTree, loginAdmin } from "./helpers/editor-qa";
+import { ensureExamScoring } from "./helpers/exam-scoring";
 import {
   attachAssetToQuestions,
   collectIssues,
@@ -19,6 +20,7 @@ import {
 
 /** Gắn tệp vào hàng nghìn câu qua API nên cần thời hạn dài hơn các kịch bản khác. */
 test.setTimeout(2_400_000);
+test.use({ actionTimeout: 30_000, navigationTimeout: 45_000 });
 
 const OLDER_KINDS: UiExamKind[] = ["HSA", "QDA", "BCA", "VACT", "SPT", "SP2E", "THPTQG"];
 
@@ -90,6 +92,8 @@ test("Bảy kỳ thi cũ: kết quả kiểm tra không đổi khi câu có tệ
     ids.set(kind, id);
     const tree = await createKnowledgeTree(admin, "TOAN", `ATT-${kind}`);
     const narrowed = await narrowSectionsToKnowledge(admin, id, "TOAN", tree.leafId);
+    // UNI-3061 (PR #418): SP2E Toán có quy tắc mặc định câu nhiều đáp án ở trạng thái Chưa xác định nên bước 3 khóa nút hoàn tất tới khi khai quy tắc.
+    await ensureExamScoring(admin, id);
     const pool = await createReadyQuestions(admin, planQuestionsForSections(narrowed, "TOAN", tree.leafId, kind));
     expect(pool.length, `${kind}: cần câu riêng cho mục Toán`).toBeGreaterThan(0);
     questions.set(kind, pool);

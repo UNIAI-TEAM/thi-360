@@ -25,6 +25,7 @@ import {
 } from "./helpers/wave-2b";
 
 test.setTimeout(SCENARIO_TIMEOUT_MS);
+test.use({ actionTimeout: 30_000, navigationTimeout: 45_000 });
 
 /** Tệp nghe của ngân hàng H-SCA (8 đơn + 4 chùm 4 câu + 4 chùm 5 câu; `questions/dev-seed/…` trong kho dev). */
 const AUDIO_FILES = [

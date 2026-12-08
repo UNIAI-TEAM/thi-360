@@ -18,6 +18,7 @@ import {
 } from "./helpers/wave-2b";
 
 test.setTimeout(SCENARIO_TIMEOUT_MS);
+test.use({ actionTimeout: 30_000, navigationTimeout: 45_000 });
 
 /** Hai nhánh của mẫu: mã nhánh và tên hiện ở ô "Đường lựa chọn" của tab Đề xem trước. */
 const BRANCHES = [

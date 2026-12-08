@@ -18,6 +18,7 @@ import {
 } from "./helpers/wave-2b";
 
 test.setTimeout(SCENARIO_TIMEOUT_MS);
+test.use({ actionTimeout: 30_000, navigationTimeout: 45_000 });
 
 /**
  * Nghiệm thu bổ sung H-SCA/V-SAT (QA addendum mục 1): H-SCA Toán cả môn. Tạo ở bước 1, dòng lấy câu theo mẫu,

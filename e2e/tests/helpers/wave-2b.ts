@@ -749,24 +749,26 @@ export async function renameFirstBlockAndSaveInUi(page: Page, admin: AdminApi, e
  */
 export async function continueToReviewInUi(page: Page, examId: string): Promise<CheckResult> {
   if (/\/exams\/[^/]+\/structure/.test(page.url())) {
-    await page.getByRole("button", { name: "Tiếp tục: Thiết lập điểm", exact: true }).click();
-    await page.waitForURL(/\/exams\/[^/]+\/scoring/, { timeout: SOLVER_TIMEOUT_MS });
+    await page.getByRole("button", { name: "Tiếp tục: Thiết lập điểm", exact: true }).click({ timeout: 30_000 });
+    await page.waitForURL(/\/exams\/[^/]+\/scoring/, { timeout: 45_000 });
   }
   if (/\/exams\/[^/]+\/scoring/.test(page.url())) {
-    await page.getByRole("button", { name: /^(Hoàn tất bước 3|Tiếp tục: Thông tin bán)$/ }).click();
-    await page.waitForURL(/\/exams\/[^/]+\/listing/, { timeout: SOLVER_TIMEOUT_MS });
+    const completeBtn = page.getByRole("button", { name: /^(Hoàn tất bước 3|Tiếp tục: Thông tin bán)$/ });
+    await expect(completeBtn, "nút Hoàn tất bước 3 bị khóa hoặc chưa hiển thị").toBeEnabled({ timeout: 30_000 });
+    await completeBtn.click({ timeout: 30_000 });
+    await page.waitForURL(/\/exams\/[^/]+\/listing/, { timeout: 45_000 });
   }
   if (/\/exams\/[^/]+\/listing/.test(page.url())) {
-    await page.getByRole("button", { name: "Tiếp tục: Kiểm tra và xem trước", exact: true }).click();
-    await page.waitForURL(/\/exams\/[^/]+\/review/, { timeout: SOLVER_TIMEOUT_MS });
+    await page.getByRole("button", { name: "Tiếp tục: Kiểm tra và xem trước", exact: true }).click({ timeout: 30_000 });
+    await page.waitForURL(/\/exams\/[^/]+\/review/, { timeout: 45_000 });
   }
   const runButton = page.getByRole("button", { name: /^Kiểm tra( cấu hình| lại)$/ }).first();
-  await expect(runButton).toBeVisible({ timeout: SOLVER_TIMEOUT_MS });
+  await expect(runButton).toBeVisible({ timeout: 30_000 });
   const [response] = await Promise.all([
     page.waitForResponse((item) => item.url().endsWith(`/exams/${examId}/check`) && item.request().method() === "POST", {
       timeout: SOLVER_TIMEOUT_MS,
     }),
-    runButton.click(),
+    runButton.click({ timeout: 30_000 }),
   ]);
   expect(response.status(), await response.text()).toBe(200);
   return (await response.json()) as CheckResult;

@@ -18,6 +18,7 @@ import {
 } from "./helpers/wave-2b";
 
 test.setTimeout(SCENARIO_TIMEOUT_MS);
+test.use({ actionTimeout: 30_000, navigationTimeout: 45_000 });
 
 /**
  * Nghiệm thu 2B mục 16, kịch bản 2: HSA theo môn và bài ôn HSA. Tạo ở bước 1 → mở và lưu ở bước 2 → kiểm tra → sinh thử,
