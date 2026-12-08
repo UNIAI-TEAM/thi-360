@@ -32,26 +32,12 @@ it("shows the real grading queue to a grader without requesting financial or att
   expect(attention).not.toHaveBeenCalled();
 });
 
-it("does not show an Audit log shortcut on the overview even with the journal entry", () => {
-  const permissions = new Set(["SUPPORT.VIEW", "REPORT.VIEW", "AUDIT.VIEW"]);
-  const entries = new Set(["desk", "reports", "journal"] as const);
-  renderWithProviders(<OperationsDashboard permissions={permissions} entries={entries} />);
-  const shortcuts = screen.getByRole("navigation", { name: "Vận hành" });
-  expect(within(shortcuts).getByRole("link", { name: "Hỗ trợ" })).toHaveAttribute("href", "/support");
-  expect(within(shortcuts).getByRole("link", { name: "Báo cáo" })).toHaveAttribute("href", "/reports");
-  expect(within(shortcuts).queryByRole("link", { name: "Nhật ký" })).not.toBeInTheDocument();
-});
-
-it("removes operation links when the current session loses the destination scope or read permission", () => {
-  const permissions = new Set(["SUPPORT.VIEW", "REPORT.EXPORT"]);
-  const entries = new Set(["desk", "reports"] as const);
-  const { rerender } = renderWithProviders(<OperationsDashboard permissions={permissions} entries={entries} />);
-  expect(screen.getByRole("link", { name: "Hỗ trợ" })).toHaveAttribute("href", "/support");
-  expect(screen.queryByRole("link", { name: "Báo cáo" })).not.toBeInTheDocument();
-  rerender(<OperationsDashboard permissions={permissions} />);
-  expect(screen.queryByRole("link", { name: "Hỗ trợ" })).not.toBeInTheDocument();
-  rerender(<OperationsDashboard permissions={new Set()} entries={entries} />);
+it("has no operations shortcuts on the overview; the sidebar is the way in", () => {
+  renderWithProviders(<OperationsDashboard permissions={new Set(["SUPPORT.VIEW", "REPORT.VIEW", "AUDIT.VIEW"])} />);
   expect(screen.queryByRole("navigation", { name: "Vận hành" })).not.toBeInTheDocument();
+  for (const name of ["Hỗ trợ", "Báo cáo", "Nhật ký"]) {
+    expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
+  }
 });
 
 it("bảng Hồ sơ đang chờ: bấm cả dòng mở chi tiết hồ sơ, Ctrl+click mở tab mới", async () => {

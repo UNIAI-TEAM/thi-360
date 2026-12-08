@@ -42,7 +42,7 @@ export function DashboardView() {
   }
 
   if (["ATTEMPT.VIEW", "ORDER.VIEW", "GRADING.VIEW", "AUDIT.VIEW"].some((code) => permissions.has(code))) {
-    return <OperationsDashboard permissions={permissions} entries={entries}/>;
+    return <OperationsDashboard permissions={permissions}/>;
   }
 
   const shortcuts = shortcutItems(NAVIGATION, permissions, entries);

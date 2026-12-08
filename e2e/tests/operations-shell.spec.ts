@@ -217,11 +217,9 @@ for (const viewport of viewports) {
           expect(access.status()).toBe(200);
           // UNI-3082: platform admin bỏ qua mọi phạm vi vận hành, nên thấy đủ Hỗ trợ, Báo cáo, Nhật ký.
           expect(await access.json()).toEqual({ desk: true, reports: true, journal: true });
-          const shortcuts = main.getByRole("navigation", { name: t.operations });
-          await expect(shortcuts.getByRole("link", { name: t.desk, exact: true })).toHaveAttribute("href", "/support");
-          await expect(shortcuts.getByRole("link", { name: t.reports, exact: true })).toHaveAttribute("href", "/reports");
-          // Tổng quan không còn lối tắt Nhật ký (đã có ở menu Hệ thống).
-          await expect(main.locator('a[href="/audit"]')).toHaveCount(0);
+          // Tổng quan không còn lối tắt Hỗ trợ / Báo cáo / Nhật ký; vào bằng menu bên.
+          await expect(main.getByRole("navigation", { name: t.operations })).toHaveCount(0);
+          await expect(main.locator('a[href="/support"],a[href="/reports"],a[href="/audit"]')).toHaveCount(0);
           await capture(page, `admin-dashboard-${sample}`);
           const nav = page.getByRole("navigation", { name: t.mainMenu });
           const open = page.getByRole("button", { name: t.openNav });
