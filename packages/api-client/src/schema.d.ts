@@ -10533,7 +10533,7 @@ export interface components {
             coverUrl?: string | null;
             name: string;
         };
-        /** @description Thẻ một bài thi trong "Bài thi của tôi" (TM 12, 16.4, UNI-2774): một quyền dùng nguồn mua hoặc lớp học, hoặc một đơn đã thu tiền chưa cấp quyền (state CHECKING, không có entitlementId) */
+        /** @description Thẻ một bài thi trong "Bài thi của tôi" (TM 12, 16.4, UNI-2774, UNI-1791): gộp quyền dùng nguồn mua và lớp học của cùng một bài thi, hoặc một đơn đã thu tiền chưa cấp quyền (state CHECKING, không có entitlementId) */
         MyExamCard: {
             /** @description Nút của thẻ theo TM 12, nút chính đứng đầu */
             actions: ("CONTINUE" | "START" | "VIEW_RESULT" | "HISTORY" | "REBUY" | "BUY_MORE" | "CHECKING")[];
@@ -10563,11 +10563,13 @@ export interface components {
             bundles?: components["schemas"]["MyExamBundleRef"][] | null;
             /**
              * Format: uuid
-             * @description ID lớp học khi entitlementSource = CLASS
+             * @description ID lớp học chính khi có nguồn CLASS hoặc BOTH
              */
             classId?: string | null;
-            /** @description Tên lớp học khi entitlementSource = CLASS */
+            /** @description Tên lớp học chính khi có nguồn CLASS hoặc BOTH */
             className?: string | null;
+            /** @description Danh sách lớp học đã giao bài thi này (UNI-1791) */
+            classes?: components["schemas"]["MyExamClassRef"][] | null;
             /** @description Mã sản phẩm, cũng là mã bài thi */
             code: string;
             /** @description Đường dẫn ảnh bìa; trống thì dùng ảnh mặc định */
@@ -10579,7 +10581,7 @@ export interface components {
              * @description Quyền dùng; trống ở thẻ "Đang kiểm tra" của đơn chưa cấp quyền
              */
             entitlementId?: string | null;
-            /** @description Nguồn quyền dùng: PURCHASE hoặc CLASS; null ở thẻ đang kiểm tra chưa cấp quyền */
+            /** @description Nguồn quyền dùng: PURCHASE, CLASS hoặc BOTH; null ở thẻ đang kiểm tra chưa cấp quyền */
             entitlementSource?: string | null;
             /**
              * Format: uuid
@@ -10614,6 +10616,16 @@ export interface components {
              * @enum {string}
              */
             state: "IN_PROGRESS" | "CAN_START" | "CHECKING" | "EXHAUSTED" | "NONE";
+        };
+        /** @description Lớp học đã giao bài thi này cho học viên (UNI-1791) */
+        MyExamClassRef: {
+            /**
+             * Format: uuid
+             * @description ID lớp học
+             */
+            classId: string;
+            /** @description Tên lớp học */
+            className?: string | null;
         };
         /** @description Danh sách thẻ "Bài thi của tôi": thẻ "Đang kiểm tra" trước, rồi các quyền dùng mới nhất trước */
         MyExamsResponse: {

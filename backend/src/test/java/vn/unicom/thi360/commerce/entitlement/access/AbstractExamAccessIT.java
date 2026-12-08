@@ -113,6 +113,8 @@ abstract class AbstractExamAccessIT extends AbstractIntegrationTest {
 
     private final List<UUID> accountIds = new ArrayList<>();
     private final List<UUID> examIds = new ArrayList<>();
+    private final List<UUID> classIds = new ArrayList<>();
+    private final List<UUID> assignmentIds = new ArrayList<>();
     private FakeAttemptStatusProvider attemptsFake;
     @org.springframework.beans.factory.annotation.Autowired
     private FakesConfig.SwitchableAttemptStatusProvider attemptsDelegate;
@@ -125,10 +127,32 @@ abstract class AbstractExamAccessIT extends AbstractIntegrationTest {
             attemptsFake = null;
         }
         for (UUID userId : accountIds) {
+            jdbc.update("""
+                    DELETE FROM commerce.entitlement_usage
+                    WHERE grant_id IN (
+                        SELECT id FROM commerce.entitlement_grant
+                        WHERE entitlement_id IN (SELECT id FROM commerce.entitlement WHERE user_id = ?)
+                    )
+                    """, userId);
+            jdbc.update("""
+                    DELETE FROM commerce.entitlement_grant
+                    WHERE entitlement_id IN (SELECT id FROM commerce.entitlement WHERE user_id = ?)
+                    """, userId);
+            jdbc.update("DELETE FROM commerce.entitlement WHERE user_id = ?", userId);
             CommerceTestFixtures.deleteStubOrdersForUser(jdbc, userId);
+            jdbc.update("DELETE FROM classroom.class_member WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM identity.user_account WHERE id = ?", userId);
         }
         accountIds.clear();
+        for (UUID assignmentId : assignmentIds) {
+            jdbc.update("DELETE FROM commerce.class_exam_assignment WHERE id = ?", assignmentId);
+        }
+        assignmentIds.clear();
+        for (UUID classId : classIds) {
+            jdbc.update("DELETE FROM classroom.class_member WHERE class_id = ?", classId);
+            jdbc.update("DELETE FROM classroom.class_room WHERE id = ?", classId);
+        }
+        classIds.clear();
         for (UUID examId : examIds) {
             examPort.withdraw(examId);
             jdbc.update("DELETE FROM commerce.storefront_product WHERE exam_id = ?", examId);
@@ -250,6 +274,50 @@ abstract class AbstractExamAccessIT extends AbstractIntegrationTest {
         GrantLine line = new GrantLine(examId, examVersionNo, attempts, optionCodes, Map.of("ai", true), "FULL");
         return grantService.grantForOrder(new GrantOrderCommand(
                 orderId, orderCode, userId, List.of(line))).lines().get(0);
+    }
+
+    protected record ClassGrant(UUID classId, UUID assignmentId, UUID entitlementId, UUID grantId) {}
+
+    protected ClassGrant grantClass(UUID userId, Product product, String className, int attempts) {
+        UUID classId = UUID.randomUUID();
+        String code = "CLS" + classId.toString().replace("-", "").substring(0, 8).toUpperCase();
+        jdbc.update("""
+                INSERT INTO classroom.class_room
+                    (id, code, code_normalized, name, status, created_at, updated_at, version)
+                VALUES (?, ?, ?, ?, 1, now(), now(), 0)
+                """, classId, code, code.toLowerCase(), className);
+        classIds.add(classId);
+        jdbc.update("""
+                INSERT INTO classroom.class_member (class_id, user_id, joined_at, added_by)
+                VALUES (?, ?, now(), ?)
+                """, classId, userId, userId);
+        UUID assignmentId = UUID.randomUUID();
+        Timestamp now = Timestamp.from(Instant.now());
+        jdbc.update("""
+                INSERT INTO commerce.class_exam_assignment
+                    (id, class_id, exam_id, exam_version_no, exam_code, exam_name, attempts_granted,
+                     result_view, assigned_by, assigned_at, updated_at, version)
+                VALUES (?, ?, ?, 1, ?, ?, ?, 'FULL_SOLUTION', ?, ?, ?, 0)
+                """, assignmentId, classId, product.examId(), product.code(), "Bai thi " + product.code(),
+                attempts, userId, now, now);
+        assignmentIds.add(assignmentId);
+        UUID entitlementId = UUID.randomUUID();
+        UUID grantId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO commerce.entitlement
+                    (id, user_id, exam_id, source, source_ref, attempts_total, attempts_used, attempts_reserved,
+                     attempts_revoked, created_at, updated_at, version)
+                VALUES (?, ?, ?, 'CLASS', ?, ?, 0, 0, 0, ?, ?, 0)
+                """, entitlementId, userId, product.examId(), classId, attempts, now, now);
+        jdbc.update("""
+                INSERT INTO commerce.entitlement_grant
+                    (id, entitlement_id, kind, exam_id, class_assignment_id, option_codes, attempts, attempts_used,
+                     attempts_reserved, attempts_revoked, benefits, result_view, exam_version_no, granted_at,
+                     granted_by, version)
+                VALUES (?, ?, 'CLASS', ?, ?, '{}'::text[], ?, 0, 0, 0, '{"ai":true}'::jsonb,
+                        'FULL_SOLUTION', 1, ?, 'TEACHER', 0)
+                """, grantId, entitlementId, product.examId(), assignmentId, attempts, now);
+        return new ClassGrant(classId, assignmentId, entitlementId, grantId);
     }
 
     /** Holds one attempt: it stays reserved, as while an attempt is open. Returns the attempt id. */

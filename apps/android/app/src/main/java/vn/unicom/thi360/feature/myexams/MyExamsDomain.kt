@@ -15,8 +15,32 @@ import vn.unicom.thi360.core.preferences.AppLocale
 val DISPLAY_TIME_ZONE: ZoneId = ZoneId.of("Asia/Ho_Chi_Minh")
 private val MY_EXAMS_STALE_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
+const val ENTITLEMENT_SOURCE_PURCHASE = "PURCHASE"
 const val ENTITLEMENT_SOURCE_CLASS = "CLASS"
+const val ENTITLEMENT_SOURCE_BOTH = "BOTH"
 const val BUILD_MODE_REVIEW = "REVIEW"
+
+val MyExamCard.isClassOnlySource: Boolean
+    get() = entitlementSource == ENTITLEMENT_SOURCE_CLASS
+
+val MyExamCard.hasPurchaseSource: Boolean
+    get() = !isClassOnlySource
+
+val MyExamCard.hasClassSource: Boolean
+    get() = entitlementSource == ENTITLEMENT_SOURCE_CLASS || entitlementSource == ENTITLEMENT_SOURCE_BOTH
+
+/**
+ * Class names to display on the card. When [MyExamCard.classes] is present, returns each class's trimmed name
+ * (or null to fall back to the generic "Bài theo lớp" label); otherwise falls back to the scalar [MyExamCard.className].
+ */
+fun resolvedClassNames(card: MyExamCard): List<String?> {
+    if (!card.hasClassSource) return emptyList()
+    val refs = card.classes.orEmpty()
+    if (refs.isNotEmpty()) {
+        return refs.map { it.className?.trim()?.takeIf { s -> s.isNotEmpty() } }
+    }
+    return listOf(card.className?.trim()?.takeIf { it.isNotEmpty() })
+}
 
 data class BundleCrossRef(
     val examCode: String,
@@ -153,14 +177,14 @@ data class CardNotes(
     companion object {
         fun of(card: MyExamCard): CardNotes {
             val buttons = CardButtons.of(card)
-            val isClassAssigned = card.entitlementSource == ENTITLEMENT_SOURCE_CLASS
+            val isClassOnly = card.isClassOnlySource
             val hasHistoryOrResult = buttons.hasSecondaryRow
 
             val middle = buildList {
                 if (card.state == MyExamCard.State.IN_PROGRESS && card.attemptsLeft == 0) {
                     add(CardNote.LAST_ATTEMPT)
                 }
-                if (isClassAssigned && card.state == MyExamCard.State.EXHAUSTED) {
+                if (isClassOnly && card.state == MyExamCard.State.EXHAUSTED) {
                     add(
                         if (hasHistoryOrResult) {
                             CardNote.CLASS_EXHAUSTED_WITH_HISTORY
@@ -169,7 +193,7 @@ data class CardNotes(
                         },
                     )
                 }
-                if (!isClassAssigned && card.state == MyExamCard.State.EXHAUSTED) {
+                if (!isClassOnly && card.state == MyExamCard.State.EXHAUSTED) {
                     add(
                         if (hasHistoryOrResult) {
                             CardNote.EXHAUSTED_WITH_HISTORY

@@ -8,6 +8,7 @@ import vn.unicom.thi360.core.network.generated.model.LocalizedName
 import vn.unicom.thi360.core.network.generated.model.MeResponse
 import vn.unicom.thi360.core.network.generated.model.MyExamBundleRef
 import vn.unicom.thi360.core.network.generated.model.MyExamCard
+import vn.unicom.thi360.core.network.generated.model.MyExamClassRef
 import vn.unicom.thi360.core.network.generated.model.MyExamsResponse
 import vn.unicom.thi360.testing.ContractFixtureIndex
 
@@ -84,6 +85,7 @@ internal object MyExamsTestFixtures {
         bundles: List<MyExamBundleRef> = emptyList(),
         entitlementSource: String? = "PURCHASE",
         className: String? = null,
+        classes: List<MyExamClassRef>? = emptyList(),
         coverUrl: String? = null,
     ): MyExamCard = templateBundledCard().copy(
         entitlementId = entitlementId,
@@ -108,6 +110,7 @@ internal object MyExamsTestFixtures {
         bundles = bundles,
         entitlementSource = entitlementSource,
         className = className,
+        classes = classes,
     )
 
     fun makeBundle(

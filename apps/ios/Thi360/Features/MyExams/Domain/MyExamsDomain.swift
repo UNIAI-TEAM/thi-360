@@ -159,7 +159,7 @@ enum CardNotes {
             middle.append(.lastAttempt)
         }
         if card.state == "EXHAUSTED" {
-            if card.isClassAssigned {
+            if card.isClassOnly {
                 middle.append(hasResultOrHistory ? .classExhaustedWithHistory : .classExhausted)
             } else {
                 middle.append(hasResultOrHistory ? .exhaustedWithHistory : .exhausted)

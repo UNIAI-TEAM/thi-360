@@ -97,4 +97,21 @@ class CardNotesTest {
         assertTrue(notes.middleNotes.isEmpty())
         assertNull(notes.pendingTopUpOrderCode)
     }
+
+    @Test
+    fun mergedBothExhaustedUsesGeneralExhaustedNoteNotClassOnlyNote() {
+        val mergedExhausted = MyExamsTestFixtures.makeCard(
+            code = "BOTH-EXH",
+            entitlementSource = ENTITLEMENT_SOURCE_BOTH,
+            className = "12A1",
+            state = MyExamCard.State.EXHAUSTED,
+            attemptsLeft = 0,
+            actions = listOf(MyExamCard.Actions.HISTORY, MyExamCard.Actions.REBUY),
+        )
+
+        assertEquals(
+            listOf(CardNote.EXHAUSTED_WITH_HISTORY),
+            CardNotes.of(mergedExhausted).middleNotes,
+        )
+    }
 }

@@ -91,16 +91,6 @@ public class ExamAccessReadRepository {
                 (rs, row) -> product(rs));
     }
 
-    /** Every purchase entitlement of the account (source {@code PURCHASE}, no source reference), oldest first. */
-    public List<EntitlementRow> findPurchaseEntitlements(UUID userId) {
-        return jdbc.query("""
-                SELECT id, exam_id, source, source_ref, attempts_total, attempts_used, attempts_reserved, attempts_revoked
-                FROM commerce.entitlement
-                WHERE user_id = ? AND source = 'PURCHASE' AND source_ref IS NULL
-                ORDER BY created_at, id
-                """, (rs, row) -> entitlementRow(rs), userId);
-    }
-
     /** Every purchase or class entitlement of the account (TM 12, UNI-2774), oldest first. */
     public List<EntitlementRow> findEntitlements(UUID userId) {
         return jdbc.query("""

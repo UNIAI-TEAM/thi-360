@@ -19,6 +19,7 @@ final class ExamCardViewTests: XCTestCase {
             item["attemptsLeft"] = 2
             item["entitlementSource"] = "CLASS"
             item["className"] = "12A1"
+            item["classes"] = [["classId": "00000000-0000-7000-8000-000000000004", "className": "12A1"]]
         }
 
         let reviewCardJSON = try MyExamsTestFixtures.cloneMyExamCardJSON(templateState: "CAN_START") { item in
@@ -31,6 +32,7 @@ final class ExamCardViewTests: XCTestCase {
             item["durationMinutes"] = NSNull()
             item["entitlementSource"] = "PURCHASE"
             item["className"] = NSNull()
+            item["classes"] = []
         }
 
         let namelessAndUnknownCard = MyExamCard(
@@ -153,5 +155,35 @@ final class ExamCardViewTests: XCTestCase {
         XCTAssertLessThan(lastAttemptRect.maxY, historyRect.minY, "Last-attempt note must sit above secondary row")
         XCTAssertLessThan(historyRect.maxY, pendingRect.minY, "Pending top-up warning note must sit below secondary row")
         XCTAssertTrue(cardView.renderedStrings.joined(separator: "\n").contains("DH002"))
+    }
+
+    func testMergedPurchaseAndClassCardShowsBothTagsAndSummedAttempts() throws {
+        let mergedJSON = try MyExamsTestFixtures.cloneMyExamCardJSON(templateState: "CAN_START") { item in
+            item["entitlementId"] = "ent-merged-1"
+            item["code"] = "BOTH-01"
+            item["name"] = "Đề HSA gộp nguồn"
+            item["attemptsLeft"] = 5
+            item["attemptsTotal"] = 5
+            item["entitlementSource"] = "BOTH"
+            item["classId"] = "00000000-0000-7000-8000-000000000011"
+            item["className"] = "12A1"
+            item["classes"] = [
+                ["classId": "00000000-0000-7000-8000-000000000011", "className": "12A1"],
+                ["classId": "00000000-0000-7000-8000-000000000012", "className": "12A2"]
+            ]
+            item["actions"] = ["START", "BUY_MORE"]
+        }
+        let card = try XCTUnwrap(
+            try MyExamsTestFixtures.decodeMyExamCards(
+                from: try MyExamsTestFixtures.makeMyExamsPayload(items: [mergedJSON])
+            ).first
+        )
+
+        let view = MyExamCardView(card: card, locale: .vi, onAction: { _ in })
+        let text = view.renderedStrings.joined(separator: "\n")
+        XCTAssertTrue(text.contains("Đã mua"))
+        XCTAssertTrue(text.contains("Bài theo lớp · 12A1"))
+        XCTAssertTrue(text.contains("Bài theo lớp · 12A2"))
+        XCTAssertTrue(text.contains("5"))
     }
 }

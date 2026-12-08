@@ -118,4 +118,16 @@ final class CardNotesTests: XCTestCase {
         XCTAssertEqual(notes.pendingTopUpOrderCode, "DH002")
         XCTAssertEqual(buttons.orderedActions, [.continue(attemptId: "att-last")])
     }
+
+    func testMergedBothExhaustedUsesGeneralExhaustedNote() throws {
+        let json = try MyExamsTestFixtures.cloneMyExamCardJSON(templateState: "EXHAUSTED") { item in
+            item["code"] = "BOTH-EXH"
+            item["entitlementSource"] = "BOTH"
+            item["className"] = "12A1"
+            item["actions"] = ["HISTORY", "REBUY"]
+            item["resultAttemptId"] = NSNull()
+        }
+        let card = try XCTUnwrap(try MyExamsTestFixtures.decodeMyExamCards(from: try MyExamsTestFixtures.makeMyExamsPayload(items: [json])).first)
+        XCTAssertEqual(CardNotes.of(card).middleNotes, [.exhaustedWithHistory])
+    }
 }

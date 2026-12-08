@@ -21,6 +21,7 @@ import vn.unicom.thi360.core.config.SupportContact
 import vn.unicom.thi360.core.network.generated.model.IntRange as ApiIntRange
 import vn.unicom.thi360.core.network.generated.model.LocalizedName
 import vn.unicom.thi360.core.network.generated.model.MyExamCard
+import vn.unicom.thi360.core.network.generated.model.MyExamClassRef
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.theme.Thi360Theme
@@ -244,5 +245,47 @@ class ExamCardTest {
             "Pending top-up note must sit below History row",
             historyBounds.bottom <= pendingTopUpBounds.top,
         )
+    }
+
+    @Test
+    fun mergedPurchaseAndClassCardShowsBothTagsAndSummedAttempts() {
+        val mergedCard = MyExamsTestFixtures.makeCard(
+            code = "CARD-BOTH",
+            name = "Đề HSA tổng hợp gộp nguồn",
+            entitlementSource = ENTITLEMENT_SOURCE_BOTH,
+            className = "12A1",
+            classes = listOf(
+                MyExamClassRef(classId = UUID.randomUUID(), className = "12A1"),
+                MyExamClassRef(classId = UUID.randomUUID(), className = "12A2"),
+            ),
+            state = MyExamCard.State.CAN_START,
+            attemptsLeft = 5,
+            attemptsTotal = 5,
+            actions = listOf(MyExamCard.Actions.START, MyExamCard.Actions.BUY_MORE),
+        )
+
+        composeRule.setContent {
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                MyExamsScreen(
+                    feedState = MyExamsFeedState(loadState = LoadState.Loaded(listOf(mergedCard))),
+                    greetingName = "An",
+                    supportContact = SupportContact(),
+                    showCompactBrandHeader = false,
+                    onPullToRefresh = {},
+                    onRetry = {},
+                    onOpenMoreExams = {},
+                    onOpenOrder = {},
+                    onContinueAttempt = {},
+                    onStartPrepare = {},
+                    onOpenResult = {},
+                    onOpenHistoryReset = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Đã mua").assertIsDisplayed()
+        composeRule.onNodeWithText("Bài theo lớp · 12A1").assertIsDisplayed()
+        composeRule.onNodeWithText("Bài theo lớp · 12A2").assertIsDisplayed()
+        composeRule.onNodeWithText("5").assertIsDisplayed()
     }
 }

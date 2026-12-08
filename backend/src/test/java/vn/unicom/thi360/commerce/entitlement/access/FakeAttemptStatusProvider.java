@@ -24,9 +24,16 @@ final class FakeAttemptStatusProvider implements AttemptStatusProvider {
         open.put(new Key(userId, entitlementId), new OpenAttempt(attemptId, state));
     }
 
+    void clearOpen(UUID userId, UUID entitlementId) {
+        open.remove(new Key(userId, entitlementId));
+    }
+
     void result(UUID userId, UUID entitlementId, UUID attemptId) {
-        results.put(new Key(userId, entitlementId),
-                new ResultAttempt(attemptId, Instant.parse("2026-11-20T00:00:00Z")));
+        result(userId, entitlementId, attemptId, Instant.parse("2026-11-20T00:00:00Z"));
+    }
+
+    void result(UUID userId, UUID entitlementId, UUID attemptId, Instant finishedAt) {
+        results.put(new Key(userId, entitlementId), new ResultAttempt(attemptId, finishedAt));
     }
 
     @Override

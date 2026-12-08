@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -24,6 +25,7 @@ import vn.unicom.thi360.classroom.spi.ClassroomInfo;
 import vn.unicom.thi360.classroom.spi.ClassroomLookupPort;
 import vn.unicom.thi360.commerce.entitlement.access.api.MyExamBundleRef;
 import vn.unicom.thi360.commerce.entitlement.access.api.MyExamCard;
+import vn.unicom.thi360.commerce.entitlement.access.api.MyExamClassRef;
 import vn.unicom.thi360.commerce.entitlement.access.application.PendingOrderLookup.PendingOrder;
 import vn.unicom.thi360.commerce.entitlement.access.domain.ExamAccessState;
 import vn.unicom.thi360.commerce.entitlement.access.domain.MyExamAction;
@@ -49,12 +51,13 @@ import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingExam;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingPath;
 
 /**
- * {@code GET /me/exams} (TM 12, UNI-2774): one card per purchase or class entitlement of the account, plus a
- * "checking" card for every paid unfulfilled order (also when the exam is already owned). Attempt counts come from the
- * granted entitlement (never from the product on sale), the open and the result attempt from
- * {@link AttemptStatusProvider}, the sale state and names from the storefront projection (falling back to
- * {@link PublishedExamPort} for class-assigned exams without a commercial listing), and question count / duration from
- * the serving paths of {@link PublishedExamPort}. Read-only.
+ * {@code GET /me/exams} (TM 12, UNI-2774, UNI-1791): one card per exam combining the account's purchase and class
+ * entitlements, plus a "checking" card for every paid unfulfilled order (also when the exam is already owned). Attempt
+ * counts come from the granted entitlements (never from the product on sale), the open and latest result attempt from
+ * {@link AttemptStatusProvider} merged across all sources of the exam, the sale state and names from the storefront
+ * projection (falling back to {@link PublishedExamPort} for class-assigned exams without a commercial listing), and
+ * question count / duration from the serving paths of {@link PublishedExamPort} for the next grant to consume
+ * ({@link EntitlementConsumptionOrder}: {@code CLASS} before {@code PURCHASE}). Read-only.
  */
 @Service
 public class MyExamsService {
@@ -137,10 +140,11 @@ public class MyExamsService {
                 continue;
             }
             CardMeta meta = metaFromProduct(product);
-            cards.add(card(meta, null, null, null, null, order.orderCode(),
-                    bundlesByExam.getOrDefault(product.examId(), List.of()), null, serving));
+            cards.add(checkingCard(meta, order.orderCode(),
+                    bundlesByExam.getOrDefault(product.examId(), List.of()), serving));
         }
         AttemptStatusProvider provider = attempts.get();
+        Map<UUID, List<LoadedEntitlement>> groupedByExam = new LinkedHashMap<>();
         for (int i = entitlements.size() - 1; i >= 0; i--) {
             EntitlementRow entitlement = entitlements.get(i);
             boolean isClass = "CLASS".equals(entitlement.source());
@@ -153,71 +157,137 @@ public class MyExamsService {
                 // Class assignment was revoked before the student started any attempt: leave out the empty 0/0 card.
                 continue;
             }
-
-            ProductRef product = products.get(entitlement.examId());
+            groupedByExam
+                    .computeIfAbsent(entitlement.examId(), ignored -> new ArrayList<>())
+                    .add(new LoadedEntitlement(entitlement, grants.get(entitlement.id()), open, result, hasHistory));
+        }
+        for (Map.Entry<UUID, List<LoadedEntitlement>> entry : groupedByExam.entrySet()) {
+            UUID examId = entry.getKey();
+            List<LoadedEntitlement> group = entry.getValue();
+            ProductRef product = products.get(examId);
             CardMeta meta = product != null
                     ? metaFromProduct(product)
-                    : metaFromServing(entitlement.examId(), serving.apply(entitlement.examId()));
+                    : metaFromServing(examId, serving.apply(examId));
             if (meta == null) {
-                log.warn("Entitlement {} has neither storefront product nor serving exam {}; its card is left out",
-                        entitlement.id(), entitlement.examId());
+                log.warn("Entitlements for exam {} have neither storefront product nor serving exam; card is left out",
+                        examId);
                 continue;
             }
-
-            String pendingOrderCode = isClass ? null : pendingByExam.get(entitlement.examId());
-            List<MyExamBundleRef> bundles =
-                    isClass ? List.of() : bundlesByExam.getOrDefault(entitlement.examId(), List.of());
-            ClassroomInfo classroom =
-                    isClass && entitlement.sourceRef() != null ? classroomsById.get(entitlement.sourceRef()) : null;
-            cards.add(card(
-                    meta,
-                    entitlement,
-                    grants.get(entitlement.id()),
-                    open,
-                    result,
-                    pendingOrderCode,
-                    bundles,
-                    classroom,
-                    serving));
+            cards.add(mergedCard(meta, group, pendingByExam, bundlesByExam, classroomsById, serving));
         }
         return cards;
     }
 
-    private MyExamCard card(
+    private MyExamCard checkingCard(
             CardMeta meta,
-            EntitlementRow entitlement,
-            Selection selection,
-            OpenAttempt open,
-            ResultAttempt result,
             String pendingOrderCode,
             List<MyExamBundleRef> bundles,
-            ClassroomInfo classroom,
             Function<UUID, Optional<ServingExam>> serving) {
-        boolean hasEntitlement = entitlement != null;
-        boolean isClass = hasEntitlement && "CLASS".equals(entitlement.source());
-        int attemptsLeft = selection == null ? 0 : selection.attemptsLeft();
-        ExamAccessState state = ExamAccessState.of(hasEntitlement, attemptsLeft, open != null,
-                pendingOrderCode != null && !hasEntitlement);
-        boolean hasHistory = open != null || result != null
-                || (hasEntitlement && entitlement.attemptsUsed() + entitlement.attemptsReserved() > 0);
-        boolean onSale = !isClass && meta.saleState() == SaleState.ON_SALE;
+        ExamAccessState state = ExamAccessState.of(false, 0, false, pendingOrderCode != null);
+        IntRange questions = meta.questionCount();
+        IntRange minutes = meta.durationMinutes();
+        Optional<ServingExam> servingExam = serving.apply(meta.examId());
+        if (servingExam.isPresent()) {
+            List<ServingPath> paths = eligiblePaths(servingExam.get().servingPaths(), null);
+            questions = paths.isEmpty() ? null : orElse(range(paths, ServingPath::questionCount), questions);
+            minutes = paths.isEmpty() ? null : orElse(range(paths, ServingPath::durationMinutes), minutes);
+        }
+        return new MyExamCard(
+                null,
+                meta.code(),
+                meta.name(),
+                meta.examKind(),
+                meta.format(),
+                meta.scopeLabel(),
+                meta.buildMode(),
+                meta.coverUrl(),
+                questions,
+                minutes,
+                0,
+                0,
+                meta.saleState(),
+                state,
+                null,
+                null,
+                null,
+                pendingOrderCode != null,
+                pendingOrderCode,
+                MyExamAction.of(state, 0, false, false, false, false, pendingOrderCode != null),
+                bundles,
+                null,
+                null,
+                null,
+                meta.examId(),
+                List.of());
+    }
+
+    private MyExamCard mergedCard(
+            CardMeta meta,
+            List<LoadedEntitlement> group,
+            Map<UUID, String> pendingByExam,
+            Map<UUID, List<MyExamBundleRef>> bundlesByExam,
+            Map<UUID, ClassroomInfo> classroomsById,
+            Function<UUID, Optional<ServingExam>> serving) {
+        int attemptsLeft = 0;
+        int attemptsTotal = 0;
+        OpenAttempt open = null;
+        LoadedEntitlement openOwner = null;
+        ResultAttempt latestResult = null;
+        boolean hasHistory = false;
+        boolean hasPurchase = false;
+        boolean hasClass = false;
+        LoadedEntitlement purchaseEntry = null;
+        List<EntitlementConsumptionOrder.Entry> orderEntries = new ArrayList<>(group.size());
+
+        for (LoadedEntitlement item : group) {
+            int itemLeft = item.selection() == null ? 0 : item.selection().attemptsLeft();
+            attemptsLeft += itemLeft;
+            attemptsTotal += item.entitlement().attemptsTotal() - item.entitlement().attemptsRevoked();
+            if (open == null && item.open() != null) {
+                open = item.open();
+                openOwner = item;
+            }
+            latestResult = pickLatestResult(latestResult, item.result());
+            if (item.hasHistory()) {
+                hasHistory = true;
+            }
+            if ("CLASS".equals(item.entitlement().source())) {
+                hasClass = true;
+            } else {
+                hasPurchase = true;
+                if (purchaseEntry == null) {
+                    purchaseEntry = item;
+                }
+            }
+            orderEntries.add(new EntitlementConsumptionOrder.Entry(item.entitlement(), item.selection()));
+        }
+
+        LoadedEntitlement primary = resolvePrimaryEntitlement(group, orderEntries, openOwner, purchaseEntry);
+        Selection primarySelection = primary.selection();
+        ExamAccessState state = ExamAccessState.of(true, attemptsLeft, open != null, false);
+        String pendingOrderCode = hasPurchase ? pendingByExam.get(meta.examId()) : null;
+        List<MyExamBundleRef> bundles = hasPurchase ? bundlesByExam.getOrDefault(meta.examId(), List.of()) : List.of();
+        boolean onSale = hasPurchase && meta.saleState() == SaleState.ON_SALE;
 
         IntRange questions = meta.questionCount();
         IntRange minutes = meta.durationMinutes();
         Optional<ServingExam> servingExam = serving.apply(meta.examId());
         if (servingExam.isPresent()) {
-            List<ServingPath> paths = eligiblePaths(servingExam.get().servingPaths(), selection == null ? null : Set.copyOf(selection.cardOptions()));
+            List<ServingPath> paths = eligiblePaths(
+                    servingExam.get().servingPaths(),
+                    primarySelection == null ? null : Set.copyOf(primarySelection.cardOptions()));
             // Nothing the buyer can be given (E25): no range, and not the public catalog range either.
             questions = paths.isEmpty() ? null : orElse(range(paths, ServingPath::questionCount), questions);
             minutes = paths.isEmpty() ? null : orElse(range(paths, ServingPath::durationMinutes), minutes);
         }
 
-        String source = hasEntitlement ? entitlement.source() : null;
-        UUID classId = isClass ? entitlement.sourceRef() : null;
-        String className = classroom != null ? classroom.name() : null;
+        List<MyExamClassRef> classes = collectClassRefs(group, primary, classroomsById);
+        String source = hasPurchase && hasClass ? "BOTH" : (hasClass ? "CLASS" : "PURCHASE");
+        UUID classId = classes.isEmpty() ? null : classes.getFirst().classId();
+        String className = classes.isEmpty() ? null : classes.getFirst().className();
 
         return new MyExamCard(
-                hasEntitlement ? entitlement.id() : null,
+                primary.entitlement().id(),
                 meta.code(),
                 meta.name(),
                 meta.examKind(),
@@ -228,22 +298,90 @@ public class MyExamsService {
                 questions,
                 minutes,
                 attemptsLeft,
-                hasEntitlement ? entitlement.attemptsTotal() - entitlement.attemptsRevoked() : 0,
+                attemptsTotal,
                 meta.saleState(),
                 state,
                 open == null ? null : open.attemptId(),
                 open == null ? null : open.state(),
-                result == null ? null : result.attemptId(),
+                latestResult == null ? null : latestResult.attemptId(),
                 pendingOrderCode != null,
                 pendingOrderCode,
-                MyExamAction.of(state, attemptsLeft, open != null, result != null, hasHistory, onSale,
+                MyExamAction.of(state, attemptsLeft, open != null, latestResult != null, hasHistory, onSale,
                         pendingOrderCode != null),
                 bundles,
                 source,
                 classId,
                 className,
-                meta.examId());
+                meta.examId(),
+                classes);
     }
+
+    private static LoadedEntitlement resolvePrimaryEntitlement(
+            List<LoadedEntitlement> group,
+            List<EntitlementConsumptionOrder.Entry> orderEntries,
+            LoadedEntitlement openOwner,
+            LoadedEntitlement purchaseEntry) {
+        Optional<EntitlementConsumptionOrder.Entry> consumable =
+                EntitlementConsumptionOrder.pickNextConsumable(orderEntries);
+        if (consumable.isPresent()) {
+            UUID chosenId = consumable.get().entitlement().id();
+            for (LoadedEntitlement item : group) {
+                if (item.entitlement().id().equals(chosenId)) {
+                    return item;
+                }
+            }
+        }
+        if (openOwner != null) {
+            return openOwner;
+        }
+        return purchaseEntry != null ? purchaseEntry : group.getFirst();
+    }
+
+    private static List<MyExamClassRef> collectClassRefs(
+            List<LoadedEntitlement> group,
+            LoadedEntitlement primary,
+            Map<UUID, ClassroomInfo> classroomsById) {
+        Map<UUID, MyExamClassRef> ordered = new LinkedHashMap<>();
+        if ("CLASS".equals(primary.entitlement().source()) && primary.entitlement().sourceRef() != null) {
+            UUID id = primary.entitlement().sourceRef();
+            ClassroomInfo info = classroomsById.get(id);
+            ordered.put(id, new MyExamClassRef(id, info != null ? info.name() : null));
+        }
+        for (LoadedEntitlement item : group) {
+            if (!"CLASS".equals(item.entitlement().source()) || item.entitlement().sourceRef() == null) {
+                continue;
+            }
+            UUID id = item.entitlement().sourceRef();
+            ordered.computeIfAbsent(id, key -> {
+                ClassroomInfo info = classroomsById.get(key);
+                return new MyExamClassRef(key, info != null ? info.name() : null);
+            });
+        }
+        return List.copyOf(ordered.values());
+    }
+
+    private static ResultAttempt pickLatestResult(ResultAttempt current, ResultAttempt candidate) {
+        if (candidate == null) {
+            return current;
+        }
+        if (current == null) {
+            return candidate;
+        }
+        if (current.finishedAt() == null) {
+            return candidate.finishedAt() != null ? candidate : current;
+        }
+        if (candidate.finishedAt() == null) {
+            return current;
+        }
+        return candidate.finishedAt().isAfter(current.finishedAt()) ? candidate : current;
+    }
+
+    private record LoadedEntitlement(
+            EntitlementRow entitlement,
+            Selection selection,
+            OpenAttempt open,
+            ResultAttempt result,
+            boolean hasHistory) {}
 
     private CardMeta metaFromProduct(ProductRef product) {
         ProductCard stored = read(product.card());

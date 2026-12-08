@@ -133,15 +133,21 @@ export function MyExamCard({
       : card.state;
 
   const hasAction = (action: MyExamCardData["actions"][number]) => card.actions.includes(action);
-  const isClassAssigned = card.entitlementSource === "CLASS";
-  const className = card.className?.trim() ?? "";
+  const isClassOnly = card.entitlementSource === "CLASS";
+  const hasPurchase = !isClassOnly;
+  const hasClass = card.entitlementSource === "CLASS" || card.entitlementSource === "BOTH";
+  const classTags = !hasClass
+    ? []
+    : card.classes && card.classes.length > 0
+      ? card.classes.map((cls) => ({ key: cls.classId, name: cls.className?.trim() ?? "" }))
+      : [{ key: card.classId ?? "class", name: card.className?.trim() ?? "" }];
   const canContinue = hasAction("CONTINUE") && Boolean(card.activeAttemptId);
   const canStart = hasAction("START") && Boolean(card.entitlementId);
   const canViewResult = hasAction("VIEW_RESULT") && Boolean(card.resultAttemptId);
   const canViewHistory = hasAction("HISTORY");
   const isOnSale = card.saleState === "ON_SALE";
-  const canRebuy = !isClassAssigned && isOnSale && !card.hasPendingFulfillment && hasAction("REBUY");
-  const canBuyMore = !isClassAssigned && isOnSale && !card.hasPendingFulfillment && hasAction("BUY_MORE");
+  const canRebuy = !isClassOnly && isOnSale && !card.hasPendingFulfillment && hasAction("REBUY");
+  const canBuyMore = !isClassOnly && isOnSale && !card.hasPendingFulfillment && hasAction("BUY_MORE");
 
   const primaryAction = canContinue
     ? { href: `/attempts/${encodeURIComponent(card.activeAttemptId!)}`, label: t("actions.continue") }
@@ -155,21 +161,21 @@ export function MyExamCard({
   if (card.state === "IN_PROGRESS" && card.attemptsLeft === 0) {
     infoNotes.push(t("notes.lastAttempt"));
   }
-  if (isClassAssigned && card.state === "EXHAUSTED") {
+  if (isClassOnly && card.state === "EXHAUSTED") {
     infoNotes.push(
       canViewResult || canViewHistory
         ? t("notes.classExhaustedWithHistory")
         : t("notes.classExhausted"),
     );
   }
-  if (!isClassAssigned && !isOnSale && card.state === "EXHAUSTED") {
+  if (!isClassOnly && !isOnSale && card.state === "EXHAUSTED") {
     infoNotes.push(
       canViewResult || canViewHistory
         ? t("notes.discontinuedExhaustedWithHistory")
         : t("notes.discontinuedExhausted"),
     );
   }
-  if (!isClassAssigned && !isOnSale && (card.state === "CAN_START" || card.state === "IN_PROGRESS")) {
+  if (!isClassOnly && !isOnSale && (card.state === "CAN_START" || card.state === "IN_PROGRESS")) {
     infoNotes.push(t("notes.discontinuedCanStart"));
   }
   const pendingTopUpNote =
@@ -215,28 +221,30 @@ export function MyExamCard({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {isClassAssigned ? (
+          {hasPurchase && (
+            <span className="inline-flex min-h-6 items-center rounded-full bg-primary-50 px-2.5 py-0.5 text-caption font-medium text-primary-text">
+              {t("card.purchased")}
+            </span>
+          )}
+          {classTags.map((cls) => (
             <span
-              title={className || undefined}
+              key={cls.key}
+              title={cls.name || undefined}
               className="inline-flex min-h-6 max-w-full items-center gap-1 rounded-full bg-info-bg px-2.5 py-0.5 text-caption font-medium text-info"
             >
               <Users aria-hidden="true" className="size-3.5 shrink-0" />
-              {className ? (
+              {cls.name ? (
                 <>
                   <span className="sr-only">{t("card.classAssignedNoName")}: </span>
                   <span data-exam-content="" className="truncate">
-                    {className}
+                    {cls.name}
                   </span>
                 </>
               ) : (
                 <span>{t("card.classAssignedNoName")}</span>
               )}
             </span>
-          ) : (
-            <span className="inline-flex min-h-6 items-center rounded-full bg-primary-50 px-2.5 py-0.5 text-caption font-medium text-primary-text">
-              {t("card.purchased")}
-            </span>
-          )}
+          ))}
           {card.buildMode === REVIEW_BUILD_MODE && (
             <span className="inline-flex min-h-6 items-center rounded-full bg-subtle px-2.5 py-0.5 text-caption font-medium text-text-secondary">
               {storefront("review")}

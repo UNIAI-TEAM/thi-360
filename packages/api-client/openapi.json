@@ -13195,7 +13195,7 @@
         "type" : "object"
       },
       "MyExamCard" : {
-        "description" : "Thẻ một bài thi trong \"Bài thi của tôi\" (TM 12, 16.4, UNI-2774): một quyền dùng nguồn mua hoặc lớp học, hoặc một đơn đã thu tiền chưa cấp quyền (state CHECKING, không có entitlementId)",
+        "description" : "Thẻ một bài thi trong \"Bài thi của tôi\" (TM 12, 16.4, UNI-2774, UNI-1791): gộp quyền dùng nguồn mua và lớp học của cùng một bài thi, hoặc một đơn đã thu tiền chưa cấp quyền (state CHECKING, không có entitlementId)",
         "properties" : {
           "actions" : {
             "description" : "Nút của thẻ theo TM 12, nút chính đứng đầu",
@@ -13237,13 +13237,20 @@
             "type" : [ "array", "null" ]
           },
           "classId" : {
-            "description" : "ID lớp học khi entitlementSource = CLASS",
+            "description" : "ID lớp học chính khi có nguồn CLASS hoặc BOTH",
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
           "className" : {
-            "description" : "Tên lớp học khi entitlementSource = CLASS",
+            "description" : "Tên lớp học chính khi có nguồn CLASS hoặc BOTH",
             "type" : [ "string", "null" ]
+          },
+          "classes" : {
+            "description" : "Danh sách lớp học đã giao bài thi này (UNI-1791)",
+            "items" : {
+              "$ref" : "#/components/schemas/MyExamClassRef"
+            },
+            "type" : [ "array", "null" ]
           },
           "code" : {
             "description" : "Mã sản phẩm, cũng là mã bài thi",
@@ -13267,7 +13274,7 @@
             "type" : [ "string", "null" ]
           },
           "entitlementSource" : {
-            "description" : "Nguồn quyền dùng: PURCHASE hoặc CLASS; null ở thẻ đang kiểm tra chưa cấp quyền",
+            "description" : "Nguồn quyền dùng: PURCHASE, CLASS hoặc BOTH; null ở thẻ đang kiểm tra chưa cấp quyền",
             "type" : [ "string", "null" ]
           },
           "examId" : {
@@ -13327,6 +13334,22 @@
           }
         },
         "required" : [ "actions", "attemptsLeft", "attemptsTotal", "buildMode", "code", "examKind", "format", "hasPendingFulfillment", "name", "saleState", "state" ],
+        "type" : "object"
+      },
+      "MyExamClassRef" : {
+        "description" : "Lớp học đã giao bài thi này cho học viên (UNI-1791)",
+        "properties" : {
+          "classId" : {
+            "description" : "ID lớp học",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "className" : {
+            "description" : "Tên lớp học",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "classId" ],
         "type" : "object"
       },
       "MyExamsResponse" : {

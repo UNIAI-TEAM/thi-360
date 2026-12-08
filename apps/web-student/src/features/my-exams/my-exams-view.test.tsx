@@ -170,3 +170,34 @@ it("filters owned exams without hiding pending fulfillment or dropping purchase 
   await user.click(screen.getByRole("button", { name: "Xóa bộ lọc" }));
   expect(screen.getByRole("link", { name: "Bắt đầu" })).toHaveAttribute("href", "/prepare/ent-owned-1");
 });
+
+it("UNI-1791: tìm kiếm khớp cả tên lớp phụ trong thẻ gộp Đã mua + lớp", async () => {
+  const user = userEvent.setup();
+  renderWithProviders(
+    <MyExamsView
+      session={STUDENT_SESSION}
+      loadExams={async () => ({
+        items: [
+          {
+            ...OWNED_CARD,
+            entitlementSource: "BOTH",
+            classId: "cls-1",
+            className: "Lớp 12A1",
+            classes: [
+              { classId: "cls-1", className: "Lớp 12A1" },
+              { classId: "cls-2", className: "Lớp Chuyên Lý" },
+            ],
+            attemptsLeft: 5,
+            attemptsTotal: 5,
+          },
+        ],
+      })}
+    />,
+  );
+  await screen.findByText("Đã mua");
+  expect(screen.getByText("Lớp 12A1")).toBeInTheDocument();
+  expect(screen.getByText("Lớp Chuyên Lý")).toBeInTheDocument();
+
+  await user.type(screen.getByRole("searchbox", { name: "Tìm bài thi" }), "chuyen ly");
+  expect(screen.getByRole("heading", { name: "Đề thi thử ĐGNL HSA số 3" })).toBeInTheDocument();
+});
