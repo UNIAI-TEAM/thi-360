@@ -1,10 +1,10 @@
 "use client";
 import { useId, useState, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getReportDictionary } from "@thi360/api-client";
-import { Button, Card, EmptyState, DetailHeader, NavTabs, NavTab, PageHeader } from "@thi360/ui";
+import { getReportDictionary, ReportHttpError } from "@thi360/api-client";
+import { Button, Card, DetailHeader, NavTabs, NavTab, PageHeader } from "@thi360/ui";
 import { useLocale, useTranslations } from "next-intl";
-import { ChartColumn, ChevronDown, ChevronUp, SlidersHorizontal } from "lucide-react";
+import { ArrowUpRight, Printer, ChevronDown, ChevronUp, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useSession } from "@/features/session/session-provider";
@@ -20,7 +20,8 @@ import {
   type T,
 } from "./model";
 import { ReportRows } from "./metric-table";
-import { AppliedScope } from "./applied-scope";
+import "./report-sheet.css";
+import { AppliedScope, ReportTime } from "./applied-scope";
 import { ExportDialog } from "./export-dialog";
 
 import { FilterInput, FilterSelect } from "@/components/list-filter/filter-fields";
@@ -59,7 +60,7 @@ export function Board({ reconcile = false }: { reconcile?: boolean }) {
     return <p role="alert">{t("denied")}</p>;
   return (
     <BoardContent
-      key={JSON.stringify([owner, snapshot, selected])}
+      key={JSON.stringify([owner, snapshot, selected, params.get("group"), params.get("from"), params.get("to")])}
       {...{
         owner,
         permissions,
@@ -69,6 +70,7 @@ export function Board({ reconcile = false }: { reconcile?: boolean }) {
         snapshot,
         selected,
         requestedGroup: params.get("group"),
+        periodFrom: params.get("from"), periodTo: params.get("to"),
         metric: params.get("metric"),
       }}
     />
@@ -82,7 +84,7 @@ function BoardContent({
   reconcile,
   snapshot,
   selected,
-  requestedGroup,
+  requestedGroup, periodFrom, periodTo,
   metric,
 }: {
   owner: string;
@@ -93,6 +95,7 @@ function BoardContent({
   snapshot: string | null;
   selected: Mode;
   requestedGroup: string | null;
+  periodFrom: string | null; periodTo: string | null;
   metric: string | null;
 }) {
   const [client] = useState(createBrowserApiClient);
@@ -129,6 +132,30 @@ function BoardContent({
   const groups = Array.from(
     new Set(dict.data?.flatMap((d) => (d.group ? [d.group] : []))),
   );
+  // A tab opens a new report, not a different filter over the previous snapshot.
+  const target = groups.find(g => g === requestedGroup);
+  const opening = !snapshot && !reconcile && requestedGroup !== null;
+  const tabFrom = periodFrom ?? today, tabTo = periodTo ?? today;
+  const opened = useQuery({
+    queryKey: ["report-tab", owner, requestedGroup, tabFrom, tabTo],
+    queryFn: async () => {
+      try {
+        return {id:await apply(client, {group:target!, fromDate:tabFrom, toDate:tabTo, zone}, "totals")};
+      } catch (err) {
+        // A denied report scope does not invalidate the admin session or other tabs.
+        if (err instanceof ReportHttpError && err.status === 403 && err.code === "FORBIDDEN")
+          return {denied:true};
+        throw err;
+      }
+    },
+    enabled: opening && !!target && !dict.isError,
+    staleTime: Infinity, gcTime: 0, retry: false, refetchOnWindowFocus: false,
+  });
+  useEffect(() => {
+    if (opening && opened.data?.id && new URLSearchParams(location.search).get("group") === requestedGroup)
+      window.history.replaceState(null, "", "/reports?snapshot=" + encodeURIComponent(opened.data.id) + "&mode=totals&group=" + encodeURIComponent(requestedGroup!));
+  }, [opening, opened.data, requestedGroup]);
+  const tabDenied = opening && opened.data?.denied;
   const saved = useQuery({
     queryKey: [
       "board-snapshot",
@@ -144,14 +171,14 @@ function BoardContent({
     enabled: !!snapshot && !busy && !issue,
   });
   const filter = saved.data?.summary.filter;
-  const group = requestedGroup===null ? filter?.group ?? groups[0] : groups.find(g=>g===requestedGroup);
+  const group = filter?.group ?? (requestedGroup === null ? groups[0] : target);
   const draft = group ? drafts[group] : undefined;
   const initial = group===filter?.group ? filter : undefined;
   function edit(change:GroupDraft) {
     if(group)setDrafts(previous=>({...previous,[group]:{...previous[group],...change}}));
   }
-  const from = draftFrom ?? filter?.fromDate ?? today;
-  const to = draftTo ?? filter?.toDate ?? today;
+  const from = draftFrom ?? filter?.fromDate ?? tabFrom;
+  const to = draftTo ?? filter?.toDate ?? tabTo;
   const mode = draft?.mode ?? (initial ? selected : "totals");
   const dimension = draft?.dimension ?? initial?.platform ?? initial?.feature ?? "";
   const extra: Record<string, string> = draft?.extra ?? {
@@ -242,7 +269,11 @@ function BoardContent({
           <form aria-label={t("filters")} className="flex flex-col gap-3" onSubmit={event=>{event.preventDefault();void applyDraft();}}>
             {groups.length > 0 && <NavTabs aria-label={t("group")} className="w-fit max-w-full rounded-lg bg-subtle p-1 [&_ul]:m-0 [&_ul]:flex-wrap [&_ul]:overflow-visible [&_ul]:p-0">
               {groups.map(g => <NavTab key={g} asChild current={g===group} className="px-3.5 aria-[current=page]:bg-surface aria-[current=page]:shadow-sm">
-                <Link scroll={false} href={url+(snapshot ? "&" : "?")+"group="+encodeURIComponent(g)}>{t(g)}</Link>
+                <Link scroll={false} prefetch={false} href={"/reports?" + new URLSearchParams({group:g, from, to})}
+                  onClick={event => {
+                    const form = event.currentTarget.closest("form");
+                    if (!from || !to || from > to) { event.preventDefault(); form?.reportValidity(); }
+                  }}>{t(g)}</Link>
               </NavTab>)}
             </NavTabs>}
             {requestedGroup!==null && dict.isSuccess && !group && <p role="alert">{t("denied")}</p>}
@@ -255,7 +286,7 @@ function BoardContent({
               <FilterSelect label={t("level")} value={mode} onChange={v=>setMode(v as Mode)}
                 options={["totals",...(group==="COMMERCE"&&permissions.includes("ORDER.VIEW")?["cash"]:[]),
                   ...(group==="SUPPORT"&&permissions.includes("SUPPORT.VIEW")?["received","resolved"]:[])].map(value=>({value,label:t(value)}))}/>
-              <Button disabled={busy||!group||dict.isError} type="submit">{t("apply")}</Button>
+              <Button disabled={busy||(opening && !opened.isError && !tabDenied)||!group||dict.isError} type="submit">{t("apply")}</Button>
               {(group==="EXAM_LEARNING" || group==="COMMERCE") && (
                 <Button type="button" variant="secondary" aria-expanded={advancedOpen} aria-controls={advancedId}
                   onClick={() => setAdvancedOpen(open => !open)}>
@@ -280,34 +311,36 @@ function BoardContent({
           </form>
         </Card>
       )}
-      <Card id="report-result" tabIndex={-1} padding="md" className="min-w-0 space-y-5 sm:p-6">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-          <h2 className="text-h2 font-semibold">{t("applied")}</h2>
-          {snapshot &&
-            permissions.includes("REPORT.EXPORT") &&
-            !saved.isError &&
-            !dict.isError &&
-            !issue && (
-              <ExportDialog
-                key={snapshot + ":" + selected}
-                client={client}
-                saved={saved.isFetching || busy ? undefined : result}
-                mode={selected}
-                locale={locale}
-                t={t}
-                onFailure={denied}
-              />
-            )}
+      <section id="report-result" tabIndex={-1} aria-label={t("applied")} className="@container min-w-0 rounded-xl border border-border bg-surface">
+        <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border px-5 py-5 @2xl:px-7">
+          <div className="space-y-2">
+            <p className="text-label font-semibold text-text-muted">{t("title")}</p>
+            <h2 className="text-h1 font-semibold">{t(showingRows ? result.group : "applied")}</h2>
+            {showingRows && result.summary.filter && <div className="space-y-1 text-label text-text-muted">
+              <p><b>{t("period")}: </b><ReportPeriod from={result.summary.filter.fromDate} to={result.summary.filter.toDate} locale={locale} /> · {t(selected)}</p>
+              {result.summary.asOf && <p>{t("cut")}: <ReportTime iso={result.summary.asOf} locale={locale} t={t} /></p>}
+            </div>}
+          </div>
+          {snapshot && permissions.includes("REPORT.EXPORT") && !saved.isError && !dict.isError && !issue &&
+            <div className="flex flex-wrap gap-2 print:hidden">
+              {showingRows && selected === "totals" && !reconcile &&
+                <Button type="button" variant="secondary" onClick={() => window.print()}><Printer aria-hidden="true" />{t("print")}</Button>}
+              <ExportDialog key={snapshot + ":" + selected} client={client}
+                saved={saved.isFetching || busy ? undefined : result} mode={selected} locale={locale} t={t} onFailure={denied} />
+            </div>}
         </header>
-        {issue || saved.isError || dict.isError ? (
-          <p role="alert">{t(issue || failure(saved.error ?? dict.error))}</p>
-        ) : busy || (snapshot && saved.isFetching) || dict.isLoading ? (
+        <div className="space-y-5 p-5 @2xl:p-7">
+        {tabDenied || issue || saved.isError || dict.isError || (opening && opened.isError) ? (
+          <p role="alert">{t(tabDenied ? "denied" : issue || failure(saved.error ?? dict.error ?? opened.error))}</p>
+        ) : busy || (opening && !!target) || (snapshot && saved.isFetching) || dict.isLoading ? (
           <p role="status">{t("loading")}</p>
         ) : !result || !snapshot ? (
-          <div role="status"><EmptyState icon={<ChartColumn />} headingLevel={3} title={t(groups.length ? "choosePeriod" : "empty")} description={groups.length ? t("waiting") : undefined} /></div>
+          <div role="status" className="space-y-1 py-3">
+            <h3 className="text-h3 font-semibold">{t(group ? "notPrepared" : "empty")}</h3>
+            {group && <p className="text-text-muted">{t("waiting")}</p>}
+          </div>
         ) : (
           <>
-            <AppliedScope saved={result} mode={selected} locale={locale} t={t} />
             <ReportRows
               saved={result}
               t={t}
@@ -319,21 +352,48 @@ function BoardContent({
               }
               metric={reconcile ? returnMetric : undefined}
             />
+            {selected === "totals" && !reconcile && permissions.includes("REPORT.EXPORT") &&
+              <PrintNote key={snapshot} t={t} />}
             {result.kind !== "totals" && result.next && (
               <Button onClick={() => setCursor(result.next!)}>
                 {t("next")}
               </Button>
             )}
-            <div className="flex flex-wrap gap-4">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-t border-border pt-4">
+              <details className="min-w-0">
+                <summary className="cursor-pointer font-medium text-primary-text">{t("filters")}</summary>
+                <AppliedScope saved={result} mode={selected} locale={locale} t={t} />
+              </details>
               {!reconcile && (
-                <Link className="font-medium text-primary-text underline underline-offset-4" href={url.replace("/reports?", "/reports/reconcile?")}>
-                  {t("details")}
+                <Link className="inline-flex items-center gap-1 print:hidden font-medium text-primary-text underline underline-offset-4" href={url.replace("/reports?", "/reports/reconcile?")}>
+                  {t("details")}<ArrowUpRight aria-hidden="true" className="size-4" />
                 </Link>
               )}
             </div>
           </>
         )}
-      </Card>
+        </div>
+      </section>
     </section>
   );
+}
+
+function ReportPeriod({from,to,locale}: {from?:string;to?:string;locale:string}) {
+  const date = (value?:string) => {
+    if (!value) return null;
+    const day = new Date(value + "T00:00:00Z");
+    return <time dateTime={value}>{new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeZone:"UTC"}).format(day)}</time>;
+  };
+  return <span>{date(from)}{to && from !== to && <> – {date(to)}</>}</span>;
+}
+
+function PrintNote({t}: {t:T}) {
+  const [note,setNote] = useState("");
+  const id = useId();
+  return <div className="space-y-2">
+    <label htmlFor={id} className="block font-semibold print:hidden">{t("comment")}</label>
+    <textarea id={id} rows={2} value={note} onChange={event=>setNote(event.target.value)}
+      className="block w-full resize-y rounded-md border border-border bg-surface p-3 text-text print:hidden" placeholder={t("commentHint")} />
+    {note.trim() && <div className="hidden space-y-1 print:block"><h3 className="font-semibold">{t("comment")}</h3><p className="whitespace-pre-wrap wrap-anywhere">{note}</p></div>}
+  </div>;
 }

@@ -51,7 +51,7 @@ const summary: Summary & { snapshotId: string } = {
   totals: { received: { availability: "DATA", value: 19 } },
 };
 let client: ReturnType<typeof createApiClient>;
-function board(mode: string, responses: Record<string, () => Response>, retained = summary, draftGroup?:string) {
+function board(mode: string, responses: Record<string, () => Response>, retained = summary, draftGroup?:string, path?:string) {
   const calls: Request[] = [];
   client = createApiClient("https://test.invalid", {
     fetch: async (req) => {
@@ -66,7 +66,7 @@ function board(mode: string, responses: Record<string, () => Response>, retained
   window.history.replaceState(
     null,
     "",
-    "/reports?snapshot=original&mode=" + mode + (draftGroup ? "&group="+encodeURIComponent(draftGroup) : ""),
+    path ?? "/reports?snapshot=original&mode=" + mode + (draftGroup ? "&group="+encodeURIComponent(draftGroup) : ""),
   );
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -195,20 +195,29 @@ it("preserves a queued ticket job on the next protected page", async () => {
 const language = (locale: "vi" | "en") =>
   reportLabels(createTranslator({ locale, messages: (locale === "vi" ? viMessages : enMessages) as AbstractIntlMessages, namespace: "reports" }));
 const t = language("en");
-it("opens a different draft group without changing the retained result or export intent", async () => {
-  const calls=board("received",{"snapshots/original/tickets":()=>Response.json({snapshotId:"original",
-    items:[{metric:"RECEIVED",businessDate:"2026-11-01"}],total:1})},
-    {...summary,dictionary:[...dictionary,{key:"net",group:"COMMERCE",family:"MONEY"}]},"COMMERCE");
-  const nav=await screen.findByRole("navigation",{name:"Report group"});
-  expect(within(nav).getByRole("link",{current:"page"})).toHaveTextContent("Sales and grants");
-  const support=within(nav).getByRole("link",{name:"Support"});
-  const url=new URL(support.getAttribute("href")!,location.origin);
-  expect(Object.fromEntries(url.searchParams)).toEqual({snapshot:"original",mode:"received",group:"SUPPORT"});
-  await screen.findByRole("table",{name:"Support"});
-  expect(screen.getByRole("combobox",{name:"Report detail"})).toHaveTextContent("Totals");
-  fireEvent.click(screen.getByRole("button",{name:"Export CSV"}));
-  expect(await screen.findByRole("dialog")).toHaveTextContent("Detail rows · Received tickets");
-  expect(calls.some(r=>r.method==="POST")).toBe(false);
+it("links a group to the selected dates without carrying the previous snapshot or detail mode", async () => {
+  board("received",{"snapshots/original/tickets":()=>Response.json({snapshotId:"original",items:[],total:0})},
+    {...summary,dictionary:[...dictionary,{key:"net",group:"COMMERCE",family:"MONEY"}]});
+  await screen.findByRole("button",{name:"Export CSV"});
+  fireEvent.change(screen.getByLabelText("From date"),{target:{value:"2026-10-15"}});
+  const link=screen.getByRole("link",{name:"Sales and grants"});
+  expect(Object.fromEntries(new URL(link.getAttribute("href")!,location.origin).searchParams))
+    .toEqual({group:"COMMERCE",from:"2026-10-15",to:"2026-11-01"});
+});
+it("loads the chosen group on tab navigation without a form submission", async () => {
+  const calls=board("totals",{snapshots:()=>Response.json({snapshotId:"support-new"})},summary,undefined,
+    "/reports?group=SUPPORT&from=2026-10-15&to=2026-11-01");
+  await vi.waitFor(()=>expect(location.search).toContain("snapshot=support-new"));
+  const posts=calls.filter(req=>req.method==="POST");
+  expect(posts).toHaveLength(1);
+  expect(await posts[0]!.json()).toMatchObject({filter:{group:"SUPPORT",fromDate:"2026-10-15",toDate:"2026-11-01"}});
+  expect(calls.some(req=>req.url.includes("/original"))).toBe(false);
+});
+it("leaves the report tabs available when the selected scope is forbidden", async () => {
+  board("totals",{snapshots:()=>Response.json({code:"FORBIDDEN"},{status:403})},summary,undefined,"/reports?group=SUPPORT");
+  expect(await screen.findByRole("alert")).toHaveTextContent("current access");
+  expect(screen.getByRole("navigation",{name:"Report group"})).toBeVisible();
+  expect(screen.queryByRole("table")).toBeNull();
 });
 it("keeps each cash amount attached to its own label in the narrow reconciliation list", () => {
   const bounds=vi.spyOn(HTMLElement.prototype,"getBoundingClientRect").mockReturnValue(new DOMRect(0,0,320,300));
@@ -249,13 +258,13 @@ it.each([
     />,
   );
   expect(
-    within(screen.getByRole("table", { name: "Money" })).getByText(
+    within(screen.getByRole("rowgroup", { name: "Money" })).getByText(
       new RegExp(net.toLocaleString("vi").replaceAll(".", "\\.")),
     ),
   ).toBeVisible();
   expect(
     within(
-      screen.getByRole("table", { name: "Buyers and orders" }),
+      screen.getByRole("rowgroup", { name: "Buyers and orders" }),
     ).getAllByText(String(count)),
   ).toHaveLength(2);
 });
@@ -352,6 +361,17 @@ it.each(["en", "vi"] as const)("keeps storage fields and unrecognised codes out 
     dictionary:[{key:"gross", family:"MONEY", dateField:"confirmedAt", formula:"primary+excess", distinctKey:"sourceTransition"}],
     totals:{gross:{availability:"SOURCE_UNAVAILABLE",reason:"FUTURE_SERVER_REASON"}},
   }}/>);
-  expect(container).toHaveTextContent(language(locale)("help_gross"));
+  const help = screen.getByText(language(locale)("help_gross"));
+  expect(help).toBeVisible();
   expect(container.textContent).not.toMatch(/confirmedAt|primary\+excess|sourceTransition|FUTURE_SERVER_REASON/);
+});
+
+it("announces an empty family once and retains definitions without implying zero", () => {
+  render(<MetricTable t={t} locale="en" summary={{
+    dictionary:[{key:"net", family:"MONEY"},{key:"refund",family:"MONEY"}],
+    totals:{net:{availability:"NO_MATCH"},refund:{availability:"NO_MATCH"}},
+  }}/>);
+  expect(screen.getAllByText(t("NO_MATCH"))).toHaveLength(1);
+  expect(screen.getByText(t("help_refund"))).toBeVisible();
+  expect(screen.queryByText("0")).toBeNull();
 });

@@ -468,3 +468,5 @@ Việc theo dõi sau (chưa tạo issue, ngoài phạm vi đặc tả chịu t�
 | 5 · AI | 14–18 | Làm mới |
 | 6 · Mobile | 19–23 | Native Android và iOS (quyết định 2026-11-25). Đợt đầu, khung và xác thực, ở mục App học viên native phía trên (UNI-2785); các PBI còn lại chưa tạo issue |
 | 7 · Vận hành | 24–26 | Port `commercial/support`, phần xuất báo cáo |
+
+- **UNI-3085** · Báo cáo theo kỳ, bản in và tự tải khi đổi nhóm; đã kiểm tra local.

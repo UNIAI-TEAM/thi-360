@@ -1164,3 +1164,13 @@ Danh sách đầy đủ ở `PRD.md` mục 6 (P1–P12) và spec mục 14. Tóm 
 
 [agent] UNI-3032, 02:10 ngày 08/12: đã kiểm cú pháp và đối chiếu nguồn iPhone của bản sửa PDF trả chậm mở đè PNG. PR #35 vào develop đang mở; đầu PR hiện chưa chứa bản sửa này. Bộ chờ dựng đang chạy. Chưa có bản ký mới hay kết quả mới cho hai luồng biên nhận.
 [agent] UNI-3032, 08/12 02:17: Đã đối chiếu đầu PR #35 vào develop (f53c4052). Ba vấn đề trong phạm vi review native đã được xử lý. Ba XCTest cho thao tác đổi/đóng tệp đều thất bại trên bản cũ và đều đạt trên bản sửa; bộ chọn test iOS qua node --check. Chưa có kết quả mới cho hai luồng biên nhận iPhone trên bản này: chủ phiếu/tài khoản khác và đọc biên nhận web sau Android. Không cộng task hay chạy lại picker/Back.
+
+- UNI-3085 · Kết quả báo cáo admin: nhóm chỉ số hai cột ở khung rộng, cách đọc mở theo từng chỉ số, bộ lọc đã áp dụng thu gọn. Local http://localhost:3001/reports (sys.admin); API thật tạo và đọc snapshot HTTP 200. Playwright kiểm tra 1440 px và 390 px, không tràn ngang ở 390 px. Vitest báo cáo 20/20, typecheck và ESLint đạt. Chờ người dùng xem local.
+
+- UNI-3085 · Bản thiết kế lại: xem trước kỳ và mục lục, chuyển nhóm số liệu, chỉ số chính và cách đọc hiển thị trực tiếp. Playwright đã xác minh chuyển Dòng tiền / Người mua và đơn với API local, desktop 1440 và mobile 390 không tràn ngang. Vitest báo cáo 21/21; typecheck và ESLint đạt. Đang chờ người dùng duyệt local.
+
+- UNI-3085 · Báo cáo nội bộ theo kỳ: bảng chỉ số, giá trị, ghi chú, đủ nhóm trên một bản; nhận xét tùy chọn cho bản in, xuất CSV theo quyền. Local /reports đang chạy. Vitest 21/21, typecheck và ESLint đạt. Playwright xác minh 1440/390px, thao tác in, và PDF A4 2 trang có đủ số liệu, nhận xét, không có nút xuất và lọc. Chờ duyệt local.
+
+- UNI-3085 · Đổi tab nhóm báo cáo tự tải số liệu tổng hợp mới theo khoảng ngày đang chọn. Kiểm tra trình duyệt local với sys.admin: mỗi lần đổi tab gửi đúng một yêu cầu, ba nhóm được phép hiển thị đúng dữ liệu, Hỗ trợ trả 403 do chưa được gán hàng đợi và vẫn ở màn báo cáo; Back trở về đúng kết quả. Vitest src/features/reports 23/23, typecheck và ESLint đạt. Local http://localhost:3001/reports đang chạy.
+
+- UNI-3085 · Người dùng yêu cầu commit và merge vào develop. Phạm vi: bảng báo cáo theo kỳ, in kèm nhận xét và tải đúng dữ liệu khi đổi nhóm.
