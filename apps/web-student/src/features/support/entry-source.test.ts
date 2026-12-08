@@ -15,17 +15,11 @@ it("reads the original history page and returns only a matching completed attemp
   expect(await readEntrySource("owner","ATTEMPT","running",from)).toBeNull();
   expect(await readEntrySource("owner","ATTEMPT","other",from)).toBeNull();
 });
-it("does not use an unrelated result path or treat a rejected order read as permission", async () => {
+it("ignores result return paths and does not treat a rejected order read as permission", async () => {
+  const attempt = crypto.randomUUID(), revision = crypto.randomUUID();
   const read = vi.spyOn(results,"loadOfficialResultRevision");
-  expect(await readEntrySource("owner","RESULT","id1","/attempts/id2/result")).toBeNull();
+  expect(await readEntrySource("owner","RESULT",revision,"/attempts/" + attempt + "/result")).toBeNull();
   expect(read).not.toHaveBeenCalled();
   vi.spyOn(orders,"loadMyOrderDetail").mockRejectedValue(new Error("unavailable"));
   await expect(readEntrySource("owner","ORDER","id1","/account/orders/DH1")).rejects.toThrow("unavailable");
-});
-
-it("binds a published score revision to its own attempt route", async () => {
-  const attempt = crypto.randomUUID(), other = crypto.randomUUID(), revision = crypto.randomUUID();
-  vi.spyOn(results, "loadOfficialResultRevision").mockResolvedValue({ id: revision, attemptId: attempt });
-  expect(await readEntrySource("owner", "RESULT", revision, "/attempts/" + attempt + "/result")).toBe(revision);
-  expect(await readEntrySource("owner", "RESULT", revision, "/attempts/" + other + "/result")).toBeNull();
 });

@@ -42,10 +42,10 @@ it("does not POST when a lost-response receipt check fails; a changed browser se
     expect(methods).toEqual(["GET"]);
   } finally { fetcher.mockRestore(); }
 });
-it("retains only internal order, history, result, or list return addresses", () => {
+it("retains only internal order, history, or list return addresses", () => {
   const history = "/history?scope=FULL&page=2#support-" + A;
   expect(new URL(composeLink("ATTEMPT", A, history), location.origin).searchParams.get("from")).toBe(history);
-  for (const value of ["//example.com/account/support", "/attempts/"+A+"/review", "/attempts/"+A, "/login", "https://example.com"]) {
+  for (const value of ["//example.com/account/support", "/attempts/"+A+"/result", "/attempts/"+A+"/review", "/attempts/"+A, "/login", "https://example.com"]) {
     expect(returnPath(value)).toBe("/account/support");
   }
 });

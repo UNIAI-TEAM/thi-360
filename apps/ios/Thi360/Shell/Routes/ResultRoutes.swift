@@ -63,9 +63,6 @@ private struct ResultRouteHostView: View {
                         },
                         onGoHistory: {
                             router.switchTab(.history, reload: true)
-                        },
-                        onSupport: { revision in
-                            router.openSupport(.compose(revision.map { .init(kind:.result,id:$0) },nil))
                         }
                     )
                 } else {

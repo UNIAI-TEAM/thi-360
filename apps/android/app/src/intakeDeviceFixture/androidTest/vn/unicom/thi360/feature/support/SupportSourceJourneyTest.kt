@@ -103,10 +103,6 @@ class SupportSourceJourneyTest {
         val list=await(hasTestTag(ResultTestTags.CONTENT_LIST))
         list.performScrollToNode(hasTestTag(ResultTestTags.SCORE_ONLY_NOTE))
         ui.onNodeWithTag(ResultTestTags.REVIEW_BUTTON).assertDoesNotExist()
-        list.performScrollToNode(textButton(R.string.support_report))
-        returnFromSource(arg("revisionId"))
-        await(hasTestTag(ResultTestTags.screenFor(attempt))).assertExists()
-        ui.onNodeWithTag(ResultTestTags.CONTENT_LIST).performScrollToNode(hasTestTag(ResultTestTags.SCORE_ONLY_NOTE))
-        ui.onNodeWithTag(ResultTestTags.REVIEW_BUTTON).assertDoesNotExist()
+        ui.onNode(textButton(R.string.support_report)).assertDoesNotExist()
     }
 }

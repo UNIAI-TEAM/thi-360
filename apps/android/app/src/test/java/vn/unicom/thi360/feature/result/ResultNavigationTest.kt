@@ -7,9 +7,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performScrollToNode
 import androidx.navigation.compose.rememberNavController
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -57,7 +55,7 @@ class ResultNavigationTest {
 
     @Test
     @Config(qualifiers = "vi-rVN")
-    fun supportFromResultUsesPublishedRevisionAndBackKeepsAttempt() {
+    fun resultScreenDoesNotShowSupportShortcut() {
         val attempt = ResultTestFixtures.ATTEMPT_UUID_1
         val revision = java.util.UUID.randomUUID().toString()
         val response = org.json.JSONObject(ResultTestFixtures.readIndexedRaw("getResult", 200, "scored"))
@@ -77,17 +75,7 @@ class ResultNavigationTest {
             composeRule.onAllNodes(androidx.compose.ui.test.hasTestTag(ResultTestTags.TOTAL_SCORE_VALUE))
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag(ResultTestTags.CONTENT_LIST).performScrollToNode(hasText("Báo vấn đề"))
-        composeRule.onNodeWithText("Báo vấn đề").performClick()
-        composeRule.runOnIdle {
-            val form = nav.navController.currentBackStackEntry?.arguments
-            assertEquals("RESULT", form?.getString("category"))
-            assertEquals(revision, form?.getString("source"))
-            check(nav.back())
-        }
-        composeRule.runOnIdle {
-            assertEquals(attempt, nav.navController.currentBackStackEntry?.arguments?.getString(AppRoute.ARG_ATTEMPT_ID))
-        }
+        composeRule.onNodeWithText("Báo vấn đề").assertDoesNotExist()
     }
 
     private fun createDeps(
