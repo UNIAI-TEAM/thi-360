@@ -23,6 +23,7 @@ async function signal(output: string, action: "reverse" | "expire", id: string) 
 async function applyCut(page: Page, net: number) {
   const prior = idOf(page.url());
   const submit=page.getByRole("button", {name:"Apply at a new cut"});
+  await expect(submit).toBeEnabled();
   const invalid=await submit.evaluate((button:HTMLButtonElement)=>Array.from(button.form!.elements)
     .filter((el):el is HTMLInputElement=>el instanceof HTMLInputElement && !el.validity.valid)
     .map(el=>({type:el.type,label:el.labels?.[0]?.textContent,reason:el.validationMessage})));
@@ -112,7 +113,12 @@ if (process.env.BOARD_BROWSER_TURN === "registered") test("retains M1 across rev
     await ctx.addCookies([{name:"thi360_locale",value:"en",url:ADMIN_URL}]);
     const page = await ctx.newPage();
     await page.goto(ADMIN_URL + "/reports");
-    await page.getByRole("navigation",{name:"Report group"}).getByRole("link",{name:"Sales and grants"}).click();
+    const [opened] = await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/admin/reports/snapshots" && r.request().method() === "POST"),
+      page.getByRole("navigation",{name:"Report group"}).getByRole("link",{name:"Sales and grants"}).click(),
+    ]);
+    expect(opened.status()).toBe(200);
+    await expect(page).toHaveURL(url => url.searchParams.get("group") === "COMMERCE" && !!idOf(url.href));
     await page.getByLabel("From date").fill(start);
     await page.getByLabel("Through date").fill(end);
     await page.getByRole("combobox",{name:"Report detail"}).click();

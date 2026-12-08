@@ -53,30 +53,51 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
         await page.goto(ADMIN_URL + "/reports");
         const tabs = page.getByRole("navigation",{name:/Report group|Nhóm báo cáo/});
         const result = page.locator("#report-result");
-        const metric = (name: string) => result.getByRole(width === 320 ? "listitem" : "row")
+        const metric = (name: string) => result.getByRole("row")
           .filter({has:page.locator("#metric-" + name)});
-        const select = async (group: "AI" | "SUPPORT" | "EXAM_LEARNING") => {
-          const tab = tabs.locator('a[href$="group=' + group + '"]');
-          await tab.press("Enter");
-          await expect(tab).toHaveAttribute("aria-current","page");
-        };
-        const apply = async (group: "AI" | "SUPPORT" | "EXAM_LEARNING") => {
-          const [response] = await Promise.all([
-            page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/admin/reports/snapshots" && r.request().method() === "POST"),
-            page.getByRole("button",{name:/Apply at a new cut|Xem báo cáo/}).press("Enter"),
-          ]);
+        const tabOf = (group: "AI" | "SUPPORT" | "EXAM_LEARNING") =>
+          tabs.locator('a[href*="group=' + group + '&"], a[href$="group=' + group + '"]');
+        const verifySnapshot = async (
+          response: import("@playwright/test").Response,
+          group: "AI" | "SUPPORT" | "EXAM_LEARNING",
+          expectedDay?: string,
+        ) => {
           expect(response.status()).toBe(200);
-          expect(response.request().postDataJSON().filter).toMatchObject({group,fromDate:day,toDate:day});
-          const {snapshotId} = await response.json();
+          const sentFilter = response.request().postDataJSON().filter;
+          expect(sentFilter).toMatchObject(
+            expectedDay ? { group, fromDate: expectedDay, toDate: expectedDay } : { group },
+          );
+          const { snapshotId } = await response.json();
           expect(snapshotId).toMatch(/^[0-9a-f-]{36}$/i);
           await expect(page).toHaveURL(url => url.searchParams.get("snapshot") === snapshotId);
-          await expect(result).toContainText(day);
+          if (expectedDay) await expect(result).toContainText(expectedDay);
           await expect(result).not.toContainText(snapshotId);
           const saved = await ctx.request.get(ADMIN_URL + "/api/v1/admin/reports/snapshots/" + snapshotId);
           expect(saved.status()).toBe(200);
           const summary = await saved.json();
-          expect(summary).toMatchObject({snapshotId,filter:{group,fromDate:day,toDate:day}});
+          expect(summary).toMatchObject({
+            snapshotId,
+            filter: expectedDay ? { group, fromDate: expectedDay, toDate: expectedDay } : { group },
+          });
           return summary;
+        };
+        const select = async (group: "AI" | "SUPPORT" | "EXAM_LEARNING", expectedDay?: string) => {
+          const tab = tabOf(group);
+          const [response] = await Promise.all([
+            page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/admin/reports/snapshots" && r.request().method() === "POST"),
+            tab.press("Enter"),
+          ]);
+          await expect(tab).toHaveAttribute("aria-current", "page");
+          return verifySnapshot(response, group, expectedDay);
+        };
+        const apply = async (group: "AI" | "SUPPORT" | "EXAM_LEARNING") => {
+          const submit = page.getByRole("button", { name: /Apply at a new cut|Xem báo cáo/ });
+          await expect(submit).toBeEnabled();
+          const [response] = await Promise.all([
+            page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/admin/reports/snapshots" && r.request().method() === "POST"),
+            submit.press("Enter"),
+          ]);
+          return verifySnapshot(response, group, day);
         };
         await select("AI");
         await page.getByLabel(/From date|Từ ngày/).fill(day);
@@ -89,10 +110,7 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
         await expect(metric("tasks").locator("strong")).toHaveCount(0);
         await expect(metric("aiUsers")).toContainText(locale === "vi" ? "Người dùng AI" : "AI users");
         await expect(metric("chargedUnits")).toContainText(locale === "vi" ? "Đơn vị hạn mức đã dùng" : "Quota units used");
-        await select("SUPPORT");
-        await expect(page).toHaveURL(url => url.searchParams.get("snapshot") === ai.snapshotId);
-        await expect(metric("tasks")).toContainText(missing);
-        const support = await apply("SUPPORT");
+        const support = await select("SUPPORT", day);
         expect(support.snapshotId).not.toBe(ai.snapshotId);
         expect(support.totals.received).toMatchObject({availability:"DATA",value:1});
         expect(support.totals.resolved).toMatchObject({availability:"CONFIRMED_ZERO",value:0});
@@ -105,8 +123,7 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
         await expect(metric("tasks").locator("strong")).toHaveCount(0);
         const returned = new URL(page.url()).searchParams.get("snapshot");
         expect(returned).toBe(ai.snapshotId);
-        await select("EXAM_LEARNING");
-        const exam = await apply("EXAM_LEARNING");
+        const exam = await select("EXAM_LEARNING", day);
         expect(exam.snapshotId).not.toBe(ai.snapshotId);
         await expect(metric("started")).toBeVisible();
         await expect(metric("tasks")).toHaveCount(0);
@@ -120,7 +137,7 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
     for (const name of caseNames) test(
       name + ": retained report, owner export and foreign denial at " + width,
       async ({ browser }, info) => {
-        test.setTimeout(180000);
+        test.setTimeout(120000);
         const f = await fixture();
         const ctx = await browser.newContext({
           storageState: f.owner,
@@ -136,10 +153,16 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
           const c = f.cases.find(c => c.name === name)!;
           await page.goto(ADMIN_URL + "/reports");
           const tabs=page.getByRole("navigation",{name:/Report group|Nhóm báo cáo/});
-          const groupLink=tabs.locator('a[href$="group='+encodeURIComponent(c.group)+'"]');
+          const encodedGroup=encodeURIComponent(c.group);
+          const groupLink=tabs.locator('a[href*="group='+encodedGroup+'&"], a[href$="group='+encodedGroup+'"]');
           await groupLink.focus();
-          await page.keyboard.press("Enter");
+          const [tabLoaded]=await Promise.all([
+            page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/admin/reports/snapshots" && r.request().method() === "POST"),
+            page.keyboard.press("Enter"),
+          ]);
+          expect(tabLoaded.status()).toBe(200);
           await expect(groupLink).toHaveAttribute("aria-current","page");
+          await expect(page).toHaveURL(url => url.searchParams.get("group") === c.group && !!url.searchParams.get("snapshot"));
           await page.getByLabel(/From date|Từ ngày/).fill(c.day);
           await page.getByLabel(/Through date|Đến ngày/).fill(c.day);
           const detail = page.getByRole("combobox", { name: /Report detail|Kiểu báo cáo/ });

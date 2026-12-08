@@ -8,7 +8,7 @@ import { runMaven } from "../maven-run";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 const helper = join(root, "e2e/tests/helpers/board-browser");
-const limitMs = 50 * 60_000;
+const limitMs = 25 * 60_000;
 
 type Result = { status: string; retry: number; attachments: { name: string; contentType: string; body?: string }[] };
 type Spec = { title: string; tests: {results: Result[]}[] };

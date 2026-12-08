@@ -78,7 +78,7 @@ class BoardJourneyIT extends ExportHttpFixture {
         boolean invalidated=false;
         try {
             // The child runs thirteen bounded browser tests, including startup and cleanup.
-            var timeout=Instant.now().plus(Duration.ofMinutes(42));
+            var timeout=Instant.now().plus(Duration.ofMinutes(20));
             while(child.isAlive() && Instant.now().isBefore(timeout)){
                 if(firstCut==null && Files.isRegularFile(output.resolve("reverse.request"))){
                     firstCut=UUID.fromString(Files.readString(output.resolve("reverse.request")).trim());

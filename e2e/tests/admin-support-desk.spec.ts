@@ -37,7 +37,7 @@ if(process.env.DESK_BROWSER_CASE) test("transfer removes the open ticket from th
   await expect(manager.getByText("Hạn cấp bài",{exact:true}).locator("xpath=following-sibling::dd[1]/time")).toHaveAttribute("datetime",before.dueAt);
   await info.attach("reply-before-grant",{contentType:"application/json",body:JSON.stringify({ticket:f.grantTicket,
     receivedAt:before.receivedAt,dueAt:before.dueAt,afterReply:after.state,grantedAt:after.grantedAt,replyStatus:ack.status()})});
-  await second.goto("/support?code="+f.ticket);await expect(second.getByText("Tổng số phiếu: 0")).toBeVisible();
+  await second.goto("/support?code="+f.ticket);await expect(second.getByText("0 phiếu khớp bộ lọc")).toBeVisible();
   await first.goto("/support?code="+f.ticket);await first.getByRole("link",{name:f.ticket,exact:true}).click();
   const ticketUrl = new URL(first.url());
   const clockPath="/api/v1/admin/support/tickets/"+f.ticket+"/refund-clock";

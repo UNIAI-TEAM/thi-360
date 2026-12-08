@@ -115,6 +115,7 @@ test(title, async ({page}, info) => {
     const eventRow = page.locator("#event-"+branch.event);
     await eventRow.click();
     await page.getByRole("link",{name:"Chuỗi truy vết",exact:true}).click();
+    await expect(page).toHaveURL(u => u.pathname === "/audit/trace" && u.searchParams.get("eventId") === branch.event);
     const trace = page.url();
     const dest = page.locator('li').filter({has:page.locator('a[href="'+branch.path+'"]')}).filter({hasText:branch.id})
       .locator('a[href="'+branch.path+'"]').first();

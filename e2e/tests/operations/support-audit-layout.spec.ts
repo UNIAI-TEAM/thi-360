@@ -11,7 +11,8 @@ if(process.env.DESK_FILTER_LAYOUT_CASE) test("support and audit keep the selecte
     await page.context().addCookies([{name:"thi360_locale",value:locale,url:origin},{name:"thi360_theme",value:theme,url:origin}]);
     await page.goto("/support?code="+f.ticket+"&oldestFirst=true");
     await expect(page.getByRole("heading",{name:locale==="vi"?"Hàng chờ hỗ trợ":"Support queue",exact:true})).toBeVisible();
-    await expect(page.locator("main form details")).toHaveAttribute("open","");
+    await expect(page.locator('main form button[aria-controls="support-filter-options"]')).toHaveAttribute("aria-expanded","true");
+    await expect(page.locator("#support-filter-options")).toBeVisible();
     await captureFilterLayout(page,info,"support-"+locale,[width]);
     const state=page.locator('main input[type="radio"][value="IN_PROGRESS"]');
     await state.locator("..").click();
@@ -23,7 +24,8 @@ if(process.env.DESK_FILTER_LAYOUT_CASE) test("support and audit keep the selecte
   await page.context().addCookies([{name:"thi360_locale",value:"en",url:origin}]);
   await page.goto("/audit?actorId="+f.operator.id);
   await expect(page.getByRole("heading",{name:"Audit log",exact:true})).toBeVisible();
-  await expect(page.locator("main form details")).toHaveAttribute("open","");
+  await expect(page.locator('main form button[aria-controls="audit-filter-options"]')).toHaveAttribute("aria-expanded","true");
+  await expect(page.locator("#audit-filter-options")).toBeVisible();
   await page.locator('main input[type="radio"][value="SUCCESS"]').locator("..").click();
   await expect(page).toHaveURL(url=>url.searchParams.get("actorId")===f.operator.id && url.searchParams.get("outcome")==="SUCCESS");
   await captureFilterLayout(page,info,"audit",[320,800,801,1280]);

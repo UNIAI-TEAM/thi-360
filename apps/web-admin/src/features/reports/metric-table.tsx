@@ -46,17 +46,17 @@ export function MetricTable({
   if (!defs.length) return <p role="status">{t("empty")}</p>;
   const number = new Intl.NumberFormat(locale);
   const money = new Intl.NumberFormat(locale,{style:"currency",currency:"VND"});
-  return <table className="report-ledger w-full border-collapse text-start" aria-label={t("applied")}>
-    <thead><tr>
-      <th scope="col">{t("metric")}</th>
-      <th scope="col" className="text-end">{t("value")}</th>
-      <th scope="col">{t("notes")}</th>
+  return <table role="table" className="report-ledger w-full border-collapse text-start" aria-label={t("applied")}>
+    <thead role="rowgroup"><tr role="row">
+      <th role="columnheader" scope="col">{t("metric")}</th>
+      <th role="columnheader" scope="col" className="text-end">{t("value")}</th>
+      <th role="columnheader" scope="col">{t("notes")}</th>
     </tr></thead>
     {families.map((family,index) => {
       const items = defs.filter(d => (d.family ?? "") === family);
       const noMatches = items.every(d => summary.totals?.[d.key ?? ""]?.availability === "NO_MATCH");
-      return <tbody key={family} aria-label={t(family)}>
-        <tr className="report-family"><th scope="rowgroup" colSpan={3}>
+      return <tbody key={family} role="rowgroup" aria-label={t(family)}>
+        <tr role="row" className="report-family"><th role="rowheader" scope="rowgroup" colSpan={3}>
           <span className="me-2 tabular-nums text-text-muted">{String(index+1).padStart(2,"0")}</span>
           {t(family)}{noMatches && <span className="ms-3 text-label font-normal text-text-muted">{t("NO_MATCH")}</span>}
         </th></tr>
@@ -64,17 +64,17 @@ export function MetricTable({
           const key = d.key ?? "";
           const m = summary.totals?.[key];
           const numeric = m?.availability === "DATA" || m?.availability === "CONFIRMED_ZERO";
-          return <tr key={key} className="report-line">
-            <th scope="row">{reconcileHref && key
+          return <tr key={key} role="row" className="report-line">
+            <th role="rowheader" scope="row">{reconcileHref && key
               ? <Link id={"metric-"+key} className="text-primary-text underline-offset-4 hover:underline" href={reconcileHref+"&metric="+encodeURIComponent(key)}>
                 {t(key)} <ArrowUpRight aria-hidden="true" className="inline size-3 print:hidden" />
               </Link> : t(key)}</th>
-            <td className="text-end tabular-nums">{numeric && m.value != null
+            <td role="cell" className="text-end tabular-nums">{numeric && m.value != null
               ? <strong>{(d.unit === "VND" ? money : number).format(m.value)}</strong>
               : noMatches ? "—" : t(d.group === "AI" && m?.availability === "SOURCE_UNAVAILABLE" ? "aiSourceUnavailable" : m?.availability ?? "unavailable")}
               {m?.availability === "CONFIRMED_ZERO" && <small className="block text-text-muted">{t("CONFIRMED_ZERO")}</small>}
             </td>
-            <td className="report-note text-label text-text-muted"><p>{t("help_" + key)}</p>
+            <td role="cell" className="report-note text-label text-text-muted"><p>{t("help_" + key)}</p>
       {m?.reason && t(m.reason) !== t("unspecified") && !numeric && !(d.group === "AI" && m.reason === "AI_TASK") && <p>{t(m.reason)}</p>}
       {m?.observed && <p>{t("observed")}: {Object.entries({...m.observed,...m.observed.outcomes}).filter(([,v]) => typeof v === "number").map(([k,v]) => t(k) + ": " + number.format(Number(v))).join(" · ")}</p>}
       {numeric && m.distribution?.map((band,i) => <div key={i}>

@@ -60,7 +60,7 @@ export function Board({ reconcile = false }: { reconcile?: boolean }) {
     return <p role="alert">{t("denied")}</p>;
   return (
     <BoardContent
-      key={JSON.stringify([owner, snapshot, selected, params.get("group"), params.get("from"), params.get("to")])}
+      key={JSON.stringify([owner, reconcile])}
       {...{
         owner,
         permissions,
@@ -122,6 +122,45 @@ function BoardContent({
     [issue, setIssue] = useState("");
   const [cursor, setCursor] = useState<string>(),
     [filterVersion, setVersion] = useState(0);
+  const [prevNav, setPrevNav] = useState({
+    snapshot,
+    selected,
+    requestedGroup,
+    periodFrom,
+    periodTo,
+  });
+  const [openedPeriod, setOpenedPeriod] = useState<{ from: string; to: string } | null>(null);
+  if (
+    prevNav.snapshot !== snapshot ||
+    prevNav.selected !== selected ||
+    prevNav.requestedGroup !== requestedGroup ||
+    prevNav.periodFrom !== periodFrom ||
+    prevNav.periodTo !== periodTo
+  ) {
+    // Completing an automatic tab open attaches snapshot to the same tab without discarding in-progress form edits.
+    const isAutoOpenCompletion =
+      prevNav.snapshot === null &&
+      snapshot !== null &&
+      prevNav.requestedGroup !== null &&
+      prevNav.requestedGroup === requestedGroup &&
+      selected === "totals";
+    setPrevNav({ snapshot, selected, requestedGroup, periodFrom, periodTo });
+    setCursor(undefined);
+    setIssue("");
+    if (isAutoOpenCompletion) {
+      setOpenedPeriod(
+        prevNav.periodFrom && prevNav.periodTo
+          ? { from: prevNav.periodFrom, to: prevNav.periodTo }
+          : null,
+      );
+    } else {
+      setFrom(undefined);
+      setTo(undefined);
+      setDrafts({});
+      setAdvancedOpen(false);
+      setOpenedPeriod(null);
+    }
+  }
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -177,8 +216,8 @@ function BoardContent({
   function edit(change:GroupDraft) {
     if(group)setDrafts(previous=>({...previous,[group]:{...previous[group],...change}}));
   }
-  const from = draftFrom ?? filter?.fromDate ?? tabFrom;
-  const to = draftTo ?? filter?.toDate ?? tabTo;
+  const from = draftFrom ?? filter?.fromDate ?? openedPeriod?.from ?? tabFrom;
+  const to = draftTo ?? filter?.toDate ?? openedPeriod?.to ?? tabTo;
   const mode = draft?.mode ?? (initial ? selected : "totals");
   const dimension = draft?.dimension ?? initial?.platform ?? initial?.feature ?? "";
   const extra: Record<string, string> = draft?.extra ?? {
@@ -245,6 +284,9 @@ function BoardContent({
   const returnedFocus = useRef(false);
   const showingRows = !!result && !busy && !issue && !saved.isFetching &&
     !saved.isError && !dict.isLoading && !dict.isError;
+  useEffect(() => {
+    returnedFocus.current = false;
+  }, [snapshot]);
   useEffect(() => {
     if (reconcile || !showingRows || !location.hash.startsWith("#metric-")) return;
     // A cached summary can arrive while the row links are still unmounted.

@@ -213,6 +213,39 @@ it("loads the chosen group on tab navigation without a form submission", async (
   expect(await posts[0]!.json()).toMatchObject({filter:{group:"SUPPORT",fromDate:"2026-10-15",toDate:"2026-11-01"}});
   expect(calls.some(req=>req.url.includes("/original"))).toBe(false);
 });
+it("preserves in-progress filter edits and heading stability when automatic tab open resolves", async () => {
+  let resolveTab!: (r: Response) => void;
+  const tabResponse = new Promise<Response>((resolve) => { resolveTab = resolve; });
+  client = createApiClient("https://test.invalid", {
+    fetch: async (req) => {
+      const path = new URL(req.url).pathname.split("/reports/")[1]!;
+      if (path === "dictionary") return Response.json(summary.dictionary);
+      if (path === "snapshots") return tabResponse;
+      if (path === "snapshots/support-new") return Response.json({ ...summary, snapshotId: "support-new" });
+      throw Error("unexpected " + path);
+    },
+  });
+  window.history.replaceState(null, "", "/reports?group=SUPPORT&from=2026-10-15&to=2026-11-01");
+  const qc = new QueryClient();
+  const { rerender } = render(
+    <QueryClientProvider client={qc}>
+      <Board />
+    </QueryClientProvider>,
+  );
+  const heading = await screen.findByRole("heading", { level: 1 });
+  fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-09-01" } });
+  await selectFilter("Report detail", "Resolved tickets");
+  resolveTab(Response.json({ snapshotId: "support-new" }));
+  await vi.waitFor(() => expect(location.search).toContain("snapshot=support-new"));
+  rerender(
+    <QueryClientProvider client={qc}>
+      <Board />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByRole("heading", { level: 1 })).toBe(heading);
+  expect(screen.getByLabelText("From date")).toHaveValue("2026-09-01");
+  expect(screen.getByRole("combobox", { name: "Report detail" })).toHaveTextContent("Resolved tickets");
+});
 it("leaves the report tabs available when the selected scope is forbidden", async () => {
   board("totals",{snapshots:()=>Response.json({code:"FORBIDDEN"},{status:403})},summary,undefined,"/reports?group=SUPPORT");
   expect(await screen.findByRole("alert")).toHaveTextContent("current access");
