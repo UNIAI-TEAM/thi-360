@@ -1,5 +1,6 @@
 {
   "attemptId" : "00000000-0000-7000-8000-000000000011",
+  "officialRevisionId" : "00000000-0000-7000-8000-000000000019",
   "examId" : "00000000-0000-7000-8000-000000000012",
   "examVersionNo" : 1,
   "examName" : "Đề thi thử HSA chuẩn A1",
@@ -16,8 +17,8 @@
   "practiceScoring" : "RAW",
   "rawScore" : 2.75,
   "displayScore" : 2.75,
-  "rawMaxScore" : 3.0,
-  "scaleMax" : 3.0,
+  "rawMaxScore" : 3,
+  "scaleMax" : 3,
   "resultView" : "SCORE_AND_ANSWERS",
   "reviewAvailable" : true,
   "compensated" : false,
@@ -37,7 +38,7 @@
     "skipped" : false,
     "pendingReview" : false,
     "score" : 2.75,
-    "maxScore" : 3.0,
+    "maxScore" : 3,
     "stats" : {
       "correctCount" : 2,
       "partialCount" : 1,
@@ -52,7 +53,7 @@
     "name" : "Toán học",
     "pendingReview" : false,
     "score" : 2.75,
-    "maxScore" : 3.0,
+    "maxScore" : 3,
     "stats" : {
       "correctCount" : 2,
       "partialCount" : 1,

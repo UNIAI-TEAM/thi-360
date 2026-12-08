@@ -10,8 +10,8 @@
     "ord" : 0,
     "state" : "CLOSED",
     "pendingReview" : false,
-    "score" : 1.0,
-    "maxScore" : 5.0
+    "score" : 1,
+    "maxScore" : 5
   } ],
   "items" : [ {
     "itemId" : "00000000-0000-7000-8000-000000000003",

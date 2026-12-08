@@ -95,7 +95,7 @@ public class TsaMobileContractIT extends AbstractIntegrationTest {
             "deadlineAt");
 
     private static final Set<String> RESULT_DYNAMIC_FIELDS = Set.of(
-            "attemptId", "examId", "partId", "startedAt", "finishedAt", "gradedAt");
+            "attemptId", "officialRevisionId", "examId", "partId", "startedAt", "finishedAt", "gradedAt");
 
     private record ExamRunSpec(
             String kindCode,
@@ -636,10 +636,10 @@ public class TsaMobileContractIT extends AbstractIntegrationTest {
             if (partSeed != 42L) {
                 return attemptPaperAssembler.assemble(
                         inv.getArgument(0), inv.getArgument(1), inv.getArgument(2),
-                        42L, inv.getArgument(4));
+                        42L, inv.getArgument(4), inv.getArgument(5));
             }
             return inv.callRealMethod();
-        }).when(attemptPaperAssembler).assemble(any(), any(), any(), anyLong(), anyInt());
+        }).when(attemptPaperAssembler).assemble(any(), any(), any(), anyLong(), anyInt(), any());
     }
 
     private String freshIp() {

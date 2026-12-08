@@ -41,7 +41,7 @@
     "ord" : 0,
     "skipped" : false,
     "pendingReview" : true,
-    "maxScore" : 25.0,
+    "maxScore" : 25,
     "stats" : {
       "correctCount" : 0,
       "partialCount" : 0,
@@ -57,7 +57,7 @@
     "ord" : 1,
     "skipped" : false,
     "pendingReview" : false,
-    "score" : 1.0,
+    "score" : 1,
     "maxScore" : 18.75,
     "stats" : {
       "correctCount" : 1,
@@ -74,8 +74,8 @@
     "ord" : 2,
     "skipped" : false,
     "pendingReview" : false,
-    "score" : 0.0,
-    "maxScore" : 4.0,
+    "score" : 0,
+    "maxScore" : 4,
     "stats" : {
       "correctCount" : 0,
       "partialCount" : 0,
@@ -89,7 +89,7 @@
     "code" : "VAN",
     "name" : "Ngữ văn",
     "pendingReview" : true,
-    "maxScore" : 25.0,
+    "maxScore" : 25,
     "stats" : {
       "correctCount" : 0,
       "partialCount" : 0,
@@ -102,8 +102,8 @@
     "code" : "TOAN",
     "name" : "Toán học",
     "pendingReview" : false,
-    "score" : 1.0,
-    "maxScore" : 5.0,
+    "score" : 1,
+    "maxScore" : 5,
     "stats" : {
       "correctCount" : 1,
       "partialCount" : 0,
@@ -116,8 +116,8 @@
     "code" : "SU",
     "name" : "Lịch sử",
     "pendingReview" : false,
-    "score" : 0.0,
-    "maxScore" : 4.0,
+    "score" : 0,
+    "maxScore" : 4,
     "stats" : {
       "correctCount" : 0,
       "partialCount" : 0,
@@ -130,7 +130,7 @@
     "code" : "ANH",
     "name" : "Tiếng Anh",
     "pendingReview" : false,
-    "score" : 0.0,
+    "score" : 0,
     "maxScore" : 9.75,
     "stats" : {
       "correctCount" : 0,
@@ -144,8 +144,8 @@
     "code" : "HOA",
     "name" : "Hóa học",
     "pendingReview" : false,
-    "score" : 0.0,
-    "maxScore" : 4.0,
+    "score" : 0,
+    "maxScore" : 4,
     "stats" : {
       "correctCount" : 0,
       "partialCount" : 0,
