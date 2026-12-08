@@ -5,8 +5,15 @@ import * as api from "@thi360/api-client";
 import en from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
 import { Search } from "./search";
+import { clearAuditNavigationHistory } from "./shared";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const routerMocks = vi.hoisted(() => ({
+  push: vi.fn(),
+  replace: vi.fn(),
+  back: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({ useRouter: () => routerMocks }));
 vi.mock("./shared", async (original) => ({
   ...(await original<typeof import("./shared")>()),
   Gate: ({ children }: { children: (scope: string) => ReactNode }) => children("reader"),
@@ -14,14 +21,20 @@ vi.mock("./shared", async (original) => ({
 
 afterEach(() => {
   vi.restoreAllMocks();
+  routerMocks.push.mockReset();
+  routerMocks.replace.mockReset();
+  routerMocks.back.mockReset();
+  clearAuditNavigationHistory();
   history.replaceState(null, "", "/");
 });
 
 const UUID_1 = "d664badc-9001-4000-8000-000000000001";
 const UUID_2 = "3bfe2b17-c13a-4000-8000-000000000002";
+const ACTOR_PLATFORM = "d664badc-90d8-452b-b517-e9166b3058d1";
+const ACTOR_USER = "3bfe2b17-c13a-4000-8000-000000000099";
 
 it.each([320, 1280])(
-  "shows readable action labels, HH:mm:ss dd/MM/yyyy time, actor/target, status chips, and focus return at %i",
+  "shows readable action labels, HH:mm:ss dd/MM/yyyy time, actor username for every account actor, target, status chips, and focus return at %i",
   async (width) => {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
       new DOMRect(0, 0, width, 600),
@@ -31,6 +44,7 @@ it.each([320, 1280])(
         id: "first-event",
         action: "EXAM.UPDATE",
         module: "EXAM",
+        actorId: ACTOR_PLATFORM,
         actorRoles: ["CONTENT_ADMIN"],
         actorType: "PLATFORM" as const,
         actorUsername: "platform.admin",
@@ -52,8 +66,22 @@ it.each([320, 1280])(
         occurredAt: "2026-12-08T08:35:51Z",
         outcome: "FAILURE" as const,
       },
+      {
+        id: "third-event",
+        action: "ORDER_PAID",
+        module: "commerce",
+        actorId: ACTOR_USER,
+        actorRoles: [],
+        actorType: "USER" as const,
+        actorUsername: "student04",
+        targetId: UUID_2,
+        targetType: "ORDER",
+        targetLabel: "DH-20261208-0001",
+        occurredAt: "2026-12-08T09:15:00Z",
+        outcome: "SUCCESS" as const,
+      },
     ];
-    const response = { items, totalItems: 2, totalPages: 1, page: 0, size: 20 };
+    const response = { items, totalItems: 3, totalPages: 1, page: 0, size: 20 };
     const read = vi.spyOn(api, "listAuditEvents").mockResolvedValue(response);
     history.replaceState(
       { journalRow: { scope: "reader", id: "event-second-event" } },
@@ -76,11 +104,13 @@ it.each([320, 1280])(
 
     const firstLink = await within(results).findByRole("link", { name: "Cập nhật bài thi" });
     const secondLink = within(results).getByRole("link", { name: "Đăng nhập thất bại" });
+    const thirdLink = within(results).getByRole("link", { name: "Đơn hàng đã thanh toán" });
     expect(firstLink).not.toHaveClass("underline");
     expect(secondLink).not.toHaveClass("underline");
 
     const firstRow = firstLink.closest(width === 320 ? "li" : "tr")!;
     const secondRow = secondLink.closest(width === 320 ? "li" : "tr")!;
+    const thirdRow = thirdLink.closest(width === 320 ? "li" : "tr")!;
 
     // Thời điểm dạng HH:mm:ss dd/MM/yyyy theo giờ VN, không hiện GMT+07:00
     const firstTime = firstRow.querySelector("time");
@@ -106,6 +136,11 @@ it.each([320, 1280])(
     expect(secondRow).not.toHaveTextContent(UUID_2);
     expect(secondRow).not.toHaveTextContent("LOGIN_FAILED");
 
+    expect(thirdRow).toHaveTextContent("student04");
+    expect(thirdRow).toHaveTextContent("Người dùng");
+    expect(thirdRow).toHaveTextContent("DH-20261208-0001");
+    expect(thirdRow).toHaveTextContent("Đơn hàng");
+
     // Chip kết quả dùng StatusChip (success / danger)
     expect(within(firstRow).getByText("Thành công").closest("[data-tone]")).toHaveAttribute(
       "data-tone",
@@ -117,7 +152,7 @@ it.each([320, 1280])(
     );
 
     // Liên kết giữ nguyên query lọc khi mở chi tiết
-    for (const [i, link] of [firstLink, secondLink].entries()) {
+    for (const [i, link] of [firstLink, secondLink, thirdLink].entries()) {
       const url = new URL(link.getAttribute("href")!, location.origin);
       expect(url.pathname).toBe("/audit/events/" + items[i]!.id);
       expect(url.searchParams.get("action")).toBe("LOGIN_FAILED");
@@ -135,7 +170,7 @@ it.each([320, 1280])(
   },
 );
 
-it("translates actions/targets in English, formats unknown codes readably, and opens detail on row click", async () => {
+it("translates actions/targets in English, formats unknown codes readably, and opens detail via router.push on row click", async () => {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
     new DOMRect(0, 0, 1280, 600),
   );
@@ -145,6 +180,7 @@ it("translates actions/targets in English, formats unknown codes readably, and o
         id: "evt-en-1",
         action: "LOGIN",
         module: "identity",
+        actorId: ACTOR_USER,
         actorRoles: [],
         actorType: "USER",
         actorUsername: "learner01",
@@ -172,6 +208,7 @@ it("translates actions/targets in English, formats unknown codes readably, and o
     size: 20,
   });
 
+  history.replaceState(null, "", "/audit");
   renderWithProviders(<Search search="" />, { locale: "en", messages: en });
   const table = await screen.findByRole("table", { name: "Audit log" });
 
@@ -189,12 +226,23 @@ it("translates actions/targets in English, formats unknown codes readably, and o
   expect(unknownRow).toHaveTextContent("Exam result");
   expect(unknownRow).not.toHaveTextContent(UUID_2);
 
-  // Bấm cả dòng (vào ô chữ khác cột Hành động) kích hoạt mở chi tiết qua rowHref
-  const anchorClick = vi.fn((event: MouseEvent) => event.preventDefault());
-  loginLink.addEventListener("click", anchorClick);
+  // Bấm cả dòng (vào ô chữ khác cột Hành động) điều hướng bằng router.push (không tải lại trang)
+  const beforePath = location.pathname;
   fireEvent.click(within(loginRow).getByText("learner01"));
-  expect(anchorClick).toHaveBeenCalledTimes(1);
+  expect(routerMocks.push).toHaveBeenCalledTimes(1);
+  expect(routerMocks.push).toHaveBeenCalledWith(
+    expect.stringContaining("/audit/events/evt-en-1?"),
+  );
+  expect(location.pathname).toBe(beforePath);
   expect(history.state?.journalRow).toEqual({ scope: "reader", id: "event-evt-en-1" });
+
+  // Bấm thẳng vào link hành động cũng gọi router.push
+  routerMocks.push.mockClear();
+  fireEvent.click(loginLink);
+  expect(routerMocks.push).toHaveBeenCalledTimes(1);
+  expect(routerMocks.push).toHaveBeenCalledWith(
+    expect.stringContaining("/audit/events/evt-en-1?"),
+  );
 
   // Ctrl+click trên dòng mở tab mới qua rowHref
   const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);

@@ -5988,6 +5988,7 @@ export interface components {
             actorId?: string;
             /** @enum {string} */
             actorType?: "USER" | "PLATFORM" | "SYSTEM";
+            actorUsername?: string;
             /** Format: uuid */
             id?: string;
             module?: string;
@@ -5996,6 +5997,7 @@ export interface components {
             /** @enum {string} */
             outcome?: "SUCCESS" | "FAILURE";
             targetId?: string;
+            targetLabel?: string;
             targetType?: string;
             traceId?: string;
         };
@@ -8025,6 +8027,8 @@ export interface components {
             evidenceOccurredAt?: string;
             from?: components["schemas"]["Ref"];
             relation?: string;
+            /** @description Nhãn nghiệp vụ dễ đọc của đối tượng đích khi phân giải được. */
+            targetLabel?: string;
             to?: components["schemas"]["Ref"];
         };
         /** @description Quyền hiệu lực của tài khoản kèm nguồn gốc */

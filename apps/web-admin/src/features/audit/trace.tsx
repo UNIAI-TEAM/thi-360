@@ -5,15 +5,45 @@ import {
   openAuditEventChain,
   type AuditChain,
   type AuditChainQuery,
+  type AuditTerminal,
 } from "@thi360/api-client";
-import { Button, DetailHeader, ListCard, StatusChip } from "@thi360/ui";
+import { Button, Card, Chip, DetailHeader, Skeleton, StatusChip } from "@thi360/ui";
+import { ChevronRight, ExternalLink } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createBrowserApiClient } from "@/lib/api/client";
 import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import { usePermissions } from "@/features/session/session-provider";
-import { Gate, Back, Notice, auditOptions } from "./shared";
+import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
+import {
+  resolveAuditTargetTypeLabel,
+  resolveReadableTargetLabel,
+  resolveTraceRelationDescription,
+  resolveTraceRelationTitle,
+  useAuditActionLabels,
+  useAuditTargetLabels,
+  useAuditTraceRelationDescriptions,
+  useAuditTraceRelationTitles,
+} from "@/lib/audit-labels";
+import { Gate, Back, Notice, auditOptions, recordAuditNavigation } from "./shared";
 import { listParams, readFilters } from "./query";
 import { EventTime } from "./event-time";
+
+function TerminalCard({ state }: { state: AuditTerminal["state"] }) {
+  const t = useTranslations("journal");
+  return (
+    <Card padding="md" className="flex flex-col gap-2">
+      <div>
+        <StatusChip tone="neutral">{t(state)}</StatusChip>
+      </div>
+      <p className="text-body text-text-secondary">{t(`stateDescriptions.${state}`)}</p>
+    </Card>
+  );
+}
+
+function isUnavailableBranch(node: AuditChain): boolean {
+  return !("branches" in node) && node.state !== "PRESENT";
+}
 
 export function Branch({
   node,
@@ -26,31 +56,58 @@ export function Branch({
   step: (q: AuditChainQuery) => void;
   onOpen?: (link: string) => void;
 }) {
-  const t = useTranslations("journal"),
-    { can } = usePermissions();
-  if ("branches" in node)
-    return node.branches.length ? (
-      <ol role="list">
-        {node.branches.map((b, i) => (
+  const t = useTranslations("journal");
+  const { can } = usePermissions();
+  const actionLabels = useAuditActionLabels();
+  const targetLabels = useAuditTargetLabels();
+  const relationTitles = useAuditTraceRelationTitles();
+  const relationDescriptions = useAuditTraceRelationDescriptions();
+
+  if ("branches" in node) {
+    if (!node.branches.length) {
+      return (
+        <Card padding="md">
+          <p className="text-body text-text-muted">{t("empty")}</p>
+        </Card>
+      );
+    }
+    const ordered = [
+      ...node.branches.filter((b) => !isUnavailableBranch(b)),
+      ...node.branches.filter((b) => isUnavailableBranch(b)),
+    ];
+    return (
+      <ol role="list" className="space-y-3">
+        {ordered.map((b, i) => (
           <li key={i}>
             <Branch node={b} query={query} step={step} onOpen={onOpen} />
           </li>
         ))}
       </ol>
-    ) : (
-      <p>{t("empty")}</p>
     );
-  if (node.state !== "PRESENT") return <StatusChip tone="neutral">{t(node.state)}</StatusChip>;
+  }
+
+  if (node.state !== "PRESENT") {
+    return <TerminalCard state={node.state} />;
+  }
+
   const kind = node.targets[0]?.kind;
   return (
-    <>
-      <ol role="list">
+    <div className="space-y-3">
+      <ol role="list" className="space-y-3">
         {node.edges.map((edge, i) => {
           const dest = edge.to;
           if (!dest?.id || !dest.kind || !edge.evidenceId) return null;
-          if ((dest.kind === "ATTEMPT" && !can("ATTEMPT.VIEW")) ||
-              (dest.kind === "ORDER" && !can("ORDER.VIEW")))
-            return <li key={i}><StatusChip tone="neutral">{t("RESTRICTED")}</StatusChip></li>;
+          if (
+            (dest.kind === "ATTEMPT" && !can("ATTEMPT.VIEW")) ||
+            (dest.kind === "ORDER" && !can("ORDER.VIEW"))
+          ) {
+            return (
+              <li key={i}>
+                <TerminalCard state="RESTRICTED" />
+              </li>
+            );
+          }
+
           const path = [dest.kind, edge.evidenceId, dest.id, query.after]
             .filter(Boolean)
             .join(":");
@@ -59,63 +116,165 @@ export function Branch({
               ? "/audit/events/" + encodeURIComponent(dest.id)
               : dest.kind === "ORDER" && edge.destinationOrderCode
                 ? "/orders/" + encodeURIComponent(edge.destinationOrderCode)
-              : dest.kind === "ATTEMPT"
-                ? "/attempts/" + encodeURIComponent(dest.id)
-                : undefined;
+                : dest.kind === "ATTEMPT"
+                  ? "/attempts/" + encodeURIComponent(dest.id)
+                  : undefined;
+
+          const linkId =
+            "journal-link:" +
+            [edge.from?.id, edge.relation, edge.evidenceId, dest.kind, dest.id, dest.version].join(":");
+
+          const stepTitle = resolveTraceRelationTitle(
+            edge.relation,
+            dest.kind,
+            relationTitles,
+            actionLabels,
+            targetLabels,
+          );
+          const relationSentence = resolveTraceRelationDescription(
+            edge.relation,
+            dest.kind,
+            relationDescriptions,
+          );
+          const targetTypeLabel = resolveAuditTargetTypeLabel(dest.kind, targetLabels);
+          const businessLabel = resolveReadableTargetLabel(
+            dest.kind,
+            edge.targetLabel ?? edge.destinationOrderCode,
+          );
+
           return (
-            <li key={i} className="my-2 space-y-2 rounded-lg border p-3">
-              <ListCard
-                title={edge.relation ?? dest.kind}
-                status={<StatusChip tone="info">{t("PRESENT")}</StatusChip>}
-                meta={edge.evidenceOccurredAt ? [{label:t("linkTime"),value:<EventTime value={edge.evidenceOccurredAt}/>}]:undefined}
-              >
-                <p className="wrap-anywhere">
-                  {dest.kind} · {dest.id}
-                  {dest.version !== undefined && " · v" + dest.version}
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  {url && (
-                    <a className="underline" href={url}
-                      id={"journal-link:"+[edge.from?.id,edge.relation,edge.evidenceId,dest.kind,dest.id,dest.version].join(":")}
-                      onClick={e => {
-                        if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) onOpen?.(e.currentTarget.id);
-                      }}>
-                      {t("open")}
-                    </a>
+            <li key={i}>
+              <Card padding="md" className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <h2 className="text-title font-semibold wrap-anywhere text-text">
+                      {stepTitle}
+                    </h2>
+                    {relationSentence && (
+                      <p className="text-body text-text-secondary">{relationSentence}</p>
+                    )}
+                  </div>
+                  <StatusChip tone="info">{t("PRESENT")}</StatusChip>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-body">
+                  {targetTypeLabel && <Chip variant="tag">{targetTypeLabel}</Chip>}
+                  {businessLabel && (
+                    <span className="font-medium wrap-anywhere text-text">{businessLabel}</span>
                   )}
-                  {dest.kind !== "AUDIT_EVENT" && (query.via?.length ?? 0) < 8 && (
-                    <Button onClick={() => step({ direction: query.direction, via: [...(query.via ?? []), path] })}>
-                      {t("more")}
-                    </Button>
+                  {dest.version !== undefined && (
+                    <Chip variant="tag">{`${t("version")} ${dest.version}`}</Chip>
                   )}
                 </div>
-              </ListCard>
+
+                {edge.evidenceOccurredAt && (
+                  <p className="text-caption text-text-muted">
+                    {t("linkTime")}: <EventTime value={edge.evidenceOccurredAt} />
+                  </p>
+                )}
+
+                {(url || (dest.kind !== "AUDIT_EVENT" && (query.via?.length ?? 0) < 8)) && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {url && (
+                      <Button asChild variant="secondary" size="sm">
+                        <Link
+                          href={url}
+                          id={linkId}
+                          onClick={(e) => {
+                            if (
+                              e.button === 0 &&
+                              !e.ctrlKey &&
+                              !e.metaKey &&
+                              !e.shiftKey &&
+                              !e.altKey
+                            ) {
+                              onOpen?.(e.currentTarget.id);
+                              recordAuditNavigation(url);
+                            }
+                          }}
+                        >
+                          {t("open")}
+                          <ExternalLink aria-hidden="true" />
+                        </Link>
+                      </Button>
+                    )}
+                    {dest.kind !== "AUDIT_EVENT" && (query.via?.length ?? 0) < 8 && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() =>
+                          step({
+                            direction: query.direction,
+                            via: [...(query.via ?? []), path],
+                          })
+                        }
+                      >
+                        {t("more")}
+                        <ChevronRight aria-hidden="true" />
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                <details className="rounded-md border border-border bg-subtle/50 px-3 py-2 text-caption">
+                  <summary className="cursor-pointer font-medium text-text-secondary select-none">
+                    {t("technicalDetails")}
+                  </summary>
+                  <dl className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div className="flex flex-col gap-0.5">
+                      <dt className="text-text-muted">{t("targetId")}</dt>
+                      <dd className="font-mono wrap-anywhere text-text-secondary">{dest.id}</dd>
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <dt className="text-text-muted">{t("evidenceId")}</dt>
+                      <dd className="font-mono wrap-anywhere text-text-secondary">
+                        {edge.evidenceId}
+                      </dd>
+                    </div>
+                    {dest.version !== undefined && (
+                      <div className="flex flex-col gap-0.5">
+                        <dt className="text-text-muted">{t("version")}</dt>
+                        <dd className="font-mono text-text-secondary">v{dest.version}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </details>
+              </Card>
             </li>
           );
         })}
       </ol>
       {node.unavailable?.map((v, i) => (
-        <StatusChip key={i} tone="neutral">{t(v.state)}</StatusChip>
+        <TerminalCard key={i} state={v.state} />
       ))}
       {node.nextAfter && kind && (
-        <Button
-          onClick={() =>
-            step({ ...query, requestedKind: kind, after: node.nextAfter })
-          }
-        >
-          {t("next")}
-        </Button>
+        <div>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() =>
+              step({ ...query, requestedKind: kind, after: node.nextAfter })
+            }
+          >
+            {t("next")}
+          </Button>
+        </div>
       )}
-    </>
+    </div>
   );
 }
+
 export function Trace({ search }: { search: string }) {
   return <Gate>{(scope) => <Graph scope={scope} search={search} />}</Gate>;
 }
+
 function Graph({ scope, search }: { scope: string; search: string }) {
   const t = useTranslations("journal"),
     p = new URLSearchParams(search),
     id = p.get("eventId") ?? "";
+  useSetBreadcrumbLeaf(t("trace"));
+
   const [stack, updateStack] = useState<AuditChainQuery[]>(() => {
     const saved = typeof window !== "undefined" && history.state?.journalTrace;
     return saved?.scope === scope &&
@@ -137,6 +296,7 @@ function Graph({ scope, search }: { scope: string; search: string }) {
     updateStack(next);
   };
   const q = stack[stack.length - 1]!;
+  const direction = q.direction === "REVERSE" ? "REVERSE" : "FORWARD";
   const req = useQuery({
     queryKey: ["journal", scope, "chain", id, q],
     enabled: !!id,
@@ -152,18 +312,21 @@ function Graph({ scope, search }: { scope: string; search: string }) {
       if (!marker || marker.scope !== scope || marker.event !== id) return;
       const link = document.getElementById(marker.link);
       if (link instanceof HTMLAnchorElement && link.id.startsWith("journal-link:")) link.focus();
-      const state = {...history.state};
+      const state = { ...history.state };
       delete state.journalLink;
-      history.replaceState(state,"");
+      history.replaceState(state, "");
     }
     if (firstResult.current) {
       firstResult.current = false;
       restore();
     }
-    const onShow = (event:PageTransitionEvent) => { if (event.persisted) restore(); };
-    window.addEventListener("pageshow",onShow);
-    return () => window.removeEventListener("pageshow",onShow);
-  },[scope,id,req.data]);
+    const onShow = (event: PageTransitionEvent) => {
+      if (event.persisted) restore();
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, [scope, id, req.data]);
+
   if (!id) return <p role="alert">{t("bad")}</p>;
   if (req.isError)
     return <Notice error={req.error} retry={() => void req.refetch()} />;
@@ -172,36 +335,67 @@ function Graph({ scope, search }: { scope: string; search: string }) {
     encodeURIComponent(id) +
     "?" +
     listParams(readFilters(p) ?? {});
+
   return (
-    <>
-      <DetailHeader title={t("trace")} back={{href:back,label:t("back")}} linkComponent={Back}/>
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusFilterTabs
-          legend={t("direction")}
-          value={q.direction ?? "FORWARD"}
-          options={[
-            { value: "FORWARD", label: t("FORWARD") },
-            { value: "REVERSE", label: t("REVERSE") },
-          ] as const}
-          onChange={(direction) => setStack([{ direction }])}
-        />
-        {stack.length > 1 && (
-          <Button onClick={() => setStack(stack.slice(0, -1))}>{t("back")}</Button>
-        )}
-        {stack.length > 2 && (
-          <Button variant="outline" onClick={() => setStack([{ direction: q.direction }])}>{t("chainStart")}</Button>
-        )}
+    <div className="@container flex min-w-0 flex-col gap-5">
+      <DetailHeader
+        title={t("trace")}
+        back={{ href: back, label: t("backToDetail") }}
+        linkComponent={Back}
+      />
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusFilterTabs
+            legend={t("direction")}
+            value={direction}
+            options={
+              [
+                { value: "FORWARD", label: t("FORWARD") },
+                { value: "REVERSE", label: t("REVERSE") },
+              ] as const
+            }
+            onChange={(nextDirection) => setStack([{ direction: nextDirection }])}
+          />
+          {stack.length > 1 && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setStack(stack.slice(0, -1))}
+            >
+              {t("back")}
+            </Button>
+          )}
+          {stack.length > 2 && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setStack([{ direction }])}
+            >
+              {t("chainStart")}
+            </Button>
+          )}
+        </div>
+        <p className="text-body text-text-secondary">{t(`directionHelp.${direction}`)}</p>
       </div>
       {req.data ? (
         <Branch
           node={req.data}
           query={q}
           step={(next) => setStack([...stack, next])}
-          onOpen={link => history.replaceState({...history.state,journalLink:{scope,event:id,link}},"")}
+          onOpen={(link) =>
+            history.replaceState({ ...history.state, journalLink: { scope, event: id, link } }, "")
+          }
         />
       ) : (
-        <p role="status">{t("loading")}</p>
+        <div role="status" aria-busy="true" className="space-y-3">
+          <span className="sr-only">{t("loading")}</span>
+          <Card padding="md" className="space-y-3">
+            <Skeleton className="h-5 w-48" />
+            <Skeleton className="h-4 w-72" />
+            <Skeleton className="h-8 w-32" />
+          </Card>
+        </div>
       )}
-    </>
+    </div>
   );
 }

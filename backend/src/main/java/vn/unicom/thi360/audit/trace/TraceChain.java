@@ -56,9 +56,15 @@ public final class TraceChain {
     public record Edge(Ref from, String relation, Ref to, UUID evidenceId,
             @JsonInclude(JsonInclude.Include.NON_NULL) String destinationOrderCode,
             @Schema(description = "Thời điểm của chứng từ ghi nhận liên kết; bỏ trống nếu nguồn không lưu mốc.")
-            @JsonInclude(JsonInclude.Include.NON_NULL) Instant evidenceOccurredAt) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) Instant evidenceOccurredAt,
+            @Schema(description = "Nhãn nghiệp vụ dễ đọc của đối tượng đích khi phân giải được.")
+            @JsonInclude(JsonInclude.Include.NON_NULL) String targetLabel) {
         public Edge(Ref from, String relation, Ref to, UUID evidenceId) {
-            this(from, relation, to, evidenceId, null, null);
+            this(from, relation, to, evidenceId, null, null, null);
+        }
+
+        public Edge(Ref from, String relation, Ref to, UUID evidenceId, String destinationOrderCode, Instant evidenceOccurredAt) {
+            this(from, relation, to, evidenceId, destinationOrderCode, evidenceOccurredAt, null);
         }
     }
 

@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, request, type Page } from "@playwright/test";
+import viMessages from "../../apps/web-admin/src/messages/vi.json" with { type: "json" };
+import enMessages from "../../apps/web-admin/src/messages/en.json" with { type: "json" };
 import { createPlatformApiContext } from "./helpers/platform";
 import {checkSpokenReturn} from "./helpers/journal-reader/run";
 import {inspectReceipt} from "./operations/journal-receipt";
@@ -125,7 +127,8 @@ if (process.env.THI360_JOURNAL_SUITE === "provisioned") {
           const direct=frame.getByRole(width===320?"listitem":"row").filter({has:link});
           await expect(page.getByLabel("Mã đối tượng", { exact: true })).toHaveValue(code);
           expect(payload.items[0]?.targetId).toBe(fixture.paymentId);
-          await expect(direct).toContainText(fixture.paymentId);
+          await expect(direct).toContainText(code);
+          await expect(direct).not.toContainText(fixture.paymentId);
           await expect(direct.locator("time")).toHaveAttribute("datetime",payload.items[0]!.occurredAt);
           expect(
             await page.evaluate(() => document.documentElement.scrollWidth),
@@ -135,8 +138,9 @@ if (process.env.THI360_JOURNAL_SUITE === "provisioned") {
           });
           await link.focus();
           await link.press("Enter");
+          await expect(page).toHaveURL(new RegExp("/audit/events/" + eventId));
           await expect(
-            page.getByRole("heading", { name: "Bản ghi sự kiện" }),
+            page.getByRole("heading", { level: 2, name: "Thông tin sự kiện" }),
           ).toBeVisible();
           const detail=await page.request.get(admin+"/api/v1/admin/audit-events/"+eventId);
           expect(detail.status()).toBe(200);
@@ -229,8 +233,13 @@ if (process.env.THI360_JOURNAL_SUITE === "provisioned") {
           new URLSearchParams({ eventId: r.eventId, direction: r.direction }),
       );
       const steps=r.steps??[r];
+      const traceMessages=(locale==="vi"?viMessages:enMessages).journal;
+      const relationTitles=traceMessages.traceRelationTitles as Record<string,string>;
+      const actionTitles=traceMessages.actions as Record<string,unknown>;
       for(const [index,step] of steps.entries()){
-        const edge=page.locator("li").filter({has:page.getByText(step.relation,{exact:true})}).filter({has:page.getByText(step.target,{exact:false})}).last();
+        const actionLabel=actionTitles[step.relation];
+        const expectedTitle=relationTitles[step.relation] ?? (typeof actionLabel==="string" ? actionLabel : step.relation);
+        const edge=page.locator("li").filter({has:page.getByRole("heading",{name:expectedTitle,exact:true})}).filter({has:page.getByText(step.target,{exact:false})}).last();
         await expect(edge).toBeVisible();
         await expect(page.locator("html")).toHaveAttribute("lang",locale);
         await expect(edge.getByText(locale==="vi"?"Liên kết đã ghi nhận":"Recorded link",{exact:true})).toBeVisible();

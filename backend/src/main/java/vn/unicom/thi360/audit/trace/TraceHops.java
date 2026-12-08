@@ -55,6 +55,14 @@ final class TraceHops {
         }
 
         View view(Node origin, MoneyTraceFeed money) {
+            return view(origin, money, null);
+        }
+
+        View view(Node origin, MoneyTraceFeed money, AuditDisplayResolver display) {
+            return view(origin, money, display, null);
+        }
+
+        View view(Node origin, MoneyTraceFeed money, AuditDisplayResolver display, AuditEventScope.Viewer viewer) {
             if (state != PRESENT) return new Unavailable(state);
             var edges = new ArrayList<Edge>(hops.size());
             for (var h : hops) {
@@ -70,7 +78,9 @@ final class TraceHops {
                         return new Unavailable(RESTRICTED);
                     }
                 }
-                edges.add(new Edge(origin.ref,h.relation,h.target.ref,h.evidence,orderCode,h.evidenceOccurredAt));
+                String targetLabel = display == null ? orderCode
+                        : display.resolveTraceTargetLabel(h.target.ref, orderCode, viewer);
+                edges.add(new Edge(origin.ref,h.relation,h.target.ref,h.evidence,orderCode,h.evidenceOccurredAt,targetLabel));
             }
             return new Present(
                     PRESENT,

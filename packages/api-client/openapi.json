@@ -3253,6 +3253,9 @@
             "enum" : [ "USER", "PLATFORM", "SYSTEM" ],
             "type" : "string"
           },
+          "actorUsername" : {
+            "type" : "string"
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
@@ -3269,6 +3272,9 @@
             "type" : "string"
           },
           "targetId" : {
+            "type" : "string"
+          },
+          "targetLabel" : {
             "type" : "string"
           },
           "targetType" : {
@@ -7394,6 +7400,10 @@
             "$ref" : "#/components/schemas/Ref"
           },
           "relation" : {
+            "type" : "string"
+          },
+          "targetLabel" : {
+            "description" : "Nhãn nghiệp vụ dễ đọc của đối tượng đích khi phân giải được.",
             "type" : "string"
           },
           "to" : {

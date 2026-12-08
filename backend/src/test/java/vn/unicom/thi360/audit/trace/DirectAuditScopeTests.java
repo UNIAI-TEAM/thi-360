@@ -45,7 +45,8 @@ class DirectAuditScopeTests {
     final MoneyTraceFeed money = mock(MoneyTraceFeed.class);
     final CurrentUserProvider current = mock(CurrentUserProvider.class);
     final DirectAuditReader reader = new DirectAuditReader(store, new AuditEventScope(access, tickets, current, mock(vn.unicom.thi360.support.workflow.spi.SupportWorkflowGraph.class)),
-            mock(AuditQueryService.class), money, mock(vn.unicom.thi360.support.workflow.spi.SupportWorkflowSource.class));
+            mock(AuditQueryService.class), money, mock(vn.unicom.thi360.support.workflow.spi.SupportWorkflowSource.class),
+            new AuditDisplayResolver(null, null, money, null, null));
     final UUID queue = UUID.randomUUID(), account = UUID.randomUUID(), newAccount = UUID.randomUUID();
     final AuditEventSummary allowed = ticket(), denied = ticket(), unknown = ticket(), otherOwner = ticket();
     final DirectAuditReader.Filters filter = new DirectAuditReader.Filters(

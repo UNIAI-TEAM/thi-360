@@ -1,11 +1,13 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { Button } from "@thi360/ui";
+import { Button, Card } from "@thi360/ui";
 import { useTranslations } from "next-intl";
-import { useEffect, type ReactNode } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, type ReactNode } from "react";
 import { loadSession, SESSION_QUERY_KEY } from "@/features/session/api";
 import { getErrorStatus } from "@/lib/api/query-client";
-import { rememberEventReturn } from "./return-link";
+
 export const auditOptions = {
   gcTime: 0,
   retry: false,
@@ -13,6 +15,42 @@ export const auditOptions = {
   refetchOnWindowFocus: "always",
   refetchInterval: 15000,
 } as const;
+
+type AuditNavEntry = {
+  fromPathname: string;
+  fromSearch: string;
+  toPathname: string;
+};
+
+const auditNavStack: AuditNavEntry[] = [];
+
+export function recordAuditNavigation(toHref: string) {
+  if (typeof window === "undefined") return;
+  try {
+    const dest = new URL(toHref, location.href);
+    auditNavStack.push({
+      fromPathname: location.pathname,
+      fromSearch: location.search,
+      toPathname: dest.pathname,
+    });
+    if (auditNavStack.length > 32) auditNavStack.shift();
+  } catch {
+    // Ignore malformed relative hrefs.
+  }
+}
+
+export function clearAuditNavigationHistory() {
+  auditNavStack.length = 0;
+}
+
+function consumeMatchingOrigin(currentPathname: string): AuditNavEntry | null {
+  const top = auditNavStack[auditNavStack.length - 1];
+  if (top && top.toPathname === currentPathname) {
+    auditNavStack.pop();
+    return top;
+  }
+  return null;
+}
 
 export function Notice({
   error,
@@ -28,12 +66,19 @@ export function Notice({
     if (denied) history.replaceState(history.state, "", "/audit");
   }, [denied]);
   return (
-    <div role="alert">
-      {status === 401 ? t("expired") : denied ? t("denied") : t("error")}{" "}
-      {retry && !denied && <Button onClick={retry}>{t("retry")}</Button>}
-    </div>
+    <Card padding="md">
+      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 text-body text-text">
+        <span>{status === 401 ? t("expired") : denied ? t("denied") : t("error")}</span>
+        {retry && !denied && (
+          <Button type="button" variant="secondary" size="sm" onClick={retry}>
+            {t("retry")}
+          </Button>
+        )}
+      </div>
+    </Card>
   );
 }
+
 export function Gate({ children }: { children: (scope: string) => ReactNode }) {
   useEffect(() => {
     const handle = (event: PageTransitionEvent) => {
@@ -53,7 +98,7 @@ export function Gate({ children }: { children: (scope: string) => ReactNode }) {
       <Notice error={session.error} retry={() => void session.refetch()} />
     );
   if (!session.data || (!session.isFetchedAfterMount && session.isFetching))
-    return <p role="status">{t("loading")}</p>;
+    return <p role="status" className="text-body text-text-muted">{t("loading")}</p>;
   if (!session.data.permissions.includes("AUDIT.VIEW"))
     return <Notice error={{ status: 403 }} />;
   const scope = JSON.stringify([
@@ -66,31 +111,72 @@ export function Gate({ children }: { children: (scope: string) => ReactNode }) {
     </section>
   );
 }
-export function Back({ href, className="underline", children }: { href: string; className?:string; children?:ReactNode }) {
+
+export function Back({
+  href,
+  className,
+  children,
+}: {
+  href: string;
+  className?: string;
+  children?: ReactNode;
+}) {
   const t = useTranslations("journal");
-  function go(target: string) {
-    const previous = document.referrer ? new URL(document.referrer) : null;
-    const fallback = new URL(target, location.href);
-    const fromTrace = previous?.origin === location.origin && previous.pathname === "/audit/trace";
-    const traceRoot = fromTrace ? "/audit/events/" + encodeURIComponent(previous!.searchParams.get("eventId") ?? "") : null;
-    if (fromTrace && location.pathname !== traceRoot) {
-      history.back();
-    } else if (previous?.origin === location.origin && previous.pathname === fallback.pathname && fallback.pathname.startsWith("/audit/events/")) {
-      history.back();
-    } else if (previous?.origin === location.origin && previous.pathname === fallback.pathname) {
-      // Reload the scoped list with its original filters and the exact row to focus.
-      // A restored browser document can otherwise remain frozen in its loading state.
-      const list = new URL(previous);
-      list.hash = fallback.hash;
-      rememberEventReturn(previous, list);
-      location.replace(list.href);
-    } else location.assign(target);
-  }
+  const router = useRouter();
+
+  const go = useCallback(
+    (target: string) => {
+      const fallback = new URL(target, location.href);
+      const spaOrigin = consumeMatchingOrigin(location.pathname);
+
+      if (spaOrigin) {
+        const fromTrace = spaOrigin.fromPathname === "/audit/trace";
+        const traceRoot = fromTrace
+          ? "/audit/events/" + encodeURIComponent(new URLSearchParams(spaOrigin.fromSearch).get("eventId") ?? "")
+          : null;
+        if (fromTrace && location.pathname !== traceRoot) {
+          router.back();
+          return;
+        }
+        if (spaOrigin.fromPathname === fallback.pathname) {
+          router.back();
+          return;
+        }
+      }
+
+      const previous = document.referrer ? new URL(document.referrer) : null;
+      const fromTrace = previous?.origin === location.origin && previous.pathname === "/audit/trace";
+      const traceRoot = fromTrace
+        ? "/audit/events/" + encodeURIComponent(previous!.searchParams.get("eventId") ?? "")
+        : null;
+      if (fromTrace && location.pathname !== traceRoot) {
+        router.back();
+      } else if (
+        previous?.origin === location.origin &&
+        previous.pathname === fallback.pathname &&
+        fallback.pathname.startsWith("/audit/events/")
+      ) {
+        router.back();
+      } else if (previous?.origin === location.origin && previous.pathname === fallback.pathname) {
+        const list = new URL(previous);
+        list.hash = fallback.hash;
+        router.replace(list.pathname + list.search + list.hash);
+      } else {
+        router.replace(target);
+      }
+    },
+    [router],
+  );
+
   useEffect(() => {
     const close = (e: KeyboardEvent) => {
       // An open menu, dialog or popover handles Escape itself (Radix marks it handled),
       // and Escape inside a form field belongs to that field.
-      const owner = e.target instanceof Element && e.target.closest('[role="dialog"],[role="alertdialog"],[role="menu"],[data-radix-popper-content-wrapper],input,textarea,select,[contenteditable]:not([contenteditable="false"])');
+      const owner =
+        e.target instanceof Element &&
+        e.target.closest(
+          '[role="dialog"],[role="alertdialog"],[role="menu"],[data-radix-popper-content-wrapper],input,textarea,select,[contenteditable]:not([contenteditable="false"])',
+        );
       if (e.key === "Escape" && !e.defaultPrevented && !owner) {
         e.preventDefault();
         go(href);
@@ -98,19 +184,20 @@ export function Back({ href, className="underline", children }: { href: string; 
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
-  }, [href]);
+  }, [go, href]);
+
   return (
-    <a
+    <Link
       className={className}
       href={href}
       onClick={(e) => {
-        if (!e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
           e.preventDefault();
           go(href);
         }
       }}
     >
       {children ?? t("back")}
-    </a>
+    </Link>
   );
 }
