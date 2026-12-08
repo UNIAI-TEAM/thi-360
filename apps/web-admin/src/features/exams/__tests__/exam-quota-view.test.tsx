@@ -37,7 +37,7 @@ interface Boot {
   examQuotas: unknown[];
   later?: unknown[];
   templates?: unknown[];
-  /** Kỳ thi của bài: mặc định khác HSA, vì bài HSA cố định mức Bắt buộc (UNI-1701). */
+  /** Kỳ thi của bài. */
   kind?: string;
 }
 
@@ -109,7 +109,7 @@ describe("Chỉ tiêu cấp bài: lưu và chặn (R1-09, R1-16)", () => {
 
 describe("Chỉ tiêu cấp bài khi đổi phiên bản cấu trúc (R1-10)", () => {
   it.each([
-    { kind: "HSA", saved: "REQUIRED" },
+    { kind: "HSA", saved: "REFERENCE" },
     { kind: "VACT", saved: "REFERENCE" },
   ])(
     "$kind: sửa chỉ tiêu Tham khảo rồi nạp phiên bản khác: màn hiện chỉ tiêu của phiên bản mới, không giữ số đã sửa, lưu gửi chỉ tiêu mới ($saved)",
@@ -117,8 +117,8 @@ describe("Chỉ tiêu cấp bài khi đổi phiên bản cấu trúc (R1-10)", (
       const base = FIXTURE_TEMPLATES.find((template) => template.kind === "HSA" && template.scope === "FULL")!;
       const now = { ...base, kind, code: "T_NOW", label: "HSA hiện tại", structureYear: 2026 };
       const other = { ...base, kind, code: "T_OTHER", label: "HSA bản khác", structureYear: 2025, isDefault: false };
-      // Chỉ tiêu một môn ở Tham khảo: bài HSA chuyển nó sang Bắt buộc khi mở (UNI-1701), nhưng nạp phiên bản vẫn phải để lần tải
-      // lại kế tiếp đưa chỉ tiêu của mẫu mới vào (R2-2).
+      // Sửa chỉ tiêu cấp bài rồi nạp phiên bản khác phải bỏ thay đổi chưa lưu để lần tải lại đưa chỉ tiêu mới vào (R1-10, R2-2),
+      // đồng thời giữ nguyên mức của mẫu mới (UNI-1769: HSA không còn ép cứng Tham khảo sang Bắt buộc).
       const server = boot({ examQuotas: [gradeQuota()], later: [{ ...gradeQuota([20, 80]), id: "q-later" }], kind, templates: [now, other].map(toWireTemplate) });
       const user = userEvent.setup();
       open();
@@ -161,26 +161,27 @@ describe("Chỉ tiêu cấp bài tính theo đơn vị không phải câu khóa 
   });
 });
 
-describe("Chỉ tiêu cấp bài của kỳ thi HSA có mức cố định (UNI-1701)", () => {
-  it("một môn, tính theo câu: Bắt buộc cố định không hiện chip hay chú thích, và bản nháp lưu Bắt buộc", async () => {
+describe("Chỉ tiêu cấp bài của kỳ thi HSA mở khóa chọn mức áp dụng (UNI-1769)", () => {
+  it("một môn, tính theo câu: giữ Tham khảo khi mở, cho đổi sang Bắt buộc và bản nháp lưu Bắt buộc", async () => {
     const server = boot({ examQuotas: [gradeQuota()], kind: "HSA" });
     const user = userEvent.setup();
     open();
     const section = await screen.findByRole("region", { name: "Lớp tham khảo" });
-    expect(within(section).queryByRole("radio", { name: "Tham khảo" })).not.toBeInTheDocument();
-    expect(within(section).queryByRole("group", { name: "Mức của Lớp tham khảo" })).not.toBeInTheDocument();
-    expect(within(section).queryByText("Kỳ thi HSA: sinh đề luôn theo ma trận")).not.toBeInTheDocument();
+    expect(within(section).getByRole("radio", { name: "Tham khảo" })).toBeChecked();
+    expect(within(section).getByRole("radio", { name: "Bắt buộc" })).toBeEnabled();
+    await user.click(within(section).getByRole("radio", { name: "Bắt buộc" }));
     await user.click(screen.getByRole("button", { name: "Tiếp tục: Thiết lập điểm" }));
     await waitFor(() => expect(server.calls("PUT", STRUCTURE)).toHaveLength(1));
     const sent = server.calls("PUT", STRUCTURE)[0]!.body as { examQuotas: Array<{ enforcement: string }> };
     expect(sent.examQuotas.map((quota) => quota.enforcement)).toEqual(["REQUIRED"]);
   });
 
-  it("H6: trải nhiều môn vẫn Tham khảo cố định kèm lý do", async () => {
+  it("H6: trải nhiều môn vẫn khóa Bắt buộc kèm lý do, chỉ còn Tham khảo", async () => {
     boot({ examQuotas: [{ ...gradeQuota(), subjectCodes: ["MATH", "LITERATURE"], excludeSubjectCodes: [] }], kind: "HSA" });
     open();
     const section = await screen.findByRole("region", { name: "Lớp tham khảo" });
-    expect(within(section).queryByRole("radio")).not.toBeInTheDocument();
+    expect(within(section).getByRole("radio", { name: "Bắt buộc" })).toBeDisabled();
+    expect(within(section).getByRole("radio", { name: "Tham khảo" })).toBeChecked();
     expect(within(section).getByText("Chỉ tiêu trải nhiều môn chỉ ở mức Tham khảo.")).toBeInTheDocument();
   });
 });

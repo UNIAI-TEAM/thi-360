@@ -163,7 +163,7 @@ export interface OpenTsaRowsOptions extends BootTsaOptions {
 export async function openTsaMatrixAndSaveUnchanged(options: OpenTsaRowsOptions = {}) {
   return openAndSaveUnchanged(options, async () => {
     await waitFor(() => expect(document.querySelector('[data-form-kind="MATRIX"]')).not.toBeNull());
-    const nameField = screen.getByRole("textbox", { name: "Tên hiển thị dòng 1" });
+    const nameField = screen.getByRole("textbox", { name: tsaTexts.ui.matrixRow1Name });
     return { rowId: null, nameField };
   });
 }

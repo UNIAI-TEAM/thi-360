@@ -966,6 +966,7 @@ function StructureEditor({
                   const nextPartsJson = JSON.stringify(parts);
                   setDraft(parts);
                   setBaseline(nextPartsJson);
+                  setQuotas(JSON.parse(quotaBaseline) as ExamQuota[]);
                   setTopicFailure(null);
                   setSaveFailure(null);
                   rawInputs.clearAll();

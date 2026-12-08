@@ -417,7 +417,8 @@ describe("AC-A6 mọi dạng đề", () => {
 
   it.each(["HSA", "QDA", "BCA", "SPT", "SP2E", "HSCA", "VSAT", "THPTQG"])("%s: dòng vượt số của môn bị từ chối", async (kind) => {
     const user = userEvent.setup();
-    const subject = "ANH";
+    // UNI-1729: Tiếng Anh của BCA chuyển sang ma trận; dùng Ngữ văn (vẫn dạng danh sách dòng) để kiểm ràng buộc độ khó từng dòng.
+    const subject = kind === "BCA" ? "VAN" : "ANH";
     const rows = [wireBlock("r1", { name: "Dong 1", matrix: byDifficulty({ [NB]: 2 }) }), wireBlock("r2", { name: "Dong 2", matrix: byDifficulty({ [NB]: 6 }) })];
     const reference = ["HSA", "QDA", "THPTQG"].includes(kind) ? {} : { difficultyEnforcement: "REFERENCE" };
     const { server } = boot({ kind, parts: [wirePart([wireSection("sec", subject, rows, { matrix: byDifficulty({ [NB]: 10, [TH]: 10 }, reference) })])] });

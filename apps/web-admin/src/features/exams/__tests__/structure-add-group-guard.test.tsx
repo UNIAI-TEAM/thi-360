@@ -45,10 +45,9 @@ function hsaMatrixSection(id = "sec-1"): Wire {
 }
 
 function thptqgRowsSection(id = "sec-1"): Wire {
-  return wireSection(id, "TOAN", [
-    wireBlock("b-1", { name: "Phần I", questionType: "SINGLE_CHOICE", questionCount: 12 }),
-    wireBlock("b-2", { name: "Phần II", questionType: "TRUE_FALSE", questionCount: 4, itemShape: { statements: 4 } }),
-    wireBlock("b-3", { name: "Phần III", questionType: "SHORT_ANSWER", questionCount: 6 }),
+  return wireSection(id, "ANH", [
+    wireBlock("b-1", { name: "Đọc hiểu 1", questionType: "SINGLE_CHOICE", questionCount: 12 }),
+    wireBlock("b-2", { name: "Đọc hiểu 2", questionType: "QUESTION_SET", setCount: 2, setSize: 5, questionCount: 10 }),
   ]);
 }
 
@@ -74,10 +73,10 @@ describe("R-09 / AC-14: chỉ hiện '+ Thêm nhóm' ở MD fallback không khó
     expect(screen.queryByRole("button", { name: ADD_GROUP })).not.toBeInTheDocument();
   });
 
-  it("ROWS (THPTQG): ẩn '+ Thêm nhóm' ở cả PartPanel và màn môn", async () => {
-    boot({ kind: "THPTQG", parts: [wirePart([thptqgRowsSection()], { name: "Đề Toán THPTQG" })] });
+  it("ROWS (THPTQG Tiếng Anh): ẩn '+ Thêm nhóm' ở cả PartPanel và màn môn", async () => {
+    boot({ kind: "THPTQG", parts: [wirePart([thptqgRowsSection()], { name: "Đề Tiếng Anh THPTQG" })] });
     const partView = openStructure("?part=part-1");
-    expect(await screen.findByRole("heading", { name: "Đề Toán THPTQG" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Đề Tiếng Anh THPTQG" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: ADD_GROUP })).not.toBeInTheDocument();
     partView.unmount();
 
