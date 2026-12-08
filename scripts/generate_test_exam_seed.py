@@ -925,7 +925,7 @@ WAVE_2B_HEADERS = {
     'TEST-ERR-08': ('TEST · ERR Vật lí thiếu nhóm còn lại', 'Vật lí gồm 6 câu chùm và 11 câu đơn; giải đủ 17 câu trước khi bỏ một câu.', None, 60, 50, None, 'RAW', True),
     'TEST-ERR-09': ('TEST · ERR Hóa học chỉ tiêu số câu', 'Lỗi: chỉ tiêu Hóa học có tổng 16 câu thay vì 17 câu.', None, 60, 50, None, 'RAW', True),
     'TEST-ERR-10': ('TEST · ERR countsByPick 17-17-17', 'Lỗi: countsByPick 17/17/17 -> SUBJECT_CHOICE_COUNTS_INVALID.', None, 60, 50, None, 'RAW', True),
-    'TEST-ERR-11': ('TEST · ERR ô G12×VDC thiếu', 'Lỗi: nhóm MĐ giới hạn nút TEST-TOAN-HEP, ô Lớp 12 × VDC đặt 12, nguồn có 5 -> CELL_SHORTAGE.', None, 90, 10, None, 'RAW', True),
+    'TEST-ERR-11': ('TEST · ERR ô G12×VDC thiếu', 'Lỗi: ô Lớp 12 × VDC đặt 12, bộ mẫu tối đa 4 -> CELL_SHORTAGE.', None, 90, 10, None, 'RAW', True),
     'TEST-ERR-12': ('TEST · ERR khối TLN bỏ điểm', 'Lỗi: khối Trả lời ngắn bỏ điểm mỗi câu -> POINTS_TOTAL_MISMATCH.', None, 90, 10, None, 'RAW', True),
     'TEST-ERR-13': ('TEST · ERR năm chưa xác nhận', 'Lỗi: cấu trúc 2026, ma trận 2025, chưa xác nhận -> YEARS_UNCONFIRMED.', None, 90, 10, None, 'RAW', False),
 }

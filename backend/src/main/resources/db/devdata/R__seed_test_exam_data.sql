@@ -2478,7 +2478,7 @@ fresh AS (INSERT INTO exam.exam_structure (exam_id, parts, exam_quotas, structur
     updated_by) SELECT d.exam_id, d.parts, d.exam_quotas, d.structure_hash, NULL, NULL FROM seeded d
     WHERE NOT EXISTS (SELECT 1 FROM exam.exam_structure x WHERE x.exam_id = d.exam_id) RETURNING exam_id),
 upgrading AS (SELECT s.exam_id FROM exam.exam_structure s JOIN exam.exam e ON e.id = s.exam_id
-    WHERE s.exam_id = '781b5101-69de-5020-91c1-9c4474a18401' AND s.structure_hash = 'seed-test-err-11' AND NOT s.edited AND e.status = 'DRAFT' AND NOT EXISTS (SELECT 1 FROM exam.exam_version v WHERE v.exam_id = e.id) AND e.code = 'TEST-ERR-11' AND e.name = 'TEST · ERR ô G12×VDC thiếu' AND e.description = 'Lỗi: nhóm MĐ giới hạn nút TEST-TOAN-HEP, ô Lớp 12 × VDC đặt 12, nguồn có 5 -> CELL_SHORTAGE.' AND e.instructions IS NULL AND e.duration_minutes = 90 AND e.max_score = 10 AND e.reference_max IS NULL AND e.practice_scoring = 'RAW' AND e.years_confirmed = true),
+    WHERE s.exam_id = '781b5101-69de-5020-91c1-9c4474a18401' AND s.structure_hash = 'seed-test-err-11' AND NOT s.edited AND e.status = 'DRAFT' AND NOT EXISTS (SELECT 1 FROM exam.exam_version v WHERE v.exam_id = e.id) AND e.code = 'TEST-ERR-11' AND e.name = 'TEST · ERR ô G12×VDC thiếu' AND e.description = 'Lỗi: ô Lớp 12 × VDC đặt 12, bộ mẫu tối đa 4 -> CELL_SHORTAGE.' AND e.instructions IS NULL AND e.duration_minutes = 90 AND e.max_score = 10 AND e.reference_max IS NULL AND e.practice_scoring = 'RAW' AND e.years_confirmed = true),
 dropped AS (DELETE FROM exam.exam_block_ref r USING upgrading u
     WHERE r.exam_id = u.exam_id AND r.version_no IS NULL RETURNING r.id),
 replaced AS (UPDATE exam.exam_structure s SET parts = d.parts, exam_quotas = d.exam_quotas,
