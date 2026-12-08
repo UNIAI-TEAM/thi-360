@@ -667,17 +667,35 @@ describe("BCA Tiếng Anh MT, không khai khối lớp (uniworkos 1729)", () => 
     const { server } = boot({ kind: "BCA", parts: [wirePart([bcaEnglish])] });
     openStructure("?section=sec-bca-anh");
     await screen.findByRole("heading", { level: 3, name: MATRIX_STRUCTURE_HEADING });
+    expect(document.querySelectorAll("[data-matrix-row]")).toHaveLength(5);
+    expect(screen.getByRole("textbox", { name: "Số câu của Phát âm" })).toHaveValue("1");
+    expect(screen.getByRole("textbox", { name: "Số câu của Trọng âm" })).toHaveValue("1");
+    expect(screen.getByRole("textbox", { name: "Số câu của Từ vựng và ngữ pháp" })).toHaveValue("8");
+    expect(screen.getByRole("textbox", { name: "Số câu của Đọc điền" })).toHaveValue("5");
+    expect(screen.getByRole("textbox", { name: "Số câu của Đọc hiểu" })).toHaveValue("5");
     const difficulty = within(screen.getByRole("heading", { level: 4, name: "Độ khó" }).closest("[data-form-field]") as HTMLElement);
     expect(difficulty.getByLabelText("Nhận biết")).toHaveValue("3");
     expect(difficulty.getByLabelText("Thông hiểu")).toHaveValue("9");
     expect(difficulty.getByLabelText("Vận dụng")).toHaveValue("8");
+    expect(difficulty.getByLabelText("Vận dụng cao")).toHaveValue("0");
 
     await type(user, difficulty.getByLabelText("Nhận biết"), "4");
     await type(user, difficulty.getByLabelText("Thông hiểu"), "8");
     await user.click(screen.getByRole("button", { name: "Tiếp tục: Thiết lập điểm" }));
     await waitFor(() => expect(putCalls(server)).toHaveLength(1));
     const sent = sectionsOf(putCalls(server)[0]!.body)["sec-bca-anh"]!;
-    expect(sent.matrix).toMatchObject({ unit: "COUNT", byGrade: [], gradeEnforcement: "REFERENCE", difficultyEnforcement: "REFERENCE" });
+    expect(sent.matrix).toMatchObject({
+      unit: "COUNT",
+      byGrade: [],
+      byDifficulty: [
+        { code: "RECOGNITION", value: 4 },
+        { code: "COMPREHENSION", value: 8 },
+        { code: "APPLICATION", value: 8 },
+        { code: "HIGH_APPLICATION", value: 0 },
+      ],
+      gradeEnforcement: "REFERENCE",
+      difficultyEnforcement: "REFERENCE",
+    });
     expect((sent.blocks as Wire[])).toHaveLength(5);
     expect((sent.blocks as Wire[])[3]).toMatchObject({ questionType: "QUESTION_SET", questionCount: 5, setCount: 1, setSize: 5 });
     expect((sent.blocks as Wire[])[4]).toMatchObject({ questionType: "QUESTION_SET", questionCount: 5, setCount: 1, setSize: 5 });

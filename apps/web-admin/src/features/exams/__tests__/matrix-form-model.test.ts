@@ -257,7 +257,7 @@ describe("Khứ hồi mọi mẫu MT của QDA, BCA, V-ACT trong fixture (CR-2 A
         }
       }
     }
-    expect(new Set(covered)).toEqual(new Set(["QDA:TOAN", "QDA:LY", "QDA:HOA", "QDA:SINH", "QDA:SU", "QDA:DIA", "BCA:TOAN", "BCA:SU", "BCA:LY", "BCA:HOA", "BCA:SINH", "BCA:DIA", "VACT:VIETNAMESE", "VACT:ANH", "VACT:TOAN", "VACT:SCIENTIFIC_THINKING"]));
+    expect(new Set(covered)).toEqual(new Set(["QDA:TOAN", "QDA:LY", "QDA:HOA", "QDA:SINH", "QDA:SU", "QDA:DIA", "BCA:TOAN", "BCA:SU", "BCA:LY", "BCA:HOA", "BCA:SINH", "BCA:DIA", "BCA:ANH", "VACT:VIETNAMESE", "VACT:ANH", "VACT:TOAN", "VACT:SCIENTIFIC_THINKING"]));
   });
 
   it("môn nhiều nhóm đơn và nhiều nhóm chùm cố định (V-ACT Tiếng Anh): writeStructure trừ đúng phần của các nhóm còn lại", () => {
