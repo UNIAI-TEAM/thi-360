@@ -1,5 +1,7 @@
 # PROGRESS — Thi 360
 
+**08/12 · UNI-3082 + UNI-3078, PR4.** Platform admin bỏ qua mọi phạm vi vận hành (menu Vận hành hiện Hỗ trợ/Báo cáo); bỏ lối tắt Nhật ký ở Tổng quan vận hành; thẻ bài đã mua ở cửa hàng: số lượt thành chip, hai nút cùng hàng; bảng xem trước cấp tài khoản hiện thẳng mật khẩu, bỏ nút mắt. IT vận hành 58/58, vitest các phần bị ảnh hưởng đạt, tsc sạch.
+
 **08/12 · UNI-3078/3077/1729, PR3.** Gộp: sửa chấm điểm theo review (3077), BCA Tiếng Anh dùng ma trận (1729), thẻ Bài thi của tôi dạng dọc, nhật ký kiểm toán dùng bảng chung (giờ HH:mm:ss dd/MM/yyyy, cột Người thực hiện/Đối tượng, chip kết quả), nút Liên hệ hỗ trợ mở fanpage, badge Đã thông báo ở footer. Vitest các phần bị ảnh hưởng đạt, tsc sạch, baseline ghi lại và verify đạt.
 
 **08/12 · UNI-3083 local.** Đã đồng bộ origin/develop d1cbb106e, giữ sửa đổi báo cáo. Localhost:3001/reports chạy với backend :8080 và trang đăng nhập :3000. Đã cấp quyền xem/xuất và bốn nhóm báo cáo cho sys.admin ở DB dev mới. Chrome đăng nhập 200, áp dụng bộ lọc tạo snapshot 200 và mở được hộp Xuất CSV.
