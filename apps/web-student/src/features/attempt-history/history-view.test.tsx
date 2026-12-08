@@ -735,5 +735,24 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
     expect(enPartNameNode.parentElement).toHaveTextContent("Section Tự luận Ngữ văn");
     expect(screen.queryByText(/VAN_TU_LUAN/)).toBeNull();
     enView.unmount();
+
+    // Chế độ thẻ màn hẹp (360px): bọc trong 1 span để Chip inline-flex không tách gap-2 giữa "Phần" và tên phần, và cho phép xuống dòng
+    installContainerWidth(PHONE_CONTENT_WIDTH);
+    const cardView = renderWithProviders(
+      <AttemptHistoryView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadHistory={async () => ({ items: [partWithName], page: 0, size: 20, totalItems: 1, totalPages: 1 })}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+    );
+    const cardPartName = await screen.findByText("Tự luận Ngữ văn");
+    expect(cardPartName).toHaveAttribute("data-exam-content");
+    const chip = cardPartName.closest('[data-variant="tag"]');
+    expect(chip).not.toBeNull();
+    expect(chip).toHaveClass("max-w-full", "whitespace-normal");
+    expect(chip?.children).toHaveLength(1);
+    expect(chip).toHaveTextContent("Bài thi theo phần · Phần Tự luận Ngữ văn");
+    cardView.unmount();
   });
 });

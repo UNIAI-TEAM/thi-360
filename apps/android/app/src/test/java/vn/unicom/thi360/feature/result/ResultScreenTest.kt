@@ -335,4 +335,37 @@ class ResultScreenTest {
         composeRule.onNodeWithText("Tự luận Ngữ văn").assertExists()
         composeRule.onNodeWithText("VAN_TU_LUAN").assertDoesNotExist()
     }
+
+    @Test
+    fun infoCardFallsBackToPartCodeWhenPartNameBlank() {
+        val legacyPart = ResultTestFixtures.loadResult("scored").copy(
+            scope = "PART",
+            partCode = "TN_BAT_BUOC",
+            partName = "   ",
+            parts = emptyList(),
+        )
+        composeRule.setContent {
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                ResultScreen(
+                    uiState = ResultUiState(
+                        attemptId = ResultTestFixtures.ATTEMPT_UUID_1,
+                        loadState = LoadState.Loaded(legacyPart),
+                        examKinds = examCatalog,
+                        subjects = subjectCatalog,
+                    ),
+                    onBack = {},
+                    onRetry = {},
+                    onReloadFromTimeout = {},
+                    onOpenReview = {},
+                    onContinueAttempt = {},
+                    onGoToMyExams = {},
+                    onGoToHistory = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ResultTestTags.CONTENT_LIST)
+            .performScrollToNode(hasTestTag(ResultTestTags.INFO_CARD))
+        composeRule.onNodeWithText("TN_BAT_BUOC").assertExists()
+    }
 }

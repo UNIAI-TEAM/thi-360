@@ -1,6 +1,7 @@
 package vn.unicom.thi360.commerce.bundle.application;
 
 import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -167,6 +168,7 @@ public class BundleExamSnapshotSupport {
             return null;
         }
         String joined = parts.stream()
+                .sorted(Comparator.comparing(Part::order, Comparator.nullsLast(Comparator.naturalOrder())))
                 .map(Part::name)
                 .filter(name -> name != null && !name.isBlank())
                 .map(String::trim)

@@ -5,11 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -297,17 +298,26 @@ public class StorefrontQueryService {
         if (!"BUNDLE".equals(detail.productType()) || detail.items().isEmpty()) {
             return detail;
         }
-        boolean needsLookup = detail.items().stream().anyMatch(StorefrontQueryService::needsPartNameLookup);
-        if (!needsLookup) {
+        Set<PublishedExamPort.VersionKey> keys = new LinkedHashSet<>();
+        for (BundleDetailItem item : detail.items()) {
+            if (needsPartNameLookup(item)) {
+                keys.add(new PublishedExamPort.VersionKey(item.examId(), item.versionNo()));
+            }
+        }
+        if (keys.isEmpty()) {
+            return detail;
+        }
+        Map<PublishedExamPort.VersionKey, String> resolvedByKey = port.loadPartNames(keys);
+        if (resolvedByKey == null || resolvedByKey.isEmpty()) {
             return detail;
         }
         boolean changed = false;
         List<BundleDetailItem> updated = new ArrayList<>(detail.items().size());
         for (BundleDetailItem item : detail.items()) {
             if (needsPartNameLookup(item)) {
-                String resolved = resolvePartNameFromPort(item.examId(), item.versionNo());
-                if (resolved != null) {
-                    updated.add(item.withPartName(resolved));
+                String resolved = resolvedByKey.get(new PublishedExamPort.VersionKey(item.examId(), item.versionNo()));
+                if (resolved != null && !resolved.isBlank()) {
+                    updated.add(item.withPartName(resolved.trim()));
                     changed = true;
                     continue;
                 }
@@ -321,22 +331,6 @@ public class StorefrontQueryService {
         return "PART".equals(item.scope())
                 && (item.partName() == null || item.partName().isBlank())
                 && item.examId() != null;
-    }
-
-    private String resolvePartNameFromPort(UUID examId, int versionNo) {
-        var versionOpt = versionNo > 0 ? port.loadVersion(examId, versionNo) : java.util.Optional.<PublishedExamPort.PublishedVersion>empty();
-        PublishedExamPort.PublishedVersion version = versionOpt
-                .or(() -> port.findServing(examId).map(PublishedExamPort.ServingExam::version))
-                .orElse(null);
-        if (version == null || !"PART".equals(version.scope()) || version.parts() == null || version.parts().isEmpty()) {
-            return null;
-        }
-        String joined = version.parts().stream()
-                .map(PublishedExamPort.Part::name)
-                .filter(name -> name != null && !name.isBlank())
-                .map(String::trim)
-                .collect(Collectors.joining(", "));
-        return joined.isEmpty() ? null : joined;
     }
 
     private <T> T read(String json, Class<T> type) {

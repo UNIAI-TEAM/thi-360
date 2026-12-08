@@ -729,11 +729,11 @@ export function AttemptHistoryView({
                               }
                               tags={
                                 <>
-                                  <ListCardTag>
+                                  <ListCardTag className="h-auto min-h-6 max-w-full py-0.5 whitespace-normal">
                                     {detail ? (
-                                      <>
+                                      <span className="wrap-break-word">
                                         {scopeLabel} · {detail}
-                                      </>
+                                      </span>
                                     ) : (
                                       scopeLabel
                                     )}
