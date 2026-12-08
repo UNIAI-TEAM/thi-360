@@ -230,6 +230,7 @@ test.describe("MT của V-ACT: hai cột Số câu / Tỷ lệ (FTM AC 9, AC 11,
 
     await page.goto(`${ADMIN_URL}/exams/${exam.id}/structure?section=${toan.id}`);
     await expect(page.getByLabel("Liên lớp", { exact: true })).toBeVisible();
+    await expect(page.locator('[data-form-field="SET_SOURCE"]')).toHaveCount(0);
     const difficulty = page.getByRole("heading", { level: 4, name: "Độ khó" }).locator("xpath=ancestor::*[@data-form-field][1]");
     await difficulty.getByRole("textbox", { name: "Tỷ lệ của Nhận biết", exact: true }).fill("25");
     await difficulty.getByRole("textbox", { name: "Tỷ lệ của Thông hiểu", exact: true }).fill("50");
@@ -265,6 +266,7 @@ test.describe("MT của V-ACT: hai cột Số câu / Tỷ lệ (FTM AC 9, AC 11,
     await page.goto(`${ADMIN_URL}/exams/${exam.id}/structure?section=${vn.id}`);
     await expect(page.getByRole("heading", { level: 3, name: MATRIX_STRUCTURE_HEADING })).toBeVisible();
     await expect(page.getByRole("heading", { level: 4, name: "Khối lớp" })).toHaveCount(0);
+    await expect(page.locator('[data-form-field="SET_SOURCE"]')).toHaveCount(0);
     await expect(page.getByText(/Chờ mapping/).first()).toBeVisible();
     await page.getByRole("button", { name: "Thêm điều kiện", exact: true }).first().click();
     await page.getByRole("menuitem", { name: "Khối lớp" }).click();

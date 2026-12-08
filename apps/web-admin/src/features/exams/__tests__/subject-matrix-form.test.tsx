@@ -321,7 +321,7 @@ describe("MT: giới hạn Khoa học của QDA (R-12)", () => {
   });
 });
 
-describe("MT: QDA/BCA dùng quy tắc MAPID giống HSA (UNI-1729, UNI-1731) & V-ACT giữ Nguồn chùm + Phạm vi (R-3, R-6)", () => {
+describe("MT: QDA/BCA/V-ACT dùng quy tắc MAPID giống HSA (UNI-1729, UNI-1731, UNI-1766) & chỉ BCA Sử giữ Nguồn chùm (R-3, R-6)", () => {
   it("UNI-1731: QDA Toán dùng quy tắc MAPID giống HSA, không còn Nguồn chùm hay Phạm vi & chỉ tiêu chủ đề", async () => {
     const user = userEvent.setup();
     await openSection("sec-toan", [wirePart([wireQdaScience("sec-toan", "TOAN")])], "QDA");
@@ -441,9 +441,19 @@ describe("MT: QDA/BCA dùng quy tắc MAPID giống HSA (UNI-1729, UNI-1731) & V
     expect(screen.queryByText("Mở bảng số câu tối thiểu theo từng chủ đề.")).not.toBeInTheDocument();
   });
 
-  it("V-ACT Toán: Nguồn chùm chỉ hiện ở nhóm chùm; không có điều kiện nào thì hiện dòng trống; menu Thêm điều kiện chỉ có Nhãn nguồn", async () => {
-    const user = userEvent.setup();
+  it("UNI-1766: V-ACT Toán đồng bộ với HSA/QDA/BCA, không hiện Nguồn chùm", async () => {
     await openSection("sec-toan", [wirePart([wireQdaScience("sec-toan", "TOAN", { fill: 0 })])], "VACT");
+    expect(screen.queryByRole("heading", { level: 4, name: "Nguồn chùm" })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-form-field="SET_SOURCE"]')).toBeNull();
+  });
+
+  it("BCA Sử: Nguồn chùm chỉ hiện ở nhóm chùm; không có điều kiện nào thì hiện dòng trống; menu Thêm điều kiện chỉ có Nhãn nguồn", async () => {
+    const user = userEvent.setup();
+    const su = wireSection("sec-su", "SU", [
+      wireBlock("sec-su-single", { name: "Su don", questionCount: 7 }),
+      wireBlock("sec-su-set", { name: "Su chum", questionType: "QUESTION_SET", setCount: 1, setSize: 3, questionCount: 3, tagCodes: [] }),
+    ]);
+    await openSection("sec-su", [wirePart([su])], "BCA");
     const source = await screen.findByRole("heading", { level: 4, name: "Nguồn chùm" });
     expect(within(source.closest("[data-form-field]") as HTMLElement).getByText(/Chưa có điều kiện/)).toBeInTheDocument();
     await user.click(within(source.closest("[data-form-field]") as HTMLElement).getByRole("button", { name: "Thêm điều kiện" }));
@@ -451,10 +461,10 @@ describe("MT: QDA/BCA dùng quy tắc MAPID giống HSA (UNI-1729, UNI-1731) & V
     expect(screen.queryByRole("menuitem", { name: /MAPID/ })).not.toBeInTheDocument();
   });
 
-  it("setSourceOnlyTouchesSetGroup: nhãn nguồn của chùm chỉ đổi `tagCodes` của nhóm chùm; môn, nhóm đơn và nhóm điền không đổi", async () => {
+  it("setSourceOnlyTouchesSetGroup: nhãn nguồn của chùm (BCA Sử) chỉ đổi `tagCodes` của nhóm chùm; môn, nhóm đơn và nhóm điền không đổi", async () => {
     const user = userEvent.setup();
-    const original = [wirePart([wireQdaScience("sec-toan", "TOAN")])];
-    const { server } = await openSection("sec-toan", original, "VACT");
+    const original = [wirePart([wireQdaScience("sec-su", "SU")])];
+    const { server } = await openSection("sec-su", original, "BCA");
     const source = (await screen.findByRole("heading", { level: 4, name: "Nguồn chùm" })).closest("[data-form-field]") as HTMLElement;
     await user.click(within(source).getByRole("button", { name: "Thêm điều kiện" }));
     await user.click(await screen.findByRole("menuitem", { name: /Nhãn nguồn/ }));
@@ -462,20 +472,20 @@ describe("MT: QDA/BCA dùng quy tắc MAPID giống HSA (UNI-1729, UNI-1731) & V
     await user.click(tag[0]!);
     await user.click(screen.getByRole("button", { name: "Tiếp tục: Thiết lập điểm" }));
     await waitFor(() => expect(putCalls(server)).toHaveLength(1));
-    const [single, set, fill] = sectionsOf(putCalls(server)[0]!.body)["sec-toan"]!.blocks as Wire[];
+    const [single, set, fill] = sectionsOf(putCalls(server)[0]!.body)["sec-su"]!.blocks as Wire[];
     const seeded = (original[0]!.sections as Wire[])[0]!.blocks as Wire[];
     expect((set!.tagCodes as string[]).length).toBe(1);
     expect(single).toEqual(expect.objectContaining({ id: seeded[0]!.id, tagCodes: [] }));
     expect(fill).toEqual(expect.objectContaining({ id: seeded[2]!.id, tagCodes: [] }));
-    expect(sectionsOf(putCalls(server)[0]!.body)["sec-toan"]!.knowledgeScope ?? null).toBeNull();
+    expect(sectionsOf(putCalls(server)[0]!.body)["sec-su"]!.knowledgeScope ?? null).toBeNull();
   });
 
-  it("AD-135: bản en dùng nhãn đã dịch Question sets cho aria-label của MatrixSetSource, không rò tên Chùm tiếng Việt và giữ nguyên set.name trong payload", async () => {
+  it("AD-135: bản en dùng nhãn đã dịch Question sets cho aria-label của MatrixSetSource (BCA Sử), không rò tên Chùm tiếng Việt và giữ nguyên set.name trong payload", async () => {
     const user = userEvent.setup();
-    const toan = wireQdaScience("sec-toan", "TOAN");
-    (toan.blocks as Wire[])[1]!.name = "Chùm";
-    const { server } = boot({ kind: "VACT", parts: [wirePart([toan])] });
-    window.history.replaceState(null, "", `/exams/${EXAM_ID}/structure?section=sec-toan`);
+    const su = wireQdaScience("sec-su", "SU");
+    (su.blocks as Wire[])[1]!.name = "Chùm";
+    const { server } = boot({ kind: "BCA", parts: [wirePart([su])] });
+    window.history.replaceState(null, "", `/exams/${EXAM_ID}/structure?section=sec-su`);
     renderWithProviders(<ExamStructureView examId={EXAM_ID} />, { locale: "en", messages: enMessages });
 
     const source = (await screen.findByRole("heading", { level: 4, name: "Set source" })).closest("[data-form-field]") as HTMLElement;
@@ -505,7 +515,7 @@ describe("MT: QDA/BCA dùng quy tắc MAPID giống HSA (UNI-1729, UNI-1731) & V
 
     await user.click(screen.getByRole("button", { name: "Continue: Scoring" }));
     await waitFor(() => expect(putCalls(server)).toHaveLength(1));
-    const [, savedSet] = sectionsOf(putCalls(server)[0]!.body)["sec-toan"]!.blocks as Wire[];
+    const [, savedSet] = sectionsOf(putCalls(server)[0]!.body)["sec-su"]!.blocks as Wire[];
     expect(savedSet!.name).toBe("Chùm");
     expect((savedSet!.tagCodes as string[]).length).toBe(1);
   });
@@ -561,9 +571,9 @@ describe("MT: bàn phím và focus (CR-2 AC-10; R1-3, R1-6)", () => {
     expect(await screen.findByRole("dialog", { name: "Thêm quy tắc" })).toBeInTheDocument();
   });
 
-  it("Nguồn chùm bằng bàn phím: Enter mở menu tại Nhãn nguồn (mục duy nhất), Enter chọn; mục Nhãn nguồn hiện, menu đóng và focus về nút Thêm điều kiện", async () => {
+  it("Nguồn chùm bằng bàn phím (BCA Sử): Enter mở menu tại Nhãn nguồn (mục duy nhất), Enter chọn; mục Nhãn nguồn hiện, menu đóng và focus về nút Thêm điều kiện", async () => {
     const user = userEvent.setup();
-    await openSection("sec-toan", [wirePart([wireQdaScience("sec-toan", "TOAN", { fill: 0 })])], "VACT");
+    await openSection("sec-su", [wirePart([wireQdaScience("sec-su", "SU", { fill: 0 })])], "BCA");
     const source = (await screen.findByRole("heading", { level: 4, name: "Nguồn chùm" })).closest("[data-form-field]") as HTMLElement;
     const trigger = within(source).getByRole("button", { name: "Thêm điều kiện" });
     trigger.focus();

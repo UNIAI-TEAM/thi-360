@@ -104,7 +104,8 @@ describe("Khớp biểu mẫu: một điều không khớp, một mình (FTM R-2
     const scope = { nodeIds: ["m1"] };
     expect(mt("VACT", "TOAN", {}, [block("a", { knowledgeScope: scope })])).toBe("BLOCK_SCOPE_OR_TAGS");
     expect(mt("VACT", "TOAN", {}, [block("a"), setBlock("c", 1, 3, { knowledgeScope: scope, tagCodes: ["T"] })])).toBe("BLOCK_SCOPE_OR_TAGS");
-    expect(mt("VACT", "TOAN", {}, [block("a"), setBlock("c", 1, 3, { tagCodes: ["T"] })])).toBe("FITS");
+    // uniworkos 1766: V-ACT bỏ Nguồn chùm như các môn MT khác; chùm còn nhãn riêng rơi về MD.
+    expect(mt("VACT", "TOAN", {}, [block("a"), setBlock("c", 1, 3, { tagCodes: ["T"] })])).toBe("BLOCK_SCOPE_OR_TAGS");
     // V-ACT: năng lực riêng của nhóm đơn không có ô trong MT và không thuộc quy tắc MAPID.
     expect(mt("VACT", "TOAN", { mapidMode: "ALL" }, [block("a", { knowledgeScope: { nodeIds: [], competencyCodes: ["NL"] } })])).toBe("BLOCK_SCOPE_OR_TAGS");
     // Chưa chuyển sang MAPID (mapidMode undefined): phạm vi cũ cấp nhóm (kể cả trên chùm) rơi về MD.
@@ -112,8 +113,11 @@ describe("Khớp biểu mẫu: một điều không khớp, một mình (FTM R-2
     expect(mt("QDA", "LY", {}, [block("a"), setBlock("c", 1, 3, { knowledgeScope: scope })])).toBe("BLOCK_SCOPE_OR_TAGS");
     expect(mt("QDA", "LY", {}, [block("a"), setBlock("c", 1, 3, { tagCodes: ["THI_NGHIEM"] })])).toBe("BLOCK_SCOPE_OR_TAGS");
     expect(mt("QDA", "TOAN", {}, [block("f", { questionType: "SHORT_ANSWER", tagCodes: ["x"] })])).toBe("BLOCK_SCOPE_OR_TAGS");
-    // BCA Sử có sẵn tag SU_TU_LIEU_LICH_SU trên chùm trong mẫu chuẩn: setSource=true giữ khớp; nhưng chùm có scope cũ vẫn rơi về MD.
+    // BCA Sử có sẵn tag SU_TU_LIEU_LICH_SU trên chùm trong mẫu chuẩn: setSource=true giữ khớp; hai chùm cùng nhãn khớp, khác nhãn hoặc còn scope cũ rơi về MD.
     expect(mt("BCA", "SU", {}, [block("a"), setBlock("c", 1, 3, { tagCodes: ["SU_TU_LIEU_LICH_SU"] })])).toBe("FITS");
+    expect(mt("BCA", "SU", {}, [setBlock("c1", 1, 3, { tagCodes: ["SU_TU_LIEU_LICH_SU"] }), setBlock("c2", 1, 3, { tagCodes: ["SU_TU_LIEU_LICH_SU"] })])).toBe("FITS");
+    expect(mt("BCA", "SU", {}, [setBlock("c1", 1, 3, { tagCodes: ["SU_TU_LIEU_LICH_SU"] }), setBlock("c2", 1, 3, { tagCodes: ["OTHER"] })])).toBe("BLOCK_SCOPE_OR_TAGS");
+    expect(mt("BCA", "SU", {}, [setBlock("c1", 1, 3, { tagCodes: ["SU_TU_LIEU_LICH_SU"] }), setBlock("c2", 1, 3, { tagCodes: [] })])).toBe("BLOCK_SCOPE_OR_TAGS");
     expect(mt("BCA", "SU", {}, [block("a"), setBlock("c", 1, 3, { knowledgeScope: scope, tagCodes: ["SU_TU_LIEU_LICH_SU"] })])).toBe("BLOCK_SCOPE_OR_TAGS");
     expect(mt("HSA", "DIA", {}, [block("a"), setBlock("c", 1, 3, { tagCodes: ["BIEU_DO"] })])).toBe("BLOCK_SCOPE_OR_TAGS");
     // Khi môn đã ở chế độ MAPID (mapidMode: "MATRIX"): phạm vi MAPID cũ bị bỏ qua bởi bộ biên dịch nên vẫn khớp.
@@ -225,10 +229,8 @@ describe("Khớp biểu mẫu: một điều không khớp, một mình (FTM R-2
       setBlock("r2", 1, 8),
     ];
     expect(mt("VACT", "ANH", { matrix: separate({ byGrade: [], byDifficulty: [{ code: "RECOGNITION", value: 6 }] }) }, englishBlocks)).toBe("FITS");
-    // Hai dòng chùm cùng tập nhãn khớp MT (Nguồn chùm dùng chung); khác tập nhãn phải mở MD để không gộp nhầm.
-    expect(mt("VACT", "ANH", {}, [setBlock("r1", 1, 7, { tagCodes: ["ANH_DOC_HIEU"] }), setBlock("r2", 1, 8, { tagCodes: ["ANH_DOC_HIEU"] })])).toBe("FITS");
-    expect(mt("VACT", "ANH", {}, [setBlock("r1", 1, 7, { tagCodes: ["ANH_DOC_HIEU_1"] }), setBlock("r2", 1, 8, { tagCodes: ["ANH_DOC_HIEU_2"] })])).toBe("BLOCK_SCOPE_OR_TAGS");
-    expect(mt("VACT", "ANH", {}, [setBlock("r1", 1, 7, { tagCodes: ["ANH_DOC_HIEU"] }), setBlock("r2", 1, 8, { tagCodes: [] })])).toBe("BLOCK_SCOPE_OR_TAGS");
+    // uniworkos 1766: V-ACT Tiếng Anh không có Nguồn chùm; chùm còn nhãn cấp dòng mở MD, không lỗi.
+    expect(mt("VACT", "ANH", {}, [setBlock("r1", 1, 7, { tagCodes: ["ANH_DOC_HIEU"] })])).toBe("BLOCK_SCOPE_OR_TAGS");
     // Bài nháp V-ACT Tiếng Anh cũ dạng dòng có ma trận riêng trên dòng hoặc nhãn trên dòng câu đơn mở MD, không lỗi.
     expect(mt("VACT", "ANH", {}, [block("c", { questionCount: 5, matrix: separate({ byGrade: [], byDifficulty: [{ code: "RECOGNITION", value: 3 }] }) })])).toBe("BLOCK_MATRIX");
     expect(mt("VACT", "ANH", {}, [block("c", { questionCount: 5, tagCodes: ["ANH_HOAN_THANH_CAU"] })])).toBe("BLOCK_SCOPE_OR_TAGS");

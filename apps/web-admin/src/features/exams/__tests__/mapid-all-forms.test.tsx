@@ -105,9 +105,14 @@ describe("AC-C1 đề mới không còn bộ chọn MAPID cũ", () => {
     expect(screen.queryByRole("menuitem", { name: /^MAPID/ })).toBeNull();
   });
 
-  it("V-ACT: Nguồn chùm chỉ còn Nhãn", async () => {
-    const user = userEvent.setup();
+  it("V-ACT không còn Nguồn chùm (uniworkos 1766)", async () => {
     await open("VACT", parts("TOAN", [row("r1"), row("r2", { questionType: "QUESTION_SET", childAnswerType: "SINGLE_CHOICE" })]));
+    expect(screen.queryByRole("heading", { name: "Nguồn chùm" })).toBeNull();
+  });
+
+  it("BCA Sử: Nguồn chùm chỉ còn Nhãn", async () => {
+    const user = userEvent.setup();
+    await open("BCA", parts("SU", [row("r1"), row("r2", { questionType: "QUESTION_SET", setCount: 1, setSize: 3, questionCount: 3, childAnswerType: "SINGLE_CHOICE" })]));
     const source = screen.getByRole("heading", { name: "Nguồn chùm" }).closest<HTMLElement>("[data-form-field]")!;
     await user.click(within(source).getByRole("button", { name: "Thêm điều kiện" }));
     expect(await screen.findByRole("menuitem", { name: /^Nhãn nguồn/ })).toBeInTheDocument();
