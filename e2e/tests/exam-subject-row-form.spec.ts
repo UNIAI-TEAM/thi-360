@@ -38,7 +38,9 @@ test("HSA Văn: bảng 5 dòng theo mẫu, nhóm 5 có công tắc đảo; sửa
   await expect(page.getByRole("heading", { name: "Các dòng lấy câu" })).toBeVisible();
   const rows = page.locator("[data-form-row]");
   await expect(rows).toHaveCount(5);
-  await expect(page.locator("[data-form-slots] [data-form-slot]")).toHaveCount(5);
+  // UNI-1759: dòng mẫu không gắn sẵn điều kiện (không sinh khung slot mặc định).
+  await expect(page.locator("[data-form-slots]")).toHaveCount(0);
+  await expect(rows.nth(4)).toContainText("Không có");
 
   // Nhóm 5: công tắc đảo chùm có; nhóm khác không.
   await rows.nth(4).getByRole("button", { name: /^Sửa dòng/ }).click();

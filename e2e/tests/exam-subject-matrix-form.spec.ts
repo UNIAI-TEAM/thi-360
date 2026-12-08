@@ -473,7 +473,8 @@ test.describe("MT của HSA: Toán, Sử, Địa lí và Quy tắc MAPID (CR-2H 
     await expect(page.getByTestId("hsa-dia-material-add")).toHaveCount(0);
 
     await page.getByTestId("mapid-mode-matrix").check();
-    await expect(page.getByTestId("hsa-mapid-allocation")).toContainText(/0 \/ 17.*còn tự do: 17/);
+    // UNI-1790 (#414): mỗi câu chùm tính 1 đơn vị MAPID -> 14 câu đơn + 1 chùm (× 3 câu con) = 15.
+    await expect(page.getByTestId("hsa-mapid-allocation")).toContainText(/0 \/ 15.*còn tự do: 15/);
 
     await saveInUi(page, exam.id);
     const saved = sectionOf(await getStructure(admin, exam.id), "DIA");

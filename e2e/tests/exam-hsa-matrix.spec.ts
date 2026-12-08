@@ -14,9 +14,9 @@ import {
 test.setTimeout(SOLVER_TIMEOUT_MS);
 
 /**
- * HSA-C (UNI-1700, UNI-1701). Bài HSA theo phần tạo bằng API: nhóm Bộ câu hỏi (Câu chùm) hiện đủ ở bước 2 và sinh thử lấy
- * nguyên chùm (khóa hành vi hiện có, không phải test đỏ trước); mức Tham khảo đã lưu của ma trận được mở thành Bắt buộc
- * và lưu lại đúng.
+ * HSA-C (UNI-1700, UNI-1701; cập nhật theo #418 lô redo0812: UNI-1759 bỏ điều kiện mặc định trên dòng, UNI-1769 bỏ khóa mức áp dụng).
+ * Bài HSA theo phần tạo bằng API: nhóm Bộ câu hỏi (Câu chùm) hiện đủ ở bước 2 và sinh thử lấy nguyên chùm;
+ * mức Chỉ đối chiếu đã lưu của ma trận được giữ nguyên khi mở (không ép Bắt buộc) và người soạn bật công tắc sang Bắt buộc lưu lại đúng.
  */
 
 interface HsaExam {
@@ -83,7 +83,7 @@ async function expectMatrixSetGroup(page: Page, id: string, subjectName: RegExp)
   await expect(page.getByRole("button", { name: /Thêm nhóm/ })).toHaveCount(0);
 }
 
-/** Mở môn dùng Danh sách dòng (CR-3: Ngữ văn): thấy các dòng `data-form-row`, mở Sửa dòng thấy Câu chùm và khung slot. */
+/** Mở môn dùng Danh sách dòng (CR-3: Ngữ văn): thấy các dòng `data-form-row` không gắn sẵn điều kiện slot (UNI-1759), mở Sửa dòng thấy Câu chùm. */
 async function expectRowsSetGroup(page: Page, id: string, subjectName: RegExp): Promise<void> {
   await page.goto(`${ADMIN_URL}/exams/${id}/structure`);
   const list = page.getByRole("navigation", { name: "Cấu trúc" });
@@ -91,10 +91,12 @@ async function expectRowsSetGroup(page: Page, id: string, subjectName: RegExp): 
   await list.getByRole("button", { name: subjectName }).first().click();
   const rows = page.locator("[data-form-row]");
   await expect(rows.first()).toBeVisible();
-  await rows.filter({ hasText: /Đọc hiểu/ }).first().getByRole("button", { name: /^Sửa dòng/ }).click();
+  await expect(page.locator("[data-form-slots]")).toHaveCount(0);
+  const readingRow = rows.filter({ hasText: /Đọc hiểu/ }).first();
+  await expect(readingRow).toContainText("Câu chùm");
+  await readingRow.getByRole("button", { name: /^Sửa dòng/ }).click();
   const editor = page.locator("[data-form-row-editor]");
   await expect(editor).toBeVisible();
-  await expect(page.locator("[data-form-slots] [data-form-slot]").first()).toBeVisible();
   await expect(editor.getByRole("radio", { name: "Câu chùm" })).toBeChecked();
 }
 
@@ -138,8 +140,8 @@ test.describe("HSA: nhóm Bộ câu hỏi (UNI-1700 AC-1)", () => {
   });
 });
 
-test.describe("HSA: mức Bắt buộc cố định (UNI-1701 AC-4)", () => {
-  test("ma trận đã lưu Tham khảo: mở bài thấy Bắt buộc cố định kèm ghi chú, lưu thì máy chủ ghi Bắt buộc", async ({ context, page }) => {
+test.describe("HSA: mức áp dụng ma trận không còn khóa cố định (UNI-1701, UNI-1769)", () => {
+  test("ma trận đã lưu Chỉ đối chiếu: mở bài giữ nguyên không tự ép Bắt buộc, bật công tắc rồi lưu thì máy chủ ghi Bắt buộc", async ({ context, page }) => {
     await loginAdmin(context, "vi");
     const admin = await adminApi();
     const { id } = await createPartExam(admin, "TOAN", "HSAM-ENF");
@@ -157,14 +159,29 @@ test.describe("HSA: mức Bắt buộc cố định (UNI-1701 AC-4)", () => {
     });
     expect(put.status(), await put.text()).toBeLessThan(300);
     const stored = sectionsOf(await getStructure(admin, id)).flatMap((section) => [section.matrix, ...(section.blocks ?? []).map((block) => block.matrix)]);
-    expect(stored.some((matrix) => matrix?.gradeEnforcement === "REFERENCE"), "máy chủ giữ Tham khảo đã đặt bằng API").toBe(true);
+    expect(stored.some((matrix) => matrix?.gradeEnforcement === "REFERENCE"), "máy chủ giữ Chỉ đối chiếu đã đặt bằng API").toBe(true);
 
     await page.goto(`${ADMIN_URL}/exams/${id}/structure`);
-    await expect(page.getByText(/Đã chuyển mức Tham khảo sang Bắt buộc theo quy định HSA/)).toBeVisible();
-    await expect(page.getByText("Có thay đổi chưa lưu")).toBeVisible();
     const list = page.getByRole("navigation", { name: "Cấu trúc" });
-    await list.locator("button[data-list-item]").nth(2).click();
-    await expect(page.getByRole("radio", { name: "Tham khảo" })).toHaveCount(0);
+    await expect(list).toBeVisible();
+    await expect(page.getByText(/Đã chuyển mức Tham khảo sang Bắt buộc/)).toHaveCount(0);
+    await expect(page.getByText("Có thay đổi chưa lưu")).toBeHidden();
+    await list.getByRole("button", { name: /^Môn Toán/ }).first().click();
+
+    const gradeField = page.locator('[data-form-field="GRADE"]');
+    const diffField = page.locator('[data-form-field="DIFFICULTY"]');
+    const gradeSwitch = gradeField.getByRole("switch", { name: "Áp dụng khi sinh đề" });
+    const diffSwitch = diffField.getByRole("switch", { name: "Áp dụng khi sinh đề" });
+    await expect(gradeSwitch).not.toBeChecked();
+    await expect(diffSwitch).not.toBeChecked();
+    await expect(gradeField.getByText("Chỉ đối chiếu", { exact: true })).toBeVisible();
+    await expect(diffField.getByText("Chỉ đối chiếu", { exact: true })).toBeVisible();
+
+    await gradeSwitch.click();
+    await diffSwitch.click();
+    await expect(gradeSwitch).toBeChecked();
+    await expect(diffSwitch).toBeChecked();
+    await expect(page.getByText("Có thay đổi chưa lưu")).toBeVisible();
 
     const returnUrl = page.url();
     const [putRes] = await Promise.all([
@@ -175,11 +192,12 @@ test.describe("HSA: mức Bắt buộc cố định (UNI-1701 AC-4)", () => {
     await page.waitForURL(/\/exams\/[^/]+\/scoring/);
     await page.goto(returnUrl);
     await expect(page.getByText("Có thay đổi chưa lưu")).toBeHidden();
-    await expect(page.getByText(/Đã chuyển mức Tham khảo sang Bắt buộc theo quy định HSA/)).toBeHidden();
+    await expect(gradeField.getByRole("switch", { name: "Áp dụng khi sinh đề" })).toBeChecked();
+    await expect(diffField.getByRole("switch", { name: "Áp dụng khi sinh đề" })).toBeChecked();
 
     const after = sectionsOf(await getStructure(admin, id)).flatMap((section) => [section.matrix, ...(section.blocks ?? []).map((block) => block.matrix)]);
     const remaining = after.filter((matrix) => matrix?.gradeEnforcement === "REFERENCE" || matrix?.difficultyEnforcement === "REFERENCE");
-    expect(remaining, "sau khi lưu không còn ma trận Tham khảo").toHaveLength(0);
+    expect(remaining, "sau khi bật và lưu không còn ma trận Chỉ đối chiếu").toHaveLength(0);
     expect(after.some((matrix) => matrix?.gradeEnforcement === "REQUIRED")).toBe(true);
   });
 });

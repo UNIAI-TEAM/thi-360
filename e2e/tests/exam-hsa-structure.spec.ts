@@ -105,7 +105,9 @@ test("HSA Văn: nhóm lấy câu mở và sửa qua danh sách dòng", async ({ 
   await page.goto(`${ADMIN_URL}/exams/${id}/structure`);
   const rows = page.locator("[data-form-row]");
   await expect(rows).toHaveCount(5);
-  await expect(page.locator("[data-form-slots] [data-form-slot]")).toHaveCount(5);
+  // UNI-1759: dòng mẫu không gắn sẵn điều kiện (không sinh khung slot mặc định).
+  await expect(page.locator("[data-form-slots]")).toHaveCount(0);
+  await expect(rows.last()).toContainText("Không có");
   await rows.last().getByRole("button", { name: /^Sửa dòng/ }).click();
   await expect(page.locator("[data-form-row-editor]")).toBeVisible();
   await expect(page.getByRole("radio", { name: "Câu chùm" })).toBeChecked();

@@ -626,7 +626,7 @@ test.describe("TSA xem trước & bước 4 (T17)", () => {
 
     const expectedSummary = MSG.exams.preview.paperSummary
       .replace("{questions, number}", "99")
-      .replace("{points, number}", "99")
+      .replace("{points}", "99")
       .replace("{minutes, number}", "145")
       .replace(/\{shared[\s\S]*\}$/, "");
     await expect(panel.getByText(expectedSummary, { exact: true })).toBeVisible();
