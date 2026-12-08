@@ -23,6 +23,8 @@ import vn.unicom.thi360.exam.api.ExamPreviewController.*;
 import vn.unicom.thi360.exam.domain.*;
 import vn.unicom.thi360.exam.domain.solver.*;
 import vn.unicom.thi360.exam.infrastructure.ExamKindProfileRepository;
+import vn.unicom.thi360.exam.spi.ScoringMode;
+import vn.unicom.thi360.exam.spi.ScoringRule;
 import vn.unicom.thi360.questionbank.spi.QuestionAttachmentPort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.shared.api.BusinessRuleException;
@@ -40,10 +42,12 @@ public class ExamPreviewService {
     private final Clock clock;
     private final CatalogLookup catalog;
     private final ExamKindProfileRepository profiles;
+    private final PreviewPaperReader previewPaperReader;
 
     public ExamPreviewService(ExamPreviewStore store, PreviewSnapshotStore previewSnapshots,
             SolverInputBuilder builder, SolverLimits limits, ObjectMapper mapper, Clock clock, CatalogLookup catalog,
-            QuestionAttachmentPort attachmentPort, ExamKindProfileRepository profiles) {
+            QuestionAttachmentPort attachmentPort, ExamKindProfileRepository profiles,
+            PreviewPaperReader previewPaperReader) {
         this.store = store;
         this.previewSnapshots = previewSnapshots;
         this.builder = builder;
@@ -53,6 +57,7 @@ public class ExamPreviewService {
         this.catalog = catalog;
         this.attachmentPort = attachmentPort;
         this.profiles = profiles;
+        this.previewPaperReader = previewPaperReader;
     }
 
     private ExamKindStructureRules structureRules(Exam exam) {
@@ -187,8 +192,10 @@ public class ExamPreviewService {
                 : mergeRegeneratedPath(resolved.path(), result.path(), regeneration.retained());
         Map<String, SectionOnPath> sections = pathSections(actualPath);
         List<CatalogItemView> knowledge = catalog.listGroupItems("KNOWLEDGE");
+        Map<String, ScoringRule> scoringRules = previewPaperReader.scoringRules(id, request.version());
         PaperBuilder paperBuilder = new PaperBuilder(groups, candidates, versions, sections, knowledge,
-                withFiles.isEmpty() ? Map.of() : attachmentPort.attachments(withFiles, false), structureRules);
+                withFiles.isEmpty() ? Map.of() : attachmentPort.attachments(withFiles, false), structureRules,
+                scoringRules);
         PreviewPaper paper = PreviewPaperOrdering.order(paperBuilder.build(snapshot, document, actualPath),
                 document, request.seed(), mapper, regeneration == null ? Map.of() : regeneration.retained());
         if (sectionTarget != null) paper = segmentsOfCompletePartsOnly(paper, sourceDocument);
@@ -543,6 +550,7 @@ public class ExamPreviewService {
         private final List<SubjectAllocation> subjects = new ArrayList<>();
         private final Map<QuestionSourcePort.VersionKey, List<QuestionAttachmentPort.Attachment>> files;
         private final ExamKindStructureRules rules;
+        private final Map<String, ScoringRule> scoringRules;
         private final Map<String, List<UnitFact>> unitFacts = new HashMap<>();
         private final Map<UUID, CatalogItemView> knowledge;
         private final Map<UUID, KnowledgeStat> knowledgeStats = new LinkedHashMap<>();
@@ -558,13 +566,14 @@ public class ExamPreviewService {
                 Map<QuestionSourcePort.VersionKey, QuestionSourcePort.Version> versions,
                 Map<String, SectionOnPath> sections, List<CatalogItemView> knowledge,
                 Map<QuestionSourcePort.VersionKey, List<QuestionAttachmentPort.Attachment>> files,
-                ExamKindStructureRules rules) {
+                ExamKindStructureRules rules, Map<String, ScoringRule> scoringRules) {
             this.witnesses = witnesses;
             this.candidates = candidates;
             this.versions = versions;
             this.sections = sections;
             this.files = files;
             this.rules = rules;
+            this.scoringRules = scoringRules == null ? Map.of() : scoringRules;
             this.knowledge = new HashMap<>();
             for (CatalogItemView node : knowledge) this.knowledge.put(node.id(), node);
         }
@@ -655,7 +664,11 @@ public class ExamPreviewService {
                 List<QuestionSourcePort.Unit> units = new ArrayList<>();
                 List<PreviewItem> items = new ArrayList<>();
                 int first = number;
-                blockPoints = block.requiredPointsPerQuestion();
+                // UNI-3061 (PR #418): đề chấm IRT (V-ACT) không có điểm cố định từng câu trong cấu trúc;
+                // đếm 1 điểm thô/câu như AttemptPaperAssembler/ScoringRules thay vì rơi về unit.points() cũ của câu hỏi.
+                ScoringRule blockRule = scoringRules.get(block.id());
+                blockPoints = blockRule != null && blockRule.mode() == ScoringMode.IRT
+                        ? BigDecimal.ONE : block.requiredPointsPerQuestion();
                 boolean blockManual = false;
                 for (QuestionPick pick : picks) {
                     var version = versions.get(key(pick));

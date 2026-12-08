@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.Set;
 import vn.unicom.thi360.exam.domain.ChildCondition;
 import vn.unicom.thi360.exam.domain.ExamPart;
+import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 import vn.unicom.thi360.exam.domain.QuestionBlock;
 import vn.unicom.thi360.exam.spi.ScoringMode;
@@ -793,6 +794,13 @@ public final class ScoringEvaluation {
             boolean hasOmitted = unitCells.stream().anyMatch(c -> c.cell().omitted());
             List<String> subjectCodes = unitCells.stream().map(c -> c.cell().subjectCode())
                     .filter(s -> s != null && !s.isBlank()).distinct().toList();
+            if (subjectCodes.isEmpty() && setupMode == SetupMode.BY_PART) {
+                ExamPart part = partByUnit.get(unitId);
+                if (part != null && !part.subjectPool().isEmpty()) {
+                    subjectCodes = part.subjectPool().stream().map(ExamSection::subjectCode)
+                            .filter(s -> s != null && !s.isBlank()).distinct().toList();
+                }
+            }
 
             boolean irt = !activeCells.isEmpty() && activeCells.stream().allMatch(EvaluatedCell::isIrt);
             int questionCount = unitQuestionCount(activeCells);
