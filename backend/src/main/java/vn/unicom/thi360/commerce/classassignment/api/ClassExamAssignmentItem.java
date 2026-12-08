@@ -32,6 +32,7 @@ public record ClassExamAssignmentItem(
         @Schema(types = {"string", "null"}) String revokedByUsername,
         @Schema(types = {"string", "null"}) Instant revokedAt,
         @Schema(types = {"string", "null"}) String revokeReason,
+        @Schema(types = {"string", "null"}) UUID bundleAssignmentId,
         @Schema(types = {"string", "null"}) UUID bundleId,
         @Schema(types = {"string", "null"}) String bundleCode,
         @Schema(types = {"string", "null"}) String bundleName) {}

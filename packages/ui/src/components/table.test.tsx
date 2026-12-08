@@ -740,4 +740,21 @@ describe("Table: bấm cả dòng mở chi tiết (rowHref)", () => {
     fireEvent.click(ageCell);
     expect(onPrimaryLinkClick).toHaveBeenCalledTimes(1);
   });
+
+  it("renderSubRow: hiện dòng mở rộng trải hết cột ngay dưới dòng tương ứng", () => {
+    render(
+      <Harness
+        renderSubRow={(person) =>
+          person.id === "b" ? <div data-testid="sub-b">Chi tiết {person.name}</div> : null
+        }
+      />,
+    );
+
+    const rows = screen.getAllByRole("row");
+    // 1 header + 3 data rows + 1 sub row
+    expect(rows).toHaveLength(5);
+    const subCell = screen.getByTestId("sub-b").closest("td")!;
+    expect(subCell).toHaveAttribute("colspan", "3");
+    expect(subCell.closest("tr")).toBe(rows[3]);
+  });
 });

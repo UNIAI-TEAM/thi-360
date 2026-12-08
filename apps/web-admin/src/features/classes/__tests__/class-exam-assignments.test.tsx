@@ -1,8 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "@/features/session/session-provider";
 import type { Session } from "@/features/session/types";
+import { installContainerWidth, PHONE_CONTENT_WIDTH } from "@/test/container-width";
 import { TEST_ADMIN_SESSION } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import {
@@ -172,6 +173,15 @@ function makeDeps(overrides: Partial<ClassesApiDeps> = {}): Partial<ClassesApiDe
       },
       attemptsRevoked: 5,
     })),
+    updateClassBundleAssignment: vi.fn<ClassesApiDeps["updateClassBundleAssignment"]>(
+      async () => [],
+    ),
+    revokeClassBundleAssignment: vi.fn<ClassesApiDeps["revokeClassBundleAssignment"]>(
+      async () => ({
+        assignments: [],
+        attemptsRevoked: 0,
+      }),
+    ),
     ...overrides,
   };
 }
@@ -183,6 +193,10 @@ function renderDetail(deps: Partial<ClassesApiDeps>, session: Session = TEST_ADM
     </SessionProvider>,
   );
 }
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("ClassExamAssignmentsSection (UNI-2774)", () => {
   it("hien trang thai trong va cho phep giao bai thi dang xuat ban cho lop", async () => {
@@ -317,8 +331,9 @@ describe("ClassExamAssignmentsSection (UNI-2774)", () => {
     expect(await within(assignmentsTable).findByText("Đã thu hồi")).toBeInTheDocument();
   });
 
-  it("hien thi, loc va cho phep giao bo de cho lop kem thong tin nguon bo de trong bang", async () => {
+  it("giao bo de gom thanh mot dong bo de, dem theo dong hien thi, mo rong bai con va thu hoi ca bo (UNI-1785)", async () => {
     const user = userEvent.setup();
+    const bundleAssignmentId = "00000000-0000-4000-8000-000000000951";
     let assignments: ClassExamAssignmentItem[] = [];
     const assignClassExams = vi.fn<ClassesApiDeps["assignClassExams"]>(async (_classId, body) => {
       const created: ClassExamAssignmentItem[] = [
@@ -332,6 +347,10 @@ describe("ClassExamAssignmentsSection (UNI-2774)", () => {
           resultView: body.resultView,
           autoGrantNewMembers: body.autoGrantNewMembers ?? true,
           note: body.note ?? null,
+          grantedMembersCount: 3,
+          totalAttemptsUsed: 1,
+          totalAttemptsLeft: 2,
+          bundleAssignmentId,
           bundleId: ASSIGNABLE_BUNDLES[0]!.bundleId,
           bundleCode: ASSIGNABLE_BUNDLES[0]!.code,
           bundleName: ASSIGNABLE_BUNDLES[0]!.name,
@@ -346,19 +365,50 @@ describe("ClassExamAssignmentsSection (UNI-2774)", () => {
           resultView: body.resultView,
           autoGrantNewMembers: body.autoGrantNewMembers ?? true,
           note: body.note ?? null,
+          grantedMembersCount: 3,
+          totalAttemptsUsed: 0,
+          totalAttemptsLeft: 3,
+          bundleAssignmentId,
           bundleId: ASSIGNABLE_BUNDLES[0]!.bundleId,
           bundleCode: ASSIGNABLE_BUNDLES[0]!.code,
           bundleName: ASSIGNABLE_BUNDLES[0]!.name,
         },
       ];
       assignments = created;
-      return { assignments: created, totalGrantsCreated: 4 };
+      return { assignments: created, totalGrantsCreated: 6 };
     });
+
+    const updateClassBundleAssignment = vi.fn<ClassesApiDeps["updateClassBundleAssignment"]>(
+      async (_classId, _groupId, body) => {
+        assignments = assignments.map((item) => ({
+          ...item,
+          autoGrantNewMembers: body.autoGrantNewMembers,
+        }));
+        return assignments;
+      },
+    );
+
+    const revokeClassBundleAssignment = vi.fn<ClassesApiDeps["revokeClassBundleAssignment"]>(
+      async (_classId, _groupId, body) => {
+        assignments = assignments.map((item) => ({
+          ...item,
+          status: "REVOKED",
+          autoGrantNewMembers: false,
+          revokedAt: "2026-12-08T10:00:00Z",
+          revokeReason: body?.reason ?? null,
+          totalAttemptsLeft: 0,
+          totalAttemptsRevoked: item.totalAttemptsLeft,
+        }));
+        return { assignments, attemptsRevoked: 5 };
+      },
+    );
 
     const deps = makeDeps({
       listClassExamAssignments: vi.fn(async () => assignments),
       listAssignableClassBundles: vi.fn(async () => ASSIGNABLE_BUNDLES),
       assignClassExams,
+      updateClassBundleAssignment,
+      revokeClassBundleAssignment,
     });
 
     renderDetail(deps);
@@ -376,13 +426,14 @@ describe("ClassExamAssignmentsSection (UNI-2774)", () => {
     await user.click(within(dialog).getByRole("button", { name: "Bộ đề (1)" }));
     expect(within(dialog).queryByText("Đề tư duy định lượng tuần 2")).not.toBeInTheDocument();
 
-    // Chọn bộ đề -> tự đếm 2 bài thi trong bộ và tự áp dụng resultView mặc định FULL_SOLUTION
+    // Chọn bộ đề -> nút giao hiển thị "Giao 1 bộ đề"
     await user.click(
       within(dialog).getByRole("checkbox", { name: /Bộ đề luyện thi HSA tổng hợp/ }),
     );
     expect(within(dialog).getByText("Đã chọn 1 bộ đề (2 bài thi)")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Giao 1 bộ đề" })).toBeInTheDocument();
 
-    // Bật lại Tất cả và chọn thêm 1 bài đã nằm trong bộ -> vẫn chỉ tính 2 bài duy nhất
+    // Bật lại Tất cả và chọn thêm 1 bài đã nằm trong bộ -> vẫn tính 2 bài duy nhất
     await user.click(within(dialog).getByRole("button", { name: "Tất cả (3)" }));
     await user.click(
       within(dialog).getByRole("checkbox", { name: /^Đề luyện tập HSA FULL số 01/ }),
@@ -391,7 +442,7 @@ describe("ClassExamAssignmentsSection (UNI-2774)", () => {
       within(dialog).getByText("Đã chọn 1 bộ đề, 1 bài thi lẻ (tổng 2 bài thi)"),
     ).toBeInTheDocument();
 
-    await user.click(within(dialog).getByRole("button", { name: "Giao 2 bài thi" }));
+    await user.click(within(dialog).getByRole("button", { name: "Giao 1 bộ đề, 1 bài thi" }));
 
     await waitFor(() => {
       expect(assignClassExams).toHaveBeenCalledTimes(1);
@@ -404,23 +455,118 @@ describe("ClassExamAssignmentsSection (UNI-2774)", () => {
       autoGrantNewMembers: true,
     });
 
+    // Bảng gom 2 bài thi trong bộ thành ĐÚNG 1 dòng bộ đề và đếm "1 đợt giao"
+    expect(await screen.findByText("1 đợt giao")).toBeInTheDocument();
     const assignmentsTable = await screen.findByRole("table", {
       name: "Danh sách đợt giao bài thi cho lớp",
     });
+    expect(within(assignmentsTable).getAllByRole("row")).toHaveLength(2); // 1 header + 1 bundle row
+    expect(within(assignmentsTable).getByText("Bộ đề luyện thi HSA tổng hợp")).toBeInTheDocument();
     expect(
-      await within(assignmentsTable).findAllByText("Bộ đề BDL-HSA-01 · Bộ đề luyện thi HSA tổng hợp"),
-    ).toHaveLength(2);
+      within(assignmentsTable).getByText("BDL-HSA-01 · Đánh giá năng lực HSA · 2 bài thi"),
+    ).toBeInTheDocument();
+    expect(within(assignmentsTable).getByText("3 HV · đã dùng 1, còn 5")).toBeInTheDocument();
+    // Chưa mở rộng -> không hiện dòng bài con tách lẻ
+    expect(within(assignmentsTable).queryByText("Đề luyện Ngữ văn HSA 03")).not.toBeInTheDocument();
+
+    // Mở rộng xem các bài con trong bộ
+    const expandButton = within(assignmentsTable).getByRole("button", {
+      name: "Xem 2 bài thi trong bộ đề Bộ đề luyện thi HSA tổng hợp",
+    });
+    expect(expandButton).toHaveAttribute("aria-expanded", "false");
+    await user.click(expandButton);
+    expect(expandButton).toHaveAttribute("aria-expanded", "true");
+    expect(within(assignmentsTable).getByText("Các bài thi trong bộ (2)")).toBeInTheDocument();
+    expect(within(assignmentsTable).getByText("Đề luyện tập HSA FULL số 01")).toBeInTheDocument();
+    expect(within(assignmentsTable).getByText("Đề luyện Ngữ văn HSA 03")).toBeInTheDocument();
+    expect(within(assignmentsTable).getByText("3 HV · đã dùng 1, còn 2")).toBeInTheDocument();
+    expect(within(assignmentsTable).getByText("3 HV · đã dùng 0, còn 3")).toBeInTheDocument();
+
+    // Thu gọn lại
+    await user.click(
+      within(assignmentsTable).getByRole("button", {
+        name: "Thu gọn danh sách bài thi của bộ đề Bộ đề luyện thi HSA tổng hợp",
+      }),
+    );
+    expect(within(assignmentsTable).queryByText("Đề luyện Ngữ văn HSA 03")).not.toBeInTheDocument();
+
+    // Đổi autoGrant trên dòng bộ đề -> gọi updateClassBundleAssignment nguyên tử
+    const autoGrantCheckbox = within(assignmentsTable).getByRole("checkbox", {
+      name: "Tự động cấp thành viên mới cho bộ đề BDL-HSA-01",
+    });
+    expect(autoGrantCheckbox).toBeChecked();
+    await user.click(autoGrantCheckbox);
+    await waitFor(() => {
+      expect(updateClassBundleAssignment).toHaveBeenCalledWith(BASE_CLASS.id, bundleAssignmentId, {
+        autoGrantNewMembers: false,
+      });
+    });
+
+    // Thu hồi trên dòng bộ đề -> mở hộp xác nhận bộ đề và gọi revokeClassBundleAssignment
+    await user.click(
+      within(assignmentsTable).getByRole("button", {
+        name: "Thu hồi đợt giao bộ đề BDL-HSA-01",
+      }),
+    );
+    const confirmDialog = await screen.findByRole("dialog", { name: "Thu hồi đợt giao bộ đề" });
+    expect(
+      within(confirmDialog).getByText(/gồm 2 bài thi/),
+    ).toBeInTheDocument();
+    await user.type(within(confirmDialog).getByLabelText(/Lý do thu hồi/), "Thu hồi cả bộ");
+    await user.click(within(confirmDialog).getByRole("button", { name: "Thu hồi đợt giao" }));
+
+    await waitFor(() => {
+      expect(revokeClassBundleAssignment).toHaveBeenCalledWith(BASE_CLASS.id, bundleAssignmentId, {
+        reason: "Thu hồi cả bộ",
+      });
+    });
+    expect(await within(assignmentsTable).findByText("Đã thu hồi")).toBeInTheDocument();
   });
 
-  it("hien thi nguon bo de tren khung hep (the) va bo chon xoa loi chon bai", async () => {
+  it("hai lan giao cung mot bo de hien thanh 2 dong rieng va khung hep (the) cho mo rong bai con (UNI-1785)", async () => {
+    installContainerWidth(PHONE_CONTENT_WIDTH);
     const user = userEvent.setup();
     const deps = makeDeps({
       listClassExamAssignments: vi.fn(async () => [
         {
           ...ACTIVE_ASSIGNMENT,
+          id: "00000000-0000-4000-8000-000000000961",
+          examCode: "HSA-TOAN-1",
+          examName: "Ôn tập Toán · HSA",
+          bundleAssignmentId: "00000000-0000-4000-8000-000000000971",
           bundleId: ASSIGNABLE_BUNDLES[0]!.bundleId,
           bundleCode: ASSIGNABLE_BUNDLES[0]!.code,
           bundleName: ASSIGNABLE_BUNDLES[0]!.name,
+          assignedAt: "2026-12-08T10:00:00Z",
+        },
+        {
+          ...ACTIVE_ASSIGNMENT,
+          id: "00000000-0000-4000-8000-000000000962",
+          examCode: "HSA-VAN-1",
+          examName: "Ôn tập Ngữ văn · HSA",
+          bundleAssignmentId: "00000000-0000-4000-8000-000000000971",
+          bundleId: ASSIGNABLE_BUNDLES[0]!.bundleId,
+          bundleCode: ASSIGNABLE_BUNDLES[0]!.code,
+          bundleName: ASSIGNABLE_BUNDLES[0]!.name,
+          assignedAt: "2026-12-08T10:00:00Z",
+        },
+        {
+          ...ACTIVE_ASSIGNMENT,
+          id: "00000000-0000-4000-8000-000000000963",
+          examCode: "HSA-TOAN-1",
+          examName: "Ôn tập Toán · HSA",
+          bundleAssignmentId: "00000000-0000-4000-8000-000000000972",
+          bundleId: ASSIGNABLE_BUNDLES[0]!.bundleId,
+          bundleCode: ASSIGNABLE_BUNDLES[0]!.code,
+          bundleName: ASSIGNABLE_BUNDLES[0]!.name,
+          assignedAt: "2026-12-08T09:00:00Z",
+        },
+        {
+          ...ACTIVE_ASSIGNMENT,
+          id: "00000000-0000-4000-8000-000000000964",
+          examCode: "HSA-LE-1",
+          examName: "Đề lẻ độc lập",
+          assignedAt: "2026-12-08T08:00:00Z",
         },
       ]),
       listAssignableClassBundles: vi.fn(async () => ASSIGNABLE_BUNDLES),
@@ -428,19 +574,29 @@ describe("ClassExamAssignmentsSection (UNI-2774)", () => {
 
     renderDetail(deps);
 
+    // 4 dòng con nhưng gồm 2 đợt bộ đề + 1 bài lẻ -> "3 đợt giao"
+    expect(await screen.findByText("3 đợt giao")).toBeInTheDocument();
+    const list = screen.getByRole("list", { name: "Danh sách đợt giao bài thi cho lớp" });
+    expect(within(list).getAllByText("Bộ đề luyện thi HSA tổng hợp")).toHaveLength(2);
+    expect(within(list).getByText("Đề lẻ độc lập")).toBeInTheDocument();
+
+    // Mở rộng thẻ bộ đề đầu tiên xem 2 bài con
+    const expandCardBtn = within(list).getByRole("button", { name: "Xem 2 bài trong bộ" });
+    await user.click(expandCardBtn);
+    expect(within(list).getByText("Ôn tập Toán · HSA")).toBeInTheDocument();
+    expect(within(list).getByText("Ôn tập Ngữ văn · HSA")).toBeInTheDocument();
+
+    // Kiểm hộp giao bài: báo lỗi khi chưa chọn và xóa lỗi khi bấm Bỏ chọn
     const assignButtons = await screen.findAllByRole("button", { name: "Giao bài thi" });
     await user.click(assignButtons[0]!);
-
     const dialog = await screen.findByRole("dialog", { name: /Giao bài thi cho lớp LOP-HSA-01/ });
     expect(await within(dialog).findByText("Bộ đề luyện thi HSA tổng hợp")).toBeInTheDocument();
 
-    // Bấm Giao khi chưa chọn gì -> hiện lỗi yêu cầu chọn bài thi hoặc bộ đề
     await user.click(within(dialog).getByRole("button", { name: "Giao bài thi" }));
     expect(
       within(dialog).getByText("Vui lòng chọn ít nhất một bài thi hoặc bộ đề để giao."),
     ).toBeInTheDocument();
 
-    // Chọn bộ đề rồi bấm Bỏ chọn -> xóa cả lựa chọn lẫn lỗi
     await user.click(
       within(dialog).getByRole("checkbox", { name: /Bộ đề luyện thi HSA tổng hợp/ }),
     );

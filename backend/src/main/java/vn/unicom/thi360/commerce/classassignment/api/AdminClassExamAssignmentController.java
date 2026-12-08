@@ -84,4 +84,24 @@ public class AdminClassExamAssignmentController {
             @Valid @RequestBody(required = false) RevokeClassExamAssignmentRequest request) {
         return assignmentService.revokeAssignment(classId, assignmentId, request);
     }
+
+    @PatchMapping("/bundle-assignments/{bundleAssignmentId}")
+    @RequirePermission(Permissions.CLASS_MODIFY)
+    @Operation(summary = "Cập nhật cấu hình tự động cấp thành viên mới cho cả đợt giao bộ đề")
+    public List<ClassExamAssignmentItem> updateBundleAssignment(
+            @PathVariable UUID classId,
+            @PathVariable UUID bundleAssignmentId,
+            @Valid @RequestBody UpdateClassExamAssignmentRequest request) {
+        return assignmentService.updateBundleAssignment(classId, bundleAssignmentId, request);
+    }
+
+    @PostMapping("/bundle-assignments/{bundleAssignmentId}/revoke")
+    @RequirePermission(Permissions.CLASS_MODIFY)
+    @Operation(summary = "Thu hồi toàn bộ đợt giao bộ đề của lớp và thu hồi các lượt chưa dùng")
+    public RevokeClassBundleAssignmentResponse revokeBundleAssignment(
+            @PathVariable UUID classId,
+            @PathVariable UUID bundleAssignmentId,
+            @Valid @RequestBody(required = false) RevokeClassExamAssignmentRequest request) {
+        return assignmentService.revokeBundleAssignment(classId, bundleAssignmentId, request);
+    }
 }

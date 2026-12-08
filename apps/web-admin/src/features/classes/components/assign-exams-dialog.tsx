@@ -271,13 +271,34 @@ function AssignExamsBody({
     onSettled: () => {
       onSubmittingChange(false);
     },
-    onSuccess: (res) => {
-      notify.success(
-        t("assignExamsDialog.success", {
-          examCount: res.assignments.length,
-          grants: res.totalGrantsCreated,
-        }),
-      );
+    onSuccess: (res, payload) => {
+      const bundleCount = payload.bundleIds?.length ?? 0;
+      const singleCount = payload.examIds?.length ?? 0;
+      if (bundleCount > 0 && singleCount > 0) {
+        notify.success(
+          t("assignExamsDialog.successMixed", {
+            bundleCount,
+            singleCount,
+            examCount: res.assignments.length,
+            grants: res.totalGrantsCreated,
+          }),
+        );
+      } else if (bundleCount > 0) {
+        notify.success(
+          t("assignExamsDialog.successBundle", {
+            bundleCount,
+            examCount: res.assignments.length,
+            grants: res.totalGrantsCreated,
+          }),
+        );
+      } else {
+        notify.success(
+          t("assignExamsDialog.success", {
+            examCount: res.assignments.length,
+            grants: res.totalGrantsCreated,
+          }),
+        );
+      }
       onAssigned(res);
     },
     onError: (error) => {
@@ -421,7 +442,7 @@ function AssignExamsBody({
           )}
         </div>
 
-        <div className="max-h-60 min-h-40 overflow-y-auto rounded-lg border border-border">
+        <div className="scroll-shadows-y max-h-60 min-h-40 overflow-y-auto rounded-lg border border-border">
           {isLoading ? (
             <div role="status" aria-label={common("loading")} className="flex flex-col gap-2 p-3">
               <Skeleton className="h-10 w-full" />
@@ -667,9 +688,16 @@ function AssignExamsBody({
           loading={mutation.isPending}
           disabled={isLoading || isError || totalAvailableCount === 0}
         >
-          {effectiveExamCount > 0
-            ? t("assignExamsDialog.submit", { count: effectiveExamCount })
-            : t("assignExamsDialog.submitEmpty")}
+          {selectedBundleIds.length > 0 && selectedExamIds.length > 0
+            ? t("assignExamsDialog.submitMixed", {
+                bundleCount: selectedBundleIds.length,
+                examCount: selectedExamIds.length,
+              })
+            : selectedBundleIds.length > 0
+              ? t("assignExamsDialog.submitBundles", { count: selectedBundleIds.length })
+              : effectiveExamCount > 0
+                ? t("assignExamsDialog.submit", { count: effectiveExamCount })
+                : t("assignExamsDialog.submitEmpty")}
         </Button>
       </DialogFooter>
     </form>
