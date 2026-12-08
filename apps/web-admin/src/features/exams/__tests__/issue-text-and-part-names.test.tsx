@@ -200,13 +200,13 @@ describe("câu mô tả vấn đề thiếu nguồn khi máy chủ điền hoặ
     expect(text.textContent).toMatch(/cần 2,5 câu, hiện có 1,25 câu phù hợp\.$/);
   });
 
-  it("tối đa 2 chữ số thập phân, không đệm số 0: 1,2345 → 1,23 và 3,0 → 3", async () => {
+  it("điểm tối đa 4 chữ số thập phân, không đệm số 0: 1,23454 → 1,2345 và 3,0 → 3 (UNI-3077)", async () => {
     renderWithProviders(
-      <IssueLine issue={issueOf({ code: "PART_POINTS_MISMATCH", partName: "Phần 1", required: 3, available: 1.2345 })} />,
+      <IssueLine issue={issueOf({ code: "PART_POINTS_MISMATCH", partName: "Phần 1", required: 3, available: 1.23454 })} />,
     );
 
     const text = await screen.findByText(/các khối có tổng/);
-    expect(text.textContent).toBe("Phần 1: các khối có tổng 1,23 điểm, phần cần 3 điểm.");
+    expect(text.textContent).toBe("Phần 1: các khối có tổng 1,2345 điểm, phần cần 3 điểm.");
   });
 
   it("bản en dùng dấu chấm: 2.5 và 1.25", async () => {

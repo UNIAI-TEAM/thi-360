@@ -415,7 +415,7 @@ describe("AC-A5 chưa khai thì hành vi như cũ", () => {
 describe("AC-A6 mọi dạng đề", () => {
   beforeEach(() => window.history.replaceState(null, "", "/"));
 
-  it.each(["HSA", "QDA", "BCA", "SPT", "SP2E", "HSCA", "VSAT", "VACT", "THPTQG"])("%s: dòng vượt số của môn bị từ chối", async (kind) => {
+  it.each(["HSA", "QDA", "BCA", "SPT", "SP2E", "HSCA", "VSAT", "THPTQG"])("%s: dòng vượt số của môn bị từ chối", async (kind) => {
     const user = userEvent.setup();
     const subject = "ANH";
     const rows = [wireBlock("r1", { name: "Dong 1", matrix: byDifficulty({ [NB]: 2 }) }), wireBlock("r2", { name: "Dong 2", matrix: byDifficulty({ [NB]: 6 }) })];
@@ -424,6 +424,23 @@ describe("AC-A6 mọi dạng đề", () => {
     openStructure("?section=sec");
     await openRow(user, "r1");
     await retype(user, rowCell("r1"), "5");
+    expect(screen.getByText(EXCEEDED_ROW)).toBeInTheDocument();
+    await save(user);
+    expect(putCalls(server)).toHaveLength(0);
+  });
+
+  // UNI-1766: V-ACT không còn môn dạng danh sách dòng (cả 4 môn đều dùng MT); dữ liệu cũ có độ khó từng dòng mở bằng MD.
+  it("VACT: dữ liệu có độ khó từng dòng mở bằng MD và vẫn từ chối dòng vượt số của môn", async () => {
+    const user = userEvent.setup();
+    const rows = [wireBlock("r1", { name: "Dong 1", matrix: byDifficulty({ [NB]: 2 }) }), wireBlock("r2", { name: "Dong 2", matrix: byDifficulty({ [NB]: 6 }) })];
+    const { server } = boot({
+      kind: "VACT",
+      parts: [wirePart([wireSection("sec", "ANH", rows, { matrix: byDifficulty({ [NB]: 10, [TH]: 10 }, { difficultyEnforcement: "REFERENCE" }) })])],
+    });
+    openStructure("?block=r1");
+    await user.click(await screen.findByText(/^(Chỉ tiêu|Ma trận).*riêng/));
+    const cell = screen.getByRole("textbox", { name: /Nhận biết · số câu/ });
+    await retype(user, cell, "5");
     expect(screen.getByText(EXCEEDED_ROW)).toBeInTheDocument();
     await save(user);
     expect(putCalls(server)).toHaveLength(0);

@@ -334,7 +334,7 @@ describe("Khung bước 2: vùng tổng hợp (R-04)", () => {
     await waitFor(() => expect(window.location.search).toContain(`block=${blockId()}`));
   });
 
-  it("máy chủ trả tổng hợp thập phân: tiêu đề và bảng ở Tổng quan bài hiện 1,25 / 2,5 theo dấu phẩy của vi, tối đa 2 chữ số", async () => {
+  it("máy chủ trả tổng hợp thập phân: số câu hiện tối đa 2 chữ số (1,25 / 2,5), điểm tối đa hiện tối đa 4 chữ số (1,239)", async () => {
     backend.seedSummary(QDA, [
       {
         name: "Phần 1 · Toán học",
@@ -354,7 +354,7 @@ describe("Khung bước 2: vùng tổng hợp (R-04)", () => {
     const cells = within(table)
       .getAllByRole("cell")
       .map((cell) => cell.textContent);
-    expect(cells).toEqual(["2,5", "1,25", "Thiếu 1,25 câu", "1,24"]);
+    expect(cells).toEqual(["2,5", "1,25", "Thiếu 1,25 câu", "1,239"]);
   });
 
   it("tổng hợp dạng cây của máy chủ: ở Tổng quan bài, dòng phần, môn, nhóm đều thành dòng của bảng", async () => {

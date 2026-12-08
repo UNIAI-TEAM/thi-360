@@ -463,7 +463,9 @@ describe("Thông tin chung: bảng Cấu trúc tổng quan (UNI-2751)", () => {
     await user.click(screen.getByRole("radio", { name: /^Theo phần/ }));
     const group = await screen.findByRole("group", { name: /^Phần thi/ });
     expect(within(group).getAllByRole("checkbox")).toHaveLength(1);
-    expect(within(group).getByRole("checkbox", { name: "ANH" })).toBeChecked();
+    const partBox = within(group).getByRole("checkbox", { name: englishPart.parts[0]!.name });
+    expect(partBox).toHaveAttribute("value", "ANH");
+    expect(partBox).toBeChecked();
   }, 30_000);
 
   it("VIS R2-1: THPTQG Toán sang Theo phần: bản xem trước, hộp nạp lại và PATCH cùng một phần; thiếu thời lượng thì chặn lưu", async () => {

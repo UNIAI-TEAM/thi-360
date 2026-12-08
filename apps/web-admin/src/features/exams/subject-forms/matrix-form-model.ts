@@ -145,17 +145,28 @@ export function commitBlocks(section: ExamSection, nextBlocks: QuestionBlock[]):
 export function writeStructure(section: ExamSection, input: StructureInput): StructureWrite {
   const current = structureOf(section);
   const { single, set, fill } = current.blocks;
+  const otherSingle = current.single - (single ? (configuredCount(single) ?? 0) : 0);
+  const otherChildren = current.children - (set ? (configuredCount(set) ?? 0) : 0);
+  const otherFill = current.fill - (fill ? (configuredCount(fill) ?? 0) : 0);
+
   const choice = input.choice ?? current.choice;
-  const children = set ? (current.flexible ? (input.children ?? current.children) : (input.sets ?? current.sets ?? 0) * (current.setSize ?? 0)) : 0;
-  const choiceBelowChildren = single !== null && choice < children;
-  const singleCount = choiceBelowChildren ? 0 : choice - children;
-  const fillCount = input.fill ?? current.fill;
+  const firstSetChildren = set
+    ? current.flexible
+      ? Math.max(0, (input.children ?? current.children) - otherChildren)
+      : (input.sets ?? current.sets ?? 0) * (current.setSize ?? 0)
+    : 0;
+  const children = firstSetChildren + otherChildren;
+  const choiceBelowChildren = single !== null && choice < children + otherSingle;
+  const singleCount = choiceBelowChildren ? 0 : choice - children - otherSingle;
+  const fillCount = Math.max(0, (input.fill ?? current.fill) - otherFill);
 
   const blocks = section.blocks.map((block) => {
     if (single && block.id === single.id) return setBlock(block, { questionCount: singleCount });
     if (fill && block.id === fill.id) return setBlock(block, { questionCount: fillCount });
     if (set && block.id === set.id) {
-      return current.flexible ? setBlock(block, { questionCount: children }) : setBlock(block, { setCount: input.sets ?? current.sets ?? 0, questionCount: children });
+      return current.flexible
+        ? setBlock(block, { questionCount: firstSetChildren })
+        : setBlock(block, { setCount: input.sets ?? current.sets ?? 0, questionCount: firstSetChildren });
     }
     return block;
   });

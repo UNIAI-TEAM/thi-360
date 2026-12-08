@@ -257,7 +257,26 @@ describe("Khứ hồi mọi mẫu MT của QDA, BCA, V-ACT trong fixture (CR-2 A
         }
       }
     }
-    expect(new Set(covered)).toEqual(new Set(["QDA:TOAN", "QDA:LY", "QDA:HOA", "QDA:SINH", "QDA:SU", "QDA:DIA", "BCA:TOAN", "BCA:SU", "BCA:LY", "BCA:HOA", "BCA:SINH", "BCA:DIA", "VACT:VIETNAMESE", "VACT:TOAN", "VACT:SCIENTIFIC_THINKING"]));
+    expect(new Set(covered)).toEqual(new Set(["QDA:TOAN", "QDA:LY", "QDA:HOA", "QDA:SINH", "QDA:SU", "QDA:DIA", "BCA:TOAN", "BCA:SU", "BCA:LY", "BCA:HOA", "BCA:SINH", "BCA:DIA", "VACT:VIETNAMESE", "VACT:ANH", "VACT:TOAN", "VACT:SCIENTIFIC_THINKING"]));
+  });
+
+  it("môn nhiều nhóm đơn và nhiều nhóm chùm cố định (V-ACT Tiếng Anh): writeStructure trừ đúng phần của các nhóm còn lại", () => {
+    const vactAnh = section("anh", "ANH", [
+      block("cloze", { questionCount: 5 }),
+      block("error", { questionCount: 5 }),
+      block("equiv", { questionCount: 5 }),
+      setBlock("read-1", 1, 7),
+      setBlock("read-2", 1, 8),
+    ]);
+    const current = structureOf(vactAnh);
+    expect(current).toMatchObject({ single: 15, children: 15, choice: 30, sets: 1, setSize: 7 });
+    expect(writeStructure(vactAnh, { choice: 30, sets: 1, fill: 0 }).section).toBe(vactAnh);
+    const grown = writeStructure(vactAnh, { choice: 32, sets: 1 });
+    expect(grown.choiceBelowChildren).toBe(false);
+    expect(valueOf(grown.section, "cloze").questionCount).toBe(7);
+    expect(valueOf(grown.section, "error").questionCount).toBe(5);
+    expect(valueOf(grown.section, "read-1").questionCount).toBe(7);
+    expect(valueOf(grown.section, "read-2").questionCount).toBe(8);
   });
 
   it("vai trò của từng mẫu: V-ACT Toán chùm cỡ linh hoạt, V-ACT Tiếng Việt chỉ nhóm câu đơn", () => {
