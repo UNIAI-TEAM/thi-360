@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MyExamCardData } from "@/features/my-exams/api";
@@ -250,10 +250,10 @@ describe("MyExamCard · 8 tình huống TM 12 và AC-16", () => {
       { locale: "en", messages: enMessages },
     );
 
-    const kindChip = screen.getByText("HNUE SPT");
-    expect(kindChip.closest("[data-exam-content]")).toBeNull();
-    expect(kindChip).toHaveClass("min-h-6", "py-0.5");
-    expect(kindChip).not.toHaveClass("h-6");
+    const kindCaption = screen.getByText("HNUE SPT");
+    expect(kindCaption.closest("[data-exam-content]")).toBeNull();
+    expect(kindCaption.tagName).toBe("P");
+    expect(kindCaption).toHaveAttribute("title", "HNUE SPT");
     const subjectLabel = screen.getByText("Mathematics");
     expect(subjectLabel.closest("[data-exam-content]")).toBeNull();
     expect(screen.getByRole("heading", { name: "Đề thi thử SPT môn Toán" })).toHaveAttribute("data-exam-content");
@@ -275,7 +275,7 @@ describe("MyExamCard · 8 tình huống TM 12 và AC-16", () => {
     expect(screen.getByText("Tư duy định lượng")).toHaveAttribute("data-exam-content");
   });
 
-  it("9. UNI-2774 thẻ Bài theo lớp (entitlementSource = CLASS): hiện chip lớp, ẩn Mua thêm/Mua lại và không hiện ghi chú ngừng bán", () => {
+  it("9. UNI-2774 thẻ Bài theo lớp (entitlementSource = CLASS): hiện tên lớp kèm icon, ẩn Mua thêm/Mua lại và không hiện ghi chú ngừng bán", () => {
     const first = renderWithProviders(
       <MyExamCard
         card={makeCard({
@@ -291,7 +291,9 @@ describe("MyExamCard · 8 tình huống TM 12 và AC-16", () => {
       />,
     );
 
-    expect(screen.getByText("Bài theo lớp · Lớp HSA 12A1")).toBeInTheDocument();
+    const classLabel = screen.getByText("Lớp HSA 12A1");
+    expect(classLabel).toBeInTheDocument();
+    expect(classLabel).toHaveAttribute("data-exam-content");
     expect(screen.queryByText("Đã mua")).toBeNull();
     expect(screen.getByRole("link", { name: "Bắt đầu" })).toHaveAttribute("href", "/prepare/ent-cls-1");
     expect(screen.queryByRole("link", { name: /Mua/ })).toBeNull();
@@ -320,5 +322,58 @@ describe("MyExamCard · 8 tình huống TM 12 và AC-16", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Mua/ })).toBeNull();
     expect(screen.queryByText(/Bài thi đã ngừng bán/)).toBeNull();
+  });
+
+  it("10. Bố cục thẻ dọc mới: ảnh bìa 16:9 tự lùi về SVG ngang khi ảnh lỗi, gộp thông tin một dòng và không dựng hàng phụ trống", () => {
+    const { container, rerender } = renderWithProviders(
+      <MyExamCard
+        card={makeCard({
+          entitlementSource: "CLASS",
+          className: "Lớp B",
+          format: "SUBJECT",
+          scopeLabel: { nameVi: "Toán học", nameEn: "Mathematics" },
+          questionCount: { min: 5, max: 5 },
+          durationMinutes: { min: 15, max: 15 },
+          coverUrl: "/api/v1/public/storefront/covers/exam-cover-1",
+          attemptsLeft: 1,
+          actions: ["START"],
+        })}
+      />,
+    );
+
+    // Ảnh bìa thật hiển thị trước; khi ảnh lỗi tự rơi về SVG minh hoạ ngang có mã kỳ thi.
+    const coverImg = container.querySelector("img");
+    expect(coverImg).not.toBeNull();
+    expect(coverImg).toHaveAttribute("src", "/api/v1/public/storefront/covers/exam-cover-1");
+    fireEvent.error(coverImg!);
+    expect(container.querySelector("img")).toBeNull();
+    const fallbackSvg = container.querySelector(".workspace-cover svg");
+    expect(fallbackSvg).not.toBeNull();
+    expect(fallbackSvg).toHaveAttribute("viewBox", "0 0 320 180");
+    expect(fallbackSvg?.textContent).toContain("HSA");
+
+    // Gộp format + môn + số câu + thời lượng vào một đoạn thông tin duy nhất.
+    const infoLine = screen.getByText(/Bài thi theo môn/).closest("p");
+    expect(infoLine).not.toBeNull();
+    expect(infoLine?.textContent).toBe("Bài thi theo môn · Toán học · 5 câu · 15 phút mỗi lượt");
+
+    // Khi không có ghi chú và không có nút phụ (Xem kết quả / Lịch sử / Mua thêm lượt): footer chỉ có duy nhất hàng chính.
+    const footer = container.querySelector("footer");
+    expect(footer).not.toBeNull();
+    expect(footer?.children).toHaveLength(1);
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+
+    // Khi vừa có START vừa có REBUY: chỉ render đúng một nút chính.
+    rerender(
+      <MyExamCard
+        card={makeCard({
+          state: "CAN_START",
+          attemptsLeft: 1,
+          actions: ["START", "REBUY"],
+        })}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "Bắt đầu" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Mua lại" })).toBeNull();
   });
 });
