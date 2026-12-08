@@ -38,7 +38,16 @@ export function FormatChip({
   );
 }
 
-export function ProductCard({ product, action }: { product: ProductCardData; action: ReactNode }) {
+export function ProductCard({
+  product,
+  action,
+  status,
+}: {
+  product: ProductCardData;
+  action: ReactNode;
+  /** Nhãn quyền sử dụng (vd. Đã mua · Còn N lượt) thay cho giá ở hàng thông tin của thẻ đã mua. */
+  status?: ReactNode;
+}) {
   const t = useTranslations("storefront");
   const locale = useLocale();
   const href = `/exams/${encodeURIComponent(product.code)}`;
@@ -88,15 +97,19 @@ export function ProductCard({ product, action }: { product: ProductCardData; act
             ))}
           </ul>
         )}
-        <div className={styles.price}>
-          <ProductPrice variant="card" listPrice={product.listPrice} price={product.price} promotion={product.promotion} />
-        </div>
-        <div className={styles.footer}>
-          <Link href={href} className={cn(styles.details, focusRing)}>
-            {t("access.viewDetail")} <ArrowUpRight aria-hidden="true" size={15} />
-          </Link>
+        <footer className={styles.footer}>
+          <div className={styles.infoRow}>
+            <div className={styles.meta}>
+              {status ?? (
+                <ProductPrice variant="card" listPrice={product.listPrice} price={product.price} promotion={product.promotion} />
+              )}
+            </div>
+            <Link href={href} className={cn(styles.details, focusRing)}>
+              {t("access.viewDetail")} <ArrowUpRight aria-hidden="true" size={15} />
+            </Link>
+          </div>
           <div className={styles.action}>{action}</div>
-        </div>
+        </footer>
       </div>
     </article>
   );

@@ -1837,8 +1837,11 @@
       "continueNote": "Bạn có một lượt đang làm dở.",
       "enter": "Vào bài thi",
       "exhaustedNote": "Bạn đã dùng hết lượt của bài thi này.",
+      "inProgress": "Đang làm dở",
+      "inProgressAttemptsLeft": "{count, plural, other {Đang làm dở · Còn # lượt}}",
       "loadError": "Chưa xác định được quyền của tài khoản.",
       "loading": "Đang tải quyền",
+      "ownedAttemptsLeft": "{count, plural, other {Đã mua · Còn # lượt}}",
       "pendingTopUp": "Đơn mua thêm lượt {orderCode} đang được kiểm tra. Bạn không cần thanh toán lại.",
       "reload": "Tải lại quyền",
       "viewDetail": "Xem chi tiết"

@@ -15,7 +15,7 @@ import {
 } from "react";
 import { createBrowserApiClient } from "@/lib/api/client";
 import { touchFieldText } from "@/lib/styles";
-import { AccessAction } from "./access-action";
+import { AccessAction, AccessStatus, isOwnedAccess } from "./access-action";
 import {
   CATALOG_ANCHOR_ID,
   CATALOG_FORMATS,
@@ -248,26 +248,30 @@ function CatalogCarousel({
         {...drag}
         className={cn(styles.rail, focusRing)}
       >
-        {items.map((product) => (
-          <div key={product.code} className={styles.slot}>
-            <ProductCard
-              product={product}
-              action={
-                <AccessAction
-                  variant="card"
-                  product={{
-                    code: product.code,
-                    versionNo: product.versionNo,
-                    price: product.price,
-                    isBundle: isBundleProduct(product),
-                  }}
-                  view={access.view(product.code)}
-                  onReload={access.reload}
-                />
-              }
-            />
-          </div>
-        ))}
+        {items.map((product) => {
+          const accessView = access.view(product.code);
+          return (
+            <div key={product.code} className={styles.slot}>
+              <ProductCard
+                product={product}
+                status={isOwnedAccess(accessView) ? <AccessStatus view={accessView} /> : undefined}
+                action={
+                  <AccessAction
+                    variant="card"
+                    product={{
+                      code: product.code,
+                      versionNo: product.versionNo,
+                      price: product.price,
+                      isBundle: isBundleProduct(product),
+                    }}
+                    view={accessView}
+                    onReload={access.reload}
+                  />
+                }
+              />
+            </div>
+          );
+        })}
         {/* Ô chờ chỉ hiện khi đang tải hoặc lỗi, để màn không bị coi là chưa tải xong. */}
         {hasMore && (loadingMore || loadError) && (
           <div className={styles.slot}>

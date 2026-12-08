@@ -212,4 +212,17 @@ describe("ProductCard", () => {
     expect(within(article).getAllByText("-20%")).toHaveLength(2);
     expect(within(promo).getByText(/đ$/, { selector: "s" })).toBeInTheDocument();
   });
+
+  it("truyền status trên thẻ đã mua: thay thế giá ở hàng thông tin và vẫn giữ Xem chi tiết cùng hàng", () => {
+    renderWithProviders(
+      <ProductCard product={PART_CARD} status={<span>Đã mua · Còn 5 lượt</span>} action={action} />,
+    );
+    const article = card(PART_CARD.name);
+    const footer = article.querySelector("footer")!;
+    expect(footer).not.toBeNull();
+    expect(within(footer).getByText("Đã mua · Còn 5 lượt")).toBeInTheDocument();
+    expect(within(footer).queryByText("79.000 đ")).toBeNull();
+    expect(within(footer).getByRole("link", { name: "Xem chi tiết" })).toHaveAttribute("href", `/exams/${PART_CARD.code}`);
+    expect(within(footer).getByRole("button", { name: "Hanh dong" })).toBeInTheDocument();
+  });
 });
