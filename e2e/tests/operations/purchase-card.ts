@@ -18,7 +18,8 @@ export async function checkDepletedCard(context: BrowserContext) {
       const item=(await reply.json()).items.find((i:{entitlementId:string})=>i.entitlementId===entitlement);
       expect(item).toMatchObject({attemptsLeft:left,questionCount:{min:count,max:count},durationMinutes:{min:minutes,max:minutes}});
       const tile=page.getByRole("article").filter({has:page.getByRole("heading",{name:item.name,exact:true})});
-      await expect(tile.getByText(count+" questions · "+minutes+" minutes per attempt",{exact:true})).toBeVisible();
+      // MyExamCard (UNI-3078) merges format, optional scope, question count, and duration into one `·`-separated line.
+      await expect(tile.getByText(new RegExp("(?:^|·\\s)"+count+" questions · "+minutes+" minutes per attempt$"))).toBeVisible();
       await expect(tile.getByText("Remaining attempts",{exact:false})).toHaveText(new RegExp("Remaining attempts\\s*"+left+"$"));
       const start=tile.locator('a[href="/prepare/'+entitlement+'"]');
       if(left) await expect(start).toBeVisible();
