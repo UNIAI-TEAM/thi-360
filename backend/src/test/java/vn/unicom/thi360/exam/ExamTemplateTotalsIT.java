@@ -204,6 +204,42 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
         assertMatrix(sections.get(3).path("matrix").path("byDifficulty"), List.of("NB", "TH", "VD"), List.of(1, 4, 7));
         assertMatrix(sections.get(4).path("matrix").path("byDifficulty"), List.of("NB", "TH", "VD"), List.of(4, 9, 5));
     }
+
+    @Test
+    void bcaEnglishTemplatesUseSectionMatrixWithoutDefaultRowConditions() throws Exception {
+        // uniworkos 1729: BCA English keeps its reference difficulty matrix at section level (no grade row)
+        // and drops default row matrix/tags so it opens in the matrix form like the other BCA subjects.
+        Set<String> checked = new HashSet<>();
+        for (var row : jdbc.queryForList("""
+                select code, structure::text as doc from exam.exam_template
+                where kind_code = 'BCA' and build_mode = 'STANDARD'
+                """)) {
+            String code = (String) row.get("code");
+            for (JsonNode part : mapper.readTree((String) row.get("doc")).path("parts")) {
+                for (JsonNode section : part.path("sections")) {
+                    if (!"ANH".equals(section.path("subjectCode").asText())) continue;
+                    checked.add(code);
+                    assertThat(section.path("questionCount").asInt()).as(code).isEqualTo(20);
+                    JsonNode blocks = section.path("blocks");
+                    assertThat(blocks.size()).as(code).isEqualTo(5);
+                    for (JsonNode block : blocks) {
+                        assertThat(block.path("matrix").isMissingNode() || block.path("matrix").isNull()).as(code).isTrue();
+                        assertThat(block.path("tagCodes")).as(code).isEmpty();
+                        assertThat(block.path("requiredPointsPerQuestion").decimalValue()).as(code)
+                                .isEqualByComparingTo("0.75");
+                    }
+                    JsonNode matrix = section.path("matrix");
+                    assertThat(matrix.path("unit").asText()).as(code).isEqualTo("COUNT");
+                    assertThat(matrix.path("gradeEnforcement").asText()).as(code).isEqualTo("REFERENCE");
+                    assertThat(matrix.path("difficultyEnforcement").asText()).as(code).isEqualTo("REFERENCE");
+                    assertThat(matrix.path("byGrade")).as(code).isEmpty();
+                    assertMatrix(matrix.path("byDifficulty"), List.of("NB", "TH", "VD", "VDC"), List.of(3, 9, 8, 0));
+                }
+            }
+        }
+        assertThat(checked).containsExactlyInAnyOrder("BCA_FULL", "BCA_PART_TN_BAT_BUOC", "BCA_SUBJECT_ANH");
+    }
+
     @Test
     void hsaScienceChoicesUseFixedSeventeenQuestionMatrices() throws Exception {
         Map<String, List<Integer>> grades = Map.of(

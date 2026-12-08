@@ -233,6 +233,21 @@ describe("Khớp biểu mẫu: một điều không khớp, một mình (FTM R-2
     expect(mt("VACT", "ANH", {}, [block("c", { questionCount: 5, matrix: separate({ byGrade: [], byDifficulty: [{ code: "RECOGNITION", value: 3 }] }) })])).toBe("BLOCK_MATRIX");
     expect(mt("VACT", "ANH", {}, [block("c", { questionCount: 5, tagCodes: ["ANH_HOAN_THANH_CAU"] })])).toBe("BLOCK_SCOPE_OR_TAGS");
   });
+
+  it("MT BCA Tiếng Anh (uniworkos 1729): cấu trúc ma trận khớp MT; bài nháp cũ có nhãn hoặc ma trận cấp dòng rơi về MD", () => {
+    const englishBlocks = [
+      block("pron", { questionCount: 1 }),
+      block("stress", { questionCount: 1 }),
+      block("grammar", { questionCount: 8 }),
+      setBlock("cloze", 1, 5),
+      setBlock("reading", 1, 5),
+    ];
+    expect(mt("BCA", "ANH", { matrix: separate({ byGrade: [], byDifficulty: [{ code: "RECOGNITION", value: 3 }, { code: "COMPREHENSION", value: 9 }, { code: "APPLICATION", value: 8 }, { code: "HIGH_APPLICATION", value: 0 }] }) }, englishBlocks)).toBe("FITS");
+    // Bài nháp BCA Tiếng Anh cũ dạng dòng có nhãn trên dòng đơn/chùm hoặc ma trận cấp dòng mở MD, không lỗi.
+    expect(mt("BCA", "ANH", {}, [block("pron", { questionCount: 1, tagCodes: ["ANH_PHAT_AM"] })])).toBe("BLOCK_SCOPE_OR_TAGS");
+    expect(mt("BCA", "ANH", {}, [setBlock("reading", 1, 5, { tagCodes: ["ANH_DOC_HIEU"] })])).toBe("BLOCK_SCOPE_OR_TAGS");
+    expect(mt("BCA", "ANH", {}, [block("grammar", { questionCount: 8, matrix: separate({ byGrade: [], byDifficulty: [{ code: "RECOGNITION", value: 3 }] }) })])).toBe("BLOCK_MATRIX");
+  });
 });
 
 describe("Khớp biểu mẫu: mẫu chuẩn của fixture (plan B8, FTM AC 5)", () => {

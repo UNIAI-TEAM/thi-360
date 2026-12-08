@@ -30,7 +30,7 @@ const FULL_FORM_NOTICE_TEXT = "Môn này đang dùng thiết lập đầy đủ 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const CANONICAL_PAIRS: ReadonlySet<string> = new Set([
-  // HSA, QDA, BCA (mỗi kỳ 6 MT + 2 DS = 8)
+  // HSA, QDA (6 MT + 2 DS = 8); BCA (7 MT + 1 DS = 8: ANH là MT từ uniworkos 1729)
   ...["HSA", "QDA", "BCA"].flatMap((kind) =>
     ["TOAN", "LY", "HOA", "SINH", "SU", "DIA", "VAN", "ANH"].map((subj) => `${kind}:${subj}`),
   ),

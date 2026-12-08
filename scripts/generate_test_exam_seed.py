@@ -243,6 +243,37 @@ def apply_vact_anh_matrix(code, doc):
                 block.pop("tagCodes", None)
 
 
+BCA_ANH_MATRIX = {
+    "mode": "SEPARATE",
+    "unit": "COUNT",
+    "basis": "QUESTION",
+    "gradeEnforcement": "REFERENCE",
+    "difficultyEnforcement": "REFERENCE",
+    "byGrade": [],
+    "byDifficulty": [
+        {"code": "NB", "value": 3},
+        {"code": "TH", "value": 9},
+        {"code": "VD", "value": 8},
+        {"code": "VDC", "value": 0},
+    ],
+}
+
+
+def apply_bca_anh_matrix(code, doc):
+    """V202612081400 (uniworkos 1729): BCA English keeps its reference difficulty matrix at section level (no grade row)
+    and drops default row matrix/tags so it opens in the matrix form like the other BCA subjects."""
+    if not code.startswith("BCA_") or code == "BCA_REVIEW":
+        return
+    for part in doc.get("parts") or []:
+        for section in part.get("sections") or []:
+            if section.get("subjectCode") != "ANH":
+                continue
+            section["matrix"] = copy.deepcopy(BCA_ANH_MATRIX)
+            for block in section.get("blocks") or []:
+                block.pop("matrix", None)
+                block.pop("tagCodes", None)
+
+
 def template_row(code):
     """The template as the database holds it after every migration, as an independent copy."""
     row = copy.deepcopy(TEMPLATE_ROWS[code])
@@ -251,6 +282,7 @@ def template_row(code):
     apply_answer_quota_question_set(code, row["doc"])
     apply_row_templates_no_default_conditions(code, row["doc"])
     apply_vact_anh_matrix(code, row["doc"])
+    apply_bca_anh_matrix(code, row["doc"])
     return row
 
 

@@ -25,7 +25,7 @@ class ExamBcaTemplateCheckIT extends AbstractIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
 
     @Test
-    void bcaFullProvesWithReferenceWarningAndIsolatesPronunciationShortage() throws Exception {
+    void bcaFullProvesWithReferenceWarningAndIsolatesEssayTagShortage() throws Exception {
         bank();
         ObjectNode create = mapper.createObjectNode().put("kind", "BCA").put("scope", "FULL")
                 .put("buildMode", "STANDARD").put("name", "BCA acceptance")
@@ -48,28 +48,29 @@ class ExamBcaTemplateCheckIT extends AbstractIntegrationTest {
                 """));
         mockMvc.perform(put(base + "/structure").with(asUser(Permissions.EXAM_MODIFY))
                         .contentType(MediaType.APPLICATION_JSON).content(update.toString())).andExpect(status().isOk());
-        var pronunciation = jdbc.queryForList("""
+        // uniworkos 1729: BCA_FULL English blocks no longer carry default tagCodes, so isolate shortage on the tagged essay block.
+        var essay = jdbc.queryForList("""
                 select q.id from questionbank.question q
                 where q.parent_id is null and q.deleted_at is null and q.status = 'READY'
-                    and q.type = 'SINGLE_CHOICE'
+                    and q.type = 'ESSAY'
                     and q.subject_item_id = (select i.id from catalog.catalog_item i
                         join catalog.catalog_group g on g.id = i.group_id
-                        where g.code = 'SUBJECT' and i.code = 'ANH')
+                        where g.code = 'SUBJECT' and i.code = 'VAN')
                     and exists (select 1 from questionbank.question_tag t
                         where t.question_id = q.id and t.tag_item_id = (select i.id from catalog.catalog_item i
                             join catalog.catalog_group g on g.id = i.group_id
-                            where g.code = 'QUESTION_TAG' and i.code = 'ANH_PHAT_AM'))
+                            where g.code = 'QUESTION_TAG' and i.code = 'VAN_NGHI_LUAN_XA_HOI'))
                 """, UUID.class);
-        for (UUID id : pronunciation) transition(id, "retire");
+        for (UUID id : essay) transition(id, "retire");
         JsonNode missing = check(base);
         var sourceErrors = StreamSupport.stream(missing.path("groups").spliterator(), false)
                 .filter(group -> "SOURCE".equals(group.path("group").asText()))
                 .flatMap(group -> StreamSupport.stream(group.path("issues").spliterator(), false))
                 .filter(issue -> "ERROR".equals(issue.path("severity").asText())).toList();
-        String pronunciationBlock = structure.path("parts").get(1).path("sections").get(2).path("blocks").get(0).path("id").asText();
+        String essayBlock = structure.path("parts").get(0).path("sections").get(0).path("blocks").get(0).path("id").asText();
         assertThat(sourceErrors).isNotEmpty().allSatisfy(issue ->
-                assertThat(issue.path("blockId").asText()).isEqualTo(pronunciationBlock));
-        for (UUID id : pronunciation) transition(id, "ready");
+                assertThat(issue.path("blockId").asText()).isEqualTo(essayBlock));
+        for (UUID id : essay) transition(id, "ready");
         JsonNode result = check(base);
         assertThat(result.path("status").asText()).isEqualTo("VALID");
         assertThat(result.path("groups").findValuesAsText("code"))

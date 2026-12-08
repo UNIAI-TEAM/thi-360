@@ -906,11 +906,11 @@ class TestExamSeedIT extends AbstractIntegrationTest {
                 B BCA_SU_FLEX SINGLE_CHOICE 7 pts 1
                 B BCA_SU_CLUSTER QUESTION_SET 3 set 1x3 pts 1 child SINGLE_CHOICE tags SU_TU_LIEU_LICH_SU
               S ANH 20 matrix[SEPARATE G: D:NB=3,TH=9,VD=8,VDC=0 C:]
-                B BCA_ANH_PRON SINGLE_CHOICE 1 pts 0.75 tags ANH_PHAT_AM
-                B BCA_ANH_STRESS SINGLE_CHOICE 1 pts 0.75 tags ANH_TRONG_AM
-                B BCA_ANH_GRAMMAR SINGLE_CHOICE 8 pts 0.75 tags ANH_TU_VUNG_NGU_PHAP
-                B BCA_ANH_CLOZE QUESTION_SET 5 set 1x5 pts 0.75 child SINGLE_CHOICE tags ANH_DOC_DIEN
-                B BCA_ANH_READING QUESTION_SET 5 set 1x5 pts 0.75 child SINGLE_CHOICE tags ANH_DOC_HIEU
+                B BCA_ANH_PRON SINGLE_CHOICE 1 pts 0.75
+                B BCA_ANH_STRESS SINGLE_CHOICE 1 pts 0.75
+                B BCA_ANH_GRAMMAR SINGLE_CHOICE 8 pts 0.75
+                B BCA_ANH_CLOZE QUESTION_SET 5 set 1x5 pts 0.75 child SINGLE_CHOICE
+                B BCA_ANH_READING QUESTION_SET 5 set 1x5 pts 0.75 child SINGLE_CHOICE
             P ALL q=15 on=15 req=15 pts=15 codeSource=GLOBAL_LIST
               pool S LY 15 matrix[SEPARATE G:G10=2,G11=3,G12=10 D:NB=3,TH=4,VD=7,VDC=1 C:]
               pool   B BCA_LY_FLEX SINGLE_CHOICE 12 pts 1
