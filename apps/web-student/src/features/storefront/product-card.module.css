@@ -78,22 +78,30 @@
   margin: 0 0 .8rem;
 }
 
-.price {
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: .65rem;
   margin-block-start: auto;
   padding-block-start: .65rem;
   border-block-start: 1px solid var(--color-border-strong);
 }
 
-.footer {
+.infoRow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .25rem .75rem;
-  margin-block-start: .65rem;
+  justify-content: space-between;
+  gap: .35rem .75rem;
+  min-height: 2.25rem;
+}
+
+.meta {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .action {
-  flex: 1 1 10rem;
   min-width: 0;
 }
 
@@ -101,13 +109,16 @@
 
 .details {
   display: inline-flex;
-  min-height: 2.65rem;
+  flex-shrink: 0;
+  min-height: 2.25rem;
+  max-width: 100%;
   align-items: center;
   gap: .2rem;
   color: var(--color-primary-text);
   font-size: var(--text-field-label);
   font-weight: 650;
   text-underline-offset: .2em;
+  white-space: nowrap;
 }
 
 @media (pointer: coarse) {

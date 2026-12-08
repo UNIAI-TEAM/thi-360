@@ -1837,8 +1837,11 @@
       "continueNote": "You have an attempt in progress.",
       "enter": "Start exam",
       "exhaustedNote": "You have used all attempts of this exam.",
+      "inProgress": "In progress",
+      "inProgressAttemptsLeft": "{count, plural, one {In progress · # attempt left} other {In progress · # attempts left}}",
       "loadError": "Could not determine your access to this exam.",
       "loading": "Loading access",
+      "ownedAttemptsLeft": "{count, plural, one {Owned · # attempt left} other {Owned · # attempts left}}",
       "pendingTopUp": "Your top-up order {orderCode} is being checked. You do not need to pay again.",
       "reload": "Reload access",
       "viewDetail": "View details"
