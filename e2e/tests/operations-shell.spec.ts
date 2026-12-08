@@ -6,7 +6,7 @@ const viewports = [{ width: 320, height: 720 }, { width: 1440, height: 900 }] as
 const labels = {
   vi: {
     language: "Chọn ngôn ngữ", theme: /^Chuyển sang chế độ/, account: "Menu tài khoản",
-    support: "Hỗ trợ", contact: "Bạn cần hỗ trợ?", history: "Lịch sử luyện thi", myOrders: "Đơn của tôi",
+    support: "Hỗ trợ", contact: "Bạn cần hỗ trợ về bài thi?", history: "Lịch sử luyện thi", myOrders: "Đơn của tôi",
     dashboard: "Bảng điều khiển", overview: "Tổng quan vận hành", trail: "Vị trí hiện tại",
     openNav: "Mở menu điều hướng", mainMenu: "Menu chính", orders: "Đơn hàng",
     journal: "Nhật ký", system: "Hệ thống", commerce: "Thương mại",
@@ -15,7 +15,7 @@ const labels = {
   },
   en: {
     language: "Change language", theme: /^Switch to .* mode$/, account: "Account menu",
-    support: "Support", contact: "Need help?", history: "Practice history", myOrders: "My orders",
+    support: "Support", contact: "Need help with an exam?", history: "Practice history", myOrders: "My orders",
     dashboard: "Dashboard", overview: "Operations overview", trail: "Current location",
     openNav: "Open navigation menu", mainMenu: "Main menu", orders: "Orders",
     journal: "Audit log", system: "System", commerce: "Commerce",

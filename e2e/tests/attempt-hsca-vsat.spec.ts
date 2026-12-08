@@ -373,33 +373,35 @@ async function submitExamAndOpenResult(page: Page, attemptId: string): Promise<v
   await page.waitForURL(new RegExp(`/attempts/${attemptId}/result$`), { timeout: 25_000 });
 }
 
-async function advancePartsUntilQuestionType(
+async function advancePartsUntil(
   page: Page,
   attemptId: string,
-  questionType: string,
+  predicate: (item: AttemptStateItemPayload) => boolean,
 ): Promise<AttemptStateWithDetailsPayload> {
   for (let round = 0; round < 5; round += 1) {
     const state = (await getAttemptStateApi(page.request, attemptId)) as AttemptStateWithDetailsPayload;
-    const matched = (state.parts ?? []).some((part) =>
-      (part.items ?? []).some((item) => item.questionType === questionType),
-    );
-    if (matched) return state;
+    const openPart = (state.parts ?? []).find((part) => part.state === "OPEN");
+    if (openPart && (openPart.items ?? []).some(predicate)) {
+      return state;
+    }
 
+    const currentOpenOrd = openPart?.ord ?? -1;
     const action = await submitOrFinishPartViaHeaderDialog(page, "Hoàn thành phần");
     expect(action).toBe("Hoàn thành phần");
+    await expect(page.getByRole("dialog")).toBeHidden({ timeout: 15_000 });
     await expect
       .poll(
         async () => {
           const nextState = (await getAttemptStateApi(page.request, attemptId)) as AttemptStateWithDetailsPayload;
-          return (nextState.parts ?? []).some((part) =>
-            (part.items ?? []).some((item) => item.questionType === questionType),
-          )
-            ? "found"
-            : nextState.parts.find((p) => (p.items ?? []).length > 0)?.ord ?? "none";
+          const nextOpen = (nextState.parts ?? []).find((part) => part.state === "OPEN");
+          if (!nextOpen || nextOpen.ord === currentOpenOrd || (nextOpen.items ?? []).length === 0) {
+            return "waiting";
+          }
+          return (nextOpen.items ?? []).some(predicate) ? "found" : `ord:${nextOpen.ord}`;
         },
         { timeout: 15_000 },
       )
-      .not.toBe("none");
+      .not.toBe("waiting");
   }
   return (await getAttemptStateApi(page.request, attemptId)) as AttemptStateWithDetailsPayload;
 }
@@ -453,13 +455,18 @@ async function resolveHoaIonAnswerMap(): Promise<Map<string, string>> {
     }
 
     const map = new Map<string, string>();
-    const details = await Promise.all(
-      allItems.map(async (item) => {
-        const res = await api.get(`/api/v1/admin/questions/${encodeURIComponent(item.id)}`, { headers });
-        expect(res.status()).toBe(200);
-        return (await res.json()) as QuestionDetailPayload;
-      }),
-    );
+    const details: QuestionDetailPayload[] = [];
+    for (let offset = 0; offset < allItems.length; offset += 10) {
+      const chunk = allItems.slice(offset, offset + 10);
+      const chunkDetails = await Promise.all(
+        chunk.map(async (item) => {
+          const res = await api.get(`/api/v1/admin/questions/${encodeURIComponent(item.id)}`, { headers });
+          expect(res.status()).toBe(200);
+          return (await res.json()) as QuestionDetailPayload;
+        }),
+      );
+      details.push(...chunkDetails);
+    }
     for (const detail of details) {
       const prompt = stripHtmlTags(detail.content ?? "");
       const ans = detail.body?.answers?.[0]?.trim();
@@ -858,24 +865,26 @@ test.describe("FS-7 E2E · H-SCA audio, ký hiệu ion & V-SAT phân đoạn", (
       const attemptId = await startAttemptFromPrepare(page, entitlementId);
       await expect(page.locator('header [role="timer"]')).toBeVisible({ timeout: 25_000 });
 
-      const state = await advancePartsUntilQuestionType(page, attemptId, "SHORT_ANSWER");
+      // Part 2's QUESTION_SET may include a non-ion SHORT_ANSWER child (e.g. TSA chemistry set), so advance until
+      // the open part actually contains a tagged ion SHORT_ANSWER question (Part 3 · Điền đáp án).
+      const isIonShortAnswer = (item: AttemptStateItemPayload): boolean => {
+        if (item.questionType !== "SHORT_ANSWER" || !item.displayNo) return false;
+        const ans = promptToAnswer.get(stripHtmlTags(item.content ?? ""));
+        return Boolean(ans && (ans.includes("+") || ans.includes("-")));
+      };
+
+      const state = await advancePartsUntil(page, attemptId, isIonShortAnswer);
       let targetItemId = "";
       let targetDisplayNo = 1;
       let targetAnswer = "";
 
-      for (const part of state.parts ?? []) {
-        for (const item of part.items ?? []) {
-          if (item.questionType !== "SHORT_ANSWER" || !item.displayNo) continue;
-          const plainPrompt = stripHtmlTags(item.content ?? "");
-          const ans = promptToAnswer.get(plainPrompt);
-          if (ans && (ans.includes("+") || ans.includes("-"))) {
-            targetItemId = item.itemId;
-            targetDisplayNo = item.displayNo;
-            targetAnswer = ans;
-            break;
-          }
-        }
-        if (targetItemId) break;
+      const openPart = (state.parts ?? []).find((part) => part.state === "OPEN");
+      for (const item of openPart?.items ?? []) {
+        if (!isIonShortAnswer(item)) continue;
+        targetItemId = item.itemId;
+        targetDisplayNo = item.displayNo!;
+        targetAnswer = promptToAnswer.get(stripHtmlTags(item.content ?? ""))!;
+        break;
       }
 
       expect(targetItemId, "Phải tìm thấy ít nhất 1 câu trả lời ngắn có công thức ion trong DS-HSCA-HOA").not.toBe("");
@@ -903,15 +912,17 @@ test.describe("FS-7 E2E · H-SCA audio, ký hiệu ion & V-SAT phân đoạn", (
       // Verify SymbolInputBar inserts at current caret position and leaves caret immediately after inserted text.
       await input.click();
       await input.fill("X+");
+      await expect(input).toBeFocused();
       await input.press("ArrowLeft");
+      await expect.poll(() => input.evaluate((el) => (el as HTMLInputElement).selectionStart)).toBe(1);
       await symbolBar.locator('button[data-symbol-insert="2"]').click();
       await expect(input).toHaveValue("X2+");
-      const caretAfterMiddleInsert = await input.evaluate((el) => (el as HTMLInputElement).selectionStart);
-      expect(caretAfterMiddleInsert).toBe(2);
+      await expect.poll(() => input.evaluate((el) => (el as HTMLInputElement).selectionStart)).toBe(2);
 
       // Clear and enter the real expected ion formula using SymbolInputBar clicks + keyboard text.
       await input.fill("");
       await input.focus();
+      await expect(input).toBeFocused();
       let symbolClicksUsed = 0;
       for (const token of tokenizeIonFormula(targetAnswer)) {
         if (token.kind === "symbol") {

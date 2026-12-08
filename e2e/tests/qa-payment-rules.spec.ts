@@ -161,7 +161,10 @@ test.describe("AC-25 BS 14 khoản thu thừa từ thanh toán nhiều lần", (
         expect(source.paymentId).toBe(excess!.id);
         const claims = source.claims.filter(c => c.sourceType === "EXCESS_COLLECTION" && c.sourceCaseId === excess!.id);
         expect(claims).toHaveLength(1);
-        await dialog.getByLabel("Căn cứ đã đối chiếu").selectOption(claims[0]!.id);
+        await dialog.getByLabel("Căn cứ đã đối chiếu").click();
+        await adminPage
+          .getByRole("option", { name: new RegExp(claims[0]!.sourceCaseId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) })
+          .click();
         await dialog.getByLabel(/Lý do hoàn tiền/).fill("Hoan rieng khoan thu thua giao dich lan 1 theo BS 14");
         await dialog.getByRole("button", { name: "Kiểm tra quyết định" }).click();
         await expect(dialog.getByText("Xác nhận gửi lệnh hoàn tới cổng")).toBeVisible();
