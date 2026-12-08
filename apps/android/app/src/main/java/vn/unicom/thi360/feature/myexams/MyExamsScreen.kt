@@ -1176,14 +1176,8 @@ private fun MyExamCardItem(
     val notes = remember(card) { CardNotes.of(card) }
 
     val examKindName = pickExamKindName(card.examKind, locale)
-    val isClassAssigned = card.entitlementSource == ENTITLEMENT_SOURCE_CLASS
-    val trimmedClassName = card.className?.trim()?.takeIf { it.isNotEmpty() }
-    val sourceChipText = when {
-        isClassAssigned && trimmedClassName != null ->
-            stringResource(R.string.home_card_classAssigned, trimmedClassName)
-        isClassAssigned -> stringResource(R.string.home_card_classAssignedNoName)
-        else -> stringResource(R.string.home_card_purchased)
-    }
+    val hasPurchase = card.hasPurchaseSource
+    val classNames = remember(card) { resolvedClassNames(card) }
     val statusLabel = when (card.state) {
         MyExamCard.State.IN_PROGRESS -> stringResource(R.string.home_status_IN_PROGRESS)
         MyExamCard.State.CAN_START -> stringResource(R.string.home_status_CAN_START)
@@ -1246,12 +1240,26 @@ private fun MyExamCardItem(
                     containerColor = colors.bgSubtle,
                     contentColor = colors.textSecondary,
                 )
-                ChipPill(
-                    text = sourceChipText,
-                    containerColor = if (isClassAssigned) statusColors.infoBg else colors.primaryContainer,
-                    contentColor = if (isClassAssigned) statusColors.info else colors.primaryText,
-                    bold = true,
-                )
+                if (hasPurchase) {
+                    ChipPill(
+                        text = stringResource(R.string.home_card_purchased),
+                        containerColor = colors.primaryContainer,
+                        contentColor = colors.primaryText,
+                        bold = true,
+                    )
+                }
+                for (clsName in classNames) {
+                    ChipPill(
+                        text = if (clsName != null) {
+                            stringResource(R.string.home_card_classAssigned, clsName)
+                        } else {
+                            stringResource(R.string.home_card_classAssignedNoName)
+                        },
+                        containerColor = statusColors.infoBg,
+                        contentColor = statusColors.info,
+                        bold = true,
+                    )
+                }
                 if (card.buildMode == BUILD_MODE_REVIEW) {
                     ChipPill(
                         text = stringResource(R.string.storefront_review),

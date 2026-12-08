@@ -18,6 +18,7 @@ export function selectShelf(cards: MyExamCardData[], state: ShelfState, term: st
             c.examKind.nameVi,
             c.examKind.nameEn,
             c.className,
+            ...(c.classes ?? []).map((cls) => cls.className),
             ...(c.bundles ?? []).map((b) => b.name),
           ].join(" "),
         ).includes(needle)),

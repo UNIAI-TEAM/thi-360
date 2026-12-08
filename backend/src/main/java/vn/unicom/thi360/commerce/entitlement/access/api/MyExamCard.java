@@ -11,8 +11,8 @@ import vn.unicom.thi360.commerce.storefront.api.IntRange;
 import vn.unicom.thi360.commerce.storefront.api.LocalizedName;
 import vn.unicom.thi360.commerce.storefront.domain.SaleState;
 
-@Schema(description = "Thẻ một bài thi trong \"Bài thi của tôi\" (TM 12, 16.4, UNI-2774): một quyền dùng nguồn mua hoặc lớp học, "
-        + "hoặc một đơn đã thu tiền chưa cấp quyền (state CHECKING, không có entitlementId)")
+@Schema(description = "Thẻ một bài thi trong \"Bài thi của tôi\" (TM 12, 16.4, UNI-2774, UNI-1791): gộp quyền dùng nguồn mua và lớp học "
+        + "của cùng một bài thi, hoặc một đơn đã thu tiền chưa cấp quyền (state CHECKING, không có entitlementId)")
 public record MyExamCard(
         @Schema(description = "Quyền dùng; trống ở thẻ \"Đang kiểm tra\" của đơn chưa cấp quyền",
                 types = {"string", "null"})
@@ -61,20 +61,24 @@ public record MyExamCard(
                 types = {"array", "null"},
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED)
         List<MyExamBundleRef> bundles,
-        @Schema(description = "Nguồn quyền dùng: PURCHASE hoặc CLASS; null ở thẻ đang kiểm tra chưa cấp quyền",
+        @Schema(description = "Nguồn quyền dùng: PURCHASE, CLASS hoặc BOTH; null ở thẻ đang kiểm tra chưa cấp quyền",
                 types = {"string", "null"},
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED)
         String entitlementSource,
-        @Schema(description = "ID lớp học khi entitlementSource = CLASS",
+        @Schema(description = "ID lớp học chính khi có nguồn CLASS hoặc BOTH",
                 types = {"string", "null"},
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED)
         UUID classId,
-        @Schema(description = "Tên lớp học khi entitlementSource = CLASS",
+        @Schema(description = "Tên lớp học chính khi có nguồn CLASS hoặc BOTH",
                 types = {"string", "null"},
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED)
         String className,
         @Schema(description = "Định danh bài thi dùng để lọc lịch sử theo đúng bài",
-                types = {"string", "null"}, format = "uuid") UUID examId) {
+                types = {"string", "null"}, format = "uuid") UUID examId,
+        @Schema(description = "Danh sách lớp học đã giao bài thi này (UNI-1791)",
+                types = {"array", "null"},
+                requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+        List<MyExamClassRef> classes) {
 
     public MyExamCard(
             UUID entitlementId,
@@ -99,7 +103,8 @@ public record MyExamCard(
             List<MyExamAction> actions) {
         this(entitlementId, code, name, examKind, format, scopeLabel, buildMode, coverUrl, questionCount,
                 durationMinutes, attemptsLeft, attemptsTotal, saleState, state, activeAttemptId, activeAttemptState,
-                resultAttemptId, hasPendingFulfillment, pendingOrderCode, actions, List.of(), null, null, null, null);
+                resultAttemptId, hasPendingFulfillment, pendingOrderCode, actions, List.of(), null, null, null, null,
+                List.of());
     }
 
     public MyExamCard(
@@ -126,10 +131,44 @@ public record MyExamCard(
             List<MyExamBundleRef> bundles) {
         this(entitlementId, code, name, examKind, format, scopeLabel, buildMode, coverUrl, questionCount,
                 durationMinutes, attemptsLeft, attemptsTotal, saleState, state, activeAttemptId, activeAttemptState,
-                resultAttemptId, hasPendingFulfillment, pendingOrderCode, actions, bundles, null, null, null, null);
+                resultAttemptId, hasPendingFulfillment, pendingOrderCode, actions, bundles, null, null, null, null,
+                List.of());
+    }
+
+    public MyExamCard(
+            UUID entitlementId,
+            String code,
+            String name,
+            ExamKindRef examKind,
+            String format,
+            LocalizedName scopeLabel,
+            String buildMode,
+            String coverUrl,
+            IntRange questionCount,
+            IntRange durationMinutes,
+            int attemptsLeft,
+            int attemptsTotal,
+            SaleState saleState,
+            ExamAccessState state,
+            UUID activeAttemptId,
+            OpenAttemptState activeAttemptState,
+            UUID resultAttemptId,
+            boolean hasPendingFulfillment,
+            String pendingOrderCode,
+            List<MyExamAction> actions,
+            List<MyExamBundleRef> bundles,
+            String entitlementSource,
+            UUID classId,
+            String className,
+            UUID examId) {
+        this(entitlementId, code, name, examKind, format, scopeLabel, buildMode, coverUrl, questionCount,
+                durationMinutes, attemptsLeft, attemptsTotal, saleState, state, activeAttemptId, activeAttemptState,
+                resultAttemptId, hasPendingFulfillment, pendingOrderCode, actions, bundles, entitlementSource, classId,
+                className, examId, List.of());
     }
 
     public MyExamCard {
         bundles = bundles == null ? List.of() : List.copyOf(bundles);
+        classes = classes == null ? List.of() : List.copyOf(classes);
     }
 }

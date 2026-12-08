@@ -484,18 +484,43 @@ struct MyExamCardView: View {
         CardNotes.of(card)
     }
 
-    private var sourceLabel: String {
-        if card.isClassAssigned {
-            if let className = card.trimmedClassName {
-                return MyExamsStrings.text(
+    private struct SourceBadge {
+        let text: String
+        let style: MyExamsBadgeStyle
+        let systemImage: String?
+    }
+
+    private var sourceBadges: [SourceBadge] {
+        var badges: [SourceBadge] = []
+        if card.hasPurchaseSource {
+            badges.append(
+                SourceBadge(
+                    text: MyExamsStrings.text("home.card.purchased", locale: locale),
+                    style: .primary,
+                    systemImage: nil
+                )
+            )
+        }
+        for className in card.resolvedClassNames {
+            let label: String
+            if let className {
+                label = MyExamsStrings.text(
                     "home.card.classAssigned",
                     locale: locale,
                     replacements: ["className": className]
                 )
+            } else {
+                label = MyExamsStrings.text("home.card.classAssignedNoName", locale: locale)
             }
-            return MyExamsStrings.text("home.card.classAssignedNoName", locale: locale)
+            badges.append(
+                SourceBadge(
+                    text: label,
+                    style: .info,
+                    systemImage: "person.2"
+                )
+            )
         }
-        return MyExamsStrings.text("home.card.purchased", locale: locale)
+        return badges
     }
 
     private var statusBadgeStyle: MyExamsBadgeStyle {
@@ -517,11 +542,13 @@ struct MyExamCardView: View {
                     text: card.examKind.displayName(for: locale),
                     style: .subtle
                 )
-                MyExamsBadgeView(
-                    text: sourceLabel,
-                    style: card.isClassAssigned ? .info : .primary,
-                    systemImage: card.isClassAssigned ? "person.2" : nil
-                )
+                ForEach(Array(sourceBadges.enumerated()), id: \.offset) { _, badge in
+                    MyExamsBadgeView(
+                        text: badge.text,
+                        style: badge.style,
+                        systemImage: badge.systemImage
+                    )
+                }
                 if card.isReview {
                     MyExamsBadgeView(
                         text: AppStrings.common("storefront.review", locale: locale),
@@ -725,9 +752,8 @@ struct MyExamCardView: View {
         let resolvedButtons = buttons
         let resolvedNotes = notes
         var out: [String] = [
-            card.examKind.displayName(for: locale),
-            sourceLabel
-        ]
+            card.examKind.displayName(for: locale)
+        ] + sourceBadges.map(\.text)
         if card.isReview {
             out.append(AppStrings.common("storefront.review", locale: locale))
         }

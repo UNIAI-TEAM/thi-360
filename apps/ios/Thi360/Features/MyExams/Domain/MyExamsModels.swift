@@ -45,6 +45,11 @@ struct MyExamBundleRef: Equatable, Hashable, Sendable {
     let name: String
 }
 
+struct MyExamClassRef: Equatable, Hashable, Sendable {
+    let classId: String
+    let className: String?
+}
+
 struct MyExamCard: Equatable, Hashable, Identifiable, Sendable {
     let entitlementId: String?
     let code: String
@@ -69,6 +74,59 @@ struct MyExamCard: Equatable, Hashable, Identifiable, Sendable {
     let entitlementSource: String?
     let classId: String?
     let className: String?
+    let classes: [MyExamClassRef]
+
+    init(
+        entitlementId: String?,
+        code: String,
+        name: String,
+        examKind: MyExamKind,
+        format: String,
+        scopeLabel: MyExamLocalizedName?,
+        buildMode: String,
+        questionCount: MyExamIntRange?,
+        durationMinutes: MyExamIntRange?,
+        attemptsLeft: Int,
+        attemptsTotal: Int,
+        saleState: String,
+        state: String,
+        activeAttemptId: String?,
+        activeAttemptState: String?,
+        resultAttemptId: String?,
+        hasPendingFulfillment: Bool,
+        pendingOrderCode: String?,
+        actions: [String],
+        bundles: [MyExamBundleRef],
+        entitlementSource: String?,
+        classId: String?,
+        className: String?,
+        classes: [MyExamClassRef] = []
+    ) {
+        self.entitlementId = entitlementId
+        self.code = code
+        self.name = name
+        self.examKind = examKind
+        self.format = format
+        self.scopeLabel = scopeLabel
+        self.buildMode = buildMode
+        self.questionCount = questionCount
+        self.durationMinutes = durationMinutes
+        self.attemptsLeft = attemptsLeft
+        self.attemptsTotal = attemptsTotal
+        self.saleState = saleState
+        self.state = state
+        self.activeAttemptId = activeAttemptId
+        self.activeAttemptState = activeAttemptState
+        self.resultAttemptId = resultAttemptId
+        self.hasPendingFulfillment = hasPendingFulfillment
+        self.pendingOrderCode = pendingOrderCode
+        self.actions = actions
+        self.bundles = bundles
+        self.entitlementSource = entitlementSource
+        self.classId = classId
+        self.className = className
+        self.classes = classes
+    }
 
     var id: String {
         if let entitlementId = entitlementId?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -88,8 +146,27 @@ struct MyExamCard: Equatable, Hashable, Identifiable, Sendable {
         state == "CHECKING"
     }
 
-    var isClassAssigned: Bool {
+    var isClassOnly: Bool {
         entitlementSource == "CLASS"
+    }
+
+    var hasPurchaseSource: Bool {
+        !isClassOnly
+    }
+
+    var hasClassSource: Bool {
+        entitlementSource == "CLASS" || entitlementSource == "BOTH"
+    }
+
+    var resolvedClassNames: [String?] {
+        guard hasClassSource else { return [] }
+        if !classes.isEmpty {
+            return classes.map { ref in
+                let value = ref.className?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                return value.isEmpty ? nil : value
+            }
+        }
+        return [trimmedClassName]
     }
 
     var isReview: Bool {

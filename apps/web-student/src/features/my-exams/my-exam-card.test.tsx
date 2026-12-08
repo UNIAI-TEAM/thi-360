@@ -376,4 +376,68 @@ describe("MyExamCard · 8 tình huống TM 12 và AC-16", () => {
     expect(screen.getByRole("link", { name: "Bắt đầu" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Mua lại" })).toBeNull();
   });
+
+  it("11. UNI-1791 thẻ gộp Đã mua + Bài theo lớp (entitlementSource = BOTH): hiện cả nhãn Đã mua và tên lớp, tổng lượt, giữ nút Mua thêm lượt", () => {
+    const first = renderWithProviders(
+      <MyExamCard
+        card={makeCard({
+          entitlementId: "ent-cls-next",
+          entitlementSource: "BOTH",
+          classId: "cls-1",
+          className: "Lớp HSA 12A1",
+          classes: [
+            { classId: "cls-1", className: "Lớp HSA 12A1" },
+            { classId: "cls-2", className: "Lớp HSA 12A2" },
+          ],
+          saleState: "ON_SALE",
+          state: "CAN_START",
+          attemptsLeft: 5,
+          attemptsTotal: 5,
+          resultAttemptId: "att-latest",
+          actions: ["START", "VIEW_RESULT", "HISTORY", "BUY_MORE"],
+        })}
+      />,
+    );
+
+    expect(screen.getByText("Đã mua")).toBeInTheDocument();
+    const cls1 = screen.getByText("Lớp HSA 12A1");
+    const cls2 = screen.getByText("Lớp HSA 12A2");
+    expect(cls1).toBeInTheDocument();
+    expect(cls1).toHaveAttribute("data-exam-content");
+    expect(cls2).toBeInTheDocument();
+    expect(cls2).toHaveAttribute("data-exam-content");
+    expect(screen.getByText("5")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Bắt đầu" })).toHaveAttribute("href", "/prepare/ent-cls-next");
+    expect(screen.getByRole("link", { name: "Mua thêm lượt" })).toHaveAttribute("href", "/checkout/HSA-FULL-01");
+    expect(screen.getByRole("link", { name: "Xem kết quả" })).toHaveAttribute("href", "/attempts/att-latest/result");
+    expect(screen.getByRole("link", { name: "Lịch sử" })).toHaveAttribute(
+      "href",
+      "/history?examId=019c0000-0000-7000-8000-000000000001",
+    );
+    first.unmount();
+
+    // Khi hết lượt cả hai nguồn trên bài đang bán: hiện Mua lại (không hiện ghi chú chỉ-theo-lớp) và song ngữ EN.
+    renderWithProviders(
+      <MyExamCard
+        card={makeCard({
+          entitlementId: "ent-buy-1",
+          entitlementSource: "BOTH",
+          classId: "cls-1",
+          className: "Lớp HSA 12A1",
+          classes: [{ classId: "cls-1", className: "Lớp HSA 12A1" }],
+          saleState: "ON_SALE",
+          state: "EXHAUSTED",
+          attemptsLeft: 0,
+          attemptsTotal: 5,
+          actions: ["HISTORY", "REBUY"],
+        })}
+      />,
+      { locale: "en", messages: enMessages },
+    );
+
+    expect(screen.getByText("Purchased")).toBeInTheDocument();
+    expect(screen.getByText("Lớp HSA 12A1")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Buy again" })).toHaveAttribute("href", "/checkout/HSA-FULL-01");
+    expect(screen.queryByText(/All assigned attempts/)).toBeNull();
+  });
 });

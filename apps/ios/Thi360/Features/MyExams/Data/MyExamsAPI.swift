@@ -225,7 +225,10 @@ final class MyExamsAPI: MyExamsAPIClientProtocol, Sendable {
                 },
                 entitlementSource: dto.entitlementSource,
                 classId: dto.classId,
-                className: dto.className
+                className: dto.className,
+                classes: (dto.classes ?? []).map {
+                    MyExamClassRef(classId: $0.classId, className: $0.className)
+                }
             )
         }
     }

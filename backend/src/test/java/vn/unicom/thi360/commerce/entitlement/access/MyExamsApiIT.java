@@ -418,11 +418,13 @@ class MyExamsApiIT extends AbstractExamAccessIT {
         assertThat(fieldNames(item)).containsExactlyInAnyOrder("entitlementId", "examId", "code", "name", "examKind", "format",
                 "scopeLabel", "buildMode", "coverUrl", "questionCount", "durationMinutes", "attemptsLeft",
                 "attemptsTotal", "saleState", "state", "activeAttemptId", "activeAttemptState", "resultAttemptId",
-                "hasPendingFulfillment", "pendingOrderCode", "actions", "bundles", "entitlementSource", "classId", "className");
+                "hasPendingFulfillment", "pendingOrderCode", "actions", "bundles", "entitlementSource", "classId",
+                "className", "classes");
         assertThat(item.get("examId").asText()).isEqualTo(examId.toString());
         assertThat(item.get("entitlementSource").asText()).isEqualTo("PURCHASE");
         assertThat(item.get("classId").isNull()).isTrue();
         assertThat(item.get("className").isNull()).isTrue();
+        assertThat(item.get("classes")).isEmpty();
         assertThat(item.get("code").asText()).isEqualTo(code);
         assertThat(item.get("name").asText()).isEqualTo("Phan Toan " + code);
         assertThat(item.get("examKind").get("code").asText()).isEqualTo("HSA");
@@ -438,6 +440,111 @@ class MyExamsApiIT extends AbstractExamAccessIT {
         assertThat(item.get("attemptsLeft").asInt()).isEqualTo(2);
         assertThat(item.get("saleState").asText()).isEqualTo("ON_SALE");
         assertThat(item.get("state").asText()).isEqualTo("CAN_START");
+    }
+
+    @Test
+    void mergesPurchaseAndClassIntoOneCardConsumingClassFirstAndMergingResults() throws Exception {
+        UUID userId = activeAccount();
+        Product product = onSale();
+        var purchase = grant(userId, product.examId(), 2);
+        var cls = grantClass(userId, product, "Lớp 12A1", 3);
+
+        // 1. Both PURCHASE (2) and CLASS (3) merge into a single card with total = 5, source = BOTH, CLASS consumed first.
+        JsonNode merged = only(myExams(learner(userId)));
+        assertThat(merged.get("entitlementSource").asText()).isEqualTo("BOTH");
+        assertThat(merged.get("entitlementId").asText())
+                .as("CLASS attempts are consumed before PURCHASE attempts")
+                .isEqualTo(cls.entitlementId().toString());
+        assertThat(merged.get("attemptsLeft").asInt()).isEqualTo(5);
+        assertThat(merged.get("attemptsTotal").asInt()).isEqualTo(5);
+        assertThat(merged.get("classId").asText()).isEqualTo(cls.classId().toString());
+        assertThat(merged.get("className").asText()).isEqualTo("Lớp 12A1");
+        assertThat(merged.get("classes")).hasSize(1);
+        assertThat(merged.get("classes").get(0).get("classId").asText()).isEqualTo(cls.classId().toString());
+        assertThat(merged.get("classes").get(0).get("className").asText()).isEqualTo("Lớp 12A1");
+        assertThat(actions(merged)).containsExactly("START", "BUY_MORE");
+
+        // Storefront exam-access query also sees combined attempts and CLASS-first entitlementId.
+        JsonNode access = only(queryAccess(learner(userId), product.code()));
+        assertThat(access.get("state").asText()).isEqualTo("CAN_START");
+        assertThat(access.get("attemptsLeft").asInt()).isEqualTo(5);
+        assertThat(access.get("entitlementId").asText()).isEqualTo(cls.entitlementId().toString());
+
+        // 2. Results from both entitlements merge: the latest finishedAt wins.
+        UUID purchaseResult = UUID.randomUUID();
+        UUID classResult = UUID.randomUUID();
+        attempts().result(userId, purchase.entitlementId(), purchaseResult,
+                java.time.Instant.parse("2026-12-01T10:00:00Z"));
+        attempts().result(userId, cls.entitlementId(), classResult,
+                java.time.Instant.parse("2026-12-02T10:00:00Z"));
+        JsonNode withResults = only(myExams(learner(userId)));
+        assertThat(withResults.get("resultAttemptId").asText()).isEqualTo(classResult.toString());
+        assertThat(actions(withResults)).containsExactly("START", "VIEW_RESULT", "HISTORY", "BUY_MORE");
+
+        // 3. Open attempt on CLASS shows IN_PROGRESS on the merged card and storefront access.
+        UUID openAttempt = reserveAttempt(userId, cls.entitlementId());
+        attempts().open(userId, cls.entitlementId(), openAttempt, OpenAttemptState.IN_PROGRESS);
+        JsonNode inProgress = only(myExams(learner(userId)));
+        assertThat(inProgress.get("state").asText()).isEqualTo("IN_PROGRESS");
+        assertThat(inProgress.get("activeAttemptId").asText()).isEqualTo(openAttempt.toString());
+        assertThat(inProgress.get("attemptsLeft").asInt()).isEqualTo(4);
+        JsonNode inProgressAccess = only(queryAccess(learner(userId), product.code()));
+        assertThat(inProgressAccess.get("state").asText()).isEqualTo("IN_PROGRESS");
+        assertThat(inProgressAccess.get("activeAttemptId").asText()).isEqualTo(openAttempt.toString());
+        assertThat(inProgressAccess.get("attemptsLeft").asInt()).isEqualTo(4);
+
+        // 4. Exhaust remaining CLASS attempts -> entitlementId switches seamlessly to PURCHASE (2 left).
+        entitlementPort.confirmUse(openAttempt);
+        attempts().clearOpen(userId, cls.entitlementId());
+        useAttempt(userId, cls.entitlementId());
+        useAttempt(userId, cls.entitlementId());
+        JsonNode afterClassExhausted = only(myExams(learner(userId)));
+        assertThat(afterClassExhausted.get("entitlementSource").asText()).isEqualTo("BOTH");
+        assertThat(afterClassExhausted.get("entitlementId").asText()).isEqualTo(purchase.entitlementId().toString());
+        assertThat(afterClassExhausted.get("attemptsLeft").asInt()).isEqualTo(2);
+        assertThat(afterClassExhausted.get("attemptsTotal").asInt()).isEqualTo(5);
+    }
+
+    @Test
+    void revokingUnusedClassLeavesPurchaseCardIntactWithoutClassTag() throws Exception {
+        UUID userId = activeAccount();
+        Product product = onSale();
+        var purchase = grant(userId, product.examId(), 2);
+        var cls = grantClass(userId, product, "Lớp sắp thu hồi", 3);
+
+        assertThat(only(myExams(learner(userId))).get("attemptsLeft").asInt()).isEqualTo(5);
+
+        grantService.revokeUnused(cls.grantId());
+
+        JsonNode afterRevoke = only(myExams(learner(userId)));
+        assertThat(afterRevoke.get("entitlementSource").asText()).isEqualTo("PURCHASE");
+        assertThat(afterRevoke.get("entitlementId").asText()).isEqualTo(purchase.entitlementId().toString());
+        assertThat(afterRevoke.get("attemptsLeft").asInt()).isEqualTo(2);
+        assertThat(afterRevoke.get("attemptsTotal").asInt()).isEqualTo(2);
+        assertThat(afterRevoke.get("classId").isNull()).isTrue();
+        assertThat(afterRevoke.get("className").isNull()).isTrue();
+        assertThat(afterRevoke.get("classes")).isEmpty();
+    }
+
+    @Test
+    void mergesPurchaseWithMultipleClassesIntoOneCard() throws Exception {
+        UUID userId = activeAccount();
+        Product product = onSale();
+        grant(userId, product.examId(), 1);
+        var cls1 = grantClass(userId, product, "Lớp 12A1", 2);
+        var cls2 = grantClass(userId, product, "Lớp 12A2", 3);
+
+        JsonNode card = only(myExams(learner(userId)));
+        assertThat(card.get("entitlementSource").asText()).isEqualTo("BOTH");
+        assertThat(card.get("attemptsLeft").asInt()).isEqualTo(6);
+        assertThat(card.get("attemptsTotal").asInt()).isEqualTo(6);
+        assertThat(card.get("classes")).hasSize(2);
+        assertThat(card.get("classes"))
+                .extracting(c -> c.get("classId").asText())
+                .containsExactlyInAnyOrder(cls1.classId().toString(), cls2.classId().toString());
+        assertThat(card.get("classes"))
+                .extracting(c -> c.get("className").asText())
+                .containsExactlyInAnyOrder("Lớp 12A1", "Lớp 12A2");
     }
 
     private static List<String> actions(JsonNode card) {
