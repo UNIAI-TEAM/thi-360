@@ -11,7 +11,7 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "../lib/cn";
 import { getClickableRowProps } from "../lib/row-click";
 import { focusRing, focusRingInset } from "../lib/styles";
@@ -105,6 +105,11 @@ export type TableProps<TData> = {
    * trong dòng để đi qua router và bộ chặn rời trang hiện có như khi bấm thẳng vào liên kết tên.
    */
   onRowNavigate?: (href: string, row: TData) => void;
+  /**
+   * Nội dung mở rộng nằm ngay dưới dòng (chỉ ở dạng bảng). Trả về `null`/`undefined`/`false` khi dòng đang thu gọn
+   * hoặc không có phần mở rộng.
+   */
+  renderSubRow?: (row: TData) => ReactNode;
   /** Tên bảng cho trình đọc màn hình. Khi bảng tràn ngang, vùng cuộn bọc ngoài cũng mang tên này. */
   "aria-label": string;
   /**
@@ -249,6 +254,7 @@ export function Table<TData>({
   cards,
   rowHref,
   onRowNavigate,
+  renderSubRow,
   className,
   "aria-label": ariaLabel,
   "aria-labelledby": labelledBy,
@@ -433,41 +439,53 @@ export function Table<TData>({
                 href,
                 onRowNavigate ? { onNavigate: (targetHref) => onRowNavigate(targetHref, row.original) } : undefined,
               );
+              const subRow = renderSubRow?.(row.original);
               return (
-                <tr
-                  key={row.id}
-                  data-state={row.getIsSelected() ? "selected" : undefined}
-                  {...rowClickProps}
-                  className={cn(
-                    "group/row transition-colors duration-150 hover:bg-subtle data-[state=selected]:bg-primary-50 motion-reduce:transition-none",
-                    href && "cursor-pointer",
-                    pinned && pinnedRow,
+                <Fragment key={row.id}>
+                  <tr
+                    data-state={row.getIsSelected() ? "selected" : undefined}
+                    {...rowClickProps}
+                    className={cn(
+                      "group/row transition-colors duration-150 hover:bg-subtle data-[state=selected]:bg-primary-50 motion-reduce:transition-none",
+                      href && "cursor-pointer",
+                      pinned && pinnedRow,
+                    )}
+                  >
+                    {row.getVisibleCells().map((cell, cellIndex) => (
+                      <td
+                        key={cell.id}
+                        data-row-click-ignore={cell.column.id === SELECT_COLUMN_ID ? "" : undefined}
+                        className={bodyCellClass(
+                          cellIndex,
+                          cn(
+                            "group-last/row:border-b-0",
+                            href && cell.column.id === SELECT_COLUMN_ID && "cursor-default",
+                          ),
+                        )}
+                      >
+                        {cell.column.id === SELECT_COLUMN_ID && selection ? (
+                          <Checkbox
+                            aria-label={selection.rowLabel(row.index, row.original)}
+                            checked={row.getIsSelected()}
+                            onCheckedChange={(checked) => row.toggleSelected(checked === true)}
+                          />
+                        ) : (
+                          flexRender(cell.column.columnDef.cell, cell.getContext())
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                  {subRow && (
+                    <tr className="group/subrow bg-subtle/40">
+                      <td
+                        colSpan={columnCount}
+                        className={cn("px-4 py-3 text-body text-text group-last/subrow:border-b-0", cellBorder)}
+                      >
+                        {subRow}
+                      </td>
+                    </tr>
                   )}
-                >
-                  {row.getVisibleCells().map((cell, cellIndex) => (
-                    <td
-                      key={cell.id}
-                      data-row-click-ignore={cell.column.id === SELECT_COLUMN_ID ? "" : undefined}
-                      className={bodyCellClass(
-                        cellIndex,
-                        cn(
-                          "group-last/row:border-b-0",
-                          href && cell.column.id === SELECT_COLUMN_ID && "cursor-default",
-                        ),
-                      )}
-                    >
-                      {cell.column.id === SELECT_COLUMN_ID && selection ? (
-                        <Checkbox
-                          aria-label={selection.rowLabel(row.index, row.original)}
-                          checked={row.getIsSelected()}
-                          onCheckedChange={(checked) => row.toggleSelected(checked === true)}
-                        />
-                      ) : (
-                        flexRender(cell.column.columnDef.cell, cell.getContext())
-                      )}
-                    </td>
-                  ))}
-                </tr>
+                </Fragment>
               );
             })
           )}

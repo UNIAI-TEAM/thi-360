@@ -38,6 +38,7 @@ import vn.unicom.thi360.commerce.classassignment.api.AssignableBundleExamRef;
 import vn.unicom.thi360.commerce.classassignment.api.AssignableBundleItem;
 import vn.unicom.thi360.commerce.classassignment.api.AssignableExamItem;
 import vn.unicom.thi360.commerce.classassignment.api.ClassExamAssignmentItem;
+import vn.unicom.thi360.commerce.classassignment.api.RevokeClassBundleAssignmentResponse;
 import vn.unicom.thi360.commerce.classassignment.api.RevokeClassExamAssignmentRequest;
 import vn.unicom.thi360.commerce.classassignment.api.RevokeClassExamAssignmentResponse;
 import vn.unicom.thi360.commerce.classassignment.api.UpdateClassExamAssignmentRequest;
@@ -349,6 +350,7 @@ public class ClassExamAssignmentService {
             String bundleCode = StringUtils.hasText(snapshot.code()) ? snapshot.code() : bundle.getCode();
             String bundleName = StringUtils.hasText(snapshot.name()) ? snapshot.name() : bundle.getName();
             Map<String, Object> bundleBenefits = extractBundleBenefits(snapshot.benefits());
+            UUID bundleAssignmentId = Ids.newId();
 
             List<SnapshotItem> sortedItems = snapshot.items().stream()
                     .sorted(Comparator.comparingInt(SnapshotItem::position))
@@ -374,6 +376,7 @@ public class ClassExamAssignmentService {
                         new ResolvedExamTarget(
                                 serving,
                                 bundleBenefits,
+                                bundleAssignmentId,
                                 bundleId,
                                 bundleCode,
                                 bundleName,
@@ -396,6 +399,7 @@ public class ClassExamAssignmentService {
                     new ResolvedExamTarget(
                             serving,
                             extractBenefits(serving.version().listing()),
+                            null,
                             null,
                             null,
                             null,
@@ -426,6 +430,7 @@ public class ClassExamAssignmentService {
                     version.versionNo(),
                     version.code(),
                     version.name(),
+                    target.bundleAssignmentId(),
                     target.bundleId(),
                     target.bundleCode(),
                     target.bundleName(),
@@ -449,6 +454,7 @@ public class ClassExamAssignmentService {
             after.put("examId", examId.toString());
             after.put("examVersionNo", version.versionNo());
             if (target.bundleId() != null) {
+                after.put("bundleAssignmentId", target.bundleAssignmentId().toString());
                 after.put("bundleId", target.bundleId().toString());
                 after.put("bundleCode", target.bundleCode());
                 after.put("bundleVersionNo", target.bundleVersionNo());
@@ -527,6 +533,91 @@ public class ClassExamAssignmentService {
         }
 
         return new RevokeClassExamAssignmentResponse(toItems(List.of(assignment)).getFirst(), attemptsRevoked);
+    }
+
+    @Transactional
+    public List<ClassExamAssignmentItem> updateBundleAssignment(
+            UUID classId, UUID bundleAssignmentId, UpdateClassExamAssignmentRequest request) {
+        requireExistingClass(classId);
+        List<ClassExamAssignment> assignments =
+                assignmentRepository.lockByClassIdAndBundleAssignmentId(classId, bundleAssignmentId);
+        if (assignments.isEmpty()) {
+            throw new NotFoundException(
+                    "CLASS_EXAM_ASSIGNMENT_NOT_FOUND", messages.get("CLASS_EXAM_ASSIGNMENT_NOT_FOUND"));
+        }
+        List<ClassExamAssignment> activeAssignments = assignments.stream()
+                .filter(a -> a.getStatus() == ClassExamAssignmentStatus.ACTIVE)
+                .toList();
+        if (activeAssignments.isEmpty()) {
+            throw new ConflictException(
+                    "CLASS_EXAM_ASSIGNMENT_REVOKED", messages.get("CLASS_EXAM_ASSIGNMENT_REVOKED"));
+        }
+
+        boolean next = Boolean.TRUE.equals(request.autoGrantNewMembers());
+        Instant now = clock.instant();
+        for (ClassExamAssignment assignment : activeAssignments) {
+            boolean previous = assignment.isAutoGrantNewMembers();
+            assignment.updateAutoGrantNewMembers(next, now);
+            assignmentRepository.saveAndFlush(assignment);
+
+            Map<String, Object> after = new LinkedHashMap<>();
+            after.put("autoGrantNewMembers", next);
+            after.put("bundleAssignmentId", bundleAssignmentId.toString());
+            if (assignment.getBundleId() != null) {
+                after.put("bundleId", assignment.getBundleId().toString());
+            }
+            auditRecorder.record(AuditEvent.builder(MODULE, "CLASS_EXAM_ASSIGNMENT_UPDATED")
+                    .target(TARGET_TYPE, assignment.getId().toString(), null)
+                    .transition(assignment.getVersion())
+                    .before(Map.of("autoGrantNewMembers", previous))
+                    .after(after)
+                    .build());
+        }
+
+        return toItems(assignments);
+    }
+
+    @Transactional
+    public RevokeClassBundleAssignmentResponse revokeBundleAssignment(
+            UUID classId, UUID bundleAssignmentId, RevokeClassExamAssignmentRequest request) {
+        requireExistingClass(classId);
+        List<ClassExamAssignment> assignments =
+                assignmentRepository.lockByClassIdAndBundleAssignmentId(classId, bundleAssignmentId);
+        if (assignments.isEmpty()) {
+            throw new NotFoundException(
+                    "CLASS_EXAM_ASSIGNMENT_NOT_FOUND", messages.get("CLASS_EXAM_ASSIGNMENT_NOT_FOUND"));
+        }
+
+        CurrentUser actor = currentUserProvider.requireCurrentUser();
+        Instant now = clock.instant();
+        String reason = request == null ? null : trimToNull(request.reason());
+        int totalAttemptsRevoked = 0;
+
+        for (ClassExamAssignment assignment : assignments) {
+            boolean newlyRevoked = assignment.markRevoked(actor.id(), reason, now);
+            assignmentRepository.saveAndFlush(assignment);
+
+            int attemptsRevoked = revokeAllUnusedForAssignment(assignment.getId());
+            totalAttemptsRevoked += attemptsRevoked;
+
+            if (newlyRevoked) {
+                Map<String, Object> after = new LinkedHashMap<>();
+                after.put("status", ClassExamAssignmentStatus.REVOKED.name());
+                after.put("attemptsRevoked", attemptsRevoked);
+                after.put("bundleAssignmentId", bundleAssignmentId.toString());
+                if (assignment.getBundleId() != null) {
+                    after.put("bundleId", assignment.getBundleId().toString());
+                }
+                auditRecorder.record(AuditEvent.builder(MODULE, "CLASS_EXAM_ASSIGNMENT_REVOKED")
+                        .target(TARGET_TYPE, assignment.getId().toString(), null)
+                        .transition(assignment.getId())
+                        .reason("CLASS_ASSIGNMENT_REVOKED")
+                        .after(after)
+                        .build());
+            }
+        }
+
+        return new RevokeClassBundleAssignmentResponse(toItems(assignments), totalAttemptsRevoked);
     }
 
     int grantActiveAssignmentsToNewMembers(UUID classId, Collection<UUID> userIds) {
@@ -613,9 +704,13 @@ public class ClassExamAssignmentService {
     }
 
     private int revokeAllUnusedForAssignment(UUID assignmentId) {
+        List<UUID> grantIds = grantRepository.findIdsByClassAssignmentId(assignmentId);
         int revoked = 0;
-        for (UUID grantId : grantRepository.findIdsByClassAssignmentId(assignmentId)) {
+        for (UUID grantId : grantIds) {
             revoked += entitlementGrantService.revokeUnused(grantId);
+        }
+        if (!grantIds.isEmpty()) {
+            grantRepository.flush();
         }
         return revoked;
     }
@@ -682,6 +777,7 @@ public class ClassExamAssignmentService {
                     revokedUser == null ? null : revokedUser.username(),
                     a.getRevokedAt(),
                     a.getRevokeReason(),
+                    a.getBundleAssignmentId(),
                     a.getBundleId(),
                     a.getBundleCode(),
                     a.getBundleName()));
@@ -843,6 +939,7 @@ public class ClassExamAssignmentService {
     private record ResolvedExamTarget(
             ServingExam serving,
             Map<String, Object> benefits,
+            UUID bundleAssignmentId,
             UUID bundleId,
             String bundleCode,
             String bundleName,

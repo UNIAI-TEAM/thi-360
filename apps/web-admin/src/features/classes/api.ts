@@ -29,6 +29,8 @@ export type RevokeClassExamAssignmentRequest =
   components["schemas"]["RevokeClassExamAssignmentRequest"];
 export type RevokeClassExamAssignmentResponse =
   components["schemas"]["RevokeClassExamAssignmentResponse"];
+export type RevokeClassBundleAssignmentResponse =
+  components["schemas"]["RevokeClassBundleAssignmentResponse"];
 export type ClassExamResultView = AssignClassExamsRequest["resultView"];
 export type ClassStatus = ClassSummary["status"];
 export type ClassMemberHistoryAction = UserClassHistory["action"];
@@ -313,6 +315,40 @@ export async function revokeClassExamAssignment(
   return data;
 }
 
+export async function updateClassBundleAssignment(
+  classId: string,
+  bundleAssignmentId: string,
+  body: UpdateClassExamAssignmentRequest,
+): Promise<ClassExamAssignmentItem[]> {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.PATCH(
+    "/api/v1/admin/classes/{classId}/bundle-assignments/{bundleAssignmentId}",
+    {
+      params: { path: { classId, bundleAssignmentId } },
+      body,
+    },
+  );
+  if (!response.ok || !data) throw toClassesApiError(response.status, error);
+  return data;
+}
+
+export async function revokeClassBundleAssignment(
+  classId: string,
+  bundleAssignmentId: string,
+  body: RevokeClassExamAssignmentRequest = {},
+): Promise<RevokeClassBundleAssignmentResponse> {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.POST(
+    "/api/v1/admin/classes/{classId}/bundle-assignments/{bundleAssignmentId}/revoke",
+    {
+      params: { path: { classId, bundleAssignmentId } },
+      body,
+    },
+  );
+  if (!response.ok || !data) throw toClassesApiError(response.status, error);
+  return data;
+}
+
 export async function getUserClasses(userId: string): Promise<UserClassesResponse> {
   const client = createBrowserApiClient();
   const { data, error, response } = await client.GET("/api/v1/admin/users/{id}/classes", {
@@ -340,6 +376,8 @@ export interface ClassesApiDeps {
   assignClassExams: typeof assignClassExams;
   updateClassExamAssignment: typeof updateClassExamAssignment;
   revokeClassExamAssignment: typeof revokeClassExamAssignment;
+  updateClassBundleAssignment: typeof updateClassBundleAssignment;
+  revokeClassBundleAssignment: typeof revokeClassBundleAssignment;
   getUserClasses: typeof getUserClasses;
 }
 
@@ -361,5 +399,7 @@ export const defaultClassesApiDeps: ClassesApiDeps = {
   assignClassExams,
   updateClassExamAssignment,
   revokeClassExamAssignment,
+  updateClassBundleAssignment,
+  revokeClassBundleAssignment,
   getUserClasses,
 };

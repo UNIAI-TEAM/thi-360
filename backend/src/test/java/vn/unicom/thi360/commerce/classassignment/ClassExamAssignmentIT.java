@@ -618,6 +618,208 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
         assertThat(myExams(student4)).hasSize(3);
     }
 
+    @Test
+    void bundleAssignmentGroupSupportsMultipleDeliveriesAtomicUpdateAndAtomicRevoke() throws Exception {
+        String sfx = suffix();
+        UUID classId = createClass("CLS-GRP-" + sfx, "Lớp nhóm bộ đề");
+        UUID student1 = createStudent("grp1." + sfx);
+        UUID student2 = createStudent("grp2." + sfx);
+        addMembers(classId, List.of(student1));
+
+        UUID exam1 = serveExam("EX-G1-" + sfx, "Đề Toán nhóm", "PUBLISHED", true);
+        UUID exam2 = serveExam("EX-G2-" + sfx, "Đề Văn nhóm", "PUBLISHED", true);
+        UUID bundleId = createAndPublishBundle("BDL-GRP-" + sfx, "Bộ đề nhóm HSA", List.of(exam1, exam2));
+
+        // Delivery #1 of bundleId (2 attempts per exam)
+        JsonNode delivery1 = mapper.readTree(mockMvc.perform(
+                        post("/api/v1/admin/classes/{classId}/exam-assignments", classId)
+                                .with(asUser(Permissions.CLASS_MODIFY))
+                                .header("Idempotency-Key", UUID.randomUUID().toString())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {
+                                          "bundleIds": ["%s"],
+                                          "attemptsGranted": 2,
+                                          "resultView": "FULL_SOLUTION",
+                                          "autoGrantNewMembers": true,
+                                          "note": "Đợt bộ đề 1"
+                                        }
+                                        """.formatted(bundleId)))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+
+        assertThat(delivery1.path("assignments")).hasSize(2);
+        String group1 = delivery1.path("assignments").get(0).path("bundleAssignmentId").asText();
+        assertThat(group1).isNotBlank();
+        assertThat(delivery1.path("assignments").get(1).path("bundleAssignmentId").asText()).isEqualTo(group1);
+
+        // Delivery #2 of the SAME bundleId (1 attempt per exam) must get a distinct bundleAssignmentId
+        JsonNode delivery2 = mapper.readTree(mockMvc.perform(
+                        post("/api/v1/admin/classes/{classId}/exam-assignments", classId)
+                                .with(asUser(Permissions.CLASS_MODIFY))
+                                .header("Idempotency-Key", UUID.randomUUID().toString())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {
+                                          "bundleIds": ["%s"],
+                                          "attemptsGranted": 1,
+                                          "resultView": "SCORE_AND_ANSWERS",
+                                          "autoGrantNewMembers": true,
+                                          "note": "Đợt bộ đề 2"
+                                        }
+                                        """.formatted(bundleId)))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+
+        assertThat(delivery2.path("assignments")).hasSize(2);
+        String group2 = delivery2.path("assignments").get(0).path("bundleAssignmentId").asText();
+        assertThat(group2).isNotBlank().isNotEqualTo(group1);
+        assertThat(delivery2.path("assignments").get(1).path("bundleAssignmentId").asText()).isEqualTo(group2);
+
+        // Missing CLASS.MODIFY -> 403 on bundle-level update & revoke
+        mockMvc.perform(patch(
+                                "/api/v1/admin/classes/{classId}/bundle-assignments/{bundleAssignmentId}",
+                                classId,
+                                group1)
+                        .with(asUser(Permissions.CLASS_VIEW))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"autoGrantNewMembers\":false}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post(
+                                "/api/v1/admin/classes/{classId}/bundle-assignments/{bundleAssignmentId}/revoke",
+                                classId,
+                                group1)
+                        .with(asUser(Permissions.CLASS_VIEW))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"No permission\"}"))
+                .andExpect(status().isForbidden());
+
+        // Unknown bundleAssignmentId -> 404
+        mockMvc.perform(post(
+                                "/api/v1/admin/classes/{classId}/bundle-assignments/{bundleAssignmentId}/revoke",
+                                classId,
+                                UUID.randomUUID())
+                        .with(asUser(Permissions.CLASS_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("CLASS_EXAM_ASSIGNMENT_NOT_FOUND"));
+
+        // Toggle autoGrantNewMembers = false on group1 -> applies to both exams in group1, leaves group2 true
+        JsonNode updatedGroup1 = mapper.readTree(mockMvc.perform(
+                        patch(
+                                "/api/v1/admin/classes/{classId}/bundle-assignments/{bundleAssignmentId}",
+                                classId,
+                                group1)
+                                .with(asUser(Permissions.CLASS_MODIFY))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"autoGrantNewMembers\":false}"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+        assertThat(updatedGroup1).hasSize(2);
+        assertThat(updatedGroup1).allSatisfy(node -> {
+            assertThat(node.path("bundleAssignmentId").asText()).isEqualTo(group1);
+            assertThat(node.path("autoGrantNewMembers").asBoolean()).isFalse();
+        });
+
+        // Student2 joins -> receives ONLY group2 (1 attempt per exam, not 3)
+        addMembers(classId, List.of(student2));
+        JsonNode s2Cards = myExams(student2);
+        assertThat(s2Cards).hasSize(2);
+        assertThat(s2Cards).allSatisfy(card -> assertThat(card.path("attemptsLeft").asInt()).isEqualTo(1));
+
+        // Student1 uses 1 attempt on exam1 (consuming from FIFO grant of group1)
+        JsonNode s1CardsBefore = myExams(student1);
+        UUID s1Exam1EntId = null;
+        for (JsonNode card : s1CardsBefore) {
+            if (exam1.toString().equals(card.path("examId").asText())) {
+                s1Exam1EntId = UUID.fromString(card.path("entitlementId").asText());
+            }
+        }
+        assertThat(s1Exam1EntId).isNotNull();
+        UUID attemptId = Ids.newId();
+        entitlementPort.reserve(student1, s1Exam1EntId, attemptId);
+        entitlementPort.confirmUse(attemptId);
+
+        // Revoke entire group1 atomically:
+        // student1 had 2 attempts on exam1 (1 used, 1 unused) + 2 attempts on exam2 (0 used, 2 unused) -> 3 revoked total
+        JsonNode revokeRes = mapper.readTree(mockMvc.perform(
+                        post(
+                                "/api/v1/admin/classes/{classId}/bundle-assignments/{bundleAssignmentId}/revoke",
+                                classId,
+                                group1)
+                                .with(asUser(Permissions.CLASS_MODIFY))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"reason\":\"Thu hồi cả đợt bộ đề 1\"}"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+        assertThat(revokeRes.path("attemptsRevoked").asInt()).isEqualTo(3);
+        assertThat(revokeRes.path("assignments")).hasSize(2);
+        assertThat(revokeRes.path("assignments")).allSatisfy(node -> {
+            assertThat(node.path("status").asText()).isEqualTo("REVOKED");
+            assertThat(node.path("bundleAssignmentId").asText()).isEqualTo(group1);
+            assertThat(node.path("revokeReason").asText()).isEqualTo("Thu hồi cả đợt bộ đề 1");
+            assertThat(node.path("totalAttemptsLeft").asInt()).isZero();
+        });
+
+        // Idempotent replay of bundle revoke returns 200 with 0 newly revoked attempts
+        mockMvc.perform(post(
+                                "/api/v1/admin/classes/{classId}/bundle-assignments/{bundleAssignmentId}/revoke",
+                                classId,
+                                group1)
+                        .with(asUser(Permissions.CLASS_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.attemptsRevoked").value(0));
+
+        // Updating fully revoked bundle delivery -> 409 CLASS_EXAM_ASSIGNMENT_REVOKED
+        mockMvc.perform(patch(
+                                "/api/v1/admin/classes/{classId}/bundle-assignments/{bundleAssignmentId}",
+                                classId,
+                                group1)
+                        .with(asUser(Permissions.CLASS_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"autoGrantNewMembers\":true}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CLASS_EXAM_ASSIGNMENT_REVOKED"));
+
+        // Group2 remains completely ACTIVE; student1 still has 1 unused attempt per exam from group2
+        JsonNode allAssignments = mapper.readTree(mockMvc.perform(
+                        get("/api/v1/admin/classes/{classId}/exam-assignments", classId)
+                                .with(asUser(Permissions.CLASS_VIEW)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+        assertThat(allAssignments).hasSize(4);
+        long activeGroup2 = 0;
+        long revokedGroup1 = 0;
+        for (JsonNode item : allAssignments) {
+            if (group2.equals(item.path("bundleAssignmentId").asText()) && "ACTIVE".equals(item.path("status").asText())) {
+                activeGroup2++;
+            }
+            if (group1.equals(item.path("bundleAssignmentId").asText()) && "REVOKED".equals(item.path("status").asText())) {
+                revokedGroup1++;
+            }
+        }
+        assertThat(activeGroup2).isEqualTo(2);
+        assertThat(revokedGroup1).isEqualTo(2);
+
+        JsonNode s1CardsAfter = myExams(student1);
+        assertThat(s1CardsAfter).hasSize(2);
+        assertThat(s1CardsAfter).allSatisfy(card -> assertThat(card.path("attemptsLeft").asInt()).isEqualTo(1));
+    }
+
     private UUID createBundleDraft(String code, String name, List<UUID> examIds) throws Exception {
         UUID kindItemId = catalog.listGroupItems("EXAM").stream()
                 .filter(i -> "HSA".equalsIgnoreCase(i.code()))

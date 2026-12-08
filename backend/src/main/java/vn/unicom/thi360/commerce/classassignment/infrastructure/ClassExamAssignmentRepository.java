@@ -29,4 +29,10 @@ public interface ClassExamAssignmentRepository extends JpaRepository<ClassExamAs
     Optional<ClassExamAssignment> lockByIdAndClassId(
             @Param("id") UUID id,
             @Param("classId") UUID classId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT a FROM ClassExamAssignment a WHERE a.classId = :classId AND a.bundleAssignmentId = :bundleAssignmentId ORDER BY a.id ASC")
+    List<ClassExamAssignment> lockByClassIdAndBundleAssignmentId(
+            @Param("classId") UUID classId,
+            @Param("bundleAssignmentId") UUID bundleAssignmentId);
 }

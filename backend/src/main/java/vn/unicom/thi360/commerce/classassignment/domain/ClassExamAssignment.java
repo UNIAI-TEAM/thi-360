@@ -38,6 +38,9 @@ public class ClassExamAssignment {
     @Column(name = "exam_name", nullable = false, updatable = false)
     private String examName;
 
+    @Column(name = "bundle_assignment_id", updatable = false)
+    private UUID bundleAssignmentId;
+
     @Column(name = "bundle_id", updatable = false)
     private UUID bundleId;
 
@@ -120,6 +123,7 @@ public class ClassExamAssignment {
                 null,
                 null,
                 null,
+                null,
                 attemptsGranted,
                 resultView,
                 optionCodes,
@@ -137,6 +141,7 @@ public class ClassExamAssignment {
             int examVersionNo,
             String examCode,
             String examName,
+            UUID bundleAssignmentId,
             UUID bundleId,
             String bundleCode,
             String bundleName,
@@ -154,11 +159,15 @@ public class ClassExamAssignment {
         this.examVersionNo = examVersionNo;
         this.examCode = Objects.requireNonNull(examCode, "examCode must not be null");
         this.examName = Objects.requireNonNull(examName, "examName must not be null");
-        boolean allBundleNull = bundleId == null && bundleCode == null && bundleName == null;
-        boolean allBundlePresent = bundleId != null && bundleCode != null && bundleName != null;
+        boolean allBundleNull =
+                bundleAssignmentId == null && bundleId == null && bundleCode == null && bundleName == null;
+        boolean allBundlePresent =
+                bundleAssignmentId != null && bundleId != null && bundleCode != null && bundleName != null;
         if (!allBundleNull && !allBundlePresent) {
-            throw new IllegalArgumentException("bundleId, bundleCode, and bundleName must either all be null or all be non-null");
+            throw new IllegalArgumentException(
+                    "bundleAssignmentId, bundleId, bundleCode, and bundleName must either all be null or all be non-null");
         }
+        this.bundleAssignmentId = bundleAssignmentId;
         this.bundleId = bundleId;
         this.bundleCode = bundleCode;
         this.bundleName = bundleName;
@@ -211,6 +220,7 @@ public class ClassExamAssignment {
     public int getExamVersionNo() { return examVersionNo; }
     public String getExamCode() { return examCode; }
     public String getExamName() { return examName; }
+    public UUID getBundleAssignmentId() { return bundleAssignmentId; }
     public UUID getBundleId() { return bundleId; }
     public String getBundleCode() { return bundleCode; }
     public String getBundleName() { return bundleName; }
