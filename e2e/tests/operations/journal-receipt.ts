@@ -64,11 +64,12 @@ export async function inspectReceipt(page:Page,info:TestInfo,admin:string,q:Samp
     const readback=page.waitForResponse(r=>r.request().method()==="GET"&&r.url()===url);
     const retry=page.getByRole("button",{name:t.retry,exact:true});
     await retry.focus();await retry.press("Enter");expect((await readback).status()).toBe(200);
-    const panel=page.getByRole("article").filter({has:page.getByRole("heading",{name:t.detail,exact:true})});
-    for(const [name,expected] of [[t.before,q.before],[t.after,q.after],[t.id,q.eventId],[t.actorType,t.USER],[t.outcome,t.SUCCESS]] as const)
+    const panel=page.getByRole("article").filter({has:page.getByRole("heading",{level:2,name:t.summarySection,exact:true})});
+    for(const [name,expected] of [[t.before,q.before],[t.after,q.after],[t.id,q.eventId],[t.actor,t.USER],[t.outcome,t.SUCCESS]] as const)
       await expect(panel.locator("dt").filter({hasText:new RegExp("^"+name+"$")}).locator("+ dd")).toHaveText(new RegExp(expected));
-    await expect(panel.locator("time")).toHaveAttribute("datetime",row.occurredAt);
-    await expect(panel.locator("time")).toHaveText(clock);
+    const detailClock=panel.locator("dl time").first();
+    await expect(detailClock).toHaveAttribute("datetime",row.occurredAt);
+    await expect(detailClock).toHaveText(clock);
     await expect(panel.getByText("Adjacent fixture receipt",{exact:true})).toHaveCount(0);
     expect(pages.slice(0,2)).toEqual([0,1]);await png("detail");
     await page.keyboard.press("Escape");await expect(focus).toBeFocused();

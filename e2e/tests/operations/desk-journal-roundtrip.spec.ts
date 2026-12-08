@@ -127,9 +127,9 @@ test(title, async ({page}, info) => {
     await page.goBack();
     await expect(page).toHaveURL(trace);
     await expect(dest).toBeFocused();
-    await page.getByRole("link",{name:"Quay lại",exact:true}).click();
+    await page.getByRole("link",{name:"Chi tiết sự kiện",exact:true}).click();
     await expect(page).toHaveURL(u => u.pathname === "/audit/events/"+branch.event);
-    await page.getByRole("link",{name:"Quay lại",exact:true}).click();
+    await page.getByRole("link",{name:"Danh sách nhật ký",exact:true}).click();
     await expect(eventRow).toBeFocused();
     const list=new URL(page.url());
     expect(list.hash).toBe("#event-"+branch.event);

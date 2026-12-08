@@ -1,9 +1,12 @@
 package vn.unicom.thi360.identity.spi;
 
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import vn.unicom.thi360.shared.security.Realm;
 
 public interface UserDirectory {
 
@@ -12,6 +15,40 @@ public interface UserDirectory {
 
 
     Map<UUID, UserSummary> findByIds(Collection<UUID> userIds);
+
+    default Map<ActorKey, String> findUsernamesByActors(Collection<ActorKey> actors) {
+        if (actors == null || actors.isEmpty()) {
+            return Map.of();
+        }
+        var ids = actors.stream()
+                .filter(Objects::nonNull)
+                .map(ActorKey::id)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        var summaries = findByIds(ids);
+        var result = new LinkedHashMap<ActorKey, String>();
+        for (ActorKey actor : actors) {
+            if (actor == null || actor.id() == null) {
+                continue;
+            }
+            UserSummary summary = summaries.get(actor.id());
+            if (summary != null && summary.username() != null && !summary.username().isBlank()) {
+                result.put(actor, summary.username());
+            }
+        }
+        return Map.copyOf(result);
+    }
+
+    record ActorKey(Realm realm, UUID id) {
+        public ActorKey {
+            Objects.requireNonNull(realm, "realm must not be null");
+            Objects.requireNonNull(id, "id must not be null");
+        }
+    }
 
     Optional<UserDetailSummary> findDetailById(UUID userId);
 

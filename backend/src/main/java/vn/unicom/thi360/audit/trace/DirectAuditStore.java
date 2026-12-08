@@ -31,7 +31,7 @@ import vn.unicom.thi360.audit.spi.AuditOutcome;
 class DirectAuditStore {
     static final int BATCH = 256;
     private static final String SUMMARY =
-            "id, occurred_at, actor_id, actor_type, module, action, target_type, target_id, outcome, trace_id";
+            "id, occurred_at, actor_id, actor_username, actor_type, module, action, target_type, target_id, target_label, outcome, trace_id";
     private static final Map<String, String> SORT =
             Map.of("occurredAt", "occurred_at", "action", "action", "module", "module");
     private static final TypeReference<Map<String, Object>> JSON_MAP = new TypeReference<>() {};
@@ -261,16 +261,21 @@ class DirectAuditStore {
 
     private static AuditEventSummary summary(ResultSet rs, int index) throws SQLException {
         return new AuditEventSummary(rs.getObject("id", UUID.class), rs.getObject("occurred_at", OffsetDateTime.class)
-                .toInstant(), rs.getObject("actor_id", UUID.class), AuditActorType.fromCode(rs.getInt("actor_type")),
+                .toInstant(), rs.getObject("actor_id", UUID.class), rs.getString("actor_username"),
+                AuditActorType.fromCode(rs.getInt("actor_type")),
                 rs.getString("module"), rs.getString("action"), rs.getString("target_type"), rs.getString("target_id"),
+                rs.getString("target_label"),
                 AuditOutcome.fromCode(rs.getInt("outcome")), rs.getString("trace_id"));
     }
 
     record PublishedFields(String username, List<String> roles, String label, Map<String, Object> before,
             Map<String, Object> after, String reason, String errorCode, String ip) {
         AuditEventResponse with(AuditEventSummary r) {
-            return new AuditEventResponse(r.id(), r.occurredAt(), r.actorId(), username, roles, r.actorType(),
-                    r.module(), r.action(), r.targetType(), r.targetId(), label, before, after, reason, r.outcome(),
+            String resolvedActor = r.actorType() == AuditActorType.SYSTEM ? null
+                    : (r.actorUsername() != null ? r.actorUsername() : username);
+            String resolvedLabel = r.targetLabel() != null ? r.targetLabel() : label;
+            return new AuditEventResponse(r.id(), r.occurredAt(), r.actorId(), resolvedActor, roles, r.actorType(),
+                    r.module(), r.action(), r.targetType(), r.targetId(), resolvedLabel, before, after, reason, r.outcome(),
                     errorCode, r.traceId(), ip);
         }
     }

@@ -18,6 +18,7 @@ import vn.unicom.thi360.identity.infrastructure.UserAccountRepository;
 import vn.unicom.thi360.identity.infrastructure.UserRoleRepository;
 import vn.unicom.thi360.identity.spi.UserDirectory;
 import vn.unicom.thi360.shared.security.Access;
+import vn.unicom.thi360.shared.security.Realm;
 
 @Service
 @Transactional(readOnly = true)
@@ -79,6 +80,41 @@ public class UserDirectoryImpl implements UserDirectory {
             missing.removeAll(result.keySet());
             for (PlatformAdmin admin : platformAdminRepository.findAllByIdIn(missing)) {
                 result.put(admin.getId(), toSummary(admin));
+            }
+        }
+        return Map.copyOf(result);
+    }
+
+    @Override
+    public Map<ActorKey, String> findUsernamesByActors(Collection<ActorKey> actors) {
+        if (actors == null || actors.isEmpty()) {
+            return Map.of();
+        }
+        Set<UUID> appIds = new LinkedHashSet<>();
+        Set<UUID> masterIds = new LinkedHashSet<>();
+        for (ActorKey actor : actors) {
+            if (actor == null || actor.id() == null || actor.realm() == null) {
+                continue;
+            }
+            if (actor.realm() == Realm.MASTER) {
+                masterIds.add(actor.id());
+            } else {
+                appIds.add(actor.id());
+            }
+        }
+        Map<ActorKey, String> result = new LinkedHashMap<>();
+        if (!appIds.isEmpty()) {
+            for (UserAccount account : userAccountRepository.findAllByIdIn(appIds)) {
+                if (account.getUsername() != null && !account.getUsername().isBlank()) {
+                    result.put(new ActorKey(Realm.APP, account.getId()), account.getUsername());
+                }
+            }
+        }
+        if (!masterIds.isEmpty()) {
+            for (PlatformAdmin admin : platformAdminRepository.findAllByIdIn(masterIds)) {
+                if (admin.getUsername() != null && !admin.getUsername().isBlank()) {
+                    result.put(new ActorKey(Realm.MASTER, admin.getId()), admin.getUsername());
+                }
             }
         }
         return Map.copyOf(result);

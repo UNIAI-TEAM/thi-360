@@ -1,0 +1,165 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { fireEvent, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import * as api from "@thi360/api-client";
+import en from "@/messages/en.json";
+import { renderWithProviders } from "@/test/render";
+import { Detail } from "./detail";
+import { clearAuditNavigationHistory, recordAuditNavigation } from "./shared";
+
+const routerMocks = vi.hoisted(() => ({
+  push: vi.fn(),
+  replace: vi.fn(),
+  back: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => routerMocks,
+}));
+
+vi.mock("./shared", async (original) => ({
+  ...(await original<typeof import("./shared")>()),
+  Gate: ({ children }: { children: (scope: string) => ReactNode }) => children("reader"),
+}));
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  routerMocks.push.mockReset();
+  routerMocks.replace.mockReset();
+  routerMocks.back.mockReset();
+  clearAuditNavigationHistory();
+  history.replaceState(null, "", "/");
+});
+
+const EVENT_ID = "01a25523-bc09-7d67-9441-70634ae25587";
+const ACTOR_ID = "d664badc-90d8-452b-b517-e9166b3058d1";
+const TARGET_ID = "01a25523-bc07-7f07-b207-1978d72ae54c";
+const TRACE_ID = "96809e2a-cedd-41cf-923e-c35b71d2a7d7";
+
+it("renders human-readable summary without leaking raw codes and groups technical IDs with copy buttons", async () => {
+  vi.spyOn(api, "getAuditTraceEventDetail").mockResolvedValue({
+    id: EVENT_ID,
+    occurredAt: "2026-12-08T10:12:14Z",
+    actorId: ACTOR_ID,
+    actorUsername: "platform",
+    actorType: "PLATFORM",
+    module: "commerce",
+    action: "CLASS_GRANT_CREATED",
+    targetType: "GRANT",
+    targetId: TARGET_ID,
+    targetLabel: "HSA-01 · Đề thi HSA 01 · 12A1 · Lớp 12A1",
+    outcome: "SUCCESS",
+    traceId: TRACE_ID,
+  });
+  vi.spyOn(api, "listAuditEvents").mockResolvedValue({
+    items: [],
+    totalItems: 0,
+    totalPages: 0,
+    page: 0,
+    size: 100,
+  });
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText },
+  });
+
+  history.replaceState(null, "", "/audit?module=commerce");
+  recordAuditNavigation(`/audit/events/${EVENT_ID}?module=commerce`);
+  history.replaceState(null, "", `/audit/events/${EVENT_ID}?module=commerce`);
+
+  renderWithProviders(<Detail id={EVENT_ID} search="module=commerce" />);
+
+  const heading = await screen.findByRole("heading", {
+    level: 1,
+    name: "Cấp quyền làm bài theo lớp",
+  });
+  expect(heading).toBeVisible();
+
+  // Summary card contains readable Vietnamese labels and zero raw codes or UUIDs.
+  const summaryHeading = screen.getByRole("heading", { level: 2, name: "Thông tin sự kiện" });
+  const summaryCard = summaryHeading.closest("div")!;
+  expect(summaryCard).toHaveTextContent("Cấp quyền làm bài theo lớp");
+  expect(summaryCard).toHaveTextContent("Thương mại & Đơn hàng");
+  expect(summaryCard).toHaveTextContent("Quyền sử dụng");
+  expect(summaryCard).toHaveTextContent("HSA-01 · Đề thi HSA 01 · 12A1 · Lớp 12A1");
+  expect(summaryCard).toHaveTextContent("platform");
+  expect(summaryCard).toHaveTextContent("Quản trị nền tảng");
+  expect(summaryCard).toHaveTextContent("Thành công");
+  expect(summaryCard).toHaveTextContent("17:12:14 08/12/2026");
+  expect(summaryCard).not.toHaveTextContent("CLASS_GRANT_CREATED");
+  expect(summaryCard).not.toHaveTextContent("commerce");
+  expect(summaryCard).not.toHaveTextContent("GRANT");
+  expect(summaryCard).not.toHaveTextContent(EVENT_ID);
+  expect(summaryCard).not.toHaveTextContent(ACTOR_ID);
+  expect(summaryCard).not.toHaveTextContent(TARGET_ID);
+  expect(summaryCard).not.toHaveTextContent(TRACE_ID);
+
+  // Technical section holds mono IDs with copy buttons.
+  const techHeading = screen.getByRole("heading", { level: 2, name: "Thông tin kỹ thuật" });
+  const techCard = techHeading.closest("div")!;
+  expect(techCard).toHaveTextContent(EVENT_ID);
+  expect(techCard).toHaveTextContent(TARGET_ID);
+  expect(techCard).toHaveTextContent(TRACE_ID);
+  expect(techCard).toHaveTextContent(ACTOR_ID);
+
+  fireEvent.click(within(techCard).getByRole("button", { name: "Sao chép Mã sự kiện" }));
+  expect(writeText).toHaveBeenCalledWith(EVENT_ID);
+
+  // Header action buttons: Copy correlation ID + Trace link.
+  fireEvent.click(screen.getByRole("button", { name: "Sao chép mã liên kết" }));
+  expect(writeText).toHaveBeenCalledWith(TRACE_ID);
+
+  const traceLink = screen.getByRole("link", { name: "Chuỗi truy vết" });
+  expect(traceLink.getAttribute("href")).toContain(`/audit/trace?`);
+  expect(traceLink.getAttribute("href")).toContain(`eventId=${EVENT_ID}`);
+
+  // Back link uses client router instead of full page reload.
+  const backLink = screen.getByRole("link", { name: "Danh sách nhật ký" });
+  fireEvent.click(backLink);
+  expect(routerMocks.back).toHaveBeenCalledTimes(1);
+});
+
+it("renders English labels and handles SYSTEM actor without leaking actor UUID", async () => {
+  vi.spyOn(api, "getAuditTraceEventDetail").mockResolvedValue({
+    id: EVENT_ID,
+    occurredAt: "2026-12-08T01:02:03Z",
+    actorType: "SYSTEM",
+    module: "identity",
+    action: "LOGIN_FAILED",
+    targetType: "USER",
+    targetId: TARGET_ID,
+    targetLabel: "student01",
+    outcome: "FAILURE",
+    traceId: TRACE_ID,
+  });
+  vi.spyOn(api, "listAuditEvents").mockResolvedValue({
+    items: [],
+    totalItems: 0,
+    totalPages: 0,
+    page: 0,
+    size: 100,
+  });
+
+  renderWithProviders(<Detail id={EVENT_ID} search="" />, { locale: "en", messages: en });
+
+  await screen.findByRole("heading", { level: 1, name: "Failed sign-in" });
+  const summaryCard = screen
+    .getByRole("heading", { level: 2, name: "Event summary" })
+    .closest("div")!;
+  expect(summaryCard).toHaveTextContent("Identity & Access");
+  expect(summaryCard).toHaveTextContent("System");
+  expect(summaryCard).toHaveTextContent("Account");
+  expect(summaryCard).toHaveTextContent("student01");
+  expect(summaryCard).toHaveTextContent("Failure");
+  expect(summaryCard).not.toHaveTextContent("LOGIN_FAILED");
+
+  // Direct open without SPA origin uses router.replace on Back.
+  fireEvent.click(screen.getByRole("link", { name: "Audit log" }));
+  expect(routerMocks.replace).toHaveBeenCalledWith(
+    expect.stringContaining(`/audit?`),
+  );
+  expect(routerMocks.replace).toHaveBeenCalledWith(
+    expect.stringContaining(`#event-${EVENT_ID}`),
+  );
+});

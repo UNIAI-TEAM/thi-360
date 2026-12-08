@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import vn.unicom.thi360.attempt.tracefeed.spi.IssuedAttemptFeed;
 import vn.unicom.thi360.attempt.tracefeed.spi.PublishedScoreFeed;
@@ -33,6 +34,33 @@ public class AuditChainReader {
     private final PublishedScoreFeed grades;
     private final RecordedTracePaths recorded;
     private final SourceTraceBranches sources;
+    private final AuditDisplayResolver display;
+
+    @Autowired
+    AuditChainReader(
+            DirectAuditReader audit,
+            DirectAuditStore store,
+            MoneyTraceFeed money,
+            CommittedUsageFeed usage,
+            IssuedAttemptFeed attempts,
+            PublishedScoreFeed grades,
+            GrantIssuanceEvidenceReader issuance,
+            WorkflowEvidenceReader workflow,
+            EventWorkflowBindingReader bindings,
+            Clock clock,
+            ClassroomLookupPort classes,
+            VisibleEventFileLinks fileLinks,
+            AuditDisplayResolver display) {
+        this.audit = audit;
+        this.store = store;
+        this.money = money;
+        this.attempts = attempts;
+        this.grades = grades;
+        this.recorded = new RecordedTracePaths(audit, store, money, usage, attempts, classes);
+        this.sources = new SourceTraceBranches(
+                money, store, usage, attempts, grades, issuance, workflow, bindings, fileLinks, clock);
+        this.display = display;
+    }
 
     AuditChainReader(
             DirectAuditReader audit,
@@ -47,14 +75,8 @@ public class AuditChainReader {
             Clock clock,
             ClassroomLookupPort classes,
             VisibleEventFileLinks fileLinks) {
-        this.audit = audit;
-        this.store = store;
-        this.money = money;
-        this.attempts = attempts;
-        this.grades = grades;
-        this.recorded = new RecordedTracePaths(audit, store, money, usage, attempts, classes);
-        this.sources = new SourceTraceBranches(
-                money, store, usage, attempts, grades, issuance, workflow, bindings, fileLinks, clock);
+        this(audit, store, money, usage, attempts, grades, issuance, workflow, bindings, clock, classes, fileLinks,
+                new AuditDisplayResolver(null, classes, money, usage, null));
     }
 
     public View read(
@@ -138,14 +160,15 @@ public class AuditChainReader {
             if (!correctionOrigin) return new Unavailable(NOT_APPLICABLE);
             return after == null ? refundCorrection(row, n, direction) : new Unavailable(RESTRICTED);
         }
-        if (requested != null) return branch(n, row, direction, requested, after, limit).view(n, money);
+        var viewer = audit.viewer();
+        if (requested != null) return branch(n, row, direction, requested, after, limit).view(n, money, display, viewer);
         var result = new ArrayList<View>();
         if (correctionOrigin) {
             var correction = refundCorrection(row, n, direction);
             if (correction instanceof Present) result.add(correction);
         }
         for (var target : targets(n.ref().kind(), direction)) {
-            View view = branch(n, row, direction, target, null, limit).view(n, money);
+            View view = branch(n, row, direction, target, null, limit).view(n, money, display, viewer);
             if (target == FILE && view instanceof Unavailable) continue;
             if (!(view instanceof Unavailable) || !result.contains(view)) result.add(view);
         }

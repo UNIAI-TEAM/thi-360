@@ -51,14 +51,16 @@ public class DirectAuditReader {
     private final AuditQueryService archivePolicy;
     private final MoneyTraceFeed money;
     private final SupportWorkflowSource workflow;
+    private final AuditDisplayResolver display;
 
     DirectAuditReader(DirectAuditStore store, AuditEventScope scope, AuditQueryService archivePolicy, MoneyTraceFeed money,
-                      SupportWorkflowSource workflow) {
+                      SupportWorkflowSource workflow, AuditDisplayResolver display) {
         this.store = store;
         this.scope = scope;
         this.archivePolicy = archivePolicy;
         this.money = money;
         this.workflow = workflow;
+        this.display = display;
     }
 
     @RequirePermission(Permissions.AUDIT_VIEW)
@@ -144,14 +146,15 @@ public class DirectAuditReader {
                 }
             }
         }
-        var legacyIds = selected.stream().filter(r -> filters.publishedList()
+        var resolved = display.resolve(selected, viewer);
+        var legacyIds = resolved.stream().filter(r -> filters.publishedList()
                         && AuditEventScope.kind(r) == AuditEventScope.Kind.LEGACY)
                 .map(AuditEventSummary::id).toList();
         var legacy = store.publishedFields(legacyIds, archive);
         UUID ticket = filters.publishedList() && "TICKET".equals(filters.direct().targetType())
                 ? AuditEventScope.exactUuid(filters.direct().targetId()) : null;
-        var pointers = ticket == null ? Map.<UUID,Map<String,Object>>of() : ticketEvidence(ticket, selected, archive, viewer);
-        var items = selected.stream().map(r -> legacy.containsKey(r.id())
+        var pointers = ticket == null ? Map.<UUID,Map<String,Object>>of() : ticketEvidence(ticket, resolved, archive, viewer);
+        var items = resolved.stream().map(r -> legacy.containsKey(r.id())
                 ? legacy.get(r.id()).with(r) : r.asListItem(pointers.get(r.id()))).toList();
         return PageResponse.from(new PageImpl<>(items, pageable, total));
     }
@@ -182,6 +185,10 @@ public class DirectAuditReader {
         return evidence;
     }
 
+    AuditEventScope.Viewer viewer() {
+        return scope.viewer();
+    }
+
     void requireDestination(vn.unicom.thi360.identity.spi.Permission permission) {
         if (!scope.viewer().has(permission)) throw new vn.unicom.thi360.shared.api.ForbiddenException();
     }
@@ -194,6 +201,6 @@ public class DirectAuditReader {
         if (!viewer.visible(row, null, viewer.bindings(List.of(row)))) {
             throw new NotFoundException(null);
         }
-        return row;
+        return display.resolveOne(row, viewer);
     }
 }

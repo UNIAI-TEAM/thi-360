@@ -48,8 +48,8 @@ function collectGroups(
 }
 
 /**
- * Dự phòng dễ đọc khi gặp mã kỹ thuật (hành động hoặc loại đối tượng) chưa có bản dịch,
- * tránh hiện nguyên mã IN_HOA_GẠCH_DƯỚI lên bảng.
+ * Readable fallback when a technical code (action, module, or target type) has no translation yet,
+ * avoiding raw ALL_CAPS_UNDERSCORE identifiers in the UI.
  */
 export function formatFallbackAuditCode(code: string): string {
   const cleaned = code
@@ -68,6 +68,96 @@ export function useAuditActionLabels(): Map<string, string> {
 export function useAuditTargetLabels(): Map<string, string> {
   const messages = useTranslations();
   return useMemo(() => collectGroups(messages, AUDIT_TARGET_MESSAGE_GROUPS, true), [messages]);
+}
+
+export function useAuditModuleLabels(): Map<string, string> {
+  const messages = useTranslations();
+  return useMemo(() => {
+    const labels = new Map<string, string>();
+    if (!messages.has("journal.modules")) return labels;
+    const raw = messages.raw("journal.modules") as Record<string, unknown>;
+    for (const [key, value] of Object.entries(raw)) {
+      if (typeof value === "string") {
+        labels.set(key.toLowerCase(), value);
+      }
+    }
+    return labels;
+  }, [messages]);
+}
+
+export function resolveAuditModuleLabel(
+  moduleCode: string | null | undefined,
+  labels: ReadonlyMap<string, string>,
+): string | null {
+  const trimmed = moduleCode?.trim();
+  if (!trimmed) return null;
+  return labels.get(trimmed.toLowerCase()) ?? formatFallbackAuditCode(trimmed);
+}
+
+export function useAuditTraceRelationTitles(): Map<string, string> {
+  const messages = useTranslations();
+  return useMemo(() => {
+    const labels = new Map<string, string>();
+    if (!messages.has("journal.traceRelationTitles")) return labels;
+    const raw = messages.raw("journal.traceRelationTitles") as Record<string, unknown>;
+    for (const [key, value] of Object.entries(raw)) {
+      if (typeof value === "string") {
+        labels.set(key.toUpperCase(), value);
+      }
+    }
+    return labels;
+  }, [messages]);
+}
+
+export function useAuditTraceRelationDescriptions(): Map<string, string> {
+  const messages = useTranslations();
+  return useMemo(() => {
+    const labels = new Map<string, string>();
+    if (!messages.has("journal.traceRelations")) return labels;
+    const raw = messages.raw("journal.traceRelations") as Record<string, unknown>;
+    for (const [key, value] of Object.entries(raw)) {
+      if (typeof value === "string") {
+        labels.set(key.toUpperCase(), value);
+      }
+    }
+    return labels;
+  }, [messages]);
+}
+
+export function resolveTraceRelationTitle(
+  relation: string | null | undefined,
+  destKind: string | null | undefined,
+  relationTitles: ReadonlyMap<string, string>,
+  actionLabels: ReadonlyMap<string, string>,
+  targetLabels: ReadonlyMap<string, string>,
+): string {
+  const trimmed = relation?.trim();
+  if (trimmed) {
+    const upper = trimmed.toUpperCase();
+    return (
+      relationTitles.get(upper) ??
+      actionLabels.get(trimmed) ??
+      actionLabels.get(upper) ??
+      formatFallbackAuditCode(trimmed)
+    );
+  }
+  return resolveAuditTargetTypeLabel(destKind, targetLabels) ?? "";
+}
+
+export function resolveTraceRelationDescription(
+  relation: string | null | undefined,
+  destKind: string | null | undefined,
+  descriptions: ReadonlyMap<string, string>,
+): string | null {
+  const trimmed = relation?.trim();
+  if (!trimmed) return null;
+  const upperRelation = trimmed.toUpperCase();
+  const upperKind = destKind?.trim().toUpperCase();
+  if (upperKind) {
+    const specific = descriptions.get(`${upperRelation}_TO_${upperKind}`);
+    if (specific) return specific;
+  }
+  return descriptions.get(upperRelation) ?? null;
 }
 
 export function resolveAuditActionLabel(

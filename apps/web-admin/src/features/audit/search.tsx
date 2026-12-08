@@ -21,7 +21,7 @@ import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import { FilterInput, QuerySelect, formQuery } from "@/components/list-filter/filter-fields";
 import { useRouter } from "next/navigation";
 import { FILTER_FORM } from "@/features/users/components/list-filters";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserApiClient } from "@/lib/api/client";
 import {
   resolveAuditActionLabel,
@@ -32,7 +32,7 @@ import {
   useAuditTargetLabels,
 } from "@/lib/audit-labels";
 import { apiQuery, fields, readFilters, listParams } from "./query";
-import { Gate, Notice, auditOptions } from "./shared";
+import { Gate, Notice, auditOptions, recordAuditNavigation } from "./shared";
 import { useReturnPath } from "./return-link";
 import { getErrorStatus } from "@/lib/api/query-client";
 import { EventTime } from "./event-time";
@@ -48,28 +48,43 @@ function eventHref(id: string, query: string): string {
   return "/audit/events/" + encodeURIComponent(id) + "?" + query;
 }
 
+function rememberRowSelection(scope: string, rowId: string) {
+  const id = "event-" + rowId;
+  history.replaceState(
+    { ...history.state, journalRow: { scope, id } },
+    "",
+    location.pathname + location.search + "#" + encodeURIComponent(id),
+  );
+}
+
 function EventLink({
   row,
   query,
   scope,
   label,
   cardTitle = false,
+  onNavigate,
 }: {
   row: EventRow;
   query: string;
   scope: string;
   label: string;
   cardTitle?: boolean;
+  onNavigate: (href: string, row: EventRow) => void;
 }) {
   const ref = useRef<HTMLAnchorElement>(null);
   const id = "event-" + row.id;
+  const href = eventHref(row.id, query);
   useEffect(() => {
     const selected = history.state?.journalRow;
     const target = selected?.scope === scope ? selected.id : location.hash.slice(1);
-    if (target === id && document.activeElement === document.body) ref.current?.focus();
+    if (target === id && (document.activeElement === document.body || document.activeElement === null)) {
+      ref.current?.focus();
+      ref.current?.scrollIntoView?.({ block: "nearest" });
+    }
   }, [id, scope]);
   return (
-    <a
+    <Link
       ref={ref}
       id={id}
       className={cn(
@@ -78,11 +93,16 @@ function EventLink({
           : "rounded-sm font-medium wrap-anywhere text-primary-text hover:underline",
         focusRing,
       )}
-      href={eventHref(row.id, query)}
-      onClick={() => history.replaceState({ ...history.state, journalRow: { scope, id } }, "")}
+      href={href}
+      onClick={(e) => {
+        if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+          e.preventDefault();
+          onNavigate(href, row);
+        }
+      }}
     >
       {cardTitle ? <span className="line-clamp-2">{label}</span> : label}
-    </a>
+    </Link>
   );
 }
 
@@ -103,6 +123,7 @@ function EventRows({
 }) {
   const t = useTranslations("journal");
   const rootMessages = useTranslations();
+  const router = useRouter();
   const actionLabels = useAuditActionLabels();
   const targetLabels = useAuditTargetLabels();
   const bulkChanges = useMemo(
@@ -111,6 +132,15 @@ function EventRows({
         ? (rootMessages.raw("opsDashboard.bulkChanges") as Record<string, string>)
         : undefined,
     [rootMessages],
+  );
+
+  const openEvent = useCallback(
+    (href: string, row: EventRow) => {
+      rememberRowSelection(scope, row.id);
+      recordAuditNavigation(href);
+      router.push(href);
+    },
+    [router, scope],
   );
 
   const columns = useMemo<TableProps<EventRow>["columns"]>(
@@ -153,6 +183,7 @@ function EventRows({
               query={query}
               scope={scope}
               label={resolveAuditActionLabel(row.original.action, actionLabels)}
+              onNavigate={openEvent}
             />
           </div>
         ),
@@ -195,7 +226,7 @@ function EventRows({
         ),
       },
     ],
-    [actionLabels, bulkChanges, query, scope, t, targetLabels],
+    [actionLabels, bulkChanges, openEvent, query, scope, t, targetLabels],
   );
 
   return (
@@ -205,6 +236,7 @@ function EventRows({
       data={items}
       getRowId={(row) => row.id}
       rowHref={(row) => eventHref(row.id, query)}
+      onRowNavigate={openEvent}
       loading={loading}
       loadingRows={loadingRows}
       refreshing={refreshing}
@@ -242,6 +274,7 @@ function EventRows({
                   scope={scope}
                   label={resolveAuditActionLabel(row.action, actionLabels)}
                   cardTitle
+                  onNavigate={openEvent}
                 />
               }
               caption={<EventTime value={row.occurredAt} />}
@@ -305,7 +338,11 @@ function Results({ scope, search }: { scope: string; search: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-5">
       {source ? (
-        <DetailHeader title={t("title")} back={{ href: source, label: t("back") }} />
+        <DetailHeader
+          title={t("title")}
+          back={{ href: source, label: t("back") }}
+          linkComponent={Link}
+        />
       ) : (
         <PageHeader title={t("title")} />
       )}
@@ -435,12 +472,12 @@ function Results({ scope, search }: { scope: string; search: string }) {
               <nav aria-label={t("title")} className="flex items-center gap-2">
                 {hasPrev && (
                   <Button asChild variant="secondary" size="sm">
-                    <a href={pageHref(result.data.page - 1)}>{t("prev")}</a>
+                    <Link href={pageHref(result.data.page - 1)} scroll={false}>{t("prev")}</Link>
                   </Button>
                 )}
                 {hasNext && (
                   <Button asChild variant="secondary" size="sm">
-                    <a href={pageHref(result.data.page + 1)}>{t("next")}</a>
+                    <Link href={pageHref(result.data.page + 1)} scroll={false}>{t("next")}</Link>
                   </Button>
                 )}
               </nav>

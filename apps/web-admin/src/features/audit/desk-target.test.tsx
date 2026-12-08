@@ -3,15 +3,23 @@ import { NextIntlClientProvider } from "next-intl";
 import enMessages from "@/messages/en.json";
 import type { ReactElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { it, expect, vi } from "vitest";
+import { afterEach, it, expect, vi } from "vitest";
 import { Search } from "./search";
-import { rememberEventReturn, useReturnPath } from "./return-link";
-import { Back } from "./shared";
+import { useReturnPath } from "./return-link";
+import { Back, clearAuditNavigationHistory, recordAuditNavigation } from "./shared";
 import { SESSION_QUERY_KEY } from "@/features/session/api";
-import { act } from "@testing-library/react";
-import { fireEvent } from "@testing-library/react";
-const mocks = vi.hoisted(() => ({ list: vi.fn(), session: vi.fn(), push: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
+import { act, fireEvent } from "@testing-library/react";
+
+const mocks = vi.hoisted(() => ({
+  list: vi.fn(),
+  session: vi.fn(),
+  push: vi.fn(),
+  replace: vi.fn(),
+  back: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: mocks.push, replace: mocks.replace, back: mocks.back }),
+}));
 vi.mock("@thi360/api-client", async (importActual) => ({
   ...(await importActual<typeof import("@thi360/api-client")>()),
   listAuditEvents: mocks.list,
@@ -20,9 +28,26 @@ vi.mock("@/features/session/api", () => ({
   SESSION_QUERY_KEY: ["session", "me"],
   loadSession: mocks.session,
 }));
-function render(view:ReactElement) {
-  return renderDOM(<NextIntlClientProvider locale="en" messages={enMessages} timeZone="Asia/Ho_Chi_Minh">{view}</NextIntlClientProvider>);
+
+afterEach(() => {
+  mocks.push.mockReset();
+  mocks.replace.mockReset();
+  mocks.back.mockReset();
+  clearAuditNavigationHistory();
+  history.replaceState(null, "", "/");
+  sessionStorage.clear();
+});
+
+function render(view: ReactElement) {
+  return renderDOM(view, {
+    wrapper: ({ children }) => (
+      <NextIntlClientProvider locale="en" messages={enMessages} timeZone="Asia/Ho_Chi_Minh">
+        {children}
+      </NextIntlClientProvider>
+    ),
+  });
 }
+
 it("keeps a rejected account filter editable", async () => {
   mocks.session.mockResolvedValue({
     id: "viewer",
@@ -41,6 +66,7 @@ it("keeps a rejected account filter editable", async () => {
   expect(field).toHaveValue("corrected");
   expect(screen.getByRole("button", { name: "Search" })).toBeEnabled();
 });
+
 it("carries a verified source through pagination and GET form submission", async () => {
   const source = "/questions/q1/versions",
     search = new URLSearchParams({
@@ -69,9 +95,7 @@ it("carries a verified source through pagination and GET form submission", async
     );
   const first = draw(search.toString());
   const next = new URL(
-    (await screen.findByRole("link", { name: "Next page" })).getAttribute(
-      "href",
-    )!,
+    (await screen.findByRole("link", { name: "Next page" })).getAttribute("href")!,
     location.origin,
   );
   expect(next.searchParams.get("returnTo")).toBe(source);
@@ -79,13 +103,8 @@ it("carries a verified source through pagination and GET form submission", async
   history.replaceState(null, "", next.pathname + next.search);
   ref.mockReturnValue(location.origin + "/audit?" + search);
   const second = draw(next.searchParams.toString());
-  expect(await screen.findByRole("link", { name: "Back" })).toHaveAttribute(
-    "href",
-    source,
-  );
-  expect(
-    new FormData(second.container.querySelector("form")!).get("returnTo"),
-  ).toBe(source);
+  expect(await screen.findByRole("link", { name: "Back" })).toHaveAttribute("href", source);
+  expect(new FormData(second.container.querySelector("form")!).get("returnTo")).toBe(source);
   // Find navigates on the client (no full page load) and drops empty fields from the URL.
   mocks.push.mockClear();
   fireEvent.submit(second.container.querySelector("form")!);
@@ -95,9 +114,8 @@ it("carries a verified source through pagination and GET form submission", async
   expect(pushed.searchParams.get("returnTo")).toBe(source);
   expect([...pushed.searchParams.values()].every((value) => value !== "")).toBe(true);
   ref.mockRestore();
-  history.replaceState(null, "", "/");
-  sessionStorage.clear();
 });
+
 it("opens exact DESK filters and discards visible rows and total on live permission loss", async () => {
   const client = new QueryClient(),
     user = { id: "viewer", permissions: ["AUDIT.VIEW"] };
@@ -134,56 +152,63 @@ it("opens exact DESK filters and discards visible rows and total on live permiss
   expect(screen.queryByText(/Direct events:/)).toBeNull();
 });
 
-it("restores only the verified source of a reloaded event row for the same viewer", () => {
+it("keeps verified return source in history.state only for the same viewer", () => {
   const path = "/orders/QA01";
   const list = new URL("/audit?orderCode=QA01&page=2&returnTo=%2Forders%2FQA01", location.origin);
-  const target = new URL(list);
-  target.hash = "event-123";
-  const event = new URL("/audit/events/123?orderCode=QA01&page=2", location.origin);
   const ref = vi.spyOn(document, "referrer", "get");
   function Return({ viewer }: { viewer: string }) {
     const href = useReturnPath(path, viewer);
     return href && <a href={href}>Return to source</a>;
   }
   try {
-    sessionStorage.clear();
     history.replaceState(null, "", list.href);
     ref.mockReturnValue(location.origin + path);
     const initial = renderDOM(<Return viewer="A" />);
     expect(screen.getByRole("link")).toHaveAttribute("href", path);
     initial.unmount();
 
-    history.replaceState(null, "", event.href);
-    ref.mockReturnValue(list.href);
-    rememberEventReturn(list, target);
-    history.replaceState(null, "", target.href);
-    ref.mockReturnValue(event.href);
+    // Returning via client router preserves history.state.journalSource for viewer A only.
+    ref.mockReturnValue("");
     const restored = renderDOM(<Return viewer="B" />);
     expect(screen.queryByRole("link")).toBeNull();
     restored.rerender(<Return viewer="A" />);
     expect(screen.getByRole("link")).toHaveAttribute("href", path);
     restored.unmount();
-
-    // Even an identical query and event referrer cannot replay the consumed handoff.
-    history.replaceState(null, "", target.href);
-    renderDOM(<Return viewer="A" />);
-    expect(screen.queryByRole("link")).toBeNull();
   } finally {
     ref.mockRestore();
-    history.replaceState(null, "", "/");
-    sessionStorage.clear();
   }
 });
 
+it("uses router.back and router.replace instead of window.location when navigating back", () => {
+  // SPA navigation from /audit -> /audit/events/e1 returns via router.back().
+  history.replaceState(null, "", "/audit?action=LOGIN");
+  recordAuditNavigation("/audit/events/e1?action=LOGIN");
+  history.replaceState(null, "", "/audit/events/e1?action=LOGIN");
+  const view = render(<Back href="/audit?action=LOGIN#event-e1" />);
+  fireEvent.click(screen.getByRole("link", { name: "Back" }));
+  expect(mocks.back).toHaveBeenCalledTimes(1);
+  expect(mocks.replace).not.toHaveBeenCalled();
+
+  // Direct open without SPA origin or matching referrer falls back to router.replace().
+  mocks.back.mockReset();
+  view.rerender(<Back href="/audit?action=LOGIN#event-e1" />);
+  fireEvent.click(screen.getByRole("link", { name: "Back" }));
+  expect(mocks.replace).toHaveBeenCalledWith("/audit?action=LOGIN#event-e1");
+  expect(mocks.back).not.toHaveBeenCalled();
+});
+
 it("leaves Escape to an open menu, dialog or form field instead of navigating back", () => {
-  const ref = vi.spyOn(document, "referrer", "get").mockReturnValue(location.origin + "/audit/trace?eventId=e1");
-  const back = vi.spyOn(history, "back").mockImplementation(() => {});
+  const ref = vi
+    .spyOn(document, "referrer", "get")
+    .mockReturnValue(location.origin + "/audit/trace?eventId=e1");
   const handled = (e: KeyboardEvent) => e.preventDefault();
   try {
     render(
       <>
         <Back href="/audit/events/e1" />
-        <div role="menu"><button type="button">Menu item</button></div>
+        <div role="menu">
+          <button type="button">Menu item</button>
+        </div>
         <input aria-label="Filter" />
       </>,
     );
@@ -192,12 +217,11 @@ it("leaves Escape to an open menu, dialog or form field instead of navigating ba
     document.addEventListener("keydown", handled, { capture: true });
     fireEvent.keyDown(document.body, { key: "Escape" });
     document.removeEventListener("keydown", handled, { capture: true });
-    expect(back).not.toHaveBeenCalled();
+    expect(mocks.back).not.toHaveBeenCalled();
 
     fireEvent.keyDown(document.body, { key: "Escape" });
-    expect(back).toHaveBeenCalledTimes(1);
+    expect(mocks.back).toHaveBeenCalledTimes(1);
   } finally {
-    back.mockRestore();
     ref.mockRestore();
   }
 });
