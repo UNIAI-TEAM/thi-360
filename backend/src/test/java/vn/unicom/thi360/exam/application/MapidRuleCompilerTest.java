@@ -194,6 +194,36 @@ class MapidRuleCompilerTest {
     }
 
     @Test
+    void flexibleSetUsesChildCountDenominatorForPercentRules() {
+        // V-ACT Math: 12 single + 18 flexible-set children = 30 MAPID units; 10% = 3, 50% of flexible set = 9.
+        var single = new QuestionBlock("g1", "Single", QuestionType.SINGLE_CHOICE, 12, null, null, null, null, null,
+                null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                List.of(), null);
+        var flex = new QuestionBlock("g2", "Flex", QuestionType.QUESTION_SET, 18, null, null, null, null, null,
+                null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                List.of(), null);
+        ExamSection vactMath = new ExamSection("s", "TOAN", 30, null, null, null, null, List.of(single, flex),
+                List.of(), null, MapidMode.MATRIX, List.of(
+                        count("subj", null, MapidComparator.AT_LEAST, null, "10", A),
+                        count("flexRow", "g2", MapidComparator.EXACT, null, "50", B),
+                        kind("setKind", MapidRuleType.COUNT, MapidQuestionKind.SET, MapidComparator.AT_LEAST, null, "50", C)));
+        var compiled = MapidRuleCompiler.compile(vactMath);
+        assertThat(compiled.effectiveSection().topicQuotas()).satisfiesExactly(
+                q -> {
+                    assertThat(q.id()).isEqualTo("subj");
+                    assertThat(q.count()).isEqualTo(3);
+                },
+                q -> {
+                    assertThat(q.id()).isEqualTo("setKind");
+                    assertThat(q.count()).isEqualTo(9);
+                    assertThat(q.groupIds()).containsExactly("g2");
+                });
+        assertThat(block(compiled.effectiveSection(), "g2").topicQuotas()).singleElement()
+                .satisfies(q -> assertThat(q.count()).isEqualTo(9));
+        assertThat(compiled.caps()).containsExactly(new Cap("flexRow", Cap.Scope.GROUP, "g2", List.of(B), 9));
+    }
+
+    @Test
     void percentWinsOverCountAndMissingDenominatorGivesZero() {
         var compiled = MapidRuleCompiler.compile(section(MapidMode.MATRIX, List.of(
                 count("c1", null, MapidComparator.AT_LEAST, 7, "10", A))));

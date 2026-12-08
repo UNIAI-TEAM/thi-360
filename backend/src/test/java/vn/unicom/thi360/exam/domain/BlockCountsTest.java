@@ -76,16 +76,37 @@ class BlockCountsTest {
         assertThat(BlockCounts.mapidUnits(withCloze, remainder)).isEqualTo(15);
         assertThat(BlockCounts.mapidUnits(withCloze)).isEqualTo(17);
 
-        QuestionBlock flexible = set(null, null, null, null);
-        ExamSection withFlexible = new ExamSection("s3", "VAN", 20, null, null, null, null, List.of(single, flexible));
-        assertThat(BlockCounts.mapidUnits(withFlexible, flexible)).isNull();
-        assertThat(BlockCounts.mapidUnits(withFlexible)).isNull();
-        assertThat(BlockCounts.mapidMaxUnits(withFlexible, null)).isEqualTo(20);
+        // Flexible set (V-ACT Math: 12 single + 18 flexible set children) counts by child question, not null.
+        QuestionBlock vactSingle = row("sc", 12, null);
+        QuestionBlock vactFlexible = new QuestionBlock("flex", null, QuestionType.QUESTION_SET, 18, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null);
+        ExamSection vactMath = new ExamSection("s3", "TOAN", 30, null, null, null, null,
+                List.of(vactSingle, vactFlexible));
+        assertThat(BlockCounts.mapidUnits(vactMath, vactFlexible)).isEqualTo(18);
+        assertThat(BlockCounts.mapidUnits(vactMath)).isEqualTo(30);
+        assertThat(BlockCounts.mapidMaxUnits(vactMath, null)).isEqualTo(30);
 
+        // Variable-ranged set (min != max) also counts by child question.
+        QuestionBlock variableRange = set(null, null, new CountRange(2, 4), new CountRange(3, 6));
+        ExamSection withVarRange = new ExamSection("s3b", "TOAN", 20, null, null, null, null,
+                List.of(row("sc2", 8, null), variableRange));
+        assertThat(BlockCounts.mapidUnits(withVarRange, variableRange)).isEqualTo(12);
+        assertThat(BlockCounts.mapidUnits(withVarRange)).isEqualTo(20);
+
+        // Fixed-count ranged set (min == max) counts 1 per set.
         QuestionBlock fixedRange = set(null, null, new CountRange(2, 2), new CountRange(3, 5));
         ExamSection withFixedRange = new ExamSection("s4", "TOAN", 20, null, null, null, null, List.of(fixedRange));
         assertThat(BlockCounts.mapidUnits(withFixedRange, fixedRange)).isEqualTo(2);
         assertThat(BlockCounts.mapidUnits(withFixedRange)).isEqualTo(10);
+
+        // Incomplete fixed set returns null for exact mapidUnits, while mapidMaxUnits stays safe.
+        QuestionBlock incompleteFixed = set(2, null, null, null);
+        ExamSection withIncomplete = new ExamSection("s4b", "TOAN", 20, null, null, null, null,
+                List.of(incompleteFixed));
+        assertThat(BlockCounts.mapidUnits(withIncomplete, incompleteFixed)).isNull();
+        assertThat(BlockCounts.mapidUnits(withIncomplete)).isNull();
+        assertThat(BlockCounts.mapidMaxUnits(withIncomplete, null)).isEqualTo(20);
 
         ExamSection choice = new ExamSection("s5", "LY", null, null, null, null, null, List.of(fixedSet));
         assertThat(BlockCounts.mapidUnits(choice)).isNull();

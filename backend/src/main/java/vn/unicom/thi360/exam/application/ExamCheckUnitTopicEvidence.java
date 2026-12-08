@@ -64,11 +64,12 @@ final class ExamCheckUnitTopicEvidence {
             if (!clock.instant().isBefore(deadline)) return false;
             var pool = candidates.candidatesFor(group);
             if (pool.size() > maxCandidates || !clock.instant().isBefore(deadline)) return false;
+            boolean perSet = quota.mapid() && group.countsMapidPerSet();
             for (var candidate : pool) {
                 for (var unit : candidate.units()) {
                     if (matches(quota, unit)) {
                         upperBound++;
-                        if (quota.mapid()) break;
+                        if (perSet) break;
                     }
                 }
             }

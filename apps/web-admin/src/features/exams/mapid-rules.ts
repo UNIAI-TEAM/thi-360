@@ -5,7 +5,7 @@ import { setMapidUnitCount, subjectMapidUnits, subjectMaxMapidUnits } from "./ma
 import { isSetBlock } from "./matrix";
 import { configuredCount, configuredSets, resolveCounts } from "./row-counts";
 
-export { setMapidUnitCount, subjectMapidUnits, subjectMaxMapidUnits };
+export { subjectMapidUnits, subjectMaxMapidUnits };
 import { subjectFormFor } from "./subject-forms/registry";
 import { effectiveScope } from "./subject-matrix";
 import type {
@@ -178,8 +178,8 @@ export function mapidViewMode(section: ExamSection): MapidMode | null {
 }
 
 /**
- * Số đơn vị MAPID của một nhóm trong môn (UNI-1790): nhóm câu chùm tính theo số chùm (mỗi chùm = 1 câu),
- * nhóm câu đơn tính theo số cố định, tỷ lệ đã giải hoặc phần còn lại.
+ * Số đơn vị MAPID của một nhóm trong môn (UNI-1790): nhóm câu chùm có số chùm cố định tính theo số chùm (mỗi chùm = 1 câu),
+ * chùm linh hoạt hoặc khoảng biến thiên đếm theo số câu con, nhóm câu đơn tính theo số cố định, tỷ lệ đã giải hoặc phần còn lại.
  */
 function unitsInSection(section: Pick<ExamSection, "questionCount" | "blocks">, block: QuestionBlock): number | null {
   if (isSetBlock(block)) return setMapidUnitCount(block);

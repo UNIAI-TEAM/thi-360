@@ -607,6 +607,43 @@ class ExamMapidRulesIT extends AbstractIntegrationTest {
                 .andExpect(status().isUnprocessableEntity());
     }
 
+    /** UNI-1790 (08/12): flexible set (e.g. V-ACT Math) counts MAPID by child question and supports percent rules. */
+    @Test
+    void aFlexibleSetCountsMapidByChildAndSupportsPercentRulesAcrossCheckAndPreview() throws Exception {
+        arrange();
+        for (int i = 0; i < 6; i++) {
+            single("SINGLE_CHOICE", nodes.get(0));
+            single("SINGLE_CHOICE", nodes.get(1));
+        }
+        for (int i = 0; i < 3; i++) {
+            set(List.of(nodes.get(0)), List.of(nodes.get(0)), List.of(nodes.get(0)));
+            set(List.of(nodes.get(1)), List.of(nodes.get(1)), List.of(nodes.get(1)));
+        }
+        // 4 singles + 6 flexible-set children = 10 questions on paper, 10 MAPID units; 40% = 4, 50% of 6 = 3.
+        String flexBlock = block("g2", "QUESTION_SET", 6);
+        String subjPercent = "{\"id\":\"subj\",\"type\":\"COUNT\",\"nodeIds\":[\"" + a()
+                + "\"],\"comparator\":\"EXACT\",\"percent\":40}";
+        String flexPercent = "{\"id\":\"flex\",\"type\":\"COUNT\",\"groupId\":\"g2\",\"nodeIds\":[\"" + a()
+                + "\"],\"comparator\":\"EXACT\",\"percent\":50}";
+        UUID exam = exam(section(10, "MATRIX", "[" + subjPercent + "," + flexPercent + "]",
+                block("g1", "SINGLE_CHOICE", 4), flexBlock));
+        assertValid(check(exam));
+        for (int seed = 1; seed <= 3; seed++) {
+            JsonNode response = previewResponse(exam, seed);
+            JsonNode paper = response.path("paper");
+            assertThat(questionIds(paper)).hasSize(10);
+            assertThat(blockQuestionIds(paper, "g1")).hasSize(4);
+            assertThat(blockQuestionIds(paper, "g2")).hasSize(6);
+            // 1 single with A + 1 set of 3 children with A = 4 child questions total, 3 in g2.
+            assertThat(carriers(blockQuestionIds(paper, "g1"), nodes.get(0))).isEqualTo(1);
+            assertThat(carriers(blockQuestionIds(paper, "g2"), nodes.get(0))).isEqualTo(3);
+            assertThat(compliance(response, "MAPID:subj").path("required").asInt()).isEqualTo(4);
+            assertThat(compliance(response, "MAPID:subj").path("actual").asInt()).isEqualTo(4);
+            assertThat(compliance(response, "MAPID:flex").path("required").asInt()).isEqualTo(3);
+            assertThat(compliance(response, "MAPID:flex").path("actual").asInt()).isEqualTo(3);
+        }
+    }
+
     /** The sections of a chosen option and the reference quotas of a template without a MAPID work with a mode. */
     @Test
     void optionSectionsAndUnmappedReferenceQuotasWorkWithAMode() throws Exception {

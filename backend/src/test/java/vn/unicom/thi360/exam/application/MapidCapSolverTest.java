@@ -164,6 +164,42 @@ class MapidCapSolverTest {
     }
 
     @Test
+    void flexibleSetAndVariableRangedSetCountMapidByChildQuestion() {
+        // V-ACT Math flexible set: a 3-child set with [A, A, B] contributes 2 for A and 1 for B (per child, not 1/set).
+        add(QuestionType.QUESTION_SET, set("flexAB", List.of(A), List.of(A), List.of(B)));
+        add(QuestionType.QUESTION_SET, set("flexFree", List.of(), List.of(), List.of()));
+        var flexBlock = new QuestionBlock("gFlex", "gFlex", QuestionType.QUESTION_SET, 3, null, null, null, null, null,
+                null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                List.of(), null);
+        ExamSection flexExact = section(3, List.of(flexBlock),
+                exact("exactA", null, 2, A),
+                exact("exactB", null, 1, B));
+        PathResult flexResult = solve(flexExact, SolveMode.check());
+        assertThat(flexResult.status()).isEqualTo(SolveStatus.VALID);
+        assertThat(picked(flexResult, "gFlex")).containsExactly("flexAB");
+        // EXACT 1 for A cannot accept flexAB (2 children carry A) and cannot be met by flexFree (0 children).
+        ExamSection flexCapExceeded = section(3, List.of(flexBlock), exact("capA", null, 1, A));
+        assertThat(solve(flexCapExceeded, SolveMode.check()).status()).isEqualTo(SolveStatus.INVALID);
+
+        // Variable-ranged set (minSets != maxSets) counts by child; fixed-ranged set (minSets == maxSets) counts 1/set.
+        var varRanged = new QuestionBlock("gVar", "gVar", QuestionType.QUESTION_SET, 3, null, null, null, null, null,
+                null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                List.of(), null, null, new vn.unicom.thi360.exam.domain.CountRange(1, 2),
+                new vn.unicom.thi360.exam.domain.CountRange(1, 3), null, null);
+        assertThat(solve(section(3, List.of(varRanged), exact("exactA", null, 2, A)), SolveMode.check()).status())
+                .isEqualTo(SolveStatus.VALID);
+
+        var fixedRanged = new QuestionBlock("gFixR", "gFixR", QuestionType.QUESTION_SET, 3, null, null, null, null,
+                null, null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                List.of(), null, null, new vn.unicom.thi360.exam.domain.CountRange(1, 1),
+                new vn.unicom.thi360.exam.domain.CountRange(1, 3), null, null);
+        assertThat(solve(section(3, List.of(fixedRanged), exact("exactA", null, 1, A)), SolveMode.check()).status())
+                .isEqualTo(SolveStatus.VALID);
+        assertThat(solve(section(3, List.of(fixedRanged), exact("exactA", null, 2, A)), SolveMode.check()).status())
+                .isEqualTo(SolveStatus.INVALID);
+    }
+
+    @Test
     void questionKindRulesBoundOnlyTheBlocksOfTheirKind() {
         // uniworkos UNI-1770 + UNI-1790: g1 holds the single questions, g2 the one set; A is exact 2 among the singles
         // and exact 0 (or exact 1) among the sets (1 set = 1 unit), while the subject as a whole has no bound.

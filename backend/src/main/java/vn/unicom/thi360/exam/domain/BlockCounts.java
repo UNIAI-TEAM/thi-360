@@ -118,9 +118,9 @@ public final class BlockCounts {
     }
 
     /**
-     * Exact MAPID unit count of a set block (UNI-1790): each question set or cloze counts as 1 unit, not by its child
-     * count. Fixed sets return {@code setCount}; ranged sets with {@code min == max} return that count; flexible or
-     * variable-ranged sets have an undetermined set count and return null.
+     * Exact set count for a set block whose set count is fixed up front (UNI-1790): {@code setCount} for a complete
+     * fixed set ({@code setCount x setSize}), {@code setCountRange.min} for a ranged set with {@code min == max}, or
+     * null for flexible sets, variable-ranged sets ({@code min != max}), and incomplete fixed sets.
      */
     private static Integer setUnitCount(QuestionBlock block) {
         if (block.setCount() != null || block.setSize() != null) {
@@ -134,8 +134,9 @@ public final class BlockCounts {
     }
 
     /**
-     * MAPID units of one block (UNI-1790): 0 when omitted; for a set block ({@code QUESTION_SET}/{@code CLOZE}), the
-     * number of sets (1 per set, null if undetermined); for a single-question block, its resolved question count.
+     * MAPID units of one block (UNI-1790): 0 when omitted; for a fixed-count set block ({@code setCount x setSize} or
+     * {@code setCountRange} with {@code min == max}), the number of sets (1 per set); for a flexible or variable-ranged
+     * set block, its configured child question count; for a single-question block, its resolved question count.
      */
     public static Integer mapidUnits(ExamSection section, QuestionBlock block) {
         return mapidUnits(section, block, resolve(section, null));
@@ -145,14 +146,18 @@ public final class BlockCounts {
     public static Integer mapidUnits(ExamSection section, QuestionBlock block, ResolvedCounts resolved) {
         if (block == null) return null;
         if (Boolean.TRUE.equals(block.omitted())) return 0;
-        if (isSet(block)) return setUnitCount(block);
+        if (isSet(block)) {
+            Integer fixedSets = setUnitCount(block);
+            return fixedSets != null ? fixedSets : configured(block);
+        }
         return resolved.of(block.id());
     }
 
     /**
      * MAPID units of the whole section (UNI-1790): section question count minus the extra child questions of each
-     * non-omitted set block ({@code children - sets}), so every set counts as 1 unit. Returns null when the section
-     * count is unknown, any non-omitted set block has an undetermined set count, or the difference is negative.
+     * non-omitted fixed-count set block ({@code children - sets}), so every fixed set counts as 1 unit while flexible
+     * and variable-ranged sets keep counting by child question (0 excess). Returns null when the section count is
+     * unknown, any non-omitted fixed-count set block is incomplete, or the difference is negative.
      */
     public static Integer mapidUnits(ExamSection section) {
         return mapidUnits(section, (Integer) null);
@@ -165,8 +170,12 @@ public final class BlockCounts {
         for (QuestionBlock block : section.blocks()) {
             if (block == null || Boolean.TRUE.equals(block.omitted()) || !isSet(block)) continue;
             Integer sets = setUnitCount(block);
+            if (sets == null) {
+                if (setForm(block) == SetForm.FIXED) return null;
+                continue;
+            }
             Integer children = configured(block);
-            if (sets == null || children == null) return null;
+            if (children == null) return null;
             excess += (long) children - sets;
         }
         long units = total - excess;
@@ -175,8 +184,8 @@ public final class BlockCounts {
 
     /**
      * Safe upper bound on MAPID units of a section for save-time validation (UNI-1790): subtracts the extra child
-     * questions of known fixed/exact-ranged sets without rejecting sections that contain flexible sets or drafts whose
-     * blocks temporarily exceed {@code total}.
+     * questions of known fixed/exact-ranged sets, keeps flexible and variable-ranged sets counted by child, and does
+     * not reject drafts whose blocks temporarily exceed {@code total} or are incomplete.
      */
     public static Integer mapidMaxUnits(ExamSection section, Integer choiceUnits) {
         Integer total = section.questionCount() != null ? section.questionCount() : choiceUnits;

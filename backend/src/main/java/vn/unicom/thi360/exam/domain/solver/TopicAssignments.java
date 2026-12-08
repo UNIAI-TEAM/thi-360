@@ -60,16 +60,20 @@ final class TopicAssignments {
         List<TopicQuota> own = group.slotParent() == null ? group.topicQuotas() : group.slotParent().topicQuotas();
         StringBuilder signature = new StringBuilder();
         signature.append(section.sectionId()).append('@').append(id);
-        // MAPID rules (UNI-1790) count each candidate (single or set) as 1 unit; legacy quotas stay per child unit.
-        signature.append('|');
-        for (TopicQuota quota : sectionQuotas) if (quota.mapid()) signature.append(matchesCandidate(quota, id, candidate) ? '1' : '0');
-        signature.append('/');
-        for (TopicQuota quota : own) if (quota.mapid()) signature.append(matchesCandidate(quota, id, candidate) ? '1' : '0');
+        // MAPID rules (UNI-1790) count fixed-count sets (and single-unit singles) per candidate; flexible and
+        // variable-ranged sets count per child unit, as do legacy quotas.
+        boolean mapidPerCandidate = group.kind() == GroupQuota.GroupKind.SINGLE || group.countsMapidPerSet();
+        if (mapidPerCandidate) {
+            signature.append('|');
+            for (TopicQuota quota : sectionQuotas) if (quota.mapid()) signature.append(matchesCandidate(quota, id, candidate) ? '1' : '0');
+            signature.append('/');
+            for (TopicQuota quota : own) if (quota.mapid()) signature.append(matchesCandidate(quota, id, candidate) ? '1' : '0');
+        }
         for (CountingUnit unit : candidate.units()) {
             signature.append('|');
-            for (TopicQuota quota : sectionQuotas) if (!quota.mapid()) signature.append(quota.matches(id, unit) ? '1' : '0');
+            for (TopicQuota quota : sectionQuotas) if (!mapidPerCandidate || !quota.mapid()) signature.append(quota.matches(id, unit) ? '1' : '0');
             signature.append('/');
-            for (TopicQuota quota : own) if (!quota.mapid()) signature.append(quota.matches(id, unit) ? '1' : '0');
+            for (TopicQuota quota : own) if (!mapidPerCandidate || !quota.mapid()) signature.append(quota.matches(id, unit) ? '1' : '0');
             if (!section.subjectQuota().examQuotas().isEmpty()) {
                 signature.append(':').append(unit.gradeCode()).append(':').append(unit.difficultyCode());
             }
@@ -87,10 +91,11 @@ final class TopicAssignments {
         String id = group.slotParent() == null ? group.groupId() : group.slotParent().parentGroupId();
         List<TopicQuota> section = ctx.sections().get(ctx.sectionOf()[g]).subjectQuota().topicQuotas();
         List<TopicQuota> own = group.slotParent() == null ? group.topicQuotas() : group.slotParent().topicQuotas();
+        boolean perSet = group.countsMapidPerSet();
         int score = 0;
         for (TopicQuota quota : section) {
             if (quota.count() <= 0) continue;
-            if (quota.mapid()) {
+            if (quota.mapid() && perSet) {
                 if (matchesCandidate(quota, id, candidate)) score++;
             } else {
                 for (CountingUnit unit : candidate.units()) if (quota.matches(id, unit)) score++;
@@ -98,7 +103,7 @@ final class TopicAssignments {
         }
         for (TopicQuota quota : own) {
             if (quota.count() <= 0) continue;
-            if (quota.mapid()) {
+            if (quota.mapid() && perSet) {
                 if (matchesCandidate(quota, id, candidate)) score++;
             } else {
                 for (CountingUnit unit : candidate.units()) if (quota.matches(id, unit)) score++;
@@ -165,11 +170,12 @@ final class TopicAssignments {
             Scope section = new Scope("SECTION", ctx.sections().get(ctx.sectionOf()[g]).sectionId(),
                     ctx.sections().get(ctx.sectionOf()[g]).subjectQuota().topicQuotas());
             if (!quotas.isEmpty()) scopes.computeIfAbsent(own, ignored -> new ArrayList<>());
+            boolean perSet = group.countsMapidPerSet();
             for (int i : selected.get(g)) {
                 PathCandidate candidate = ctx.cands().get(g).get(i);
                 Pick pick = new Pick(g, i);
                 if (scopes.containsKey(section)) {
-                    if (section.perCandidate()) {
+                    if (section.perCandidate() && perSet) {
                         scopes.get(section).add(new Unit(pick, 0, id, candidate.units()));
                     } else {
                         for (int u = 0; u < candidate.units().size(); u++) {
@@ -178,7 +184,7 @@ final class TopicAssignments {
                     }
                 }
                 if (!quotas.isEmpty()) {
-                    if (own.perCandidate()) {
+                    if (own.perCandidate() && perSet) {
                         scopes.get(own).add(new Unit(pick, 0, id, candidate.units()));
                     } else {
                         for (int u = 0; u < candidate.units().size(); u++) {
@@ -225,13 +231,14 @@ final class TopicAssignments {
             List<TopicQuota> quotas = group.slotParent() == null ? group.topicQuotas() : group.slotParent().topicQuotas();
             Scope own = new Scope("GROUP", id, quotas);
             if (!quotas.isEmpty()) scopes.computeIfAbsent(own, ignored -> new ArrayList<>());
+            boolean perSet = group.countsMapidPerSet();
             for (int i = 0; i < groupWitness.picks().size(); i++) {
                 QuestionPick pick = groupWitness.picks().get(i);
                 if (pick.equals(dropped)) continue;
                 PathCandidate candidate = candidates.get(pick.questionId());
                 Pick target = new Pick(g, i);
                 if (scopes.containsKey(sectionScope)) {
-                    if (sectionScope.perCandidate()) {
+                    if (sectionScope.perCandidate() && perSet) {
                         scopes.get(sectionScope).add(new Unit(target, 0, id, candidate.units()));
                     } else {
                         for (int u = 0; u < candidate.units().size(); u++) {
@@ -240,7 +247,7 @@ final class TopicAssignments {
                     }
                 }
                 if (!quotas.isEmpty()) {
-                    if (own.perCandidate()) {
+                    if (own.perCandidate() && perSet) {
                         scopes.get(own).add(new Unit(target, 0, id, candidate.units()));
                     } else {
                         for (int u = 0; u < candidate.units().size(); u++) {

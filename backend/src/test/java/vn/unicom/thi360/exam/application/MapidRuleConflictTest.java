@@ -90,6 +90,30 @@ class MapidRuleConflictTest {
     }
 
     @Test
+    void flexibleSetGroupCapacityUsesChildQuestionCount() {
+        var blocks = List.of(
+                block("g1", QuestionType.SINGLE_CHOICE, 12, null, null),
+                block("gFlex", QuestionType.QUESTION_SET, 18, null, null));
+        var section = new ExamSection("s", "TOAN", 30, null, null, null, null, blocks, List.of(), null, MapidMode.MATRIX,
+                List.of(count("ok", "gFlex", MapidComparator.AT_LEAST, 18, A),
+                        count("over", "gFlex", MapidComparator.AT_LEAST, 19, B)));
+        var part = new ExamPart("p", 1, "Part", 20, 30, 30, 30, new PartParticipation(ParticipationMode.ALL, null),
+                null, List.of(section), List.of());
+        var exam = new Exam(UUID.randomUUID(), "EXAM", "Exam", null, "FULL", "SHARED", 60, null, "RAW",
+                Instant.parse("2026-11-20T00:00:00Z"), UUID.randomUUID());
+        exam.applyStructureSummary(30, false, false, 0);
+        var found = new ExamCheckRules(mapper, exam, new ExamStructureDocument(List.of(part)), Map.of(), Map.of())
+                .unrepresentable().stream()
+                .filter(issue -> "MAPID_RULE_CONFLICT".equals(issue.path("code").asText())).toList();
+        assertThat(found).singleElement().satisfies(issue -> {
+            assertThat(ruleIds(issue)).containsExactly("over");
+            assertThat(issue.path("conflictKind").asText()).isEqualTo("GROUP_MINIMUM_ABOVE_GROUP_UNITS");
+            assertThat(issue.path("required").asInt()).isEqualTo(19);
+            assertThat(issue.path("available").asInt()).isEqualTo(18);
+        });
+    }
+
+    @Test
     void twoExactRulesOnTheSameNodeNeedTheSameNumber() {
         var subject = conflicts(MapidMode.MATRIX,
                 count("two", null, MapidComparator.EXACT, 2, A),

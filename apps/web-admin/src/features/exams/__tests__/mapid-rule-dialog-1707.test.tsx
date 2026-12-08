@@ -587,4 +587,53 @@ describe("UNI-1707 MapidRuleDialog 2-column UX & 3-way cross-row checks", () => 
     const saved = latest.rules.at(-1);
     expect(saved).toEqual({ id: expect.any(String), type: "PRESENT", groupId: "b-short", nodeIds: ["kn-0D1"] });
   });
+
+  it("UNI-1790: V-ACT Toán (chùm linh hoạt 18 câu con) nhập tỷ lệ % bình thường và đếm theo câu con", async () => {
+    const u = userEvent.setup();
+    const vactMath = makeSection({
+      questionCount: 30,
+      blocks: [
+        { ...makeSection().blocks[0]!, id: "b-single", name: "Câu đơn", questionCount: 12 },
+        {
+          ...makeSection().blocks[2]!,
+          id: "b-flex",
+          name: "Chùm dữ kiện",
+          questionType: "QUESTION_SET",
+          questionCount: 18,
+          setCount: null,
+          setSize: null,
+        },
+      ],
+    });
+    const latest = renderTable(vactMath);
+
+    const dialog = await openAdd(u);
+    const scopeBox = within(dialog).getByTestId("mapid-rule-scope");
+    expect(within(scopeBox).getByRole("combobox")).toHaveTextContent("Toàn môn · 30 câu");
+
+    await u.click(within(dialog).getByTestId("mapid-rule-type-COUNT"));
+    await pickNode(u, "0D2-1");
+    await u.click(within(dialog).getByRole("radio", { name: "Tỷ lệ" }));
+    const pct = within(dialog).getByTestId("mapid-rule-percent");
+    await u.clear(pct);
+    await u.type(pct, "10");
+    expect(within(dialog).getByTestId("mapid-rule-percent-result")).toHaveTextContent("= 3 câu trên mẫu số 30");
+    expect(within(dialog).getByTestId("mapid-rule-save")).toBeEnabled();
+    await u.click(within(dialog).getByTestId("mapid-rule-save"));
+    expect(latest.rules).toEqual([
+      { id: expect.any(String), type: "COUNT", groupId: null, nodeIds: ["kn-0D2-1"], comparator: "AT_LEAST", count: 3, percent: 10 },
+    ]);
+
+    // Chọn riêng nhóm chùm linh hoạt: hiện 18 câu và nhập 50% = 9 câu trên mẫu số 18.
+    const dialog2 = await openAdd(u);
+    await selectScope(u, /^Chùm dữ kiện · 18 câu$/);
+    await u.click(within(dialog2).getByTestId("mapid-rule-type-COUNT"));
+    await pickNode(u, "0D2-2");
+    await u.click(within(dialog2).getByRole("radio", { name: "Tỷ lệ" }));
+    const pct2 = within(dialog2).getByTestId("mapid-rule-percent");
+    await u.clear(pct2);
+    await u.type(pct2, "50");
+    expect(within(dialog2).getByTestId("mapid-rule-percent-result")).toHaveTextContent("= 9 câu trên mẫu số 18");
+    expect(within(dialog2).getByTestId("mapid-rule-save")).toBeEnabled();
+  });
 });

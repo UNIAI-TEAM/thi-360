@@ -165,6 +165,26 @@ class MapidRuleValidatorTest {
                         MapidMode.MATRIX, List.of(rule("over", MapidRuleType.COUNT, null, MapidComparator.AT_LEAST, 5, null)))),
                 List.of())));
         assertRejected(over);
+
+        // V-ACT Math flexible set (12 single + 18 flexible set children = 30 MAPID units): 30 accepted, 31 rejected.
+        var vactSingle = new QuestionBlock("sc", "single", QuestionType.SINGLE_CHOICE, 12, null, null, null, null, null,
+                null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                List.of(), null);
+        var vactFlex = new QuestionBlock("flex", "flex", QuestionType.QUESTION_SET, 18, null, null, null, null, null,
+                null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                List.of(), null);
+        var flexOk = new ExamStructureDocument(List.of(new ExamPart("p", 1, "part", null, 30, null, null, null, null,
+                List.of(new ExamSection("s", "TOAN", 30, null, null, null, null, List.of(vactSingle, vactFlex),
+                        List.of(), null, MapidMode.MATRIX,
+                        List.of(rule("okFlex", MapidRuleType.COUNT, null, MapidComparator.AT_LEAST, 30, null)))),
+                List.of())));
+        assertThatCode(() -> ExamStructureValidator.validate(flexOk)).doesNotThrowAnyException();
+        var flexOver = new ExamStructureDocument(List.of(new ExamPart("p", 1, "part", null, 30, null, null, null, null,
+                List.of(new ExamSection("s", "TOAN", 30, null, null, null, null, List.of(vactSingle, vactFlex),
+                        List.of(), null, MapidMode.MATRIX,
+                        List.of(rule("overFlex", MapidRuleType.COUNT, null, MapidComparator.AT_LEAST, 31, null)))),
+                List.of())));
+        assertRejected(flexOver);
     }
 
     @Test

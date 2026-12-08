@@ -212,7 +212,7 @@ final class MapidRuleConflicts {
         return false;
     }
 
-    /** MAPID units the group draws (UNI-1790: 1 per set for set blocks); null when omitted or undetermined. */
+    /** MAPID units the group draws (UNI-1790: 1 per set for fixed-count sets, child/resolved count otherwise); null when omitted or undetermined. */
     private static Integer units(ExamSection section, ResolvedCounts counts, String groupId) {
         for (QuestionBlock block : section.blocks()) {
             if (!Boolean.TRUE.equals(block.omitted()) && block.id().equals(groupId)) {

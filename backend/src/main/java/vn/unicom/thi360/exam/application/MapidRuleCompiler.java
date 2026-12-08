@@ -216,7 +216,7 @@ public final class MapidRuleCompiler {
         return count == null ? 0 : count;
     }
 
-    /** MAPID units a group draws (UNI-1790: 1 per set for set blocks, resolved count for singles); 0 when undetermined. */
+    /** MAPID units a group draws (UNI-1790: 1 per set for fixed-count sets, child/resolved count otherwise); 0 when undetermined. */
     private static int units(ExamSection section, QuestionBlock block) {
         Integer count = BlockCounts.mapidUnits(section, block);
         return count == null ? 0 : count;

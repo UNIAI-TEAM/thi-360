@@ -29,7 +29,7 @@ final class PreviewCompliance {
                          QuestionSourcePort.Unit unit, boolean dropped,
                          List<TopicAssignment> assignments, int unitIndex) {}
 
-    /** One retained or dropped pick (single question or whole question set) for MAPID rule counting (UNI-1790). */
+    /** One retained or dropped MAPID counting unit (whole set for fixed-count sets, single/child unit otherwise; UNI-1790). */
     private record PickDatum(String sectionId, String blockId,
                              List<QuestionSourcePort.Unit> units, boolean dropped) {}
 
@@ -74,8 +74,15 @@ final class PreviewCompliance {
                 for (QuestionPick pick : witness.picks()) {
                     var candidate = candidates.get(key(pick));
                     if (candidate == null) throw new IllegalStateException("Selected candidate missing");
-                    addPick(picksPerSection, picksPerBlock,
-                            new PickDatum(section.sectionId(), blockId, candidate.units(), false));
+                    if (group.countsMapidPerSet()) {
+                        addPick(picksPerSection, picksPerBlock,
+                                new PickDatum(section.sectionId(), blockId, candidate.units(), false));
+                    } else {
+                        for (var unit : candidate.units()) {
+                            addPick(picksPerSection, picksPerBlock,
+                                    new PickDatum(section.sectionId(), blockId, List.of(unit), false));
+                        }
+                    }
                     for (int i = 0; i < candidate.units().size(); i++) {
                         add(data, perSection, perBlock, new Datum(section.sectionId(), section.subjectCode(),
                                 blockId, candidate.units().get(i), false, pick.topicAssignments(), i));
@@ -339,11 +346,11 @@ final class PreviewCompliance {
 
     /**
      * One row per PRESENT, COUNT and ONLY_IN_GROUP rule of a section in MATRIX mode (UNI-2758, UNI-1790):
-     * {@code required} is what the compiler made of the rule, {@code actual} the retained picks of its scope that
-     * carry its nodes (each question set or cloze counts as 1 unit, not per child). PRESENT and COUNT report the
-     * subject ({@code SECTION:}) or the group ({@code BLOCK:}); ONLY_IN_GROUP reports what carries the node outside
-     * its group, required 0, and a rule with a number adds {@code MAPID:<id>:COUNT} on its group. SOURCE rules are
-     * filters, not counts, and have no row.
+     * {@code required} is what the compiler made of the rule, {@code actual} the retained MAPID units of its scope that
+     * carry its nodes (1 per set for fixed-count sets, 1 per child unit for singles and flexible/variable-ranged sets).
+     * PRESENT and COUNT report the subject ({@code SECTION:}) or the group ({@code BLOCK:}); ONLY_IN_GROUP reports what
+     * carries the node outside its group, required 0, and a rule with a number adds {@code MAPID:<id>:COUNT} on its
+     * group. SOURCE rules are filters, not counts, and have no row.
      */
     private static void mapidRules(List<Compliance> result, ExamSection declared, List<PickDatum> picks,
             Map<String, List<PickDatum>> perBlock, Map<java.util.UUID, CatalogItemView> knowledge) {

@@ -616,7 +616,9 @@ final class PathSearch {
         pairTopic = new int[nPairs][nQ];
         for (int p = 0; p < nPairs; p++) {
             int g = pairGroup[p];
-            String scope = TopicAssignments.scopeId(ctx.groups().get(g).group());
+            GroupQuota group = ctx.groups().get(g).group();
+            boolean perSet = group.countsMapidPerSet();
+            String scope = TopicAssignments.scopeId(group);
             PathCandidate candidate = ctx.cands().get(g).get(pairMembers[p].getFirst()[1]);
             for (int q = 0; q < nQ; q++) {
                 if ((steps++ & 0x3FF) == 0) deadlineCheck.run();
@@ -626,7 +628,7 @@ final class PathSearch {
                 for (CountingUnit unit : candidate.units()) {
                     if (need.matches().test(scope, unit)) {
                         pairTopic[p][q]++;
-                        if (need.perCandidate()) break;
+                        if (need.perCandidate() && perSet) break;
                     }
                 }
             }

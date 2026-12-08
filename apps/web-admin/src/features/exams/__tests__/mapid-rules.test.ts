@@ -9,6 +9,7 @@ import {
   normalizeMapidSection,
   groupSize,
   recomputeMapidRules,
+  ruleCount,
   ruleFromForm,
   ruleUnits,
   formFromRule,
@@ -312,17 +313,40 @@ describe("Câu mô tả quy tắc", () => {
     expect(ruleFormIssues({ id: "r", type: "COUNT", groupId: null, questionKind: null, nodeIds: ["n"], comparator: "AT_LEAST", withNumber: true, entry: "COUNT", count: 4, percent: 0 }, seven)).toEqual([]);
     expect(ruleFormIssues({ id: "r", type: "COUNT", groupId: null, questionKind: null, nodeIds: ["n"], comparator: "AT_LEAST", withNumber: true, entry: "COUNT", count: 5, percent: 0 }, seven)).toEqual(["COUNT_ABOVE_TOTAL"]);
     expect(ruleFormIssues({ id: "r", type: "COUNT", groupId: "b-set7", questionKind: null, nodeIds: ["n"], comparator: "EXACT", withNumber: true, entry: "COUNT", count: 2, percent: 0 }, seven)).toEqual(["COUNT_ABOVE_GROUP"]);
-    // Chùm linh hoạt (chưa khai số chùm) có mẫu số MAPID là null -> chặn nhập theo %.
-    const flex = section({
-      questionCount: 10,
+    // Chùm linh hoạt (V-ACT Toán: 12 đơn + 18 câu con trong chùm không khai setCount/setSize) đếm theo câu con và nhập % bình thường.
+    const vactMath = section({
+      questionCount: 30,
       blocks: [
-        block({ id: "b-sc", questionType: "SINGLE_CHOICE", questionCount: 3 }),
-        block({ id: "b-flex", questionType: "QUESTION_SET", questionCount: 7, setCount: null, setSize: null }),
+        block({ id: "b-sc", questionType: "SINGLE_CHOICE", questionCount: 12 }),
+        block({ id: "b-flex", questionType: "QUESTION_SET", questionCount: 18, setCount: null, setSize: null }),
       ],
     });
-    expect(ruleUnits(flex, { groupId: "b-flex" })).toBeNull();
-    expect(ruleUnits(flex, { groupId: null })).toBeNull();
-    expect(ruleFormIssues({ id: "r", type: "COUNT", groupId: null, questionKind: null, nodeIds: ["n"], comparator: "AT_LEAST", withNumber: true, entry: "PERCENT", count: 0, percent: 50 }, flex)).toEqual(["PERCENT_DENOMINATOR_UNKNOWN"]);
+    expect(ruleUnits(vactMath, { groupId: "b-flex" })).toBe(18);
+    expect(ruleUnits(vactMath, { groupId: null })).toBe(30);
+    expect(ruleUnits(vactMath, { groupId: null, questionKind: "SET" })).toBe(18);
+    expect(ruleFormIssues({ id: "r", type: "COUNT", groupId: null, questionKind: null, nodeIds: ["n"], comparator: "AT_LEAST", withNumber: true, entry: "PERCENT", count: 0, percent: 10 }, vactMath)).toEqual([]);
+    expect(ruleCount(vactMath, { id: "r", type: "COUNT", groupId: null, nodeIds: ["n"], comparator: "AT_LEAST", count: 0, percent: 10 })).toBe(3);
+    expect(ruleFormIssues({ id: "r2", type: "COUNT", groupId: "b-flex", questionKind: null, nodeIds: ["n"], comparator: "EXACT", withNumber: true, entry: "PERCENT", count: 0, percent: 50 }, vactMath)).toEqual([]);
+    expect(ruleCount(vactMath, { id: "r2", type: "COUNT", groupId: "b-flex", nodeIds: ["n"], comparator: "EXACT", count: 0, percent: 50 })).toBe(9);
+    // Chùm theo khoảng: min !== max đếm theo câu con; min === max đếm 1/chùm.
+    const variableRange = section({
+      questionCount: 20,
+      blocks: [
+        block({ id: "b-sc", questionType: "SINGLE_CHOICE", questionCount: 8 }),
+        block({ id: "b-var", questionType: "QUESTION_SET", questionCount: 12, setCount: null, setSize: null, setCountRange: { min: 2, max: 4 }, setSizeRange: { min: 3, max: 6 } }),
+      ],
+    });
+    expect(ruleUnits(variableRange, { groupId: "b-var" })).toBe(12);
+    expect(ruleUnits(variableRange, { groupId: null })).toBe(20);
+    const fixedRange = section({
+      questionCount: 20,
+      blocks: [
+        block({ id: "b-sc", questionType: "SINGLE_CHOICE", questionCount: 8 }),
+        block({ id: "b-fixr", questionType: "QUESTION_SET", questionCount: 12, setCount: null, setSize: null, setCountRange: { min: 2, max: 2 }, setSizeRange: { min: 5, max: 7 } }),
+      ],
+    });
+    expect(ruleUnits(fixedRange, { groupId: "b-fixr" })).toBe(2);
+    expect(ruleUnits(fixedRange, { groupId: null })).toBe(10);
   });
   it("PRESENT, SOURCE không có số; ONLY_IN_GROUP có hoặc không kèm số", () => {
     expect(describeRule(s, { id: "r", type: "PRESENT", groupId: null, nodeIds: ["n"] })).toMatchObject({ kind: "PRESENT", amount: null });

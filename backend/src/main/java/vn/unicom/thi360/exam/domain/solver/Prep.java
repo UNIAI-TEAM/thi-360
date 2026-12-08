@@ -512,7 +512,7 @@ final class Prep {
                 usable[g][i] = usableFor(rg.group(), c, vec, reqs, subjectBlocks, dimsArr,
                         reqFrom[g], reqTo[g], sectionOf[g], slotBlocks[g], deadlineCheck, matched);
                 capBlock[g][i] = -1;
-                capUse[g][i] = capUse(caps, c, sectionOf[g], TopicAssignments.scopeId(rg.group()));
+                capUse[g][i] = capUse(caps, rg.group(), c, sectionOf[g], TopicAssignments.scopeId(rg.group()));
                 for (int k = 0; usable[g][i] && k < capUse[g][i].length; k++) {
                     if (capUse[g][i][k] > caps.get(k).cap().max()) {
                         usable[g][i] = false;
@@ -529,26 +529,33 @@ final class Prep {
     private static final int[] NO_CAPS = new int[0];
 
     /**
-     * MAPID cap usage of {@code c} for each cap whose scope contains the group (UNI-1790): every candidate — single
-     * question or question set — counts as 1 unit when any of its counting units carries a node of the cap.
+     * MAPID cap usage of {@code c} for each cap whose scope contains the group (UNI-1790): fixed-count sets
+     * ({@link GroupQuota#countsMapidPerSet()}) count as 1 unit when any child carries a node of the cap; singles,
+     * flexible sets, and variable-ranged sets count 1 per matching child unit.
      */
-    private static int[] capUse(List<ScopedCap> caps, PathCandidate c, int sectionIdx, String scopeId) {
+    private static int[] capUse(List<ScopedCap> caps, GroupQuota group, PathCandidate c, int sectionIdx,
+            String scopeId) {
         if (caps.isEmpty()) {
             return NO_CAPS;
         }
+        boolean perSet = group.countsMapidPerSet();
         int[] use = new int[caps.size()];
         for (int k = 0; k < use.length; k++) {
             ScopedCap cap = caps.get(k);
             if (!cap.appliesTo(sectionIdx, scopeId)) {
                 continue;
             }
-            units:
             for (CountingUnit u : c.units()) {
+                boolean hit = false;
                 for (String id : u.mapidIds()) {
                     if (cap.nodes().contains(id)) {
-                        use[k] = 1;
-                        break units;
+                        hit = true;
+                        break;
                     }
+                }
+                if (hit) {
+                    use[k]++;
+                    if (perSet) break;
                 }
             }
         }

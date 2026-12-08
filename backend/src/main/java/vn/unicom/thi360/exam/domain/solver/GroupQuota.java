@@ -183,6 +183,16 @@ public record GroupQuota(
         };
     }
 
+    /**
+     * Whether MAPID rules count each candidate of this group as 1 unit (fixed-count sets: {@link GroupKind#SET} or
+     * {@link GroupKind#RANGED_SET} with {@code minSets == maxSets}), rather than 1 per child unit (UNI-1790).
+     * Flexible sets and variable-ranged sets count by child question.
+     */
+    public boolean countsMapidPerSet() {
+        return kind == GroupKind.SET
+                || (kind == GroupKind.RANGED_SET && setRange != null && setRange.minSets() == setRange.maxSets());
+    }
+
     /** Nhóm câu đơn số câu cố định, không chỉ tiêu riêng. */
     public static GroupQuota single(String groupId, int questionCount) {
         return new GroupQuota(groupId, GroupKind.SINGLE, questionCount, null, null, null, null,
