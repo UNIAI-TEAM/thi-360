@@ -23,7 +23,7 @@ export function OperationsDashboard({ permissions, entries }: {
   entries?: ReadonlySet<OperationId>;
 }) {
   const nav = useTranslations("nav");
-  // Nhật ký đã có ở menu Hệ thống; tổng quan chỉ giữ lối tắt Hỗ trợ và Báo cáo.
+  // The audit log stays in the System menu; the overview keeps only the Support and Reports shortcuts.
   const destinations = shortcutItems(NAVIGATION, permissions, entries).filter(
     (item) => item.scoped && item.id !== "journal",
   );

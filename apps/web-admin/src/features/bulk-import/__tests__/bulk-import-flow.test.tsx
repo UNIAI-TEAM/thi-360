@@ -1538,61 +1538,32 @@ describe("Bước 2 cấp hàng loạt: hiển thị/ẩn mật khẩu trong b�
     });
   }
 
-  it("ẩn mật khẩu mặc định và bật/tắt từng dòng hoặc tất cả ở bảng xem trước", async () => {
+  it("bảng xem trước hiện thẳng mật khẩu từ tệp, không có nút ẩn/hiện", async () => {
     installContainerWidth(1100);
-    const user = userEvent.setup();
     renderBatch(passwordPreviewDeps());
 
     const table = await screen.findByRole("table", { name: "Bảng xem trước dữ liệu cấp hàng loạt" });
     await within(table).findByText("student05@thi360.vn");
 
-    // Không hiển thị nhãn sai "Đã nhập, đạt quy tắc" và mặc định che mật khẩu
     expect(within(table).queryByText("Đã nhập, đạt quy tắc")).toBeNull();
-    expect(within(table).queryByText("weak123")).toBeNull();
-    expect(within(table).queryByText("Strong@2026")).toBeNull();
-    expect(within(table).getByText("Để trống, hệ thống sinh")).toBeInTheDocument();
-
-    // Bật hiện mật khẩu của dòng lỗi
-    await user.click(
-      within(table).getByRole("button", { name: "Hiện mật khẩu của student05@thi360.vn" }),
-    );
-    expect(within(table).getByText("weak123")).toBeInTheDocument();
-    expect(within(table).queryByText("Strong@2026")).toBeNull();
-
-    // Bật hiện tất cả từ tiêu đề cột Mật khẩu -> hiện cả hai dòng có mật khẩu
-    await user.click(within(table).getByRole("button", { name: "Hiện tất cả mật khẩu" }));
     expect(within(table).getByText("weak123")).toBeInTheDocument();
     expect(within(table).getByText("Strong@2026")).toBeInTheDocument();
-
-    // Bấm ẩn tất cả -> ẩn cả hai dòng
-    await user.click(within(table).getByRole("button", { name: "Ẩn tất cả mật khẩu" }));
-    expect(within(table).queryByText("weak123")).toBeNull();
-    expect(within(table).queryByText("Strong@2026")).toBeNull();
+    expect(within(table).getByText("Để trống, hệ thống sinh")).toBeInTheDocument();
+    expect(within(table).queryByRole("button", { name: /mật khẩu/i })).toBeNull();
   });
 
-  it("màn hình hẹp (danh sách thẻ): bật/tắt hiện mật khẩu từng dòng hoạt động bình thường", async () => {
+  it("màn hình hẹp (danh sách thẻ): hiện thẳng mật khẩu, không có nút ẩn/hiện", async () => {
     installContainerWidth(358);
-    const user = userEvent.setup();
     renderBatch(passwordPreviewDeps());
 
     const list = await screen.findByRole("list", { name: "Bảng xem trước dữ liệu cấp hàng loạt" });
     await within(list).findByText("student05@thi360.vn");
-    expect(within(list).queryByText("weak123")).toBeNull();
-
-    await user.click(
-      within(list).getByRole("button", { name: "Hiện mật khẩu của student05@thi360.vn" }),
-    );
     expect(within(list).getByText("weak123")).toBeInTheDocument();
-
-    await user.click(
-      within(list).getByRole("button", { name: "Ẩn mật khẩu của student05@thi360.vn" }),
-    );
-    expect(within(list).queryByText("weak123")).toBeNull();
+    expect(within(list).queryByRole("button", { name: /mật khẩu/i })).toBeNull();
   });
 
   it("giữ nguyên khoảng trắng khi hiện mật khẩu từ tệp Excel", async () => {
     installContainerWidth(1100);
-    const user = userEvent.setup();
     const spacedRow: ImportRow = {
       ...weakPasswordRow,
       id: "row-spaced",
@@ -1616,9 +1587,6 @@ describe("Bước 2 cấp hàng loạt: hiển thị/ẩn mật khẩu trong b�
     const table = await screen.findByRole("table", { name: "Bảng xem trước dữ liệu cấp hàng loạt" });
     await within(table).findByText("student05@thi360.vn");
 
-    await user.click(
-      within(table).getByRole("button", { name: "Hiện mật khẩu của student05@thi360.vn" }),
-    );
     const revealed = within(table).getByText(
       (_, el) =>
         el?.tagName === "SPAN" &&

@@ -20,9 +20,8 @@ import {
   StatusChip,
   Table,
   type TableCards,
-  Tooltip,
 } from "@thi360/ui";
-import { AlertTriangle, ArrowLeft, CheckCircle2, Download, Eye, EyeOff, FileSpreadsheet, Trash2, TriangleAlert, Upload } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Download, FileSpreadsheet, Trash2, TriangleAlert, Upload } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -186,7 +185,6 @@ function BulkImportBatchContent({
   const [confirmStepActive, setConfirmStepActive] = useState(false);
   const [onlyErrors, setOnlyErrors] = useState(false);
   const [onlyFailed, setOnlyFailed] = useState(false);
-  const [revealedRowIds, setRevealedRowIds] = useState<ReadonlySet<string>>(() => new Set());
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [hasDownloadedResult, setHasDownloadedResult] = useState(false);
@@ -553,91 +551,18 @@ function BulkImportBatchContent({
     },
   });
 
-  const toggleRowPassword = useCallback((rowId: string) => {
-    setRevealedRowIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(rowId)) {
-        next.delete(rowId);
-      } else {
-        next.add(rowId);
-      }
-      return next;
-    });
-  }, []);
-
-  const previewItems = rowsQuery.data?.items ?? EMPTY_ROW_ITEMS;
-  const rowsWithProvidedPassword = useMemo(
-    () => previewItems.filter((item) => !item.passwordGenerated && Boolean(item.password)),
-    [previewItems],
-  );
-  const allPagePasswordsRevealed =
-    rowsWithProvidedPassword.length > 0 &&
-    rowsWithProvidedPassword.every((item) => revealedRowIds.has(item.id));
-  const toggleAllPagePasswords = useCallback(() => {
-    setRevealedRowIds((prev) => {
-      const next = new Set(prev);
-      if (allPagePasswordsRevealed) {
-        for (const item of rowsWithProvidedPassword) {
-          next.delete(item.id);
-        }
-      } else {
-        for (const item of rowsWithProvidedPassword) {
-          next.add(item.id);
-        }
-      }
-      return next;
-    });
-  }, [allPagePasswordsRevealed, rowsWithProvidedPassword]);
-
   // Cột của bảng và thẻ của dạng danh sách (khung hẹp) dựng cùng nhau để dùng chung cách hiện chip và lỗi của dòng.
   const previewTable = useMemo(() => {
     const isValid = (item: ImportRow) => item.status === "VALID" && item.errors.length === 0;
+    // Passwords from the uploaded file are shown as-is (no reveal toggle); whitespace is preserved.
     const renderPassword = (item: ImportRow): ReactNode => {
       if (item.passwordGenerated) {
         return <span className="text-text-muted">{t("preview.passwordGenerated")}</span>;
       }
       if (typeof item.password === "string" && item.password.length > 0) {
-        const isVisible = revealedRowIds.has(item.id);
-        const target = item.username?.trim() || `${t("preview.table.rowNo")} ${num(item.rowNo)}`;
-        const toggleLabel = isVisible
-          ? t("preview.hidePasswordFor", { target })
-          : t("preview.showPasswordFor", { target });
-        const tooltipText = isVisible ? t("preview.hidePassword") : t("preview.showPassword");
         return (
-          <span className="inline-flex max-w-52 items-center gap-1.5 align-middle">
-            {isVisible ? (
-              <span className="font-mono break-all whitespace-pre-wrap text-text">
-                {item.password}
-              </span>
-            ) : (
-              <>
-                <span
-                  aria-hidden="true"
-                  className="font-mono tracking-wider text-text-muted select-none"
-                >
-                  ••••••••
-                </span>
-                <span className="sr-only">{t("preview.passwordHidden")}</span>
-              </>
-            )}
-            <Tooltip content={tooltipText}>
-              <button
-                type="button"
-                aria-label={toggleLabel}
-                onClick={() => toggleRowPassword(item.id)}
-                className={cn(
-                  "relative inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-text-muted transition-colors duration-150 hover:bg-subtle hover:text-text motion-reduce:transition-none",
-                  "pointer-coarse:after:absolute pointer-coarse:after:-inset-2 pointer-coarse:after:content-['']",
-                  focusRing,
-                )}
-              >
-                {isVisible ? (
-                  <EyeOff aria-hidden className="size-4" />
-                ) : (
-                  <Eye aria-hidden className="size-4" />
-                )}
-              </button>
-            </Tooltip>
+          <span className="inline-block max-w-52 font-mono break-all whitespace-pre-wrap text-text">
+            {item.password}
           </span>
         );
       }
@@ -674,41 +599,7 @@ function BulkImportBatchContent({
       },
       {
         id: "password",
-        header: () => (
-          <span className="inline-flex items-center gap-1">
-            <span>{t("preview.table.password")}</span>
-            {rowsWithProvidedPassword.length > 0 && (
-              <Tooltip
-                content={
-                  allPagePasswordsRevealed
-                    ? t("preview.hideAllPasswords")
-                    : t("preview.showAllPasswords")
-                }
-              >
-                <button
-                  type="button"
-                  aria-label={
-                    allPagePasswordsRevealed
-                      ? t("preview.hideAllPasswords")
-                      : t("preview.showAllPasswords")
-                  }
-                  onClick={toggleAllPagePasswords}
-                  className={cn(
-                    "relative inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-text-muted transition-colors duration-150 hover:bg-subtle hover:text-text motion-reduce:transition-none",
-                    "pointer-coarse:after:absolute pointer-coarse:after:-inset-2 pointer-coarse:after:content-['']",
-                    focusRing,
-                  )}
-                >
-                  {allPagePasswordsRevealed ? (
-                    <EyeOff aria-hidden className="size-4" />
-                  ) : (
-                    <Eye aria-hidden className="size-4" />
-                  )}
-                </button>
-              </Tooltip>
-            )}
-          </span>
-        ),
+        header: t("preview.table.password"),
         enableSorting: false,
         cell: ({ row }) => renderPassword(row.original),
       },
@@ -776,11 +667,6 @@ function BulkImportBatchContent({
     t,
     num,
     formatRowErrorText,
-    revealedRowIds,
-    toggleRowPassword,
-    rowsWithProvidedPassword.length,
-    allPagePasswordsRevealed,
-    toggleAllPagePasswords,
   ]);
 
   const resultTable = useMemo(() => {
