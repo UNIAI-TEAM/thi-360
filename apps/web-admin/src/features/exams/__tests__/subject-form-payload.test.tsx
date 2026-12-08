@@ -295,7 +295,7 @@ describe("Thân PUT không đổi với MT thật (CR-2 AC-8)", () => {
       expect(diffWire(wireParts, sent.parts), template.code).toEqual([]);
       covered.push(template.code);
     }
-    expect(covered).toEqual(expect.arrayContaining(["QDA_FULL", "QDA_PART_MATH", "QDA_PART_SCIENCE", "QDA_SUBJECT_LY", "BCA_FULL", "BCA_PART_TN_BAT_BUOC", "BCA_SUBJECT_SU", "VACT_FULL", "VACT_SUBJECT_TOAN", "VACT_SUBJECT_VIETNAMESE"]));
+    expect(covered).toEqual(expect.arrayContaining(["QDA_FULL", "QDA_PART_MATH", "QDA_PART_SCIENCE", "QDA_SUBJECT_LY", "BCA_FULL", "BCA_PART_TN_BAT_BUOC", "BCA_SUBJECT_SU", "BCA_SUBJECT_ANH", "VACT_FULL", "VACT_SUBJECT_TOAN", "VACT_SUBJECT_VIETNAMESE"]));
   }, 180_000);
 
   it("matrixFormSaveIsIdentity: sửa một ô của MT thì chỉ trường đó đổi trong thân PUT (QDA Lý từ mẫu: Điền 1 → 2)", async () => {

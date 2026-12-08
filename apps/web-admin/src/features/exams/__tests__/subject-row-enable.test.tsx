@@ -37,7 +37,8 @@ describe("Phủ bảng đăng ký và chọn DS trên mọi mẫu chuẩn", () =
     const matrixPairs = pairs.filter(({ entry }) => entry.form === "MATRIX");
     expect(rowPairs.map(({ kindCode, subjectCode }) => `${kindCode}:${subjectCode}`).toSorted()).toEqual(
       [
-        ...["HSA", "QDA", "BCA"].flatMap((kind) => ["VAN", "ANH"].map((subject) => `${kind}:${subject}`)),
+        ...["HSA", "QDA"].flatMap((kind) => ["VAN", "ANH"].map((subject) => `${kind}:${subject}`)),
+        "BCA:VAN",
         ...["TOAN", "LY", "HOA", "SINH", "SU", "DIA", "ECON_LAW", "TECH_INDUSTRY", "TECH_AGRICULTURE", "INFORMATICS", "ANH", "VAN"].map((subject) => `THPTQG:${subject}`),
         ...["VAN", "LY", "HOA", "SINH", "DIA", "SU", "ECON_LAW", "ANH"].map((subject) => `SP2E:${subject}`),
         ...["LY", "HOA", "SINH", "SU", "DIA", "ECON_LAW", "TECH_INDUSTRY", "TECH_AGRICULTURE", "INFORMATICS", "ANH", "VAN"].map((subject) => `SPT:${subject}`),
@@ -49,6 +50,7 @@ describe("Phủ bảng đăng ký và chọn DS trên mọi mẫu chuẩn", () =
     expect(matrixPairs.map(({ kindCode, subjectCode }) => `${kindCode}:${subjectCode}`).toSorted()).toEqual(
       [
         ...["HSA", "QDA", "BCA"].flatMap((kind) => ["TOAN", "LY", "HOA", "SINH", "SU", "DIA"].map((subject) => `${kind}:${subject}`)),
+        "BCA:ANH",
         "VACT:TOAN",
         "VACT:VIETNAMESE",
         "VACT:ANH",

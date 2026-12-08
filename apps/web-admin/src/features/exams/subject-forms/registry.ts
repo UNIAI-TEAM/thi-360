@@ -74,9 +74,10 @@ const KIND_RULES: Readonly<Record<SubjectFormExamKind, KindRule>> = {
     enforcement: "FIXED_REFERENCE",
     combinedMatrix: "NONE",
     percent: { MATRIX: "NONE", ROWS: "NONE" },
+    // Tiếng Anh dùng ma trận như các môn BCA còn lại, không khai khối lớp (uniworkos 1729).
     hideGrade: ["ANH", "SU", "DIA"],
-    matrix: ["TOAN", "SU", "LY", "HOA", "SINH", "DIA"],
-    rows: ["VAN", "ANH"],
+    matrix: ["TOAN", "SU", "LY", "HOA", "SINH", "DIA", "ANH"],
+    rows: ["VAN"],
   },
   VACT: {
     enforcement: "REFERENCE_WITH_APPLY",

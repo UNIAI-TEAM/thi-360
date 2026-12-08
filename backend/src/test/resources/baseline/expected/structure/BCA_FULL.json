@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "d080c2646ae33b9e8a6175ef1ffd41efcb71e6c17ca3606f7e850136dd2e754a",
+  "checkFingerprint" : "bb36dd0d2da9acb645672eaf51c983a9b9c2cb53a2903b0ae0ee1192c1fa7833",
   "examQuotas" : [ {
     "basis" : "QUESTION",
     "buckets" : [ {
@@ -294,7 +294,7 @@
           "shuffleEditable" : false,
           "shuffleUnits" : true,
           "slots" : [ ],
-          "tagCodes" : [ "ANH_PHAT_AM" ],
+          "tagCodes" : [ ],
           "templateGroupCode" : "BCA_ANH_PRON",
           "topicQuotas" : [ ]
         }, {
@@ -309,7 +309,7 @@
           "shuffleEditable" : false,
           "shuffleUnits" : true,
           "slots" : [ ],
-          "tagCodes" : [ "ANH_TRONG_AM" ],
+          "tagCodes" : [ ],
           "templateGroupCode" : "BCA_ANH_STRESS",
           "topicQuotas" : [ ]
         }, {
@@ -324,7 +324,7 @@
           "shuffleEditable" : false,
           "shuffleUnits" : true,
           "slots" : [ ],
-          "tagCodes" : [ "ANH_TU_VUNG_NGU_PHAP" ],
+          "tagCodes" : [ ],
           "templateGroupCode" : "BCA_ANH_GRAMMAR",
           "topicQuotas" : [ ]
         }, {
@@ -342,7 +342,7 @@
           "shuffleEditable" : false,
           "shuffleUnits" : true,
           "slots" : [ ],
-          "tagCodes" : [ "ANH_DOC_DIEN" ],
+          "tagCodes" : [ ],
           "templateGroupCode" : "BCA_ANH_CLOZE",
           "topicQuotas" : [ ]
         }, {
@@ -360,7 +360,7 @@
           "shuffleEditable" : false,
           "shuffleUnits" : true,
           "slots" : [ ],
-          "tagCodes" : [ "ANH_DOC_HIEU" ],
+          "tagCodes" : [ ],
           "templateGroupCode" : "BCA_ANH_READING",
           "topicQuotas" : [ ]
         } ],
@@ -697,5 +697,5 @@
       } ]
     } ]
   },
-  "structureHash" : "4e8e8b6bc88a5930f1f3f0e65cb8b4dae41d7fe51a2dccef2cd8098dc0e8f14b"
+  "structureHash" : "e0072c393300a1033941fa193a475e164b585afb0c2bae430fd3fed10bc0c911"
 }

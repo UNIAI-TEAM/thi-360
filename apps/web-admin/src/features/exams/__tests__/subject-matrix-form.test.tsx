@@ -3,6 +3,7 @@ import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import enMessages from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
+import standardTemplates from "./fixtures/exam-templates-dot3.json";
 import { ExamStructureView } from "../components/exam-structure-view";
 import { registerMatrixKindSlot } from "../subject-forms/matrix-form";
 import { EXAM_ID } from "./fake-exams-server";
@@ -608,5 +609,122 @@ describe("MT: số request lúc mở (FTM mục 9, plan B4; CR-2 AC-11)", () => 
       expect(at, `MT gọi request MD không gọi: ${line}`).toBeGreaterThanOrEqual(0);
       remaining.splice(at, 1);
     }
+  });
+});
+
+describe("BCA Tiếng Anh MT, không khai khối lớp (uniworkos 1729)", () => {
+  const rawTemplate = (code: string) => standardTemplates.templates.find((item) => item.code === code)!;
+
+  it("mở trực tiếp từ mẫu chuẩn BCA_SUBJECT_ANH vào MT: ẩn Khối lớp, độ khó 1 cột Số câu kèm chip Tham khảo, không có Nguồn chùm", async () => {
+    const template = rawTemplate("BCA_SUBJECT_ANH");
+    const wireParts = template.structure.parts as unknown as Wire[];
+    const sectionId = (wireParts[0]!.sections as Wire[])[0]!.id as string;
+    boot({ kind: "BCA", parts: wireParts, templates: [template], examOverrides: { templateCode: "BCA_SUBJECT_ANH", scope: "SUBJECT" } });
+    openStructure(`?section=${sectionId}`);
+    await screen.findByRole("heading", { level: 3, name: MATRIX_STRUCTURE_HEADING });
+    expect(document.querySelector('[data-form-kind="MATRIX"]')).not.toBeNull();
+    expect(document.querySelector('[data-subject-form="ROWS"]')).toBeNull();
+    expect(screen.queryByTestId("full-form-notice")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 4, name: "Khối lớp" })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-form-field="GRADE"]')).toBeNull();
+    expect(document.querySelector('[data-form-field="SET_SOURCE"]')).toBeNull();
+
+    const difficultySection = screen.getByRole("region", { name: "Độ khó" });
+    expect(within(difficultySection).queryByRole("button", { name: "Thêm điều kiện" })).not.toBeInTheDocument();
+    const difficulty = within(screen.getByRole("heading", { level: 4, name: "Độ khó" }).closest("[data-form-field]") as HTMLElement);
+    expect(difficulty.getByText("Tham khảo")).toBeInTheDocument();
+    expect(difficulty.queryByRole("switch", { name: "Áp dụng khi sinh đề" })).not.toBeInTheDocument();
+    expect(difficulty.queryByRole("textbox", { name: /Tỷ lệ của/ })).not.toBeInTheDocument();
+  });
+
+  it("BCA Tiếng Anh MT: hiển thị đủ 5 dòng (1+1+8 đơn, 2 chùm 1×5), sửa độ khó lưu COUNT với byGrade rỗng và mức Tham khảo", async () => {
+    const user = userEvent.setup();
+    const bcaEnglish = wireSection(
+      "sec-bca-anh",
+      "ANH",
+      [
+        wireBlock("bca-pron", { name: "Phát âm", questionCount: 1, requiredPointsPerQuestion: 0.75 }),
+        wireBlock("bca-stress", { name: "Trọng âm", questionCount: 1, requiredPointsPerQuestion: 0.75 }),
+        wireBlock("bca-grammar", { name: "Từ vựng và ngữ pháp", questionCount: 8, requiredPointsPerQuestion: 0.75 }),
+        wireBlock("bca-cloze", { name: "Đọc điền", questionType: "QUESTION_SET", questionCount: 5, setCount: 1, setSize: 5, childAnswerType: "SINGLE_CHOICE", requiredPointsPerQuestion: 0.75 }),
+        wireBlock("bca-reading", { name: "Đọc hiểu", questionType: "QUESTION_SET", questionCount: 5, setCount: 1, setSize: 5, childAnswerType: "SINGLE_CHOICE", requiredPointsPerQuestion: 0.75 }),
+      ],
+      {
+        questionCount: 20,
+        matrix: matrixOf({
+          byGrade: [],
+          byDifficulty: [
+            { code: "RECOGNITION", value: 3 },
+            { code: "COMPREHENSION", value: 9 },
+            { code: "APPLICATION", value: 8 },
+            { code: "HIGH_APPLICATION", value: 0 },
+          ],
+          gradeEnforcement: "REFERENCE",
+          difficultyEnforcement: "REFERENCE",
+        }),
+      },
+    );
+    const { server } = boot({ kind: "BCA", parts: [wirePart([bcaEnglish])] });
+    openStructure("?section=sec-bca-anh");
+    await screen.findByRole("heading", { level: 3, name: MATRIX_STRUCTURE_HEADING });
+    expect(document.querySelectorAll("[data-matrix-row]")).toHaveLength(5);
+    expect(screen.getByRole("textbox", { name: "Số câu của Phát âm" })).toHaveValue("1");
+    expect(screen.getByRole("textbox", { name: "Số câu của Trọng âm" })).toHaveValue("1");
+    expect(screen.getByRole("textbox", { name: "Số câu của Từ vựng và ngữ pháp" })).toHaveValue("8");
+    expect(screen.getByRole("textbox", { name: "Số câu của Đọc điền" })).toHaveValue("5");
+    expect(screen.getByRole("textbox", { name: "Số câu của Đọc hiểu" })).toHaveValue("5");
+    const difficulty = within(screen.getByRole("heading", { level: 4, name: "Độ khó" }).closest("[data-form-field]") as HTMLElement);
+    expect(difficulty.getByLabelText("Nhận biết")).toHaveValue("3");
+    expect(difficulty.getByLabelText("Thông hiểu")).toHaveValue("9");
+    expect(difficulty.getByLabelText("Vận dụng")).toHaveValue("8");
+    expect(difficulty.getByLabelText("Vận dụng cao")).toHaveValue("0");
+
+    await type(user, difficulty.getByLabelText("Nhận biết"), "4");
+    await type(user, difficulty.getByLabelText("Thông hiểu"), "8");
+    await user.click(screen.getByRole("button", { name: "Tiếp tục: Thiết lập điểm" }));
+    await waitFor(() => expect(putCalls(server)).toHaveLength(1));
+    const sent = sectionsOf(putCalls(server)[0]!.body)["sec-bca-anh"]!;
+    expect(sent.matrix).toMatchObject({
+      unit: "COUNT",
+      byGrade: [],
+      byDifficulty: [
+        { code: "RECOGNITION", value: 4 },
+        { code: "COMPREHENSION", value: 8 },
+        { code: "APPLICATION", value: 8 },
+        { code: "HIGH_APPLICATION", value: 0 },
+      ],
+      gradeEnforcement: "REFERENCE",
+      difficultyEnforcement: "REFERENCE",
+    });
+    expect((sent.blocks as Wire[])).toHaveLength(5);
+    expect((sent.blocks as Wire[])[3]).toMatchObject({ questionType: "QUESTION_SET", questionCount: 5, setCount: 1, setSize: 5 });
+    expect((sent.blocks as Wire[])[4]).toMatchObject({ questionType: "QUESTION_SET", questionCount: 5, setCount: 1, setSize: 5 });
+  });
+
+  it("bài nháp BCA Tiếng Anh cũ dạng dòng (còn nhãn trên từng dòng) mở thiết lập đầy đủ kèm thông báo, không lỗi", async () => {
+    const legacy = wireSection(
+      "sec-bca-anh-legacy",
+      "ANH",
+      [
+        wireBlock("old-pron", { name: "Phát âm", questionCount: 1, requiredPointsPerQuestion: 0.75, tagCodes: ["ANH_PHAT_AM"] }),
+        wireBlock("old-reading", {
+          name: "Đọc hiểu",
+          questionType: "QUESTION_SET",
+          questionCount: 5,
+          setCount: 1,
+          setSize: 5,
+          childAnswerType: "SINGLE_CHOICE",
+          requiredPointsPerQuestion: 0.75,
+          tagCodes: ["ANH_DOC_HIEU"],
+        }),
+      ],
+      { questionCount: 6, matrix: matrixOf({ byGrade: [], byDifficulty: [{ code: "RECOGNITION", value: 2 }, { code: "COMPREHENSION", value: 4 }], gradeEnforcement: "REFERENCE", difficultyEnforcement: "REFERENCE" }) },
+    );
+    boot({ kind: "BCA", parts: [wirePart([legacy])] });
+    openStructure("?section=sec-bca-anh-legacy");
+    const notice = await screen.findByTestId("full-form-notice");
+    expect(notice).toHaveAttribute("data-reason", "BLOCK_SCOPE_OR_TAGS");
+    expect(document.querySelector('[data-form-kind="MATRIX"]')).toBeNull();
+    expect(document.querySelector('[data-subject-form="ROWS"]')).toBeNull();
   });
 });
