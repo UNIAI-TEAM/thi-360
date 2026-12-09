@@ -6,7 +6,7 @@ import { QuestionEntry } from "@/features/audit/question-entry";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("questions.detail");
-  return { title: `${t("tabs.versions")} · ${t("title")} · Thi360` };
+  return { title: `${t("tabs.versions")} · ${t("title")} · thi360.vn` };
 }
 
 export default async function QuestionVersionsPage({

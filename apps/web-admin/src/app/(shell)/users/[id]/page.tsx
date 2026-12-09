@@ -5,7 +5,7 @@ import { UserDetailSkeleton, UserDetailView } from "@/features/users/components/
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("users.detail");
-  return { title: `${t("title")} · Thi360` };
+  return { title: `${t("title")} · thi360.vn` };
 }
 
 export default async function UserDetailPage({

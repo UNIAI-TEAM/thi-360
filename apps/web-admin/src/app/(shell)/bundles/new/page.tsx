@@ -6,7 +6,7 @@ import { BundleCreatePage } from "@/features/bundles/components/bundle-form-page
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("bundles.create");
-  return { title: `${t("title")} · Thi360` };
+  return { title: `${t("title")} · thi360.vn` };
 }
 
 export default function NewBundlePage() {

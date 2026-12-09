@@ -4,7 +4,7 @@ import { BulkImportBatchView } from "@/features/bulk-import/components/bulk-impo
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("bulkImport");
-  return { title: `${t("title")} · Thi360` };
+  return { title: `${t("title")} · thi360.vn` };
 }
 
 export default async function BulkImportBatchPage({

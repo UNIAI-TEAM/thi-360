@@ -1802,8 +1802,8 @@
   },
   "metadata": {
     "description": "Thi360 exam preparation administration portal",
-    "title": "Thi360 — Admin",
-    "titleTemplate": "{title} · Thi360"
+    "title": "thi360.vn — Admin",
+    "titleTemplate": "{title} · thi360.vn"
   },
   "nav": {
     "groups": {
@@ -2381,9 +2381,9 @@
       "totalItems": "{total, plural, one {Total # order} other {Total # orders}}"
     },
     "meta": {
-      "buyersTitle": "Exam buyers · Thi360",
-      "detailTitle": "Order {code} · Thi360",
-      "listTitle": "Orders · Thi360"
+      "buyersTitle": "Exam buyers · thi360.vn",
+      "detailTitle": "Order {code} · thi360.vn",
+      "listTitle": "Orders · thi360.vn"
     },
     "nav": {
       "backToOrders": "Back to orders",

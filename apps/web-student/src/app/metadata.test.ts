@@ -18,9 +18,9 @@ vi.mock("next/font/google", () => ({ Be_Vietnam_Pro: () => ({ variable: "--font-
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 
 describe("web-student tiêu đề trang", () => {
-  it("layout gốc đặt mẫu '<tên trang> · Thi360'; các trang con chỉ trả tên trang, not-found tự ghép theo cùng mẫu", async () => {
+  it("layout gốc đặt mẫu '<tên trang> · thi360.vn'; các trang con chỉ trả tên trang, not-found tự ghép theo cùng mẫu", async () => {
     const layout = await (await import("./layout")).generateMetadata();
-    expect(layout.title).toEqual({ default: "Thi360 — Luyện thi trực tuyến", template: "%s · Thi360" });
+    expect(layout.title).toEqual({ default: "thi360.vn — Luyện thi trực tuyến", template: "%s · thi360.vn" });
     expect(layout.description).toBe(viMessages.metadata.description);
     expect(layout.description).not.toMatch(/HSA ?(và|and|·|&|,) ?QDA/);
 
@@ -41,14 +41,14 @@ describe("web-student tiêu đề trang", () => {
     expect((await (await import("./forbidden/page")).generateMetadata()).title).toBe(
       "Bạn không có quyền vào trang này",
     );
-    expect((await (await import("./not-found")).generateMetadata()).title).toBe("Không tìm thấy trang · Thi360");
+    expect((await (await import("./not-found")).generateMetadata()).title).toBe("Không tìm thấy trang · thi360.vn");
   });
 
   it("bản tiếng Anh dùng cùng mẫu", async () => {
     state.locale = "en";
     try {
       const layout = await (await import("./layout")).generateMetadata();
-      expect(layout.title).toMatchObject({ template: "%s · Thi360" });
+      expect(layout.title).toMatchObject({ template: "%s · thi360.vn" });
       expect(layout.description).toBe(enMessages.metadata.description);
       expect(layout.description).not.toMatch(/HSA ?(và|and|·|&|,) ?QDA/);
       expect((await (await import("./home/page")).generateMetadata()).title).toBe("My exams");
@@ -64,7 +64,7 @@ describe("web-student tiêu đề trang", () => {
         "Information privacy policy",
       );
       expect((await (await import("./not-found")).generateMetadata()).title).toBe(
-        `${enMessages.notFound.title} · Thi360`,
+        `${enMessages.notFound.title} · thi360.vn`,
       );
     } finally {
       state.locale = "vi";

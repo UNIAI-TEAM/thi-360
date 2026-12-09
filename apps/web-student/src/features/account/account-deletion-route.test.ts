@@ -88,7 +88,7 @@ describe("account deletion route guard (AC-4, AC-8)", () => {
     );
   });
 
-  it("metadata của /account/delete trả tiêu đề tiếng Việt và tiếng Anh khớp mẫu '<title> · Thi360'", async () => {
+  it("metadata của /account/delete trả tiêu đề tiếng Việt và tiếng Anh khớp mẫu '<title> · thi360.vn'", async () => {
     const pageModule = await import("@/app/account/delete/page");
     expect((await pageModule.generateMetadata()).title).toBe("Xóa tài khoản");
 

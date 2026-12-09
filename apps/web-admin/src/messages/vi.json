@@ -1802,8 +1802,8 @@
   },
   "metadata": {
     "description": "Trang quản trị cổng luyện thi Thi360",
-    "title": "Thi360 — Quản trị",
-    "titleTemplate": "{title} · Thi360"
+    "title": "thi360.vn — Quản trị",
+    "titleTemplate": "{title} · thi360.vn"
   },
   "nav": {
     "groups": {
@@ -2381,9 +2381,9 @@
       "totalItems": "{total, plural, other {Tổng # đơn hàng}}"
     },
     "meta": {
-      "buyersTitle": "Người mua theo bài thi · Thi360",
-      "detailTitle": "Đơn hàng {code} · Thi360",
-      "listTitle": "Đơn hàng · Thi360"
+      "buyersTitle": "Người mua theo bài thi · thi360.vn",
+      "detailTitle": "Đơn hàng {code} · thi360.vn",
+      "listTitle": "Đơn hàng · thi360.vn"
     },
     "nav": {
       "backToOrders": "Quay lại danh sách đơn hàng",

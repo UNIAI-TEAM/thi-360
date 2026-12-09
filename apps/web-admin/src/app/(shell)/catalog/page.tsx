@@ -5,7 +5,7 @@ import { CatalogPageSkeleton, CatalogView } from "@/features/catalog/components/
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("catalog");
-  return { title: `${t("title")} · Thi360` };
+  return { title: `${t("title")} · thi360.vn` };
 }
 
 export default function CatalogPage() {

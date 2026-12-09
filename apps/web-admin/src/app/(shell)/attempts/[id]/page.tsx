@@ -6,7 +6,7 @@ import { TicketReturn } from "@/features/support/ticket-return";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("attempts");
-  return { title: `${t("detail.title")} · ${t("list.title")} · Thi360` };
+  return { title: `${t("detail.title")} · ${t("list.title")} · thi360.vn` };
 }
 
 export default async function AttemptDetailPage({

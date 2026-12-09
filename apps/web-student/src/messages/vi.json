@@ -1256,8 +1256,8 @@
   },
   "metadata": {
     "description": "Luyện thi trực tuyến theo đúng cấu trúc đề các kỳ thi đánh giá năng lực, tuyển sinh và tốt nghiệp THPT",
-    "title": "Thi360 — Luyện thi trực tuyến",
-    "titleTemplate": "{title} · Thi360"
+    "title": "thi360.vn — Luyện thi trực tuyến",
+    "titleTemplate": "{title} · thi360.vn"
   },
   "notFound": {
     "description": "Trang bạn mở không tồn tại hoặc đã được chuyển đi.",

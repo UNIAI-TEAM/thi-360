@@ -8,11 +8,11 @@ vi.mock("next-intl/server", () => ({
 }));
 
 describe("web-admin tiêu đề trang", () => {
-  it("Bảng điều khiển, trang 403 và trang 404 cùng mẫu '<tên trang> · Thi360'", async () => {
-    expect((await (await import("./(shell)/page")).generateMetadata()).title).toBe("Bảng điều khiển · Thi360");
+  it("Bảng điều khiển, trang 403 và trang 404 cùng mẫu '<tên trang> · thi360.vn'", async () => {
+    expect((await (await import("./(shell)/page")).generateMetadata()).title).toBe("Bảng điều khiển · thi360.vn");
     expect((await (await import("./forbidden/page")).generateMetadata()).title).toBe(
-      "Bạn không có quyền vào trang này · Thi360",
+      "Bạn không có quyền vào trang này · thi360.vn",
     );
-    expect((await (await import("./not-found")).generateMetadata()).title).toBe("Không tìm thấy trang · Thi360");
+    expect((await (await import("./not-found")).generateMetadata()).title).toBe("Không tìm thấy trang · thi360.vn");
   });
 });
