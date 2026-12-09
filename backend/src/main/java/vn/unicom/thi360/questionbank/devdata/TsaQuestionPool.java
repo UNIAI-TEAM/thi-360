@@ -236,7 +236,7 @@ final class TsaQuestionPool {
             new String[] {"SINGLE_CHOICE", "VD"},
             new String[] {"TRUE_FALSE", "VD"},
             new String[] {"SINGLE_CHOICE", "TH"},
-            new String[] {"MATCHING", "VD"});
+            new String[] {"SHORT_ANSWER", "VD"});
 
     private static void addReadingSets(List<TsaQuestion> out) {
         for (int i = 0; i < 6; i++) {
@@ -297,7 +297,7 @@ final class TsaQuestionPool {
 
     private static void addUniformScienceBundles(
             List<TsaQuestion> out, String subject, List<ScienceSlot> slots, int bundleCopies) {
-        QuestionType[] nonShort = {SINGLE_CHOICE, TRUE_FALSE, MATCHING};
+        QuestionType[] nonShort = {SINGLE_CHOICE, TRUE_FALSE};
         int seq = 1;
         for (int copy = 0; copy < bundleCopies; copy++) {
             for (int s = 0; s < slots.size(); s++) {
@@ -336,16 +336,12 @@ final class TsaQuestionPool {
         return new HoaSlotUnit(SHORT_ANSWER, format, 0);
     }
 
-    private static HoaSlotUnit match() {
-        return new HoaSlotUnit(MATCHING, null, 0);
-    }
-
     private static final List<List<List<HoaSlotUnit>>> CHEMISTRY_VARIANTS = List.of(
-            // v0: SC=7 (2+2+3), numSA=3, plus TEXT SA, null SA, and MATCHING
+            // v0: SC=8 (2+2+4), numSA=3, plus TEXT SA and null SA
             List.of(
                     List.of(sc(), sc(), sa(INTEGER), sa(TEXT)),
                     List.of(sc(), sc(), sa(DECIMAL), sa(null)),
-                    List.of(sc(), sc(), sc(), sa(FRACTION), match())),
+                    List.of(sc(), sc(), sc(), sa(FRACTION), sc())),
             // v1: SC=10 (3+3+4), numSA=3
             List.of(
                     List.of(sc(), sc(), sc(), sa(DECIMAL)),

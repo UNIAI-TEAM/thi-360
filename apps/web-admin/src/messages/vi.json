@@ -3874,7 +3874,7 @@
           "QUESTION_BLANKS_TOO_MANY": "Tối đa 30 ô trống.",
           "QUESTION_ANSWERS_TOO_MANY": "Tối đa 20 đáp án.",
           "QUESTION_CHILDREN_TOO_MANY": "Tối đa 20 câu con.",
-          "QUESTION_CHILD_TYPE_NOT_ALLOWED": "Dạng này không dùng làm câu con của bộ câu hỏi.",
+          "QUESTION_CHILD_TYPE_NOT_ALLOWED": "Câu con của bộ câu hỏi chỉ được là Một đáp án, Trả lời ngắn hoặc Đúng/Sai.",
           "QUESTION_BLANK_MARKER_MISMATCH": "Các dấu ô trống trong ngữ liệu chưa khớp danh sách ô.",
           "QUESTION_PAIR_UNKNOWN_LEFT": "Cặp ghép trỏ tới mục bên trái không có.",
           "QUESTION_PAIR_UNKNOWN_RIGHT": "Cặp ghép trỏ tới lựa chọn bên phải không có.",
@@ -3994,7 +3994,7 @@
         "RESOURCE_UNAVAILABLE": "Không tải được {value}.",
         "TYPE_UNSUPPORTED": "Dạng câu chưa được hỗ trợ.",
         "BODY_TYPE_MISMATCH": "Phần đáp án không khớp dạng câu.",
-        "NESTED_SET": "Bộ câu hỏi không được chứa Bộ câu hỏi hoặc Điền khuyết.",
+        "NESTED_SET": "Câu con của bộ câu hỏi chỉ được là Một đáp án, Trả lời ngắn hoặc Đúng/Sai.",
         "CRITERION_EMPTY": "Tiêu chí chấm {position, number} chưa có mô tả.",
         "BLANK_MARKER_MISMATCH": "Các dấu ô trống trong ngữ liệu chưa khớp danh sách ô: mỗi dấu cần đúng một ô và ngược lại.",
         "PAIR_INVALID": "Có cặp ghép trỏ tới mục không có, mục bên trái ghép hai lần, hoặc một lựa chọn bị dùng lại khi chỉ được dùng một lần.",
@@ -4691,7 +4691,7 @@
       },
       "SET_CHILD_TYPE_INVALID": {
         "message": "Dạng “{value}” không làm được câu con của Bộ câu hỏi",
-        "fix": "Nhập Điền khuyết thành câu riêng, không ghi Mã chùm."
+        "fix": "Câu con chỉ được là Một đáp án, Trả lời ngắn hoặc Đúng/Sai. Nhập dạng này thành câu riêng, không ghi Mã chùm."
       },
       "ENTRY_DUPLICATE": {
         "message": "“{value}” bị lặp ở cột {column}",
@@ -4723,7 +4723,7 @@
       },
       "CHILD_TYPE_NOT_ALLOWED": {
         "message": "Dạng câu này không dùng được cho câu con",
-        "fix": "Câu con không được là Câu chùm hoặc Điền khuyết."
+        "fix": "Câu con chỉ được là Một đáp án, Trả lời ngắn hoặc Đúng/Sai."
       },
       "UNSAFE_CONTENT": {
         "message": "Nội dung ở cột {column} có thành phần không được phép",
@@ -5293,7 +5293,6 @@
             "OUT_OF_SET": "Vị trí vượt số câu con mỗi chùm ({size, number}).",
             "RANGE_ORDER": "Vị trí kết thúc phải lớn hơn hoặc bằng vị trí bắt đầu."
           },
-          "leftItemsLabel": "Số vế trái",
           "mapidLabel": "MAPID:",
           "optionsLabel": "Số phương án",
           "pickMapid": "Chọn MAPID",

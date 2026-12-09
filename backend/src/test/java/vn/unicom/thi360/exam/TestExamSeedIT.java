@@ -554,6 +554,7 @@ class TestExamSeedIT extends AbstractIntegrationTest {
                 new Pool("TOAN", "SINGLE_CHOICE", "10", 60),
                 new Pool("VAN", "SINGLE_CHOICE", "1", 100),
                 new Pool("VAN", "ESSAY", "25", 2),
+                new Pool("VAN", "ESSAY", "0.8", 10),
                 new Pool("VAN", "ESSAY", "2", 2),
                 new Pool("VAN", "ESSAY", "4", 2),
                 new Pool("ANH", "SINGLE_CHOICE", "1", 100),
@@ -592,7 +593,6 @@ class TestExamSeedIT extends AbstractIntegrationTest {
                 new Sets("TOAN", "SINGLE_CHOICE", "1", 3, 6),
                 new Sets("TOAN", "SINGLE_CHOICE", "0.25", 5, 2),
                 new Sets("VAN", "SINGLE_CHOICE", "1", 5, 10),
-                new Sets("VAN", "ESSAY", "0.8", 5, 2),
                 new Sets("ANH", "SINGLE_CHOICE", "1", 5, 6),
                 new Sets("ANH", "SINGLE_CHOICE", "0.2", 5, 4),
                 new Sets("LY", "SINGLE_CHOICE", "1", 3, 4),
@@ -980,7 +980,7 @@ class TestExamSeedIT extends AbstractIntegrationTest {
     private static final String SIG_THPTQG_LITERATURE = """
             P ALL q=7 on=7 req=7 pts=10
               S VAN 7
-                B THPTQG_VAN_READING QUESTION_SET 5 set 1x5 pts 0.8 child ESSAY
+                B THPTQG_VAN_READING ESSAY 5 pts 0.8
                 B THPTQG_VAN_PARA ESSAY 1 pts 2
                 B THPTQG_VAN_ESSAY ESSAY 1 pts 4
             """;

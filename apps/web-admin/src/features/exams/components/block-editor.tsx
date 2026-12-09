@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, ChevronRight, Trash2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useEffectEvent, useId, useState, type ReactNode } from "react";
 import {
+  CHILD_QUESTION_TYPES,
   QUESTION_TYPES,
   type CompetencyOption,
   type ContentReference,
@@ -45,7 +46,7 @@ import { TopicQuotaTable, type TopicQuotaServerError } from "./topic-quota-table
 const OPEN_TYPE = "__OPEN__";
 /** Ô chọn "không lọc" của dạng câu con. */
 const ANY = "__ANY__";
-/** Loại câu không phải nhóm chùm: dạng của câu con (D19) và dạng của nhóm câu đơn. */
+/** Loại câu không phải nhóm chùm: dạng của nhóm câu đơn. */
 const PLAIN_TYPES = QUESTION_TYPES.filter((type) => type !== "QUESTION_SET" && type !== "CLOZE");
 /** Loại câu của nhóm chùm. */
 const SET_TYPES: readonly QuestionType[] = ["QUESTION_SET", "CLOZE"];
@@ -462,7 +463,7 @@ export function BlockEditor({
                     onValueChange={(value) => update({ childAnswerType: value === ANY ? null : (value as QuestionType) })}
                     options={[
                       { value: ANY, label: t("childAnswerTypeAny") },
-                      ...PLAIN_TYPES.map((type) => ({ value: type, label: typeLabel(type) })),
+                      ...CHILD_QUESTION_TYPES.map((type) => ({ value: type, label: typeLabel(type) })),
                     ]}
                   />
                 )}

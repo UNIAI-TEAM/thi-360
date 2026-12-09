@@ -3,7 +3,7 @@
 import { Button, FormField, Input, Select } from "@thi360/ui";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
-import type { ContentReference, QuestionType } from "@/features/content/types";
+import { isChildQuestionType, type ContentReference, type QuestionType } from "@/features/content/types";
 import { type BlockField, blockFieldAnchor } from "../components/block-form-fields";
 import { isFlexibleSet, isSetBlock, type MatrixAxes, type MatrixOrder, validateBlock } from "../matrix";
 import { resizeSets } from "../components/block-form";
@@ -122,6 +122,7 @@ export function RowEditor({ block, section, kindCode, entry, position, total, ax
   const kindRules = followsKindRules(entry);
   const order: MatrixOrder = kindRules ? "stored" : "axes";
   const singleTypes = allowedAnswerTypes(rules).filter((type) => type !== "QUESTION_SET" && type !== "CLOZE");
+  const childTypes = singleTypes.filter(isChildQuestionType);
   // Dòng người dùng thêm (R-17): không có trường do mẫu đặt, điểm mỗi câu sửa được.
   const added = entry.literatureSync && block.templateGroupCode === null;
   const isSet = isSetBlock(block);
@@ -265,7 +266,7 @@ export function RowEditor({ block, section, kindCode, entry, position, total, ax
                 subjectCode={section.subjectCode}
                 onChange={onChange}
                 show="positions"
-                allowedTypes={kindRules ? singleTypes : undefined}
+                allowedTypes={kindRules ? childTypes : undefined}
                 typeLabel={kindRules ? typeLabel : undefined}
               />
             ),
@@ -415,7 +416,7 @@ export function RowEditor({ block, section, kindCode, entry, position, total, ax
                 value={block.childAnswerType ?? "__ANY__"}
                 options={[
                   { value: "__ANY__", label: tTsa("childAnswerTypeAny") },
-                  ...singleTypes.map((type) => ({ value: type, label: typeLabel(type) })),
+                  ...childTypes.map((type) => ({ value: type, label: typeLabel(type) })),
                 ]}
                 onValueChange={(value) => onChange({ childAnswerType: value === "__ANY__" ? null : (value as QuestionType) })}
               />

@@ -39,6 +39,13 @@ describe("biểu mẫu soạn câu hỏi", () => {
     expect(navigation.push).not.toHaveBeenCalled();
   });
 
+  it("UNI-3111: trình soạn Bộ câu hỏi chỉ hiện 3 nút thêm câu con (Một đáp án, Trả lời ngắn, Đúng/Sai)", async () => {
+    renderEn(<QuestionEditorView mode="create" type="QUESTION_SET" />);
+    const addGroup = await screen.findByRole("group", { name: "Add sub-question" });
+    const buttons = within(addGroup).getAllByRole("button").map((btn) => btn.textContent?.trim());
+    expect(buttons).toEqual(["Single choice", "Short answer", "True/False"]);
+  });
+
   it("thêm phương án và chọn đáp án đúng", async () => {
     const user = userEvent.setup();
     renderEn(<QuestionEditorView mode="create" type="SINGLE_CHOICE" />);

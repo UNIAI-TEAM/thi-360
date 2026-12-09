@@ -1,4 +1,13 @@
-import { QUESTION_TYPES, type KnowledgeRef, type PersonRef, type QuestionStatus, type QuestionType } from "@/features/content/types";
+import {
+  CHILD_QUESTION_TYPES,
+  isChildQuestionType,
+  QUESTION_TYPES,
+  type ChildQuestionType,
+  type KnowledgeRef,
+  type PersonRef,
+  type QuestionStatus,
+  type QuestionType,
+} from "@/features/content/types";
 import type { ExamStatus } from "@/features/exams/types";
 import type { QuestionBody, QuestionDetail } from "./types";
 
@@ -12,22 +21,7 @@ export function isQuestionType(value: string | undefined | null): value is Quest
   return (QUESTION_TYPES as readonly string[]).includes(value ?? "");
 }
 
-/** Dạng của câu con trong Bộ câu hỏi (D19): không nhận Bộ câu hỏi hay Điền khuyết. */
-export type ChildQuestionType = Exclude<QuestionType, "QUESTION_SET" | "CLOZE">;
-
-export const CHILD_QUESTION_TYPES = [
-  "SINGLE_CHOICE",
-  "MULTIPLE_CHOICE",
-  "SHORT_ANSWER",
-  "TRUE_FALSE",
-  "MATCHING",
-  "ESSAY",
-] as const satisfies readonly ChildQuestionType[];
-
-/** Giá trị `type` có làm câu con của Bộ câu hỏi được không (D19). */
-export function isChildQuestionType(type: QuestionType): type is ChildQuestionType {
-  return (CHILD_QUESTION_TYPES as readonly string[]).includes(type);
-}
+export { CHILD_QUESTION_TYPES, isChildQuestionType, type ChildQuestionType };
 
 /**
  * Câu con gửi lên khi lưu Bộ câu hỏi. Phân loại để `null` là kế thừa của bộ; có giá trị là ghi đè riêng của câu con

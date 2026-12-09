@@ -104,32 +104,6 @@ describe("QuestionPlayer: câu Ghép đôi dùng bảng kéo thả chung (T10 AC
     expect(gradePreview(question, latest)).toMatchObject({ earned: 2, state: "correct" });
   });
 
-  it("câu con của chùm: ghép riêng từng câu, đúng tên vùng, không lặp tiêu đề và đề bài", async () => {
-    const set: QuestionDetail = {
-      ...fakeQuestions.require("q-0009"),
-      id: "set",
-      content: "<p>Passage</p>",
-      type: "QUESTION_SET",
-      body: { type: "QUESTION_SET", passage: "<p>Passage</p>" } as QuestionDetail["body"],
-      children: [matching("c1", false), matching("c2", false)],
-    };
-    renderWithProviders(<Player question={set} />);
-    await ready();
-    await pair("c2-r2", "c2-l2");
-    expect(latest).toMatchObject({
-      type: "QUESTION_SET",
-      children: {
-        c1: { picks: { "c1-l1": null, "c1-l2": null } },
-        c2: { picks: { "c2-l1": null, "c2-l2": "c2-r2" } },
-      },
-    });
-    expect(screen.getAllByText("Stem c2")).toHaveLength(1);
-    expect(screen.getByRole("region", { name: "Câu 2" })).toContainElement(slot("c2-l1"));
-    const frameHeading = document.getElementById("c2-title")!;
-    expect(frameHeading.closest("section")).toHaveClass("[&>div:first-child]:hidden");
-    expect(frameHeading.closest("section")!.firstElementChild).toContainElement(frameHeading);
-  });
-
   it("bản en không lẫn tiếng Việt", async () => {
     const { container } = renderWithProviders(<Player question={matching("m", false)} />, {
       locale: "en",

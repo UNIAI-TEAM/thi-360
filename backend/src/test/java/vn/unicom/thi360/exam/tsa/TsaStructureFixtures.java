@@ -171,7 +171,7 @@ public final class TsaStructureFixtures {
                         "Đọc – so sánh số liệu, bảng biểu trong bài"),
                 new ChildCondition(9, 9, List.of(), QuestionType.SINGLE_CHOICE, fourOptions, "TH",
                         "Thái độ, quan điểm của tác giả"),
-                new ChildCondition(10, 10, List.of(), QuestionType.MATCHING, null, "VD",
+                new ChildCondition(10, 10, List.of(), QuestionType.SHORT_ANSWER, null, "VD",
                         "Hoàn thành đoạn tóm tắt")
         );
     }

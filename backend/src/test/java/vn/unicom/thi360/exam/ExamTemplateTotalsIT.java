@@ -139,10 +139,13 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
         JsonNode reading = mapper.readTree((String) row.get("doc")).path("parts").get(0)
                 .path("sections").get(0).path("blocks").get(0);
         // UNI-1759: row-list templates carry no default row-level matrix or tag conditions.
+        // UNI-3111 (BA 1797): ESSAY is no longer allowed as a QUESTION_SET child; Reading uses standalone ESSAY rows.
         assertThat(reading.path("matrix").isMissingNode() || reading.path("matrix").isNull()).isTrue();
         assertThat(reading.path("tagCodes")).isEmpty();
-        assertThat(reading.path("setCount").asInt()).isEqualTo(1);
-        assertThat(reading.path("setSize").asInt()).isEqualTo(5);
+        assertThat(reading.path("questionType").asText()).isEqualTo("ESSAY");
+        assertThat(reading.path("questionCount").asInt()).isEqualTo(5);
+        assertThat(reading.path("setCount").isNull() || reading.path("setCount").isMissingNode()).isTrue();
+        assertThat(reading.path("childAnswerType").isNull() || reading.path("childAnswerType").isMissingNode()).isTrue();
     }
 
     @Test

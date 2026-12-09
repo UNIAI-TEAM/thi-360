@@ -325,7 +325,7 @@ public final class QuestionImportParser {
         } else if (type == null) {
             row.add(ImportIssueCode.TYPE_UNKNOWN, ImportField.TYPE, rawType, null, null);
         }
-        if (isChild && type == QuestionType.QUESTION_SET || isChild && type == QuestionType.CLOZE) {
+        if (isChild && type != null && !type.isAllowedAsSetChild()) {
             row.add(ImportIssueCode.CHILD_TYPE_NOT_ALLOWED, ImportField.TYPE, rawType, null, type);
         }
         if (raw.get(ImportField.CONTENT).isBlank()) {

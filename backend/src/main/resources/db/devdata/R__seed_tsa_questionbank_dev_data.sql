@@ -142,11 +142,12 @@ WITH van_sets(n, branch_code, tf_statements) AS (
         (6, 'SINGLE_CHOICE', 'VD'),
         (7, 'TRUE_FALSE',    'VD'),
         (8, 'SINGLE_CHOICE', 'TH'),
-        (9, 'MATCHING',      'VD')
+        (9, 'SHORT_ANSWER',  'VD')
 )
 INSERT INTO seed_tsa_child_spec
 SELECT md5('thi360-tsa-seed-van-' || s.n)::uuid,
-       p.pos, p.qtype, 'G12', p.level_code, s.branch_code, NULL, NULL,
+       p.pos, p.qtype, 'G12', p.level_code, s.branch_code, NULL,
+       CASE WHEN p.qtype = 'SHORT_ANSWER' THEN '42' ELSE NULL END,
        CASE WHEN p.qtype = 'TRUE_FALSE' THEN s.tf_statements ELSE NULL END
 FROM van_sets s
 CROSS JOIN van_positions p;
@@ -169,15 +170,15 @@ VALUES
     (md5('thi360-tsa-seed-ly-1')::uuid,   0, 'SHORT_ANSWER',  'G10', 'NB', 'LY10-3994',   'INTEGER',  '42',  NULL),
     (md5('thi360-tsa-seed-ly-1')::uuid,   1, 'SINGLE_CHOICE', 'G10', 'TH', 'LY10-3994',   NULL,       NULL,  NULL),
     (md5('thi360-tsa-seed-ly-1')::uuid,   2, 'TRUE_FALSE',    'G10', 'TH', 'LY10-4040',   NULL,       NULL,  4),
-    (md5('thi360-tsa-seed-ly-1')::uuid,   3, 'MATCHING',      'G10', 'VD', 'LY10-4086',   NULL,       NULL,  NULL),
+    (md5('thi360-tsa-seed-ly-1')::uuid,   3, 'SINGLE_CHOICE', 'G10', 'VD', 'LY10-4086',   NULL,       NULL,  NULL),
     (md5('thi360-tsa-seed-ly-1')::uuid,   4, 'SINGLE_CHOICE', 'G10', 'VD', 'LY10-4104',   NULL,       NULL,  NULL),
     (md5('thi360-tsa-seed-ly-2')::uuid,   0, 'SHORT_ANSWER',  'G11', 'TH', 'LY11-2342',   'DECIMAL',  '1.5', NULL),
     (md5('thi360-tsa-seed-ly-2')::uuid,   1, 'TRUE_FALSE',    'G11', 'NB', 'LY11-2381',   NULL,       NULL,  3),
-    (md5('thi360-tsa-seed-ly-2')::uuid,   2, 'MATCHING',      'G11', 'VD', 'LY11-2413',   NULL,       NULL,  NULL),
+    (md5('thi360-tsa-seed-ly-2')::uuid,   2, 'SINGLE_CHOICE', 'G11', 'VD', 'LY11-2413',   NULL,       NULL,  NULL),
     (md5('thi360-tsa-seed-ly-2')::uuid,   3, 'SINGLE_CHOICE', 'G11', 'TH', 'LY11-2449',   NULL,       NULL,  NULL),
     (md5('thi360-tsa-seed-ly-2')::uuid,   4, 'TRUE_FALSE',    'G11', 'VD', 'LY11-2449',   NULL,       NULL,  4),
     (md5('thi360-tsa-seed-ly-3')::uuid,   0, 'SHORT_ANSWER',  'G12', 'NB', 'LY12-834',    'FRACTION', '3/4', NULL),
-    (md5('thi360-tsa-seed-ly-3')::uuid,   1, 'MATCHING',      'G12', 'VD', 'LY12-851',    NULL,       NULL,  NULL),
+    (md5('thi360-tsa-seed-ly-3')::uuid,   1, 'SINGLE_CHOICE', 'G12', 'VD', 'LY12-851',    NULL,       NULL,  NULL),
     (md5('thi360-tsa-seed-ly-3')::uuid,   2, 'SINGLE_CHOICE', 'G12', 'VD', 'LY12-868',    NULL,       NULL,  NULL),
     (md5('thi360-tsa-seed-ly-3')::uuid,   3, 'TRUE_FALSE',    'G12', 'TH', 'LY12-895',    NULL,       NULL,  3),
 
@@ -188,7 +189,7 @@ VALUES
     (md5('thi360-tsa-seed-hoa-2')::uuid,  0, 'SHORT_ANSWER',  'G11', 'NB', 'HOA11-2496',  'DECIMAL',  '1.5', NULL),
     (md5('thi360-tsa-seed-hoa-2')::uuid,  1, 'SINGLE_CHOICE', 'G11', 'TH', 'HOA11-2534',  NULL,       NULL,  NULL),
     (md5('thi360-tsa-seed-hoa-2')::uuid,  2, 'TRUE_FALSE',    'G11', 'VD', 'HOA11-2576',  NULL,       NULL,  3),
-    (md5('thi360-tsa-seed-hoa-2')::uuid,  3, 'MATCHING',      'G11', 'TH', 'HOA11-2595',  NULL,       NULL,  NULL),
+    (md5('thi360-tsa-seed-hoa-2')::uuid,  3, 'SINGLE_CHOICE', 'G11', 'TH', 'HOA11-2595',  NULL,       NULL,  NULL),
     (md5('thi360-tsa-seed-hoa-3')::uuid,  0, 'SHORT_ANSWER',  'G12', 'VD', 'HOA12-943',   'FRACTION', '3/4', NULL),
     (md5('thi360-tsa-seed-hoa-3')::uuid,  1, 'SINGLE_CHOICE', 'G12', 'NB', 'HOA12-961',   NULL,       NULL,  NULL),
     (md5('thi360-tsa-seed-hoa-3')::uuid,  2, 'SINGLE_CHOICE', 'G12', 'TH', 'HOA12-980',   NULL,       NULL,  NULL),
@@ -198,13 +199,13 @@ VALUES
     (md5('thi360-tsa-seed-sinh-1')::uuid, 0, 'SHORT_ANSWER',  'G10', 'NB', 'SINH10-4223', 'INTEGER',  '42',  NULL),
     (md5('thi360-tsa-seed-sinh-1')::uuid, 1, 'SINGLE_CHOICE', 'G10', 'TH', 'SINH10-4237', NULL,       NULL,  NULL),
     (md5('thi360-tsa-seed-sinh-1')::uuid, 2, 'TRUE_FALSE',    'G10', 'VD', 'SINH10-4256', NULL,       NULL,  4),
-    (md5('thi360-tsa-seed-sinh-1')::uuid, 3, 'MATCHING',      'G11', 'TH', 'SINH11-12819',NULL,       NULL,  NULL),
+    (md5('thi360-tsa-seed-sinh-1')::uuid, 3, 'SINGLE_CHOICE', 'G11', 'TH', 'SINH11-12819',NULL,       NULL,  NULL),
     (md5('thi360-tsa-seed-sinh-2')::uuid, 0, 'SHORT_ANSWER',  'G11', 'TH', 'SINH11-12819','DECIMAL',  '1.5', NULL),
     (md5('thi360-tsa-seed-sinh-2')::uuid, 1, 'TRUE_FALSE',    'G11', 'NB', 'SINH11-12866',NULL,       NULL,  3),
     (md5('thi360-tsa-seed-sinh-2')::uuid, 2, 'SINGLE_CHOICE', 'G12', 'NB', 'SINH12-1144', NULL,       NULL,  NULL),
     (md5('thi360-tsa-seed-sinh-2')::uuid, 3, 'SINGLE_CHOICE', 'G12', 'TH', 'SINH12-1144', NULL,       NULL,  NULL),
     (md5('thi360-tsa-seed-sinh-3')::uuid, 0, 'SHORT_ANSWER',  'G12', 'TH', 'SINH12-1164', 'FRACTION', '3/4', NULL),
-    (md5('thi360-tsa-seed-sinh-3')::uuid, 1, 'MATCHING',      'G12', 'VD', 'SINH12-1164', NULL,       NULL,  NULL),
+    (md5('thi360-tsa-seed-sinh-3')::uuid, 1, 'SINGLE_CHOICE', 'G12', 'VD', 'SINH12-1164', NULL,       NULL,  NULL),
     (md5('thi360-tsa-seed-sinh-3')::uuid, 2, 'SINGLE_CHOICE', 'G12', 'VD', 'SINH12-1197', NULL,       NULL,  NULL),
     (md5('thi360-tsa-seed-sinh-3')::uuid, 3, 'TRUE_FALSE',    'G12', 'TH', 'SINH12-1203', NULL,       NULL,  4),
     (md5('thi360-tsa-seed-sinh-3')::uuid, 4, 'SINGLE_CHOICE', 'G12', 'VD', 'SINH12-1225', NULL,       NULL,  NULL);

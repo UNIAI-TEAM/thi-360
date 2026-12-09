@@ -3874,7 +3874,7 @@
           "QUESTION_BLANKS_TOO_MANY": "At most 30 blanks.",
           "QUESTION_ANSWERS_TOO_MANY": "At most 20 answers.",
           "QUESTION_CHILDREN_TOO_MANY": "At most 20 sub-questions.",
-          "QUESTION_CHILD_TYPE_NOT_ALLOWED": "This type cannot be a sub-question of a question set.",
+          "QUESTION_CHILD_TYPE_NOT_ALLOWED": "Sub-questions of a question set can only be Single choice, Short answer, or True/False.",
           "QUESTION_BLANK_MARKER_MISMATCH": "The blank markers in the passage do not match the list of blanks.",
           "QUESTION_PAIR_UNKNOWN_LEFT": "A pair points to a left item that does not exist.",
           "QUESTION_PAIR_UNKNOWN_RIGHT": "A pair points to a right choice that does not exist.",
@@ -3994,7 +3994,7 @@
         "RESOURCE_UNAVAILABLE": "Could not load {value}.",
         "TYPE_UNSUPPORTED": "This question type is not supported.",
         "BODY_TYPE_MISMATCH": "The answer part does not match the question type.",
-        "NESTED_SET": "A question set cannot contain another question set or a cloze question.",
+        "NESTED_SET": "Sub-questions of a question set can only be Single choice, Short answer, or True/False.",
         "CRITERION_EMPTY": "Rubric criterion {position, number} has no description.",
         "BLANK_MARKER_MISMATCH": "The blank markers in the passage do not match the list of blanks: each marker needs exactly one blank and the other way round.",
         "PAIR_INVALID": "A pair points to a missing item, a left item is matched twice, or a choice is reused although each choice may be used only once.",
@@ -4691,7 +4691,7 @@
       },
       "SET_CHILD_TYPE_INVALID": {
         "message": "The type “{value}” cannot be a child of a Question set",
-        "fix": "Import Cloze as a standalone question, without a Set code."
+        "fix": "Sub-questions can only be Single choice, Short answer, or True/False. Import this type as a standalone question without a Set code."
       },
       "ENTRY_DUPLICATE": {
         "message": "“{value}” is repeated in the {column} column",
@@ -4723,7 +4723,7 @@
       },
       "CHILD_TYPE_NOT_ALLOWED": {
         "message": "This question type cannot be a child question",
-        "fix": "A child question cannot be a Question set or Fill in the blanks."
+        "fix": "A child question can only be Single choice, Short answer, or True/False."
       },
       "UNSAFE_CONTENT": {
         "message": "The content in column {column} has elements that are not allowed",
@@ -5293,7 +5293,6 @@
             "OUT_OF_SET": "The position goes beyond the sub-questions per set ({size, number}).",
             "RANGE_ORDER": "The end position must be greater than or equal to the start position."
           },
-          "leftItemsLabel": "Left items",
           "mapidLabel": "MAPID:",
           "optionsLabel": "Options",
           "pickMapid": "Choose MAPID",

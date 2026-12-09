@@ -1,5 +1,5 @@
 import { indexKnowledge, isAttachableKnowledge } from "@/features/content/knowledge-tree";
-import { QUESTION_TYPES, type ContentReference } from "@/features/content/types";
+import { isChildQuestionType, QUESTION_TYPES, type ContentReference } from "@/features/content/types";
 import type { QuestionDetail } from "./types";
 
 /**
@@ -322,7 +322,7 @@ function structureIssues(question: QuestionPart, child?: number): ReadinessIssue
   if (question.body.type !== question.type) return [at("BODY_TYPE_MISMATCH")];
   if (question.type !== "QUESTION_SET") return [];
   return question.children.flatMap((item, index) =>
-    item.type === "QUESTION_SET" || item.type === "CLOZE"
+    !isChildQuestionType(item.type)
       ? [{ code: "NESTED_SET" as const, field: "structure" as const, child: index + 1 }]
       : structureIssues(item, index + 1),
   );

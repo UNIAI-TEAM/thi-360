@@ -1,9 +1,10 @@
-import type {
-  CatalogOption,
-  ContentReference,
-  KnowledgeNode,
-  KnowledgeRef,
-  QuestionType,
+import {
+  isChildQuestionType,
+  type CatalogOption,
+  type ContentReference,
+  type KnowledgeNode,
+  type KnowledgeRef,
+  type QuestionType,
 } from "@/features/content/types";
 import { isAttachableKnowledge } from "@/features/content/knowledge-tree";
 import { checkMapping } from "./mapping";
@@ -499,8 +500,10 @@ export function validateImportRows(input: ValidateImportRowsInput): ImportRowRes
     }
 
     const parent = parentIndexOf(index);
-    // Điền khuyết không làm câu con của Bộ câu hỏi (D19).
-    if (parent !== undefined && type === "CLOZE") add("SET_CHILD_TYPE_INVALID", "type", { value: raw.type });
+    // Câu con của Bộ câu hỏi chỉ thuộc CHILD_QUESTION_TYPES (UNI-3111 / BA 1797).
+    if (parent !== undefined && type !== null && !isChildQuestionType(type)) {
+      add("SET_CHILD_TYPE_INVALID", "type", { value: raw.type });
+    }
     if (isSetPassage && !raw.setCode) add("REQUIRED", "setCode");
     if (!isSetPassage && raw.setCode && parent === undefined) {
       add("SET_PASSAGE_MISSING", "setCode", { value: raw.setCode });

@@ -385,4 +385,13 @@ describe("mỏ neo trường", () => {
     await waitFor(() => expect(screen.getByRole("textbox", { name: /Tên nhóm/ })).toHaveFocus());
     expect(focusBlockField("b1", "omitted", container)).toBe(false);
   });
+
+  it("UNI-3111: ô chọn loại câu con của nhóm chùm chỉ đưa ra 3 dạng cho phép", async () => {
+    const user = userEvent.setup();
+    renderEditor(setBlock());
+    const childSelect = screen.getByRole("combobox", { name: /Loại câu hỏi của câu con/ });
+    await user.click(childSelect);
+    const options = screen.getAllByRole("option").map((el) => el.textContent?.trim());
+    expect(options).toEqual(["Không giới hạn dạng", "Một đáp án", "Trả lời ngắn", "Đúng/Sai"]);
+  });
 });

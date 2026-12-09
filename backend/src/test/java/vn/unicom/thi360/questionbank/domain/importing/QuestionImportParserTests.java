@@ -468,16 +468,25 @@ class QuestionImportParserTests {
     }
 
     @Test
-    void setCodeWithoutPassageAndClozeChildAreBlocked() throws Exception {
+    void setCodeWithoutPassageAndDisallowedChildTypesAreBlocked() throws Exception {
         var result = parse(List.of(
-            List.of("type", "content", "subject", "grade", "difficulty", "setCode", "correctAnswer"),
-            List.of("SHORT_ANSWER", "Mồ côi", "MATH", "GRADE_11", "RECOGNITION", "NOPE", "1"),
-            List.of("QUESTION_SET", "Bộ", "MATH", "GRADE_11", "RECOGNITION", "S", ""),
-            List.of("CLOZE", "Con [[b1]]", "", "", "", "S", "b1 = x")));
+            List.of("type", "content", "subject", "grade", "difficulty", "setCode", "options", "matchRight", "correctAnswer", "gradingGuide"),
+            List.of("SHORT_ANSWER", "Mồ côi", "MATH", "GRADE_11", "RECOGNITION", "NOPE", "", "", "1", ""),
+            List.of("QUESTION_SET", "Bộ", "MATH", "GRADE_11", "RECOGNITION", "S", "", "", "", ""),
+            List.of("CLOZE", "Con [[b1]]", "", "", "", "S", "", "", "b1 = x", ""),
+            List.of("MULTIPLE_CHOICE", "Con nhiều đáp án", "", "", "", "S", "A. 1\nB. 2\nC. 3", "", "A, B", ""),
+            List.of("MATCHING", "Con ghép đôi", "", "", "", "S", "1. A", "A. 1", "1 = A", ""),
+            List.of("ESSAY", "Con tự luận", "", "", "", "S", "", "", "", "Hướng dẫn chấm")));
         assertTrue(result.rows().get(0).issues().stream()
             .anyMatch(i -> i.code() == ImportIssueCode.SET_PASSAGE_MISSING && i.blocking()));
-        assertTrue(result.rows().get(2).issues().stream()
-            .anyMatch(i -> i.code() == ImportIssueCode.CHILD_TYPE_NOT_ALLOWED && i.blocking()));
+        for (int idx = 2; idx <= 5; idx++) {
+            int rowIdx = idx;
+            assertTrue(result.rows().get(rowIdx).issues().stream()
+                .anyMatch(i -> i.code() == ImportIssueCode.CHILD_TYPE_NOT_ALLOWED && i.blocking()),
+                "Expected CHILD_TYPE_NOT_ALLOWED on row index " + rowIdx);
+        }
+        assertTrue(result.rows().get(1).issues().stream()
+            .anyMatch(i -> i.code() == ImportIssueCode.SET_CHILD_INVALID && i.blocking()));
     }
 
     /**

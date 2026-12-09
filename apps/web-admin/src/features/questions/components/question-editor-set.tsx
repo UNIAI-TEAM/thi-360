@@ -356,8 +356,7 @@ function inlineMath(text: string): string {
 function answerSummary(child: EditorChild, t: ReturnType<typeof useTranslations>): string {
   const { body } = child;
   switch (child.type) {
-    case "SINGLE_CHOICE":
-    case "MULTIPLE_CHOICE": {
+    case "SINGLE_CHOICE": {
       const letters = body.options.flatMap((option, index) => (option.correct ? [optionLetter(index)] : []));
       return letters.length ? letters.join(", ") : t("noAnswer");
     }
@@ -371,17 +370,6 @@ function answerSummary(child: EditorChild, t: ReturnType<typeof useTranslations>
     case "SHORT_ANSWER": {
       const answers = (body.blanks[0]?.answers ?? []).map((answer) => answer.value.trim()).filter(Boolean);
       return answers.length ? answers.join(" / ") : t("noAnswer");
-    }
-    case "MATCHING": {
-      const pairs = body.left.map((item, position) => {
-        const rightIndex = body.right.findIndex((right) => right.id === item.rightId);
-        return `${position + 1}-${rightIndex === -1 ? "?" : optionLetter(rightIndex)}`;
-      });
-      return pairs.length ? pairs.join(", ") : t("noAnswer");
-    }
-    case "ESSAY": {
-      const guide = questionHtmlText(body.gradingGuide).trim();
-      return guide || t("noAnswer");
     }
   }
 }
