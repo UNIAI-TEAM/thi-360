@@ -34,6 +34,7 @@ class ContentGuardTest {
         "Mở https://evil.test/steal để xem",
         "Truy cập http://example.org/answer",
         "Xem tại www.example.com/solution",
+        "Xem:www.example.com/solution",
         "Bấm javascript:alert(1)",
         "JAVASCRIPT : void(0)",
         "data:text/html,<script>alert(1)</script>",

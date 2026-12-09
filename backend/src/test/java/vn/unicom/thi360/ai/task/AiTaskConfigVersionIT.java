@@ -8,6 +8,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.ai.application.task.AiTaskService;
 import vn.unicom.thi360.ai.application.task.AiTaskWorker;
 import vn.unicom.thi360.ai.application.task.TaskSpecRegistry;
+import vn.unicom.thi360.ai.domain.AiBlockState;
 import vn.unicom.thi360.ai.domain.ApiStyle;
 import vn.unicom.thi360.ai.domain.CallOutcome;
 import vn.unicom.thi360.ai.domain.ProviderKind;
@@ -28,6 +30,8 @@ import vn.unicom.thi360.ai.task.AiTaskTestSupport.StubContext;
 import vn.unicom.thi360.ai.task.AiTaskTestSupport.StubExplanationSpec;
 import vn.unicom.thi360.ai.task.AiTaskTestSupport.StubModelGateway;
 import vn.unicom.thi360.shared.testapi.MutableClock;
+import vn.unicom.thi360.support.intake.spi.AiSourceReader;
+import vn.unicom.thi360.support.intake.spi.PublishedAiFeedback;
 
 @Import(AiTaskTestSupport.TestRuntimeConfig.class)
 class AiTaskConfigVersionIT extends AbstractIntegrationTest {
@@ -39,6 +43,8 @@ class AiTaskConfigVersionIT extends AbstractIntegrationTest {
     @Autowired private AiSecretCipher secretCipher;
     @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private MutableClock mutableClock;
+    @Autowired private PublishedAiFeedback publishedAiFeedback;
+    @Autowired private AiSourceReader aiSourceReader;
 
     private StubExplanationSpec spec;
 
@@ -145,5 +151,46 @@ class AiTaskConfigVersionIT extends AbstractIntegrationTest {
         assertThat(modelGateway.recordedCalls())
                 .extracting(c -> c.target().baseUrl().toString())
                 .containsExactlyInAnyOrder("https://provider-a.example.test/v1", "https://provider-b.example.test/v1");
+    }
+
+    @Test
+    void lateOutputWhenKeyChangesBeforePublishIsStoredUnpublishedAndNeverShownOrPublishedToSupport() {
+        AiTaskTestSupport.configureMain(
+                jdbcTemplate,
+                secretCipher,
+                true,
+                20L,
+                ProviderKind.CUSTOM,
+                ApiStyle.CHAT_COMPLETIONS,
+                "https://provider-a.example.test/v1",
+                "model-a",
+                "sk-test-late-p11-1111");
+
+        UUID owner = UUID.randomUUID();
+        String key = "p11-late-" + UUID.randomUUID();
+        StubContext ctx = new StubContext(key, owner, "vi", "Explain before regrade");
+        spec.putContext(ctx);
+        spec.setStillCurrent(row -> false);
+        AtomicInteger onPublishedCalls = new AtomicInteger(0);
+        spec.setOnPublishedListener(id -> onPublishedCalls.incrementAndGet());
+
+        modelGateway.setHandler((target, request, timeout) ->
+                new CallOutcome.Ok("{\"answer\":\"stale wrong explanation\"}", target.model(), new Usage(30, 12)));
+
+        taskService.requestOrRead(spec, ctx);
+        assertThat(worker.drainAll()).isEqualTo(1);
+
+        UUID outputId = jdbcTemplate.queryForObject(
+                "SELECT id FROM ai.output WHERE result_key = ?", UUID.class, key);
+        Object publishedAt = jdbcTemplate.queryForObject(
+                "SELECT published_at FROM ai.output WHERE id = ?", Object.class, outputId);
+
+        assertThat(outputId).isNotNull();
+        assertThat(publishedAt).isNull();
+        assertThat(onPublishedCalls.get()).isZero();
+        assertThat(taskService.readState(spec, ctx, AiTaskService.CreateGate.Allowed::new))
+                .isInstanceOf(AiBlockState.Creatable.class);
+        assertThat(publishedAiFeedback.openForSupport(owner, outputId)).isEmpty();
+        assertThat(aiSourceReader.read(outputId)).isEmpty();
     }
 }

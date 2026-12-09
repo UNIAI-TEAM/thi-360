@@ -16,7 +16,7 @@ public final class ContentGuard {
     private static final Pattern URL_SCHEME = Pattern.compile("(?i)\\b(?:https?|ftp)://");
 
     private static final Pattern WWW_URL = Pattern.compile(
-            "(?i)(?:^|[\\s(\\[{\"'`])www\\.[a-z0-9-]+(?:\\.[a-z0-9-]+)+");
+            "(?i)\\bwww\\.[a-z0-9-]+(?:\\.[a-z0-9-]+)+");
 
     private static final Pattern DANGEROUS_URI = Pattern.compile(
             "(?i)(?:javascript|vbscript)\\s*:|data\\s*:\\s*text/html");

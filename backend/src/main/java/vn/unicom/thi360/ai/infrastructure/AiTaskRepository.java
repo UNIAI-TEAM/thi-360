@@ -39,14 +39,6 @@ public class AiTaskRepository {
         this.objectMapper = Objects.requireNonNull(objectMapper);
     }
 
-    public Optional<TaskRow> findById(UUID id) {
-        List<TaskRow> rows = jdbcTemplate.query(
-                "SELECT " + SELECT_COLUMNS + " FROM ai.task WHERE id = ?",
-                this::mapRow,
-                id);
-        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
-    }
-
     public Optional<TaskRow> findActiveByKey(TaskFeature feature, String resultKey) {
         List<TaskRow> rows = jdbcTemplate.query(
                 "SELECT " + SELECT_COLUMNS

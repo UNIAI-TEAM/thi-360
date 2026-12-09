@@ -40,8 +40,4 @@ public record StoredAiOutput(
                 : Collections.unmodifiableMap(new LinkedHashMap<>(content));
         citedItems = citedItems == null ? List.of() : List.copyOf(citedItems);
     }
-
-    public boolean isPublished() {
-        return publishedAt != null;
-    }
 }

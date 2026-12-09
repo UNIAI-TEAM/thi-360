@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -179,6 +180,7 @@ public final class AiTaskTestSupport {
         private final ObjectMapper mapper = new ObjectMapper();
         private final Map<String, StubContext> contexts = new ConcurrentHashMap<>();
         private volatile Predicate<TaskRow> stillCurrentPredicate = row -> true;
+        private volatile Consumer<UUID> onPublishedListener = outputId -> {};
 
         public void putContext(StubContext ctx) {
             contexts.put(ctx.resultKey(), ctx);
@@ -188,9 +190,14 @@ public final class AiTaskTestSupport {
             this.stillCurrentPredicate = predicate == null ? row -> true : predicate;
         }
 
+        public void setOnPublishedListener(Consumer<UUID> listener) {
+            this.onPublishedListener = listener == null ? outputId -> {} : listener;
+        }
+
         public void reset() {
             contexts.clear();
             stillCurrentPredicate = row -> true;
+            onPublishedListener = outputId -> {};
         }
 
         @Override
@@ -283,6 +290,11 @@ public final class AiTaskTestSupport {
         @Override
         public boolean stillCurrent(TaskRow row) {
             return stillCurrentPredicate.test(row);
+        }
+
+        @Override
+        public void onPublished(TaskRow row, UUID outputId, Map<String, Object> output) {
+            onPublishedListener.accept(outputId);
         }
     }
 
