@@ -119,6 +119,7 @@ export function ClozeQuestion({
   onToggleFlag,
   review,
   headingLevel,
+  renderAfterSolution,
   className,
 }: KitQuestionProps<KitQuestionOf<ClozeBody>, ClozeAnswer>) {
   const strings = useUiStrings().question;
@@ -139,6 +140,7 @@ export function ClozeQuestion({
         ) : undefined
       }
       reviewSolutionHtml={reviewSolution(mode, resolved)}
+      afterSolution={mode === "review" ? renderAfterSolution?.(question.id) : undefined}
       className={className}
     >
       {mode === "answer" && (

@@ -2104,6 +2104,21 @@
     },
     "generatedAt": "Generated on {timestamp}",
     "underReview": "This question's content is currently under review",
-    "reportLink": "Report inaccurate AI content"
+    "reportLink": "Report inaccurate AI content",
+    "explanation": {
+      "button": "AI explanation",
+      "title": "AI explanation",
+      "collapse": "Collapse",
+      "sections": {
+        "whyCorrect": "Why the answer is correct",
+        "whyChosenWrong": "Where your choice went wrong",
+        "basis": "Key basis for the answer",
+        "howToStart": "How to start",
+        "howToSolve": "How to find the answer",
+        "partsCorrect": "Correct items",
+        "partsWrong": "Incorrect items",
+        "partsMissing": "Missing items"
+      }
+    }
   }
 }

@@ -38,6 +38,7 @@ export function QuestionFrame({
   reviewPoints,
   manualTag = false,
   reviewSolutionHtml,
+  afterSolution,
   scoring,
   className,
 }: {
@@ -55,6 +56,7 @@ export function QuestionFrame({
   manualTag?: boolean;
   /** Chế độ review: lời giải soạn sẵn (HTML); thiếu thì không hiện khối lời giải. Xem `reviewSolution`. */
   reviewSolutionHtml?: string;
+  afterSolution?: ReactNode;
   /** Chính sách hiển thị nhãn dạng và ghi chú chấm trọn câu theo kỳ thi. */
   scoring?: QuestionScoringPresentation | null;
   className?: string;
@@ -112,6 +114,7 @@ export function QuestionFrame({
       )}
       {children}
       {reviewSolutionHtml && <SolutionBlock html={reviewSolutionHtml} />}
+      {afterSolution}
     </section>
   );
 }
