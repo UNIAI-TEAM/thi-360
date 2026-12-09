@@ -49,22 +49,11 @@ import vn.unicom.thi360.questionbank.spi.QuestionType;
 
 /** Structural and exact-quota checks; source feasibility remains the solver's responsibility. */
 public final class ExamCheckRules {
-    /**
-     * Facts about the standard template that the exam itself does not carry. {@code unpublishableSubject} is the
-     * subject whose standard template has {@code publishable = false}; {@code omittedLockedTemplate} is the loaded
-     * template's structure when it has {@code omitted_locked = true} (V1 grading constraint). Either is null when it
-     * does not apply.
-     */
-    public record TemplateFacts(String unpublishableSubject, ExamStructureDocument omittedLockedTemplate) {
-        public static final TemplateFacts NONE = new TemplateFacts(null, null);
-    }
-
     private final Exam exam;
     private final ExamStructureDocument document;
     private final ExamCheckIssues issues;
     private final Map<String, Map<String, List<String>>> combinationsByPart;
     private final Map<UUID, UUID> topicParents;
-    private final TemplateFacts template;
     private final String kindCode;
     private final KindHook kindHook;
     private final Map<String, ScoringRule> scoringRules;
@@ -86,36 +75,29 @@ public final class ExamCheckRules {
     public ExamCheckRules(ObjectMapper mapper, Exam exam, ExamStructureDocument document,
                           Map<String, Map<String, List<String>>> combinationsByPart,
                           Map<UUID, UUID> topicParents) {
-        this(mapper, exam, document, combinationsByPart, topicParents, TemplateFacts.NONE);
+        this(mapper, exam, document, combinationsByPart, topicParents, null);
     }
 
     public ExamCheckRules(ObjectMapper mapper, Exam exam, ExamStructureDocument document,
                           Map<String, Map<String, List<String>>> combinationsByPart,
-                          Map<UUID, UUID> topicParents, TemplateFacts template) {
-        this(mapper, exam, document, combinationsByPart, topicParents, template, null);
-    }
-
-    public ExamCheckRules(ObjectMapper mapper, Exam exam, ExamStructureDocument document,
-                          Map<String, Map<String, List<String>>> combinationsByPart,
-                          Map<UUID, UUID> topicParents, TemplateFacts template, String kindCode) {
-        this(mapper, exam, document, combinationsByPart, topicParents, template, kindCode, null);
+                          Map<UUID, UUID> topicParents, String kindCode) {
+        this(mapper, exam, document, combinationsByPart, topicParents, kindCode, null);
     }
 
     /** {@code kindHook} asks the kind's check rules from {@link #common()}; null on paths that never block on them. */
     public ExamCheckRules(ObjectMapper mapper, Exam exam, ExamStructureDocument document,
                           Map<String, Map<String, List<String>>> combinationsByPart,
-                          Map<UUID, UUID> topicParents, TemplateFacts template, String kindCode, KindHook kindHook) {
-        this(mapper, exam, document, combinationsByPart, topicParents, template, kindCode, kindHook, Map.of());
+                          Map<UUID, UUID> topicParents, String kindCode, KindHook kindHook) {
+        this(mapper, exam, document, combinationsByPart, topicParents, kindCode, kindHook, Map.of());
     }
 
     public ExamCheckRules(ObjectMapper mapper, Exam exam, ExamStructureDocument document,
                           Map<String, Map<String, List<String>>> combinationsByPart,
-                          Map<UUID, UUID> topicParents, TemplateFacts template, String kindCode, KindHook kindHook,
+                          Map<UUID, UUID> topicParents, String kindCode, KindHook kindHook,
                           Map<String, ScoringRule> scoringRules) {
         this.kindCode = kindCode;
         this.kindHook = kindHook;
         this.scoringRules = scoringRules == null ? Map.of() : scoringRules;
-        this.template = template;
         this.topicParents = topicParents;
         this.combinationsByPart = combinationsByPart;
         this.exam = exam;
@@ -170,7 +152,6 @@ public final class ExamCheckRules {
                 }
             }
         }
-        found.addAll(templateIssues());
         found.addAll(kindIssues());
         found.addAll(mapidPendingIssues());
         return found;
@@ -254,11 +235,6 @@ public final class ExamCheckRules {
 
     private ExamKindStructureRules structureRules() {
         return kindHook == null ? null : kindHook.structureRules();
-    }
-
-    /** Template-driven lock errors removed (UNI-3060 / 1769): templates are reference defaults only. */
-    List<ObjectNode> templateIssues() {
-        return List.of();
     }
 
     /** Sections of an option, with its direct groups as the synthetic section the rest of the checker uses. */

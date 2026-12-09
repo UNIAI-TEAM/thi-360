@@ -63,22 +63,18 @@ class ExamCheckRowLockTests {
                  "childAnswerType":"SINGLE_CHOICE","setCount":3,"setSize":4}]}]}]}
             """;
 
-    private ExamCheckRules rules(String exam, String omittedLocked) throws Exception {
-        return new ExamCheckRules(mapper, exam(1), document(exam), Map.of(), Map.of(),
-                new ExamCheckRules.TemplateFacts(null, omittedLocked == null ? null : document(omittedLocked)));
+    private ExamCheckRules rules(String exam) throws Exception {
+        return new ExamCheckRules(mapper, exam(1), document(exam), Map.of(), Map.of());
     }
 
     @Test
     void changingRowCountsSetsTypesOrAddingRemovingRowsIsNotLockedByTemplate() throws Exception {
-        templateWith(false, ROWS);
         String edited = ROWS.replace("\"questionCount\":20", "\"questionCount\":22")
                 .replace("\"MULTIPLE_CHOICE\",\"questionCount\":5", "\"SHORT_ANSWER\",\"questionCount\":3")
                 .replace("\"setCount\":3", "\"setCount\":4")
                 .replace("\"setSize\":4", "\"setSize\":5");
         Exam subject = scopedExam("SUBJECT", "T");
-        var facts = new ExamCheckTemplateFacts(catalog, templates, mapper).of(subject);
-        assertThat(facts.omittedLockedTemplate()).isNull();
-        var rules = new ExamCheckRules(mapper, subject, document(edited), Map.of(), Map.of(), facts);
+        var rules = new ExamCheckRules(mapper, subject, document(edited), Map.of(), Map.of());
         assertThat(codes(rules.common())).doesNotContain("STRUCTURE_COUNT_LOCKED", "BLOCK_COUNT_LOCKED");
     }
 
@@ -97,17 +93,12 @@ class ExamCheckRowLockTests {
     @Test
     void turningAnOmittedGroupBackOnIsNeverLockedByTemplate() throws Exception {
         String reenabled = WRITING.replace("\"omitted\":true", "\"omitted\":false");
-        assertThat(codes(rules(reenabled, WRITING).common())).doesNotContain("OMITTED_BLOCK_LOCKED");
-        assertThat(codes(rules(reenabled, null).common())).doesNotContain("OMITTED_BLOCK_LOCKED");
-        assertThat(codes(rules(WRITING, WRITING).common())).doesNotContain("OMITTED_BLOCK_LOCKED");
+        assertThat(codes(rules(reenabled).common())).doesNotContain("OMITTED_BLOCK_LOCKED");
+        assertThat(codes(rules(WRITING).common())).doesNotContain("OMITTED_BLOCK_LOCKED");
 
         ExamStructureDocument copy = ExamStructureOps.regenerateIds(document(reenabled));
-        assertThat(codes(rulesFor(copy, WRITING).common())).doesNotContain("OMITTED_BLOCK_LOCKED");
-    }
-
-    private ExamCheckRules rulesFor(ExamStructureDocument current, String omittedLocked) throws Exception {
-        return new ExamCheckRules(mapper, exam(1), current, Map.of(), Map.of(),
-                new ExamCheckRules.TemplateFacts(null, omittedLocked == null ? null : document(omittedLocked)));
+        assertThat(codes(new ExamCheckRules(mapper, exam(1), copy, Map.of(), Map.of()).common()))
+                .doesNotContain("OMITTED_BLOCK_LOCKED");
     }
 
     // ---- rows 8 and 9: SCALE_INCLUDES_EXCLUDED_PART --------------------------------------------------------
@@ -166,11 +157,6 @@ class ExamCheckRowLockTests {
     }
 
     private JsonNode checkScale(String structure, boolean omittedLocked, String scale) throws Exception {
-        ExamTemplate template = mock(ExamTemplate.class);
-        when(template.getCode()).thenReturn("T");
-        when(template.isOmittedLocked()).thenReturn(omittedLocked);
-        when(template.getStructure()).thenReturn(mapper.readTree(structure));
-        TemplateFactsStubs.provenance(templates, "T", template);
         UUID subjectId = UUID.randomUUID();
         subjects.put("VAN", subjectId);
         List<Candidate> pool = new ArrayList<>();
@@ -191,7 +177,6 @@ class ExamCheckRowLockTests {
 
     @Test
     void aChangedRowStaysUnlockedInSectionStates() throws Exception {
-        templateWith(false, ROWS);
         String edited = ROWS.replace("\"questionCount\":20", "\"questionCount\":22")
                 .replace("\"MULTIPLE_CHOICE\",\"questionCount\":5", "\"MULTIPLE_CHOICE\",\"questionCount\":3");
         assertThat(sectionStates(scopedExam("SUBJECT", "T"), edited)).containsExactly("s1=NEEDS_CHECK");
@@ -203,19 +188,8 @@ class ExamCheckRowLockTests {
         String writing = WRITING.replace("\"id\":\"s2\",\"subjectCode\":\"VAN\"", "\"id\":\"s2\",\"subjectCode\":\"OTHER\"");
         String reenabled = writing.replace("\"omitted\":true", "\"omitted\":false")
                 .replace("\"questionCount\":0", "\"questionCount\":1");
-        templateWith(true, writing);
         assertThat(sectionStates(scopedExam("SUBJECT", "T"), reenabled)).containsExactly("s1=NEEDS_CHECK", "s2=NEEDS_CHECK");
         assertThat(sectionStates(scopedExam("SUBJECT", "T"), writing)).containsExactly("s1=NEEDS_CHECK", "s2=NEEDS_CHECK");
-        templateWith(false, writing);
-        assertThat(sectionStates(scopedExam("SUBJECT", "T"), reenabled)).containsExactly("s1=NEEDS_CHECK", "s2=NEEDS_CHECK");
-    }
-
-    private void templateWith(boolean omittedLocked, String structure) {
-        ExamTemplate template = mock(ExamTemplate.class);
-        when(template.getCode()).thenReturn("T");
-        when(template.isOmittedLocked()).thenReturn(omittedLocked);
-        when(template.getStructure()).thenReturn(readTree(structure));
-        TemplateFactsStubs.provenance(templates, "T", template);
     }
 
     private List<String> sectionStates(Exam exam, String structure) throws Exception {
@@ -228,7 +202,7 @@ class ExamCheckRowLockTests {
         var states = new ExamCheckUnitStates(snapshots, mock(ExamCheckUnitStore.class),
                 new ExamCheckUnitFingerprint(mapper, new ExamCheckFingerprint(mapper)),
                 new SolverInputBuilder(catalog, source, limits), limits, catalog, mapper, source,
-                new ExamCheckTemplateFacts(catalog, templates, mapper));
+                new ExamCheckTemplateFacts(catalog));
         return states.states(exam.getId()).stream().map(state -> state.sectionId() + "=" + state.state()).toList();
     }
 
@@ -255,7 +229,7 @@ class ExamCheckRowLockTests {
                 new ExamCheckUnitFingerprint(mapper, new ExamCheckFingerprint(mapper)), catalog, mapper, limits, clock);
         var checker = new DefaultExamChecker(new SolverInputBuilder(catalog, source, limits), limits, clock, mapper,
                 catalog, source, mock(QuestionAttachmentPort.class), unitEngine,
-                new ExamCheckTemplateFacts(catalog, templates, mapper));
+                new ExamCheckTemplateFacts(catalog));
         var input = new ExamCheckResultStore.Input(exam.getId(), 0, "hash",
                 mapper.valueToTree(ExamCheckFingerprint.Config.from(exam)), null, catalog.revision(), "hash",
                 mapper.createObjectNode());

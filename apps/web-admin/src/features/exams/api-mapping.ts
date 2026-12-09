@@ -624,8 +624,6 @@ export function mapExamTemplate(response: Schemas["ExamTemplateResponse"]): Exam
     label: nullable(response.label),
     summary: nullable(response.summary),
     expertNote: nullable(response.expertNote),
-    publishable: nullable(response.publishable),
-    omittedLocked: nullable(response.omittedLocked),
     active: nullable(response.active),
     parts: mapParts(document.parts).map((part, index) => {
       // Khi bản tóm tắt có `partId`, khớp đúng theo id phần (không ghép nhầm theo vị trí nếu thiếu hoặc lệch thứ tự).

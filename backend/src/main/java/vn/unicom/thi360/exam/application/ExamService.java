@@ -695,15 +695,6 @@ public class ExamService {
                 section.mixBlocks(), section.layoutMode(), section.topicMatrix());
     }
 
-    /**
-     * Cuts one or several parts from a subject template (UNI-3060 / 1769: all template parts, including writing parts
-     * whose default groups start omitted, can be selected and edited).
-     */
-    private ExamStructureDocument selectSubjectParts(ExamStructureDocument doc, List<String> partCodes,
-            ExamTemplate template) {
-        return selectSubjectParts(doc, partCodes);
-    }
-
     private ExamStructureDocument reviewSubject(ExamStructureDocument doc, String subjectCode) {
         return new ExamStructureDocument(doc.parts().stream().map(part -> new ExamPart(
                 part.id(), part.order(), part.name(), part.durationMinutes(), part.questionCount(),
@@ -959,7 +950,7 @@ public class ExamService {
                     messages.get(ExamErrorCodes.PART_NOT_FOUND));
         }
         if (subjectPart) {
-            doc = selectSubjectParts(doc, exam.getPartCodes(), template);
+            doc = selectSubjectParts(doc, exam.getPartCodes());
         }
         // UNI-3060: a PART exam of several dedicated part templates reloads every part; the template asked for
         // replaces its own part, the other parts come from their default templates.
@@ -1130,7 +1121,7 @@ public class ExamService {
                     templateService.templateDocument(subjectTemplate));
             if ("REVIEW".equals(buildMode)) doc = reviewSubject(doc, choice.subjectCode());
             return new ScopeStructure(subjectTemplate, List.of(subjectTemplate),
-                    selectSubjectParts(doc, choice.partCodes(), subjectTemplate), true);
+                    selectSubjectParts(doc, choice.partCodes()), true);
         }
         ExamTemplate template = templateService.findDefault(kindCode, choice.scope(), null, choice.subjectCode(),
                 buildMode);

@@ -169,8 +169,8 @@ class ExamLiteratureRowLockTest {
     private List<ObjectNode> issues(String template, ExamStructureDocument current) throws Exception {
         Exam exam = new Exam(UUID.randomUUID(), "EXAM", "Exam", UUID.randomUUID(), "SUBJECT", "SHARED", 60, null, "RAW",
                 Instant.EPOCH, UUID.randomUUID());
-        ExamStructureDocument locked = document(template);
-        return new ExamCheckRules(mapper, exam, current, Map.of(), Map.of(),
-                new ExamCheckRules.TemplateFacts(null, locked)).templateIssues();
+        return new ExamCheckRules(mapper, exam, current, Map.of(), Map.of()).common().stream()
+                .filter(issue -> "ERROR".equals(issue.path("severity").asText()))
+                .toList();
     }
 }

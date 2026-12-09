@@ -54,10 +54,9 @@ public class ExamCheckUnitStates {
         var document = snapshot.structure();
         if (ExamStoredIdCollision.find(document).isPresent()) return allIncomplete(document);
         var combinations = ExamCheckUnitCombinations.forStructure(catalog, snapshot.exam().getKindItemId(), document);
-        // Only the locked-count template facts feed sections; the exam-level publish ban marks no section.
         var rules = new ExamCheckRules(mapper, snapshot.exam(), document, combinations,
                 ExamCheckUnitCombinations.topicParents(catalog, document),
-                templateFacts.forSections(snapshot.exam()), templateFacts.kindCode(snapshot.exam()));
+                templateFacts.kindCode(snapshot.exam()));
         Set<String> incomplete = new HashSet<>();
         Set<String> invalidParts = new HashSet<>();
         Set<vn.unicom.thi360.exam.domain.solver.ChosenOption> invalidOptions = new HashSet<>();
@@ -81,7 +80,6 @@ public class ExamCheckUnitStates {
                 if (issue.hasNonNull("subjectCode")) invalidPartSubjects.add(issue.path("subjectCode").asText());
             }
         }
-        rules.templateIssues().forEach(issue -> markIncomplete(incomplete, issue));
         for (var part : document.parts()) {
             if (invalidParts.contains(part.id())) {
                 invalidPartSubjects.addAll(ExamCheckDraftInputs.subjects(part));

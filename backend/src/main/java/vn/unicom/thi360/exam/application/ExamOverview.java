@@ -173,7 +173,13 @@ final class ExamOverview {
                     .sum();
             return Math.max(count, commonCount + branchSections);
         }
-        return count;
+        boolean allMatch = !options.isEmpty() && options.stream().allMatch(o -> {
+            int optTotal = o.kind() == OptionKind.SUBJECT_CHOICE
+                    ? o.countsByPick().stream().mapToInt(Integer::intValue).sum()
+                    : o.sections().stream().mapToInt(s -> s.questionCount() == null ? 0 : s.questionCount()).sum();
+            return commonCount + optTotal == count;
+        });
+        return allMatch ? count : Math.max(onPaper, count);
     }
 
     private static ExamSection withQuestionCount(ExamSection s, Integer count) {

@@ -35,22 +35,7 @@ public class ExamCheckValidity {
 
     public record Assessment(String status, String invalidReason) { }
 
-    /**
-     * SQL for the template policy of the exam aliased {@code e}: always {@code '{}'} now that template publish bans
-     * and omitted-block locks are no longer enforced (UNI-3060 / 1769).
-     */
-    String currentPolicy(String e) {
-        return "'{}'::jsonb";
-    }
-
-    /**
-     * The template policy of one exam as a check reads it now ({@code {}} for the default policy).
-     */
-    public JsonNode templatePolicy(UUID examId) {
-        return mapper.createObjectNode();
-    }
-
-    /** SQL boolean: the saved config of run {@code r} still equals the exam's config and template policy. */
+    /** SQL boolean: the saved config of run {@code r} still equals the exam's config. */
     String configMatches(String r, String e) {
         return "((" + r + ".config_snapshot - 'templatePolicy') = (jsonb_build_object("
                 + "'kindItemId', " + e + ".kind_item_id, 'scope', " + e + ".scope, 'partCode', " + e + ".part_code, "
@@ -59,8 +44,7 @@ public class ExamCheckValidity {
                 + "'yearsConfirmed', " + e + ".years_confirmed, "
                 + "'timing', " + e + ".timing, 'durationMinutes', " + e + ".duration_minutes, "
                 + "'maxScore', " + e + ".max_score, 'referenceMax', " + e + ".reference_max, "
-                + "'practiceScoring', " + e + ".practice_scoring) || " + partCodes(e) + ") "
-                + "AND COALESCE(" + r + ".config_snapshot -> 'templatePolicy', '{}'::jsonb) = " + currentPolicy(e) + ")";
+                + "'practiceScoring', " + e + ".practice_scoring) || " + partCodes(e) + "))";
     }
 
     /**
@@ -97,17 +81,6 @@ public class ExamCheckValidity {
     /** Subject-form template limits were removed (UNI-1769); no saved check is invalidated by them. */
     String rulesChanged(String r, String e, String s) {
         return "false";
-    }
-
-    /**
-     * SQL jsonb to store for the exam whose id is bound to {@code examIdParameter}: the config parameter plus
-     * {@code templatePolicy} when the policy is not the default.
-     */
-    String storedConfig(String configParameter, String examIdParameter) {
-        String policy = currentPolicy("e");
-        return configParameter + " || (SELECT CASE WHEN " + policy + " = '{}'::jsonb THEN '{}'::jsonb"
-                + " ELSE jsonb_build_object('templatePolicy', " + policy + ") END"
-                + " FROM exam.exam e WHERE e.id = " + examIdParameter + ")";
     }
 
     @Transactional(readOnly = true)

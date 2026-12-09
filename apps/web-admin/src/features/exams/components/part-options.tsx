@@ -68,12 +68,17 @@ export function PartOptions({
   const [branchOpen, setBranchOpen] = useState(false);
   const [removing, setRemoving] = useState<ExamPartOption | null>(null);
 
-  const english = part.options.find((option) => option.kind === "SUBJECT" && (option.code === ENGLISH_CODE || option.code === "ANH"));
+  const english = showEnglish
+    ? part.options.find((option) => option.kind === "SUBJECT" && option.code === ENGLISH_CODE)
+    : undefined;
   const branches = part.options.filter((option) => option.kind === "BRANCH");
+  const listedOptions = part.options.filter(
+    (option) => option.kind === "BRANCH" || (option.kind === "SUBJECT" && option !== english),
+  );
   const commonCount = sum(part.sections.map(countOf));
   const branchMode = branches.length > 0 || part.sections.length > 0;
   const label = (option: ExamPartOption) =>
-    option.kind === "BRANCH" ? (option.name ?? option.code) : option.code;
+    option.name ?? (option.kind === "BRANCH" ? option.code : names.subject(option.code));
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-4">
@@ -131,22 +136,24 @@ export function PartOptions({
         </div>
       )}
 
-      {branchMode && (
+      {(branchMode || listedOptions.length > 0) && (
         <OptionGroup
-          title={t("branchesTitle", { count: branches.length })}
+          title={t("branchesTitle", { count: listedOptions.length })}
           caption={t("branchesCaption")}
           empty={t("branchesEmpty")}
-          options={branches}
+          options={listedOptions}
           part={part}
           commonCount={commonCount}
           issues={issues}
           label={label}
           caption2={(option) => option.code}
           actions={
-            <Button type="button" variant="secondary" size="sm" aria-haspopup="dialog" onClick={() => setBranchOpen(true)}>
-              <Plus />
-              <span>{t("addBranch")}</span>
-            </Button>
+            branchMode ? (
+              <Button type="button" variant="secondary" size="sm" aria-haspopup="dialog" onClick={() => setBranchOpen(true)}>
+                <Plus />
+                <span>{t("addBranch")}</span>
+              </Button>
+            ) : null
           }
           onConfirm={onConfirm}
           onRemove={setRemoving}

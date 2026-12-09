@@ -139,6 +139,39 @@ describe("applyOverviewToParts", () => {
     expect(next!.options[0]!.countsByPick).toEqual([15, 15, 15]);
     expect(next!.options[0]!.sections.map((s) => s.questionCount)).toEqual([15, 15, 15, 15, 15]);
     expect(next!.options[1]!.sections[0]!.questionCount).toBe(45);
+
+    // Sửa đồng thời số câu phần và số câu một phương án làm tổng phương án lệch: giữ số câu người dùng nhập và onPaper = max(onPaper, count).
+    const rowsWithAnh = (partCount: string, anhCount: string) => [
+      ...updateRowCell(overviewRowsFromParts(parts), "p:0", "questionCount", partCount),
+      {
+        key: "p:0/s:anh",
+        parentKey: "p:0",
+        kind: "section" as const,
+        label: "ANH",
+        subjectCode: "ANH",
+        partId: "p3",
+        sectionId: "s-anh",
+        questionCount: anhCount,
+        durationMinutes: "",
+        maxPoints: "",
+        base: { questionCount: 50, durationMinutes: null, maxPoints: null },
+        choice: false,
+        group: false,
+      },
+    ];
+    const [grownMismatch] = applyOverviewToParts(parts, rowsWithAnh("60", "45"));
+    expect(grownMismatch!.questionCount).toBe(60);
+    expect(grownMismatch!.questionCountOnPaper).toBe(60);
+    expect(grownMismatch!.questionCountRequired).toBe(60);
+    expect(grownMismatch!.options[0]!.countsByPick).toEqual([20, 20, 20]);
+    expect(grownMismatch!.options[1]!.sections[0]!.questionCount).toBe(45);
+
+    const [shrunkMismatch] = applyOverviewToParts(parts, rowsWithAnh("40", "45"));
+    expect(shrunkMismatch!.questionCount).toBe(40);
+    expect(shrunkMismatch!.questionCountOnPaper).toBe(50);
+    expect(shrunkMismatch!.questionCountRequired).toBe(40);
+    expect(shrunkMismatch!.options[0]!.countsByPick).toEqual([14, 13, 13]);
+    expect(shrunkMismatch!.options[1]!.sections[0]!.questionCount).toBe(45);
   });
 
   it("withSectionTarget, setSubjectChoiceChoose và setSubjectChoicePickCount đồng bộ tổng phần tự chọn", () => {

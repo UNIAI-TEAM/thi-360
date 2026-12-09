@@ -101,7 +101,7 @@ public class ExamPreviewService {
                     : new ExamCheckRules.KindHook(null, null, structureRules);
             new ExamCheckRules(mapper, snapshot.exam(), validationDocument, combinations,
                     ExamCheckUnitCombinations.topicParents(catalog, validationDocument),
-                    ExamCheckRules.TemplateFacts.NONE, null, kindHook).unrepresentable()
+                    null, kindHook).unrepresentable()
                     .stream().filter(issue -> {
                         String optionId = issue.path("optionId").asText(null);
                         return optionId == null

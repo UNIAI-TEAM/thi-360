@@ -95,7 +95,6 @@ class ExamCheckPerformanceIT extends AbstractIntegrationTest {
             check(plain);
             assertThat(statistics.getEntityStatistics(ExamTemplate.class.getName()).getLoadCount())
                     .as("template rows loaded by a check of an exam without omitted_locked").isZero();
-            verify(templates, never()).readStructure(any());
 
             String locked = "FU-PERF-" + UUID.randomUUID().toString().substring(0, 8);
             template(locked, true);
@@ -104,7 +103,6 @@ class ExamCheckPerformanceIT extends AbstractIntegrationTest {
             clearInvocations(templates);
             JsonNode result = check(changed);
             assertThat(result.findValuesAsText("code")).doesNotContain("OMITTED_BLOCK_LOCKED");
-            verify(templates, never()).readStructure(any());
             assertThat(statistics.getEntityStatistics(ExamTemplate.class.getName()).getLoadCount())
                     .as("template rows loaded by a check of an exam with omitted_locked").isZero();
         } finally {

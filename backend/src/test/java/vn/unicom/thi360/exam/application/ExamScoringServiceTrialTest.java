@@ -126,9 +126,9 @@ class ExamScoringServiceTrialTest {
                 List.of(), List.of(), null);
 
         var rulesWithExact = new ExamCheckRules(mapper, exam, mirrored, java.util.Map.of(), java.util.Map.of(),
-                ExamCheckRules.TemplateFacts.NONE, "THPTQG", null, eval.rulesByBlock());
+                "THPTQG", null, eval.rulesByBlock());
         var rulesFallback = new ExamCheckRules(mapper, exam, mirrored, java.util.Map.of(), java.util.Map.of(),
-                ExamCheckRules.TemplateFacts.NONE, "THPTQG", null);
+                "THPTQG", null);
 
         for (var checker : List.of(rulesWithExact, rulesFallback)) {
             List<String> codes = checker.path(pathResult).stream()

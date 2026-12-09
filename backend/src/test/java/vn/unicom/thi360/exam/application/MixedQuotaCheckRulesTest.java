@@ -172,7 +172,7 @@ class MixedQuotaCheckRulesTest {
                 BigDecimal.valueOf(53), "RAW", Instant.EPOCH, UUID.randomUUID());
         exam.applyStructureSummary(53, false, false, 0);
         ExamCheckRules rules = new ExamCheckRules(mapper, exam, new ExamStructureDocument(List.of(part)), Map.of(),
-                Map.of(), ExamCheckRules.TemplateFacts.NONE, "TSA",
+                Map.of(), "TSA",
                 new ExamCheckRules.KindHook(new KindCheckRules(), ExamContext.of(exam, "TSA", null), TSA_RULES));
 
         assertThat(rules.unrepresentable()).filteredOn(issue ->
@@ -310,7 +310,7 @@ class MixedQuotaCheckRulesTest {
         ExamCheckRules.KindHook hook = new ExamCheckRules.KindHook(new KindCheckRules(),
                 ExamContext.of(exam, "TSA", "HOA"), TSA_RULES);
         return new ExamCheckRules(mapper, exam, new ExamStructureDocument(List.of(part)),
-                Map.of(), Map.of(), ExamCheckRules.TemplateFacts.NONE, "TSA", hook);
+                Map.of(), Map.of(), "TSA", hook);
     }
 
     private JsonNode renderSubjectQuotas(int count, AnswerQuotas quotas,

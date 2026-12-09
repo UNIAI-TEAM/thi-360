@@ -174,10 +174,10 @@ function mapTemplate(t: ApiTemplate): RuleTemplate {
   };
 }
 
-function mapUnit(u: ApiUnit, fallbackKind: ScoringUnit["unitKind"]): ScoringUnit {
+function mapUnit(u: ApiUnit): ScoringUnit {
   return {
     unitId: u.unitId,
-    unitKind: u.unitKind === "PART" ? "PART" : u.unitKind === "SUBJECT" ? "SUBJECT" : fallbackKind,
+    unitKind: u.unitKind === "PART" ? "PART" : "SUBJECT",
     name: u.name,
     subjectCodes: u.subjectCodes ?? [],
     questionCount: u.questionCount ?? 0,
@@ -249,8 +249,6 @@ function mapOverride(o: ApiOverride): ScoringOverride {
 }
 
 export function mapScoring(data: ApiScoring): ExamScoring {
-  const setupMode = oneOf(SETUP_MODES, data.setupMode) ?? "BY_SUBJECT";
-  const defaultUnitKind: ScoringUnit["unitKind"] = setupMode === "BY_PART" ? "PART" : "SUBJECT";
   return {
     examId: data.examId,
     revision: data.revision,
@@ -267,11 +265,11 @@ export function mapScoring(data: ApiScoring): ExamScoring {
           migrated: data.source.migrated ?? false,
         }
       : null,
-    setupMode,
+    setupMode: oneOf(SETUP_MODES, data.setupMode) ?? "BY_SUBJECT",
     kindDefaults: (data.kindDefaults ?? []).map(mapKindDefault),
     kindDefaultsStatus: oneOf(SCORING_STATUSES, data.kindDefaultsStatus) ?? "OFFICIAL",
     templates: (data.templates ?? []).map(mapTemplate),
-    units: (data.units ?? []).map((u) => mapUnit(u, defaultUnitKind)),
+    units: (data.units ?? []).map(mapUnit),
     cells: (data.cells ?? []).map(mapCell),
     overrides: (data.overrides ?? []).map(mapOverride),
     examRule: mapRule(data.examRule),

@@ -110,6 +110,21 @@ class ExamOverviewTest {
         assertThat(larger.questionCountRequired()).isEqualTo(55);
         assertThat(larger.options().get(0).countsByPick()).containsExactly(19, 18, 18);
         assertThat(larger.options().get(1).sections().getFirst().questionCount()).isEqualTo(55);
+
+        // Simultaneously editing part count and option count so option totals disagree keeps user count and max(onPaper, count).
+        var shrunkMismatch = ExamOverview.apply(new ExamStructureDocument(List.of(part)),
+                List.of(new ExamOverviewRequest.Row("p3", null, null, null, 40, null, null),
+                        new ExamOverviewRequest.Row("p3", "s-anh", "opt-anh", "ANH", 45, null, null)));
+        assertThat(shrunkMismatch.parts().getFirst().questionCount()).isEqualTo(40);
+        assertThat(shrunkMismatch.parts().getFirst().questionCountOnPaper()).isEqualTo(50);
+        assertThat(shrunkMismatch.parts().getFirst().questionCountRequired()).isEqualTo(40);
+
+        var grownMismatch = ExamOverview.apply(new ExamStructureDocument(List.of(part)),
+                List.of(new ExamOverviewRequest.Row("p3", null, null, null, 60, null, null),
+                        new ExamOverviewRequest.Row("p3", "s-anh", "opt-anh", "ANH", 45, null, null)));
+        assertThat(grownMismatch.parts().getFirst().questionCount()).isEqualTo(60);
+        assertThat(grownMismatch.parts().getFirst().questionCountOnPaper()).isEqualTo(60);
+        assertThat(grownMismatch.parts().getFirst().questionCountRequired()).isEqualTo(60);
     }
 
     @Test

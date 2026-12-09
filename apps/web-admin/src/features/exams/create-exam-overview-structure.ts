@@ -126,7 +126,16 @@ export function applyOverviewToParts(parts: readonly ExamPart[], rows: readonly 
     };
     if (choicePart && countChanged) {
       if (options.length > 0) {
-        return syncChoicePartCounts(baseUpdated);
+        const synced = syncChoicePartCounts(baseUpdated);
+        if (synced.questionCount === questionCount && synced.questionCountRequired === questionCount) {
+          return synced;
+        }
+        return syncDisplaySegments({
+          ...baseUpdated,
+          questionCount,
+          questionCountOnPaper: Math.max(part.questionCountOnPaper, synced.questionCountOnPaper, questionCount),
+          questionCountRequired: questionCount,
+        });
       }
       return syncDisplaySegments({
         ...baseUpdated,

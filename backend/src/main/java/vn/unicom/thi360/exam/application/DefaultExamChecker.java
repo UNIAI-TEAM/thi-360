@@ -142,8 +142,7 @@ public class DefaultExamChecker implements ExamChecker {
         Map<String, ScoringRule> blockScoringRules = scoringRules(snapshot.exam(), snapshot.structure());
         var rules = new ExamCheckRules(mapper, snapshot.exam(), snapshot.structure(), combinations,
                 ExamCheckUnitCombinations.topicParents(catalog, snapshot.structure()),
-                templateFacts.of(snapshot.exam()), templateKind, kindHook(snapshot.exam(), templateKind),
-                blockScoringRules);
+                templateKind, kindHook(snapshot.exam(), templateKind), blockScoringRules);
         Set<String> requested = scope.sections(snapshot.structure());
         List<ObjectNode> common = new ArrayList<>(rules.common().stream()
                 .filter(issue -> inScope(issue, scope, requested)).toList());
@@ -190,7 +189,7 @@ public class DefaultExamChecker implements ExamChecker {
             }
             common.addAll(rules.combinationListIssues(List.copyOf(servedByCode.values()), current));
         }
-        List<ObjectNode> allInvalid = withSiblingLocks(rules.unrepresentable(), rules, scope, requested);
+        List<ObjectNode> allInvalid = rules.unrepresentable();
         // The kind's save rule and the pre-check resolve the same answer-quota list (AnswerQuotaPlan): one issue, the
         // pre-check's, which carries the counts.
         common.removeIf(issue -> "answerQuotas".equals(issue.path("field").asText()) && allInvalid.stream().anyMatch(
@@ -530,24 +529,6 @@ public class DefaultExamChecker implements ExamChecker {
             // A draft without a representable unit is reflected directly by structural section states.
             return evaluation;
         }
-    }
-
-    /**
-     * A scoped check solves every section of the selected unit, so a locked count (H27) of a sibling section outside
-     * the requested scope still makes the unit incomplete; it joins the pre-solve issues like any other section error.
-     * Issues inside the scope already come with {@code rules.common()}.
-     */
-    private static List<ObjectNode> withSiblingLocks(List<ObjectNode> invalid, ExamCheckRules rules,
-                                                    ExamCheckScope scope, Set<String> requested) {
-        if (scope.kind() == ExamCheckScope.Kind.EXAM) return invalid;
-        List<ObjectNode> siblings = rules.templateIssues().stream()
-                .filter(issue -> "ERROR".equals(issue.path("severity").asText()) && issue.hasNonNull("sectionId")
-                        && !requested.contains(issue.path("sectionId").asText()))
-                .toList();
-        if (siblings.isEmpty()) return invalid;
-        List<ObjectNode> all = new ArrayList<>(invalid);
-        all.addAll(siblings);
-        return all;
     }
 
     private static boolean inScope(ObjectNode issue, ExamCheckScope scope, Set<String> sections) {

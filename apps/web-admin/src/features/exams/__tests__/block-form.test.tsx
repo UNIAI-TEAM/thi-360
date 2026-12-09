@@ -310,7 +310,6 @@ describe("biểu mẫu nhóm: công tắc và dải vị trí", () => {
       timing: "SHARED",
       durationMinutes: null,
       maxScore: 20,
-      omittedLocked: true,
       parts: [
         {
           name: "Phần 1",
@@ -378,7 +377,7 @@ describe("biểu mẫu nhóm: công tắc và dải vị trí", () => {
 
     it("mẫu không đặt cờ (ví dụ SP2E): công tắc của nhóm đã lược vẫn bật tắt được", async () => {
       const user = userEvent.setup();
-      const { latest } = renderEditor(makeBlock({ ...WRITING, omitted: true }), { template: vanTemplate({ omittedLocked: null }) });
+      const { latest } = renderEditor(makeBlock({ ...WRITING, omitted: true }), { template: vanTemplate() });
       const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
       expect(toggle).toBeEnabled();
       await user.click(toggle);
