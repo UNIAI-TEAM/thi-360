@@ -139,7 +139,7 @@ public class PublishedExamSetBuilder {
     /** True when the exam was built now, false when it was already there. */
     private boolean buildExam(PublishedExamSetDefinition definition, PublishedExamSetDefinition.Exam def,
             UserDirectory.UserSummary actor) {
-        List<UUID> found = jdbc.queryForList("SELECT id FROM exam.exam WHERE code_normalized = ?", UUID.class,
+        List<UUID> found = jdbc.queryForList("SELECT id FROM exam.exam WHERE code_normalized = ? AND deleted_at IS NULL", UUID.class,
                 def.code().trim().toLowerCase(java.util.Locale.ROOT));
         if (!found.isEmpty()) {
             String status = jdbc.queryForObject("SELECT status FROM exam.exam WHERE id = ?", String.class, found.getFirst());

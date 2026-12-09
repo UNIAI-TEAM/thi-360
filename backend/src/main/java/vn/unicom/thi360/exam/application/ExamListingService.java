@@ -75,13 +75,13 @@ public class ExamListingService {
 
     @Transactional(readOnly = true)
     public ExamListingResponse get(UUID examId) {
-        Exam exam = exams.findById(examId).orElseThrow(() -> new NotFoundException("Exam not found"));
+        Exam exam = exams.findByIdAndDeletedAtIsNull(examId).orElseThrow(() -> new NotFoundException("Exam not found"));
         return response(exam, listings.findById(examId).orElse(null));
     }
 
     @Transactional
     public ExamListingResponse update(UUID examId, UpdateExamListingRequest request) {
-        Exam exam = exams.findByIdForUpdate(examId).orElseThrow(() -> new NotFoundException("Exam not found"));
+        Exam exam = exams.findByIdAndDeletedAtIsNullForUpdate(examId).orElseThrow(() -> new NotFoundException("Exam not found"));
         long current = exam.getRevision() == null ? 0L : exam.getRevision();
         if (request.expectedRevision() == null || request.expectedRevision() != current) {
             throw new VersionConflictException(ExamErrorCodes.REVISION_CONFLICT,
@@ -143,7 +143,7 @@ public class ExamListingService {
      * row or object is gone fails the command instead of dropping the cover.
      */
     public ExamCoverService.StagedCover stageCoverCopy(UUID sourceExamId) {
-        UUID cover = exams.findById(sourceExamId).map(Exam::getCoverAssetId).orElse(null);
+        UUID cover = exams.findByIdAndDeletedAtIsNull(sourceExamId).map(Exam::getCoverAssetId).orElse(null);
         return cover == null ? null : coverService.stageCopy(cover);
     }
 

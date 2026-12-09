@@ -74,7 +74,7 @@ public class ExamCoverService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ExamCoverResponse upload(UUID examId, MultipartFile file) {
-        if (!exams.existsById(examId)) throw new NotFoundException("Exam not found");
+        if (!exams.existsByIdAndDeletedAtIsNull(examId)) throw new NotFoundException("Exam not found");
         if (file == null || file.isEmpty()) throw invalid("EMPTY", "EXAM_COVER_EMPTY");
         if (file.getSize() > MAX_BYTES) throw invalid("TOO_LARGE", "EXAM_COVER_TOO_LARGE");
         byte[] content;
@@ -119,6 +119,7 @@ public class ExamCoverService {
     /** The draft cover of an exam, for the admin web. 404 when the asset is not this exam's or its object is gone. */
     @Transactional(readOnly = true)
     public Cover open(UUID examId, UUID assetId) {
+        if (!exams.existsByIdAndDeletedAtIsNull(examId)) throw new NotFoundException("Exam not found");
         ExamCoverAsset asset = covers.findByIdAndExamId(assetId, examId)
                 .orElseThrow(() -> new NotFoundException("Cover not found"));
         return read(asset).orElseThrow(() -> new NotFoundException("Cover not found"));

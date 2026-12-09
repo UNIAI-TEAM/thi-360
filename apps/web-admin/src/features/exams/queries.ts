@@ -7,6 +7,7 @@ import {
   countAvailableQuestions,
   countSubjectAvailableQuestions,
   createExam,
+  deleteExam,
   discontinueExam,
   duplicateExam,
   getExam,
@@ -176,6 +177,20 @@ export function useDiscontinueExam() {
         queryClient.invalidateQueries({ queryKey: EXAMS_QUERY_KEYS.lists() }),
         queryClient.invalidateQueries({ queryKey: EXAM_REVIEW_QUERY_KEYS.check(examId) }),
         queryClient.invalidateQueries({ queryKey: EXAM_REVIEW_QUERY_KEYS.versions(examId) }),
+        queryClient.invalidateQueries({ queryKey: EXAMS_QUERY_KEYS.all }),
+      ]);
+    },
+  });
+}
+
+export function useDeleteExam() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (examId: string) => deleteExam(examId),
+    onSuccess: async (_data, examId) => {
+      queryClient.removeQueries({ queryKey: EXAMS_QUERY_KEYS.detail(examId) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: EXAMS_QUERY_KEYS.lists() }),
         queryClient.invalidateQueries({ queryKey: EXAMS_QUERY_KEYS.all }),
       ]);
     },

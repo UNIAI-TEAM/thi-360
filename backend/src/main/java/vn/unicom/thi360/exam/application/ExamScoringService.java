@@ -104,7 +104,7 @@ public class ExamScoringService {
 
     @Transactional
     public ExamScoringApi.Response update(UUID examId, ExamScoringApi.UpdateRequest request) {
-        Exam exam = exams.findByIdForUpdate(examId).orElseThrow(() -> notFound(examId));
+        Exam exam = exams.findByIdAndDeletedAtIsNullForUpdate(examId).orElseThrow(() -> notFound(examId));
         requireRevision(request.expectedRevision(), exam.getRevision());
         ExamStructureDocument doc = document(examId);
         ExamScoringSheet before = store.load(exam, doc);
@@ -123,7 +123,7 @@ public class ExamScoringService {
 
     @Transactional
     public ExamScoringApi.Response copyUnit(UUID examId, ExamScoringApi.CopyUnitRequest request) {
-        Exam exam = exams.findByIdForUpdate(examId).orElseThrow(() -> notFound(examId));
+        Exam exam = exams.findByIdAndDeletedAtIsNullForUpdate(examId).orElseThrow(() -> notFound(examId));
         requireRevision(request.expectedRevision(), exam.getRevision());
         ExamStructureDocument doc = document(examId);
         ExamScoringSheet before = store.load(exam, doc);
@@ -207,7 +207,7 @@ public class ExamScoringService {
         if (!RESTORE_SCOPES.contains(request.scope())) {
             throw invalid(List.of(error("scope", "INVALID")));
         }
-        Exam exam = exams.findByIdForUpdate(examId).orElseThrow(() -> notFound(examId));
+        Exam exam = exams.findByIdAndDeletedAtIsNullForUpdate(examId).orElseThrow(() -> notFound(examId));
         requireRevision(request.expectedRevision(), exam.getRevision());
         ExamStructureDocument doc = document(examId);
         ExamScoringSheet current = store.load(exam, doc);
@@ -522,7 +522,7 @@ public class ExamScoringService {
     }
 
     public Map<String, ScoringRule> draftRules(UUID examId) {
-        Exam exam = exams.findById(examId).orElse(null);
+        Exam exam = exams.findByIdAndDeletedAtIsNull(examId).orElse(null);
         if (exam == null) return Map.of();
         ExamStructureDocument doc = document(examId);
         return ScoringEvaluation.evaluate(doc, store.load(exam, doc), store.scoringCatalog(),
@@ -942,7 +942,7 @@ public class ExamScoringService {
     }
 
     private Exam requireExam(UUID examId) {
-        return exams.findById(examId).orElseThrow(() -> notFound(examId));
+        return exams.findByIdAndDeletedAtIsNull(examId).orElseThrow(() -> notFound(examId));
     }
 
     private NotFoundException notFound(UUID id) {

@@ -19,6 +19,12 @@ export type ExamKind = string;
 export const EXAM_KINDS = ["HSA", "QDA", "BCA", "VACT", "SPT", "SP2E", "THPTQG", "HSCA", "VSAT", "TSA"] as const;
 export type ExamStatus = "DRAFT" | "PUBLISHED" | "DISCONTINUED";
 export type ExamCheckStatus = "UNCHECKED" | "VALID" | "INVALID" | "NEEDS_RECHECK";
+export type ExamDeleteBlockReason =
+  | "EXAM_DELETE_PUBLISHED"
+  | "EXAM_DELETE_HAS_ATTEMPTS"
+  | "EXAM_DELETE_HAS_ORDERS"
+  | "EXAM_DELETE_ASSIGNED_TO_CLASS"
+  | "EXAM_DELETE_IN_BUNDLE";
 
 export interface ExamCheckSummary {
   status: ExamCheckStatus;
@@ -55,6 +61,8 @@ export interface ExamSummary {
   attemptCount: number;
   updatedAt: string;
   updatedBy: PersonRef;
+  deletable: boolean;
+  deleteBlockReason: ExamDeleteBlockReason | null;
 }
 
 export interface KnowledgeScope {

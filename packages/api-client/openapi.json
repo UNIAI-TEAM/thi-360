@@ -11160,6 +11160,15 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "deletable" : {
+            "description" : "Bài thi đủ điều kiện xóa mềm hay không (UNI-3122)",
+            "type" : "boolean"
+          },
+          "deleteBlockReason" : {
+            "description" : "Lý do chặn xóa khi deletable = false (UNI-3122)",
+            "enum" : [ "EXAM_DELETE_PUBLISHED", "EXAM_DELETE_HAS_ATTEMPTS", "EXAM_DELETE_HAS_ORDERS", "EXAM_DELETE_ASSIGNED_TO_CLASS", "EXAM_DELETE_IN_BUNDLE" ],
+            "type" : "string"
+          },
           "durationMinutes" : {
             "description" : "Thời lượng chung (SHARED); PER_PART thì tính từ các phần ở client",
             "format" : "int32",
@@ -11251,7 +11260,7 @@
             "description" : "Người cập nhật gần nhất"
           }
         },
-        "required" : [ "attemptCount", "check", "code", "combinationCount", "hasEnglishOption", "hasEssay", "hasUnpublishedChanges", "id", "kind", "name", "partCodes", "practiceScoring", "questionCount", "revision", "scope", "status", "timing", "updatedAt" ],
+        "required" : [ "attemptCount", "check", "code", "combinationCount", "deletable", "hasEnglishOption", "hasEssay", "hasUnpublishedChanges", "id", "kind", "name", "partCodes", "practiceScoring", "questionCount", "revision", "scope", "status", "timing", "updatedAt" ],
         "type" : "object"
       },
       "ExamTemplatePartSummary" : {
@@ -36858,6 +36867,145 @@
       }
     },
     "/api/v1/admin/exams/{id}" : {
+      "delete" : {
+        "operationId" : "deleteExam",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "EXAM_DELETE_PUBLISHED | EXAM_DELETE_HAS_ATTEMPTS | EXAM_DELETE_HAS_ORDERS | EXAM_DELETE_ASSIGNED_TO_CLASS | EXAM_DELETE_IN_BUNDLE"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Xóa mềm bài thi chưa từng công bố",
+        "tags" : [ "Exam" ]
+      },
       "get" : {
         "operationId" : "detail_1",
         "parameters" : [ {

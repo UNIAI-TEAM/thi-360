@@ -46,4 +46,10 @@ public final class ExamErrorCodes {
     public static final String LISTING_COVER_MISSING = "LISTING_COVER_MISSING";
     /** 422 — bài có lựa chọn sau khi bắt đầu phải công bố mọi đường (E24, BS 8). */
     public static final String PUBLISH_ALL_PATHS_REQUIRED = "PUBLISH_ALL_PATHS_REQUIRED";
+    /** 409 — chặn xóa bài thi (UNI-3122). */
+    public static final String DELETE_PUBLISHED = "EXAM_DELETE_PUBLISHED";
+    public static final String DELETE_HAS_ATTEMPTS = "EXAM_DELETE_HAS_ATTEMPTS";
+    public static final String DELETE_HAS_ORDERS = "EXAM_DELETE_HAS_ORDERS";
+    public static final String DELETE_ASSIGNED_TO_CLASS = "EXAM_DELETE_ASSIGNED_TO_CLASS";
+    public static final String DELETE_IN_BUNDLE = "EXAM_DELETE_IN_BUNDLE";
 }

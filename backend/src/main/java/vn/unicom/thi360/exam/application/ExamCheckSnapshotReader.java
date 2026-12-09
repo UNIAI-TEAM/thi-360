@@ -57,7 +57,7 @@ public class ExamCheckSnapshotReader {
 
     @Transactional(readOnly = true)
     public Snapshot read(UUID examId) {
-        Exam exam = exams.findById(examId).orElseThrow(() -> new NotFoundException("Exam not found"));
+        Exam exam = exams.findByIdAndDeletedAtIsNull(examId).orElseThrow(() -> new NotFoundException("Exam not found"));
         ExamStructure structure = structures.findById(examId)
                 .orElseThrow(() -> new NotFoundException("Exam structure not found"));
         JsonNode parts = structure.getParts().deepCopy();

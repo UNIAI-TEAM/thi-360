@@ -4877,7 +4877,8 @@
         "listing": "Thông tin bán",
         "review": "Kiểm tra và xem trước",
         "versions": "Phiên bản và công bố",
-        "discontinue": "Ngừng bán"
+        "discontinue": "Ngừng bán",
+        "delete": "Xóa bài thi"
       },
       "cancel": "Hủy",
       "copyName": "{name} (bản sao)",
@@ -4888,6 +4889,19 @@
       "discontinueSuccess": "Đã ngừng bán bài thi {code}.",
       "discontinueConflict": "Bài thi không còn ở trạng thái Đang phục vụ. Tải lại danh sách rồi thử lại.",
       "discontinueError": "Không ngừng bán được bài thi. Thử lại sau.",
+      "deleteTitle": "Xóa bài thi {code}?",
+      "deleteDescription": "Bài thi “{name}” ({code}) sẽ bị xóa khỏi hệ thống. Thao tác này không hoàn tác được.",
+      "deleteSuccess": "Đã xóa bài thi {code}.",
+      "deleteNotFound": "Bài thi không còn tồn tại hoặc đã bị xóa.",
+      "deleteError": "Không xóa được bài thi. Thử lại sau.",
+      "deleteBlocked": {
+        "EXAM_DELETE_PUBLISHED": "Bài đã công bố, chỉ ngừng bán được",
+        "EXAM_DELETE_HAS_ATTEMPTS": "Đã có lượt thi của học viên",
+        "EXAM_DELETE_HAS_ORDERS": "Đã có đơn hàng liên quan",
+        "EXAM_DELETE_ASSIGNED_TO_CLASS": "Đã giao cho lớp học",
+        "EXAM_DELETE_IN_BUNDLE": "Đang nằm trong bộ đề",
+        "UNKNOWN": "Không đủ điều kiện xóa"
+      },
       "structureValueShared": "{questions, number} câu · {minutes, number} phút chung",
       "structureValueNoDuration": "{questions, number} câu · —",
       "essay": "Có tự luận",
@@ -10488,6 +10502,7 @@
         "CHECK_FAILED": "Kiểm tra bài thi thất bại",
         "CHECK_START": "Bắt đầu kiểm tra bài thi",
         "CREATE": "Tạo bài thi",
+        "DELETE": "Xóa bài thi",
         "DISCONTINUE": "Ngừng phát hành bài thi",
         "DUPLICATE": "Nhân bản bài thi",
         "OVERVIEW_UPDATE": "Cập nhật thông tin chung của bài thi",

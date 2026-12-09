@@ -64,7 +64,9 @@ public class ExamQuestionUsageProvider implements QuestionUsageProvider, ExamUsa
         if (blocks.isEmpty()) return List.of();
         Map<UUID, Exam> examById = new HashMap<>();
         exams.findAllById(blocks.stream().map(ExamBlockRef::getExamId).distinct().toList())
-                .forEach(exam -> examById.put(exam.getId(), exam));
+                .forEach(exam -> {
+                    if (!exam.isDeleted()) examById.put(exam.getId(), exam);
+                });
         if (examById.isEmpty()) return List.of();
         Map<UUID, List<ExamPart>> partsByExam = new HashMap<>();
         structures.findAllById(examById.keySet()).forEach(structure ->

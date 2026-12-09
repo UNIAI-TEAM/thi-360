@@ -52,7 +52,7 @@ public class ExamDiscontinueService {
 
     private ExamDetailResponse discontinueOnce(UUID id, DiscontinueRequest request) {
         entities.flush();
-        List<Row> rows = jdbc.query("select revision, status, name from exam.exam where id = ? for update",
+        List<Row> rows = jdbc.query("select revision, status, name from exam.exam where id = ? and deleted_at is null for update",
                 (rs, n) -> new Row(rs.getLong(1), rs.getString(2), rs.getString(3)), id);
         if (rows.isEmpty()) throw new NotFoundException("Exam not found");
         Row row = rows.getFirst();

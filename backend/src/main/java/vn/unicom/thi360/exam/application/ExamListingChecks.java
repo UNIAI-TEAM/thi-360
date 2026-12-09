@@ -32,7 +32,7 @@ public class ExamListingChecks {
     /** Issues of the working listing; an exam without a listing row reads as an empty listing. */
     public List<ExamListingCheckResult.Issue> issues(UUID examId) {
         var inputs = jdbc.query("SELECT l.list_price_vnd, l.attempts_granted, e.description, e.cover_asset_id "
-                        + "FROM exam.exam e LEFT JOIN exam.exam_listing l ON l.exam_id = e.id WHERE e.id = ?",
+                        + "FROM exam.exam e LEFT JOIN exam.exam_listing l ON l.exam_id = e.id WHERE e.id = ? AND e.deleted_at IS NULL",
                 (rs, n) -> new ExamListingCheck.Input((Long) rs.getObject(1), (Integer) rs.getObject(2),
                         rs.getString(3), rs.getObject(4, UUID.class)), examId);
         if (inputs.isEmpty()) throw new NotFoundException("Exam not found");

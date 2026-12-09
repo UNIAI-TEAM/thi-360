@@ -62,7 +62,7 @@ public class ExamCheckResultStore {
                 input.examId(), input.examRevision()));
         if (captured) update.add(policy);
         int updated = jdbc.update("UPDATE exam.exam e SET check_status = ?, check_issue_count = ?, checked_at = ? "
-                        + "WHERE e.id = ? AND e.revision = ?"
+                        + "WHERE e.id = ? AND e.deleted_at IS NULL AND e.revision = ?"
                         + (captured ? " AND " + validity.currentPolicy("e") + " = ?::jsonb" : ""),
                 update.toArray());
         if (updated == 0) {

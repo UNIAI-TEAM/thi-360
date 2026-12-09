@@ -4877,7 +4877,8 @@
         "listing": "Listing",
         "review": "Check and preview",
         "versions": "Versions and publishing",
-        "discontinue": "Stop selling"
+        "discontinue": "Stop selling",
+        "delete": "Delete exam"
       },
       "cancel": "Cancel",
       "copyName": "{name} (copy)",
@@ -4888,6 +4889,19 @@
       "discontinueSuccess": "Exam {code} is no longer sold.",
       "discontinueConflict": "The exam is no longer serving. Reload the list and try again.",
       "discontinueError": "Could not stop selling the exam. Try again later.",
+      "deleteTitle": "Delete exam {code}?",
+      "deleteDescription": "Exam “{name}” ({code}) will be permanently removed. This action cannot be undone.",
+      "deleteSuccess": "Deleted exam {code}.",
+      "deleteNotFound": "This exam no longer exists or has already been deleted.",
+      "deleteError": "Could not delete the exam. Try again later.",
+      "deleteBlocked": {
+        "EXAM_DELETE_PUBLISHED": "Published exam; stop selling instead",
+        "EXAM_DELETE_HAS_ATTEMPTS": "Has learner attempts",
+        "EXAM_DELETE_HAS_ORDERS": "Has related orders",
+        "EXAM_DELETE_ASSIGNED_TO_CLASS": "Assigned to a class",
+        "EXAM_DELETE_IN_BUNDLE": "Included in a bundle",
+        "UNKNOWN": "Cannot be deleted"
+      },
       "structureValueShared": "{questions, plural, one {# question} other {# questions}} · {minutes, number} min shared",
       "structureValueNoDuration": "{questions, plural, one {# question} other {# questions}} · —",
       "essay": "Has essay",
@@ -10488,6 +10502,7 @@
         "CHECK_FAILED": "Exam check failed",
         "CHECK_START": "Start an exam check",
         "CREATE": "Create exam",
+        "DELETE": "Delete an exam",
         "DISCONTINUE": "Discontinue an exam",
         "DUPLICATE": "Duplicate an exam",
         "OVERVIEW_UPDATE": "Update exam overview",

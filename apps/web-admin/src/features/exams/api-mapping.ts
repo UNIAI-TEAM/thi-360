@@ -7,6 +7,7 @@ import type {
   BlockExpectedScoring,
   BlockMatrix,
   ExamCheckStatus,
+  ExamDeleteBlockReason,
   ExamDetail,
   ExamPart,
   ExamQuota,
@@ -414,7 +415,12 @@ function sumDurations(parts: readonly ExamPart[]): number {
 
 const person = (value: Schemas["PersonRef"] | undefined) => value ?? { id: "", name: "" };
 
-export function mapExamSummary(row: Schemas["ExamSummaryResponse"]): ExamSummary {
+type ApiExamSummaryInput = Omit<Schemas["ExamSummaryResponse"], "deletable" | "deleteBlockReason"> &
+  Partial<Pick<Schemas["ExamSummaryResponse"], "deletable" | "deleteBlockReason">>;
+
+export function mapExamSummary(row: ApiExamSummaryInput): ExamSummary {
+  const deletable = row.deletable ?? false;
+  const deleteBlockReason = (row.deleteBlockReason ?? null) as ExamDeleteBlockReason | null;
   return {
     id: row.id,
     code: row.code,
@@ -441,6 +447,8 @@ export function mapExamSummary(row: Schemas["ExamSummaryResponse"]): ExamSummary
     attemptCount: row.attemptCount,
     updatedAt: row.updatedAt,
     updatedBy: person(row.updatedBy),
+    deletable,
+    deleteBlockReason: deletable ? null : deleteBlockReason,
   };
 }
 
