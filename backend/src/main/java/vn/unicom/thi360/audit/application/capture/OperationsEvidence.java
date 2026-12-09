@@ -10,17 +10,22 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.Locale;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import vn.unicom.thi360.audit.spi.AiTask;
 import vn.unicom.thi360.audit.spi.AuditEvent;
 
 public final class OperationsEvidence {
     private static final int MAX_INSTANT_LENGTH = Instant.MAX.toString().length();
-    private static final Set<String> REASONS = Set.of("GENERATION_FAILED", "GENERATION_TIMEOUT",
-            "GENERATION_BUSY", "STALE_STARTING", "AUDIO_ASSET_MISSING", "AUDIO_ASSET_INVALID",
-            "TIME_UP", "PART_CLOSED", "GRADING_FAILED", "SAVE_REJECTED", "CLASS_ASSIGNMENT_REVOKED",
-            "TIMEOUT", "PROVIDER_UNAVAILABLE", "INVALID_RESULT", "NOT_IN_SCOPE", "INVALID_ANSWER",
-            "VERIFIED_RECEIPT", "EXCESS_PAYMENT", "SOURCE_CORRECTION", "FAULT_CONFIRMED", "09",
-            "OPERATOR_REASON_PROVIDED");
+    private static final Set<String> REASONS = Stream.concat(
+            Stream.of("GENERATION_FAILED", "GENERATION_TIMEOUT",
+                    "GENERATION_BUSY", "STALE_STARTING", "AUDIO_ASSET_MISSING", "AUDIO_ASSET_INVALID",
+                    "TIME_UP", "PART_CLOSED", "GRADING_FAILED", "SAVE_REJECTED", "CLASS_ASSIGNMENT_REVOKED",
+                    "NOT_IN_SCOPE", "INVALID_ANSWER",
+                    "VERIFIED_RECEIPT", "EXCESS_PAYMENT", "SOURCE_CORRECTION", "FAULT_CONFIRMED", "09",
+                    "OPERATOR_REASON_PROVIDED"),
+            Arrays.stream(AiTask.Failure.values()).map(Enum::name))
+            .collect(Collectors.toUnmodifiableSet());
 
     private OperationsEvidence() {}
 
