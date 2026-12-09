@@ -2105,5 +2105,27 @@
     "expired": "Không thể tiếp tục với phiên hiện tại.",
     "deadlineUnavailable": "Hiện chưa có hạn phản hồi riêng cho yêu cầu này.",
     "latest": "Trao đổi gần nhất"
+  },
+  "ai": {
+    "status": {
+      "generating": "Đang tạo…",
+      "updating": "Đang cập nhật",
+      "serviceError": "Lỗi dịch vụ",
+      "updateFailed": "Không cập nhật được",
+      "paused": "Tính năng AI tạm ngưng",
+      "notEnoughData": "Chưa đủ dữ liệu",
+      "ready": "Nội dung AI đã sẵn sàng"
+    },
+    "empty": {
+      "creatable": "Chưa có nội dung AI cho mục này.",
+      "paused": "Chưa có bản nội dung AI."
+    },
+    "actions": {
+      "create": "Tạo nội dung AI",
+      "retry": "Thử lại"
+    },
+    "generatedAt": "Bản ngày {timestamp}",
+    "underReview": "Nội dung câu này đang được kiểm tra lại",
+    "reportLink": "Báo nội dung AI chưa đúng"
   }
 }
