@@ -106,6 +106,14 @@ export function ruleForMode(mode: ScoringMode, previous: ScoringRule | null, uni
   }
 }
 
+/** Số ý tối đa người soạn chọn cho bảng bậc thang khi cấu trúc đề chưa quyết định số ý. */
+export const MAX_LEVEL_UNITS = 10;
+
+/** Đổi bảng bậc thang sang `units` ý (`units + 1` mức Đúng 0…units ý), giữ điểm các mức còn lại, mức mới để trống. */
+export function resizeLevels(levels: readonly (number | null)[] | null, units: number): (number | null)[] {
+  return Array.from({ length: units + 1 }, (_, idx) => levels?.[idx] ?? (idx === 0 ? 0 : null));
+}
+
 /** Các phương thức chấm hợp lệ cho từng dạng câu hỏi (UNI-1744 v2 mục 3). */
 export function modesForQuestionType(questionType: string | null, current?: ScoringMode | null): ScoringMode[] {
   let modes: ScoringMode[];
@@ -617,6 +625,11 @@ export function evaluateLiveCells(scoring: ExamScoring, draft: ScoringDraft): Li
       blockPoints: preservedList,
     };
   });
+}
+
+/** Tên hiển thị của đơn vị: đơn vị theo môn mang mã môn (`unitId`) nên tra tên trong danh mục; đơn vị theo phần giữ tên phần. */
+export function unitDisplayName(unit: ScoringUnit, subjectName: (code: string) => string): string {
+  return unit.unitKind === "SUBJECT" ? subjectName(unit.unitId) : unit.name;
 }
 
 export function evaluateLiveUnits(scoring: ExamScoring, liveCells: readonly LiveCell[]): ScoringUnit[] {

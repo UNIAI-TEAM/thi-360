@@ -6,6 +6,8 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useId } from "react";
 import { formatDisplayScore } from "../display-number";
 import { examTabHref, withFromReview } from "../editor-tabs";
+import { useLookup } from "../components/exam-review-shared";
+import { unitDisplayName } from "./model";
 import { useExamScoring } from "./queries";
 
 /**
@@ -19,6 +21,7 @@ export function ScoringReviewSummary({ examId }: { examId: string }) {
   const headingId = useId();
   const n = (value: number) => formatDisplayScore(format, value);
   const query = useExamScoring(examId);
+  const subjectName = useLookup().subject;
 
   if (query.isPending) return <Skeleton className="h-24" aria-label={t("loading")} />;
   if (query.isError) {
@@ -78,7 +81,7 @@ export function ScoringReviewSummary({ examId }: { examId: string }) {
               {units.map((unit) => (
                 <tr key={unit.unitId} className="border-t border-border">
                   <td className="px-3 py-2 font-medium text-text-primary">
-                    <span data-exam-content>{unit.name}</span>
+                    <span data-exam-content>{unitDisplayName(unit, subjectName)}</span>
                     {unit.hasOverride ? (
                       <span className="ml-2 text-caption font-normal text-primary-text">
                         ({tScoring("left.hasOverride")})

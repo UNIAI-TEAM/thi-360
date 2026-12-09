@@ -25,12 +25,14 @@ import {
   applyPartTotalRule,
   emptyMultiAnswerTables,
   hasPreservedBlockPoints,
+  MAX_LEVEL_UNITS,
   maxPerQuestion,
   missingValues,
   modesForQuestionType,
   parseChoiceSelection,
   previewRuleScore,
   proportionalTables,
+  resizeLevels,
   roundPoints,
   ruleForMode,
   splitExact,
@@ -135,7 +137,9 @@ function RuleEditorBody({
   const subjectDisplayName = target.unitName ?? target.cell?.subjectCode ?? "";
   const n = (value: number | null) => (value === null ? t("notSet") : formatDisplayScore(format, value));
   const cell = target.cell;
-  const units = cell?.unitsPerQuestion ?? (target.questionType === "TRUE_FALSE" || target.questionType === "MATCHING" ? 4 : 1);
+  // Số ý mỗi câu: cấu trúc đề quyết định khi biết; còn lại (mặc định loại đề, ô chưa rõ số ý) người soạn tự chọn qua bảng bậc thang.
+  const fixedUnits = cell?.unitsPerQuestion ?? null;
+  const defaultUnits = fixedUnits ?? (target.questionType === "TRUE_FALSE" || target.questionType === "MATCHING" ? 4 : 1);
 
   const [scope, setScope] = useState<EditScope>(target.initialScope);
   const [rule, setRule] = useState<ScoringRule>(() =>
@@ -152,8 +156,10 @@ function RuleEditorBody({
               }
             : null,
         }
-      : ruleForMode(modesForQuestionType(target.questionType)[0] ?? "FIXED_POINTS", null, units),
+      : ruleForMode(modesForQuestionType(target.questionType)[0] ?? "FIXED_POINTS", null, defaultUnits),
   );
+  const units =
+    fixedUnits ?? (rule.mode === "COUNT_TABLE" && rule.levels && rule.levels.length > 1 ? rule.levels.length - 1 : defaultUnits);
   const [templateCode, setTemplateCode] = useState<string | null>(target.initialTemplateCode);
   const [updateSharedTemplate, setUpdateSharedTemplate] = useState(false);
   const [inputMode, setInputMode] = useState<InputMode>(
@@ -163,7 +169,7 @@ function RuleEditorBody({
   const [status, setStatus] = useState<ScoringStatus>(target.initialStatus);
   const [source, setSource] = useState<string>(target.initialSource ?? "");
   const [multiActiveCount, setMultiActiveCount] = useState<2 | 3 | 4>(2);
-  const [previewUnitsCorrect, setPreviewUnitsCorrect] = useState<number>(() => Math.max(0, Math.min(units, units - 1)));
+  const [previewUnitsCorrect, setPreviewUnitsCorrect] = useState<number>(() => Math.max(0, units - 1));
   const [previewChoiceText, setPreviewChoiceText] = useState<string>("A, C");
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -255,9 +261,10 @@ function RuleEditorBody({
     totalCorrect: multiActiveCount,
   });
 
+  const previewCorrect = Math.min(previewUnitsCorrect, units);
   const unitsPreview = previewRuleScore(effectiveForPreview, {
     units,
-    correctUnits: previewUnitsCorrect,
+    correctUnits: previewCorrect,
     blank: false,
   });
 
@@ -552,6 +559,25 @@ function RuleEditorBody({
           <fieldset className="flex flex-col gap-2">
             <legend className="text-label font-semibold text-text-primary">{t("fields.levels")}</legend>
             <p className="text-caption text-text-muted">{t("fields.levelsHint")}</p>
+            <FormField
+              label={t("fields.levelUnits")}
+              hint={fixedUnits !== null ? t("fields.levelUnitsFixed") : undefined}
+              className="sm:max-w-60"
+            >
+              {(props) => (
+                <Select
+                  id={props.id}
+                  searchable={false}
+                  value={String(units)}
+                  disabled={fixedUnits !== null}
+                  options={Array.from({ length: MAX_LEVEL_UNITS }, (_, i) => ({
+                    value: String(i + 1),
+                    label: t("fields.levelUnitsOption", { count: i + 1 }),
+                  }))}
+                  onValueChange={(value) => patchRule({ levels: resizeLevels(rule.levels, Number(value)) })}
+                />
+              )}
+            </FormField>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
               {(rule.levels ?? []).map((val, idx) => (
                 <FormField key={idx} label={t("fields.levelLabel", { count: idx })}>
@@ -858,8 +884,8 @@ function RuleEditorBody({
                     key={k}
                     type="button"
                     size="sm"
-                    aria-pressed={previewUnitsCorrect === k}
-                    variant={previewUnitsCorrect === k ? "primary" : "secondary"}
+                    aria-pressed={previewCorrect === k}
+                    variant={previewCorrect === k ? "primary" : "secondary"}
                     onClick={() => setPreviewUnitsCorrect(k)}
                   >
                     {k}/{units}
@@ -872,7 +898,7 @@ function RuleEditorBody({
                 aria-live="polite"
               >
                 {t("preview.unitsResult", {
-                  correct: previewUnitsCorrect,
+                  correct: previewCorrect,
                   total: units,
                   points: n(unitsPreview.earned),
                 })}

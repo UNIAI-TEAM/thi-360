@@ -1,12 +1,20 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import type * as ContentApi from "@/features/content/api";
 import en from "@/messages/en.json";
+import { getContentReferenceFixture as getContentReference } from "@/test/fixtures/content-reference";
 import { renderWithProviders } from "@/test/render";
 import type { ExamDetail } from "../../types";
 import { emptyRule } from "../model";
 import { ScoringEditor } from "../scoring-editor";
 import type { ExamScoring, ScoringRule } from "../types";
+
+vi.mock("@/features/content/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof ContentApi>()),
+  getContentReference,
+  defaultContentApiDeps: { getContentReference },
+}));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/exams/e-thptqg-toan/scoring",
@@ -537,5 +545,96 @@ describe("ScoringEditor 3-column UI (UNI-1744 v2)", () => {
     expect(screen.getByTestId("scoring-cell-SHORT_ANSWER")).toHaveTextContent(
       /Kho môn tự chọn trộn dạng câu có cơ cấu khác nhau giữa các môn phải dùng cùng mức điểm mỗi câu giữa các dạng/,
     );
+  });
+
+  it("uniworkos 1744: môn học hiện tên trong danh mục, không hiện mã (đơn vị theo môn, danh sách môn của phần, dòng bảng điểm)", async () => {
+    const base = thptqgMathScoring();
+    const bySubject: ExamScoring = {
+      ...base,
+      units: [{ ...base.units[0]!, unitId: "MATH", name: "MATH", subjectCodes: ["MATH"] }],
+      cells: base.cells.map((cell) => ({ ...cell, unitId: "MATH", subjectCode: "MATH" })),
+    };
+    const first = renderWithProviders(
+      <ScoringEditor exam={MOCK_EXAM} scoring={bySubject} canEdit onConflict={vi.fn()} onSaved={vi.fn()} />,
+    );
+    expect(await within(screen.getByTestId("scoring-left-column")).findByText("Toán")).toBeInTheDocument();
+    expect(within(screen.getByTestId("scoring-left-column")).queryByText("MATH")).not.toBeInTheDocument();
+    first.unmount();
+
+    const byPart: ExamScoring = {
+      ...base,
+      setupMode: "BY_PART",
+      units: [
+        {
+          ...base.units[0]!,
+          unitId: "p1",
+          unitKind: "PART",
+          name: "Trắc nghiệm bắt buộc",
+          subjectCodes: ["PHYSICS", "CHEMISTRY"],
+          questionCount: 12,
+          actualTotal: 3,
+          targetScale: 3,
+        },
+      ],
+      cells: [{ ...base.cells[0]!, unitId: "p1", subjectCode: "PHYSICS", partName: "Trắc nghiệm bắt buộc" }],
+    };
+    renderWithProviders(
+      <ScoringEditor exam={MOCK_EXAM} scoring={byPart} canEdit onConflict={vi.fn()} onSaved={vi.fn()} />,
+    );
+    expect(await screen.findByText("Vật lí · Hóa học")).toBeInTheDocument();
+    expect(screen.getByTestId("scoring-cell-SINGLE_CHOICE")).toHaveTextContent("Vật lí");
+    expect(screen.getByTestId("scoring-cell-SINGLE_CHOICE")).not.toHaveTextContent("PHYSICS");
+  });
+
+  it("uniworkos 1744: bậc thang theo số ý đúng cho chọn số ý khi cấu trúc chưa quyết định, khóa khi ô đã biết số ý", async () => {
+    const user = userEvent.setup();
+    const base = thptqgMathScoring();
+    const cloze = rule({ mode: "COUNT_TABLE", levels: [0, null, 0], blankPoints: 0 });
+    const scoring: ExamScoring = {
+      ...base,
+      kindDefaults: [
+        ...base.kindDefaults,
+        {
+          questionType: "CLOZE",
+          rule: cloze,
+          ruleTemplateCode: null,
+          ruleTemplateName: null,
+          status: "UNDEFINED",
+          source: null,
+          usedByUnitCount: 0,
+          overriddenUnitCount: 0,
+          revision: 1,
+        },
+      ],
+    };
+    renderWithProviders(
+      <ScoringEditor exam={MOCK_EXAM} scoring={scoring} canEdit onConflict={vi.fn()} onSaved={vi.fn()} />,
+    );
+
+    await user.click(screen.getByTestId("edit-default-CLOZE"));
+    const drawer = screen.getByTestId("scoring-rule-drawer");
+    const unitsSelect = within(drawer).getByRole("combobox", { name: "Số ý mỗi câu" });
+    expect(unitsSelect).toHaveTextContent("2 ý");
+    expect(within(drawer).getByRole("button", { name: "2/2" })).toBeInTheDocument();
+
+    await user.click(unitsSelect);
+    await user.click(screen.getByRole("option", { name: "4 ý" }));
+    expect(within(drawer).getByLabelText("Đúng 4 ý")).toBeInTheDocument();
+    expect(within(drawer).getByLabelText("Đúng 0 ý")).toHaveValue("0");
+    expect(within(drawer).getByLabelText("Đúng 2 ý")).toHaveValue("0");
+    expect(within(drawer).getByRole("button", { name: "4/4" })).toBeInTheDocument();
+
+    await user.click(unitsSelect);
+    await user.click(screen.getByRole("option", { name: "1 ý" }));
+    expect(within(drawer).queryByLabelText("Đúng 2 ý")).not.toBeInTheDocument();
+    expect(within(drawer).getByRole("button", { name: "1/1" })).toBeInTheDocument();
+    await user.click(within(drawer).getByRole("button", { name: "Hủy" }));
+
+    // Ô Đúng/Sai của đề có 4 ý theo cấu trúc: số ý cố định.
+    await user.click(screen.getByTestId("edit-cell-TRUE_FALSE"));
+    const cellDrawer = screen.getByTestId("scoring-rule-drawer");
+    const fixedSelect = within(cellDrawer).getByRole("combobox", { name: "Số ý mỗi câu" });
+    expect(fixedSelect).toBeDisabled();
+    expect(fixedSelect).toHaveTextContent("4 ý");
   });
 });

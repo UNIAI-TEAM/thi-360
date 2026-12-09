@@ -20,7 +20,7 @@ import { useUnsavedChangesGuard } from "@/features/shell/unsaved-changes-guard";
 import { getErrorStatus } from "@/lib/api/query-client";
 import { EditorStepToolbar } from "../components/editor-step-toolbar";
 import { ExamDraftLeaveDialog } from "../components/exam-draft-leave-dialog";
-import { reviewHref } from "../components/exam-review-shared";
+import { reviewHref, useLookup } from "../components/exam-review-shared";
 import { formatDisplayScore } from "../display-number";
 import { examTabHref, isFromReview, reviewReturnHref } from "../editor-tabs";
 import type { ExamDetail } from "../types";
@@ -30,6 +30,7 @@ import {
   draftOf,
   evaluateLiveCells,
   evaluateLiveUnits,
+  unitDisplayName,
   hasInvalidRuleShape,
   isDraftDirty,
   markCellReviewed,
@@ -94,7 +95,11 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
   const guard = useUnsavedChangesGuard(dirty);
 
   const liveCells = useMemo(() => evaluateLiveCells(scoring, draft), [scoring, draft]);
-  const liveUnits = useMemo(() => evaluateLiveUnits(scoring, liveCells), [scoring, liveCells]);
+  const subjectName = useLookup().subject;
+  const liveUnits = useMemo(
+    () => evaluateLiveUnits(scoring, liveCells).map((u) => ({ ...u, name: unitDisplayName(u, subjectName) })),
+    [scoring, liveCells, subjectName],
+  );
 
   const activeUnitId = liveUnits.some((u) => u.unitId === selectedUnitId)
     ? selectedUnitId
@@ -215,7 +220,12 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
       questionType: lc.cell.questionType,
       kindCode: scoring.source?.kindCode ?? null,
       setupMode: scoring.setupMode,
-      unitName: activeUnit?.unitKind === "SUBJECT" ? activeUnit.name : null,
+      unitName:
+        activeUnit?.unitKind === "SUBJECT"
+          ? activeUnit.name
+          : lc.cell.subjectCode
+            ? subjectName(lc.cell.subjectCode)
+            : null,
       cell: lc.cell,
       kindDefault: kd,
       initialRule: lc.rule,
@@ -411,7 +421,7 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                           </StatusChip>
                         </div>
                         {isByPart && unit.subjectCodes.length > 1 ? (
-                          <span className="text-caption text-text-muted">{unit.subjectCodes.join(" · ")}</span>
+                          <span className="text-caption text-text-muted">{unit.subjectCodes.map(subjectName).join(" · ")}</span>
                         ) : null}
                         <div className="flex flex-wrap items-center gap-1">
                           <span className="text-caption text-text-muted tabular-nums">
@@ -610,7 +620,7 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                             <td className="px-3 py-2.5 font-medium text-text-primary">
                               <div>{cell.partName}</div>
                               {isByPart && cell.subjectCode ? (
-                                <div className="text-caption font-normal text-text-muted">{cell.subjectCode}</div>
+                                <div className="text-caption font-normal text-text-muted">{subjectName(cell.subjectCode)}</div>
                               ) : null}
                               {cell.optionName ? (
                                 <div className="text-caption font-normal text-text-muted">
