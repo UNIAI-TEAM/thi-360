@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { KitQuestion, QuestionReview } from "./types";
 
 /** Prop chung của mọi thành phần câu hỏi trong kit (`@thi360/ui/question`). */
@@ -16,6 +17,7 @@ export interface KitQuestionProps<Q extends KitQuestion = KitQuestion, V = unkno
   review?: QuestionReview | null;
   /** Cấp thẻ tiêu đề "Câu n" (mặc định 2; trong Bộ câu hỏi con dùng 3, tối đa 6). */
   headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
+  renderAfterSolution?: (itemId: string) => ReactNode;
   className?: string;
 }
 

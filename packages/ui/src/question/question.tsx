@@ -165,6 +165,7 @@ export function Question({
               renderEditor={renderEditor}
               showSymbolBar={showSymbolBar}
               scoring={scoring}
+              renderAfterSolution={rest.renderAfterSolution}
             />
           )}
         />

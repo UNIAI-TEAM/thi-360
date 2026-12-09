@@ -1,142 +1,17 @@
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
 import { expect, type Page, test } from "@playwright/test";
 import { expandedAdminNavigation } from "./helpers/admin-navigation";
+import {
+  acquireAiConfigLock,
+  type FakeProviderHandle,
+  resetAiConfigViaPlatformApi,
+  startFakeAiProvider,
+} from "./helpers/fake-ai-provider";
 import { createPlatformApiContext } from "./helpers/platform";
 
 const WEB_URL = (process.env.THI360_WEB_URL ?? "http://localhost:3000").replace(/\/+$/, "");
 const ADMIN_URL = (process.env.THI360_ADMIN_URL ?? "http://localhost:3001").replace(/\/+$/, "");
 const DEV_PASSWORD = process.env.THI360_DEV_PASSWORD ?? "Thi360@dev";
 const PLATFORM_PASSWORD = process.env.THI360_DEV_PLATFORM_PASSWORD ?? "platform-dev-only";
-
-interface RecordedProviderRequest {
-  method: string;
-  path: string;
-  authorization?: string;
-  xiApiKey?: string;
-  body: string;
-}
-
-interface FakeProviderHandle {
-  rootUrl: string;
-  baseUrl: string;
-  requests: RecordedProviderRequest[];
-  close: () => Promise<void>;
-}
-
-async function readBody(req: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-  }
-  return Buffer.concat(chunks).toString("utf8");
-}
-
-function writeJson(res: ServerResponse, status: number, payload: unknown) {
-  const body = JSON.stringify(payload);
-  res.writeHead(status, {
-    "Content-Type": "application/json; charset=utf-8",
-    "Content-Length": Buffer.byteLength(body),
-  });
-  res.end(body);
-}
-
-async function startFakeAiProvider(validKeys: readonly string[]): Promise<FakeProviderHandle> {
-  const allowed = new Set(validKeys);
-  const requests: RecordedProviderRequest[] = [];
-
-  const server = createServer(async (req, res) => {
-    const body = await readBody(req);
-    const urlPath = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
-    const authorization = typeof req.headers.authorization === "string" ? req.headers.authorization : undefined;
-    const xiApiKey = typeof req.headers["xi-api-key"] === "string" ? req.headers["xi-api-key"] : undefined;
-
-    requests.push({
-      method: req.method ?? "GET",
-      path: urlPath,
-      authorization,
-      xiApiKey,
-      body,
-    });
-
-    const bearer = authorization?.startsWith("Bearer ") ? authorization.slice("Bearer ".length) : undefined;
-    const keyOk = (bearer !== undefined && allowed.has(bearer)) || (xiApiKey !== undefined && allowed.has(xiApiKey));
-    if (!keyOk) {
-      if (urlPath.endsWith("/speech-to-text")) {
-        writeJson(res, 401, { detail: { status: "invalid_api_key", message: "Incorrect API key provided" } });
-      } else {
-        writeJson(res, 401, { error: { code: "invalid_api_key", message: "Incorrect API key provided" } });
-      }
-      return;
-    }
-
-    if (req.method === "GET" && urlPath.endsWith("/models")) {
-      writeJson(res, 200, {
-        object: "list",
-        data: [
-          { id: "gpt-6.1-terra", object: "model" },
-          { id: "gpt-5-mini", object: "model" },
-        ],
-      });
-      return;
-    }
-
-    if (req.method === "POST" && urlPath.endsWith("/chat/completions")) {
-      const parsed = JSON.parse(body) as { model?: string };
-      writeJson(res, 200, {
-        id: "chatcmpl-e2e",
-        model: parsed.model ?? "gpt-6.1-terra",
-        choices: [{ index: 0, message: { role: "assistant", content: "ok" } }],
-        usage: { prompt_tokens: 15, completion_tokens: 4, total_tokens: 19 },
-      });
-      return;
-    }
-
-    if (req.method === "POST" && urlPath.endsWith("/responses")) {
-      const parsed = JSON.parse(body) as { model?: string };
-      const reply = body.includes('"input_image"') ? "x + 7 = 12, x = 5" : "ok";
-      writeJson(res, 200, {
-        id: "resp-e2e",
-        model: parsed.model ?? "gpt-6.1-terra",
-        output_text: reply,
-        output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: reply }] }],
-        usage: { input_tokens: 20, output_tokens: 6 },
-      });
-      return;
-    }
-
-    if (req.method === "POST" && urlPath.endsWith("/speech-to-text")) {
-      writeJson(res, 200, {
-        text: "The library opens at 9:30 on Monday.",
-        language_code: "eng",
-        audio_duration_secs: 3,
-      });
-      return;
-    }
-
-    if (req.method === "POST" && urlPath.endsWith("/audio/transcriptions")) {
-      writeJson(res, 200, { text: "The library opens at 9:30 on Monday." });
-      return;
-    }
-
-    writeJson(res, 404, { error: { code: "not_found", message: `Unknown path ${urlPath}` } });
-  });
-
-  await new Promise<void>((resolve) => {
-    server.listen(0, "127.0.0.1", () => resolve());
-  });
-  const port = (server.address() as AddressInfo).port;
-  const rootUrl = `http://127.0.0.1:${port}`;
-  return {
-    rootUrl,
-    baseUrl: `${rootUrl}/v1`,
-    requests,
-    close: () =>
-      new Promise<void>((resolve, reject) => {
-        server.close((err) => (err ? reject(err) : resolve()));
-      }),
-  };
-}
 
 async function loginThroughWeb(page: Page, identifier: string, password: string) {
   await page.goto(`${WEB_URL}/login`);
@@ -146,34 +21,13 @@ async function loginThroughWeb(page: Page, identifier: string, password: string)
   await expect(page).toHaveURL(new RegExp(`^${ADMIN_URL}/?$`));
 }
 
-async function resetAiConfigViaPlatformApi() {
-  const { api, xsrf } = await createPlatformApiContext();
-  try {
-    const getRes = await api.get("/api/v1/admin/ai/config");
-    if (!getRes.ok()) return;
-    const current = (await getRes.json()) as { version: number };
-    await api.put("/api/v1/admin/ai/config", {
-      headers: { origin: ADMIN_URL, "x-xsrf-token": xsrf },
-      data: {
-        version: current.version,
-        enabled: false,
-        connections: {
-          MAIN: { enabled: false, mode: "OWN" },
-          VISION: { enabled: false, mode: "SHARED" },
-          STT: { enabled: false, mode: "SHARED" },
-        },
-      },
-    });
-  } finally {
-    await api.dispose();
-  }
-}
-
 test.describe("Web admin: menu Cấu hình AI (T10 - UNI-3130, real backend T7+T8)", () => {
   test.describe.serial("Platform admin luồng đầy đủ với backend thật và provider giả", () => {
     let provider: FakeProviderHandle;
+    let releaseLock: (() => void) | undefined;
 
     test.beforeAll(async () => {
+      releaseLock = await acquireAiConfigLock();
       await resetAiConfigViaPlatformApi();
       provider = await startFakeAiProvider([
         "sk-test-main-e2e-3f9a",
@@ -183,8 +37,12 @@ test.describe("Web admin: menu Cấu hình AI (T10 - UNI-3130, real backend T7+T
     });
 
     test.afterAll(async () => {
-      await provider?.close();
-      await resetAiConfigViaPlatformApi();
+      try {
+        await provider?.close();
+        await resetAiConfigViaPlatformApi();
+      } finally {
+        releaseLock?.();
+      }
     });
 
     test("AC-1, AC-7, AC-8, AC-9: cấu hình MAIN/VISION/STT với T8 thật, tải model, kiểm tra kết nối, lưu/tải lại, 409, thống kê và responsive", async ({

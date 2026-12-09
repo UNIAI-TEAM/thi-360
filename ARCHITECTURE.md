@@ -1,6 +1,6 @@
 # ARCHITECTURE — Thi360
 
-> Cập nhật: 2026-12-01 · Trạng thái: đã cập nhật hết đợt 3 (QA UNI-2744), đợt port cổng thi lên app học viên native (`UNI-2820` / `DOC-1` `UNI-2872`) và phần chịu tải 1000 người thi (`UNI-2880` / `PERF-QA` `UNI-2899`). Mục nào đổi thì sửa file này trong cùng PR.
+> Cập nhật: 2026-12-10 · Trạng thái: đã cập nhật hết đợt 3 (QA UNI-2744), đợt port cổng thi lên app học viên native (`UNI-2820` / `DOC-1` `UNI-2872`), phần chịu tải 1000 người thi (`UNI-2880` / `PERF-QA` `UNI-2899`), và lô 2 AI cho học viên (`UNI-3087` / `T17` `UNI-3137`: module `ai`, cấu hình AI, lớp tác vụ thuê có token, giải thích câu và phiếu nội bộ lỗi câu hỏi ở `support`). Mục nào đổi thì sửa file này trong cùng PR.
 
 ## 1. Tổng quan
 
@@ -19,7 +19,7 @@ Một backend chia module (modular monolith), chạy hai vai trò từ cùng m�
                              thi360-worker (cùng code, profile `worker`)
                              outbox relay, gửi thư, cấp tài khoản hàng loạt, nhật ký,
                              dọn tài sản/ảnh bìa/avatar, hết hạn đơn/querydr/đối soát VNPAY,
-                             dọn/đóng lượt thi quá hạn & thử lại sinh đề
+                             dọn/đóng lượt thi quá hạn & thử lại sinh đề, xử lý tác vụ AI (`AiTaskWorker`)
 ```
 
 **App học viên** là hai app native riêng cho Android và iOS, chỉ phục vụ cổng thi và chỉ học viên đăng nhập được. Gồm khung điều hướng, xác thực và toàn bộ cổng thi (mục 5.9); đặc tả ở `docs/specs/2026-11-25-app-hoc-vien-khung-xac-thuc.md` (đợt khung) và `docs/specs/2026-11-26-app-hoc-vien-cong-thi.md` (đợt cổng thi), kế hoạch ở `docs/plans/2026-11-25-app-hoc-vien-khung-xac-thuc.md` và `docs/plans/2026-11-26-app-hoc-vien-cong-thi.md`.
@@ -38,7 +38,7 @@ Một backend chia module (modular monolith), chạy hai vai trò từ cùng m�
 | Gửi thư | `spring-boot-starter-mail`, `spring-boot-starter-thymeleaf` | Hàng thư `shared.email_message` + mẫu `vi`/`en` trên scheduler riêng |
 | Ảnh đại diện | `net.coobird:thumbnailator` | Chuẩn hóa ảnh đại diện PNG 256×256px, lưu ở bucket riêng (`THI360_AVATAR_BUCKET`) |
 | File Excel | Apache POI | Cấp tài khoản hàng loạt, nhập/xuất danh mục, nhập câu hỏi |
-| Đọc khung MP3 | javazoom:jlayer (`1.0.1`) | Đọc khung MPEG để đo thời lượng tệp nghe MP3 trên máy chủ mà không giải mã âm thanh hay tạo tệp tạm (~105 KB, không phụ thuộc bắc cầu) |
+| Đọc thời lượng audio | javazoom:jlayer (`1.0.1`) + đọc header RIFF WAV tự viết | `AudioDurationReader` (xuất `attempt/spi/AudioDurationPort`) đo thời lượng MP3 (đọc khung MPEG) và WAV trên máy chủ mà không giải mã âm thanh hay tạo tệp tạm, phục vụ giới hạn lượt nghe và thống kê giây âm thanh STT của module `ai` |
 | Web | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, TanStack Query, TanStack Table, react-hook-form + zod, next-intl, lucide-react, dnd-kit, `@tiptap/react` | Hai app riêng: `web-admin` (soạn nội dung/câu hỏi bằng Tiptap + MathLive), `web-student` (trình soạn bài tự luận bằng Tiptap) |
 | UI kit | `packages/ui`: thành phần tự viết trên Radix UI + class-variance-authority, token theo `DESIGN.md`; `@thi360/ui/question` & `@thi360/ui/rich-text` (`katex` + `mhchem`) | Dùng chung giữa `web-admin` và `web-student`, **không dùng MUI** |
 | Web kit | `packages/web-kit`: proxy `/api/[...path]`, ký/đọc cookie `thi360_ctx`, làm mới phiên, kiểm tra `callbackUrl`, cookie tùy chọn, `pickName` | Chia sẻ hạ tầng Next.js giữa hai web |
@@ -66,8 +66,11 @@ thi-360/
 │       │   ├── questionbank/  ngân hàng câu hỏi 8 dạng, phiên bản, tài sản (ảnh/audio/tệp), nhập Excel
 │       │   ├── exam/          10 kỳ thi, luật cấu trúc theo kỳ, mẫu, bài thi, kiểm tra sâu, phiên bản công bố, thông tin bán/ảnh bìa, bộ giải sinh đề
 │       │   ├── commerce/      bảng chiếu storefront, khuyến mãi/voucher, bộ đề, đơn hàng, thanh toán VNPAY, hoàn tiền, đối soát, quyền dùng
-│       │   └── attempt/       chuẩn bị, bắt đầu, sinh đề nền, phiên làm bài duy nhất, audio giới hạn lượt, lưu câu trả lời, chấm tự động & tự luận, kết quả/xem lại
-│       ├── main/resources/db/migration/{shared,identity,catalog,classroom,audit,questionbank,exam,commerce,attempt}/
+│       │   ├── attempt/       chuẩn bị, bắt đầu, sinh đề nền, phiên làm bài duy nhất, audio giới hạn lượt, lưu câu trả lời, chấm tự động & tự luận, kết quả/xem lại
+│       │   ├── support/       tiếp nhận phiếu hỗ trợ học viên, bàn xử lý, quy trình/SLA, bằng chứng, phiếu nội bộ lỗi câu hỏi và xem nguồn AI
+│       │   ├── reporting/     sổ tiền mặt, sự kiện/fact chỉ số vận hành, snapshot và xuất báo cáo
+│       │   └── ai/            cấu hình nhà cung cấp AI (mã hóa khóa AES-256-GCM), thống kê token/giây âm thanh, lớp tác vụ thuê có token, bản chữ ảnh/audio, giải thích câu (module đóng, không có `spi`)
+│       ├── main/resources/db/migration/{shared,identity,catalog,classroom,audit,questionbank,exam,commerce,attempt,support,reporting,ai}/
 │       └── test/java/...
 ├── apps/
 │   ├── web-admin/             Next.js, trang quản trị
@@ -121,8 +124,10 @@ Module khác chỉ được dùng `spi/` và sự kiện đã công bố. Test `
 | `questionbank` | `questionbank` | Câu hỏi và phiên bản: `question`, `question_version`, `question_knowledge`, `question_tag`, `question_source_code_claim`; độ mới nguồn cho kiểm tra bài thi: `question_source_revision`; nơi dùng: `question_usage_ledger`; tài sản (ảnh, audio, tệp đính kèm, kiểm chữ ký tệp, giới hạn kích thước và tần suất): `question_asset`, `question_asset_ref`, `question_asset_pending_delete`; nhập từ Excel: `question_import`, `question_import_upload` | 2 |
 | `exam` | `exam` | Bài thi và cấu trúc: `exam_kind_profile` (kèm cột `structure_rules`, mục 5.10), `exam_template`, `exam` (xóa mềm `deleted_at`/`deleted_by` cho bài chưa từng công bố, chỉ mục duy nhất `code_normalized WHERE deleted_at IS NULL` để dùng lại mã, `UNI-3122`), `exam_structure`, `exam_block_ref`; kiểm tra và kiểm tra sâu: `exam_check_run`, `exam_check_job`, `exam_check_unit`; phiên bản công bố: `exam_version`; thông tin bán & ảnh bìa: `exam_listing`, `exam_cover_asset`. Chỉ dùng `questionbank/spi` (`QuestionSourcePort`, `QuestionAttachmentPort`, `HtmlContentSanitizer`; `ExamQuestionUsageProvider` cài `QuestionUsageProvider`) và cổng ngược `exam/spi/ExamDeletionBlocker` (do `attempt` và `commerce` cài đặt để báo điều kiện chặn xóa) | 2, 3 |
 | `commerce` | `commerce` | Bảng chiếu & bộ đề: `storefront_product`, `bundle`, `bundle_item`, `bundle_version`; khuyến mãi: `promotion`, `promotion_scope_item`, `promotion_audience`, `promotion_redemption`, `promotion_change_log`; đơn hàng, thanh toán, hoàn tiền & đối soát: `purchase_order`, `purchase_order_item`, `payment`, `payment_event`, `order_history`, `refund`, `reconciliation_report`; quyền sử dụng: `entitlement`, `entitlement_grant`, `entitlement_usage`. Cung cấp `commerce/spi` (`EntitlementPort`, `AttemptStatusProvider`); dùng `exam/spi`, `catalog/spi`, `identity/spi` | 3 |
-| `attempt` | `attempt` | Lượt thi, phần, câu và nhật ký lượt: `attempt`, `attempt_part`, `attempt_item`, `attempt_event`; audio giới hạn lượt: `audio_asset_duration`, `attempt_audio_play`; hàng chờ chấm tự luận: `essay_grade`. Dùng `commerce/spi`, `exam/spi`, `questionbank/spi`, `identity/spi`, `catalog/spi` | 3 |
-| `ai`, `support`, `report` | theo tên | — | sau |
+| `attempt` | `attempt` | Lượt thi, phần, câu và nhật ký lượt: `attempt`, `attempt_part`, `attempt_item`, `attempt_event`; audio giới hạn lượt: `audio_asset_duration`, `attempt_audio_play`; hàng chờ chấm tự luận: `essay_grade`. Xuất `attempt/spi` gồm `AudioDurationPort` (MP3/WAV) và `ExplanationSourcePort`; dùng `commerce/spi`, `exam/spi`, `questionbank/spi`, `identity/spi`, `catalog/spi` | 3, AI lô 2 |
+| `support` | `support` | Tiếp nhận & bàn xử lý: `ticket` (học viên kênh `WEB`/`ANDROID`/`IOS` có `owner_id`; phiếu nội bộ kênh `SYSTEM` loại `QUESTION` có `owner_id = NULL`), `message`, `message_file`, `question_conflict`, `question_conflict_report`; luồng & SLA: `incident`, `workflow_change`, `channel_receipt`, `incident_membership_head`, `incident_membership_fact`, `refund_clock_evidence`, `ticket_outage_assessment`; bằng chứng: `evidence`, `evidence_erasure`, `evidence_hold`. Xuất `support/intake/spi` (`PublishedAiFeedback`, `QuestionConflictIntake`, `AiSourceReader`) | vận hành, AI lô 2 |
+| `reporting` | `reporting` | Sổ tiền mặt: `cash_checkpoint`, `cash_order_history`, `cash_movement`; chỉ số vận hành: `metric_partition`, `metric_event_fact`, `metric_coverage`, `incident_membership_snapshot`, `incident_membership_snapshot_row`; báo cáo: `applied_snapshot`, `applied_order_line`, `export_job` | vận hành |
+| `ai` | `ai` | Cấu hình & kết nối: `config`, `connection`; vòng đời tác vụ & thuê việc: `task`, `task_wait`, `model_call`; kết quả & lượt mở xem: `output`, `media_text`, `output_view`. Module đóng (`@ApplicationModule`, không có `spi`); xem mục 5.11 | AI lô 2 |
 
 ## 5. Luồng dữ liệu
 
@@ -265,6 +270,59 @@ exam.exam_kind_profile.structure_rules (jsonb, chỉ migration ghi; PUT hồ sơ
 - Chấm điểm không đọc `structure_rules`. Chấm trọn câu Đúng/Sai và Ghép đôi của TSA nằm ở `GradingPolicies.forKind` theo mã kỳ chụp ở lượt; giao diện biết cách trình bày qua đối tượng `ScoringPresentation` (`wholeItem`, `matchingLabel = DRAG_DROP`) của phản hồi lượt thi và làm thử, kỳ không có chính sách riêng thì không có đối tượng này.
 - Bắt đầu lượt lỗi vì thiếu nguồn: `PaperGenerationException` mang chẩn đoán chỗ thiếu khi bộ sinh khoanh được; `AttemptStartService` ghi vào `attempt_event.data`, phản hồi bắt đầu lượt và trạng thái lượt có `shortage` (`AttemptShortage`: `partName`, `subjectName`, `rowNo`, `position`; không có id câu, nút hay đáp án). Hết hạn sinh đề (`GENERATION_TIMEOUT`) và lỗi hạ tầng không có `shortage`.
 
+### 5.11 Module AI: cấu hình, lớp tác vụ, giải thích câu và phiếu nội bộ lỗi câu hỏi
+
+Nguồn: đặc tả `docs/specs/2026-12-09-ai-hoc-vien.md` (R-1 đến R-7, D-13, D-17, D-22, D-23), migration `ai/V202612100900__ai_module.sql`, `ai/V202612100910__ai_task_runtime.sql`, `support/V202612101100__internal_question_ticket.sql`. Phần phân tích luyện thi (lô 3) và hợp đồng app native (lô 4) cập nhật ở các lô sau.
+
+**Ranh giới module và phụ thuộc**
+- `ai` là module đóng (`@ApplicationModule` tại `vn.unicom.thi360.ai`), schema riêng `ai` (khai báo trong `spring.flyway.schemas`), gồm 5 gói `api`, `application`, `domain`, `infrastructure`, `provider` và **không có gói `spi`** vì không module nào gọi vào `ai`.
+- Phụ thuộc thực tế của `ai`: `attempt.spi` (`ExplanationSourcePort`, `AudioDurationPort`), `commerce.spi` (`EntitlementPort`), `questionbank.spi` (`QuestionAssetContentPort`, `QuestionType`), `identity.spi` (`Permissions`, `UserDirectory`), `audit.spi` (`AuditRecorder`, `AiTask`, `AiTaskRecorder`), `support.intake.spi` (`PublishedAiFeedback`, `QuestionConflictIntake`, `AiSourceReader`), và `shared` (`api`, `crypto`, `ids`, `security`, `web`).
+- Chiều tích hợp với `support` đi qua ba interface do `support.intake.spi` khai báo: `ai.application.support` cài đặt `PublishedAiFeedback` (`AiPublishedFeedbackAdapter`) và `AiSourceReader` (`AiOutputSourceReader`), còn `support.intake` cài đặt `QuestionConflictIntake` (`QuestionConflictService`). `attempt` và `support` không phụ thuộc ngược vào `ai`.
+
+**Cấu hình AI, quyền nền tảng và nhà cung cấp**
+- **Quyền `AI_CONFIG.MANAGE`** (`Permissions.AI_CONFIG_MANAGE`, bit 31, cờ `assignable = false` trong `identity.spi.Permission`): tách khỏi danh mục quyền gán được ở màn Phân quyền và API gán quyền; chỉ `PLATFORM_ADMIN` đi qua. Toàn bộ `AdminAiConfigController` (`/api/v1/admin/ai/**`) gắn `@RequirePermission(Permissions.AI_CONFIG_MANAGE)`:
+  - `GET /api/v1/admin/ai/config` và `PUT /api/v1/admin/ai/config` (khóa lạc quan theo `version`, lệch trả 409 `VERSION_CONFLICT`; ghi sự kiện audit `AI_CONFIG_UPDATED` qua `AuditRecorder` chỉ chứa `hasKey` và `keyLast4`).
+  - `POST /api/v1/admin/ai/config/models` (tải danh sách model theo giá trị form chưa lưu; riêng ElevenLabs trả danh sách gợi ý cố định cộng nhập tay).
+  - `POST /api/v1/admin/ai/config/test` (kiểm tra kết nối model chính / ảnh mẫu / âm thanh mẫu theo giá trị form; không đổi cấu hình; ghi thống kê ở `ai.model_call` với `usage_feature = 'CONNECTION_TEST'`).
+  - `GET /api/v1/admin/ai/usage?period=TODAY|D30|ALL` (tổng hợp số lời gọi, token vào/ra, số lời gọi không rõ token và giây âm thanh theo `usage_feature` và model trả về, ngày theo múi giờ ứng dụng).
+- **Dữ liệu cấu hình và mã hóa khóa:** bảng `ai.config` (một dòng `id = 1`, `enabled`, `version`) và `ai.connection` (`role` ∈ `MAIN | VISION | STT`, `mode` ∈ `OWN | SHARED`, `provider` ∈ `OPENAI | ANTHROPIC | CUSTOM | ELEVENLABS`, `api_style` ∈ `CHAT_COMPLETIONS | RESPONSES`). Ràng buộc ở DB và `AiConfigValidator`: `MAIN` luôn `OWN`; `ELEVENLABS` chỉ ở `STT` + `OWN`; `ANTHROPIC` không ở `STT` (kể cả khi `STT` dùng chung với `MAIN` là `ANTHROPIC` → 400 `AI_STT_PROVIDER_UNSUPPORTED`); `api_style` chỉ có giá trị khi (`MAIN` hoặc `VISION` + `OWN`) và `provider` ∈ `OPENAI | CUSTOM`. Đổi kiểu nhà cung cấp hoặc `baseUrl` bắt buộc nhập lại khóa (thiếu → 400 `AI_KEY_REQUIRED`), không mang khóa cũ sang đích mới. Khóa API mã hóa AES-256-GCM qua `AiSecretCipher` (`shared.crypto.AesGcmText`) dùng khóa gốc từ biến môi trường `THI360_AI_ENC_KEY` (`thi360.ai.enc-key`), lưu ở `ai.connection.key_enc` cùng `key_last4`; kiểu miền `SecretKey` ẩn giá trị trong `toString()` (`"****"`).
+- **Gọi nhà cung cấp (`ai.provider`):** `RestClientModelGateway` định tuyến qua `AdapterRegistry` tới `OpenAiChatAdapter` (`/chat/completions`), `OpenAiResponsesAdapter` (`/responses`), `AnthropicAdapter` (Messages), `OpenAiTranscriptionAdapter` (`/audio/transcriptions`), `ElevenLabsTranscriptionAdapter` (`/v1/speech-to-text`). `UsageReader` đọc token theo đúng API thực gọi; thời lượng tệp âm thanh đo trên máy chủ trước khi gửi qua `attempt.spi.AudioDurationPort` (`AudioDurationReader` đọc MP3 và WAV; định dạng khác ghi `audio_seconds = 0`, `audio_duration_unreadable = true`).
+
+**Lớp tác vụ AI, thuê có token và thu hồi**
+
+```
+Request học viên ──► AiTaskService (kiểm tra quyền, tạo/đọc ai.task, trả AiBlockState ngay)
+                          │ (không gọi model trong HTTP request)
+thi360-worker ──► AiTaskWorker.Scheduler (thi360.ai.poll-delay, mặc định PT2S, tối đa 20 tác vụ/nhịp)
+                    ├─ sweepStaleModelCalls(): đánh NO_RESPONSE lời gọi treo quá 2 × call-timeout
+                    ├─ AiTaskRepository.claimNext(): SELECT … FOR UPDATE SKIP LOCKED
+                    │    chọn REQUESTED (không vướng ai.task_wait) hoặc RUNNING quá lease_until
+                    │    tăng lease_epoch, đặt lease_until = now() + thi360.ai.lease (30s)
+                    ├─ heartbeat định kỳ (thi360.ai.heartbeat-interval, 10s): LeasedTaskWriter.renewLease
+                    ├─ thiếu bản chữ media ─► LeasedTaskWriter.parkWaitingForSteps()
+                    │    tạo bước IMAGE_DESCRIPTION/AUDIO_TRANSCRIPT (unique theo asset_id+digest+kind), ghi ai.task_wait
+                    ├─ trước mỗi lần gọi (tối đa 3 lần): LeasedTaskWriter.reserveModelCall()
+                    │    kiểm lease_epoch & calls_sent < 3, tăng calls_sent, gia hạn now()+call-timeout+lease, chèn ai.model_call
+                    ├─ gọi model ngoài DB transaction (hạn thi360.ai.call-timeout, 60s)
+                    └─ ghi kết quả model_call ─► kiểm schema + ContentGuard + stillCurrent
+                         └─ LeasedTaskWriter.completeMainTask / completeMediaStep / failTask (đều ràng buộc lease_epoch)
+```
+
+- **Bảng dữ liệu:** `ai.task` (`UNIQUE (feature, result_key) WHERE state IN ('REQUESTED','RUNNING')`, `calls_sent` 0..3, `lease_epoch`, `lease_until`), `ai.task_wait` (PK `task_id, step_id`), `ai.model_call` (ghi mọi lời gọi model gồm cả kiểm tra kết nối và lần sai schema), `ai.output` (`UNIQUE (feature, result_key) WHERE published_at IS NOT NULL`, lưu vĩnh viễn không xóa; bản đến muộn khi `stillCurrent` sai hoặc đã có bản công bố vẫn lưu với `published_at = NULL`, không bao giờ hiển thị), `ai.media_text` (`UNIQUE (asset_id, content_digest, kind)` dùng chung toàn hệ thống không chứa dữ liệu học viên), `ai.output_view` (PK `owner_id, output_id`, ghi lần xem gần nhất).
+- **Quy tắc thuê có token (`LeaseToken(taskId, epoch)`):** mọi thao tác ghi sau khi nhận việc đi qua `LeasedTaskWriter` với điều kiện `WHERE id = ? AND state = 'RUNNING' AND lease_epoch = ?`. Nếu cập nhật 0 dòng nghĩa là lượt thuê đã mất về tay worker khác, worker cũ dừng ngay không công bố hay lan truyền lỗi. Phản hồi của lượt thuê cũ chỉ được phép cập nhật đúng dòng `ai.model_call` của chính nó một lần (`WHERE id = ? AND finished_at IS NULL`, hoặc bổ sung `usage` một lần cho dòng đã bị quét `outcome = 'NO_RESPONSE' AND input_tokens IS NULL` ở `AiModelCallRepository.recordResult`).
+- **Bước bản chữ và nhật ký `audit`:** bước `IMAGE_DESCRIPTION` và `AUDIO_TRANSCRIPT` cũng chạy trên `ai.task` theo cùng cơ chế thuê có token; khi bước xong thì lưu `ai.media_text` và xóa dòng chờ ở `ai.task_wait` để tác vụ chính được nhận lại; khi bước thất bại thì lan truyền cùng mã lỗi tới các tác vụ đang chờ. Chỉ tác vụ chính (`EXPLANATION`, `STRENGTH_WEAKNESS`) phát sự kiện qua `audit.spi.AiTaskRecorder` (`AiTask.Failure` gồm `TIMEOUT`, `PROVIDER_UNAVAILABLE`, `INVALID_RESULT`, `SOURCE_UNAVAILABLE`); bước bản chữ không phát `AiTask`.
+
+**Giải thích câu hỏi cho học viên**
+- `GET /api/v1/me/attempts/{attemptId}/ai-explanations` (`ExplanationController` → `ExplanationService.listForAttempt`): kiểm tra tài khoản học viên và quyền xem lại qua `ExplanationSourcePort.loadAttempt`, trả `AttemptExplanationsResponse` (`{attemptId, locale, items: [{itemId, state: AiBlockStateDto}]}`) theo `Accept-Language` (`vi`/`en`); không bao giờ gọi model hay tạo tác vụ.
+- `POST /api/v1/me/attempts/{attemptId}/ai-explanations/{itemId}` (`ExplanationService.requestExplanation`): tạo mới hoặc thử lại tác vụ giải thích và trả ngay `AiBlockStateDto`. Kiểm tra quyền lợi `aiExplanation` của lượt qua `EntitlementPort` (thiếu → `403 AI_BENEFIT_NOT_INCLUDED`) và điều kiện tệp/model phụ (thiếu bản chữ mà model phụ chưa cấu hình hoặc tệp không hỗ trợ → `409 AI_MEDIA_NOT_SUPPORTED`).
+- Khóa kết quả `ExplanationKey.resultKey` là SHA-256 của `(itemId, locale, outcome, canonicalGradingDetailJson, canonicalAnswerJson)`; khi kết quả chấm đổi, khóa đổi nên bản cũ không còn khớp. Payload gửi model (`ExplanationPromptBuilder`) chỉ gồm nội dung câu/phương án đã đảo/đáp án/bài làm/lời giải và bản chữ media, không kèm định danh học viên hay lượt thi. Kết quả model qua `ExplanationSchemaValidator` và `ContentGuard` (chặn HTML, URL, `javascript:`).
+- Ghi nhận mở xem bản AI: `POST /api/v1/me/ai-outputs/{outputId}/view` (`AiOutputViewController` → `AiOutputViewService`) chỉ nhận bản đã công bố thuộc chính học viên (ngược lại 404) và upsert `ai.output_view`.
+
+**Luồng phiếu nội bộ lỗi câu hỏi và nguồn AI (`support`)**
+- Khi bản giải thích công bố có `contentConflict.present = true`, `ExplanationTaskSpec.onPublished` gọi `QuestionConflictIntake.report(...)` (`QuestionConflictService`) trong cùng transaction công bố của `LeasedTaskWriter.completeMainTask`.
+- `QuestionConflictService` khử lặp toàn cục theo `output_id` (`support.question_conflict_report` PK `output_id`): nếu đã có phiếu mở cho `(question_id, question_version_no)` (`question_conflict_open_per_version`: `UNIQUE (question_id, question_version_no) WHERE open`) thì tăng `report_count`; nếu chưa có thì mở phiếu mới trong `support.ticket` với `owner_id = NULL`, `channel = 'SYSTEM'`, `category = 'QUESTION'`, `source_id = outputId`, `queue_id = thi360.operations.intake.queue-id`, chèn `support.question_conflict` và ghi audit `TICKET_RECEIVED` (`AuditActorType.SYSTEM`). Ràng buộc DB bảo đảm `channel = 'SYSTEM' ⇔ owner_id IS NULL` và `category = 'QUESTION' ⇔ channel = 'SYSTEM'`. Khi phiếu sang `RESOLVED`, trigger `support.sync_question_conflict_open` tự đặt `open = false`.
+- API học viên giữ nguyên `SupportIntake.Category` (`ORDER`, `ATTEMPT`, `RESULT`, `AI`, `OTHER`), còn bàn xử lý dùng `SupportIntake.DeskCategory` (bổ sung `QUESTION`). Nhân viên hỗ trợ xem ngữ cảnh câu hỏi và nội dung bản AI đã công bố qua `GET /api/v1/admin/support/tickets/{id}/ai-source` (`SupportDeskController`, `@RequirePermission(Permissions.SUPPORT_VIEW)`, kiểm phạm vi hàng; platform admin qua mọi hàng), dữ liệu đọc qua `AiSourceReader` (`AiOutputSourceReader`). Luồng học viên phản hồi nội dung AI (loại `AI`) dùng `PublishedAiFeedback` (`AiPublishedFeedbackAdapter`) để xác nhận quyền sở hữu bản đã công bố và gợi ý các bản học viên đã mở gần nhất từ `ai.output_view`.
+
 ## 6. Đồng bộ với Keycloak
 
 Keycloak có hai realm:
@@ -304,6 +362,7 @@ Backend chấp nhận token của cả hai nguồn phát hành; token của `mas
 | A9 | Hai web trên hai tên miền, một nơi đăng nhập, cookie phiên dùng chung tên miền cha | Người dùng đăng nhập một lần; đánh đổi là hai web không còn tách phiên, bù bằng `HttpOnly`, XSRF, kiểm tra `Origin` cho API quản trị, CSP |
 | A14 | Số đo Prometheus qua cổng nghe riêng `THI360_METRICS_PORT` (máy chủ HTTP của JDK), không qua actuator hay cổng quản trị | Worker chạy không có máy chủ web; cổng API không lộ số đo. Đánh đổi là một cổng nữa phải giữ trong mạng nội bộ (đặc tả chịu tải D-9) |
 | A15 | Ảnh và tệp đính kèm của lượt đang làm được trình duyệt giữ (`private, max-age` tới hạn của phần, tối đa 1 giờ); kiểm quyền tài sản dùng tập tài sản theo phần trên Redis | Buổi thi 1000 người không tải lại ảnh mỗi lần chuyển câu và không nạp lại cả đề mỗi request. Đánh đổi: ảnh đề nằm trong bộ đệm riêng của trình duyệt tới hạn của phần; chưa xóa bằng `Clear-Site-Data` khi đăng xuất (đặc tả chịu tải D-7) |
+| A16 | Module `ai` đóng không có `spi`, chạy worker thuê có token (`lease_epoch`) tách khỏi HTTP request; khóa API nhà cung cấp AI mã hóa AES-256-GCM lưu trong DB với khóa gốc `THI360_AI_ENC_KEY` (ngoại lệ D-13) | Cho phép đổi nhà cung cấp/model động ở runtime chỉ bởi platform admin mà không deploy lại; tránh treo luồng web, chống trùng tác vụ và chống worker chậm ghi đè kết quả. Đánh đổi: cần quản lý biến môi trường `THI360_AI_ENC_KEY` trước khi triển khai và bảo trì bộ quét lời gọi treo |
 
 ## 8. Bảo mật
 
@@ -321,4 +380,5 @@ Backend chấp nhận token của cả hai nguồn phát hành; token của `mas
   - `/api/v1/test/**` chỉ đăng ký khi bật profile `e2e` (tắt thì `TestApiAbsentSecurityConfig` trả `404` trước chuỗi xác thực) và `E2eProfileGuard` chặn khởi động nếu `e2e` đi cùng `prod` (lưu ý `E2eProfileGuard` và `VnpayModeStartupGuard` chỉ kích hoạt chốt chặn môi trường thật khi profile `prod` được bật).
   - Trang giả lập `/mock-vnpay` chỉ mở khi `THI360_VNPAY_MODE=MOCK` trong `(dev | test | e2e) & !prod` (`MockVnpayPageCondition`); `VnpayModeStartupGuard`, `VnpayRealModeStartupGuard` và `DevEmailCodeGuard` chặn cấu hình thử nghiệm lọt sang môi trường thật (khi bật profile `prod`).
 - **App học viên:** API mobile từ chối tài khoản có vai trò `MANAGE` và tài khoản realm `master` bằng 403 `APP_STUDENT_ONLY` (kể cả khi làm mới phiên nếu tài khoản được gán vai trò quản trị); `mobile/login` dùng chung chính sách chặn đăng nhập sai và giới hạn tần suất với `/auth/login`, `mobile/register/verify` dùng chung giới hạn tần suất nhóm đăng ký với `/auth/register/verify`; token và dữ liệu gắn tài khoản trên máy loại khỏi bản sao lưu và được dọn qua `SessionCleanup`; log bản `demo` che token, mật khẩu, mã OTP, mã voucher, tham số `vnp_*`, `X-Attempt-Session` và nội dung câu trả lời.
-- Bí mật nằm trong biến môi trường, không commit (`.env` nằm trong `.gitignore`, có `.env.example`).
+- **Module AI:** `AI_CONFIG.MANAGE` (`assignable = false`) không gán được cho vai trò hay tài khoản ứng dụng, chỉ `PLATFORM_ADMIN` thao tác được `/api/v1/admin/ai/**`. Khóa API nhà cung cấp AI mã hóa AES-256-GCM bằng `THI360_AI_ENC_KEY` lưu tại `ai.connection.key_enc` (ngoại lệ D-13 ghi ở `RULES.md` §3), không xuất hiện trong phản hồi API, log, audit hay thông báo lỗi; đổi kiểu nhà cung cấp hoặc `baseUrl` buộc nhập khóa mới để tránh rò khóa sang đích khác. Payload gửi model không chứa định danh học viên hay lượt thi; đầu ra AI lọc qua `ContentGuard` chặn HTML/URL/`javascript:`; endpoint `/api/v1/me/attempts/{attemptId}/ai-explanations/**` và `/api/v1/me/ai-outputs/{outputId}/view` kiểm quyền sở hữu, phạm vi câu và quyền lợi `aiExplanation` ở máy chủ; `GET /api/v1/admin/support/tickets/{id}/ai-source` kiểm `SUPPORT.VIEW` và phạm vi hàng xử lý.
+- Bí mật nằm trong biến môi trường, không commit (`.env` nằm trong `.gitignore`, có `.env.example`), trừ ngoại lệ D-13 cho khóa API nhà cung cấp AI đã mã hóa bằng `THI360_AI_ENC_KEY`.

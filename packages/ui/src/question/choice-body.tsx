@@ -24,6 +24,7 @@ export function SingleChoiceQuestion({
   onToggleFlag,
   review,
   headingLevel,
+  renderAfterSolution,
   className,
 }: KitQuestionProps<KitQuestionOf<ChoiceBody>, SingleChoiceAnswer>) {
   const strings = useUiStrings().question;
@@ -42,6 +43,7 @@ export function SingleChoiceQuestion({
         ) : undefined
       }
       reviewSolutionHtml={reviewSolution(mode, resolved)}
+      afterSolution={mode === "review" ? renderAfterSolution?.(question.id) : undefined}
       className={className}
     >
       <ChoiceList
@@ -71,6 +73,7 @@ export function MultipleChoiceQuestion({
   onToggleFlag,
   review,
   headingLevel,
+  renderAfterSolution,
   className,
 }: KitQuestionProps<KitQuestionOf<ChoiceBody>, MultipleChoiceAnswer>) {
   const strings = useUiStrings().question;
@@ -88,6 +91,7 @@ export function MultipleChoiceQuestion({
         ) : undefined
       }
       reviewSolutionHtml={reviewSolution(mode, resolved)}
+      afterSolution={mode === "review" ? renderAfterSolution?.(question.id) : undefined}
       className={className}
     >
       <ChoiceList
