@@ -81,7 +81,9 @@ class LeasedTaskWriterTest {
         assertThat(rows).isZero();
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(jdbcTemplate).update(sql.capture(), eq(Timestamp.from(leaseUntil)), eq(taskId), eq(1L));
-        assertThat(sql.getValue()).contains("lease_epoch = ?");
+        assertThat(sql.getValue())
+                .contains("lease_epoch = ?")
+                .contains("GREATEST(lease_until, ?)");
     }
 
     @Test

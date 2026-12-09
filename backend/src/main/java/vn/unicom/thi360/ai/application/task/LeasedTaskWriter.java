@@ -90,7 +90,7 @@ public class LeasedTaskWriter {
         Integer updated = requiresNewTx.execute(status -> jdbcTemplate.update(
                 """
                 UPDATE ai.task
-                SET lease_until = ?
+                SET lease_until = GREATEST(lease_until, ?)
                 WHERE id = ? AND state = 'RUNNING' AND lease_epoch = ?
                 """,
                 Timestamp.from(newLeaseUntil),
@@ -119,7 +119,7 @@ public class LeasedTaskWriter {
                     UPDATE ai.task
                     SET calls_sent = calls_sent + 1,
                         config_version = ?,
-                        lease_until = ?
+                        lease_until = GREATEST(lease_until, ?)
                     WHERE id = ?
                       AND state = 'RUNNING'
                       AND lease_epoch = ?
