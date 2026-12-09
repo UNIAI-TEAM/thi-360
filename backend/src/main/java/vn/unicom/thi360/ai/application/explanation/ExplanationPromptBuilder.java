@@ -43,6 +43,8 @@ public final class ExplanationPromptBuilder {
 
     private static String buildSystemPrompt(ExplanationContext context, boolean english) {
         String outcomeName = context.outcome().name();
+        boolean hasParts = !context.expectedParts().isEmpty();
+        String jsonSchema = buildJsonSchema(outcomeName, hasParts, english);
         String outcomeRules = switch (context.outcome()) {
             case WRONG -> english
                     ? "Required fields for WRONG: outcome=\"WRONG\", whyCorrect (non-empty), whyChosenWrong (non-empty, directly contrasting the learner's chosen answer with the question)."
@@ -58,50 +60,66 @@ public final class ExplanationPromptBuilder {
                     : "Bắt buộc cho PARTIAL: outcome=\"PARTIAL\", parts (mảng đầy đủ từng ý theo đúng nhãn và trạng thái CORRECT/WRONG/MISSING kèm note giải thích phần sai hoặc thiếu).";
             case PENDING_REVIEW -> "";
         };
+        String singlePartRule = hasParts
+                ? ""
+                : (english
+                        ? "\n- Do NOT include the parts field in the JSON output."
+                        : "\n- KHÔNG trả trường parts trong JSON kết quả.");
 
         if (english) {
             return """
                     You are an academic exam tutor explaining one already-graded question to a learner.
                     Write strictly in English.
                     Return ONLY one valid JSON object matching schema v1:
-                    {
-                      "outcome": "%s",
-                      "whyCorrect": "string (optional unless required)",
-                      "whyChosenWrong": "string (optional unless required; forbidden for CORRECT/BLANK)",
-                      "parts": [{"label": "string", "status": "CORRECT|WRONG|MISSING", "note": "string"}],
-                      "basis": "string (optional unless required)",
-                      "howToStart": "string (optional unless required)",
-                      "howToSolve": "string (optional unless required)",
-                      "contentConflict": {"present": false, "description": "string (required only when present is true)"}
-                    }
+                    %s
                     %s
                     Rules:
                     - Base your explanation strictly on the provided question, options (use the exact displayed labels), official key, learner answer, grading outcome, and official solution.
                     - Use plain text and LaTeX math \\(...\\) or \\[...\\] only. Never output HTML tags, URLs, or javascript: links.
-                    - Never contradict the graded outcome. Set contentConflict.present=true with a clear description ONLY if there is an objective contradiction between the question stem and the official answer key/solution.
-                    """.formatted(outcomeName, outcomeRules);
+                    - Never contradict the graded outcome. Set contentConflict.present=true with a clear description ONLY if there is an objective contradiction between the question stem and the official answer key/solution.%s
+                    """.formatted(jsonSchema, outcomeRules, singlePartRule);
         }
 
         return """
                 Bạn là gia sư luyện thi giải thích một câu hỏi đã chấm điểm cho học viên.
                 Viết hoàn toàn bằng tiếng Việt rõ ràng, chính xác, đi thẳng vào dữ kiện quyết định.
                 Chỉ trả về duy nhất một đối tượng JSON hợp lệ theo schema v1:
-                {
-                  "outcome": "%s",
-                  "whyCorrect": "chuỗi (tuỳ chọn trừ khi bắt buộc)",
-                  "whyChosenWrong": "chuỗi (tuỳ chọn trừ khi bắt buộc; cấm với CORRECT/BLANK)",
-                  "parts": [{"label": "nhãn ý", "status": "CORRECT|WRONG|MISSING", "note": "giải thích"}],
-                  "basis": "chuỗi (tuỳ chọn trừ khi bắt buộc)",
-                  "howToStart": "chuỗi (tuỳ chọn trừ khi bắt buộc)",
-                  "howToSolve": "chuỗi (tuỳ chọn trừ khi bắt buộc)",
-                  "contentConflict": {"present": false, "description": "chuỗi (chỉ bắt buộc khi present=true)"}
-                }
+                %s
                 %s
                 Quy tắc:
                 - Chỉ căn cứ vào đề bài, ngữ liệu, các phương án (gọi đúng nhãn hiển thị sau khi đảo), đáp án chuẩn, câu trả lời của học viên, kết quả chấm và lời giải chuyên môn được cung cấp.
                 - Chỉ dùng văn bản thuần và công thức LaTeX \\(...\\) hoặc \\[...\\]. Tuyệt đối không dùng thẻ HTML, URL hay liên kết javascript:.
-                - Không nói trái kết quả chấm. Chỉ đặt contentConflict.present=true kèm mô tả rõ ràng nếu phát hiện mâu thuẫn khách quan giữa đề bài và đáp án chuẩn/lời giải.
-                """.formatted(outcomeName, outcomeRules);
+                - Không nói trái kết quả chấm. Chỉ đặt contentConflict.present=true kèm mô tả rõ ràng nếu phát hiện mâu thuẫn khách quan giữa đề bài và đáp án chuẩn/lời giải.%s
+                """.formatted(jsonSchema, outcomeRules, singlePartRule);
+    }
+
+    private static String buildJsonSchema(String outcomeName, boolean hasParts, boolean english) {
+        String optional = english ? "string (optional unless required)" : "chuỗi (tuỳ chọn trừ khi bắt buộc)";
+        String whyChosenWrongDesc = english
+                ? "string (optional unless required; forbidden for CORRECT/BLANK)"
+                : "chuỗi (tuỳ chọn trừ khi bắt buộc; cấm với CORRECT/BLANK)";
+        String conflictDesc = english
+                ? "string (required only when present is true)"
+                : "chuỗi (chỉ bắt buộc khi present=true)";
+
+        StringBuilder schema = new StringBuilder();
+        schema.append("{\n");
+        schema.append("  \"outcome\": \"").append(outcomeName).append("\",\n");
+        schema.append("  \"whyCorrect\": \"").append(optional).append("\",\n");
+        schema.append("  \"whyChosenWrong\": \"").append(whyChosenWrongDesc).append("\",\n");
+        if (hasParts) {
+            schema.append(english
+                    ? "  \"parts\": [{\"label\": \"string\", \"status\": \"CORRECT|WRONG|MISSING\", \"note\": \"string\"}],\n"
+                    : "  \"parts\": [{\"label\": \"nhãn ý\", \"status\": \"CORRECT|WRONG|MISSING\", \"note\": \"giải thích\"}],\n");
+        }
+        schema.append("  \"basis\": \"").append(optional).append("\",\n");
+        schema.append("  \"howToStart\": \"").append(optional).append("\",\n");
+        schema.append("  \"howToSolve\": \"").append(optional).append("\",\n");
+        schema.append("  \"contentConflict\": {\"present\": false, \"description\": \"")
+                .append(conflictDesc)
+                .append("\"}\n");
+        schema.append('}');
+        return schema.toString();
     }
 
     private static String buildUserPrompt(ExplanationContext context, MediaTexts mediaTexts, boolean english) {
