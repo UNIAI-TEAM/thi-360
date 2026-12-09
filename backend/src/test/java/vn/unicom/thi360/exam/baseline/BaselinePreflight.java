@@ -13,7 +13,7 @@ import java.util.List;
 /** Checks of the inputs, before anything is compared or recorded. */
 public final class BaselinePreflight {
     /** SHA-256 of {@code src/test/resources/baseline}; the same value is in {@code run-manifest.json} of the run. */
-    static final String CORPUS_SHA256 = "ba9d7c61413c118736d501c25c50fec1469e7cad28e887860042c2f3eed5cb3f";
+    static final String CORPUS_SHA256 = "5390ffb9a80cae5eaff6b0a519e65a6dc26310fc93335d15bad7056e2b2eb9d7";
 
     private BaselinePreflight() {
     }
