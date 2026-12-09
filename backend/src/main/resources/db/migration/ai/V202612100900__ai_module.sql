@@ -27,7 +27,8 @@ CREATE TABLE ai.connection (
     CHECK (role <> 'STT' OR provider IS DISTINCT FROM 'ANTHROPIC'),
     CHECK (
         api_style IS NULL
-        OR ((role = 'MAIN' OR (role = 'VISION' AND mode = 'OWN'))
+        OR (provider IS NOT NULL
+            AND (role = 'MAIN' OR (role = 'VISION' AND mode = 'OWN'))
             AND provider IN ('OPENAI', 'CUSTOM'))
     ),
     CHECK (
@@ -80,7 +81,7 @@ CREATE TABLE ai.model_call (
     sent_at timestamptz NOT NULL DEFAULT now(),
     finished_at timestamptz,
     CHECK ((input_tokens IS NULL) = (output_tokens IS NULL)),
-    CHECK (NOT audio_duration_unreadable OR audio_seconds = 0)
+    CHECK (NOT audio_duration_unreadable OR (audio_seconds IS NOT NULL AND audio_seconds = 0))
 );
 
 CREATE INDEX idx_ai_model_call_sent_at ON ai.model_call (sent_at);

@@ -85,6 +85,9 @@ public class AiConfigService {
                 keyEnc = null;
                 keyLast4 = null;
             }
+            boolean targetChanged = prev.mode() != next.mode()
+                    || prev.provider() != next.provider()
+                    || !Objects.equals(prev.baseUrl(), next.baseUrl());
             nextConnections.put(
                     role,
                     new StoredConnection(
@@ -97,8 +100,8 @@ public class AiConfigService {
                             keyEnc,
                             keyLast4,
                             next.model(),
-                            prev.models(),
-                            prev.modelsLoadedAt()));
+                            targetChanged ? List.of() : prev.models(),
+                            targetChanged ? null : prev.modelsLoadedAt()));
         }
 
         StoredAiConfig saved = repository.save(

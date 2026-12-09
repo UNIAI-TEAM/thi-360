@@ -1,6 +1,7 @@
 package vn.unicom.thi360.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MvcResult;
@@ -326,6 +328,10 @@ class AiConfigApiIT extends AbstractIntegrationTest {
 
         String sttEncBefore = jdbcTemplate.queryForObject(
                 "SELECT key_enc FROM ai.connection WHERE role = 'STT'", String.class);
+        jdbcTemplate.update(
+                "UPDATE ai.connection SET models = '[\"gpt-4o\"]'::jsonb, models_loaded_at = now() WHERE role = 'MAIN'");
+        jdbcTemplate.update(
+                "UPDATE ai.connection SET models = '[\"scribe_v2\"]'::jsonb, models_loaded_at = now() WHERE role = 'STT'");
 
         mockMvc.perform(put("/api/v1/admin/ai/config")
                         .with(asPlatformAdmin())
@@ -339,14 +345,41 @@ class AiConfigApiIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.version").value(3))
                 .andExpect(jsonPath("$.connections.MAIN.provider").value("ANTHROPIC"))
                 .andExpect(jsonPath("$.connections.MAIN.keyLast4").value("3030"))
+                .andExpect(jsonPath("$.connections.MAIN.models").isEmpty())
+                .andExpect(jsonPath("$.connections.MAIN.modelsLoadedAt").doesNotExist())
                 .andExpect(jsonPath("$.connections.STT.mode").value("OWN"))
                 .andExpect(jsonPath("$.connections.STT.provider").value("ELEVENLABS"))
                 .andExpect(jsonPath("$.connections.STT.baseUrl").value("https://api.elevenlabs.io"))
-                .andExpect(jsonPath("$.connections.STT.keyLast4").value("2020"));
+                .andExpect(jsonPath("$.connections.STT.keyLast4").value("2020"))
+                .andExpect(jsonPath("$.connections.STT.models[0]").value("scribe_v2"));
 
         assertThat(jdbcTemplate.queryForObject("SELECT key_enc FROM ai.connection WHERE role = 'STT'", String.class))
                 .isEqualTo(sttEncBefore);
         assertThat(secretCipher.decrypt(sttEncBefore).expose()).isEqualTo(elevenKey);
+    }
+
+    @Test
+    void dbCheckConstraintsRejectInvalidApiStyleIncludingNullProviderAndUnreadableAudioWithNullSeconds() {
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                        "UPDATE ai.connection SET mode = 'OWN', provider = NULL, api_style = 'RESPONSES' WHERE role = 'MAIN'"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                        "UPDATE ai.connection SET mode = 'OWN', provider = NULL, api_style = 'CHAT_COMPLETIONS' WHERE role = 'VISION'"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                        "UPDATE ai.connection SET mode = 'OWN', provider = 'CUSTOM', api_style = 'CHAT_COMPLETIONS' WHERE role = 'STT'"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                        """
+                        INSERT INTO ai.model_call (
+                            id, usage_feature, call_no, model_sent, audio_seconds, audio_duration_unreadable
+                        ) VALUES (?::uuid, 'AUDIO_TRANSCRIPT', 1, 'whisper-1', NULL, true)
+                        """,
+                        UUID.randomUUID().toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     private static Map<String, Object> conn(
