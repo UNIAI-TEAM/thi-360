@@ -323,12 +323,18 @@ test.describe("FA-1: tab Thông tin bán", () => {
       await expect(menu.getByText("Học viên", { exact: true })).toHaveCount(0);
 
       await page.goto(`${ADMIN_URL}/exams/${examId}/listing`);
-      await expect(listingForm(page)).toBeVisible();
+      const form = listingForm(page);
+      await expect(form).toBeVisible();
       await expect(priceBox(page)).toBeDisabled();
       await expect(attemptsBox(page)).toBeDisabled();
       await expect(descriptionBox(page)).toBeDisabled();
-      await expect(page.getByRole("checkbox").first()).toBeDisabled();
-      await expect(page.getByRole("radio").first()).toBeDisabled();
+      await expect(form.getByRole("textbox", { name: "Giới hạn áp dụng của quyền lợi" })).toBeDisabled();
+      const checkboxes = form.getByRole("checkbox");
+      await expect(checkboxes).toHaveCount(2);
+      for (let i = 0; i < 2; i += 1) {
+        await expect(checkboxes.nth(i)).toBeDisabled();
+      }
+      await expect(form.getByRole("radio")).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Lưu nháp và thoát", exact: true })).toHaveCount(0);
       await expect(page.getByText("Đổi ảnh")).toHaveCount(0);
       await expect(page.getByText("Chọn ảnh")).toHaveCount(0);
