@@ -21,6 +21,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { useContentReference, useReferenceLookup } from "@/features/content/queries";
 import { QUESTION_STATUS_TONE } from "@/features/content/status";
+import { isChildQuestionType } from "@/features/content/types";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { getErrorStatus } from "@/lib/api/query-client";
 import { QUESTIONS_QUERY_KEYS, toQuestionSummary } from "../api";
@@ -136,6 +137,8 @@ function QuestionDetailHeader({ question }: { question: QuestionDetail }) {
   const duplicate = useDuplicateQuestion();
   const [dialog, setDialog] = useState<"ready" | "retire" | null>(null);
   const summary = toQuestionSummary(question);
+  const hasUnsupportedChild =
+    question.type === "QUESTION_SET" && question.children.some((child) => !isChildQuestionType(child.type));
   const queryClient = useQueryClient();
   // Hộp thoại đổi trạng thái (UNI-2592) ghi vào kho; làm mới câu này và các trang con của nó.
   const refresh = () => void queryClient.invalidateQueries({ queryKey: QUESTIONS_QUERY_KEYS.detail(question.id) });
@@ -173,6 +176,8 @@ function QuestionDetailHeader({ question }: { question: QuestionDetail }) {
             <Button
               variant="secondary"
               loading={duplicate.isPending}
+              disabled={hasUnsupportedChild}
+              title={hasUnsupportedChild ? t("actions.duplicateUnsupportedChild") : undefined}
               onClick={() =>
                 duplicate.mutate(question.id, {
                   onSuccess: (copy) => {

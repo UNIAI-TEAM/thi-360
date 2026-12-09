@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "30ee182cc9cf411c791f3ecce222fb0e5f7b84e56857058d76efd6c8a7d64835",
+  "checkFingerprint" : "815f5b673ea281d9cf39303971461b4d9924da04f7898679ac0e4f6e52e5da90",
   "examQuotas" : [ ],
   "overview" : {
     "maxScore" : "n:10",
@@ -36,16 +36,13 @@
       "sections" : [ {
         "blocks" : [ {
           "answerFormats" : [ ],
-          "childAnswerType" : "ESSAY",
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000003",
           "name" : "Đọc hiểu",
           "omitted" : false,
           "questionCount" : "n:5",
-          "questionType" : "QUESTION_SET",
+          "questionType" : "ESSAY",
           "requiredPointsPerQuestion" : "n:0.8",
-          "setCount" : "n:1",
-          "setSize" : "n:5",
           "shuffleEditable" : false,
           "shuffleUnits" : true,
           "slots" : [ ],
@@ -91,5 +88,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "f4a060a6ce9f0bdff9611d86df084611cd55adbad535bf805ae81cb1779da32a"
+  "structureHash" : "38b3c2eec687dc6fcde2d78c1a28219d443847e19bd1a60eaf7a0062747a3272"
 }

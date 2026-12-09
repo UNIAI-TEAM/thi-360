@@ -343,7 +343,8 @@ public final class ExamStructureValidator {
                 validateItemShape(condition.itemShape(), "blocks.childConditions.itemShape", rules);
             }
         }
-        if (block.childAnswerType() != null && !block.childAnswerType().isAllowedAsSetChild()) {
+        // Kinds with structure rules report disallowed child types through KindStructureRuleSet with section/block target.
+        if (rules == null && block.childAnswerType() != null && !block.childAnswerType().isAllowedAsSetChild()) {
             reject("childAnswerType is not a legal question set child type", "blocks.childAnswerType",
                     "QUESTION_CHILD_TYPE_NOT_ALLOWED", "QUESTION_CHILD_TYPE_NOT_ALLOWED");
         }
@@ -532,10 +533,12 @@ public final class ExamStructureValidator {
         if (block.childAnswerType() != null) {
             invalid("blocks.childAnswerType", "a mixed set must leave childAnswerType blank");
         }
-        for (ChildCondition condition : typed) {
-            if (!condition.answerType().isAllowedAsSetChild()) {
-                reject("answerType is not a legal question set child type", "blocks.childConditions.answerType",
-                        "QUESTION_CHILD_TYPE_NOT_ALLOWED", "QUESTION_CHILD_TYPE_NOT_ALLOWED");
+        if (rules == null) {
+            for (ChildCondition condition : typed) {
+                if (!condition.answerType().isAllowedAsSetChild()) {
+                    reject("answerType is not a legal question set child type", "blocks.childConditions.answerType",
+                            "QUESTION_CHILD_TYPE_NOT_ALLOWED", "QUESTION_CHILD_TYPE_NOT_ALLOWED");
+                }
             }
         }
         if (coverageElsewhere) {

@@ -52,7 +52,7 @@ class CatalogSystemValuesMigrationIT {
     private static final String MIGRATION_SCRIPT = "db/migration/catalog/V202611191822__catalog_system_values.sql";
     private static final String TSA_MIGRATION_SCRIPT = "db/migration/catalog/V202612020130__tsa_exam_kind.sql";
     private static final String MERGE_MIGRATION_SCRIPT = "db/migration/catalog/V202612071700__merge_twin_subjects.sql";
-    private static final String DROP_TASK_TYPE_SCRIPT = "db/migration/questionbank/V202612091740__drop_question_task_type_and_catalog_group.sql";
+    private static final String DROP_TASK_TYPE_SCRIPT = "db/migration/questionbank/V202612092002__drop_question_task_type_and_catalog_group.sql";
     private static final String CATALOG_SEED = "db/devdata/R__seed_catalog_dev_data.sql";
     private static final UUID TSA_ID = UUID.fromString("00000000-0000-7000-8400-000000000110");
 
@@ -321,7 +321,7 @@ class CatalogSystemValuesMigrationIT {
         String stateBefore = state();
         int before = jdbc.queryForObject("SELECT count(*) FROM catalog.catalog_item", Integer.class);
 
-        // V202611191822 predates V202612091740 (which dropped task_type_item_id and TASK_TYPE),
+        // V202611191822 predates V202612092002 (which dropped task_type_item_id and TASK_TYPE),
         // so verify idempotency of the subsequent catalog/task-type migrations on the current schema.
         try (var in = new ClassPathResource(TSA_MIGRATION_SCRIPT).getInputStream()) {
             jdbc.execute(new String(in.readAllBytes(), StandardCharsets.UTF_8));

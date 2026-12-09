@@ -901,10 +901,10 @@ INSERT INTO testq_rows (id, code, type, subject_id, grade_id, level_id, task_typ
 ('019a4db3-3c34-ab4a-f580-c6d4765fad5e','TESTQ-DIA-CTX-HEP-RETIRED-c3','SINGLE_CHOICE','00000000-0000-7000-8200-000000000208','00000000-0000-7000-8200-000000000303','00000000-0000-7000-8200-000000000403','00000000-0000-7000-8200-000000000602',1,'<p>TESTQ-DIA-CTX-HEP-RETIRED-c3 content</p>','TESTQ-DIA-CTX-HEP-RETIRED-c3 content One Two','{"type":"SINGLE_CHOICE","options":[{"id":"a","content":"<p>One</p>","correct":true},{"id":"b","content":"<p>Two</p>","correct":false}]}'::jsonb,'46da5e32-9a79-5e0a-285e-50946c479921',2,'RETIRED','{bb64432b-78d8-5251-bde8-2f5cf8d69a24}','{}');
 
 WITH inserted AS (INSERT INTO questionbank.question (id, code, type, status, parent_id, position,
-    subject_item_id, grade_item_id, level_item_id, task_type_item_id, points,
+    subject_item_id, grade_item_id, level_item_id, points,
     current_version_no, working_version_no, content_text, search_text)
 SELECT id, code, type, seed_status, NULL, NULL, subject_id, grade_id, level_id,
-       task_type_id, points,
+       points,
        CASE WHEN seed_status = 'DRAFT' THEN NULL ELSE 1 END,
        CASE WHEN seed_status = 'DRAFT' THEN 1 ELSE NULL END,
        plain, lower(code || ' ' || plain)
@@ -916,10 +916,10 @@ ON CONFLICT (subject_item_id) DO UPDATE
 SET revision = questionbank.question_source_revision.revision + EXCLUDED.revision;
 
 INSERT INTO questionbank.question (id, code, type, status, parent_id, position,
-    subject_item_id, grade_item_id, level_item_id, task_type_item_id, points,
+    subject_item_id, grade_item_id, level_item_id, points,
     current_version_no, working_version_no, content_text, search_text)
 SELECT id, code, type, seed_status, parent_id, position, subject_id, grade_id, level_id,
-       task_type_id, points, CASE WHEN seed_status = 'DRAFT' THEN NULL ELSE 1 END,
+       points, CASE WHEN seed_status = 'DRAFT' THEN NULL ELSE 1 END,
        CASE WHEN seed_status = 'DRAFT' THEN 1 ELSE NULL END, plain, lower(code || ' ' || plain)
 FROM testq_rows WHERE parent_id IS NOT NULL
 ON CONFLICT DO NOTHING;
@@ -927,7 +927,7 @@ ON CONFLICT DO NOTHING;
 INSERT INTO questionbank.question_version (question_id, version_no, snapshot, ready_at)
 SELECT s.id, 1, jsonb_build_object(
     'subjectItemId', s.subject_id, 'gradeItemId', s.grade_id, 'levelItemId', s.level_id,
-    'taskTypeItemId', s.task_type_id, 'competencyItemId', NULL, 'points', s.points,
+    'competencyItemId', NULL, 'points', s.points,
     'knowledge', COALESCE((SELECT jsonb_agg(jsonb_build_object('itemId', k, 'primary', k = s.knowledge_ids[1]))
         FROM unnest(s.knowledge_ids) k), '[]'::jsonb),
     'tagItemIds', COALESCE(to_jsonb(s.tag_ids), '[]'::jsonb), 'content', s.content,

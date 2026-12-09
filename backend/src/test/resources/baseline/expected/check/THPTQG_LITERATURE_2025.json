@@ -122,8 +122,8 @@
   "partCount" : "n:1",
   "paths" : [ {
     "blocks" : [ {
-      "available" : "n:15",
-      "availableSets" : "n:3",
+      "available" : "n:27",
+      "availableSets" : null,
       "blockId" : "uuid-1",
       "blockName" : "Đọc hiểu",
       "issues" : [ {
@@ -159,16 +159,16 @@
       "partId" : "uuid-2",
       "partName" : "Ngữ văn",
       "partOrder" : "n:1",
-      "questionType" : "QUESTION_SET",
+      "questionType" : "ESSAY",
       "required" : "n:5",
       "requirement" : null,
       "result" : "FOUND",
       "sectionId" : "uuid-3",
-      "setCount" : "n:1",
-      "setSize" : "n:5",
+      "setCount" : null,
+      "setSize" : null,
       "subjectCode" : "VAN"
     }, {
-      "available" : "n:12",
+      "available" : "n:27",
       "availableSets" : null,
       "blockId" : "uuid-4",
       "blockName" : "Viết đoạn văn (khoảng 200 chữ)",
@@ -214,7 +214,7 @@
       "setSize" : null,
       "subjectCode" : "VAN"
     }, {
-      "available" : "n:12",
+      "available" : "n:27",
       "availableSets" : null,
       "blockId" : "uuid-5",
       "blockName" : "Viết bài văn (khoảng 600 chữ)",

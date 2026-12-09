@@ -2923,7 +2923,7 @@
           }
         ]
       },
-      "result": {"code": "QUESTION_CHILD_TYPE_NOT_ALLOWED", "target": {"field": "blocks.childAnswerType"}}
+      "result": {"code": "QUESTION_CHILD_TYPE_NOT_ALLOWED", "target": {"sectionId": "s-van", "blockId": "b-van", "field": "childAnswerType"}}
     },
     {
       "name": "TSA AC 94: điều kiện vị trí 3 có MULTIPLE_CHOICE bị từ chối QUESTION_CHILD_TYPE_NOT_ALLOWED",
@@ -3018,7 +3018,7 @@
       },
       "result": {
         "code": "QUESTION_CHILD_TYPE_NOT_ALLOWED",
-        "target": {"field": "blocks.childConditions.answerType"}
+        "target": {"sectionId": "s-van", "blockId": "b-van", "position": 3, "field": "childConditions.answerType"}
       }
     },
     {

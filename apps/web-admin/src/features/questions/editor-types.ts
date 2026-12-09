@@ -1,6 +1,4 @@
 import {
-  CHILD_QUESTION_TYPES,
-  isChildQuestionType,
   QUESTION_TYPES,
   type ChildQuestionType,
   type KnowledgeRef,
@@ -20,8 +18,6 @@ import type { QuestionBody, QuestionDetail } from "./types";
 export function isQuestionType(value: string | undefined | null): value is QuestionType {
   return (QUESTION_TYPES as readonly string[]).includes(value ?? "");
 }
-
-export { CHILD_QUESTION_TYPES, isChildQuestionType, type ChildQuestionType };
 
 /**
  * Câu con gửi lên khi lưu Bộ câu hỏi. Phân loại để `null` là kế thừa của bộ; có giá trị là ghi đè riêng của câu con

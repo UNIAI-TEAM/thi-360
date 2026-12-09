@@ -6,9 +6,8 @@ import { Pencil, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState } from "react";
 import { get, useFieldArray, useFormContext, useFormState, useWatch } from "react-hook-form";
-import type { ContentReference } from "@/features/content/types";
+import { CHILD_QUESTION_TYPES, isChildQuestionType, type ChildQuestionType, type ContentReference } from "@/features/content/types";
 import { emptyChild, type EditorChild, type QuestionEditorValues } from "../editor-form";
-import { CHILD_QUESTION_TYPES, type ChildQuestionType } from "../editor-types";
 import { focusEditable, RichTextField } from "./question-editor-rich-field";
 import { QuestionBodyEditor } from "./question-editor-body";
 import { ChildClassification } from "./question-editor-child-classification";
@@ -237,12 +236,14 @@ function ChildCard({
   const tType = useTranslations("content.questionType");
   const tErrors = useTranslations("questions.editor.errors");
   const { errors } = useFormState<QuestionEditorValues>({ name: `children.${index}` });
+  const unsupported = !isChildQuestionType(child.type);
   const hasError = Boolean(get(errors, `children.${index}`));
-  const open = expanded || hasError;
+  const open = expanded || hasError || unsupported;
   const cardId = useId();
   const number = index + 1;
   const contentError = get(errors, `children.${index}.content.message`) as string | undefined;
   const solutionError = get(errors, `children.${index}.solution.message`) as string | undefined;
+  const typeError = get(errors, `children.${index}.type.message`) as string | undefined;
   // Tóm tắt vẫn là chữ thuần của đề bài (không ảnh, không bảng); RichTextView chỉ để dựng công thức còn trong chữ,
   // công thức khối `\[ … \]` đổi thành trong dòng để vừa hai dòng tóm tắt (UNI-2920). Chỉ tính khi thẻ đang thu gọn.
   const summary = open ? "" : inlineMath(questionHtmlText(child.content).trim());
@@ -253,7 +254,7 @@ function ChildCard({
       data-flip-key={flipKey}
       className={cn(
         "flex flex-col gap-3 rounded-lg border bg-surface p-3",
-        hasError ? "border-danger" : "border-border",
+        hasError || unsupported ? "border-danger" : "border-border",
       )}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -265,7 +266,8 @@ function ChildCard({
             <Chip variant="tag" className="h-6">
               {tType(child.type)}
             </Chip>
-            {hasError && <span className="text-caption font-medium text-danger">{t("hasErrors")}</span>}
+            {unsupported && <span className="text-caption font-medium text-danger">{t("unsupportedChildBadge")}</span>}
+            {!unsupported && hasError && <span className="text-caption font-medium text-danger">{t("hasErrors")}</span>}
           </div>
           {!open && (
             <>
@@ -284,55 +286,66 @@ function ChildCard({
             aria-expanded={open}
             aria-controls={`${cardId}-body`}
             icon={<CollapsibleChevron open={open} />}
-            aria-disabled={hasError || undefined}
-            tooltip={hasError ? t("cannotCollapse") : undefined}
+            aria-disabled={hasError || unsupported || undefined}
+            tooltip={hasError || unsupported ? t("cannotCollapse") : undefined}
             onClick={onToggle}
           />
           <RowActions index={index} count={count} name={t("childName", { number })} onMove={onMove} onRemove={onRemove} />
         </div>
       </div>
       <ExpandablePanel id={`${cardId}-body`} open={open} keepMounted={false} className="flex flex-col gap-4">
-        {() => (
-          <>
-            <div className="flex flex-col gap-1.5">
-              <Label id={`${cardId}-content-label`} htmlFor={`${cardId}-content`} required>
-                {t("contentLabel")}
-              </Label>
-              <RichTextField
-                id={`${cardId}-content`}
-                aria-labelledby={`${cardId}-content-label`}
-                aria-required
-                aria-invalid={contentError ? true : undefined}
-                aria-describedby={contentError ? `${cardId}-content-error` : undefined}
-                name={`children.${index}.content`}
-                fieldContext={child.type === "SINGLE_CHOICE" ? "stem-single-choice" : "default"}
-              />
-              <FieldErrorText
-                id={`${cardId}-content-error`}
-                message={contentError ? tErrors(contentError) : undefined}
-              />
+        {() =>
+          unsupported ? (
+            <div className="flex flex-col gap-2 rounded-lg border border-danger/30 bg-danger/5 p-3">
+              <p className="text-body font-medium text-danger">
+                {typeError ? tErrors(typeError) : t("unsupportedChildHint")}
+              </p>
+              {child.content && (
+                <RichTextView className="max-w-full min-w-0 text-body wrap-break-word text-text-secondary" html={child.content} />
+              )}
             </div>
-            <div className="flex flex-col gap-3 rounded-lg bg-subtle p-3">
-              <QuestionBodyEditor
-                type={child.type}
-                prefix={`children.${index}.body`}
-                contentPath={`children.${index}.content`}
-              />
-            </div>
-            <div className="grid gap-3">
-              <FormField
-                label={t("solutionLabel")}
-                hint={t("solutionHint")}
-                error={solutionError ? tErrors(solutionError) : undefined}
-              >
-                {(controlProps) => (
-                  <RichTextField {...controlProps} aria-label={t("solutionLabel")} name={`children.${index}.solution`} />
-                )}
-              </FormField>
-            </div>
-            <ChildClassification index={index} reference={reference} />
-          </>
-        )}
+          ) : (
+            <>
+              <div className="flex flex-col gap-1.5">
+                <Label id={`${cardId}-content-label`} htmlFor={`${cardId}-content`} required>
+                  {t("contentLabel")}
+                </Label>
+                <RichTextField
+                  id={`${cardId}-content`}
+                  aria-labelledby={`${cardId}-content-label`}
+                  aria-required
+                  aria-invalid={contentError ? true : undefined}
+                  aria-describedby={contentError ? `${cardId}-content-error` : undefined}
+                  name={`children.${index}.content`}
+                  fieldContext={child.type === "SINGLE_CHOICE" ? "stem-single-choice" : "default"}
+                />
+                <FieldErrorText
+                  id={`${cardId}-content-error`}
+                  message={contentError ? tErrors(contentError) : undefined}
+                />
+              </div>
+              <div className="flex flex-col gap-3 rounded-lg bg-subtle p-3">
+                <QuestionBodyEditor
+                  type={child.type}
+                  prefix={`children.${index}.body`}
+                  contentPath={`children.${index}.content`}
+                />
+              </div>
+              <div className="grid gap-3">
+                <FormField
+                  label={t("solutionLabel")}
+                  hint={t("solutionHint")}
+                  error={solutionError ? tErrors(solutionError) : undefined}
+                >
+                  {(controlProps) => (
+                    <RichTextField {...controlProps} aria-label={t("solutionLabel")} name={`children.${index}.solution`} />
+                  )}
+                </FormField>
+              </div>
+              <ChildClassification index={index} reference={reference} />
+            </>
+          )
+        }
       </ExpandablePanel>
     </li>
   );
@@ -371,5 +384,7 @@ function answerSummary(child: EditorChild, t: ReturnType<typeof useTranslations>
       const answers = (body.blanks[0]?.answers ?? []).map((answer) => answer.value.trim()).filter(Boolean);
       return answers.length ? answers.join(" / ") : t("noAnswer");
     }
+    default:
+      return "—";
   }
 }

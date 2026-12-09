@@ -51,7 +51,7 @@ public record ImportDictionary(
             Map.entry(ImportField.GRADING_GUIDE, List.of("Hướng dẫn chấm", "Grading guide")),
             Map.entry(ImportField.COMMON_MISTAKES, List.of("Lỗi sai thường gặp", "Common mistakes")),
             Map.entry(ImportField.KEEP_OPTION_ORDER, List.of("Giữ thứ tự phương án", "Keep option order")));
-        List<String> ignoreHeaders = List.of("Ghi chú nội bộ", "Ghi chú", "STT");
+        List<String> ignoreHeaders = List.of("Ghi chú nội bộ", "Ghi chú", "STT", "Dạng bài", "Task type");
         Map<QuestionType, List<String>> typeAliases = Map.ofEntries(
             Map.entry(QuestionType.SINGLE_CHOICE,
                 List.of("Trắc nghiệm 1 đáp án", "Trắc nghiệm một đáp án", "Một đáp án", "Single choice")),

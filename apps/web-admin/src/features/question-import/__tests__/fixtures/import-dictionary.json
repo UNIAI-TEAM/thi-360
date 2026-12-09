@@ -114,7 +114,9 @@
   "ignoreHeaders": [
     "Ghi chú nội bộ",
     "Ghi chú",
-    "STT"
+    "STT",
+    "Dạng bài",
+    "Task type"
   ],
   "typeAliases": {
     "SINGLE_CHOICE": [

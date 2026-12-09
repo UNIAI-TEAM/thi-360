@@ -564,6 +564,11 @@ public class QuestionService {
                 snapshot.knowledge(), snapshot.tagItemIds(), snapshot.content(), snapshot.solution(),
                 snapshot.commonMistakes(), snapshot.attachmentIds(), snapshot.body(), null);
         if (snapshot.body() instanceof QuestionBody.QuestionSetBody setBody) {
+            boolean hasDisallowedChild = setBody.children().stream()
+                    .anyMatch(child -> child.type() == null || !child.type().isAllowedAsSetChild());
+            if (hasDisallowedChild) {
+                throw new BusinessRuleException("QUESTION_CHILD_TYPE_NOT_ALLOWED");
+            }
             List<QuestionBody.ChildQuestion> copyChildren = new ArrayList<>(setBody.children().size());
             for (QuestionBody.ChildQuestion child : setBody.children()) {
                 copyChildren.add(new QuestionBody.ChildQuestion(
