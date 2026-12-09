@@ -39,18 +39,32 @@ const KNOWN_FEATURES = {
 } as const;
 
 const KNOWN_CONTENT_FIELDS = {
+  outcome: true,
   summary: true,
   whyCorrect: true,
-  whyWrong: true,
+  whyChosenWrong: true,
+  parts: true,
+  label: true,
+  status: true,
+  note: true,
+  basis: true,
+  howToStart: true,
+  howToSolve: true,
   keyTakeaway: true,
   contentConflict: true,
+  present: true,
+  description: true,
   overview: true,
+  priorities: true,
   strengths: true,
   weaknesses: true,
-  priorities: true,
+  focus: true,
+  evidence: true,
+  observation: true,
+  whyPriority: true,
+  nextAction: true,
+  selfCheck: true,
   nextSteps: true,
-  description: true,
-  detected: true,
 } as const;
 
 const HTML_TAG_RE = /<\/?(?:p|div|span|sub|sup|br|ul|ol|li|table|thead|tbody|tr|td|th|strong|em|b|i|blockquote|figure|img)\b/i;
@@ -157,20 +171,28 @@ function featureLabel(feature: string | undefined, desk: Desk): string | null {
   return feature;
 }
 
-function hasDisplayableContent(content: Record<string, unknown> | undefined): boolean {
-  if (!content) return false;
-  return Object.values(content).some((value) => {
-    if (value == null) return false;
-    if (typeof value === "string") return value.trim().length > 0;
-    if (Array.isArray(value)) return value.length > 0;
-    if (isRecord(value)) return hasDisplayableContent(value);
-    return true;
-  });
+function hasDisplayableValue(value: unknown): boolean {
+  if (value == null) return false;
+  if (typeof value === "string") return value.trim().length > 0;
+  if (Array.isArray(value)) return value.some(hasDisplayableValue);
+  if (isRecord(value)) return Object.values(value).some(hasDisplayableValue);
+  return true;
 }
 
-function AiContentValue({ value, desk }: { value: unknown; desk: Desk }) {
-  if (value == null) return null;
+function AiContentValue({
+  value,
+  desk,
+  fieldKey,
+}: {
+  value: unknown;
+  desk: Desk;
+  fieldKey?: string;
+}) {
+  if (!hasDisplayableValue(value)) return null;
   if (typeof value === "string") {
+    if ((fieldKey === "outcome" || fieldKey === "status") && isOutcome(value)) {
+      return <OutcomeChip outcome={value} />;
+    }
     return <SafeMathText text={value} className="text-body text-text" />;
   }
   if (typeof value === "number") {
@@ -184,10 +206,11 @@ function AiContentValue({ value, desk }: { value: unknown; desk: Desk }) {
     );
   }
   if (Array.isArray(value)) {
-    if (value.length === 0) return null;
+    const items = value.filter(hasDisplayableValue);
+    if (items.length === 0) return null;
     return (
       <ul className="list-disc space-y-1.5 pl-5 text-body text-text">
-        {value.map((entry, idx) => (
+        {items.map((entry, idx) => (
           <li key={idx}>
             <AiContentValue value={entry} desk={desk} />
           </li>
@@ -196,7 +219,7 @@ function AiContentValue({ value, desk }: { value: unknown; desk: Desk }) {
     );
   }
   if (isRecord(value)) {
-    const entries = Object.entries(value).filter(([, v]) => v != null && v !== "");
+    const entries = Object.entries(value).filter(([, v]) => hasDisplayableValue(v));
     if (entries.length === 0) return null;
     return (
       <dl className="space-y-3">
@@ -206,7 +229,7 @@ function AiContentValue({ value, desk }: { value: unknown; desk: Desk }) {
               {contentFieldLabel(key, desk)}
             </dt>
             <dd>
-              <AiContentValue value={entryValue} desk={desk} />
+              <AiContentValue value={entryValue} desk={desk} fieldKey={key} />
             </dd>
           </div>
         ))}
@@ -360,7 +383,7 @@ export function AiSourceDrawer({
 
   const errorStatus = deskErrorStatus(query.error);
   const data = query.data;
-  const hasContent = hasDisplayableContent(data?.content);
+  const hasContent = hasDisplayableValue(data?.content);
   const isEmpty = !!data && !data.question && !hasContent;
   const feature = featureLabel(data?.feature, desk);
 

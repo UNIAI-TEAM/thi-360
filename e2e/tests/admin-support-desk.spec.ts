@@ -332,7 +332,7 @@ async function stubAiDeskRoutes(
           content: {
             whyCorrect: "Sum of four terms is 26.",
             contentConflict: {
-              detected: true,
+              present: true,
               description: "Stem mentions four terms while note mentions five.",
             },
           },
@@ -362,7 +362,7 @@ async function stubAiDeskRoutes(
           publishedAt: "2026-12-09T01:10:05Z",
           content: {
             whyCorrect: "From \\(u_1\\) to \\(u_5\\) there are four steps of 3, so B = 14.",
-            whyWrong: "17 equals \\(u_6\\). <script>alert(1)</script> https://example.com",
+            whyChosenWrong: "17 equals \\(u_6\\). <script>alert(1)</script> https://example.com",
           },
           question: {
             questionId: ids.questionId,
@@ -451,6 +451,7 @@ if (!process.env.DESK_BROWSER_CASE) {
       await expect(aiDrawer.getByText("Học viên chọn", { exact: true })).toBeVisible();
       await expect(aiDrawer.getByText("Sai", { exact: true })).toBeVisible();
       await expect(aiDrawer.getByText("Vì sao đáp án đúng")).toBeVisible();
+      await expect(aiDrawer.getByText("Phương án đã chọn sai ở đâu")).toBeVisible();
       await expect(aiDrawer.locator("script")).toHaveCount(0);
       await expect(aiDrawer.locator("a")).toHaveCount(0);
 

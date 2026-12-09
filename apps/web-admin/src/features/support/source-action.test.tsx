@@ -111,8 +111,11 @@ it("opens the AI source drawer for an IOS AI feedback ticket with stem, options,
     outputId,feature:"EXPLANATION",locale:"vi",schemaVersion:1,promptVersion:1,
     createdAt:"2026-12-09T01:10:00Z",publishedAt:"2026-12-09T01:10:05Z",
     content:{
+      outcome:"WRONG",
       whyCorrect:"Từ \\(u_1\\) đến \\(u_5\\) có bốn khoảng cách. Đáp án B bằng 14.",
-      whyWrong:"17 là \\(u_6\\). <script>alert(1)</script> https://example.com",
+      whyChosenWrong:"17 là \\(u_6\\). <script>alert(1)</script> https://example.com",
+      parts:[],
+      contentConflict:{present:false,description:"   "},
     },
     question:{
       questionId,versionNo:3,questionCode:"HSA-Q104",
@@ -137,8 +140,13 @@ it("opens the AI source drawer for an IOS AI feedback ticket with stem, options,
   expect(within(drawer).getByText("Số hạng thứ năm bằng bao nhiêu?",{exact:false})).toBeVisible();
   expect(within(drawer).getByText("Đáp án đúng",{selector:"span"})).toBeVisible();
   expect(within(drawer).getByText("Học viên chọn",{selector:"span"})).toBeVisible();
-  expect(within(drawer).getByText("Sai")).toBeVisible();
+  expect(within(drawer).getAllByText("Sai").length).toBeGreaterThanOrEqual(2);
   expect(within(drawer).getByText("Vì sao đáp án đúng")).toBeVisible();
+  expect(within(drawer).getByText("Phương án đã chọn sai ở đâu")).toBeVisible();
+  expect(within(drawer).getByText("Phát hiện xung đột")).toBeVisible();
+  expect(within(drawer).queryByText("Chi tiết từng ý")).toBeNull();
+  expect(within(drawer).queryByText("Mô tả")).toBeNull();
+  expect(within(drawer).queryByText("whyChosenWrong")).toBeNull();
   expect(within(drawer).getByText("Đáp án B bằng 14.",{exact:false})).toBeVisible();
   expect(drawer.querySelector("script")).toBeNull();
   expect(drawer.querySelector("a")).toBeNull();
