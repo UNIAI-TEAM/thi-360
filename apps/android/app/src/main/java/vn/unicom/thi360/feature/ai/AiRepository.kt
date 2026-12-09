@@ -53,7 +53,9 @@ class AiRepository(
             is ApiResult.Success -> {
                 val mapped = LinkedHashMap<String, AiBlockState<ExplanationContentData?>>(outcome.data.items.size)
                 for (entry in outcome.data.items) {
-                    mapped[entry.itemId.toString()] = entry.state.toAiBlockState(::parseExplanationContent)
+                    mapped[entry.itemId.toString()] = entry.state
+                        .toAiBlockState(::parseExplanationContent)
+                        .withoutPreviousForExplanation()
                 }
                 ApiResult.Success(
                     AttemptExplanationsResult(
@@ -78,7 +80,9 @@ class AiRepository(
             ?: return AiBlockState.Failed(failure = AiFailureReason.PROVIDER_UNAVAILABLE)
 
         return when (val outcome = gateway.requestAttemptItemExplanation(attemptUuid, itemUuid)) {
-            is ApiResult.Success -> outcome.data.toAiBlockState(::parseExplanationContent)
+            is ApiResult.Success -> outcome.data
+                .toAiBlockState(::parseExplanationContent)
+                .withoutPreviousForExplanation()
             is ApiResult.HttpFailure -> {
                 val code = outcome.error?.code
                 when {
@@ -105,6 +109,14 @@ class AiRepository(
         val normalized = uuid.toString()
         if (!viewedOutputIds.add(normalized)) return false
         return gateway.recordAiOutputView(uuid) is ApiResult.Success
+    }
+
+    private fun AiBlockState<ExplanationContentData?>.withoutPreviousForExplanation():
+        AiBlockState<ExplanationContentData?> = when (this) {
+        is AiBlockState.Generating -> if (previous == null) this else AiBlockState.Generating(previous = null)
+        is AiBlockState.Failed -> if (previous == null) this else copy(previous = null)
+        is AiBlockState.Outdated -> if (refresh == AiRefreshAction.CREATE) AiBlockState.Creatable else AiBlockState.Hidden
+        else -> this
     }
 
     private fun parseUuidOrNull(raw: String): UUID? =

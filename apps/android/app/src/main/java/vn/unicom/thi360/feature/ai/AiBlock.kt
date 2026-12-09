@@ -25,7 +25,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,15 +86,19 @@ fun <T> AiBlock(
     onOpen: ((outputId: String) -> Unit)? = null,
     onReport: ((outputId: String) -> Unit)? = null,
     showReportLink: Boolean = true,
+    serviceErrorDetail: String? = null,
     headerAction: (@Composable () -> Unit)? = null,
 ) {
     val displayedOutput = state.displayedOutput()
     val displayedOutputId = displayedOutput?.id
     val reportedIds = remember { LinkedHashSet<String>() }
+    val currentOnOpen by rememberUpdatedState(onOpen)
+    val hasOnOpen = onOpen != null
 
-    LaunchedEffect(open, displayedOutputId, onOpen) {
-        if (open && displayedOutputId != null && onOpen != null && reportedIds.add(displayedOutputId)) {
-            onOpen(displayedOutputId)
+    LaunchedEffect(open, displayedOutputId, hasOnOpen) {
+        val callback = currentOnOpen
+        if (open && displayedOutputId != null && callback != null && reportedIds.add(displayedOutputId)) {
+            callback(displayedOutputId)
         }
     }
 
@@ -124,7 +130,7 @@ fun <T> AiBlock(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 FlowRow(
@@ -291,7 +297,7 @@ fun <T> AiBlock(
                                     )
                                 }
                                 Text(
-                                    text = stringResource(R.string.ai_status_serviceErrorDetail),
+                                    text = serviceErrorDetail ?: stringResource(R.string.ai_status_serviceErrorDetail),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.dangerText,
                                 )

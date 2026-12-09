@@ -1,6 +1,9 @@
 package vn.unicom.thi360.feature.ai
 
+import java.time.OffsetDateTime
+import java.util.UUID
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -13,7 +16,13 @@ import vn.unicom.thi360.core.network.generated.api.AttemptAIExplanationsApi
 import vn.unicom.thi360.core.network.generated.api.MyAIOutputsApi
 import vn.unicom.thi360.core.network.generated.infrastructure.ApiClient
 import vn.unicom.thi360.core.network.generated.infrastructure.Serializer
+import vn.unicom.thi360.core.network.generated.model.AiBlockStateDto
+import vn.unicom.thi360.core.network.generated.model.AiBlockStateFailed
+import vn.unicom.thi360.core.network.generated.model.AiBlockStateGenerating
+import vn.unicom.thi360.core.network.generated.model.AiOutputDto
+import vn.unicom.thi360.core.network.generated.model.AttemptExplanationsResponse
 import vn.unicom.thi360.core.network.generated.model.CommentaryResponse
+import vn.unicom.thi360.core.network.generated.model.ItemExplanationResponse
 import vn.unicom.thi360.testing.ContractFakeServer
 
 class AiRepositoryTest {
@@ -208,5 +217,66 @@ class AiRepositoryTest {
             ContractFixtureLoader.readApiFixture("practice-commentary-200-outdated-none.json"),
         ).state!!.toAiBlockState()
         assertTrue(outdatedNone is AiBlockState.Outdated && outdatedNone.refresh == AiRefreshAction.NONE)
+    }
+
+    @Test
+    fun explanationStatesNeverCarryPreviousOutput() = runTest {
+        val attemptId = UUID.randomUUID()
+        val generatingItemId = UUID.randomUUID()
+        val failedItemId = UUID.randomUUID()
+        val stalePrevious = AiOutputDto(
+            id = UUID.randomUUID(),
+            createdAt = OffsetDateTime.parse("2026-12-09T08:00:00Z"),
+            content = mapOf("outcome" to JsonPrimitive("WRONG")),
+            underReview = false,
+        )
+
+        val repo = AiRepository(
+            gateway = object : AiGateway {
+                override suspend fun listAttemptExplanations(attemptId: UUID): ApiResult<AttemptExplanationsResponse> =
+                    ApiResult.Success(
+                        AttemptExplanationsResponse(
+                            attemptId = attemptId,
+                            locale = "vi",
+                            items = listOf(
+                                ItemExplanationResponse(
+                                    itemId = generatingItemId,
+                                    state = AiBlockStateGenerating(
+                                        previous = stalePrevious,
+                                    ),
+                                ),
+                                ItemExplanationResponse(
+                                    itemId = failedItemId,
+                                    state = AiBlockStateFailed(
+                                        failure = AiBlockStateFailed.Failure.TIMEOUT,
+                                        previous = stalePrevious,
+                                    ),
+                                ),
+                            ),
+                        ),
+                    )
+
+                override suspend fun requestAttemptItemExplanation(
+                    attemptId: UUID,
+                    itemId: UUID,
+                ): ApiResult<AiBlockStateDto> = ApiResult.Success(
+                    AiBlockStateGenerating(
+                        previous = stalePrevious,
+                    ),
+                )
+
+                override suspend fun recordAiOutputView(outputId: UUID): ApiResult<Unit> = ApiResult.Success(Unit)
+            },
+        )
+
+        val loaded = (repo.loadAttemptExplanations(attemptId.toString()) as ApiResult.Success).data
+        val generating = loaded.statesByItemId[generatingItemId.toString()] as AiBlockState.Generating
+        assertNull(generating.previous)
+        val failed = loaded.statesByItemId[failedItemId.toString()] as AiBlockState.Failed
+        assertNull(failed.previous)
+
+        val requested = repo.requestAttemptItemExplanation(attemptId.toString(), generatingItemId.toString())
+        assertTrue(requested is AiBlockState.Generating)
+        assertNull((requested as AiBlockState.Generating).previous)
     }
 }

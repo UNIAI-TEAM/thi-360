@@ -1,5 +1,6 @@
 package vn.unicom.thi360.feature.result.review
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -14,6 +15,10 @@ import androidx.compose.ui.test.performClick
 import androidx.navigation.compose.rememberNavController
 import java.math.BigDecimal
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -22,18 +27,24 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.MutableConnectivityMonitor
 import vn.unicom.thi360.core.network.generated.api.AttemptAIExplanationsApi
 import vn.unicom.thi360.core.network.generated.api.EvidenceControllerApi
 import vn.unicom.thi360.core.network.generated.api.MyAIOutputsApi
 import vn.unicom.thi360.core.network.generated.api.MySupportControllerApi
 import vn.unicom.thi360.core.network.generated.infrastructure.ApiClient
+import vn.unicom.thi360.core.network.generated.model.AiBlockStateCreatable
+import vn.unicom.thi360.core.network.generated.model.AiBlockStateDto
+import vn.unicom.thi360.core.network.generated.model.AiBlockStateFailed
+import vn.unicom.thi360.core.network.generated.model.AttemptExplanationsResponse
 import vn.unicom.thi360.core.network.generated.model.AttemptReviewExpectedAnswer
 import vn.unicom.thi360.core.network.generated.model.AttemptReviewItem
 import vn.unicom.thi360.core.network.generated.model.AttemptReviewOption
 import vn.unicom.thi360.core.network.generated.model.AttemptReviewPart
 import vn.unicom.thi360.core.network.generated.model.AttemptReviewQuestionBody
 import vn.unicom.thi360.core.network.generated.model.AttemptReviewResponse
+import vn.unicom.thi360.core.network.generated.model.ItemExplanationResponse
 import vn.unicom.thi360.core.network.generated.model.SingleChoiceAnswer
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
@@ -41,8 +52,11 @@ import vn.unicom.thi360.core.storage.AccountScopedStore
 import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.feature.ai.AiBlockState
+import vn.unicom.thi360.feature.ai.AiFailureReason
+import vn.unicom.thi360.feature.ai.AiGateway
 import vn.unicom.thi360.feature.ai.AiRepository
 import vn.unicom.thi360.feature.ai.AiTestTags
+import vn.unicom.thi360.feature.ai.LocalAiRepositoryOverride
 import vn.unicom.thi360.feature.ai.OpenApiAiGateway
 import vn.unicom.thi360.feature.result.ResultRepository
 import vn.unicom.thi360.feature.result.ResultTestFixtures
@@ -420,5 +434,213 @@ class ReviewAiTest {
         } finally {
             server.shutdown()
         }
+    }
+
+    @Test
+    fun sessionBindingCreatableSendsSinglePostPollsToReadyAndRecordsViewOnce() {
+        val server = ContractFakeServer(installDefaultMeHandler = false).start()
+        try {
+            val attemptId = "01a25c92-1831-732c-aade-b613509c1d8a"
+            val itemId = "01a25c92-1882-774f-b2de-c031ce8a7bfb"
+            val outputId = "f4dba1ba-850f-48e6-9a04-0565dd1e6c6f"
+            val partId = UUID.randomUUID()
+            val getCount = AtomicInteger(0)
+
+            val reviewResponse = AttemptReviewResponse(
+                attemptId = UUID.fromString(attemptId),
+                state = AttemptReviewResponse.State.SCORED,
+                parts = listOf(AttemptReviewPart(partId = partId, partCode = "P1", partName = "Phần 1", ord = 0, state = "CLOSED")),
+                items = listOf(sampleSingleChoiceItem(partId, UUID.fromString(itemId), displayNo = 1)),
+            )
+            val model = ReviewMapper.map(reviewResponse)
+            val getPath = "/api/v1/me/attempts/$attemptId/ai-explanations"
+            val postPath = "/api/v1/me/attempts/$attemptId/ai-explanations/$itemId"
+            val viewPath = "/api/v1/me/ai-outputs/$outputId/view"
+
+            server.respond("GET", getPath) {
+                val fixture = if (getCount.incrementAndGet() == 1) {
+                    "ai-explanations-200-creatable.json"
+                } else {
+                    "ai-explanations-200-ready.json"
+                }
+                okhttp3.mockwebserver.MockResponse()
+                    .setResponseCode(200)
+                    .setHeader("Content-Type", "application/json")
+                    .setBody(vn.unicom.thi360.core.network.ContractFixtureLoader.readApiFixture(fixture))
+            }
+            server.respondApiFixture("POST", postPath, 200, "ai-explanation-post-200.json")
+            server.respondEmpty("POST", viewPath, 204)
+
+            val aiRepo = aiRepositoryFor(server)
+
+            composeRule.setContent {
+                Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                    CompositionLocalProvider(LocalAiRepositoryOverride provides aiRepo) {
+                        ReviewScreen(
+                            uiState = ReviewUiState(
+                                attemptId = attemptId,
+                                loadState = LoadState.Loaded(model),
+                                headerResult = ResultTestFixtures.loadResult("scored"),
+                            ),
+                            onBack = {},
+                            onRetry = {},
+                            onSelectPart = {},
+                            onSelectGroup = {},
+                            onPreviousGroup = { null },
+                            onNextGroup = { null },
+                            onGoToMyExams = {},
+                            onGoToHistory = {},
+                            formulaEngine = SourceBoxFormulaEngine(),
+                        )
+                    }
+                }
+            }
+
+            composeRule.waitUntil(5_000) { getCount.get() >= 1 }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag(ReviewTestTags.aiToggleButton(itemId)).assertIsDisplayed()
+            composeRule.onNodeWithTag(ReviewTestTags.aiToggleButton(itemId)).performClick()
+            composeRule.waitUntil(5_000) { server.requestCount("POST", postPath) == 1 }
+            composeRule.waitForIdle()
+
+            // Collapse and re-open while Generating must not issue a second POST.
+            composeRule.onNodeWithTag(ReviewTestTags.aiCollapseButton(itemId)).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(ReviewTestTags.aiToggleButton(itemId)).performClick()
+            composeRule.waitForIdle()
+            assertEquals(1, server.requestCount("POST", postPath))
+
+            // Polling transitions Generating -> Ready and records view once.
+            composeRule.waitUntil(6_000) { server.requestCount("POST", viewPath) == 1 }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Vì sao đáp án đúng").assertIsDisplayed()
+            assertEquals(1, server.requestCount("POST", postPath))
+            assertEquals(1, server.requestCount("POST", viewPath))
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun staleGetStartedBeforePostDoesNotOverwritePostResult() = runTest {
+        val attemptId = UUID.randomUUID()
+        val itemId = UUID.randomUUID()
+        val getStarted = CompletableDeferred<Unit>()
+        val releaseStaleGet = CompletableDeferred<Unit>()
+        val postCompleted = CompletableDeferred<Unit>()
+
+        val repo = AiRepository(
+            gateway = object : AiGateway {
+                override suspend fun listAttemptExplanations(attemptId: UUID): ApiResult<AttemptExplanationsResponse> {
+                    getStarted.complete(Unit)
+                    releaseStaleGet.await()
+                    return ApiResult.Success(
+                        AttemptExplanationsResponse(
+                            attemptId = attemptId,
+                            locale = "vi",
+                            items = listOf(
+                                ItemExplanationResponse(
+                                    itemId = itemId,
+                                    state = AiBlockStateCreatable(),
+                                ),
+                            ),
+                        ),
+                    )
+                }
+
+                override suspend fun requestAttemptItemExplanation(
+                    attemptId: UUID,
+                    itemId: UUID,
+                ): ApiResult<AiBlockStateDto> {
+                    postCompleted.complete(Unit)
+                    return ApiResult.Success(
+                        AiBlockStateFailed(
+                            failure = AiBlockStateFailed.Failure.TIMEOUT,
+                        ),
+                    )
+                }
+
+                override suspend fun recordAiOutputView(outputId: UUID): ApiResult<Unit> = ApiResult.Success(Unit)
+            },
+        )
+
+        val controller = ReviewAiController(
+            attemptId = attemptId.toString(),
+            aiRepository = repo,
+            scope = this,
+        )
+
+        val loadJob = launch { controller.load() }
+        getStarted.await()
+
+        controller.request(itemId.toString())
+        postCompleted.await()
+        testScheduler.advanceUntilIdle()
+        assertTrue(controller.state.value.explanations[itemId.toString()] is AiBlockState.Failed)
+
+        releaseStaleGet.complete(Unit)
+        loadJob.join()
+
+        val finalState = controller.state.value.explanations[itemId.toString()]
+        assertTrue("Stale GET must not overwrite POST Failed state, got $finalState", finalState is AiBlockState.Failed)
+        controller.close()
+    }
+
+    @Test
+    fun pausedHidesButtonAndFailedRetriesWithSinglePost() {
+        val partId = UUID.randomUUID()
+        val pausedId = UUID.randomUUID()
+        val failedId = UUID.randomUUID()
+        val retryCalls = AtomicInteger(0)
+
+        val response = AttemptReviewResponse(
+            attemptId = UUID.fromString(ResultTestFixtures.ATTEMPT_UUID_1),
+            state = AttemptReviewResponse.State.SCORED,
+            parts = listOf(AttemptReviewPart(partId = partId, partCode = "P1", partName = "Phần 1", ord = 0, state = "CLOSED")),
+            items = listOf(
+                sampleSingleChoiceItem(partId, pausedId, displayNo = 1),
+                sampleSingleChoiceItem(partId, failedId, displayNo = 2),
+            ),
+        )
+        val model = ReviewMapper.map(response)
+
+        composeRule.setContent {
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                ReviewScreen(
+                    uiState = ReviewUiState(
+                        attemptId = ResultTestFixtures.ATTEMPT_UUID_1,
+                        loadState = LoadState.Loaded(model),
+                        headerResult = ResultTestFixtures.loadResult("scored"),
+                        aiExplanations = mapOf(
+                            pausedId.toString() to AiBlockState.Paused,
+                            failedId.toString() to AiBlockState.Failed(failure = AiFailureReason.TIMEOUT),
+                        ),
+                        aiOpenItemIds = setOf(failedId.toString()),
+                    ),
+                    onBack = {},
+                    onRetry = {},
+                    onSelectPart = {},
+                    onSelectGroup = {},
+                    onPreviousGroup = { null },
+                    onNextGroup = { null },
+                    onGoToMyExams = {},
+                    onGoToHistory = {},
+                    formulaEngine = SourceBoxFormulaEngine(),
+                    onToggleAiExplanation = {},
+                    onCollapseAiExplanation = {},
+                    onRequestAiExplanation = { retryCalls.incrementAndGet() },
+                    onOpenAiOutput = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(ReviewTestTags.aiToggleButton(pausedId.toString())).assertDoesNotExist()
+        composeRule.onNodeWithText("Tính năng AI tạm ngưng").assertIsDisplayed()
+        composeRule.onNodeWithText("Lỗi dịch vụ").assertIsDisplayed()
+        composeRule.onNodeWithText("Không tải được bản giải thích.").assertIsDisplayed()
+        composeRule.onNodeWithTag(AiTestTags.RETRY_BUTTON).performClick()
+        assertEquals(1, retryCalls.get())
     }
 }

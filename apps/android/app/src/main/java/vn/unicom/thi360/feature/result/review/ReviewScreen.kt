@@ -39,13 +39,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,11 +67,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import vn.unicom.thi360.R
 import vn.unicom.thi360.Thi360Application
-import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.generated.model.AttemptResultResponse
 import vn.unicom.thi360.core.network.generated.model.AttemptReviewResponse
 import vn.unicom.thi360.core.session.AppSessionContainer
@@ -1169,97 +1166,31 @@ private fun rememberReviewAiSessionBinding(
 
     val locale = LocalAppLocale.current
     val coroutineScope = rememberCoroutineScope()
-    var explanations by remember(attemptId, repo, locale) {
-        mutableStateOf<Map<String, AiBlockState<ExplanationContentData?>>>(emptyMap())
+    val controller = remember(attemptId, repo, locale) {
+        ReviewAiController(
+            attemptId = attemptId,
+            aiRepository = repo,
+            scope = coroutineScope,
+        )
     }
-    var openItemIds by remember(attemptId, repo, locale) {
-        mutableStateOf<Set<String>>(emptySet())
+    DisposableEffect(controller) {
+        onDispose { controller.close() }
     }
-    val inFlight = remember(attemptId, repo, locale) { LinkedHashSet<String>() }
+    LaunchedEffect(controller) {
+        controller.load()
+    }
+    val aiState by controller.state.collectAsState()
 
-    suspend fun refreshOnce() {
-        when (val outcome = repo.loadAttemptExplanations(attemptId)) {
-            is ApiResult.Success -> {
-                val merged = LinkedHashMap<String, AiBlockState<ExplanationContentData?>>(
-                    outcome.data.statesByItemId.size,
-                )
-                for ((itemId, incoming) in outcome.data.statesByItemId) {
-                    val existing = explanations[itemId]
-                    merged[itemId] = when {
-                        itemId in inFlight -> AiBlockState.Generating(previous = null)
-                        existing is AiBlockState.NoBenefit && existing.showNotice && incoming is AiBlockState.NoBenefit ->
-                            existing
-                        else -> incoming
-                    }
-                }
-                for ((itemId, existing) in explanations) {
-                    if (itemId !in merged && (itemId in inFlight || (existing is AiBlockState.NoBenefit && existing.showNotice))) {
-                        merged[itemId] = existing
-                    }
-                }
-                explanations = merged
-            }
-            else -> Unit
-        }
+    return remember(controller, aiState) {
+        ReviewAiSessionBinding(
+            explanations = aiState.explanations,
+            openItemIds = aiState.openItemIds,
+            onToggle = controller::toggle,
+            onCollapse = controller::collapse,
+            onRequest = controller::request,
+            onOpenOutput = controller::recordOutputView,
+        )
     }
-
-    LaunchedEffect(attemptId, repo, locale) {
-        refreshOnce()
-    }
-
-    val hasGenerating = explanations.values.any { it is AiBlockState.Generating }
-    LaunchedEffect(attemptId, repo, locale, hasGenerating) {
-        if (!hasGenerating) return@LaunchedEffect
-        while (true) {
-            delay(ReviewViewModel.DEFAULT_AI_POLL_INTERVAL_MILLIS)
-            refreshOnce()
-            if (explanations.values.none { it is AiBlockState.Generating }) break
-        }
-    }
-
-    val requestItem: (String) -> Unit = { itemId ->
-        if (inFlight.add(itemId)) {
-            explanations = explanations + (itemId to AiBlockState.Generating(previous = null))
-            openItemIds = openItemIds + itemId
-            coroutineScope.launch {
-                try {
-                    val next = repo.requestAttemptItemExplanation(attemptId, itemId)
-                    explanations = explanations + (itemId to next)
-                } finally {
-                    inFlight.remove(itemId)
-                }
-            }
-        }
-    }
-
-    val toggleItem: (String) -> Unit = { itemId ->
-        if (itemId in openItemIds) {
-            openItemIds = openItemIds - itemId
-        } else {
-            val current = explanations[itemId]
-            openItemIds = openItemIds + itemId
-            if (current is AiBlockState.Creatable) {
-                requestItem(itemId)
-            }
-        }
-    }
-
-    val collapseItem: (String) -> Unit = { itemId ->
-        openItemIds = openItemIds - itemId
-    }
-
-    val openOutput: (String) -> Unit = { outputId ->
-        coroutineScope.launch { repo.recordOutputView(outputId) }
-    }
-
-    return ReviewAiSessionBinding(
-        explanations = explanations,
-        openItemIds = openItemIds,
-        onToggle = toggleItem,
-        onCollapse = collapseItem,
-        onRequest = requestItem,
-        onOpenOutput = openOutput,
-    )
 }
 
 @Composable
@@ -1360,6 +1291,7 @@ private fun ReviewAiSlot(
                     onRetry = onRequest,
                     onOpen = onOpenOutput,
                     onReport = onReportOutput,
+                    serviceErrorDetail = stringResource(R.string.ai_explanation_serviceErrorDetail),
                     renderContent = { output ->
                         ExplanationContent(
                             content = output.content,

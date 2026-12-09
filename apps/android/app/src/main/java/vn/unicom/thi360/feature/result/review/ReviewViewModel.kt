@@ -3,6 +3,7 @@ package vn.unicom.thi360.feature.result.review
 import androidx.compose.runtime.Immutable
 import java.io.Closeable
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -60,10 +61,28 @@ class ReviewViewModel(
     val state: StateFlow<ReviewUiState> = _state.asStateFlow()
 
     private val loadMutex = Mutex()
-    private val aiInFlightIds = ConcurrentHashMap.newKeySet<String>()
     private var hasLoadedOnce: Boolean = false
     private var fetchInFlight: Boolean = false
-    private var aiPollJob: Job? = null
+    private val aiController: ReviewAiController? = aiRepository?.let { repo ->
+        ReviewAiController(
+            attemptId = attemptId,
+            aiRepository = repo,
+            scope = scope,
+            pollIntervalMillis = aiPollIntervalMillis,
+        )
+    }
+    private val aiStateJob: Job? = aiController?.let { controller ->
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            controller.state.collect { aiState ->
+                _state.update { current ->
+                    current.copy(
+                        aiExplanations = aiState.explanations,
+                        aiOpenItemIds = aiState.openItemIds,
+                    )
+                }
+            }
+        }
+    }
 
     private val connectivityJob: Job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
         var lastOnline = connectivityMonitor.online.value
@@ -127,51 +146,19 @@ class ReviewViewModel(
     }
 
     fun toggleAiExplanation(itemId: String) {
-        val currentOpen = itemId in _state.value.aiOpenItemIds
-        if (currentOpen) {
-            collapseAiExplanation(itemId)
-            return
-        }
-        val itemState = _state.value.aiExplanations[itemId]
-        _state.update { it.copy(aiOpenItemIds = it.aiOpenItemIds + itemId) }
-        if (itemState is AiBlockState.Creatable) {
-            requestAiExplanation(itemId)
-        }
+        aiController?.toggle(itemId)
     }
 
     fun collapseAiExplanation(itemId: String) {
-        _state.update { it.copy(aiOpenItemIds = it.aiOpenItemIds - itemId) }
+        aiController?.collapse(itemId)
     }
 
     fun requestAiExplanation(itemId: String) {
-        val repo = aiRepository ?: return
-        if (!aiInFlightIds.add(itemId)) return
-        _state.update { current ->
-            current.copy(
-                aiExplanations = current.aiExplanations + (itemId to AiBlockState.Generating(previous = null)),
-                aiOpenItemIds = current.aiOpenItemIds + itemId,
-            )
-        }
-        scope.launch {
-            try {
-                val nextState = repo.requestAttemptItemExplanation(attemptId, itemId)
-                _state.update { current ->
-                    current.copy(aiExplanations = current.aiExplanations + (itemId to nextState))
-                }
-                if (nextState is AiBlockState.Generating) {
-                    ensureAiPolling()
-                }
-            } finally {
-                aiInFlightIds.remove(itemId)
-            }
-        }
+        aiController?.request(itemId)
     }
 
     fun recordAiOutputView(outputId: String) {
-        val repo = aiRepository ?: return
-        scope.launch {
-            repo.recordOutputView(outputId)
-        }
+        aiController?.recordOutputView(outputId)
     }
 
     private suspend fun fetchReview() {
@@ -208,8 +195,8 @@ class ReviewViewModel(
                         if (cachedHeader == null) {
                             fetchHeaderResult()
                         }
-                        if (aiRepository != null) {
-                            scope.launch { loadAiExplanations() }
+                        if (aiController != null) {
+                            scope.launch { aiController.load() }
                         }
                     }
 
@@ -249,49 +236,134 @@ class ReviewViewModel(
         }
     }
 
-    private suspend fun loadAiExplanations() {
-        val repo = aiRepository ?: return
-        when (val outcome = repo.loadAttemptExplanations(attemptId)) {
+    override fun close() {
+        connectivityJob.cancel()
+        aiStateJob?.cancel()
+        aiController?.close()
+    }
+
+    companion object {
+        const val REVIEW_NOT_AVAILABLE_CODE: String = "REVIEW_NOT_AVAILABLE"
+        const val DEFAULT_AI_POLL_INTERVAL_MILLIS: Long = 2_000L
+    }
+}
+
+@Immutable
+internal data class ReviewAiUiState(
+    val explanations: Map<String, AiBlockState<ExplanationContentData?>> = emptyMap(),
+    val openItemIds: Set<String> = emptySet(),
+)
+
+internal class ReviewAiController(
+    private val attemptId: String,
+    private val aiRepository: AiRepository,
+    private val scope: CoroutineScope,
+    private val pollIntervalMillis: Long = ReviewViewModel.DEFAULT_AI_POLL_INTERVAL_MILLIS,
+) : Closeable {
+    private val _state = MutableStateFlow(ReviewAiUiState())
+    val state: StateFlow<ReviewAiUiState> = _state.asStateFlow()
+
+    private val inFlightIds = ConcurrentHashMap.newKeySet<String>()
+    private val itemMutationSeq = ConcurrentHashMap<String, Long>()
+    private val mutationCounter = AtomicLong(0L)
+    private var pollJob: Job? = null
+
+    fun toggle(itemId: String) {
+        if (itemId in _state.value.openItemIds) {
+            collapse(itemId)
+            return
+        }
+        val itemState = _state.value.explanations[itemId]
+        _state.update { it.copy(openItemIds = it.openItemIds + itemId) }
+        if (itemState is AiBlockState.Creatable) {
+            request(itemId)
+        }
+    }
+
+    fun collapse(itemId: String) {
+        _state.update { it.copy(openItemIds = it.openItemIds - itemId) }
+    }
+
+    fun request(itemId: String) {
+        if (!inFlightIds.add(itemId)) return
+        itemMutationSeq[itemId] = mutationCounter.incrementAndGet()
+        _state.update { current ->
+            current.copy(
+                explanations = current.explanations + (itemId to AiBlockState.Generating(previous = null)),
+                openItemIds = current.openItemIds + itemId,
+            )
+        }
+        scope.launch {
+            try {
+                val nextState = aiRepository.requestAttemptItemExplanation(attemptId, itemId)
+                itemMutationSeq[itemId] = mutationCounter.incrementAndGet()
+                _state.update { current ->
+                    current.copy(explanations = current.explanations + (itemId to nextState))
+                }
+                if (nextState is AiBlockState.Generating) {
+                    ensurePolling()
+                }
+            } finally {
+                inFlightIds.remove(itemId)
+            }
+        }
+    }
+
+    fun recordOutputView(outputId: String) {
+        scope.launch {
+            aiRepository.recordOutputView(outputId)
+        }
+    }
+
+    suspend fun load() {
+        val snapshotSeq = HashMap(itemMutationSeq)
+        when (val outcome = aiRepository.loadAttemptExplanations(attemptId)) {
             is ApiResult.Success -> {
                 _state.update { current ->
                     val merged = LinkedHashMap<String, AiBlockState<ExplanationContentData?>>(
                         outcome.data.statesByItemId.size,
                     )
                     for ((itemId, incoming) in outcome.data.statesByItemId) {
-                        val existing = current.aiExplanations[itemId]
+                        val existing = current.explanations[itemId]
+                        val mutatedDuringLoad = itemMutationSeq[itemId] != snapshotSeq[itemId]
                         val resolved = when {
-                            itemId in aiInFlightIds -> AiBlockState.Generating(previous = null)
+                            itemId in inFlightIds -> AiBlockState.Generating(previous = null)
+                            mutatedDuringLoad && existing != null -> existing
                             existing is AiBlockState.NoBenefit && existing.showNotice && incoming is AiBlockState.NoBenefit ->
                                 existing
                             else -> incoming
                         }
                         merged[itemId] = resolved
                     }
-                    for ((itemId, existing) in current.aiExplanations) {
-                        if (itemId !in merged && (itemId in aiInFlightIds || (existing is AiBlockState.NoBenefit && existing.showNotice))) {
+                    for ((itemId, existing) in current.explanations) {
+                        val mutatedDuringLoad = itemMutationSeq[itemId] != snapshotSeq[itemId]
+                        if (
+                            itemId !in merged &&
+                            (itemId in inFlightIds || mutatedDuringLoad || (existing is AiBlockState.NoBenefit && existing.showNotice))
+                        ) {
                             merged[itemId] = existing
                         }
                     }
-                    current.copy(aiExplanations = merged)
+                    current.copy(explanations = merged)
                 }
-                if (_state.value.aiExplanations.values.any { it is AiBlockState.Generating }) {
-                    ensureAiPolling()
+                if (_state.value.explanations.values.any { it is AiBlockState.Generating }) {
+                    ensurePolling()
                 } else {
-                    aiPollJob?.cancel()
-                    aiPollJob = null
+                    pollJob?.cancel()
+                    pollJob = null
                 }
             }
             else -> Unit
         }
     }
 
-    private fun ensureAiPolling() {
-        if (aiRepository == null || aiPollJob?.isActive == true) return
-        aiPollJob = scope.launch {
+    private fun ensurePolling() {
+        if (pollJob?.isActive == true) return
+        pollJob = scope.launch {
             while (isActive) {
-                delay(aiPollIntervalMillis)
-                loadAiExplanations()
-                if (_state.value.aiExplanations.values.none { it is AiBlockState.Generating }) {
+                delay(pollIntervalMillis)
+                load()
+                if (_state.value.explanations.values.none { it is AiBlockState.Generating }) {
                     break
                 }
             }
@@ -299,12 +371,7 @@ class ReviewViewModel(
     }
 
     override fun close() {
-        connectivityJob.cancel()
-        aiPollJob?.cancel()
-    }
-
-    companion object {
-        const val REVIEW_NOT_AVAILABLE_CODE: String = "REVIEW_NOT_AVAILABLE"
-        const val DEFAULT_AI_POLL_INTERVAL_MILLIS: Long = 2_000L
+        pollJob?.cancel()
+        pollJob = null
     }
 }
