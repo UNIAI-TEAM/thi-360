@@ -25,6 +25,13 @@ struct AppRouteView: View {
             MyExamsRoutes.myExamsRoot(router: router, preferences: preferences, showsBrandHeader: false)
         case let .history(resetFilters):
             MyExamsRoutes.historyRoot(resetFilters: resetFilters, router: router, preferences: preferences, showsBrandHeader: false)
+        case let .analysis(target):
+            AnalysisRoutes.analysis(
+                target: target,
+                router: router,
+                preferences: preferences,
+                webBaseURL: webBaseURL
+            )
         case let .prepare(entitlementId):
             PrepareRoutes.prepare(
                 entitlementId: entitlementId,
@@ -49,6 +56,14 @@ struct AppRouteView: View {
         case let .review(attemptId):
             ResultRoutes.review(
                 attemptId: attemptId,
+                destination: destination,
+                router: router,
+                preferences: preferences
+            )
+        case let .reviewItem(attemptId, itemId):
+            ResultRoutes.review(
+                attemptId: attemptId,
+                focusItemId: itemId,
                 destination: destination,
                 router: router,
                 preferences: preferences

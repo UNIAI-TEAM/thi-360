@@ -52,6 +52,18 @@ extension AppRouter {
         push(.review(attemptId: attemptId))
     }
 
+    func openReview(attemptId: String, focusItemId: String?) {
+        if let itemId = focusItemId?.trimmingCharacters(in: .whitespacesAndNewlines), !itemId.isEmpty {
+            push(.reviewItem(attemptId: attemptId, itemId: itemId))
+        } else {
+            push(.review(attemptId: attemptId))
+        }
+    }
+
+    func openAnalysis(_ target: AnalysisRouteTarget = AnalysisRouteTarget()) {
+        push(.analysis(target))
+    }
+
     func openProfile() {
         push(.profile)
     }

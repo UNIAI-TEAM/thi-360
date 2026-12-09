@@ -7,6 +7,7 @@ struct ResultView: View {
     let onContinueAttempt: (String) -> Void
     let onGoMyExams: () -> Void
     let onGoHistory: () -> Void
+    var onOpenAnalysis: ((AnalysisRouteTarget) -> Void)? = nil
     var autoLoadOnAppear: Bool = true
 
     @Environment(\.brandPalette) private var palette
@@ -14,6 +15,7 @@ struct ResultView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.shellWidth) private var shellWidth
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.appRouter) private var appRouter
 
     private var horizontalPadding: CGFloat {
         ScreenSpacing.horizontalPadding(horizontalSizeClass: horizontalSizeClass, shellWidth: shellWidth)
@@ -764,6 +766,55 @@ struct ResultView: View {
                     .resultProbe(id: "result.actions.pendingReviewNote", label: pendingNote)
             }
 
+            if let analysisEntry = analysisLinkEntry(for: result) {
+                Button {
+                    viewModel.performNavigationOnce {
+                        if let onOpenAnalysis {
+                            onOpenAnalysis(analysisEntry.target)
+                        } else {
+                            appRouter?.openAnalysis(analysisEntry.target)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "chart.line.uptrend.xyaxis")
+                            .font(.subheadline.weight(.semibold))
+                            .accessibilityHidden(true)
+                        Text(analysisEntry.title)
+                            .font(.subheadline.weight(.semibold))
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .foregroundStyle(palette.primaryTextColor)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(palette.primaryContainerColor)
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressScale)
+                .accessibilityIdentifier("result.actions.analysisLink")
+                .resultProbe(
+                    id: "result.actions.analysisLink",
+                    label: analysisEntry.title,
+                    value: [analysisEntry.target.kindCode, analysisEntry.target.subjectCode].compactMap { $0 }.joined(separator: ":"),
+                    isButton: true,
+                    isEnabled: true,
+                    action: {
+                        viewModel.performNavigationOnce {
+                            if let onOpenAnalysis {
+                                onOpenAnalysis(analysisEntry.target)
+                            } else {
+                                appRouter?.openAnalysis(analysisEntry.target)
+                            }
+                        }
+                    }
+                )
+            }
+
             VStack(spacing: 10) {
                 secondaryButton(
                     title: myExamsTitle,
@@ -777,6 +828,34 @@ struct ResultView: View {
                 )
             }
         }
+    }
+
+    private func analysisLinkEntry(for result: AttemptResult) -> (title: String, target: AnalysisRouteTarget)? {
+        guard let examKindCode = result.examKindCode else { return nil }
+        if result.scope == .subject, let subjectCode = result.subjectCode {
+            let subjectName = ResultFormat.resolveCatalogLabel(
+                code: subjectCode,
+                options: viewModel.subjectOptions,
+                locale: locale
+            )
+            let title = AnalysisStrings.text(
+                "analysis.resultLink.subject",
+                locale: locale,
+                replacements: ["subject": subjectName]
+            )
+            return (title, AnalysisRouteTarget(kindCode: examKindCode, subjectCode: subjectCode))
+        }
+        let examKindName = ResultFormat.resolveCatalogLabel(
+            code: examKindCode,
+            options: viewModel.examOptions,
+            locale: locale
+        )
+        let title = AnalysisStrings.text(
+            "analysis.resultLink.exam",
+            locale: locale,
+            replacements: ["examKind": examKindName]
+        )
+        return (title, AnalysisRouteTarget(kindCode: examKindCode))
     }
 
     private func attemptInfoCard(_ result: AttemptResult) -> some View {
