@@ -316,15 +316,19 @@ class WorkflowQueries {
                         .param(ticket)
                         .query(Long.class)
                         .single();
+        String incidentJoin =
+                allQueues
+                        ? "LEFT JOIN support.incident i ON i.id=w.incident_id"
+                        : "LEFT JOIN support.incident i ON i.id=w.incident_id AND "
+                                + TicketWorkflow.VISIBLE_INCIDENT;
         var q =
                 db.sql(
                                 """
 SELECT w.*,i.id AS visible_incident,r.channel,r.source_reference,r.received_at,r.due_at,r.rule_version,
        r.responded_at,r.response_reference FROM support.workflow_change w
 LEFT JOIN support.channel_receipt r ON r.id=w.id OR r.response_change_id=w.id
-LEFT JOIN support.incident i ON i.id=w.incident_id AND
 """
-                                        + TicketWorkflow.VISIBLE_INCIDENT
+                                        + incidentJoin
                                         + " WHERE w.ticket_id=:ticket"
                                         + (cursor == null
                                                 ? ""
@@ -332,9 +336,9 @@ LEFT JOIN support.incident i ON i.id=w.incident_id AND
                                                         + " FROM support.workflow_change WHERE"
                                                         + " id=:cursor AND ticket_id=:ticket)")
                                         + " ORDER BY w.ticket_version DESC LIMIT :n")
-                        .params(TicketWorkflow.visibility(session, groups))
                         .param("ticket", ticket)
                         .param("n", size + 1);
+        if (!allQueues) q = q.params(TicketWorkflow.visibility(session, groups));
         if (cursor != null) q = q.param("cursor", cursor);
         var rows =
                 q.query(

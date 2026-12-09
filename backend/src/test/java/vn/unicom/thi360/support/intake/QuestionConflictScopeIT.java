@@ -154,6 +154,12 @@ class QuestionConflictScopeIT extends SupportHttpFixture {
         assertThat(platformSearch.required("items"))
                 .extracting(n -> n.required("ticketId").asText())
                 .contains(ticketInIntake.toString(), ticketInOtherQueue.toString());
+
+        var platformHistoryRes = mockMvc.perform(get(DESK + "/" + ticketInOtherQueue + "/history").cookie(platformCookie))
+                .andExpect(status().isOk())
+                .andReturn().getResponse();
+        var platformHistory = mapper.readTree(platformHistoryRes.getContentAsByteArray());
+        assertThat(platformHistory.required("items")).isEmpty();
     }
 
     private Cookie platformAdminCookie() throws Exception {
