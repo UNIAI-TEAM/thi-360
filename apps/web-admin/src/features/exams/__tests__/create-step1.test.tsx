@@ -249,37 +249,29 @@ describe("trang Tạo bài thi, bước 1: đổi lựa chọn nạp lại bản
     expect(screen.getByRole("checkbox", { name: "Toán" })).toBeInTheDocument();
   });
 
-  it("đã sửa bảng thì hỏi: Giữ lựa chọn cũ giữ nguyên số đã sửa, Đổi và nạp lại thay bằng mẫu mới", async () => {
+  it("đã sửa bảng thì đổi kỳ thi vẫn áp dụng và nạp lại mẫu mới ngay lập tức, không hiện dải xác nhận", async () => {
     const user = await renderPage();
     const first = countInputs()[0]!;
     await user.clear(first);
     await user.type(first, "45");
 
     await pickKind(user, "QDA");
-    const dialog = await screen.findByRole("alert");
-    expect(within(dialog).getByText(/Đổi sang/)).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Giữ lựa chọn cũ" }));
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(kindSelect()).toHaveTextContent(/\(HSA\)/);
-    expect(countInputs()[0]).toHaveValue("45");
-
-    await pickKind(user, "QDA");
-    await user.click(within(await screen.findByRole("alert")).getByRole("button", { name: "Đổi và nạp lại" }));
     await waitFor(() => expect(kindSelect()).toHaveTextContent(/\(QDA\)/));
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/Đổi sang/)).toBeNull();
     expect(countInputs()[0]).toHaveValue("50");
   }, 20_000);
 
-  it("đổi môn hoặc build_mode sau khi sửa bảng cũng hỏi xác nhận", async () => {
+  it("đổi build_mode sau khi sửa bảng cũng áp dụng ngay lập tức, không hỏi xác nhận", async () => {
     const user = await renderPage();
     await pickKind(user, "SPT");
     const count = await screen.findByRole("textbox", { name: /^Số câu của/ });
     await user.clear(count);
     await user.type(count, "30");
     await user.click(screen.getByRole("radio", { name: /Tự thiết lập bài ôn/ }));
-    const dialog = await screen.findByRole("alert");
-    expect(within(dialog).getByText(/Đổi sang/)).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /Dùng cấu trúc môn SPT/ })).toBeChecked();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/Đổi sang/)).toBeNull();
+    expect(screen.getByRole("radio", { name: /Tự thiết lập bài ôn/ })).toBeChecked();
   }, 20_000);
 });
 

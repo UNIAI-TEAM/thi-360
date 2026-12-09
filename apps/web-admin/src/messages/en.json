@@ -7286,12 +7286,6 @@
         "labelReview": "{kind} review exam · {subject}",
         "noSubject": "no subject yet",
         "loaded": "Overview loaded: {name}.",
-        "replace": {
-          "title": "Switch to “{name}”?",
-          "description": "The overview reloads from the default template of the new choice. The question counts, durations and points you edited in the table will be lost.",
-          "confirm": "Switch and reload",
-          "cancel": "Keep the old choice"
-        },
         "scopeWhole": "Whole subject",
         "scopeWholeHint": "The full structure of the subject",
         "scopeByPart": "By part",

@@ -363,9 +363,9 @@ describe("bước 1 cho H-SCA, V-SAT: thời lượng theo mẫu và phạm vi",
     await user.type(litDuration, "130");
     await waitFor(() => expect(litDuration).toHaveValue("130"));
 
-    // Đổi môn sau khi sửa ô thì bảng hỏi nạp lại (H35).
+    // Đổi môn sau khi sửa ô nạp lại mẫu mới ngay lập tức, không hiện dải xác nhận (UNI-3060 / 1769).
     await pickSubject(user, "Tiếng Anh");
-    await user.click(await screen.findByRole("button", { name: "Đổi và nạp lại" }));
+    expect(screen.queryByText(/^Đổi sang/)).toBeNull();
     const engDuration = await screen.findByRole("textbox", { name: "Thời lượng của Tiếng Anh" });
     await waitFor(() => expect(engDuration).toHaveValue("50"));
     expect(engDuration).toBeEnabled();
@@ -523,7 +523,7 @@ describe("bước 1 khi mẫu cấu trúc về sau lựa chọn của người t
     expect(screen.getByRole("textbox", { name: "Số câu của Tư duy định lượng" })).toHaveValue("50");
   }, 20_000);
 
-  it("mẫu lỗi, người tạo đã sửa thời lượng, thử lại thì mẫu về: vẫn hỏi đổi lựa chọn và giữ số đã nhập", async () => {
+  it("mẫu lỗi, người tạo đã sửa thời lượng, thử lại thì mẫu về: nạp lại ngay theo mẫu mới và không hiện dải xác nhận", async () => {
     backend = new ExamsBackend();
     backend.server.on("GET", TEMPLATES_PATH, { status: 500, body: { code: "BOOM" } }, { status: 200, body: [...TEMPLATES, BCA_FULL] });
     backend.install();
@@ -534,7 +534,8 @@ describe("bước 1 khi mẫu cấu trúc về sau lựa chọn của người t
     const alert = await screen.findByRole("alert");
     await user.type(sharedDuration(), "95");
     await user.click(within(alert).getByRole("button", { name: "Thử lại" }));
-    expect(await screen.findByText(/^Đổi sang/)).toBeInTheDocument();
-    expect(sharedDuration()).toHaveValue("95");
+    expect(await screen.findByRole("textbox", { name: "Số câu của Phần 1 · Toán" })).toHaveValue("30");
+    expect(sharedDuration()).toHaveValue("150");
+    expect(screen.queryByText(/^Đổi sang/)).toBeNull();
   }, 20_000);
 });

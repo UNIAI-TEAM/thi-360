@@ -7286,12 +7286,6 @@
         "labelReview": "Bài ôn {kind} · {subject}",
         "noSubject": "chưa chọn môn",
         "loaded": "Đã nạp bảng tổng quan: {name}.",
-        "replace": {
-          "title": "Đổi sang “{name}”?",
-          "description": "Bảng tổng quan nạp lại theo mẫu mặc định của lựa chọn mới. Số câu, thời lượng, điểm bạn đã sửa trong bảng sẽ mất.",
-          "confirm": "Đổi và nạp lại",
-          "cancel": "Giữ lựa chọn cũ"
-        },
         "scopeWhole": "Cả môn",
         "scopeWholeHint": "Toàn bộ cấu trúc của môn",
         "scopeByPart": "Theo phần",
