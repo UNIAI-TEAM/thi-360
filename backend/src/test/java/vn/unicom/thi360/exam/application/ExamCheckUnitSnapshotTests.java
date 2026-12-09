@@ -31,7 +31,7 @@ class ExamCheckUnitSnapshotTests {
         var references = mock(ExamBlockRefRepository.class);
         var source = mock(QuestionSourcePort.class);
         var structure = mock(ExamStructure.class);
-        when(exams.findById(id)).thenReturn(Optional.of(mock(Exam.class)));
+        when(exams.findByIdAndDeletedAtIsNull(id)).thenReturn(Optional.of(mock(Exam.class)));
         when(structures.findById(id)).thenReturn(Optional.of(structure));
         when(structure.getParts()).thenReturn(mapper.readTree("{\"parts\":[]}"));
         when(structure.getExamQuotas()).thenReturn(mapper.readTree("[]"), mapper.readTree("""

@@ -230,10 +230,10 @@ test.describe("Giao bài thi theo lớp học (UNI-2774)", () => {
       await expect(card.locator("strong").first()).toHaveText(String(purchasedAttempts + 2));
       await expect(card.getByRole("link", { name: "Mua thêm lượt" })).toBeVisible();
 
-      // Bắt đầu từ thẻ gộp -> mở được /prepare với tổng lượt, không hiện dòng Lượt này dùng từ (UNI-3117)
+      // Bắt đầu từ thẻ gộp -> mở /prepare: hiện lượt còn lại của lượt lớp (dùng trước), không hiện dòng Lượt này dùng từ (UNI-3117)
       await card.getByRole("link", { name: "Bắt đầu" }).click();
       await expect(studentPage).toHaveURL(/\/prepare\/[0-9a-f-]+$/i);
-      await expect(studentPage.getByText(`${purchasedAttempts + 2} lượt`)).toBeVisible();
+      await expect(studentPage.getByText("2 lượt")).toBeVisible();
       await expect(studentPage.getByText("Lượt này dùng từ")).toHaveCount(0);
 
       // 4. Thu hồi đợt giao lớp -> thẻ vẫn còn với nhãn "Đã mua" và đủ số lượt đã mua, ẩn nhãn lớp
