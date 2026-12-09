@@ -895,8 +895,8 @@ function MatchingSlotRow({
   }
 
   return (
-    <li className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-surface p-3 @min-[640px]:flex-row @min-[640px]:items-center @min-[640px]:gap-3 @max-[16rem]:gap-1.5 @max-[16rem]:p-1.5">
-      <div className="flex min-w-0 flex-1 items-start gap-2.5 @min-[640px]:items-center @max-[16rem]:gap-1.5">
+    <li className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-surface p-3 @min-[960px]:flex-row @min-[960px]:items-center @min-[960px]:gap-3 @max-[16rem]:gap-1.5 @max-[16rem]:p-1.5">
+      <div className="flex min-w-0 flex-1 items-start gap-2.5 @min-[960px]:items-center @max-[16rem]:gap-1.5">
         <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-50 text-label font-bold text-primary-text @max-[16rem]:size-6">
           {index + 1}
         </span>
@@ -911,7 +911,7 @@ function MatchingSlotRow({
         data-slot-filled={picked ? "true" : "false"}
         data-slot-over={isOver && !locked ? "true" : undefined}
         className={cn(
-          "flex w-full min-w-0 items-stretch gap-1.5 rounded-lg p-1 transition-colors duration-150 motion-reduce:transition-none @min-[640px]:w-[min(100%,18rem)] @min-[640px]:shrink-0 @max-[16rem]:flex-col",
+          "flex w-full min-w-0 items-stretch gap-1.5 rounded-lg p-1 transition-colors duration-150 motion-reduce:transition-none @min-[960px]:w-[min(50%,18rem)] @min-[960px]:shrink-0 @max-[16rem]:flex-col",
           isOver && !locked
             ? "border-2 border-primary-600 bg-primary-50"
             : picked
