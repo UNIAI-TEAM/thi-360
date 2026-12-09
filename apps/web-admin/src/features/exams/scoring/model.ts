@@ -542,9 +542,12 @@ export function evaluateLiveUnits(scoring: ExamScoring, liveCells: readonly Live
           complete = false;
           continue;
         }
-        const optKey = lc.cell.optionId ?? lc.cell.optionCode;
-        if (!optKey) shared += lc.cellMax;
-        else byOpt.set(optKey, (byOpt.get(optKey) ?? 0) + lc.cellMax);
+        const hasOption = Boolean(lc.cell.optionId || lc.cell.optionCode || lc.cell.optionName);
+        if (!hasOption) shared += lc.cellMax;
+        else {
+          const optKey = lc.cell.optionId ?? lc.cell.optionCode ?? "opt";
+          byOpt.set(optKey, (byOpt.get(optKey) ?? 0) + lc.cellMax);
+        }
       }
       sum += shared + (byOpt.size ? Math.max(...byOpt.values()) : 0);
     }

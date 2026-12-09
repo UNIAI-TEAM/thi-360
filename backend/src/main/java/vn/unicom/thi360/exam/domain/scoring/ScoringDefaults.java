@@ -135,8 +135,8 @@ public final class ScoringDefaults {
 
             BigDecimal effectivePartTotal = null;
             if (!uniform && allHavePoints && supportsPartTotal(first.mode())) {
-                if (ScoringPositions.isCollapsedPoolCell(cell, posByBlock)
-                        || ScoringPositions.isCollapsedOptionCell(cell, posByBlock)) {
+                if (ScoringPositions.isCollapsedPoolCell(cell)
+                        || ScoringPositions.isCollapsedOptionCell(cell)) {
                     // Ô kho subjectPool hoặc phương án SUBJECT_CHOICE đã thu gọn: tổng mặc định phải tính theo số câu
                     // phải làm của một lựa chọn môn hợp lệ, không cộng dồn tất cả các môn trên kho/phương án.
                     effectivePartTotal = uniformPoolSelectionTotal(sectionCounts, sectionTotals, cell.requiredCount());

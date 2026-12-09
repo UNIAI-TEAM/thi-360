@@ -78,6 +78,7 @@ public final class ScoringPositions {
      * @param omitted          toàn bộ các nhóm trong ô đều bị bỏ khỏi bài
      * @param fromCluster      có ít nhất một nhóm là câu chùm (gợi ý hiển thị: câu con theo dạng câu con)
      * @param blockIds         danh sách mã nhóm đóng góp vào ô này
+     * @param collapsed        ô đã thu gọn nhiều môn trong kho {@code subjectPool} hoặc phương án {@code SUBJECT_CHOICE}
      */
     public record Cell(
             ExamPart part,
@@ -89,7 +90,8 @@ public final class ScoringPositions {
             Integer unitsPerQuestion,
             boolean omitted,
             boolean fromCluster,
-            List<String> blockIds) {
+            List<String> blockIds,
+            boolean collapsed) {
 
         public String partId() {
             return part.id();
@@ -287,7 +289,7 @@ public final class ScoringPositions {
                 Integer units = unitsUnfixed.contains(type) ? null : unitsByType.get(type);
                 cells.add(new Cell(part, null, option, type, analysis.representativeCounts().getOrDefault(type, 0),
                         paperByType.get(type), units, false,
-                        Boolean.TRUE.equals(clusterByType.get(type)), List.copyOf(blocksByType.get(type))));
+                        Boolean.TRUE.equals(clusterByType.get(type)), List.copyOf(blocksByType.get(type)), true));
             }
         }
         for (QuestionType type : omittedPaperByType.keySet()) {
@@ -295,7 +297,7 @@ public final class ScoringPositions {
                 Integer units = omittedUnitsUnfixed.contains(type) ? null : omittedUnitsByType.get(type);
                 cells.add(new Cell(part, null, option, type, 0, omittedPaperByType.get(type), units, true,
                         Boolean.TRUE.equals(omittedClusterByType.get(type)),
-                        List.copyOf(omittedBlocksByType.get(type))));
+                        List.copyOf(omittedBlocksByType.get(type)), true));
             }
         }
         return cells;
@@ -319,33 +321,13 @@ public final class ScoringPositions {
     }
 
     /** Kiểm tra một ô có phải ô kho môn tự chọn đã thu gọn hay không. */
-    static boolean isCollapsedPoolCell(Cell cell, Map<String, Position> posByBlock) {
-        if (cell == null || cell.subjectCode() != null || cell.option() != null || cell.blockIds().isEmpty()) {
-            return false;
-        }
-        boolean anyActive = false;
-        for (String blockId : cell.blockIds()) {
-            Position pos = posByBlock.get(blockId);
-            if (pos == null || pos.omitted()) continue;
-            if (!pos.pool()) return false;
-            anyActive = true;
-        }
-        return anyActive;
+    static boolean isCollapsedPoolCell(Cell cell) {
+        return cell != null && cell.collapsed() && !cell.omitted() && cell.option() == null;
     }
 
     /** Kiểm tra một ô có phải ô phương án chọn môn ({@code SUBJECT_CHOICE}) đã thu gọn hay không. */
-    static boolean isCollapsedOptionCell(Cell cell, Map<String, Position> posByBlock) {
-        if (cell == null || cell.subjectCode() != null || cell.option() == null || cell.blockIds().isEmpty()) {
-            return false;
-        }
-        boolean anyActive = false;
-        for (String blockId : cell.blockIds()) {
-            Position pos = posByBlock.get(blockId);
-            if (pos == null || pos.omitted()) continue;
-            if (pos.option() == null) return false;
-            anyActive = true;
-        }
-        return anyActive;
+    static boolean isCollapsedOptionCell(Cell cell) {
+        return cell != null && cell.collapsed() && !cell.omitted() && cell.option() != null;
     }
 
     /**
@@ -748,7 +730,7 @@ public final class ScoringPositions {
 
         Cell build() {
             return new Cell(part, subjectCode, option, type, requiredCount, onPaperCount, units, omitted, fromCluster,
-                    List.copyOf(blockIds));
+                    List.copyOf(blockIds), false);
         }
     }
 

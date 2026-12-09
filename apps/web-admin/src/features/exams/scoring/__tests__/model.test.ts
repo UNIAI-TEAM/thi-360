@@ -512,6 +512,17 @@ describe("công cụ quy tắc và ô nhập thập phân", () => {
     };
     const liveUnits = evaluateLiveUnits(scoring, evaluateLiveCells(scoring, draftOf(scoring)));
     expect(liveUnits[0]).toMatchObject({ actualTotal: 15, targetScale: 15, scaleMatch: true });
+
+    // Nhánh không có cả optionId lẫn optionCode (chỉ có optionName) gom về khóa "opt" thay vì cộng vào shared
+    const anonOptionScoring: ExamScoring = {
+      ...scoring,
+      cells: [
+        makeCell({ cellKey: "p3|LY|SINGLE_CHOICE", unitId: "p3", partId: "p3", subjectCode: "LY", optionId: null, optionCode: null, optionName: "Nhánh ẩn danh", requiredCount: 15, onPaperCount: 15, effectiveRule: fixed1, defaultRule: fixed1, maxPerQuestion: 1, cellMax: 15 }),
+        makeCell({ cellKey: "p3|HOA|SINGLE_CHOICE", unitId: "p3", partId: "p3", subjectCode: "HOA", optionId: null, optionCode: "CA2", optionName: "CA2", requiredCount: 15, onPaperCount: 15, effectiveRule: fixed1, defaultRule: fixed1, maxPerQuestion: 1, cellMax: 15 }),
+      ],
+    };
+    const anonUnits = evaluateLiveUnits(anonOptionScoring, evaluateLiveCells(anonOptionScoring, draftOf(anonOptionScoring)));
+    expect(anonUnits[0]).toMatchObject({ actualTotal: 15, targetScale: 15, scaleMatch: true });
   });
 
   it("PART_TOTAL giữ nguyên điểm từng khối (Văn THPTQG 0,8/2/4 = 10) và chỉ chia đều khi đổi tổng khác 10", () => {

@@ -547,6 +547,10 @@ public class ExamScoringService {
             ExamScoringApi.UpdateRequest request, ScoringCatalog catalog) {
         List<FieldError> errors = new ArrayList<>();
         List<ScoringPositions.Cell> allCells = ScoringPositions.cells(doc);
+        Map<String, ScoringPositions.Position> posByBlock = new LinkedHashMap<>();
+        for (ScoringPositions.Position pos : ScoringPositions.of(doc)) {
+            posByBlock.put(pos.blockId(), pos);
+        }
         Set<String> partIds = new HashSet<>();
         Set<String> subjectCodes = new HashSet<>();
         for (ScoringPositions.Cell cell : allCells) {
@@ -632,8 +636,8 @@ public class ExamScoringService {
             BigDecimal effectiveMaxOverride = null;
             if (inputMode == ExamScoringSheet.InputMode.PART_TOTAL && input.partTotal() != null
                     && validAmount(input.partTotal(), false)) {
-                effectiveMaxOverride = partTotalMaxPerQuestion(allCells, scope, partId, input.subjectCode(), type,
-                        input.partTotal());
+                effectiveMaxOverride = partTotalMaxPerQuestion(allCells, posByBlock, scope, partId,
+                        input.subjectCode(), type, input.rule(), input.partTotal());
             }
             ScoringRule legacy = current.findOverride(scope, partId, input.subjectCode(), type)
                     .map(ExamScoringSheet.Override::rule).orElse(null);
@@ -688,14 +692,14 @@ public class ExamScoringService {
     }
 
     private static BigDecimal partTotalMaxPerQuestion(List<ScoringPositions.Cell> cells,
-            ExamScoringSheet.OverrideScope scope, String partId, String subjectCode, QuestionType type,
-            BigDecimal partTotal) {
+            Map<String, ScoringPositions.Position> posByBlock, ExamScoringSheet.OverrideScope scope,
+            String partId, String subjectCode, QuestionType type, ScoringRule baseRule, BigDecimal partTotal) {
         if (scope != ExamScoringSheet.OverrideScope.PART) return null;
         for (ScoringPositions.Cell c : cells) {
             if (!c.omitted() && Objects.equals(c.partId(), partId)
                     && (subjectCode == null || Objects.equals(c.subjectCode(), subjectCode))
                     && c.questionType() == type && c.requiredCount() > 0) {
-                return ScoringEvaluation.splitTotal(partTotal, c.requiredCount());
+                return ScoringEvaluation.partTotalMaxPerQuestion(c, posByBlock, baseRule, partTotal);
             }
         }
         return null;

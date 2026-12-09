@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -827,5 +828,87 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(badOverrideReq.toString()))
                 .andExpect(status().isOk());
+
+        // 6. Client cũ gửi wrongPolicy = "IGNORE" → trả lỗi trường 400 sạch (không 500, không map ngầm)
+        JsonNode afterValidSave = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/scoring", hscaCreated.path("id").asText())
+                        .with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        badOverrideReq.put("expectedRevision", afterValidSave.path("revision").asLong());
+        badOvMa.put("wrongPolicy", "IGNORE").remove("wrongPenalty");
+        mockMvc.perform(put("/api/v1/admin/exams/{id}/scoring", hscaCreated.path("id").asText())
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(badOverrideReq.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("overrides[0].rule.multiAnswer.wrongPolicy"))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("INVALID"));
+
+        // 7. PART_TOTAL giữ điểm riêng từng nhóm (2×1đ + 2×3đ = 8đ): trần X = max(1, 3) = 3 (không phải 8/4 = 2)
+        JsonNode hscaStruct = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/structure", hscaCreated.path("id").asText())
+                        .with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        String partId = "p-multi-preserved";
+        ObjectNode twoBlockStruct = mapper.createObjectNode()
+                .put("expectedRevision", hscaStruct.path("revision").asLong());
+        ObjectNode partNode = twoBlockStruct.putArray("parts").addObject()
+                .put("id", partId).put("order", 1).put("name", "Phần nhiều đáp án")
+                .put("durationMinutes", 90).put("questionCount", 4).put("maxPoints", 8);
+        ObjectNode secNode = partNode.putArray("sections").addObject()
+                .put("id", "s-multi-preserved").put("subjectCode", "TOAN").put("questionCount", 4);
+        var blocksNode = secNode.putArray("blocks");
+        blocksNode.addObject()
+                .put("id", "b-mc-1").put("name", "Nhóm 1đ").put("questionType", "MULTIPLE_CHOICE")
+                .put("questionCount", 2).put("requiredPointsPerQuestion", 1);
+        blocksNode.addObject()
+                .put("id", "b-mc-2").put("name", "Nhóm 3đ").put("questionType", "MULTIPLE_CHOICE")
+                .put("questionCount", 2).put("requiredPointsPerQuestion", 3);
+        mockMvc.perform(put("/api/v1/admin/exams/{id}/structure", hscaCreated.path("id").asText())
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(twoBlockStruct.toString()))
+                .andExpect(status().isOk());
+
+        JsonNode twoBlockScoring = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/scoring", hscaCreated.path("id").asText())
+                        .with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(twoBlockScoring.path("cells").get(0).path("blockPoints")).hasSize(2);
+        ObjectNode ptOverrideReq = mapper.createObjectNode()
+                .put("expectedRevision", twoBlockScoring.path("revision").asLong());
+        ObjectNode ptOv = ptOverrideReq.putArray("overrides").addObject()
+                .put("scope", "PART")
+                .put("partId", partId)
+                .put("subjectCode", "TOAN")
+                .put("questionType", "MULTIPLE_CHOICE")
+                .put("inputMode", "PART_TOTAL")
+                .put("partTotal", 8)
+                .put("status", "CONVENTION");
+        ObjectNode ptRule = ptOv.putObject("rule")
+                .put("mode", "MULTI_ANSWER").put("points", 1).put("blankPoints", 0);
+        ObjectNode ptMa = ptRule.putObject("multiAnswer")
+                .put("wrongPolicy", "DEDUCT_PER_WRONG").put("wrongPenalty", 3.5);
+        ptMa.putObject("tables").putArray("2").add(0.5).add(1);
+
+        // X = 3.5 > max(1, 3) = 3 → 422
+        JsonNode ptTooHigh = mapper.readTree(mockMvc.perform(put("/api/v1/admin/exams/{id}/scoring", hscaCreated.path("id").asText())
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(ptOverrideReq.toString()))
+                .andExpect(status().isUnprocessableEntity())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(ptTooHigh.path("fieldErrors").toString()).contains("SCORING_MULTI_PENALTY_EXCEEDS_MAX");
+
+        // X = 2.5 (lớn hơn 8/4 = 2 nhưng ≤ max nhóm = 3) → 200 OK
+        ptMa.put("wrongPenalty", 2.5);
+        JsonNode ptSaved = mapper.readTree(mockMvc.perform(put("/api/v1/admin/exams/{id}/scoring", hscaCreated.path("id").asText())
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(ptOverrideReq.toString()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(ptSaved.path("cells").get(0).path("blockPoints")).hasSize(2);
     }
 }

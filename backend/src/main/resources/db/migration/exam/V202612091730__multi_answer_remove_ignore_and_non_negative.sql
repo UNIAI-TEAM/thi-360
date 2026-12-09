@@ -1,5 +1,5 @@
--- UNI-3061 (BA 09/12 vòng 3): bỏ chính sách "Không trừ điểm" (IGNORE → ZERO_QUESTION) và cờ nonNegative
--- (điểm câu nhiều đáp án luôn không âm, chặn dưới 0 cố định) trong mọi quy tắc chấm đã lưu.
+-- UNI-3061 (BA 09/12 vòng 3): bỏ chính sách "Không trừ điểm" (IGNORE → ZERO_QUESTION), đổi DEDUCT_PER_WRONG
+-- thiếu hoặc có wrongPenalty <= 0 → ZERO_QUESTION, và bỏ cờ nonNegative (điểm câu nhiều đáp án luôn chặn dưới 0).
 
 CREATE OR REPLACE FUNCTION pg_temp.clean_multi_answer_rule(r jsonb) RETURNS jsonb AS $$
 DECLARE
@@ -13,7 +13,25 @@ BEGIN
 
     IF jsonb_typeof(out_r -> 'multiAnswer') = 'object' THEN
         ma := (out_r -> 'multiAnswer') - 'nonNegative';
-        IF ma ->> 'wrongPolicy' = 'IGNORE' THEN
+        IF ma ->> 'wrongPolicy' = 'IGNORE'
+            OR (
+                ma ->> 'wrongPolicy' = 'DEDUCT_PER_WRONG'
+                AND (
+                    ma -> 'wrongPenalty' IS NULL
+                    OR jsonb_typeof(ma -> 'wrongPenalty') = 'null'
+                    OR (jsonb_typeof(ma -> 'wrongPenalty') = 'number' AND (ma ->> 'wrongPenalty')::numeric <= 0)
+                    OR (
+                        jsonb_typeof(ma -> 'wrongPenalty') = 'string'
+                        AND (
+                            btrim(ma ->> 'wrongPenalty') = ''
+                            OR (
+                                btrim(ma ->> 'wrongPenalty') ~ '^[+-]?[0-9]+(\.[0-9]+)?$'
+                                AND (btrim(ma ->> 'wrongPenalty'))::numeric <= 0
+                            )
+                        )
+                    )
+                )
+            ) THEN
             ma := jsonb_set(ma - 'wrongPenalty', '{wrongPolicy}', '"ZERO_QUESTION"'::jsonb, true);
         END IF;
         out_r := jsonb_set(out_r, '{multiAnswer}', ma, false);

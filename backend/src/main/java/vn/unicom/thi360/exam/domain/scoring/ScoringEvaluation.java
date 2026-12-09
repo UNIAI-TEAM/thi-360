@@ -433,8 +433,8 @@ public final class ScoringEvaluation {
         if (totalCount == cell.requiredCount()) {
             return sum.equals(ExactFraction.of(partTotal)) ? List.copyOf(items) : List.of();
         }
-        if (ScoringPositions.isCollapsedPoolCell(cell, posByBlock)
-                || ScoringPositions.isCollapsedOptionCell(cell, posByBlock)) {
+        if (ScoringPositions.isCollapsedPoolCell(cell)
+                || ScoringPositions.isCollapsedOptionCell(cell)) {
             return preservedPoolBlockPoints(cell, posByBlock, partTotal);
         }
         return List.of();
@@ -570,8 +570,8 @@ public final class ScoringEvaluation {
                     EvaluatedCell ec = updated.get(i);
                     if (ec.cell().omitted() || !Objects.equals(ec.cell().partId(), partId)) continue;
                     boolean match = groupKey.isEmpty()
-                            ? ScoringPositions.isCollapsedPoolCell(ec.cell(), posByBlock)
-                            : ScoringPositions.isCollapsedOptionCell(ec.cell(), posByBlock)
+                            ? ScoringPositions.isCollapsedPoolCell(ec.cell())
+                            : ScoringPositions.isCollapsedOptionCell(ec.cell())
                                     && groupKey.equals(ScoringPositions.optionKey(ec.cell().option()));
                     if (match) {
                         indices.add(i);
@@ -686,6 +686,25 @@ public final class ScoringEvaluation {
             scaledTables.put(n, List.copyOf(nextRow));
         }
         return new ScoringRule.MultiAnswerConfig(scaledTables, config.wrongPolicy(), config.wrongPenalty());
+    }
+
+    /**
+     * Điểm tối đa mỗi câu hiệu lực của một ô ở chế độ {@code PART_TOTAL}: nếu ô giữ nguyên điểm riêng từng nhóm
+     * khớp đúng tổng phần thì lấy điểm/câu lớn nhất trên các nhóm (trùng {@link #evaluateCell} và giao diện web);
+     * ngược lại chia đều {@code partTotal / requiredCount}.
+     */
+    public static BigDecimal partTotalMaxPerQuestion(ScoringPositions.Cell cell,
+            Map<String, ScoringPositions.Position> posByBlock, ScoringRule baseRule, BigDecimal partTotal) {
+        if (cell == null || partTotal == null || cell.requiredCount() <= 0) return null;
+        List<BlockPoint> preserved = preservedBlockPoints(
+                cell, posByBlock, baseRule, ExamScoringSheet.InputMode.PART_TOTAL, partTotal);
+        if (!preserved.isEmpty()) {
+            return preserved.stream()
+                    .map(BlockPoint::pointsPerQuestion)
+                    .max(BigDecimal::compareTo)
+                    .orElse(null);
+        }
+        return splitTotal(partTotal, cell.requiredCount());
     }
 
     public static BigDecimal splitTotal(BigDecimal total, int count) {

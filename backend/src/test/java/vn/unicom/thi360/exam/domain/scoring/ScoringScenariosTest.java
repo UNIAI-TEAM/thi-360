@@ -1,6 +1,7 @@
 package vn.unicom.thi360.exam.domain.scoring;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
@@ -1105,5 +1106,75 @@ class ScoringScenariosTest {
         assertThat(bcaOptUnit.scaleMatch()).isTrue();
         assertThat(bcaOptEval.checks().scaleMatched()).isTrue();
         assertThat(bcaOptEval.checks().canCompleteStep3()).isTrue();
+    }
+
+    @Test
+    void partTotalPreservedBlocksUseMaxBlockPointsForMultiAnswerPenaltyCap() throws Exception {
+        // Phần có 2 nhóm MULTIPLE_CHOICE khác điểm (2×1đ + 2×3đ = 8đ), PART_TOTAL = 8 giữ điểm từng nhóm:
+        // trần wrongPenalty hiệu lực phải là max(1, 3) = 3 (không phải 8/4 = 2).
+        ExamStructureDocument doc = new ExamStructureCodec(MAPPER).read("""
+                {"parts":[
+                  {"id":"p1","order":1,"name":"Phần I","questionCount":4,"maxPoints":8,
+                   "sections":[
+                     {"id":"s1","subjectCode":"TOAN","questionCount":4,"blocks":[
+                       {"id":"b1","name":"Nhóm dễ","questionType":"MULTIPLE_CHOICE","questionCount":2,"requiredPointsPerQuestion":1},
+                       {"id":"b2","name":"Nhóm khó","questionType":"MULTIPLE_CHOICE","questionCount":2,"requiredPointsPerQuestion":3}
+                     ]}
+                   ]}
+                ]}
+                """);
+        ScoringRule.MultiAnswerConfig ma25 = new ScoringRule.MultiAnswerConfig(
+                Map.of(2, List.of(dec("0.5"), dec("1"))),
+                ScoringRule.WrongSelectionPolicy.DEDUCT_PER_WRONG,
+                dec("2.5"));
+        ScoringRule baseRule25 = new ScoringRule(ScoringMode.MULTI_ANSWER, dec("1"), null, null, ma25, null, dec("0"), null);
+
+        Map<String, ScoringPositions.Position> posByBlock = new java.util.LinkedHashMap<>();
+        ScoringPositions.of(doc).forEach(p -> posByBlock.put(p.blockId(), p));
+        ScoringPositions.Cell cell = ScoringPositions.cells(doc).getFirst();
+        assertThat(ScoringEvaluation.partTotalMaxPerQuestion(cell, posByBlock, baseRule25, dec("8")))
+                .isEqualByComparingTo("3");
+        // Đổi tổng phần sang 10 (không khớp 2×1 + 2×3 = 8) → chia đều 10/4 = 2.5.
+        assertThat(ScoringEvaluation.partTotalMaxPerQuestion(cell, posByBlock, baseRule25, dec("10")))
+                .isEqualByComparingTo("2.5");
+
+        ExamScoringSheet sheet25 = new ExamScoringSheet(
+                new ExamScoringSheet.Source("CUSTOM", "HSCA", "SUBJECT", null, "TOAN", null, null),
+                null,
+                List.of(new ExamScoringSheet.Override(
+                        ExamScoringSheet.OverrideScope.PART, "p1", "TOAN", QuestionType.MULTIPLE_CHOICE,
+                        baseRule25, null, ExamScoringSheet.InputMode.PART_TOTAL, dec("8"),
+                        ScoringStatus.CONVENTION, "Giữ điểm từng nhóm")),
+                List.of(), null);
+        ScoringEvaluation.Result eval25 = ScoringEvaluation.evaluate(doc, sheet25, STANDARD,
+                ScoringEvaluation.Context.of("HSCA", "STANDARD", "SUBJECT", dec("8")));
+        assertThat(eval25.cells().getFirst().preservesBlockPoints()).isTrue();
+        assertThat(eval25.cells().getFirst().issues()).extracting(ScoringEvaluation.Issue::code)
+                .doesNotContain("SCORING_MULTI_PENALTY_EXCEEDS_MAX");
+
+        ScoringRule.MultiAnswerConfig ma35 = new ScoringRule.MultiAnswerConfig(
+                Map.of(2, List.of(dec("0.5"), dec("1"))),
+                ScoringRule.WrongSelectionPolicy.DEDUCT_PER_WRONG,
+                dec("3.5"));
+        ScoringRule baseRule35 = new ScoringRule(ScoringMode.MULTI_ANSWER, dec("1"), null, null, ma35, null, dec("0"), null);
+        ExamScoringSheet sheet35 = sheet25.withOverrides(List.of(new ExamScoringSheet.Override(
+                ExamScoringSheet.OverrideScope.PART, "p1", "TOAN", QuestionType.MULTIPLE_CHOICE,
+                baseRule35, null, ExamScoringSheet.InputMode.PART_TOTAL, dec("8"),
+                ScoringStatus.CONVENTION, "Vượt trần 3đ")));
+        ScoringEvaluation.Result eval35 = ScoringEvaluation.evaluate(doc, sheet35, STANDARD,
+                ScoringEvaluation.Context.of("HSCA", "STANDARD", "SUBJECT", dec("8")));
+        assertThat(eval35.cells().getFirst().issues()).extracting(ScoringEvaluation.Issue::code)
+                .contains("SCORING_MULTI_PENALTY_EXCEEDS_MAX");
+
+        // Deserializer: chuỗi wrongPolicy lạ (vd. IGNORE từ client cũ) ném InvalidFormatException kèm đường dẫn trường.
+        assertThatThrownBy(() -> MAPPER.readValue(
+                "{\"mode\":\"MULTI_ANSWER\",\"points\":1,\"multiAnswer\":{\"wrongPolicy\":\"IGNORE\"}}",
+                ScoringRule.class))
+                .isInstanceOf(com.fasterxml.jackson.databind.exc.InvalidFormatException.class)
+                .satisfies(ex -> {
+                    var ife = (com.fasterxml.jackson.databind.exc.InvalidFormatException) ex;
+                    assertThat(ife.getPath()).extracting(com.fasterxml.jackson.databind.JsonMappingException.Reference::getFieldName)
+                            .containsExactly("multiAnswer", "wrongPolicy");
+                });
     }
 }
