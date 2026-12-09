@@ -1,0 +1,33 @@
+{
+  "fingerprint" : "9a16c7aabf974a5dd9aab0051cdc1cef7696cef981dbe0a8e365001fd987d55f",
+  "locale" : "vi",
+  "state" : {
+    "kind" : "Outdated",
+    "previous" : {
+      "id" : "f7b3712e-02d1-4799-bde1-2ec51858490f",
+      "createdAt" : "2026-12-09T08:00:00Z",
+      "content" : {
+        "summary" : "Trong 90 ngày qua, bạn làm ổn định ở Hàm số nhưng cần củng cố Cấp số cộng.",
+        "priorities" : [ {
+          "targetKind" : "TOPIC",
+          "targetId" : "2a5b59b7-00da-46bb-8157-c29b2e5013b8",
+          "focus" : "Cấp số cộng",
+          "evidence" : "Đúng 10/25 câu qua 3 lượt trong 90 ngày gần đây",
+          "observation" : "Thường nhầm số khoảng giữa u_1 và u_n khi thay công sai.",
+          "whyPriority" : "Chủ đề đang ở nhãn Cần củng cố của môn Toán.",
+          "nextAction" : "Viết rõ công thức u_n = u_1 + (n - 1)d trước khi thay số và làm thêm 1 đề chuyên đề.",
+          "selfCheck" : "Với d = 3, từ u_1 đến u_5 tăng bao nhiêu? Đối chiếu với 12."
+        } ],
+        "strengths" : [ {
+          "targetKind" : "TOPIC",
+          "targetId" : "4a1b071e-ea43-4eb0-bfb1-11861c603a55",
+          "focus" : "Hàm số",
+          "evidence" : "Đúng 22/25 câu qua 3 lượt",
+          "keepUpAction" : "Duy trì bằng một bài đọc đồ thị mỗi tuần."
+        } ]
+      },
+      "underReview" : false
+    },
+    "refresh" : "NONE"
+  }
+}

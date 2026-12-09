@@ -1,5 +1,109 @@
 [
   {
+    "file": "api/ai-explanation-post-200.json",
+    "operationId": "requestAttemptItemAiExplanation",
+    "method": "POST",
+    "path": "/api/v1/me/attempts/{attemptId}/ai-explanations/{itemId}",
+    "status": 200,
+    "variant": ""
+  },
+  {
+    "file": "api/ai-explanation-post-403-no-benefit.json",
+    "operationId": "requestAttemptItemAiExplanation",
+    "method": "POST",
+    "path": "/api/v1/me/attempts/{attemptId}/ai-explanations/{itemId}",
+    "status": 403,
+    "variant": "no-benefit"
+  },
+  {
+    "file": "api/ai-explanation-post-409-media.json",
+    "operationId": "requestAttemptItemAiExplanation",
+    "method": "POST",
+    "path": "/api/v1/me/attempts/{attemptId}/ai-explanations/{itemId}",
+    "status": 409,
+    "variant": "media"
+  },
+  {
+    "file": "api/ai-explanations-200-creatable.json",
+    "operationId": "listAttemptAiExplanations",
+    "method": "GET",
+    "path": "/api/v1/me/attempts/{attemptId}/ai-explanations",
+    "status": 200,
+    "variant": "creatable"
+  },
+  {
+    "file": "api/ai-explanations-200-failed.json",
+    "operationId": "listAttemptAiExplanations",
+    "method": "GET",
+    "path": "/api/v1/me/attempts/{attemptId}/ai-explanations",
+    "status": 200,
+    "variant": "failed"
+  },
+  {
+    "file": "api/ai-explanations-200-generating.json",
+    "operationId": "listAttemptAiExplanations",
+    "method": "GET",
+    "path": "/api/v1/me/attempts/{attemptId}/ai-explanations",
+    "status": 200,
+    "variant": "generating"
+  },
+  {
+    "file": "api/ai-explanations-200-media-unsupported.json",
+    "operationId": "listAttemptAiExplanations",
+    "method": "GET",
+    "path": "/api/v1/me/attempts/{attemptId}/ai-explanations",
+    "status": 200,
+    "variant": "media-unsupported"
+  },
+  {
+    "file": "api/ai-explanations-200-no-benefit.json",
+    "operationId": "listAttemptAiExplanations",
+    "method": "GET",
+    "path": "/api/v1/me/attempts/{attemptId}/ai-explanations",
+    "status": 200,
+    "variant": "no-benefit"
+  },
+  {
+    "file": "api/ai-explanations-200-paused-with-output.json",
+    "operationId": "listAttemptAiExplanations",
+    "method": "GET",
+    "path": "/api/v1/me/attempts/{attemptId}/ai-explanations",
+    "status": 200,
+    "variant": "paused-with-output"
+  },
+  {
+    "file": "api/ai-explanations-200-paused.json",
+    "operationId": "listAttemptAiExplanations",
+    "method": "GET",
+    "path": "/api/v1/me/attempts/{attemptId}/ai-explanations",
+    "status": 200,
+    "variant": "paused"
+  },
+  {
+    "file": "api/ai-explanations-200-ready.json",
+    "operationId": "listAttemptAiExplanations",
+    "method": "GET",
+    "path": "/api/v1/me/attempts/{attemptId}/ai-explanations",
+    "status": 200,
+    "variant": "ready"
+  },
+  {
+    "file": "api/ai-explanations-200-under-review.json",
+    "operationId": "listAttemptAiExplanations",
+    "method": "GET",
+    "path": "/api/v1/me/attempts/{attemptId}/ai-explanations",
+    "status": 200,
+    "variant": "under-review"
+  },
+  {
+    "file": "api/ai-output-view-204.json",
+    "operationId": "recordAiOutputView",
+    "method": "POST",
+    "path": "/api/v1/me/ai-outputs/{outputId}/view",
+    "status": 204,
+    "variant": ""
+  },
+  {
     "file": "api/attempts-answers-200-rejected-invalid-answer.json",
     "operationId": "saveAnswers",
     "method": "PUT",
@@ -1566,6 +1670,118 @@
     "path": "/api/v1/auth/password/reset",
     "status": 422,
     "variant": "reset-token-invalid"
+  },
+  {
+    "file": "api/practice-analysis-200-exam.json",
+    "operationId": "getPracticeAnalysis",
+    "method": "GET",
+    "path": "/api/v1/me/practice-analysis",
+    "status": 200,
+    "variant": "exam"
+  },
+  {
+    "file": "api/practice-analysis-200-no-attempts.json",
+    "operationId": "getPracticeAnalysis",
+    "method": "GET",
+    "path": "/api/v1/me/practice-analysis",
+    "status": 200,
+    "variant": "no-attempts"
+  },
+  {
+    "file": "api/practice-analysis-200-not-enough.json",
+    "operationId": "getPracticeAnalysis",
+    "method": "GET",
+    "path": "/api/v1/me/practice-analysis",
+    "status": 200,
+    "variant": "not-enough"
+  },
+  {
+    "file": "api/practice-analysis-200-partial.json",
+    "operationId": "getPracticeAnalysis",
+    "method": "GET",
+    "path": "/api/v1/me/practice-analysis",
+    "status": 200,
+    "variant": "partial"
+  },
+  {
+    "file": "api/practice-analysis-200-subject.json",
+    "operationId": "getPracticeAnalysis",
+    "method": "GET",
+    "path": "/api/v1/me/practice-analysis",
+    "status": 200,
+    "variant": "subject"
+  },
+  {
+    "file": "api/practice-commentary-200-failed-with-previous.json",
+    "operationId": "getCommentary",
+    "method": "GET",
+    "path": "/api/v1/me/practice-analysis/commentary",
+    "status": 200,
+    "variant": "failed-with-previous"
+  },
+  {
+    "file": "api/practice-commentary-200-failed.json",
+    "operationId": "getCommentary",
+    "method": "GET",
+    "path": "/api/v1/me/practice-analysis/commentary",
+    "status": 200,
+    "variant": "failed"
+  },
+  {
+    "file": "api/practice-commentary-200-generating.json",
+    "operationId": "getCommentary",
+    "method": "GET",
+    "path": "/api/v1/me/practice-analysis/commentary",
+    "status": 200,
+    "variant": "generating"
+  },
+  {
+    "file": "api/practice-commentary-200-no-benefit.json",
+    "operationId": "getCommentary",
+    "method": "GET",
+    "path": "/api/v1/me/practice-analysis/commentary",
+    "status": 200,
+    "variant": "no-benefit"
+  },
+  {
+    "file": "api/practice-commentary-200-outdated-create.json",
+    "operationId": "getCommentary",
+    "method": "GET",
+    "path": "/api/v1/me/practice-analysis/commentary",
+    "status": 200,
+    "variant": "outdated-create"
+  },
+  {
+    "file": "api/practice-commentary-200-outdated-none.json",
+    "operationId": "getCommentary",
+    "method": "GET",
+    "path": "/api/v1/me/practice-analysis/commentary",
+    "status": 200,
+    "variant": "outdated-none"
+  },
+  {
+    "file": "api/practice-commentary-200-paused.json",
+    "operationId": "getCommentary",
+    "method": "GET",
+    "path": "/api/v1/me/practice-analysis/commentary",
+    "status": 200,
+    "variant": "paused"
+  },
+  {
+    "file": "api/practice-commentary-200-ready.json",
+    "operationId": "getCommentary",
+    "method": "GET",
+    "path": "/api/v1/me/practice-analysis/commentary",
+    "status": 200,
+    "variant": "ready"
+  },
+  {
+    "file": "api/practice-commentary-200-updating.json",
+    "operationId": "getCommentary",
+    "method": "GET",
+    "path": "/api/v1/me/practice-analysis/commentary",
+    "status": 200,
+    "variant": "updating"
   },
   {
     "file": "api/price-quote-200-changed.json",

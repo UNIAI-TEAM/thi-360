@@ -126,6 +126,151 @@
         },
         "type" : "object"
       },
+      "AiBlockStateCreatable" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/AiBlockStateDto"
+        } ]
+      },
+      "AiBlockStateDto" : {
+        "discriminator" : {
+          "mapping" : {
+            "Creatable" : "#/components/schemas/AiBlockStateCreatable",
+            "Failed" : "#/components/schemas/AiBlockStateFailed",
+            "Generating" : "#/components/schemas/AiBlockStateGenerating",
+            "Hidden" : "#/components/schemas/AiBlockStateHidden",
+            "MediaUnsupported" : "#/components/schemas/AiBlockStateMediaUnsupported",
+            "NoBenefit" : "#/components/schemas/AiBlockStateNoBenefit",
+            "NotEnoughData" : "#/components/schemas/AiBlockStateNotEnoughData",
+            "Outdated" : "#/components/schemas/AiBlockStateOutdated",
+            "Paused" : "#/components/schemas/AiBlockStatePaused",
+            "Ready" : "#/components/schemas/AiBlockStateReady"
+          },
+          "propertyName" : "kind"
+        },
+        "properties" : {
+          "kind" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "kind" ],
+        "type" : "object"
+      },
+      "AiBlockStateFailed" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/AiBlockStateDto"
+        }, {
+          "properties" : {
+            "failure" : {
+              "enum" : [ "TIMEOUT", "PROVIDER_UNAVAILABLE", "INVALID_RESULT", "SOURCE_UNAVAILABLE" ],
+              "type" : "string"
+            },
+            "previous" : {
+              "$ref" : "#/components/schemas/AiOutputDto"
+            }
+          },
+          "type" : "object"
+        } ],
+        "required" : [ "failure" ]
+      },
+      "AiBlockStateGenerating" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/AiBlockStateDto"
+        }, {
+          "properties" : {
+            "previous" : {
+              "$ref" : "#/components/schemas/AiOutputDto"
+            }
+          },
+          "type" : "object"
+        } ]
+      },
+      "AiBlockStateHidden" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/AiBlockStateDto"
+        } ]
+      },
+      "AiBlockStateMediaUnsupported" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/AiBlockStateDto"
+        } ]
+      },
+      "AiBlockStateNoBenefit" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/AiBlockStateDto"
+        } ]
+      },
+      "AiBlockStateNotEnoughData" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/AiBlockStateDto"
+        }, {
+          "properties" : {
+            "reasons" : {
+              "items" : {
+                "type" : "string"
+              },
+              "type" : "array"
+            }
+          },
+          "type" : "object"
+        } ],
+        "required" : [ "reasons" ]
+      },
+      "AiBlockStateOutdated" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/AiBlockStateDto"
+        }, {
+          "properties" : {
+            "previous" : {
+              "$ref" : "#/components/schemas/AiOutputDto"
+            },
+            "refresh" : {
+              "enum" : [ "CREATE", "NONE" ],
+              "type" : "string"
+            }
+          },
+          "type" : "object"
+        } ],
+        "required" : [ "previous", "refresh" ]
+      },
+      "AiBlockStatePaused" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/AiBlockStateDto"
+        } ]
+      },
+      "AiBlockStateReady" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/AiBlockStateDto"
+        }, {
+          "properties" : {
+            "output" : {
+              "$ref" : "#/components/schemas/AiOutputDto"
+            }
+          },
+          "type" : "object"
+        } ],
+        "required" : [ "output" ]
+      },
+      "AiOutputDto" : {
+        "properties" : {
+          "content" : {
+            "additionalProperties" : true,
+            "type" : "object"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "underReview" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "content", "createdAt", "id", "underReview" ],
+        "type" : "object"
+      },
       "AnswerChange" : {
         "description" : "Thay đổi câu trả lời của một câu hỏi trong lượt thi (LT §7.1)",
         "properties" : {
@@ -368,6 +513,25 @@
             "type" : "integer"
           }
         },
+        "type" : "object"
+      },
+      "AttemptExplanationsResponse" : {
+        "properties" : {
+          "attemptId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ItemExplanationResponse"
+            },
+            "type" : "array"
+          },
+          "locale" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "attemptId", "items", "locale" ],
         "type" : "object"
       },
       "AttemptHistoryItem" : {
@@ -2034,6 +2198,91 @@
         },
         "type" : "object"
       },
+      "CommentaryBlockState" : {
+        "properties" : {
+          "failure" : {
+            "enum" : [ "TIMEOUT", "PROVIDER_UNAVAILABLE", "INVALID_RESULT", "SOURCE_UNAVAILABLE" ],
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "Hidden", "Creatable", "Generating", "Failed", "Ready", "Outdated", "Paused", "NoBenefit", "MediaUnsupported", "NotEnoughData" ],
+            "type" : "string"
+          },
+          "output" : {
+            "$ref" : "#/components/schemas/CommentaryOutputDto"
+          },
+          "previous" : {
+            "$ref" : "#/components/schemas/CommentaryOutputDto"
+          },
+          "reasons" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "refresh" : {
+            "enum" : [ "CREATE", "NONE" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "CommentaryOutput" : {
+        "properties" : {
+          "notEnoughData" : {
+            "$ref" : "#/components/schemas/NotEnoughDataNote"
+          },
+          "priorities" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PriorityItem"
+            },
+            "type" : "array"
+          },
+          "strengths" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StrengthItem"
+            },
+            "type" : "array"
+          },
+          "summary" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "CommentaryOutputDto" : {
+        "properties" : {
+          "content" : {
+            "$ref" : "#/components/schemas/CommentaryOutput"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "underReview" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "CommentaryResponse" : {
+        "properties" : {
+          "fingerprint" : {
+            "type" : "string"
+          },
+          "locale" : {
+            "type" : "string"
+          },
+          "state" : {
+            "$ref" : "#/components/schemas/CommentaryBlockState"
+          }
+        },
+        "type" : "object"
+      },
       "ConfirmPartChoiceRequest" : {
         "description" : "Yêu cầu xác nhận lựa chọn phần tự chọn sau khi bắt đầu (LT §6.1)",
         "properties" : {
@@ -2722,6 +2971,19 @@
         "required" : [ "max", "min" ],
         "type" : "object"
       },
+      "ItemExplanationResponse" : {
+        "properties" : {
+          "itemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "state" : {
+            "$ref" : "#/components/schemas/AiBlockStateDto"
+          }
+        },
+        "required" : [ "itemId", "state" ],
+        "type" : "object"
+      },
       "KindFilter" : {
         "description" : "Kỳ thi; tham số kind của danh sách là code",
         "properties" : {
@@ -3180,6 +3442,17 @@
           }
         },
         "required" : [ "items" ],
+        "type" : "object"
+      },
+      "NotEnoughDataNote" : {
+        "properties" : {
+          "recommendedNextStep" : {
+            "type" : "string"
+          },
+          "whatIsMissing" : {
+            "type" : "string"
+          }
+        },
         "type" : "object"
       },
       "OmittedEssayGroup" : {
@@ -3989,6 +4262,786 @@
         "required" : [ "next", "order", "paymentUrl", "txnRef" ],
         "type" : "object"
       },
+      "PracticeAnalysisBasisItem" : {
+        "properties" : {
+          "answeredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "attemptId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "itemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "leafNamesEn" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "leafNamesVi" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "outcome" : {
+            "type" : "string"
+          },
+          "questionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisFilters" : {
+        "properties" : {
+          "availableKinds" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisKindOption"
+            },
+            "type" : "array"
+          },
+          "availableSubjects" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisSubjectOption"
+            },
+            "type" : "array"
+          },
+          "selectedKindCode" : {
+            "type" : "string"
+          },
+          "selectedRange" : {
+            "type" : "string"
+          },
+          "selectedSubjectItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisFocusItem" : {
+        "properties" : {
+          "basisItems" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisBasisItem"
+            },
+            "type" : "array"
+          },
+          "correctCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "label" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLabel"
+          },
+          "partialCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sampleAttemptCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sampleQuestionCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "subjectCode" : {
+            "type" : "string"
+          },
+          "subjectItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "subjectLabelCode" : {
+            "type" : "string"
+          },
+          "subjectNameEn" : {
+            "type" : "string"
+          },
+          "subjectNameVi" : {
+            "type" : "string"
+          },
+          "suggestions" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisSuggestions"
+          },
+          "topicCode" : {
+            "type" : "string"
+          },
+          "topicItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "topicNameEn" : {
+            "type" : "string"
+          },
+          "topicNameVi" : {
+            "type" : "string"
+          },
+          "wrongCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisFullScore" : {
+        "properties" : {
+          "attemptId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "displayScore" : {
+            "type" : "number"
+          },
+          "examId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "examName" : {
+            "type" : "string"
+          },
+          "finishedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "scaleMax" : {
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisKindOption" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "latestFinishedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "nameEn" : {
+            "type" : "string"
+          },
+          "nameVi" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisLabel" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "coverageUnknown" : {
+            "type" : "boolean"
+          },
+          "missingAttempts" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "missingQuestions" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "missingStrands" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisMissingStrand"
+            },
+            "type" : "array"
+          },
+          "requiredAttempts" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "requiredQuestions" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sampleAttempts" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sampleQuestions" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "wilsonLower" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "wilsonUpper" : {
+            "format" : "double",
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisMilestone" : {
+        "properties" : {
+          "fromLabel" : {
+            "type" : "string"
+          },
+          "targetCode" : {
+            "type" : "string"
+          },
+          "targetId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "targetKind" : {
+            "type" : "string"
+          },
+          "targetNameEn" : {
+            "type" : "string"
+          },
+          "targetNameVi" : {
+            "type" : "string"
+          },
+          "toLabel" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisMissingStrand" : {
+        "properties" : {
+          "actualCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "missingCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "requiredCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "strandKey" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisNotice" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "params" : {
+            "additionalProperties" : true,
+            "type" : "object"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisProgressPoint" : {
+        "properties" : {
+          "accuracyRate" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "answeredCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "attemptId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "attemptScope" : {
+            "type" : "string"
+          },
+          "blankCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "completionRate" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "correctCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "countableCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "examId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "examName" : {
+            "type" : "string"
+          },
+          "finishedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "fullExamScaleMax" : {
+            "type" : "number"
+          },
+          "fullExamScore" : {
+            "type" : "number"
+          },
+          "milestones" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisMilestone"
+            },
+            "type" : "array"
+          },
+          "noAnsweredItems" : {
+            "type" : "boolean"
+          },
+          "partialCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "topicMilestones" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisMilestone"
+            },
+            "type" : "array"
+          },
+          "wrongCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisResponse" : {
+        "description" : "Kết quả phân tích luyện thi của học viên theo kỳ thi, phạm vi và khoảng thời gian (R-8, R-9)",
+        "properties" : {
+          "analysisRunId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "computedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "crossSubjectPriorityEnabled" : {
+            "type" : "boolean"
+          },
+          "filters" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisFilters"
+          },
+          "focusItems" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisFocusItem"
+            },
+            "type" : "array"
+          },
+          "fullExamScores" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisFullScore"
+            },
+            "type" : "array"
+          },
+          "notices" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisNotice"
+            },
+            "type" : "array"
+          },
+          "progress" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisProgressPoint"
+            },
+            "type" : "array"
+          },
+          "rangeFrom" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "ruleVersion" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "scopeLabel" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLabel"
+          },
+          "strengthItems" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisStrengthItem"
+            },
+            "type" : "array"
+          },
+          "subjectStats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisSubjectRow"
+            },
+            "type" : "array"
+          },
+          "summary" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisSummary"
+          },
+          "topicStats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisTopicRow"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisStrand" : {
+        "properties" : {
+          "covered" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "requiredCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sampleCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "strandKey" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisStrengthItem" : {
+        "properties" : {
+          "correctCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "label" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLabel"
+          },
+          "sampleAttemptCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sampleQuestionCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "subjectCode" : {
+            "type" : "string"
+          },
+          "subjectItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "subjectNameEn" : {
+            "type" : "string"
+          },
+          "subjectNameVi" : {
+            "type" : "string"
+          },
+          "topicCode" : {
+            "type" : "string"
+          },
+          "topicItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "topicNameEn" : {
+            "type" : "string"
+          },
+          "topicNameVi" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisSubjectOption" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "nameEn" : {
+            "type" : "string"
+          },
+          "nameVi" : {
+            "type" : "string"
+          },
+          "subjectItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisSubjectRow" : {
+        "properties" : {
+          "accuracyRate" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "answeredCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "attemptCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "blankCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "completionRate" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "correctCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "countableCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "label" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLabel"
+          },
+          "mandatory" : {
+            "type" : "boolean"
+          },
+          "partialCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "practiceStatus" : {
+            "type" : "string"
+          },
+          "sampleAttemptCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sampleQuestionCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "strands" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisStrand"
+            },
+            "type" : "array"
+          },
+          "subjectCode" : {
+            "type" : "string"
+          },
+          "subjectItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "subjectNameEn" : {
+            "type" : "string"
+          },
+          "subjectNameVi" : {
+            "type" : "string"
+          },
+          "wrongCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisSuggestion" : {
+        "properties" : {
+          "attemptsTaken" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "entitlementId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "examId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "remainingAttempts" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "scope" : {
+            "enum" : [ "SUBJECT", "PART", "FULL" ],
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisSuggestions" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisSuggestion"
+            },
+            "type" : "array"
+          },
+          "kind" : {
+            "enum" : [ "EXAMS", "STOREFRONT" ],
+            "type" : "string"
+          },
+          "storefrontKind" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisSummary" : {
+        "properties" : {
+          "accuracyRate" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "answeredCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "attemptCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "blankCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "completionRate" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "correctCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "countableCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "partialCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "wrongCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisTopicRow" : {
+        "properties" : {
+          "accuracyRate" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "answeredCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "attemptCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "basisItems" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisBasisItem"
+            },
+            "type" : "array"
+          },
+          "blankCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "chapterItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "chapterNameEn" : {
+            "type" : "string"
+          },
+          "chapterNameVi" : {
+            "type" : "string"
+          },
+          "completionRate" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "correctCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "countableCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "label" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLabel"
+          },
+          "partialCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sampleAttemptCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sampleQuestionCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "topicCode" : {
+            "type" : "string"
+          },
+          "topicItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "topicNameEn" : {
+            "type" : "string"
+          },
+          "topicNameVi" : {
+            "type" : "string"
+          },
+          "wrongCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "PreChoiceInput" : {
         "properties" : {
           "optionCode" : {
@@ -4201,6 +5254,36 @@
           }
         },
         "required" : [ "code", "combinable", "discountType", "discountValue", "discountVnd", "id", "name" ],
+        "type" : "object"
+      },
+      "PriorityItem" : {
+        "properties" : {
+          "evidence" : {
+            "type" : "string"
+          },
+          "focus" : {
+            "type" : "string"
+          },
+          "nextAction" : {
+            "type" : "string"
+          },
+          "observation" : {
+            "type" : "string"
+          },
+          "selfCheck" : {
+            "type" : "string"
+          },
+          "targetId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "targetKind" : {
+            "type" : "string"
+          },
+          "whyPriority" : {
+            "type" : "string"
+          }
+        },
         "type" : "object"
       },
       "Product" : {
@@ -5090,6 +6173,27 @@
           }
         },
         "required" : [ "formats", "kinds", "parts", "subjects" ],
+        "type" : "object"
+      },
+      "StrengthItem" : {
+        "properties" : {
+          "evidence" : {
+            "type" : "string"
+          },
+          "focus" : {
+            "type" : "string"
+          },
+          "keepUpAction" : {
+            "type" : "string"
+          },
+          "targetId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "targetKind" : {
+            "type" : "string"
+          }
+        },
         "type" : "object"
       },
       "SubjectAnswerTypes" : {
@@ -7414,6 +8518,147 @@
         "tags" : [ "Me" ]
       }
     },
+    "/api/v1/me/ai-outputs/{outputId}/view" : {
+      "post" : {
+        "operationId" : "recordAiOutputView",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "outputId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Đã ghi nhận lượt xem"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Chưa đăng nhập"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bản AI không tồn tại, chưa công bố hoặc không thuộc học viên"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Ghi nhận thời điểm xem gần nhất của bản AI đã công bố",
+        "tags" : [ "My AI Outputs" ]
+      }
+    },
     "/api/v1/me/attempts" : {
       "get" : {
         "operationId" : "listHistory",
@@ -7927,6 +9172,310 @@
         },
         "summary" : "Đọc trạng thái và nội dung các phần đã mở của lượt thi",
         "tags" : [ "Attempts" ]
+      }
+    },
+    "/api/v1/me/attempts/{attemptId}/ai-explanations" : {
+      "get" : {
+        "operationId" : "listAttemptAiExplanations",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "attemptId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AttemptExplanationsResponse"
+                }
+              }
+            },
+            "description" : "Trạng thái giải thích theo từng câu"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Chưa đăng nhập"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không phải tài khoản học viên"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không tìm thấy lượt thi của học viên"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Lượt thi chưa ở trạng thái xem lại được"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Đọc trạng thái khối giải thích AI cho mọi câu trong màn xem lại",
+        "tags" : [ "Attempt AI Explanations" ]
+      }
+    },
+    "/api/v1/me/attempts/{attemptId}/ai-explanations/{itemId}" : {
+      "post" : {
+        "operationId" : "requestAttemptItemAiExplanation",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "attemptId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "itemId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AiBlockStateDto"
+                }
+              }
+            },
+            "description" : "Trạng thái khối AI hiện tại của câu"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Chưa đăng nhập"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không có quyền lợi giải thích AI hoặc không phải tài khoản học viên"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Lượt của người khác hoặc câu ngoài phạm vi xem lại"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Lượt chưa xem lại được hoặc câu có tệp chưa hỗ trợ AI"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Tạo mới hoặc thử lại giải thích AI cho một câu hỏi trong lượt thi",
+        "tags" : [ "Attempt AI Explanations" ]
       }
     },
     "/api/v1/me/attempts/{attemptId}/answers" : {
@@ -12644,6 +14193,490 @@
         "tags" : [ "Learner orders" ]
       }
     },
+    "/api/v1/me/practice-analysis" : {
+      "get" : {
+        "operationId" : "getPracticeAnalysis",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "kind",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "subjectItemId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "range",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PracticeAnalysisResponse"
+                }
+              }
+            },
+            "description" : "Số liệu, nhãn, mục cần ôn, thế mạnh, tiến bộ và chi tiết thống kê"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Tham số lọc không hợp lệ"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Phân tích luyện thi của học viên hiện tại",
+        "tags" : [ "Practice Analysis" ]
+      }
+    },
+    "/api/v1/me/practice-analysis/commentary" : {
+      "get" : {
+        "operationId" : "getCommentary",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "subjectItemId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "range",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CommentaryResponse"
+                }
+              }
+            },
+            "description" : "Trạng thái khối nhận xét AI và dấu vân dữ liệu hiện tại"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Tham số phạm vi không hợp lệ"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Chưa đăng nhập"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Đọc trạng thái và bản nhận xét AI hiện tại cho phạm vi phân tích (không tạo tác vụ)",
+        "tags" : [ "Practice Analysis Commentary" ]
+      },
+      "post" : {
+        "operationId" : "requestCommentary",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "subjectItemId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "range",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CommentaryResponse"
+                }
+              }
+            },
+            "description" : "Trạng thái khối nhận xét AI sau khi yêu cầu"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Tham số phạm vi không hợp lệ"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Chưa đăng nhập"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không có quyền lợi đánh giá điểm mạnh, điểm yếu trong phạm vi"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Yêu cầu tạo hoặc cập nhật nhận xét AI cho phạm vi phân tích",
+        "tags" : [ "Practice Analysis Commentary" ]
+      }
+    },
     "/api/v1/me/price-quote" : {
       "post" : {
         "operationId" : "quoteMyPrice",
@@ -15963,6 +17996,39 @@
     "description" : "Quyền dùng bài thi của tài khoản đang đăng nhập",
     "name" : "Exam access"
   }, {
+    "description" : "Hồ sơ của tài khoản đang đăng nhập",
+    "name" : "Profile"
+  }, {
+    "description" : "Xác thực và phiên đăng nhập",
+    "name" : "Auth"
+  }, {
+    "description" : "Tài khoản đang đăng nhập",
+    "name" : "Me"
+  }, {
+    "description" : "Nhận xét AI cho phân tích luyện thi của học viên (R-10)",
+    "name" : "Practice Analysis Commentary"
+  }, {
+    "description" : "Đọc trạng thái và yêu cầu giải thích câu hỏi bằng AI cho học viên",
+    "name" : "Attempt AI Explanations"
+  }, {
+    "description" : "Tạo, xem, tiếp tục thanh toán và hủy đơn mua bài thi",
+    "name" : "Learner orders"
+  }, {
+    "description" : "Tải ảnh/tệp trong lời giải câu hỏi của lượt có thể xem lại",
+    "name" : "My Attempts Solution Assets"
+  }, {
+    "description" : "Số liệu, nhãn phân tích luyện thi và tiến bộ của học viên (R-8, R-9)",
+    "name" : "Practice Analysis"
+  }, {
+    "description" : "Kết quả, xem lại bài làm và lịch sử luyện thi của học viên (LT §10–11)",
+    "name" : "My Attempts Results"
+  }, {
+    "description" : "Ảnh đại diện của tài khoản",
+    "name" : "Avatar"
+  }, {
+    "description" : "Webhook IPN và trang quay lại VNPAY",
+    "name" : "VNPAY callbacks"
+  }, {
     "description" : "Danh mục bài thi cho khách, không cần đăng nhập",
     "name" : "Storefront (public)"
   }, {
@@ -15975,31 +18041,10 @@
     "description" : "Tra cứu danh mục đang hoạt động cho các module khác",
     "name" : "Catalog Options"
   }, {
-    "description" : "Hồ sơ của tài khoản đang đăng nhập",
-    "name" : "Profile"
-  }, {
-    "description" : "Xác thực và phiên đăng nhập",
-    "name" : "Auth"
-  }, {
-    "description" : "Tài khoản đang đăng nhập",
-    "name" : "Me"
-  }, {
-    "description" : "Tạo, xem, tiếp tục thanh toán và hủy đơn mua bài thi",
-    "name" : "Learner orders"
-  }, {
-    "description" : "Tải ảnh/tệp trong lời giải câu hỏi của lượt có thể xem lại",
-    "name" : "My Attempts Solution Assets"
+    "description" : "Ghi nhận học viên đã mở nội dung bản AI đã công bố",
+    "name" : "My AI Outputs"
   }, {
     "description" : "Bài thi của tài khoản đang đăng nhập",
     "name" : "My exams"
-  }, {
-    "description" : "Kết quả, xem lại bài làm và lịch sử luyện thi của học viên (LT §10–11)",
-    "name" : "My Attempts Results"
-  }, {
-    "description" : "Ảnh đại diện của tài khoản",
-    "name" : "Avatar"
-  }, {
-    "description" : "Webhook IPN và trang quay lại VNPAY",
-    "name" : "VNPAY callbacks"
   } ]
 }

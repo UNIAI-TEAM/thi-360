@@ -41,6 +41,18 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
             SCHEMA_REF_PREFIX + "TrueFalseAnswer",
             SCHEMA_REF_PREFIX + "MatchingAnswer",
             SCHEMA_REF_PREFIX + "EssayAnswer");
+    private static final String AI_BLOCK_STATE_REF = SCHEMA_REF_PREFIX + "AiBlockStateDto";
+    private static final Set<String> AI_BLOCK_STATE_SUBTYPE_REFS = Set.of(
+            SCHEMA_REF_PREFIX + "AiBlockStateHidden",
+            SCHEMA_REF_PREFIX + "AiBlockStateCreatable",
+            SCHEMA_REF_PREFIX + "AiBlockStateGenerating",
+            SCHEMA_REF_PREFIX + "AiBlockStateFailed",
+            SCHEMA_REF_PREFIX + "AiBlockStateReady",
+            SCHEMA_REF_PREFIX + "AiBlockStateOutdated",
+            SCHEMA_REF_PREFIX + "AiBlockStatePaused",
+            SCHEMA_REF_PREFIX + "AiBlockStateNoBenefit",
+            SCHEMA_REF_PREFIX + "AiBlockStateMediaUnsupported",
+            SCHEMA_REF_PREFIX + "AiBlockStateNotEnoughData");
     private static final Map<String, String> ATTEMPT_QUESTION_BODY_MAPPING = Map.of(
             "SINGLE_CHOICE", SCHEMA_REF_PREFIX + "SingleChoice",
             "MULTIPLE_CHOICE", SCHEMA_REF_PREFIX + "MultipleChoice",
@@ -74,7 +86,7 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         JsonNode exportedPaths = exportedRoot.path("paths");
         OpenApiExportIT.assertEvidenceDownload(exportedPaths.required("/api/v1/me/support/files/{id}/content"));
         OpenApiExportIT.assertEvidenceUpload(exportedPaths);
-        assertThat(MOBILE_OPERATIONS).hasSize(59);
+        assertThat(MOBILE_OPERATIONS).hasSize(64);
         JsonNode intake = exportedPaths.required("/api/v1/me/support/intake-state").required("get");
         assertThat(intake.required("operationId").asText()).isEqualTo("getMySupportIntakeState");
         assertThat(intake.at("/responses/200/content/application~1json/schema/$ref").asText())
@@ -143,7 +155,17 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
                 "CatalogOptionResponse",
                 "AccountDeletionCheckResponse",
                 "AccountDeletionRequest",
-                "AccountDeletionBlockedResponse")) {
+                "AccountDeletionBlockedResponse",
+                "AttemptExplanationsResponse",
+                "ItemExplanationResponse",
+                "AiBlockStateDto",
+                "AiOutputDto",
+                "PracticeAnalysisResponse",
+                "PracticeAnalysisSuggestions",
+                "CommentaryResponse",
+                "CommentaryBlockState",
+                "CommentaryOutputDto",
+                "CommentaryOutput")) {
             assertThat(schemas.has(requiredSchema))
                     .as("mobile schema %s must exist", requiredSchema)
                     .isTrue();
@@ -168,6 +190,7 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
 
         assertNoObjectTypedAdditionalProperties(exportedRoot);
         assertAnswerValueUsesDiscriminatorRef(exportedRoot);
+        assertAiBlockStateUsesDiscriminatorRef(exportedRoot);
         assertAttemptQuestionBodyUsesDiscriminatorWithoutCycle(schemas);
         assertOrderPriceChangedQuoteIsOptional(schemas);
 
@@ -185,6 +208,11 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
     @Test
     void committedContractReferencesAnswerValueSchema() throws IOException {
         assertAnswerValueUsesDiscriminatorRef(readCommittedMobileContract());
+    }
+
+    @Test
+    void committedContractReferencesAiBlockStateSchema() throws IOException {
+        assertAiBlockStateUsesDiscriminatorRef(readCommittedMobileContract());
     }
 
     @Test
@@ -282,6 +310,7 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
     private static void normalizeForMobileGenerators(ObjectNode filteredSpec) {
         normalizeArbitraryObjectMaps(filteredSpec);
         normalizeInlineAnswerValueOneOf(filteredSpec);
+        normalizeInlineAiBlockStateOneOf(filteredSpec);
         JsonNode schemasNode = filteredSpec.path("components").get("schemas");
         if (schemasNode instanceof ObjectNode schemas) {
             normalizeAttemptQuestionBody(schemas);
@@ -326,7 +355,26 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
     }
 
     private static boolean isAnswerValueOneOf(JsonNode oneOf) {
-        if (oneOf == null || !oneOf.isArray() || oneOf.size() != ANSWER_VALUE_SUBTYPE_REFS.size()) {
+        return isSubtypeRefOneOf(oneOf, ANSWER_VALUE_SUBTYPE_REFS);
+    }
+
+    private static void normalizeInlineAiBlockStateOneOf(JsonNode node) {
+        if (node instanceof ObjectNode obj) {
+            if (isSubtypeRefOneOf(obj.get("oneOf"), AI_BLOCK_STATE_SUBTYPE_REFS)) {
+                obj.removeAll();
+                obj.put("$ref", AI_BLOCK_STATE_REF);
+                return;
+            }
+            obj.properties().forEach(entry -> normalizeInlineAiBlockStateOneOf(entry.getValue()));
+        } else if (node instanceof ArrayNode array) {
+            for (JsonNode item : array) {
+                normalizeInlineAiBlockStateOneOf(item);
+            }
+        }
+    }
+
+    private static boolean isSubtypeRefOneOf(JsonNode oneOf, Set<String> expectedSubtypeRefs) {
+        if (oneOf == null || !oneOf.isArray() || oneOf.size() != expectedSubtypeRefs.size()) {
             return false;
         }
         Set<String> refs = new LinkedHashSet<>();
@@ -340,7 +388,7 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
             }
             refs.add(ref.asText());
         }
-        return refs.equals(ANSWER_VALUE_SUBTYPE_REFS);
+        return refs.equals(expectedSubtypeRefs);
     }
 
     private static void normalizeAttemptQuestionBody(ObjectNode schemas) {
@@ -423,7 +471,9 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
                 new String[] {"AttemptStateResponse", "choices"},
                 new String[] {"AttemptStateResponse", "lastPosition"},
                 new String[] {"OrderDetail", "benefits"},
-                new String[] {"OrderItemView", "benefits"})) {
+                new String[] {"OrderItemView", "benefits"},
+                new String[] {"AiOutputDto", "content"},
+                new String[] {"PracticeAnalysisNotice", "params"})) {
             JsonNode prop = schemas.path(propertyPath[0]).path("properties").path(propertyPath[1]);
             assertThat(prop.path("type").asText())
                     .as("%s.%s type", propertyPath[0], propertyPath[1])
@@ -474,7 +524,7 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         }
 
         List<String> inlineAnswerOneOfPaths = new ArrayList<>();
-        collectInlineAnswerValueOneOf(root, "$", inlineAnswerOneOfPaths);
+        collectInlineSubtypeOneOf(root, "$", ANSWER_VALUE_SUBTYPE_REFS, inlineAnswerOneOfPaths);
         assertThat(inlineAnswerOneOfPaths)
                 .as("No schema may retain undispatched inline AnswerValue oneOf")
                 .isEmpty();
@@ -494,18 +544,64 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         }
     }
 
-    private static void collectInlineAnswerValueOneOf(
-            JsonNode node, String path, List<String> offendingPaths) {
+    private static void assertAiBlockStateUsesDiscriminatorRef(JsonNode root) {
+        JsonNode schemas = root.path("components").path("schemas");
+        JsonNode stateProp = schemas.path("ItemExplanationResponse").path("properties").path("state");
+        assertThat(stateProp.has("oneOf"))
+                .as("ItemExplanationResponse.state must not emit undispatched inline oneOf")
+                .isFalse();
+        assertThat(stateProp.path("$ref").asText())
+                .as("ItemExplanationResponse.state must reference AiBlockStateDto")
+                .isEqualTo(AI_BLOCK_STATE_REF);
+
+        JsonNode postRespSchema = root.path("paths")
+                .path("/api/v1/me/attempts/{attemptId}/ai-explanations/{itemId}")
+                .path("post")
+                .path("responses")
+                .path("200")
+                .path("content")
+                .path("*/*")
+                .path("schema");
+        assertThat(postRespSchema.has("oneOf"))
+                .as("POST ai-explanations/{itemId} 200 response must not emit inline oneOf")
+                .isFalse();
+        assertThat(postRespSchema.path("$ref").asText())
+                .as("POST ai-explanations/{itemId} 200 response must reference AiBlockStateDto")
+                .isEqualTo(AI_BLOCK_STATE_REF);
+
+        List<String> inlineAiStateOneOfPaths = new ArrayList<>();
+        collectInlineSubtypeOneOf(root, "$", AI_BLOCK_STATE_SUBTYPE_REFS, inlineAiStateOneOfPaths);
+        assertThat(inlineAiStateOneOfPaths)
+                .as("No schema may retain undispatched inline AiBlockStateDto oneOf")
+                .isEmpty();
+
+        JsonNode aiBlockState = schemas.path("AiBlockStateDto");
+        assertThat(aiBlockState.path("discriminator").path("propertyName").asText()).isEqualTo("kind");
+        Set<String> mappedRefs = new LinkedHashSet<>();
+        aiBlockState.path("discriminator").path("mapping")
+                .properties()
+                .forEach(entry -> mappedRefs.add(entry.getValue().asText()));
+        assertThat(mappedRefs).containsExactlyInAnyOrderElementsOf(AI_BLOCK_STATE_SUBTYPE_REFS);
+        for (String subtypeRef : AI_BLOCK_STATE_SUBTYPE_REFS) {
+            String subtypeName = subtypeRef.substring(SCHEMA_REF_PREFIX.length());
+            assertThat(schemas.has(subtypeName))
+                    .as("AiBlockStateDto subtype schema %s must remain reachable", subtypeName)
+                    .isTrue();
+        }
+    }
+
+    private static void collectInlineSubtypeOneOf(
+            JsonNode node, String path, Set<String> subtypeRefs, List<String> offendingPaths) {
         if (node.isObject()) {
-            if (isAnswerValueOneOf(node.get("oneOf"))) {
+            if (isSubtypeRefOneOf(node.get("oneOf"), subtypeRefs)) {
                 offendingPaths.add(path);
             }
             node.properties().forEach(entry ->
-                    collectInlineAnswerValueOneOf(
-                            entry.getValue(), path + "." + entry.getKey(), offendingPaths));
+                    collectInlineSubtypeOneOf(
+                            entry.getValue(), path + "." + entry.getKey(), subtypeRefs, offendingPaths));
         } else if (node.isArray()) {
             for (int i = 0; i < node.size(); i++) {
-                collectInlineAnswerValueOneOf(node.get(i), path + "[" + i + "]", offendingPaths);
+                collectInlineSubtypeOneOf(node.get(i), path + "[" + i + "]", subtypeRefs, offendingPaths);
             }
         }
     }
@@ -688,6 +784,11 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         ops.put("/api/v1/me/attempts/{attemptId}/audio/{assetId}/plays/{playId}/resume", List.of("post"));
         ops.put("/api/v1/me/attempts/{attemptId}/result", List.of("get"));
         ops.put("/api/v1/me/attempts/{attemptId}/review", List.of("get"));
+        ops.put("/api/v1/me/ai-outputs/{outputId}/view", List.of("post"));
+        ops.put("/api/v1/me/attempts/{attemptId}/ai-explanations", List.of("get"));
+        ops.put("/api/v1/me/attempts/{attemptId}/ai-explanations/{itemId}", List.of("post"));
+        ops.put("/api/v1/me/practice-analysis", List.of("get"));
+        ops.put("/api/v1/me/practice-analysis/commentary", List.of("get", "post"));
         return ops;
     }
 }

@@ -1,0 +1,1045 @@
+{
+  "analysisRunId" : "01a25ca3-f12e-7ca8-959c-28267579a676",
+  "ruleVersion" : 1,
+  "computedAt" : "2026-12-09T08:00:00Z",
+  "rangeFrom" : "2026-09-10T17:00:00Z",
+  "filters" : {
+    "selectedKindCode" : "HSA",
+    "selectedSubjectItemId" : "00000000-0000-7000-8200-000000000201",
+    "selectedRange" : "D90",
+    "availableKinds" : [ {
+      "code" : "HSA",
+      "nameVi" : "Đánh giá năng lực ĐHQG Hà Nội (HSA)",
+      "nameEn" : "VNU Hanoi Competency Assessment (HSA)",
+      "latestFinishedAt" : "2026-12-08T03:00:00Z"
+    } ],
+    "availableSubjects" : [ {
+      "subjectItemId" : "00000000-0000-7000-8200-000000000201",
+      "code" : "TOAN",
+      "nameVi" : "Toán học",
+      "nameEn" : "Mathematics"
+    }, {
+      "subjectItemId" : "00000000-0000-7000-8200-000000000202",
+      "code" : "VAN",
+      "nameVi" : "Ngữ văn",
+      "nameEn" : "Literature"
+    } ]
+  },
+  "summary" : {
+    "attemptCount" : 4,
+    "countableCount" : 86,
+    "answeredCount" : 75,
+    "correctCount" : 50,
+    "partialCount" : 1,
+    "wrongCount" : 24,
+    "blankCount" : 11,
+    "completionRate" : 0.872093023255814,
+    "accuracyRate" : 0.6666666666666666
+  },
+  "scopeLabel" : {
+    "code" : "NEUTRAL",
+    "sampleQuestions" : 0,
+    "requiredQuestions" : 0,
+    "sampleAttempts" : 0,
+    "requiredAttempts" : 0,
+    "missingQuestions" : 0,
+    "missingAttempts" : 0,
+    "missingStrands" : [ ],
+    "coverageUnknown" : false,
+    "wilsonLower" : 0.5541742602317201,
+    "wilsonUpper" : 0.774570050301659
+  },
+  "crossSubjectPriorityEnabled" : false,
+  "focusItems" : [ {
+    "kind" : "TOPIC",
+    "subjectItemId" : "00000000-0000-7000-8200-000000000201",
+    "subjectCode" : "TOAN",
+    "subjectNameVi" : "Toán học",
+    "subjectNameEn" : "Mathematics",
+    "subjectLabelCode" : "NEUTRAL",
+    "topicItemId" : "00000000-0000-7000-8300-000000000102",
+    "topicCode" : "BAI-CSC",
+    "topicNameVi" : "Cấp số cộng",
+    "topicNameEn" : "Cấp số cộng",
+    "label" : {
+      "code" : "NEEDS_WORK",
+      "sampleQuestions" : 0,
+      "requiredQuestions" : 0,
+      "sampleAttempts" : 0,
+      "requiredAttempts" : 0,
+      "missingQuestions" : 0,
+      "missingAttempts" : 0,
+      "missingStrands" : [ ],
+      "coverageUnknown" : false,
+      "wilsonLower" : 0.2340330227270205,
+      "wilsonUpper" : 0.5926054278250577
+    },
+    "sampleQuestionCount" : 25,
+    "sampleAttemptCount" : 3,
+    "correctCount" : 10,
+    "partialCount" : 0,
+    "wrongCount" : 15,
+    "basisItems" : [ {
+      "itemId" : "3862cee0-0c79-49fd-88c7-2cb8d6ef24e8",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "74cc5490-f3ab-440c-aff3-978be726cb11",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-11-20T02:55:08Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "f0a4afbd-8f92-4454-887c-2f021d644958",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "ab8f648a-c4c4-4f29-983e-8c73ab31adaa",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-11-20T02:55:07Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "6e4a2c14-67d9-4668-b644-4d035a05a6b7",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "fd8f5cf1-67de-4445-a9f2-adf90d55a432",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-11-20T02:55:06Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "88080c50-2e05-4ae2-b4f4-fa454cf754da",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "2df1ce2f-1e3e-474f-8857-a7593142106b",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-11-20T02:55:05Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "b62a63ce-fe79-4b5c-9f7d-76105633b7a8",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "1815de2c-d2be-4d6c-b07a-1d12833f7508",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-11-20T02:55:04Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "637dc7bc-64eb-4da4-95ce-cc72f9f65df9",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "69d079c7-c3eb-4028-bfa9-bcb67b53b501",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-10-18T02:55:07Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "2b398bf4-3ccf-4736-8903-12178a6750e9",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "8e5d1a48-f0df-4126-801d-d7e47855b4ba",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-10-18T02:55:06Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "3948b26d-b99c-49aa-bd9d-5852e260ded1",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "0d1c3b2f-c784-4b4a-9c78-24af29aa3ba7",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-10-18T02:55:05Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "31c2f63f-bc18-42bf-b0f3-8b6be069686a",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "a760bbfb-25b8-47b7-a738-493b1f0e8eb8",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-10-18T02:55:04Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "3403f06a-a638-4250-8bf0-741cfa44fe00",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "7e7f7c9d-080a-47b3-b896-8f1d0c8a8b0f",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-10-18T02:55:03Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "d79e8367-4719-4577-ad45-90a0751ac93d",
+      "attemptId" : "4816d113-ca7d-43b2-a5be-867691461aa2",
+      "questionId" : "1e372b23-43d1-450d-b2d4-3567e6d9976d",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-09-26T02:55:07Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "8b319f7d-adad-4f2e-919f-72839aacdd86",
+      "attemptId" : "4816d113-ca7d-43b2-a5be-867691461aa2",
+      "questionId" : "1b2f10b3-dc7b-4d7e-bec6-c4fea28ad28e",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-09-26T02:55:06Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "591ad792-3370-4c6f-b36c-591c59c433e9",
+      "attemptId" : "4816d113-ca7d-43b2-a5be-867691461aa2",
+      "questionId" : "40cf6919-da8c-4df2-8a62-ed91597769b2",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-09-26T02:55:05Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "2e1048fc-b93a-4097-a94c-425d65025ad0",
+      "attemptId" : "4816d113-ca7d-43b2-a5be-867691461aa2",
+      "questionId" : "01d2eb12-93e6-4b51-af25-0323ff208d95",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-09-26T02:55:04Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "209e4765-6685-458b-a7dc-226f3945fe5f",
+      "attemptId" : "4816d113-ca7d-43b2-a5be-867691461aa2",
+      "questionId" : "f6093193-a764-4681-952e-b3b14c74fd46",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-09-26T02:55:03Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "52b68f00-3865-434b-b00d-2cbada1acc26",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "c0a0b6e7-db6b-422c-9912-ed999ad00104",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:03Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "34f301f9-f3ed-4729-a21d-be9679fcbb2c",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "5893dfe3-9654-4578-96d2-e5acd94a4382",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:02Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "3a89c0a0-a89a-461c-a18f-869ec9fc6aa2",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "f1974881-2afe-4613-bf1c-62d4729f5131",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:01Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "5770b135-612d-4a73-bdfd-ddfac03e7b31",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "f269543a-dad8-4b87-97fd-123b4743b174",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "d7a87ced-d1a4-43e8-972c-20a9a35cf86a",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "bbfc4d80-b7fa-42f8-bdf8-560c0e0cf4f0",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-10-18T02:55:02Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    } ],
+    "suggestions" : {
+      "kind" : "EXAMS",
+      "items" : [ {
+        "entitlementId" : "01a25ca3-ef42-7b6b-b997-c1bd86ec17d1",
+        "examId" : "ed75f339-a51f-42fd-9def-6093fb682202",
+        "title" : "HSA Toán · Cấp số cộng 01",
+        "scope" : "SUBJECT",
+        "remainingAttempts" : 2,
+        "expiresAt" : null,
+        "attemptsTaken" : 0
+      }, {
+        "entitlementId" : "01a25ca3-ef54-7e3c-a5fb-5883951b095e",
+        "examId" : "c1fd53ca-0093-4eed-b347-e45478f2883e",
+        "title" : "HSA Toán · Dãy số 02",
+        "scope" : "SUBJECT",
+        "remainingAttempts" : 1,
+        "expiresAt" : null,
+        "attemptsTaken" : 0
+      }, {
+        "entitlementId" : "01a25ca3-ef6a-77b8-8931-a41efb89b2f5",
+        "examId" : "e34e8d69-d28b-468c-9ce4-5fe469b2a148",
+        "title" : "HSA toàn bài · Đề số 04",
+        "scope" : "FULL",
+        "remainingAttempts" : 1,
+        "expiresAt" : null,
+        "attemptsTaken" : 0
+      } ],
+      "storefrontKind" : null
+    }
+  } ],
+  "strengthItems" : [ {
+    "kind" : "TOPIC",
+    "subjectItemId" : "00000000-0000-7000-8200-000000000201",
+    "subjectCode" : "TOAN",
+    "subjectNameVi" : "Toán học",
+    "subjectNameEn" : "Mathematics",
+    "topicItemId" : "00000000-0000-7000-8300-000000000202",
+    "topicCode" : "BAI-HS",
+    "topicNameVi" : "Hàm số",
+    "topicNameEn" : "Hàm số",
+    "label" : {
+      "code" : "STRENGTH",
+      "sampleQuestions" : 0,
+      "requiredQuestions" : 0,
+      "sampleAttempts" : 0,
+      "requiredAttempts" : 0,
+      "missingQuestions" : 0,
+      "missingAttempts" : 0,
+      "missingStrands" : [ ],
+      "coverageUnknown" : false,
+      "wilsonLower" : 0.7004420590811532,
+      "wilsonUpper" : 0.9583318288209496
+    },
+    "sampleQuestionCount" : 25,
+    "sampleAttemptCount" : 3,
+    "correctCount" : 22
+  } ],
+  "progress" : [ {
+    "attemptId" : "4816d113-ca7d-43b2-a5be-867691461aa2",
+    "examId" : "e3428a73-84bd-44dc-9b20-86ddd47cf8c6",
+    "examName" : "HSA toàn bài · Đề số 01",
+    "attemptScope" : "FULL",
+    "finishedAt" : "2026-09-26T03:00:00Z",
+    "countableCount" : 27,
+    "answeredCount" : 24,
+    "correctCount" : 12,
+    "partialCount" : 0,
+    "wrongCount" : 12,
+    "blankCount" : 3,
+    "completionRate" : 0.8888888888888888,
+    "accuracyRate" : 0.5,
+    "noAnsweredItems" : false,
+    "fullExamScore" : null,
+    "fullExamScaleMax" : null,
+    "milestones" : [ ],
+    "topicMilestones" : [ ]
+  }, {
+    "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+    "examId" : "9e0cebb5-4e82-4b0b-afec-7c00dae2d520",
+    "examName" : "HSA Toán · Luyện tập",
+    "attemptScope" : "SUBJECT",
+    "finishedAt" : "2026-10-18T03:00:00Z",
+    "countableCount" : 27,
+    "answeredCount" : 24,
+    "correctCount" : 16,
+    "partialCount" : 1,
+    "wrongCount" : 7,
+    "blankCount" : 3,
+    "completionRate" : 0.8888888888888888,
+    "accuracyRate" : 0.6666666666666666,
+    "noAnsweredItems" : false,
+    "fullExamScore" : null,
+    "fullExamScaleMax" : null,
+    "milestones" : [ ],
+    "topicMilestones" : [ ]
+  }, {
+    "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+    "examId" : "e3428a73-84bd-44dc-9b20-86ddd47cf8c6",
+    "examName" : "HSA toàn bài · Đề số 01",
+    "attemptScope" : "FULL",
+    "finishedAt" : "2026-11-20T03:00:00Z",
+    "countableCount" : 27,
+    "answeredCount" : 27,
+    "correctCount" : 22,
+    "partialCount" : 0,
+    "wrongCount" : 5,
+    "blankCount" : 0,
+    "completionRate" : 1.0,
+    "accuracyRate" : 0.8148148148148148,
+    "noAnsweredItems" : false,
+    "fullExamScore" : null,
+    "fullExamScaleMax" : null,
+    "milestones" : [ {
+      "targetKind" : "SUBJECT",
+      "targetId" : "00000000-0000-7000-8200-000000000201",
+      "targetCode" : "TOAN",
+      "targetNameVi" : "Toán học",
+      "targetNameEn" : "Mathematics",
+      "fromLabel" : "NOT_ENOUGH",
+      "toLabel" : "NEUTRAL"
+    } ],
+    "topicMilestones" : [ {
+      "targetKind" : "TOPIC",
+      "targetId" : "00000000-0000-7000-8300-000000000102",
+      "targetCode" : "BAI-CSC",
+      "targetNameVi" : "Cấp số cộng",
+      "targetNameEn" : "Cấp số cộng",
+      "fromLabel" : "NOT_ENOUGH",
+      "toLabel" : "NEEDS_WORK"
+    }, {
+      "targetKind" : "TOPIC",
+      "targetId" : "00000000-0000-7000-8300-000000000202",
+      "targetCode" : "BAI-HS",
+      "targetNameVi" : "Hàm số",
+      "targetNameEn" : "Hàm số",
+      "fromLabel" : "NOT_ENOUGH",
+      "toLabel" : "STRENGTH"
+    }, {
+      "targetKind" : "TOPIC",
+      "targetId" : "00000000-0000-7000-8300-000000000302",
+      "targetCode" : "BAI-HH",
+      "targetNameVi" : "Hình học không gian",
+      "targetNameEn" : "Hình học không gian",
+      "fromLabel" : "NOT_ENOUGH",
+      "toLabel" : "NEUTRAL"
+    } ]
+  }, {
+    "attemptId" : "d85bad2a-c623-4cc5-a52a-04db3af87b05",
+    "examId" : "9e0cebb5-4e82-4b0b-afec-7c00dae2d520",
+    "examName" : "HSA Toán · Luyện tập",
+    "attemptScope" : "SUBJECT",
+    "finishedAt" : "2026-12-01T03:00:00Z",
+    "countableCount" : 5,
+    "answeredCount" : 0,
+    "correctCount" : 0,
+    "partialCount" : 0,
+    "wrongCount" : 0,
+    "blankCount" : 5,
+    "completionRate" : 0.0,
+    "accuracyRate" : null,
+    "noAnsweredItems" : true,
+    "fullExamScore" : null,
+    "fullExamScaleMax" : null,
+    "milestones" : [ ],
+    "topicMilestones" : [ ]
+  } ],
+  "fullExamScores" : [ ],
+  "subjectStats" : [ {
+    "subjectItemId" : "00000000-0000-7000-8200-000000000201",
+    "subjectCode" : "TOAN",
+    "subjectNameVi" : "Toán học",
+    "subjectNameEn" : "Mathematics",
+    "mandatory" : true,
+    "practiceStatus" : "PRACTICED",
+    "attemptCount" : 4,
+    "countableCount" : 86,
+    "answeredCount" : 75,
+    "correctCount" : 50,
+    "partialCount" : 1,
+    "wrongCount" : 24,
+    "blankCount" : 11,
+    "completionRate" : 0.872093023255814,
+    "accuracyRate" : 0.6666666666666666,
+    "sampleQuestionCount" : 75,
+    "sampleAttemptCount" : 3,
+    "label" : {
+      "code" : "NEUTRAL",
+      "sampleQuestions" : 0,
+      "requiredQuestions" : 0,
+      "sampleAttempts" : 0,
+      "requiredAttempts" : 0,
+      "missingQuestions" : 0,
+      "missingAttempts" : 0,
+      "missingStrands" : [ ],
+      "coverageUnknown" : false,
+      "wilsonLower" : 0.5541742602317201,
+      "wilsonUpper" : 0.774570050301659
+    },
+    "strands" : [ {
+      "strandKey" : "00000000-0000-7000-8300-000000000101",
+      "name" : "Đại số",
+      "source" : "CHAPTER",
+      "sampleCount" : 25,
+      "requiredCount" : 5,
+      "covered" : true
+    }, {
+      "strandKey" : "00000000-0000-7000-8300-000000000201",
+      "name" : "Giải tích",
+      "source" : "CHAPTER",
+      "sampleCount" : 25,
+      "requiredCount" : 5,
+      "covered" : true
+    }, {
+      "strandKey" : "00000000-0000-7000-8300-000000000301",
+      "name" : "Hình học",
+      "source" : "CHAPTER",
+      "sampleCount" : 25,
+      "requiredCount" : 5,
+      "covered" : true
+    } ]
+  } ],
+  "topicStats" : [ {
+    "topicItemId" : "00000000-0000-7000-8300-000000000102",
+    "topicCode" : "BAI-CSC",
+    "topicNameVi" : "Cấp số cộng",
+    "topicNameEn" : "Cấp số cộng",
+    "chapterItemId" : "00000000-0000-7000-8300-000000000101",
+    "chapterNameVi" : "Đại số",
+    "chapterNameEn" : "Đại số",
+    "attemptCount" : 4,
+    "countableCount" : 32,
+    "answeredCount" : 25,
+    "correctCount" : 10,
+    "partialCount" : 0,
+    "wrongCount" : 15,
+    "blankCount" : 7,
+    "completionRate" : 0.78125,
+    "accuracyRate" : 0.4,
+    "sampleQuestionCount" : 25,
+    "sampleAttemptCount" : 3,
+    "label" : {
+      "code" : "NEEDS_WORK",
+      "sampleQuestions" : 0,
+      "requiredQuestions" : 0,
+      "sampleAttempts" : 0,
+      "requiredAttempts" : 0,
+      "missingQuestions" : 0,
+      "missingAttempts" : 0,
+      "missingStrands" : [ ],
+      "coverageUnknown" : false,
+      "wilsonLower" : 0.2340330227270205,
+      "wilsonUpper" : 0.5926054278250577
+    },
+    "basisItems" : [ {
+      "itemId" : "3862cee0-0c79-49fd-88c7-2cb8d6ef24e8",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "74cc5490-f3ab-440c-aff3-978be726cb11",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-11-20T02:55:08Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "f0a4afbd-8f92-4454-887c-2f021d644958",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "ab8f648a-c4c4-4f29-983e-8c73ab31adaa",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-11-20T02:55:07Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "6e4a2c14-67d9-4668-b644-4d035a05a6b7",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "fd8f5cf1-67de-4445-a9f2-adf90d55a432",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-11-20T02:55:06Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "88080c50-2e05-4ae2-b4f4-fa454cf754da",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "2df1ce2f-1e3e-474f-8857-a7593142106b",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-11-20T02:55:05Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "b62a63ce-fe79-4b5c-9f7d-76105633b7a8",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "1815de2c-d2be-4d6c-b07a-1d12833f7508",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-11-20T02:55:04Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "637dc7bc-64eb-4da4-95ce-cc72f9f65df9",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "69d079c7-c3eb-4028-bfa9-bcb67b53b501",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-10-18T02:55:07Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "2b398bf4-3ccf-4736-8903-12178a6750e9",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "8e5d1a48-f0df-4126-801d-d7e47855b4ba",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-10-18T02:55:06Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "3948b26d-b99c-49aa-bd9d-5852e260ded1",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "0d1c3b2f-c784-4b4a-9c78-24af29aa3ba7",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-10-18T02:55:05Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "31c2f63f-bc18-42bf-b0f3-8b6be069686a",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "a760bbfb-25b8-47b7-a738-493b1f0e8eb8",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-10-18T02:55:04Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "3403f06a-a638-4250-8bf0-741cfa44fe00",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "7e7f7c9d-080a-47b3-b896-8f1d0c8a8b0f",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-10-18T02:55:03Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "d79e8367-4719-4577-ad45-90a0751ac93d",
+      "attemptId" : "4816d113-ca7d-43b2-a5be-867691461aa2",
+      "questionId" : "1e372b23-43d1-450d-b2d4-3567e6d9976d",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-09-26T02:55:07Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "8b319f7d-adad-4f2e-919f-72839aacdd86",
+      "attemptId" : "4816d113-ca7d-43b2-a5be-867691461aa2",
+      "questionId" : "1b2f10b3-dc7b-4d7e-bec6-c4fea28ad28e",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-09-26T02:55:06Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "591ad792-3370-4c6f-b36c-591c59c433e9",
+      "attemptId" : "4816d113-ca7d-43b2-a5be-867691461aa2",
+      "questionId" : "40cf6919-da8c-4df2-8a62-ed91597769b2",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-09-26T02:55:05Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "2e1048fc-b93a-4097-a94c-425d65025ad0",
+      "attemptId" : "4816d113-ca7d-43b2-a5be-867691461aa2",
+      "questionId" : "01d2eb12-93e6-4b51-af25-0323ff208d95",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-09-26T02:55:04Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "209e4765-6685-458b-a7dc-226f3945fe5f",
+      "attemptId" : "4816d113-ca7d-43b2-a5be-867691461aa2",
+      "questionId" : "f6093193-a764-4681-952e-b3b14c74fd46",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-09-26T02:55:03Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "52b68f00-3865-434b-b00d-2cbada1acc26",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "c0a0b6e7-db6b-422c-9912-ed999ad00104",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:03Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "34f301f9-f3ed-4729-a21d-be9679fcbb2c",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "5893dfe3-9654-4578-96d2-e5acd94a4382",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:02Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "3a89c0a0-a89a-461c-a18f-869ec9fc6aa2",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "f1974881-2afe-4613-bf1c-62d4729f5131",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:01Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "5770b135-612d-4a73-bdfd-ddfac03e7b31",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "f269543a-dad8-4b87-97fd-123b4743b174",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "d7a87ced-d1a4-43e8-972c-20a9a35cf86a",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "bbfc4d80-b7fa-42f8-bdf8-560c0e0cf4f0",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-10-18T02:55:02Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    } ]
+  }, {
+    "topicItemId" : "00000000-0000-7000-8300-000000000202",
+    "topicCode" : "BAI-HS",
+    "topicNameVi" : "Hàm số",
+    "topicNameEn" : "Hàm số",
+    "chapterItemId" : "00000000-0000-7000-8300-000000000201",
+    "chapterNameVi" : "Giải tích",
+    "chapterNameEn" : "Giải tích",
+    "attemptCount" : 3,
+    "countableCount" : 27,
+    "answeredCount" : 25,
+    "correctCount" : 22,
+    "partialCount" : 0,
+    "wrongCount" : 3,
+    "blankCount" : 2,
+    "completionRate" : 0.9259259259259259,
+    "accuracyRate" : 0.88,
+    "sampleQuestionCount" : 25,
+    "sampleAttemptCount" : 3,
+    "label" : {
+      "code" : "STRENGTH",
+      "sampleQuestions" : 0,
+      "requiredQuestions" : 0,
+      "sampleAttempts" : 0,
+      "requiredAttempts" : 0,
+      "missingQuestions" : 0,
+      "missingAttempts" : 0,
+      "missingStrands" : [ ],
+      "coverageUnknown" : false,
+      "wilsonLower" : 0.7004420590811532,
+      "wilsonUpper" : 0.9583318288209496
+    },
+    "basisItems" : [ {
+      "itemId" : "834c9d6a-573b-4df5-ba62-3bce338eb04a",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "03a3aeaa-85f5-4c8b-a8db-5efe71f824fb",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-10-18T02:55:16Z",
+      "leafNamesVi" : [ "Đọc đồ thị hàm số" ],
+      "leafNamesEn" : [ "Đọc đồ thị hàm số" ]
+    }, {
+      "itemId" : "fa2fa658-bfd0-4017-ab54-adfa242ee6f6",
+      "attemptId" : "4816d113-ca7d-43b2-a5be-867691461aa2",
+      "questionId" : "242a6973-2cd2-455d-93e5-4cc1c2e2e721",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-09-26T02:55:16Z",
+      "leafNamesVi" : [ "Đọc đồ thị hàm số" ],
+      "leafNamesEn" : [ "Đọc đồ thị hàm số" ]
+    }, {
+      "itemId" : "1728f940-788f-4167-90b4-95b2ab1e6701",
+      "attemptId" : "4816d113-ca7d-43b2-a5be-867691461aa2",
+      "questionId" : "8bb3f72e-de9f-40fe-8f0a-6a9c5d3f0bc6",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-09-26T02:55:15Z",
+      "leafNamesVi" : [ "Đọc đồ thị hàm số" ],
+      "leafNamesEn" : [ "Đọc đồ thị hàm số" ]
+    }, {
+      "itemId" : "80b2600c-7106-4268-9bbd-7d9db4ec7e56",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "7f60493e-7b06-4546-bce9-7a5cd1309647",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:17Z",
+      "leafNamesVi" : [ "Đọc đồ thị hàm số" ],
+      "leafNamesEn" : [ "Đọc đồ thị hàm số" ]
+    }, {
+      "itemId" : "6446fe56-cb61-4073-875f-229126e10d2d",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "37fe1e18-2496-4cf9-8138-338d494c02c6",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:16Z",
+      "leafNamesVi" : [ "Đọc đồ thị hàm số" ],
+      "leafNamesEn" : [ "Đọc đồ thị hàm số" ]
+    }, {
+      "itemId" : "3ae064a4-21ad-4137-bbf8-7b2d20f77928",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "10a9d65a-b2d1-4a1a-a35d-345695f38d03",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:15Z",
+      "leafNamesVi" : [ "Đọc đồ thị hàm số" ],
+      "leafNamesEn" : [ "Đọc đồ thị hàm số" ]
+    }, {
+      "itemId" : "404f2a81-50a1-44f1-844a-1217e7a57e9f",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "b4c41f33-8cce-4ef3-812a-16735e9aa3f1",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:14Z",
+      "leafNamesVi" : [ "Đọc đồ thị hàm số" ],
+      "leafNamesEn" : [ "Đọc đồ thị hàm số" ]
+    }, {
+      "itemId" : "1692ee63-7b98-465e-8117-23d4e06d6dd2",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "f98ee099-5247-416f-8bf8-594d50a16ef7",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:13Z",
+      "leafNamesVi" : [ "Đọc đồ thị hàm số" ],
+      "leafNamesEn" : [ "Đọc đồ thị hàm số" ]
+    }, {
+      "itemId" : "290a64f7-7b83-4656-955f-1119e999361d",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "8719d137-b897-4078-b658-1400ba95de76",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:12Z",
+      "leafNamesVi" : [ "Đọc đồ thị hàm số" ],
+      "leafNamesEn" : [ "Đọc đồ thị hàm số" ]
+    }, {
+      "itemId" : "7b6e510b-36ce-4896-b66c-cc2373b2d7d5",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "3655595d-41b3-4483-8166-34f3104c8aab",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:11Z",
+      "leafNamesVi" : [ "Đọc đồ thị hàm số" ],
+      "leafNamesEn" : [ "Đọc đồ thị hàm số" ]
+    }, {
+      "itemId" : "0760e215-813a-48fd-9d06-3a72330557ef",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "097e6a1d-ab3c-4bca-8d24-2c78e088c86a",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:10Z",
+      "leafNamesVi" : [ "Đọc đồ thị hàm số" ],
+      "leafNamesEn" : [ "Đọc đồ thị hàm số" ]
+    }, {
+      "itemId" : "ea5beeb9-79ee-42b8-9d34-dd5580e04770",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "e282bce7-1257-4862-9d6b-f6db28729da1",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:09Z",
+      "leafNamesVi" : [ "Đọc đồ thị hàm số" ],
+      "leafNamesEn" : [ "Đọc đồ thị hàm số" ]
+    }, {
+      "itemId" : "2ab337ce-0fcc-4b71-873b-2777090c3b4a",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "a5c470a6-d1f9-47b7-b8bd-54f0630762dd",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-10-18T02:55:15Z",
+      "leafNamesVi" : [ "Đọc đồ thị hàm số" ],
+      "leafNamesEn" : [ "Đọc đồ thị hàm số" ]
+    }, {
+      "itemId" : "e591edca-e056-4d51-8225-acef96ccb999",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "c0f4c31a-dce1-4c58-a1d3-05869e0ef8b5",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-10-18T02:55:14Z",
+      "leafNamesVi" : [ "Đọc đồ thị hàm số" ],
+      "leafNamesEn" : [ "Đọc đồ thị hàm số" ]
+    }, {
+      "itemId" : "2d454a0e-cd78-44da-87ea-9038a12b4a19",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "36b1ac52-b5f9-4108-9dbd-f2e3e5d1b83d",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-10-18T02:55:13Z",
+      "leafNamesVi" : [ "Đọc đồ thị hàm số" ],
+      "leafNamesEn" : [ "Đọc đồ thị hàm số" ]
+    }, {
+      "itemId" : "3584adf1-783e-4d34-9cae-f65e5eeba08b",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "39f1a4d7-5bbe-4ad6-b1d6-2ae9419ada8d",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-10-18T02:55:12Z",
+      "leafNamesVi" : [ "Đọc đồ thị hàm số" ],
+      "leafNamesEn" : [ "Đọc đồ thị hàm số" ]
+    }, {
+      "itemId" : "60d6ad31-8cc1-4f6d-b71d-0cfcb40f1e2e",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "a973fb93-f41e-4f4e-bde1-79b659091428",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-10-18T02:55:11Z",
+      "leafNamesVi" : [ "Đọc đồ thị hàm số" ],
+      "leafNamesEn" : [ "Đọc đồ thị hàm số" ]
+    }, {
+      "itemId" : "46bedb70-43fa-425c-b82a-4b715f1056fd",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "49694af5-1eb7-4d15-8ec5-7fffbf38ada3",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-10-18T02:55:10Z",
+      "leafNamesVi" : [ "Đọc đồ thị hàm số" ],
+      "leafNamesEn" : [ "Đọc đồ thị hàm số" ]
+    }, {
+      "itemId" : "7a9cbd3d-e765-4012-b9d4-f302a31ee8d0",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "2b8cbf59-d524-482f-8c10-76fe342aefe2",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-10-18T02:55:09Z",
+      "leafNamesVi" : [ "Đọc đồ thị hàm số" ],
+      "leafNamesEn" : [ "Đọc đồ thị hàm số" ]
+    }, {
+      "itemId" : "6641fa6c-81da-424b-a994-7d3f73d91680",
+      "attemptId" : "4816d113-ca7d-43b2-a5be-867691461aa2",
+      "questionId" : "e1016544-fb48-4d45-a9cc-22f2c6afa4bf",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-09-26T02:55:14Z",
+      "leafNamesVi" : [ "Đọc đồ thị hàm số" ],
+      "leafNamesEn" : [ "Đọc đồ thị hàm số" ]
+    } ]
+  }, {
+    "topicItemId" : "00000000-0000-7000-8300-000000000302",
+    "topicCode" : "BAI-HH",
+    "topicNameVi" : "Hình học không gian",
+    "topicNameEn" : "Hình học không gian",
+    "chapterItemId" : "00000000-0000-7000-8300-000000000301",
+    "chapterNameVi" : "Hình học",
+    "chapterNameEn" : "Hình học",
+    "attemptCount" : 3,
+    "countableCount" : 27,
+    "answeredCount" : 25,
+    "correctCount" : 18,
+    "partialCount" : 1,
+    "wrongCount" : 6,
+    "blankCount" : 2,
+    "completionRate" : 0.9259259259259259,
+    "accuracyRate" : 0.72,
+    "sampleQuestionCount" : 25,
+    "sampleAttemptCount" : 3,
+    "label" : {
+      "code" : "NEUTRAL",
+      "sampleQuestions" : 0,
+      "requiredQuestions" : 0,
+      "sampleAttempts" : 0,
+      "requiredAttempts" : 0,
+      "missingQuestions" : 0,
+      "missingAttempts" : 0,
+      "missingStrands" : [ ],
+      "coverageUnknown" : false,
+      "wilsonLower" : 0.5242339465222645,
+      "wilsonUpper" : 0.8850368637354755
+    },
+    "basisItems" : [ {
+      "itemId" : "9d178d4a-3d4b-4ad3-adbd-ed1cc93f122a",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "93366f07-5479-4fae-a40d-414925b33ebd",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-10-18T02:55:25Z",
+      "leafNamesVi" : [ "Khoảng cách" ],
+      "leafNamesEn" : [ "Khoảng cách" ]
+    }, {
+      "itemId" : "13b1d54c-8a51-4f1d-b898-d81f93efd36f",
+      "attemptId" : "4816d113-ca7d-43b2-a5be-867691461aa2",
+      "questionId" : "ac5c50c3-d4dc-4a21-aadc-c99beec12ee1",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-09-26T02:55:25Z",
+      "leafNamesVi" : [ "Khoảng cách" ],
+      "leafNamesEn" : [ "Khoảng cách" ]
+    }, {
+      "itemId" : "ea7c982b-b4db-42af-ba5f-6df37f51927c",
+      "attemptId" : "4816d113-ca7d-43b2-a5be-867691461aa2",
+      "questionId" : "c30c9256-a165-455f-8ab0-38683e2e110d",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-09-26T02:55:24Z",
+      "leafNamesVi" : [ "Khoảng cách" ],
+      "leafNamesEn" : [ "Khoảng cách" ]
+    }, {
+      "itemId" : "dd92b204-5ce9-4f20-84cf-40f2c37ff7c4",
+      "attemptId" : "4816d113-ca7d-43b2-a5be-867691461aa2",
+      "questionId" : "27b15082-9923-441a-9633-c7e60b7487e4",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-09-26T02:55:23Z",
+      "leafNamesVi" : [ "Khoảng cách" ],
+      "leafNamesEn" : [ "Khoảng cách" ]
+    }, {
+      "itemId" : "3690bea2-f01c-49b4-adb4-3002462c657d",
+      "attemptId" : "4816d113-ca7d-43b2-a5be-867691461aa2",
+      "questionId" : "b867e111-79f3-41c3-8b90-db914808a513",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-09-26T02:55:22Z",
+      "leafNamesVi" : [ "Khoảng cách" ],
+      "leafNamesEn" : [ "Khoảng cách" ]
+    }, {
+      "itemId" : "db71cf54-b690-4567-b2e2-bd2b6008e0e6",
+      "attemptId" : "4816d113-ca7d-43b2-a5be-867691461aa2",
+      "questionId" : "ba22926b-6f66-42fc-8b73-a5e2ef16f216",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-09-26T02:55:21Z",
+      "leafNamesVi" : [ "Khoảng cách" ],
+      "leafNamesEn" : [ "Khoảng cách" ]
+    }, {
+      "itemId" : "130bed2b-aeff-460e-bcc0-f1ad4fd66e3e",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "416134d1-7411-459d-ad30-0fee0e5746e2",
+      "outcome" : "PARTIAL",
+      "answeredAt" : "2026-10-18T02:55:24Z",
+      "leafNamesVi" : [ "Khoảng cách" ],
+      "leafNamesEn" : [ "Khoảng cách" ]
+    }, {
+      "itemId" : "896d9ed5-0688-4eda-a416-38ab9bf4d3b5",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "3314f6c7-0e9c-47f0-a594-66d5f477022e",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:26Z",
+      "leafNamesVi" : [ "Khoảng cách" ],
+      "leafNamesEn" : [ "Khoảng cách" ]
+    }, {
+      "itemId" : "c29aa275-7827-409d-a449-a3c7e66420f6",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "aae2bbd4-4fa1-441d-b2c3-732484f51753",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:25Z",
+      "leafNamesVi" : [ "Khoảng cách" ],
+      "leafNamesEn" : [ "Khoảng cách" ]
+    }, {
+      "itemId" : "145937c9-9abd-4ef3-baa9-d506ecca4144",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "7b32e84a-d750-4450-a374-5c6c357f807a",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:24Z",
+      "leafNamesVi" : [ "Khoảng cách" ],
+      "leafNamesEn" : [ "Khoảng cách" ]
+    }, {
+      "itemId" : "cb4b45f4-de5d-48c2-9362-7ff095dafd7a",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "6ae47bbe-7ba7-48f2-9006-42848a87fcc7",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:23Z",
+      "leafNamesVi" : [ "Khoảng cách" ],
+      "leafNamesEn" : [ "Khoảng cách" ]
+    }, {
+      "itemId" : "94bd7ca6-1e46-4f26-897a-7bfa5524d7fa",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "6e687394-9405-4c11-9b8a-7e27cd3951b1",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:22Z",
+      "leafNamesVi" : [ "Khoảng cách" ],
+      "leafNamesEn" : [ "Khoảng cách" ]
+    }, {
+      "itemId" : "d2d9917d-4602-408d-a5d2-c4ded75c8a25",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "707fe067-ca32-41fe-b227-2f5bc8de6d59",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:21Z",
+      "leafNamesVi" : [ "Khoảng cách" ],
+      "leafNamesEn" : [ "Khoảng cách" ]
+    }, {
+      "itemId" : "6737c84f-b9dd-4ad5-ab18-61214b35abbc",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "0ce93990-4349-4bf8-a87d-0eed55e652db",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:20Z",
+      "leafNamesVi" : [ "Khoảng cách" ],
+      "leafNamesEn" : [ "Khoảng cách" ]
+    }, {
+      "itemId" : "25e75a9f-43f0-49d3-9f97-05f7e550bcea",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "70fd170a-aa43-4625-8c8f-07c80ca8d814",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:19Z",
+      "leafNamesVi" : [ "Khoảng cách" ],
+      "leafNamesEn" : [ "Khoảng cách" ]
+    }, {
+      "itemId" : "e0f8216e-8a14-416b-9282-87de8fa11df1",
+      "attemptId" : "d7c58cb3-1aac-456d-8968-587ab38ad094",
+      "questionId" : "5ed796fc-e87e-47fd-bce0-60e43b59e623",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-11-20T02:55:18Z",
+      "leafNamesVi" : [ "Khoảng cách" ],
+      "leafNamesEn" : [ "Khoảng cách" ]
+    }, {
+      "itemId" : "9b3fdb6d-a605-4e0f-9726-952472b58b8b",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "5166ccc5-0f4c-4831-8b41-b8e904a9ba65",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-10-18T02:55:23Z",
+      "leafNamesVi" : [ "Khoảng cách" ],
+      "leafNamesEn" : [ "Khoảng cách" ]
+    }, {
+      "itemId" : "5488164d-352c-4852-954b-3eab8115919f",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "737d47a1-d3ff-4d25-ad18-70c7b57bfdc1",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-10-18T02:55:22Z",
+      "leafNamesVi" : [ "Khoảng cách" ],
+      "leafNamesEn" : [ "Khoảng cách" ]
+    }, {
+      "itemId" : "9f85f0c7-4f1f-4152-a7c5-e49ea143b2c8",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "92feb9cf-6a2d-4884-8f51-e46146f7b689",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-10-18T02:55:21Z",
+      "leafNamesVi" : [ "Khoảng cách" ],
+      "leafNamesEn" : [ "Khoảng cách" ]
+    }, {
+      "itemId" : "1bd64355-2571-4840-9fc5-442ad548a92b",
+      "attemptId" : "81793818-ac93-49da-986b-99feca6bbf15",
+      "questionId" : "57f0a146-0de6-4cda-be49-103b5ba5e459",
+      "outcome" : "CORRECT",
+      "answeredAt" : "2026-10-18T02:55:20Z",
+      "leafNamesVi" : [ "Khoảng cách" ],
+      "leafNamesEn" : [ "Khoảng cách" ]
+    } ]
+  } ],
+  "notices" : [ ]
+}

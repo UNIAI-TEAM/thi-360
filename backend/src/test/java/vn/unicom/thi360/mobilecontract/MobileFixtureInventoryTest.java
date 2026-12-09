@@ -86,7 +86,8 @@ class MobileFixtureInventoryTest {
                 vn.unicom.thi360.attempt.ResultViewRemovalMatrixIT.Fixtures.SET,
                 MobileProfileFixturesIT.Fixtures.SET,
                 MeAccountDeletionContractIT.Fixtures.SET,
-                TsaMobileContractIT.Fixtures.SET);
+                TsaMobileContractIT.Fixtures.SET,
+                MobileAiFixturesIT.Fixtures.SET);
 
         for (Set<String> set : itSets) {
             for (String file : set) {
@@ -332,6 +333,11 @@ class MobileFixtureInventoryTest {
         m.put("me-email-change", "requestChange");
         m.put("me-account-deletion-check", "checkMyAccountDeletion");
         m.put("me-account-deletion", "deleteMyAccount");
+        m.put("ai-explanations", "listAttemptAiExplanations");
+        m.put("ai-explanation-post", "requestAttemptItemAiExplanation");
+        m.put("ai-output-view", "recordAiOutputView");
+        m.put("practice-analysis", "getPracticeAnalysis");
+        m.put("practice-commentary", "getCommentary");
         return Map.copyOf(m);
     }
 
@@ -614,6 +620,34 @@ class MobileFixtureInventoryTest {
                 "api/attempts-detail-200-tsa.json",
                 "api/attempts-detail-200-hsa.json",
                 "api/attempts-result-200-tsa.json",
-                "api/attempts-result-200-hsa.json");
+                "api/attempts-result-200-hsa.json",
+                // UNI-3138 AI Explanations, Output View, Practice Analysis & Commentary (27)
+                "api/ai-explanations-200-creatable.json",
+                "api/ai-explanations-200-generating.json",
+                "api/ai-explanations-200-failed.json",
+                "api/ai-explanations-200-ready.json",
+                "api/ai-explanations-200-paused.json",
+                "api/ai-explanations-200-paused-with-output.json",
+                "api/ai-explanations-200-no-benefit.json",
+                "api/ai-explanations-200-media-unsupported.json",
+                "api/ai-explanations-200-under-review.json",
+                "api/ai-explanation-post-200.json",
+                "api/ai-explanation-post-403-no-benefit.json",
+                "api/ai-explanation-post-409-media.json",
+                "api/ai-output-view-204.json",
+                "api/practice-analysis-200-exam.json",
+                "api/practice-analysis-200-subject.json",
+                "api/practice-analysis-200-no-attempts.json",
+                "api/practice-analysis-200-partial.json",
+                "api/practice-analysis-200-not-enough.json",
+                "api/practice-commentary-200-ready.json",
+                "api/practice-commentary-200-generating.json",
+                "api/practice-commentary-200-updating.json",
+                "api/practice-commentary-200-outdated-create.json",
+                "api/practice-commentary-200-outdated-none.json",
+                "api/practice-commentary-200-failed.json",
+                "api/practice-commentary-200-failed-with-previous.json",
+                "api/practice-commentary-200-no-benefit.json",
+                "api/practice-commentary-200-paused.json");
     }
 }

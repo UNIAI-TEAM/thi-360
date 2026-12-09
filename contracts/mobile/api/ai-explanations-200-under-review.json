@@ -1,0 +1,23 @@
+{
+  "attemptId" : "01a25c92-1db6-7a46-8398-a6f8fc3988c1",
+  "locale" : "vi",
+  "items" : [ {
+    "itemId" : "01a25c92-1dda-7257-8538-da636cdb163a",
+    "state" : {
+      "kind" : "Ready",
+      "output" : {
+        "id" : "f8c2fc78-dc56-4148-91ab-9d308b63bd47",
+        "createdAt" : "2026-12-09T08:00:00Z",
+        "content" : {
+          "basis" : "Áp dụng công thức tổng cấp số cộng với n = 10.",
+          "outcome" : "CORRECT",
+          "contentConflict" : {
+            "present" : true,
+            "description" : "Lời giải mẫu ghi nhầm kết quả 45 thay vì 55."
+          }
+        },
+        "underReview" : true
+      }
+    }
+  } ]
+}
