@@ -272,9 +272,7 @@ enum QuestionTestFixtures {
         let outcome = (dict["outcome"] as? String).flatMap(QuestionOutcome.init(rawValue:))
         let earned = (dict["earned"] as? NSNumber)?.doubleValue
         let maxPoints = (dict["max"] as? NSNumber)?.doubleValue
-        let showAnswers = dict["showAnswers"] as? Bool ?? true
         let solutionHtml = dict["solutionHtml"] as? String
-        let level: ReviewLevel = showAnswers ? (solutionHtml != nil ? .fullSolution : .scoreAndAnswers) : .scoreOnly
 
         var detail: [String: PartResult] = [:]
         if let rawDetail = dict["gradingDetail"] as? [String: [String: Any]] {
@@ -319,8 +317,6 @@ enum QuestionTestFixtures {
             outcome: outcome,
             earned: earned,
             max: maxPoints,
-            level: level,
-            showAnswers: showAnswers,
             solutionHtml: solutionHtml,
             detail: detail,
             essay: essayDetail,
