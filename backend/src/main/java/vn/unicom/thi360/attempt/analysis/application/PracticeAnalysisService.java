@@ -59,8 +59,8 @@ import vn.unicom.thi360.commerce.spi.EntitlementPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.RequiredGroup;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.VersionKey;
-import vn.unicom.thi360.shared.api.BusinessRuleException;
 import vn.unicom.thi360.shared.api.NotFoundException;
+import vn.unicom.thi360.shared.api.ValidationException;
 
 @Service
 public class PracticeAnalysisService implements PracticeAnalysisPort {
@@ -98,7 +98,7 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
         Map<String, CatalogItemView> examKindsByCode = indexGroupByCode("EXAM");
         List<PracticeAnalysisKindOption> availableKinds = validKinds.stream()
                 .map(row -> {
-                    CatalogItemView item = examKindsByCode.get(row.examKindCode());
+                    CatalogItemView item = examKindsByCode.get(row.examKindCode().trim().toUpperCase(Locale.ROOT));
                     return new PracticeAnalysisKindOption(
                             row.examKindCode(),
                             item != null ? item.nameVi() : row.examKindCode(),
@@ -107,10 +107,17 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
                 })
                 .toList();
 
-        String selectedKind = (kind != null && !kind.isBlank())
+        boolean explicitKind = kind != null && !kind.isBlank();
+        String selectedKind = explicitKind
                 ? kind.trim().toUpperCase(Locale.ROOT)
                 : (validKinds.isEmpty() ? null : validKinds.getFirst().examKindCode());
-        UUID effectiveSubjectId = (kind != null && !kind.isBlank()) ? subjectItemId : null;
+        UUID effectiveSubjectId = explicitKind ? subjectItemId : null;
+
+        if (explicitKind
+                && !examKindsByCode.containsKey(selectedKind)
+                && validKinds.stream().noneMatch(r -> selectedKind.equalsIgnoreCase(r.examKindCode()))) {
+            throw new NotFoundException("EXAM_KIND_NOT_FOUND", null);
+        }
 
         if (selectedKind == null) {
             return new PracticeAnalysisResponse(
@@ -131,10 +138,14 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
                     List.of(new PracticeAnalysisNotice(AnalysisNotice.Code.NO_SCORED_ATTEMPTS.name(), Map.of())));
         }
 
-        var scope = new vn.unicom.thi360.attempt.analysis.domain.AnalysisScope(selectedKind, effectiveSubjectId, range);
-        ComputedRun computed = computeAndPersist(ownerId, scope, now);
+        Map<UUID, SubjectInfo> subjectDir = loadSubjectDirectory();
+        if (effectiveSubjectId != null && !subjectDir.containsKey(effectiveSubjectId)) {
+            throw new NotFoundException("SUBJECT_NOT_FOUND", null);
+        }
 
-        Map<UUID, SubjectInfo> subjectDir = computed.subjectDirectory();
+        var scope = new vn.unicom.thi360.attempt.analysis.domain.AnalysisScope(selectedKind, effectiveSubjectId, range);
+        ComputedRun computed = computeAndPersist(ownerId, scope, now, subjectDir);
+
         Set<UUID> availableSubjectIds = new LinkedHashSet<>();
         for (AttemptFact attempt : computed.allAttemptsForKind()) {
             availableSubjectIds.addAll(attempt.inScopeSubjectItemIds());
@@ -183,7 +194,7 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
                 spiScope.subjectItemId(),
                 AnalysisRange.valueOf(spiScope.range().name()));
         Instant now = Instant.now(clock);
-        ComputedRun computed = computeAndPersist(ownerId, domainScope, now);
+        ComputedRun computed = computeAndPersist(ownerId, domainScope, now, null);
         PracticeAnalysisEngine.AnalysisResult result = computed.result();
 
         boolean hasBenefit = hasStrengthWeaknessBenefit(computed.allAttemptsForKind(), result.reviewableAttemptIds());
@@ -236,7 +247,10 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
             Map<UUID, SubjectInfo> subjectDirectory) {}
 
     private ComputedRun computeAndPersist(
-            UUID ownerId, vn.unicom.thi360.attempt.analysis.domain.AnalysisScope scope, Instant now) {
+            UUID ownerId,
+            vn.unicom.thi360.attempt.analysis.domain.AnalysisScope scope,
+            Instant now,
+            Map<UUID, SubjectInfo> preloadedSubjects) {
         List<AttemptFact> allAttempts = repository.loadValidAttemptsWithItems(ownerId, scope.examKindCode());
 
         Set<UUID> allMapidIds = new LinkedHashSet<>();
@@ -267,7 +281,8 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
         });
 
         List<String> mandatorySubjectCodes = publishedExamPort.mandatorySubjectCodes(scope.examKindCode());
-        Map<UUID, SubjectInfo> subjectDirectory = loadSubjectDirectory();
+        Map<UUID, SubjectInfo> subjectDirectory =
+                preloadedSubjects != null ? preloadedSubjects : loadSubjectDirectory();
 
         PracticeAnalysisEngine.AnalysisResult result = PracticeAnalysisEngine.analyze(
                 ownerId,
@@ -384,7 +399,9 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
     private Map<String, CatalogItemView> indexGroupByCode(String groupCode) {
         Map<String, CatalogItemView> map = new HashMap<>();
         for (CatalogItemView item : catalogLookup.listGroupItems(groupCode)) {
-            map.put(item.code(), item);
+            if (item.code() != null) {
+                map.put(item.code().trim().toUpperCase(Locale.ROOT), item);
+            }
         }
         return map;
     }
@@ -393,7 +410,7 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
         try {
             return AnalysisRange.parseOrDefault(raw);
         } catch (IllegalArgumentException ex) {
-            throw new BusinessRuleException("INVALID_ANALYSIS_RANGE", ex.getMessage());
+            throw new ValidationException("INVALID_ANALYSIS_RANGE", ex.getMessage(), List.of());
         }
     }
 

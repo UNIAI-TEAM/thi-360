@@ -149,13 +149,18 @@ public final class AnalysisFixtures {
                 sectionsJson.append(',');
             }
             String quotasJson = entry.getValue().stream()
-                    .map(q -> """
-                            {"id":"%s","name":"%s","nodeIds":[%s],"count":5,"basis":"QUESTION","enforcement":"%s"}
-                            """.formatted(
-                            UUID.randomUUID(),
-                            escape(q.name()),
-                            q.nodeIds().stream().map(u -> "\"" + u + "\"").collect(Collectors.joining(",")),
-                            q.enforcement()))
+                    .map(q -> {
+                        String enforcementPart = q.enforcement() == null
+                                ? ""
+                                : ",\"enforcement\":\"" + escape(q.enforcement()) + "\"";
+                        return """
+                                {"id":"%s","name":"%s","nodeIds":[%s],"count":5,"basis":"QUESTION"%s}
+                                """.formatted(
+                                UUID.randomUUID(),
+                                escape(q.name()),
+                                q.nodeIds().stream().map(u -> "\"" + u + "\"").collect(Collectors.joining(",")),
+                                enforcementPart);
+                    })
                     .collect(Collectors.joining(","));
             sectionsJson.append("""
                     {"id":"sec-%d","subjectCode":"%s","questionCount":50,"blocks":[],"topicQuotas":[%s]}

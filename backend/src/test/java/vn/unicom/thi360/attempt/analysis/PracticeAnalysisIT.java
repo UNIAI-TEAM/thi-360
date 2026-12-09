@@ -177,7 +177,9 @@ class PracticeAnalysisIT extends AbstractIntegrationTest {
                 AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA Toán 02",
                 Map.of("TOAN", List.of(
                         new TopicQuotaSpec("Đại số", "REQUIRED", Set.of(alg.chapterId())),
-                        new TopicQuotaSpec("Xác suất", "REQUIRED", Set.of(prob.chapterId())))));
+                        // Legacy/omitted enforcement (null) defaults to REQUIRED across exam module
+                        new TopicQuotaSpec("Xác suất", null, Set.of(prob.chapterId())),
+                        new TopicQuotaSpec("Tham khảo", "REFERENCE", Set.of(geo.chapterId())))));
 
         // 3 attempts: 20 alg + 20 geo + 5 prob = 45 distinct questions, 39 correct -> STRENGTH
         List<ItemSpec> a1Items = new ArrayList<>();
@@ -225,6 +227,13 @@ class PracticeAnalysisIT extends AbstractIntegrationTest {
         assertThat(basis.strands()).hasSize(3);
         assertThat(basis.validBasisItems()).hasSize(45);
         assertThat(fixtures.countAnalysisRuns(student)).isEqualTo(1);
+
+        // Whole Exam (subject_item_id IS NULL) also reuses its analysis_run via UNIQUE NULLS NOT DISTINCT
+        String wholeUrl = "/api/v1/me/practice-analysis?kind=HSA&range=D90";
+        JsonNode wholeFirst = getAnalysis(student, wholeUrl);
+        JsonNode wholeSecond = getAnalysis(student, wholeUrl);
+        assertThat(wholeSecond.path("analysisRunId").asText()).isEqualTo(wholeFirst.path("analysisRunId").asText());
+        assertThat(fixtures.countAnalysisRuns(student)).isEqualTo(2);
     }
 
     @Test
@@ -271,18 +280,38 @@ class PracticeAnalysisIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void rejectsAnonymousAndNonLearnerAccounts() throws Exception {
+    void rejectsAnonymousNonLearnerInvalidParamsAndUnknownScope() throws Exception {
         mockMvc.perform(get("/api/v1/me/practice-analysis"))
                 .andExpect(status().isUnauthorized());
 
         UUID manager = AttemptTestFixtures.createManageAccount(jdbc, "ac-mgr");
         try {
             mockMvc.perform(get("/api/v1/me/practice-analysis")
-                            .with(asUser("EXAM.VIEW")))
+                            .with(AttemptTestFixtures.asManageUser(manager, "ac-mgr")))
                     .andExpect(status().isForbidden());
         } finally {
             jdbc.update("DELETE FROM identity.user_account WHERE id = ?", manager);
         }
+
+        // /api/v1/me/** uses AttemptAccessGate.requireLearner() which forbids platform admin (realm MASTER)
+        mockMvc.perform(get("/api/v1/me/practice-analysis")
+                        .with(asPlatformAdmin()))
+                .andExpect(status().isForbidden());
+
+        UUID student = fixtures.createStudent("ac-param-check");
+        mockMvc.perform(get("/api/v1/me/practice-analysis?range=INVALID")
+                        .with(AttemptTestFixtures.asExamUser(student, "learner")))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/v1/me/practice-analysis?kind=NO_SUCH_KIND")
+                        .with(AttemptTestFixtures.asExamUser(student, "learner")))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/api/v1/me/practice-analysis?kind=HSA&subjectItemId=" + UUID.randomUUID())
+                        .with(AttemptTestFixtures.asExamUser(student, "learner")))
+                .andExpect(status().isNotFound());
+
+        assertThat(fixtures.countAnalysisRuns(student)).isZero();
     }
 
     private JsonNode getAnalysis(UUID student, String url) throws Exception {
