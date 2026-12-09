@@ -1,10 +1,10 @@
 {
   "id": "privacy",
   "locale": "en",
-  "version": "2026-12-09",
+  "version": "2026-12-10",
   "status": "published",
-  "contentHash": "e9ff17aedc208cbe46cf7e59b42e0eeb16da3e3ebc344fe767a427ee07dbba73",
-  "effectiveDate": "2026-12-09",
+  "contentHash": "98dab24e0dbfa7355e42ddcb0a08173c019b832e3e0e83437ab4b84091114256",
+  "effectiveDate": "2026-12-10",
   "title": "Information Privacy Policy of thi360.vn",
   "note": "This English version is a translation. If it differs from the Vietnamese version, the Vietnamese version prevails.",
   "blocks": [
@@ -60,14 +60,18 @@
         ],
         [
           "Support",
-          "Communications with the support team via email or phone",
-          "Contacting support"
+          "Issue category, communications with the support team, the related order or attempt code (if the user selects one), evidence files the user chooses to attach (optional; up to 3 PDF, JPEG, or PNG files per submission, each up to 10 MB), time of receipt, submission channel (website, Android, iOS), and app version",
+          "Submitting a support request on the website or in the app; contacting support via email or phone"
         ]
       ]
     },
     {
       "type": "paragraph",
       "text": "thi360.vn does not collect or store card numbers, bank accounts, or payment passwords. Customers enter those details directly on the VNPAY gateway page."
+    },
+    {
+      "type": "paragraph",
+      "text": "When submitting a support request, users should not include passwords, OTP codes, card numbers, or unnecessary personal information in the message or evidence files. If such information is found, thi360.vn blocks viewing and downloading of that content, deletes it securely, and asks the user to resend a redacted version."
     },
     {
       "type": "paragraph",
@@ -78,6 +82,7 @@
       "ordered": false,
       "items": [
         "The camera and photo library are used only when the user chooses to set a profile photo. The app uploads only the photo selected by the user.",
+        "When submitting a support request, users may choose evidence files through the operating system photo picker or file picker. The app uploads only the files the user selected; it does not take photos on its own or read the whole photo library.",
         "Fingerprint and face unlock are processed by the device operating system. The app receives only a success or failure result and never receives or stores biometric data.",
         "The app stores locally on the device: sign-in session (encrypted), answer drafts for in-progress attempts, and language and theme preferences. This data is excluded from device backups and is deleted upon sign-out or uninstalling the app.",
         "The app does not track location, does not read contacts or messages, and does not use user data for advertising."
@@ -99,7 +104,7 @@
         "create and manage accounts, verify email addresses, and recover passwords;",
         "process orders, payments, and exam grants, and resolve transaction complaints;",
         "conduct exam attempts, save answers, score exams, and display results and history;",
-        "provide technical support and send notifications about accounts, orders, and service changes;",
+        "receive, handle, and respond to support requests; provide technical support and send notifications about accounts, orders, and service changes;",
         "detect fraud, protect system security, and improve exam and service quality (in aggregated form not tied to personal identity);",
         "send product information when the user has consented to receive it."
       ]
@@ -116,6 +121,7 @@
         "Account information and exam submissions are retained for as long as the account exists.",
         "When a user self-deletes their account in the app or on the website, the account is closed immediately and full name, email, phone number, and profile photo are removed immediately from the account profile; exam submissions are retained without personal identifiers. System audit logs (which may retain username and email in past entries) are kept for system security and dispute resolution; emails sent to the user are retained for 30 days. Deletion cannot be undone.",
         "When a user requests account deletion via email or phone, thi360.vn completes it within 30 days after verifying the request.",
+        "Support requests submitted on the website or in the app: message content and evidence files are deleted 90 days after receipt; if the request is closed before then, they are deleted 90 days after closing. The request code and handling status are kept for tracking. Files uploaded but never attached to a request are deleted after 24 hours. When a user self-deletes their account, support content and files are deleted immediately. Where needed to resolve a dispute, only the minimum necessary part is preserved, for as long as needed and under the control of an authorized person.",
         "Order, payment, and invoice records are retained for the period required by accounting and tax laws, including after account deletion.",
         "Technical logs are retained for as long as needed for operations and security."
       ]
@@ -129,7 +135,7 @@
       "type": "list",
       "ordered": false,
       "items": [
-        "Authorized personnel of HSA Education Investment and Development Joint Stock Company, within the scope of their duties.",
+        "Authorized personnel of HSA Education Investment and Development Joint Stock Company, within the scope of their duties. Support request content and files can be viewed only by staff assigned to handle that request; users can see only their own support requests.",
         "Contracted service providers working for thi360.vn, receiving only the data required for their work: VNPAY payment gateway (transaction details), server and storage infrastructure providers, email delivery providers, and technical development and operations providers.",
         "Competent state authorities when requested in accordance with applicable law."
       ]
@@ -180,6 +186,7 @@
         "Data transmitted between devices and servers is encrypted (HTTPS).",
         "Passwords are stored in hashed form; app sign-in sessions are stored in the operating system's secure storage.",
         "Staff data access is role-based and logged.",
+        "Evidence files attached to support requests are checked for format and safety before they can be opened or downloaded.",
         "In the event of a personal data breach, thi360.vn notifies affected users and competent authorities in accordance with applicable law."
       ]
     },

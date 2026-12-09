@@ -99,7 +99,7 @@ final class LegalDocumentViewTests: XCTestCase {
 
     func testPublishedShowsEffectiveDate() throws {
         let repo = LegalRepository(bundle: .main)
-        let expectedDates: [LegalId: String] = [.terms: "26/11/2026", .privacy: "09/12/2026"]
+        let expectedDates: [LegalId: String] = [.terms: "26/11/2026", .privacy: "10/12/2026"]
         for id in LegalId.allCases {
             let result = repo.load(id, locale: .vi)
             guard case let .success(doc) = result else {
