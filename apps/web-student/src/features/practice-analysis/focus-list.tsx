@@ -358,6 +358,27 @@ export function FocusList({
         )}
       </div>
 
+      {isSubjectScope && scopeLabel?.code === "NOT_ENOUGH" && focusItems.length > 0 && (
+        <Card
+          padding="md"
+          role="status"
+          className="flex min-w-0 flex-col gap-2 border-info/30 bg-info-bg"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusChip tone={labelTone("NOT_ENOUGH")}>{t("labels.NOT_ENOUGH")}</StatusChip>
+          </div>
+          {missingLines.length > 0 ? (
+            <ul className="flex list-disc flex-col gap-1 pl-5 text-body text-text-secondary">
+              {missingLines.map((entry) => (
+                <li key={entry.key}>{entry.text}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-body text-text-secondary">{t("focus.emptyNotEnough")}</p>
+          )}
+        </Card>
+      )}
+
       {focusItems.length > 0 ? (
         <div className="flex flex-col gap-4">
           {focusItems.map((item, idx) => (

@@ -195,4 +195,47 @@ describe("FocusList · AC-4, AC-6, AC-7", () => {
       ),
     ).toBeInTheDocument();
   });
+
+  it("phạm vi môn chưa đủ độ phủ (AC-43) nhưng đã có chủ đề Cần củng cố → vẫn hiện lý do thiếu mạch của môn bên cạnh thẻ chủ đề", () => {
+    renderWithProviders(
+      <FocusList
+        selectedKind="HSA"
+        selectedRange="D90"
+        isSubjectScope
+        crossSubjectPriorityEnabled={false}
+        focusItems={[FOCUS_TOPIC_IN_NEUTRAL_SUBJECT]}
+        scopeLabel={{
+          code: "NOT_ENOUGH",
+          sampleQuestions: 45,
+          requiredQuestions: 45,
+          sampleAttempts: 3,
+          requiredAttempts: 3,
+          missingQuestions: 0,
+          missingAttempts: 0,
+          missingStrands: [
+            {
+              strandKey: "xs",
+              name: "Xác suất",
+              actualCount: 3,
+              requiredCount: 5,
+              missingCount: 2,
+            },
+          ],
+          coverageUnknown: false,
+        }}
+        hasNotEnoughDataNotice
+        commentaryState={{ kind: "NoBenefit" }}
+        currentHref="/history/analysis?kind=HSA&subject=11111111-1111-4111-8111-111111111101&range=D90"
+      />,
+    );
+
+    const section = screen.getByRole("region", { name: "Nên ôn gì trước?" });
+    expect(within(section).getByText("Chưa đủ dữ liệu")).toBeInTheDocument();
+    expect(
+      within(section).getByText(
+        "Chưa đủ độ phủ để đánh giá cả môn: mạch Xác suất có 3/5 câu, cần thêm 2 câu.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(section).getByRole("heading", { level: 3, name: "Cấp số cộng" })).toBeInTheDocument();
+  });
 });
