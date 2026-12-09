@@ -41,11 +41,6 @@ public class ConnectionProbeTargetResolver {
         return resolve(stored, role == null ? ConnectionRole.MAIN : role, formInputs, requireModel);
     }
 
-    public ResolvedTarget resolveStoredTarget(ConnectionRole role) {
-        StoredAiConfig stored = repository.load();
-        return resolve(stored, role == null ? ConnectionRole.MAIN : role, Map.of(), true);
-    }
-
     public ResolvedTarget resolve(
             StoredAiConfig stored,
             ConnectionRole role,

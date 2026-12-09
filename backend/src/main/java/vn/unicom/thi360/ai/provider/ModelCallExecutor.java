@@ -94,6 +94,7 @@ public class ModelCallExecutor {
         Objects.requireNonNull(usageFeature, "usageFeature must not be null");
         Objects.requireNonNull(target, "target must not be null");
         Objects.requireNonNull(request, "request must not be null");
+        AdapterRegistry.of(target, request);
 
         AudioSeconds audioSeconds = (request instanceof ModelRequest.AudioTranscription audio)
                 ? measureAudio(audio.audioBytes(), audio.mimeType())

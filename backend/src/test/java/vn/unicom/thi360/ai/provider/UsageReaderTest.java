@@ -7,15 +7,25 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.net.URI;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.client.RestClient;
 import vn.unicom.thi360.ai.domain.ApiStyle;
 import vn.unicom.thi360.ai.domain.AudioSeconds;
+import vn.unicom.thi360.ai.domain.CallOutcome;
 import vn.unicom.thi360.ai.domain.CalledApi;
 import vn.unicom.thi360.ai.domain.ModelRequest;
 import vn.unicom.thi360.ai.domain.ProviderKind;
 import vn.unicom.thi360.ai.domain.ResolvedTarget;
 import vn.unicom.thi360.ai.domain.SecretKey;
 import vn.unicom.thi360.ai.domain.Usage;
+import vn.unicom.thi360.ai.support.FakeAiProvider;
 import vn.unicom.thi360.attempt.spi.AudioDurationPort;
 import vn.unicom.thi360.shared.api.ValidationException;
 
@@ -145,5 +155,82 @@ class UsageReaderTest {
         AudioSeconds unreadable = ModelCallExecutor.boundAudioDuration(AudioDurationPort.Duration.UNREADABLE);
         assertThat(unreadable.unreadable()).isTrue();
         assertThat(unreadable.seconds()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void gatewayEnforcesPerCallTimeoutAndClassifiesAsTimeout() throws Exception {
+        String key = "sk-test-timeout-key";
+        try (FakeAiProvider slowProvider = new FakeAiProvider()) {
+            slowProvider.expectKey(key)
+                    .delay(Duration.ofMillis(500))
+                    .chatReply("late", "gpt-6.1-terra", 5, 1);
+
+            RestClientModelGateway gateway = new RestClientModelGateway(
+                    RestClient.builder(), objectMapper, new AiProviderProperties(Duration.ofSeconds(10)));
+            ResolvedTarget target = new ResolvedTarget(
+                    ProviderKind.CUSTOM,
+                    ApiStyle.CHAT_COMPLETIONS,
+                    URI.create(slowProvider.baseUrl()),
+                    new SecretKey(key),
+                    "gpt-6.1-terra");
+
+            CallOutcome outcome = gateway.call(
+                    target,
+                    new ModelRequest.TextPrompt("sys", "ping"),
+                    Duration.ofMillis(120));
+
+            assertThat(outcome).isInstanceOf(CallOutcome.Retryable.class);
+            CallOutcome.Retryable retryable = (CallOutcome.Retryable) outcome;
+            assertThat(retryable.outcome()).isEqualTo("TIMEOUT");
+            assertThat(retryable.providerCode()).isEqualTo("TIMEOUT");
+        }
+    }
+
+    @Test
+    void gatewaySharedHttpClientHandlesConcurrentCallsWithDistinctTimeouts() throws Exception {
+        String key = "sk-test-concurrent-key";
+        try (FakeAiProvider fastProvider = new FakeAiProvider();
+                FakeAiProvider slowProvider = new FakeAiProvider();
+                ExecutorService pool = Executors.newFixedThreadPool(6)) {
+            fastProvider.expectKey(key).chatReply("ok", "gpt-6.1-terra", 10, 2);
+            slowProvider.expectKey(key).delay(Duration.ofMillis(500)).chatReply("late", "gpt-6.1-terra", 10, 2);
+
+            RestClientModelGateway gateway = new RestClientModelGateway(
+                    RestClient.builder(), objectMapper, new AiProviderProperties(Duration.ofSeconds(10)));
+            ResolvedTarget fastTarget = new ResolvedTarget(
+                    ProviderKind.CUSTOM,
+                    ApiStyle.CHAT_COMPLETIONS,
+                    URI.create(fastProvider.baseUrl()),
+                    new SecretKey(key),
+                    "gpt-6.1-terra");
+            ResolvedTarget slowTarget = new ResolvedTarget(
+                    ProviderKind.CUSTOM,
+                    ApiStyle.CHAT_COMPLETIONS,
+                    URI.create(slowProvider.baseUrl()),
+                    new SecretKey(key),
+                    "gpt-6.1-terra");
+
+            List<Callable<CallOutcome>> tasks = new ArrayList<>();
+            for (int i = 0; i < 3; i++) {
+                tasks.add(() -> gateway.call(
+                        fastTarget, new ModelRequest.TextPrompt("sys", "fast"), Duration.ofSeconds(5)));
+                tasks.add(() -> gateway.call(
+                        slowTarget, new ModelRequest.TextPrompt("sys", "slow"), Duration.ofMillis(120)));
+            }
+
+            List<Future<CallOutcome>> futures = pool.invokeAll(tasks);
+            int okCount = 0;
+            int timeoutCount = 0;
+            for (Future<CallOutcome> future : futures) {
+                CallOutcome result = future.get();
+                if (result instanceof CallOutcome.Ok) {
+                    okCount++;
+                } else if (result instanceof CallOutcome.Retryable r && "TIMEOUT".equals(r.outcome())) {
+                    timeoutCount++;
+                }
+            }
+            assertThat(okCount).isEqualTo(3);
+            assertThat(timeoutCount).isEqualTo(3);
+        }
     }
 }
