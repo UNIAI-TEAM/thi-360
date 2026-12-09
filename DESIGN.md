@@ -23,7 +23,7 @@ Màu chủ đạo và màu nhấn đổi theo bộ phối màu đang áp dụng 
 | `primary-100` | `#CDE9FF` (`#00344C`) | Nền nút phụ màu chính, nền hero sáng |
 | `primary-200` | `#A7D5F5` (`#00405B`) | Viền nút viền màu chính |
 | `primary-500` | `#527F9C` | Điểm nhấn trong gradient |
-| `primary-600` | `#386682` (`#6E9BB9`) | Viền thẻ/chip/ô đang chọn, thanh dọc, viền focus, chấm màu (đạt 3:1 với trắng). Không dùng làm chữ hay nền nút có chữ |
+| `primary-600` | `#386682` (`#6E9BB9`) | Viền thẻ/chip/ô đang chọn, thanh dọc, viền focus, chấm màu, đường và thanh số liệu của biểu đồ dashboard quản trị (đạt 3:1 với trắng). Không dùng màu ngoài bảng này (vd. tím) cho biểu đồ. Không dùng làm chữ hay nền nút có chữ |
 | `primary-700` | `#1F506B` (`#8CB9D8`) | Chữ màu chính dưới 14px trên nền trắng |
 | `primary-800` | `#003B55` (`#8CB9D8`) | Đầu tối của gradient, chữ trên nền màu chính nhạt |
 | `primary-900` | `#00293C` (`#A7D5F5`) | Tiêu đề lớn trên nền sáng |

@@ -1,5 +1,5 @@
 .board {
-  --dashboard-series: var(--color-violet-600, var(--color-primary-text));
+  --dashboard-series: var(--color-primary-600);
   --dashboard-comparison: var(--color-info);
   display: grid;
   min-width: 0;
