@@ -165,7 +165,7 @@ class AiTaskRealGatewayIT extends AbstractIntegrationTest {
                     .extracting(FakeAiProvider.RecordedRequest::path)
                     .containsExactly("/v1/speech-to-text");
             assertThat(elevenLabs.lastRequest().elevenLabsKey()).isEqualTo(elevenKey);
-            assertThat(elevenLabs.lastRequest().body())
+            assertThat(elevenLabs.lastRequest().bodyAsText())
                     .contains("filename=\"audio.mp3\"")
                     .doesNotContain("internal-storage")
                     .doesNotContain("hsa-2026-secret-q42");
