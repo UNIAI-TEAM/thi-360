@@ -19,6 +19,7 @@ import vn.unicom.thi360.ai.domain.MediaTexts;
 import vn.unicom.thi360.ai.domain.ModelRequest;
 import vn.unicom.thi360.ai.domain.TaskRow;
 import vn.unicom.thi360.ai.infrastructure.AiMediaTextRepository;
+import vn.unicom.thi360.ai.provider.ModelCallExecutor;
 import vn.unicom.thi360.attempt.spi.AudioDurationPort;
 import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort;
 import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort.AssetContent;
@@ -138,8 +139,8 @@ public class MediaStepCoordinator {
             return new MediaStepPayload.Ready(assetId, digest, kind, request, null);
         }
 
-        AudioDurationPort.Duration duration = audioDurationPort.read(asset.content(), asset.mime());
-        AudioSeconds audioSeconds = new AudioSeconds(duration.seconds(), !duration.readable());
+        AudioSeconds audioSeconds = ModelCallExecutor.boundAudioDuration(
+                audioDurationPort.read(asset.content(), asset.mime()));
         ModelRequest request = new ModelRequest.AudioTranscription(
                 asset.content(),
                 asset.mime(),
