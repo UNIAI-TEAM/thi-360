@@ -2014,17 +2014,6 @@
   },
   "workspace": {
     "skip": "Skip to content",
-    "trend": {
-      "title": "Score by attempt",
-      "exam": "Choose an exam to compare",
-      "option": "<examContent>{exam}</examContent> · V{version} · Out of {max}",
-      "up": "{delta} points higher than the previous listed attempt.",
-      "down": "{delta} points lower than the previous listed attempt.",
-      "equal": "Unchanged from the previous listed attempt.",
-      "first": "One comparable attempt on this page.",
-      "scope": "Scored attempts on this page: {count} · Same exam and scale",
-      "point": "Attempt {attempt}: {score} out of {max}"
-    },
     "orders": {
       "ledger": "Transaction ledger",
       "filter": "Filter by order status",

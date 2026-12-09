@@ -72,7 +72,6 @@ import {
   type HistoryFilterState,
 } from "./history-query";
 
-import { ScoreTrend } from "./score-trend";
 
 const ALL_SENTINEL = "ALL";
 const HISTORY_CARD_BREAKPOINT = 760;
@@ -407,7 +406,6 @@ export function AttemptHistoryView({
 
         {isStudent && (
           <>
-            {showItems && !historyQuery.isPlaceholderData && <ScoreTrend items={items} />}
             <section
               aria-label={t("filters.label")}
               className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 sm:p-5"
@@ -908,19 +906,21 @@ export function AttemptHistoryView({
                                   {t(`states.${statusInfo.key}`)}
                                 </StatusChip>
                               </td>
-                              <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                                {item.action !== "CONTINUE" && item.attemptId && <SupportEntry kind="ATTEMPT" id={item.attemptId} from={`/history?${searchParamsKey}#support-${item.attemptId}`} />}
-                                <Button
-                                  asChild
-                                  variant={item.action === "CONTINUE" ? "exam" : "secondary"}
-                                  className="h-11"
-                                >
-                                  <Link href={href}>
-                                    {item.action === "CONTINUE"
-                                      ? t("actions.continue")
-                                      : t("actions.viewResult")}
-                                  </Link>
-                                </Button>
+                              <td className="px-4 py-3.5 whitespace-nowrap">
+                                <div className="flex items-center justify-end gap-3">
+                                  {item.action !== "CONTINUE" && item.attemptId && <SupportEntry kind="ATTEMPT" id={item.attemptId} from={`/history?${searchParamsKey}#support-${item.attemptId}`} />}
+                                  <Button
+                                    asChild
+                                    variant={item.action === "CONTINUE" ? "exam" : "secondary"}
+                                    className="h-11"
+                                  >
+                                    <Link href={href}>
+                                      {item.action === "CONTINUE"
+                                        ? t("actions.continue")
+                                        : t("actions.viewResult")}
+                                    </Link>
+                                  </Button>
+                                </div>
                               </td>
                             </tr>
                           );

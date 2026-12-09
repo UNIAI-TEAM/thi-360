@@ -2014,17 +2014,6 @@
   },
   "workspace": {
     "skip": "Đến nội dung",
-    "trend": {
-      "title": "Điểm theo lượt",
-      "exam": "Chọn bài để so điểm",
-      "option": "<examContent>{exam}</examContent> · V{version} · Thang {max}",
-      "up": "Tăng {delta} điểm so với lượt trước trong danh sách.",
-      "down": "Giảm {delta} điểm so với lượt trước trong danh sách.",
-      "equal": "Điểm bằng lượt trước trong danh sách.",
-      "first": "Chỉ có một lượt cùng thang điểm trên trang này.",
-      "scope": "{count} lượt đã chấm trên trang này · Cùng bài và thang điểm",
-      "point": "Lượt {attempt}: {score}/{max} điểm"
-    },
     "orders": {
       "ledger": "Sổ giao dịch",
       "filter": "Lọc theo trạng thái đơn",
