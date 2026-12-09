@@ -1,3 +1,4 @@
+import os
 import Foundation
 import SwiftUI
 import UIKit
@@ -208,7 +209,110 @@ final class ReviewAiTests: XCTestCase {
             sinkAfter.nodes["review.ai.panel.\(itemId).noBenefitTitle"]?.label,
             "Chưa có quyền dùng AI"
         )
+        XCTAssertNil(sinkAfter.nodes["review.ai.button.\(itemId)"], "NoBenefit after 403 must not render an AI explanation button")
         XCTAssertNil(sinkAfter.nodes["review.ai.panel.\(itemId).retryButton"])
+    }
+
+    func testPausedRendersInlineNoticeWithoutToggleOrCreateButton() throws {
+        let attemptId = "att-paused"
+        let itemId = "item-paused"
+        let model = try makeSingleQuestionModel(attemptId: attemptId, itemId: itemId)
+        let (vm, _) = try makeStack(attemptId: attemptId)
+        vm.setModelForTesting(model)
+        vm.setAiStatesForTesting([itemId: .paused])
+
+        let (window, _, sink, _) = ResultViewTestHelper.host(
+            ReviewView(
+                viewModel: vm,
+                locale: .vi,
+                onBackToResult: {},
+                onGoMyExams: {},
+                onGoHistory: {},
+                autoLoadOnAppear: false
+            ),
+            size: CGSize(width: 390, height: 1100)
+        )
+        defer { window.isHidden = true }
+
+        XCTAssertNil(sink.nodes["review.ai.button.\(itemId)"], "Paused without output must not show AI explanation button")
+        XCTAssertNil(sink.nodes["review.ai.panel.\(itemId).createButton"])
+        XCTAssertEqual(sink.nodes["review.ai.panel.\(itemId).pausedTitle"]?.label, "Tính năng AI tạm ngưng")
+    }
+
+    func testCreatableToggleSendsSinglePostTransitionsImmediatelyAndRecoversTransientPollError() async throws {
+        let attemptId = "01a25c92-1831-732c-aade-b613509c1d8a"
+        let itemId = "01a25c92-1882-774f-b2de-c031ce8a7bfb"
+        let outputId = "f4dba1ba-850f-48e6-9a04-0565dd1e6c6f"
+        let post200 = try ContractFixtureLoader.loadApiFixture("ai-explanation-post-200.json")
+        let readyData = try ContractFixtureLoader.loadApiFixture("ai-explanations-200-ready.json")
+        let getPath = "/api/v1/me/attempts/\(attemptId)/ai-explanations"
+        let postPath = "/api/v1/me/attempts/\(attemptId)/ai-explanations/\(itemId)"
+        let viewPath = "/api/v1/me/ai-outputs/\(outputId)/view"
+
+        let pollCounter = OSAllocatedUnfairLock(initialState: 0)
+        let (vm, transport) = try makeStack(attemptId: attemptId) { transport in
+            transport.registerJSON(method: .post, path: postPath, statusCode: 200, data: post200)
+            transport.registerEmpty(method: .post, path: viewPath, statusCode: 204)
+            transport.register(method: .get, path: getPath) { _ in
+                let call = pollCounter.withLock { count -> Int in
+                    count += 1
+                    return count
+                }
+                if call == 1 {
+                    throw URLError(.timedOut)
+                }
+                return ContractFakeTransport.jsonResponse(statusCode: 200, data: readyData)
+            }
+        }
+        let model = try makeSingleQuestionModel(attemptId: attemptId, itemId: itemId)
+        vm.setModelForTesting(model)
+        vm.setAiStatesForTesting([itemId: .creatable])
+
+        vm.toggleAiExplanation(for: itemId)
+        XCTAssertEqual(vm.aiState(for: itemId), .generating(previous: nil))
+
+        // Rapid collapse + re-open while POST is in flight must not enqueue a second POST.
+        vm.toggleAiExplanation(for: itemId)
+        vm.toggleAiExplanation(for: itemId)
+
+        for _ in 0..<40 {
+            if case .ready = vm.aiState(for: itemId) { break }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+
+        XCTAssertEqual(transport.callCount(method: .post, path: postPath), 1)
+        guard case let .ready(output) = vm.aiState(for: itemId) else {
+            return XCTFail("Expected polling to recover after transient error and reach .ready")
+        }
+        XCTAssertEqual(output.id, outputId)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(transport.callCount(method: .post, path: viewPath), 1)
+    }
+
+    func testExplanationNeverRetainsPreviousOutputOnGeneratingOrFailed() {
+        let oldOutput = AiOutput(
+            id: "f4dba1ba-850f-48e6-9a04-0565dd1e6c6f",
+            createdAt: nil,
+            createdAtRaw: "2026-12-09T08:00:00Z",
+            content: AiExplanationContent(outcome: .wrong, whyCorrect: "Cũ"),
+            underReview: false
+        )
+        XCTAssertEqual(
+            ReviewAiDisplayPolicy.normalizeExplanationState(.generating(previous: oldOutput)),
+            .generating(previous: nil)
+        )
+        XCTAssertEqual(
+            ReviewAiDisplayPolicy.normalizeExplanationState(.failed(failure: .timeout, previous: oldOutput)),
+            .failed(failure: .timeout, previous: nil)
+        )
+        XCTAssertEqual(
+            ReviewAiDisplayPolicy.normalizeExplanationState(.outdated(previous: oldOutput, refresh: .create)),
+            .creatable
+        )
+        XCTAssertEqual(
+            ReviewAiDisplayPolicy.normalizeExplanationState(.outdated(previous: oldOutput, refresh: .none)),
+            .paused
+        )
     }
 
     func testQuestionSetEssayAndMediaUnsupportedRulesMatchWeb() throws {

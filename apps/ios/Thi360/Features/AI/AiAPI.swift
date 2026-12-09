@@ -5,7 +5,6 @@ struct AttemptExplanationsPayload: Equatable, Sendable {
     let attemptId: String
     let locale: String
     let statesByItemId: [String: AiBlockState<AiExplanationContent>]
-    let orderedItemIds: [String]
 }
 
 enum AiRequestError: Error, Equatable, Sendable {
@@ -40,10 +39,6 @@ final class AiAPI: AiAPIClient, Sendable {
         self.client = apiClient.authenticatedClient
     }
 
-    init(client: Client) {
-        self.client = client
-    }
-
     func listAttemptExplanations(attemptId: String) async throws -> AttemptExplanationsPayload {
         do {
             let output = try await client.listAttemptAiExplanations(path: .init(attemptId: attemptId))
@@ -55,17 +50,13 @@ final class AiAPI: AiAPIClient, Sendable {
                 )
                 var statesByItemId: [String: AiBlockState<AiExplanationContent>] = [:]
                 statesByItemId.reserveCapacity(wire.items.count)
-                var orderedIds: [String] = []
-                orderedIds.reserveCapacity(wire.items.count)
                 for item in wire.items {
                     statesByItemId[item.itemId] = item.state
-                    orderedIds.append(item.itemId)
                 }
                 return AttemptExplanationsPayload(
                     attemptId: wire.attemptId,
                     locale: wire.locale,
-                    statesByItemId: statesByItemId,
-                    orderedItemIds: orderedIds
+                    statesByItemId: statesByItemId
                 )
             case let .forbidden(response):
                 throw Self.mapApiError(statusCode: 403, dto: try response.body.json)

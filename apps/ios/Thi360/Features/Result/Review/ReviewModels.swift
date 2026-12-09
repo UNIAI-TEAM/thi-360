@@ -115,6 +115,12 @@ struct ReviewPaletteSummary: Equatable, Hashable, Sendable {
     let blank: Int
 }
 
+enum ReviewAiPresentation: Equatable, Sendable {
+    case hidden
+    case inlineCard(showNoBenefitCard: Bool)
+    case expandableButton
+}
+
 enum ReviewAiDisplayPolicy {
     static func supportsExplanation(item: QuestionItem, outcome: QuestionOutcome?) -> Bool {
         if outcome == .pendingReview {
@@ -128,18 +134,35 @@ enum ReviewAiDisplayPolicy {
         }
     }
 
-    static func showsButton(
+    static func presentation(
         for state: AiBlockState<AiExplanationContent>?,
         rejectedNoBenefitCode: String?
-    ) -> Bool {
-        guard let state else { return false }
+    ) -> ReviewAiPresentation {
+        guard let state else { return .hidden }
         switch state {
         case .hidden, .mediaUnsupported:
-            return false
+            return .hidden
         case .noBenefit:
-            return rejectedNoBenefitCode != nil
-        case .creatable, .generating, .failed, .ready, .outdated, .paused, .notEnoughData:
-            return true
+            return rejectedNoBenefitCode != nil ? .inlineCard(showNoBenefitCard: true) : .hidden
+        case .paused, .notEnoughData:
+            return .inlineCard(showNoBenefitCard: false)
+        case .creatable, .generating, .failed, .ready, .outdated:
+            return .expandableButton
+        }
+    }
+
+    static func normalizeExplanationState(
+        _ state: AiBlockState<AiExplanationContent>
+    ) -> AiBlockState<AiExplanationContent> {
+        switch state {
+        case .generating:
+            return .generating(previous: nil)
+        case let .failed(failure, _):
+            return .failed(failure: failure, previous: nil)
+        case let .outdated(_, refresh):
+            return refresh == .create ? .creatable : .paused
+        case .hidden, .creatable, .ready, .paused, .noBenefit, .mediaUnsupported, .notEnoughData:
+            return state
         }
     }
 }

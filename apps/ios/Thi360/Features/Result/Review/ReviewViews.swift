@@ -68,6 +68,9 @@ struct ReviewView: View {
                 viewModel.onAppear()
             }
         }
+        .onChange(of: locale) { _, _ in
+            viewModel.handleLocaleChanged()
+        }
         .onDisappear {
             viewModel.onDisappear(shouldPurgeAssets: shouldPurgeAssetsOnDisappear())
         }
@@ -1020,89 +1023,93 @@ struct ReviewView: View {
             return children.map(\.displayNo)
         }()
 
-        return VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(captionText)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(palette.primaryTextColor)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("question.\(group.item.id).passageCaption")
+        return Group {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(captionText)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.primaryTextColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("question.\(group.item.id).passageCaption")
 
-                if let stem = group.item.stem, !stem.isEmpty {
-                    QuestionRichText(
-                        document: RichHTMLParser.parse(stem),
-                        assets: viewModel.assetSource,
-                        mode: group.mode.richContentMode,
-                        locale: locale,
-                        fixedWidth: passageWidth
-                    )
-                }
-
-                if !passage.isEmpty {
-                    QuestionRichText(
-                        document: RichHTMLParser.parse(passage),
-                        assets: viewModel.assetSource,
-                        mode: group.mode.richContentMode,
-                        blankNumbers: effectiveBlankNumbers,
-                        locale: locale,
-                        fixedWidth: passageWidth
-                    )
-                    .accessibilityIdentifier("question.\(group.item.id).passageBody")
-                }
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(palette.bgSubtleColor)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(palette.borderColor, lineWidth: 1)
-            )
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("question.\(group.item.id).passageCard")
-
-            VStack(alignment: .leading, spacing: 20) {
-                ForEach(children) { child in
-                    let childReview = group.mode.reviewData?.childReview(for: child.id) ?? ItemReview()
-                    VStack(alignment: .leading, spacing: 12) {
-                        QuestionView(
-                            item: child,
-                            answer: group.childAnswers[child.id],
-                            answers: group.childAnswers,
-                            mode: .review(childReview),
+                    if let stem = group.item.stem, !stem.isEmpty {
+                        QuestionRichText(
+                            document: RichHTMLParser.parse(stem),
                             assets: viewModel.assetSource,
+                            mode: group.mode.richContentMode,
                             locale: locale,
-                            fixedWidth: cardInnerWidth
-                        )
-                        .environment(\.horizontalSizeClass, .compact)
-
-                        reviewAiExplanationSection(
-                            for: child,
-                            outcome: childReview.outcome,
-                            availableWidth: cardInnerWidth
+                            fixedWidth: passageWidth
                         )
                     }
-                    .id(child.id)
+
+                    if !passage.isEmpty {
+                        QuestionRichText(
+                            document: RichHTMLParser.parse(passage),
+                            assets: viewModel.assetSource,
+                            mode: group.mode.richContentMode,
+                            blankNumbers: effectiveBlankNumbers,
+                            locale: locale,
+                            fixedWidth: passageWidth
+                        )
+                        .accessibilityIdentifier("question.\(group.item.id).passageBody")
+                    }
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(palette.bgSubtleColor)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(palette.borderColor, lineWidth: 1)
+                )
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("question.\(group.item.id).passageCard")
+
+                VStack(alignment: .leading, spacing: 20) {
+                    ForEach(children) { child in
+                        let childReview = group.mode.reviewData?.childReview(for: child.id) ?? ItemReview()
+                        VStack(alignment: .leading, spacing: 12) {
+                            QuestionView(
+                                item: child,
+                                answer: group.childAnswers[child.id],
+                                answers: group.childAnswers,
+                                mode: .review(childReview),
+                                assets: viewModel.assetSource,
+                                locale: locale,
+                                fixedWidth: cardInnerWidth
+                            )
+                            .environment(\.horizontalSizeClass, .compact)
+
+                            reviewAiExplanationSection(
+                                for: child,
+                                outcome: childReview.outcome,
+                                availableWidth: cardInnerWidth
+                            )
+                        }
+                        .id(child.id)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if let solutionHtml = group.mode.reviewData?.visibleSolutionHtml {
+                    SolutionBlockView(
+                        html: solutionHtml,
+                        assets: viewModel.assetSource,
+                        formulaEngine: SwaTexFormulaEngine.shared,
+                        locale: locale,
+                        fixedWidth: max(cardInnerWidth - 32, 80)
+                    )
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-
-            if let solutionHtml = group.mode.reviewData?.visibleSolutionHtml {
-                SolutionBlockView(
-                    html: solutionHtml,
-                    assets: viewModel.assetSource,
-                    formulaEngine: SwaTexFormulaEngine.shared,
-                    locale: locale,
-                    fixedWidth: max(cardInnerWidth - 32, 80)
-                )
-            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("question.\(group.item.id).setCompact")
+            .questionProbe(id: "question.\(group.item.id).setCompact", label: captionText)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("question.\(group.item.id).setContainer")
-        .questionProbe(id: "question.\(group.item.id).setCompact", label: captionText)
     }
 
     @ViewBuilder
@@ -1113,15 +1120,16 @@ struct ReviewView: View {
     ) -> some View {
         let state = viewModel.aiState(for: item.id)
         let rejectedCode = viewModel.noBenefitErrorCode(for: item.id)
+        let presentation = ReviewAiDisplayPolicy.presentation(
+            for: state,
+            rejectedNoBenefitCode: rejectedCode
+        )
 
         if ReviewAiDisplayPolicy.supportsExplanation(item: item, outcome: outcome),
-           let state,
-           ReviewAiDisplayPolicy.showsButton(for: state, rejectedNoBenefitCode: rejectedCode)
+           let state
         {
-            let isExpanded = viewModel.isAiExpanded(for: item.id)
-            let buttonLabel = AiStrings.text("ai.explanation.button", locale: locale)
-            let buttonId = "review.ai.button.\(item.id)"
             let panelId = "review.ai.panel.\(item.id)"
+            let title = AiStrings.text("ai.explanation.title", locale: locale)
             let reportHandler: (UUID) -> Void = { outputId in
                 if let onReportAi {
                     onReportAi(outputId)
@@ -1130,110 +1138,137 @@ struct ReviewView: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 10) {
-                Button {
-                    Motion.withAnimation(reduceMotion: reduceMotion, Motion.smooth) {
-                        viewModel.toggleAiExplanation(for: item.id)
-                    }
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "sparkles")
-                            .font(.subheadline.weight(.semibold))
-                            .accessibilityHidden(true)
-                        Text(buttonLabel)
-                            .font(.subheadline.weight(.semibold))
-                        Spacer(minLength: 4)
-                        AnimatedChevron(
-                            isExpanded: isExpanded,
-                            color: palette.primaryTextColor
-                        )
-                    }
-                    .foregroundStyle(palette.primaryTextColor)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 44)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(palette.primaryContainerColor)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(palette.primaryTextColor.opacity(0.35), lineWidth: 1)
-                    )
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.pressScale)
-                .accessibilityLabel(buttonLabel)
-                .accessibilityValue(isExpanded ? "expanded" : "collapsed")
-                .accessibilityIdentifier(buttonId)
-                .resultProbe(
-                    id: buttonId,
-                    label: buttonLabel,
-                    value: isExpanded ? "expanded" : "collapsed",
-                    isButton: true,
-                    isEnabled: true,
-                    isSelected: isExpanded,
-                    action: { viewModel.toggleAiExplanation(for: item.id) }
-                )
+            switch presentation {
+            case .hidden:
+                EmptyView()
 
-                if isExpanded {
-                    let collapseLabel = AiStrings.text("ai.explanation.collapse", locale: locale)
-                    AiBlockView(
-                        state: state,
-                        title: AiStrings.text("ai.explanation.title", locale: locale),
+            case let .inlineCard(showNoBenefitCard):
+                AiBlockView(
+                    state: state,
+                    title: title,
+                    locale: locale,
+                    isOpen: true,
+                    showNoBenefitCard: showNoBenefitCard,
+                    probePrefix: panelId,
+                    onReport: reportHandler
+                ) { output in
+                    AiExplanationContentView(
+                        content: output.content,
                         locale: locale,
-                        isOpen: true,
-                        showNoBenefitCard: rejectedCode != nil,
-                        probePrefix: panelId,
-                        onCreate: {
-                            Task { await viewModel.requestAiExplanation(for: item.id) }
-                        },
-                        onRetry: rejectedCode == nil ? {
-                            viewModel.retryAiExplanation(for: item.id)
-                        } : nil,
-                        onOpen: { outputId in
-                            viewModel.recordAiOutputViewIfNeeded(outputId: outputId)
-                        },
-                        onReport: reportHandler,
-                        headerAction: {
-                            Button {
-                                Motion.withAnimation(reduceMotion: reduceMotion, Motion.smooth) {
-                                    viewModel.collapseAiExplanation(for: item.id)
-                                }
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "chevron.up")
-                                        .font(.caption.weight(.semibold))
-                                        .accessibilityHidden(true)
-                                    Text(collapseLabel)
-                                        .font(.caption.weight(.semibold))
-                                }
-                                .foregroundStyle(palette.textSecondaryColor)
-                                .padding(.horizontal, 10)
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(collapseLabel)
-                            .accessibilityIdentifier("\(panelId).collapseButton")
-                            .resultProbe(
-                                id: "\(panelId).collapseButton",
-                                label: collapseLabel,
-                                isButton: true,
-                                isEnabled: true,
-                                action: { viewModel.collapseAiExplanation(for: item.id) }
+                        fixedWidth: max(availableWidth - 28, 180)
+                    )
+                }
+
+            case .expandableButton:
+                let isExpanded = viewModel.isAiExpanded(for: item.id)
+                let buttonLabel = AiStrings.text("ai.explanation.button", locale: locale)
+                let buttonId = "review.ai.button.\(item.id)"
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Button {
+                        Motion.withAnimation(reduceMotion: reduceMotion, Motion.smooth) {
+                            viewModel.toggleAiExplanation(for: item.id)
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "sparkles")
+                                .font(.subheadline.weight(.semibold))
+                                .accessibilityHidden(true)
+                            Text(buttonLabel)
+                                .font(.subheadline.weight(.semibold))
+                            Spacer(minLength: 4)
+                            AnimatedChevron(
+                                isExpanded: isExpanded,
+                                color: palette.primaryTextColor
                             )
                         }
-                    ) { output in
-                        AiExplanationContentView(
-                            content: output.content,
-                            locale: locale,
-                            fixedWidth: max(availableWidth - 28, 180)
+                        .foregroundStyle(palette.primaryTextColor)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 44)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(palette.primaryContainerColor)
                         )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(palette.primaryTextColor.opacity(0.35), lineWidth: 1)
+                        )
+                        .contentShape(Rectangle())
                     }
-                    .transition(Motion.expandTransition(reduceMotion: reduceMotion))
+                    .buttonStyle(.pressScale)
+                    .accessibilityLabel(buttonLabel)
+                    .accessibilityValue(isExpanded ? "expanded" : "collapsed")
+                    .accessibilityIdentifier(buttonId)
+                    .resultProbe(
+                        id: buttonId,
+                        label: buttonLabel,
+                        value: isExpanded ? "expanded" : "collapsed",
+                        isButton: true,
+                        isEnabled: true,
+                        isSelected: isExpanded,
+                        action: { viewModel.toggleAiExplanation(for: item.id) }
+                    )
+
+                    if isExpanded {
+                        let collapseLabel = AiStrings.text("ai.explanation.collapse", locale: locale)
+                        AiBlockView(
+                            state: state,
+                            title: title,
+                            locale: locale,
+                            isOpen: true,
+                            showNoBenefitCard: false,
+                            probePrefix: panelId,
+                            onCreate: {
+                                Task { await viewModel.requestAiExplanation(for: item.id) }
+                            },
+                            onRetry: rejectedCode == nil ? {
+                                viewModel.retryAiExplanation(for: item.id)
+                            } : nil,
+                            onOpen: { outputId in
+                                viewModel.recordAiOutputViewIfNeeded(outputId: outputId)
+                            },
+                            onReport: reportHandler,
+                            headerAction: {
+                                Button {
+                                    Motion.withAnimation(reduceMotion: reduceMotion, Motion.smooth) {
+                                        viewModel.collapseAiExplanation(for: item.id)
+                                    }
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "chevron.up")
+                                            .font(.caption.weight(.semibold))
+                                            .accessibilityHidden(true)
+                                        Text(collapseLabel)
+                                            .font(.caption.weight(.semibold))
+                                    }
+                                    .foregroundStyle(palette.textSecondaryColor)
+                                    .padding(.horizontal, 10)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(collapseLabel)
+                                .accessibilityIdentifier("\(panelId).collapseButton")
+                                .resultProbe(
+                                    id: "\(panelId).collapseButton",
+                                    label: collapseLabel,
+                                    isButton: true,
+                                    isEnabled: true,
+                                    action: { viewModel.collapseAiExplanation(for: item.id) }
+                                )
+                            }
+                        ) { output in
+                            AiExplanationContentView(
+                                content: output.content,
+                                locale: locale,
+                                fixedWidth: max(availableWidth - 28, 180)
+                            )
+                        }
+                        .transition(Motion.expandTransition(reduceMotion: reduceMotion))
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

@@ -155,6 +155,71 @@ final class AiBlockSnapshotTests: XCTestCase {
         }
     }
 
+    func testSmallPhoneWidthDoesNotOverflowHorizontally() {
+        let smallPhone = CGSize(width: 320, height: 700)
+        let output = sampleOutput(underReview: true)
+
+        for locale in [AppLocale.vi, AppLocale.en] {
+            let view = ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    AiBlockView(
+                        state: .ready(output: output),
+                        title: AiStrings.text("ai.explanation.title", locale: locale),
+                        locale: locale,
+                        probePrefix: "small.ready",
+                        onReport: { _ in }
+                    ) { item in
+                        AiExplanationContentView(
+                            content: item.content,
+                            locale: locale,
+                            fixedWidth: 260
+                        )
+                    }
+                    AiBlockView(
+                        state: .failed(failure: .providerUnavailable, previous: output),
+                        title: AiStrings.text("ai.explanation.title", locale: locale),
+                        locale: locale,
+                        probePrefix: "small.failedPrev",
+                        onRetry: {},
+                        onReport: { _ in }
+                    ) { item in
+                        AiExplanationContentView(
+                            content: item.content,
+                            locale: locale,
+                            fixedWidth: 260
+                        )
+                    }
+                    AiAppStatusCardView(
+                        status: .serviceError,
+                        locale: locale,
+                        onRetry: {}
+                    )
+                }
+                .padding(12)
+            }
+            .environment(\.brandPalette, .defaultLight)
+            .environment(\.statusPalette, .light)
+            .environment(\.shellWidth, .narrow)
+
+            let (window, controller) = HostedViewInspector.host(
+                view,
+                size: smallPhone,
+                style: .light,
+                sizeClass: .compact,
+                settleSeconds: 0.1
+            )
+            let scrollViews = RecoveryViewTestHelper.findViews(ofType: UIScrollView.self, in: controller.view)
+            for scrollView in scrollViews where scrollView.contentSize.width > 0 {
+                XCTAssertLessThanOrEqual(
+                    scrollView.contentSize.width,
+                    smallPhone.width + 1.0,
+                    "Small phone (\(locale.rawValue)) overflowed horizontally: \(scrollView.contentSize.width) > \(smallPhone.width)"
+                )
+            }
+            window.isHidden = true
+        }
+    }
+
     private func captureSnapshot<V: View>(
         name: String,
         view: V,

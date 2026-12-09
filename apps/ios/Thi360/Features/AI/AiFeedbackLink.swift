@@ -1,17 +1,5 @@
 import SwiftUI
 
-enum AiFeedbackTarget {
-    static func supportSource(for outputId: String) -> SupportSource? {
-        guard let uuid = UUID(uuidString: outputId) else { return nil }
-        return SupportSource(kind: .ai, id: uuid)
-    }
-
-    static func supportScreen(for outputId: String) -> SupportScreen? {
-        guard let uuid = UUID(uuidString: outputId) else { return nil }
-        return .aiFeedback(outputId: uuid)
-    }
-}
-
 struct AiFeedbackLink: View {
     let outputId: String
     let locale: AppLocale

@@ -142,23 +142,6 @@ enum AiBlockState<Content: Equatable & Sendable>: Equatable, Sendable {
         }
         return false
     }
-
-    var appStatus: AiAppStatus? {
-        switch self {
-        case .generating(previous: .none):
-            .analyzing
-        case .notEnoughData:
-            .notEnoughData
-        case .noBenefit:
-            .noBenefit
-        case .paused:
-            .paused
-        case .failed(_, previous: .none):
-            .serviceError
-        case .hidden, .creatable, .generating(previous: .some), .failed(_, previous: .some), .ready, .outdated, .mediaUnsupported:
-            nil
-        }
-    }
 }
 
 extension AiBlockState: Decodable where Content: Decodable {
@@ -333,7 +316,8 @@ enum AiTimestampFormatter {
     static func format(date: Date?, raw: String) -> String {
         guard let date else { return raw }
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "Asia/Ho_Chi_Minh")
         formatter.dateFormat = "dd/MM/yyyy '·' HH:mm"
         return formatter.string(from: date)
