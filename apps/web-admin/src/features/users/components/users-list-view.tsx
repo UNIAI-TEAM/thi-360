@@ -129,7 +129,7 @@ export function UsersListView({ deps, showClassFilter = true }: UsersListViewPro
   );
 }
 
-function UsersListSkeleton() {
+export function UsersListSkeleton() {
   const common = useTranslations("common");
   return (
     <div role="status" aria-label={common("loading")} className="flex flex-col gap-4">

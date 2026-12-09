@@ -24,8 +24,8 @@ function TicketLink({id,filters}:{id:string;filters:string}){
  useEffect(()=>{
    if(location.hash==="#ticket-"+id && document.activeElement===document.body)ref.current?.focus();
  },[id]);
- return <a ref={ref} className="wrap-anywhere rounded-sm text-caption text-text-muted hover:underline focus-visible:outline-primary-text" id={"ticket-"+id}
-   href={ticketHref(id,filters)}>{id}</a>;
+ return <Link ref={ref} className="wrap-anywhere rounded-sm text-caption text-text-muted hover:underline focus-visible:outline-primary-text" id={"ticket-"+id}
+   href={ticketHref(id,filters)}>{id}</Link>;
 }
 
 function who(row:Row,t:Desk["t"]){

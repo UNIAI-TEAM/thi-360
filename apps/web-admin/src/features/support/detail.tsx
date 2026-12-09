@@ -3,6 +3,7 @@
 import * as api from "@thi360/api-client";
 import {useQuery} from "@tanstack/react-query";
 import {Button, DetailHeader, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, FormField, Input, Select, StatusChip, Textarea} from "@thi360/ui";
+import Link from "next/link";
 import {useSearchParams} from "next/navigation";
 import {useRef,useState} from "react";
 import {EventTime} from "@/features/audit/event-time";
@@ -51,7 +52,7 @@ export function Detail({id}:{id:string}){
  const {record,messages,history,editable}=query.data;
  return <section className="grid w-full min-w-0 gap-5 break-words">
  {query.isError&&<Notice desk={desk} error={query.error} reload={()=>void query.refetch()}/>}
- <DetailHeader back={{href:listHref(filters,id),label:t("back")}} title={t("ticket")}
+ <DetailHeader back={{href:listHref(filters,id),label:t("back")}} linkComponent={Link} title={t("ticket")}
    chips={<StatusChip tone={record.ticket.state==="RESOLVED"?"success":record.ticket.state==="IN_PROGRESS"?"info":"neutral"}>{t(record.ticket.state)}</StatusChip>}
    description={<><span className="wrap-anywhere">{id}</span> · {t(record.ticket.category)}</>}/>
  <CaseFile key={[user.realm,user.id,id,record.queueId,editable].join(":")} {...{id,desk,record,messages,history,editable}} onLost={()=>setLost(true)} reload={async()=>{await query.refetch({throwOnError:true});}}/></section>;
@@ -104,9 +105,9 @@ function CaseFile({id,desk,record,messages,history,editable,onLost,reload}:{id:s
  const bucket=(rows:Messages["publicMessages"])=><ul>{rows.map(m=><li key={m.messageId} className="border-b border-border py-2"><p className="whitespace-pre-wrap">{m.text}</p>{m.files?.map(f=><Button key={f.id} onClick={()=>void file(f.id,f.name)}>{f.name}</Button>)}</li>)}</ul>;
  return <>
  {record.destination?.kind==="ORDER"&&user?.permissions.includes("ORDER.VIEW")?
-  <a className="underline" href={"/orders/"+encodeURIComponent(record.destination.key)+"?"+sourceContext}>{t("order")}</a>:
+  <Link className="underline" href={"/orders/"+encodeURIComponent(record.destination.key)+"?"+sourceContext}>{t("order")}</Link>:
   record.destination?.kind==="ATTEMPT"&&user?.permissions.includes("ATTEMPT.VIEW")?
-  <a className="underline" href={"/attempts/"+encodeURIComponent(record.destination.key)+"?"+sourceContext}>{t("attempt")}</a>:
+  <Link className="underline" href={"/attempts/"+encodeURIComponent(record.destination.key)+"?"+sourceContext}>{t("attempt")}</Link>:
   record.ticket.category!=="OTHER"&&<p>{t("noSource")}</p>}
  {editable&&record.ticket.category==="ORDER"&&<RefundDeadlines desk={desk} id={id}/>}
  {user?.permissions.includes("ORDER.VIEW")&&record.destination?.kind==="ORDER"&&record.destination.grantClock&&
@@ -123,8 +124,8 @@ function CaseFile({id,desk,record,messages,history,editable,onLost,reload}:{id:s
  <TimeField label={t("technicalReply")} value={h.humanResponseAt} unknown={t("unknown")}/>
  {h.ruleVersion&&<><dt>{t("rule")}</dt><dd>{label(t,rules,h.ruleVersion,"otherDeadlineRule")}</dd></>}
  </dl>}
- {h.incidentId&&<a href={"/support/incidents/"+encodeURIComponent(h.incidentId)}>{t("incident")}</a>}</li>)}</ul></section>}
- {user?.permissions.includes("AUDIT.VIEW")&&<a href={"/audit?"+new URLSearchParams({targetType:"TICKET",targetId:id,returnTo:"/support/"+id+(queue?"?"+queue:"")})}>{t("audit")}</a>}
+ {h.incidentId&&<Link href={"/support/incidents/"+encodeURIComponent(h.incidentId)}>{t("incident")}</Link>}</li>)}</ul></section>}
+ {user?.permissions.includes("AUDIT.VIEW")&&<Link href={"/audit?"+new URLSearchParams({targetType:"TICKET",targetId:id,returnTo:"/support/"+id+(queue?"?"+queue:"")})}>{t("audit")}</Link>}
  {status&&<p role="status">{t(status)} {status!=="recorded"&&<Button onClick={()=>void readAgain()}>{t("retry")}</Button>}</p>}
  {!readonly&&<div className="flex flex-wrap gap-2">{commands.map(c=><Button key={c} disabled={pending||status==="conflict"||status==="uncertain"} onClick={()=>{setVersion(record.version);setCmd(c);setReason("");setTarget("");setRealm("APP");}}>{t(c)}</Button>)}</div>}
  <Dialog open={!!cmd} onOpenChange={open=>{if(!open&&!pending)setCmd(null);}}><DialogContent>{cmd&&<>

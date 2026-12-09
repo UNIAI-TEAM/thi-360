@@ -3,6 +3,7 @@ import path from "node:path";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ShellContentSkeleton } from "@/components/shell-content-skeleton";
 import * as grading from "@/features/grading/api";
 import type * as SessionApi from "@/features/session/api";
 import { SessionProvider } from "@/features/session/session-provider";
@@ -54,7 +55,7 @@ describe("AppShell", () => {
   it("hiện sidebar, breadcrumb Tổng quan › Bảng điều khiển, và menu avatar chỉ có Đổi mật khẩu, Đăng xuất", async () => {
     renderWithProviders(
       <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
-        <AppShell skipLabel="Chuyển tới nội dung chính">
+        <AppShell>
           <p>Nội dung trang</p>
         </AppShell>
       </SessionProvider>,
@@ -108,7 +109,7 @@ describe("AppShell", () => {
     const user = userEvent.setup();
     renderWithProviders(
       <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
-        <AppShell skipLabel="main">Content</AppShell>
+        <AppShell>Content</AppShell>
       </SessionProvider>,
     );
     const nav = within(screen.getByRole("navigation", { name: "Menu chính" }));
@@ -150,7 +151,7 @@ describe("AppShell", () => {
     const renderPage = () =>
       renderWithProviders(
         <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
-          <AppShell skipLabel="Chuyển tới nội dung chính">
+          <AppShell>
             <input aria-label="Search" />
           </AppShell>
         </SessionProvider>,
@@ -179,7 +180,7 @@ describe("AppShell", () => {
     const mount = (permissions: string[]) =>
       renderWithProviders(
         <SessionProvider loadSession={async () => ({ ...TEST_ADMIN_SESSION, permissions })}>
-          <AppShell skipLabel="main">Nội dung</AppShell>
+          <AppShell>Nội dung</AppShell>
         </SessionProvider>,
       );
     const first = mount([]);
@@ -195,7 +196,7 @@ describe("AppShell", () => {
     mocks.pathname.current = "/users";
     renderWithProviders(
       <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
-        <AppShell skipLabel="Chuyển tới nội dung chính">
+        <AppShell>
           <p>Nội dung trang</p>
         </AppShell>
       </SessionProvider>,
@@ -224,7 +225,7 @@ describe("AppShell", () => {
     mocks.pathname.current = "/";
     renderWithProviders(
       <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
-        <AppShell skipLabel="Chuyển tới nội dung chính">
+        <AppShell>
           <p>Nội dung trang</p>
         </AppShell>
       </SessionProvider>,
@@ -274,7 +275,7 @@ describe("AppShell", () => {
     mocks.pathname.current = "/";
     const tree = () => (
       <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
-        <AppShell skipLabel="Chuyển tới nội dung chính">
+        <AppShell>
           <p>Nội dung trang</p>
         </AppShell>
       </SessionProvider>
@@ -308,7 +309,7 @@ describe("AppShell", () => {
     mocks.pathname.current = "/trang-khong-co-trong-menu";
     renderWithProviders(
       <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
-        <AppShell skipLabel="Chuyển tới nội dung chính">
+        <AppShell>
           <p>Nội dung trang</p>
         </AppShell>
       </SessionProvider>,
@@ -323,7 +324,7 @@ describe("AppShell", () => {
     mocks.pathname.current = "/classes/abc";
     const { rerender } = renderWithProviders(
       <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
-        <AppShell skipLabel="Chuyển tới nội dung chính">
+        <AppShell>
           <LeafPage label="LOP-A" />
         </AppShell>
       </SessionProvider>,
@@ -337,7 +338,7 @@ describe("AppShell", () => {
 
     rerender(
       <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
-        <AppShell skipLabel="Chuyển tới nội dung chính">
+        <AppShell>
           <LeafPage label={undefined} />
         </AppShell>
       </SessionProvider>,
@@ -388,7 +389,7 @@ describe("AppShell", () => {
       mocks.pathname.current = "/users";
       const { container } = renderWithProviders(
         <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
-          <AppShell skipLabel="Chuyển tới nội dung chính">
+          <AppShell>
             <p>Nội dung trang</p>
           </AppShell>
         </SessionProvider>,
@@ -429,5 +430,47 @@ describe("AppShell", () => {
     } finally {
       globalThis.ResizeObserver = originalResizeObserver;
     }
+  it("chuyển mục menu giữ nguyên node DOM của sidebar và topbar, đóng flyout, đổi mục đang chọn và hiện skeleton trong #main (UNI-3116)", async () => {
+    const user = userEvent.setup();
+    const loadSession = vi.fn().mockResolvedValue(TEST_ADMIN_SESSION);
+    mocks.pathname.current = "/";
+
+    const tree = (content: React.ReactNode) => (
+      <SessionProvider loadSession={loadSession}>
+        <AppShell>{content}</AppShell>
+      </SessionProvider>
+    );
+
+    const view = renderWithProviders(tree(<h1>Bảng điều khiển</h1>));
+
+    const bannerBefore = screen.getByRole("banner");
+    const navBefore = screen.getByRole("navigation", { name: "Menu chính" });
+    const mainBefore = screen.getByRole("main");
+    expect(screen.getByRole("link", { name: "Chuyển tới nội dung chính" })).toHaveAttribute("href", "#main");
+
+    // Mở flyout ở chế độ rail rồi chuyển sang /users: flyout đóng nhưng node DOM của thanh bên vẫn giữ nguyên.
+    const usersTriggerBefore = await within(navBefore).findByRole("button", { name: "Người dùng" });
+    await user.hover(usersTriggerBefore);
+    expect(within(navBefore).getByRole("link", { name: "Tài khoản" })).toBeVisible();
+
+    mocks.pathname.current = "/users";
+    view.rerender(tree(<ShellContentSkeleton />));
+
+    expect(screen.getByRole("banner")).toBe(bannerBefore);
+    expect(screen.getByRole("navigation", { name: "Menu chính" })).toBe(navBefore);
+    expect(screen.getByRole("main")).toBe(mainBefore);
+    expect(within(navBefore).getByRole("button", { name: "Người dùng" })).toBe(usersTriggerBefore);
+    expect(usersTriggerBefore).toHaveAttribute("data-active", "true");
+    expect(within(navBefore).queryAllByRole("list")).toHaveLength(0);
+
+    const breadcrumb = screen.getByRole("navigation", { name: "Vị trí hiện tại" });
+    expect(breadcrumb).toHaveTextContent("Người dùng");
+    expect(breadcrumb).toHaveTextContent("Tài khoản");
+
+    const skeletonStatus = within(mainBefore).getByRole("status", { name: "Đang tải" });
+    expect(skeletonStatus).toHaveAttribute("aria-busy", "true");
+    expect(bannerBefore).not.toContainElement(skeletonStatus);
+    expect(navBefore).not.toContainElement(skeletonStatus);
+    expect(loadSession).toHaveBeenCalledTimes(1);
   });
 });

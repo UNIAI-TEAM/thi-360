@@ -24,6 +24,7 @@ describe("PermissionGate (AC-9)", () => {
       </SessionProvider>,
     );
 
+    expect(screen.getByRole("status", { name: "Đang tải" })).toHaveAttribute("aria-busy", "true");
     expect(screen.queryByText("Protected content")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Bạn không có quyền vào trang này" })).not.toBeInTheDocument();
   });
