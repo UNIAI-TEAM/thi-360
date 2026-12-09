@@ -6256,6 +6256,91 @@
         "required" : [ "createdAt", "examCode", "examItemId", "examNameVi", "examStatus", "id", "isCurrent", "itemCode", "itemId", "itemNameVi", "subjects", "versionNo" ],
         "type" : "object"
       },
+      "CommentaryBlockState" : {
+        "properties" : {
+          "failure" : {
+            "enum" : [ "TIMEOUT", "PROVIDER_UNAVAILABLE", "INVALID_RESULT", "SOURCE_UNAVAILABLE" ],
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "Hidden", "Creatable", "Generating", "Failed", "Ready", "Outdated", "Paused", "NoBenefit", "MediaUnsupported", "NotEnoughData" ],
+            "type" : "string"
+          },
+          "output" : {
+            "$ref" : "#/components/schemas/CommentaryOutputDto"
+          },
+          "previous" : {
+            "$ref" : "#/components/schemas/CommentaryOutputDto"
+          },
+          "reasons" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "refresh" : {
+            "enum" : [ "CREATE", "NONE" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "CommentaryOutput" : {
+        "properties" : {
+          "notEnoughData" : {
+            "$ref" : "#/components/schemas/NotEnoughDataNote"
+          },
+          "priorities" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PriorityItem"
+            },
+            "type" : "array"
+          },
+          "strengths" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StrengthItem"
+            },
+            "type" : "array"
+          },
+          "summary" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "CommentaryOutputDto" : {
+        "properties" : {
+          "content" : {
+            "$ref" : "#/components/schemas/CommentaryOutput"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "underReview" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "CommentaryResponse" : {
+        "properties" : {
+          "fingerprint" : {
+            "type" : "string"
+          },
+          "locale" : {
+            "type" : "string"
+          },
+          "state" : {
+            "$ref" : "#/components/schemas/CommentaryBlockState"
+          }
+        },
+        "type" : "object"
+      },
       "CompensateAttemptRequest" : {
         "description" : "Yêu cầu cấp bù 1 lượt cho lượt thi đã đánh dấu lỗi hệ thống (LT §12, F18)",
         "properties" : {
@@ -13891,6 +13976,17 @@
         "required" : [ "queueId", "title" ],
         "type" : "object"
       },
+      "NotEnoughDataNote" : {
+        "properties" : {
+          "recommendedNextStep" : {
+            "type" : "string"
+          },
+          "whatIsMissing" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ObservedSample" : {
         "properties" : {
           "attempts" : {
@@ -17144,6 +17240,36 @@
           }
         },
         "required" : [ "code", "combinable", "discountType", "discountValue", "discountVnd", "id", "name" ],
+        "type" : "object"
+      },
+      "PriorityItem" : {
+        "properties" : {
+          "evidence" : {
+            "type" : "string"
+          },
+          "focus" : {
+            "type" : "string"
+          },
+          "nextAction" : {
+            "type" : "string"
+          },
+          "observation" : {
+            "type" : "string"
+          },
+          "selfCheck" : {
+            "type" : "string"
+          },
+          "targetId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "targetKind" : {
+            "type" : "string"
+          },
+          "whyPriority" : {
+            "type" : "string"
+          }
+        },
         "type" : "object"
       },
       "Product" : {
@@ -20701,6 +20827,27 @@
           }
         },
         "required" : [ "examined", "failed", "notSellable", "unchanged", "written" ],
+        "type" : "object"
+      },
+      "StrengthItem" : {
+        "properties" : {
+          "evidence" : {
+            "type" : "string"
+          },
+          "focus" : {
+            "type" : "string"
+          },
+          "keepUpAction" : {
+            "type" : "string"
+          },
+          "targetId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "targetKind" : {
+            "type" : "string"
+          }
+        },
         "type" : "object"
       },
       "StructureCombination" : {
@@ -71477,6 +71624,328 @@
         "tags" : [ "Practice Analysis" ]
       }
     },
+    "/api/v1/me/practice-analysis/commentary" : {
+      "get" : {
+        "operationId" : "getCommentary",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "subjectItemId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "range",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CommentaryResponse"
+                }
+              }
+            },
+            "description" : "Trạng thái khối nhận xét AI và dấu vân dữ liệu hiện tại"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Tham số phạm vi không hợp lệ"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Chưa đăng nhập"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Đọc trạng thái và bản nhận xét AI hiện tại cho phạm vi phân tích (không tạo tác vụ)",
+        "tags" : [ "Practice Analysis Commentary" ]
+      },
+      "post" : {
+        "operationId" : "requestCommentary",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "subjectItemId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "range",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CommentaryResponse"
+                }
+              }
+            },
+            "description" : "Trạng thái khối nhận xét AI sau khi yêu cầu"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Tham số phạm vi không hợp lệ"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Chưa đăng nhập"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không có quyền lợi đánh giá điểm mạnh, điểm yếu trong phạm vi"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Yêu cầu tạo hoặc cập nhật nhận xét AI cho phạm vi phân tích",
+        "tags" : [ "Practice Analysis Commentary" ]
+      }
+    },
     "/api/v1/me/price-quote" : {
       "post" : {
         "operationId" : "quoteMyPrice",
@@ -75231,17 +75700,8 @@
     "url" : "http://localhost"
   } ],
   "tags" : [ {
-    "description" : "Tra cứu nhật ký thao tác",
-    "name" : "Audit"
-  }, {
     "description" : "Quyền dùng bài thi của tài khoản đang đăng nhập",
     "name" : "Exam access"
-  }, {
-    "description" : "Vận hành lượt thi: tra cứu, chấm lại, đánh dấu hỏng, cấp bù",
-    "name" : "Admin Attempts"
-  }, {
-    "description" : "Tra cứu lớp học hiện tại và lịch sử lớp của tài khoản",
-    "name" : "Admin User Classes"
   }, {
     "description" : "Kiểm tra trạng thái hệ thống",
     "name" : "System"
@@ -75249,20 +75709,8 @@
     "description" : "Quản lý tài khoản người dùng",
     "name" : "Admin Users"
   }, {
-    "description" : "Quản trị đơn hàng, người mua, tiếp tục cấp quyền và đối soát tiền về muộn",
-    "name" : "Admin Orders"
-  }, {
-    "description" : "Danh mục bài thi cho khách, không cần đăng nhập",
-    "name" : "Storefront (public)"
-  }, {
     "description" : "Quản trị bộ đề thi",
     "name" : "Bundles"
-  }, {
-    "description" : "Chuẩn bị, bắt đầu và đọc trạng thái lượt thi",
-    "name" : "Attempts"
-  }, {
-    "description" : "Quản lý lớp học và giao bài thi theo lớp",
-    "name" : "Admin Classes"
   }, {
     "description" : "Ngân hàng câu hỏi: lưu, trạng thái, tìm kiếm",
     "name" : "Admin Question Bank"
@@ -75273,14 +75721,80 @@
     "description" : "Bài thi, cấu trúc và mẫu",
     "name" : "Exam"
   }, {
-    "description" : "Báo giá mua bài thi cho học viên",
-    "name" : "Price quote"
-  }, {
     "description" : "Nhập câu hỏi từ Excel hoặc CSV",
     "name" : "Question imports"
   }, {
     "description" : "Tải ảnh/tệp trong lời giải câu hỏi khi xem lại FULL_SOLUTION (BS §15)",
     "name" : "My Attempts Solution Assets"
+  }, {
+    "description" : "Cấu hình giao diện toàn hệ thống",
+    "name" : "Appearance"
+  }, {
+    "description" : "Tra cứu danh mục quyền cố định và người dùng theo quyền",
+    "name" : "Admin Permissions"
+  }, {
+    "description" : "Quản lý lớp học và thành viên lớp",
+    "name" : "Admin Classes"
+  }, {
+    "description" : "Hồ sơ của tài khoản đang đăng nhập",
+    "name" : "Profile"
+  }, {
+    "description" : "Xác thực và phiên đăng nhập",
+    "name" : "Auth"
+  }, {
+    "description" : "Tài khoản đang đăng nhập",
+    "name" : "Me"
+  }, {
+    "description" : "Nhận xét AI cho phân tích luyện thi của học viên (R-10)",
+    "name" : "Practice Analysis Commentary"
+  }, {
+    "description" : "Quản trị khuyến mãi tự động và voucher",
+    "name" : "Promotions"
+  }, {
+    "description" : "Biểu điểm của bản nháp bài thi: mặc định loại đề, ghi đè môn/phần, chấm thử",
+    "name" : "Exam scoring"
+  }, {
+    "description" : "Tạo, xem, tiếp tục thanh toán và hủy đơn mua bài thi",
+    "name" : "Learner orders"
+  }, {
+    "description" : "Cấu hình AI, kiểm tra kết nối và thống kê token (chỉ platform admin)",
+    "name" : "Admin AI Config"
+  }, {
+    "description" : "Số liệu, nhãn phân tích luyện thi và tiến bộ của học viên (R-8, R-9)",
+    "name" : "Practice Analysis"
+  }, {
+    "description" : "Kết quả, xem lại bài làm và lịch sử luyện thi của học viên (LT §10–11)",
+    "name" : "My Attempts Results"
+  }, {
+    "description" : "Ảnh đại diện của tài khoản",
+    "name" : "Avatar"
+  }, {
+    "description" : "Webhook IPN và trang quay lại VNPAY",
+    "name" : "VNPAY callbacks"
+  }, {
+    "description" : "Tra cứu nhật ký thao tác",
+    "name" : "Audit"
+  }, {
+    "description" : "Vận hành lượt thi: tra cứu, chấm lại, đánh dấu hỏng, cấp bù",
+    "name" : "Admin Attempts"
+  }, {
+    "description" : "Tra cứu lớp học hiện tại và lịch sử lớp của tài khoản",
+    "name" : "Admin User Classes"
+  }, {
+    "description" : "Quản trị đơn hàng, người mua, tiếp tục cấp quyền và đối soát tiền về muộn",
+    "name" : "Admin Orders"
+  }, {
+    "description" : "Danh mục bài thi cho khách, không cần đăng nhập",
+    "name" : "Storefront (public)"
+  }, {
+    "description" : "Chuẩn bị, bắt đầu và đọc trạng thái lượt thi",
+    "name" : "Attempts"
+  }, {
+    "description" : "Quản lý lớp học và giao bài thi theo lớp",
+    "name" : "Admin Classes"
+  }, {
+    "description" : "Báo giá mua bài thi cho học viên",
+    "name" : "Price quote"
   }, {
     "description" : "Báo cáo đối soát cuối ngày",
     "name" : "Admin Reconciliation"
@@ -75291,26 +75805,14 @@
     "description" : "Quản trị hoàn tiền đơn hàng",
     "name" : "Admin Refunds"
   }, {
-    "description" : "Cấu hình giao diện toàn hệ thống",
-    "name" : "Appearance"
-  }, {
     "description" : "Quản trị danh mục dùng chung, danh mục cây và liên kết",
     "name" : "Admin Catalog"
   }, {
     "description" : "Bảng chiếu sản phẩm (quản trị)",
     "name" : "Storefront"
   }, {
-    "description" : "Tra cứu danh mục quyền cố định và người dùng theo quyền",
-    "name" : "Admin Permissions"
-  }, {
-    "description" : "Quản lý lớp học và thành viên lớp",
-    "name" : "Admin Classes"
-  }, {
     "description" : "Tra cứu danh mục đang hoạt động cho các module khác",
     "name" : "Catalog Options"
-  }, {
-    "description" : "Hồ sơ của tài khoản đang đăng nhập",
-    "name" : "Profile"
   }, {
     "description" : "Dữ liệu tham chiếu và bài thi",
     "name" : "Exam"
@@ -75318,23 +75820,11 @@
     "description" : "Thông tin bán của bài thi",
     "name" : "Exam listing"
   }, {
-    "description" : "Xác thực và phiên đăng nhập",
-    "name" : "Auth"
-  }, {
-    "description" : "Tài khoản đang đăng nhập",
-    "name" : "Me"
-  }, {
     "description" : "Ghi nhận học viên đã mở nội dung bản AI đã công bố",
     "name" : "My AI Outputs"
   }, {
     "description" : "Quản trị cấu hình giao diện toàn hệ thống",
     "name" : "Admin Appearance"
-  }, {
-    "description" : "Quản trị khuyến mãi tự động và voucher",
-    "name" : "Promotions"
-  }, {
-    "description" : "Biểu điểm của bản nháp bài thi: mặc định loại đề, ghi đè môn/phần, chấm thử",
-    "name" : "Exam scoring"
   }, {
     "description" : "Hàng chờ chấm tự luận ẩn danh cho người chấm",
     "name" : "Admin Grading"
@@ -75342,17 +75832,8 @@
     "description" : "Ảnh bìa của bài thi",
     "name" : "Exam listing"
   }, {
-    "description" : "Tạo, xem, tiếp tục thanh toán và hủy đơn mua bài thi",
-    "name" : "Learner orders"
-  }, {
     "description" : "Gán vai trò, quyền trực tiếp và xem quyền hiệu lực của tài khoản",
     "name" : "Admin User Authz"
-  }, {
-    "description" : "Cấu hình AI, kiểm tra kết nối và thống kê token (chỉ platform admin)",
-    "name" : "Admin AI Config"
-  }, {
-    "description" : "Số liệu, nhãn phân tích luyện thi và tiến bộ của học viên (R-8, R-9)",
-    "name" : "Practice Analysis"
   }, {
     "description" : "Gia hạn, đọc đề làm thử không đáp án và chấm bài thử từ bản xem trước",
     "name" : "Admin Preview Trial"
@@ -75365,14 +75846,5 @@
   }, {
     "description" : "Quản lý vai trò và tập quyền của vai trò",
     "name" : "Admin Roles"
-  }, {
-    "description" : "Kết quả, xem lại bài làm và lịch sử luyện thi của học viên (LT §10–11)",
-    "name" : "My Attempts Results"
-  }, {
-    "description" : "Ảnh đại diện của tài khoản",
-    "name" : "Avatar"
-  }, {
-    "description" : "Webhook IPN và trang quay lại VNPAY",
-    "name" : "VNPAY callbacks"
   } ]
 }
