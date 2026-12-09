@@ -248,7 +248,6 @@ async function fillListingApi(admin: AdminApi, examId: string): Promise<void> {
       description: `Mô tả đề TSA QA1 ${exam.code}`,
       listPriceVnd: 100000,
       attemptsGranted: 3,
-      resultView: "SCORE_AND_ANSWERS",
       expectedRevision: exam.revision,
     },
   });

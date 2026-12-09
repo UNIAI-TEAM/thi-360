@@ -21,7 +21,6 @@ test("prepare the W5 learner's own order and scored attempt", async ({ page }, i
   expect(meResponse.status()).toBe(200);
   const { id: ownerId } = await meResponse.json();
   const sample = examByCode(publishedExamSet().scoreOnlyExam);
-  expect(sample.listing.resultView).toBe("SCORE");
   await page.goto(WEB_URL + "/checkout/" + encodeURIComponent(sample.productCode));
   await page.getByRole("button", { name: sample.listing.priceVnd ? "Thanh toán qua VNPAY" : "Nhận bài thi miễn phí" }).click();
   if (sample.listing.priceVnd) await page.locator('a[data-mock-action="success"]').click();
@@ -38,7 +37,7 @@ test("prepare the W5 learner's own order and scored attempt", async ({ page }, i
   const response = await api.get(WEB_URL + "/api/v1/me/attempts/" + attemptId + "/result");
   expect(response.status()).toBe(200);
   const result = await response.json();
-  expect(result).toMatchObject({ attemptId, state: "SCORED", resultView: "SCORE", reviewAvailable: false });
+  expect(result).toMatchObject({ attemptId, state: "SCORED", reviewAvailable: true });
   expect(result.officialRevisionId).toMatch(/^[a-f0-9-]{36}$/i);
   // Keep the reference used in the route distinct from the revision shown on the result.
   expect(result.officialRevisionId).not.toBe(attemptId);

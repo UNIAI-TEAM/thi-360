@@ -252,8 +252,6 @@ export async function publishThptqgMath3PartExam(
         attemptsGranted: 3,
         benefitAiExplanation: true,
         benefitStrengthWeakness: true,
-        benefitPractice: true,
-        resultView: "SCORE_AND_ANSWERS",
         description: name,
         expectedRevision: currentRevision,
       },

@@ -102,8 +102,6 @@ test.describe("FB · Bộ đề trên web", () => {
 
       await adminPage.getByLabel("Giá bộ", { exact: true }).fill("99000");
       await adminPage.getByLabel("Số lượt mỗi bài", { exact: true }).fill("3");
-      await adminPage.getByRole("radio", { name: /^Điểm và đáp án/ }).check();
-      await adminPage.getByRole("checkbox", { name: /Ôn luyện bổ sung/ }).check();
       await adminPage.getByRole("checkbox", { name: /Giải thích bằng AI/ }).check();
 
       const [createRes] = await Promise.all([
@@ -191,7 +189,6 @@ test.describe("FB · Bộ đề trên web", () => {
         await expect(itemRow.getByText(/\d+ phút/)).toBeVisible();
         await expect(itemRow.getByText(/\d+(?:,\d+)? điểm/)).toBeVisible();
         await expect(itemRow.getByText("Quyền lợi bài này: 3 lượt", { exact: true })).toBeVisible();
-        await expect(itemRow.getByText("Điểm và đáp án", { exact: true })).toBeVisible();
       }
 
       const buyCta = studentPage.getByRole("complementary").getByRole("link", { name: "Mua bộ đề" });

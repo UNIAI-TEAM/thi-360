@@ -294,8 +294,6 @@ async function setupPublishedTsaWithRetiredPosition(
       attemptsGranted: INITIAL_ATTEMPTS,
       benefitAiExplanation: false,
       benefitStrengthWeakness: false,
-      benefitPractice: false,
-      resultView: "SCORE_AND_ANSWERS",
     },
   });
   expect(putListingRes.status(), await putListingRes.text()).toBe(200);

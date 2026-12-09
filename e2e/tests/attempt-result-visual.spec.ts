@@ -11,9 +11,9 @@ import {
 } from "./helpers/visual-matrix";
 
 /**
- * AC-21: Ma trận kiểm tra 8 ô (390px/1280px × sáng/tối × vi/en) cho đủ 10 trạng thái Kết quả, Xem lại & Lịch sử:
+ * AC-21: Ma trận kiểm tra 8 ô (390px/1280px × sáng/tối × vi/en) cho các trạng thái Kết quả, Xem lại & Lịch sử:
  * result-scored, result-vact-subsections, result-pending-review, result-regrading-fault,
- * review-answers, review-full-solution, review-score-only-403, history-list, history-empty, history-error.
+ * review-full-solution, history-list, history-empty, history-error.
  */
 test.setTimeout(180_000);
 
@@ -21,9 +21,7 @@ const ATTEMPT_SCORED = "11111111-1111-4111-8111-111111111101";
 const ATTEMPT_VACT = "11111111-1111-4111-8111-111111111102";
 const ATTEMPT_PENDING = "11111111-1111-4111-8111-111111111103";
 const ATTEMPT_REGRADE = "11111111-1111-4111-8111-111111111104";
-const ATTEMPT_ANSWERS = "22222222-2222-4222-8222-222222222201";
 const ATTEMPT_SOLUTION = "22222222-2222-4222-8222-222222222202";
-const ATTEMPT_FORBIDDEN = "22222222-2222-4222-8222-222222222203";
 const SOLUTION_ASSET_ID = "33333333-3333-4333-8333-333333333301";
 
 const CATALOG_EXAM_OPTIONS = [
@@ -47,7 +45,6 @@ const RESULT_FIXTURES: Record<string, object> = {
     examKindCode: "HSA",
     scope: "FULL",
     state: "SCORED",
-    resultView: "FULL_SOLUTION",
     reviewAvailable: true,
     rawScore: 112.5,
     rawMaxScore: 150,
@@ -73,7 +70,6 @@ const RESULT_FIXTURES: Record<string, object> = {
     examKindCode: "VACT",
     scope: "FULL",
     state: "SCORED",
-    resultView: "FULL_SOLUTION",
     reviewAvailable: true,
     practiceScoring: "PRACTICE",
     scaleMax: 1200,
@@ -107,7 +103,6 @@ const RESULT_FIXTURES: Record<string, object> = {
     examKindCode: "HSA",
     scope: "FULL",
     state: "PENDING_REVIEW",
-    resultView: "SCORE_AND_ANSWERS",
     reviewAvailable: true,
     rawMaxScore: 150,
     startedAt: "2026-11-20T01:00:00Z",
@@ -135,7 +130,6 @@ const RESULT_FIXTURES: Record<string, object> = {
     compensated: true,
     faultFlag: "SYSTEM_FAULT",
     faultReason: "Lỗi mất kết nối tạm thời lúc 09:42",
-    resultView: "SCORE_AND_ANSWERS",
     reviewAvailable: true,
     displayScore: 112,
     rawScore: 112,
@@ -149,23 +143,6 @@ const RESULT_FIXTURES: Record<string, object> = {
       { partId: "pr2", partCode: "P2", partName: "Phần 2 · Tự chọn", ord: 2, score: 0, maxScore: 50, skipped: true },
     ],
   },
-  [ATTEMPT_ANSWERS]: {
-    attemptId: ATTEMPT_ANSWERS,
-    attemptNo: 1,
-    examId: "aaaa1111-1111-4111-8111-111111111111",
-    examName: "Đề HSA tổng hợp số 1",
-    examKindCode: "HSA",
-    scope: "FULL",
-    state: "SCORED",
-    resultView: "SCORE_AND_ANSWERS",
-    reviewAvailable: true,
-    rawScore: 5.5,
-    rawMaxScore: 8,
-    displayScore: 5.5,
-    startedAt: "2026-11-20T01:00:00Z",
-    finishedAt: "2026-11-20T01:45:00Z",
-    endReason: "SUBMITTED",
-  },
   [ATTEMPT_SOLUTION]: {
     attemptId: ATTEMPT_SOLUTION,
     attemptNo: 2,
@@ -175,7 +152,6 @@ const RESULT_FIXTURES: Record<string, object> = {
     scope: "SUBJECT",
     subjectCode: "TOAN",
     state: "SCORED",
-    resultView: "FULL_SOLUTION",
     reviewAvailable: true,
     rawScore: 6.5,
     rawMaxScore: 8,
@@ -186,14 +162,11 @@ const RESULT_FIXTURES: Record<string, object> = {
   },
 };
 
-function makeReviewFixture(attemptId: string, resultView: "SCORE_AND_ANSWERS" | "FULL_SOLUTION") {
-  const sol = resultView === "FULL_SOLUTION"
-    ? `<p>Lời giải chi tiết bằng phương pháp thế.</p><figure class="image" data-width="medium" data-zoom="true"><img data-asset-id="${SOLUTION_ASSET_ID}" src="/api/v1/me/attempts/${attemptId}/solution-assets/${SOLUTION_ASSET_ID}" alt="Minh họa lời giải" /></figure>`
-    : undefined;
+function makeReviewFixture(attemptId: string) {
+  const sol = `<p>Lời giải chi tiết bằng phương pháp thế.</p><figure class="image" data-width="medium" data-zoom="true"><img data-asset-id="${SOLUTION_ASSET_ID}" src="/api/v1/me/attempts/${attemptId}/solution-assets/${SOLUTION_ASSET_ID}" alt="Minh họa lời giải" /></figure>`;
   return {
     attemptId,
     state: "SCORED",
-    resultView,
     selectedPartCode: "P1",
     parts: [
       { partId: "rp1", partCode: "P1", partName: "Phần 1 · Tổng hợp", ord: 1, score: 9, maxScore: 12, state: "CLOSED" },
@@ -261,15 +234,11 @@ function makeReviewFixture(attemptId: string, resultView: "SCORE_AND_ANSWERS" | 
         body: { wordLimit: 150 },
         studentAnswer: { type: "ESSAY", html: "<p>Khóa vòi nước khi không dùng.</p>", wordCount: 6 },
         gradingDetail: { wordCount: 6 },
-        ...(resultView === "FULL_SOLUTION"
-          ? {
-              essayFeedback: {
-                points: 4,
-                comment: "Ý chính rõ ràng",
-                criteria: [{ id: "Nội dung", points: 2.5, comment: "Đúng trọng tâm" }],
-              },
-            }
-          : {}),
+        essayFeedback: {
+          points: 4,
+          comment: "Ý chính rõ ràng",
+          criteria: [{ id: "Nội dung", points: 2.5, comment: "Đúng trọng tâm" }],
+        },
       },
     ],
   };
@@ -403,19 +372,10 @@ async function openStudentCell(
     }
     const reviewMatch = /\/api\/v1\/me\/attempts\/([^/?#]+)\/review/.exec(url);
     if (reviewMatch?.[1]) {
-      if (reviewMatch[1] === ATTEMPT_FORBIDDEN) {
-        await route.fulfill({
-          status: 403,
-          contentType: "application/json",
-          body: JSON.stringify({ code: "REVIEW_NOT_INCLUDED", message: "Review not included" }),
-        });
-        return;
-      }
-      const mode = reviewMatch[1] === ATTEMPT_SOLUTION ? "FULL_SOLUTION" : "SCORE_AND_ANSWERS";
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify(makeReviewFixture(reviewMatch[1], mode)),
+        body: JSON.stringify(makeReviewFixture(reviewMatch[1])),
       });
       return;
     }
@@ -438,7 +398,7 @@ async function settle(page: Page): Promise<void> {
 
 for (const cell of matrixCells()) {
   test.describe(cellLabel(cell), () => {
-    test("AC-21: result (4 trạng thái) + review (3 trạng thái) + history (3 trạng thái)", async () => {
+    test("AC-21: result (4 trạng thái) + review (đầy đủ lời giải) + history (3 trạng thái)", async () => {
       const { context, page, setHistoryMode } = await openStudentCell(cell);
       try {
         // 1. result-scored (with visible StudentHeader)
@@ -472,17 +432,10 @@ for (const cell of matrixCells()) {
         await settle(page);
         await expectMatrixClean(page, "result-regrading-fault", cell);
 
-        // 5. review-answers (with visible StudentHeader, no essayFeedback under SCORE_AND_ANSWERS per R1-7)
-        await page.goto(`${WEB_URL}/attempts/${ATTEMPT_ANSWERS}/review`);
-        await expect(page.locator("#review-item-ri-1")).toBeVisible();
-        await expect(page.locator("main")).not.toContainText(/Điểm từng tiêu chí|Criterion breakdown/);
-        await settle(page);
-        await expect(page.locator("header nav")).toBeVisible();
-        await expectMatrixClean(page, "review-answers", cell);
-
-        // 6. review-full-solution (solution PNG image loaded)
+        // 5. review-full-solution (with visible StudentHeader, solution PNG image loaded, and essayFeedback)
         await page.goto(`${WEB_URL}/attempts/${ATTEMPT_SOLUTION}/review`);
         await expect(page.locator("#review-item-ri-1")).toBeVisible();
+        await expect(page.locator("header nav")).toBeVisible();
         const solutionImg = page.locator('img[src*="/solution-assets/"]').first();
         await expect(solutionImg).toBeVisible();
         await expect
@@ -496,21 +449,7 @@ for (const cell of matrixCells()) {
         await settle(page);
         await expectMatrixClean(page, "review-full-solution", cell);
 
-        // 7. review-score-only-403
-        await page.goto(`${WEB_URL}/attempts/${ATTEMPT_FORBIDDEN}/review`);
-        await expect(
-          page.getByRole("heading", {
-            level: 1,
-            name: /Bài thi này không có phần xem lại bài làm|This exam does not include attempt review/,
-          }),
-        ).toBeVisible();
-        await expect(page.getByRole("heading", { name: /Không tìm thấy trang|Page not found/ })).toHaveCount(0);
-        await settle(page);
-        await expect(page).toHaveURL(new RegExp(`/attempts/${ATTEMPT_FORBIDDEN}/review$`));
-        await expect(page.locator("header nav")).toBeVisible();
-        await expectMatrixClean(page, "review-score-only-403", cell);
-
-        // 8. history-list
+        // 6. history-list
         setHistoryMode("list");
         await page.goto(`${WEB_URL}/history`);
         await expect(
