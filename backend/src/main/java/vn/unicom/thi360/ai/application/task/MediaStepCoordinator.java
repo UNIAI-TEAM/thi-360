@@ -3,12 +3,15 @@ package vn.unicom.thi360.ai.application.task;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import vn.unicom.thi360.ai.application.task.LeasedTaskWriter.StepEnsureSpec;
@@ -72,10 +75,11 @@ public class MediaStepCoordinator {
         }
 
         Map<MediaAssetRef, MediaTexts.Entry> resolved = new LinkedHashMap<>();
+        Set<MediaAssetRef> seen = new HashSet<>();
         List<StepEnsureSpec> missing = new ArrayList<>();
 
         for (MediaAssetRef ref : requiredMedia) {
-            if (resolved.containsKey(ref)) {
+            if (!seen.add(ref)) {
                 continue;
             }
             Optional<AssetContent> loaded = safeLoadAsset(ref.assetId());
@@ -93,7 +97,6 @@ public class MediaStepCoordinator {
                 subject.put("contentDigest", digest);
                 subject.put("kind", ref.kind().name());
                 subject.put("mime", asset.mime());
-                subject.put("fileName", asset.fileName());
                 missing.add(new StepEnsureSpec(
                         ref.assetId(),
                         digest,
@@ -109,18 +112,22 @@ public class MediaStepCoordinator {
         return new Preparation.Ready(new MediaTexts(resolved));
     }
 
+    public Optional<MediaTexts.Entry> findExistingMediaText(TaskRow stepRow) {
+        Objects.requireNonNull(stepRow, "stepRow must not be null");
+        UUID assetId = parseAssetId(stepRow.subject().get("assetId"));
+        String digest = stepRow.fingerprint();
+        if (assetId == null || digest == null || digest.isBlank()) {
+            return Optional.empty();
+        }
+        return mediaTextRepository.find(assetId, digest, MediaKind.fromTaskFeature(stepRow.feature()));
+    }
+
     public MediaStepPayload loadMediaStepPayload(TaskRow stepRow) {
         Objects.requireNonNull(stepRow, "stepRow must not be null");
         MediaKind kind = MediaKind.fromTaskFeature(stepRow.feature());
-        Object rawAssetId = stepRow.subject().get("assetId");
-        if (rawAssetId == null) {
-            return new MediaStepPayload.SourceUnavailable("Missing assetId in media step subject");
-        }
-        UUID assetId;
-        try {
-            assetId = rawAssetId instanceof UUID id ? id : UUID.fromString(rawAssetId.toString());
-        } catch (IllegalArgumentException ex) {
-            return new MediaStepPayload.SourceUnavailable("Invalid assetId in media step subject");
+        UUID assetId = parseAssetId(stepRow.subject().get("assetId"));
+        if (assetId == null) {
+            return new MediaStepPayload.SourceUnavailable("Missing or invalid assetId in media step subject");
         }
 
         Optional<AssetContent> loaded = safeLoadAsset(assetId);
@@ -144,8 +151,38 @@ public class MediaStepCoordinator {
         ModelRequest request = new ModelRequest.AudioTranscription(
                 asset.content(),
                 asset.mime(),
-                asset.fileName());
+                syntheticAudioFileName(asset.mime()));
         return new MediaStepPayload.Ready(assetId, digest, kind, request, audioSeconds);
+    }
+
+    static String syntheticAudioFileName(String mimeType) {
+        if (mimeType == null || mimeType.isBlank()) {
+            return "audio.bin";
+        }
+        String normalized = mimeType.split(";")[0].trim().toLowerCase(Locale.ROOT);
+        return switch (normalized) {
+            case "audio/mpeg", "audio/mp3" -> "audio.mp3";
+            case "audio/wav", "audio/x-wav", "audio/wave" -> "audio.wav";
+            case "audio/ogg" -> "audio.ogg";
+            case "audio/mp4", "audio/m4a", "audio/x-m4a" -> "audio.m4a";
+            case "audio/webm" -> "audio.webm";
+            case "audio/flac" -> "audio.flac";
+            default -> "audio.bin";
+        };
+    }
+
+    private static UUID parseAssetId(Object rawAssetId) {
+        if (rawAssetId == null) {
+            return null;
+        }
+        if (rawAssetId instanceof UUID id) {
+            return id;
+        }
+        try {
+            return UUID.fromString(rawAssetId.toString());
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 
     public static String mediaResultKey(UUID assetId, String contentDigest, MediaKind kind) {

@@ -135,7 +135,7 @@ class AiTaskRealGatewayIT extends AbstractIntegrationTest {
             assetContentPort.put(
                     audioId,
                     AssetKind.ATTACHMENT,
-                    "clip.mp3",
+                    "internal-storage/hsa-2026-secret-q42.mp3",
                     "audio/mpeg",
                     AiTaskTestSupport.readTestResource("ai/audio/silence-42s.mp3"));
 
@@ -165,6 +165,10 @@ class AiTaskRealGatewayIT extends AbstractIntegrationTest {
                     .extracting(FakeAiProvider.RecordedRequest::path)
                     .containsExactly("/v1/speech-to-text");
             assertThat(elevenLabs.lastRequest().elevenLabsKey()).isEqualTo(elevenKey);
+            assertThat(elevenLabs.lastRequest().body())
+                    .contains("filename=\"audio.mp3\"")
+                    .doesNotContain("internal-storage")
+                    .doesNotContain("hsa-2026-secret-q42");
 
             List<UsageRow> usage = usageQueryService.query(UsagePeriod.TODAY);
             assertThat(usage)

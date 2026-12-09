@@ -36,6 +36,7 @@ import vn.unicom.thi360.ai.domain.ContentGuard;
 import vn.unicom.thi360.ai.domain.Failure;
 import vn.unicom.thi360.ai.domain.LeaseToken;
 import vn.unicom.thi360.ai.domain.MediaKind;
+import vn.unicom.thi360.ai.domain.MediaTexts;
 import vn.unicom.thi360.ai.domain.ModelGateway;
 import vn.unicom.thi360.ai.domain.ModelRequest;
 import vn.unicom.thi360.ai.domain.ResolvedTarget;
@@ -227,6 +228,13 @@ public class AiTaskWorker implements DisposableBean {
 
     private void executeMediaStep(TaskRow task, LeaseToken token, ExecutionHook hook) {
         MediaKind kind = MediaKind.fromTaskFeature(task.feature());
+        Optional<MediaTexts.Entry> existingText = mediaCoordinator.findExistingMediaText(task);
+        if (existingText.isPresent()) {
+            MediaTexts.Entry entry = existingText.get();
+            leasedWriter.completeMediaStep(
+                    token, entry.assetId(), entry.contentDigest(), kind, entry.text(), entry.model(), Instant.now(clock));
+            return;
+        }
         StoredAiConfig config = configRepository.load();
         Optional<ResolvedTarget> resolvedTarget = targetResolver.resolve(config, kind.connectionRole());
         if (resolvedTarget.isEmpty()) {

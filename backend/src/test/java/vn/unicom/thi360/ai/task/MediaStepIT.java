@@ -15,6 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.ai.application.task.AiTaskService;
 import vn.unicom.thi360.ai.application.task.AiTaskWorker;
+import vn.unicom.thi360.ai.application.task.MediaStepCoordinator;
 import vn.unicom.thi360.ai.application.task.TaskSpecRegistry;
 import vn.unicom.thi360.ai.domain.ApiStyle;
 import vn.unicom.thi360.ai.domain.CallOutcome;
@@ -362,6 +363,79 @@ class MediaStepIT extends AbstractIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM ai.media_text WHERE asset_id = ?", Integer.class, blankAudioId))
                 .isZero();
+    }
+
+    @Test
+    void racedMediaStepWhoseMediaTextAlreadyExistsCompletesWithZeroModelCallsEvenIfSubModelDisabled() {
+        UUID audioId = UUID.randomUUID();
+        byte[] wav3 = AiTaskTestSupport.readTestResource("ai/audio/silence-3s.wav");
+        assetContentPort.put(audioId, AssetKind.ATTACHMENT, "raced.wav", "audio/wav", wav3);
+        String digest = MediaStepCoordinator.sha256Hex(wav3);
+        String stepKey = MediaStepCoordinator.mediaResultKey(audioId, digest, MediaKind.AUDIO_TRANSCRIPT);
+
+        jdbcTemplate.update(
+                """
+                INSERT INTO ai.media_text (id, asset_id, content_digest, kind, text, model, created_at)
+                VALUES (?, ?, ?, 'AUDIO_TRANSCRIPT', 'Cached transcript from concurrent step', 'scribe_v2', now())
+                """,
+                UUID.randomUUID(),
+                audioId,
+                digest);
+
+        UUID racedStepId = UUID.randomUUID();
+        jdbcTemplate.update(
+                """
+                INSERT INTO ai.task (
+                    id, feature, result_key, owner_id, subject, locale, fingerprint,
+                    state, created_at, calls_sent, lease_epoch
+                ) VALUES (?, 'AUDIO_TRANSCRIPT', ?, NULL, ?::jsonb, NULL, ?, 'REQUESTED', now(), 0, 0)
+                """,
+                racedStepId,
+                stepKey,
+                "{\"assetId\":\"" + audioId + "\",\"contentDigest\":\"" + digest + "\",\"kind\":\"AUDIO_TRANSCRIPT\"}",
+                digest);
+
+        String mainKey = "ac7-raced-main-" + UUID.randomUUID();
+        StubContext mainCtx = new StubContext(
+                mainKey,
+                "fp-raced",
+                UUID.randomUUID(),
+                "vi",
+                "Raced main task",
+                List.of(new MediaAssetRef(audioId, MediaKind.AUDIO_TRANSCRIPT)));
+        spec.putContext(mainCtx);
+        taskService.requestOrRead(spec, mainCtx);
+        UUID mainId = jdbcTemplate.queryForObject("SELECT id FROM ai.task WHERE result_key = ?", UUID.class, mainKey);
+        jdbcTemplate.update("INSERT INTO ai.task_wait (task_id, step_id) VALUES (?, ?)", mainId, racedStepId);
+
+        jdbcTemplate.update("UPDATE ai.connection SET enabled = false WHERE role = 'STT'");
+
+        AtomicInteger sttCalls = new AtomicInteger(0);
+        AtomicInteger mainCalls = new AtomicInteger(0);
+        modelGateway.setHandler((target, request, timeout) -> {
+            if (request instanceof ModelRequest.AudioTranscription) {
+                sttCalls.incrementAndGet();
+                return new CallOutcome.Ok("should not be called", target.model(), null);
+            }
+            mainCalls.incrementAndGet();
+            ModelRequest.TextPrompt tp = (ModelRequest.TextPrompt) request;
+            assertThat(tp.userPrompt()).contains("Cached transcript from concurrent step");
+            return new CallOutcome.Ok("{\"answer\":\"used cached transcript\"}", target.model(), new Usage(20, 10));
+        });
+
+        worker.drainAll();
+
+        assertThat(sttCalls.get()).isZero();
+        assertThat(mainCalls.get()).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM ai.model_call WHERE usage_feature = 'AUDIO_TRANSCRIPT'", Integer.class))
+                .isZero();
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT state FROM ai.task WHERE id = ?", String.class, racedStepId))
+                .isEqualTo("COMPLETED");
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT state FROM ai.task WHERE id = ?", String.class, mainId))
+                .isEqualTo("COMPLETED");
     }
 
     private BigDecimal queryAudioSecondsForAsset(UUID assetId) {
