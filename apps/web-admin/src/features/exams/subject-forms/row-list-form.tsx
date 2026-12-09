@@ -14,6 +14,7 @@ import { ExamName, labelBeforeName, richNodes } from "../components/exam-review-
 import { KnowledgeScopeField } from "../components/knowledge-scope-field";
 import { MapidLegacyNotice, MapidSection } from "../components/mapid-section";
 import { FRAME_WIDE_CELL, ScrollableTable } from "../components/scrollable-table";
+import { StructureSectionCard } from "../components/structure-section-card";
 import { EXAMS_QUERY_KEYS } from "../keys";
 import { AddRowButton } from "../components/add-row-button";
 import { addLiteratureRow, newLiteratureRow, removableRow, removeLiteratureRow, rowAddState } from "../literature-rows";
@@ -64,6 +65,7 @@ export function RowListForm({
   const tForm = useTranslations("exams.structure.blockForm");
   const tFormat = useTranslations("exams.structure.blockForm.conditions.answerFormats.format");
   const tBlock = useTranslations("exams.structure.block");
+  const tMapidMode = useTranslations("exams.mapidRules.mode");
   const queryClient = useQueryClient();
   const rootRef = useRef<HTMLDivElement>(null);
   const tableId = useId();
@@ -362,11 +364,14 @@ export function RowListForm({
         examId={examId}
         action={headerAction}
       >
-        <section className="flex flex-col gap-3" data-rows-card>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-title font-semibold text-text">{t("table.title")}</h3>
-            {audio && <AudioChip audio={audio} />}
-          </div>
+        <StructureSectionCard
+          step={1}
+          title={t("table.title")}
+          ariaLabel={t("table.title")}
+          actions={audio ? <AudioChip audio={audio} /> : undefined}
+          data-rows-card
+        >
+          <div className="flex flex-col gap-3 p-4">
           {panels && panelProps && <panels.SectionHeaderPanel {...panelProps} />}
           {section.blocks.length === 0 ? (
             <p className="text-body text-text-muted">{t("table.empty")}</p>
@@ -620,26 +625,30 @@ export function RowListForm({
             ? addState !== "HIDDEN" && <AddRowButton buttonRef={addButtonRef} label={t("addRow")} full={addState === "FULL"} onAdd={addRow} />
             : rowsEditable && <AddRowButton buttonRef={addButtonRef} label={t("addRow")} full={fullPartReached} limit={fullLimit} onAdd={addFull} />}
           {panels && panelProps && <panels.AnswerQuotas {...panelProps} />}
-        </section>
+          </div>
+        </StructureSectionCard>
 
         {mapidMode === null ? (
-          <>
-            <MapidLegacyNotice section={section} onChange={onChange} />
-            {(section.knowledgeScope?.nodeIds.length ?? 0) > 0 && (
-              <KnowledgeScopeField
-                value={section.knowledgeScope}
-                onChange={(knowledgeScope) => onChange((current) => ({ ...current, knowledgeScope }))}
-                reference={reference}
-                subjectCode={section.subjectCode}
-                name={subjectName}
-              />
-            )}
-          </>
+          <StructureSectionCard step={2} title={tMapidMode("legend")} ariaLabel={tMapidMode("legend")}>
+            <div className="flex flex-col gap-4 p-4">
+              <MapidLegacyNotice section={section} onChange={onChange} />
+              {(section.knowledgeScope?.nodeIds.length ?? 0) > 0 && (
+                <KnowledgeScopeField
+                  value={section.knowledgeScope}
+                  onChange={(knowledgeScope) => onChange((current) => ({ ...current, knowledgeScope }))}
+                  reference={reference}
+                  subjectCode={section.subjectCode}
+                  name={subjectName}
+                />
+              )}
+            </div>
+          </StructureSectionCard>
         ) : (
-          <MapidSection section={section} subjectName={subjectName} reference={reference} onChange={onChange} subjectOnly={entry.mapidFlow === "ROW_RULES"} />
+          <MapidSection step={2} section={section} subjectName={subjectName} reference={reference} onChange={onChange} subjectOnly={entry.mapidFlow === "ROW_RULES"} />
         )}
 
         <ReferenceBlock
+          step={3}
           legacy={mapidMode === null}
           section={section}
           entry={entry}

@@ -7841,7 +7841,7 @@
       "goToQuota": "Đi tới chỉ tiêu",
       "goToQuotaAria": "Đi tới chỉ tiêu: {issue}",
       "deviationHintSingle": "Gợi ý: Bật «Áp dụng khi sinh đề» (mức Bắt buộc) trên chỉ tiêu này để ép rút đúng số câu, hoặc điều chỉnh lại tỷ lệ tham khảo ở Chỉ tiêu cấp bài.",
-      "deviationHintMulti": "Gợi ý: Bật «Áp dụng khi sinh đề» ở bảng {dimension, select, DIFFICULTY {2B · Độ khó} other {2A · Khối lớp}} của từng môn thuộc phạm vi, hoặc điều chỉnh lại tỷ lệ tham khảo ở Chỉ tiêu cấp bài.",
+      "deviationHintMulti": "Gợi ý: Bật «Áp dụng khi sinh đề» ở bảng {dimension, select, DIFFICULTY {3B · Độ khó} other {3A · Khối lớp}} của từng môn thuộc phạm vi, hoặc điều chỉnh lại tỷ lệ tham khảo ở Chỉ tiêu cấp bài.",
       "jumpToSubject": "Mở nhanh môn:",
       "openSubjectAria": "Mở thiết lập môn {subject}"
     },
@@ -8010,20 +8010,7 @@
           "setSizeMin": "Ít nhất 1 câu/chùm"
         },
         "hsa": {
-          "allocationCount": "Đã phân bổ MAPID: {allocated, number} / {total, number} câu · còn tự do: {free, number} câu",
-          "allocationOver": "Đã vượt tổng số câu của môn {over, number} câu",
-          "allocationUnknown": "Đã phân bổ MAPID: {allocated, number} câu",
-          "gradeOptionalHint": "Không bắt buộc với môn này.",
-          "material": {
-            "add": "Thêm điều kiện tư liệu",
-            "hint": "Điều kiện nhãn tư liệu chỉ áp dụng cho nhóm câu chùm.",
-            "remove": "Bỏ điều kiện tư liệu",
-            "title": "Điều kiện tư liệu"
-          },
-          "notApplied": "Chưa áp dụng",
-          "orderNote": "Thứ tự các dòng chủ đề phục vụ việc khai báo, không ấn định vị trí câu trong đề.",
-          "roleScopeLabel": "Phạm vi nguồn",
-          "strandTitle": "Mạch kiến thức {subject}"
+          "roleScopeLabel": "Phạm vi nguồn"
         },
         "scope": {
           "hint": "Giới hạn nguồn câu hỏi theo MAPID.",
@@ -8103,9 +8090,6 @@
           "posSingle": "Câu {num, number}",
           "resetDefault": "Mặc định của môn",
           "resetDefaultHint": "Đặt lại bộ dòng thành phần mặc định của môn này",
-          "rollupEmpty": "Chưa khai báo số câu",
-          "rollupItem": "{type}: {count, number} câu",
-          "rollupPrefix": "Tóm tắt theo định dạng:",
           "rowCountAria": "Số câu của {name}",
           "rowNameAria": "Tên hiển thị dòng {index, number}",
           "rowPercentAria": "Tỷ lệ của {name}",
@@ -8127,8 +8111,6 @@
           "single": "Trắc nghiệm đơn",
           "singleAuto": "Trắc nghiệm đơn",
           "singleAutoHint": "Tự tính: Trắc nghiệm trừ câu con của chùm",
-          "stripHintDefault": "Dùng ↑↓ để đổi thứ tự phần trên đề, hoặc bật “Trộn lẫn giữa các loại câu” ở góc trên",
-          "stripHintMixed": "Đang trộn lẫn toàn môn: thứ tự dòng không cố định vị trí trên đề",
           "title": "Cấu trúc thành phần câu hỏi"
         }
       },

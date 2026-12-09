@@ -26,6 +26,7 @@ import { AllocationGap } from "./allocation-gap";
 import { AudioChip, blockAvailableInput, blockShare, sectionAudio } from "./block-row-metrics";
 import { ScrollableTable } from "./scrollable-table";
 import { SectionCheckStatusSlot } from "./section-check-status";
+import { StructureSectionCard } from "./structure-section-card";
 import { ReferenceDistributions } from "./subject-allocation-extras";
 import { useSupportsMapidRules } from "../hsa-enforcement";
 import { isLiteratureSection, type rowAddState } from "../literature-rows";
@@ -231,9 +232,8 @@ export function ExamStructureSubjectPanel({
         </div>
       )}
 
-      <section aria-label={t("quotaTitle")} className="flex flex-col gap-4">
-        <h3 className="text-title font-semibold text-text">{t("quotaTitle")}</h3>
-        <p className="text-caption text-text-muted">{t("quotaHint")}</p>
+      <StructureSectionCard step={1} title={t("quotaTitle")} ariaLabel={t("quotaTitle")} hint={t("quotaHint")}>
+        <div className="flex flex-col gap-4 p-4">
 
         <div className="flex flex-col gap-2 rounded-md border border-border p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -457,7 +457,8 @@ export function ExamStructureSubjectPanel({
             />
           </>
         )}
-      </section>
+        </div>
+      </StructureSectionCard>
 
       <GroupList
         section={section}
@@ -614,11 +615,13 @@ function GroupList({
   const headCell = "border-b border-border bg-subtle px-2 py-2 font-semibold whitespace-nowrap";
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id={headingId} className="text-title font-semibold text-text">{t("title")}</h3>
-        {onAddBlock && <AddRowButton label={t("add")} ariaLabel={t("addAria", { subject: subjectName })} full={addFull} onAdd={onAddBlock} />}
-      </div>
+    <StructureSectionCard
+      step={2}
+      headingId={headingId}
+      title={t("title")}
+      actions={onAddBlock && <AddRowButton label={t("add")} ariaLabel={t("addAria", { subject: subjectName })} full={addFull} onAdd={onAddBlock} />}
+    >
+      <div className="flex flex-col gap-2 p-4">
       {audio && (
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-label font-semibold text-text tabular-nums">
@@ -694,6 +697,7 @@ function GroupList({
           </table>
         </ScrollableTable>
       )}
-    </section>
+      </div>
+    </StructureSectionCard>
   );
 }

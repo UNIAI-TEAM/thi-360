@@ -24,6 +24,7 @@ import { ratePercent } from "../allocation";
 import { formatNumberText, parseNumberText, parsePercentText } from "../components/block-number-input";
 import { LOCKED_FIELD } from "../components/locked-field";
 import { ScrollableTable } from "../components/scrollable-table";
+import { StructureSectionCard } from "../components/structure-section-card";
 import { isFlexibleSet } from "../matrix";
 import { configuredCount, configuredSets } from "../row-counts";
 import { allowedMatrixBlockTypes } from "../structure-rules";
@@ -259,6 +260,7 @@ function MatrixTwoColumnCells({
 
 export function MatrixStructureBlock({
   compact = false,
+  step = 1,
   renderRoleFooter,
   ...props
 }: MatrixBlockProps & { compact?: boolean; renderRoleFooter?: (block: QuestionBlock) => ReactNode }) {
@@ -461,19 +463,6 @@ export function MatrixStructureBlock({
     return result;
   }, [activeBlocks]);
 
-  const rollupSummary = useMemo(() => {
-    const byType = new Map<QuestionType, number>();
-    for (const block of activeBlocks) {
-      const count = configuredCount(block) ?? 0;
-      if (count <= 0) continue;
-      const type = block.questionType ?? "SINGLE_CHOICE";
-      byType.set(type, (byType.get(type) ?? 0) + count);
-    }
-    if (byType.size === 0) return t("rollupEmpty");
-    return [...byType.entries()].map(([type, count]) => t("rollupItem", { type: formatLabel(type), count })).join(" · ");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeBlocks, reference.questionTypes, t]);
-
   const tbodyRef = useRef<HTMLTableSectionElement>(null);
   useListFlip(
     tbodyRef,
@@ -488,28 +477,15 @@ export function MatrixStructureBlock({
   const hasSetBlock = activeBlocks.some((block) => block.questionType === "QUESTION_SET");
 
   return (
-    <section
-      aria-label={t("title")}
+    <StructureSectionCard
+      step={step}
+      title={t("title")}
+      ariaLabel={t("title")}
+      hint={!compact ? t("hint") : undefined}
       data-form-field={MATRIX_FIELDS.structure}
       data-structure-variant={compact ? "compact" : undefined}
-      className="flex flex-col overflow-hidden rounded-lg border border-border bg-surface"
-    >
-      {/* Header Bước 1 + Công tắc Trộn lẫn giữa các loại câu + Mặc định của môn + Thêm dòng loại câu */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-subtle/40 px-4 py-3">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <div className="flex items-center gap-2">
-            <span
-              aria-hidden="true"
-              className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-caption font-semibold text-primary"
-            >
-              1
-            </span>
-            <h3 className="text-title font-semibold text-text">{t("title")}</h3>
-          </div>
-          {!compact && <p className="text-caption text-text-muted">{t("hint")}</p>}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+      actions={
+        <>
           <div
             title={t("mixSwitchHint")}
             className={cn(
@@ -564,8 +540,9 @@ export function MatrixStructureBlock({
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
-      </div>
+        </>
+      }
+    >
 
       {/* Dòng Info giải thích rõ cơ chế đảo câu lẻ / câu chùm và cờ trộn chung toàn môn */}
       <div
@@ -906,20 +883,12 @@ export function MatrixStructureBlock({
         </p>
       )}
 
-      {/* Thanh tóm tắt cộng gộp theo định dạng câu */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-subtle/20 px-4 py-2 text-caption text-text-secondary">
-        <span>
-          <strong className="font-semibold text-text">{t("rollupPrefix")}</strong> {rollupSummary}
-        </span>
-        <span className="text-text-muted">{mixed ? t("stripHintMixed") : t("stripHintDefault")}</span>
-      </div>
-
       {/* Set-source condition (BCA history only) */}
       {entry.setSource && hasSetBlock && (
         <div className="border-t border-border p-4">
           <MatrixSetSource {...props} />
         </div>
       )}
-    </section>
+    </StructureSectionCard>
   );
 }

@@ -192,11 +192,13 @@ interface MapidModeFieldProps {
   /** Số quy tắc trỏ tới nhóm đã xóa; ở "Toàn bài" bảng bị ẩn nên báo ở đây rằng phải chuyển lại để sửa. */
   invalidCount: number;
   anchor?: string;
-  /** Nội dung gắn bên trong khung «Phạm vi kiến thức» (bảng quy tắc MAPID và tóm tắt phân bổ nếu có). */
+  /** `true`: nằm bên trong thẻ đã có tiêu đề «Phạm vi kiến thức», ẩn `<legend>` bằng `sr-only` và bỏ viền lặp. */
+  embedded?: boolean;
+  /** Nội dung gắn bên trong khung «Phạm vi kiến thức» (bảng quy tắc MAPID nếu có). */
   children?: ReactNode;
 }
 
-export function MapidModeField({ mode, onModeChange, ruleCount, invalidCount, anchor, children }: MapidModeFieldProps) {
+export function MapidModeField({ mode, onModeChange, ruleCount, invalidCount, anchor, embedded = false, children }: MapidModeFieldProps) {
   const t = useTranslations("exams.mapidRules.mode");
   const radioName = useId();
   const options = [
@@ -204,8 +206,8 @@ export function MapidModeField({ mode, onModeChange, ruleCount, invalidCount, an
     { key: "matrix", value: "MATRIX" as const, label: t("matrix") },
   ];
   return (
-    <fieldset className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-4">
-      <legend className="px-1 text-label font-semibold text-text">{t("legend")}</legend>
+    <fieldset className={embedded ? "m-0 flex min-w-0 flex-col gap-3 border-0 p-0" : "flex min-w-0 flex-col gap-3 rounded-md border border-border p-4"}>
+      <legend className={embedded ? "sr-only" : "px-1 text-label font-semibold text-text"}>{t("legend")}</legend>
       <div className="flex flex-wrap gap-2">
         {options.map((option, index) => {
           const checked = mode === option.value;

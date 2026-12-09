@@ -7,7 +7,7 @@ import { sectionCaseCounts } from "../subject-matrix";
 import type { SubjectFormRendererProps } from "./form-renderers";
 import type { MatrixBlockProps, MatrixKindSlotOptionsResolver } from "./matrix-block-props";
 import { MatrixDistributionBlock } from "./matrix-distribution-block";
-import { HsaRoleScopeFooter, hsaMatrixSlotOptions, MatrixFormHsa } from "./matrix-form-hsa";
+import { HsaRoleScopeFooter, MatrixFormHsa } from "./matrix-form-hsa";
 import { resolveMatrixDefaultSnapshot, structureOf } from "./matrix-form-model";
 import { MatrixStructureBlock } from "./matrix-structure-block";
 import { REVIEW_FORM_KIND, subjectFormFor } from "./registry";
@@ -16,18 +16,20 @@ import { SubjectTargetField } from "./subject-target-field";
 
 type MatrixKindSlot = ComponentType<MatrixBlockProps>;
 
+const DEFAULT_MATRIX_SLOT_OPTIONS = { placement: "after-structure", structureVariant: "default" } as const;
+
 const kindSlots: Record<string, { slot: MatrixKindSlot; options: MatrixKindSlotOptionsResolver }> = {
-  HSA: { slot: MatrixFormHsa, options: hsaMatrixSlotOptions },
-  QDA: { slot: MatrixFormHsa, options: hsaMatrixSlotOptions },
-  BCA: { slot: MatrixFormHsa, options: hsaMatrixSlotOptions },
-  VACT: { slot: MatrixFormHsa, options: hsaMatrixSlotOptions },
-  SPT: { slot: MatrixFormHsa, options: hsaMatrixSlotOptions },
-  SP2E: { slot: MatrixFormHsa, options: hsaMatrixSlotOptions },
-  THPTQG: { slot: MatrixFormHsa, options: hsaMatrixSlotOptions },
-  HSCA: { slot: MatrixFormHsa, options: hsaMatrixSlotOptions },
-  TSA: { slot: MatrixFormHsa, options: hsaMatrixSlotOptions },
+  HSA: { slot: MatrixFormHsa, options: DEFAULT_MATRIX_SLOT_OPTIONS },
+  QDA: { slot: MatrixFormHsa, options: DEFAULT_MATRIX_SLOT_OPTIONS },
+  BCA: { slot: MatrixFormHsa, options: DEFAULT_MATRIX_SLOT_OPTIONS },
+  VACT: { slot: MatrixFormHsa, options: DEFAULT_MATRIX_SLOT_OPTIONS },
+  SPT: { slot: MatrixFormHsa, options: DEFAULT_MATRIX_SLOT_OPTIONS },
+  SP2E: { slot: MatrixFormHsa, options: DEFAULT_MATRIX_SLOT_OPTIONS },
+  THPTQG: { slot: MatrixFormHsa, options: DEFAULT_MATRIX_SLOT_OPTIONS },
+  HSCA: { slot: MatrixFormHsa, options: DEFAULT_MATRIX_SLOT_OPTIONS },
+  TSA: { slot: MatrixFormHsa, options: DEFAULT_MATRIX_SLOT_OPTIONS },
   // Bài ôn theo môn: khối như Toán HSA cho mọi môn (uniworkos 1771).
-  [REVIEW_FORM_KIND]: { slot: MatrixFormHsa, options: { placement: "after-structure", structureVariant: "default" } },
+  [REVIEW_FORM_KIND]: { slot: MatrixFormHsa, options: DEFAULT_MATRIX_SLOT_OPTIONS },
 };
 
 export function registerMatrixKindSlot(kindCode: string, slot: MatrixKindSlot, options: MatrixKindSlotOptionsResolver = {}): () => void {
@@ -121,6 +123,9 @@ export function MatrixForm(props: SubjectFormRendererProps) {
   const kindSlot = kindSlots[kindCode];
   const slotOptions = kindSlot ? (typeof kindSlot.options === "function" ? kindSlot.options(section) : kindSlot.options) : {};
   const beforeStructure = slotOptions.placement === "before-structure";
+  const slotStep = beforeStructure ? 1 : 2;
+  const structureStep = beforeStructure && kindSlot ? 2 : 1;
+  const distributionStep = kindSlot ? 3 : 2;
   const editableTarget =
     targetControl ??
     (onTarget && !part.codeSource && option?.kind !== "SUBJECT_CHOICE" && total !== null ? (
@@ -138,14 +143,15 @@ export function MatrixForm(props: SubjectFormRendererProps) {
       action={headerAction}
     >
       <div data-form-kind="MATRIX" className="flex flex-col gap-5">
-        {beforeStructure && kindSlot && <kindSlot.slot {...blockProps} />}
+        {beforeStructure && kindSlot && <kindSlot.slot {...blockProps} step={slotStep} />}
         <MatrixStructureBlock
           {...blockProps}
+          step={structureStep}
           compact={slotOptions.structureVariant === "compact"}
           renderRoleFooter={(block) => <HsaRoleScopeFooter section={section} block={block} reference={reference} />}
         />
-        {!beforeStructure && kindSlot && <kindSlot.slot {...blockProps} />}
-        <MatrixDistributionBlock {...blockProps} />
+        {!beforeStructure && kindSlot && <kindSlot.slot {...blockProps} step={slotStep} />}
+        <MatrixDistributionBlock {...blockProps} step={distributionStep} />
       </div>
     </SubjectFormHeader>
   );

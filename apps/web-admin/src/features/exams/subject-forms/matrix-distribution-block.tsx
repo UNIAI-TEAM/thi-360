@@ -3,10 +3,11 @@
 import { Button, cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Input, Label } from "@thi360/ui";
 import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ReactNode, type Ref } from "react";
 import { ratePercent } from "../allocation";
 import { formatNumberText, parseNumberText, parsePercentText } from "../components/block-number-input";
 import { LOCKED_FIELD } from "../components/locked-field";
+import { StructureSectionCard } from "../components/structure-section-card";
 import { apportionByPercent, sum as sumNumbers } from "../matrix";
 import type { QuotaEnforcement } from "../types";
 import { EnforcementControl } from "./enforcement-control";
@@ -158,9 +159,29 @@ interface DimensionProps extends MatrixBlockProps {
   title: string;
   codes: readonly string[];
   codeLabel: (code: string) => string;
+  headingLevel?: 3 | 4;
+  hint?: string;
+  extraAction?: ReactNode;
+  sectionRef?: Ref<HTMLElement>;
 }
 
-function MatrixDimension({ dimension, badgeText, title, codes, codeLabel, section, entry, total, axes, raw, onChange }: DimensionProps) {
+function MatrixDimension({
+  dimension,
+  badgeText,
+  title,
+  codes,
+  codeLabel,
+  headingLevel = 4,
+  hint,
+  extraAction,
+  sectionRef,
+  section,
+  entry,
+  total,
+  axes,
+  raw,
+  onChange,
+}: DimensionProps) {
   const t = useTranslations("exams.subjectForm.matrix.distribution");
   const tCommon = useTranslations("exams.subjectForm.common.countPercent");
   const matrix = section.matrix;
@@ -186,26 +207,27 @@ function MatrixDimension({ dimension, badgeText, title, codes, codeLabel, sectio
           : null;
 
   return (
-    <div data-form-field={fieldBase} className="flex flex-col overflow-hidden rounded-lg border border-border bg-surface">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-subtle/40 px-4 py-3">
-        <div className="flex items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-caption font-semibold text-primary"
-          >
-            {badgeText}
-          </span>
-          <h4 className="text-label font-semibold text-text">{title}</h4>
-        </div>
-        <EnforcementControl
-          name={title}
-          value={declared ? enforcement : entry.defaultEnforcement}
-          declared={declared}
-          lockReason={matrix?.basis !== undefined && matrix.basis !== "QUESTION" ? "promptBasis" : undefined}
-          onChange={(next) => onChange((current) => ({ ...current, matrix: setDimensionEnforcement(current.matrix, dimension, next) }))}
-        />
-      </div>
-
+    <StructureSectionCard
+      sectionRef={sectionRef}
+      step={badgeText}
+      title={title}
+      ariaLabel={headingLevel === 3 ? title : undefined}
+      headingLevel={headingLevel}
+      hint={hint}
+      data-form-field={fieldBase}
+      actions={
+        <>
+          {extraAction}
+          <EnforcementControl
+            name={title}
+            value={declared ? enforcement : entry.defaultEnforcement}
+            declared={declared}
+            lockReason={matrix?.basis !== undefined && matrix.basis !== "QUESTION" ? "promptBasis" : undefined}
+            onChange={(next) => onChange((current) => ({ ...current, matrix: setDimensionEnforcement(current.matrix, dimension, next) }))}
+          />
+        </>
+      }
+    >
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-body">
           <thead>
@@ -278,12 +300,12 @@ function MatrixDimension({ dimension, badgeText, title, codes, codeLabel, sectio
           </tfoot>
         </table>
       </div>
-    </div>
+    </StructureSectionCard>
   );
 }
 
 export function MatrixDistributionBlock(props: MatrixBlockProps) {
-  const { entry, section, axes, labels, raw } = props;
+  const { entry, section, axes, labels, raw, step = 3 } = props;
   const t = useTranslations("exams.subjectForm.matrix.distribution");
   const [gradeAdded, setGradeAdded] = useState(false);
   const sectionRef = useRef<HTMLElement>(null);
@@ -295,45 +317,46 @@ export function MatrixDistributionBlock(props: MatrixBlockProps) {
     requestAnimationFrame(() => sectionRef.current?.querySelector<HTMLElement>('[data-form-field="GRADE"] input')?.focus());
   };
 
-  const sectionTitle = entry.hideGrade ? t("difficulty") : t("title");
+  if (!showGrade) {
+    const addGradeControl =
+      !entry.hideGrade && entry.gradeOptional ? (
+        <div data-form-field="GRADE">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="secondary" size="sm">
+                <Plus />
+                <span>{t("addCondition")}</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent aria-label={t("conditionMenu")} className="w-64 max-w-[calc(100vw-2rem)]">
+              <DropdownMenuItem onSelect={addGrade}>{t("gradeCondition")}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      ) : undefined;
+
+    return (
+      <MatrixDimension
+        {...props}
+        sectionRef={sectionRef}
+        dimension="difficulty"
+        badgeText={String(step)}
+        title={t("difficulty")}
+        headingLevel={3}
+        hint={t("hint")}
+        extraAction={addGradeControl}
+        codes={axes.difficulties}
+        codeLabel={labels.difficulty}
+      />
+    );
+  }
 
   return (
-    <section ref={sectionRef} aria-label={sectionTitle} className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <h3 className="text-title font-semibold text-text">{sectionTitle}</h3>
-          <p className="text-caption text-text-muted">{t("hint")}</p>
-        </div>
-        {!entry.hideGrade && entry.gradeOptional && !showGrade && (
-          <div data-form-field="GRADE">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button type="button" variant="secondary" size="sm">
-                  <Plus />
-                  <span>{t("addCondition")}</span>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent aria-label={t("conditionMenu")} className="w-64 max-w-[calc(100vw-2rem)]">
-                <DropdownMenuItem onSelect={addGrade}>{t("gradeCondition")}</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        )}
+    <StructureSectionCard sectionRef={sectionRef} step={step} title={t("title")} ariaLabel={t("title")} hint={t("hint")}>
+      <div className="grid grid-cols-1 gap-4 p-4 lg:grid-cols-2">
+        <MatrixDimension {...props} dimension="grade" badgeText={`${step}A`} title={t("grade")} codes={gradeCodes} codeLabel={labels.grade} />
+        <MatrixDimension {...props} dimension="difficulty" badgeText={`${step}B`} title={t("difficulty")} codes={axes.difficulties} codeLabel={labels.difficulty} />
       </div>
-
-      <div className={cn("grid grid-cols-1 gap-4", showGrade && "lg:grid-cols-2")}>
-        {showGrade && (
-          <MatrixDimension {...props} dimension="grade" badgeText="2A" title={t("grade")} codes={gradeCodes} codeLabel={labels.grade} />
-        )}
-        <MatrixDimension
-          {...props}
-          dimension="difficulty"
-          badgeText={showGrade ? "2B" : "2"}
-          title={t("difficulty")}
-          codes={axes.difficulties}
-          codeLabel={labels.difficulty}
-        />
-      </div>
-    </section>
+    </StructureSectionCard>
   );
 }

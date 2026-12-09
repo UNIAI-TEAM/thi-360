@@ -56,7 +56,8 @@ describe("MT của QDA, BCA: Cấu trúc thành phần câu hỏi v3 (R-3, UNI-2
     expect(rowCountInput("sec-ly chum")).toHaveValue("3");
     expect(rowCountInput("sec-ly dien")).toHaveValue("1");
     expect(within(structure).getByText("Khớp 25 câu")).toBeInTheDocument();
-    expect(within(structure).getByText(/Tóm tắt theo định dạng:/)).toBeInTheDocument();
+    expect(within(structure).queryByText(/Tóm tắt theo định dạng:/)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Phạm vi kiến thức" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: "Khối lớp và độ khó" })).toBeInTheDocument();
     // R-13: không có bảng dạng trả lời, Khai báo/Bỏ, kết hợp, đơn vị đếm, danh sách nhóm cũ, nút thêm nhóm cũ.
     for (const gone of [/Khai chỉ tiêu/, /Thêm nhóm/, /Thêm dạng/, /Lấy phần còn lại/, /Kết hợp/, /Lệnh hỏi/]) expect(screen.queryByText(gone)).not.toBeInTheDocument();
@@ -320,12 +321,15 @@ describe("MT: QDA/BCA/V-ACT dùng quy tắc MAPID giống HSA (UNI-1729, UNI-173
     expect(await screen.findByTestId("mapid-rules-table")).toBeInTheDocument();
   });
 
-  it("UNI-1729: BCA Lịch sử dùng quy tắc MAPID & mạch kiến thức giống HSA, ẩn Khối lớp và giữ Nguồn chùm chỉ cho Nhãn nguồn", async () => {
+  it("UNI-1729 & UNI-3109: BCA Lịch sử dùng quy tắc MAPID thống nhất (không nhánh mạch kiến thức riêng), ẩn Khối lớp và giữ Nguồn chùm chỉ cho Nhãn nguồn", async () => {
     const user = userEvent.setup();
     await openSection("sec-su", [wirePart([wireBcaHistory("sec-su")])], "BCA");
-    expect(await screen.findByTestId("hsa-strand-section")).toBeInTheDocument();
+    expect(screen.queryByTestId("hsa-strand-section")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("hsa-mapid-allocation")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Phạm vi kiến thức" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 4, name: "Khối lớp" })).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 4, name: "Độ khó" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Độ khó" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 4, name: "Độ khó" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 4, name: "Nguồn chùm" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Thêm điều kiện" }));
     expect(screen.getByRole("menuitem", { name: /Nhãn nguồn/ })).toBeInTheDocument();
@@ -359,7 +363,7 @@ describe("MT: QDA/BCA/V-ACT dùng quy tắc MAPID giống HSA (UNI-1729, UNI-173
       ],
       "BCA",
     );
-    const difficulty = within(screen.getByRole("heading", { level: 4, name: "Độ khó" }).closest("[data-form-field]") as HTMLElement);
+    const difficulty = within(screen.getByRole("heading", { level: 3, name: "Độ khó" }).closest("[data-form-field]") as HTMLElement);
     await type(user, difficulty.getByLabelText("Nhận biết"), "3");
     await user.click(screen.getByRole("button", { name: "Tiếp tục: Thiết lập điểm" }));
     await waitFor(() => expect(putCalls(server)).toHaveLength(1));
@@ -629,7 +633,7 @@ describe("BCA Tiếng Anh MT, không khai khối lớp (uniworkos 1729)", () => 
 
     const difficultySection = screen.getByRole("region", { name: "Độ khó" });
     expect(within(difficultySection).queryByRole("button", { name: "Thêm điều kiện" })).not.toBeInTheDocument();
-    const difficulty = within(screen.getByRole("heading", { level: 4, name: "Độ khó" }).closest("[data-form-field]") as HTMLElement);
+    const difficulty = within(screen.getByRole("heading", { level: 3, name: "Độ khó" }).closest("[data-form-field]") as HTMLElement);
     expect(difficulty.getByText("Chỉ đối chiếu")).toBeInTheDocument();
     expect(difficulty.getByRole("switch", { name: "Áp dụng khi sinh đề" })).not.toBeChecked();
     expect(difficulty.queryByRole("textbox", { name: /Tỷ lệ của/ })).not.toBeInTheDocument();
@@ -671,7 +675,7 @@ describe("BCA Tiếng Anh MT, không khai khối lớp (uniworkos 1729)", () => 
     expect(screen.getByRole("textbox", { name: "Số câu của Từ vựng và ngữ pháp" })).toHaveValue("8");
     expect(screen.getByRole("textbox", { name: "Số câu của Đọc điền" })).toHaveValue("5");
     expect(screen.getByRole("textbox", { name: "Số câu của Đọc hiểu" })).toHaveValue("5");
-    const difficulty = within(screen.getByRole("heading", { level: 4, name: "Độ khó" }).closest("[data-form-field]") as HTMLElement);
+    const difficulty = within(screen.getByRole("heading", { level: 3, name: "Độ khó" }).closest("[data-form-field]") as HTMLElement);
     expect(difficulty.getByLabelText("Nhận biết")).toHaveValue("3");
     expect(difficulty.getByLabelText("Thông hiểu")).toHaveValue("9");
     expect(difficulty.getByLabelText("Vận dụng")).toHaveValue("8");
@@ -739,7 +743,7 @@ describe("MT giống HSA cho SP2E, SPT, THPTQG, H-SCA (uniworkos 1760, 1761)", (
     expect(screen.getByRole("heading", { level: 3, name: MATRIX_STRUCTURE_HEADING })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Không giới hạn MAPID" })).toBeChecked();
     expect(screen.queryByRole("heading", { level: 4, name: "Khối lớp" })).toBeNull();
-    const diffSection = screen.getByRole("heading", { level: 4, name: "Độ khó" }).closest("[data-form-field]") as HTMLElement;
+    const diffSection = screen.getByRole("heading", { level: 3, name: "Độ khó" }).closest("[data-form-field]") as HTMLElement;
     expect(within(diffSection).getByText("Chưa khai báo")).toBeInTheDocument();
     await type(user, within(diffSection).getByLabelText("Nhận biết"), "10");
     const applySwitch = within(diffSection).getByRole("switch", { name: "Áp dụng khi sinh đề" });

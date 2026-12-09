@@ -18,6 +18,7 @@ import { BudgetHint, type DifficultyBudgetCells, useDifficultyBudget } from "../
 import type { MatrixLabels } from "../components/block-matrix-editor";
 import { ChoiceCardGroup, OptionalNumberInput } from "../components/create-exam-fields";
 import { ScrollableTable } from "../components/scrollable-table";
+import { StepNumberBadge } from "../components/structure-section-card";
 import { TopicQuotaTable, type TopicQuotaServerError } from "../components/topic-quota-table";
 import { type BlockIssue, type MatrixAxes, validateMatrix } from "../matrix";
 import type { BlockMatrix, ExamQuota, ExamSection, MatrixUnit, TopicQuota } from "../types";
@@ -66,6 +67,8 @@ interface ReferenceBlockProps {
    * Bỏ trống: ô nhận như hôm nay (9 kỳ cũ).
    */
   maxPercentDecimals?: number;
+  /** Số thứ tự khối cấp 1 ở bước 2. */
+  step?: number | string;
   onChange: (update: (section: ExamSection) => ExamSection) => void;
 }
 
@@ -75,7 +78,7 @@ const decimalsOf = (value: number) => (String(value).split(".")[1] ?? "").length
 /** Chỉ tiêu mạch theo lệnh (V-SAT, chỉ đối chiếu): màn vẽ riêng ở khung (bảng "Mạch đối chiếu theo lệnh"), không nằm trong bảng chỉ tiêu chủ đề của mục. */
 const isStrand = (quota: TopicQuota) => quota.basis === "PROMPT" && quota.enforcement === "REFERENCE";
 
-export function ReferenceBlock({ section, entry, axes, labels, subjectName, count, budgetCount, rawInputs, reference, examQuotas, onExamQuotas, topicError, legacy, unitSwitch = "inline", matrixUnitSlot, maxPercentDecimals, onChange }: ReferenceBlockProps) {
+export function ReferenceBlock({ section, entry, axes, labels, subjectName, count, budgetCount, rawInputs, reference, examQuotas, onExamQuotas, topicError, legacy, unitSwitch = "inline", matrixUnitSlot, maxPercentDecimals, step = 3, onChange }: ReferenceBlockProps) {
   const t = useTranslations("exams.subjectForm.rows.reference");
   const headingId = useId();
   const [userOpen, setUserOpen] = useState(false);
@@ -110,16 +113,21 @@ export function ReferenceBlock({ section, entry, axes, labels, subjectName, coun
 
   return (
     <details
-      className="group rounded-md border border-border"
+      className="group overflow-hidden rounded-lg border border-border bg-surface"
       data-reference-block
       aria-labelledby={headingId}
       open={userOpen || visiblePercentIssues.length > 0 || budget?.pending === true}
       onToggle={(event) => setUserOpen(event.currentTarget.open)}
     >
-      <summary className={cn("flex cursor-pointer list-none flex-wrap items-center gap-2 rounded-md px-4 py-3 text-label font-semibold text-text", focusRing)}>
-        <ChevronRight aria-hidden className="size-4 motion-safe:transition-transform motion-safe:duration-(--duration-spring-smooth) motion-safe:ease-(--ease-spring-smooth) group-open:rotate-90 motion-reduce:transition-none" />
-        <span id={headingId}>{t("title")}</span>
-        <span className="text-caption font-normal text-text-muted">{t("hint")}</span>
+      <summary className={cn("flex cursor-pointer list-none items-center justify-between gap-3 bg-subtle/40 px-4 py-3 text-title font-semibold text-text", focusRing)}>
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="flex items-center gap-2">
+            <StepNumberBadge step={step} />
+            <span id={headingId}>{t("title")}</span>
+          </span>
+          <span className="text-caption font-normal text-text-muted">{t("hint")}</span>
+        </span>
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-text-muted motion-safe:transition-transform motion-safe:duration-(--duration-spring-smooth) motion-safe:ease-(--ease-spring-smooth) group-open:rotate-90 motion-reduce:transition-none" />
       </summary>
       <div className="flex flex-col gap-4 border-t border-border p-4">
         {((percentable && (unitSwitch === "inline" || Boolean(matrixUnitSlot))) || entry.combinedMatrix === "PART_LEVEL") && (
@@ -250,6 +258,8 @@ interface DimensionBlockProps {
   budget?: DifficultyBudgetCells;
   maxPercentDecimals?: number;
   onPruneUnit: (unit: MatrixUnit) => void;
+  /** Số thứ tự khối cấp 1 ở bước 2. */
+  step?: number | string;
   onChange: (update: (section: ExamSection) => ExamSection) => void;
 }
 

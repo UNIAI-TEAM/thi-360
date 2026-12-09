@@ -7841,7 +7841,7 @@
       "goToQuota": "Go to quota",
       "goToQuotaAria": "Go to quota: {issue}",
       "deviationHintSingle": "Tip: Turn on «Apply when generating» (Required) on this target to enforce exact counts, or adjust the reference target in Exam-level targets.",
-      "deviationHintMulti": "Tip: Turn on «Apply when generating» in {dimension, select, DIFFICULTY {2B · Difficulty} other {2A · Grade}} inside each subject in scope, or adjust the reference target in Exam-level targets.",
+      "deviationHintMulti": "Tip: Turn on «Apply when generating» in {dimension, select, DIFFICULTY {3B · Difficulty} other {3A · Grade}} inside each subject in scope, or adjust the reference target in Exam-level targets.",
       "jumpToSubject": "Open subject:",
       "openSubjectAria": "Open settings for subject {subject}"
     },
@@ -8010,20 +8010,7 @@
           "setSizeMin": "At least 1 sub-question per set"
         },
         "hsa": {
-          "allocationCount": "MAPID allocated: {allocated, number} / {total, plural, one {# question} other {# questions}} · remaining free: {free, plural, one {# question} other {# questions}}",
-          "allocationOver": "Exceeds the subject total by {over, plural, one {# question} other {# questions}}",
-          "allocationUnknown": "MAPID allocated: {allocated, plural, one {# question} other {# questions}}",
-          "gradeOptionalHint": "Optional for this subject.",
-          "material": {
-            "add": "Add source material condition",
-            "hint": "Material tag conditions apply only to the question set group.",
-            "remove": "Remove source material condition",
-            "title": "Source material condition"
-          },
-          "notApplied": "Not applied",
-          "orderNote": "Topic row order is for declaration only and does not fix question positions in the exam.",
-          "roleScopeLabel": "Source scope",
-          "strandTitle": "{subject} knowledge strands"
+          "roleScopeLabel": "Source scope"
         },
         "scope": {
           "hint": "Limit where the questions come from, by MAPID.",
@@ -8103,9 +8090,6 @@
           "posSingle": "Q{num, number}",
           "resetDefault": "Subject defaults",
           "resetDefaultHint": "Reset component rows to this subject's template defaults",
-          "rollupEmpty": "No questions declared",
-          "rollupItem": "{type}: {count, number}",
-          "rollupPrefix": "By format:",
           "rowCountAria": "Questions of {name}",
           "rowNameAria": "Display name for row {index, number}",
           "rowPercentAria": "Percentage of {name}",
@@ -8127,8 +8111,6 @@
           "single": "Single questions",
           "singleAuto": "Single questions",
           "singleAutoHint": "Calculated: multiple choice minus the sub-questions of the sets",
-          "stripHintDefault": "Use ↑↓ to reorder sections on the paper, or turn on “Mix across question types” above",
-          "stripHintMixed": "Subject-wide mixing active: row order does not fix paper positions",
           "title": "Question component structure"
         }
       },
