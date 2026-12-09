@@ -180,6 +180,42 @@ final class MotionTests: XCTestCase {
         )
     }
 
+    func testResultScoreCounterDisplayResolution() {
+        // Resting / snapshot mode always renders target immediately
+        XCTAssertEqual(
+            ResultScoreCounterText.resolvedDisplayScore(
+                targetScore: 87.5,
+                displayedScore: 0,
+                shouldAnimateOnAppear: false,
+                reduceMotion: false
+            ),
+            87.5,
+            accuracy: 0.0001
+        )
+        // Reduce Motion always renders target immediately
+        XCTAssertEqual(
+            ResultScoreCounterText.resolvedDisplayScore(
+                targetScore: 87.5,
+                displayedScore: 0,
+                shouldAnimateOnAppear: true,
+                reduceMotion: true
+            ),
+            87.5,
+            accuracy: 0.0001
+        )
+        // Live animated mode uses displayedScore while counting up
+        XCTAssertEqual(
+            ResultScoreCounterText.resolvedDisplayScore(
+                targetScore: 87.5,
+                displayedScore: 42.0,
+                shouldAnimateOnAppear: true,
+                reduceMotion: false
+            ),
+            42.0,
+            accuracy: 0.0001
+        )
+    }
+
     // MARK: - Hosted SwiftUI component checks & visual frame capture
 
     @MainActor
@@ -212,10 +248,12 @@ final class MotionTests: XCTestCase {
                     shouldAnimateOnAppear: false,
                     color: palette.primaryTextColor
                 )
+                .accessibilityIdentifier("test.scoreCounter")
             }
             .padding(20)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(palette.bgPageColor)
+            .accessibilityElement(children: .contain)
             .environment(\.brandPalette, palette)
 
             let expandedView = VStack(spacing: 16) {
@@ -242,6 +280,7 @@ final class MotionTests: XCTestCase {
                     shouldAnimateOnAppear: false,
                     color: palette.primaryTextColor
                 )
+                .accessibilityIdentifier("test.scoreCounter")
             }
             .padding(20)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -251,8 +290,9 @@ final class MotionTests: XCTestCase {
             let size = CGSize(width: 390, height: 320)
             let (winA, controllerA) = HostedViewInspector.host(collapsedView, size: size, style: uiStyle)
             defer { winA.isHidden = true }
-            let stringsA = HostedViewInspector.allStrings(in: controllerA.view, window: winA)
-            XCTAssertTrue(stringsA.contains("87,5"), "Resting ResultScoreCounterText must render final score immediately")
+            let nodesA = HostedViewInspector.collectNodes(in: controllerA.view, window: winA)
+            let scoreNode = nodesA.first { $0.identifier == "test.scoreCounter" }
+            XCTAssertEqual(scoreNode?.label, "87,5", "Resting ResultScoreCounterText must expose final score immediately")
             let (imgA, pngA) = try HostedViewInspector.renderPNG(window: winA, size: size)
 
             let (winB, _) = HostedViewInspector.host(expandedView, size: size, style: uiStyle)
@@ -262,6 +302,34 @@ final class MotionTests: XCTestCase {
             XCTAssertGreaterThan(pngA.count, 1024)
             XCTAssertGreaterThan(pngB.count, 1024)
             XCTAssertNotEqual(pngA, pngB, "State transition between option A/collapsed and option B/expanded must visibly update")
+
+            // Resting PressScaleButtonStyle must match plain rendering identically
+            let restingPlain = Button("Submit") {}
+                .buttonStyle(.plain)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                .background(Capsule().fill(palette.primaryFillColor))
+                .foregroundStyle(palette.onPrimaryColor)
+                .padding(16)
+                .background(palette.bgPageColor)
+                .environment(\.brandPalette, palette)
+            let restingPress = Button("Submit") {}
+                .buttonStyle(.pressScale)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                .background(Capsule().fill(palette.primaryFillColor))
+                .foregroundStyle(palette.onPrimaryColor)
+                .padding(16)
+                .background(palette.bgPageColor)
+                .environment(\.brandPalette, palette)
+            let btnSize = CGSize(width: 200, height: 80)
+            let (winPlain, _) = HostedViewInspector.host(restingPlain, size: btnSize, style: uiStyle)
+            defer { winPlain.isHidden = true }
+            let (_, pngPlain) = try HostedViewInspector.renderPNG(window: winPlain, size: btnSize)
+            let (winPress, _) = HostedViewInspector.host(restingPress, size: btnSize, style: uiStyle)
+            defer { winPress.isHidden = true }
+            let (_, pngPress) = try HostedViewInspector.renderPNG(window: winPress, size: btnSize)
+            XCTAssertEqual(pngPlain, pngPress, "Resting PressScaleButtonStyle must be pixel-identical to plain style")
 
             let attachA = XCTAttachment(image: imgA)
             attachA.name = "motion-state-start-\(mode.rawValue).png"

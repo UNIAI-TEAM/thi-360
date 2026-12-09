@@ -16,7 +16,6 @@ struct AdaptiveShellView: View {
     @Environment(\.accountInspector) private var accountInspector
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var sidebarIndicatorNamespace
-    @Namespace private var duoTabIndicatorNamespace
 
     private var effectiveSizeClass: UserInterfaceSizeClass? {
         if router.stateProbeEnabled, let forced = router.forcedSizeClassForUITest {
@@ -638,12 +637,13 @@ struct AdaptiveShellView: View {
     }
 
     private var duoLeftTabBar: some View {
-        HStack(spacing: 4) {
-            ForEach(Destination.allCases) { destination in
-                let isSelected = router.selectedDestination == destination
-                let title = ShellStrings.text(destination.titleKey, locale: preferences.locale)
-
-                Button {
+        DuoLeftTabBar(
+            selectedDestination: router.selectedDestination,
+            locale: preferences.locale,
+            onSelect: { destination in
+                let keepsLayoutMode = destinationSpansBothPanesOnPhoneBook(router.selectedDestination)
+                    == destinationSpansBothPanesOnPhoneBook(destination)
+                if keepsLayoutMode {
                     Motion.withAnimation(
                         reduceMotion: reduceMotion,
                         Motion.snappy,
@@ -651,6 +651,31 @@ struct AdaptiveShellView: View {
                     ) {
                         router.selectedDestination = destination
                     }
+                } else {
+                    router.selectedDestination = destination
+                }
+            }
+        )
+    }
+}
+
+private struct DuoLeftTabBar: View {
+    let selectedDestination: Destination
+    let locale: AppLocale
+    let onSelect: (Destination) -> Void
+
+    @Environment(\.brandPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var indicatorNamespace
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(Destination.allCases) { destination in
+                let isSelected = selectedDestination == destination
+                let title = ShellStrings.text(destination.titleKey, locale: locale)
+
+                Button {
+                    onSelect(destination)
                 } label: {
                     VStack(spacing: 3) {
                         Image(systemName: destination.symbolName)
@@ -666,7 +691,7 @@ struct AdaptiveShellView: View {
                     .padding(.horizontal, 4)
                     .background {
                         if isSelected {
-                            duoTabActivePill
+                            activePill
                         }
                     }
                     .contentShape(Rectangle())
@@ -678,7 +703,7 @@ struct AdaptiveShellView: View {
         }
         .animation(
             Motion.resolve(Motion.snappy, reduceMotion: reduceMotion, fallback: Motion.fast),
-            value: router.selectedDestination
+            value: selectedDestination
         )
         .padding(4)
         .background(
@@ -690,19 +715,19 @@ struct AdaptiveShellView: View {
                 .strokeBorder(palette.borderColor, lineWidth: 1)
         )
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(ShellStrings.text("shell.nav.label", locale: preferences.locale))
+        .accessibilityLabel(ShellStrings.text("shell.nav.label", locale: locale))
         .accessibilityIdentifier("shell.duo.leftTabBar")
     }
 
     @ViewBuilder
-    private var duoTabActivePill: some View {
+    private var activePill: some View {
         if reduceMotion {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .fill(palette.primaryContainerColor)
         } else {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .fill(palette.primaryContainerColor)
-                .matchedGeometryEffect(id: "duoTabActivePill", in: duoTabIndicatorNamespace)
+                .matchedGeometryEffect(id: "duoTabActivePill", in: indicatorNamespace)
         }
     }
 }

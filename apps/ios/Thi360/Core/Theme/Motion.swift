@@ -372,16 +372,32 @@ struct ResultScoreCounterText: View {
     }
 
     private var shownScore: Double {
+        Self.resolvedDisplayScore(
+            targetScore: targetScore,
+            displayedScore: displayedScore,
+            shouldAnimateOnAppear: shouldAnimateOnAppear,
+            reduceMotion: reduceMotion
+        )
+    }
+
+    static func resolvedDisplayScore(
+        targetScore: Double,
+        displayedScore: Double,
+        shouldAnimateOnAppear: Bool,
+        reduceMotion: Bool
+    ) -> Double {
         (reduceMotion || !shouldAnimateOnAppear) ? targetScore : displayedScore
     }
 
     var body: some View {
+        let finalLabel = ResultFormat.formatScore(targetScore, locale: locale)
         Text(ResultFormat.formatScore(shownScore, locale: locale))
             .font(font)
             .foregroundStyle(color)
             .minimumScaleFactor(0.6)
             .lineLimit(1)
             .contentTransition(reduceMotion ? .identity : .numericText(value: shownScore))
+            .accessibilityLabel(finalLabel)
             .onAppear {
                 guard shouldAnimateOnAppear, !hasAnimatedOnce else { return }
                 hasAnimatedOnce = true
