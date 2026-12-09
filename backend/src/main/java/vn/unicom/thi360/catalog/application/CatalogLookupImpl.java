@@ -402,6 +402,97 @@ public class CatalogLookupImpl implements CatalogLookup, CatalogReadScope {
         return catalogQueryService.findActiveLeafIds(group, refItemIds);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, List<CatalogNode>> ancestry(Collection<UUID> nodeIds) {
+        if (nodeIds == null || nodeIds.isEmpty()) {
+            return Map.of();
+        }
+        Set<UUID> requested = new LinkedHashSet<>();
+        for (UUID id : nodeIds) {
+            if (id != null) {
+                requested.add(id);
+            }
+        }
+        if (requested.isEmpty()) {
+            return Map.of();
+        }
+
+        UUID[] requestedArray = requested.toArray(UUID[]::new);
+        Map<UUID, List<UUID>> pathIdsByNode = new LinkedHashMap<>();
+        Set<UUID> allNodeIds = new LinkedHashSet<>();
+
+        jdbcTemplate.query(
+                "SELECT id, path FROM catalog.catalog_item WHERE id = ANY(?)",
+                ps -> ps.setArray(1, ps.getConnection().createArrayOf("uuid", requestedArray)),
+                rs -> {
+                    UUID id = rs.getObject("id", UUID.class);
+                    String path = rs.getString("path");
+                    List<UUID> segments = parsePathIds(path);
+                    if (segments.isEmpty()) {
+                        segments = List.of(id);
+                    }
+                    pathIdsByNode.put(id, segments);
+                    allNodeIds.addAll(segments);
+                });
+
+        if (allNodeIds.isEmpty()) {
+            return Map.of();
+        }
+
+        UUID[] allArray = allNodeIds.toArray(UUID[]::new);
+        Map<UUID, CatalogNode> nodesById = new HashMap<>(allNodeIds.size() * 2);
+        jdbcTemplate.query(
+                "SELECT id, code, name_vi, name_en, depth FROM catalog.catalog_item WHERE id = ANY(?)",
+                ps -> ps.setArray(1, ps.getConnection().createArrayOf("uuid", allArray)),
+                rs -> {
+                    UUID id = rs.getObject("id", UUID.class);
+                    nodesById.put(
+                            id,
+                            new CatalogNode(
+                                    id,
+                                    rs.getString("code"),
+                                    rs.getString("name_vi"),
+                                    rs.getString("name_en"),
+                                    rs.getShort("depth")));
+                });
+
+        Map<UUID, List<CatalogNode>> result = new LinkedHashMap<>(pathIdsByNode.size() * 2);
+        for (Map.Entry<UUID, List<UUID>> entry : pathIdsByNode.entrySet()) {
+            List<CatalogNode> chain = new ArrayList<>(entry.getValue().size());
+            for (UUID segId : entry.getValue()) {
+                CatalogNode node = nodesById.get(segId);
+                if (node != null) {
+                    chain.add(node);
+                }
+            }
+            if (!chain.isEmpty()) {
+                chain.sort(java.util.Comparator.comparingInt(CatalogNode::depth));
+                result.put(entry.getKey(), List.copyOf(chain));
+            }
+        }
+        return result;
+    }
+
+    private static List<UUID> parsePathIds(String path) {
+        if (path == null || path.isBlank()) {
+            return List.of();
+        }
+        String[] parts = path.split("/");
+        List<UUID> ids = new ArrayList<>(parts.length);
+        for (String part : parts) {
+            if (part.isBlank()) {
+                continue;
+            }
+            try {
+                ids.add(UUID.fromString(part.trim()));
+            } catch (IllegalArgumentException ignored) {
+                // Ignore non-UUID path segments if any
+            }
+        }
+        return ids;
+    }
+
     private static CatalogItemView toView(
             CatalogGroup group, CatalogItem item, CatalogStatus effectiveStatus) {
         return new CatalogItemView(
