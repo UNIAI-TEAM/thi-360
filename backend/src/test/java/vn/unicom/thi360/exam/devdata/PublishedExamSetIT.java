@@ -612,7 +612,7 @@ class PublishedExamSetIT extends AbstractIntegrationTest {
 
     /** Asset refs of one HTML field through the real collector (Jsoup {@code img[data-asset-id]}). */
     private static Set<UUID> assetIdsIn(String html) {
-        return QuestionAssetRefCollector.assetIdsOf(new QuestionSnapshot(null, null, null, null, null, null,
+        return QuestionAssetRefCollector.assetIdsOf(new QuestionSnapshot(null, null, null, null, null,
                 null, null, html, null, null, null, null, null));
     }
 

@@ -107,7 +107,6 @@ abstract class AbstractAttemptAssetCacheIT extends AbstractAttemptDsIT {
                         "TH",
                         null,
                         null,
-                        null,
                         List.of(),
                         List.of(),
                         contentHtml,

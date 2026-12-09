@@ -1467,9 +1467,9 @@ WITH prepared AS (
 ), inserted AS (
     INSERT INTO questionbank.question
         (id, code, type, status, parent_id, position, subject_item_id, grade_item_id,
-         level_item_id, task_type_item_id, points, current_version_no, working_version_no,
+         level_item_id, points, current_version_no, working_version_no,
          content_text, search_text)
-    SELECT id, code, type, seed_status, NULL, NULL, subject_id, grade_id, level_id, task_type_id,
+    SELECT id, code, type, seed_status, NULL, NULL, subject_id, grade_id, level_id,
            points, CASE WHEN seed_status = 'DRAFT' THEN NULL ELSE 1 END,
            CASE WHEN seed_status = 'DRAFT' THEN 1 ELSE NULL END, plain, lower(code || ' ' || plain)
     FROM prepared
@@ -1486,9 +1486,9 @@ SET revision = questionbank.question_source_revision.revision + EXCLUDED.revisio
 WITH inserted AS (
 INSERT INTO questionbank.question
     (id, code, type, status, parent_id, position, subject_item_id, grade_item_id,
-     level_item_id, task_type_item_id, points, current_version_no, working_version_no,
+     level_item_id, points, current_version_no, working_version_no,
      content_text, search_text)
-SELECT id, code, type, 'READY', parent_id, position, subject_id, grade_id, level_id, task_type_id,
+SELECT id, code, type, 'READY', parent_id, position, subject_id, grade_id, level_id,
        points, 1, NULL,
        CASE WHEN code LIKE 'SEED-HSCA-%' OR code LIKE 'SEED-VSAT-%' THEN pg_temp.seed_plain(content, body)
             ELSE regexp_replace(content, '<[^>]+>', '', 'g') ||
@@ -1526,7 +1526,7 @@ WHERE q.id = m.question_id
 INSERT INTO questionbank.question_version (question_id, version_no, snapshot, ready_at)
 SELECT s.id, 1, jsonb_build_object(
     'subjectItemId', s.subject_id, 'gradeItemId', s.grade_id, 'levelItemId', s.level_id,
-    'taskTypeItemId', s.task_type_id, 'competencyItemId', q.competency_item_id, 'points', s.points,
+    'competencyItemId', q.competency_item_id, 'points', s.points,
     'knowledge', COALESCE((SELECT jsonb_agg(jsonb_build_object('itemId', k.knowledge_item_id, 'primary', true))
                            FROM seed_2b_knowledge k WHERE k.question_id = s.id), '[]'::jsonb),
     'tagItemIds', COALESCE(

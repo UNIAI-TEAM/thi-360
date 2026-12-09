@@ -3689,10 +3689,7 @@
         "tagRemoved": "Removed tag {name}.",
         "competency": "Competency",
         "competencyNone": "None",
-        "competencyHint": "Used by exams whose matrix is split by competency (V-ACT). Optional.",
-        "taskType": "Task type",
-        "taskTypeHint": "Pick it when the exam matrix allocates by task type. Optional.",
-        "taskTypeNone": "None"
+        "competencyHint": "Used by exams whose matrix is split by competency (V-ACT). Optional."
       },
       "rows": {
         "moveUp": "Move {name} up",
@@ -4097,8 +4094,7 @@
       "chipCreatedTo": "Created to {value}",
       "remove": "Remove filter {label}",
       "clearAll": "Clear all filters",
-      "competency": "Competency",
-      "taskType": "Task type"
+      "competency": "Competency"
     },
     "bulk": {
       "groupLabel": "Bulk actions",
@@ -4366,7 +4362,6 @@
       "inputHint": "Input hint",
       "gradingGuide": "Grading guide",
       "commonMistakes": "Common mistakes",
-      "taskType": "Task type",
       "keepOptionOrder": "Keep option order"
     },
     "upload": {
@@ -4407,7 +4402,6 @@
         "subject": "Subject",
         "grade": "Grade",
         "difficulty": "Difficulty",
-        "taskType": "Task type",
         "knowledge": "Knowledge (MAPID)",
         "tags": "Tags",
         "setCode": "Set code",
@@ -4430,7 +4424,6 @@
         "subject": "Subject name or code from the catalog. Child questions left empty take the Question set row's value.",
         "grade": "Grade number (10, 11, 12) or grade name.",
         "difficulty": "Recognition, Comprehension, Application or High application.",
-        "taskType": "Name or code of a task type in the catalog.",
         "knowledge": "MAPID at Knowledge level or a node without children; several codes separated by commas, the first one is the primary knowledge. If empty the row can still be imported; add knowledge later (missing knowledge is only a warning and does not block Ready).",
         "tags": "Tag names or codes separated by commas. Tags not in the catalog are skipped.",
         "setCode": "A Question set row and its child questions share the same set code.",
@@ -4582,7 +4575,6 @@
       "rightChoicesLabel": "Right-hand choices:",
       "matchReuse": "A choice can be used for several items",
       "matchOnce": "Each choice is used once",
-      "taskType": "Task type",
       "commonMistakes": "Common mistakes",
       "keepOrderLabel": "Keep option order",
       "keepOrderYes": "Yes",
@@ -4672,10 +4664,6 @@
       "POINTS_INVALID": {
         "message": "Points “{value}” are not valid",
         "fix": "Enter points as a number greater than 0, for example 1 or 0.75."
-      },
-      "TASK_TYPE_UNKNOWN": {
-        "message": "The task type “{value}” is not in the catalog",
-        "fix": "Use the name or code of an active task type, or leave it empty."
       },
       "SCORING_INVALID": {
         "message": "The scoring “{value}” is not valid",

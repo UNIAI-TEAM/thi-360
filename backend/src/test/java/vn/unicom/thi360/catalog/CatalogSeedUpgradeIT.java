@@ -169,7 +169,7 @@ class CatalogSeedUpgradeIT {
                 "ANH_PHAT_HIEN_LOI", "11111111-1111-4111-8111-111111111141",
                 "ANH_DIEN_DAT_TUONG_DUONG", "11111111-1111-4111-8111-111111111142").entrySet()) {
             var filter = new QuestionSourcePort.Filter(english, List.of(), List.of(),
-                    QuestionType.SINGLE_CHOICE, null, null, List.of(entry.getKey()), List.of("VACT-NN-TA"),
+                    QuestionType.SINGLE_CHOICE, null, List.of(entry.getKey()), List.of("VACT-NN-TA"),
                     null, List.of(), List.of());
             assertThat(source.count(filter).total()).as(entry.getKey()).isGreaterThanOrEqualTo(5);
             assertThat(jdbc.queryForObject("""
@@ -199,7 +199,7 @@ class CatalogSeedUpgradeIT {
                 "TD_BANG_SO_LIEU", "11111111-1111-4111-8111-111111111145",
                 "TD_BIEU_DO", "11111111-1111-4111-8111-111111111146").entrySet()) {
             var filter = new QuestionSourcePort.Filter(subject, List.of(), List.of(),
-                    QuestionType.QUESTION_SET, null, QuestionType.SINGLE_CHOICE,
+                    QuestionType.QUESTION_SET, QuestionType.SINGLE_CHOICE,
                     List.of(entry.getKey()), List.of("VACT-TD-LOGIC"),
                     null, List.of(), List.of());
             var sets = source.findCandidates(filter, 1000).stream()

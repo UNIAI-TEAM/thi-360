@@ -45,8 +45,6 @@ export interface SaveQuestionRequest {
   subjectCode: string;
   gradeCode: string;
   difficultyCode: string;
-  /** Dạng bài (`ContentReference.taskTypes`); `null` hoặc bỏ trống: không gắn. */
-  taskTypeCode?: string | null;
   /** Năng lực (V-ACT); `null` hoặc bỏ trống: không gắn. Câu con lấy theo câu cha. */
   competencyCode?: string | null;
   knowledge: KnowledgeRef[];
@@ -92,7 +90,6 @@ export type QuestionSnapshot = Pick<
   | "gradeCode"
   | "difficultyCode"
   | "competencyCode"
-  | "taskTypeCode"
   | "knowledge"
   | "tagCodes"
   | "content"

@@ -34,7 +34,6 @@ export const IMPORT_FIELDS = [
   "inputHint",
   "gradingGuide",
   "commonMistakes",
-  "taskType",
   "keepOptionOrder",
 ] as const;
 export type ImportField = (typeof IMPORT_FIELDS)[number];
@@ -117,7 +116,6 @@ export const IMPORT_ISSUE_CODES = [
   "RUBRIC_INVALID",
   "GRADING_GUIDE_MISSING",
   "POINTS_INVALID",
-  "TASK_TYPE_UNKNOWN",
   "SCORING_INVALID",
   "ANSWER_MISSING",
   "CLOZE_MARKER_INVALID",
@@ -221,8 +219,6 @@ export interface ImportQuestionDraft {
   matching: ImportDraftMatching | null;
   /** Lỗi sai thường gặp (cột Lỗi sai thường gặp). */
   commonMistakes: string | null;
-  /** Dạng bài (cột Dạng bài), mã trong danh mục. */
-  taskTypeCode: string | null;
   /** Một đáp án / Nhiều đáp án: cột Giữ thứ tự phương án (`true`: giữ thứ tự khi sinh đề); dạng khác `false`. */
   keepOptionOrder: boolean;
   /** Trả lời ngắn: hướng dẫn nhập (cột Hướng dẫn nhập). */

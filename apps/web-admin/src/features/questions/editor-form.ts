@@ -99,8 +99,6 @@ export interface QuestionEditorValues {
   difficultyCode: string;
   /** Năng lực (V-ACT); chuỗi rỗng: không gắn. */
   competencyCode: string;
-  /** Dạng bài; chuỗi rỗng: không gắn. */
-  taskTypeCode: string;
   knowledge: KnowledgeRef[];
   tagCodes: string[];
   /** Đề bài; câu chùm: đoạn dẫn chung. */
@@ -268,7 +266,6 @@ export function emptyEditorValues(type: QuestionType): QuestionEditorValues {
     gradeCode: "",
     difficultyCode: "",
     competencyCode: "",
-    taskTypeCode: "",
     knowledge: [],
     tagCodes: [],
     content: "",
@@ -377,7 +374,6 @@ export function toEditorValues(question: QuestionDetail, locale: AppLocale = "vi
     gradeCode: question.gradeCode,
     difficultyCode: question.difficultyCode,
     competencyCode: question.competencyCode ?? "",
-    taskTypeCode: question.taskTypeCode ?? "",
     knowledge: normalizePrimary(question.knowledge),
     tagCodes: [...question.tagCodes],
     content: question.body.type === "CLOZE" ? clozeToEditorContent(question.body.passage) : question.content,
@@ -541,7 +537,6 @@ export function toSaveRequest(values: QuestionEditorValues): SaveQuestionRequest
     subjectCode: values.subjectCode,
     gradeCode: values.gradeCode,
     difficultyCode: values.difficultyCode,
-    taskTypeCode: values.taskTypeCode || null,
     competencyCode: values.competencyCode || null,
     knowledge: normalizePrimary(values.knowledge),
     tagCodes: [...values.tagCodes],

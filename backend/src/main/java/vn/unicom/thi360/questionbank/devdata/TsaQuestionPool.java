@@ -110,7 +110,6 @@ final class TsaQuestionPool {
                 q.grade(),
                 q.level(),
                 null,
-                null,
                 points,
                 List.of(new KnowledgeRef(rootNode, null, null, true)),
                 List.of(),

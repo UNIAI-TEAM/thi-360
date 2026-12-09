@@ -56,9 +56,6 @@ public class Question {
     @Column(name = "level_item_id")
     private UUID levelItemId;
 
-    @Column(name = "task_type_item_id")
-    private UUID taskTypeItemId;
-
     @Column(name = "competency_item_id")
     private UUID competencyItemId;
 
@@ -170,8 +167,6 @@ public class Question {
     public void setGradeItemId(UUID v) { this.gradeItemId = v; }
     public UUID getLevelItemId() { return levelItemId; }
     public void setLevelItemId(UUID v) { this.levelItemId = v; }
-    public UUID getTaskTypeItemId() { return taskTypeItemId; }
-    public void setTaskTypeItemId(UUID v) { this.taskTypeItemId = v; }
     public UUID getCompetencyItemId() { return competencyItemId; }
     public void setCompetencyItemId(UUID v) { this.competencyItemId = v; }
     public BigDecimal getPoints() { return points; }

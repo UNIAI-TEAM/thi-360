@@ -53,7 +53,7 @@ public class QuestionImportLookup {
                     item.depth() >= 3 || !parents.contains(item.id()), item.effectiveStatus() == CatalogStatus.ACTIVE);
         }).toList();
         ImportCatalog result = new ImportCatalog(options("SUBJECT"), options("GRADE"), options("QUESTION_LEVEL"),
-                options("TASK_TYPE"), options("QUESTION_TAG"), nodes);
+                options("QUESTION_TAG"), nodes);
         Map<UUID, String> names = new java.util.HashMap<>();
         knowledge.forEach(item -> names.put(item.id(), item.nameVi()));
         return new Snapshot(result, names);

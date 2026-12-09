@@ -14,7 +14,6 @@ function question(body: QuestionBody, children: QuestionDetail[] = []): Question
     gradeCode: "G12",
     difficultyCode: "EASY",
     knowledge: [],
-    taskTypeCode: null,
     tagCodes: [],
     hasSolution: false,
     version: 1,

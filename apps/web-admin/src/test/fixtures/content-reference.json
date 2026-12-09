@@ -115,28 +115,6 @@
       "nameEn": "High application"
     }
   ],
-  "taskTypes": [
-    {
-      "code": "CALCULATION",
-      "name": "Tính toán",
-      "nameEn": "Calculation"
-    },
-    {
-      "code": "REASONING",
-      "name": "Lập luận",
-      "nameEn": "Reasoning"
-    },
-    {
-      "code": "READING",
-      "name": "Đọc hiểu",
-      "nameEn": "Reading comprehension"
-    },
-    {
-      "code": "APPLICATION_PROBLEM",
-      "name": "Bài toán thực tế",
-      "nameEn": "Real-world problem"
-    }
-  ],
   "questionTypes": [
     {
       "code": "SINGLE_CHOICE",

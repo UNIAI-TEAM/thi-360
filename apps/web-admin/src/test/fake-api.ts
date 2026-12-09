@@ -179,7 +179,6 @@ export function apiContentReference(overrides: Partial<ContentReferenceResponse>
     ],
     subjects: [option("TOAN", "Toán"), option("VAN", "Ngữ văn")],
     tags: [option("DE_THI", "Đề thi"), option("ON_TAP", "Ôn tập")],
-    taskTypes: [option("TINH_HOA", "Tinh hoa"), option("CUNG_CO", "Củng cố")],
     ...overrides,
   };
 }

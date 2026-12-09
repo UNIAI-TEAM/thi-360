@@ -33,27 +33,18 @@ function choiceChild(content: string): EditorChild {
   return child;
 }
 
-describe("truong dung chung: dang bai, loi sai thuong gap", () => {
-  it("chon dang bai va ghi loi sai thuong gap roi luu", async () => {
+describe("truong dung chung: loi sai thuong gap (UNI-3112: da bo o Dang bai)", () => {
+  it("khong con o Dang bai va ghi loi sai thuong gap roi luu", async () => {
     const user = userEvent.setup();
     const id = await seedSingleChoice();
     renderEn(<QuestionEditorView mode="edit" questionId={id} />);
-    const taskType = await screen.findByRole("combobox", { name: "Task type" });
-    expect(taskType).toHaveTextContent("None");
+    await screen.findByRole("button", { name: "Save question" });
+    expect(screen.queryByRole("combobox", { name: "Task type" })).not.toBeInTheDocument();
 
-    await user.click(taskType);
-    await user.click(await screen.findByRole("option", { name: "Calculation" }));
     rich(screen.getByRole("textbox", { name: /^Common mistakes/ })).set("<p>Nhầm dấu khi chuyển vế</p>");
     await user.click(screen.getByRole("button", { name: "Save question" }));
     await waitFor(() => expect(navigation.push).toHaveBeenCalledWith(`/questions/${id}`));
-    expect(storedQuestion(id)).toMatchObject({ taskTypeCode: "CALCULATION", commonMistakes: "<p>Nhầm dấu khi chuyển vế</p>" });
-
-    // Chọn lại "None" bỏ dạng bài.
-    await user.click(screen.getByRole("combobox", { name: "Task type" }));
-    await user.click(await screen.findByRole("option", { name: "None" }));
-    await user.click(screen.getByRole("button", { name: "Save question" }));
-    await waitFor(() => expect(navigation.push).toHaveBeenCalledTimes(2));
-    expect(storedQuestion(id).taskTypeCode).toBeNull();
+    expect(storedQuestion(id)).toMatchObject({ commonMistakes: "<p>Nhầm dấu khi chuyển vế</p>" });
   });
 });
 

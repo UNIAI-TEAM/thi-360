@@ -74,8 +74,6 @@ export interface ContentReference {
   /** Lớp 10, 11, 12 và "Liên lớp" (`GRADE_MIXED`, câu dùng kiến thức nhiều lớp, V-ACT). */
   grades: CatalogOption[];
   difficulties: CatalogOption[];
-  /** Dạng bài (nhóm danh mục `TASK_TYPE`), gắn vào câu hỏi qua `taskTypeCode`. */
-  taskTypes: CatalogOption[];
   /** Tám dạng câu kèm tên hiển thị và trạng thái (D1). */
   questionTypes: QuestionTypeOption[];
   tags: CatalogOption[];

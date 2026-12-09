@@ -303,7 +303,7 @@ describe("nhập 8 dạng câu theo cột của spec 4.6", () => {
     );
 
     const [single, multiple, , cloze, trueFalse, matching, essay] = results;
-    expect(single!.draft).toMatchObject({ taskTypeCode: "CALCULATION", commonMistakes: "Quên chia cho n nên chọn 3." });
+    expect(single!.draft).toMatchObject({ commonMistakes: "Quên chia cho n nên chọn 3." });
     expect(single!.draft).not.toHaveProperty("points");
     expect(single!.draft.options.map((option) => [option.letter, option.correct])).toEqual([
       ["A", false],
@@ -481,13 +481,12 @@ describe("nhập 8 dạng câu theo cột của spec 4.6", () => {
     expect(row(results, 4).issues[0]).toMatchObject({ field: "scoring" });
   });
 
-  it("cột Điểm bị bỏ qua kèm cảnh báo (UNI-3061); Dạng bài, công thức và số đáp án Trả lời ngắn", () => {
+  it("cột Điểm bị bỏ qua kèm cảnh báo (UNI-3061); công thức và số đáp án Trả lời ngắn", () => {
     const short = (cells: Record<string, string>) => line({ "Dạng câu": "Trả lời ngắn", "Nội dung": "q", ...cells });
     const twentyOne = Array.from({ length: 21 }, (_, index) => `đáp án ${index}`).join("\n");
     const results = check([
       short({ "Đáp án": "1", "Điểm": "0" }),
       short({ "Đáp án": "1", "Điểm": "0,75" }),
-      short({ "Đáp án": "1", "Dạng bài": "Không có" }),
       short({ "Đáp án": "1", "Lựa chọn": "A. $\\frac{1}{2$" }),
       short({ "Đáp án": twentyOne }),
     ]);
@@ -496,9 +495,8 @@ describe("nhập 8 dạng câu theo cột của spec 4.6", () => {
     expect(row(results, 2).issues[0]).toMatchObject({ field: "points", value: "0" });
     expect(codes(row(results, 3), "warning")).toEqual(["POINTS_IGNORED"]);
     expect(row(results, 3).draft).not.toHaveProperty("points");
-    expect(codes(row(results, 4))).toEqual(["TASK_TYPE_UNKNOWN"]);
-    expect(codes(row(results, 5))).toEqual(["FORMULA_INVALID"]);
-    expect(row(results, 5).issues[0]).toMatchObject({ field: "options" });
-    expect(codes(row(results, 6))).toEqual(["ANSWER_INVALID"]);
+    expect(codes(row(results, 4))).toEqual(["FORMULA_INVALID"]);
+    expect(row(results, 4).issues[0]).toMatchObject({ field: "options" });
+    expect(codes(row(results, 5))).toEqual(["ANSWER_INVALID"]);
   });
 });

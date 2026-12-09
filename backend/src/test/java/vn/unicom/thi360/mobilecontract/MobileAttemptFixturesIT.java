@@ -1120,7 +1120,6 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
                 "TH",
                 null,
                 null,
-                null,
                 List.of(),
                 List.of(),
                 "<p>Nghe đoạn hội thoại và chọn đáp án đúng.</p>",

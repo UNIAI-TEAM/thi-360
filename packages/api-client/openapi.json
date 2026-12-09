@@ -6197,16 +6197,9 @@
               "$ref" : "#/components/schemas/CatalogOption"
             },
             "type" : "array"
-          },
-          "taskTypes" : {
-            "description" : "Các dạng bài đang hoạt động",
-            "items" : {
-              "$ref" : "#/components/schemas/CatalogOption"
-            },
-            "type" : "array"
           }
         },
-        "required" : [ "combinations", "competencies", "difficulties", "examKinds", "grades", "knowledgeTree", "questionTypes", "subjects", "tags", "taskTypes" ],
+        "required" : [ "combinations", "competencies", "difficulties", "examKinds", "grades", "knowledgeTree", "questionTypes", "subjects", "tags" ],
         "type" : "object"
       },
       "CopyUnitScoringRequest" : {
@@ -7371,9 +7364,6 @@
               "type" : "string"
             },
             "type" : "array"
-          },
-          "taskTypeCode" : {
-            "type" : "string"
           },
           "type" : {
             "enum" : [ "SINGLE_CHOICE", "MULTIPLE_CHOICE", "SHORT_ANSWER", "CLOZE", "QUESTION_SET", "TRUE_FALSE", "MATCHING", "ESSAY" ],
@@ -17445,10 +17435,6 @@
               "type" : "string"
             },
             "type" : "array"
-          },
-          "taskTypeItemId" : {
-            "format" : "uuid",
-            "type" : "string"
           }
         },
         "type" : "object"
@@ -17545,9 +17531,6 @@
               "type" : "string"
             },
             "type" : "array"
-          },
-          "taskTypeCode" : {
-            "type" : "string"
           },
           "type" : {
             "enum" : [ "SINGLE_CHOICE", "MULTIPLE_CHOICE", "SHORT_ANSWER", "CLOZE", "QUESTION_SET", "TRUE_FALSE", "MATCHING", "ESSAY" ],
@@ -19053,9 +19036,6 @@
               "type" : "string"
             },
             "type" : "array"
-          },
-          "taskTypeCode" : {
-            "type" : "string"
           },
           "type" : {
             "enum" : [ "SINGLE_CHOICE", "MULTIPLE_CHOICE", "SHORT_ANSWER", "CLOZE", "QUESTION_SET", "TRUE_FALSE", "MATCHING", "ESSAY" ],
@@ -21290,9 +21270,6 @@
               "type" : "string"
             },
             "type" : "array"
-          },
-          "taskTypeCode" : {
-            "type" : "string"
           },
           "type" : {
             "enum" : [ "SINGLE_CHOICE", "MULTIPLE_CHOICE", "SHORT_ANSWER", "CLOZE", "QUESTION_SET", "TRUE_FALSE", "MATCHING", "ESSAY" ],
@@ -47253,13 +47230,6 @@
           }
         }, {
           "in" : "query",
-          "name" : "taskTypeCode",
-          "required" : false,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
           "name" : "competencyCode",
           "required" : false,
           "schema" : {
@@ -48130,13 +48100,6 @@
         }, {
           "in" : "query",
           "name" : "type",
-          "required" : false,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "taskTypeCode",
           "required" : false,
           "schema" : {
             "type" : "string"

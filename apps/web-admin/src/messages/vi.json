@@ -3689,10 +3689,7 @@
         "tagRemoved": "Đã bỏ nhãn {name}.",
         "competency": "Năng lực",
         "competencyNone": "Không gắn",
-        "competencyHint": "Dùng cho bài thi chia ma trận theo năng lực (V-ACT). Không bắt buộc.",
-        "taskType": "Dạng bài",
-        "taskTypeHint": "Chọn khi ma trận đề phân bổ theo dạng bài. Không bắt buộc.",
-        "taskTypeNone": "Không gắn"
+        "competencyHint": "Dùng cho bài thi chia ma trận theo năng lực (V-ACT). Không bắt buộc."
       },
       "rows": {
         "moveUp": "Đưa {name} lên",
@@ -4097,8 +4094,7 @@
       "chipCreatedTo": "Ngày tạo đến {value}",
       "remove": "Bỏ lọc {label}",
       "clearAll": "Xóa tất cả bộ lọc",
-      "competency": "Năng lực",
-      "taskType": "Dạng bài"
+      "competency": "Năng lực"
     },
     "bulk": {
       "groupLabel": "Thao tác hàng loạt",
@@ -4366,7 +4362,6 @@
       "inputHint": "Hướng dẫn nhập",
       "gradingGuide": "Hướng dẫn chấm",
       "commonMistakes": "Lỗi sai thường gặp",
-      "taskType": "Dạng bài",
       "keepOptionOrder": "Giữ thứ tự phương án"
     },
     "upload": {
@@ -4407,7 +4402,6 @@
         "subject": "Môn",
         "grade": "Lớp",
         "difficulty": "Mức độ",
-        "taskType": "Dạng bài",
         "knowledge": "Kiến thức (MAPID)",
         "tags": "Nhãn",
         "setCode": "Mã chùm",
@@ -4430,7 +4424,6 @@
         "subject": "Tên hoặc mã môn trong danh mục. Câu con để trống thì lấy theo dòng Câu chùm.",
         "grade": "Số lớp (10, 11, 12) hoặc tên khối.",
         "difficulty": "Nhận biết, Thông hiểu, Vận dụng hoặc Vận dụng cao.",
-        "taskType": "Tên hoặc mã dạng bài trong danh mục.",
         "knowledge": "MAPID từ cấp Kiến thức hoặc nút không có nút con; nhiều mã cách nhau dấu phẩy, mã đầu là kiến thức chính. Để trống vẫn nhập được; nên bổ sung sau (thiếu kiến thức chỉ là cảnh báo, không chặn Sẵn sàng).",
         "tags": "Tên hoặc mã nhãn, cách nhau dấu phẩy. Nhãn không có trong danh mục bị bỏ qua.",
         "setCode": "Dòng Câu chùm và các câu con của nó ghi cùng một Mã chùm.",
@@ -4582,7 +4575,6 @@
       "rightChoicesLabel": "Lựa chọn bên phải:",
       "matchReuse": "Một lựa chọn dùng cho nhiều mục",
       "matchOnce": "Mỗi lựa chọn dùng một lần",
-      "taskType": "Dạng bài",
       "commonMistakes": "Lỗi sai thường gặp",
       "keepOrderLabel": "Giữ thứ tự phương án",
       "keepOrderYes": "Có",
@@ -4672,10 +4664,6 @@
       "POINTS_INVALID": {
         "message": "Điểm “{value}” không hợp lệ",
         "fix": "Ghi điểm là số lớn hơn 0, ví dụ 1 hoặc 0,75."
-      },
-      "TASK_TYPE_UNKNOWN": {
-        "message": "Dạng bài “{value}” không có trong danh mục",
-        "fix": "Dùng tên hoặc mã của một Dạng bài đang hoạt động, hoặc để trống."
       },
       "SCORING_INVALID": {
         "message": "Cách chấm “{value}” không hợp lệ",

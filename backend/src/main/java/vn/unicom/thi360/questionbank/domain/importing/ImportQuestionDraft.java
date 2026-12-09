@@ -26,7 +26,6 @@ import vn.unicom.thi360.questionbank.spi.QuestionType;
  * @param subjectCode giá trị môn đã nhận diện (nullable khi chưa khớp/để trống)
  * @param gradeCode giá trị khối lớp (nullable)
  * @param difficultyCode giá trị mức độ (nullable)
- * @param taskTypeCode giá trị dạng bài (nullable)
  * @param knowledge các nút MAPID đã nhận diện, nút đầu là chính
  * @param tagCodes mã nhãn đã nhận diện
  * @param setCode mã chùm của dòng (dòng bộ và dòng câu con)
@@ -46,7 +45,6 @@ public record ImportQuestionDraft(
     String subjectCode,
     String gradeCode,
     String difficultyCode,
-    String taskTypeCode,
     List<ImportKnowledgeRef> knowledge,
     List<String> tagCodes,
     String setCode,

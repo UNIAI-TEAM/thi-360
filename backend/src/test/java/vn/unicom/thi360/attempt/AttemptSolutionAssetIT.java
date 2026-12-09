@@ -324,7 +324,6 @@ class AttemptSolutionAssetIT extends AbstractAttemptDsIT {
                 "TH",
                 null,
                 null,
-                null,
                 List.of(),
                 List.of(),
                 content,

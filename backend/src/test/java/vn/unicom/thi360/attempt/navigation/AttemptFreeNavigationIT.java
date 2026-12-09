@@ -1794,7 +1794,6 @@ class AttemptFreeNavigationIT extends AbstractIntegrationTest {
                                     "NB",
                                     null,
                                     null,
-                                    null,
                                     List.of(),
                                     List.of(),
                                     "<p>AT-8 audio question</p>",

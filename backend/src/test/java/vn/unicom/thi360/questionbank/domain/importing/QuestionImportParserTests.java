@@ -21,7 +21,7 @@ class QuestionImportParserTests {
     private static final ImportCatalog CATALOG = new ImportCatalog(
         List.of(option("ANH"), option("ENGLISH"), option("MATH"), option("TOAN"), option("VAN")),
         List.of(option("G11"), option("G12"), option("GRADE_11"), option("GRADE_12")),
-        List.of(option("NB"), option("RECOGNITION"), option("TH")), List.of(), List.of(), List.of());
+        List.of(option("NB"), option("RECOGNITION"), option("TH")), List.of(), List.of());
 
     private static ImportCatalogOption option(String code) {
         return new ImportCatalogOption(UUID.nameUUIDFromBytes(code.getBytes(java.nio.charset.StandardCharsets.UTF_8)), code, code, true);
@@ -300,7 +300,7 @@ class QuestionImportParserTests {
         var nodes = List.of(
             new ImportKnowledgeNode(UUID.randomUUID(), "1D4-3-1", "Phép cộng", List.of("MATH"), true, true));
         var catalog = new ImportCatalog(CATALOG.subjects(), CATALOG.grades(), CATALOG.difficulties(),
-            CATALOG.taskTypes(), CATALOG.tags(), nodes);
+            CATALOG.tags(), nodes);
         var sheet = ImportSheets.fromTable(ImportFileType.CSV, null, List.of(
             List.of("type", "content", "subject", "grade", "difficulty", "setCode", "knowledge", "options", "correctAnswer"),
             List.of("QUESTION_SET", "Ngữ liệu", "MATH", "GRADE_11", "RECOGNITION", "S", "1D4-3-1", "", ""),
@@ -341,7 +341,7 @@ class QuestionImportParserTests {
             UUID.randomUUID(), "0D1", "Tia số", List.of("TOAN", "ANH"), true, true);
         var catalog = new ImportCatalog(
             List.of(option("ANH"), option("TOAN")), CATALOG.grades(), CATALOG.difficulties(),
-            CATALOG.taskTypes(), CATALOG.tags(), List.of(node));
+            CATALOG.tags(), List.of(node));
         var sheet = ImportSheets.fromTable(ImportFileType.CSV, null, List.of(
             List.of("type", "content", "subject", "grade", "difficulty", "knowledge", "correctAnswer"),
             List.of("SHORT_ANSWER", "Điền", "ANH", "GRADE_11", "RECOGNITION", "0D1", "x")), ImportLimits.DEFAULT);
@@ -362,7 +362,7 @@ class QuestionImportParserTests {
             UUID.randomUUID(), "0D3", "Tên trùng", List.of("TOAN"), true, true);
         var catalog = new ImportCatalog(
             List.of(option("TOAN"), option("ANH")), CATALOG.grades(), CATALOG.difficulties(),
-            CATALOG.taskTypes(), CATALOG.tags(), List.of(node, twin, twin2));
+            CATALOG.tags(), List.of(node, twin, twin2));
         var sheet = ImportSheets.fromTable(ImportFileType.CSV, null, List.of(
             List.of("type", "content", "subject", "grade", "difficulty", "knowledge", "correctAnswer"),
             List.of("SHORT_ANSWER", "Theo mã", "TOAN", "GRADE_11", "RECOGNITION", "0D1", "x"),
@@ -394,7 +394,7 @@ class QuestionImportParserTests {
         }
         var catalog = new ImportCatalog(
             List.of(option("TOAN")), CATALOG.grades(), CATALOG.difficulties(),
-            CATALOG.taskTypes(), CATALOG.tags(), nodes);
+            CATALOG.tags(), nodes);
         var table = new java.util.ArrayList<>(List.of(
             List.of("type", "content", "subject", "grade", "difficulty", "knowledge", "correctAnswer")));
         for (int i = 0; i < 2_000; i++) {

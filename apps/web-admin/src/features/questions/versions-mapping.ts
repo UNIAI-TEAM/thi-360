@@ -31,7 +31,7 @@ export interface SnapshotLookups {
 }
 
 export async function loadSnapshotLookups(knowledgeTree: readonly KnowledgeNode[]): Promise<SnapshotLookups> {
-  const groups: CatalogGroupCode[] = ["SUBJECT", "GRADE", "QUESTION_LEVEL", "TASK_TYPE", "COMPETENCY", "QUESTION_TAG"];
+  const groups: CatalogGroupCode[] = ["SUBJECT", "GRADE", "QUESTION_LEVEL", "COMPETENCY", "QUESTION_TAG"];
   const maps = new Map(await Promise.all(groups.map(async (group) => [group, await loadIdToCode(group)] as const)));
   const tree = indexKnowledge([...knowledgeTree]);
   return {
@@ -61,7 +61,6 @@ function snapshotChild(
     difficultyCode: lookups.codeOf("QUESTION_LEVEL", child.levelItemId ?? undefined) ?? parent.difficultyCode,
     knowledge: override ? override.map((id, index) => lookups.knowledgeOf(id, index === 0)) : parent.knowledge,
     competencyCode: null,
-    taskTypeCode: null,
     tagCodes: [],
     hasSolution: Boolean(child.solution),
     version: 1,
@@ -96,7 +95,6 @@ export function fromApiSnapshot(snapshot: ApiSnapshot, status: QuestionStatus, l
     gradeCode,
     difficultyCode,
     competencyCode: lookups.codeOf("COMPETENCY", snapshot.competencyItemId),
-    taskTypeCode: lookups.codeOf("TASK_TYPE", snapshot.taskTypeItemId),
     knowledge,
     tagCodes: (snapshot.tagItemIds ?? []).flatMap((id) => lookups.codeOf("QUESTION_TAG", id) ?? []),
     content: snapshot.content ?? "",

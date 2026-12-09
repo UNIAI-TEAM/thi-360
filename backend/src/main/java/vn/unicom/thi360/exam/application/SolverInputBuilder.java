@@ -168,7 +168,7 @@ public class SolverInputBuilder {
             var filter = filters.get(group);
             if (filter == null || filter.subjectId() == null) return -1;
             var singles = new QuestionSourcePort.Filter(filter.subjectId(), filter.knowledgeGroups(), List.of(), null,
-                    null, null, List.of(), List.of(), null, List.of(), List.of(), List.of(),
+                    null, List.of(), List.of(), null, List.of(), List.of(), List.of(),
                     filter.additionalKnowledgeGroups(), List.of(), null, filter.additionalEveryChildInScope(),
                     QuestionSourcePort.AudioRequirement.ANY, filter.excludedKnowledge(), null,
                     filter.additionalEveryChildSameNode());
@@ -225,7 +225,7 @@ public class SolverInputBuilder {
         /** The same filter with one declared dimension removed. */
         private static QuestionSourcePort.Filter relaxed(QuestionSourcePort.Filter filter, FilterDimension dimension) {
             return new QuestionSourcePort.Filter(filter.subjectId(), filter.knowledgeGroups(),
-                    filter.answerTypes(), filter.questionType(), filter.taskTypeCode(), filter.childAnswerType(),
+                    filter.answerTypes(), filter.questionType(), filter.childAnswerType(),
                     filter.tagCodes(), filter.competencyCodes(),
                     dimension == FilterDimension.ITEM_SHAPE ? null : filter.itemShape(),
                     dimension == FilterDimension.ANSWER_FORMAT ? List.of() : filter.answerFormats(),
@@ -572,7 +572,7 @@ public class SolverInputBuilder {
             }
             List<UUID> excluded = withDescendants(compiled.exclusions().getOrDefault(block.id(), List.of()));
             return new QuestionSourcePort.Filter(subject, subtrees,
-                    block.questionType() == null ? lockedAnswerTypes(section) : List.of(), block.questionType(), null,
+                    block.questionType() == null ? lockedAnswerTypes(section) : List.of(), block.questionType(),
                     block.childAnswerType(), block.tagCodes(), scope == null ? List.of() : scope.competencyCodes(),
                     shape(block.itemShape()), answerFormats(block), childConditions(block),
                     slotTags, additionalKnowledge, slotCompetencies, scope == null ? null : scope.everyChildInScope(),

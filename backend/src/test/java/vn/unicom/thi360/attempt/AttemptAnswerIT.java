@@ -1393,7 +1393,7 @@ class AttemptAnswerIT extends AbstractAttemptDsIT {
             throws Exception {
         SaveQuestionRequest req =
                 new SaveQuestionRequest(
-                        type, "TOAN", "G12", "TH", null, null, null,
+                        type, "TOAN", "G12", "TH", null, null,
                         List.of(), List.of(), content, null, List.of(), List.of(), body,
                         "AT3-8T-" + UUID.randomUUID().toString().substring(0, 8));
         MvcResult createRes =

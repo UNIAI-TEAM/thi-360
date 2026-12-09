@@ -18,7 +18,6 @@ function draft(overrides: Partial<ImportQuestionDraft>): ImportQuestionDraft {
     blanks: [],
     matching: null,
     commonMistakes: null,
-    taskTypeCode: null,
     keepOptionOrder: false,
     inputHint: null,
     gradingGuide: null,

@@ -521,9 +521,8 @@ class ExamQuestionUsageIT extends AbstractIntegrationTest {
         String tagCode = "USAGE_" + tag.toString().replace("-", "");
         jdbc.update("insert into catalog.catalog_item(id,group_id,code,code_normalized,value,name_vi,display_order,status,is_system,depth,path) values (?, '00000000-0000-7000-8100-000000000008',?,?,(select coalesce(max(value), 0) + 1 from catalog.catalog_item where group_id = '00000000-0000-7000-8100-000000000008'),'Usage tag',0,1,false,1,?)",
                 tag, tagCode, tagCode.toLowerCase(), "/" + tag + "/");
-        UUID task = catalog.findActiveItem("TASK_TYPE", "CLUSTER").orElseThrow().id();
-        jdbc.update("insert into questionbank.question(id,code,type,status,subject_item_id,current_version_no,task_type_item_id) values (?,?,'QUESTION_SET','READY',?,1,?)",
-                root, "PARITY-" + root, subject, task);
+        jdbc.update("insert into questionbank.question(id,code,type,status,subject_item_id,current_version_no) values (?,?,'QUESTION_SET','READY',?,1)",
+                root, "PARITY-" + root, subject);
         jdbc.update("insert into questionbank.question_version(question_id,version_no,snapshot) values (?,1,'{}'::jsonb)", root);
         jdbc.update("insert into questionbank.question(id,code,type,status,parent_id,position,points) values (?,?,'SHORT_ANSWER','READY',?,0,1)",
                 child, "PARITY-" + child, root);
@@ -531,18 +530,15 @@ class ExamQuestionUsageIT extends AbstractIntegrationTest {
         jdbc.update("insert into questionbank.question_knowledge values (?,?,true)", child, k2);
         jdbc.update("insert into questionbank.question_tag(question_id,tag_item_id) values (?,?)", root, tag);
         var good = new QuestionSourcePort.Filter(subject, List.of(List.of(UUID.randomUUID(), k1), List.of(k2)),
-                List.of(), QuestionType.QUESTION_SET, "CLUSTER",
+                List.of(), QuestionType.QUESTION_SET,
                 QuestionType.SHORT_ANSWER, List.of(tagCode), List.of(), null, null, null);
         var wrongSubject = new QuestionSourcePort.Filter(UUID.randomUUID(), good.knowledgeGroups(),
-                List.of(), QuestionType.QUESTION_SET, "CLUSTER", QuestionType.SHORT_ANSWER,
+                List.of(), QuestionType.QUESTION_SET, QuestionType.SHORT_ANSWER,
                 List.of(tagCode), List.of(), null, null, null);
         var wrongTag = new QuestionSourcePort.Filter(subject, good.knowledgeGroups(),
-                List.of(), QuestionType.QUESTION_SET, "CLUSTER", QuestionType.SHORT_ANSWER,
+                List.of(), QuestionType.QUESTION_SET, QuestionType.SHORT_ANSWER,
                 List.of("MISSING"), List.of(), null, null, null);
-        var wrongTask = new QuestionSourcePort.Filter(subject, good.knowledgeGroups(),
-                List.of(), QuestionType.QUESTION_SET, "SINGLE", QuestionType.SHORT_ANSWER,
-                List.of(tagCode), List.of(), null, null, null);
-        for (var filter : List.of(good, wrongSubject, wrongTag, wrongTask)) {
+        for (var filter : List.of(good, wrongSubject, wrongTag)) {
             var candidates = source.findCandidates(filter, 100);
             var expected = new java.util.HashSet<UUID>();
             for (var candidate : candidates) {

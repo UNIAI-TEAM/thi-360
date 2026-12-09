@@ -1,16 +1,4 @@
 -- BE-4 W-SCHEMA (UNI-2610): dữ liệu dev/test, không phải tiêu chuẩn HSA.
--- HSA TASK_TYPE values are stable and fixed; questionbank dev seed references these codes.
-INSERT INTO catalog.catalog_item (id, group_id, code, code_normalized, value, name_vi, name_en, description, display_order, status, is_system, parent_id, depth, path) VALUES
-  ('00000000-0000-7000-8600-000000000601','00000000-0000-7000-8100-000000000006','SYNONYM','synonym',3,'Đồng nghĩa','Synonym','[MẪU] Dạng bài HSA',0,1,false,NULL,1,'/00000000-0000-7000-8600-000000000601/'),
-  ('00000000-0000-7000-8600-000000000602','00000000-0000-7000-8100-000000000006','ANTONYM','antonym',4,'Trái nghĩa','Antonym','[MẪU] Dạng bài HSA',1,1,false,NULL,1,'/00000000-0000-7000-8600-000000000602/'),
-  ('00000000-0000-7000-8600-000000000603','00000000-0000-7000-8100-000000000006','DIALOGUE_COMPLETION','dialogue_completion',5,'Hoàn thành hội thoại','Dialogue completion','[MẪU] Dạng bài HSA',2,1,false,NULL,1,'/00000000-0000-7000-8600-000000000603/'),
-  ('00000000-0000-7000-8600-000000000604','00000000-0000-7000-8100-000000000006','READING_COMPREHENSION','reading_comprehension',6,'Đọc hiểu','Reading comprehension','[MẪU] Dạng bài HSA',3,1,false,NULL,1,'/00000000-0000-7000-8600-000000000604/'),
-  ('00000000-0000-7000-8600-000000000605','00000000-0000-7000-8100-000000000006','WORD_USAGE_ERROR','word_usage_error',7,'Nhận diện lỗi dùng từ','Word usage error','[MẪU] Dạng bài HSA',4,1,false,NULL,1,'/00000000-0000-7000-8600-000000000605/'),
-  ('00000000-0000-7000-8600-000000000606','00000000-0000-7000-8100-000000000006','PASSAGE_READING','passage_reading',8,'Đọc ngữ liệu','Passage reading','[MẪU] Dạng bài HSA',5,1,false,NULL,1,'/00000000-0000-7000-8600-000000000606/')
-ON CONFLICT (group_id, code_normalized) DO NOTHING;
-
-UPDATE catalog.catalog_group SET last_value = GREATEST(last_value, 8) WHERE id = '00000000-0000-7000-8100-000000000006';
-
 -- Hồ sơ bảy kỳ thi; seed dev/test vì EXAM có thể trống trên môi trường thật.
 INSERT INTO exam.exam_kind_profile (exam_item_id, scopes, template_by, timing, max_score, reference_max, practice_scoring, tf_scoring, mc_rule, revision) VALUES
   ('00000000-0000-7000-8200-000000000101','{FULL,PART,SUBJECT}','KIND','PER_PART',150,NULL,'RAW',$${"method":"PER_STATEMENT","table":[],"statementPoints":null}$$::jsonb,'ALL_OR_NOTHING',0),

@@ -214,7 +214,6 @@ function emptyDraft(): ImportQuestionDraft {
     blanks: [],
     matching: null,
     commonMistakes: null,
-    taskTypeCode: null,
     keepOptionOrder: false,
     inputHint: null,
     gradingGuide: null,
@@ -351,9 +350,6 @@ export function validateImportRows(input: ValidateImportRowsInput): ImportRowRes
     // UNI-3061: điểm không còn thuộc câu hỏi; tệp cũ có cột Điểm vẫn nhập được, giá trị bị bỏ qua kèm cảnh báo.
     if (raw.points) add("POINTS_IGNORED", "points", { value: raw.points });
 
-    const taskType = raw.taskType ? findCatalogOption(reference.taskTypes, raw.taskType) : undefined;
-    if (raw.taskType && !taskType) add("TASK_TYPE_UNKNOWN", "taskType", { value: raw.taskType });
-    draft.taskTypeCode = taskType?.code ?? null;
     draft.commonMistakes = raw.commonMistakes || null;
 
     // Cột Lựa chọn (mỗi dòng `A. nội dung`) thay cho bốn cột phương án A, B, C, D của tệp cũ.

@@ -445,7 +445,6 @@ class AttemptFinalAnswersIT extends AbstractAttemptDsIT {
                         "TH",
                         null,
                         null,
-                        null,
                         List.of(),
                         List.of(),
                         "<p>Set</p>",

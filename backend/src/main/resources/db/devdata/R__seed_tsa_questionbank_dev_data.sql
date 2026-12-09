@@ -283,9 +283,9 @@ WITH prepared_roots AS (
 ), inserted AS (
     INSERT INTO questionbank.question
         (id, code, type, status, parent_id, position, subject_item_id, grade_item_id,
-         level_item_id, task_type_item_id, points, current_version_no, working_version_no,
+         level_item_id, points, current_version_no, working_version_no,
          content_text, search_text)
-    SELECT id, code, type, 'READY', NULL, NULL, subject_id, grade_id, level_id, NULL,
+    SELECT id, code, type, 'READY', NULL, NULL, subject_id, grade_id, level_id,
            points, 1, NULL, plain, lower(code || ' ' || plain)
     FROM prepared_roots
     ON CONFLICT DO NOTHING RETURNING id, subject_item_id
@@ -306,9 +306,9 @@ WITH prepared_children AS (
 ), inserted AS (
     INSERT INTO questionbank.question
         (id, code, type, status, parent_id, position, subject_item_id, grade_item_id,
-         level_item_id, task_type_item_id, points, current_version_no, working_version_no,
+         level_item_id, points, current_version_no, working_version_no,
          content_text, search_text)
-    SELECT id, code, type, 'READY', parent_id, position, subject_id, grade_id, level_id, NULL,
+    SELECT id, code, type, 'READY', parent_id, position, subject_id, grade_id, level_id,
            points, 1, NULL, plain, lower(code || ' ' || plain)
     FROM prepared_children
     ON CONFLICT DO NOTHING RETURNING id
@@ -330,7 +330,6 @@ SELECT r.id, 1,
            'subjectItemId', r.subject_id,
            'gradeItemId', r.grade_id,
            'levelItemId', r.level_id,
-           'taskTypeItemId', NULL,
            'competencyItemId', NULL,
            'points', r.points,
            'knowledge', CASE WHEN r.knowledge_id IS NULL THEN '[]'::jsonb

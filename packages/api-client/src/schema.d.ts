@@ -7575,8 +7575,6 @@ export interface components {
             subjects: components["schemas"]["CatalogOption"][];
             /** @description Các nhãn câu hỏi đang hoạt động */
             tags: components["schemas"]["CatalogOption"][];
-            /** @description Các dạng bài đang hoạt động */
-            taskTypes: components["schemas"]["CatalogOption"][];
         };
         /** @description Sao chép quy tắc ghi đè từ một môn/phần sang nhiều môn/phần khác */
         CopyUnitScoringRequest: {
@@ -8080,7 +8078,6 @@ export interface components {
             statements?: components["schemas"]["Statement"][];
             subjectCode?: string;
             tagCodes?: string[];
-            taskTypeCode?: string;
             /** @enum {string} */
             type?: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "SHORT_ANSWER" | "CLOZE" | "QUESTION_SET" | "TRUE_FALSE" | "MATCHING" | "ESSAY";
         };
@@ -12703,8 +12700,6 @@ export interface components {
             /** Format: uuid */
             subjectItemId?: string;
             tagItemIds?: string[];
-            /** Format: uuid */
-            taskTypeItemId?: string;
         };
         /** @description Số câu theo trạng thái với bộ lọc đang áp */
         QuestionStatusCounts: {
@@ -12746,7 +12741,6 @@ export interface components {
             status: "DRAFT" | "READY" | "RETIRED";
             subjectCode?: string;
             tagCodes: string[];
-            taskTypeCode?: string;
             /** @enum {string} */
             type: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "SHORT_ANSWER" | "CLOZE" | "QUESTION_SET" | "TRUE_FALSE" | "MATCHING" | "ESSAY";
             /** Format: date-time */
@@ -13448,7 +13442,6 @@ export interface components {
             sourceCode?: string;
             subjectCode?: string;
             tagCodes?: string[];
-            taskTypeCode?: string;
             /** @enum {string} */
             type?: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "SHORT_ANSWER" | "CLOZE" | "QUESTION_SET" | "TRUE_FALSE" | "MATCHING" | "ESSAY";
         };
@@ -14470,7 +14463,6 @@ export interface components {
             sourceCode?: string;
             subjectCode?: string;
             tagCodes?: string[];
-            taskTypeCode?: string;
             /** @enum {string} */
             type?: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "SHORT_ANSWER" | "CLOZE" | "QUESTION_SET" | "TRUE_FALSE" | "MATCHING" | "ESSAY";
         };
@@ -35882,7 +35874,6 @@ export interface operations {
                 gradeCode?: string;
                 difficultyCode?: string;
                 type?: string;
-                taskTypeCode?: string;
                 competencyCode?: string;
                 knowledgeIds?: string[];
                 tagCodes?: string[];
@@ -36558,7 +36549,6 @@ export interface operations {
                 gradeCode?: string;
                 difficultyCode?: string;
                 type?: string;
-                taskTypeCode?: string;
                 competencyCode?: string;
                 knowledgeIds?: string[];
                 tagCodes?: string[];

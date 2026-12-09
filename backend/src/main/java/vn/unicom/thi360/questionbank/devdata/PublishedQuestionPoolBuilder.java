@@ -314,7 +314,7 @@ public class PublishedQuestionPoolBuilder {
             default -> body(spec.type, spec, spec.points, cell);
         };
         List<UUID> attachments = spec.audio ? List.of(audioId) : List.of();
-        return new SaveQuestionRequest(spec.type, spec.subject, grade, level, null, spec.competency,
+        return new SaveQuestionRequest(spec.type, spec.subject, grade, level, spec.competency,
                 spec.type == QuestionType.QUESTION_SET || spec.type == QuestionType.CLOZE ? null : spec.points, List.of(),
                 spec.tags, "<p>" + code + " question</p>", "<p>" + code + " solution</p>", List.of(), attachments,
                 body, code);
@@ -470,7 +470,7 @@ public class PublishedQuestionPoolBuilder {
                 new ChoiceOption("a", "<p>Option a <img data-asset-id='" + option + "' alt='option'></p>", true),
                 new ChoiceOption("b", "<p>Option b</p>", false), new ChoiceOption("c", "<p>Option c</p>", false),
                 new ChoiceOption("d", "<p>Option d</p>", false));
-        SaveQuestionRequest request = new SaveQuestionRequest(QuestionType.SINGLE_CHOICE, "TOAN", "G12", "TH", null,
+        SaveQuestionRequest request = new SaveQuestionRequest(QuestionType.SINGLE_CHOICE, "TOAN", "G12", "TH",
                 null, BigDecimal.ONE, List.of(), List.of(),
                 "<p>" + code + " <img data-asset-id='" + prompt + "' alt='prompt'></p>",
                 "<p>Solution <img data-asset-id='" + solution + "' alt='solution'></p>", List.of(), List.of(),

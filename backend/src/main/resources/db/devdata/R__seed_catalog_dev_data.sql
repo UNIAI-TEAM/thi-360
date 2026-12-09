@@ -54,14 +54,6 @@ VALUES
     ('00000000-0000-7000-8200-000000000502', '00000000-0000-7000-8100-000000000005', 'SHORT_ANSWER', 'short_answer', 2, 'Trả lời ngắn', 'Short answer', '[MẪU] Dạng câu hỏi điền đáp án ngắn', 1, 1, true, NULL, 1, '/00000000-0000-7000-8200-000000000502/')
 ON CONFLICT DO NOTHING;
 
--- 6. TASK_TYPE (SINGLE, CLUSTER) — last 3 groups start description with "[MẪU]"
-INSERT INTO catalog.catalog_item (id, group_id, code, code_normalized, value, name_vi, name_en, description, display_order, status, is_system, parent_id, depth, path)
-VALUES
-    ('00000000-0000-7000-8200-000000000601', '00000000-0000-7000-8100-000000000006', 'SINGLE', 'single', 1, 'Câu đơn', 'Single question', '[MẪU] Câu hỏi độc lập', 0, 1, true, NULL, 1, '/00000000-0000-7000-8200-000000000601/'),
-    ('00000000-0000-7000-8200-000000000602', '00000000-0000-7000-8100-000000000006', 'CLUSTER', 'cluster', 2, 'Câu chùm', 'Question cluster', '[MẪU] Nhóm câu hỏi dùng chung ngữ liệu', 1, 1, true, NULL, 1, '/00000000-0000-7000-8200-000000000602/')
-ON CONFLICT DO NOTHING;
-
-
 -- 8. KNOWLEDGE (TREE: 3 chapters 0D1/0D2/0D3; 0D1 has 3 lessons + 14 leaves; 0D2 & 0D3 each have 2 lessons x 3 leaves = 6 leaves)
 -- Chapters (depth 1)
 INSERT INTO catalog.catalog_item (id, group_id, code, code_normalized, value, name_vi, name_en, description, display_order, status, is_system, parent_id, depth, path)

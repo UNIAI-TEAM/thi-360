@@ -36,7 +36,7 @@ import vn.unicom.thi360.shared.web.LocaleConfig;
 
 /**
  * Dựng {@link ContentReferenceResponse}: gộp lựa chọn danh mục (SUBJECT, GRADE, QUESTION_LEVEL,
- * QUESTION_TAG, SUBJECT_COMBINATION, COMPETENCY, KNOWLEDGE, TASK_TYPE), tám dạng câu cố định và
+ * QUESTION_TAG, SUBJECT_COMBINATION, COMPETENCY, KNOWLEDGE), tám dạng câu cố định và
  * hồ sơ kỳ thi (để rỗng tới BE-4).
  *
  * <p>Cache Redis chứa bản song ngữ (nameVi + nameEn) kèm revision
@@ -49,7 +49,7 @@ public class ContentReferenceService {
 
     // Khóa có hậu tố phiên bản: đổi hậu tố mỗi khi hình dạng payload hoặc logic dựng cache
     // thay đổi — bản cache của builder cũ không được code mới phục vụ (R2-1).
-    public static final String CACHE_KEY = "exam:content-reference:v4";
+    public static final String CACHE_KEY = "exam:content-reference:v5";
     private static final long CACHE_TTL_SECONDS = 6 * 3600L;
     private static final String SUBJECT_GROUP = "SUBJECT";
     private static final String EXAM_GROUP = "EXAM";
@@ -91,7 +91,6 @@ public class ContentReferenceService {
         List<NamePair> grades = namesOf(catalogLookup.listActiveGroupItems(GRADE_GROUP));
         List<NamePair> difficulties = namesOf(catalogLookup.listActiveGroupItems("QUESTION_LEVEL"));
         List<NamePair> tags = namesOf(catalogLookup.listActiveGroupItems("QUESTION_TAG"));
-        List<NamePair> taskTypes = namesOf(catalogLookup.listActiveGroupItems("TASK_TYPE"));
 
         // Định danh danh mục là code_normalized: mã lưu có thể lẫn hoa/thường nên so theo
         // dạng chuẩn hóa; mã trả về vẫn là enum cố định (D1).
@@ -183,7 +182,6 @@ public class ContentReferenceService {
                 combinations,
                 competencies,
                 knowledgeTree,
-                taskTypes,
                 questionTypes);
     }
 
@@ -320,7 +318,6 @@ public class ContentReferenceService {
                 cached.knowledgeTree().stream()
                         .map(node -> toKnowledgeNode(node, english))
                         .toList(),
-                options(cached.taskTypes(), english),
                 cached.questionTypes().stream()
                         .map(t -> new QuestionTypeOption(
                                 t.code(), pick(t.nameVi(), t.nameEn(), english), t.active()))
@@ -397,7 +394,6 @@ public class ContentReferenceService {
             List<CachedCombination> combinations,
             List<CachedCompetency> competencies,
             List<CachedKnowledgeNode> knowledgeTree,
-            List<NamePair> taskTypes,
             List<CachedQuestionType> questionTypes
     ) {
     }

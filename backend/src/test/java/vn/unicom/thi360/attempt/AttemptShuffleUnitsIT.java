@@ -253,7 +253,6 @@ class AttemptShuffleUnitsIT extends AbstractIntegrationTest {
                             "TH",
                             null,
                             null,
-                            null,
                             List.of(),
                             List.of(),
                             "<p>Q " + subjectCode + " " + i + "</p>",

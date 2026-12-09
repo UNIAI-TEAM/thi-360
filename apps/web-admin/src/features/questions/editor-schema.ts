@@ -228,7 +228,6 @@ export const questionEditorSchema = z
     gradeCode: z.string(),
     difficultyCode: z.string(),
     competencyCode: z.string(),
-    taskTypeCode: z.string(),
     knowledge: z.array(z.object({ nodeId: z.string(), code: z.string(), name: z.string(), primary: z.boolean() })),
     tagCodes: z.array(z.string()),
     content: z.string(),

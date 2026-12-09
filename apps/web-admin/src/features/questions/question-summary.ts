@@ -2,7 +2,7 @@ import type { QuestionDetail, QuestionSummary } from "./types";
 
 const SUMMARY_KEYS = [
   "id", "code", "type", "status", "contentPreview", "subjectCode", "gradeCode", "difficultyCode",
-  "knowledge", "competencyCode", "taskTypeCode", "tagCodes", "hasSolution", "version", "revision", "usedInExamCount",
+  "knowledge", "competencyCode", "tagCodes", "hasSolution", "version", "revision", "usedInExamCount",
   "sourceCode", "createdBy", "createdAt", "updatedAt",
 ] as const satisfies readonly (keyof QuestionSummary)[];
 

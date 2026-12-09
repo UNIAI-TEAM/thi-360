@@ -63,13 +63,6 @@ export function ClassificationSection({ reference }: { reference: ContentReferen
         {catalogSelect("gradeCode", reference.grades)}
         {catalogSelect("difficultyCode", reference.difficulties)}
         <OptionalCatalogField
-          name="taskTypeCode"
-          label={t("taskType")}
-          hint={t("taskTypeHint")}
-          noneLabel={t("taskTypeNone")}
-          options={reference.taskTypes}
-        />
-        <OptionalCatalogField
           name="competencyCode"
           label={t("competency")}
           hint={t("competencyHint")}
@@ -86,8 +79,7 @@ export function ClassificationSection({ reference }: { reference: ContentReferen
 const NONE = "__none__";
 
 /**
- * Danh mục không bắt buộc (Dạng bài `ContentReference.taskTypes`, Năng lực `competencies` của V-ACT): để trống là không
- * gắn. Dạng bài dùng khi ma trận phân bổ theo dạng bài; năng lực dùng để dựng ma trận theo năng lực.
+ * Danh mục không bắt buộc (Năng lực `competencies` của V-ACT): để trống là không gắn.
  */
 function OptionalCatalogField({
   name,
@@ -96,11 +88,11 @@ function OptionalCatalogField({
   noneLabel,
   options,
 }: {
-  name: "taskTypeCode" | "competencyCode";
+  name: "competencyCode";
   label: string;
   hint: string;
   noneLabel: string;
-  options: ContentReference["taskTypes"];
+  options: ContentReference["competencies"];
 }) {
   const { control } = useFormContext<QuestionEditorValues>();
   return (

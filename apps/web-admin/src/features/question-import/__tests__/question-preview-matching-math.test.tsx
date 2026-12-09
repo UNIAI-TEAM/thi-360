@@ -31,7 +31,6 @@ const draft: ImportQuestionDraft = {
     reuseRight: false,
   },
   commonMistakes: null,
-  taskTypeCode: null,
   keepOptionOrder: false,
   inputHint: null,
   gradingGuide: null,

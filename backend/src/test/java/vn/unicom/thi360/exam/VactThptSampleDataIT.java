@@ -143,7 +143,7 @@ class VactThptSampleDataIT extends AbstractIntegrationTest {
                 select id from catalog.catalog_item
                 where group_id = '00000000-0000-7000-8100-000000000002' and code = ?
                 """, UUID.class, subject);
-        return new QuestionSourcePort.Filter(id, List.of(), List.of(), type, null,
+        return new QuestionSourcePort.Filter(id, List.of(), List.of(), type,
                 type == QuestionType.QUESTION_SET ? QuestionType.SINGLE_CHOICE : null,
                 tags, competency == null ? List.of() : List.of(competency),
                 shape, List.of(), List.of());
