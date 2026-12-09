@@ -27,7 +27,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
 import { studentContainer } from "@/lib/styles";
 import {
@@ -55,11 +55,23 @@ import {
   type AttemptReviewResponse,
 } from "./api";
 import {
+  EXPLANATION_POLL_INTERVAL_MS,
+  loadAttemptExplanations,
+  requestAttemptItemExplanation,
+  useExplanations,
+  type AiOutputViewRecorder,
+  type AttemptExplanationsLoader,
+  type AttemptItemExplanationRequester,
+  type UseExplanationsResult,
+} from "./explanations";
+import {
   computePaletteSummary,
   getItemsForPart,
   mapAttemptReview,
   type ReviewItemGroup,
 } from "./mapper";
+import { ReviewAiSlot } from "./review-ai-slot";
+import { recordAiOutputView } from "@/features/ai";
 
 function outcomePaletteClasses(outcome: QuestionOutcome): string {
   switch (outcome) {
@@ -150,11 +162,19 @@ export function AttemptReviewView({
   loadCurrentSession = loadSession,
   loadReview = loadAttemptReview,
   loadResult = loadAttemptResult,
+  loadExplanations = loadAttemptExplanations,
+  requestExplanation = requestAttemptItemExplanation,
+  recordView = recordAiOutputView,
+  explanationPollIntervalMs = EXPLANATION_POLL_INTERVAL_MS,
 }: {
   attemptId: string;
   loadCurrentSession?: SessionLoader;
   loadReview?: AttemptReviewLoader;
   loadResult?: AttemptResultLoader;
+  loadExplanations?: AttemptExplanationsLoader;
+  requestExplanation?: AttemptItemExplanationRequester;
+  recordView?: AiOutputViewRecorder;
+  explanationPollIntervalMs?: number;
 }) {
   const t = useTranslations("review");
   const resultT = useTranslations("result");
@@ -190,6 +210,16 @@ export function AttemptReviewView({
     enabled: isStudent && validAttemptId && Boolean(reviewData),
     retry: false,
     staleTime: 60_000,
+  });
+
+  const explanations = useExplanations(normalizedAttemptId, {
+    enabled: isStudent && validAttemptId && Boolean(reviewData),
+    userId,
+    locale,
+    loadExplanations,
+    requestExplanation,
+    recordView,
+    pollIntervalMs: explanationPollIntervalMs,
   });
 
   const account: HeaderAccount = sessionQuery.data
@@ -361,6 +391,7 @@ export function AttemptReviewView({
             urlPartParam={urlPartParam}
             locale={locale}
             resultT={resultT}
+            explanations={explanations}
           />
         )}
       </main>
@@ -372,6 +403,40 @@ function resolvePartKey(part: AttemptReviewPart): string {
   return part.partCode ?? part.partId ?? "";
 }
 
+function parseItemHash(hash: string): string | null {
+  if (!hash.startsWith("#item-")) return null;
+  const raw = hash.slice("#item-".length).trim();
+  if (!raw) return null;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+function findGroupByItemId(
+  items: readonly ReviewItemGroup[],
+  itemId: string,
+): ReviewItemGroup | undefined {
+  return items.find(
+    (group) => group.id === itemId || group.children.some((child) => child.id === itemId),
+  );
+}
+
+function subscribeLocationHash(listener: () => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  window.addEventListener("hashchange", listener);
+  return () => window.removeEventListener("hashchange", listener);
+}
+
+function readLocationHash(): string {
+  return typeof window !== "undefined" ? window.location.hash : "";
+}
+
+function readServerLocationHash(): string {
+  return "";
+}
+
 function LoadedReviewContent({
   attemptId,
   reviewData,
@@ -379,6 +444,7 @@ function LoadedReviewContent({
   urlPartParam,
   locale,
   resultT,
+  explanations,
 }: {
   attemptId: string;
   reviewData: AttemptReviewResponse;
@@ -386,14 +452,35 @@ function LoadedReviewContent({
   urlPartParam: string | null;
   locale: string;
   resultT: ReturnType<typeof useTranslations>;
+  explanations: UseExplanationsResult;
 }) {
   const t = useTranslations("review");
   const [selectedItem, setSelectedItem] = useState<{ partContext: string; itemId: string } | null>(null);
+  const rawHash = useSyncExternalStore(
+    subscribeLocationHash,
+    readLocationHash,
+    readServerLocationHash,
+  );
+  const hashItemId = useMemo(() => parseItemHash(rawHash), [rawHash]);
+  const lastScrolledHashRef = useRef<string | null>(null);
 
   const mapped = useMemo(() => mapAttemptReview(reviewData), [reviewData]);
 
+  const hashTargetGroup = useMemo(
+    () => (hashItemId ? findGroupByItemId(mapped.items, hashItemId) : undefined),
+    [mapped.items, hashItemId],
+  );
+
   const selectedPart = useMemo(() => {
     if (mapped.parts.length === 0) return undefined;
+    if (!urlPartParam && hashTargetGroup) {
+      const matchedByHash = mapped.parts.find(
+        (part) =>
+          (hashTargetGroup.partId && part.partId === hashTargetGroup.partId) ||
+          (hashTargetGroup.partCode && part.partCode === hashTargetGroup.partCode),
+      );
+      if (matchedByHash) return matchedByHash;
+    }
     const candidateKey = urlPartParam ?? reviewData.selectedPartCode;
     if (candidateKey) {
       const normalized = candidateKey.toLowerCase();
@@ -405,13 +492,58 @@ function LoadedReviewContent({
       if (matched) return matched;
     }
     return mapped.parts[0];
-  }, [mapped.parts, urlPartParam, reviewData.selectedPartCode]);
+  }, [mapped.parts, urlPartParam, reviewData.selectedPartCode, hashTargetGroup]);
 
   const partContext = `${attemptId}:${selectedPart ? resolvePartKey(selectedPart) : ""}`;
-  const selectedItemId = selectedItem?.partContext === partContext ? selectedItem.itemId : null;
-
   const partItems = useMemo(() => getItemsForPart(mapped, selectedPart), [mapped, selectedPart]);
+  const hashMatchedGroupInPart = useMemo(
+    () => (hashItemId ? findGroupByItemId(partItems, hashItemId) : undefined),
+    [partItems, hashItemId],
+  );
+  const selectedItemId =
+    selectedItem?.partContext === partContext
+      ? selectedItem.itemId
+      : (hashMatchedGroupInPart?.id ?? null);
   const paletteSummary = useMemo(() => computePaletteSummary(partItems), [partItems]);
+
+  useEffect(() => {
+    if (!hashItemId || !hashMatchedGroupInPart) {
+      if (!hashItemId) lastScrolledHashRef.current = null;
+      return;
+    }
+    if (lastScrolledHashRef.current === hashItemId) return;
+    lastScrolledHashRef.current = hashItemId;
+    if (typeof document === "undefined") return;
+    const isChildTarget = hashMatchedGroupInPart.children.some((child) => child.id === hashItemId);
+    const scrollTarget = isChildTarget
+      ? (document.getElementById(`item-${hashItemId}`) ??
+        document.getElementById(`${hashItemId}-title`) ??
+        document.getElementById(`review-item-${hashMatchedGroupInPart.id}`))
+      : (document.getElementById(`review-item-${hashMatchedGroupInPart.id}`) ??
+        document.getElementById(`item-${hashItemId}`));
+    if (!scrollTarget) return;
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+    scrollTarget.scrollIntoView?.({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+    const cardTarget = document.getElementById(`review-item-${hashMatchedGroupInPart.id}`);
+    cardTarget?.focus?.({ preventScroll: true });
+  }, [hashItemId, hashMatchedGroupInPart]);
+
+  const renderAfterSolution = useCallback(
+    (itemId: string) => (
+      <ReviewAiSlot
+        itemId={itemId}
+        state={explanations.getState(itemId)}
+        open={explanations.isOpen(itemId)}
+        onToggle={() => explanations.toggleItem(itemId)}
+        onCollapse={() => explanations.collapseItem(itemId)}
+        onRequest={() => explanations.requestItem(itemId)}
+        onOpenOutput={explanations.markOutputViewed}
+      />
+    ),
+    [explanations],
+  );
 
   const activeIndex = useMemo(() => {
     if (partItems.length === 0) return -1;
@@ -557,11 +689,16 @@ function LoadedReviewContent({
                   id={`review-item-${group.id}`}
                   tabIndex={-1}
                   className={cn(
-                    "flex flex-col gap-4 rounded-2xl border bg-surface p-5 transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none sm:p-6",
+                    "relative flex flex-col gap-4 rounded-2xl border bg-surface p-5 transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none sm:p-6",
                     focusRing,
                     isActive ? "border-primary-600 ring-1 ring-primary-600" : "border-border",
                   )}
                 >
+                  <span
+                    id={`item-${group.id}`}
+                    aria-hidden
+                    className="pointer-events-none absolute -top-6 left-0"
+                  />
                   <Question
                     mode="review"
                     headingLevel={2}
@@ -570,6 +707,7 @@ function LoadedReviewContent({
                     value={group.value}
                     review={group.review}
                     scoring={reviewData.scoringPresentation}
+                    renderAfterSolution={renderAfterSolution}
                   >
                     {group.children.length > 0 ? group.children : undefined}
                   </Question>

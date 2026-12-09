@@ -1148,4 +1148,103 @@ describe("AttemptReviewView · AC-10..AC-12, AC-17, AC-23", () => {
       expect(blanks).toEqual(["(31) ____", "(32) ____", "(35) ____"]);
     });
   });
+
+  it("AC-9 (T15): mở /attempts/{id}/review#item-<itemId> cuộn tới đúng câu đơn, câu con trong câu chùm và tự chuyển đúng phần", async () => {
+    const scrolledIds: string[] = [];
+    const originalScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+      scrolledIds.push(this.id);
+    });
+
+    const twoPartsReview: AttemptReviewResponse = {
+      attemptId: ATTEMPT_UUID_1,
+      state: "SCORED",
+      selectedPartCode: "P1",
+      parts: [
+        { partId: "p1", partCode: "P1", partName: "Phần 1", ord: 1, state: "CLOSED" },
+        { partId: "p2", partCode: "P2", partName: "Phần 2", ord: 2, state: "CLOSED" },
+      ],
+      items: [
+        {
+          itemId: "p1-q1",
+          partId: "p1",
+          partCode: "P1",
+          ord: 1,
+          displayNo: 1,
+          questionType: "SINGLE_CHOICE",
+          content: "<p>Câu phần 1</p>",
+          outcome: "CORRECT",
+          body: { options: [{ id: "a", content: "<p>A</p>" }] },
+          studentAnswer: { type: "SINGLE_CHOICE", optionId: "a" },
+          expectedAnswer: { expectedOptionIds: ["a"] },
+        },
+        {
+          itemId: "p2-q2",
+          partId: "p2",
+          partCode: "P2",
+          ord: 1,
+          displayNo: 2,
+          questionType: "SINGLE_CHOICE",
+          content: "<p>Câu đích ở phần 2</p>",
+          outcome: "WRONG",
+          body: { options: [{ id: "b", content: "<p>B</p>" }] },
+          studentAnswer: { type: "SINGLE_CHOICE", optionId: "b" },
+          expectedAnswer: { expectedOptionIds: ["b"] },
+        },
+        {
+          itemId: "p2-set",
+          partId: "p2",
+          partCode: "P2",
+          ord: 2,
+          displayNo: 3,
+          questionType: "QUESTION_SET",
+          outcome: "CORRECT",
+          body: { passage: "<p>Đoạn văn phần 2</p>" },
+        },
+        {
+          itemId: "p2-child-3",
+          parentItemId: "p2-set",
+          partId: "p2",
+          partCode: "P2",
+          ord: 3,
+          displayNo: 3,
+          questionType: "SINGLE_CHOICE",
+          content: "<p>Câu con đích phần 2</p>",
+          outcome: "CORRECT",
+          body: { options: [{ id: "c", content: "<p>C</p>" }] },
+          studentAnswer: { type: "SINGLE_CHOICE", optionId: "c" },
+          expectedAnswer: { expectedOptionIds: ["c"] },
+        },
+      ],
+    };
+
+    try {
+      window.location.hash = "#item-p2-q2";
+      const view = renderWithProviders(
+        <AttemptReviewView
+          attemptId={ATTEMPT_UUID_1}
+          loadCurrentSession={async () => STUDENT_SESSION}
+          loadReview={async () => twoPartsReview}
+        />,
+      );
+
+      expect(await screen.findByText("Câu đích ở phần 2")).toBeInTheDocument();
+      await waitFor(() => {
+        expect(scrolledIds).toContain("review-item-p2-q2");
+      });
+      expect(document.getElementById("item-p2-q2")).not.toBeNull();
+
+      act(() => {
+        window.location.hash = "#item-p2-child-3";
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+      await waitFor(() => {
+        expect(scrolledIds).toContain("p2-child-3-title");
+      });
+      view.unmount();
+    } finally {
+      window.location.hash = "";
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+    }
+  });
 });

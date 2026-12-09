@@ -2104,6 +2104,21 @@
     },
     "generatedAt": "Bản ngày {timestamp}",
     "underReview": "Nội dung câu này đang được kiểm tra lại",
-    "reportLink": "Báo nội dung AI chưa đúng"
+    "reportLink": "Báo nội dung AI chưa đúng",
+    "explanation": {
+      "button": "AI giải thích",
+      "title": "Giải thích của AI",
+      "collapse": "Thu gọn",
+      "sections": {
+        "whyCorrect": "Vì sao đáp án đúng",
+        "whyChosenWrong": "Phương án bạn chọn sai ở đâu",
+        "basis": "Căn cứ để nhận ra đáp án",
+        "howToStart": "Gợi ý bắt đầu",
+        "howToSolve": "Cách tìm đáp án",
+        "partsCorrect": "Ý đúng",
+        "partsWrong": "Ý sai",
+        "partsMissing": "Ý thiếu"
+      }
+    }
   }
 }
