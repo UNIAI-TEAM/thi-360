@@ -29,6 +29,8 @@ const exam = mapExamSummary({
   attemptCount: 0,
   check: { status: "VALID", issueCount: 0 },
   updatedAt: "2026-11-17T01:00:00Z",
+  deletable: false,
+  deleteBlockReason: "EXAM_DELETE_PUBLISHED",
 } as Parameters<typeof mapExamSummary>[0]);
 
 beforeEach(() => {

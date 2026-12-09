@@ -106,10 +106,6 @@
       "Lỗi sai thường gặp",
       "Common mistakes"
     ],
-    "taskType": [
-      "Dạng bài",
-      "Task type"
-    ],
     "keepOptionOrder": [
       "Giữ thứ tự phương án",
       "Keep option order"
@@ -118,7 +114,9 @@
   "ignoreHeaders": [
     "Ghi chú nội bộ",
     "Ghi chú",
-    "STT"
+    "STT",
+    "Dạng bài",
+    "Task type"
   ],
   "typeAliases": {
     "SINGLE_CHOICE": [

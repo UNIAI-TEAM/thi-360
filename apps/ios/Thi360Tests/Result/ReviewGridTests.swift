@@ -31,7 +31,12 @@ final class ReviewGridTests: XCTestCase {
     }
 
     func testNarrowPaletteSummaryNavigationSelectionAndLegend() throws {
-        let payload = try ResultTestFixtures.decodeReviewPayload(variant: "score-and-answers")
+        let payload = try ResultTestFixtures.decodeReviewPayload(variant: "full-solution") { root in
+            if var items = root["items"] as? [[String: Any]], !items.isEmpty {
+                items[0]["outcome"] = "CORRECT"
+                root["items"] = items
+            }
+        }
         let model = ReviewMapper.map(payload)
         XCTAssertEqual(model.groups.count, 3)
 

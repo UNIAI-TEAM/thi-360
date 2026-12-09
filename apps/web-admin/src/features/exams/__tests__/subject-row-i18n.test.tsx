@@ -214,8 +214,6 @@ describe("CR-3 bản en: data-exam-content, aria-labelledby và số ít/số nh
         entry={entry}
         position={3}
         total={4}
-        context={{ scope: "SUBJECT", reviewMode: false, template: null }}
-        template={null}
         axes={AXES}
         labels={LABELS}
         reference={reference}
@@ -256,8 +254,6 @@ describe("CR-3 bản en: data-exam-content, aria-labelledby và số ít/số nh
           entry={entry}
           position={2}
           total={4}
-          context={{ scope: "SUBJECT", reviewMode: false, template: null }}
-          template={null}
           axes={AXES}
           labels={LABELS}
           reference={reference}

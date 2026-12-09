@@ -264,19 +264,41 @@ class QuestionBodyValidationTests {
     }
 
     @Test
-    void clozeAndSetCannotBeChildren() {
-        // D19: không cho Bộ câu hỏi hay Điền khuyết làm câu con.
-        QuestionBody setWithCloze = new QuestionBody.QuestionSetBody(QuestionType.QUESTION_SET,
-            "<p>p</p>", List.of(
-            new ChildQuestion(QuestionType.CLOZE, "<p>c</p>", clozeBody(), null, null, null, null, List.of(), null)));
-        assertTrue(codes(QuestionBodyValidator.validateSave(
-            input(QuestionType.QUESTION_SET, setWithCloze), null)).contains("QUESTION_CHILD_TYPE_NOT_ALLOWED"));
+    void onlyAllowedTypesCanBeQuestionSetChildren() {
+        // UNI-3111 / BA 1797: câu con chỉ được là SINGLE_CHOICE, SHORT_ANSWER, TRUE_FALSE.
+        for (QuestionBody disallowed : List.of(
+            clozeBody(),
+            questionSetBody(),
+            new QuestionBody.MultipleChoiceBody(QuestionType.MULTIPLE_CHOICE, List.of(
+                new ChoiceOption("a", "<p>A</p>", true), new ChoiceOption("b", "<p>B</p>", true)), true),
+            new QuestionBody.MatchingBody(QuestionType.MATCHING,
+                List.of(new MatchingSide("l1", "<p>L</p>")),
+                List.of(new MatchingSide("r1", "<p>R</p>")),
+                List.of(new MatchingPair("l1", "r1", BigDecimal.ONE)), false),
+            new QuestionBody.EssayBody(QuestionType.ESSAY, "<p>Guide</p>", List.of(), null, null))) {
+            QuestionBody set = new QuestionBody.QuestionSetBody(QuestionType.QUESTION_SET, "<p>p</p>", List.of(
+                new ChildQuestion(disallowed.type(), "<p>c</p>", disallowed, null, null, null, null, List.of(), null)));
+            assertTrue(
+                codes(QuestionBodyValidator.validateSave(input(QuestionType.QUESTION_SET, set), null))
+                    .contains("QUESTION_CHILD_TYPE_NOT_ALLOWED"),
+                "Expected disallowed child type: " + disallowed.type());
+        }
 
-        QuestionBody nestedSet = new QuestionBody.QuestionSetBody(QuestionType.QUESTION_SET,
-            "<p>p</p>", List.of(
-            new ChildQuestion(QuestionType.QUESTION_SET, "<p>c</p>", questionSetBody(), null, null, null, null, List.of(), null)));
-        assertTrue(codes(QuestionBodyValidator.validateSave(
-            input(QuestionType.QUESTION_SET, nestedSet), null)).contains("QUESTION_CHILD_TYPE_NOT_ALLOWED"));
+        // Ba dạng hợp lệ vẫn được chấp nhận làm câu con.
+        QuestionBody validSet = new QuestionBody.QuestionSetBody(QuestionType.QUESTION_SET, "<p>p</p>", List.of(
+            new ChildQuestion(QuestionType.SINGLE_CHOICE, "<p>c1</p>",
+                new QuestionBody.SingleChoiceBody(QuestionType.SINGLE_CHOICE, List.of(
+                    new ChoiceOption("a", "<p>A</p>", true), new ChoiceOption("b", "<p>B</p>", false)), true),
+                null, null, null, null, List.of(), null),
+            new ChildQuestion(QuestionType.SHORT_ANSWER, "<p>c2</p>",
+                new QuestionBody.ShortAnswerBody(QuestionType.SHORT_ANSWER, List.of("42"), null),
+                null, null, null, null, List.of(), null),
+            new ChildQuestion(QuestionType.TRUE_FALSE, "<p>c3</p>",
+                new QuestionBody.TrueFalseBody(QuestionType.TRUE_FALSE, List.of(
+                    new TrueFalseStatement("s1", "<p>1</p>", true, null),
+                    new TrueFalseStatement("s2", "<p>2</p>", false, null))),
+                null, null, null, null, List.of(), null)));
+        assertTrue(QuestionBodyValidator.validateSave(input(QuestionType.QUESTION_SET, validSet), null).isEmpty());
     }
 
     @Test

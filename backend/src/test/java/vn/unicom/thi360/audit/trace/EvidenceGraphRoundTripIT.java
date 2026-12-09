@@ -35,7 +35,7 @@ class EvidenceGraphRoundTripIT extends TraceGraphHttpFixture {
         jdbc.update(
                 """
 INSERT INTO commerce.class_exam_assignment(id,class_id,exam_id,exam_version_no,exam_code,exam_name,
-attempts_granted,result_view,assigned_by) VALUES (?,?,?,1,'T','T',1,'SCORE',?)
+attempts_granted,assigned_by) VALUES (?,?,?,1,'T','T',1,?)
 """,
                 assignment,
                 room,
@@ -44,7 +44,7 @@ attempts_granted,result_view,assigned_by) VALUES (?,?,?,1,'T','T',1,'SCORE',?)
         jdbc.update(
                 """
 INSERT INTO commerce.entitlement_grant(id,entitlement_id,kind,exam_id,class_assignment_id,attempts,
-result_view,exam_version_no,granted_at,granted_by) VALUES (?,?,'CLASS',?,?,1,'SCORE',1,now(),'SYSTEM')
+exam_version_no,granted_at,granted_by) VALUES (?,?,'CLASS',?,?,1,1,now(),'SYSTEM')
 """,
                 classGrant,
                 entitlement,
@@ -53,7 +53,7 @@ result_view,exam_version_no,granted_at,granted_by) VALUES (?,?,'CLASS',?,?,1,'SC
         jdbc.update(
                 """
 INSERT INTO commerce.entitlement_grant(id,entitlement_id,kind,exam_id,compensation_attempt_id,attempts,
-result_view,exam_version_no,granted_at,granted_by,reason) VALUES (?,?,'COMPENSATION',?,?,1,'SCORE',1,now(),'SYSTEM','fixture')
+exam_version_no,granted_at,granted_by,reason) VALUES (?,?,'COMPENSATION',?,?,1,1,now(),'SYSTEM','fixture')
 """,
                 compGrant,
                 entitlement,

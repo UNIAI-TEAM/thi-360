@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { KnowledgePickerDialog } from "@/features/content/components/knowledge-picker-dialog";
 import { indexKnowledge } from "@/features/content/knowledge-tree";
-import { QUESTION_TYPES, type ContentReference, type KnowledgeRef, type QuestionType } from "@/features/content/types";
+import { CHILD_QUESTION_TYPES, isChildQuestionType, type ContentReference, type KnowledgeRef, type QuestionType } from "@/features/content/types";
 import { blockPointsEach, isFlexibleSet } from "../matrix";
 import { configuredCount, configuredSets } from "../row-counts";
 import type { BlockSlot, ChildCondition, ItemShape, QuestionBlock } from "../types";
@@ -38,8 +38,6 @@ export interface BlockSetConditionsProps {
 }
 
 const ANY = "__ANY__";
-/** Dạng của câu con trong chùm: mọi dạng câu đơn. */
-const CHILD_TYPES = QUESTION_TYPES.filter((type) => type !== "QUESTION_SET" && type !== "CLOZE");
 
 /** Bảng và nút chọn MAPID dùng chung cho điều kiện của chùm và điều kiện theo vị trí. */
 function useKnowledgeRefs(reference: ContentReference | undefined) {
@@ -199,7 +197,12 @@ function SlotsEditor({ block, reference, subjectCode, onChange }: BlockSetCondit
       </ScrollableTable>
 
       {editing !== null && current && (
-        <div className="flex flex-col gap-3 rounded-md border border-border bg-subtle/40 p-3" role="group" aria-label={t("editorTitle", { index: editing })}>
+        <div
+          key={editing}
+          className="admin-subrow-in flex flex-col gap-3 rounded-md border border-border bg-subtle/40 p-3"
+          role="group"
+          aria-label={t("editorTitle", { index: editing })}
+        >
           <h4 className="text-label font-semibold text-text">{t("editorTitle", { index: editing })}</h4>
           <BlockTagPicker
             value={current.tagCodes ?? []}
@@ -255,7 +258,7 @@ function ChildConditionsEditor({ block, reference, subjectCode, onChange, allowe
   const patch = (index: number, change: Partial<ChildCondition>) =>
     replace(conditions.map((condition, position) => (position === index ? { ...condition, ...change } : condition)));
   const tContent = useTranslations("content");
-  const availableTypes = (allowedTypes ?? CHILD_TYPES).filter((type) => type !== "QUESTION_SET" && type !== "CLOZE");
+  const availableTypes = (allowedTypes ?? CHILD_QUESTION_TYPES).filter(isChildQuestionType);
   const labelOf = typeLabel ?? ((type: QuestionType) => tContent(`questionType.${type}`));
   const setAnswerType = (index: number, answerType: QuestionType | undefined) =>
     replace(
@@ -327,26 +330,12 @@ function ChildConditionsEditor({ block, reference, subjectCode, onChange, allowe
                   />
                 </label>
               )}
-              {(condition.answerType === "SINGLE_CHOICE" || condition.answerType === "MULTIPLE_CHOICE") && (
+              {condition.answerType === "SINGLE_CHOICE" && (
                 <label className="flex w-28 flex-col gap-1 text-field-label font-medium text-text-secondary">
                   {t("optionsLabel")}
                   <BlockNumberInput
                     value={condition.itemShape?.options ?? 0}
                     onValueChange={(options) => setShape(index, options > 0 ? { options } : {})}
-                  />
-                </label>
-              )}
-              {condition.answerType === "MATCHING" && (
-                <label className="flex w-28 flex-col gap-1 text-field-label font-medium text-text-secondary">
-                  {t("leftItemsLabel")}
-                  <BlockNumberInput
-                    value={condition.itemShape?.leftItems ?? 0}
-                    onValueChange={(leftItems) => {
-                      const shape: ItemShape = { ...condition.itemShape };
-                      if (leftItems > 0) shape.leftItems = leftItems;
-                      else delete shape.leftItems;
-                      setShape(index, shape);
-                    }}
                   />
                 </label>
               )}

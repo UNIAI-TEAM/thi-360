@@ -121,7 +121,7 @@ class ExamBcaTemplateCheckIT extends AbstractIntegrationTest {
 
     private UUID question(String subject, String grade, String type, int count, String tag) throws Exception {
         var request = mapper.createObjectNode().put("type", type).put("subjectCode", subject).put("gradeCode", grade)
-                .put("difficultyCode", "NB").put("taskTypeCode", "SINGLE")
+                .put("difficultyCode", "NB")
                 .put("content", "<p>Acceptance question</p>");
         if (tag != null) request.putArray("tagCodes").add(tag);
         ObjectNode body = request.putObject("body").put("type", type);

@@ -113,7 +113,7 @@ describe("evaluateReadiness (UniNote PBI-03 muc 7.2)", () => {
     expect(answer.issues).toEqual([{ code: "NO_CORRECT_OPTION", field: "answers", child: 3 }]);
   });
 
-  it("tai nguyen loi va cau chum long cau chum", () => {
+  it("tai nguyen loi va cau con dang bi cam trong cau chum", () => {
     const set = sample("QUESTION_SET");
     set.children[0] = { ...set.children[0]!, type: "QUESTION_SET", body: { type: "QUESTION_SET", passage: "x", childIds: [] } };
     const result = evaluateReadiness(set, { reference, unavailableResources: [{ name: "hinh-2.png", child: 2 }] });
@@ -122,6 +122,27 @@ describe("evaluateReadiness (UniNote PBI-03 muc 7.2)", () => {
     ]);
     expect(result.rules.find((rule) => rule.rule === "STRUCTURE")!.issues[0]).toMatchObject({ code: "NESTED_SET", child: 1 });
     expect(result.ready).toBe(false);
+
+    const disallowedChildren: QuestionDetail[] = [
+      sample("MULTIPLE_CHOICE"),
+      sample("MATCHING"),
+      sample("ESSAY"),
+      {
+        ...sample("SHORT_ANSWER"),
+        type: "CLOZE",
+        body: { type: "CLOZE", passage: "A [[b1]]", blanks: [{ id: "b1", answers: ["x"] }] },
+      },
+    ];
+    for (const disallowed of disallowedChildren) {
+      const badSet = sample("QUESTION_SET");
+      badSet.children[0] = disallowed;
+      const badResult = evaluateReadiness(badSet, { reference });
+      expect(badResult.rules.find((rule) => rule.rule === "STRUCTURE")!.issues[0], disallowed.type).toMatchObject({
+        code: "NESTED_SET",
+        child: 1,
+      });
+      expect(badResult.ready, disallowed.type).toBe(false);
+    }
   });
 
   it("lien ket sua tro toi khoi tuong ung tren trang soan", () => {

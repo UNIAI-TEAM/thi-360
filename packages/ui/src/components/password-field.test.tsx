@@ -219,4 +219,12 @@ describe("PasswordField", () => {
     await userEvent.click(screen.getByRole("button", { name: "Generate random" }));
     expect(screen.getByRole("status")).toHaveTextContent("Random password generated and shown in the field");
   });
+
+  it("nút hiện/ẩn dùng press-scale-icon, nút tạo ngẫu nhiên dùng press-scale và điều kiện dùng token 150 ms", () => {
+    render(<PasswordField aria-label="Mật khẩu" showRules allowGenerate />);
+    expect(screen.getByRole("button", { name: "Hiện mật khẩu" })).toHaveClass("press-scale-icon");
+    expect(screen.getByRole("button", { name: "Tạo ngẫu nhiên" })).toHaveClass("press-scale");
+    const firstRule = screen.getByRole("list", { name: "Điều kiện mật khẩu" }).querySelector("li");
+    expect(firstRule).toHaveClass("duration-(--duration-fast)", "ease-(--ease-out)", "motion-reduce:transition-none");
+  });
 });

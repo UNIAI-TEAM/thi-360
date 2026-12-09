@@ -195,7 +195,6 @@ object ResultFormat {
 
     fun canOpenReview(result: AttemptResultResponse): Boolean =
         result.reviewAvailable == true &&
-            result.resultView != "SCORE" &&
             (result.state == AttemptResultResponse.State.SCORED ||
                 result.state == AttemptResultResponse.State.PENDING_REVIEW)
 

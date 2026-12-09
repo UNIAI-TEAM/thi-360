@@ -146,7 +146,6 @@ class AttemptAssetCacheHeaderIT extends AbstractAttemptAssetCacheIT {
                         examId,
                         2,
                         List.of(),
-                        "FULL_SOLUTION",
                         publishedExamPort.findServing(examId).orElseThrow().version().versionNo());
         Attempt attempt = startAndAwaitOpen(userId, "cache-solution", line.entitlementId(), null);
         pointItemAt(rootItemIds(firstPart(attempt).getId()).getFirst(), question, true);

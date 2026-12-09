@@ -71,7 +71,7 @@ export function MatchSelect({
         aria-label={ariaLabel}
         className={cn(
           fieldBase,
-          "flex h-10 items-center justify-between gap-2 px-3 text-left data-[placeholder]:text-text-placeholder",
+          "group flex h-10 items-center justify-between gap-2 px-3 text-left data-[placeholder]:text-text-placeholder",
           coarseFieldHeight,
           touchFieldText,
           className,
@@ -81,14 +81,17 @@ export function MatchSelect({
           {selected && <MatchOptionContent letter={selected.letter} html={selected.html} />}
         </SelectPrimitive.Value>
         <SelectPrimitive.Icon asChild>
-          <ChevronDown aria-hidden className="size-4 shrink-0 text-text-muted" />
+          <ChevronDown
+            aria-hidden
+            className="size-4 shrink-0 text-text-muted transition-transform duration-(--duration-fast) ease-(--ease-out) group-data-[state=open]:rotate-180 motion-reduce:transition-none"
+          />
         </SelectPrimitive.Icon>
       </SelectPrimitive.Trigger>
       <SelectPrimitive.Portal>
         <SelectPrimitive.Content
           position="popper"
           sideOffset={4}
-          className="z-50 max-h-72 min-w-(--radix-select-trigger-width) overflow-hidden rounded-lg border border-border bg-surface shadow-md"
+          className="z-50 max-h-72 min-w-(--radix-select-trigger-width) origin-(--radix-select-content-transform-origin) overflow-hidden rounded-lg border border-border bg-surface shadow-md motion-safe:data-[state=open]:animate-popover-in motion-safe:data-[state=closed]:animate-popover-out"
         >
           <SelectPrimitive.Viewport className="p-1">
             {options.map((option) => (
@@ -97,7 +100,7 @@ export function MatchSelect({
                 value={option.value}
                 disabled={option.disabled}
                 textValue={`${option.letter}. ${htmlToText(option.html)}`}
-                className="relative flex min-h-9 cursor-default items-center rounded-sm py-1.5 pr-8 pl-3 text-label font-medium text-text outline-hidden select-none pointer-coarse:min-h-11 data-[disabled]:opacity-50 data-[highlighted]:bg-subtle data-[state=checked]:text-primary-text"
+                className="relative flex min-h-9 cursor-default items-center rounded-sm py-1.5 pr-8 pl-3 text-label font-medium text-text outline-hidden select-none transition-colors duration-(--duration-instant) ease-(--ease-out) motion-reduce:transition-none pointer-coarse:min-h-11 data-[disabled]:opacity-50 data-[highlighted]:bg-subtle data-[state=checked]:text-primary-text"
               >
                 <SelectPrimitive.ItemText>
                   <MatchOptionContent letter={option.letter} html={option.html} />

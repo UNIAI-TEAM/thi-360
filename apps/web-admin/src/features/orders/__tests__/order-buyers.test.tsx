@@ -8,9 +8,11 @@ import { ExamListingView } from "@/features/exams/listing/listing-tab";
 import { fail, fakeApi, ok, withRealApi } from "@/test/fake-api";
 
 import { OrderBuyersView } from "../components/order-buyers-view";
+import { OrderDetailView } from "../components/order-detail-view";
 import {
   makeBuyerRow,
   makeBuyersResponse,
+  makeOrderDetail,
   makeOrderListResponse,
   makeOrderSummary,
   renderOrdersUi,
@@ -66,8 +68,6 @@ function mockAdminExamAndListing() {
       attemptsGranted: 3,
       benefitAiExplanation: true,
       benefitStrengthWeakness: false,
-      benefitPractice: false,
-      resultView: "SCORE_AND_ANSWERS",
       checkIssues: [],
     }),
   );
@@ -327,5 +327,32 @@ describe("OrderBuyersView & Exam buyers link (AC-5, AC-6)", () => {
     const selectTrigger = await screen.findByRole("combobox", { name: "Bài thi" });
     await user.click(selectTrigger);
     expect(await screen.findByRole("option", { name: /IELTS Academic 01/ })).toBeInTheDocument();
+  });
+
+  it("UNI-3123 AC-3: mở đơn lẻ cũ chứa benefits.practice=true và resultView không lỗi, không hiện ôn luyện hay mức xem", async () => {
+    resetMockNavigation("/orders/DH-OLD-EXAM-01", "");
+    fakeApi.get("/api/v1/admin/orders/{code}", () =>
+      ok(
+        makeOrderDetail({
+          orderId: "ord-old-exam-1",
+          code: "DH-OLD-EXAM-01",
+          productType: "EXAM",
+          benefits: {
+            aiExplanation: true,
+            strengthWeakness: true,
+            practice: true,
+            note: "Ghi chú đơn cũ",
+          } as unknown as ReturnType<typeof makeOrderDetail>["benefits"],
+          ...({ resultView: "SCORE" } as Record<string, unknown>),
+        }),
+      ),
+    );
+
+    renderOrdersUi(<OrderDetailView code="DH-OLD-EXAM-01" />);
+    expect(await screen.findByText("Đơn hàng DH-OLD-EXAM-01")).toBeInTheDocument();
+    expect(screen.getByText("IELTS Academic Practice Test 01")).toBeInTheDocument();
+    expect(screen.queryByText(/Ôn luyện bổ sung/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Mức xem kết quả/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Chỉ điểm|Chỉ xem điểm/i)).not.toBeInTheDocument();
   });
 });

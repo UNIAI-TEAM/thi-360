@@ -162,7 +162,7 @@ public final class ScoringCatalog {
         defs.add(def("SP2E", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("0.2")), ScoringStatus.OFFICIAL, "ĐHSP Hà Nội 2 (SP2E)"));
         defs.add(def("SP2E", QuestionType.TRUE_FALSE, ScoringRule.perUnit(null, dec("0.25")), ScoringStatus.OFFICIAL, "SP2E Toán (0,25 đ/ý)"));
         defs.add(def("SP2E", QuestionType.MULTIPLE_CHOICE,
-                ScoringRule.multiAnswer(dec("0.25"), new ScoringRule.MultiAnswerConfig(Map.of(), null, null, Boolean.TRUE)),
+                ScoringRule.multiAnswer(dec("0.25"), new ScoringRule.MultiAnswerConfig(Map.of(), null, null)),
                 ScoringStatus.UNDEFINED, "Chờ xác nhận quy tắc nhiều đáp án SP2E Toán"));
         defs.add(def("SP2E", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("0.25")), ScoringStatus.CONVENTION, "SP2E 2026"));
         defs.add(def("SP2E", QuestionType.MATCHING, ScoringRule.perUnit(null, dec("0.2")), ScoringStatus.OFFICIAL, "SP2E 2025 (0,2 đ/cặp)"));
@@ -205,9 +205,9 @@ public final class ScoringCatalog {
         defs.add(def("TSA", QuestionType.CLOZE, ScoringRule.allOrNothing(dec("1")), ScoringStatus.CONVENTION, "Quy ước phòng luyện TSA (đúng hết mới được điểm)"));
         defs.add(def("TSA", QuestionType.MULTIPLE_CHOICE, ScoringRule.allOrNothing(dec("1")), ScoringStatus.CONVENTION, "Quy ước phòng luyện TSA"));
 
-        // 10. VACT
-        defs.add(def("VACT", QuestionType.SINGLE_CHOICE, ScoringRule.irt(dec("300")), ScoringStatus.CONVENTION, "ĐHQG TP.HCM (V-ACT IRT 300 đ/phần)"));
-        defs.add(def("VACT", QuestionType.SHORT_ANSWER, ScoringRule.irt(dec("300")), ScoringStatus.CONVENTION, "ĐHQG TP.HCM (V-ACT IRT 300 đ/phần)"));
+        // 10. VACT (điểm cố định 10 điểm/câu theo thang đã có)
+        defs.add(def("VACT", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("10")), ScoringStatus.CONVENTION, "Quy ước luyện tập V-ACT (10 đ/câu)"));
+        defs.add(def("VACT", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("10")), ScoringStatus.CONVENTION, "Quy ước luyện tập V-ACT (10 đ/câu)"));
 
         return new ScoringCatalog(tpls, defs);
     }

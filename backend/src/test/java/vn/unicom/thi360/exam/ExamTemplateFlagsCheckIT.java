@@ -27,8 +27,8 @@ class ExamTemplateFlagsCheckIT extends AbstractIntegrationTest {
     @Autowired private ObjectMapper mapper;
 
     @Test
-    void unpublishableSubjectSavesDraftFailsTheCheckAndRefusesPublish() throws Exception {
-        // The real seed marks THPTQG_LITERATURE_2025 publishable=false; no override needed.
+    void templateWithPublishableFalseStillChecksValidAndPublishes() throws Exception {
+        // UNI-1769: template publishable=false is reference metadata only and no longer blocks check or publish.
         String url = url("TEST-THPTQG-02");
 
         JsonNode structure = json(get(url + "/structure").with(asUser(Permissions.EXAM_VIEW)), 200);
@@ -39,22 +39,19 @@ class ExamTemplateFlagsCheckIT extends AbstractIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON).content(save.toString()), 200);
 
         JsonNode result = json(post(url + "/check").with(asUser(Permissions.EXAM_MODIFY)), 200);
-        assertThat(result.path("status").asText()).isEqualTo("INVALID");
-        assertThat(codes(result)).contains("TEMPLATE_NOT_PUBLISHABLE");
+        assertThat(result.path("status").asText()).isEqualTo("VALID");
+        assertThat(codes(result)).doesNotContain("TEMPLATE_NOT_PUBLISHABLE");
         assertThat(result.path("paths")).isNotEmpty();
-        assertThat(result.path("paths").findValuesAsText("result")).doesNotContain("VALID");
 
         JsonNode exam = json(get(url).with(asUser(Permissions.EXAM_VIEW)), 200);
         String publish = "{\"pathIds\":[\"default\"],\"expectedRevision\":" + exam.path("revision").asLong() + "}";
         ExamListingFixture.fill(jdbc, UUID.fromString(exam.path("id").asText()));
-        JsonNode refused = mapper.readTree(mockMvc.perform(post(url + "/publish").with(asUser(Permissions.EXAM_PUBLISH))
+        mockMvc.perform(post(url + "/publish").with(asUser(Permissions.EXAM_PUBLISH))
                         .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON).content(publish))
-                .andExpect(status().isUnprocessableEntity())
-                .andReturn().getResponse().getContentAsString());
-        assertThat(refused.path("code").asText()).isEqualTo("PATH_NOT_VALID");
+                .andExpect(status().isOk());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM exam.exam_version WHERE exam_id = ?::uuid",
-                Long.class, exam.path("id").asText())).isZero();
+                Long.class, exam.path("id").asText())).isEqualTo(1L);
     }
 
     @Test

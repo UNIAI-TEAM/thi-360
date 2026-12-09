@@ -20,7 +20,6 @@ export interface BundleAssignmentRow {
   items: ClassExamAssignmentItem[];
   examCount: number;
   attemptsGranted: number;
-  resultView: string;
   note: string | null;
   status: BundleAssignmentStatus;
   activeCount: number;
@@ -135,7 +134,6 @@ export function groupClassExamAssignments(
       items: sortedItems,
       examCount: sortedItems.length,
       attemptsGranted: first.attemptsGranted,
-      resultView: first.resultView,
       note: first.note ?? null,
       status,
       activeCount,

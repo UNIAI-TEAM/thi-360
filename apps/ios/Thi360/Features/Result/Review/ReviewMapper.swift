@@ -20,9 +20,6 @@ enum ReviewMapper {
         fallbackAttemptId: String = "",
         resultSummary: AttemptResult? = nil
     ) -> ReviewModel {
-        let resultView = AttemptResultViewLevel(rawValue: response.resultView)
-        let includeSolution = resultView == .fullSolution
-        let reviewLevel = resultView.questionReviewLevel
         let attemptState = AttemptResultState(reviewContractState: response.state)
 
         let sortedParts: [ReviewPartItem] = (response.parts ?? [])
@@ -80,14 +77,11 @@ enum ReviewMapper {
                     }
                     let childReview = buildLeafReview(
                         item: child,
-                        studentAnswer: childAnswer,
-                        level: reviewLevel,
-                        includeSolution: includeSolution
+                        studentAnswer: childAnswer
                     )
                     childReviews[childId] = childReview
 
-                    if includeSolution,
-                       child.outcome != .BLANK,
+                    if child.outcome != .BLANK,
                        let criteria = extractCriteria(from: child.essayFeedback),
                        !criteria.isEmpty
                     {
@@ -116,9 +110,7 @@ enum ReviewMapper {
                     outcome: parentOutcome,
                     earned: item.earnedPoints,
                     max: item.pointsMax ?? 1.0,
-                    level: reviewLevel,
-                    showAnswers: reviewLevel != .scoreOnly,
-                    solutionHtml: includeSolution ? nonEmpty(item.solution) : nil,
+                    solutionHtml: nonEmpty(item.solution),
                     detail: [:],
                     essay: nil,
                     children: childReviews
@@ -156,9 +148,7 @@ enum ReviewMapper {
             let answer = studentAnswers[question.id]
             let leafReview = buildLeafReview(
                 item: item,
-                studentAnswer: answer,
-                level: reviewLevel,
-                includeSolution: includeSolution
+                studentAnswer: answer
             )
             let outcome = item.outcome.flatMap { QuestionOutcome(rawValue: $0.rawValue) } ?? .blank
 
@@ -167,8 +157,7 @@ enum ReviewMapper {
             let rangeTo = clozeBlankCount > 1 ? (question.displayNo + clozeBlankCount - 1) : nil
 
             var criteriaSections: [ReviewEssayCriteriaSectionModel] = []
-            if includeSolution,
-               outcome != .blank,
+            if outcome != .blank,
                let criteria = extractCriteria(from: item.essayFeedback),
                !criteria.isEmpty
             {
@@ -202,7 +191,6 @@ enum ReviewMapper {
         return ReviewModel(
             attemptId: nonEmpty(response.attemptId) ?? fallbackAttemptId,
             state: attemptState,
-            resultView: resultView,
             selectedPartCode: nonEmpty(response.selectedPartCode),
             parts: sortedParts,
             groups: groups,
@@ -280,9 +268,7 @@ enum ReviewMapper {
 
     private static func buildLeafReview(
         item: Components.Schemas.AttemptReviewItem,
-        studentAnswer: AnswerValue?,
-        level: ReviewLevel,
-        includeSolution: Bool
+        studentAnswer: AnswerValue?
     ) -> ItemReview {
         let outcome = item.outcome.flatMap { QuestionOutcome(rawValue: $0.rawValue) }
         let resolvedMax = item.pointsMax ?? 1.0
@@ -294,7 +280,7 @@ enum ReviewMapper {
                 ?? item.gradingDetail?.wordCount.map(Int.init)
                 ?? (studentAnswer.map { WordCounter.count(html: $0.essayHtml) })
             let state: EssayGradingState = outcome == .pendingReview ? .pending : .graded
-            let comment = (includeSolution && outcome != .blank) ? nonEmpty(item.essayFeedback?.comment) : nil
+            let comment = outcome != .blank ? nonEmpty(item.essayFeedback?.comment) : nil
             essayDetail = EssayReviewDetail(
                 state: state,
                 wordCount: wordCount,
@@ -307,9 +293,7 @@ enum ReviewMapper {
             outcome: outcome,
             earned: item.earnedPoints,
             max: resolvedMax,
-            level: level,
-            showAnswers: level != .scoreOnly,
-            solutionHtml: includeSolution ? nonEmpty(item.solution) : nil,
+            solutionHtml: nonEmpty(item.solution),
             detail: detailMap,
             essay: essayDetail,
             children: [:]

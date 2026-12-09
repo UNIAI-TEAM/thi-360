@@ -168,14 +168,34 @@ class ExamStructureExtendedContractTest {
 
     @Test
     void positionalAnswerTypeMustBeLegalAsAQuestionSetChild() {
-        for (QuestionType illegal : List.of(QuestionType.QUESTION_SET, QuestionType.CLOZE)) {
+        for (QuestionType illegal : List.of(QuestionType.QUESTION_SET, QuestionType.CLOZE,
+                QuestionType.MULTIPLE_CHOICE, QuestionType.MATCHING, QuestionType.ESSAY)) {
             assertRule(documentWith(mixedSet(List.of(typed(1, 8, illegal)))), false);
             assertRule(documentWith(mixedSet(List.of(typed(1, 2, QuestionType.TRUE_FALSE), typed(3, 8, illegal)))),
                     false);
         }
-        for (QuestionType legal : List.of(QuestionType.SINGLE_CHOICE, QuestionType.MULTIPLE_CHOICE,
-                QuestionType.SHORT_ANSWER, QuestionType.TRUE_FALSE, QuestionType.MATCHING, QuestionType.ESSAY)) {
+        for (QuestionType legal : List.of(QuestionType.SINGLE_CHOICE, QuestionType.SHORT_ANSWER,
+                QuestionType.TRUE_FALSE)) {
             assertRule(documentWith(mixedSet(List.of(typed(1, 8, legal)))), true);
+        }
+    }
+
+    @Test
+    void childAnswerTypeMustBeLegalAsAQuestionSetChild() {
+        for (QuestionType illegal : List.of(QuestionType.QUESTION_SET, QuestionType.CLOZE,
+                QuestionType.MULTIPLE_CHOICE, QuestionType.MATCHING, QuestionType.ESSAY)) {
+            assertThatThrownBy(() -> ExamStructureValidator.validate(documentWith(mixedSet(List.of(), illegal, null))))
+                    .as("illegal childAnswerType %s", illegal)
+                    .isInstanceOfSatisfying(BusinessRuleException.class, ex -> {
+                        assertThat(ex.getCode()).isEqualTo("EXAM_STRUCTURE_INVALID");
+                        assertThat(ex.getFieldErrors()).extracting("field", "code")
+                                .containsExactly(org.assertj.core.groups.Tuple.tuple(
+                                        "blocks.childAnswerType", "QUESTION_CHILD_TYPE_NOT_ALLOWED"));
+                    });
+        }
+        for (QuestionType legal : List.of(QuestionType.SINGLE_CHOICE, QuestionType.SHORT_ANSWER,
+                QuestionType.TRUE_FALSE)) {
+            assertRule(documentWith(mixedSet(List.of(), legal, null)), true);
         }
     }
 

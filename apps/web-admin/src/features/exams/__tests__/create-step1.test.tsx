@@ -249,37 +249,29 @@ describe("trang Tạo bài thi, bước 1: đổi lựa chọn nạp lại bản
     expect(screen.getByRole("checkbox", { name: "Toán" })).toBeInTheDocument();
   });
 
-  it("đã sửa bảng thì hỏi: Giữ lựa chọn cũ giữ nguyên số đã sửa, Đổi và nạp lại thay bằng mẫu mới", async () => {
+  it("đã sửa bảng thì đổi kỳ thi vẫn áp dụng và nạp lại mẫu mới ngay lập tức, không hiện dải xác nhận", async () => {
     const user = await renderPage();
     const first = countInputs()[0]!;
     await user.clear(first);
     await user.type(first, "45");
 
     await pickKind(user, "QDA");
-    const dialog = await screen.findByRole("alert");
-    expect(within(dialog).getByText(/Đổi sang/)).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Giữ lựa chọn cũ" }));
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(kindSelect()).toHaveTextContent(/\(HSA\)/);
-    expect(countInputs()[0]).toHaveValue("45");
-
-    await pickKind(user, "QDA");
-    await user.click(within(await screen.findByRole("alert")).getByRole("button", { name: "Đổi và nạp lại" }));
     await waitFor(() => expect(kindSelect()).toHaveTextContent(/\(QDA\)/));
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/Đổi sang/)).toBeNull();
     expect(countInputs()[0]).toHaveValue("50");
   }, 20_000);
 
-  it("đổi môn hoặc build_mode sau khi sửa bảng cũng hỏi xác nhận", async () => {
+  it("đổi build_mode sau khi sửa bảng cũng áp dụng ngay lập tức, không hỏi xác nhận", async () => {
     const user = await renderPage();
     await pickKind(user, "SPT");
     const count = await screen.findByRole("textbox", { name: /^Số câu của/ });
     await user.clear(count);
     await user.type(count, "30");
     await user.click(screen.getByRole("radio", { name: /Tự thiết lập bài ôn/ }));
-    const dialog = await screen.findByRole("alert");
-    expect(within(dialog).getByText(/Đổi sang/)).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /Dùng cấu trúc môn SPT/ })).toBeChecked();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/Đổi sang/)).toBeNull();
+    expect(screen.getByRole("radio", { name: /Tự thiết lập bài ôn/ })).toBeChecked();
   }, 20_000);
 });
 
@@ -442,7 +434,6 @@ const wireTemplate = (code: string, fields: Wire, parts: Wire[]): Wire => ({
   timing: "SHARED",
   buildMode: "STANDARD",
   isDefault: true,
-  publishable: true,
   ...fields,
   code,
   structure: { parts },
@@ -500,7 +491,7 @@ const THPTQG_TEMPLATES = [
     part(1, "Phần I", 24, 25, [section("HISTORY", 24)]),
     part(2, "Phần II", 4, 25, [section("HISTORY", 4)]),
   ]),
-  wireTemplate("THPTQG_LITERATURE", { ...THPT_SUBJECT, subjectCode: "LITERATURE", publishable: false }, [
+  wireTemplate("THPTQG_LITERATURE", { ...THPT_SUBJECT, subjectCode: "LITERATURE" }, [
     part(1, "Ngữ văn", 3, 120, [
       section("LITERATURE", 3, {}, [block("Tự luận", 3, { questionType: "ESSAY", omitted: true })]),
     ]),
@@ -744,13 +735,13 @@ describe("trang Tạo bài thi, bước 1: V-ACT và THPTQG (UNI-2677)", () => {
     }, 20_000);
   });
 
-  it("THPTQG Ngữ văn: báo toàn bộ môn là tự luận, bài nháp vẫn tạo được", async () => {
+  it("THPTQG Ngữ văn: không còn cảnh báo cấm công bố, tạo bài bình thường", async () => {
     const user = await renderWithTemplates(THPTQG_TEMPLATES);
     await pickKind(user, "THPTQG");
     await pickSubject(user, "Ngữ văn");
-    expect(await screen.findByText("Toàn bộ môn Ngữ văn là tự luận – tạm bỏ qua trong V1")).toBeInTheDocument();
-    expect(screen.getByText(/chỉ lưu nháp, không công bố được/)).toBeInTheDocument();
-    await user.type(screen.getByRole("textbox", { name: /Tên bài thi/ }), "THPTQG Ngữ văn nháp");
+    expect(screen.queryByText("Toàn bộ môn Ngữ văn là tự luận – tạm bỏ qua trong V1")).toBeNull();
+    expect(screen.queryByText(/chỉ lưu nháp, không công bố được/)).toBeNull();
+    await user.type(screen.getByRole("textbox", { name: /Tên bài thi/ }), "THPTQG Ngữ văn");
     await user.click(submitButton());
     await waitFor(() => expect(routerMock.push).toHaveBeenCalled());
     expect(backend.calls("POST", EXAMS_PATH)[0]!.body).toMatchObject({ kind: "THPTQG", scope: "SUBJECT", subjectCode: "LITERATURE" });

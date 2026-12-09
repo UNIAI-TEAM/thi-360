@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
+import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -31,36 +32,41 @@ final class ScoringRuleDeserializer extends StdDeserializer<ScoringRule> {
         ObjectMapper mapper = (ObjectMapper) parser.getCodec();
         JsonNode node = mapper.readTree(parser);
         if (node == null || node.isNull()) return null;
-        return readRule(node, mapper);
+        return readRule(node, parser);
     }
 
-    private static ScoringRule readRule(JsonNode node, ObjectMapper mapper) {
-        ScoringMode mode = readMode(node.get("mode"));
+    private static ScoringRule readRule(JsonNode node, JsonParser parser) throws IOException {
+        ScoringMode mode = readMode(node.get("mode"), parser);
         BigDecimal points = decimal(node.get("points"));
         BigDecimal unitPoints = decimal(node.get("unitPoints"));
         List<BigDecimal> levels = readList(node.get("levels"));
-        BigDecimal partMaxPoints = decimal(node.get("partMaxPoints"));
         BigDecimal wrongPoints = decimal(node.get("wrongPoints"));
         BigDecimal blankPoints = decimal(node.get("blankPoints"));
-        ScoringRule.MultiAnswerConfig multiAnswer = readMultiAnswer(node.get("multiAnswer"), points);
-        Map<QuestionType, ScoringRule> children = readChildren(node.get("children"), mapper);
+        ScoringRule.MultiAnswerConfig multiAnswer = readMultiAnswer(node.get("multiAnswer"), points, parser);
+        Map<QuestionType, ScoringRule> children = readChildren(node.get("children"), parser);
         BigDecimal splitTotal = decimal(node.get("splitTotal"));
         Integer splitCount = node.hasNonNull("splitCount") && node.get("splitCount").canConvertToInt()
                 ? node.get("splitCount").asInt() : null;
-        return new ScoringRule(mode, points, unitPoints, levels, multiAnswer, partMaxPoints, wrongPoints, blankPoints,
+        return new ScoringRule(mode, points, unitPoints, levels, multiAnswer, wrongPoints, blankPoints,
                 children, splitTotal, splitCount);
     }
 
-    private static ScoringMode readMode(JsonNode node) {
-        if (node == null || node.isNull() || !node.isTextual()) return null;
+    private static ScoringMode readMode(JsonNode node, JsonParser parser) throws IOException {
+        if (node == null || node.isNull()) return null;
+        if (!node.isTextual()) throw invalid(parser, node.asText(), ScoringMode.class, "mode");
         String text = node.asText();
         if ("WHOLE_ITEM".equals(text)) return ScoringMode.FIXED_POINTS;
-        return ScoringMode.valueOf(text);
+        try {
+            return ScoringMode.valueOf(text);
+        } catch (IllegalArgumentException ex) {
+            throw invalid(parser, text, ScoringMode.class, "mode");
+        }
     }
 
-    private static ScoringRule.MultiAnswerConfig readMultiAnswer(JsonNode node, BigDecimal points) {
+    private static ScoringRule.MultiAnswerConfig readMultiAnswer(JsonNode node, BigDecimal points, JsonParser parser)
+            throws IOException {
         if (node == null || node.isNull() || !node.isObject()) return null;
-        if (node.has("tables") || node.has("wrongPolicy") || node.has("wrongPenalty") || node.has("nonNegative")) {
+        if (node.has("tables") || node.has("wrongPolicy") || node.has("wrongPenalty")) {
             Map<Integer, List<BigDecimal>> tables = null;
             JsonNode tablesNode = node.get("tables");
             if (tablesNode != null && tablesNode.isObject()) {
@@ -78,28 +84,34 @@ final class ScoringRuleDeserializer extends StdDeserializer<ScoringRule> {
             }
             ScoringRule.WrongSelectionPolicy policy = null;
             JsonNode policyNode = node.get("wrongPolicy");
-            if (policyNode != null && policyNode.isTextual()) {
-                policy = ScoringRule.WrongSelectionPolicy.valueOf(policyNode.asText());
+            if (policyNode != null && !policyNode.isNull()) {
+                if (!policyNode.isTextual()) {
+                    throw invalid(parser, policyNode.asText(), ScoringRule.WrongSelectionPolicy.class,
+                            "multiAnswer", "wrongPolicy");
+                }
+                String raw = policyNode.asText();
+                try {
+                    policy = ScoringRule.WrongSelectionPolicy.valueOf(raw);
+                } catch (IllegalArgumentException ex) {
+                    throw invalid(parser, raw, ScoringRule.WrongSelectionPolicy.class, "multiAnswer", "wrongPolicy");
+                }
             }
             BigDecimal penalty = decimal(node.get("wrongPenalty"));
-            Boolean nonNegative = node.hasNonNull("nonNegative") ? node.get("nonNegative").asBoolean() : null;
-            return new ScoringRule.MultiAnswerConfig(tables, policy, penalty, nonNegative);
+            return new ScoringRule.MultiAnswerConfig(tables, policy, penalty);
         }
         // Tương thích ngược với bản chụp UNI-3061: {oneCorrect, missing, mixed}.
         BigDecimal oneCorrect = decimal(node.get("oneCorrect"));
         BigDecimal missing = decimal(node.get("missing"));
         BigDecimal mixed = decimal(node.get("mixed"));
         if (oneCorrect == null && missing == null && mixed == null) {
-            return new ScoringRule.MultiAnswerConfig(Map.of(), null, null, Boolean.TRUE);
+            return new ScoringRule.MultiAnswerConfig(Map.of(), null, null);
         }
         Map<Integer, List<BigDecimal>> tables = new LinkedHashMap<>();
         tables.put(2, listWithNulls(oneCorrect, points));
         tables.put(3, listWithNulls(oneCorrect, missing, points));
         tables.put(4, listWithNulls(oneCorrect, missing, missing, points));
-        ScoringRule.WrongSelectionPolicy policy = mixed == null ? null
-                : mixed.signum() == 0 ? ScoringRule.WrongSelectionPolicy.ZERO_QUESTION
-                : ScoringRule.WrongSelectionPolicy.IGNORE;
-        return new ScoringRule.MultiAnswerConfig(tables, policy, null, Boolean.TRUE);
+        ScoringRule.WrongSelectionPolicy policy = mixed == null ? null : ScoringRule.WrongSelectionPolicy.ZERO_QUESTION;
+        return new ScoringRule.MultiAnswerConfig(tables, policy, null);
     }
 
     private static List<BigDecimal> listWithNulls(BigDecimal... values) {
@@ -115,17 +127,38 @@ final class ScoringRuleDeserializer extends StdDeserializer<ScoringRule> {
         return list;
     }
 
-    private static Map<QuestionType, ScoringRule> readChildren(JsonNode node, ObjectMapper mapper) {
+    private static Map<QuestionType, ScoringRule> readChildren(JsonNode node, JsonParser parser) throws IOException {
         if (node == null || node.isNull() || !node.isObject() || node.isEmpty()) return null;
         Map<QuestionType, ScoringRule> out = new EnumMap<>(QuestionType.class);
         Iterator<Map.Entry<String, JsonNode>> fields = node.fields();
         while (fields.hasNext()) {
             Map.Entry<String, JsonNode> entry = fields.next();
-            QuestionType type = QuestionType.valueOf(entry.getKey());
-            ScoringRule child = readRule(entry.getValue(), mapper);
-            if (child != null) out.put(type, child);
+            QuestionType type;
+            try {
+                type = QuestionType.valueOf(entry.getKey());
+            } catch (IllegalArgumentException ex) {
+                throw invalid(parser, entry.getKey(), QuestionType.class, "children", entry.getKey());
+            }
+            try {
+                ScoringRule child = readRule(entry.getValue(), parser);
+                if (child != null) out.put(type, child);
+            } catch (InvalidFormatException ife) {
+                ife.prependPath(null, entry.getKey());
+                ife.prependPath(null, "children");
+                throw ife;
+            }
         }
         return out.isEmpty() ? null : out;
+    }
+
+    private static InvalidFormatException invalid(JsonParser parser, String value, Class<?> targetType,
+            String... path) {
+        InvalidFormatException ife = InvalidFormatException.from(
+                parser, "Invalid " + targetType.getSimpleName() + ": " + value, value, targetType);
+        for (int i = path.length - 1; i >= 0; i--) {
+            ife.prependPath(null, path[i]);
+        }
+        return ife;
     }
 
     private static BigDecimal decimal(JsonNode node) {

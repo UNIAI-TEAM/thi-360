@@ -4,7 +4,7 @@ package vn.unicom.thi360.audit.spi;
 public final class AiTask {
     private AiTask() {}
 
-    public enum Feature { EXPLANATION, PRACTICE, STRENGTH_WEAKNESS }
+    public enum Feature { EXPLANATION, STRENGTH_WEAKNESS }
 
     public enum State { REQUESTED, RUNNING, COMPLETED, FAILED }
 

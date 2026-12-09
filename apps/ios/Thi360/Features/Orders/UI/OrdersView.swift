@@ -13,6 +13,7 @@ struct OrdersView<DetailPane: View>: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.shellWidth) private var shellWidth
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var horizontalPadding: CGFloat {
         ScreenSpacing.horizontalPadding(horizontalSizeClass: horizontalSizeClass, shellWidth: shellWidth)
@@ -64,7 +65,7 @@ struct OrdersView<DetailPane: View>: View {
                         locale: locale,
                         onDismiss: { viewModel.dismissToast() }
                     )
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(Motion.bannerTransition(edge: .bottom, reduceMotion: reduceMotion))
                     .zIndex(20)
                 }
 
@@ -79,9 +80,26 @@ struct OrdersView<DetailPane: View>: View {
                             Task { await viewModel.confirmCancel() }
                         }
                     )
+                    .transition(.identity)
                     .zIndex(30)
                 }
             }
+            .animation(
+                Motion.presenceAnimation(
+                    isPresented: viewModel.toastOrderCode != nil,
+                    reduceMotion: reduceMotion
+                ),
+                value: viewModel.toastOrderCode
+            )
+            .animation(
+                Motion.presenceAnimation(
+                    isPresented: viewModel.cancelTarget != nil,
+                    enter: Motion.smooth,
+                    exit: Motion.exitFast,
+                    reduceMotion: reduceMotion
+                ),
+                value: viewModel.cancelTarget?.code
+            )
         }
         .background(palette.bgPageColor.ignoresSafeArea())
         .navigationTitle(PaymentStrings.text("orders.pageTitle", locale: locale))
@@ -139,76 +157,99 @@ struct OrdersView<DetailPane: View>: View {
                     }
                 }
 
-                switch viewModel.state {
-                case .loading:
-                    VStack(spacing: 12) {
-                        PaymentSkeletonCard(lines: 3)
-                        PaymentSkeletonCard(lines: 3)
-                        PaymentSkeletonCard(lines: 3)
-                    }
-                    .accessibilityIdentifier("orders.loading")
-
-                case .empty:
-                    let emptyTitle = PaymentStrings.text("orders.emptyTitle", locale: locale)
-                    let emptyDescription = PaymentStrings.text("orders.emptyDescription", locale: locale)
-                    PaymentCard(identifier: "orders.empty") {
-                        Text(emptyTitle)
-                            .font(.headline)
-                            .foregroundStyle(palette.textColor)
-                            .questionProbe(id: "orders.empty.title", label: emptyTitle)
-                        Text(emptyDescription)
-                            .font(.subheadline)
-                            .foregroundStyle(palette.textSecondaryColor)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .questionProbe(id: "orders.empty.description", label: emptyDescription)
-                    }
-
-                case .failed:
-                    PaymentCard(identifier: "orders.error") {
-                        Text(PaymentStrings.text("orders.errorTitle", locale: locale))
-                            .font(.headline)
-                            .foregroundStyle(palette.textColor)
-                        Text(PaymentStrings.text("orders.errorDescription", locale: locale))
-                            .font(.subheadline)
-                            .foregroundStyle(palette.textSecondaryColor)
-                            .fixedSize(horizontal: false, vertical: true)
-                        PaymentPrimaryButton(
-                            title: AppStrings.common("common.retry", locale: locale),
-                            identifier: "orders.retryButton"
-                        ) {
-                            Task { await viewModel.loadFirstPage(isRefresh: false) }
+                Group {
+                    switch viewModel.state {
+                    case .loading:
+                        VStack(spacing: 12) {
+                            PaymentSkeletonCard(lines: 3)
+                            PaymentSkeletonCard(lines: 3)
+                            PaymentSkeletonCard(lines: 3)
                         }
-                    }
+                        .transition(Motion.contentReplaceTransition)
+                        .accessibilityIdentifier("orders.loading")
 
-                case let .loaded(items, stale):
-                    if stale {
-                        staleBanner
-                    }
+                    case .empty:
+                        let emptyTitle = PaymentStrings.text("orders.emptyTitle", locale: locale)
+                        let emptyDescription = PaymentStrings.text("orders.emptyDescription", locale: locale)
+                        PaymentCard(identifier: "orders.empty") {
+                            Text(emptyTitle)
+                                .font(.headline)
+                                .foregroundStyle(palette.textColor)
+                                .questionProbe(id: "orders.empty.title", label: emptyTitle)
+                            Text(emptyDescription)
+                                .font(.subheadline)
+                                .foregroundStyle(palette.textSecondaryColor)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .questionProbe(id: "orders.empty.description", label: emptyDescription)
+                        }
+                        .transition(Motion.contentReplaceTransition)
 
-                    LazyVStack(spacing: 12) {
-                        ForEach(items, id: \.id) { order in
-                            orderCard(order: order, isTwoColumn: isTwoColumn)
-                                .onAppear {
-                                    if order.id == items.last?.id {
-                                        Task { await viewModel.loadNextPageIfNeeded() }
-                                    }
+                    case .failed:
+                        PaymentCard(identifier: "orders.error") {
+                            Text(PaymentStrings.text("orders.errorTitle", locale: locale))
+                                .font(.headline)
+                                .foregroundStyle(palette.textColor)
+                            Text(PaymentStrings.text("orders.errorDescription", locale: locale))
+                                .font(.subheadline)
+                                .foregroundStyle(palette.textSecondaryColor)
+                                .fixedSize(horizontal: false, vertical: true)
+                            PaymentPrimaryButton(
+                                title: AppStrings.common("common.retry", locale: locale),
+                                identifier: "orders.retryButton"
+                            ) {
+                                Task { await viewModel.loadFirstPage(isRefresh: false) }
+                            }
+                        }
+                        .transition(Motion.contentReplaceTransition)
+
+                    case let .loaded(items, stale):
+                        VStack(alignment: .leading, spacing: 14) {
+                            if stale {
+                                staleBanner
+                                    .transition(Motion.bannerTransition(edge: .top, reduceMotion: reduceMotion))
+                            }
+
+                            LazyVStack(spacing: 12) {
+                                ForEach(items, id: \.id) { order in
+                                    orderCard(order: order, isTwoColumn: isTwoColumn)
+                                        .onAppear {
+                                            if order.id == items.last?.id {
+                                                Task { await viewModel.loadNextPageIfNeeded() }
+                                            }
+                                        }
                                 }
-                        }
 
-                        if viewModel.isLoadingNextPage {
-                            ProgressView()
-                                .tint(palette.primaryTextColor)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
-                                .accessibilityIdentifier("orders.loadingMore")
+                                if viewModel.isLoadingNextPage {
+                                    ProgressView()
+                                        .tint(palette.primaryTextColor)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 12)
+                                        .accessibilityIdentifier("orders.loadingMore")
+                                }
+                            }
                         }
+                        .animation(
+                            Motion.presenceAnimation(isPresented: stale, reduceMotion: reduceMotion),
+                            value: stale
+                        )
+                        .transition(Motion.contentReplaceTransition)
                     }
                 }
+                .animation(Motion.fast, value: ordersStatePhase)
             }
             .padding(.horizontal, horizontalPadding)
             .padding(.vertical, 16)
         }
         .background(palette.bgPageColor)
+    }
+
+    private var ordersStatePhase: Int {
+        switch viewModel.state {
+        case .loading: 0
+        case .empty: 1
+        case .failed: 2
+        case .loaded: 3
+        }
     }
 
     private var staleBanner: some View {

@@ -17,7 +17,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
-import java.util.stream.Stream;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -75,6 +74,7 @@ import vn.unicom.thi360.exam.infrastructure.ExamRepository;
 import vn.unicom.thi360.exam.infrastructure.ExamStructureProperties;
 import vn.unicom.thi360.exam.infrastructure.ExamStructureRepository;
 import vn.unicom.thi360.exam.spi.CombinationLookup;
+import vn.unicom.thi360.exam.spi.ExamDeleteBlockReason;
 import vn.unicom.thi360.identity.spi.UserDirectory;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.BusinessRuleException;
@@ -128,6 +128,7 @@ public class ExamService {
     private final TransactionTemplate transaction;
     private final KindSaveGate kindSaveGate;
     private final ExamScoringStore scoringStore;
+    private final ExamDeletionPolicy deletionPolicy;
     public ExamService(
             ExamRepository examRepository,
             ExamStructureRepository structureRepository,
@@ -153,7 +154,8 @@ public class ExamService {
             ExamListingService listings,
             PlatformTransactionManager transactionManager,
             KindSaveGate kindSaveGate,
-            ExamScoringStore scoringStore) {
+            ExamScoringStore scoringStore,
+            ExamDeletionPolicy deletionPolicy) {
         this.examRepository = examRepository;
         this.structureRepository = structureRepository;
         this.blockRefRepository = blockRefRepository;
@@ -179,6 +181,7 @@ public class ExamService {
         this.transaction = new TransactionTemplate(transactionManager);
         this.kindSaveGate = kindSaveGate;
         this.scoringStore = scoringStore;
+        this.deletionPolicy = deletionPolicy;
     }
     private ExamStructureCodec codec() {
         return new ExamStructureCodec(objectMapper);
@@ -200,7 +203,7 @@ public class ExamService {
     public PageResponse<ExamSummaryResponse> listExams(String q, String kind, String subject,
             String scope, String status, Boolean hasEssay, Boolean hasEnglishOption,
             String checkStatus, Boolean hasUnpublishedChanges, PageQuery pageQuery) {
-        StringBuilder where = new StringBuilder(" WHERE 1=1");
+        StringBuilder where = new StringBuilder(" WHERE e.deleted_at IS NULL");
         List<Object> params = new ArrayList<>();
         if (q != null && !q.isBlank()) {
             where.append(" AND (e.code ILIKE ? OR e.name ILIKE ?)");
@@ -270,7 +273,7 @@ public class ExamService {
                     + " ON qs.subject_item_id = sr.key::uuid"
                     + " WHERE sr.value::bigint IS DISTINCT FROM COALESCE(qs.revision, 0))"
                     + " THEN 'NEEDS_RECHECK'"
-                    + " WHEN " + checkValidity.rulesChanged("cr", "e", "es") + " THEN 'NEEDS_RECHECK'"
+                    + " WHEN " + checkValidity.rulesChanged("cr") + " THEN 'NEEDS_RECHECK'"
                     + " ELSE cr.result->>'status' END) = ?");
             params.add(catalogLookup.revision());
             params.add(wanted);
@@ -296,11 +299,15 @@ public class ExamService {
                 dataParams.toArray());
 
         Map<UUID, PersonRef> people = peopleOf(rows);
-        Map<UUID, String> checkStatuses = checkValidity.statuses(
-                rows.stream().map(r -> (UUID) r.get("id")).toList());
+        List<UUID> rowIds = rows.stream().map(r -> (UUID) r.get("id")).toList();
+        Map<UUID, String> checkStatuses = checkValidity.statuses(rowIds);
+        Map<UUID, ExamDeleteBlockReason> deleteBlockReasons = deletionPolicy.blockReasons(rowIds);
         boolean english = isEnglish();
         List<ExamSummaryResponse> items = rows.stream()
-                .map(r -> toSummary(r, people, english, checkStatuses.get((UUID) r.get("id"))))
+                .map(r -> {
+                    UUID id = (UUID) r.get("id");
+                    return toSummary(r, people, english, checkStatuses.get(id), deleteBlockReasons.get(id));
+                })
                 .toList();
         int totalPages = total == null || total == 0 ? 0
                 : (int) ((total + pageQuery.size() - 1) / pageQuery.size());
@@ -362,7 +369,7 @@ public class ExamService {
     }
 
     private ExamSummaryResponse toSummary(Map<String, Object> r, Map<UUID, PersonRef> people,
-            boolean english, String checkStatus) {
+            boolean english, String checkStatus, ExamDeleteBlockReason deleteBlockReason) {
         String kindName = english && r.get("kind_en") != null && !((String) r.get("kind_en")).isBlank()
                 ? (String) r.get("kind_en") : (String) r.get("kind_vi");
         UUID updatedBy = (UUID) r.get("updated_by");
@@ -394,7 +401,9 @@ public class ExamService {
                 0,
                 toInstant(r.get("updated_at")),
                 people.get(updatedBy),
-                ((Number) r.get("revision")).longValue());
+                ((Number) r.get("revision")).longValue(),
+                deleteBlockReason == null,
+                deleteBlockReason == null ? null : deleteBlockReason.code());
     }
 
     private static Instant toInstant(Object value) {
@@ -465,7 +474,8 @@ public class ExamService {
         Integer next = jdbcTemplate.queryForObject(
                 "SELECT COALESCE(MAX(CAST(SUBSTRING(e.code_normalized FROM ?) AS bigint)), 0) + 1"
                         + " FROM exam.exam e"
-                        + " WHERE LEFT(e.code_normalized, ?) = ?"
+                        + " WHERE e.deleted_at IS NULL"
+                        + " AND LEFT(e.code_normalized, ?) = ?"
                         + " AND SUBSTRING(e.code_normalized FROM ?) ~ '^[0-9]{3,9}$'",
                 Integer.class,
                 prefixStr.length() + 1,
@@ -684,32 +694,6 @@ public class ExamService {
                 section.mixBlocks(), section.layoutMode(), section.topicMatrix());
     }
 
-    /**
-     * Cuts one or several parts from a subject template. A template with {@code omitted_locked} (H43, H49) has no
-     * part exam for a part made only of omitted groups: the writing parts of H-SCA and V-SAT Ngữ văn are stored for
-     * reference.
-     */
-    private ExamStructureDocument selectSubjectParts(ExamStructureDocument doc, List<String> partCodes,
-            ExamTemplate template) {
-        ExamStructureDocument selected = selectSubjectParts(doc, partCodes);
-        if (template.isOmittedLocked() && selected.parts().stream().anyMatch(ExamService::onlyOmittedBlocks)) {
-            throw new BusinessRuleException(ExamErrorCodes.PART_NOT_FOUND,
-                    messages.get(ExamErrorCodes.PART_NOT_FOUND));
-        }
-        return selected;
-    }
-
-    private static boolean onlyOmittedBlocks(ExamPart part) {
-        List<QuestionBlock> blocks = new ArrayList<>();
-        Stream.concat(part.sections().stream(), part.subjectPool().stream())
-                .forEach(section -> blocks.addAll(section.blocks()));
-        for (ExamPartOption option : part.options()) {
-            blocks.addAll(option.blocks());
-            option.sections().forEach(section -> blocks.addAll(section.blocks()));
-        }
-        return !blocks.isEmpty() && blocks.stream().allMatch(block -> Boolean.TRUE.equals(block.omitted()));
-    }
-
     private ExamStructureDocument reviewSubject(ExamStructureDocument doc, String subjectCode) {
         return new ExamStructureDocument(doc.parts().stream().map(part -> new ExamPart(
                 part.id(), part.order(), part.name(), part.durationMinutes(), part.questionCount(),
@@ -726,7 +710,7 @@ public class ExamService {
     /** PATCH /exams/{id} — sửa thông tin; đổi phạm vi → nạp lại mẫu theo quy tắc spec 5.2. */
     @Transactional
     public ExamDetailResponse updateExamInfo(UUID examId, UpdateExamInfoRequest request) {
-        Exam exam = examRepository.findByIdForUpdate(examId)
+        Exam exam = examRepository.findByIdAndDeletedAtIsNullForUpdate(examId)
                 .orElseThrow(() -> examNotFound(examId));
         requireRevision(request.expectedRevision(), exam.getRevision());
         if (request.practiceScoring() != null && !Set.of("RAW", "LINEAR").contains(request.practiceScoring())) {
@@ -903,7 +887,7 @@ public class ExamService {
     /** Update overview numbers without replacing configured blocks or quotas. */
     @Transactional
     public ExamDetailResponse updateOverview(UUID examId, ExamOverviewRequest request) {
-        Exam exam = examRepository.findByIdForUpdate(examId)
+        Exam exam = examRepository.findByIdAndDeletedAtIsNullForUpdate(examId)
                 .orElseThrow(() -> examNotFound(examId));
         requireRevision(request.expectedRevision(), exam.getRevision());
         ExamStructure stored = structureRepository.findById(examId).orElse(null);
@@ -921,7 +905,7 @@ public class ExamService {
     /** POST /exams/{id}/template — nạp lại cấu trúc từ nguyên mẫu; cần confirmReplace khi đã sửa. */
     @Transactional
     public ExamStructureResponse loadTemplate(UUID examId, LoadExamTemplateRequest request) {
-        Exam exam = examRepository.findByIdForUpdate(examId)
+        Exam exam = examRepository.findByIdAndDeletedAtIsNullForUpdate(examId)
                 .orElseThrow(() -> examNotFound(examId));
         requireRevision(request.expectedRevision(), exam.getRevision());
         ExamStructure structure = structureRepository.findById(examId).orElse(null);
@@ -965,7 +949,7 @@ public class ExamService {
                     messages.get(ExamErrorCodes.PART_NOT_FOUND));
         }
         if (subjectPart) {
-            doc = selectSubjectParts(doc, exam.getPartCodes(), template);
+            doc = selectSubjectParts(doc, exam.getPartCodes());
         }
         // UNI-3060: a PART exam of several dedicated part templates reloads every part; the template asked for
         // replaces its own part, the other parts come from their default templates.
@@ -1136,7 +1120,7 @@ public class ExamService {
                     templateService.templateDocument(subjectTemplate));
             if ("REVIEW".equals(buildMode)) doc = reviewSubject(doc, choice.subjectCode());
             return new ScopeStructure(subjectTemplate, List.of(subjectTemplate),
-                    selectSubjectParts(doc, choice.partCodes(), subjectTemplate), true);
+                    selectSubjectParts(doc, choice.partCodes()), true);
         }
         ExamTemplate template = templateService.findDefault(kindCode, choice.scope(), null, choice.subjectCode(),
                 buildMode);
@@ -1274,7 +1258,7 @@ public class ExamService {
     /** PUT /exams/{id}/structure — thay toàn bộ cấu trúc bản làm việc. */
     @Transactional
     public ExamStructureResponse updateStructure(UUID examId, UpdateExamStructureRequest request) {
-        Exam exam = examRepository.findByIdForUpdate(examId)
+        Exam exam = examRepository.findByIdAndDeletedAtIsNullForUpdate(examId)
                 .orElseThrow(() -> examNotFound(examId));
         requireRevision(request.expectedRevision(), exam.getRevision());
         Instant now = Instant.now(clock);
@@ -1306,7 +1290,6 @@ public class ExamService {
                 rules);
         rejectMapidOutsideSupportedKinds(exam, doc);
         validateStructureReferences(doc);
-        if (LiteratureScale.applies(exam, kindCode)) LiteratureRows.requireOmittedKept(storedDoc, doc);
         List<String> changedPartIds = changedPartIds(storedDoc, doc);
         Map<String, Object> beforeStructure = new LinkedHashMap<>();
         beforeStructure.put("structureHash", storedDoc == null ? null : hash(storedDoc));
@@ -1418,7 +1401,7 @@ public class ExamService {
 
     private ExamDetailResponse doDuplicate(UUID examId, DuplicateExamRequest request,
             ExamCoverService.StagedCover staged) {
-        Exam source = examRepository.findById(examId).orElseThrow(() -> examNotFound(examId));
+        Exam source = examRepository.findByIdAndDeletedAtIsNull(examId).orElseThrow(() -> examNotFound(examId));
         Instant now = Instant.now(clock);
         UUID actor = actorId();
         String kindCode = catalogLookup.findItem(source.getKindItemId())
@@ -1458,10 +1441,38 @@ public class ExamService {
         return toDetail(copy, doc);
     }
 
+    /** DELETE /exams/{id} — xóa mềm bài thi chưa từng công bố và chưa phát sinh dữ liệu liên quan (UNI-3122). */
+    @Transactional
+    public void deleteExam(UUID examId) {
+        Exam exam = examRepository.findByIdAndDeletedAtIsNullForUpdate(examId)
+                .orElseThrow(() -> examNotFound(examId));
+        ExamDeleteBlockReason reason = deletionPolicy.blockReasonOf(examId).orElse(null);
+        if (reason != null) {
+            throw new ConflictException(reason.code(), messages.get(reason.code()));
+        }
+        Map<String, Object> before = examInfoSnapshot(exam);
+        Instant now = Instant.now(clock);
+        UUID actor = actorId();
+        exam.softDelete(actor, now);
+        examRepository.saveAndFlush(exam);
+        checkJobs.abandonRunning(examId, now);
+
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("deletedAt", now.toString());
+        after.put("code", exam.getCode());
+        after.put("name", exam.getName());
+        auditRecorder.record(AuditEvent.builder("EXAM", "EXAM.DELETE")
+                .transition(exam.getId())
+                .target("EXAM", exam.getId().toString(), exam.getCode())
+                .before(before)
+                .after(after)
+                .build());
+    }
+
     // ================================================================ nội bộ
 
     private Exam requireExam(UUID examId) {
-        return examRepository.findById(examId).orElseThrow(() -> examNotFound(examId));
+        return examRepository.findByIdAndDeletedAtIsNull(examId).orElseThrow(() -> examNotFound(examId));
     }
 
     private ExamStructureDocument workingDocument(UUID examId) {
@@ -1513,7 +1524,7 @@ public class ExamService {
     @Transactional
     public void applyScoringMirror(UUID examId, vn.unicom.thi360.exam.domain.scoring.ExamScoringSheet sheet,
             UUID actor, Instant now) {
-        Exam exam = examRepository.findByIdForUpdate(examId).orElseThrow(() -> examNotFound(examId));
+        Exam exam = examRepository.findByIdAndDeletedAtIsNullForUpdate(examId).orElseThrow(() -> examNotFound(examId));
         ExamStructure stored = structureRepository.findById(examId).orElse(null);
         if (stored == null) return;
         ExamStructureDocument current = readStoredStructure(stored);
@@ -1974,7 +1985,7 @@ public class ExamService {
             throw new ValidationException(List.of(new FieldError("code", "REQUIRED",
                     messages.get("validation.required"))));
         }
-        examRepository.findByCodeNormalized(normalizeCode(code)).ifPresent(existing -> {
+        examRepository.findByCodeNormalizedAndDeletedAtIsNull(normalizeCode(code)).ifPresent(existing -> {
             throw codeTaken();
         });
         return code;

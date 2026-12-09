@@ -297,8 +297,6 @@ class OrderCreateIT extends AbstractIntegrationTest {
         ObjectNode benefitsNode = mapper.createObjectNode();
         benefitsNode.put("aiExplanation", true);
         benefitsNode.put("strengthWeakness", false);
-        benefitsNode.put("practice", true);
-        benefitsNode.put("attempts", 3);
         benefitsNode.putNull("note");
         detailRoot.set("benefits", benefitsNode);
         jdbc.update("UPDATE commerce.storefront_product SET detail = ?::jsonb WHERE exam_id = ?",
@@ -321,7 +319,8 @@ class OrderCreateIT extends AbstractIntegrationTest {
                                 "expectedAmountDue", 200_000L))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.order.state").value("PENDING_PAYMENT"))
-                .andExpect(jsonPath("$.order.benefits.attempts").value(3))
+                .andExpect(jsonPath("$.order.benefits.aiExplanation").value(true))
+                .andExpect(jsonPath("$.order.benefits.practice").doesNotExist())
                 .andExpect(jsonPath("$.order.benefits.note").doesNotExist())
                 .andReturn().getResponse().getContentAsString();
 

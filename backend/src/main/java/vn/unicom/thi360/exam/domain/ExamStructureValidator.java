@@ -1,7 +1,6 @@
 package vn.unicom.thi360.exam.domain;
 
 import java.math.BigDecimal;
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -14,8 +13,6 @@ public final class ExamStructureValidator {
     public static final int DEFAULT_MAX_TOPIC_QUOTAS = 8;
     private static final BigDecimal ONE_HUNDRED = BigDecimal.valueOf(100);
     private static final BigDecimal MAX_COUNT = BigDecimal.valueOf(Integer.MAX_VALUE);
-    /** Not legal as a question-set child (QuestionBodyValidator, QUESTION_CHILD_TYPE_NOT_ALLOWED). */
-    private static final Set<QuestionType> NOT_CHILD_TYPES = EnumSet.of(QuestionType.QUESTION_SET, QuestionType.CLOZE);
 
     private ExamStructureValidator() {
     }
@@ -346,6 +343,11 @@ public final class ExamStructureValidator {
                 validateItemShape(condition.itemShape(), "blocks.childConditions.itemShape", rules);
             }
         }
+        // Kinds with structure rules report disallowed child types through KindStructureRuleSet with section/block target.
+        if (rules == null && block.childAnswerType() != null && !block.childAnswerType().isAllowedAsSetChild()) {
+            reject("childAnswerType is not a legal question set child type", "blocks.childAnswerType",
+                    "QUESTION_CHILD_TYPE_NOT_ALLOWED", "QUESTION_CHILD_TYPE_NOT_ALLOWED");
+        }
         validateTypedChildConditions(block, rules);
         if (!block.slots().isEmpty()) {
             if (block.setCount() == null || (block.questionType() != QuestionType.QUESTION_SET
@@ -531,9 +533,12 @@ public final class ExamStructureValidator {
         if (block.childAnswerType() != null) {
             invalid("blocks.childAnswerType", "a mixed set must leave childAnswerType blank");
         }
-        for (ChildCondition condition : typed) {
-            if (NOT_CHILD_TYPES.contains(condition.answerType())) {
-                invalid("blocks.childConditions.answerType", "answerType is not a legal question set child type");
+        if (rules == null) {
+            for (ChildCondition condition : typed) {
+                if (!condition.answerType().isAllowedAsSetChild()) {
+                    reject("answerType is not a legal question set child type", "blocks.childConditions.answerType",
+                            "QUESTION_CHILD_TYPE_NOT_ALLOWED", "QUESTION_CHILD_TYPE_NOT_ALLOWED");
+                }
             }
         }
         if (coverageElsewhere) {

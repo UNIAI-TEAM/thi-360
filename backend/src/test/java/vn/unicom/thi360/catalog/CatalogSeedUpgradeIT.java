@@ -123,6 +123,9 @@ class CatalogSeedUpgradeIT {
         // 42 from before UNI-2688 plus the four Địa lí tags DIA_BANG_SO_LIEU, DIA_BIEU_DO, DIA_BAN_DO, DIA_ATLAT (ids ...8601-...47 to ...50)
         // and HOA_ION_KY_HIEU (UNI-3061, id ...8601-...51).
         assertThat(jdbc.queryForObject("SELECT count(*) FROM catalog.catalog_item WHERE group_id = ? AND id::text LIKE '00000000-0000-7000-8601-%'", Integer.class, TAG_GROUP)).isEqualTo(47);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM catalog.catalog_group WHERE status <> 1", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM catalog.catalog_item WHERE status <> 1", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM catalog.catalog_group WHERE code_normalized = 'task_type'", Integer.class)).isZero();
         int highWater = jdbc.queryForObject("SELECT max(value) FROM catalog.catalog_item WHERE group_id = ?", Integer.class, TAG_GROUP);
         assertThat(jdbc.queryForObject("SELECT last_value FROM catalog.catalog_group WHERE id = ?", Integer.class, TAG_GROUP)).isGreaterThanOrEqualTo(highWater);
         var result = mockMvc.perform(post("/api/v1/admin/catalog/groups/{id}/items", TAG_GROUP)
@@ -169,7 +172,7 @@ class CatalogSeedUpgradeIT {
                 "ANH_PHAT_HIEN_LOI", "11111111-1111-4111-8111-111111111141",
                 "ANH_DIEN_DAT_TUONG_DUONG", "11111111-1111-4111-8111-111111111142").entrySet()) {
             var filter = new QuestionSourcePort.Filter(english, List.of(), List.of(),
-                    QuestionType.SINGLE_CHOICE, null, null, List.of(entry.getKey()), List.of("VACT-NN-TA"),
+                    QuestionType.SINGLE_CHOICE, null, List.of(entry.getKey()), List.of("VACT-NN-TA"),
                     null, List.of(), List.of());
             assertThat(source.count(filter).total()).as(entry.getKey()).isGreaterThanOrEqualTo(5);
             assertThat(jdbc.queryForObject("""
@@ -199,7 +202,7 @@ class CatalogSeedUpgradeIT {
                 "TD_BANG_SO_LIEU", "11111111-1111-4111-8111-111111111145",
                 "TD_BIEU_DO", "11111111-1111-4111-8111-111111111146").entrySet()) {
             var filter = new QuestionSourcePort.Filter(subject, List.of(), List.of(),
-                    QuestionType.QUESTION_SET, null, QuestionType.SINGLE_CHOICE,
+                    QuestionType.QUESTION_SET, QuestionType.SINGLE_CHOICE,
                     List.of(entry.getKey()), List.of("VACT-TD-LOGIC"),
                     null, List.of(), List.of());
             var sets = source.findCandidates(filter, 1000).stream()

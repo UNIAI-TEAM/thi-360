@@ -95,9 +95,9 @@ class ExamLiteratureRowLockTest {
     }
 
     @Test
-    void omittedRowsCannotBeTurnedOnAndMissingOnesAreLeftToThePut() throws Exception {
+    void omittedRowsCanBeTurnedOnOrRemovedWithoutTemplateLock() throws Exception {
         assertThat(codes(edit(tree -> ((ObjectNode) tree.at("/parts/1/sections/0/blocks/0")).put("omitted", false))))
-                .containsExactly("OMITTED_BLOCK_LOCKED");
+                .isEmpty();
         String removed = edit(tree -> ((ArrayNode) tree.at("/parts/1/sections/0/blocks")).remove(1));
         assertThat(codes(removed)).isEmpty();
         assertThat(codes(ExamStructureOps.regenerateIds(document(removed)))).isEmpty();
@@ -169,8 +169,8 @@ class ExamLiteratureRowLockTest {
     private List<ObjectNode> issues(String template, ExamStructureDocument current) throws Exception {
         Exam exam = new Exam(UUID.randomUUID(), "EXAM", "Exam", UUID.randomUUID(), "SUBJECT", "SHARED", 60, null, "RAW",
                 Instant.EPOCH, UUID.randomUUID());
-        ExamStructureDocument locked = document(template);
-        return new ExamCheckRules(mapper, exam, current, Map.of(), Map.of(),
-                new ExamCheckRules.TemplateFacts(null, locked)).templateIssues();
+        return new ExamCheckRules(mapper, exam, current, Map.of(), Map.of()).common().stream()
+                .filter(issue -> "ERROR".equals(issue.path("severity").asText()))
+                .toList();
     }
 }

@@ -97,7 +97,7 @@ class QuestionApiIT extends AbstractIntegrationTest {
     void createStoresDraftAndPersistsAllFields() throws Exception {
         String body = """
                 {"type":"SINGLE_CHOICE","subjectCode":"TOAN","gradeCode":"G10",
-                 "difficultyCode":"NB","taskTypeCode":"SINGLE",
+                 "difficultyCode":"NB",
                  "knowledge":[{"nodeId":"%s","primary":true}],
                  "content":"<p>2+2=?</p>","solution":"<p>Bang 4</p>",
                  "commonMistakes":["<p>Nham cong</p>"],
@@ -123,7 +123,7 @@ class QuestionApiIT extends AbstractIntegrationTest {
 
         // Dòng lưu đủ phân loại và chuỗi tìm kiếm bỏ dấu.
         var row = jdbcTemplate.queryForMap(
-                "SELECT status, subject_item_id, grade_item_id, level_item_id, task_type_item_id,"
+                "SELECT status, subject_item_id, grade_item_id, level_item_id,"
                         + " has_solution, working_version_no, search_text"
                         + " FROM questionbank.question WHERE id = ?", id);
         org.assertj.core.api.Assertions.assertThat(row.get("status")).isEqualTo("DRAFT");

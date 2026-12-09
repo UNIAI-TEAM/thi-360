@@ -399,7 +399,7 @@ private fun ClozeReviewTable(
     val brand = Thi360Theme.colors
     val locale = LocalAppLocale.current
     val acceptedMap = (review.key as? ItemReviewKey.Cloze)?.blanks
-    val showAnswers = review.showsAnswers && !acceptedMap.isNullOrEmpty()
+    val showAnswers = !acceptedMap.isNullOrEmpty()
     val hasPoints = item.blanks.any { blank -> review.detail[blank.id]?.earned != null }
     val blankStart = item.displayNo
 

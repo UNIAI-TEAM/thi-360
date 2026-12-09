@@ -22,7 +22,6 @@ export interface PublishedExam {
   listing: {
     priceVnd: number;
     attemptsGranted: number;
-    resultView: string;
   };
 }
 
@@ -35,7 +34,6 @@ export interface PublishedBundle {
   examCodes: string[];
   priceVnd: number;
   attemptsPerExam: number;
-  resultView: string;
 }
 
 export interface TsaPublishedExams {

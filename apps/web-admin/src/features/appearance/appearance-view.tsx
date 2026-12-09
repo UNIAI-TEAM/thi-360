@@ -473,20 +473,29 @@ function AppearanceEditor({
             <div
               role="radiogroup"
               aria-labelledby="sec-mode"
-              className="flex h-12 w-full items-center gap-1 rounded-lg bg-subtle p-1 sm:w-70"
+              className="relative grid h-12 w-full grid-cols-2 items-center gap-1 rounded-lg bg-subtle p-1 sm:w-70"
             >
+              <span
+                aria-hidden="true"
+                data-mode-indicator=""
+                className={cn(
+                  "pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-0.375rem)] rounded-md bg-surface shadow-sm",
+                  "motion-safe:transition-transform motion-safe:duration-(--duration-spring-snappy) motion-safe:ease-(--ease-spring-snappy)",
+                  activeDraft.mode === "dark" && "translate-x-[calc(100%+0.25rem)]",
+                )}
+              />
               {MODE_OPTIONS.map((mode) => {
                 const checked = activeDraft.mode === mode;
                 return (
                   <label
                     key={mode}
                     className={cn(
-                      "relative inline-flex h-10 flex-1 items-center justify-center rounded-md px-4 text-label font-medium whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none",
+                      "relative z-1 inline-flex h-10 flex-1 items-center justify-center rounded-md px-4 text-label font-medium whitespace-nowrap transition-colors duration-(--duration-fast) ease-(--ease-out)",
                       "after:pointer-events-none after:absolute after:inset-x-3 after:bottom-1",
                       "has-focus-visible:outline-3 has-focus-visible:outline-primary-text",
                       checked
-                        ? "bg-surface text-primary-text shadow-sm after:border-b-2 after:border-current"
-                        : "text-text-muted",
+                        ? "text-primary-text after:border-b-2 after:border-current"
+                        : "text-text-muted hover:text-text",
                     )}
                   >
                     <input

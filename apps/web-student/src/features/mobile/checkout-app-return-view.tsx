@@ -168,7 +168,7 @@ export function CheckoutAppReturnView({
 
         if (state.paymentState === "SUCCEEDED") {
           return (
-            <section className="flex flex-col gap-5 rounded-xl border border-border-primary bg-surface p-6">
+            <section className="motion-safe:animate-content-in flex flex-col gap-5 rounded-xl border border-border-primary bg-surface p-6">
               <div className="flex items-start gap-3">
                 <CheckCircle2 aria-hidden className="mt-0.5 size-6 shrink-0 text-primary-text" />
                 <div className="flex min-w-0 flex-col gap-1.5">
@@ -189,7 +189,7 @@ export function CheckoutAppReturnView({
         if (state.paymentState === "FAILED") {
           const reason = ordersT(`vnpayReasons.${mapVnpayResponseCode(state.responseCode)}`);
           return (
-            <section role="alert" className="flex flex-col gap-5 rounded-xl border border-danger/30 bg-surface p-6">
+            <section role="alert" className="motion-safe:animate-content-in flex flex-col gap-5 rounded-xl border border-danger/30 bg-surface p-6">
               <div className="flex items-start gap-3">
                 <XCircle aria-hidden className="mt-0.5 size-6 shrink-0 text-danger" />
                 <div className="flex min-w-0 flex-col gap-1.5">
@@ -209,7 +209,7 @@ export function CheckoutAppReturnView({
         }
 
         return (
-          <section className="flex flex-col gap-5 rounded-xl border border-warning bg-surface p-6">
+          <section className="motion-safe:animate-content-in flex flex-col gap-5 rounded-xl border border-warning bg-surface p-6">
             <div role="status" className="flex items-start gap-3">
               <Clock aria-hidden className="mt-0.5 size-6 shrink-0 text-warning" />
               <div className="flex min-w-0 flex-col gap-1.5">

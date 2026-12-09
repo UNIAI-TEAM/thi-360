@@ -4,8 +4,7 @@
   "actor": "sys.admin",
   "listingBenefits": {
     "aiExplanation": true,
-    "strengthWeakness": true,
-    "practice": true
+    "strengthWeakness": true
   },
   "accounts": [
     {
@@ -87,8 +86,7 @@
       "miniCode": "DS-HSA-FULL-MINI",
       "listing": {
         "priceVnd": 199000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -107,8 +105,7 @@
       "miniCode": "DS-HSA-PART-MATH-MINI",
       "listing": {
         "priceVnd": 79000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -127,8 +124,7 @@
       "miniCode": "DS-HSA-SUBJECT-TOAN-MINI",
       "listing": {
         "priceVnd": 59000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -147,8 +143,7 @@
       "miniCode": "DS-QDA-FULL-MINI",
       "listing": {
         "priceVnd": 199000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -167,8 +162,7 @@
       "miniCode": "DS-QDA-PART-SCIENCE-MINI",
       "listing": {
         "priceVnd": 79000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -187,8 +181,7 @@
       "miniCode": "DS-BCA-FULL-MINI",
       "listing": {
         "priceVnd": 149000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -207,8 +200,7 @@
       "miniCode": "DS-BCA-PART-TN-TU-CHON-MINI",
       "listing": {
         "priceVnd": 49000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -227,8 +219,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 149000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -247,8 +238,7 @@
       "miniCode": "DS-VACT-PART-LANGUAGE-MINI",
       "listing": {
         "priceVnd": 69000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -267,8 +257,7 @@
       "miniCode": "DS-VACT-SUBJECT-TOAN-MINI",
       "listing": {
         "priceVnd": 49000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -287,8 +276,7 @@
       "miniCode": "DS-SP2E-MATH-2025-MINI",
       "listing": {
         "priceVnd": 39000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -307,8 +295,7 @@
       "miniCode": "DS-SP2E-MATH-2026-MINI",
       "listing": {
         "priceVnd": 39000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -327,8 +314,7 @@
       "miniCode": "DS-SPT-INFORMATICS-MINI",
       "listing": {
         "priceVnd": 39000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -347,8 +333,7 @@
       "miniCode": "DS-THPTQG-INFORMATICS-MINI",
       "listing": {
         "priceVnd": 39000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -367,8 +352,7 @@
       "miniCode": "DS-THPTQG-MATH-P1-MINI",
       "listing": {
         "priceVnd": 19000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -387,8 +371,7 @@
       "miniCode": "DS-HSA-REVIEW-MINI",
       "listing": {
         "priceVnd": 29000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -407,8 +390,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 49000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -427,8 +409,7 @@
       "miniCode": "DS-HSCA-ANH-MINI",
       "listing": {
         "priceVnd": 49000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -447,8 +428,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 49000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -467,8 +447,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 49000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -487,8 +466,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 49000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -507,8 +485,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 49000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -528,8 +505,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 19000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       },
       "sectionUnits": {
         "LY": 8,
@@ -556,8 +532,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 19000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -577,8 +552,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 19000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -598,8 +572,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 19000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       },
       "sectionUnits": {
         "LY": 11,
@@ -626,8 +599,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 19000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       },
       "sectionUnits": {
         "SU": 5,
@@ -651,8 +623,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 19000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -672,8 +643,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 19000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -693,8 +663,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 19000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -714,8 +683,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 19000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -735,8 +703,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 19000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -756,8 +723,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 19000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -777,8 +743,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 19000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -798,8 +763,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 19000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -819,8 +783,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 19000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -840,8 +803,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 19000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -860,8 +822,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 19000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       },
       "miniOf": "DS-HSCA-ANH"
     },
@@ -881,8 +842,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 49000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -901,8 +861,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 49000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -921,8 +880,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 29000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE"
+        "attemptsGranted": 3
       }
     },
     {
@@ -941,8 +899,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 39000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -961,8 +918,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 39000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -981,8 +937,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 199000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -1001,8 +956,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 79000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     },
     {
@@ -1021,8 +975,7 @@
       "miniCode": null,
       "listing": {
         "priceVnd": 49000,
-        "attemptsGranted": 3,
-        "resultView": "SCORE_AND_ANSWERS"
+        "attemptsGranted": 3
       }
     }
   ],
@@ -1032,10 +985,13 @@
     "summary": "Bộ 3 đề theo môn SP2E (Toán 2026, Ngữ văn đọc hiểu, Tiếng Anh 2026)",
     "description": "Bộ đề mẫu SP2E gồm 3 bài thi theo môn: Toán 2026, Ngữ văn đọc hiểu và Tiếng Anh 2026.",
     "kind": "SP2E",
-    "examCodes": ["DS-SP2E-MATH-2026", "DS-SP2E-VAN-OLD", "DS-SP2E-ANH-2026"],
+    "examCodes": [
+      "DS-SP2E-MATH-2026",
+      "DS-SP2E-VAN-OLD",
+      "DS-SP2E-ANH-2026"
+    ],
     "priceVnd": 99000,
-    "attemptsPerExam": 3,
-    "resultView": "SCORE_AND_ANSWERS"
+    "attemptsPerExam": 3
   },
   "hscaChemistry": {
     "examCode": "DS-HSCA-HOA",

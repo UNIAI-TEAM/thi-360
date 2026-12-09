@@ -56,8 +56,7 @@ final class TsaPublishedVersions {
                         + "'durationMinutes', e.duration_minutes, 'maxScore', e.max_score, 'practiceScoring', e.practice_scoring, "
                         + "'kindCode', k.code, 'combinations', '[]'::jsonb, 'omittedGroups', '[]'::jsonb, "
                         + "'listing', jsonb_build_object('summary', 'Tóm tắt', 'listPriceVnd', 99000, 'attemptsGranted', 2, "
-                        + "'benefitAiExplanation', false, 'benefitStrengthWeakness', false, 'benefitPractice', false, "
-                        + "'resultView', 'SCORE_ONLY')), ?::jsonb, ?, ?, ?, 'SERVING', 'PUBLISHED', ?, ? "
+                        + "'benefitAiExplanation', false, 'benefitStrengthWeakness', false)), ?::jsonb, ?, ?, ?, 'SERVING', 'PUBLISHED', ?, ? "
                         + "FROM exam.exam e JOIN catalog.catalog_item k ON k.id = e.kind_item_id WHERE e.id = ?",
                 UUID.randomUUID(), versionNo, parts, paths, paths, UUID.randomUUID(),
                 Timestamp.from(Instant.parse("2026-12-01T00:00:00Z").plusSeconds(versionNo)), UUID.randomUUID(), examId);

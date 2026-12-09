@@ -52,7 +52,6 @@ import {
   isKnownEndReason,
   isKnownEventType,
   isKnownNavigationMode,
-  isKnownResultView,
   isKnownScope,
   isKnownTiming,
   parseAttemptAnswerDisplay,
@@ -435,10 +434,6 @@ function AttemptMetadataCard({
       ? t(`abortReason.${attempt.abortReason}`)
       : "";
 
-  const resultViewText = isKnownResultView(attempt.resultView)
-    ? t(`resultView.${attempt.resultView}`)
-    : attempt.resultView || "—";
-
   const editSessionCode = shortSessionCode(attempt.editSessionId);
   const choicesEntries = Object.entries(attempt.choices ?? {});
 
@@ -537,11 +532,6 @@ function AttemptMetadataCard({
               "—"
             )}
           </dd>
-        </div>
-
-        <div className="flex flex-col gap-0.5">
-          <dt className="text-caption text-text-muted">{t("detail.fields.resultView")}</dt>
-          <dd className="m-0 font-medium text-text">{resultViewText}</dd>
         </div>
 
         <div className="flex flex-col gap-0.5">

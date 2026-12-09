@@ -62,13 +62,13 @@ class OrderSchemaMigrationIT extends AbstractIntegrationTest {
             // uq_purchase_order_item_order_exam
             jdbc.update("""
                     INSERT INTO commerce.purchase_order_item
-                        (id, order_id, exam_id, exam_version_no, exam_code, exam_name, attempts_granted, result_view, position)
-                    VALUES (?, ?, ?, 1, ?, 'Test Exam', 1, 'FULL_SOLUTION', 1)
+                        (id, order_id, exam_id, exam_version_no, exam_code, exam_name, attempts_granted, position)
+                    VALUES (?, ?, ?, 1, ?, 'Test Exam', 1, 1)
                     """, UUID.randomUUID(), order1, examId, productCode);
             assertThatThrownBy(() -> jdbc.update("""
                     INSERT INTO commerce.purchase_order_item
-                        (id, order_id, exam_id, exam_version_no, exam_code, exam_name, attempts_granted, result_view, position)
-                    VALUES (?, ?, ?, 1, ?, 'Test Exam', 1, 'FULL_SOLUTION', 2)
+                        (id, order_id, exam_id, exam_version_no, exam_code, exam_name, attempts_granted, position)
+                    VALUES (?, ?, ?, 1, ?, 'Test Exam', 1, 2)
                     """, UUID.randomUUID(), order1, examId, productCode))
                     .isInstanceOf(DataIntegrityViolationException.class);
 
@@ -217,9 +217,9 @@ class OrderSchemaMigrationIT extends AbstractIntegrationTest {
                 INSERT INTO commerce.purchase_order
                     (id, code, user_id, buyer_username, buyer_full_name, product_type, exam_id, exam_version_no,
                      product_code, product_name, list_price_vnd, discount_applied, amount_due_vnd, attempts_granted,
-                     result_view, payment_method, state, created_at, updated_at, version)
+                     payment_method, state, created_at, updated_at, version)
                 VALUES (?, ?, ?, 'u', 'User', 'EXAM', ?, 1, ?, 'Exam', 100000, 'NONE', 100000, 1,
-                        'SCORE', 'VNPAY', ?, now(), now(), 0)
+                        'VNPAY', ?, now(), now(), 0)
                 """, id, code, userId, examId, productCode, state);
     }
 

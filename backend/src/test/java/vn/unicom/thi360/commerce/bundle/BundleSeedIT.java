@@ -23,7 +23,6 @@ import vn.unicom.thi360.commerce.bundle.devdata.BundleDevDataRunner;
 import vn.unicom.thi360.commerce.bundle.domain.Bundle;
 import vn.unicom.thi360.commerce.bundle.domain.BundleCodeNormalizer;
 import vn.unicom.thi360.commerce.bundle.domain.BundleItem;
-import vn.unicom.thi360.commerce.bundle.domain.BundleResultView;
 import vn.unicom.thi360.commerce.bundle.domain.BundleStatus;
 import vn.unicom.thi360.commerce.bundle.domain.BundleVersion;
 import vn.unicom.thi360.commerce.bundle.infrastructure.BundleItemRepository;
@@ -73,7 +72,6 @@ class BundleSeedIT extends AbstractIntegrationTest {
         assertThat(bundle.getServingVersion()).isEqualTo(1);
         assertThat(bundle.getListPriceVnd()).isEqualTo(99_000L);
         assertThat(bundle.getAttemptsPerExam()).isEqualTo(3);
-        assertThat(bundle.getResultView()).isEqualTo(BundleResultView.SCORE_AND_ANSWERS);
 
         List<BundleItem> items = bundleItemRepository.findByBundleIdOrderByPositionAsc(bundle.getId());
         assertThat(items).hasSize(3);

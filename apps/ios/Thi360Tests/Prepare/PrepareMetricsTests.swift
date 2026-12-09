@@ -121,10 +121,4 @@ final class PrepareMetricsTests: XCTestCase {
         let summary = PrepareFormatting.summaryLine(metrics: metrics, locale: .vi)
         XCTAssertEqual(summary, "1 phần")
     }
-
-    func testFormatDayMonthUsesVietnamTimeZone() throws {
-        let iso = ISO8601DateFormatter()
-        let utcLateEvening = try XCTUnwrap(iso.date(from: "2026-11-20T18:30:00Z"))
-        XCTAssertEqual(PrepareFormatting.formatDayMonth(utcLateEvening), "21/11")
-    }
 }

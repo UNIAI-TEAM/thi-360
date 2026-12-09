@@ -37,6 +37,7 @@ import vn.unicom.thi360.commerce.bundle.domain.BundleSnapshot;
 import vn.unicom.thi360.commerce.bundle.domain.BundleVersion;
 import vn.unicom.thi360.commerce.bundle.infrastructure.BundleVersionRepository;
 import vn.unicom.thi360.commerce.entitlement.access.application.ExamLearnerGate;
+import vn.unicom.thi360.commerce.entitlement.domain.GrantBenefits;
 import vn.unicom.thi360.commerce.fulfillment.application.FulfillmentService;
 import vn.unicom.thi360.commerce.order.domain.OrderHistory;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
@@ -89,7 +90,6 @@ public class OrderService {
     private static final ZoneId GMT_PLUS_7 = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter VNP_TIME_FMT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     private static final Duration VNPAY_PAYMENT_WINDOW = Duration.ofMinutes(15);
-    private static final String DEFAULT_RESULT_VIEW = "FULL_SOLUTION";
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
 
     private final ExamLearnerGate learnerGate;
@@ -378,9 +378,6 @@ public class OrderService {
                             "Missing bundle_version for bundle " + bundleId + " version " + stored.versionNo()));
             BundleSnapshot snapshot = bundleVersion.getSnapshot();
             Map<String, Object> bundleBenefits = toBenefitsMap(snapshot.benefits());
-            String bundleResultView = StringUtils.hasText(snapshot.resultView())
-                    ? snapshot.resultView()
-                    : DEFAULT_RESULT_VIEW;
             int attemptsPerExam = snapshot.attemptsPerExam();
             String productName = StringUtils.hasText(snapshot.name()) ? snapshot.name() : stored.name();
 
@@ -404,7 +401,6 @@ public class OrderService {
                             calc.discountApplied(),
                             attemptsPerExam,
                             bundleBenefits,
-                            bundleResultView,
                             now)
                     : PurchaseOrder.createPendingBundleOrder(
                             newOrderId,
@@ -426,7 +422,6 @@ public class OrderService {
                             calc.finalPrice(),
                             attemptsPerExam,
                             bundleBenefits,
-                            bundleResultView,
                             now.plus(orderExpireDuration),
                             now);
 
@@ -456,7 +451,6 @@ public class OrderService {
                         itemOptionCodes,
                         attemptsPerExam,
                         bundleBenefits,
-                        bundleResultView,
                         item.position()));
             }
         } else {
@@ -482,7 +476,6 @@ public class OrderService {
                             calc.discountApplied(),
                             stored.attemptsGranted(),
                             detailSnapshot.benefits(),
-                            detailSnapshot.resultView(),
                             now)
                     : PurchaseOrder.createPendingExamOrder(
                             newOrderId,
@@ -505,7 +498,6 @@ public class OrderService {
                             calc.finalPrice(),
                             stored.attemptsGranted(),
                             detailSnapshot.benefits(),
-                            detailSnapshot.resultView(),
                             now.plus(orderExpireDuration),
                             now);
 
@@ -519,7 +511,6 @@ public class OrderService {
                     detailSnapshot.optionCodes(),
                     stored.attemptsGranted(),
                     detailSnapshot.benefits(),
-                    detailSnapshot.resultView(),
                     1));
         }
 
@@ -771,16 +762,9 @@ public class OrderService {
 
     private static Map<String, Object> toBenefitsMap(BundleSnapshot.BundleBenefits benefits) {
         if (benefits == null) {
-            return Map.of();
+            return GrantBenefits.of(false, false, null).toMap();
         }
-        Map<String, Object> raw = new LinkedHashMap<>();
-        raw.put("aiExplanation", benefits.aiExplanation());
-        raw.put("strengthWeakness", benefits.strengthWeakness());
-        raw.put("practice", benefits.practice());
-        if (StringUtils.hasText(benefits.note())) {
-            raw.put("note", benefits.note());
-        }
-        return PurchaseOrder.copyNonNullEntries(raw);
+        return GrantBenefits.of(benefits.aiExplanation(), benefits.strengthWeakness(), benefits.note()).toMap();
     }
 
     private List<String> extractServingOptionCodes(PublishedExamPort.ServingExam serving) {
@@ -830,7 +814,7 @@ public class OrderService {
 
     private ProductDetailSnapshot parseDetailSnapshot(String rawDetailJson) {
         if (!StringUtils.hasText(rawDetailJson)) {
-            return new ProductDetailSnapshot(List.of(), Map.of(), DEFAULT_RESULT_VIEW);
+            return new ProductDetailSnapshot(List.of(), GrantBenefits.of(false, false, null).toMap());
         }
         try {
             JsonNode root = objectMapper.readTree(rawDetailJson);
@@ -849,16 +833,14 @@ public class OrderService {
                     }
                 }
             }
-            Map<String, Object> benefits = Map.of();
+            Map<String, Object> rawBenefits = Map.of();
             JsonNode benefitsNode = root.get("benefits");
             if (benefitsNode != null && benefitsNode.isObject()) {
-                benefits = PurchaseOrder.copyNonNullEntries(objectMapper.convertValue(benefitsNode, MAP_TYPE));
+                rawBenefits = objectMapper.convertValue(benefitsNode, MAP_TYPE);
             }
-            String resultView = root.path("resultView").asText(DEFAULT_RESULT_VIEW);
-            if (!StringUtils.hasText(resultView)) {
-                resultView = DEFAULT_RESULT_VIEW;
-            }
-            return new ProductDetailSnapshot(List.copyOf(optionCodes), benefits, resultView);
+            return new ProductDetailSnapshot(
+                    List.copyOf(optionCodes),
+                    GrantBenefits.fromSource(rawBenefits).toMap());
         } catch (Exception ex) {
             throw new IllegalStateException("Failed to parse storefront product detail JSON", ex);
         }
@@ -874,8 +856,7 @@ public class OrderService {
                         it.getExamName(),
                         it.getOptionCodes(),
                         it.getAttemptsGranted(),
-                        it.getBenefits(),
-                        it.getResultView(),
+                        GrantBenefits.fromSource(it.getBenefits()).toMap(),
                         it.getPosition()))
                 .toList();
         List<OrderPaymentView> payments = paymentRepository.findByOrderIdOrderByCreatedAtDesc(order.getId()).stream()
@@ -923,8 +904,7 @@ public class OrderService {
                 order.getDiscountApplied(),
                 order.getAmountDueVnd(),
                 order.getAttemptsGranted(),
-                order.getBenefits(),
-                order.getResultView(),
+                GrantBenefits.fromSource(order.getBenefits()).toMap(),
                 order.getPaymentMethod(),
                 order.getState(),
                 order.getReplacedByOrderId(),
@@ -1000,8 +980,7 @@ public class OrderService {
 
     private record ProductDetailSnapshot(
             List<String> optionCodes,
-            Map<String, Object> benefits,
-            String resultView) {
+            Map<String, Object> benefits) {
     }
 
     private record CreateOrderOutcome(
@@ -1102,7 +1081,6 @@ public class OrderService {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long amountDueVnd,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int attemptsGranted,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, Object> benefits,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String resultView,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) PaymentMethod paymentMethod,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) OrderState state,
             UUID replacedByOrderId,
@@ -1126,7 +1104,6 @@ public class OrderService {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> optionCodes,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int attemptsGranted,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, Object> benefits,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String resultView,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int position) {
     }
 

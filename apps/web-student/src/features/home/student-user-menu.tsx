@@ -58,7 +58,7 @@ export function StudentUserMenu({
       <DropdownMenuTrigger
         aria-label={t("trigger")}
         className={cn(
-          "flex h-11 min-w-12.5 items-center gap-2 rounded-full border border-border bg-surface py-0 pr-2.5 pl-1.5 text-label font-medium text-text-secondary transition-colors duration-150 hover:border-border-strong motion-reduce:transition-none",
+          "group flex h-11 min-w-12.5 items-center gap-2 rounded-full border border-border bg-surface py-0 pr-2.5 pl-1.5 text-label font-medium text-text-secondary transition-colors duration-(--duration-fast) ease-(--ease-out) hover:border-border-strong motion-reduce:transition-none",
           focusRing,
         )}
       >
@@ -69,7 +69,10 @@ export function StudentUserMenu({
         />
         {/* Dưới `sm` chỉ còn avatar để thanh trên cùng vừa một hàng; tên đầy đủ có trong menu và nút đã có `aria-label`. */}
         <span className="hidden sm:inline">{session.username}</span>
-        <ChevronDown aria-hidden className="hidden size-4 text-text-muted sm:block" />
+        <ChevronDown
+          aria-hidden
+          className="hidden size-4 text-text-muted transition-transform duration-(--duration-fast) ease-(--ease-out) group-data-[state=open]:rotate-180 motion-reduce:transition-none sm:block"
+        />
       </DropdownMenuTrigger>
       <DropdownMenuContent aria-label={t("menuLabel")} className="w-60">
         <div className="mb-1.5 border-b border-border px-3 pt-2 pb-2.5">

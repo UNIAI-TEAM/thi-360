@@ -77,12 +77,6 @@ const KNOWN_LATE_SUCCESS_RESOLUTIONS = new Set([
   "PENDING",
   "REJECTED",
 ]);
-const KNOWN_ORDER_RESULT_VIEWS = new Set([
-  "SCORE",
-  "SCORE_AND_ANSWERS",
-  "FULL_SOLUTION",
-  "FULL",
-]);
 
 type TimelineTone = "success" | "warning" | "danger" | "info" | "neutral";
 
@@ -342,17 +336,6 @@ export function OrderDetailView({ code }: { code: string }) {
         cell: ({ row }) => (
           <span className="block text-right text-text tabular-nums">
             {formatNumber(row.original.attemptsGranted, locale)}
-          </span>
-        ),
-      },
-      {
-        id: "resultView",
-        header: t("detail.bundleItems.resultView"),
-        cell: ({ row }) => (
-          <span className="text-xs text-text-secondary">
-            {KNOWN_ORDER_RESULT_VIEWS.has(row.original.resultView)
-              ? t(`detail.bundleItems.resultViews.${row.original.resultView}`)
-              : row.original.resultView}
           </span>
         ),
       },
@@ -1059,12 +1042,6 @@ export function OrderDetailView({ code }: { code: string }) {
                       {
                         label: t("detail.bundleItems.attempts"),
                         value: formatNumber(item.attemptsGranted, locale),
-                      },
-                      {
-                        label: t("detail.bundleItems.resultView"),
-                        value: KNOWN_ORDER_RESULT_VIEWS.has(item.resultView)
-                          ? t(`detail.bundleItems.resultViews.${item.resultView}`)
-                          : item.resultView,
                       },
                     ]}
                   />

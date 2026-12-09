@@ -912,7 +912,7 @@ class AdminUserLearningIT extends AbstractIntegrationTest {
         int versionNo = jdbc.queryForObject(
                 "SELECT MAX(version_no) FROM exam.exam_version WHERE exam_id = ?", Integer.class, examId);
         return AttemptTestFixtures.grantExam(
-                grantService, userId, examId, attempts, List.of(), "SCORE_AND_ANSWERS", versionNo);
+                grantService, userId, examId, attempts, List.of(), versionNo);
     }
 
     private Attempt startAndAwaitOpen(UUID userId, UUID entitlementId, PreChoiceInput preChoice) throws Exception {
@@ -984,11 +984,11 @@ class AdminUserLearningIT extends AbstractIntegrationTest {
                 INSERT INTO attempt.attempt (
                     id, user_id, exam_id, exam_version_no, entitlement_id, grant_id,
                     exam_name, exam_kind_code, scope, timing, navigation_mode,
-                    choices, seed, generation_token, state, regrading, abort_reason, result_view,
+                    choices, seed, generation_token, state, regrading, abort_reason,
                     created_at, updated_at
                 )
                 VALUES (?, ?, ?, 1, ?, ?, 'Hidden Attempt', 'SPT', 'SUBJECT', 'SHARED', 'SEQUENTIAL',
-                        '{}'::jsonb, 1, gen_random_uuid(), ?, false, ?, 'SCORE', now(), now())
+                        '{}'::jsonb, 1, gen_random_uuid(), ?, false, ?, now(), now())
                 """,
                 attemptId,
                 userId,

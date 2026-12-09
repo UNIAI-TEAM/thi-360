@@ -53,9 +53,7 @@ class ExamListingApiIT extends AbstractIntegrationTest {
         body.put("attemptsGranted", 3);
         body.put("benefitAiExplanation", true);
         body.put("benefitStrengthWeakness", false);
-        body.put("benefitPractice", true);
         body.put("benefitNote", "Ap dung trong 12 thang");
-        body.put("resultView", "FULL_SOLUTION");
         body.put("description", "Mo ta day du cua bai thi");
         body.put("expectedRevision", revision);
         return body;
@@ -98,9 +96,9 @@ class ExamListingApiIT extends AbstractIntegrationTest {
             assertThat(fresh.path("attemptsGranted").asInt()).isEqualTo(3);
             assertThat(fresh.path("benefitAiExplanation").asBoolean()).isTrue();
             assertThat(fresh.path("benefitStrengthWeakness").asBoolean()).isFalse();
-            assertThat(fresh.path("benefitPractice").asBoolean()).isTrue();
+            assertThat(fresh.has("benefitPractice")).isFalse();
             assertThat(fresh.path("benefitNote").asText()).isEqualTo("Ap dung trong 12 thang");
-            assertThat(fresh.path("resultView").asText()).isEqualTo("FULL_SOLUTION");
+            assertThat(fresh.has("resultView")).isFalse();
             assertThat(fresh.path("description").asText()).isEqualTo("Mo ta day du cua bai thi");
             assertThat(fresh.path("coverAssetId").asText()).isEqualTo(cover.toString());
             assertThat(fresh.path("coverUrl").asText()).isEqualTo("/api/v1/admin/exams/" + EXAM + "/cover/" + cover);
@@ -120,12 +118,11 @@ class ExamListingApiIT extends AbstractIntegrationTest {
         wrong.put("summary", "x".repeat(301));
         wrong.put("attemptsGranted", 0);
         wrong.put("listPriceVnd", -1);
-        wrong.put("resultView", "EVERYTHING");
         JsonNode error = mapper.readTree(save(wrong).andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("EXAM_LISTING_INVALID"))
                 .andReturn().getResponse().getContentAsString());
         Set<String> fields = new TreeSet<>(error.path("fieldErrors").findValuesAsText("field"));
-        assertThat(fields).containsExactly("attemptsGranted", "listPriceVnd", "resultView", "summary");
+        assertThat(fields).containsExactly("attemptsGranted", "listPriceVnd", "summary");
         // R1-4: JSON types are checked as sent. A fractional number is not rounded, a string is not parsed, and an
         // integer that does not fit is out of range. Each is a field error of a 422 and nothing is written.
         record WrongType(String field, Object value, String code) { }
@@ -138,9 +135,8 @@ class ExamListingApiIT extends AbstractIntegrationTest {
                 new WrongType("attemptsGranted", "3", "WRONG_TYPE"),
                 new WrongType("attemptsGranted", 10_000_000_000L, "OUT_OF_RANGE"),
                 new WrongType("benefitAiExplanation", "true", "WRONG_TYPE"),
-                new WrongType("benefitPractice", 1, "WRONG_TYPE"),
+                new WrongType("benefitStrengthWeakness", 1, "WRONG_TYPE"),
                 new WrongType("summary", 5, "WRONG_TYPE"),
-                new WrongType("resultView", true, "WRONG_TYPE"),
                 new WrongType("coverAssetId", "not-a-uuid", "WRONG_TYPE"))) {
             ObjectNode typed = body(revision);
             typed.set(sample.field(), mapper.valueToTree(sample.value()));

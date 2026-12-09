@@ -11,7 +11,7 @@ export const buttonVariants = cva(
     // Cỡ icon và khoảng cách icon–nhãn đặt ở gốc: nhánh `asChild` không có phần tử bọc nhãn bên trong, nên con
     // trực tiếp của phần tử nhận kiểu (ví dụ `<a><Icon /> Nhãn</a>`) cũng phải được canh như nút thường.
     "gap-2 [&_svg]:size-4 [&_svg]:shrink-0",
-    "transition-colors duration-150 motion-reduce:transition-none",
+    "press-scale",
     "disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none [&[aria-disabled='true']:not([aria-busy='true'])]:opacity-50",
     focusRing,
   ],

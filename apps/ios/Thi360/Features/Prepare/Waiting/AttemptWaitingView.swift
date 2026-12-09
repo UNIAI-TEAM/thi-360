@@ -504,7 +504,7 @@ struct AttemptWaitingView: View {
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScaleIcon)
         .accessibilityLabel(PrepareStrings.text("attempt.waiting.backToMyExams", locale: activeLocale))
         .accessibilityIdentifier("waiting.backButton")
     }
@@ -717,7 +717,7 @@ struct AttemptWaitingView: View {
                                 .opacity(isRetrying ? 0.65 : 1.0)
                         )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressScale)
                     .disabled(isRetrying)
                     .accessibilityIdentifier("waiting.retryButton")
 
@@ -853,7 +853,7 @@ struct AttemptWaitingView: View {
                     .frame(minWidth: 44, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScale)
                 .accessibilityIdentifier("waiting.reassureMyExamsLink")
             }
         }
@@ -882,7 +882,7 @@ struct AttemptWaitingView: View {
                         .strokeBorder(palette.borderColor, lineWidth: 1)
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .accessibilityIdentifier("waiting.backToMyExamsButton")
     }
 

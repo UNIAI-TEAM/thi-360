@@ -340,47 +340,28 @@ final class PrepareViewTests: XCTestCase {
     }
 
     func testReadyColumn() throws {
-        let grantCases: [(source: String, orderCode: String?, grantedAt: String?, expected: String)] = [
-            ("COMPENSATION", nil, "2026-11-20T10:00:00Z", "Cấp bù"),
-            ("CLASS", nil, "2026-11-20T10:00:00Z", "Giao theo lớp ngày 20/11"),
-            ("CLASS", nil, nil, "Giao theo lớp"),
-            ("PURCHASE", "DH261126000001", "2026-11-20T10:00:00Z", "Mua ngày 20/11, đơn DH261126000001"),
-            ("PURCHASE", nil, "2026-11-20T10:00:00Z", "Mua ngày 20/11")
-        ]
-
-        for entry in grantCases {
-            // Plan A6 derivation: sets `grantSource` fields on certified `per-part` fixture to test all 5 grantSource variants.
-            let (_, resp) = try PrepareTestFixtures.mutatePrepare(variant: "per-part") { root in
-                root["attemptsLeft"] = 3
-                let grantSourceDict: [String: Any] = [
-                    "source": entry.source,
-                    "orderCode": entry.orderCode as Any? ?? NSNull(),
-                    "grantedAt": entry.grantedAt as Any? ?? NSNull()
-                ]
-                root["grantSource"] = grantSourceDict
-            }
-            let view = PrepareReadySection(
-                response: resp,
-                metrics: PrepareMetrics.of(resp),
-                gate: .open,
-                startState: .idle,
-                locale: .vi,
-                supportContact: .empty,
-                showsActionsInline: true,
-                onStart: {},
-                onContinue: { _ in },
-                onBackToMyExams: {}
-            )
-            let r = view.rendered
-            XCTAssertEqual(r.title, "Sẵn sàng làm bài")
-            XCTAssertEqual(r.attemptsLeftLabel, "Số lượt còn lại")
-            XCTAssertEqual(r.attemptsValue, "3 lượt")
-            XCTAssertEqual(r.grantSourceLabel, "Lượt này dùng từ")
-            XCTAssertEqual(r.grantSourceValue, entry.expected)
-            XCTAssertEqual(r.questionsValue, "37 câu")
-            XCTAssertEqual(r.durationValue, "15 phút")
-            XCTAssertEqual(r.maxPointsValue, "37 điểm")
+        let (_, resp) = try PrepareTestFixtures.mutatePrepare(variant: "per-part") { root in
+            root["attemptsLeft"] = 3
         }
+        let view = PrepareReadySection(
+            response: resp,
+            metrics: PrepareMetrics.of(resp),
+            gate: .open,
+            startState: .idle,
+            locale: .vi,
+            supportContact: .empty,
+            showsActionsInline: true,
+            onStart: {},
+            onContinue: { _ in },
+            onBackToMyExams: {}
+        )
+        let r = view.rendered
+        XCTAssertEqual(r.title, "Sẵn sàng làm bài")
+        XCTAssertEqual(r.attemptsLeftLabel, "Số lượt còn lại")
+        XCTAssertEqual(r.attemptsValue, "3 lượt")
+        XCTAssertEqual(r.questionsValue, "37 câu")
+        XCTAssertEqual(r.durationValue, "15 phút")
+        XCTAssertEqual(r.maxPointsValue, "37 điểm")
 
         let (_, missingMetrics) = try PrepareTestFixtures.mutatePrepare(variant: "class") { root in
             root["attemptsLeft"] = 0
@@ -410,8 +391,6 @@ final class PrepareViewTests: XCTestCase {
         XCTAssertEqual(rEmpty.questionsValue, "—")
         XCTAssertEqual(rEmpty.durationValue, "—")
         XCTAssertEqual(rEmpty.maxPointsValue, "—")
-        XCTAssertNil(rEmpty.grantSourceLabel, "grantSource row must be hidden when attemptsLeft == 0")
-        XCTAssertNil(rEmpty.grantSourceValue)
     }
 
     func testSubjectPicking() async throws {

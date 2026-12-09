@@ -31,11 +31,11 @@ import vn.unicom.thi360.shared.storage.ObjectStorage;
 @Service
 public class ExamCoverCleanup {
     private static final Logger log = LoggerFactory.getLogger("thi360.job");
-    private static final String UNUSED = "NOT EXISTS (SELECT 1 FROM exam.exam e WHERE e.cover_asset_id = a.id) "
+    private static final String UNUSED = "NOT EXISTS (SELECT 1 FROM exam.exam e WHERE e.cover_asset_id = a.id AND e.deleted_at IS NULL) "
             + "AND NOT EXISTS (SELECT 1 FROM exam.exam_version v WHERE v.config->>'coverAssetId' = a.id::text)";
     private static final String CLAIMABLE = "(c.delete_claimed_until IS NULL OR c.delete_claimed_until <= ?) AND ("
             + "c.delete_requested_at IS NOT NULL OR (c.orphaned_at <= ? "
-            + "AND NOT EXISTS (SELECT 1 FROM exam.exam e WHERE e.cover_asset_id = c.id) "
+            + "AND NOT EXISTS (SELECT 1 FROM exam.exam e WHERE e.cover_asset_id = c.id AND e.deleted_at IS NULL) "
             + "AND NOT EXISTS (SELECT 1 FROM exam.exam_version v WHERE v.config->>'coverAssetId' = c.id::text)))";
 
     private final JdbcTemplate jdbc;

@@ -235,7 +235,7 @@ describe("ExamStructureCheckResult với EXAM_QUOTA_DEVIATION", () => {
     expect(quotaSection).toHaveAttribute("data-quota-highlight");
   });
 
-  it("chỉ tiêu gộp nhiều môn: hiện phạm vi các môn, gợi ý bảng 2A · Khối lớp / 2B · Độ khó, nút mở nhanh môn và Đi tới chỉ tiêu", async () => {
+  it("chỉ tiêu gộp nhiều môn: hiện phạm vi các môn, gợi ý bảng Khối lớp / Độ khó, nút mở nhanh môn và Đi tới chỉ tiêu", async () => {
     const onSelect = vi.fn();
     const result = {
       groups: [
@@ -271,8 +271,8 @@ describe("ExamStructureCheckResult với EXAM_QUOTA_DEVIATION", () => {
     expect(warnings).toHaveTextContent("Khoa học (Vật lý, Hóa học)");
 
     const hints = within(warnings).getAllByTestId("exam-quota-deviation-hint");
-    expect(hints[0]).toHaveTextContent("2A · Khối lớp");
-    expect(hints[1]).toHaveTextContent("2B · Độ khó");
+    expect(hints[0]).toHaveTextContent("ở bảng Khối lớp");
+    expect(hints[1]).toHaveTextContent("ở bảng Độ khó");
 
     await userEvent.click(within(hints[0]!).getByRole("button", { name: "Mở thiết lập môn Vật lý" }));
     expect(onSelect).toHaveBeenCalledWith({ kind: "section", sectionId: "sec-phy" });
@@ -301,7 +301,7 @@ describe("ExamStructureCheckResult với EXAM_QUOTA_DEVIATION", () => {
     );
 
     await screen.findByRole("button", { name: /^Go to quota/ });
-    expect(screen.getByTestId("exam-quota-deviation-hint")).toHaveTextContent("2A · Grade");
+    expect(screen.getByTestId("exam-quota-deviation-hint")).toHaveTextContent("in the Grade table");
     expect(vietnameseOutsideExamContent(container)).toEqual([]);
   });
 });
@@ -372,7 +372,7 @@ describe("Tích hợp ExamStructureView (Tab 2) và ExamReviewCheck (Tab 3)", ()
     const warnings = within(await screen.findByTestId("findings-warnings"));
     const link = await warnings.findByRole("link", { name: /^Go to quota/ });
     expect(link).toHaveAttribute("href", `/exams/${EXAM_ID}/structure?exam=1&quota=q-sci-grade&from=review`);
-    await waitFor(() => expect(warnings.getByTestId("exam-quota-deviation-hint")).toHaveTextContent("2A · Grade"));
+    await waitFor(() => expect(warnings.getByTestId("exam-quota-deviation-hint")).toHaveTextContent("in the Grade table"));
     expect(vietnameseOutsideExamContent(container)).toEqual([]);
   });
 });

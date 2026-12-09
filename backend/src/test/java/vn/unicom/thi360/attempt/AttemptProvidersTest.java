@@ -76,7 +76,7 @@ class AttemptProvidersTest {
                 inProgressId, userId, examId, 2, UUID.randomUUID(), UUID.randomUUID(),
                 "V-ACT Full", UUID.randomUUID(), "V_ACT", "FULL", null, null,
                 AttemptTiming.SHARED, NavigationMode.SEQUENTIAL, Map.of(),
-                42L, UUID.randomUUID(), "FULL_SOLUTION", "LINEAR",
+                42L, UUID.randomUUID(), "LINEAR",
                 new BigDecimal("1200.0000"), new BigDecimal("100.0000"), "k1", now);
         inProgress.open(1, now.plusSeconds(3), now.plusSeconds(9003));
 
@@ -84,7 +84,7 @@ class AttemptProvidersTest {
                 scoredLinearId, userId, examId, 2, UUID.randomUUID(), UUID.randomUUID(),
                 "V-ACT Full", UUID.randomUUID(), "V_ACT", "FULL", null, null,
                 AttemptTiming.SHARED, NavigationMode.SEQUENTIAL, Map.of(),
-                43L, UUID.randomUUID(), "FULL_SOLUTION", "LINEAR",
+                43L, UUID.randomUUID(), "LINEAR",
                 new BigDecimal("1200.0000"), new BigDecimal("100.0000"), "k2", now);
         scoredLinear.open(2, now.plusSeconds(10), now.plusSeconds(9010));
         scoredLinear.close(EndReason.SUBMITTED, now.plusSeconds(600), now.plusSeconds(600));
@@ -101,7 +101,7 @@ class AttemptProvidersTest {
                 regradingPendingId, userId, examId, 2, UUID.randomUUID(), UUID.randomUUID(),
                 "BCA Full", UUID.randomUUID(), "BCA", "FULL", null, null,
                 AttemptTiming.PER_PART, NavigationMode.SEQUENTIAL, Map.of(),
-                44L, UUID.randomUUID(), "SCORE_AND_ANSWERS", null,
+                44L, UUID.randomUUID(), null,
                 null, new BigDecimal("100.0000"), "k3", now);
         regradingPending.open(3, now.plusSeconds(20), now.plusSeconds(9020));
         regradingPending.close(EndReason.SUBMITTED, now.plusSeconds(700), now.plusSeconds(700));
@@ -129,7 +129,7 @@ class AttemptProvidersTest {
                 gradingErrorId, userId, examId, 2, UUID.randomUUID(), UUID.randomUUID(),
                 "HSA Math", UUID.randomUUID(), "HSA", "PART", null, null,
                 AttemptTiming.SHARED, NavigationMode.SEQUENTIAL, Map.of(),
-                45L, UUID.randomUUID(), "SCORE", null,
+                45L, UUID.randomUUID(), null,
                 null, new BigDecimal("50.0000"), "k4", now);
         gradingError.open(4, now.plusSeconds(30), now.plusSeconds(3630));
         gradingError.close(EndReason.SUBMITTED, now.plusSeconds(800), now.plusSeconds(800));
@@ -183,7 +183,7 @@ class AttemptProvidersTest {
                 UUID.randomUUID(), userId, examId, 1, UUID.randomUUID(), UUID.randomUUID(),
                 "Exam BigDecimal Scale", UUID.randomUUID(), "HSA", "FULL", null, null,
                 AttemptTiming.SHARED, NavigationMode.SEQUENTIAL, Map.of(),
-                101L, UUID.randomUUID(), "FULL_SOLUTION", null,
+                101L, UUID.randomUUID(), null,
                 null, new BigDecimal("100.00"), "k-bd", now);
         bigDecimalScale.open(1, now.plusSeconds(5), now.plusSeconds(3605));
         bigDecimalScale.close(EndReason.SUBMITTED, now.plusSeconds(500), now.plusSeconds(500));
@@ -200,7 +200,7 @@ class AttemptProvidersTest {
                 UUID.randomUUID(), userId, examId, 1, UUID.randomUUID(), UUID.randomUUID(),
                 "Exam Double Scale", UUID.randomUUID(), "V_ACT", "FULL", null, null,
                 AttemptTiming.SHARED, NavigationMode.SEQUENTIAL, Map.of(),
-                102L, UUID.randomUUID(), "FULL_SOLUTION", "LINEAR",
+                102L, UUID.randomUUID(), "LINEAR",
                 new BigDecimal("1200.00"), new BigDecimal("100.00"), "k-dbl", now);
         doubleScale.open(2, now.plusSeconds(10), now.plusSeconds(3610));
         doubleScale.close(EndReason.SUBMITTED, now.plusSeconds(600), now.plusSeconds(600));
@@ -237,7 +237,7 @@ class AttemptProvidersTest {
                 UUID.randomUUID(), userId, examId, 1, UUID.randomUUID(), UUID.randomUUID(),
                 "Linear Empty Result", UUID.randomUUID(), "V_ACT", "SUBJECT", null, null,
                 AttemptTiming.SHARED, NavigationMode.SEQUENTIAL, Map.of(),
-                103L, UUID.randomUUID(), "FULL_SOLUTION", "LINEAR",
+                103L, UUID.randomUUID(), "LINEAR",
                 new BigDecimal("1200.00"), new BigDecimal("100.00"), "k-lin-empty", now);
         emptyResult.open(1, now.plusSeconds(5), now.plusSeconds(3605));
         emptyResult.close(EndReason.SUBMITTED, now.plusSeconds(500), now.plusSeconds(500));
@@ -254,7 +254,7 @@ class AttemptProvidersTest {
                 UUID.randomUUID(), userId, examId, 1, UUID.randomUUID(), UUID.randomUUID(),
                 "Linear Malformed ScaleMax", UUID.randomUUID(), "V_ACT", "SUBJECT", null, null,
                 AttemptTiming.SHARED, NavigationMode.SEQUENTIAL, Map.of(),
-                104L, UUID.randomUUID(), "FULL_SOLUTION", "LINEAR",
+                104L, UUID.randomUUID(), "LINEAR",
                 new BigDecimal("1200.00"), new BigDecimal("100.00"), "k-lin-bad", now);
         malformedScaleMax.open(2, now.plusSeconds(10), now.plusSeconds(3610));
         malformedScaleMax.close(EndReason.SUBMITTED, now.plusSeconds(600), now.plusSeconds(600));
@@ -289,7 +289,7 @@ class AttemptProvidersTest {
                 UUID.randomUUID(), userId, examId, 1, UUID.randomUUID(), UUID.randomUUID(),
                 "Raw Scoring", UUID.randomUUID(), "HSA", "PART", null, null,
                 AttemptTiming.SHARED, NavigationMode.SEQUENTIAL, Map.of(),
-                105L, UUID.randomUUID(), "SCORE", "RAW",
+                105L, UUID.randomUUID(), "RAW",
                 new BigDecimal("1200.00"), new BigDecimal("100.00"), "k-raw", now);
         rawScoring.open(1, now.plusSeconds(5), now.plusSeconds(3605));
         rawScoring.close(EndReason.SUBMITTED, now.plusSeconds(500), now.plusSeconds(500));
@@ -306,7 +306,7 @@ class AttemptProvidersTest {
                 UUID.randomUUID(), userId, examId, 1, UUID.randomUUID(), UUID.randomUUID(),
                 "Linear Zero RefMax", UUID.randomUUID(), "HSA", "PART", null, null,
                 AttemptTiming.SHARED, NavigationMode.SEQUENTIAL, Map.of(),
-                106L, UUID.randomUUID(), "SCORE", "LINEAR",
+                106L, UUID.randomUUID(), "LINEAR",
                 BigDecimal.ZERO, new BigDecimal("80.00"), "k-zero-ref", now);
         linearZeroRefMax.open(2, now.plusSeconds(10), now.plusSeconds(3610));
         linearZeroRefMax.close(EndReason.SUBMITTED, now.plusSeconds(600), now.plusSeconds(600));
@@ -341,7 +341,7 @@ class AttemptProvidersTest {
                 UUID.randomUUID(), userId, examId, 1, UUID.randomUUID(), UUID.randomUUID(),
                 "Scored Without DisplayScore", UUID.randomUUID(), "V_ACT", "FULL", null, null,
                 AttemptTiming.SHARED, NavigationMode.SEQUENTIAL, Map.of(),
-                107L, UUID.randomUUID(), "SCORE", "LINEAR",
+                107L, UUID.randomUUID(), "LINEAR",
                 new BigDecimal("1200.00"), new BigDecimal("100.00"), "k-raw-fallback", now);
         rawFallback.open(1, now.plusSeconds(5), now.plusSeconds(3605));
         rawFallback.close(EndReason.SUBMITTED, now.plusSeconds(500), now.plusSeconds(500));
@@ -377,7 +377,7 @@ class AttemptProvidersTest {
                 UUID.randomUUID(), userId, examId, 1, UUID.randomUUID(), UUID.randomUUID(),
                 "Grading Attempt", UUID.randomUUID(), "HSA", "PART", null, null,
                 AttemptTiming.SHARED, NavigationMode.SEQUENTIAL, Map.of(),
-                108L, UUID.randomUUID(), "SCORE", null,
+                108L, UUID.randomUUID(), null,
                 null, new BigDecimal("50.00"), "k-grading", now);
         grading.open(1, now.plusSeconds(5), now.plusSeconds(3605));
         grading.close(EndReason.SUBMITTED, now.plusSeconds(500), now.plusSeconds(500));
@@ -398,13 +398,13 @@ class AttemptProvidersTest {
                 UUID.randomUUID(), excludedOnlyUser, examId, 1, UUID.randomUUID(), UUID.randomUUID(),
                 "Starting Attempt", UUID.randomUUID(), "HSA", "PART", null, null,
                 AttemptTiming.SHARED, NavigationMode.SEQUENTIAL, Map.of(),
-                109L, UUID.randomUUID(), "SCORE", null,
+                109L, UUID.randomUUID(), null,
                 null, new BigDecimal("50.00"), "k-starting", now);
         Attempt aborted = Attempt.start(
                 UUID.randomUUID(), excludedOnlyUser, examId, 1, UUID.randomUUID(), UUID.randomUUID(),
                 "Aborted Attempt", UUID.randomUUID(), "HSA", "PART", null, null,
                 AttemptTiming.SHARED, NavigationMode.SEQUENTIAL, Map.of(),
-                110L, UUID.randomUUID(), "SCORE", null,
+                110L, UUID.randomUUID(), null,
                 null, new BigDecimal("50.00"), "k-aborted", now);
         aborted.abort(AbortReason.GENERATION_FAILED, now.plusSeconds(30));
 

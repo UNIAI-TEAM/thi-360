@@ -291,9 +291,6 @@ public class AttemptPaperAssembler {
         if (rule.mode() == ScoringMode.QUESTION_POINTS) {
             return rule.points() != null ? rule.points() : versionPoints != null ? versionPoints : BigDecimal.ONE;
         }
-        if (rule.mode() == ScoringMode.IRT) {
-            return BigDecimal.ONE;
-        }
         BigDecimal max = rule.maxPerQuestion(ItemGrader.unitsOf(type, body));
         return max != null ? max : versionPoints != null ? versionPoints : BigDecimal.ONE;
     }

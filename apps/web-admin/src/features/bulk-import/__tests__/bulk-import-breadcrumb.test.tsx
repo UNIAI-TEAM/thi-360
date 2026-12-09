@@ -16,7 +16,7 @@ describe("breadcrumb của trang Cấp hàng loạt", () => {
   it("hiện Người dùng › Tài khoản (liên kết) › Cấp hàng loạt, menu Tài khoản đang chọn", async () => {
     renderWithProviders(
       <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
-        <AppShell skipLabel="Chuyển tới nội dung chính">
+        <AppShell>
           <BulkImportHeader deps={defaultBulkImportApiDeps} />
         </AppShell>
       </SessionProvider>,

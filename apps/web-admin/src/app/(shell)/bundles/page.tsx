@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
+import { ShellContentSkeleton } from "@/components/shell-content-skeleton";
 
 import { BundleListView } from "@/features/bundles/components/bundle-list-view";
 
@@ -11,7 +12,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function BundlesPage() {
   return (
-    <Suspense>
+    <Suspense fallback={<ShellContentSkeleton />}>
       <BundleListView />
     </Suspense>
   );

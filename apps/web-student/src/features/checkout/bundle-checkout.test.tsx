@@ -50,8 +50,7 @@ const BUNDLE_PRODUCT: ProductDetail = {
   versionNo: 2,
   questionCount: { min: 96, max: 96 },
   durationMinutes: { min: 210, max: 210 },
-  benefits: { aiExplanation: true, strengthWeakness: true, practice: false, note: "Ưu tiên AI cho cả 3 môn" },
-  resultView: "SCORE_AND_ANSWERS",
+  benefits: { aiExplanation: true, strengthWeakness: true, note: "Ưu tiên AI cho cả 3 môn" },
   choices: [],
   omittedEssayGroups: [],
   parts: [],
@@ -68,8 +67,7 @@ const BUNDLE_PRODUCT: ProductDetail = {
       durationMinutes: { min: 90, max: 90 },
       maxPoints: { min: 10, max: 10 },
       attemptsGranted: 2,
-      resultView: "SCORE_AND_ANSWERS",
-      benefits: { aiExplanation: true, strengthWeakness: true, practice: false },
+      benefits: { aiExplanation: true, strengthWeakness: true },
       versionNo: 1,
     },
     {
@@ -83,8 +81,7 @@ const BUNDLE_PRODUCT: ProductDetail = {
       durationMinutes: { min: 60, max: 60 },
       maxPoints: { min: 10, max: 10 },
       attemptsGranted: 2,
-      resultView: "SCORE_AND_ANSWERS",
-      benefits: { aiExplanation: true, strengthWeakness: true, practice: false },
+      benefits: { aiExplanation: true, strengthWeakness: true },
       versionNo: 1,
     },
   ],
@@ -148,7 +145,6 @@ describe("Bundle CheckoutView (AC-13)", () => {
         amountDueVnd: 299000,
         attemptsGranted: 2,
         benefits: {},
-        resultView: "SCORE_AND_ANSWERS",
         paymentMethod: "VNPAY",
         state: "PENDING_PAYMENT",
         createdAt: "2026-11-21T03:00:00Z",
@@ -213,7 +209,7 @@ describe("Bundle CheckoutView (AC-13)", () => {
     expect(within(itemsList).getByText("90 phút")).toBeInTheDocument();
     expect(within(itemsList).getAllByText("10 điểm")).toHaveLength(2);
     expect(within(itemsList).getAllByText("2 lượt")).toHaveLength(2);
-    expect(within(itemsList).getAllByText("Điểm và đáp án")).toHaveLength(2);
+    expect(within(itemsList).queryByText(/Điểm và đáp án|Mức xem kết quả|Ôn luyện bổ sung/)).toBeNull();
     expect(await within(itemsList).findByText("Còn 1 lượt")).toBeInTheDocument();
 
     // Thông báo đã có lượt bài trong bộ

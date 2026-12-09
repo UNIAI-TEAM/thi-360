@@ -94,7 +94,6 @@ export function OrderDetailView({
   const t = useTranslations("orders");
   const common = useTranslations("common");
   const storefront = useTranslations("storefront");
-  const detailRights = useTranslations("storefront.detail.rights");
   const support = useTranslations("landing.support");
   const queryClient = useQueryClient();
 
@@ -371,7 +370,7 @@ export function OrderDetailView({
         )}
 
         {isStudent && order && !isOrderNotFound && (
-          <>
+          <div className="motion-safe:animate-content-in flex flex-col gap-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex flex-col gap-2">
                 <h1 ref={headingRef} tabIndex={-1} className="text-h1 font-bold text-text tabular-nums outline-hidden">
@@ -497,9 +496,6 @@ export function OrderDetailView({
             {(() => {
               const benefits = readBenefitsSnapshot(order.benefits);
               const versionNo = order.bundleVersionNo ?? order.examVersionNo;
-              const resultViewLabel = detailRights.has(`resultViews.${order.resultView}`)
-                ? detailRights(`resultViews.${order.resultView}`)
-                : order.resultView;
 
               return (
                 <section
@@ -595,7 +591,7 @@ export function OrderDetailView({
 
                   <div className="border-t border-border pt-4">
                     <h3 className="mb-2 text-label font-semibold text-text">{t("detail.fields.benefits")}</h3>
-                    <BenefitList benefits={benefits} resultViewLabel={resultViewLabel} />
+                    <BenefitList benefits={benefits} />
                   </div>
 
                   {order.items.length > 0 && (order.productType === "BUNDLE" || order.items.length > 1) && (
@@ -807,7 +803,7 @@ export function OrderDetailView({
                 </ol>
               )}
             </section>
-          </>
+          </div>
         )}
       </main>
 

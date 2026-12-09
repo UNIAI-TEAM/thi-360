@@ -77,7 +77,7 @@ class OperationsSourceFlowsIT extends AbstractIntegrationTest {
                         .put("name", "Event classroom").toString(), 201).get("id").asText());
         String path = "/api/v1/admin/classes/" + classroom;
         call(post(path + "/members").with(admin), "{\"userIds\":[\"" + learner + "\"]}", 200);
-        var command = json.createObjectNode().put("attemptsGranted", 2).put("resultView", "SCORE_AND_ANSWERS")
+        var command = json.createObjectNode().put("attemptsGranted", 2)
                 .put("autoGrantNewMembers", true).put("note", marker);
         command.putArray("examIds").add(exam.toString());
         String key = UUID.randomUUID().toString();
@@ -154,7 +154,7 @@ class OperationsSourceFlowsIT extends AbstractIntegrationTest {
     }
 
     private UUID start() throws Exception {
-        var grant = AttemptTestFixtures.grantExam(grants, learner, exam, 2, List.of(), "SCORE_AND_ANSWERS", version);
+        var grant = AttemptTestFixtures.grantExam(grants, learner, exam, 2, List.of(), version);
         var response = call(post("/api/v1/me/attempts").with(AttemptTestFixtures.asExamUser(learner, "learner"))
                         .header("Idempotency-Key", UUID.randomUUID()),
                 "{\"entitlementId\":\"" + grant.entitlementId() + "\"}", 202);
@@ -169,8 +169,8 @@ class OperationsSourceFlowsIT extends AbstractIntegrationTest {
         UUID attempt = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO attempt.attempt(id,user_id,exam_id,entitlement_id,grant_id,exam_kind_code,exam_name,
-                    exam_version_no,scope,timing,navigation_mode,seed,generation_token,state,result_view,created_at)
-                VALUES (?,?,?,?,?,'HSA','Stale fixture',?,'FULL','SHARED','FREE',1,?,'STARTING','SCORE',?)
+                    exam_version_no,scope,timing,navigation_mode,seed,generation_token,state,created_at)
+                VALUES (?,?,?,?,?,'HSA','Stale fixture',?,'FULL','SHARED','FREE',1,?,'STARTING',?)
                 """, attempt, learner, exam, UUID.randomUUID(), UUID.randomUUID(), version, UUID.randomUUID(),
                 java.sql.Timestamp.from(clock.instant().minus(Duration.ofDays(1))));
         assertThat(stale.sweepStaleStarting()).isPositive();

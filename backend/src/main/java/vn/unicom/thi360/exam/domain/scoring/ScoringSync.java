@@ -3,12 +3,10 @@ package vn.unicom.thi360.exam.domain.scoring;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.UnaryOperator;
 import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
@@ -34,16 +32,9 @@ public final class ScoringSync {
     public static ExamScoringSheet reconcile(ExamScoringSheet sheet, ExamStructureDocument doc) {
         ExamScoringSheet current = sheet == null ? ExamScoringSheet.empty() : sheet;
         List<ScoringPositions.Cell> cells = ScoringPositions.cells(doc);
-        Set<String> partIds = new HashSet<>();
-        Set<String> subjectCodes = new HashSet<>();
         Map<String, ScoringPositions.Cell> cellByKey = new LinkedHashMap<>();
         for (ScoringPositions.Cell cell : cells) {
-            partIds.add(cell.partId());
-            if (cell.subjectCode() != null) subjectCodes.add(cell.subjectCode());
             cellByKey.putIfAbsent(cell.cellKey(), cell);
-        }
-        if (doc != null) {
-            doc.parts().stream().filter(Objects::nonNull).map(ExamPart::id).forEach(partIds::add);
         }
 
         Map<String, ExamScoringSheet.ReviewTrack> existingTracks = new HashMap<>();
@@ -68,10 +59,12 @@ public final class ScoringSync {
         List<ExamScoringSheet.Override> nextOverrides = current.overrides().stream()
                 .filter(ov -> {
                     if (ov.scope() == ExamScoringSheet.OverrideScope.PART) {
-                        return partIds.contains(ov.partId())
-                                && (ov.subjectCode() == null || subjectCodes.contains(ov.subjectCode()));
+                        return cells.stream().anyMatch(c -> Objects.equals(c.partId(), ov.partId())
+                                && (ov.subjectCode() == null || Objects.equals(c.subjectCode(), ov.subjectCode()))
+                                && c.questionType() == ov.questionType());
                     }
-                    return ov.subjectCode() != null && subjectCodes.contains(ov.subjectCode());
+                    return ov.subjectCode() != null && cells.stream().anyMatch(c -> Objects.equals(c.subjectCode(), ov.subjectCode())
+                            && c.questionType() == ov.questionType());
                 })
                 .toList();
 

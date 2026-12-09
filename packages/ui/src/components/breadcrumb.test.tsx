@@ -96,4 +96,13 @@ describe("Breadcrumb", () => {
     expect(screen.queryByRole("navigation")).toBeNull();
     expect(container).toBeEmptyDOMElement();
   });
+
+  it("liên kết dùng token thời lượng 150 ms và tôn trọng giảm chuyển động", () => {
+    render(<Breadcrumb aria-label="Đường dẫn" items={items} />);
+    expect(screen.getByRole("link", { name: "Người dùng" })).toHaveClass(
+      "duration-(--duration-fast)",
+      "ease-(--ease-out)",
+      "motion-reduce:transition-none",
+    );
+  });
 });

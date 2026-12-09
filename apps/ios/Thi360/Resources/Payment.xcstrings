@@ -443,40 +443,6 @@
         }
       }
     },
-    "orders.detail.benefits.practice": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra practice"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ôn luyện bổ sung"
-          }
-        }
-      }
-    },
-    "orders.detail.benefits.resultView": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Result view"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Xem kết quả"
-          }
-        }
-      }
-    },
     "orders.detail.benefits.strengths": {
       "extractionState": "manual",
       "localizations": {
@@ -2292,57 +2258,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ngân hàng hoặc VNPAY từ chối giao dịch."
-          }
-        }
-      }
-    },
-    "payment.detail.resultViews.FULL_SOLUTION": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Score, answers and solutions"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Điểm, đáp án và lời giải"
-          }
-        }
-      }
-    },
-    "payment.detail.resultViews.SCORE": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Score only"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chỉ điểm"
-          }
-        }
-      }
-    },
-    "payment.detail.resultViews.SCORE_AND_ANSWERS": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Score and answers"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Điểm và đáp án"
           }
         }
       }

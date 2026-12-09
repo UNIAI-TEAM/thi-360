@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useRef, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { BreadcrumbLeafProvider } from "./breadcrumb-leaf";
@@ -9,7 +10,8 @@ import { Topbar } from "./topbar";
 import { useNavPreference } from "./nav-preferences";
 import styles from "./shell.module.css";
 
-export function AppShell({ children, skipLabel }: { children: ReactNode; skipLabel: string }) {
+export function AppShell({ children }: { children: ReactNode }) {
+  const t = useTranslations("shell");
   const [width, setWidth] = useNavPreference("width", "rail");
   const expanded = width === "expanded";
   const main = useRef<HTMLElement>(null);
@@ -59,7 +61,7 @@ export function AppShell({ children, skipLabel }: { children: ReactNode; skipLab
           }}
           className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-sm focus:bg-surface focus:px-3 focus:py-2"
         >
-          {skipLabel}
+          {t("skipToContent")}
         </a>
         <Topbar />
         <Sidebar expanded={expanded} onToggle={() => setWidth(expanded ? "rail" : "expanded")} />

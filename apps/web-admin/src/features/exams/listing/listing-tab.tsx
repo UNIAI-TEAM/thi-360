@@ -8,6 +8,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { usePermissions } from "@/features/session/session-provider";
 import { EXAMS_QUERY_KEYS } from "../keys";
+import { ExamEditorActions } from "../components/exam-editor-actions";
 import { useExam } from "../queries";
 import { ListingForm } from "./listing-form";
 import { ListingPriceStrip } from "./listing-price-strip";
@@ -69,14 +70,14 @@ export function ExamListingView({ examId }: { examId: string }) {
   return (
     <div className="flex flex-col gap-4">
       {canViewOrders ? (
-        <div className="flex justify-end">
+        <ExamEditorActions>
           <Button asChild variant="outline" size="sm">
             <Link href={`/orders/buyers?exam=${encodeURIComponent(exam.id)}`}>
               <Users aria-hidden="true" />
               <span>{t("buyersLink")}</span>
             </Link>
           </Button>
-        </div>
+        </ExamEditorActions>
       ) : null}
       <ListingPriceStrip listing={listing} />
       {conflict && (

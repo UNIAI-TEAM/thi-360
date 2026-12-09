@@ -182,7 +182,7 @@ function PresetCard({
       aria-pressed={selected}
       onClick={() => onSelect(preset.id)}
       className={cn(
-        "flex min-h-24 flex-col justify-between gap-2.5 rounded-lg bg-surface text-left transition-colors duration-150 motion-reduce:transition-none",
+        "flex min-h-24 flex-col justify-between gap-2.5 rounded-lg bg-surface text-left transition-colors duration-(--duration-fast) ease-(--ease-out)",
         focusRing,
         selected
           ? "border-2 border-primary-600 p-2.75"
@@ -196,7 +196,7 @@ function PresetCard({
           accentBg={tokens.accent500}
           accentFg={tokens.onAccent}
         />
-        {selected && <Check aria-hidden className="size-4 shrink-0 text-primary-text" />}
+        {selected && <Check aria-hidden className="admin-check-pop size-4 shrink-0 text-primary-text" />}
       </span>
       <span className="block">
         <span className="flex flex-wrap items-center gap-1.5">
@@ -270,7 +270,7 @@ export function CustomPaletteCard({
         aria-pressed={isCustom}
         onClick={onSelectCustom}
         className={cn(
-          "flex w-full items-center justify-between gap-2.5 rounded-lg bg-surface text-left transition-colors duration-150 motion-reduce:transition-none",
+          "flex w-full items-center justify-between gap-2.5 rounded-lg bg-surface text-left transition-colors duration-(--duration-fast) ease-(--ease-out)",
           focusRing,
           isCustom
             ? "border-2 border-solid border-primary-600 px-3.75 py-3.25"

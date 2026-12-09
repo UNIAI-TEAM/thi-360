@@ -54,9 +54,7 @@ const columns = {
   kind_code: 'kindCode', scope: 'scope', part_code: 'partCode', subject_code: 'subjectCode',
   structure_year: 'structureYear', matrix_year: 'matrixYear', timing: 'timing',
   duration_minutes: 'durationMinutes', max_score: 'maxScore', expert_note: 'expertNote',
-  label: 'label', summary: 'summary', build_mode: 'buildMode', is_default: 'isDefault',
-  publishable: 'publishable', fixed_counts: 'fixedCounts', fixed_block_counts: 'fixedBlockCounts',
-  omitted_locked: 'omittedLocked', structure: 'structure'
+  build_mode: 'buildMode', is_default: 'isDefault', structure: 'structure'
 };
 const sql = value => {
   if (value == null) return 'NULL';
@@ -91,10 +89,6 @@ for (const source of sources) {
   if (!template.code || seenCodes.has(template.code)) throw new Error(`Missing or duplicate template code in ${source}`);
   seenCodes.add(template.code);
   if (!Array.isArray(template.structure?.parts) || !template.expected) throw new Error(`Incomplete template in ${source}`);
-  template.publishable ??= true;
-  template.fixedCounts ??= false;
-  template.fixedBlockCounts ??= false;
-  template.omittedLocked ??= false;
   assignIds(template);
   if (template.buildMode === 'STANDARD') expected[template.code] = {
     questions: template.expected.questions, maxPoints: template.expected.maxPoints,

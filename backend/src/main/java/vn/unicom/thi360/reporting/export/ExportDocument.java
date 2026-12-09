@@ -12,7 +12,7 @@ import java.util.Set;
 record ExportDocument(byte[] csv, int rows, Summary summary) {
     static final int LIMIT = 10_000;
     private static final List<String> MONEY = List.of("people","paidOrders","primary","excess","gross",
-            "refund","reversed","netRefund","net");
+            "refund","net");
 
     // A destination-order grant does not authorize the historical cash tuple.
     static void requireTotals(Binding b) {

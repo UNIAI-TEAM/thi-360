@@ -68,6 +68,13 @@ enum ResultTestFixtures {
         return ReviewWirePayload(response: dto, studentAnswers: answers)
     }
 
+    static func decodeLegacyScoreReviewPayload(
+        variant: String,
+        mutate: ((inout [String: Any]) -> Void)? = nil
+    ) throws -> ReviewWirePayload {
+        try decodeReviewPayload(variant: variant, mutate: mutate)
+    }
+
     static func decodeCatalogOptions(variant: String) throws -> [String: CatalogOptionItem] {
         let data = try loadData(operationId: Operations.getOptions.id, status: 200, variant: variant)
         let dtos = try MobileAPIClient.makeJSONDecoder().decode([Components.Schemas.CatalogOptionResponse].self, from: data)

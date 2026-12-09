@@ -43,12 +43,6 @@ public record ExamTemplateResponse(
         @Schema(description = "Tài liệu cấu trúc nguyên bản {parts: [...]} (id để null — client sinh)",
                 implementation = ExamStructureDocument.class, requiredMode = Schema.RequiredMode.REQUIRED)
         JsonNode structure,
-        @Schema(description = "Mẫu cho phép công bố bài (false: chỉ lưu nháp)", requiredMode = Schema.RequiredMode.REQUIRED)
-        boolean publishable,
-        @Schema(description = "Nhóm đã lược của mẫu (phần viết) không bật lại được "
-                + "(kiểm tra báo OMITTED_BLOCK_LOCKED); tạo bài PART chỉ gồm nhóm đã lược bị từ chối",
-                requiredMode = Schema.RequiredMode.REQUIRED)
-        boolean omittedLocked,
         @Schema(description = "Mỗi phần của mẫu kèm số câu theo dạng câu (cho dòng thay đổi theo dạng câu khi đổi phiên bản)",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         List<PartSummary> parts

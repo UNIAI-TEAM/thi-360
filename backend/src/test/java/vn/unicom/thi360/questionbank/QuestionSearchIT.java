@@ -46,7 +46,7 @@ class QuestionSearchIT extends AbstractIntegrationTest {
     @Test
     void keywordMatchesAccentedTextCaseInsensitive() throws Exception {
         createQuestion("{\"type\":\"SINGLE_CHOICE\",\"subjectCode\":\"TOAN\",\"gradeCode\":\"G10\","
-                + "\"difficultyCode\":\"NB\",\"taskTypeCode\":\"SINGLE\","
+                + "\"difficultyCode\":\"NB\","
                 + "\"content\":\"<p>Đạo hàm của hàm số bậc hai là gì?</p>\",\"body\":"
                 + QuestionTestSupport.singleChoiceBody() + "}");
         createQuestion(QuestionTestSupport.createSingleChoiceRequest());
@@ -89,7 +89,6 @@ class QuestionSearchIT extends AbstractIntegrationTest {
                         .param("gradeCode", "G10")
                         .param("difficultyCode", "NB")
                         .param("type", "SINGLE_CHOICE")
-                        .param("taskTypeCode", "SINGLE")
                         .with(asUser(Permissions.QUESTION_VIEW)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalItems").value(1));

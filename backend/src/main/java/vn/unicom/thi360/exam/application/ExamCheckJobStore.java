@@ -35,7 +35,7 @@ public class ExamCheckJobStore {
     /** Locking the exam serializes claim, abandonment, and creation across API instances. */
     @Transactional
     public Start startOrGet(UUID examId, UUID actorId, ExamCheckScope scope) {
-        List<UUID> exam = jdbc.queryForList("SELECT id FROM exam.exam WHERE id = ? FOR UPDATE", UUID.class, examId);
+        List<UUID> exam = jdbc.queryForList("SELECT id FROM exam.exam WHERE id = ? AND deleted_at IS NULL FOR UPDATE", UUID.class, examId);
         if (exam.isEmpty()) {
             throw new NotFoundException("Exam not found");
         }
@@ -63,8 +63,9 @@ public class ExamCheckJobStore {
     @Transactional
     public Job get(UUID examId, UUID runId) {
         boolean abandoned = !abandon(examId, runId, clock.instant()).isEmpty();
-        List<Job> rows = jdbc.query("SELECT id, state, result::text, error_code FROM exam.exam_check_job "
-                        + "WHERE exam_id = ? AND id = ?",
+        List<Job> rows = jdbc.query("SELECT j.id, j.state, j.result::text, j.error_code FROM exam.exam_check_job j "
+                        + "JOIN exam.exam e ON e.id = j.exam_id "
+                        + "WHERE j.exam_id = ? AND j.id = ? AND e.deleted_at IS NULL",
                 (rs, row) -> new Job(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), abandoned),
                 examId, runId);
         if (rows.isEmpty()) {

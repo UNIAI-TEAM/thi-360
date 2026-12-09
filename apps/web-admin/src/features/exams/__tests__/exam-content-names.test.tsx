@@ -224,6 +224,7 @@ describe("tab Kiểm tra bản en: tóm tắt biểu điểm", () => {
           units: [
             {
               unitId: "p1",
+              unitKind: "PART",
               name: "Tư duy Toán học",
               subjectCodes: ["TOAN"],
               partIds: ["p1"],
@@ -234,10 +235,10 @@ describe("tab Kiểm tra bản en: tóm tắt biểu điểm", () => {
               hasOverride: false,
               needsReview: false,
               missingRuleCount: 0,
-              irt: false,
             },
             {
               unitId: "p2",
+              unitKind: "PART",
               name: "Tư duy Khoa học",
               subjectCodes: ["HOA"],
               partIds: ["p2"],
@@ -248,7 +249,6 @@ describe("tab Kiểm tra bản en: tóm tắt biểu điểm", () => {
               hasOverride: true,
               needsReview: false,
               missingRuleCount: 0,
-              irt: false,
             },
           ],
           cells: [],
@@ -457,8 +457,6 @@ describe("R1-4 / F-VIS-04: tên mẫu/DB ở cấu trúc, tổng quan, phiên b�
     const makeTemplate = (code: string, label: string, summary: string) =>
       mapExamTemplate({
         active: true,
-        publishable: true,
-        omittedLocked: false,
         buildMode: "STANDARD",
         isDefault: code === "QDA_2026",
         code,

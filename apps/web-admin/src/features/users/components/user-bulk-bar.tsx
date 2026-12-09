@@ -203,6 +203,7 @@ export function UserBulkBar({
           aria-label={t("bulk.toolbarLabel")}
           aria-hidden={!active || undefined}
           inert={!active}
+          data-active={active ? "true" : "false"}
           onKeyDown={(event) => {
             if (event.key === "Escape" && helpOpen) {
               event.stopPropagation();
@@ -211,7 +212,10 @@ export function UserBulkBar({
           }}
           className={cn(
             "relative flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-primary-50 px-4 py-2.5",
-            !active && "invisible",
+            "transition-[opacity,transform,visibility] motion-reduce:transition-opacity motion-reduce:duration-(--duration-fast) motion-reduce:ease-(--ease-out)",
+            active
+              ? "visible translate-y-0 opacity-100 motion-safe:duration-(--duration-spring-snappy) motion-safe:ease-(--ease-spring-snappy)"
+              : "invisible opacity-0 motion-safe:translate-y-1.5 motion-safe:duration-(--duration-fast) motion-safe:ease-(--ease-in)",
             className,
           )}
         >
@@ -286,7 +290,7 @@ export function UserBulkBar({
           {helpOpen && active && (
             <p
               id={helpId}
-              className="absolute inset-x-4 top-full z-20 mt-1 rounded-lg border border-border bg-surface px-3 py-2 text-caption text-text-secondary shadow-md"
+              className="absolute inset-x-4 top-full z-20 mt-1 origin-top-left rounded-lg border border-border bg-surface px-3 py-2 text-caption text-text-secondary shadow-md motion-safe:animate-popover-in motion-reduce:animate-content-in"
             >
               {t("bulk.helperNote", { count: format.number(selected.length) })}
             </p>

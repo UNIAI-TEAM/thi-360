@@ -1,5 +1,6 @@
 package vn.unicom.thi360.questionbank.domain;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
@@ -14,11 +15,11 @@ import java.util.UUID;
  * {@code question_version} riêng cùng {@code version_no} với bản này (snapshot của câu con đã
  * quy hồi phân loại kế thừa tại thời điểm ghi).
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record QuestionSnapshot(
     UUID subjectItemId,
     UUID gradeItemId,
     UUID levelItemId,
-    UUID taskTypeItemId,
     UUID competencyItemId,
     BigDecimal points,
     List<KnowledgeRef> knowledge,

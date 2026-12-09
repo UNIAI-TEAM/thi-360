@@ -427,7 +427,7 @@ private struct PrepareErrorCard: View {
                                     .fill(palette.primaryFillColor)
                             )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressScale)
                     .accessibilityIdentifier("prepare.error.retryButton")
                 }
 
@@ -446,7 +446,7 @@ private struct PrepareErrorCard: View {
                                 .strokeBorder(retryTitle == nil ? Color.clear : palette.borderColor, lineWidth: 1)
                         )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScale)
                 .accessibilityIdentifier("prepare.error.backToMyExamsButton")
             }
             .padding(.top, 4)

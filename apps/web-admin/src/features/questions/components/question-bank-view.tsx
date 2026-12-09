@@ -400,14 +400,17 @@ export function QuestionBankView({ deps }: QuestionBankViewProps) {
         <LiveStatus message={announcement} />
         {/* Một ô lưới cho hai lớp chồng nhau: dải số kết quả và thanh thao tác hàng loạt (DESIGN.md mục 5.9). */}
         <div
-          className={cn("@container grid grid-cols-1 border-b", hasSelection ? "border-primary-200" : "border-border")}
+          className={cn(
+            "@container grid grid-cols-1 border-b transition-colors duration-(--duration-fast) ease-(--ease-out)",
+            hasSelection ? "border-primary-200" : "border-border",
+          )}
         >
           <div
             aria-hidden={hasSelection || undefined}
             inert={hasSelection}
             className={cn(
-              "col-start-1 row-start-1 flex min-w-0 flex-wrap items-center justify-between gap-2 px-4 py-3",
-              hasSelection && "invisible",
+              "col-start-1 row-start-1 flex min-w-0 flex-wrap items-center justify-between gap-2 px-4 py-3 transition-[opacity,visibility] duration-(--duration-fast) ease-(--ease-out)",
+              hasSelection ? "invisible opacity-0" : "visible opacity-100",
             )}
           >
             <p className="text-body font-medium text-text tabular-nums">

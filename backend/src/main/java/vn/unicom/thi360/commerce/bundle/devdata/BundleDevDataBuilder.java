@@ -105,9 +105,7 @@ public class BundleDevDataBuilder {
                         def.attemptsPerExam(),
                         true,
                         false,
-                        true,
                         null,
-                        def.resultView(),
                         examIds));
             } else {
                 target = bundleAdminService.update(existing.getId(), new UpdateBundleRequest(
@@ -122,9 +120,7 @@ public class BundleDevDataBuilder {
                         def.attemptsPerExam(),
                         true,
                         false,
-                        true,
                         null,
-                        def.resultView(),
                         examIds));
             }
             bundleAdminService.publish(target.id(), new BundleRevisionRequest(target.revision()));

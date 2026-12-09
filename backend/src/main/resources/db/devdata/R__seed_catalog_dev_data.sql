@@ -1,13 +1,6 @@
 -- B13 catalog sample data (dev & test profiles only; never run in prod/default).
--- Values of the six fixed groups (EXAM, SUBJECT, GRADE, QUESTION_LEVEL, QUESTION_FORMAT, TASK_TYPE) are system values (is_system = true, UNI-2759); the other sample values have is_system = false so admins can edit/delete them.
--- Descriptions of QUESTION_FORMAT, TASK_TYPE, SUBJECT_COMBINATION, and KNOWLEDGE start with "[MẪU]".
-
--- Retire old sample codes without deleting their versions or references.
-UPDATE catalog.catalog_item
-SET status = 2
-WHERE group_id = '00000000-0000-7000-8100-000000000007'
-  AND code_normalized IN ('qda_qd01', 'qda_qd02', 'qda_qd03', 'qda_qd04', 'qda_qd05', 'kh-1', 'kh-2', 'kh-3')
-  AND status <> 2;
+-- Values of the five fixed groups (EXAM, SUBJECT, GRADE, QUESTION_LEVEL, QUESTION_FORMAT) are system values (is_system = true, UNI-2759); the other sample values have is_system = false so admins can edit/delete them.
+-- Descriptions of QUESTION_FORMAT, SUBJECT_COMBINATION, and KNOWLEDGE start with "[MẪU]".
 
 -- 1. EXAM (HSA, QDA)
 INSERT INTO catalog.catalog_item (id, group_id, code, code_normalized, value, name_vi, name_en, description, display_order, status, is_system, parent_id, depth, path)
@@ -53,14 +46,6 @@ VALUES
     ('00000000-0000-7000-8200-000000000501', '00000000-0000-7000-8100-000000000005', 'SINGLE_CHOICE', 'single_choice', 1, 'Trắc nghiệm một đáp án', 'Single choice', '[MẪU] Dạng câu hỏi trắc nghiệm một đáp án đúng', 0, 1, true, NULL, 1, '/00000000-0000-7000-8200-000000000501/'),
     ('00000000-0000-7000-8200-000000000502', '00000000-0000-7000-8100-000000000005', 'SHORT_ANSWER', 'short_answer', 2, 'Trả lời ngắn', 'Short answer', '[MẪU] Dạng câu hỏi điền đáp án ngắn', 1, 1, true, NULL, 1, '/00000000-0000-7000-8200-000000000502/')
 ON CONFLICT DO NOTHING;
-
--- 6. TASK_TYPE (SINGLE, CLUSTER) — last 3 groups start description with "[MẪU]"
-INSERT INTO catalog.catalog_item (id, group_id, code, code_normalized, value, name_vi, name_en, description, display_order, status, is_system, parent_id, depth, path)
-VALUES
-    ('00000000-0000-7000-8200-000000000601', '00000000-0000-7000-8100-000000000006', 'SINGLE', 'single', 1, 'Câu đơn', 'Single question', '[MẪU] Câu hỏi độc lập', 0, 1, true, NULL, 1, '/00000000-0000-7000-8200-000000000601/'),
-    ('00000000-0000-7000-8200-000000000602', '00000000-0000-7000-8100-000000000006', 'CLUSTER', 'cluster', 2, 'Câu chùm', 'Question cluster', '[MẪU] Nhóm câu hỏi dùng chung ngữ liệu', 1, 1, true, NULL, 1, '/00000000-0000-7000-8200-000000000602/')
-ON CONFLICT DO NOTHING;
-
 
 -- 8. KNOWLEDGE (TREE: 3 chapters 0D1/0D2/0D3; 0D1 has 3 lessons + 14 leaves; 0D2 & 0D3 each have 2 lessons x 3 leaves = 6 leaves)
 -- Chapters (depth 1)

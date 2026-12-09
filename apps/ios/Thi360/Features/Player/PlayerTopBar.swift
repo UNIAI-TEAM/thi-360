@@ -10,6 +10,7 @@ struct PlayerTopBar: View {
 
     @Environment(\.brandPalette) private var palette
     @Environment(\.statusPalette) private var statusPalette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
@@ -31,6 +32,10 @@ struct PlayerTopBar: View {
                 }
             }
             .background(palette.bgSurfaceColor)
+            .animation(
+                Motion.resolve(Motion.fast, reduceMotion: reduceMotion, fallback: nil),
+                value: ui.headerCollapsed
+            )
             .overlay(alignment: .bottom) {
                 Rectangle()
                     .fill(palette.borderColor)
@@ -157,11 +162,14 @@ struct PlayerTopBar: View {
         let labelKey = ui.headerCollapsed ? "attempt.header.expandHeader" : "attempt.header.collapseHeader"
         let label = PlayerStrings.text(labelKey, locale: locale)
         return Button(action: onToggleCollapse) {
-            Image(systemName: ui.headerCollapsed ? "chevron.down" : "chevron.up")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(palette.textSecondaryColor)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
+            AnimatedChevron(
+                isExpanded: !ui.headerCollapsed,
+                font: .footnote.weight(.semibold),
+                color: palette.textSecondaryColor,
+                animation: Motion.fast
+            )
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)

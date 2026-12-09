@@ -73,7 +73,7 @@ export function TrueFalseQuestion({
                 <li
                   key={statement.id}
                   className={cn(
-                    "flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border px-3 py-2",
+                    "flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border px-3 py-2 transition-colors duration-(--duration-instant) ease-(--ease-out) motion-reduce:transition-none",
                     picked === undefined || picked === null
                       ? "border-border bg-surface"
                       : "border-border bg-subtle",

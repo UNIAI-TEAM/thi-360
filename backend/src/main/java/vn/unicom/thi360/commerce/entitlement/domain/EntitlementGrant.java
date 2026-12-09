@@ -72,9 +72,6 @@ public class EntitlementGrant {
     @Column(name = "benefits", nullable = false, updatable = false, columnDefinition = "jsonb")
     private Map<String, Object> benefits;
 
-    @Column(name = "result_view", nullable = false, updatable = false)
-    private String resultView;
-
     @Column(name = "exam_version_no", nullable = false, updatable = false)
     private int examVersionNo;
 
@@ -98,7 +95,7 @@ public class EntitlementGrant {
     }
 
     private EntitlementGrant(UUID id, UUID entitlementId, GrantSource kind, UUID examId, List<String> optionCodes,
-            int attempts, Map<String, Object> benefits, String resultView, int examVersionNo, Instant grantedAt,
+            int attempts, Map<String, Object> benefits, int examVersionNo, Instant grantedAt,
             String grantedBy) {
         this.id = id;
         this.entitlementId = entitlementId;
@@ -106,28 +103,27 @@ public class EntitlementGrant {
         this.examId = examId;
         this.optionCodes = optionCodes == null ? new String[0] : optionCodes.toArray(String[]::new);
         this.attempts = attempts;
-        this.benefits = benefits == null ? Map.of() : Map.copyOf(benefits);
-        this.resultView = resultView;
+        this.benefits = GrantBenefits.fromSource(benefits).toMap();
         this.examVersionNo = examVersionNo;
         this.grantedAt = grantedAt;
         this.grantedBy = grantedBy;
     }
 
     public static EntitlementGrant purchase(UUID id, UUID entitlementId, UUID orderId, String orderCode, UUID examId,
-            List<String> optionCodes, int attempts, Map<String, Object> benefits, String resultView,
+            List<String> optionCodes, int attempts, Map<String, Object> benefits,
             int examVersionNo, Instant grantedAt, String grantedBy) {
         EntitlementGrant grant = new EntitlementGrant(id, entitlementId, GrantSource.PURCHASE, examId, optionCodes,
-                attempts, benefits, resultView, examVersionNo, grantedAt, grantedBy);
+                attempts, benefits, examVersionNo, grantedAt, grantedBy);
         grant.orderId = orderId;
         grant.orderCode = orderCode;
         return grant;
     }
 
-    /** One attempt that copies the snapshot of {@code source}, the grant the faulted attempt drew from. */
+    /** One attempt that copies active benefit keys of {@code source}, the grant the faulted attempt drew from. */
     public static EntitlementGrant compensation(UUID id, EntitlementGrant source, UUID attemptId, Instant grantedAt,
             String grantedBy, String reason) {
         EntitlementGrant grant = new EntitlementGrant(id, source.entitlementId, GrantSource.COMPENSATION,
-                source.examId, source.getOptionCodes(), 1, source.benefits, source.resultView, source.examVersionNo,
+                source.examId, source.getOptionCodes(), 1, source.benefits, source.examVersionNo,
                 grantedAt, grantedBy);
         grant.compensationAttemptId = attemptId;
         grant.reason = reason;
@@ -143,13 +139,12 @@ public class EntitlementGrant {
             List<String> optionCodes,
             int attempts,
             Map<String, Object> benefits,
-            String resultView,
             int examVersionNo,
             Instant grantedAt,
             String grantedBy,
             String note) {
         EntitlementGrant grant = new EntitlementGrant(id, entitlementId, GrantSource.CLASS, examId, optionCodes,
-                attempts, benefits, resultView, examVersionNo, grantedAt, grantedBy);
+                attempts, benefits, examVersionNo, grantedAt, grantedBy);
         grant.classAssignmentId = classAssignmentId;
         grant.reason = note;
         return grant;
@@ -189,10 +184,6 @@ public class EntitlementGrant {
 
     public Map<String, Object> getBenefits() {
         return benefits;
-    }
-
-    public String getResultView() {
-        return resultView;
     }
 
     public int getExamVersionNo() {

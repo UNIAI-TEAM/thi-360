@@ -1,7 +1,7 @@
 {
   "attemptId" : "00000000-0000-7000-8000-000000000001",
-  "officialRevisionId" : "c0194783-29b8-4a66-913f-88dfa10345f2",
-  "examId" : "00000000-0000-7000-8000-000000000002",
+  "officialRevisionId" : "00000000-0000-7000-8000-000000000002",
+  "examId" : "00000000-0000-7000-8000-000000000003",
   "examVersionNo" : 1,
   "examName" : "V-ACT đầy đủ (bộ dữ liệu)",
   "examKindCode" : "VACT",
@@ -15,13 +15,12 @@
   "finishedAt" : "2026-11-20T10:00:00Z",
   "gradedAt" : "2026-11-20T10:00:00Z",
   "practiceScoring" : "LINEAR",
-  "rawScore" : 5.0,
+  "rawScore" : 50.0,
   "displayScore" : 50.0,
-  "rawMaxScore" : 120,
+  "rawMaxScore" : 1200,
   "scaleMax" : 1200,
   "scoreLabel" : "Điểm luyện tập",
   "practiceScoreNote" : "Không phải điểm V-ACT chính thức",
-  "resultView" : "SCORE_AND_ANSWERS",
   "reviewAvailable" : true,
   "compensated" : false,
   "statistics" : {
@@ -33,14 +32,14 @@
     "totalCount" : 120
   },
   "parts" : [ {
-    "partId" : "00000000-0000-7000-8000-000000000003",
+    "partId" : "00000000-0000-7000-8000-000000000004",
     "partCode" : "f1f4ad6a-83f6-54b5-ac31-f0c3d9467194",
     "partName" : "Sử dụng ngôn ngữ",
     "ord" : 0,
     "skipped" : false,
     "pendingReview" : false,
     "score" : 0,
-    "maxScore" : 60,
+    "maxScore" : 600,
     "stats" : {
       "correctCount" : 0,
       "partialCount" : 0,
@@ -50,14 +49,14 @@
       "totalCount" : 60
     }
   }, {
-    "partId" : "00000000-0000-7000-8000-000000000004",
+    "partId" : "00000000-0000-7000-8000-000000000005",
     "partCode" : "4d90c6b5-3f13-5d98-a9f0-9b60df20c514",
     "partName" : "Toán học",
     "ord" : 1,
     "skipped" : false,
     "pendingReview" : false,
     "score" : 0,
-    "maxScore" : 30,
+    "maxScore" : 300,
     "stats" : {
       "correctCount" : 0,
       "partialCount" : 0,
@@ -67,14 +66,14 @@
       "totalCount" : 30
     }
   }, {
-    "partId" : "00000000-0000-7000-8000-000000000005",
+    "partId" : "00000000-0000-7000-8000-000000000006",
     "partCode" : "288ca739-3e0f-54fa-8b0f-3991e94c36f7",
     "partName" : "Tư duy khoa học",
     "ord" : 2,
     "skipped" : false,
     "pendingReview" : false,
-    "score" : 5,
-    "maxScore" : 30,
+    "score" : 50,
+    "maxScore" : 300,
     "stats" : {
       "correctCount" : 5,
       "partialCount" : 0,

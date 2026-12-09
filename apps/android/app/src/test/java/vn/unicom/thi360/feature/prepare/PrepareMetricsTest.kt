@@ -1,7 +1,6 @@
 package vn.unicom.thi360.feature.prepare
 
 import java.math.BigDecimal
-import java.time.OffsetDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -144,11 +143,5 @@ class PrepareMetricsTest {
         assertEquals("10", formatPreparePoints(BigDecimal("10.000"), AppLocale.VI))
         assertEquals("1.200", formatPreparePoints(BigDecimal("1200"), AppLocale.VI))
         assertEquals("1,200", formatPreparePoints(BigDecimal("1200"), AppLocale.EN))
-    }
-
-    @Test
-    fun formatsDayMonthInHoChiMinhTimezone() {
-        val utcLateEvening = OffsetDateTime.parse("2026-11-20T18:30:00Z")
-        assertEquals("21/11", formatPrepareDayMonth(utcLateEvening))
     }
 }

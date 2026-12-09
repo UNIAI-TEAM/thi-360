@@ -60,8 +60,7 @@ function makeProduct(overrides: Partial<ProductDetail> = {}): ProductDetail {
     versionNo: 2,
     questionCount: { min: 150, max: 150 },
     durationMinutes: { min: 195, max: 195 },
-    benefits: { aiExplanation: true, strengthWeakness: true, practice: false, note: "Ghi chú từ đề" },
-    resultView: "FULL_SOLUTION",
+    benefits: { aiExplanation: true, strengthWeakness: true, note: "Ghi chú từ đề" },
     choices: [],
     omittedEssayGroups: [],
     parts: [],
@@ -112,8 +111,7 @@ function makeOrderDetail(overrides: Partial<OrderDetail> = {}): OrderDetail {
     discountApplied: "PROMOTION_ONLY",
     amountDueVnd: 250000,
     attemptsGranted: 2,
-    benefits: { aiExplanation: true, strengthWeakness: true, practice: false } as unknown as OrderDetail["benefits"],
-    resultView: "FULL_SOLUTION",
+    benefits: { aiExplanation: true, strengthWeakness: true } as unknown as OrderDetail["benefits"],
     paymentMethod: "VNPAY",
     state: "PENDING_PAYMENT",
     createdAt: "2026-11-21T03:00:00Z",
@@ -168,7 +166,7 @@ describe("CheckoutView", () => {
     // R1-63: quyền lợi hiển thị rõ Có / Không cho trình đọc màn hình
     expect(screen.getByText("Giải thích bằng AI: Có")).toBeInTheDocument();
     expect(screen.getByText("Đánh giá điểm mạnh, điểm yếu: Có")).toBeInTheDocument();
-    expect(screen.getByText("Ôn luyện bổ sung: Không")).toBeInTheDocument();
+    expect(screen.queryByText(/Ôn luyện bổ sung|Mức xem kết quả/)).toBeNull();
 
     const payButton = await screen.findByRole("button", { name: "Thanh toán qua VNPAY" });
     await user.dblClick(payButton);
@@ -875,7 +873,8 @@ describe("CheckoutView", () => {
     expect(screen.getByText("Đề thi thử ĐGNL HSA số 1")).toHaveAttribute("data-exam-content");
     expect(await screen.findByText("Ưu đãi tháng 11")).toHaveAttribute("data-exam-content");
     expect(screen.getByText("AI explanations: Yes")).toBeInTheDocument();
-    expect(screen.getByText("Extra practice: No")).toBeInTheDocument();
+    expect(screen.getByText("Strengths and weaknesses report: Yes")).toBeInTheDocument();
+    expect(screen.queryByText(/Extra practice|Result detail/)).toBeNull();
 
     const mainEl = screen.getByRole("main");
     expect(mainEl).toHaveClass("max-w-[1440px]");

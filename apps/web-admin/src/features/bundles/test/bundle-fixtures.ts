@@ -156,10 +156,8 @@ export function makeBundleDetail(
     benefits: {
       aiExplanation: true,
       strengthWeakness: true,
-      practice: false,
       note: "Áp dụng cho câu trắc nghiệm",
     },
-    resultView: "SCORE_AND_ANSWERS",
     status: "DRAFT",
     saleState: null,
     hasUnpublishedChanges: false,

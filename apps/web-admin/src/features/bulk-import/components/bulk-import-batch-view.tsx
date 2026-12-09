@@ -49,6 +49,7 @@ import {
   resolveImportApiErrorMessage,
 } from "../utils";
 import { BulkImportHeader } from "./bulk-import-header";
+import { StepTransition } from "@/components/motion/step-transition";
 import { BulkImportStepper, type BulkImportStepNumber } from "./bulk-import-stepper";
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -847,6 +848,7 @@ function BulkImportBatchContent({
         </div>
       )}
 
+      <StepTransition stepKey={currentStep} stepIndex={currentStep} className="flex flex-col gap-4">
       {/* Bước 2: Xem trước & lỗi theo dòng */}
       {(batch.status === "UPLOADED" || (batch.status === "VALIDATED" && !confirmStepActive)) && (
         <>
@@ -1351,6 +1353,7 @@ function BulkImportBatchContent({
           </Card>
         </>
       )}
+      </StepTransition>
 
       <ConfirmDialog
         open={deleteConfirmOpen}

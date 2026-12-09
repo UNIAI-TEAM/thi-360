@@ -7,7 +7,6 @@ CREATE TEMP TABLE seed_question_rows (
     subject_id uuid NOT NULL,
     grade_id uuid NOT NULL,
     level_id uuid NOT NULL,
-    task_type_id uuid,
     points numeric(8,4) NOT NULL,
     content text NOT NULL,
     body jsonb NOT NULL,
@@ -89,7 +88,7 @@ CREATE TEMP TABLE seed_be14_classification (
 INSERT INTO seed_question_rows
 SELECT md5('thi360-seed-math-' || grade.code || '-' || level.code || '-' || kind.type || '-' || n)::uuid,
        'SEED-MATH-' || grade.code || '-' || level.code || '-' || kind.suffix || '-' || lpad(n::text, 3, '0'),
-       kind.type, subject.id, grade.id, level.id, NULL, 1,
+       kind.type, subject.id, grade.id, level.id, 1,
        '<p>Math example ' || n || '</p>',
        CASE WHEN kind.type = 'SINGLE_CHOICE' THEN
            jsonb_build_object('type', kind.type, 'options',
@@ -130,7 +129,7 @@ WITH sets AS (
     CROSS JOIN LATERAL (VALUES (0, s.sc_id, 'SINGLE_CHOICE'), (1, s.sa_id, 'SHORT_ANSWER')) c(pos, child_id, type)
 ), parent_rows AS (
     SELECT s.id, 'SEED-MATH-SET-' || lpad(s.n::text, 3, '0') AS code, 'QUESTION_SET' AS type,
-           s.subject_id, s.grade_id, s.level_id, NULL::uuid AS task_type_id, 2::numeric AS points,
+           s.subject_id, s.grade_id, s.level_id, 2::numeric AS points,
            '<p>Math set</p>' AS content,
            jsonb_build_object('type', 'QUESTION_SET', 'passage', '<p>Math context</p>', 'children',
                jsonb_agg(jsonb_build_object('id', c.child_id, 'type', c.type, 'content', '<p>Math child</p>',
@@ -159,7 +158,7 @@ WITH sets AS (
     CROSS JOIN LATERAL (VALUES (0, s.first_id), (1, s.second_id)) c(pos, child_id)
 ), hsa_parent_rows AS (
     SELECT s.id, 'SEED-HSA-MATH-SET-' || lpad(s.n::text, 3, '0') AS code, 'QUESTION_SET' AS type,
-           s.subject_id, s.grade_id, s.level_id, NULL::uuid AS task_type_id, 2::numeric AS points,
+           s.subject_id, s.grade_id, s.level_id, 2::numeric AS points,
            '<p>HSA Math set</p>' AS content,
            jsonb_build_object('type', 'QUESTION_SET', 'passage', '<p>HSA Math context</p>', 'children',
                jsonb_agg(jsonb_build_object('id', c.child_id, 'type', c.type, 'content', '<p>HSA Math child</p>',
@@ -172,20 +171,20 @@ INSERT INTO seed_question_rows
 SELECT * FROM parent_rows
 UNION ALL
 SELECT child_id, 'SEED-MATH-SET-' || lpad(n::text, 3, '0') || '-' || pos, type,
-       subject_id, grade_id, level_id, NULL, 1, '<p>Math child</p>', body, id, pos
+       subject_id, grade_id, level_id, 1, '<p>Math child</p>', body, id, pos
 FROM children
 UNION ALL
 SELECT * FROM hsa_parent_rows
 UNION ALL
 SELECT child_id, 'SEED-HSA-MATH-SET-' || lpad(n::text, 3, '0') || '-' || pos, type,
-       subject_id, grade_id, level_id, NULL, 1, '<p>HSA Math child</p>', body, id, pos
+       subject_id, grade_id, level_id, 1, '<p>HSA Math child</p>', body, id, pos
 FROM hsa_children;
 
 -- Science and BCA practice: each grade/level cell has independent examples.
 INSERT INTO seed_question_rows
 SELECT md5('thi360-seed-' || subject.code || '-' || grade.code || '-' || level.code || '-' || n)::uuid,
        'SEED-' || subject.code || '-' || grade.code || '-' || level.code || '-' || lpad(n::text, 3, '0'),
-       'SINGLE_CHOICE', subject.id, grade.id, level.id, NULL,
+       'SINGLE_CHOICE', subject.id, grade.id, level.id,
        CASE WHEN subject.code = 'ANH' THEN 0.75 ELSE 1 END,
        '<p>Practice example ' || n || '</p>',
        jsonb_build_object('type', 'SINGLE_CHOICE', 'options',
@@ -201,12 +200,10 @@ WHERE subject.group_id = '00000000-0000-7000-8100-000000000002'
   AND grade.group_id = '00000000-0000-7000-8100-000000000003' AND grade.code IN ('G10', 'G11', 'G12')
   AND level.group_id = '00000000-0000-7000-8100-000000000004' AND level.code IN ('NB', 'TH', 'VD', 'VDC');
 
--- BE-4 supplies these TASK_TYPE values. LEFT JOIN tolerates their absence;
--- a fresh database seeded after BE-4 receives the corresponding classifications.
 INSERT INTO seed_question_rows
 SELECT md5('thi360-seed-task-' || task.code || '-' || grade.code || '-' || level.code || '-' || n)::uuid,
        'SEED-TASK-' || task.code || '-' || grade.code || '-' || level.code || '-' || n,
-       'SINGLE_CHOICE', subject.id, grade.id, level.id, task_item.id, 1,
+       'SINGLE_CHOICE', subject.id, grade.id, level.id, 1,
        '<p>Language example ' || n || '</p>',
        jsonb_build_object('type', 'SINGLE_CHOICE', 'options',
            jsonb_build_array(jsonb_build_object('id', 'a', 'content', '<p>One</p>', 'correct', true),
@@ -215,7 +212,6 @@ SELECT md5('thi360-seed-task-' || task.code || '-' || grade.code || '-' || level
 FROM (VALUES ('ANH', 'SYNONYM'), ('ANH', 'ANTONYM'), ('ANH', 'DIALOGUE_COMPLETION'),
              ('ANH', 'READING_COMPREHENSION'), ('VAN', 'WORD_USAGE_ERROR'), ('VAN', 'PASSAGE_READING')) task(subject_code, code)
 JOIN catalog.catalog_item subject ON subject.group_id = '00000000-0000-7000-8100-000000000002' AND subject.code = task.subject_code
-LEFT JOIN catalog.catalog_item task_item ON task_item.group_id = '00000000-0000-7000-8100-000000000006' AND task_item.code = task.code
 CROSS JOIN catalog.catalog_item grade
 CROSS JOIN catalog.catalog_item level
 CROSS JOIN generate_series(1, 48) n
@@ -226,7 +222,7 @@ WHERE grade.group_id = '00000000-0000-7000-8100-000000000003' AND grade.code IN 
 INSERT INTO seed_question_rows
 SELECT md5('thi360-seed-special-' || kind.type || '-' || grade.code || '-' || level.code || '-' || n)::uuid,
        'SEED-' || kind.type || '-' || grade.code || '-' || level.code || '-' || n,
-       kind.type, subject.id, grade.id, level.id, NULL,
+       kind.type, subject.id, grade.id, level.id,
        CASE WHEN kind.type = 'ESSAY' THEN 25 ELSE 1 END,
        '<p>Practice example ' || n || '</p>',
        CASE WHEN kind.type = 'ESSAY' THEN
@@ -249,12 +245,11 @@ WHERE grade.group_id = '00000000-0000-7000-8100-000000000003' AND grade.code IN 
 -- Reading-comprehension groups select whole sets, rather than isolated items.
 WITH sets AS (
     SELECT subject.id AS subject_id, grade.id AS grade_id, level.id AS level_id,
-           task.code AS task_code, task_item.id AS task_type_id,
+           task.code AS task_code,
            md5('thi360-seed-reading-' || task.code || '-' || grade.code || '-' || level.code || '-' || sn)::uuid AS id,
            'SEED-READING-' || task.code || '-' || grade.code || '-' || level.code || '-' || lpad(sn::text, 2, '0') AS code
     FROM (VALUES ('ANH', 'READING_COMPREHENSION'), ('VAN', 'PASSAGE_READING')) task(subject_code, code)
     JOIN catalog.catalog_item subject ON subject.group_id = '00000000-0000-7000-8100-000000000002' AND subject.code = task.subject_code
-    LEFT JOIN catalog.catalog_item task_item ON task_item.group_id = '00000000-0000-7000-8100-000000000006' AND task_item.code = task.code
     CROSS JOIN catalog.catalog_item grade
     CROSS JOIN catalog.catalog_item level
     CROSS JOIN generate_series(1, 24) sn
@@ -267,7 +262,7 @@ WITH sets AS (
                                  jsonb_build_object('id', 'b', 'content', '<p>Two</p>', 'correct', false))) AS body
     FROM sets s CROSS JOIN generate_series(0, 1) n
 ), parents AS (
-    SELECT s.id, s.code, 'QUESTION_SET' AS type, s.subject_id, s.grade_id, s.level_id, s.task_type_id,
+    SELECT s.id, s.code, 'QUESTION_SET' AS type, s.subject_id, s.grade_id, s.level_id,
            2::numeric AS points, '<p>Reading set</p>' AS content,
            jsonb_build_object('type', 'QUESTION_SET', 'passage', '<p>Reading context</p>', 'children',
                jsonb_agg(jsonb_build_object('id', c.child_id, 'type', 'SINGLE_CHOICE',
@@ -275,13 +270,13 @@ WITH sets AS (
                    'knowledgeItemIds', '[]'::jsonb) ORDER BY c.pos)) AS body,
            NULL::uuid AS parent_id, NULL::integer AS position
     FROM sets s JOIN children c ON c.id = s.id
-    GROUP BY s.id, s.code, s.subject_id, s.grade_id, s.level_id, s.task_type_id
+    GROUP BY s.id, s.code, s.subject_id, s.grade_id, s.level_id
 )
 INSERT INTO seed_question_rows
 SELECT * FROM parents
 UNION ALL
 SELECT child_id, code || '-' || pos, 'SINGLE_CHOICE', subject_id, grade_id, level_id,
-       task_type_id, 1, '<p>Reading child</p>', body, id, pos
+       1, '<p>Reading child</p>', body, id, pos
 FROM children;
 
 -- Five-child sets support HSA/QDA slots; independent copies avoid reusing a
@@ -320,7 +315,7 @@ WITH sets AS (
     FROM sets s CROSS JOIN LATERAL generate_series(0, s.child_count - 1) pos
 ), parents AS (
     SELECT s.id, 'SEED-2B-LITERATURE-' || s.purpose || '-' || s.points || '-' || s.n AS code,
-           'QUESTION_SET' AS type, s.subject_id, s.grade_id, s.level_id, NULL::uuid AS task_type_id,
+           'QUESTION_SET' AS type, s.subject_id, s.grade_id, s.level_id,
            s.points * s.child_count AS points, '<p>Reading set</p>' AS content,
            jsonb_build_object('type', 'QUESTION_SET', 'passage',
                CASE WHEN s.purpose = 'literature_sp2e' THEN
@@ -340,7 +335,7 @@ INSERT INTO seed_question_rows
 SELECT * FROM parents
 UNION ALL
 SELECT child_id, 'SEED-2B-LITERATURE-' || purpose || '-' || points || '-' || n || '-' || pos,
-       'SINGLE_CHOICE', subject_id, grade_id, level_id, NULL, points,
+       'SINGLE_CHOICE', subject_id, grade_id, level_id, points,
        '<p>Reading child</p>', body, id, pos
 FROM children;
 
@@ -371,7 +366,7 @@ WITH sets AS (
     FROM sets s CROSS JOIN LATERAL generate_series(0, s.child_count - 1) pos
 ), parents AS (
     SELECT s.id, 'SEED-2B-GENERIC-READING-' || s.subject_code || '-' || s.points || '-' || s.child_count || '-' || s.n AS code,
-           'QUESTION_SET' AS type, s.subject_id, s.grade_id, s.level_id, NULL::uuid AS task_type_id,
+           'QUESTION_SET' AS type, s.subject_id, s.grade_id, s.level_id,
            s.points * s.child_count AS points, '<p>Reading set</p>' AS content,
            jsonb_build_object('type', 'QUESTION_SET', 'passage', '<p>Reading context ' || s.n || '</p>', 'children',
                jsonb_agg(jsonb_build_object('id', c.child_id, 'type', 'SINGLE_CHOICE',
@@ -385,7 +380,7 @@ INSERT INTO seed_question_rows
 SELECT * FROM parents
 UNION ALL
 SELECT child_id, 'SEED-2B-GENERIC-READING-' || subject_code || '-' || points || '-' || child_count || '-' || n || '-' || pos,
-       'SINGLE_CHOICE', subject_id, grade_id, level_id, NULL, points,
+       'SINGLE_CHOICE', subject_id, grade_id, level_id, points,
        '<p>Reading child</p>', body, id, pos
 FROM children;
 
@@ -393,7 +388,7 @@ FROM children;
 INSERT INTO seed_question_rows
 SELECT md5('thi360-2b-tagged-' || t.purpose || '-' || p.points || '-' || n)::uuid,
        'SEED-2B-TAGGED-' || t.purpose || '-' || p.points || '-' || n,
-       'SINGLE_CHOICE', subject.id, grade.id, level.id, NULL, p.points,
+       'SINGLE_CHOICE', subject.id, grade.id, level.id, p.points,
        '<p>Language example ' || n || '</p>',
        jsonb_build_object('type', 'SINGLE_CHOICE', 'options',
            jsonb_build_array(jsonb_build_object('id', 'a', 'content', '<p>One</p>', 'correct', true),
@@ -432,7 +427,7 @@ WITH sets AS (
     FROM sets s CROSS JOIN LATERAL generate_series(0, s.child_count - 1) pos
 ), parents AS (
     SELECT s.id, 'SEED-2B-ENGLISH-SET-' || s.purpose || '-' || s.points || '-' || s.child_count || '-' || s.n AS code,
-           'QUESTION_SET' AS type, s.subject_id, s.grade_id, s.level_id, NULL::uuid AS task_type_id,
+           'QUESTION_SET' AS type, s.subject_id, s.grade_id, s.level_id,
            s.points * s.child_count AS points, '<p>Reading set</p>' AS content,
            jsonb_build_object('type', 'QUESTION_SET', 'passage', '<p>Reading context ' || s.n || '</p>', 'children',
                jsonb_agg(jsonb_build_object('id', c.child_id, 'type', 'SINGLE_CHOICE',
@@ -446,14 +441,14 @@ INSERT INTO seed_question_rows
 SELECT * FROM parents
 UNION ALL
 SELECT child_id, 'SEED-2B-ENGLISH-SET-' || purpose || '-' || points || '-' || child_count || '-' || n || '-' || pos,
-       'SINGLE_CHOICE', subject_id, grade_id, level_id, NULL, points,
+       'SINGLE_CHOICE', subject_id, grade_id, level_id, points,
        '<p>Reading child</p>', body, id, pos
 FROM children;
 
 -- SPT word formation requires typed blanks rather than choice children.
 INSERT INTO seed_question_rows
 SELECT md5('thi360-2b-word-formation-' || n)::uuid, 'SEED-2B-WORD-FORMATION-' || n,
-       'CLOZE', subject.id, grade.id, level.id, NULL, 1, '<p>Word formation</p>',
+       'CLOZE', subject.id, grade.id, level.id, 1, '<p>Word formation</p>',
        jsonb_build_object('type', 'CLOZE', 'passage', '<p>Text [[a]] [[b]] [[c]] [[d]]</p>',
            'blanks', jsonb_build_array(
                jsonb_build_object('id', 'a', 'answers', jsonb_build_array('one'), 'points', 0.25),
@@ -472,7 +467,7 @@ JOIN catalog.catalog_item level ON level.group_id = '00000000-0000-7000-8100-000
 INSERT INTO seed_question_rows
 SELECT md5('thi360-2b-topic-' || t.purpose || '-' || p.points || '-' || n)::uuid,
        'SEED-2B-TOPIC-' || t.purpose || '-' || p.points || '-' || n,
-       'SINGLE_CHOICE', subject.id, grade.id, level.id, NULL, p.points, '<p>Data example 2 4 6</p>',
+       'SINGLE_CHOICE', subject.id, grade.id, level.id, p.points, '<p>Data example 2 4 6</p>',
        jsonb_build_object('type', 'SINGLE_CHOICE', 'options',
            jsonb_build_array(jsonb_build_object('id', 'a', 'content', '<p>One</p>', 'correct', true),
                              jsonb_build_object('id', 'b', 'content', '<p>Two</p>', 'correct', false))),
@@ -489,7 +484,7 @@ CROSS JOIN generate_series(1, 12) n;
 INSERT INTO seed_question_rows
 SELECT md5('thi360-2b-topic-geo-tf-' || n)::uuid,
        'SEED-2B-TOPIC-geography_skill-tf-' || n,
-       'TRUE_FALSE', subject.id, grade.id, level.id, NULL, 1, '<p>Data example 2 4 6</p>',
+       'TRUE_FALSE', subject.id, grade.id, level.id, 1, '<p>Data example 2 4 6</p>',
        jsonb_build_object('type', 'TRUE_FALSE', 'scoringMethod', 'COUNT_TABLE',
            'scoreTable', jsonb_build_array(0.1, 0.25, 0.5, 1),
            'statements', jsonb_build_array(
@@ -510,7 +505,7 @@ JOIN catalog.catalog_item level ON level.group_id = '00000000-0000-7000-8100-000
 INSERT INTO seed_question_rows
 SELECT md5('thi360-fu-dia-resource-' || t.code || '-' || n)::uuid,
        'SEED-FU-DIA-' || t.code || '-' || n,
-       'SINGLE_CHOICE', subject.id, grade.id, level.id, NULL, 0.25, '<p>Geography resource example ' || n || '</p>',
+       'SINGLE_CHOICE', subject.id, grade.id, level.id, 0.25, '<p>Geography resource example ' || n || '</p>',
        jsonb_build_object('type', 'SINGLE_CHOICE', 'options',
            jsonb_build_array(jsonb_build_object('id', 'a', 'content', '<p>One</p>', 'correct', true),
                              jsonb_build_object('id', 'b', 'content', '<p>Two</p>', 'correct', false))),
@@ -543,7 +538,7 @@ ON CONFLICT DO NOTHING;
 -- rows also tag on databases seeded before the unmarked essays existed.
 INSERT INTO seed_question_rows
 SELECT md5('thi360-2b-essay-van-' || n)::uuid, 'SEED-2B-ESSAY-VAN-' || n,
-       'ESSAY', subject.id, grade.id, level.id, NULL, 25, '<p>Social argumentation essay</p>',
+       'ESSAY', subject.id, grade.id, level.id, 25, '<p>Social argumentation essay</p>',
        jsonb_build_object('type', 'ESSAY', 'gradingGuide', '<p>Give credit for a clear argument.</p>',
                           'rubric', '[]'::jsonb, 'wordLimit', 500),
        NULL, NULL
@@ -567,7 +562,7 @@ ON CONFLICT DO NOTHING;
 INSERT INTO seed_question_rows
 SELECT md5('thi360-seed-extra-' || kind.type || '-' || n)::uuid,
        'SEED-EXTRA-' || kind.type || '-' || n, kind.type,
-       subject.id, grade.id, level.id, NULL,
+       subject.id, grade.id, level.id,
        CASE WHEN kind.type IN ('CLOZE', 'MATCHING') THEN 2 ELSE 1 END,
        '<p>Extra example ' || n || '</p>',
        CASE kind.type
@@ -597,7 +592,7 @@ JOIN catalog.catalog_item level ON level.group_id = '00000000-0000-7000-8100-000
 INSERT INTO seed_question_rows
 SELECT md5('thi360-2b-general-' || subject.code || '-' || kind.type || '-' || kind.points || '-' || n)::uuid,
        'SEED-2B-GENERAL-' || subject.code || '-' || kind.type || '-' || kind.points || '-' || n,
-       kind.type, subject.id, grade.id, level.id, NULL, kind.points,
+       kind.type, subject.id, grade.id, level.id, kind.points,
        '<p>Practice example</p>',
        CASE kind.type
            WHEN 'SINGLE_CHOICE' THEN jsonb_build_object('type', kind.type, 'options',
@@ -635,7 +630,7 @@ WHERE subject.group_id = '00000000-0000-7000-8100-000000000002'
 INSERT INTO seed_question_rows
 SELECT md5('thi360-2b-sp2e-tf-' || subject.code || '-' || n)::uuid,
        'SEED-2B-SP2E-TF-' || subject.code || '-' || n,
-       'TRUE_FALSE', subject.id, grade.id, level.id, NULL, 0.8,
+       'TRUE_FALSE', subject.id, grade.id, level.id, 0.8,
        '<p>Science true or false</p>',
        jsonb_build_object('type', 'TRUE_FALSE', 'scoringMethod', 'PER_STATEMENT',
            'statements', jsonb_build_array(
@@ -668,7 +663,7 @@ WITH sets AS (
     FROM sets s CROSS JOIN generate_series(0, 2) pos
 ), parents AS (
     SELECT s.id, 'SEED-2B-CASE-SET-' || s.n AS code, 'QUESTION_SET' AS type,
-           s.subject_id, s.grade_id, s.level_id, NULL::uuid AS task_type_id,
+           s.subject_id, s.grade_id, s.level_id,
            0.75::numeric AS points, '<p>Case set</p>' AS content,
            jsonb_build_object('type', 'QUESTION_SET', 'passage', '<p>Case context</p>', 'children',
                jsonb_agg(jsonb_build_object('id', c.child_id, 'type', 'SINGLE_CHOICE',
@@ -682,13 +677,13 @@ INSERT INTO seed_question_rows
 SELECT * FROM parents
 UNION ALL
 SELECT child_id, 'SEED-2B-CASE-SET-' || n || '-' || pos, 'SINGLE_CHOICE',
-       subject_id, grade_id, level_id, NULL, 0.25, '<p>Case child</p>', body, id, pos
+       subject_id, grade_id, level_id, 0.25, '<p>Case child</p>', body, id, pos
 FROM children;
 
 -- BEGIN BE-9 ECON_LAW SP2E: six true/false questions and two three-child case sets.
 INSERT INTO seed_question_rows
 SELECT md5('thi360-be9-econ-tf-' || n)::uuid, 'SEED-BE9-ECON-TF-' || n,
-       'TRUE_FALSE', subject.id, grade.id, level.id, NULL, 0.8,
+       'TRUE_FALSE', subject.id, grade.id, level.id, 0.8,
        '<p>Practice statement exercise</p>',
        jsonb_build_object('type', 'TRUE_FALSE', 'scoringMethod', 'PER_STATEMENT',
            'statements', jsonb_build_array(
@@ -717,7 +712,7 @@ WITH sets AS (
     FROM sets s CROSS JOIN generate_series(0, 2) pos
 ), parents AS (
     SELECT s.id, 'SEED-BE9-ECON-CASE-' || s.n AS code, 'QUESTION_SET' AS type,
-           s.subject_id, s.grade_id, s.level_id, NULL::uuid AS task_type_id,
+           s.subject_id, s.grade_id, s.level_id,
            0.6::numeric AS points, '<p>Practice case</p>' AS content,
            jsonb_build_object('type', 'QUESTION_SET', 'passage', '<p>Practice case context</p>', 'children',
                jsonb_agg(jsonb_build_object('id', c.child_id, 'type', 'SINGLE_CHOICE',
@@ -731,14 +726,14 @@ INSERT INTO seed_question_rows
 SELECT * FROM parents
 UNION ALL
 SELECT child_id, 'SEED-BE9-ECON-CASE-' || n || '-' || pos, 'SINGLE_CHOICE',
-       subject_id, grade_id, level_id, NULL, 0.2, '<p>Practice case question</p>', body, id, pos
+       subject_id, grade_id, level_id, 0.2, '<p>Practice case question</p>', body, id, pos
 FROM children;
 -- END BE-9 ECON_LAW SP2E.
 
 INSERT INTO seed_question_rows
 SELECT md5('thi360-2b-general-matching-' || subject.code || '-' || n)::uuid,
        'SEED-2B-MATCHING-GENERAL-' || subject.code || '-' || n,
-       'MATCHING', subject.id, grade.id, level.id, NULL, 1, '<p>Matching example</p>',
+       'MATCHING', subject.id, grade.id, level.id, 1, '<p>Matching example</p>',
        jsonb_build_object('type', 'MATCHING', 'reuseRight', false,
            'left', (SELECT jsonb_agg(jsonb_build_object('id', 'l' || i, 'content', '<p>Left one</p>') ORDER BY i)
                     FROM generate_series(1, 4) i),
@@ -758,7 +753,7 @@ WHERE subject.group_id = '00000000-0000-7000-8100-000000000002'
 INSERT INTO seed_question_rows
 SELECT md5('thi360-2b-format-' || subject.code || '-' || format.code || '-' || p.points || '-' || n)::uuid,
        'SEED-2B-FORMAT-' || subject.code || '-' || format.code || '-' || p.points || '-' || n,
-       'SHORT_ANSWER', subject.id, grade.id, level.id, NULL, p.points,
+       'SHORT_ANSWER', subject.id, grade.id, level.id, p.points,
        '<p>Format example</p>',
        jsonb_build_object('type', 'SHORT_ANSWER', 'answerFormat', format.code,
                           'answers', jsonb_build_array(format.answer), 'inputHint', ''),
@@ -775,7 +770,7 @@ WHERE subject.group_id = '00000000-0000-7000-8100-000000000002'
 INSERT INTO seed_question_rows
 SELECT md5('thi360-2b-science-short-' || subject.code || '-' || grade.code || '-' || level.code || '-' || n)::uuid,
        'SEED-2B-SCIENCE-SHORT-' || subject.code || '-' || grade.code || '-' || level.code || '-' || n,
-       'SHORT_ANSWER', subject.id, grade.id, level.id, NULL, 1, '<p>Science short answer</p>',
+       'SHORT_ANSWER', subject.id, grade.id, level.id, 1, '<p>Science short answer</p>',
        jsonb_build_object('type', 'SHORT_ANSWER', 'answerFormat', 'INTEGER',
                           'answers', jsonb_build_array('1'), 'inputHint', ''),
        NULL, NULL
@@ -790,7 +785,7 @@ WHERE subject.group_id = '00000000-0000-7000-8100-000000000002' AND subject.code
 INSERT INTO seed_question_rows
 SELECT md5('thi360-2b-matching-' || subject.code || '-' || shape.left_count || '-' || n)::uuid,
        'SEED-2B-MATCHING-' || subject.code || '-' || shape.left_count || '-' || n,
-       'MATCHING', subject.id, grade.id, level.id, NULL, shape.left_count * 0.2,
+       'MATCHING', subject.id, grade.id, level.id, shape.left_count * 0.2,
        '<p>Matching example</p>',
        jsonb_build_object('type', 'MATCHING', 'reuseRight', false,
            'left', (SELECT jsonb_agg(jsonb_build_object('id', 'l' || i, 'content', '<p>Left one</p>') ORDER BY i)
@@ -810,7 +805,7 @@ WHERE subject.group_id = '00000000-0000-7000-8100-000000000002'
 
 INSERT INTO seed_question_rows
 SELECT md5('thi360-2b-order-' || kind.type)::uuid, 'SEED-2B-ORDER-' || kind.type,
-       kind.type, subject.id, grade.id, level.id, NULL, 1, '<p>Ordered example</p>',
+       kind.type, subject.id, grade.id, level.id, 1, '<p>Ordered example</p>',
        CASE WHEN kind.type = 'SINGLE_CHOICE' THEN
            jsonb_build_object('type', kind.type, 'shuffleOptions', false, 'options',
                jsonb_build_array(jsonb_build_object('id', 'a', 'content', '<p>One</p>', 'correct', true),
@@ -828,7 +823,7 @@ JOIN catalog.catalog_item level ON level.group_id = '00000000-0000-7000-8100-000
 -- ADV:BE-10:1: inline data, never create object-store metadata without bytes.
 INSERT INTO seed_question_rows
 SELECT md5('thi360-2b-inline-' || example.subject_code)::uuid, 'SEED-2B-INLINE-' || example.subject_code,
-       'SINGLE_CHOICE', subject.id, grade.id, level.id, NULL, 1, '<p>' || example.content || '</p>',
+       'SINGLE_CHOICE', subject.id, grade.id, level.id, 1, '<p>' || example.content || '</p>',
        jsonb_build_object('type', 'SINGLE_CHOICE', 'options',
            jsonb_build_array(jsonb_build_object('id', 'a', 'content', '<p>One</p>', 'correct', true),
                              jsonb_build_object('id', 'b', 'content', '<p>Two</p>', 'correct', false))),
@@ -861,7 +856,7 @@ WITH sets AS (
         AND node.code = (ARRAY['0D1-1-1', '0D1-1-2', '0D1-1-3'])[pos + 1]
 ), parents AS (
     SELECT s.id, 'SEED-2B-MAPID-' || s.n AS code, 'QUESTION_SET' AS type,
-           s.subject_id, s.grade_id, s.level_id, NULL::uuid AS task_type_id, 3::numeric AS points,
+           s.subject_id, s.grade_id, s.level_id, 3::numeric AS points,
            '<p>Mapid set</p>' AS content,
            jsonb_build_object('type', 'QUESTION_SET', 'passage', '<p>Mapid context</p>', 'children',
                jsonb_agg(jsonb_build_object('id', c.child_id, 'type', 'SINGLE_CHOICE',
@@ -875,7 +870,7 @@ INSERT INTO seed_question_rows
 SELECT * FROM parents
 UNION ALL
 SELECT child_id, 'SEED-2B-MAPID-' || n || '-' || pos, 'SINGLE_CHOICE',
-       subject_id, grade_id, level_id, NULL, 1, '<p>Mapid child</p>', body, id, pos
+       subject_id, grade_id, level_id, 1, '<p>Mapid child</p>', body, id, pos
 FROM children;
 
 INSERT INTO seed_2b_knowledge (question_id, knowledge_item_id)
@@ -889,7 +884,7 @@ WHERE q.parent_id IS NOT NULL AND starts_with(q.code, 'SEED-2B-MAPID-');
 -- R__seed_catalog_dev_data.sql, so every selectable MAPID node of that subject finds questions. Fixed ids and codes keep reruns idempotent.
 INSERT INTO seed_question_rows
 SELECT md5('thi360-fu-mapid-ly-' || node.code || '-' || n)::uuid, 'SEED-FU-MAPID-LY-' || node.code || '-' || n,
-       'SINGLE_CHOICE', subject.id, grade.id, level.id, NULL, 0.25, '<p>Physics knowledge example ' || node.value || ' ' || n || '</p>',
+       'SINGLE_CHOICE', subject.id, grade.id, level.id, 0.25, '<p>Physics knowledge example ' || node.value || ' ' || n || '</p>',
        jsonb_build_object('type', 'SINGLE_CHOICE', 'options',
            jsonb_build_array(jsonb_build_object('id', 'a', 'content', '<p>One</p>', 'correct', true),
                              jsonb_build_object('id', 'b', 'content', '<p>Two</p>', 'correct', false))),
@@ -931,7 +926,7 @@ WITH sets AS (
     FROM sets s CROSS JOIN generate_series(0, 2) pos
 ), parents AS (
     SELECT s.id, 'SEED-2B-SCIENCE-' || s.subject_code || '-' || s.grade_code || '-' || s.level_code || '-' || s.n AS code,
-           'QUESTION_SET' AS type, s.subject_id, s.grade_id, s.level_id, NULL::uuid AS task_type_id,
+           'QUESTION_SET' AS type, s.subject_id, s.grade_id, s.level_id,
            3::numeric AS points, '<p>Science set</p>' AS content,
            jsonb_build_object('type', 'QUESTION_SET', 'passage', '<p>Science context</p>', 'children',
                jsonb_agg(jsonb_build_object('id', c.child_id, 'type', 'SINGLE_CHOICE',
@@ -945,7 +940,7 @@ INSERT INTO seed_question_rows
 SELECT * FROM parents
 UNION ALL
 SELECT child_id, 'SEED-2B-SCIENCE-' || subject_code || '-' || grade_code || '-' || level_code || '-' || n || '-' || pos,
-       'SINGLE_CHOICE', subject_id, grade_id, level_id, NULL, 1, '<p>Science child</p>', body, id, pos
+       'SINGLE_CHOICE', subject_id, grade_id, level_id, 1, '<p>Science child</p>', body, id, pos
 FROM children;
 
 INSERT INTO seed_2b_question_tags (question_id, tag_item_id)
@@ -983,7 +978,7 @@ CROSS JOIN LATERAL generate_series(1, spec.quantity) n
 INSERT INTO seed_question_rows
 SELECT id,
        'SEED-BE14-' || competency || '-' || COALESCE(declared_tag, 'NONE') || '-' || n,
-       'SINGLE_CHOICE', subject_id, grade_id, level_id, NULL, points,
+       'SINGLE_CHOICE', subject_id, grade_id, level_id, points,
        '<p>Sample ' || subject || ' question ' || n || ': choose the fitting answer.</p>',
        jsonb_build_object('type', 'SINGLE_CHOICE', 'options',
            jsonb_build_array(jsonb_build_object('id', 'a', 'content', '<p>One</p>', 'correct', true),
@@ -1029,7 +1024,7 @@ WITH sets AS (
     SELECT child_id, competency, tag_code FROM children
 ), parents AS (
     SELECT s.id, s.code, 'QUESTION_SET' AS type, s.subject_id, s.grade_id, s.level_id,
-           NULL::uuid AS task_type_id, s.points * s.child_count AS points,
+           s.points * s.child_count AS points,
            '<p>Sample set</p>' AS content,
            jsonb_build_object('type', 'QUESTION_SET',
                'passage', '<p>Sample context for ' || s.subject || ' set ' || s.n || '.</p>',
@@ -1043,13 +1038,13 @@ WITH sets AS (
 INSERT INTO seed_question_rows
 SELECT * FROM parents
 UNION ALL
-SELECT child_id, code || '-' || pos, 'SINGLE_CHOICE', subject_id, grade_id, level_id, NULL,
+SELECT child_id, code || '-' || pos, 'SINGLE_CHOICE', subject_id, grade_id, level_id,
        points, '<p>Sample child</p>', child_body, id, pos FROM children;
 
 INSERT INTO seed_question_rows
 SELECT md5('thi360-be14-tf-' || subject.code || '-' || n)::uuid,
        'SEED-BE14-THPT-TF-' || subject.code || '-' || n, 'TRUE_FALSE',
-       subject.id, grade.id, level.id, NULL, 1, '<p>Sample true or false ' || n || '.</p>',
+       subject.id, grade.id, level.id, 1, '<p>Sample true or false ' || n || '.</p>',
        jsonb_build_object('type', 'TRUE_FALSE', 'scoringMethod', 'COUNT_TABLE',
            'scoreTable', jsonb_build_array(0.1, 0.25, 0.5, 1),
            'statements', jsonb_build_array(
@@ -1337,7 +1332,7 @@ FROM (VALUES
 -- bytes under the object_key, as for the audio. Size and sha256 equal those files.
 INSERT INTO seed_question_rows
 SELECT md5('thi360-fu-bca-attachment-' || b.subject_code)::uuid, 'SEED-FU-BCA-ATTACH-' || b.subject_code,
-       'SINGLE_CHOICE', subject.id, grade.id, level.id, NULL, 1, '<p>' || b.content || '</p>',
+       'SINGLE_CHOICE', subject.id, grade.id, level.id, 1, '<p>' || b.content || '</p>',
        jsonb_build_object('type', 'SINGLE_CHOICE', 'options',
            jsonb_build_array(jsonb_build_object('id', 'a', 'content', '<p>One</p>', 'correct', true),
                              jsonb_build_object('id', 'b', 'content', '<p>Two</p>', 'correct', false))),
@@ -1363,7 +1358,7 @@ SELECT asset_id, 'ATTACHMENT', object_key, file_name, mime, size, sha256 FROM se
 ON CONFLICT DO NOTHING;
 
 INSERT INTO seed_question_rows
-SELECT s.id, s.code, s.type, c.subject_id, c.grade_id, c.level_id, NULL, s.points, '<p>' || s.label || '</p>', s.body, NULL, NULL
+SELECT s.id, s.code, s.type, c.subject_id, c.grade_id, c.level_id, s.points, '<p>' || s.label || '</p>', s.body, NULL, NULL
 FROM seed_dot2b_single s
 JOIN seed_dot2b_cells c ON c.subject_code = s.subject_code AND c.grade_code = s.grade_code AND c.level_code = s.level_code;
 
@@ -1380,7 +1375,7 @@ WITH sets AS (
     FROM sets s CROSS JOIN LATERAL generate_series(0, s.child_count - 1) pos
 )
 INSERT INTO seed_question_rows
-SELECT s.id, s.code, 'QUESTION_SET', s.subject_id, s.grade_id, s.level_id, NULL::uuid,
+SELECT s.id, s.code, 'QUESTION_SET', s.subject_id, s.grade_id, s.level_id,
        s.child_count * s.child_points, '<p>' || s.label || '</p>',
        jsonb_build_object('type', 'QUESTION_SET', 'passage', s.passage, 'children',
            (SELECT jsonb_agg(jsonb_build_object('id', c.child_id, 'type', c.child_type,
@@ -1390,7 +1385,7 @@ SELECT s.id, s.code, 'QUESTION_SET', s.subject_id, s.grade_id, s.level_id, NULL:
        NULL::uuid, NULL::integer
 FROM sets s
 UNION ALL
-SELECT c.child_id, c.code || '-' || c.pos, c.child_type, c.subject_id, c.grade_id, c.level_id, NULL, c.child_points,
+SELECT c.child_id, c.code || '-' || c.pos, c.child_type, c.subject_id, c.grade_id, c.level_id, c.child_points,
        '<p>' || c.child_label || '</p>', c.child_body, c.id, c.pos
 FROM children c;
 
@@ -1467,9 +1462,9 @@ WITH prepared AS (
 ), inserted AS (
     INSERT INTO questionbank.question
         (id, code, type, status, parent_id, position, subject_item_id, grade_item_id,
-         level_item_id, task_type_item_id, points, current_version_no, working_version_no,
+         level_item_id, points, current_version_no, working_version_no,
          content_text, search_text)
-    SELECT id, code, type, seed_status, NULL, NULL, subject_id, grade_id, level_id, task_type_id,
+    SELECT id, code, type, seed_status, NULL, NULL, subject_id, grade_id, level_id,
            points, CASE WHEN seed_status = 'DRAFT' THEN NULL ELSE 1 END,
            CASE WHEN seed_status = 'DRAFT' THEN 1 ELSE NULL END, plain, lower(code || ' ' || plain)
     FROM prepared
@@ -1486,9 +1481,9 @@ SET revision = questionbank.question_source_revision.revision + EXCLUDED.revisio
 WITH inserted AS (
 INSERT INTO questionbank.question
     (id, code, type, status, parent_id, position, subject_item_id, grade_item_id,
-     level_item_id, task_type_item_id, points, current_version_no, working_version_no,
+     level_item_id, points, current_version_no, working_version_no,
      content_text, search_text)
-SELECT id, code, type, 'READY', parent_id, position, subject_id, grade_id, level_id, task_type_id,
+SELECT id, code, type, 'READY', parent_id, position, subject_id, grade_id, level_id,
        points, 1, NULL,
        CASE WHEN code LIKE 'SEED-HSCA-%' OR code LIKE 'SEED-VSAT-%' THEN pg_temp.seed_plain(content, body)
             ELSE regexp_replace(content, '<[^>]+>', '', 'g') ||
@@ -1526,7 +1521,7 @@ WHERE q.id = m.question_id
 INSERT INTO questionbank.question_version (question_id, version_no, snapshot, ready_at)
 SELECT s.id, 1, jsonb_build_object(
     'subjectItemId', s.subject_id, 'gradeItemId', s.grade_id, 'levelItemId', s.level_id,
-    'taskTypeItemId', s.task_type_id, 'competencyItemId', q.competency_item_id, 'points', s.points,
+    'competencyItemId', q.competency_item_id, 'points', s.points,
     'knowledge', COALESCE((SELECT jsonb_agg(jsonb_build_object('itemId', k.knowledge_item_id, 'primary', true))
                            FROM seed_2b_knowledge k WHERE k.question_id = s.id), '[]'::jsonb),
     'tagItemIds', COALESCE(

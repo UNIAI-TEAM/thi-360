@@ -186,8 +186,6 @@ export function issueBlockField(issue: CheckIssue): BlockField | null {
       return "childConditions";
     case "SLOT_SOURCE_SHORTAGE":
       return "slots";
-    case "OMITTED_BLOCK_LOCKED":
-      return "omitted";
     default:
       return null;
   }

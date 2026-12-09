@@ -6,6 +6,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import { StepTransition } from "@/components/motion/step-transition";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { getErrorStatus } from "@/lib/api/query-client";
 import { EXAM_EDITOR_TABS, type ExamEditorRoute, examTabFromPathname, examTabHref, examVersionsHref } from "../editor-tabs";
@@ -141,6 +142,11 @@ function ExamEditorExistingLayout({ examId, children }: { examId: string; childr
   }
 
   const exam = examQuery.data;
+  const activeStepIndex =
+    activeTab === "versions"
+      ? EXAM_EDITOR_TABS.length
+      : Math.max(0, EXAM_EDITOR_TABS.indexOf(activeTab));
+
   return (
     <div className="flex flex-col gap-5">
       <ExamEditorHeader exam={exam} activeRoute={activeTab} actionsRef={setActionsSlot} />
@@ -152,7 +158,9 @@ function ExamEditorExistingLayout({ examId, children }: { examId: string; childr
         ))}
       </NavTabs>
       <ExamEditorActionsSlot.Provider value={actionsSlot}>
-        <div key={activeTab}>{children}</div>
+        <StepTransition stepKey={activeTab} stepIndex={activeStepIndex}>
+          {children}
+        </StepTransition>
       </ExamEditorActionsSlot.Provider>
     </div>
   );

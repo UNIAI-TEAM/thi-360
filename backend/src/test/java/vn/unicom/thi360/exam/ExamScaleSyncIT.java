@@ -26,18 +26,20 @@ class ExamScaleSyncIT extends AbstractIntegrationTest {
 
     @Test
     void linearScaleEditMovesTheReferenceAndTheCheckSeesIt() throws Exception {
-        // V-ACT (LINEAR mặc định): đổi thang kéo referenceMax theo; từ UNI-1744 v2 (#418) V-ACT chấm IRT nên bước
-        // kiểm tra không kiểm tổng điểm theo từng câu (không phát POINTS_TOTAL_MISMATCH).
+        // V-ACT (LINEAR mặc định, điểm cố định 10 đ/câu × 30 câu = 300): đổi thang kéo referenceMax theo và bước
+        // kiểm tra thấy mốc mới trong POINTS_TOTAL_MISMATCH.
         JsonNode vact = create("{\"kind\":\"VACT\",\"scope\":\"SUBJECT\",\"subjectCode\":\"ANH\",\"durationMinutes\":45");
         assertThat(vact.path("maxScore").decimalValue()).isEqualByComparingTo("300");
         assertThat(vact.path("referenceMax").decimalValue()).isEqualByComparingTo("300");
         JsonNode vactEdited = patchExam(vact, "{\"maxScore\":50");
         assertThat(vactEdited.path("maxScore").decimalValue()).isEqualByComparingTo("50");
         assertThat(vactEdited.path("referenceMax").decimalValue()).isEqualByComparingTo("50");
-        assertThat(pointsTotalIssues(vactEdited.path("id").asText())).isEmpty();
+        JsonNode vactIssue = pointsTotalIssue(vactEdited.path("id").asText());
+        assertThat(vactIssue.path("required").decimalValue()).isEqualByComparingTo("50");
+        assertThat(vactIssue.path("available").decimalValue()).isEqualByComparingTo("300");
 
-        // Đề LINEAR không phải IRT (HSA đổi sang LINEAR với referenceMax = maxScore = 50): đổi thang kéo
-        // referenceMax theo và bước kiểm tra thấy mốc mới trong POINTS_TOTAL_MISMATCH.
+        // Đề HSA đổi sang LINEAR với referenceMax = maxScore = 50: đổi thang kéo referenceMax theo và bước kiểm tra
+        // thấy mốc mới trong POINTS_TOTAL_MISMATCH.
         JsonNode hsa = create("{\"kind\":\"HSA\",\"scope\":\"SUBJECT\",\"subjectCode\":\"TOAN\"");
         JsonNode hsaLinear = patchExam(hsa,
                 "{\"practiceScoring\":\"LINEAR\",\"confirmScoring\":true,\"referenceMax\":50");

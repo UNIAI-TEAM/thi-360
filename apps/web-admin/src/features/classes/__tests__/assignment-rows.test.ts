@@ -17,7 +17,6 @@ function makeItem(overrides: Partial<ClassExamAssignmentItem> = {}): ClassExamAs
     },
     scope: "SUBJECT",
     attemptsGranted: 1,
-    resultView: "FULL_SOLUTION",
     autoGrantNewMembers: true,
     status: "ACTIVE",
     note: null,

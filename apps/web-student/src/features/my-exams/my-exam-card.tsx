@@ -188,7 +188,7 @@ export function MyExamCard({
   const historyQuery = new URLSearchParams(card.examId ? { examId: card.examId } : { q: card.name });
 
   return (
-    <article className="flex min-w-0 flex-col overflow-clip rounded-xl border border-border bg-surface shadow-xs transition-[box-shadow,border-color] duration-150 ease-out hover:border-border-strong hover:shadow-lg motion-reduce:transition-none">
+    <article className="flex min-w-0 flex-col overflow-clip rounded-xl border border-border bg-surface shadow-xs transition-[transform,box-shadow,border-color] duration-(--duration-fast) ease-(--ease-out) hover:-translate-y-0.5 hover:border-border-strong hover:shadow-md motion-reduce:transition-none motion-reduce:hover:translate-y-0">
       <div className="relative">
         <ExamCover card={card} />
         <StatusChip

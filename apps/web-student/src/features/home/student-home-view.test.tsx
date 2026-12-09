@@ -1,6 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { StudentWorkspaceShell } from "@/components/student-workspace-shell";
 import type { MyExamsResponse } from "@/features/my-exams/api";
 import { renderWithProviders } from "@/test/render";
 import { StudentHomeView } from "./student-home-view";
@@ -27,8 +28,11 @@ const ADMIN = {
 
 describe("StudentHomeView", () => {
   it("hiện trạng thái tải, lỗi phiên, thử lại, Bài thi của tôi rỗng và thanh đầu trang học viên", async () => {
+    const pendingSession = () => new Promise<typeof STUDENT>(() => {});
     const loadingView = renderWithProviders(
-      <StudentHomeView loadCurrentSession={() => new Promise(() => {})} loadMyExams={async () => ({ items: [] })} />,
+      <StudentWorkspaceShell loadCurrentSession={pendingSession}>
+        <StudentHomeView loadCurrentSession={pendingSession} loadMyExams={async () => ({ items: [] })} />
+      </StudentWorkspaceShell>,
     );
     expect(screen.getByRole("status", { name: "Đang tải" })).toBeInTheDocument();
     const placeholder = screen.getByTestId("user-menu-placeholder");
@@ -39,7 +43,11 @@ describe("StudentHomeView", () => {
 
     const failSession = vi.fn().mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce(STUDENT);
     const loadExams = vi.fn<() => Promise<MyExamsResponse>>().mockResolvedValue({ items: [] });
-    renderWithProviders(<StudentHomeView loadCurrentSession={failSession} loadMyExams={loadExams} />);
+    renderWithProviders(
+      <StudentWorkspaceShell loadCurrentSession={failSession}>
+        <StudentHomeView loadCurrentSession={failSession} loadMyExams={loadExams} />
+      </StudentWorkspaceShell>,
+    );
 
     expect(await screen.findByRole("heading", { level: 1, name: "Không tải được trang" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Thử lại" }));
@@ -78,7 +86,12 @@ describe("StudentHomeView", () => {
 
   it("tài khoản quản trị (access = MANAGE): hiện thông báo dẫn về trang quản trị, không gọi GET /me/exams và menu có Trang quản trị", async () => {
     const loadExams = vi.fn();
-    renderWithProviders(<StudentHomeView loadCurrentSession={async () => ADMIN} loadMyExams={loadExams} />);
+    const loadAdmin = async () => ADMIN;
+    renderWithProviders(
+      <StudentWorkspaceShell loadCurrentSession={loadAdmin}>
+        <StudentHomeView loadCurrentSession={loadAdmin} loadMyExams={loadExams} />
+      </StudentWorkspaceShell>,
+    );
 
     expect(await screen.findByRole("heading", { level: 1, name: "Tài khoản quản trị" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Mở trang quản trị" })).toHaveAttribute("href", "http://localhost:3001");

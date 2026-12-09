@@ -5,9 +5,8 @@ import XCTest
 
 @MainActor
 final class ReviewVisibilityTests: XCTestCase {
-    private func makeMutatedPayload(resultView: String) throws -> ReviewWirePayload {
+    private func makeMutatedPayload() throws -> ReviewWirePayload {
         try ResultTestFixtures.decodeReviewPayload(variant: "full-solution") { root in
-            root["resultView"] = resultView
             let part: [String: Any] = [
                 "partId": "p-vis",
                 "partCode": "P-VIS",
@@ -187,45 +186,99 @@ final class ReviewVisibilityTests: XCTestCase {
         return vm
     }
 
-    func testScoreAndAnswersStripsSolutionCommentAndCriteriaInMapperAndView() throws {
-        let payload = try makeMutatedPayload(resultView: "SCORE_AND_ANSWERS")
-        let model = ReviewMapper.map(payload)
-
-        for group in model.groups {
-            XCTAssertNil(group.mode.reviewData?.solutionHtml)
-            XCTAssertNil(group.mode.reviewData?.essay?.comment)
-            XCTAssertTrue(group.essayCriteria.isEmpty)
-            for child in (group.mode.reviewData?.children ?? [:]).values {
-                XCTAssertNil(child.solutionHtml)
-                XCTAssertNil(child.essay?.comment)
-            }
+    func testLegacyScoreReviewRendersAnswersSolutionsAndBannersAcrossThreeR13States() throws {
+        func correctOptionId(in group: ReviewGroup) -> String? {
+            guard case let .singleChoice(_, _, _, _, _, options) = group.item else { return nil }
+            return options.first(where: { $0.correct == true })?.id
         }
 
-        let vm = try makeViewModel(model: model)
-        let (window, _, rSink, qSink) = ResultViewTestHelper.host(
+        let scoredPayload = try ResultTestFixtures.decodeLegacyScoreReviewPayload(variant: "legacy-score-scored")
+        let scoredModel = ReviewMapper.map(scoredPayload)
+        XCTAssertEqual(scoredModel.groups.count, 2)
+        let scoredMcq = scoredModel.groups[0]
+        let scoredEssay = scoredModel.groups[1]
+        let scoredCorrectOption = try XCTUnwrap(correctOptionId(in: scoredMcq))
+        let scoredVM = try makeViewModel(model: scoredModel)
+        let (winScored, _, rScored, qScored) = ResultViewTestHelper.host(
             ReviewView(
-                viewModel: vm,
+                viewModel: scoredVM,
                 locale: .vi,
                 onBackToResult: {},
                 onGoMyExams: {},
                 onGoHistory: {},
                 autoLoadOnAppear: false
             ),
-            size: CGSize(width: 420, height: 3200),
+            size: CGSize(width: 420, height: 2200),
             settleSeconds: 0.14
         )
-        defer { window.isHidden = true }
+        defer { winScored.isHidden = true }
 
-        XCTAssertEqual(qSink.nodes["question.q-with-sol.option.o2.correctTag"]?.label, "Đáp án đúng")
-        XCTAssertEqual(qSink.nodes["question.q-with-sol.outcomeChip"]?.label, "Sai")
-        XCTAssertNil(qSink.nodes["question.review.solutionBlock"])
-        XCTAssertNil(qSink.nodes["question.essay-graded.graderComment"])
-        XCTAssertNil(rSink.nodes["review.essayCriteria.essay-graded.title"])
-        XCTAssertNil(rSink.nodes["review.essayCriteria.set-essay-child.title"])
+        XCTAssertNil(rScored.nodes["review.banner.pendingReview"])
+        XCTAssertEqual(qScored.nodes["question.\(scoredMcq.id).option.\(scoredCorrectOption).correctTag"]?.label, "Đáp án đúng")
+        XCTAssertEqual(qScored.nodes["question.review.solutionBlock"]?.label, "Lời giải")
+        let scoredComment = try XCTUnwrap(qScored.nodes["question.\(scoredEssay.id).graderComment"]?.label)
+        XCTAssertTrue(scoredComment.contains("Nhận xét của người chấm"))
+
+        let pendingPayload = try ResultTestFixtures.decodeLegacyScoreReviewPayload(variant: "legacy-score-pending-review")
+        let pendingModel = ReviewMapper.map(pendingPayload)
+        XCTAssertEqual(pendingModel.groups.count, 1)
+        let pendingMcq = pendingModel.groups[0]
+        let pendingCorrectOption = try XCTUnwrap(correctOptionId(in: pendingMcq))
+        let pendingVM = try makeViewModel(model: pendingModel)
+        let (winPending, _, rPending, qPending) = ResultViewTestHelper.host(
+            ReviewView(
+                viewModel: pendingVM,
+                locale: .vi,
+                onBackToResult: {},
+                onGoMyExams: {},
+                onGoHistory: {},
+                autoLoadOnAppear: false
+            ),
+            size: CGSize(width: 420, height: 1800),
+            settleSeconds: 0.14
+        )
+        defer { winPending.isHidden = true }
+
+        XCTAssertEqual(
+            rPending.nodes["review.banner.pendingReview"]?.label,
+            ResultStrings.text("review.pendingBanner", locale: .vi)
+        )
+        XCTAssertEqual(qPending.nodes["question.\(pendingMcq.id).option.\(pendingCorrectOption).correctTag"]?.label, "Đáp án đúng")
+        XCTAssertEqual(qPending.nodes["question.review.solutionBlock"]?.label, "Lời giải")
+
+        let regradingPayload = try ResultTestFixtures.decodeLegacyScoreReviewPayload(variant: "legacy-score-regrading")
+        let regradingModel = ReviewMapper.map(regradingPayload)
+        XCTAssertEqual(regradingModel.groups.count, 2)
+        let regradingMcq = regradingModel.groups[0]
+        let regradingEssay = regradingModel.groups[1]
+        let regradingCorrectOption = try XCTUnwrap(correctOptionId(in: regradingMcq))
+        let regradingVM = try makeViewModel(model: regradingModel)
+        let (winRegrading, _, rRegrading, qRegrading) = ResultViewTestHelper.host(
+            ReviewView(
+                viewModel: regradingVM,
+                locale: .vi,
+                onBackToResult: {},
+                onGoMyExams: {},
+                onGoHistory: {},
+                autoLoadOnAppear: false
+            ),
+            size: CGSize(width: 420, height: 2200),
+            settleSeconds: 0.14
+        )
+        defer { winRegrading.isHidden = true }
+
+        XCTAssertEqual(
+            rRegrading.nodes["review.banner.pendingReview"]?.label,
+            ResultStrings.text("review.pendingBanner", locale: .vi)
+        )
+        XCTAssertEqual(qRegrading.nodes["question.\(regradingMcq.id).option.\(regradingCorrectOption).correctTag"]?.label, "Đáp án đúng")
+        XCTAssertEqual(qRegrading.nodes["question.review.solutionBlock"]?.label, "Lời giải")
+        let regradingComment = try XCTUnwrap(qRegrading.nodes["question.\(regradingEssay.id).graderComment"]?.label)
+        XCTAssertTrue(regradingComment.contains("Nhận xét của người chấm"))
     }
 
-    func testFullSolutionShowsSolutionCommentCriteriaFallbacksAndHidesBlankEssayFeedback() throws {
-        let payload = try makeMutatedPayload(resultView: "FULL_SOLUTION")
+    func testReviewShowsSolutionCommentCriteriaFallbacksAndHidesBlankEssayFeedback() throws {
+        let payload = try makeMutatedPayload()
         let model = ReviewMapper.map(payload)
 
         let qWithSol = try XCTUnwrap(model.groups.first(where: { $0.id == "q-with-sol" }))

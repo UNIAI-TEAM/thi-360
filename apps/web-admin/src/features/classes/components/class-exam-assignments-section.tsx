@@ -8,8 +8,10 @@ import {
   Checkbox,
   Chip,
   cn,
+  CollapsibleChevron,
   ConfirmDialog,
   EmptyState,
+  ExpandablePanel,
   focusRing,
   Label,
   ListCard,
@@ -21,7 +23,7 @@ import {
   type TableCards,
 } from "@thi360/ui";
 import { pickName } from "@thi360/web-kit/i18n";
-import { ChevronRight, ClipboardList, Plus, RotateCcw } from "lucide-react";
+import { ClipboardList, Plus, RotateCcw } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { Can } from "@/features/session/can";
@@ -82,13 +84,7 @@ function BundleExamCell({ entry, kindLabel }: { entry: BundleAssignmentRow; kind
           focusRing,
         )}
       >
-        <ChevronRight
-          aria-hidden
-          className={cn(
-            "size-4 transition-transform duration-150 motion-reduce:transition-none",
-            isExpanded && "rotate-90",
-          )}
-        />
+        <CollapsibleChevron open={isExpanded} direction="right" className="size-4" />
       </button>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -396,16 +392,6 @@ export function ClassExamAssignmentsSection({
     },
   });
 
-  const formatResultView = useCallback(
-    (view: string) => {
-      if (view === "SCORE" || view === "SCORE_AND_ANSWERS" || view === "FULL_SOLUTION") {
-        return t(`examAssignments.resultViews.${view}`);
-      }
-      return view;
-    },
-    [t],
-  );
-
   const renderStatusChip = useCallback(
     (row: ClassAssignmentDisplayRow) => {
       if (row.kind === "EXAM") {
@@ -554,16 +540,6 @@ export function ClassExamAssignmentsSection({
         },
       },
       {
-        id: "resultView",
-        header: t("examAssignments.tableResultView"),
-        enableSorting: false,
-        cell: ({ row }) => {
-          const view =
-            row.original.kind === "EXAM" ? row.original.item.resultView : row.original.resultView;
-          return <span className="text-text-secondary">{formatResultView(view)}</span>;
-        },
-      },
-      {
         id: "usage",
         header: t("examAssignments.tableUsage"),
         enableSorting: false,
@@ -643,7 +619,7 @@ export function ClassExamAssignmentsSection({
           ]
         : []),
     ],
-    [t, locale, canModify, isActive, formatResultView, renderStatusChip],
+    [t, locale, canModify, isActive, renderStatusChip],
   );
 
   const cards = useMemo<TableCards<ClassAssignmentDisplayRow>>(
@@ -682,10 +658,6 @@ export function ClassExamAssignmentsSection({
                 {
                   label: t("examAssignments.tableAttempts"),
                   value: String(item.attemptsGranted),
-                },
-                {
-                  label: t("examAssignments.tableResultView"),
-                  value: formatResultView(item.resultView),
                 },
                 {
                   label: t("examAssignments.tableUsage"),
@@ -736,10 +708,6 @@ export function ClassExamAssignmentsSection({
                 value: `${entry.attemptsGranted} (${t("examAssignments.attemptsPerExamHint")})`,
               },
               {
-                label: t("examAssignments.tableResultView"),
-                value: formatResultView(entry.resultView),
-              },
-              {
                 label: t("examAssignments.tableUsage"),
                 value: t("examAssignments.usageSummary", {
                   members: entry.grantedMembersCount,
@@ -760,20 +728,16 @@ export function ClassExamAssignmentsSection({
                   focusRing,
                 )}
               >
-                <ChevronRight
-                  aria-hidden
-                  className={cn(
-                    "size-3.5 transition-transform duration-150 motion-reduce:transition-none",
-                    isExpanded && "rotate-90",
-                  )}
-                />
+                <CollapsibleChevron open={isExpanded} direction="right" className="size-3.5" />
                 <span>
                   {isExpanded
                     ? t("examAssignments.collapseBundleLabel")
                     : t("examAssignments.expandBundleLabel", { count: entry.examCount })}
                 </span>
               </button>
-              {isExpanded && renderBundleChildrenList(entry, cardListId, false)}
+              <ExpandablePanel open={isExpanded} keepMounted={false}>
+                {() => renderBundleChildrenList(entry, cardListId, false)}
+              </ExpandablePanel>
             </div>
           </ListCard>
         );
@@ -791,7 +755,6 @@ export function ClassExamAssignmentsSection({
       canModify,
       expandedKeys,
       toggleExpanded,
-      formatResultView,
       renderStatusChip,
       renderBundleChildrenList,
     ],
@@ -808,7 +771,7 @@ export function ClassExamAssignmentsSection({
       if (entry.kind !== "BUNDLE" || !expandedKeys.has(entry.rowKey)) {
         return null;
       }
-      return renderBundleChildrenList(entry, `bundle-items-${entry.rowKey}`, true);
+      return <div className="admin-subrow-in">{renderBundleChildrenList(entry, `bundle-items-${entry.rowKey}`, true)}</div>;
     },
     [expandedKeys, renderBundleChildrenList],
   );

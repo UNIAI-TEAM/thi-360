@@ -35,9 +35,7 @@ interface ListingWire {
   audience?: string | null;
   benefitAiExplanation?: boolean;
   benefitStrengthWeakness?: boolean;
-  benefitPractice?: boolean;
   benefitNote?: string | null;
-  resultView?: string;
   checkIssues?: Array<{ code: string; severity: string }>;
 }
 
@@ -68,9 +66,7 @@ async function putListing(api: AdminApi, id: string, patch: Partial<ListingWire>
       audience: current.audience ?? undefined,
       benefitAiExplanation: current.benefitAiExplanation,
       benefitStrengthWeakness: current.benefitStrengthWeakness,
-      benefitPractice: current.benefitPractice,
       benefitNote: current.benefitNote ?? undefined,
-      resultView: current.resultView,
       description: current.description ?? undefined,
       listPriceVnd: current.listPriceVnd ?? undefined,
       attemptsGranted: current.attemptsGranted ?? undefined,
@@ -166,15 +162,14 @@ test.describe("FA-1: tab Thông tin bán", () => {
     await descriptionBox(page).fill(`Mô tả của bài ${TAG}`);
     await priceBox(page).fill("249000");
     await attemptsBox(page).fill("3");
-    await page.getByRole("checkbox", { name: /Ôn luyện bổ sung/ }).check();
-    await page.getByRole("radio", { name: /Điểm, đáp án và lời giải/ }).check();
+    await page.getByRole("checkbox", { name: /Giải thích bằng AI/ }).check();
 
     const [response] = await Promise.all([page.waitForResponse(isListingPut(id)), saveButton(page).click()]);
     expect(response.status(), await response.text()).toBe(200);
     expect((response.request().postDataJSON() as { expectedRevision: number }).expectedRevision).toBe(before.revision);
     const saved = (await response.json()) as ListingWire;
     expect(saved.revision).toBeGreaterThan(before.revision);
-    expect(saved).toMatchObject({ listPriceVnd: 249000, attemptsGranted: 3, benefitPractice: true, resultView: "FULL_SOLUTION" });
+    expect(saved).toMatchObject({ listPriceVnd: 249000, attemptsGranted: 3, benefitAiExplanation: true });
     await expect(page.locator("[data-sonner-toast]").getByText("Đã lưu thông tin bán.")).toBeVisible();
 
     // Mở lại tab Thông tin bán: giá trị đã lưu hiện lại; lưu tiếp dùng revision mới.
@@ -328,12 +323,18 @@ test.describe("FA-1: tab Thông tin bán", () => {
       await expect(menu.getByText("Học viên", { exact: true })).toHaveCount(0);
 
       await page.goto(`${ADMIN_URL}/exams/${examId}/listing`);
-      await expect(listingForm(page)).toBeVisible();
+      const form = listingForm(page);
+      await expect(form).toBeVisible();
       await expect(priceBox(page)).toBeDisabled();
       await expect(attemptsBox(page)).toBeDisabled();
       await expect(descriptionBox(page)).toBeDisabled();
-      await expect(page.getByRole("checkbox").first()).toBeDisabled();
-      await expect(page.getByRole("radio").first()).toBeDisabled();
+      await expect(form.getByRole("textbox", { name: "Giới hạn áp dụng của quyền lợi" })).toBeDisabled();
+      const checkboxes = form.getByRole("checkbox");
+      await expect(checkboxes).toHaveCount(2);
+      for (let i = 0; i < 2; i += 1) {
+        await expect(checkboxes.nth(i)).toBeDisabled();
+      }
+      await expect(form.getByRole("radio")).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Lưu nháp và thoát", exact: true })).toHaveCount(0);
       await expect(page.getByText("Đổi ảnh")).toHaveCount(0);
       await expect(page.getByText("Chọn ảnh")).toHaveCount(0);

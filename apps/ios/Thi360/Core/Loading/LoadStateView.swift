@@ -12,6 +12,7 @@ struct LoadStateView<T, Content: View, EmptyContent: View, CustomErrorContent: V
     @ViewBuilder let customError: (LoadFailureKind, Int?) -> CustomErrorContent
 
     @Environment(\.brandPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var stateDerivedBlockedUntil: Date?
     @State private var cooldownTick: Int = 0
 
@@ -61,12 +62,22 @@ struct LoadStateView<T, Content: View, EmptyContent: View, CustomErrorContent: V
         return clock.now < deadline
     }
 
+    private var statePhaseKey: Int {
+        switch state {
+        case .loading: 0
+        case .loaded: 1
+        case .empty: 2
+        case .failed: 3
+        }
+    }
+
     var body: some View {
         let _ = cooldownTick
         Group {
             switch state {
             case .loading:
                 loadingView
+                    .transition(Motion.contentReplaceTransition)
 
             case let .loaded(value, stale):
                 VStack(spacing: 0) {
@@ -78,42 +89,53 @@ struct LoadStateView<T, Content: View, EmptyContent: View, CustomErrorContent: V
                         )
                         .padding(.horizontal, 16)
                         .padding(.top, 12)
+                        .transition(Motion.bannerTransition(edge: .top, reduceMotion: reduceMotion))
                     }
                     content(value)
                 }
+                .animation(
+                    Motion.presenceAnimation(isPresented: stale, reduceMotion: reduceMotion),
+                    value: stale
+                )
+                .transition(Motion.contentReplaceTransition)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("loadState.loaded")
 
             case .empty:
                 empty()
+                    .transition(Motion.contentReplaceTransition)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("loadState.empty")
 
             case let .failed(kind, canRetry, retryAfter):
-                switch kind {
-                case .offline:
-                    failureCard(
-                        symbolName: "wifi.slash",
-                        title: AppStrings.common("common.offline.title", locale: locale),
-                        description: AppStrings.common("common.offline.description", locale: locale),
-                        canRetry: canRetry,
-                        identifier: "loadState.failed.offline"
-                    )
-                case .server:
-                    failureCard(
-                        symbolName: "exclamationmark.triangle",
-                        title: AppStrings.common("errorPage.title", locale: locale),
-                        description: AppStrings.common("errorPage.description", locale: locale),
-                        canRetry: canRetry,
-                        identifier: "loadState.failed.server"
-                    )
-                case .notFound, .gone, .forbidden, .conflict:
-                    customError(kind, retryAfter)
-                        .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("loadState.failed.custom")
+                Group {
+                    switch kind {
+                    case .offline:
+                        failureCard(
+                            symbolName: "wifi.slash",
+                            title: AppStrings.common("common.offline.title", locale: locale),
+                            description: AppStrings.common("common.offline.description", locale: locale),
+                            canRetry: canRetry,
+                            identifier: "loadState.failed.offline"
+                        )
+                    case .server:
+                        failureCard(
+                            symbolName: "exclamationmark.triangle",
+                            title: AppStrings.common("errorPage.title", locale: locale),
+                            description: AppStrings.common("errorPage.description", locale: locale),
+                            canRetry: canRetry,
+                            identifier: "loadState.failed.server"
+                        )
+                    case .notFound, .gone, .forbidden, .conflict:
+                        customError(kind, retryAfter)
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier("loadState.failed.custom")
+                    }
                 }
+                .transition(Motion.contentReplaceTransition)
             }
         }
+        .animation(Motion.fast, value: statePhaseKey)
         .onChange(of: failedRetryAfterSeconds) { _, newSeconds in
             if retryBlockedUntil == nil, let newSeconds, newSeconds > 0 {
                 stateDerivedBlockedUntil = clock.now.addingTimeInterval(TimeInterval(newSeconds))
@@ -197,7 +219,7 @@ struct LoadStateView<T, Content: View, EmptyContent: View, CustomErrorContent: V
                         )
                         .contentShape(Capsule(style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScale)
                 .disabled(isRetryBlocked)
                 .accessibilityIdentifier("loadState.retryButton")
             }

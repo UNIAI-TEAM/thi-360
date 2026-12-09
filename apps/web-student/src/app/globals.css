@@ -53,3 +53,93 @@ body {
     cursor: pointer;
   }
 }
+
+/*
+ * Lớp chuyển động riêng của web học viên (UNI-3092, quy chuẩn số ở docs/specs/2026-12-09-chuyen-dong.md).
+ * Hiệu ứng dùng chung (`animate-content-in`, `<details>`, `ExpandablePanel`…) nằm ở `packages/ui`.
+ */
+@keyframes student-expand-in {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  to {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+}
+
+@keyframes student-bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes student-success-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.student-list-item {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+
+.student-list-item > * {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.student-list-item[data-removing="true"] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.student-score-countup {
+  position: relative;
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .student-list-item {
+    animation: student-expand-in var(--duration-spring-smooth) var(--ease-spring-smooth) backwards;
+    transition:
+      grid-template-rows var(--duration-fast) var(--ease-in),
+      opacity var(--duration-fast) var(--ease-in);
+  }
+
+  .student-list-item[data-removing="true"] {
+    animation: none;
+  }
+
+  .student-progress-bar {
+    transform-origin: left center;
+    animation: student-bar-grow var(--duration-spring-smooth) var(--ease-spring-smooth) backwards;
+    transition: width var(--duration-spring-smooth) var(--ease-spring-smooth);
+  }
+
+  .student-success-pop {
+    animation: student-success-pop var(--duration-spring-bouncy) var(--ease-spring-bouncy) backwards;
+  }
+
+  .student-score-countup[data-counting="true"] > .student-score-final {
+    opacity: 0;
+  }
+
+  .student-score-countup[data-counting="true"]::after {
+    content: attr(data-score-frame) / "";
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    color: inherit;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+}

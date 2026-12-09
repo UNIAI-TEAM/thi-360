@@ -78,7 +78,6 @@ export function toContentReference(response: ReferenceResponse): ContentReferenc
     subjects: response.subjects,
     grades: response.grades,
     difficulties: response.difficulties,
-    taskTypes: response.taskTypes,
     questionTypes: toQuestionTypes(response.questionTypes),
     tags: response.tags,
     examKinds: response.examKinds.map(toExamKind),

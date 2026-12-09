@@ -195,7 +195,7 @@ public class QuestionService {
 
     /** Catalog references already validated from one batch snapshot for an import transaction. */
     record ImportClassification(UUID subjectItemId, UUID gradeItemId, UUID levelItemId,
-            UUID taskTypeItemId, List<vn.unicom.thi360.questionbank.api.KnowledgeRef> knowledge,
+            List<vn.unicom.thi360.questionbank.api.KnowledgeRef> knowledge,
             List<UUID> tagItemIds) {}
 
     /**
@@ -216,7 +216,7 @@ public class QuestionService {
             throw new BusinessRuleException("IMPORT_SOURCE_TYPE_MISMATCH");
         }
         ResolvedClassification classification = new ResolvedClassification(resolved.subjectItemId(),
-                resolved.gradeItemId(), resolved.levelItemId(), resolved.taskTypeItemId(), null);
+                resolved.gradeItemId(), resolved.levelItemId(), null);
         List<KnowledgeResolved> knowledge = resolved.knowledge().stream()
                 .map(ref -> new KnowledgeResolved(ref.nodeId(), ref.primary())).toList();
         applySaveResolved(question, request, now, actorId, classification, knowledge,
@@ -228,7 +228,7 @@ public class QuestionService {
     private static SaveQuestionRequest toSaveRequest(UpdateQuestionRequest request) {
         return new SaveQuestionRequest(
                 request.type(), request.subjectCode(), request.gradeCode(), request.difficultyCode(),
-                request.taskTypeCode(), request.competencyCode(), request.points(),
+                request.competencyCode(), request.points(),
                 request.knowledge(), request.tagCodes(), request.content(), request.solution(),
                 request.commonMistakes(), request.attachmentIds(), request.body(), request.sourceCode());
     }
@@ -295,7 +295,7 @@ public class QuestionService {
 
         QuestionSnapshot snapshot = new QuestionSnapshot(
                 classification.subjectItemId(), classification.gradeItemId(),
-                classification.levelItemId(), classification.taskTypeItemId(),
+                classification.levelItemId(),
                 classification.competencyItemId(), input.points(),
                 toSnapshotKnowledge(knowledge), tagItemIds,
                 sanitized.content(), sanitized.solution(), sanitized.commonMistakes(),
@@ -560,10 +560,15 @@ public class QuestionService {
                 null, null, now, actorId);
         QuestionSnapshot copySnapshot = new QuestionSnapshot(
                 snapshot.subjectItemId(), snapshot.gradeItemId(), snapshot.levelItemId(),
-                snapshot.taskTypeItemId(), snapshot.competencyItemId(), snapshot.points(),
+                snapshot.competencyItemId(), snapshot.points(),
                 snapshot.knowledge(), snapshot.tagItemIds(), snapshot.content(), snapshot.solution(),
                 snapshot.commonMistakes(), snapshot.attachmentIds(), snapshot.body(), null);
         if (snapshot.body() instanceof QuestionBody.QuestionSetBody setBody) {
+            boolean hasDisallowedChild = setBody.children().stream()
+                    .anyMatch(child -> child.type() == null || !child.type().isAllowedAsSetChild());
+            if (hasDisallowedChild) {
+                throw new BusinessRuleException("QUESTION_CHILD_TYPE_NOT_ALLOWED");
+            }
             List<QuestionBody.ChildQuestion> copyChildren = new ArrayList<>(setBody.children().size());
             for (QuestionBody.ChildQuestion child : setBody.children()) {
                 copyChildren.add(new QuestionBody.ChildQuestion(
@@ -573,7 +578,7 @@ public class QuestionService {
             }
             copySnapshot = new QuestionSnapshot(
                     snapshot.subjectItemId(), snapshot.gradeItemId(), snapshot.levelItemId(),
-                    snapshot.taskTypeItemId(), snapshot.competencyItemId(), snapshot.points(),
+                    snapshot.competencyItemId(), snapshot.points(),
                     snapshot.knowledge(), snapshot.tagItemIds(), snapshot.content(),
                     snapshot.solution(), snapshot.commonMistakes(), snapshot.attachmentIds(),
                     new QuestionBody.QuestionSetBody(QuestionType.QUESTION_SET,
@@ -817,7 +822,7 @@ public class QuestionService {
                     : child.knowledgeItemIds();
             QuestionSnapshot childSnapshot = new QuestionSnapshot(
                     parentClassification.subjectItemId(), effectiveGrade, effectiveLevel,
-                    parentClassification.taskTypeItemId(), parentClassification.competencyItemId(),
+                    parentClassification.competencyItemId(),
                     child.points() != null ? child.points() : BigDecimal.ONE,
                     effectiveKnowledge.stream()
                             .map(k -> new QuestionSnapshot.KnowledgeRef(k, false)).toList(),
@@ -884,7 +889,7 @@ public class QuestionService {
             QuestionSnapshot childSnapshot = new QuestionSnapshot(
                     parentSnapshot.subjectItemId(),
                     effectiveGrade, effectiveLevel,
-                    parentSnapshot.taskTypeItemId(), parentSnapshot.competencyItemId(),
+                    parentSnapshot.competencyItemId(),
                     child.points() != null ? child.points() : BigDecimal.ONE,
                     effectiveKnowledge.stream()
                             .map(k -> new QuestionSnapshot.KnowledgeRef(k, false)).toList(),
@@ -958,7 +963,7 @@ public class QuestionService {
                 : child.knowledgeItemIds();
         return new QuestionSnapshot(
                 parent.subjectItemId(), grade, level,
-                parent.taskTypeItemId(), parent.competencyItemId(),
+                parent.competencyItemId(),
                 child.points() != null ? child.points() : BigDecimal.ONE,
                 knowledgeIds.stream().map(k -> new QuestionSnapshot.KnowledgeRef(k, false)).toList(),
                 List.of(), child.content(), child.solution(), List.of(), List.of(), child.body(), null);
@@ -1110,14 +1115,13 @@ public class QuestionService {
 
     private record ResolvedClassification(
             UUID subjectItemId, UUID gradeItemId, UUID levelItemId,
-            UUID taskTypeItemId, UUID competencyItemId) {}
+            UUID competencyItemId) {}
 
     private ResolvedClassification resolveClassification(SaveQuestionRequest request) {
         return new ResolvedClassification(
                 resolveItemId("SUBJECT", request == null ? null : request.subjectCode(), "subjectCode"),
                 resolveItemId("GRADE", request == null ? null : request.gradeCode(), "gradeCode"),
                 resolveItemId("QUESTION_LEVEL", request == null ? null : request.difficultyCode(), "difficultyCode"),
-                resolveItemId("TASK_TYPE", request == null ? null : request.taskTypeCode(), "taskTypeCode"),
                 resolveItemId("COMPETENCY", request == null ? null : request.competencyCode(), "competencyCode"));
     }
 
@@ -1362,7 +1366,6 @@ public class QuestionService {
         question.setSubjectItemId(snapshot.subjectItemId());
         question.setGradeItemId(snapshot.gradeItemId());
         question.setLevelItemId(snapshot.levelItemId());
-        question.setTaskTypeItemId(snapshot.taskTypeItemId());
         question.setCompetencyItemId(snapshot.competencyItemId());
         question.setPoints(snapshot.points());
         question.setContentText(
@@ -1480,7 +1483,6 @@ public class QuestionService {
         state.put("subjectItemId", snapshot == null ? question.getSubjectItemId() : snapshot.subjectItemId());
         state.put("gradeItemId", snapshot == null ? question.getGradeItemId() : snapshot.gradeItemId());
         state.put("levelItemId", snapshot == null ? question.getLevelItemId() : snapshot.levelItemId());
-        state.put("taskTypeItemId", snapshot == null ? question.getTaskTypeItemId() : snapshot.taskTypeItemId());
         state.put("competencyItemId", snapshot == null ? question.getCompetencyItemId() : snapshot.competencyItemId());
         state.put("points", snapshot == null ? question.getPoints() : snapshot.points());
         state.put("sourceCode", snapshot == null ? question.getSourceCode() : snapshot.sourceCode());

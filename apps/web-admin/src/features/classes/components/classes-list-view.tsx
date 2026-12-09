@@ -110,7 +110,7 @@ export function ClassesListView({ deps, listActiveUsers }: ClassesListViewProps)
   );
 }
 
-function ClassesListSkeleton() {
+export function ClassesListSkeleton() {
   const common = useTranslations("common");
   return (
     <div role="status" aria-label={common("loading")} className="flex flex-col gap-4">

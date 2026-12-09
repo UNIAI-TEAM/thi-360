@@ -29,7 +29,6 @@ vi.mock(import("@/features/content/api"), async (importOriginal) => {
 const NEW_CODES = [
   "AUDIO_SHORTAGE",
   "POINTS_SHORTAGE",
-  "OMITTED_BLOCK_LOCKED",
   "SCALE_INCLUDES_EXCLUDED_PART",
   "DISPLAY_SEGMENT_MISMATCH",
 ] as const satisfies readonly CheckIssueCode[];
@@ -80,7 +79,7 @@ const SEGMENT_EXAM = {
 } as unknown as Parameters<typeof useIssueText>[0];
 
 describe("mã kiểm tra mới có câu chữ vi và en", () => {
-  it("web biết cả năm mã, mỗi mã một lần, và giữ nguyên khi đọc từ máy chủ", async () => {
+  it("web biết cả bốn mã, mỗi mã một lần, và giữ nguyên khi đọc từ máy chủ", async () => {
     expect(new Set(NEW_CODES).size).toBe(NEW_CODES.length);
     for (const code of NEW_CODES) expect(mapIssue({ code }).code).toBe(code);
     const issues = NEW_CODES.map((code) => ({ code, severity: "ERROR", group: "SOURCE" }));
@@ -141,9 +140,6 @@ describe("mã kiểm tra mới có câu chữ vi và en", () => {
         SEGMENT_EXAM,
       ),
     ).toBe("Phần Tiếng Anh: phân đoạn Phần II có 10 điểm trong khi khai báo 12,5 điểm.");
-    expect(await textOf(issueOf({ code: "OMITTED_BLOCK_LOCKED", group: "STRUCTURE" }))).toBe(
-      "Khối Toán · Dong 2: nhóm đã lược của mẫu chưa có trong V1 nên không bật lại được. Hãy tắt nhóm này.",
-    );
     expect(
       await textOf(issueOf({ code: "SCALE_INCLUDES_EXCLUDED_PART", group: "POINTS", blockName: null, partName: "Viet", required: 150, available: 120, excludedPoints: 30 })),
     ).toBe("Thang đang là 150, tổng điểm của bài là 120. Chênh 30 điểm, đúng bằng điểm của phần đã lược Viet. Đặt thang 120.");
@@ -210,9 +206,6 @@ describe("mã kiểm tra mới có câu chữ vi và en", () => {
         } as unknown as Parameters<typeof useIssueText>[0],
       ),
     ).toBe("English: segment Part II has 3 commands while 4 are declared.");
-    expect(await textOf(issueOf({ code: "OMITTED_BLOCK_LOCKED" }), "en")).toBe(
-      "Block Mathematics · Dong 2: a group omitted by the template is not in V1 and cannot be turned back on. Turn this group off.",
-    );
     expect(
       await textOf(issueOf({ code: "SCALE_INCLUDES_EXCLUDED_PART", blockName: null, partName: "Writing", required: 150, available: 120, excludedPoints: 30 }), "en"),
     ).toBe(
@@ -252,7 +245,6 @@ describe("bấm vào lỗi của mã mới dẫn tới đúng dòng ở bước 
     });
     const issues = [
       wireIssue("AUDIO_SHORTAGE", { group: "SOURCE", partId: "part-1", sectionId: "sec-1", blockId: "blk-1", blockName: "Choice", required: 3, available: 2 }),
-      wireIssue("OMITTED_BLOCK_LOCKED", { partId: "part-1", sectionId: "sec-1", blockId: "blk-1", blockName: "Choice" }),
       wireIssue("SCALE_INCLUDES_EXCLUDED_PART", { group: "POINTS", partId: "part-1", partName: "Viet", subjectCode: undefined, required: 150, available: 120, excludedPoints: 30 }),
       wireIssue("DISPLAY_SEGMENT_MISMATCH", { group: "DISPLAY", partName: "Tiếng Anh", subjectCode: undefined, segmentCode: "P1", dimension: "COMMANDS", required: 4, available: 3, location: { partId: "part-1" } }),
     ];
@@ -270,7 +262,6 @@ describe("bấm vào lỗi của mã mới dẫn tới đúng dòng ở bước 
     expect(await errors.findByText(/nguồn có audio chưa đủ cho dòng: cần 3, hiện ghép được 2/)).toBeInTheDocument();
     const structure = `/exams/${EXAM_ID}/structure`;
     expect(errors.getByRole("link", { name: /nguồn có audio chưa đủ/ })).toHaveAttribute("href", `${structure}?section=sec-1&row=blk-1&from=review`);
-    expect(errors.getByRole("link", { name: /nhóm đã lược của mẫu/ })).toHaveAttribute("href", `${structure}?section=sec-1&row=blk-1&from=review`);
     expect(errors.getByRole("link", { name: /Thang đang là 150/ })).toHaveAttribute("href", `${structure}?part=part-1&from=review`);
     expect(errors.getByRole("link", { name: /một phân đoạn có 3 lệnh/ })).toHaveAttribute("href", `${structure}?part=part-1&from=review`);
   });

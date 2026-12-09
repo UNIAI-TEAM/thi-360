@@ -118,7 +118,6 @@ struct ReviewPaletteSummary: Equatable, Hashable, Sendable {
 struct ReviewModel: Equatable, Sendable {
     let attemptId: String
     let state: AttemptResultState?
-    let resultView: AttemptResultViewLevel
     let selectedPartCode: String?
     let parts: [ReviewPartItem]
     let groups: [ReviewGroup]

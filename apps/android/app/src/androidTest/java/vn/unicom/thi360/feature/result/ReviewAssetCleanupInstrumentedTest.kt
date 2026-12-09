@@ -127,7 +127,6 @@ class ReviewAssetCleanupInstrumentedTest {
             AttemptReviewResponse(
                 attemptId = UUID.fromString(attemptId),
                 state = AttemptReviewResponse.State.SCORED,
-                resultView = "FULL_SOLUTION",
                 parts = listOf(AttemptReviewPart(partId = partId, partCode = "P1", ord = 0, state = "CLOSED")),
                 items = listOf(
                     AttemptReviewItem(

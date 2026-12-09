@@ -303,7 +303,7 @@ public class MobileCatalogFixturesIT extends AbstractIntegrationTest {
             long listPriceVnd,
             int attemptsGranted,
             Instant publishedAt) throws Exception {
-        DetailBenefits benefits = new DetailBenefits(true, true, false, "Kèm giải thích chi tiết");
+        DetailBenefits benefits = new DetailBenefits(true, true, "Kèm giải thích chi tiết");
         ProductCard card = new ProductCard(
                 code, name, "Tóm tắt " + code, null,
                 new ExamKindRef(kindCode, "Đánh giá năng lực ĐHQGHN", "HSA"),
@@ -326,7 +326,6 @@ public class MobileCatalogFixturesIT extends AbstractIntegrationTest {
                 new DetailScoring("PER_PART", BigDecimal.valueOf(100), null, "RAW"),
                 List.of(),
                 benefits,
-                "FULL_SOLUTION",
                 "EXAM",
                 List.of());
 
@@ -361,7 +360,7 @@ public class MobileCatalogFixturesIT extends AbstractIntegrationTest {
             UUID memberExamId,
             String memberExamCode,
             Instant publishedAt) throws Exception {
-        DetailBenefits benefits = new DetailBenefits(true, true, false, "Kèm giải thích chi tiết");
+        DetailBenefits benefits = new DetailBenefits(true, true, "Kèm giải thích chi tiết");
         ProductCard card = new ProductCard(
                 code, name, "Tóm tắt bộ đề " + code, null,
                 new ExamKindRef(kindCode, "Đánh giá năng lực ĐHQGHN", "HSA"),
@@ -373,13 +372,13 @@ public class MobileCatalogFixturesIT extends AbstractIntegrationTest {
                 new LocalizedName("Toán học", "Mathematics"), "STANDARD",
                 new IntRange(50, 50), new IntRange(75, 75),
                 new DecimalRange(BigDecimal.valueOf(50), BigDecimal.valueOf(50)),
-                attemptsGranted, benefits, "FULL_SOLUTION", 1);
+                attemptsGranted, benefits, 1);
         BundleDetailItem item2 = new BundleDetailItem(
                 UUID.randomUUID(), "SUB-VAN-01", "Môn Ngữ văn", "SUBJECT", null, null,
                 new LocalizedName("Ngữ văn", "Literature"), "STANDARD",
                 new IntRange(40, 40), new IntRange(60, 60),
                 new DecimalRange(BigDecimal.valueOf(50), BigDecimal.valueOf(50)),
-                attemptsGranted, benefits, "FULL_SOLUTION", 1);
+                attemptsGranted, benefits, 1);
         ProductDetail detail = new ProductDetail(
                 code, name, "Tóm tắt bộ đề " + code, null,
                 new ExamKindRef(kindCode, "Đánh giá năng lực ĐHQGHN", "HSA"),
@@ -393,7 +392,6 @@ public class MobileCatalogFixturesIT extends AbstractIntegrationTest {
                 new DetailScoring("PER_PART", BigDecimal.valueOf(100), null, "RAW"),
                 List.of(),
                 benefits,
-                "FULL_SOLUTION",
                 "BUNDLE",
                 List.of(item1, item2));
 
@@ -425,9 +423,9 @@ public class MobileCatalogFixturesIT extends AbstractIntegrationTest {
                     (id, user_id, exam_id, exam_version_no, entitlement_id, grant_id, attempt_no,
                      exam_name, exam_kind_item_id, exam_kind_code, scope, timing, navigation_mode,
                      choices, seed, generation_token, state, regrading,
-                     started_at, result_view, practice_scoring, created_at, updated_at, version)
+                     started_at, practice_scoring, created_at, updated_at, version)
                 VALUES (?, ?, ?, 1, ?, ?, 1, ?, ?, 'HSA', 'FULL', 'PER_PART', 'SEQUENTIAL',
-                        '{}'::jsonb, 42, ?, 'IN_PROGRESS', false, ?, 'FULL_SOLUTION', 'RAW', ?, ?, 0)
+                        '{}'::jsonb, 42, ?, 'IN_PROGRESS', false, ?, 'RAW', ?, ?, 0)
                 """,
                 attemptId, userId, examId, entitlementId, grantId, examName, kindItemId, Ids.newId(),
                 Timestamp.from(startedAt), Timestamp.from(startedAt), Timestamp.from(startedAt));

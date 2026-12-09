@@ -1,9 +1,10 @@
-import type {
-  CatalogOption,
-  ContentReference,
-  KnowledgeNode,
-  KnowledgeRef,
-  QuestionType,
+import {
+  isChildQuestionType,
+  type CatalogOption,
+  type ContentReference,
+  type KnowledgeNode,
+  type KnowledgeRef,
+  type QuestionType,
 } from "@/features/content/types";
 import { isAttachableKnowledge } from "@/features/content/knowledge-tree";
 import { checkMapping } from "./mapping";
@@ -213,7 +214,6 @@ function emptyDraft(): ImportQuestionDraft {
     blanks: [],
     matching: null,
     commonMistakes: null,
-    taskTypeCode: null,
     keepOptionOrder: false,
     inputHint: null,
     gradingGuide: null,
@@ -350,9 +350,6 @@ export function validateImportRows(input: ValidateImportRowsInput): ImportRowRes
     // UNI-3061: điểm không còn thuộc câu hỏi; tệp cũ có cột Điểm vẫn nhập được, giá trị bị bỏ qua kèm cảnh báo.
     if (raw.points) add("POINTS_IGNORED", "points", { value: raw.points });
 
-    const taskType = raw.taskType ? findCatalogOption(reference.taskTypes, raw.taskType) : undefined;
-    if (raw.taskType && !taskType) add("TASK_TYPE_UNKNOWN", "taskType", { value: raw.taskType });
-    draft.taskTypeCode = taskType?.code ?? null;
     draft.commonMistakes = raw.commonMistakes || null;
 
     // Cột Lựa chọn (mỗi dòng `A. nội dung`) thay cho bốn cột phương án A, B, C, D của tệp cũ.
@@ -499,8 +496,10 @@ export function validateImportRows(input: ValidateImportRowsInput): ImportRowRes
     }
 
     const parent = parentIndexOf(index);
-    // Điền khuyết không làm câu con của Bộ câu hỏi (D19).
-    if (parent !== undefined && type === "CLOZE") add("SET_CHILD_TYPE_INVALID", "type", { value: raw.type });
+    // Câu con của Bộ câu hỏi chỉ thuộc CHILD_QUESTION_TYPES (UNI-3111 / BA 1797).
+    if (parent !== undefined && type !== null && !isChildQuestionType(type)) {
+      add("SET_CHILD_TYPE_INVALID", "type", { value: raw.type });
+    }
     if (isSetPassage && !raw.setCode) add("REQUIRED", "setCode");
     if (!isSetPassage && raw.setCode && parent === undefined) {
       add("SET_PASSAGE_MISSING", "setCode", { value: raw.setCode });

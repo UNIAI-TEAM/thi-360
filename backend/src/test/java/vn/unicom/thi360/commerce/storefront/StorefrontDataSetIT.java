@@ -190,7 +190,7 @@ class StorefrontDataSetIT extends AbstractIntegrationTest {
         }
         config.putObject("listing").put("summary", "Tom tat").put("objectives", "Muc tieu").put("audience", "Doi tuong")
                 .put("listPriceVnd", price).put("attemptsGranted", 3).put("benefitAiExplanation", true)
-                .put("benefitStrengthWeakness", false).put("benefitPractice", true).put("resultView", "SCORE_AND_ANSWERS");
+                .put("benefitStrengthWeakness", false);
         config.putArray("combinations");
         config.putArray("omittedGroups");
         return config;

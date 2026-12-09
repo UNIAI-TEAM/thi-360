@@ -221,7 +221,7 @@ class OrderRecoverIT extends AbstractIntegrationTest {
                 order.id(),
                 order.code(),
                 buyer.id(),
-                List.of(new GrantLine(exam.examId(), 1, 4, List.of("OPT-A"), Map.of(), "FULL_SOLUTION"))))
+                List.of(new GrantLine(exam.examId(), 1, 4, List.of("OPT-A"), Map.of()))))
                 .lines().getFirst();
         UUID attemptId = UUID.randomUUID();
         entitlementPort.reserve(buyer.id(), grantedLine.entitlementId(), attemptId);

@@ -131,7 +131,7 @@ class ClassAssignmentTraceIT extends AbstractIntegrationTest {
         UUID room=createClass("TRACE-"+tag,"Trace "+tag);
         addMembers(room,List.of(createStudent("tra."+tag),createStudent("trb."+tag)));
         UUID exam=serveExam("TE-"+tag,"Trace exam","PUBLISHED",false);
-        var response=assignExams(room,List.of(exam),2,"SCORE_AND_ANSWERS",true,"Trace");
+        var response=assignExams(room,List.of(exam),2,true,"Trace");
         UUID assignment=UUID.fromString(response.at("/assignments/0/id").asText());
         while(relay.relayBatch()>0) {}
         UUID event=jdbc.queryForObject("select event_id from audit.operation_transition where transition_key=?",UUID.class,"CLASS_EXAM_ASSIGNED:"+assignment);
@@ -179,7 +179,6 @@ class ClassAssignmentTraceIT extends AbstractIntegrationTest {
             UUID classId,
             List<UUID> examIds,
             int attemptsGranted,
-            String resultView,
             boolean autoGrant,
             String note)
             throws Exception {
@@ -192,11 +191,10 @@ class ClassAssignmentTraceIT extends AbstractIntegrationTest {
                                 {
                                   "examIds": [%s],
                                   "attemptsGranted": %d,
-                                  "resultView": "%s",
                                   "autoGrantNewMembers": %s,
                                   "note": "%s"
                                 }
-                                """.formatted(idsJson, attemptsGranted, resultView, autoGrant, note)))
+                                """.formatted(idsJson, attemptsGranted, autoGrant, note)))
                 .andExpect(status().isCreated())
                 .andReturn();
         return mapper.readTree(res.getResponse().getContentAsString());
@@ -243,10 +241,8 @@ class ClassAssignmentTraceIT extends AbstractIntegrationTest {
                         50_000L,
                         2,
                         true,
-                        true,
                         false,
                         null,
-                        "SCORE_AND_ANSWERS",
                         "Mô tả",
                         null)
                 : null;

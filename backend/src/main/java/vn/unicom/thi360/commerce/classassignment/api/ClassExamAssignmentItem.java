@@ -17,7 +17,6 @@ public record ClassExamAssignmentItem(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String scope,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int examVersionNo,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int attemptsGranted,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String resultView,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean autoGrantNewMembers,
         @Schema(types = {"string", "null"}) String note,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ClassExamAssignmentStatus status,

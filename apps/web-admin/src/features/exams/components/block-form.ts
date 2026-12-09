@@ -205,9 +205,7 @@ export function positionRows(block: Pick<QuestionBlock, "childConditions">, poin
       const perQuestion =
         condition.answerType === "TRUE_FALSE"
           ? (condition.itemShape?.statements ?? 1)
-          : condition.answerType === "MATCHING"
-            ? (condition.itemShape?.leftItems ?? 1)
-            : 1;
+          : 1;
       return {
         from: condition.from,
         to: condition.to,

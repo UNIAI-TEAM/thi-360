@@ -5,7 +5,6 @@ export const SCORING_MODES = [
   "COUNT_TABLE",
   "PER_UNIT",
   "ALL_OR_NOTHING",
-  "IRT",
   "MULTI_ANSWER",
   "MANUAL",
   "QUESTION_POINTS",
@@ -15,7 +14,7 @@ export type ScoringMode = (typeof SCORING_MODES)[number];
 export const SCORING_STATUSES = ["OFFICIAL", "CONVENTION", "UNDEFINED"] as const;
 export type ScoringStatus = (typeof SCORING_STATUSES)[number];
 
-export const WRONG_SELECTION_POLICIES = ["IGNORE", "DEDUCT_PER_WRONG", "ZERO_QUESTION"] as const;
+export const WRONG_SELECTION_POLICIES = ["DEDUCT_PER_WRONG", "ZERO_QUESTION"] as const;
 export type WrongSelectionPolicy = (typeof WRONG_SELECTION_POLICIES)[number];
 
 export type ScoringLevel = "PART_OVERRIDE" | "SUBJECT_OVERRIDE" | "KIND_DEFAULT" | "EXAM_FALLBACK";
@@ -29,7 +28,6 @@ export interface MultiAnswerConfig {
   tables: Record<number, (number | null)[]>;
   wrongPolicy: WrongSelectionPolicy | null;
   wrongPenalty: number | null;
-  nonNegative: boolean;
 }
 
 export interface ScoringRule {
@@ -38,7 +36,6 @@ export interface ScoringRule {
   unitPoints: number | null;
   levels: (number | null)[] | null;
   multiAnswer: MultiAnswerConfig | null;
-  partMaxPoints: number | null;
   wrongPoints: number | null;
   blankPoints: number | null;
 }
@@ -102,7 +99,6 @@ export interface ScoringUnit {
   questionCount: number;
   actualTotal: number | null;
   targetScale: number | null;
-  irt: boolean;
   scaleMatch: boolean;
   hasOverride: boolean;
   needsReview: boolean;

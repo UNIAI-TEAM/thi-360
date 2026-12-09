@@ -74,7 +74,6 @@ class ReviewPartsTest {
         val multiPartResponse = AttemptReviewResponse(
             attemptId = UUID.fromString(attemptId),
             state = AttemptReviewResponse.State.SCORED,
-            resultView = "FULL_SOLUTION",
             parts = listOf(
                 AttemptReviewPart(
                     partId = part2Id,

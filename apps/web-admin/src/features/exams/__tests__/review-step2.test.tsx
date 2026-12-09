@@ -31,7 +31,6 @@ const reviewTemplate = (timing: "PER_PART" | "SHARED") => ({
   active: true,
   isDefault: true,
   buildMode: "REVIEW",
-  publishable: true,
   structure: { parts: [] },
   parts: [],
 });

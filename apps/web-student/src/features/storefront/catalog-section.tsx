@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, cn, EmptyState, focusRing, Input, Select, type SelectOption, Skeleton } from "@thi360/ui";
+import { Button, cn, EmptyState, focusRing, Input, prefersReducedMotion, Select, type SelectOption, Skeleton } from "@thi360/ui";
 import { pickName } from "@thi360/web-kit/i18n";
 import { ChevronLeft, ChevronRight, FileText, Search, SearchX, TriangleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -69,7 +69,7 @@ function CatalogSkeleton({ label }: { label: string }) {
 }
 
 function scrollBehavior(): ScrollBehavior {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+  return prefersReducedMotion() ? "instant" : "smooth";
 }
 
 /** Tải một trang danh mục ở trình duyệt (cùng API công khai với máy chủ), dùng khi cuộn tới gần cuối dải thẻ. */
@@ -216,7 +216,7 @@ function CatalogCarousel({
   const navClass = cn(styles.arrow, focusRing);
 
   return (
-    <div>
+    <div className="motion-safe:animate-content-in">
       <div className={styles.resultsHead}>
         <p role="status">
           {t("showing", { from: firstItem, to: firstItem + items.length - 1, total: page.totalItems })}
@@ -251,7 +251,7 @@ function CatalogCarousel({
         {items.map((product) => {
           const accessView = access.view(product.code);
           return (
-            <div key={product.code} className={styles.slot}>
+            <div key={product.code} className={cn(styles.slot, "motion-safe:animate-content-in")}>
               <ProductCard
                 product={product}
                 status={isOwnedAccess(accessView) ? <AccessStatus view={accessView} /> : undefined}

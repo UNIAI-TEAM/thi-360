@@ -234,8 +234,8 @@ class EntitlementPortIT extends EntitlementIntegrationTest {
     void describeMatchesNextReserve() {
         UUID userId = newId();
         UUID examId = newId();
-        GrantOrderResult.Line oldest = grant(userId, examId, 1, List.of("OPT-A", "OPT-B"), Map.of("ai", true), "FULL", 1);
-        GrantOrderResult.Line newest = grant(userId, examId, 2, List.of("OPT-C"), Map.of("ai", false), "SCORE_ONLY", 2);
+        GrantOrderResult.Line oldest = grant(userId, examId, 1, List.of("OPT-A", "OPT-B"), Map.of("ai", true), 1);
+        GrantOrderResult.Line newest = grant(userId, examId, 2, List.of("OPT-C"), Map.of("ai", false), 2);
         UUID entitlementId = oldest.entitlementId();
 
         EntitlementDescription first = port.describe(userId, entitlementId);
@@ -324,27 +324,25 @@ class EntitlementPortIT extends EntitlementIntegrationTest {
     void benefitsFollowUsedGrant() {
         UUID userId = newId();
         UUID examId = newId();
-        GrantOrderResult.Line oldGrant = grant(userId, examId, 1, List.of("OPT-A"), Map.of("ai", true), "FULL", 1);
+        GrantOrderResult.Line oldGrant = grant(userId, examId, 1, List.of("OPT-A"), Map.of("aiExplanation", true), 1);
         UUID usedAttempt = newId();
         port.reserve(userId, oldGrant.entitlementId(), usedAttempt);
         port.confirmUse(usedAttempt);
 
-        GrantOrderResult.Line newGrant = grant(userId, examId, 1, List.of("OPT-B"), Map.of("ai", false), "SCORE_ONLY", 2);
+        GrantOrderResult.Line newGrant = grant(userId, examId, 1, List.of("OPT-B"), Map.of("aiExplanation", false), 2);
         UUID nextAttempt = newId();
         EntitlementBenefits next = port.reserve(userId, newGrant.entitlementId(), nextAttempt);
 
         EntitlementBenefits used = port.benefitsOf(usedAttempt);
         assertThat(used.grantId()).isEqualTo(oldGrant.grantId());
         assertThat(used.examId()).isEqualTo(examId);
-        assertThat(used.benefits()).containsEntry("ai", true);
-        assertThat(used.resultView()).isEqualTo("FULL");
+        assertThat(used.benefits()).containsEntry("aiExplanation", true);
         assertThat(used.optionCodes()).containsExactly("OPT-A");
         assertThat(used.examVersionNo()).isEqualTo(1);
 
         assertThat(next.grantId()).isEqualTo(newGrant.grantId());
         assertThat(port.benefitsOf(nextAttempt)).isEqualTo(next);
-        assertThat(next.benefits()).containsEntry("ai", false);
-        assertThat(next.resultView()).isEqualTo("SCORE_ONLY");
+        assertThat(next.benefits()).containsEntry("aiExplanation", false);
         assertThat(next.optionCodes()).containsExactly("OPT-B");
         assertThat(next.examVersionNo()).isEqualTo(2);
         assertInvariants(oldGrant.entitlementId());

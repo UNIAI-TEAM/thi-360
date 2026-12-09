@@ -44,7 +44,6 @@ public class QuestionSearchDao {
             UUID gradeItemId,
             UUID levelItemId,
             String type,
-            UUID taskTypeItemId,
             List<UUID> knowledgeItemIds,
             List<UUID> tagItemIds,
             QuestionStatus status,
@@ -70,7 +69,6 @@ public class QuestionSearchDao {
             UUID subjectItemId,
             UUID gradeItemId,
             UUID levelItemId,
-            UUID taskTypeItemId,
             UUID competencyItemId,
             java.math.BigDecimal points,
             boolean hasSolution,
@@ -96,7 +94,7 @@ public class QuestionSearchDao {
         String sql = """
                 SELECT q.id, q.code, q.type, q.status, q.content_text,
                        q.subject_item_id, q.grade_item_id, q.level_item_id,
-                       q.task_type_item_id, q.competency_item_id, q.points, q.has_solution,
+                       q.competency_item_id, q.points, q.has_solution,
                        q.current_version_no, q.working_version_no, q.revision,
                        q.source_code, q.created_by, q.created_at, q.updated_at
                 FROM questionbank.question q
@@ -117,7 +115,6 @@ public class QuestionSearchDao {
                 rs.getObject("subject_item_id", UUID.class),
                 rs.getObject("grade_item_id", UUID.class),
                 rs.getObject("level_item_id", UUID.class),
-                rs.getObject("task_type_item_id", UUID.class),
                 rs.getObject("competency_item_id", UUID.class),
                 rs.getBigDecimal("points"),
                 rs.getBoolean("has_solution"),
@@ -171,7 +168,6 @@ public class QuestionSearchDao {
         eq(where, params, "q.subject_item_id", filter.subjectItemId());
         eq(where, params, "q.grade_item_id", filter.gradeItemId());
         eq(where, params, "q.level_item_id", filter.levelItemId());
-        eq(where, params, "q.task_type_item_id", filter.taskTypeItemId());
         eq(where, params, "q.competency_item_id", filter.competencyItemId());
         if (filter.type() != null) {
             where.append(" AND q.type = ?");

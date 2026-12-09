@@ -57,7 +57,6 @@ public class AdminQuestionController {
             @RequestParam(required = false) String gradeCode,
             @RequestParam(required = false) String difficultyCode,
             @RequestParam(required = false) String type,
-            @RequestParam(required = false) String taskTypeCode,
             @RequestParam(required = false) String competencyCode,
             @RequestParam(required = false) List<UUID> knowledgeIds,
             @RequestParam(required = false) List<String> tagCodes,
@@ -70,7 +69,7 @@ public class AdminQuestionController {
             @RequestParam(required = false) Integer size,
             @RequestParam(required = false) String sort) {
         return queryService.list(keyword, subjectCode, gradeCode, difficultyCode, type,
-                taskTypeCode, competencyCode, knowledgeIds, tagCodes, status, createdBy,
+                competencyCode, knowledgeIds, tagCodes, status, createdBy,
                 createdFrom, createdTo, hasSolution, page, size, sort);
     }
 
@@ -83,7 +82,6 @@ public class AdminQuestionController {
             @RequestParam(required = false) String gradeCode,
             @RequestParam(required = false) String difficultyCode,
             @RequestParam(required = false) String type,
-            @RequestParam(required = false) String taskTypeCode,
             @RequestParam(required = false) String competencyCode,
             @RequestParam(required = false) List<UUID> knowledgeIds,
             @RequestParam(required = false) List<String> tagCodes,
@@ -92,7 +90,7 @@ public class AdminQuestionController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate createdTo,
             @RequestParam(required = false) Boolean hasSolution) {
         return queryService.statusCounts(keyword, subjectCode, gradeCode, difficultyCode, type,
-                taskTypeCode, competencyCode, knowledgeIds, tagCodes, createdBy,
+                competencyCode, knowledgeIds, tagCodes, createdBy,
                 createdFrom, createdTo, hasSolution);
     }
 

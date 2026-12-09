@@ -49,7 +49,6 @@ const ASSIGNABLE_EXAMS: AssignableExamItem[] = [
     },
     scope: "FULL",
     buildMode: "STANDARD",
-    defaultResultView: "FULL_SOLUTION",
     activeInClass: false,
   },
   {
@@ -64,7 +63,6 @@ const ASSIGNABLE_EXAMS: AssignableExamItem[] = [
     },
     scope: "PART",
     buildMode: "REVIEW",
-    defaultResultView: "SCORE_AND_ANSWERS",
     activeInClass: true,
   },
 ];
@@ -80,7 +78,6 @@ const ASSIGNABLE_BUNDLES: AssignableBundleItem[] = [
       nameVi: "Đánh giá năng lực HSA",
       nameEn: "HSA Aptitude Test",
     },
-    defaultResultView: "FULL_SOLUTION",
     examCount: 2,
     exams: [
       {
@@ -112,7 +109,6 @@ const ACTIVE_ASSIGNMENT: ClassExamAssignmentItem = {
   examKind: ASSIGNABLE_EXAMS[0]!.examKind,
   scope: "FULL",
   attemptsGranted: 3,
-  resultView: "FULL_SOLUTION",
   autoGrantNewMembers: true,
   status: "ACTIVE",
   note: "Bài kiểm tra tuần 1",
@@ -150,7 +146,6 @@ function makeDeps(overrides: Partial<ClassesApiDeps> = {}): Partial<ClassesApiDe
         {
           ...ACTIVE_ASSIGNMENT,
           attemptsGranted: body.attemptsGranted,
-          resultView: body.resultView,
           autoGrantNewMembers: body.autoGrantNewMembers ?? true,
           note: body.note ?? null,
         },
@@ -206,7 +201,6 @@ describe("ClassExamAssignmentsSection (UNI-2774)", () => {
       const created: ClassExamAssignmentItem = {
         ...ACTIVE_ASSIGNMENT,
         attemptsGranted: body.attemptsGranted,
-        resultView: body.resultView,
         autoGrantNewMembers: body.autoGrantNewMembers ?? true,
         note: body.note ?? null,
       };
@@ -228,6 +222,8 @@ describe("ClassExamAssignmentsSection (UNI-2774)", () => {
 
     const dialog = await screen.findByRole("dialog", { name: /Giao bài thi cho lớp LOP-HSA-01/ });
     expect(await within(dialog).findByText("Đã có đợt đang hiệu lực")).toBeInTheDocument();
+    expect(within(dialog).queryByText("Mức xem kết quả")).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("combobox")).not.toBeInTheDocument();
 
     await user.click(
       within(dialog).getByRole("checkbox", { name: /Đề luyện tập HSA FULL số 01/ }),
@@ -249,7 +245,6 @@ describe("ClassExamAssignmentsSection (UNI-2774)", () => {
     expect(assignClassExams.mock.calls[0]![1]).toEqual({
       examIds: [ASSIGNABLE_EXAMS[0]!.examId],
       attemptsGranted: 3,
-      resultView: "FULL_SOLUTION",
       autoGrantNewMembers: true,
       note: "Bài kiểm tra tuần 1",
     });
@@ -258,6 +253,7 @@ describe("ClassExamAssignmentsSection (UNI-2774)", () => {
     const assignmentsTable = await screen.findByRole("table", {
       name: "Danh sách đợt giao bài thi cho lớp",
     });
+    expect(within(assignmentsTable).queryByText("Xem kết quả")).not.toBeInTheDocument();
     expect(
       await within(assignmentsTable).findByText("Đề luyện tập HSA FULL số 01"),
     ).toBeInTheDocument();
@@ -344,7 +340,6 @@ describe("ClassExamAssignmentsSection (UNI-2774)", () => {
           examCode: ASSIGNABLE_EXAMS[0]!.code,
           examName: ASSIGNABLE_EXAMS[0]!.name,
           attemptsGranted: body.attemptsGranted,
-          resultView: body.resultView,
           autoGrantNewMembers: body.autoGrantNewMembers ?? true,
           note: body.note ?? null,
           grantedMembersCount: 3,
@@ -362,7 +357,6 @@ describe("ClassExamAssignmentsSection (UNI-2774)", () => {
           examCode: "HSA-VAN-03",
           examName: "Đề luyện Ngữ văn HSA 03",
           attemptsGranted: body.attemptsGranted,
-          resultView: body.resultView,
           autoGrantNewMembers: body.autoGrantNewMembers ?? true,
           note: body.note ?? null,
           grantedMembersCount: 3,
@@ -451,7 +445,6 @@ describe("ClassExamAssignmentsSection (UNI-2774)", () => {
       examIds: [ASSIGNABLE_EXAMS[0]!.examId],
       bundleIds: [ASSIGNABLE_BUNDLES[0]!.bundleId],
       attemptsGranted: 1,
-      resultView: "FULL_SOLUTION",
       autoGrantNewMembers: true,
     });
 

@@ -2,7 +2,7 @@
   --nav-width: 4rem;
   --bar-height: 3.5rem;
   --gutter: 2rem;
-  --motion: 220ms cubic-bezier(0.22, 0.75, 0.2, 1);
+  --motion: var(--duration-spring-smooth) var(--ease-spring-smooth);
   position: relative;
   height: 100dvh;
   overflow: clip;
@@ -144,6 +144,9 @@
   text-align: start;
   color: var(--color-text-secondary);
   font-weight: 550;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 .row:hover,
 .row[data-preview="true"] {
@@ -221,6 +224,7 @@
    branch connectors. The flyout has no guide line. */
 .tree {
   position: relative;
+  isolation: isolate;
   margin: 0;
   padding: 0.125rem 0 0.375rem 1.875rem;
   list-style: none;
@@ -232,6 +236,9 @@
   inset-inline-start: 1.3125rem;
   border-inline-start: 1px solid var(--color-border-strong);
   pointer-events: none;
+}
+.tree[data-indicator-ready="true"] a[aria-current="page"]::before {
+  content: none;
 }
 .footer {
   border-top: 1px solid var(--color-border);
@@ -276,11 +283,12 @@
   overflow: visible;
   border: 0;
   background: transparent;
+  transform-origin: left top;
 }
 .flyout[data-open="false"] {
   display: none;
   opacity: 0;
-  transform: translateX(-0.25rem);
+  transform: translateX(-0.25rem) scale(0.96);
 }
 .flyoutBox {
   max-height: calc(100dvh - 1rem);
@@ -350,13 +358,23 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .flyout {
-    transition: opacity 140ms ease, transform 140ms ease, display 140ms allow-discrete,
-      overlay 140ms allow-discrete;
+    transition:
+      opacity var(--duration-fast) var(--ease-in),
+      transform var(--duration-fast) var(--ease-in),
+      display var(--duration-fast) allow-discrete,
+      overlay var(--duration-fast) allow-discrete;
+  }
+  .flyout[data-open="true"] {
+    transition:
+      opacity var(--duration-base) var(--ease-out),
+      transform var(--duration-spring-snappy) var(--ease-spring-snappy),
+      display var(--duration-spring-snappy) allow-discrete,
+      overlay var(--duration-spring-snappy) allow-discrete;
   }
   @starting-style {
     .flyout[data-open="true"] {
       opacity: 0;
-      transform: translateX(-0.25rem);
+      transform: translateX(-0.25rem) scale(0.96);
     }
   }
   .shell {
@@ -370,12 +388,18 @@
     transition: inset-inline-start var(--motion);
   }
   .branch {
-    transition: grid-template-rows 180ms ease, opacity 140ms, visibility 0s 180ms;
+    transition:
+      grid-template-rows calc(var(--duration-spring-smooth) * 0.65) var(--ease-in),
+      opacity var(--duration-fast) var(--ease-in),
+      visibility 0s calc(var(--duration-spring-smooth) * 0.65);
   }
   .branch[data-open="true"] {
-    transition-delay: 0s;
+    transition:
+      grid-template-rows var(--duration-spring-smooth) var(--ease-spring-smooth),
+      opacity var(--duration-base) var(--ease-out),
+      visibility 0s;
   }
   .chevron {
-    transition: transform 170ms ease;
+    transition: transform var(--duration-spring-smooth) var(--ease-spring-smooth);
   }
 }

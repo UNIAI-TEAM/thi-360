@@ -216,8 +216,9 @@ describe("HSA Khoa học: một phương án chọn môn", () => {
   it("5 môn soạn một lần, học viên chọn 3 môn, quy tắc chia B10 chỉ đọc, không có danh sách 10 tổ hợp", async () => {
     openStructure("ex-hsa-f-001", "?part=part-33");
     expect(await screen.findByRole("heading", { name: "Khoa học" })).toBeInTheDocument();
-    expect(screen.getByText("Học viên chọn 3 trong 5 môn")).toBeInTheDocument();
-    expect(screen.getByText("Mỗi môn soạn một lần, không khai lặp lại cho từng bộ ba môn.")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Số môn học viên chọn" })).toHaveValue("3");
+    expect(screen.getByText("trong 5 môn")).toBeInTheDocument();
+    expect(screen.getByText("Mỗi môn soạn một lần, không khai lặp lại cho từng bộ môn chọn.")).toBeInTheDocument();
     expect(screen.getByText(/Nhóm có nhiều môn được chọn hơn nhận 17 câu mỗi môn, môn của nhóm còn lại nhận 16 câu/)).toBeInTheDocument();
     // Ba ví dụ của B10: 17 + 17 + 16; 16 + 17 + 17; ba môn tự nhiên có ba cách chia.
     expect(screen.getByText(/tự nhiên \+ tự nhiên \+ xã hội: 17 \+ 17 \+ 16/)).toBeInTheDocument();
@@ -245,7 +246,8 @@ describe("HSA Khoa học: một phương án chọn môn", () => {
     expect(screen.getByText("Học viên làm phương án chọn môn bên dưới.")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Số phương án phải chọn" })).not.toBeInTheDocument();
     expect(screen.queryByText(/trong 1 phương án/)).not.toBeInTheDocument();
-    expect(screen.getByText("Học viên chọn 3 trong 5 môn")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Số môn học viên chọn" })).toHaveValue("3");
+    expect(screen.getByText("trong 5 môn")).toBeInTheDocument();
   });
 
   it("mở một môn: số câu 16 hoặc 17 theo lựa chọn, nhóm 'phần còn lại' nhận 6 hoặc 7 câu", async () => {

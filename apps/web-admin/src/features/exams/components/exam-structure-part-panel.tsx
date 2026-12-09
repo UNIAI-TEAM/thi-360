@@ -53,6 +53,9 @@ interface PartPanelProps
   onSelectSection: (sectionId: string) => void;
   onPoints: (points: number | null) => void;
   onChoose: (choose: number) => void;
+  onChooseSubjects?: (optionId: string, choose: number) => void;
+  onPickCount?: (optionId: string, pickIndex: number, count: number) => void;
+  onSectionCount?: (sectionId: string, count: number) => void;
   headerAction?: ReactNode;
   topicError?: TopicQuotaServerError;
   reviewMode?: boolean;
@@ -81,6 +84,9 @@ export function ExamStructurePartPanel({
   sectionStates,
   onPoints,
   onChoose,
+  onChooseSubjects,
+  onPickCount,
+  onSectionCount,
   showEnglish,
   branchSubjects,
   onAddBranch,
@@ -274,11 +280,12 @@ export function ExamStructurePartPanel({
                 labels={labels}
                 sectionStates={sectionStates}
                 onSelectSection={onSelectSection}
+                onChooseSubjects={(choose) => onChooseSubjects?.(option.id, choose)}
+                onPickCount={(pickIndex, count) => onPickCount?.(option.id, pickIndex, count)}
               />
             ))}
           <PartOptions
             part={part}
-            examId={examId}
             names={names}
             issues={issues}
             showEnglish={showEnglish}
@@ -288,6 +295,7 @@ export function ExamStructurePartPanel({
             onConfirm={onConfirm}
             onRemove={onRemoveOption}
             onEditBlocks={onSelectBlock}
+            onSectionCount={onSectionCount}
           />
         </>
       )}
@@ -321,8 +329,8 @@ function SectionsTable({
   const total = sum(part.sections.map(countOf));
   const title = common ? t("commonTitle") : t("sectionsTitle");
   const totalMismatch = !common && total !== part.questionCount;
-  const addState = (section: ExamSection) => (unlockedSection(section) ? rowAddState(part, section) : "OPEN");
-  const addable = (section: ExamSection) => canAddBlock(section) && addState(section) !== "HIDDEN";
+  const addState = (section: ExamSection) => (unlockedSection(section) ? rowAddState(part) : "OPEN");
+  const addable = (section: ExamSection) => canAddBlock(section);
   const anyCanAddBlock = part.sections.some(addable);
   return (
     <section className="flex flex-col gap-2" aria-label={title}>

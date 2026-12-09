@@ -73,7 +73,8 @@ describe("KIND_PANELS & MatrixForm của TSA (UNI-1764)", () => {
 
         if (section.subjectCode === "VAN") {
           expect(screen.queryByRole("heading", { level: 4, name: "Khối lớp" })).toBeNull();
-          expect(screen.getByRole("heading", { level: 4, name: "Độ khó" })).toBeInTheDocument();
+          expect(screen.getByRole("heading", { level: 3, name: "Độ khó" })).toBeInTheDocument();
+          expect(screen.queryByRole("heading", { level: 4, name: "Độ khó" })).toBeNull();
           expect(screen.getByDisplayValue("Bài đọc")).toBeInTheDocument();
           expect(screen.getByRole("textbox", { name: "Số chùm của Bài đọc" })).toHaveValue("2");
           expect(screen.getByRole("textbox", { name: "Số câu mỗi chùm của Bài đọc" })).toHaveValue("10");

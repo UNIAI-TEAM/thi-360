@@ -7,6 +7,7 @@ import {
   Card,
   Checkbox,
   EmptyState,
+  ExpandablePanel,
   ListCard,
   PageHeader,
   StatusChip,
@@ -47,14 +48,14 @@ function TicketLink({ id, filters }: { id: string; filters: string }) {
     }
   }, [id]);
   return (
-    <a
+    <Link
       ref={ref}
       className="wrap-anywhere rounded-sm text-caption text-text-muted hover:underline focus-visible:outline-primary-text"
       id={"ticket-" + id}
       href={ticketHref(id, filters)}
     >
       {id}
-    </a>
+    </Link>
   );
 }
 
@@ -228,7 +229,7 @@ function QueueFilters({
           )}
         </div>
       </div>
-      <div id="support-filter-options" hidden={!expanded}>
+      <ExpandablePanel id="support-filter-options" open={expanded}>
         <div className={FILTER_FORM + " border-t border-border pt-3"}>
           {(["accountId", "assigneeId", "from", "until"] as const).map((key) => (
             <FilterInput
@@ -256,7 +257,7 @@ function QueueFilters({
             </label>
           </div>
         </div>
-      </div>
+      </ExpandablePanel>
     </form>
   );
 }

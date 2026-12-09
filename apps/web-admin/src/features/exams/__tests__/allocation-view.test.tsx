@@ -158,7 +158,6 @@ describe("Row 12 / UNI-1769: mẫu không còn khóa số câu (H27)", () => {
     active: true,
     isDefault: true,
     buildMode: "STANDARD",
-    publishable: true,
     structure: { parts: [] },
     parts: [],
   });

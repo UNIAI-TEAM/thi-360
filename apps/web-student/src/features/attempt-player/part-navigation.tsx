@@ -131,7 +131,7 @@ export function PartNavigation({
               }}
               onKeyDown={(event) => handleTabKeyDown(event, index)}
               className={cn(
-                "inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-caption font-medium transition-colors pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+                "inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-caption font-medium transition-colors duration-(--duration-instant) ease-(--ease-out) motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:min-w-11",
                 isCurrent
                   ? "relative border-primary-600 bg-primary-50 text-primary-800 after:pointer-events-none after:absolute after:inset-x-2 after:bottom-0 after:border-b-2 after:border-primary-600"
                   : isOpen

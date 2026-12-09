@@ -398,7 +398,6 @@ class AttemptLifecycleServiceTest {
                         Map.of(),
                         1L,
                         UUID.randomUUID(),
-                        "SCORE_AND_ANSWERS",
                         null,
                         BigDecimal.TEN,
                         BigDecimal.TEN,

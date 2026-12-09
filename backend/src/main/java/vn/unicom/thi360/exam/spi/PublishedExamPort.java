@@ -166,8 +166,8 @@ public interface PublishedExamPort {
     }
 
     record Listing(String summary, String objectives, String audience, Long listPriceVnd, Integer attemptsGranted,
-                   boolean benefitAiExplanation, boolean benefitStrengthWeakness, boolean benefitPractice,
-                   String benefitNote, String resultView, String description, UUID coverAssetId) { }
+                   boolean benefitAiExplanation, boolean benefitStrengthWeakness,
+                   String benefitNote, String description, UUID coverAssetId) { }
 
     /**
      * A part of the version. {@code paths} holds, per serving path, the questions, maximum points and minutes the part

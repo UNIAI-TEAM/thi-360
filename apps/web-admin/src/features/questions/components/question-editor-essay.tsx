@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge, Button, FormField, Input } from "@thi360/ui";
+import { Badge, Button, FormField, Input, useListFlip } from "@thi360/ui";
 import { PenLine, Plus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useId, useRef } from "react";
@@ -29,8 +29,13 @@ export function EssayEditor({ prefix }: { prefix: BodyPath }) {
   const announce = useAnnounce();
   const groupId = useId();
   const addRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
   const { control, register } = useFormContext<QuestionEditorValues>();
   const { fields, append, remove, move } = useFieldArray({ control, name: `${prefix}.rubric`, keyName: "rowKey" });
+  useListFlip(
+    listRef,
+    fields.map((field) => field.rowKey),
+  );
   const rubric = useWatch({ control, name: `${prefix}.rubric` }) ?? [];
   const total = rubricTotal(rubric);
   const groupError = useEditorError(`${prefix}.rubric`);
@@ -59,10 +64,11 @@ export function EssayEditor({ prefix }: { prefix: BodyPath }) {
           {t("rubricHint")}
         </p>
         <GroupError id={`${groupId}-error`} message={groupError} />
-        <ol className="m-0 flex list-none flex-col gap-2 p-0">
+        <ol ref={listRef} className="m-0 flex list-none flex-col gap-2 p-0">
           {fields.map((field, index) => (
             <CriterionRow
               key={field.rowKey}
+              flipKey={field.rowKey}
               prefix={prefix}
               index={index}
               count={fields.length}
@@ -118,12 +124,14 @@ export function EssayEditor({ prefix }: { prefix: BodyPath }) {
 
 function CriterionRow({
   prefix,
+  flipKey,
   index,
   count,
   onMove,
   onRemove,
 }: {
   prefix: BodyPath;
+  flipKey: string;
   index: number;
   count: number;
   onMove: (from: number, to: number) => void;
@@ -136,7 +144,7 @@ function CriterionRow({
   const descriptionError = useEditorError(`${prefix}.rubric.${index}.description`);
   const pointsError = useEditorError(`${prefix}.rubric.${index}.points`);
   return (
-    <li className="flex flex-col gap-1.5 rounded-lg border border-border bg-surface p-2.5">
+    <li data-flip-key={flipKey} className="flex flex-col gap-1.5 rounded-lg border border-border bg-surface p-2.5">
       <div className="flex flex-wrap items-start gap-2 @md:flex-nowrap">
         <span aria-hidden className="mt-2.5 w-6 shrink-0 font-semibold text-text">
           {number}.

@@ -163,4 +163,25 @@ describe("Button", () => {
     await userEvent.click(button);
     expect(onClick).toHaveBeenCalledTimes(1);
   });
+
+  it("chuyển động nhấn xuống dùng tiện ích press-scale và đặt đủ thuộc tính chặn co khi disabled/loading", () => {
+    render(
+      <>
+        <Button>Lưu</Button>
+        <Button disabled>Khóa</Button>
+        <Button loading>Đang lưu</Button>
+      </>,
+    );
+    const normal = screen.getByRole("button", { name: "Lưu" });
+    const locked = screen.getByRole("button", { name: "Khóa" });
+    const busy = screen.getByRole("button", { name: "Đang lưu" });
+
+    expect(normal).toHaveClass("press-scale");
+    expect(locked).toHaveClass("press-scale");
+    expect(locked).toBeDisabled();
+    expect(locked).toHaveAttribute("aria-disabled", "true");
+    expect(busy).toHaveClass("press-scale");
+    expect(busy).toHaveAttribute("aria-disabled", "true");
+    expect(busy).toHaveAttribute("aria-busy", "true");
+  });
 });

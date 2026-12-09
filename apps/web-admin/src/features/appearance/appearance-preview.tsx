@@ -75,7 +75,7 @@ export function AppearancePreview({ paletteLabel, mode, tokens }: AppearancePrev
                 <div
                   key={step}
                   data-scale-step={step}
-                  className="flex h-11 items-end justify-center pb-1 text-caption font-semibold tabular-nums [forced-color-adjust:none]"
+                  className="flex h-11 items-end justify-center pb-1 text-caption font-semibold tabular-nums transition-[background-color,color] duration-(--duration-fast) ease-(--ease-out) [forced-color-adjust:none]"
                   style={{ backgroundColor: bg, color: fg }}
                 >
                   {step}
@@ -92,7 +92,7 @@ export function AppearancePreview({ paletteLabel, mode, tokens }: AppearancePrev
           style={previewStyle}
           inert
           aria-hidden
-          className="flex flex-col gap-3 rounded-lg border border-border bg-page p-4 text-text"
+          className="flex flex-col gap-3 rounded-lg border border-border bg-page p-4 text-text transition-[background-color,color,border-color] duration-(--duration-fast) ease-(--ease-out) [&_*:not(svg):not(path)]:transition-[background-color,color,border-color] [&_*:not(svg):not(path)]:duration-(--duration-fast) [&_*:not(svg):not(path)]:ease-(--ease-out)"
         >
           <div className="flex items-center gap-2.5">
             <div className="flex size-9 items-center justify-center rounded-md bg-primary-fill text-field-label font-bold text-on-primary">

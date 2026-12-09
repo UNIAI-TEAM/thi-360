@@ -41,7 +41,6 @@ export function fromApiSummary(summary: ApiSummary): QuestionSummary {
       primary: ref.primary,
     })),
     competencyCode: summary.competencyCode ?? null,
-    taskTypeCode: summary.taskTypeCode ?? null,
     tagCodes: summary.tagCodes,
     hasSolution: summary.hasSolution,
     // Bản đang phục vụ (0 khi câu chưa từng Sẵn sàng: hiện bản Nháp đang sửa, mặc định bản 1).

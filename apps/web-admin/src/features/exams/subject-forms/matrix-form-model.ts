@@ -121,6 +121,15 @@ export function syncSectionAnswerQuotas(section: ExamSection, nextBlocks: readon
   }
   const active = nextBlocks.filter((block) => !block.omitted);
   if (active.some((block) => !STANDARD_QUOTA_TYPES.has(block.questionType))) return null;
+  const hasSetRow = section.answerQuotas.items.some((item) => item.answerType === "QUESTION_SET");
+  if (
+    !hasSetRow &&
+    active.some(
+      (block) => block.questionType === "QUESTION_SET" && block.childAnswerType !== null && block.childAnswerType !== "SINGLE_CHOICE",
+    )
+  ) {
+    return null;
+  }
   return recomputeAnswerQuotas(section.answerQuotas, structureOf({ blocks: [...nextBlocks] }), section.questionCount);
 }
 
@@ -290,6 +299,28 @@ export function changeMatrixBlockType(
       setSize: null,
       childAnswerType: null,
     };
+  });
+  return commitBlocks(section, nextBlocks);
+}
+
+/** Đổi loại câu con (`childAnswerType`) của dòng `QUESTION_SET`, đồng bộ `answerQuotas` và dọn thuộc tính không tương thích. */
+export function updateMatrixBlockChildType(
+  section: ExamSection,
+  blockId: string,
+  childAnswerType: QuestionType | null,
+): ExamSection {
+  const nextBlocks = section.blocks.map((item) => {
+    if (item.id !== blockId || item.questionType !== "QUESTION_SET") return item;
+    if (item.childAnswerType === childAnswerType) return item;
+    const next: QuestionBlock = {
+      ...item,
+      childAnswerType,
+      itemShape: null,
+    };
+    delete next.expectedScoring;
+    delete next.answerFormats;
+    delete next.childConditions;
+    return next;
   });
   return commitBlocks(section, nextBlocks);
 }

@@ -207,7 +207,7 @@ class PercentRowsIT extends AbstractIntegrationTest {
         ExamCheckRules.KindHook hook = new ExamCheckRules.KindHook(kindCheckRules,
                 ExamContext.of(exam, "TSA", "TOAN"), rules);
         return new ExamCheckRules(mapper, exam, doc, Map.of(), Map.of(),
-                ExamCheckRules.TemplateFacts.NONE, "TSA", hook);
+                "TSA", hook);
     }
 
     private JsonNode structure(UUID examId) throws Exception {

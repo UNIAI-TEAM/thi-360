@@ -177,7 +177,7 @@ class PercentConversionTest {
         ExamCheckRules.KindHook hook = rules == null ? null
                 : new ExamCheckRules.KindHook(new KindCheckRules(), ExamContext.of(exam, kindCode, "TOAN"), rules);
         return new ExamCheckRules(mapper, exam, document, Map.of(), Map.of(),
-                ExamCheckRules.TemplateFacts.NONE, kindCode, hook).unrepresentable()
+                kindCode, hook).unrepresentable()
                 .stream().map(issue -> issue.path("code").asText()).toList();
     }
 

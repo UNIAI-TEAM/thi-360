@@ -209,4 +209,33 @@ describe("chuyển đổi giữa câu hỏi và biểu mẫu", () => {
       expect(request, question.code).not.toHaveProperty("points");
     }
   });
+
+  it("UNI-3111 (M5): giữ nguyên dạng câu con không còn hỗ trợ khi mở chùm cũ và chặn lưu với childTypeUnsupported", () => {
+    const sampleSet = fixtureAll().find((question) => question.type === "QUESTION_SET");
+    expect(sampleSet).toBeDefined();
+    const legacySet = {
+      ...sampleSet!,
+      status: "RETIRED" as const,
+      children: [
+        sampleSet!.children[0]!,
+        {
+          ...sampleSet!.children[1]!,
+          type: "ESSAY" as const,
+          body: {
+            type: "ESSAY" as const,
+            gradingGuide: "<p>Chấm theo ý</p>",
+            rubric: [],
+            sampleAnswer: null,
+            wordLimit: null,
+          },
+        },
+      ],
+    };
+
+    const values = toEditorValues(legacySet);
+    expect(values.children[1]?.type).toBe("ESSAY");
+
+    const issues = validateQuestionEditor(values);
+    expect(issues).toContainEqual({ path: ["children", 1, "type"], message: "childTypeUnsupported" });
+  });
 });

@@ -31,10 +31,20 @@ describe("allocateSubjectCounts (B10, D25)", () => {
     ]);
   });
 
-  it("không chia được thì trả rỗng: thiếu nhóm, sai số môn, hai nhóm bằng nhau, số câu không khớp countsByPick", () => {
+  it("hỗ trợ chọn k môn tùy ý (chọn 2, chọn 4, số câu bằng nhau hoặc lệch 1)", () => {
+    expect(allocateSubjectCounts(["NATURAL", "SOCIAL"], [25, 25])).toEqual([[25, 25]]);
+    expect(allocateSubjectCounts(["NATURAL", "SOCIAL"], [23, 22])).toEqual([
+      [22, 23],
+      [23, 22],
+    ]);
+    expect(allocateSubjectCounts(["NATURAL", "NATURAL", "SOCIAL", "SOCIAL"], [13, 13, 12, 12])).toHaveLength(6);
+    expect(allocateSubjectCounts(["NATURAL", "NATURAL", "NATURAL", "SOCIAL"], [13, 13, 13, 12])).toEqual([[13, 13, 13, 12]]);
+  });
+
+  it("không chia được thì trả rỗng: trộn null với có nhóm, sai số môn, lệch > 1 câu, mảng rỗng", () => {
     expect(allocateSubjectCounts(["NATURAL", null, "SOCIAL"], COUNTS)).toEqual([]);
     expect(allocateSubjectCounts(["NATURAL", "SOCIAL"], COUNTS)).toEqual([]);
-    expect(allocateSubjectCounts(["NATURAL", "NATURAL", "SOCIAL", "SOCIAL"], [13, 13, 12, 12])).toEqual([]);
+    expect(allocateSubjectCounts(["NATURAL", "SOCIAL"], [20, 15])).toEqual([]);
     expect(allocateSubjectCounts(["NATURAL", "NATURAL", "SOCIAL", "SOCIAL", "SOCIAL"], COUNTS)).toEqual([]);
     expect(allocateSubjectCounts([], [])).toEqual([]);
   });

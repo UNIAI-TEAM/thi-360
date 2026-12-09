@@ -138,10 +138,10 @@ public class ExamKindService {
                     request.trueFalseScoring(), request.multipleChoiceRule(), now, actor);
         }
         profile = profileRepository.saveAndFlush(profile);
-        jdbc.queryForList("SELECT id FROM exam.exam WHERE kind_item_id = ? ORDER BY id FOR UPDATE", UUID.class, itemId);
+        jdbc.queryForList("SELECT id FROM exam.exam WHERE kind_item_id = ? AND deleted_at IS NULL ORDER BY id FOR UPDATE", UUID.class, itemId);
         jdbc.update("UPDATE exam.exam SET has_unpublished_changes = true, "
                 + "check_status = CASE WHEN check_status = 'UNCHECKED' THEN 'UNCHECKED' ELSE 'NEEDS_RECHECK' END, "
-                + "revision = revision + 1, updated_at = ?, updated_by = ? WHERE kind_item_id = ?",
+                + "revision = revision + 1, updated_at = ?, updated_by = ? WHERE kind_item_id = ? AND deleted_at IS NULL",
                 java.sql.Timestamp.from(now), actor, itemId);
         auditRecorder.record(AuditEvent.builder("EXAM", "EXAM_KIND_PROFILE.UPDATE")
                 .target("EXAM_KIND", itemId.toString(), item.code())

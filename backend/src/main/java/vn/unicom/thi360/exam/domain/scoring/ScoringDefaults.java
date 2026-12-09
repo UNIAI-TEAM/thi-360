@@ -77,10 +77,6 @@ public final class ScoringDefaults {
             if (cell.omitted()) continue;
 
             ScoringCatalog.ResolvedDefault kindDef = effectiveCatalog.resolve(kindCode, cell.questionType());
-            // V-ACT IRT: luôn kế thừa quy tắc IRT 300 đ/phần, không tạo ghi đè từ requiredPointsPerQuestion cũ (10 đ).
-            if (kindDef != null && kindDef.rule() != null && kindDef.rule().mode() == ScoringMode.IRT) {
-                continue;
-            }
             // SP2E Toán nhiều đáp án: kế thừa mặc định UNDEFINED của SP2E (người soạn tự nhập),
             // trừ khi khối đã khai rõ expectedScoring.multipleChoiceRule = ALL_OR_NOTHING.
             if ("SP2E".equals(ScoringCatalog.normalizeKind(kindCode))
@@ -139,9 +135,10 @@ public final class ScoringDefaults {
 
             BigDecimal effectivePartTotal = null;
             if (!uniform && allHavePoints && supportsPartTotal(first.mode())) {
-                if (ScoringPositions.isCollapsedPoolCell(cell, posByBlock)) {
-                    // Ô kho subjectPool đã thu gọn: tổng mặc định phải tính theo số câu phải làm của một lựa chọn môn
-                    // hợp lệ, không cộng dồn tất cả các môn trên kho.
+                if (ScoringPositions.isCollapsedPoolCell(cell)
+                        || ScoringPositions.isCollapsedOptionCell(cell)) {
+                    // Ô kho subjectPool hoặc phương án SUBJECT_CHOICE đã thu gọn: tổng mặc định phải tính theo số câu
+                    // phải làm của một lựa chọn môn hợp lệ, không cộng dồn tất cả các môn trên kho/phương án.
                     effectivePartTotal = uniformPoolSelectionTotal(sectionCounts, sectionTotals, cell.requiredCount());
                 } else if (sumTotal.signum() > 0) {
                     effectivePartTotal = sumTotal;
@@ -385,7 +382,7 @@ public final class ScoringDefaults {
 
     public static ScoringRule shellForPartTotal(ScoringRule rule) {
         return new ScoringRule(rule.mode(), null, rule.mode() == ScoringMode.PER_UNIT ? null : rule.unitPoints(),
-                rule.levels(), rule.multiAnswer(), rule.partMaxPoints(), rule.wrongPoints(), rule.blankPoints());
+                rule.levels(), rule.multiAnswer(), rule.wrongPoints(), rule.blankPoints());
     }
 
     /** So sánh hai quy tắc theo giá trị số (1 == 1.0 == 1.00). */
@@ -395,7 +392,6 @@ public final class ScoringDefaults {
         if (a.mode() != b.mode()) return false;
         if (!decEq(a.points(), b.points())) return false;
         if (!decEq(a.unitPoints(), b.unitPoints())) return false;
-        if (!decEq(a.partMaxPoints(), b.partMaxPoints())) return false;
         if (!decEq(a.wrongPoints(), b.wrongPoints())) return false;
         if (!decEq(a.blankPoints(), b.blankPoints())) return false;
         if (!decEq(a.splitTotal(), b.splitTotal())) return false;
@@ -424,7 +420,6 @@ public final class ScoringDefaults {
         if (a == null || b == null) return false;
         if (a.wrongPolicy() != b.wrongPolicy()) return false;
         if (!decEq(a.wrongPenalty(), b.wrongPenalty())) return false;
-        if (a.isNonNegative() != b.isNonNegative()) return false;
         Map<Integer, List<BigDecimal>> ta = a.tables();
         Map<Integer, List<BigDecimal>> tb = b.tables();
         if (ta == null && tb == null) return true;

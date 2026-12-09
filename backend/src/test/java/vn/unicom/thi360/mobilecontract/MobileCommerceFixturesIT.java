@@ -682,9 +682,9 @@ public class MobileCommerceFixturesIT extends AbstractIntegrationTest {
         jdbc.update("""
                 INSERT INTO commerce.bundle
                     (id, code, code_normalized, name, exam_kind_item_id, list_price_vnd, attempts_per_exam,
-                     benefit_ai_explanation, benefit_strength_weakness, benefit_practice, result_view, status,
+                     benefit_ai_explanation, benefit_strength_weakness, status,
                      has_unpublished_changes, serving_version, revision, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, true, true, false, 'FULL_SOLUTION', 'PUBLISHED',
+                VALUES (?, ?, ?, ?, ?, ?, ?, true, true, 'PUBLISHED',
                         false, 1, 1, ?, ?)
                 """,
                 bundleId, code, code.toLowerCase(), name, examKindItemId, listPriceVnd, attemptsPerExam, now, now);
@@ -716,10 +716,10 @@ public class MobileCommerceFixturesIT extends AbstractIntegrationTest {
                 INSERT INTO commerce.purchase_order
                     (id, code, user_id, buyer_username, buyer_full_name, product_type, bundle_id, bundle_version_no,
                      option_codes, product_code, product_name, list_price_vnd, discount_applied, amount_due_vnd,
-                     attempts_granted, benefits, result_view, payment_method, state, expires_at,
+                     attempts_granted, benefits, payment_method, state, expires_at,
                      created_at, updated_at, version)
                 VALUES (?, ?, ?, ?, ?, 'BUNDLE', ?, 1, '{}'::text[], ?, ?, ?, 'NONE', ?, 3,
-                        '{"aiExplanation":true}'::jsonb, 'FULL_SOLUTION', 'VNPAY', 'PENDING_PAYMENT', ?, ?, ?, 0)
+                        '{"aiExplanation":true}'::jsonb, 'VNPAY', 'PENDING_PAYMENT', ?, ?, ?, 0)
                 """,
                 orderId, orderCode, buyer.id(), buyer.username(), buyer.fullName(),
                 bundle.bundleId(), bundle.code(), bundle.name(), amountDueVnd, amountDueVnd,

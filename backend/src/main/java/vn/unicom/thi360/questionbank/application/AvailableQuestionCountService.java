@@ -73,7 +73,7 @@ public class AvailableQuestionCountService {
                 .map(c -> new QuestionSourcePort.ChildCondition(c.from(), c.to(), c.nodeIds(), c.answerType(),
                         itemShape(c.itemShape()))).toList();
         return new QuestionSourcePort.Filter(subjectId, groups, query.answerTypes(), query.questionType(),
-                null, query.childAnswerType(), query.tagCodes(), competencies,
+                query.childAnswerType(), query.tagCodes(), competencies,
                 itemShape(query.itemShape()), query.answerFormats(),
                 childConditions, List.of(), additionalGroups, List.of(),
                 scope == null ? null : scope.everyChildInScope(), additionalEveryChild,

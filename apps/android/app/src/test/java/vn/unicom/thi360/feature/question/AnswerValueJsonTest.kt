@@ -2,8 +2,6 @@ package vn.unicom.thi360.feature.question
 
 import java.math.BigDecimal
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import vn.unicom.thi360.core.network.generated.infrastructure.Serializer
@@ -29,7 +27,6 @@ import vn.unicom.thi360.feature.question.model.ChoiceOptionItem
 import vn.unicom.thi360.feature.question.model.ClozeBlankItem
 import vn.unicom.thi360.feature.question.model.MatchingSideItem
 import vn.unicom.thi360.feature.question.model.QuestionItem
-import vn.unicom.thi360.feature.question.model.ReviewLevel
 import vn.unicom.thi360.feature.question.model.TrueFalseStatementItem
 
 class AnswerValueJsonTest {
@@ -153,25 +150,12 @@ class AnswerValueJsonTest {
         val mappedReviewItems = QuestionItemMapper.mapReviewResponse(fullSolutionResp)
         val mappedReviews = ItemReviewMapper.mapResponse(fullSolutionResp)
         assertTrue(mappedReviewItems.isNotEmpty())
-        assertTrue(mappedReviews.values.all { it.level == ReviewLevel.FULL_SOLUTION })
-
-        val scoreOnlyResp = fullSolutionResp.copy(resultView = "SCORE_ONLY")
-        val scoreOnlyReviews = ItemReviewMapper.mapResponse(scoreOnlyResp)
-        assertTrue(scoreOnlyReviews.values.all { it.level == ReviewLevel.SCORE_ONLY && it.key == null && it.effectiveSolutionHtml == null })
-
-        val scoreAndAnswersRaw = QuestionSamplesLoader.apiFixtureFile("attempts-review-200-score-and-answers.json")
-            .readText(Charsets.UTF_8)
-        val scoreAndAnswersResp = Serializer.kotlinxSerializationJson.decodeFromString(
-            AttemptReviewResponse.serializer(),
-            scoreAndAnswersRaw,
-        )
-        val saaReviews = ItemReviewMapper.mapResponse(scoreAndAnswersResp)
-        assertNotNull(saaReviews.values.firstOrNull())
-        assertTrue(saaReviews.values.all { it.level == ReviewLevel.SCORE_AND_ANSWERS && it.effectiveSolutionHtml == null })
+        assertTrue(mappedReviews.values.any { it.key != null })
+        assertTrue(mappedReviews.values.any { it.effectiveSolutionHtml != null })
     }
 
     @Test
-    fun itemReviewMapperGatesEssayFeedbackComputesMatchingPairMaxAndPreservesCriterionId() {
+    fun itemReviewMapperAlwaysMapsEssayFeedbackComputesMatchingPairMaxAndPreservesCriterionId() {
         val essayItem = AttemptReviewItem(
             questionType = AttemptReviewItem.QuestionType.ESSAY,
             outcome = AttemptReviewItem.Outcome.PARTIAL,
@@ -192,25 +176,15 @@ class AnswerValueJsonTest {
             ),
         )
 
-        val scoreOnly = ItemReviewMapper.mapItem(essayItem, ReviewLevel.SCORE_ONLY, includeEssayCriteria = true)
-        assertNull(scoreOnly.effectiveSolutionHtml)
-        assertNull(scoreOnly.essay?.comment)
-        assertTrue(scoreOnly.essay?.criteria.orEmpty().isEmpty())
+        val defaultMapped = ItemReviewMapper.mapItem(essayItem)
+        assertEquals("<p>Bài mẫu tham khảo</p>", defaultMapped.effectiveSolutionHtml)
+        assertEquals("Lập luận khá chặt chẽ", defaultMapped.essay?.comment)
+        assertTrue(defaultMapped.essay?.criteria.orEmpty().isEmpty())
 
-        val scoreAndAnswers = ItemReviewMapper.mapItem(essayItem, ReviewLevel.SCORE_AND_ANSWERS, includeEssayCriteria = true)
-        assertNull(scoreAndAnswers.effectiveSolutionHtml)
-        assertNull(scoreAndAnswers.essay?.comment)
-        assertTrue(scoreAndAnswers.essay?.criteria.orEmpty().isEmpty())
-
-        val fullDefault = ItemReviewMapper.mapItem(essayItem, ReviewLevel.FULL_SOLUTION)
-        assertEquals("<p>Bài mẫu tham khảo</p>", fullDefault.effectiveSolutionHtml)
-        assertEquals("Lập luận khá chặt chẽ", fullDefault.essay?.comment)
-        assertTrue(fullDefault.essay?.criteria.orEmpty().isEmpty())
-
-        val fullWithCriteria = ItemReviewMapper.mapItem(essayItem, ReviewLevel.FULL_SOLUTION, includeEssayCriteria = true)
-        assertEquals("Lập luận khá chặt chẽ", fullWithCriteria.essay?.comment)
-        assertEquals(1, fullWithCriteria.essay?.criteria?.size)
-        val criterion = fullWithCriteria.essay!!.criteria.first()
+        val withCriteria = ItemReviewMapper.mapItem(essayItem, includeEssayCriteria = true)
+        assertEquals("Lập luận khá chặt chẽ", withCriteria.essay?.comment)
+        assertEquals(1, withCriteria.essay?.criteria?.size)
+        val criterion = withCriteria.essay!!.criteria.first()
         assertEquals("Tiêu chí 1: Luận điểm", criterion.id)
         assertEquals("Tiêu chí 1: Luận điểm", criterion.description)
         assertEquals("Nêu đúng luận điểm chính", criterion.comment)
@@ -231,7 +205,7 @@ class AnswerValueJsonTest {
                 ),
             ),
         )
-        val mappedMatching = ItemReviewMapper.mapItem(matchingItem, ReviewLevel.FULL_SOLUTION)
+        val mappedMatching = ItemReviewMapper.mapItem(matchingItem)
         assertEquals(4, mappedMatching.detail.size)
         assertEquals(BigDecimal("0.25"), mappedMatching.detail["l1"]?.max)
         assertEquals(BigDecimal("0.25"), mappedMatching.detail["l2"]?.max)

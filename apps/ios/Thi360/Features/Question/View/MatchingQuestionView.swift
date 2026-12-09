@@ -61,7 +61,7 @@ struct MatchingQuestionView<Attachments: View>: View {
         let keyByLeft: [String: MatchingPairKey] = Dictionary(
             uniqueKeysWithValues: (pairs ?? []).map { ($0.leftId, $0) }
         )
-        let showAnswerCol = review.showAnswers && !keyByLeft.isEmpty
+        let showAnswerCol = !keyByLeft.isEmpty
         let useTable = horizontalSizeClass == .regular && (fixedWidth ?? 1000) >= 600
 
         let reviewSummaryText: String = {

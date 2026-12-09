@@ -49,9 +49,9 @@ import vn.unicom.thi360.shared.security.TestSecurity;
 @Import({CatalogSystemValuesMigrationIT.PreparedRows.class, TestSecurity.class})
 class CatalogSystemValuesMigrationIT {
 
-    private static final String MIGRATION_SCRIPT = "db/migration/catalog/V202611191822__catalog_system_values.sql";
     private static final String TSA_MIGRATION_SCRIPT = "db/migration/catalog/V202612020130__tsa_exam_kind.sql";
     private static final String MERGE_MIGRATION_SCRIPT = "db/migration/catalog/V202612071700__merge_twin_subjects.sql";
+    private static final String DROP_TASK_TYPE_SCRIPT = "db/migration/questionbank/V202612092002__drop_question_task_type_and_catalog_group.sql";
     private static final String CATALOG_SEED = "db/devdata/R__seed_catalog_dev_data.sql";
     private static final UUID TSA_ID = UUID.fromString("00000000-0000-7000-8400-000000000110");
 
@@ -63,7 +63,6 @@ class CatalogSystemValuesMigrationIT {
     private static final String GRADE = "00000000-0000-7000-8100-000000000003";
     private static final String LEVEL = "00000000-0000-7000-8100-000000000004";
     private static final String FORMAT = "00000000-0000-7000-8100-000000000005";
-    private static final String TASK = "00000000-0000-7000-8100-000000000006";
     private static final String KNOWLEDGE = "00000000-0000-7000-8100-000000000009";
 
     // (a) same code under another id (admin deleted and recreated it) and a name an admin chose.
@@ -94,9 +93,7 @@ class CatalogSystemValuesMigrationIT {
             GRADE, List.of("G10", "GRADE_MIXED"),
             LEVEL, List.of("NB", "TH", "VD", "VDC"),
             FORMAT, List.of("SINGLE_CHOICE", "SHORT_ANSWER", "MULTIPLE_CHOICE", "CLOZE", "QUESTION_SET", "TRUE_FALSE",
-                    "MATCHING", "ESSAY"),
-            TASK, List.of("SINGLE", "CLUSTER", "SYNONYM", "ANTONYM", "DIALOGUE_COMPLETION", "READING_COMPREHENSION",
-                    "WORD_USAGE_ERROR", "PASSAGE_READING", "SENTENCE_COMPLETION"));
+                    "MATCHING", "ESSAY"));
 
     static {
         DB.start();
@@ -178,14 +175,14 @@ class CatalogSystemValuesMigrationIT {
                 checked++;
             }
         }
-        // G11 and G12 are system under their current codes: 47 by code + 2 by id = the 49 values left.
-        assertThat(checked).isEqualTo(47);
+        // G11 and G12 are system under their current codes: 38 by code + 2 by id = 40 values left (TASK_TYPE removed in UNI-3112).
+        assertThat(checked).isEqualTo(38);
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM catalog.catalog_item WHERE id IN (?::uuid, ?::uuid) AND is_system",
                 Integer.class, G11_ID, G12_ID)).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM catalog.catalog_item WHERE is_system", Integer.class))
-                .isEqualTo(49);
-        Map<String, Integer> perGroup = Map.of(EXAM, 10, SUBJECT, 14, GRADE, 4, LEVEL, 4, FORMAT, 8, TASK, 9);
+                .isEqualTo(40);
+        Map<String, Integer> perGroup = Map.of(EXAM, 10, SUBJECT, 14, GRADE, 4, LEVEL, 4, FORMAT, 8);
         perGroup.forEach((group, expected) -> assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM catalog.catalog_item WHERE group_id = ?::uuid AND is_system",
                 Integer.class, group)).as(group).isEqualTo(expected));
@@ -296,9 +293,6 @@ class CatalogSystemValuesMigrationIT {
                 "SELECT value FROM catalog.catalog_item WHERE id = ?::uuid",
                 Integer.class, TSA_ID.toString())).as("EXAM TSA").isEqualTo(10);
         assertThat(jdbc.queryForObject(
-                "SELECT value FROM catalog.catalog_item WHERE id = '5b100b3c-4336-51b7-8277-3cc4223367ae'::uuid",
-                Integer.class)).as("TASK_TYPE SENTENCE_COMPLETION").isEqualTo(9);
-        assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM catalog.catalog_item i JOIN catalog.catalog_group g ON g.id = i.group_id"
                         + " WHERE i.is_system AND g.last_value < i.value", Integer.class)).isZero();
         assertThat(jdbc.queryForObject(
@@ -316,24 +310,25 @@ class CatalogSystemValuesMigrationIT {
         }
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM catalog.catalog_item WHERE is_system", Integer.class))
-                .isEqualTo(49);
+                .isEqualTo(40);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM catalog.catalog_item", Integer.class)).isEqualTo(before);
         assertThat(state()).isEqualTo(stateBefore);
     }
 
     @Test
-    void runningTheMigrationAgainChangesNothing() throws Exception {
+    void runningSubsequentCatalogMigrationsAgainChangesNothing() throws Exception {
         String stateBefore = state();
         int before = jdbc.queryForObject("SELECT count(*) FROM catalog.catalog_item", Integer.class);
 
-        try (var in = new ClassPathResource(MIGRATION_SCRIPT).getInputStream()) {
-            jdbc.execute(new String(in.readAllBytes(), StandardCharsets.UTF_8));
-        }
+        // V202611191822 predates V202612092002 (which dropped task_type_item_id and TASK_TYPE),
+        // so verify idempotency of V202612020130, V202612071700, and V202612092002 on the current schema.
         try (var in = new ClassPathResource(TSA_MIGRATION_SCRIPT).getInputStream()) {
             jdbc.execute(new String(in.readAllBytes(), StandardCharsets.UTF_8));
         }
-        // The first script puts the four old twins back; the merge takes them out again.
         try (var in = new ClassPathResource(MERGE_MIGRATION_SCRIPT).getInputStream()) {
+            jdbc.execute(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        try (var in = new ClassPathResource(DROP_TASK_TYPE_SCRIPT).getInputStream()) {
             jdbc.execute(new String(in.readAllBytes(), StandardCharsets.UTF_8));
         }
 

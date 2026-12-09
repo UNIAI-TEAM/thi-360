@@ -1,5 +1,6 @@
 "use client";
 import {useTranslations} from "next-intl";
+import Link from "next/link";
 import {usePermissions} from "@/features/session/session-provider";
 import {useSearchParams} from "next/navigation";
 import {ticketContext} from "./filters";
@@ -22,5 +23,5 @@ export function SourceJournalEntry({source}:{source:Source}){
   query.set("targetType","ATTEMPT");query.set("targetId",source.id);
   query.set("returnTo","/attempts/"+encodeURIComponent(source.id)+context);
  }
- return <a className="underline" href={"/audit?"+query}>{t("label")}</a>;
+ return <Link className="underline" href={"/audit?"+query}>{t("label")}</Link>;
 }

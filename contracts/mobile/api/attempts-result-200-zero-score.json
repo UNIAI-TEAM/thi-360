@@ -21,8 +21,7 @@
   "displayScore" : 0.0,
   "rawMaxScore" : 5,
   "scaleMax" : 5,
-  "resultView" : "SCORE",
-  "reviewAvailable" : false,
+  "reviewAvailable" : true,
   "compensated" : false,
   "statistics" : {
     "correctCount" : 0,

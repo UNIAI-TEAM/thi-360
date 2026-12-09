@@ -51,18 +51,34 @@ struct VerifyEmailView: View {
         }
     }
 
+    private var screenStatePhase: Int {
+        switch model.screenState {
+        case .loading: 0
+        case .loadFailed: 1
+        case .alreadyVerified, .verified: 2
+        case .ready: 3
+        }
+    }
+
     @ViewBuilder
     private var contentByState: some View {
-        switch model.screenState {
-        case .loading:
-            loadingView
-        case .loadFailed:
-            loadErrorView
-        case .alreadyVerified, .verified:
-            alreadyVerifiedView
-        case let .ready(email):
-            readyFormView(email: email)
+        Group {
+            switch model.screenState {
+            case .loading:
+                loadingView
+                    .transition(Motion.contentReplaceTransition)
+            case .loadFailed:
+                loadErrorView
+                    .transition(Motion.contentReplaceTransition)
+            case .alreadyVerified, .verified:
+                alreadyVerifiedView
+                    .transition(Motion.contentReplaceTransition)
+            case let .ready(email):
+                readyFormView(email: email)
+                    .transition(Motion.contentReplaceTransition)
+            }
         }
+        .animation(Motion.fast, value: screenStatePhase)
     }
 
     private var loadingView: some View {
@@ -115,7 +131,7 @@ struct VerifyEmailView: View {
                     )
                     .contentShape(Capsule(style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .accessibilityIdentifier("verifyEmail.error.retryButton")
         }
         .frame(maxWidth: .infinity)
@@ -164,7 +180,7 @@ struct VerifyEmailView: View {
                     )
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .accessibilityIdentifier("verifyEmail.continueButton")
         }
         .padding(20)
@@ -319,7 +335,7 @@ struct VerifyEmailView: View {
                 .opacity(model.isSubmitting ? 0.6 : 1)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .disabled(model.isSubmitting)
             .accessibilityIdentifier("verifyEmail.submitButton")
 
@@ -350,7 +366,7 @@ struct VerifyEmailView: View {
                         .opacity(resendDisabled ? 0.45 : 1)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressScale)
                     .disabled(resendDisabled)
                     .accessibilityIdentifier("verifyEmail.resendButton")
                 }
@@ -397,7 +413,7 @@ struct VerifyEmailView: View {
                     )
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .accessibilityIdentifier("verifyEmail.laterButton")
 
             footnoteView

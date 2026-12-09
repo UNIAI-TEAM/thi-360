@@ -14,6 +14,7 @@ import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
 import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
+import vn.unicom.thi360.exam.domain.OptionKind;
 import vn.unicom.thi360.exam.domain.ParticipationMode;
 import vn.unicom.thi360.shared.api.BusinessRuleException;
 
@@ -63,21 +64,45 @@ final class ExamOverview {
             if (row != null) matched.add(part.id());
             var fixed = part.sections().stream().map(s -> updateSection(part.id(), s, sections, matched)).toList();
             var pool = part.subjectPool().stream().map(s -> updateSection(part.id(), s, sections, matched)).toList();
+            final boolean initialPartCountChanged = change != null && change.countChanged();
+            final Integer initialCount = initialPartCountChanged ? row.questionCount() : part.questionCount();
+            int commonCount = fixed.stream().mapToInt(s -> s.questionCount() == null ? 0 : s.questionCount()).sum();
+            boolean anyOptionSectionRow = part.options().stream()
+                    .flatMap(o -> o.sections().stream())
+                    .anyMatch(s -> sections.containsKey(part.id() + "\u0000" + s.id()));
             var options = part.options().stream().map(o -> {
-                var updated = o.sections().stream().map(s -> updateSection(part.id(), s, sections, matched)).toList();
-                return new ExamPartOption(o.id(), o.kind(), o.code(), o.name(), o.chooseSubjects(), o.countsByPick(),
+                List<ExamSection> updated = o.sections().stream()
+                        .map(s -> updateSection(part.id(), s, sections, matched)).toList();
+                List<Integer> nextCountsByPick = o.countsByPick();
+                if (propagateCount && part.codeSource() == null && initialPartCountChanged
+                        && initialCount != null && !anyOptionSectionRow) {
+                    int optionTarget = Math.max(0, initialCount - commonCount);
+                    if (o.kind() == OptionKind.SUBJECT_CHOICE) {
+                        int k = o.chooseSubjects() != null && o.chooseSubjects() > 0
+                                ? o.chooseSubjects()
+                                : Math.max(1, o.countsByPick() == null ? 1 : o.countsByPick().size());
+                        nextCountsByPick = splitEvenly(optionTarget, k);
+                        int high = nextCountsByPick.isEmpty() ? 0 : nextCountsByPick.getFirst();
+                        updated = updated.stream().map(s -> withQuestionCount(s, high)).toList();
+                    } else if (!updated.isEmpty()) {
+                        List<Integer> split = splitEvenly(optionTarget, updated.size());
+                        List<ExamSection> nextSections = new ArrayList<>(updated.size());
+                        for (int i = 0; i < updated.size(); i++) {
+                            nextSections.add(withQuestionCount(updated.get(i), split.get(i)));
+                        }
+                        updated = List.copyOf(nextSections);
+                    }
+                }
+                return new ExamPartOption(o.id(), o.kind(), o.code(), o.name(), o.chooseSubjects(), nextCountsByPick,
                         updated, o.blocks(), propagateCount && countsChanged(o.sections(), updated)
                                 && Boolean.TRUE.equals(o.expertConfirmed()) ? Boolean.FALSE : o.expertConfirmed());
             }).toList();
-            boolean partCountChanged = change != null && change.countChanged();
-            Integer count = partCountChanged ? row.questionCount() : part.questionCount();
+            boolean partCountChanged = initialPartCountChanged;
+            Integer count = initialCount;
             if (propagateCount && partCountChanged && fixed.size() == 1
                     && part.subjectPool().isEmpty() && part.options().isEmpty()
                     && !sections.containsKey(part.id() + "\u0000" + fixed.getFirst().id())) {
-                ExamSection s = fixed.getFirst();
-                fixed = List.of(new ExamSection(s.id(), s.subjectCode(), count, s.knowledgeScope(), s.answerQuotas(),
-                        s.matrix(), s.choiceGroup(), s.blocks(), s.topicQuotas(), s.audioRequirement(),
-                        s.mapidMode(), s.mapidRules(), s.mixBlocks(), s.layoutMode(), s.topicMatrix()));
+                fixed = List.of(withQuestionCount(fixed.getFirst(), count));
             } else if (propagateCount && !partCountChanged && fixed.size() > 1
                     && part.subjectPool().isEmpty() && part.options().isEmpty()
                     && countsChanged(part.sections(), fixed)
@@ -89,7 +114,7 @@ final class ExamOverview {
             }
             boolean pointsChanged = change != null && change.pointsChanged();
             BigDecimal maxPoints = pointsChanged ? row.maxPoints() : part.maxPoints();
-            Integer nextOnPaper = onPaper(part, partCountChanged, count);
+            Integer nextOnPaper = onPaper(part, partCountChanged, count, commonCount, options);
             return new ExamPart(part.id(), part.order(), part.name(),
                     change != null && change.durationChanged() ? row.durationMinutes() : part.durationMinutes(),
                     count, nextOnPaper, required(part, partCountChanged, count, nextOnPaper),
@@ -123,15 +148,56 @@ final class ExamOverview {
     }
 
     /**
-     * The printed count of a FIXED (ALL) part follows an overview count that grows past it; a smaller count and
-     * every non-FIXED part (CHOICE, or coded with a codeSource) keep the stored value, as before.
+     * The printed count of a FIXED (ALL) part follows an overview count that grows past it; a CHOICE part without
+     * codeSource mirrors {@code syncChoicePartCounts} (printed branch sections for BRANCH parts, or the new count for
+     * SUBJECT / SUBJECT_CHOICE) so {@code questionCountOnPaper >= questionCountRequired}; a coded (QDA/BCA) part keeps
+     * the stored value.
      */
-    private static Integer onPaper(ExamPart part, boolean countChanged, Integer count) {
+    private static Integer onPaper(ExamPart part, boolean countChanged, Integer count, int commonCount,
+            List<ExamPartOption> options) {
         Integer onPaper = part.questionCountOnPaper();
-        // A coded (QDA/BCA) part is stored as ALL but its catalog choice paths decide the printed count.
-        boolean fixed = part.codeSource() == null
-                && (part.participation() == null || part.participation().mode() != ParticipationMode.CHOICE);
-        return countChanged && fixed && onPaper != null && count != null && onPaper < count ? count : onPaper;
+        if (!countChanged || count == null || part.codeSource() != null) {
+            return onPaper;
+        }
+        boolean choice = part.participation() != null && part.participation().mode() == ParticipationMode.CHOICE;
+        if (!choice) {
+            return onPaper != null && onPaper < count ? count : onPaper;
+        }
+        if (onPaper == null) {
+            return null;
+        }
+        boolean hasBranch = options.stream().anyMatch(o -> o.kind() == OptionKind.BRANCH);
+        if (hasBranch) {
+            int branchSections = options.stream()
+                    .flatMap(o -> o.sections().stream())
+                    .mapToInt(s -> s.questionCount() == null ? 0 : s.questionCount())
+                    .sum();
+            return Math.max(count, commonCount + branchSections);
+        }
+        boolean allMatch = !options.isEmpty() && options.stream().allMatch(o -> {
+            int optTotal = o.kind() == OptionKind.SUBJECT_CHOICE
+                    ? (o.countsByPick() == null ? 0 : o.countsByPick().stream().mapToInt(Integer::intValue).sum())
+                    : o.sections().stream().mapToInt(s -> s.questionCount() == null ? 0 : s.questionCount()).sum();
+            return commonCount + optTotal == count;
+        });
+        return allMatch ? count : Math.max(onPaper, count);
+    }
+
+    private static ExamSection withQuestionCount(ExamSection s, Integer count) {
+        return new ExamSection(s.id(), s.subjectCode(), count, s.knowledgeScope(), s.answerQuotas(),
+                s.matrix(), s.choiceGroup(), s.blocks(), s.topicQuotas(), s.audioRequirement(),
+                s.mapidMode(), s.mapidRules(), s.mixBlocks(), s.layoutMode(), s.topicMatrix());
+    }
+
+    private static List<Integer> splitEvenly(int total, int parts) {
+        if (parts <= 0) return List.of();
+        int base = total / parts;
+        int rem = total % parts;
+        List<Integer> out = new ArrayList<>(parts);
+        for (int i = 0; i < parts; i++) {
+            out.add(i < rem ? base + 1 : base);
+        }
+        return List.copyOf(out);
     }
 
     /**
@@ -142,9 +208,8 @@ final class ExamOverview {
         if (!countChanged || count == null || part.questionCountRequired() == null) {
             return part.questionCountRequired();
         }
-        boolean fixed = part.codeSource() == null
-                && (part.participation() == null || part.participation().mode() != ParticipationMode.CHOICE);
-        return fixed || nextOnPaper == null || count <= nextOnPaper ? count : part.questionCountRequired();
+        return part.codeSource() == null || nextOnPaper == null || count <= nextOnPaper
+                ? count : part.questionCountRequired();
     }
 
     static List<ExamOverviewRequest.Row> rows(ExamStructureDocument document) {

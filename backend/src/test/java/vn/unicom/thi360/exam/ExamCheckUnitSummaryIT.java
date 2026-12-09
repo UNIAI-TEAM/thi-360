@@ -81,8 +81,8 @@ class ExamCheckUnitSummaryIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.parts[0].allocated").value(10))
                 .andExpect(jsonPath("$.parts[0].children[0].allocated").value(10))
                 .andExpect(jsonPath("$.parts[0].children[0].children[0].allocated").value(10))
-                // UNI-3061 v2: V-ACT uses IRT scoring (no fixed points per question), so the group has no maxPoints.
-                .andExpect(jsonPath("$.parts[0].children[0].children[0].maxPoints").doesNotExist());
+                // V-ACT mặc định 10 điểm/câu cố định → 10 câu cho maxPoints = 100.
+                .andExpect(jsonPath("$.parts[0].children[0].children[0].maxPoints").value(100));
     }
 
     @Test

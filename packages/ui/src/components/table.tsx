@@ -261,6 +261,13 @@ export function Table<TData>({
 }: TableProps<TData>) {
   const [modeRef, cardMode] = useCardMode(cards !== undefined, cards?.breakpoint ?? 640);
   const selectAllId = useId();
+  // Chuyển từ khung xương (`loading: true`) sang dữ liệu: hiện dần 150 ms đúng chỗ, không chạy khi tải sẵn từ đầu.
+  const [prevLoading, setPrevLoading] = useState(loading);
+  const [revealFromSkeleton, setRevealFromSkeleton] = useState(false);
+  if (loading !== prevLoading) {
+    setPrevLoading(loading);
+    setRevealFromSkeleton(prevLoading && !loading);
+  }
   const hasSelection = selection !== undefined;
   const allColumns = useMemo<ColumnDef<TData>[]>(
     () => (hasSelection ? [{ id: SELECT_COLUMN_ID, enableSorting: false }, ...columns] : columns),
@@ -402,9 +409,13 @@ export function Table<TData>({
           ))}
         </thead>
         <tbody
+          onAnimationEnd={(event) => {
+            if (event.target === event.currentTarget) setRevealFromSkeleton(false);
+          }}
           className={cn(
-            "transition-opacity duration-150 motion-reduce:transition-none",
+            "transition-opacity duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none",
             refreshing && !loading && "opacity-60",
+            revealFromSkeleton && !loading && !refreshing && "motion-safe:animate-content-in",
           )}
         >
           {loading ? (
@@ -446,7 +457,7 @@ export function Table<TData>({
                     data-state={row.getIsSelected() ? "selected" : undefined}
                     {...rowClickProps}
                     className={cn(
-                      "group/row transition-colors duration-150 hover:bg-subtle data-[state=selected]:bg-primary-50 motion-reduce:transition-none",
+                      "group/row transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-subtle data-[state=selected]:bg-primary-50 motion-reduce:transition-none",
                       href && "cursor-pointer",
                       pinned && pinnedRow,
                     )}
@@ -476,7 +487,7 @@ export function Table<TData>({
                     ))}
                   </tr>
                   {subRow && (
-                    <tr className="group/subrow bg-subtle/40">
+                    <tr className="group/subrow bg-subtle/40 motion-safe:animate-content-in">
                       <td
                         colSpan={columnCount}
                         className={cn("px-4 py-3 text-body text-text group-last/subrow:border-b-0", cellBorder)}
@@ -552,9 +563,13 @@ export function Table<TData>({
         aria-label={labelledBy ? undefined : ariaLabel}
         aria-labelledby={labelledBy}
         aria-busy={loading || refreshing || undefined}
+        onAnimationEnd={(event) => {
+          if (event.target === event.currentTarget) setRevealFromSkeleton(false);
+        }}
         className={cn(
-          "transition-opacity duration-150 motion-reduce:transition-none",
+          "transition-opacity duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none",
           refreshing && !loading && "opacity-60",
+          revealFromSkeleton && !loading && !refreshing && "motion-safe:animate-content-in",
         )}
       >
         {loading ? (

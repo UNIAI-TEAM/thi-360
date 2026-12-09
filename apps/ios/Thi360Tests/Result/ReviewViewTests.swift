@@ -50,30 +50,8 @@ final class ReviewViewTests: XCTestCase {
         XCTAssertTrue(subtitle.contains(scoredResult.examName))
         XCTAssertTrue(subtitle.contains("Lần \(scoredResult.attemptNo ?? 1)"))
         XCTAssertTrue(subtitle.contains("Tổng điểm:"))
-        XCTAssertNil(sinkFull.nodes["review.banner.scoreOnly"])
         XCTAssertNil(sinkFull.nodes["review.banner.pendingReview"])
         winFull.isHidden = true
-
-        let scoreAndAnswersPayload = try ResultTestFixtures.decodeReviewPayload(variant: "score-and-answers")
-        let saModel = ReviewMapper.map(scoreAndAnswersPayload, resultSummary: scoredResult)
-        let saVM = try makeViewModel(model: saModel)
-
-        let (winSA, _, sinkSA, _) = ResultViewTestHelper.host(
-            ReviewView(
-                viewModel: saVM,
-                locale: .vi,
-                onBackToResult: {},
-                onGoMyExams: {},
-                onGoHistory: {},
-                autoLoadOnAppear: false
-            )
-        )
-        XCTAssertEqual(
-            sinkSA.nodes["review.banner.scoreOnly"]?.label,
-            ResultStrings.text("review.scoreOnlyNotice", locale: .vi)
-        )
-        XCTAssertNil(sinkSA.nodes["review.banner.pendingReview"])
-        winSA.isHidden = true
 
         let pendingResult = try ResultTestFixtures.decodeResult(variant: "pending-review")
         let pendingPayload = try ResultTestFixtures.decodeReviewPayload(variant: "pending-review")

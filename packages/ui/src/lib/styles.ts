@@ -28,4 +28,4 @@ export const focusRingInset =
  * `focusRing`.
  */
 export const fieldBase =
-  "w-full rounded-md border border-border bg-surface text-body text-text shadow-xs transition-colors duration-150 motion-reduce:transition-none placeholder:text-text-placeholder hover:border-border-strong focus:outline-hidden focus:border-primary-text focus:ring-3 focus:ring-primary-text/15 aria-[invalid=true]:border-danger aria-[invalid=true]:focus:ring-danger/15 disabled:cursor-not-allowed disabled:bg-subtle disabled:opacity-60";
+  "w-full rounded-md border border-border bg-surface text-body text-text shadow-xs transition-[color,background-color,border-color,box-shadow] duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none placeholder:text-text-placeholder hover:border-border-strong focus:outline-hidden focus:border-primary-text focus:ring-3 focus:ring-primary-text/15 aria-[invalid=true]:border-danger aria-[invalid=true]:focus:ring-danger/15 disabled:cursor-not-allowed disabled:bg-subtle disabled:opacity-60";

@@ -33,7 +33,6 @@ function toFilterParams(query: ListQuestionsQuery) {
     ...(query.gradeCode ? { gradeCode: query.gradeCode } : {}),
     ...(query.difficultyCode ? { difficultyCode: query.difficultyCode } : {}),
     ...(query.type ? { type: query.type } : {}),
-    ...(query.taskTypeCode ? { taskTypeCode: query.taskTypeCode } : {}),
     ...(query.competencyCode ? { competencyCode: query.competencyCode } : {}),
     ...(query.knowledgeIds?.length ? { knowledgeIds: query.knowledgeIds } : {}),
     ...(query.tagCode ? { tagCodes: [query.tagCode] } : {}),

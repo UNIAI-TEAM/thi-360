@@ -46,7 +46,9 @@ abstract class ReportComponentFixture {
         @Bean(initMethod="start",destroyMethod="stop") PostgreSQLContainer<?> pg() { return new PostgreSQLContainer<>("postgres:16-alpine"); }
         @Bean DataSource dataSource(PostgreSQLContainer<?> pg) {
             var ds = new DriverManagerDataSource(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword());
-            Flyway.configure().dataSource(ds).schemas("reporting").locations("classpath:db/migration/reporting").load().migrate();
+            Flyway.configure().dataSource(ds).schemas("reporting","audit")
+                    .locations("classpath:db/migration/audit","classpath:db/migration/reporting")
+                    .placeholders(Map.of("auditAppRole",pg.getUsername())).load().migrate();
             return ds;
         }
         @Bean JdbcTemplate jdbc(DataSource ds) { return new JdbcTemplate(ds); }

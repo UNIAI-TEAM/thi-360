@@ -161,7 +161,6 @@ final class HistoryAPI: HistoryAPIClientProtocol, Sendable {
                 maxScore: item.maxScore,
                 scaleMax: item.scaleMax,
                 action: raw?.action ?? item.action?.rawValue,
-                resultView: item.resultView,
                 faultFlag: item.faultFlag,
                 faultReason: item.faultReason,
                 compensated: item.compensated ?? false

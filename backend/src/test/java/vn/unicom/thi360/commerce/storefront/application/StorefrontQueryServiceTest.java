@@ -157,25 +157,25 @@ class StorefrontQueryServiceTest {
         UUID examId3 = UUID.randomUUID();
         UUID examId4 = UUID.randomUUID();
         UUID kindId = UUID.randomUUID();
-        DetailBenefits benefits = new DetailBenefits(false, false, false, null);
+        DetailBenefits benefits = new DetailBenefits(false, false, null);
         BundleDetailItem legacyPartItem1 = new BundleDetailItem(
                 examId1, "BCA-VAN-01", "BCA Tự luận Ngữ văn", "PART", "VAN_TU_LUAN", null,
-                null, "STANDARD", null, null, null, 2, benefits, "FULL_SOLUTION", 1);
+                null, "STANDARD", null, null, null, 2, benefits, 1);
         BundleDetailItem legacyPartItem2 = new BundleDetailItem(
                 examId2, "BCA-TN-01", "BCA Trắc nghiệm", "PART", "TN_BAT_BUOC", "   ",
-                null, "STANDARD", null, null, null, 2, benefits, "FULL_SOLUTION", 2);
+                null, "STANDARD", null, null, null, 2, benefits, 2);
         BundleDetailItem alreadyNamedPartItem = new BundleDetailItem(
                 examId3, "BCA-TC-01", "BCA Tự chọn", "PART", "TN_TU_CHON", "Trắc nghiệm tự chọn",
-                null, "STANDARD", null, null, null, 2, benefits, "FULL_SOLUTION", 1);
+                null, "STANDARD", null, null, null, 2, benefits, 1);
         BundleDetailItem subjectItem = new BundleDetailItem(
                 examId4, "SUB-TOAN-01", "Môn Toán", "SUBJECT", null, null,
-                null, "STANDARD", null, null, null, 2, benefits, "FULL_SOLUTION", 1);
+                null, "STANDARD", null, null, null, 2, benefits, 1);
         ProductDetail storedDetail = new ProductDetail(
                 "BO-BCA-01", "Bộ đề BCA", null, null,
                 new ExamKindRef("BCA", "BCA", "BCA"), "BUNDLE", null, "STANDARD",
                 null, null, null, 2, 100_000L, 100_000L, null, 1,
                 null, null, null, List.of(), List.of(), new DetailScoring(null, null, null, null),
-                List.of(), benefits, "FULL_SOLUTION", "BUNDLE",
+                List.of(), benefits, "BUNDLE",
                 List.of(legacyPartItem1, legacyPartItem2, alreadyNamedPartItem, subjectItem));
 
         StoredProduct stored = new StoredProduct(
@@ -217,16 +217,16 @@ class StorefrontQueryServiceTest {
         UUID bundleId = UUID.randomUUID();
         UUID examId = UUID.randomUUID();
         UUID kindId = UUID.randomUUID();
-        DetailBenefits benefits = new DetailBenefits(false, false, false, null);
+        DetailBenefits benefits = new DetailBenefits(false, false, null);
         BundleDetailItem namedItem = new BundleDetailItem(
                 examId, "BCA-VAN-01", "BCA Tự luận Ngữ văn", "PART", "VAN_TU_LUAN", "Tự luận Ngữ văn",
-                null, "STANDARD", null, null, null, 2, benefits, "FULL_SOLUTION", 1);
+                null, "STANDARD", null, null, null, 2, benefits, 1);
         ProductDetail storedDetail = new ProductDetail(
                 "BO-BCA-02", "Bộ đề BCA 2", null, null,
                 new ExamKindRef("BCA", "BCA", "BCA"), "BUNDLE", null, "STANDARD",
                 null, null, null, 2, 100_000L, 100_000L, null, 1,
                 null, null, null, List.of(), List.of(), new DetailScoring(null, null, null, null),
-                List.of(), benefits, "FULL_SOLUTION", "BUNDLE", List.of(namedItem));
+                List.of(), benefits, "BUNDLE", List.of(namedItem));
 
         StoredProduct stored = new StoredProduct(
                 UUID.randomUUID(), null, kindId, "BO-BCA-02", "Bộ đề BCA 2",

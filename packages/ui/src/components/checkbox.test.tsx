@@ -26,4 +26,29 @@ describe("Checkbox", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: "Chọn dòng" }));
     expect(onCheckedChange).not.toHaveBeenCalled();
   });
+
+  it("vẽ nét dấu tích trong motion-safe khi người dùng chọn, không chạy hiệu ứng lúc tải trang đã chọn sẵn", async () => {
+    render(
+      <>
+        <Checkbox aria-label="Mới chọn" />
+        <Checkbox aria-label="Đã chọn sẵn" defaultChecked />
+      </>,
+    );
+
+    const preset = screen.getByRole("checkbox", { name: "Đã chọn sẵn" });
+    expect(preset).not.toHaveAttribute("data-animate-check");
+
+    const fresh = screen.getByRole("checkbox", { name: "Mới chọn" });
+    expect(fresh).toHaveClass("duration-(--duration-fast)", "ease-(--ease-out)", "motion-reduce:transition-none");
+    await userEvent.click(fresh);
+    expect(fresh).toHaveAttribute("data-animate-check", "true");
+
+    const path = fresh.querySelector("svg path");
+    expect(path).not.toBeNull();
+    expect(path).toHaveAttribute("pathLength", "1");
+    expect(path).toHaveClass("motion-safe:group-data-[animate-check=true]:animate-check-draw");
+    // Lớp animate chỉ nằm trong motion-safe (giảm chuyển động hiện đủ nét ngay).
+    const animated = (path?.getAttribute("class") ?? "").split(/\s+/).filter((c) => c.includes("animate-"));
+    expect(animated).toEqual(["motion-safe:group-data-[animate-check=true]:animate-check-draw"]);
+  });
 });

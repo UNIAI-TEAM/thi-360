@@ -30,30 +30,48 @@ public final class ChoiceGroupAllocator implements SubjectCountAllocator {
                 && !"NATURAL".equals(s.choiceGroup()) && !"SOCIAL".equals(s.choiceGroup()))) {
             throw new IllegalArgumentException("choiceGroup must be NATURAL or SOCIAL");
         }
-        long natural = picked.stream().filter(s -> "NATURAL".equals(s.choiceGroup())).count();
-        long social = picked.size() - nulls - natural;
-        if (natural > 0 && social > 0 && picked.size() != 3) {
-            throw new IllegalArgumentException("mixed NATURAL/SOCIAL needs exactly 3 subjects");
-        }
         int high = choice.countsByPick().stream().mapToInt(Integer::intValue).max().orElseThrow();
         int low = choice.countsByPick().stream().mapToInt(Integer::intValue).min().orElseThrow();
+        int k = picked.size();
+        if (high == low) {
+            int[] counts = new int[k];
+            Arrays.fill(counts, high);
+            return List.of(counts);
+        }
+        if (high - low > 1) {
+            throw new IllegalArgumentException("countsByPick values may differ by at most one");
+        }
+        int lowCount = (int) choice.countsByPick().stream().filter(c -> c == low).count();
+        long natural = picked.stream().filter(s -> "NATURAL".equals(s.choiceGroup())).count();
+        long social = k - nulls - natural;
         List<int[]> result = new ArrayList<>();
-        if (natural == 0 || social == 0) {
-            // một nhóm chung (toàn NATURAL, toàn SOCIAL, hoặc toàn null): mỗi môn một lượt nhận low
-            for (int i = 0; i < picked.size(); i++) {
-                int[] counts = new int[picked.size()];
-                Arrays.fill(counts, high);
-                counts[i] = low;
-                result.add(counts);
-            }
-        } else {
-            String minority = natural == 1 ? "NATURAL" : "SOCIAL";
-            int[] counts = new int[picked.size()];
-            for (int i = 0; i < picked.size(); i++) {
+        if (natural > 0 && social > 0 && natural != social && Math.min(natural, social) == lowCount) {
+            String minority = natural < social ? "NATURAL" : "SOCIAL";
+            int[] counts = new int[k];
+            for (int i = 0; i < k; i++) {
                 counts[i] = minority.equals(picked.get(i).choiceGroup()) ? low : high;
             }
             result.add(counts);
+            return result;
         }
+        collectLowSubsets(k, lowCount, 0, new int[lowCount], 0, high, low, result);
         return result;
+    }
+
+    private static void collectLowSubsets(int k, int lowCount, int start, int[] chosen, int depth,
+            int high, int low, List<int[]> out) {
+        if (depth == lowCount) {
+            int[] counts = new int[k];
+            Arrays.fill(counts, high);
+            for (int idx : chosen) {
+                counts[idx] = low;
+            }
+            out.add(counts);
+            return;
+        }
+        for (int i = start; i <= k - (lowCount - depth); i++) {
+            chosen[depth] = i;
+            collectLowSubsets(k, lowCount, i + 1, chosen, depth + 1, high, low, out);
+        }
     }
 }

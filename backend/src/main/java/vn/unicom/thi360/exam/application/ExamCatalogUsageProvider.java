@@ -47,7 +47,7 @@ public class ExamCatalogUsageProvider implements CatalogUsageProvider {
             default -> new Object[] {itemId};
         };
         List<Usage> usages = jdbc.query("SELECT DISTINCT e.id, e.code, e.status FROM exam.exam e "
-                        + "LEFT JOIN exam.exam_block_ref r ON r.exam_id = e.id WHERE (" + predicate + ")",
+                        + "LEFT JOIN exam.exam_block_ref r ON r.exam_id = e.id WHERE e.deleted_at IS NULL AND (" + predicate + ")",
                 (rs, row) -> new Usage(rs.getString("code"), rs.getString("status")), args);
         if (usages.isEmpty()) {
             return List.of();

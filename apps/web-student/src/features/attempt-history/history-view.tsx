@@ -21,6 +21,7 @@ import {
   type StatusTone,
 } from "@thi360/ui";
 import {
+  ChevronDown,
   Search,
   SearchX,
   ShieldCheck,
@@ -34,8 +35,6 @@ import { SupportEntry } from "@/features/support/entry-link";
 import { composeLink } from "@/features/support/context";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type HeaderAccount, StudentHeader } from "@/components/student-header";
-import { StudentWorkspaceMain } from "@/components/student-workspace";
 import {
   CATALOG_OPTIONS_QUERY_KEY,
   loadExamKindOptions,
@@ -302,12 +301,6 @@ export function AttemptHistoryView({
   );
   const [tableScrollerRef, tableOverflows] = useInlineOverflow(showItems && !cardMode);
 
-  const account: HeaderAccount = sessionQuery.data
-    ? { kind: "user", session: sessionQuery.data }
-    : sessionQuery.isLoading && !sessionQuery.isPaused
-      ? { kind: "loading" }
-      : { kind: "none" };
-
   const activeFilters = hasActiveHistoryFilters(filterState);
   const filteredExamName = useMemo(() => {
     if (!filterState.examId) return null;
@@ -320,10 +313,8 @@ export function AttemptHistoryView({
     : null;
 
   return (
-    <div className="student-workspace min-h-screen bg-page text-text">
-      <StudentHeader account={account} variant="workspace" />
-      <StudentWorkspaceMain>
-        <header className="flex flex-col gap-1.5">
+    <>
+      <header className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h1 className="text-h1 font-bold text-text">{t("pageTitle")}</h1>
             {isStudent && !isHistoryOffline && historyQuery.data && (
@@ -537,7 +528,7 @@ export function AttemptHistoryView({
                       aria-label={t("examFilterClear")}
                       onClick={() => updateQuery({ examId: "", page: 1 })}
                       className={cn(
-                        "relative inline-flex size-6 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-surface hover:text-text after:absolute after:-inset-2.5",
+                        "relative inline-flex size-6 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-surface hover:text-text motion-reduce:transition-none after:absolute after:-inset-2.5",
                         focusRing,
                       )}
                     >
@@ -682,7 +673,7 @@ export function AttemptHistoryView({
                 ref={containerRef}
                 aria-busy={historyQuery.isPlaceholderData || undefined}
                 className={cn(
-                  "flex min-w-0 flex-col gap-4 transition-opacity duration-150 motion-reduce:transition-none",
+                  "motion-safe:animate-content-in flex min-w-0 flex-col gap-4 transition-opacity duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none",
                   historyQuery.isPlaceholderData && "opacity-60",
                 )}
               >
@@ -944,8 +935,7 @@ export function AttemptHistoryView({
             )}
           </>
         )}
-      </StudentWorkspaceMain>
-    </div>
+    </>
   );
 }
 

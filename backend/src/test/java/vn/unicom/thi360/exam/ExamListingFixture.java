@@ -20,8 +20,8 @@ public final class ExamListingFixture {
     }
 
     public static void fill(JdbcTemplate jdbc, UUID examId, long priceVnd) {
-        jdbc.update("INSERT INTO exam.exam_listing (exam_id, summary, list_price_vnd, attempts_granted, result_view) "
-                + "VALUES (?, 'Fixture summary', ?, ?, 'SCORE_AND_ANSWERS') "
+        jdbc.update("INSERT INTO exam.exam_listing (exam_id, summary, list_price_vnd, attempts_granted) "
+                + "VALUES (?, 'Fixture summary', ?, ?) "
                 + "ON CONFLICT (exam_id) DO UPDATE SET summary = EXCLUDED.summary, "
                 + "list_price_vnd = EXCLUDED.list_price_vnd, attempts_granted = EXCLUDED.attempts_granted",
                 examId, priceVnd, ATTEMPTS);

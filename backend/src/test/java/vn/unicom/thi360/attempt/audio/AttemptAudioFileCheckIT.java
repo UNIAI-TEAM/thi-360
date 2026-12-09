@@ -562,7 +562,6 @@ class AttemptAudioFileCheckIT extends AbstractIntegrationTest {
                         "TH",
                         null,
                         null,
-                        null,
                         List.of(),
                         List.of(),
                         "<p>Audio test " + prefix + "</p>",
@@ -620,7 +619,6 @@ class AttemptAudioFileCheckIT extends AbstractIntegrationTest {
                 examId,
                 attempts,
                 List.of(),
-                "SCORE_AND_ANSWERS",
                 serving.version().versionNo());
     }
 

@@ -450,4 +450,16 @@ describe("MyExamCard · 8 tình huống TM 12 và AC-16", () => {
     expect(screen.getByRole("link", { name: "Buy again" })).toHaveAttribute("href", "/checkout/HSA-FULL-01");
     expect(screen.queryByText(/All assigned attempts/)).toBeNull();
   });
+
+  it("12. Thẻ bài thi dùng token chuyển động hover nâng -2px và tắt dưới prefers-reduced-motion", () => {
+    const { container } = renderWithProviders(<MyExamCard card={makeCard()} />);
+    const card = container.querySelector("article");
+    expect(card).not.toBeNull();
+    expect(card?.className).toContain("duration-(--duration-fast)");
+    expect(card?.className).toContain("ease-(--ease-out)");
+    expect(card?.className).toContain("hover:-translate-y-0.5");
+    expect(card?.className).toContain("hover:shadow-md");
+    expect(card?.className).toContain("motion-reduce:transition-none");
+    expect(card?.className).toContain("motion-reduce:hover:translate-y-0");
+  });
 });

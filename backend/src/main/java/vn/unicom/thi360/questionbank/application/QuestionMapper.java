@@ -140,7 +140,6 @@ public class QuestionMapper {
                 codeOf(batch.item(question.getSubjectItemId())),
                 codeOf(batch.item(question.getGradeItemId())),
                 codeOf(batch.item(question.getLevelItemId())),
-                codeOf(batch.item(question.getTaskTypeItemId())),
                 codeOf(batch.item(question.getCompetencyItemId())),
                 knowledgeRefs(knowledge, batch),
                 tagCodes(batch.tagsOf(question.getId()), batch),
@@ -173,7 +172,6 @@ public class QuestionMapper {
                 codeOf(batch.item(row.subjectItemId())),
                 codeOf(batch.item(row.gradeItemId())),
                 codeOf(batch.item(row.levelItemId())),
-                codeOf(batch.item(row.taskTypeItemId())),
                 codeOf(batch.item(row.competencyItemId())),
                 knowledgeRefs(knowledge, batch),
                 tagCodes(batch.tagsOf(row.id()), batch),
@@ -223,7 +221,7 @@ public class QuestionMapper {
                 QuestionSnapshot childSnapshot = new QuestionSnapshot(snapshot.subjectItemId(),
                         child.gradeItemId() == null ? snapshot.gradeItemId() : child.gradeItemId(),
                         child.levelItemId() == null ? snapshot.levelItemId() : child.levelItemId(),
-                        snapshot.taskTypeItemId(), snapshot.competencyItemId(),
+                        snapshot.competencyItemId(),
                         child.points() == null ? BigDecimal.ONE : child.points(),
                         ids.stream().map(id -> new QuestionSnapshot.KnowledgeRef(id, false)).toList(),
                         List.of(), child.content(), child.solution(), List.of(), List.of(), child.body(), null);
@@ -248,7 +246,7 @@ public class QuestionMapper {
     /** UNI-3061: the editor never sees the old points of a question version. */
     private static QuestionSnapshot withoutPoints(QuestionSnapshot s) {
         if (s == null) return null;
-        return new QuestionSnapshot(s.subjectItemId(), s.gradeItemId(), s.levelItemId(), s.taskTypeItemId(),
+        return new QuestionSnapshot(s.subjectItemId(), s.gradeItemId(), s.levelItemId(),
                 s.competencyItemId(), null, s.knowledge(), s.tagItemIds(), s.content(), s.solution(),
                 s.commonMistakes(), s.attachmentIds(), QuestionPointsGuard.strip(s.body()), s.sourceCode());
     }
@@ -263,7 +261,7 @@ public class QuestionMapper {
                 question.getStatus(), question.getParentId(),
                 preview(QuestionSearchNormalizer.contentText(snapshot.content(), snapshot.body())),
                 codeOf(batch.item(snapshot.subjectItemId())), codeOf(batch.item(snapshot.gradeItemId())),
-                codeOf(batch.item(snapshot.levelItemId())), codeOf(batch.item(snapshot.taskTypeItemId())),
+                codeOf(batch.item(snapshot.levelItemId())),
                 codeOf(batch.item(snapshot.competencyItemId())), knowledge,
                 tagCodes(snapshot.tagItemIds(), batch), snapshot.solution() != null && !snapshot.solution().isBlank(),
                 question.getCurrentVersionNo() == null ? 0 : question.getCurrentVersionNo(),

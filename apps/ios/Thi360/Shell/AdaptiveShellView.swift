@@ -14,6 +14,8 @@ struct AdaptiveShellView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.brandPalette) private var palette
     @Environment(\.accountInspector) private var accountInspector
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var sidebarIndicatorNamespace
 
     private var effectiveSizeClass: UserInterfaceSizeClass? {
         if router.stateProbeEnabled, let forced = router.forcedSizeClassForUITest {
@@ -111,6 +113,10 @@ struct AdaptiveShellView: View {
                         sidebarRow(for: destination)
                     }
                 }
+                .animation(
+                    Motion.resolve(Motion.snappy, reduceMotion: reduceMotion, fallback: Motion.fast),
+                    value: router.selectedDestination
+                )
                 .padding(.horizontal, 12)
 
                 Spacer(minLength: 0)
@@ -565,9 +571,13 @@ struct AdaptiveShellView: View {
             router.selectedDestination = destination
         } label: {
             HStack(spacing: 12) {
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(isSelected ? palette.primaryFillColor : Color.clear)
-                    .frame(width: 3, height: 22)
+                ZStack {
+                    Color.clear
+                    if isSelected {
+                        sidebarActiveBar
+                    }
+                }
+                .frame(width: 3, height: 22)
 
                 Image(systemName: destination.symbolName)
                     .font(.system(size: 17, weight: isSelected ? .semibold : .regular))
@@ -581,12 +591,14 @@ struct AdaptiveShellView: View {
 
                 Spacer(minLength: 0)
             }
+            .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: isSelected)
             .padding(.horizontal, 10)
             .frame(minHeight: 44)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(isSelected ? palette.primaryContainerColor : Color.clear)
-            )
+            .background {
+                if isSelected {
+                    sidebarActiveContainer
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -594,14 +606,58 @@ struct AdaptiveShellView: View {
         .accessibilityIdentifier(destination.accessibilityIdentifier)
     }
 
+    @ViewBuilder
+    private var sidebarActiveBar: some View {
+        if reduceMotion {
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(palette.primaryFillColor)
+        } else {
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(palette.primaryFillColor)
+                .matchedGeometryEffect(id: "sidebarActiveBar", in: sidebarIndicatorNamespace)
+        }
+    }
+
+    @ViewBuilder
+    private var sidebarActiveContainer: some View {
+        if reduceMotion {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(palette.primaryContainerColor)
+        } else {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(palette.primaryContainerColor)
+                .matchedGeometryEffect(id: "sidebarActiveContainer", in: sidebarIndicatorNamespace)
+        }
+    }
+
     private var duoLeftTabBar: some View {
+        DuoLeftTabBar(
+            selectedDestination: router.selectedDestination,
+            locale: preferences.locale,
+            onSelect: { destination in
+                router.selectedDestination = destination
+            }
+        )
+    }
+}
+
+private struct DuoLeftTabBar: View {
+    let selectedDestination: Destination
+    let locale: AppLocale
+    let onSelect: (Destination) -> Void
+
+    @Environment(\.brandPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var indicatorNamespace
+
+    var body: some View {
         HStack(spacing: 4) {
             ForEach(Destination.allCases) { destination in
-                let isSelected = router.selectedDestination == destination
-                let title = ShellStrings.text(destination.titleKey, locale: preferences.locale)
+                let isSelected = selectedDestination == destination
+                let title = ShellStrings.text(destination.titleKey, locale: locale)
 
                 Button {
-                    router.selectedDestination = destination
+                    onSelect(destination)
                 } label: {
                     VStack(spacing: 3) {
                         Image(systemName: destination.symbolName)
@@ -612,12 +668,14 @@ struct AdaptiveShellView: View {
                             .minimumScaleFactor(0.7)
                     }
                     .foregroundStyle(isSelected ? palette.primaryTextColor : palette.textMutedColor)
+                    .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: isSelected)
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .padding(.horizontal, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 24, style: .continuous)
-                            .fill(isSelected ? palette.primaryContainerColor : Color.clear)
-                    )
+                    .background {
+                        if isSelected {
+                            activePill
+                        }
+                    }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -625,6 +683,10 @@ struct AdaptiveShellView: View {
                 .accessibilityIdentifier(destination.accessibilityIdentifier)
             }
         }
+        .animation(
+            Motion.resolve(Motion.snappy, reduceMotion: reduceMotion, fallback: Motion.fast),
+            value: selectedDestination
+        )
         .padding(4)
         .background(
             RoundedRectangle(cornerRadius: 30, style: .continuous)
@@ -635,7 +697,19 @@ struct AdaptiveShellView: View {
                 .strokeBorder(palette.borderColor, lineWidth: 1)
         )
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(ShellStrings.text("shell.nav.label", locale: preferences.locale))
+        .accessibilityLabel(ShellStrings.text("shell.nav.label", locale: locale))
         .accessibilityIdentifier("shell.duo.leftTabBar")
+    }
+
+    @ViewBuilder
+    private var activePill: some View {
+        if reduceMotion {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(palette.primaryContainerColor)
+        } else {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(palette.primaryContainerColor)
+                .matchedGeometryEffect(id: "duoTabActivePill", in: indicatorNamespace)
+        }
     }
 }

@@ -50,13 +50,13 @@ class ReviewScreenTest {
 
     @Test
     fun headerAndBanners() {
-        val scoreAndAnswers = ReviewMapper.map(ResultTestFixtures.loadReview("score-and-answers"))
+        val fullModel = ReviewMapper.map(ResultTestFixtures.loadReview("full-solution"))
         val scoredHeader = ResultTestFixtures.loadResult("scored")
         val pendingModel = ReviewMapper.map(ResultTestFixtures.loadReview("pending-review"))
         val regradingHeader = ResultTestFixtures.loadResult("regrading")
         val pendingHeader = ResultTestFixtures.loadResult("pending-review")
 
-        var activeModel by mutableStateOf(scoreAndAnswers)
+        var activeModel by mutableStateOf(fullModel)
         var activeHeader by mutableStateOf<AttemptResultResponse?>(scoredHeader)
 
         composeRule.setContent {
@@ -84,8 +84,7 @@ class ReviewScreenTest {
         composeRule.onNodeWithText("Xem lại bài làm").assertIsDisplayed()
         composeRule.onNodeWithTag(ReviewTestTags.HEADER_SUBTITLE)
             .assertTextContains("HSA theo phần Toán (thu nhỏ) · Bài thi theo phần · Lần 1 · Tổng điểm: 1/5")
-        composeRule.onNodeWithTag(ReviewTestTags.SCORE_ONLY_BANNER).assertIsDisplayed()
-        composeRule.onNodeWithText("Không hiển thị lời giải cho mức quyền lợi hiện tại.").assertIsDisplayed()
+        composeRule.onNodeWithText("Không hiển thị lời giải cho mức quyền lợi hiện tại.").assertDoesNotExist()
         composeRule.onNodeWithTag(ReviewTestTags.PENDING_BANNER).assertDoesNotExist()
 
         activeModel = pendingModel
@@ -110,7 +109,6 @@ class ReviewScreenTest {
         val response = AttemptReviewResponse(
             attemptId = UUID.fromString(ResultTestFixtures.ATTEMPT_UUID_1),
             state = AttemptReviewResponse.State.SCORED,
-            resultView = "FULL_SOLUTION",
             parts = listOf(AttemptReviewPart(partId = partId, partCode = "P1", partName = "Phần 1", ord = 0, state = "CLOSED")),
             items = listOf(
                 AttemptReviewItem(

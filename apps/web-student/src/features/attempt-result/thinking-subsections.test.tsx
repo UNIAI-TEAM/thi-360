@@ -88,4 +88,29 @@ describe("ThinkingSubsections · AC-22", () => {
     expect(screen.getByText("18 questions")).toBeInTheDocument();
     expect(screen.getByText(/12\/18 correct · 66\.67%/)).toBeInTheDocument();
   });
+
+  it("dùng ExpandablePanel và CollapsibleChevron của @thi360/ui cho panel tiểu mục", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <ThinkingSubsections componentCode="SCIENTIFIC_THINKING" subsections={TWO_SUBSECTIONS} />,
+      { locale: "vi", messages: viMessages },
+    );
+
+    const toggle = screen.getByRole("button", { name: /Xem riêng 2 tiểu mục/i });
+    const chevron = toggle.querySelector("svg");
+    expect(chevron?.getAttribute("class")).toContain("duration-(--duration-base)");
+    expect(chevron?.getAttribute("class")).toContain("ease-(--ease-in)");
+    expect(chevron?.getAttribute("class")).toContain("motion-reduce:transition-none");
+
+    await user.click(toggle);
+    expect(chevron?.getAttribute("class")).toContain("duration-(--duration-spring-smooth)");
+    expect(chevron?.getAttribute("class")).toContain("ease-(--ease-spring-smooth)");
+    expect(chevron?.getAttribute("class")).toContain("rotate-180");
+
+    const panelId = toggle.getAttribute("aria-controls")!;
+    const list = document.getElementById(panelId);
+    const panel = list?.closest("[data-open]");
+    expect(panel).toHaveAttribute("data-open", "true");
+    expect(panel?.className).toContain("motion-safe:duration-(--duration-spring-smooth)");
+  });
 });

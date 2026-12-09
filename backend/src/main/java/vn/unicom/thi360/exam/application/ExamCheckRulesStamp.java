@@ -11,8 +11,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 final class ExamCheckRulesStamp {
     /** Key inside {@code exam_check_run.result}. */
     static final String KEY = "rulesStamp";
-    /** FTM R-12: the set-count and short-answer rules of HSA and QDA. Change it when a rule changes. */
-    static final String CURRENT = "FTM_R12";
+    /** UNI-1769: template publish bans and omitted-block locks removed. Change it when check rules change. */
+    static final String CURRENT = "UNI_1769";
 
     private ExamCheckRulesStamp() { }
 

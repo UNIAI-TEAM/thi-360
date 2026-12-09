@@ -681,91 +681,6 @@
         }
       }
     },
-    "prepare.grantSource.classAssigned" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Assigned to class on {date}"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Giao theo lớp ngày {date}"
-          }
-        }
-      }
-    },
-    "prepare.grantSource.classAssignedNoDate" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Assigned to class"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Giao theo lớp"
-          }
-        }
-      }
-    },
-    "prepare.grantSource.compensation" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Compensation"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cấp bù"
-          }
-        }
-      }
-    },
-    "prepare.grantSource.purchase" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Purchased {date}, order {orderCode}"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mua ngày {date}, đơn {orderCode}"
-          }
-        }
-      }
-    },
-    "prepare.grantSource.purchaseNoOrder" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Purchased {date}"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mua ngày {date}"
-          }
-        }
-      }
-    },
     "prepare.inProgressBanner" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1323,23 +1238,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tổng thời gian"
-          }
-        }
-      }
-    },
-    "prepare.sidebar.grantSource" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Credit source"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lượt này dùng từ"
           }
         }
       }

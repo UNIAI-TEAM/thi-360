@@ -1,7 +1,11 @@
 package vn.unicom.thi360.feature.result.review
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
@@ -40,13 +44,12 @@ class ReviewVisibilityTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun buildRichVisibilityResponse(resultView: String): AttemptReviewResponse {
+    private fun buildRichVisibilityResponse(): AttemptReviewResponse {
         val partId = UUID.randomUUID()
         val setId = UUID.randomUUID()
         return AttemptReviewResponse(
             attemptId = UUID.fromString(ResultTestFixtures.ATTEMPT_UUID_1),
             state = AttemptReviewResponse.State.SCORED,
-            resultView = resultView,
             parts = listOf(AttemptReviewPart(partId = partId, partCode = "P1", ord = 0, state = "CLOSED")),
             items = listOf(
                 AttemptReviewItem(
@@ -162,21 +165,19 @@ class ReviewVisibilityTest {
     }
 
     @Test
-    fun scoreAndAnswersStripsSolutionCommentsAndCriteriaInMapperAndUi() {
-        val model = ReviewMapper.map(buildRichVisibilityResponse("SCORE_AND_ANSWERS"))
-        val groups = model.parts.single().groups
+    fun legacyScoreAttemptRendersAnswersSolutionsAndFiltersPendingAcrossThreeStates() {
+        val scoredModel = ReviewMapper.map(ResultTestFixtures.loadReview("legacy-score-scored"))
+        val pendingModel = ReviewMapper.map(ResultTestFixtures.loadReview("legacy-score-pending-review"))
+        val regradingModel = ReviewMapper.map(ResultTestFixtures.loadReview("legacy-score-regrading"))
 
-        assertNull(groups[0].mode.review.solutionHtml)
-        assertNull(groups[1].mode.review.essay?.comment)
-        assertTrue(groups[1].essayCriteriaBlocks.isEmpty())
-        assertTrue(groups[3].essayCriteriaBlocks.isEmpty())
+        var activeModel by mutableStateOf(scoredModel)
 
         composeRule.setContent {
             Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
                 ReviewScreen(
                     uiState = ReviewUiState(
                         attemptId = ResultTestFixtures.ATTEMPT_UUID_1,
-                        loadState = LoadState.Loaded(model),
+                        loadState = LoadState.Loaded(activeModel),
                     ),
                     onBack = {},
                     onRetry = {},
@@ -192,16 +193,41 @@ class ReviewVisibilityTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag(QuestionTestTags.FRAME_SOLUTION_BLOCK).assertDoesNotExist()
+        composeRule.onNodeWithTag(ReviewTestTags.PENDING_BANNER).assertDoesNotExist()
+        assertEquals(
+            2,
+            composeRule.onAllNodesWithTag(QuestionTestTags.FRAME_SOLUTION_BLOCK)
+                .fetchSemanticsNodes().size,
+        )
         composeRule.onNodeWithTag(ReviewTestTags.QUESTION_LIST).performScrollToIndex(1)
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Lập luận mạch lạc, dẫn chứng tốt.").assertDoesNotExist()
-        composeRule.onNodeWithText("Điểm từng tiêu chí").assertDoesNotExist()
+        composeRule.onNodeWithText("Nhận xét tự luận đã chấm").assertExists()
+
+        activeModel = pendingModel
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ReviewTestTags.PENDING_BANNER).assertIsDisplayed()
+        assertEquals(
+            1,
+            composeRule.onAllNodesWithTag(QuestionTestTags.FRAME_SOLUTION_BLOCK)
+                .fetchSemanticsNodes().size,
+        )
+
+        activeModel = regradingModel
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ReviewTestTags.PENDING_BANNER).assertIsDisplayed()
+        assertEquals(
+            2,
+            composeRule.onAllNodesWithTag(QuestionTestTags.FRAME_SOLUTION_BLOCK)
+                .fetchSemanticsNodes().size,
+        )
+        composeRule.onNodeWithTag(ReviewTestTags.QUESTION_LIST).performScrollToIndex(1)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Nhận xét giữ lại khi chấm lại").assertExists()
     }
 
     @Test
-    fun fullSolutionShowsSolutionCriteriaWithFallbacksChildHeadingAndHidesBlankEssayFeedback() {
-        val model = ReviewMapper.map(buildRichVisibilityResponse("FULL_SOLUTION"))
+    fun alwaysShowsSolutionCriteriaWithFallbacksChildHeadingAndHidesBlankEssayFeedback() {
+        val model = ReviewMapper.map(buildRichVisibilityResponse())
         val groups = model.parts.single().groups
 
         assertEquals("<p>Lời giải chi tiết câu 1</p>", groups[0].mode.review.solutionHtml)

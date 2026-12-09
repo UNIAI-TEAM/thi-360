@@ -183,7 +183,7 @@ export function MyExamsView({
       )}
 
       {items && items.length > 0 && (
-        <section aria-label={t("sectionTitle")} className="flex flex-col gap-5">
+        <section aria-label={t("sectionTitle")} className="motion-safe:animate-content-in flex flex-col gap-5">
           <SectionTitle
             title={t("sectionTitle")}
             count={t("examCount", { count: items.length })}

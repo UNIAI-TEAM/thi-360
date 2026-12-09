@@ -66,7 +66,7 @@ export function ChoiceList({
             htmlFor={review ? undefined : rowId}
             className={cn(
               "flex min-h-13 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border px-3.5 py-2.5 text-title text-text",
-              review === undefined && "cursor-pointer transition-colors duration-150 motion-reduce:transition-none",
+              review === undefined && "cursor-pointer transition-colors duration-(--duration-instant) ease-(--ease-out) motion-reduce:transition-none",
               review === undefined && (checked ? "border-primary-600 bg-success-bg" : "border-border bg-surface hover:border-border-strong"),
               review !== undefined && optionReviewClass(checked, isCorrect, showAnswers),
             )}

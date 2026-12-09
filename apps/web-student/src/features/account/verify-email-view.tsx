@@ -211,7 +211,7 @@ export function VerifyEmailView({
     return (
       <AuthPageStage>
         {header}
-        <div className={CARD_CLASS}>
+        <div className={cn(CARD_CLASS, "motion-safe:animate-content-in")}>
           <div className="flex flex-col gap-1.5">
             <h1 className="text-page-title font-bold text-text">{t("title")}</h1>
           </div>
@@ -233,7 +233,7 @@ export function VerifyEmailView({
   return (
     <AuthPageStage>
       {header}
-      <div className={CARD_CLASS}>
+      <div className={cn(CARD_CLASS, "motion-safe:animate-content-in")}>
         <div className="flex flex-col gap-1.5">
           <h1 className="text-page-title font-bold text-text">{t("title")}</h1>
           <p className="text-body text-text-muted">

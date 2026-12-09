@@ -88,7 +88,7 @@ export function DialogContent({
         <DialogPrimitive.Close
           aria-label={closeLabel ?? common.close}
           className={cn(
-            "absolute top-4 right-4 z-20 inline-flex size-9 items-center justify-center rounded-lg text-text-muted hover:bg-subtle",
+            "absolute top-4 right-4 z-20 inline-flex size-9 items-center justify-center rounded-lg text-text-muted transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-subtle motion-reduce:transition-none",
             focusRing,
           )}
         >

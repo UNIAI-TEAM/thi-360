@@ -46,7 +46,7 @@ class CommerceSpiContractTests {
                 "UUID examId", "int attemptsLeft", "UUID grantId", "GrantSource source",
                 "String orderCode", "Instant grantedAt", "List optionCodes", "String preparationToken");
         assertThat(components(EntitlementBenefits.class)).containsExactly(
-                "UUID grantId", "UUID examId", "Map benefits", "String resultView",
+                "UUID grantId", "UUID examId", "Map benefits",
                 "List optionCodes", "int examVersionNo");
     }
 
@@ -60,7 +60,7 @@ class CommerceSpiContractTests {
         EntitlementDescription description = new EntitlementDescription(
                 examId, 2, grantId, GrantSource.PURCHASE, "ORD-1", Instant.EPOCH, List.of("OPT"));
         EntitlementBenefits benefits = new EntitlementBenefits(
-                grantId, examId, Map.of("review", true), "FULL", List.of("OPT"), 3);
+                grantId, examId, Map.of("aiExplanation", true), List.of("OPT"), 3);
         CompensationResult compensation = new CompensationResult(entitlementId, grantId);
 
         assertThat(description.examId()).isEqualTo(examId).isNotEqualTo(grantId).isNotEqualTo(entitlementId);

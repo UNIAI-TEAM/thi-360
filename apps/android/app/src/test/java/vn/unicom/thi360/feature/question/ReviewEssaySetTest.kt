@@ -2,9 +2,6 @@ package vn.unicom.thi360.feature.question
 
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -28,7 +25,6 @@ import vn.unicom.thi360.feature.question.model.ItemOutcome
 import vn.unicom.thi360.feature.question.model.ItemReview
 import vn.unicom.thi360.feature.question.model.QuestionItem
 import vn.unicom.thi360.feature.question.model.QuestionMode
-import vn.unicom.thi360.feature.question.model.ReviewLevel
 import vn.unicom.thi360.feature.question.ui.QuestionSetView
 import vn.unicom.thi360.feature.question.ui.QuestionTestTags
 import vn.unicom.thi360.feature.question.ui.QuestionView
@@ -49,7 +45,6 @@ class ReviewEssaySetTest {
             outcome = ItemOutcome.PENDING_REVIEW,
             earned = null,
             max = BigDecimal(25),
-            level = ReviewLevel.SCORE_AND_ANSWERS,
             essay = EssayReview(state = EssayGradingState.PENDING),
         )
 
@@ -97,16 +92,19 @@ class ReviewEssaySetTest {
     }
 
     @Test
-    fun essayReviewHidesCriteriaAndGraderCommentOutsideFullSolution() {
+    fun essayReviewHidesCriteriaAndGraderCommentWhenAbsent() {
         val sample = QuestionSamplesLoader.loadByKey("essay")
-        var level by mutableStateOf(ReviewLevel.SCORE_AND_ANSWERS)
+        val withoutFeedback = sample.review.copy(
+            solutionHtml = null,
+            essay = sample.review.essay?.copy(comment = null, criteria = emptyList()),
+        )
 
         composeRule.setContent {
             QuestionTestHost {
                 QuestionView(
                     item = sample.item,
                     answer = sample.submitted,
-                    mode = QuestionMode.Review(sample.review.copy(level = level)),
+                    mode = QuestionMode.Review(withoutFeedback),
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                 )
             }
@@ -115,22 +113,15 @@ class ReviewEssaySetTest {
         composeRule.onNodeWithTag(QuestionTestTags.ESSAY_CRITERIA_TABLE).assertDoesNotExist()
         composeRule.onNodeWithText("Nhận xét của người chấm").assertDoesNotExist()
         composeRule.onNodeWithTag(QuestionTestTags.FRAME_SOLUTION_BLOCK).assertDoesNotExist()
-
-        level = ReviewLevel.SCORE_ONLY
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(QuestionTestTags.ESSAY_CRITERIA_TABLE).assertDoesNotExist()
-        composeRule.onNodeWithText("Nhận xét của người chấm").assertDoesNotExist()
-        composeRule.onNodeWithTag(QuestionTestTags.FRAME_SOLUTION_BLOCK).assertDoesNotExist()
     }
 
     @Test
-    fun questionSetMissingChildReviewOmitsOutcomeChipAndRespectsParentScoreOnly() {
+    fun questionSetMissingChildReviewOmitsOutcomeChipAndHidesAnswersWithoutKey() {
         val sample = QuestionSamplesLoader.loadByKey("set")
         val setItem = sample.item as QuestionItem.QuestionSet
         val reviewWithoutSecondChild = sample.review.copy(
-            level = ReviewLevel.SCORE_ONLY,
             children = sample.review.children.filterKeys { it == "demo-set-a" }
-                .mapValues { (_, childRev) -> childRev.copy(level = ReviewLevel.SCORE_ONLY) },
+                .mapValues { (_, childRev) -> childRev.copy(key = null) },
         )
 
         composeRule.setContent {

@@ -248,7 +248,6 @@ class AttemptGradingServiceTest {
                 Map.of(),
                 42L,
                 UUID.randomUUID(),
-                "FULL_SOLUTION",
                 "RAW",
                 null,
                 new BigDecimal("50.00"),

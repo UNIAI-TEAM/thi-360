@@ -15,6 +15,7 @@ struct MyExamsScreen: View {
     @Environment(\.connectivityMonitor) private var connectivityMonitor
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.shellWidth) private var shellWidth
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityFocusState private var focusedBundleId: String?
 
     private var isRegularWidth: Bool {
@@ -221,128 +222,151 @@ struct MyExamsScreen: View {
         return out
     }
 
+    private var loadStatePhase: Int {
+        switch feed.loadState {
+        case .loading: 0
+        case .empty: 1
+        case .failed: 2
+        case .loaded: 3
+        }
+    }
+
     @ViewBuilder
     private func contentBody(scrollProxy: ScrollViewProxy) -> some View {
-        switch feed.loadState {
-        case .loading:
-            MyExamsSkeletonView(locale: locale, isRegularWidth: isRegularWidth)
+        Group {
+            switch feed.loadState {
+            case .loading:
+                MyExamsSkeletonView(locale: locale, isRegularWidth: isRegularWidth)
+                    .transition(Motion.contentReplaceTransition)
 
-        case .empty:
-            emptyStateCard
+            case .empty:
+                emptyStateCard
+                    .transition(Motion.contentReplaceTransition)
 
-        case let .failed(kind, canRetry, retryAfter):
-            if kind == .offline {
-                LoadStateView(
-                    state: LoadState<Void>.failed(kind: .offline, canRetry: canRetry, retryAfter: retryAfter),
-                    locale: locale,
-                    onRetry: {
-                        Task { await feed.retryFromError() }
-                    }
-                ) { _ in
-                    EmptyView()
-                }
-            } else {
-                errorStateCard
-            }
-
-        case let .loaded(cards, stale):
-            let grouped = MyExamsLayout.group(cards)
-            VStack(alignment: .leading, spacing: 16) {
-                if stale {
-                    MyExamsStaleBannerView(
-                        lastLoadedAt: feed.lastLoadedAt,
-                        isReloading: feed.isReloading,
-                        locale: locale,
-                        onRetry: {
-                            Task { await feed.retryFromStaleBanner() }
+            case let .failed(kind, canRetry, retryAfter):
+                Group {
+                    if kind == .offline {
+                        LoadStateView(
+                            state: LoadState<Void>.failed(kind: .offline, canRetry: canRetry, retryAfter: retryAfter),
+                            locale: locale,
+                            onRetry: {
+                                Task { await feed.retryFromError() }
+                            }
+                        ) { _ in
+                            EmptyView()
                         }
-                    )
+                    } else {
+                        errorStateCard
+                    }
                 }
+                .transition(Motion.contentReplaceTransition)
 
-                sectionHeader(count: grouped.count)
+            case let .loaded(cards, stale):
+                let grouped = MyExamsLayout.group(cards)
+                VStack(alignment: .leading, spacing: 16) {
+                    if stale {
+                        MyExamsStaleBannerView(
+                            lastLoadedAt: feed.lastLoadedAt,
+                            isReloading: feed.isReloading,
+                            locale: locale,
+                            onRetry: {
+                                Task { await feed.retryFromStaleBanner() }
+                            }
+                        )
+                        .transition(Motion.bannerTransition(edge: .top, reduceMotion: reduceMotion))
+                    }
 
-                if !grouped.checking.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(MyExamsStrings.text("home.checking.sectionTitle", locale: locale))
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(palette.textMutedColor)
-                            .textCase(.uppercase)
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityIdentifier("myExams.checking.sectionTitle")
+                    sectionHeader(count: grouped.count)
 
-                        LazyVGrid(columns: gridColumns, alignment: .leading, spacing: 16) {
-                            ForEach(grouped.checking) { card in
-                                CheckingExamCardView(
-                                    card: card,
-                                    supportContact: supportContact,
-                                    isReloading: feed.isReloading,
+                    if !grouped.checking.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(MyExamsStrings.text("home.checking.sectionTitle", locale: locale))
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(palette.textMutedColor)
+                                .textCase(.uppercase)
+                                .accessibilityAddTraits(.isHeader)
+                                .accessibilityIdentifier("myExams.checking.sectionTitle")
+
+                            LazyVGrid(columns: gridColumns, alignment: .leading, spacing: 16) {
+                                ForEach(grouped.checking) { card in
+                                    CheckingExamCardView(
+                                        card: card,
+                                        supportContact: supportContact,
+                                        isReloading: feed.isReloading,
+                                        locale: locale,
+                                        onViewOrder: { orderCode in
+                                            navigationHandler.openOrderDetail(orderCode: orderCode)
+                                        },
+                                        onReload: {
+                                            Task { await feed.reloadFromCheckingCard() }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if !grouped.bundleGroups.isEmpty {
+                        VStack(alignment: .leading, spacing: 16) {
+                            ForEach(grouped.bundleGroups) { group in
+                                BundleGroupSectionView(
+                                    group: group,
+                                    isRegularWidth: isRegularWidth,
                                     locale: locale,
-                                    onViewOrder: { orderCode in
-                                        navigationHandler.openOrderDetail(orderCode: orderCode)
+                                    focusedBundleId: $focusedBundleId,
+                                    onCardAction: { action in
+                                        navigationHandler.handleCardAction(action)
                                     },
-                                    onReload: {
-                                        Task { await feed.reloadFromCheckingCard() }
+                                    onJumpToBundle: { targetBundleId in
+                                        Motion.withAnimation(reduceMotion: reduceMotion, Motion.smooth) {
+                                            scrollProxy.scrollTo("myExams.bundleGroup.\(targetBundleId)", anchor: .top)
+                                        }
+                                        focusedBundleId = targetBundleId
+                                        onFocusBundleGroup?(targetBundleId)
                                     }
                                 )
                             }
                         }
                     }
-                }
 
-                if !grouped.bundleGroups.isEmpty {
-                    VStack(alignment: .leading, spacing: 16) {
-                        ForEach(grouped.bundleGroups) { group in
-                            BundleGroupSectionView(
-                                group: group,
-                                isRegularWidth: isRegularWidth,
-                                locale: locale,
-                                focusedBundleId: $focusedBundleId,
-                                onCardAction: { action in
-                                    navigationHandler.handleCardAction(action)
-                                },
-                                onJumpToBundle: { targetBundleId in
-                                    withAnimation {
-                                        scrollProxy.scrollTo("myExams.bundleGroup.\(targetBundleId)", anchor: .top)
+                    if !grouped.standalone.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            if grouped.showsStandaloneHeading {
+                                HStack(spacing: 8) {
+                                    Text(MyExamsStrings.text("bundle.home.standaloneHeading", locale: locale))
+                                        .font(.headline.weight(.semibold))
+                                        .foregroundStyle(palette.textColor)
+                                        .accessibilityAddTraits(.isHeader)
+                                        .accessibilityIdentifier("myExams.standalone.heading")
+
+                                    MyExamsBadgeView(
+                                        text: MyExamsStrings.plural("home.examCount", count: grouped.standalone.count, locale: locale),
+                                        style: .subtle
+                                    )
+                                }
+                            }
+
+                            LazyVGrid(columns: gridColumns, alignment: .leading, spacing: 16) {
+                                ForEach(grouped.standalone) { card in
+                                    MyExamCardView(card: card, locale: locale) { action in
+                                        navigationHandler.handleCardAction(action)
                                     }
-                                    focusedBundleId = targetBundleId
-                                    onFocusBundleGroup?(targetBundleId)
-                                }
-                            )
-                        }
-                    }
-                }
-
-                if !grouped.standalone.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if grouped.showsStandaloneHeading {
-                            HStack(spacing: 8) {
-                                Text(MyExamsStrings.text("bundle.home.standaloneHeading", locale: locale))
-                                    .font(.headline.weight(.semibold))
-                                    .foregroundStyle(palette.textColor)
-                                    .accessibilityAddTraits(.isHeader)
-                                    .accessibilityIdentifier("myExams.standalone.heading")
-
-                                MyExamsBadgeView(
-                                    text: MyExamsStrings.plural("home.examCount", count: grouped.standalone.count, locale: locale),
-                                    style: .subtle
-                                )
-                            }
-                        }
-
-                        LazyVGrid(columns: gridColumns, alignment: .leading, spacing: 16) {
-                            ForEach(grouped.standalone) { card in
-                                MyExamCardView(card: card, locale: locale) { action in
-                                    navigationHandler.handleCardAction(action)
                                 }
                             }
                         }
                     }
-                }
 
-                moreExamsButton(identifier: "myExams.moreExamsButton")
-                    .padding(.top, 8)
+                    moreExamsButton(identifier: "myExams.moreExamsButton")
+                        .padding(.top, 8)
+                }
+                .animation(
+                    Motion.presenceAnimation(isPresented: stale, reduceMotion: reduceMotion),
+                    value: stale
+                )
+                .transition(Motion.contentReplaceTransition)
             }
         }
+        .animation(Motion.fast, value: loadStatePhase)
     }
 
     private func sectionHeader(count: Int) -> some View {
@@ -438,7 +462,7 @@ struct MyExamsScreen: View {
                     )
                     .contentShape(Capsule(style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .accessibilityLabel(AppStrings.common("common.retry", locale: locale))
             .accessibilityIdentifier("myExams.error.retryButton")
         }

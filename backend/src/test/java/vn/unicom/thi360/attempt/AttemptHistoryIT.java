@@ -85,11 +85,11 @@ class AttemptHistoryIT extends AbstractAttemptDsIT {
                         INSERT INTO attempt.attempt (
                             id, user_id, exam_id, exam_version_no, entitlement_id, grant_id,
                             exam_name, exam_kind_code, scope, timing, navigation_mode,
-                            choices, seed, generation_token, state, regrading, result_view, created_at, updated_at
+                            choices, seed, generation_token, state, regrading, created_at, updated_at
                         )
                         VALUES
-                            (?, ?, ?, 1, ?, ?, 'Hidden Starting', 'HSA', 'FULL', 'PER_PART', 'SEQUENTIAL', '{}'::jsonb, 1, gen_random_uuid(), 'STARTING', false, 'SCORE', now(), now()),
-                            (?, ?, ?, 1, ?, ?, 'Hidden Aborted', 'HSA', 'FULL', 'PER_PART', 'SEQUENTIAL', '{}'::jsonb, 2, gen_random_uuid(), 'ABORTED', false, 'SCORE', now(), now())
+                            (?, ?, ?, 1, ?, ?, 'Hidden Starting', 'HSA', 'FULL', 'PER_PART', 'SEQUENTIAL', '{}'::jsonb, 1, gen_random_uuid(), 'STARTING', false, now(), now()),
+                            (?, ?, ?, 1, ?, ?, 'Hidden Aborted', 'HSA', 'FULL', 'PER_PART', 'SEQUENTIAL', '{}'::jsonb, 2, gen_random_uuid(), 'ABORTED', false, now(), now())
                         """,
                 startingId, student, hiddenExamId, grant.entitlementId(), grant.grantId(),
                 abortedId, student, hiddenExamId, grant.entitlementId(), grant.grantId());
@@ -119,20 +119,28 @@ class AttemptHistoryIT extends AbstractAttemptDsIT {
         JsonNode openNode = items.get(0);
         assertThat(openNode.path("action").asText()).isEqualTo("CONTINUE");
         assertThat(openNode.path("displayScore").isNull()).isTrue();
+        assertThat(openNode.path("reviewAvailable").asBoolean()).isFalse();
+        assertThat(openNode.has("resultView")).isFalse();
 
         JsonNode regradingNode = items.get(1);
         assertThat(regradingNode.path("regrading").asBoolean()).isTrue();
         assertThat(regradingNode.path("regradingLabel").asText()).isEqualTo("Đang chấm lại");
         assertThat(regradingNode.path("displayScore").decimalValue()).isEqualByComparingTo("12.00");
+        assertThat(regradingNode.path("reviewAvailable").asBoolean()).isTrue();
+        assertThat(regradingNode.has("resultView")).isFalse();
 
         JsonNode errorNode = items.get(2);
         assertThat(errorNode.path("state").asText()).isEqualTo("GRADING_ERROR");
         assertThat(errorNode.path("displayScore").isNull()).isTrue();
+        assertThat(errorNode.path("reviewAvailable").asBoolean()).isFalse();
+        assertThat(errorNode.has("resultView")).isFalse();
 
         JsonNode scoredNode = items.get(3);
         assertThat(scoredNode.path("action").asText()).isEqualTo("VIEW_RESULT");
         assertThat(scoredNode.path("displayScore").decimalValue()).isEqualByComparingTo("0.00");
         assertThat(scoredNode.path("compensated").asBoolean()).isTrue();
+        assertThat(scoredNode.path("reviewAvailable").asBoolean()).isTrue();
+        assertThat(scoredNode.has("resultView")).isFalse();
     }
 
     @Test

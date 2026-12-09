@@ -139,7 +139,7 @@ public class PublishedExamSetBuilder {
     /** True when the exam was built now, false when it was already there. */
     private boolean buildExam(PublishedExamSetDefinition definition, PublishedExamSetDefinition.Exam def,
             UserDirectory.UserSummary actor) {
-        List<UUID> found = jdbc.queryForList("SELECT id FROM exam.exam WHERE code_normalized = ?", UUID.class,
+        List<UUID> found = jdbc.queryForList("SELECT id FROM exam.exam WHERE code_normalized = ? AND deleted_at IS NULL", UUID.class,
                 def.code().trim().toLowerCase(java.util.Locale.ROOT));
         if (!found.isEmpty()) {
             String status = jdbc.queryForObject("SELECT status FROM exam.exam WHERE id = ?", String.class, found.getFirst());
@@ -260,7 +260,7 @@ public class PublishedExamSetBuilder {
         PublishedExamSetDefinition.Listing listing = def.listing();
         listings.update(id, new UpdateExamListingRequest(def.name() + " - sample exam of the published exam set",
                 "Practise the paper", "Students preparing for the exam", listing.priceVnd(), listing.attemptsGranted(),
-                true, true, true, null, listing.resultView(), def.name(), null, revision(id)));
+                true, true, null, def.name(), null, revision(id)));
         sync();
     }
 
@@ -323,13 +323,15 @@ public class PublishedExamSetBuilder {
                             ? multi.tables() : ScoringRule.MultiAnswerConfig.proportionalTables(max);
             ScoringRule.WrongSelectionPolicy policy = multi != null && multi.wrongPolicy() != null
                     ? multi.wrongPolicy() : ScoringRule.WrongSelectionPolicy.ZERO_QUESTION;
+            java.math.BigDecimal fallbackPenalty = max.divide(java.math.BigDecimal.valueOf(2), 4,
+                    java.math.RoundingMode.HALF_UP);
             multi = new ScoringRule.MultiAnswerConfig(tables, policy,
                     policy == ScoringRule.WrongSelectionPolicy.DEDUCT_PER_WRONG
-                            ? (multi != null && multi.wrongPenalty() != null ? multi.wrongPenalty() : zero) : null,
-                    Boolean.TRUE);
+                            ? (multi != null && multi.wrongPenalty() != null && multi.wrongPenalty().signum() > 0
+                                    ? multi.wrongPenalty() : fallbackPenalty)
+                            : null);
         }
         return new ScoringRule(rule.mode(), rule.points(), rule.unitPoints(), rule.levels(), multi,
-                rule.partMaxPoints(),
                 rule.wrongPoints() == null ? zero : rule.wrongPoints(),
                 rule.blankPoints() == null ? zero : rule.blankPoints(), rule.children());
     }

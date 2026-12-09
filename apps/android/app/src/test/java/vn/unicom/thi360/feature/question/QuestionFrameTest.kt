@@ -29,7 +29,6 @@ import vn.unicom.thi360.core.theme.StatusPalette
 import vn.unicom.thi360.feature.question.model.ItemOutcome
 import vn.unicom.thi360.feature.question.model.ItemReview
 import vn.unicom.thi360.feature.question.model.QuestionMode
-import vn.unicom.thi360.feature.question.model.ReviewLevel
 import vn.unicom.thi360.feature.question.ui.QuestionFrame
 import vn.unicom.thi360.feature.question.ui.QuestionTestTags
 import java.math.BigDecimal
@@ -111,7 +110,6 @@ class QuestionFrameTest {
                 outcome = ItemOutcome.WRONG,
                 earned = BigDecimal.ZERO,
                 max = BigDecimal.ONE,
-                level = ReviewLevel.FULL_SOLUTION,
                 solutionHtml = "<p>Lời giải chi tiết</p>",
             ),
         )

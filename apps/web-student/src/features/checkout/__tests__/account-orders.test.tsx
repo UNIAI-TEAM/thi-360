@@ -72,7 +72,6 @@ describe("AC-25: đơn bộ đề có examId trống", () => {
       amountDueVnd: 500000,
       attemptsGranted: 3,
       benefits: {},
-      resultView: "FULL_SOLUTION",
       paymentMethod: "VNPAY",
       state: "FULFILLED",
       createdAt: "2026-11-21T02:00:00Z",
@@ -87,7 +86,6 @@ describe("AC-25: đơn bộ đề có examId trống", () => {
           optionCodes: [],
           attemptsGranted: 3,
           benefits: {},
-          resultView: "FULL_SOLUTION",
           position: 1,
         },
         {
@@ -99,7 +97,6 @@ describe("AC-25: đơn bộ đề có examId trống", () => {
           optionCodes: [],
           attemptsGranted: 3,
           benefits: {},
-          resultView: "FULL_SOLUTION",
           position: 2,
         },
       ],

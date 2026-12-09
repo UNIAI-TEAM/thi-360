@@ -62,9 +62,8 @@ class TestExamSeedComplianceIT extends AbstractIntegrationTest {
         BASE_EXAMS.put("TEST-SP2E-02", Expected.valid("EXAM_QUOTA_DEVIATION"));
         BASE_EXAMS.put("TEST-SP2E-03", Expected.valid("EXAM_QUOTA_DEVIATION"));
         BASE_EXAMS.put("TEST-THPTQG-01", Expected.valid());
-        // D11: the Literature template is not publishable; saving a draft stays possible.
-        // UNI-1759: row-list templates carry no default row-level matrix, so no DISTRIBUTION_DEVIATION.
-        BASE_EXAMS.put("TEST-THPTQG-02", Expected.invalid("TEMPLATE_NOT_PUBLISHABLE", "MANUAL_GRADING_REQUIRED"));
+        // UNI-1769: Literature template is no longer banned from publishing; manual grading stays a warning.
+        BASE_EXAMS.put("TEST-THPTQG-02", Expected.valid("MANUAL_GRADING_REQUIRED"));
         BASE_EXAMS.put("TEST-THPTQG-03", Expected.valid());
     }
 
@@ -196,19 +195,13 @@ class TestExamSeedComplianceIT extends AbstractIntegrationTest {
         SoftAssertions softly = new SoftAssertions();
         for (String code : valid) {
             Map<String, Object> exam = jdbc.queryForMap("""
-                    SELECT e.id, e.question_count, e.max_score, e.reference_max, e.practice_scoring,
+                    SELECT e.id, e.question_count, e.max_score, e.reference_max,
                            jsonb_array_length(s.parts -> 'parts') AS part_count
                     FROM exam.exam e JOIN exam.exam_structure s ON s.exam_id = e.id WHERE e.code = ?
                     """, code);
             UUID id = (UUID) exam.get("id");
             int questionCount = ((Number) exam.get("question_count")).intValue();
-            BigDecimal maxScore = (BigDecimal) exam.get("max_score");
-            BigDecimal referenceMax = (BigDecimal) exam.get("reference_max");
-            // UNI-3086 (commit 2c20a2e30): đề chấm IRT (V-ACT, practice_scoring=LINEAR, max_score=NULL) xem trước theo
-            // 1 điểm thô/câu (120) khớp AttemptPaperAssembler/ScoringRules; thang quy đổi hiển thị (1200) nằm ở
-            // exam.reference_max và tổng part.maxPoints.
-            boolean irtLinear = "LINEAR".equals(exam.get("practice_scoring")) && maxScore == null;
-            BigDecimal expectedRawPoints = irtLinear ? BigDecimal.valueOf(questionCount) : maxScore;
+            BigDecimal points = (BigDecimal) (exam.get("max_score") != null ? exam.get("max_score") : exam.get("reference_max"));
             // One preview per valid path; a subject-choice path also names the subjects of one valid pick.
             Map<String, List<String>> paths = new LinkedHashMap<>();
             for (JsonNode path : check(code).path("paths")) {
@@ -245,17 +238,7 @@ class TestExamSeedComplianceIT extends AbstractIntegrationTest {
                 softly.assertThat(paper.path("parts").size()).as("%s parts", label)
                         .isEqualTo(((Number) exam.get("part_count")).intValue());
                 softly.assertThat(paper.path("totalPoints").isNumber() ? paper.path("totalPoints").decimalValue() : null)
-                        .as("%s raw points", label).isEqualByComparingTo(expectedRawPoints);
-                if (irtLinear) {
-                    softly.assertThat(referenceMax).as("%s reference scale", label).isNotNull();
-                    if (referenceMax != null) {
-                        BigDecimal partScaleSum = StreamSupport.stream(paper.path("parts").spliterator(), false)
-                                .map(part -> part.path("maxPoints").decimalValue())
-                                .reduce(BigDecimal.ZERO, BigDecimal::add);
-                        softly.assertThat(partScaleSum).as("%s scaled reference max across parts", label)
-                                .isEqualByComparingTo(referenceMax);
-                    }
-                }
+                        .as("%s points", label).isEqualByComparingTo(points);
             }
         }
         softly.assertAll();

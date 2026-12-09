@@ -63,7 +63,7 @@ class ExamScoringServiceTrialTest {
         ScoringRule base = ScoringRule.fixed(BigDecimal.ONE);
         ScoringRule partTotalRule = new ScoringRule(base.mode(),
                 vn.unicom.thi360.exam.domain.scoring.ScoringEvaluation.splitTotal(BigDecimal.TEN, 7),
-                null, null, null, null, BigDecimal.ZERO, BigDecimal.ZERO, null, BigDecimal.TEN, 7);
+                null, null, null, BigDecimal.ZERO, BigDecimal.ZERO, null, BigDecimal.TEN, 7);
 
         BigInteger num = BigInteger.ZERO;
         BigInteger den = BigInteger.ONE;
@@ -126,9 +126,9 @@ class ExamScoringServiceTrialTest {
                 List.of(), List.of(), null);
 
         var rulesWithExact = new ExamCheckRules(mapper, exam, mirrored, java.util.Map.of(), java.util.Map.of(),
-                ExamCheckRules.TemplateFacts.NONE, "THPTQG", null, eval.rulesByBlock());
+                "THPTQG", null, eval.rulesByBlock());
         var rulesFallback = new ExamCheckRules(mapper, exam, mirrored, java.util.Map.of(), java.util.Map.of(),
-                ExamCheckRules.TemplateFacts.NONE, "THPTQG", null);
+                "THPTQG", null);
 
         for (var checker : List.of(rulesWithExact, rulesFallback)) {
             List<String> codes = checker.path(pathResult).stream()

@@ -183,42 +183,6 @@ describe("lỗi soạn đề 2B", () => {
     });
   });
 
-  describe("vùng thông báo của Ngữ văn (FU-FE5-R2-01)", () => {
-    const selection = { kind: "THPTQG", scope: "SUBJECT", partCodes: [] as string[], subjectCode: "", buildMode: "STANDARD" } as const;
-
-    async function renderFields(subjectCode: string) {
-      const reference: ContentReference = await getContentReferenceFixture("vi");
-      const kinds = reference.examKinds.map((kind) => (kind.code === "THPTQG" ? { ...kind, scopes: ["SUBJECT"] } : kind)) as ContentReference["examKinds"];
-      const props = {
-        kinds,
-        subjects: reference.subjects,
-        templates: [
-          template({ code: "THPTQG_MATH", subjectCode: "MATH" }),
-          template({ code: "THPTQG_LITERATURE", subjectCode: "LITERATURE", publishable: false }),
-        ],
-        errors: {},
-        onChange: () => undefined,
-      };
-      const view = renderWithProviders(<CreateExamScopeFields {...props} selection={{ ...selection, subjectCode }} />);
-      return { ...view, props };
-    }
-
-    it("vùng role=status có sẵn trong DOM trước khi chọn Ngữ văn, rồi nhận nội dung ở chính nút đó", async () => {
-      const { rerender, props } = await renderFields("MATH");
-      const region = screen.getByRole("status");
-      expect(region).toBeEmptyDOMElement();
-
-      rerender(<CreateExamScopeFields {...props} selection={{ ...selection, subjectCode: "LITERATURE" }} />);
-      // Cùng một nút DOM: trình đọc màn hình đọc được thay đổi nội dung của vùng đã có sẵn.
-      expect(screen.getByRole("status")).toBe(region);
-      expect(region).toHaveTextContent("Toàn bộ môn Ngữ văn là tự luận – tạm bỏ qua trong V1");
-
-      rerender(<CreateExamScopeFields {...props} selection={{ ...selection, subjectCode: "MATH" }} />);
-      expect(screen.getByRole("status")).toBe(region);
-      expect(region).toBeEmptyDOMElement();
-    });
-  });
-
   describe("ô chọn môn ở bước 1 (FU-FE1-2)", () => {
     it("chỉ có môn có mẫu, mỗi môn một lần dù danh mục có dòng trùng mã", async () => {
       const reference = await getContentReferenceFixture("vi");
@@ -884,8 +848,6 @@ describe("xem trước và đổi phiên bản 2B", () => {
   describe("DoiPhienBan2B: dòng đổi theo dạng câu từ API (FU-FE2-1)", () => {
     const wireTemplate = {
       active: true,
-      publishable: true,
-      omittedLocked: false,
       buildMode: "STANDARD",
       isDefault: true,
       code: "T_2026",

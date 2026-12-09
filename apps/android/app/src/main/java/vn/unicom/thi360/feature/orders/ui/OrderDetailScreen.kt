@@ -509,13 +509,6 @@ private fun OrderSnapshotSection(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                text = "${stringResource(R.string.orders_detail_benefits_resultView)}: ${
-                    PaymentFormatters.formatResultView(order.resultView, resources)
-                }",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.text,
-            )
             OrderBenefitLine(
                 label = stringResource(R.string.orders_detail_benefits_ai),
                 enabled = benefits.aiExplanation,
@@ -523,10 +516,6 @@ private fun OrderSnapshotSection(
             OrderBenefitLine(
                 label = stringResource(R.string.orders_detail_benefits_strengths),
                 enabled = benefits.strengthWeakness,
-            )
-            OrderBenefitLine(
-                label = stringResource(R.string.orders_detail_benefits_practice),
-                enabled = benefits.practice,
             )
         }
         benefits.note?.let { note ->

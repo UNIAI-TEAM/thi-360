@@ -50,7 +50,7 @@ public class ExamPreviewStore {
 
     @Transactional(readOnly = true)
     public Snapshot load(UUID id) {
-        Exam exam = exams.findById(id).orElseThrow(() -> new NotFoundException("Exam not found"));
+        Exam exam = exams.findByIdAndDeletedAtIsNull(id).orElseThrow(() -> new NotFoundException("Exam not found"));
         ExamStructure structure = structures.findById(id)
                 .orElseThrow(() -> new NotFoundException("Exam structure not found"));
         ObjectNode parts = ((ObjectNode) structure.getParts()).deepCopy();

@@ -86,6 +86,7 @@ struct RegisterView: View {
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.brandPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focusedField: RegisterField?
 
     private enum RegisterField: Hashable {
@@ -148,6 +149,7 @@ struct RegisterView: View {
                             isDestructive: true,
                             accessibilityIdentifier: "register.alertBanner"
                         )
+                        .transition(Motion.bannerTransition(edge: .top, reduceMotion: reduceMotion))
                     }
 
                     RecoveryTextFieldRow(
@@ -275,11 +277,18 @@ struct RegisterView: View {
                                 .padding(.horizontal, 6)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressScale)
                         .accessibilityIdentifier("register.loginButton")
                     }
                     .frame(maxWidth: .infinity, alignment: .center)
                 }
+                .animation(
+                    Motion.presenceAnimation(
+                        isPresented: viewModel.registerAlert != nil,
+                        reduceMotion: reduceMotion
+                    ),
+                    value: viewModel.registerAlert != nil
+                )
             }
         }
         .accessibilityElement(children: .contain)
@@ -294,8 +303,14 @@ struct RegisterView: View {
             HStack(alignment: .top, spacing: 6) {
                 Button {
                     focusedField = nil
-                    viewModel.acceptTerms.toggle()
-                    viewModel.clearFieldErrorOnEdit(terms: true)
+                    Motion.withAnimation(
+                        reduceMotion: reduceMotion,
+                        Motion.snappy,
+                        reducedFallback: Motion.fast
+                    ) {
+                        viewModel.acceptTerms.toggle()
+                        viewModel.clearFieldErrorOnEdit(terms: true)
+                    }
                 } label: {
                     ZStack {
                         Circle()
@@ -310,10 +325,16 @@ struct RegisterView: View {
                                         lineWidth: 1.5
                                     )
                             )
+                            .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: viewModel.acceptTerms)
                         if viewModel.acceptTerms {
                             Image(systemName: "checkmark")
                                 .font(.system(size: 12, weight: .bold))
                                 .foregroundStyle(palette.onPrimaryColor)
+                                .transition(
+                                    reduceMotion
+                                        ? .opacity
+                                        : .scale(scale: Motion.radioDotInitialScale).combined(with: .opacity)
+                                )
                         }
                     }
                     .frame(minWidth: 44, minHeight: 44)
@@ -519,7 +540,7 @@ struct RegisterView: View {
                                     .padding(.horizontal, 12)
                                     .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressScale)
                             .disabled(!viewModel.canResend)
                             .accessibilityIdentifier("otp.resendButton")
                         }
@@ -535,7 +556,7 @@ struct RegisterView: View {
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressScale)
                     .accessibilityIdentifier("otp.backToEditButton")
                 }
             }
@@ -584,6 +605,7 @@ struct RegisterView: View {
                                             : (isActiveBox ? palette.primaryFillColor : palette.borderColor),
                                         lineWidth: (isActiveBox || viewModel.otpCodeError != nil) ? 1.5 : 1
                                     )
+                                    .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: isActiveBox)
                             )
                     }
                 }

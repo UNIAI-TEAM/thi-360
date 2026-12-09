@@ -51,13 +51,12 @@ class CatalogSystemValuesIT extends AbstractIntegrationTest {
 
     private static final UUID SUBJECT_GROUP = UUID.fromString("00000000-0000-7000-8100-000000000002");
     private static final UUID GRADE_GROUP = UUID.fromString("00000000-0000-7000-8100-000000000003");
-    private static final List<UUID> SIX_FIXED_GROUPS = List.of(
+    private static final List<UUID> FIVE_FIXED_GROUPS = List.of(
             UUID.fromString("00000000-0000-7000-8100-000000000001"),
             SUBJECT_GROUP,
             GRADE_GROUP,
             UUID.fromString("00000000-0000-7000-8100-000000000004"),
-            UUID.fromString("00000000-0000-7000-8100-000000000005"),
-            UUID.fromString("00000000-0000-7000-8100-000000000006"));
+            UUID.fromString("00000000-0000-7000-8100-000000000005"));
     private static final UUID TOAN = UUID.fromString("00000000-0000-7000-8200-000000000201");
     private static final UUID VAN = UUID.fromString("00000000-0000-7000-8200-000000000202");
     private static final UUID G10 = UUID.fromString("00000000-0000-7000-8200-000000000301");
@@ -87,7 +86,7 @@ class CatalogSystemValuesIT extends AbstractIntegrationTest {
     @BeforeEach
     void snapshotFixedGroups() {
         clearInvocations(auditRecorder);
-        String groupIds = SIX_FIXED_GROUPS.stream()
+        String groupIds = FIVE_FIXED_GROUPS.stream()
                 .map(id -> "'" + id + "'")
                 .collect(java.util.stream.Collectors.joining(","));
         snapshot = jdbc.query(
@@ -113,7 +112,7 @@ class CatalogSystemValuesIT extends AbstractIntegrationTest {
                     row.status(), row.id());
         }
         jdbc.update("DELETE FROM catalog.catalog_import_preview");
-        for (String code : List.of("exam", "subject", "grade", "question_level", "question_format", "task_type")) {
+        for (String code : List.of("exam", "subject", "grade", "question_level", "question_format")) {
             redis.delete(CatalogCacheService.optionsKey(code));
             redis.delete(CatalogCacheService.treeKey(code));
         }

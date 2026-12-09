@@ -69,23 +69,6 @@
         }
       }
     },
-    "result.actions.scoreOnlyNote": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This exam includes score only and does not include attempt review."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bài thi này chỉ cho xem điểm, không có phần xem lại bài làm."
-          }
-        }
-      }
-    },
     "result.actions.unavailableNote": {
       "extractionState": "manual",
       "localizations": {
@@ -2755,57 +2738,6 @@
         }
       }
     },
-    "review.notIncluded.backToResult": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Back to result"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Về kết quả"
-          }
-        }
-      }
-    },
-    "review.notIncluded.description": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The exam package you purchased includes score only. You can still view your score on the result screen."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bài thi bạn đã mua chỉ cho xem điểm. Bạn vẫn xem được điểm của lượt này ở màn hình kết quả."
-          }
-        }
-      }
-    },
-    "review.notIncluded.title": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This exam does not include attempt review"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bài thi này không có phần xem lại bài làm"
-          }
-        }
-      }
-    },
     "review.outcomes.BLANK": {
       "extractionState": "manual",
       "localizations": {
@@ -2955,23 +2887,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Câu {from}–{to}"
-          }
-        }
-      }
-    },
-    "review.scoreOnlyNotice": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solutions are not included in your purchased tier."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Không hiển thị lời giải cho mức quyền lợi hiện tại."
           }
         }
       }

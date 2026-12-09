@@ -29,7 +29,6 @@ import vn.unicom.thi360.core.network.generated.model.TrueFalseAnswer
 import vn.unicom.thi360.feature.question.model.ItemOutcome
 import vn.unicom.thi360.feature.question.model.ItemReviewKey
 import vn.unicom.thi360.feature.question.model.QuestionItem
-import vn.unicom.thi360.feature.question.model.ReviewLevel
 import vn.unicom.thi360.feature.result.ResultTestFixtures
 
 class ReviewMapperTest {
@@ -37,7 +36,7 @@ class ReviewMapperTest {
     @Test
     fun mapsCertifiedReviewFixturesIncludingQuestionSetAndParts() {
         val full = ReviewMapper.map(ResultTestFixtures.loadReview("full-solution"))
-        assertEquals(ReviewLevel.FULL_SOLUTION, full.level)
+        assertEquals(AttemptReviewResponse.State.SCORED, full.state)
         assertEquals(1, full.parts.size)
         val part = full.parts.first()
         assertEquals(3, part.groups.size)
@@ -47,11 +46,38 @@ class ReviewMapperTest {
         assertEquals(3, setGroup.rangeFrom)
         assertEquals(5, setGroup.rangeTo)
         assertEquals(5, part.summary.correct + part.summary.partial + part.summary.wrong + part.summary.blank)
+    }
 
-        val scoreAndAnswers = ReviewMapper.map(ResultTestFixtures.loadReview("score-and-answers"))
-        assertEquals(ReviewLevel.SCORE_AND_ANSWERS, scoreAndAnswers.level)
-        assertEquals(1, scoreAndAnswers.parts.first().summary.correct)
-        assertEquals(4, scoreAndAnswers.parts.first().summary.blank)
+    @Test
+    fun mapsLegacyScoreAttemptAcrossThreeStatesPerR13() {
+        val scored = ReviewMapper.map(ResultTestFixtures.loadReview("legacy-score-scored"))
+        assertEquals(AttemptReviewResponse.State.SCORED, scored.state)
+        val scoredGroups = scored.parts.flatMap { it.groups }
+        assertEquals(2, scoredGroups.size)
+        val scoredMcq = scoredGroups[0]
+        val scoredEssay = scoredGroups[1]
+        assertEquals(ItemReviewKey.Choice(setOf("A")), scoredMcq.mode.review.key)
+        assertTrue(scoredMcq.mode.review.effectiveSolutionHtml.orEmpty().contains("solution-assets/01960000-0001-7000-8000-000000000301"))
+        assertTrue(scoredEssay.mode.review.effectiveSolutionHtml.orEmpty().contains("solution-assets/01960000-0001-7000-8000-000000000302"))
+        assertEquals("Nhận xét tự luận đã chấm", scoredEssay.mode.review.essay?.comment)
+
+        val pending = ReviewMapper.map(ResultTestFixtures.loadReview("legacy-score-pending-review"))
+        assertEquals(AttemptReviewResponse.State.PENDING_REVIEW, pending.state)
+        val pendingGroups = pending.parts.flatMap { it.groups }
+        assertEquals(1, pendingGroups.size)
+        assertEquals(ItemReviewKey.Choice(setOf("A")), pendingGroups.single().mode.review.key)
+        assertTrue(pendingGroups.single().mode.review.effectiveSolutionHtml.orEmpty().contains("solution-assets/01960000-0001-7000-8000-000000000301"))
+        assertTrue(pendingGroups.none { it.outcome == ItemOutcome.PENDING_REVIEW })
+
+        val regrading = ReviewMapper.map(ResultTestFixtures.loadReview("legacy-score-regrading"))
+        assertEquals(AttemptReviewResponse.State.PENDING_REVIEW, regrading.state)
+        val regradingGroups = regrading.parts.flatMap { it.groups }
+        assertEquals(2, regradingGroups.size)
+        assertEquals(ItemReviewKey.Choice(setOf("A")), regradingGroups[0].mode.review.key)
+        assertTrue(regradingGroups[0].mode.review.effectiveSolutionHtml.orEmpty().contains("solution-assets/01960000-0001-7000-8000-000000000301"))
+        assertTrue(regradingGroups[1].mode.review.effectiveSolutionHtml.orEmpty().contains("solution-assets/01960000-0001-7000-8000-000000000302"))
+        assertEquals("Nhận xét giữ lại khi chấm lại", regradingGroups[1].mode.review.essay?.comment)
+        assertTrue(regradingGroups.none { it.outcome == ItemOutcome.PENDING_REVIEW })
     }
 
     @Test
@@ -64,7 +90,6 @@ class ReviewMapperTest {
         val response = AttemptReviewResponse(
             attemptId = UUID.fromString(ResultTestFixtures.ATTEMPT_UUID_1),
             state = AttemptReviewResponse.State.SCORED,
-            resultView = "FULL_SOLUTION",
             parts = listOf(
                 AttemptReviewPart(
                     partId = partId,
@@ -217,7 +242,6 @@ class ReviewMapperTest {
         val response = AttemptReviewResponse(
             attemptId = UUID.fromString(ResultTestFixtures.ATTEMPT_UUID_1),
             state = AttemptReviewResponse.State.SCORED,
-            resultView = "FULL_SOLUTION",
             parts = listOf(AttemptReviewPart(partId = partId, partCode = "P1", ord = 0, state = "CLOSED")),
             items = listOf(
                 AttemptReviewItem(
@@ -251,7 +275,6 @@ class ReviewMapperTest {
         val response = AttemptReviewResponse(
             attemptId = UUID.fromString(ResultTestFixtures.ATTEMPT_UUID_1),
             state = AttemptReviewResponse.State.PENDING_REVIEW,
-            resultView = "FULL_SOLUTION",
             parts = listOf(
                 AttemptReviewPart(partId = partId, partCode = "P1", partName = "Phần 1", ord = 0, state = "CLOSED"),
             ),

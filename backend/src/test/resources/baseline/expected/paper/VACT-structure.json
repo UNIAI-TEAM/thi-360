@@ -11,7 +11,7 @@
     }, {
       "code" : "TOTAL_POINTS",
       "status" : "NOT_APPLICABLE",
-      "value" : "n:19"
+      "value" : "n:190"
     } ],
     "hasManualGrading" : false,
     "knowledgeStats" : [ {
@@ -116,7 +116,7 @@
             } ],
             "originalNumber" : "n:4",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-0000000001f9",
             "rubric" : null,
             "simulated" : false,
@@ -189,7 +189,7 @@
             } ],
             "originalNumber" : "n:1",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-0000000001fd",
             "rubric" : null,
             "simulated" : false,
@@ -262,7 +262,7 @@
             } ],
             "originalNumber" : "n:2",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-0000000001f8",
             "rubric" : null,
             "simulated" : false,
@@ -335,7 +335,7 @@
             } ],
             "originalNumber" : "n:3",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-0000000001fc",
             "rubric" : null,
             "simulated" : false,
@@ -349,7 +349,7 @@
         } ],
         "lastNumber" : "n:4",
         "manualGrading" : false,
-        "pointsEach" : "n:1",
+        "pointsEach" : "n:10",
         "questionCount" : "n:4",
         "questionType" : "SINGLE_CHOICE",
         "requirement" : {
@@ -383,7 +383,7 @@
       "name" : "Sử dụng ngôn ngữ",
       "order" : "n:1",
       "partId" : "p-vact-1",
-      "points" : "n:4"
+      "points" : "n:40"
     }, {
       "blocks" : [ {
         "allocation" : [ {
@@ -467,7 +467,7 @@
             } ],
             "originalNumber" : "n:5",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000206",
             "rubric" : null,
             "simulated" : false,
@@ -540,7 +540,7 @@
             } ],
             "originalNumber" : "n:7",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000020a",
             "rubric" : null,
             "simulated" : false,
@@ -613,7 +613,7 @@
             } ],
             "originalNumber" : "n:6",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000205",
             "rubric" : null,
             "simulated" : false,
@@ -627,7 +627,7 @@
         } ],
         "lastNumber" : "n:7",
         "manualGrading" : false,
-        "pointsEach" : "n:1",
+        "pointsEach" : "n:10",
         "questionCount" : "n:3",
         "questionType" : "SINGLE_CHOICE",
         "requirement" : {
@@ -719,7 +719,7 @@
             } ],
             "originalNumber" : "n:8",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000022f",
             "rubric" : null,
             "simulated" : false,
@@ -781,7 +781,7 @@
             } ],
             "originalNumber" : "n:9",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000230",
             "rubric" : null,
             "simulated" : false,
@@ -843,7 +843,7 @@
             } ],
             "originalNumber" : "n:10",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000231",
             "rubric" : null,
             "simulated" : false,
@@ -905,7 +905,7 @@
             } ],
             "originalNumber" : "n:11",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000232",
             "rubric" : null,
             "simulated" : false,
@@ -978,7 +978,7 @@
             } ],
             "originalNumber" : "n:12",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000211",
             "rubric" : null,
             "simulated" : false,
@@ -1040,7 +1040,7 @@
             } ],
             "originalNumber" : "n:13",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000212",
             "rubric" : null,
             "simulated" : false,
@@ -1059,7 +1059,7 @@
         } ],
         "lastNumber" : "n:13",
         "manualGrading" : false,
-        "pointsEach" : "n:1",
+        "pointsEach" : "n:10",
         "questionCount" : "n:6",
         "questionType" : "QUESTION_SET",
         "requirement" : {
@@ -1085,7 +1085,7 @@
       "name" : "Toán học",
       "order" : "n:2",
       "partId" : "p-vact-2",
-      "points" : "n:9"
+      "points" : "n:90"
     }, {
       "blocks" : [ {
         "allocation" : [ {
@@ -1154,7 +1154,7 @@
             } ],
             "originalNumber" : "n:14",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000240",
             "rubric" : null,
             "simulated" : false,
@@ -1216,7 +1216,7 @@
             } ],
             "originalNumber" : "n:15",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000241",
             "rubric" : null,
             "simulated" : false,
@@ -1278,7 +1278,7 @@
             } ],
             "originalNumber" : "n:16",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000242",
             "rubric" : null,
             "simulated" : false,
@@ -1351,7 +1351,7 @@
             } ],
             "originalNumber" : "n:17",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000248",
             "rubric" : null,
             "simulated" : false,
@@ -1413,7 +1413,7 @@
             } ],
             "originalNumber" : "n:18",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000249",
             "rubric" : null,
             "simulated" : false,
@@ -1475,7 +1475,7 @@
             } ],
             "originalNumber" : "n:19",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000024a",
             "rubric" : null,
             "simulated" : false,
@@ -1494,7 +1494,7 @@
         } ],
         "lastNumber" : "n:19",
         "manualGrading" : false,
-        "pointsEach" : "n:1",
+        "pointsEach" : "n:10",
         "questionCount" : "n:6",
         "questionType" : "QUESTION_SET",
         "requirement" : {
@@ -1520,7 +1520,7 @@
       "name" : "Tư duy khoa học",
       "order" : "n:3",
       "partId" : "p-vact-3",
-      "points" : "n:6"
+      "points" : "n:60"
     } ],
     "sharedDuration" : true,
     "subjects" : [ {
@@ -1579,7 +1579,7 @@
       "subjectCode" : "SCIENTIFIC_THINKING"
     } ],
     "totalMinutes" : "n:60",
-    "totalPoints" : "n:19",
+    "totalPoints" : "n:190",
     "totalQuestions" : "n:19"
   },
   "seed" : "n:1",
@@ -1676,7 +1676,7 @@
     }, {
       "code" : "TOTAL_POINTS",
       "status" : "NOT_APPLICABLE",
-      "value" : "n:19"
+      "value" : "n:190"
     } ],
     "hasManualGrading" : false,
     "knowledgeStats" : [ {
@@ -1781,7 +1781,7 @@
             } ],
             "originalNumber" : "n:1",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-0000000001f9",
             "rubric" : null,
             "simulated" : false,
@@ -1854,7 +1854,7 @@
             } ],
             "originalNumber" : "n:2",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-0000000001fb",
             "rubric" : null,
             "simulated" : false,
@@ -1927,7 +1927,7 @@
             } ],
             "originalNumber" : "n:4",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000200",
             "rubric" : null,
             "simulated" : false,
@@ -2000,7 +2000,7 @@
             } ],
             "originalNumber" : "n:3",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-0000000001ff",
             "rubric" : null,
             "simulated" : false,
@@ -2014,7 +2014,7 @@
         } ],
         "lastNumber" : "n:4",
         "manualGrading" : false,
-        "pointsEach" : "n:1",
+        "pointsEach" : "n:10",
         "questionCount" : "n:4",
         "questionType" : "SINGLE_CHOICE",
         "requirement" : {
@@ -2048,7 +2048,7 @@
       "name" : "Sử dụng ngôn ngữ",
       "order" : "n:1",
       "partId" : "p-vact-1",
-      "points" : "n:4"
+      "points" : "n:40"
     }, {
       "blocks" : [ {
         "allocation" : [ {
@@ -2127,7 +2127,7 @@
             } ],
             "originalNumber" : "n:7",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000207",
             "rubric" : null,
             "simulated" : false,
@@ -2200,7 +2200,7 @@
             } ],
             "originalNumber" : "n:5",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000020c",
             "rubric" : null,
             "simulated" : false,
@@ -2273,7 +2273,7 @@
             } ],
             "originalNumber" : "n:6",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000209",
             "rubric" : null,
             "simulated" : false,
@@ -2287,7 +2287,7 @@
         } ],
         "lastNumber" : "n:7",
         "manualGrading" : false,
-        "pointsEach" : "n:1",
+        "pointsEach" : "n:10",
         "questionCount" : "n:3",
         "questionType" : "SINGLE_CHOICE",
         "requirement" : {
@@ -2375,7 +2375,7 @@
             } ],
             "originalNumber" : "n:12",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000020e",
             "rubric" : null,
             "simulated" : false,
@@ -2437,7 +2437,7 @@
             } ],
             "originalNumber" : "n:13",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000020f",
             "rubric" : null,
             "simulated" : false,
@@ -2510,7 +2510,7 @@
             } ],
             "originalNumber" : "n:8",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000022a",
             "rubric" : null,
             "simulated" : false,
@@ -2572,7 +2572,7 @@
             } ],
             "originalNumber" : "n:9",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000022b",
             "rubric" : null,
             "simulated" : false,
@@ -2634,7 +2634,7 @@
             } ],
             "originalNumber" : "n:10",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000022c",
             "rubric" : null,
             "simulated" : false,
@@ -2696,7 +2696,7 @@
             } ],
             "originalNumber" : "n:11",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000022d",
             "rubric" : null,
             "simulated" : false,
@@ -2715,7 +2715,7 @@
         } ],
         "lastNumber" : "n:13",
         "manualGrading" : false,
-        "pointsEach" : "n:1",
+        "pointsEach" : "n:10",
         "questionCount" : "n:6",
         "questionType" : "QUESTION_SET",
         "requirement" : {
@@ -2741,7 +2741,7 @@
       "name" : "Toán học",
       "order" : "n:2",
       "partId" : "p-vact-2",
-      "points" : "n:9"
+      "points" : "n:90"
     }, {
       "blocks" : [ {
         "allocation" : [ {
@@ -2810,7 +2810,7 @@
             } ],
             "originalNumber" : "n:14",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000023c",
             "rubric" : null,
             "simulated" : false,
@@ -2872,7 +2872,7 @@
             } ],
             "originalNumber" : "n:15",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000023d",
             "rubric" : null,
             "simulated" : false,
@@ -2934,7 +2934,7 @@
             } ],
             "originalNumber" : "n:16",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000023e",
             "rubric" : null,
             "simulated" : false,
@@ -3007,7 +3007,7 @@
             } ],
             "originalNumber" : "n:17",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000024c",
             "rubric" : null,
             "simulated" : false,
@@ -3069,7 +3069,7 @@
             } ],
             "originalNumber" : "n:18",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000024d",
             "rubric" : null,
             "simulated" : false,
@@ -3131,7 +3131,7 @@
             } ],
             "originalNumber" : "n:19",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000024e",
             "rubric" : null,
             "simulated" : false,
@@ -3150,7 +3150,7 @@
         } ],
         "lastNumber" : "n:19",
         "manualGrading" : false,
-        "pointsEach" : "n:1",
+        "pointsEach" : "n:10",
         "questionCount" : "n:6",
         "questionType" : "QUESTION_SET",
         "requirement" : {
@@ -3176,7 +3176,7 @@
       "name" : "Tư duy khoa học",
       "order" : "n:3",
       "partId" : "p-vact-3",
-      "points" : "n:6"
+      "points" : "n:60"
     } ],
     "sharedDuration" : true,
     "subjects" : [ {
@@ -3235,7 +3235,7 @@
       "subjectCode" : "SCIENTIFIC_THINKING"
     } ],
     "totalMinutes" : "n:60",
-    "totalPoints" : "n:19",
+    "totalPoints" : "n:190",
     "totalQuestions" : "n:19"
   },
   "seed" : "n:7",
@@ -3332,7 +3332,7 @@
     }, {
       "code" : "TOTAL_POINTS",
       "status" : "NOT_APPLICABLE",
-      "value" : "n:19"
+      "value" : "n:190"
     } ],
     "hasManualGrading" : false,
     "knowledgeStats" : [ {
@@ -3437,7 +3437,7 @@
             } ],
             "originalNumber" : "n:4",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-0000000001fd",
             "rubric" : null,
             "simulated" : false,
@@ -3510,7 +3510,7 @@
             } ],
             "originalNumber" : "n:2",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-0000000001f9",
             "rubric" : null,
             "simulated" : false,
@@ -3583,7 +3583,7 @@
             } ],
             "originalNumber" : "n:1",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-0000000001f8",
             "rubric" : null,
             "simulated" : false,
@@ -3656,7 +3656,7 @@
             } ],
             "originalNumber" : "n:3",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-0000000001ff",
             "rubric" : null,
             "simulated" : false,
@@ -3670,7 +3670,7 @@
         } ],
         "lastNumber" : "n:4",
         "manualGrading" : false,
-        "pointsEach" : "n:1",
+        "pointsEach" : "n:10",
         "questionCount" : "n:4",
         "questionType" : "SINGLE_CHOICE",
         "requirement" : {
@@ -3704,7 +3704,7 @@
       "name" : "Sử dụng ngôn ngữ",
       "order" : "n:1",
       "partId" : "p-vact-1",
-      "points" : "n:4"
+      "points" : "n:40"
     }, {
       "blocks" : [ {
         "allocation" : [ {
@@ -3783,7 +3783,7 @@
             } ],
             "originalNumber" : "n:6",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000207",
             "rubric" : null,
             "simulated" : false,
@@ -3856,7 +3856,7 @@
             } ],
             "originalNumber" : "n:5",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000208",
             "rubric" : null,
             "simulated" : false,
@@ -3929,7 +3929,7 @@
             } ],
             "originalNumber" : "n:7",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000020a",
             "rubric" : null,
             "simulated" : false,
@@ -3943,7 +3943,7 @@
         } ],
         "lastNumber" : "n:7",
         "manualGrading" : false,
-        "pointsEach" : "n:1",
+        "pointsEach" : "n:10",
         "questionCount" : "n:3",
         "questionType" : "SINGLE_CHOICE",
         "requirement" : {
@@ -4031,7 +4031,7 @@
             } ],
             "originalNumber" : "n:12",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000211",
             "rubric" : null,
             "simulated" : false,
@@ -4093,7 +4093,7 @@
             } ],
             "originalNumber" : "n:13",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000212",
             "rubric" : null,
             "simulated" : false,
@@ -4166,7 +4166,7 @@
             } ],
             "originalNumber" : "n:8",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000234",
             "rubric" : null,
             "simulated" : false,
@@ -4228,7 +4228,7 @@
             } ],
             "originalNumber" : "n:9",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000235",
             "rubric" : null,
             "simulated" : false,
@@ -4290,7 +4290,7 @@
             } ],
             "originalNumber" : "n:10",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000236",
             "rubric" : null,
             "simulated" : false,
@@ -4352,7 +4352,7 @@
             } ],
             "originalNumber" : "n:11",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000237",
             "rubric" : null,
             "simulated" : false,
@@ -4371,7 +4371,7 @@
         } ],
         "lastNumber" : "n:13",
         "manualGrading" : false,
-        "pointsEach" : "n:1",
+        "pointsEach" : "n:10",
         "questionCount" : "n:6",
         "questionType" : "QUESTION_SET",
         "requirement" : {
@@ -4397,7 +4397,7 @@
       "name" : "Toán học",
       "order" : "n:2",
       "partId" : "p-vact-2",
-      "points" : "n:9"
+      "points" : "n:90"
     }, {
       "blocks" : [ {
         "allocation" : [ {
@@ -4466,7 +4466,7 @@
             } ],
             "originalNumber" : "n:17",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000024c",
             "rubric" : null,
             "simulated" : false,
@@ -4528,7 +4528,7 @@
             } ],
             "originalNumber" : "n:18",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000024d",
             "rubric" : null,
             "simulated" : false,
@@ -4590,7 +4590,7 @@
             } ],
             "originalNumber" : "n:19",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000024e",
             "rubric" : null,
             "simulated" : false,
@@ -4663,7 +4663,7 @@
             } ],
             "originalNumber" : "n:14",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000248",
             "rubric" : null,
             "simulated" : false,
@@ -4725,7 +4725,7 @@
             } ],
             "originalNumber" : "n:15",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000249",
             "rubric" : null,
             "simulated" : false,
@@ -4787,7 +4787,7 @@
             } ],
             "originalNumber" : "n:16",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000024a",
             "rubric" : null,
             "simulated" : false,
@@ -4806,7 +4806,7 @@
         } ],
         "lastNumber" : "n:19",
         "manualGrading" : false,
-        "pointsEach" : "n:1",
+        "pointsEach" : "n:10",
         "questionCount" : "n:6",
         "questionType" : "QUESTION_SET",
         "requirement" : {
@@ -4832,7 +4832,7 @@
       "name" : "Tư duy khoa học",
       "order" : "n:3",
       "partId" : "p-vact-3",
-      "points" : "n:6"
+      "points" : "n:60"
     } ],
     "sharedDuration" : true,
     "subjects" : [ {
@@ -4891,7 +4891,7 @@
       "subjectCode" : "SCIENTIFIC_THINKING"
     } ],
     "totalMinutes" : "n:60",
-    "totalPoints" : "n:19",
+    "totalPoints" : "n:190",
     "totalQuestions" : "n:19"
   },
   "seed" : "n:42",
@@ -4988,7 +4988,7 @@
     }, {
       "code" : "TOTAL_POINTS",
       "status" : "NOT_APPLICABLE",
-      "value" : "n:19"
+      "value" : "n:190"
     } ],
     "hasManualGrading" : false,
     "knowledgeStats" : [ {
@@ -5093,7 +5093,7 @@
             } ],
             "originalNumber" : "n:1",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-0000000001fc",
             "rubric" : null,
             "simulated" : false,
@@ -5166,7 +5166,7 @@
             } ],
             "originalNumber" : "n:4",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-0000000001fd",
             "rubric" : null,
             "simulated" : false,
@@ -5239,7 +5239,7 @@
             } ],
             "originalNumber" : "n:2",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000201",
             "rubric" : null,
             "simulated" : false,
@@ -5312,7 +5312,7 @@
             } ],
             "originalNumber" : "n:3",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000202",
             "rubric" : null,
             "simulated" : false,
@@ -5326,7 +5326,7 @@
         } ],
         "lastNumber" : "n:4",
         "manualGrading" : false,
-        "pointsEach" : "n:1",
+        "pointsEach" : "n:10",
         "questionCount" : "n:4",
         "questionType" : "SINGLE_CHOICE",
         "requirement" : {
@@ -5360,7 +5360,7 @@
       "name" : "Sử dụng ngôn ngữ",
       "order" : "n:1",
       "partId" : "p-vact-1",
-      "points" : "n:4"
+      "points" : "n:40"
     }, {
       "blocks" : [ {
         "allocation" : [ {
@@ -5439,7 +5439,7 @@
             } ],
             "originalNumber" : "n:6",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000206",
             "rubric" : null,
             "simulated" : false,
@@ -5512,7 +5512,7 @@
             } ],
             "originalNumber" : "n:5",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000020b",
             "rubric" : null,
             "simulated" : false,
@@ -5585,7 +5585,7 @@
             } ],
             "originalNumber" : "n:7",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000205",
             "rubric" : null,
             "simulated" : false,
@@ -5599,7 +5599,7 @@
         } ],
         "lastNumber" : "n:7",
         "manualGrading" : false,
-        "pointsEach" : "n:1",
+        "pointsEach" : "n:10",
         "questionCount" : "n:3",
         "questionType" : "SINGLE_CHOICE",
         "requirement" : {
@@ -5687,7 +5687,7 @@
             } ],
             "originalNumber" : "n:12",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000020e",
             "rubric" : null,
             "simulated" : false,
@@ -5749,7 +5749,7 @@
             } ],
             "originalNumber" : "n:13",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000020f",
             "rubric" : null,
             "simulated" : false,
@@ -5822,7 +5822,7 @@
             } ],
             "originalNumber" : "n:8",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000022f",
             "rubric" : null,
             "simulated" : false,
@@ -5884,7 +5884,7 @@
             } ],
             "originalNumber" : "n:9",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000230",
             "rubric" : null,
             "simulated" : false,
@@ -5946,7 +5946,7 @@
             } ],
             "originalNumber" : "n:10",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000231",
             "rubric" : null,
             "simulated" : false,
@@ -6008,7 +6008,7 @@
             } ],
             "originalNumber" : "n:11",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000232",
             "rubric" : null,
             "simulated" : false,
@@ -6027,7 +6027,7 @@
         } ],
         "lastNumber" : "n:13",
         "manualGrading" : false,
-        "pointsEach" : "n:1",
+        "pointsEach" : "n:10",
         "questionCount" : "n:6",
         "questionType" : "QUESTION_SET",
         "requirement" : {
@@ -6053,7 +6053,7 @@
       "name" : "Toán học",
       "order" : "n:2",
       "partId" : "p-vact-2",
-      "points" : "n:9"
+      "points" : "n:90"
     }, {
       "blocks" : [ {
         "allocation" : [ {
@@ -6122,7 +6122,7 @@
             } ],
             "originalNumber" : "n:14",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000244",
             "rubric" : null,
             "simulated" : false,
@@ -6184,7 +6184,7 @@
             } ],
             "originalNumber" : "n:15",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000245",
             "rubric" : null,
             "simulated" : false,
@@ -6246,7 +6246,7 @@
             } ],
             "originalNumber" : "n:16",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000246",
             "rubric" : null,
             "simulated" : false,
@@ -6319,7 +6319,7 @@
             } ],
             "originalNumber" : "n:17",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000250",
             "rubric" : null,
             "simulated" : false,
@@ -6381,7 +6381,7 @@
             } ],
             "originalNumber" : "n:18",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000251",
             "rubric" : null,
             "simulated" : false,
@@ -6443,7 +6443,7 @@
             } ],
             "originalNumber" : "n:19",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000252",
             "rubric" : null,
             "simulated" : false,
@@ -6462,7 +6462,7 @@
         } ],
         "lastNumber" : "n:19",
         "manualGrading" : false,
-        "pointsEach" : "n:1",
+        "pointsEach" : "n:10",
         "questionCount" : "n:6",
         "questionType" : "QUESTION_SET",
         "requirement" : {
@@ -6488,7 +6488,7 @@
       "name" : "Tư duy khoa học",
       "order" : "n:3",
       "partId" : "p-vact-3",
-      "points" : "n:6"
+      "points" : "n:60"
     } ],
     "sharedDuration" : true,
     "subjects" : [ {
@@ -6547,7 +6547,7 @@
       "subjectCode" : "SCIENTIFIC_THINKING"
     } ],
     "totalMinutes" : "n:60",
-    "totalPoints" : "n:19",
+    "totalPoints" : "n:190",
     "totalQuestions" : "n:19"
   },
   "seed" : "n:2026",
@@ -6644,7 +6644,7 @@
     }, {
       "code" : "TOTAL_POINTS",
       "status" : "NOT_APPLICABLE",
-      "value" : "n:19"
+      "value" : "n:190"
     } ],
     "hasManualGrading" : false,
     "knowledgeStats" : [ {
@@ -6749,7 +6749,7 @@
             } ],
             "originalNumber" : "n:1",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-0000000001fb",
             "rubric" : null,
             "simulated" : false,
@@ -6822,7 +6822,7 @@
             } ],
             "originalNumber" : "n:3",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-0000000001ff",
             "rubric" : null,
             "simulated" : false,
@@ -6895,7 +6895,7 @@
             } ],
             "originalNumber" : "n:4",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-0000000001fc",
             "rubric" : null,
             "simulated" : false,
@@ -6968,7 +6968,7 @@
             } ],
             "originalNumber" : "n:2",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-0000000001fd",
             "rubric" : null,
             "simulated" : false,
@@ -6982,7 +6982,7 @@
         } ],
         "lastNumber" : "n:4",
         "manualGrading" : false,
-        "pointsEach" : "n:1",
+        "pointsEach" : "n:10",
         "questionCount" : "n:4",
         "questionType" : "SINGLE_CHOICE",
         "requirement" : {
@@ -7016,7 +7016,7 @@
       "name" : "Sử dụng ngôn ngữ",
       "order" : "n:1",
       "partId" : "p-vact-1",
-      "points" : "n:4"
+      "points" : "n:40"
     }, {
       "blocks" : [ {
         "allocation" : [ {
@@ -7095,7 +7095,7 @@
             } ],
             "originalNumber" : "n:5",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000208",
             "rubric" : null,
             "simulated" : false,
@@ -7168,7 +7168,7 @@
             } ],
             "originalNumber" : "n:7",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000209",
             "rubric" : null,
             "simulated" : false,
@@ -7241,7 +7241,7 @@
             } ],
             "originalNumber" : "n:6",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000206",
             "rubric" : null,
             "simulated" : false,
@@ -7255,7 +7255,7 @@
         } ],
         "lastNumber" : "n:7",
         "manualGrading" : false,
-        "pointsEach" : "n:1",
+        "pointsEach" : "n:10",
         "questionCount" : "n:3",
         "questionType" : "SINGLE_CHOICE",
         "requirement" : {
@@ -7343,7 +7343,7 @@
             } ],
             "originalNumber" : "n:12",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000217",
             "rubric" : null,
             "simulated" : false,
@@ -7405,7 +7405,7 @@
             } ],
             "originalNumber" : "n:13",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000218",
             "rubric" : null,
             "simulated" : false,
@@ -7478,7 +7478,7 @@
             } ],
             "originalNumber" : "n:8",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000022a",
             "rubric" : null,
             "simulated" : false,
@@ -7540,7 +7540,7 @@
             } ],
             "originalNumber" : "n:9",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000022b",
             "rubric" : null,
             "simulated" : false,
@@ -7602,7 +7602,7 @@
             } ],
             "originalNumber" : "n:10",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000022c",
             "rubric" : null,
             "simulated" : false,
@@ -7664,7 +7664,7 @@
             } ],
             "originalNumber" : "n:11",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-00000000022d",
             "rubric" : null,
             "simulated" : false,
@@ -7683,7 +7683,7 @@
         } ],
         "lastNumber" : "n:13",
         "manualGrading" : false,
-        "pointsEach" : "n:1",
+        "pointsEach" : "n:10",
         "questionCount" : "n:6",
         "questionType" : "QUESTION_SET",
         "requirement" : {
@@ -7709,7 +7709,7 @@
       "name" : "Toán học",
       "order" : "n:2",
       "partId" : "p-vact-2",
-      "points" : "n:9"
+      "points" : "n:90"
     }, {
       "blocks" : [ {
         "allocation" : [ {
@@ -7778,7 +7778,7 @@
             } ],
             "originalNumber" : "n:14",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000250",
             "rubric" : null,
             "simulated" : false,
@@ -7840,7 +7840,7 @@
             } ],
             "originalNumber" : "n:15",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000251",
             "rubric" : null,
             "simulated" : false,
@@ -7902,7 +7902,7 @@
             } ],
             "originalNumber" : "n:16",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000252",
             "rubric" : null,
             "simulated" : false,
@@ -7975,7 +7975,7 @@
             } ],
             "originalNumber" : "n:17",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000240",
             "rubric" : null,
             "simulated" : false,
@@ -8037,7 +8037,7 @@
             } ],
             "originalNumber" : "n:18",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000241",
             "rubric" : null,
             "simulated" : false,
@@ -8099,7 +8099,7 @@
             } ],
             "originalNumber" : "n:19",
             "originalOptionOrder" : [ "opt-1", "opt-2", "opt-3", "opt-4" ],
-            "points" : "n:1",
+            "points" : "n:10",
             "questionId" : "ba5e0010-0000-7000-8000-000000000242",
             "rubric" : null,
             "simulated" : false,
@@ -8118,7 +8118,7 @@
         } ],
         "lastNumber" : "n:19",
         "manualGrading" : false,
-        "pointsEach" : "n:1",
+        "pointsEach" : "n:10",
         "questionCount" : "n:6",
         "questionType" : "QUESTION_SET",
         "requirement" : {
@@ -8144,7 +8144,7 @@
       "name" : "Tư duy khoa học",
       "order" : "n:3",
       "partId" : "p-vact-3",
-      "points" : "n:6"
+      "points" : "n:60"
     } ],
     "sharedDuration" : true,
     "subjects" : [ {
@@ -8203,7 +8203,7 @@
       "subjectCode" : "SCIENTIFIC_THINKING"
     } ],
     "totalMinutes" : "n:60",
-    "totalPoints" : "n:19",
+    "totalPoints" : "n:190",
     "totalQuestions" : "n:19"
   },
   "seed" : "n:987654321",

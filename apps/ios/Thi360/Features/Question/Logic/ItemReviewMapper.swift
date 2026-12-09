@@ -52,7 +52,6 @@ enum ItemReviewMapper {
         studentAnswers: [String: AnswerValue] = [:],
         includeEssayCriteria: Bool = false
     ) -> [MappedReviewEntry] {
-        let level = resolveReviewLevel(response.resultView)
         let rawItems = response.items ?? []
 
         var parentIds = Set<String>()
@@ -95,7 +94,6 @@ enum ItemReviewMapper {
                     childReviews[childId] = mapLeafReview(
                         item: child,
                         studentAnswer: childAnswer,
-                        level: level,
                         includeEssayCriteria: includeEssayCriteria
                     )
                 }
@@ -105,9 +103,7 @@ enum ItemReviewMapper {
                     outcome: item.outcome.flatMap { QuestionOutcome(rawValue: $0.rawValue) },
                     earned: item.earnedPoints,
                     max: item.pointsMax ?? 1.0,
-                    level: level,
-                    showAnswers: level != .scoreOnly,
-                    solutionHtml: level == .fullSolution ? item.solution : nil,
+                    solutionHtml: item.solution,
                     detail: [:],
                     essay: nil,
                     children: childReviews
@@ -130,7 +126,6 @@ enum ItemReviewMapper {
                 let review = mapLeafReview(
                     item: item,
                     studentAnswer: answer,
-                    level: level,
                     includeEssayCriteria: includeEssayCriteria
                 )
                 entries.append(
@@ -152,11 +147,8 @@ enum ItemReviewMapper {
     static func mapLeafReview(
         item: Components.Schemas.AttemptReviewItem,
         studentAnswer: AnswerValue?,
-        level: ReviewLevel,
         includeEssayCriteria: Bool = false
     ) -> ItemReview {
-        let includeSolution = level == .fullSolution
-        let showAnswers = level != .scoreOnly
         let outcome = item.outcome.flatMap { QuestionOutcome(rawValue: $0.rawValue) }
         let detailMap = buildPartResults(item: item, studentAnswer: studentAnswer)
 
@@ -180,7 +172,7 @@ enum ItemReviewMapper {
                 state: state,
                 wordCount: wordCount,
                 criteria: criteria,
-                comment: includeSolution ? item.essayFeedback?.comment : nil
+                comment: item.essayFeedback?.comment
             )
         }
 
@@ -188,24 +180,11 @@ enum ItemReviewMapper {
             outcome: outcome,
             earned: item.earnedPoints,
             max: item.pointsMax ?? 1.0,
-            level: level,
-            showAnswers: showAnswers,
-            solutionHtml: includeSolution ? item.solution : nil,
+            solutionHtml: item.solution,
             detail: detailMap,
             essay: essayDetail,
             children: [:]
         )
-    }
-
-    private static func resolveReviewLevel(_ raw: String?) -> ReviewLevel {
-        switch raw {
-        case "FULL_SOLUTION":
-            .fullSolution
-        case "SCORE_AND_ANSWERS":
-            .scoreAndAnswers
-        default:
-            .scoreOnly
-        }
     }
 
     private static func buildPartResults(

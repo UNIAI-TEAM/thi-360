@@ -12,7 +12,11 @@ public final class ReportDictionary {
     private ReportDictionary() {}
     public static final String VERSION = "v5";
     public static String versionFor(MetricGroup group) {
-        return group == AI || group == COMMERCE ? "v6" : VERSION;
+        return switch (group) {
+            case COMMERCE -> "v7";
+            case AI -> "v6";
+            default -> VERSION;
+        };
     }
     @Schema(name="ReportMetricDefinition")
     public record Definition(String key, MetricGroup group, String family, String unit, String distinctKey,
@@ -28,12 +32,12 @@ public final class ReportDictionary {
                     key.equals("people") ? "buyerId" : "orderId",date,"distinct:" + key,
                     "excessDoesNotCreatePurchase",SELLING,null,VERSION));
         }
-        for (var key : List.of("primary","excess","gross","refund","reversed","netRefund","net")) {
+        for (var key : List.of("primary","excess","gross","refund","net")) {
             String formula = switch(key) {
                 case "gross" -> "primary+excess"; case "refund" -> "refundPrimary+refundExcess";
-                case "netRefund" -> "refund-reversed"; case "net" -> "gross-netRefund"; default -> "sum:" + key; };
+                case "net" -> "gross-effectiveRefund"; default -> "sum:" + key; };
             out.add(new Definition(key, COMMERCE,"MONEY","VND","sourceTransition","confirmedAt",formula,
-                    "excludeUnclassifiedAndBundleChildAllocation",SELLING,null,VERSION));
+                    "excludeUnclassifiedAndBundleChildAllocation",SELLING,null,versionFor(COMMERCE)));
         }
         out.add(new Definition("issuedGrants",COMMERCE,"GRANT","grant","grantId","issuedAt","countDistinct",
                 "excludeUnconfirmedIssuance",LEARNING,null,VERSION));

@@ -35,7 +35,6 @@ public interface QuestionSourcePort {
             List<List<UUID>> knowledgeGroups,
             List<QuestionType> answerTypes,
             QuestionType questionType,
-            String taskTypeCode,
             QuestionType childAnswerType,
             List<String> tagCodes,
             List<String> competencyCodes,
@@ -60,7 +59,7 @@ public interface QuestionSourcePort {
         }
         /** Without kind unit rules. */
         public Filter(UUID subjectId, List<List<UUID>> knowledgeGroups, List<QuestionType> answerTypes,
-                QuestionType questionType, String taskTypeCode, QuestionType childAnswerType,
+                QuestionType questionType, QuestionType childAnswerType,
                 List<String> tagCodes, List<String> competencyCodes, ItemShape itemShape,
                 List<AnswerFormat> answerFormats, List<ChildCondition> childConditions,
                 List<List<String>> additionalTagGroups, List<List<List<UUID>>> additionalKnowledgeGroups,
@@ -68,7 +67,7 @@ public interface QuestionSourcePort {
                 List<Boolean> additionalEveryChildInScope, AudioRequirement audioRequirement,
                 List<UUID> excludedKnowledge, Boolean everyChildSameNode,
                 List<Boolean> additionalEveryChildSameNode) {
-            this(subjectId, knowledgeGroups, answerTypes, questionType, taskTypeCode, childAnswerType,
+            this(subjectId, knowledgeGroups, answerTypes, questionType, childAnswerType,
                     tagCodes, competencyCodes, itemShape, answerFormats,
                     childConditions, additionalTagGroups, additionalKnowledgeGroups, additionalCompetencyGroups,
                     everyChildInScope, additionalEveryChildInScope, audioRequirement, excludedKnowledge,
@@ -76,14 +75,14 @@ public interface QuestionSourcePort {
         }
         /** Without the same-node mode of the additional groups. */
         public Filter(UUID subjectId, List<List<UUID>> knowledgeGroups, List<QuestionType> answerTypes,
-                QuestionType questionType, String taskTypeCode, QuestionType childAnswerType,
+                QuestionType questionType, QuestionType childAnswerType,
                 List<String> tagCodes, List<String> competencyCodes, ItemShape itemShape,
                 List<AnswerFormat> answerFormats, List<ChildCondition> childConditions,
                 List<List<String>> additionalTagGroups, List<List<List<UUID>>> additionalKnowledgeGroups,
                 List<List<String>> additionalCompetencyGroups, Boolean everyChildInScope,
                 List<Boolean> additionalEveryChildInScope, AudioRequirement audioRequirement,
                 List<UUID> excludedKnowledge, Boolean everyChildSameNode) {
-            this(subjectId, knowledgeGroups, answerTypes, questionType, taskTypeCode, childAnswerType,
+            this(subjectId, knowledgeGroups, answerTypes, questionType, childAnswerType,
                     tagCodes, competencyCodes, itemShape, answerFormats,
                     childConditions, additionalTagGroups, additionalKnowledgeGroups, additionalCompetencyGroups,
                     everyChildInScope, additionalEveryChildInScope, audioRequirement, excludedKnowledge,
@@ -91,77 +90,77 @@ public interface QuestionSourcePort {
         }
         /** Without the same-node mode: a set keeps its legacy {@code everyChildInScope} (union) meaning. */
         public Filter(UUID subjectId, List<List<UUID>> knowledgeGroups, List<QuestionType> answerTypes,
-                QuestionType questionType, String taskTypeCode, QuestionType childAnswerType,
+                QuestionType questionType, QuestionType childAnswerType,
                 List<String> tagCodes, List<String> competencyCodes, ItemShape itemShape,
                 List<AnswerFormat> answerFormats, List<ChildCondition> childConditions,
                 List<List<String>> additionalTagGroups, List<List<List<UUID>>> additionalKnowledgeGroups,
                 List<List<String>> additionalCompetencyGroups, Boolean everyChildInScope,
                 List<Boolean> additionalEveryChildInScope, AudioRequirement audioRequirement,
                 List<UUID> excludedKnowledge) {
-            this(subjectId, knowledgeGroups, answerTypes, questionType, taskTypeCode, childAnswerType,
+            this(subjectId, knowledgeGroups, answerTypes, questionType, childAnswerType,
                     tagCodes, competencyCodes, itemShape, answerFormats,
                     childConditions, additionalTagGroups, additionalKnowledgeGroups, additionalCompetencyGroups,
                     everyChildInScope, additionalEveryChildInScope, audioRequirement, excludedKnowledge, null);
         }
         public Filter(UUID subjectId, List<List<UUID>> knowledgeGroups, List<QuestionType> answerTypes,
-                QuestionType questionType, String taskTypeCode, QuestionType childAnswerType,
+                QuestionType questionType, QuestionType childAnswerType,
                 List<String> tagCodes, List<String> competencyCodes, ItemShape itemShape,
                 List<AnswerFormat> answerFormats, List<ChildCondition> childConditions,
                 List<List<String>> additionalTagGroups, List<List<List<UUID>>> additionalKnowledgeGroups,
                 List<List<String>> additionalCompetencyGroups, Boolean everyChildInScope,
                 List<Boolean> additionalEveryChildInScope, AudioRequirement audioRequirement) {
-            this(subjectId, knowledgeGroups, answerTypes, questionType, taskTypeCode, childAnswerType,
+            this(subjectId, knowledgeGroups, answerTypes, questionType, childAnswerType,
                     tagCodes, competencyCodes, itemShape, answerFormats,
                     childConditions, additionalTagGroups, additionalKnowledgeGroups, additionalCompetencyGroups,
                     everyChildInScope, additionalEveryChildInScope, audioRequirement, List.of());
         }
         public Filter(UUID subjectId, List<List<UUID>> knowledgeGroups, List<QuestionType> answerTypes,
-                QuestionType questionType, String taskTypeCode, QuestionType childAnswerType,
+                QuestionType questionType, QuestionType childAnswerType,
                 List<String> tagCodes, List<String> competencyCodes, ItemShape itemShape,
                 List<AnswerFormat> answerFormats, List<ChildCondition> childConditions,
                 List<List<String>> additionalTagGroups, List<List<List<UUID>>> additionalKnowledgeGroups,
                 List<List<String>> additionalCompetencyGroups, Boolean everyChildInScope,
                 List<Boolean> additionalEveryChildInScope) {
-            this(subjectId, knowledgeGroups, answerTypes, questionType, taskTypeCode, childAnswerType,
+            this(subjectId, knowledgeGroups, answerTypes, questionType, childAnswerType,
                     tagCodes, competencyCodes, itemShape, answerFormats,
                     childConditions, additionalTagGroups, additionalKnowledgeGroups, additionalCompetencyGroups,
                     everyChildInScope, additionalEveryChildInScope, AudioRequirement.ANY);
         }
         public Filter(UUID subjectId, List<List<UUID>> knowledgeGroups, List<QuestionType> answerTypes,
-                QuestionType questionType, String taskTypeCode, QuestionType childAnswerType,
+                QuestionType questionType, QuestionType childAnswerType,
                 List<String> tagCodes, List<String> competencyCodes, ItemShape itemShape,
                 List<AnswerFormat> answerFormats, List<ChildCondition> childConditions,
                 List<List<String>> additionalTagGroups, List<List<List<UUID>>> additionalKnowledgeGroups,
                 List<List<String>> additionalCompetencyGroups, Boolean everyChildInScope) {
-            this(subjectId, knowledgeGroups, answerTypes, questionType, taskTypeCode, childAnswerType,
+            this(subjectId, knowledgeGroups, answerTypes, questionType, childAnswerType,
                     tagCodes, competencyCodes, itemShape, answerFormats,
                     childConditions, additionalTagGroups, additionalKnowledgeGroups, additionalCompetencyGroups,
                     everyChildInScope, List.of());
         }
         public Filter(UUID subjectId, List<List<UUID>> knowledgeGroups, List<QuestionType> answerTypes,
-                QuestionType questionType, String taskTypeCode, QuestionType childAnswerType,
+                QuestionType questionType, QuestionType childAnswerType,
                 List<String> tagCodes, List<String> competencyCodes, ItemShape itemShape,
                 List<AnswerFormat> answerFormats, List<ChildCondition> childConditions,
                 List<List<String>> additionalTagGroups, List<List<List<UUID>>> additionalKnowledgeGroups,
                 List<List<String>> additionalCompetencyGroups) {
-            this(subjectId, knowledgeGroups, answerTypes, questionType, taskTypeCode, childAnswerType,
+            this(subjectId, knowledgeGroups, answerTypes, questionType, childAnswerType,
                     tagCodes, competencyCodes, itemShape, answerFormats,
                     childConditions, additionalTagGroups, additionalKnowledgeGroups, additionalCompetencyGroups, null);
         }
         public Filter(UUID subjectId, List<List<UUID>> knowledgeGroups, List<QuestionType> answerTypes,
-                QuestionType questionType, String taskTypeCode, QuestionType childAnswerType,
+                QuestionType questionType, QuestionType childAnswerType,
                 List<String> tagCodes, List<String> competencyCodes, ItemShape itemShape,
                 List<AnswerFormat> answerFormats, List<ChildCondition> childConditions,
                 Boolean everyChildInScope) {
-            this(subjectId, knowledgeGroups, answerTypes, questionType, taskTypeCode, childAnswerType,
+            this(subjectId, knowledgeGroups, answerTypes, questionType, childAnswerType,
                     tagCodes, competencyCodes, itemShape, answerFormats,
                     childConditions, List.of(), List.of(), List.of(), everyChildInScope);
         }
         public Filter(UUID subjectId, List<List<UUID>> knowledgeGroups, List<QuestionType> answerTypes,
-                QuestionType questionType, String taskTypeCode, QuestionType childAnswerType,
+                QuestionType questionType, QuestionType childAnswerType,
                 List<String> tagCodes, List<String> competencyCodes, ItemShape itemShape,
                 List<AnswerFormat> answerFormats, List<ChildCondition> childConditions) {
-            this(subjectId, knowledgeGroups, answerTypes, questionType, taskTypeCode, childAnswerType,
+            this(subjectId, knowledgeGroups, answerTypes, questionType, childAnswerType,
                     tagCodes, competencyCodes, itemShape, answerFormats,
                     childConditions, List.of(), List.of(), List.of());
         }
@@ -282,10 +281,9 @@ public interface QuestionSourcePort {
     }
 
     /** A serving root and its numbered units. */
-    record Candidate(UUID questionId, int versionNo, UUID setId, List<Unit> units,
-                     String taskTypeCode, String code) {
-        public Candidate(UUID questionId, int versionNo, UUID setId, List<Unit> units, String taskTypeCode) {
-            this(questionId, versionNo, setId, units, taskTypeCode, null);
+    record Candidate(UUID questionId, int versionNo, UUID setId, List<Unit> units, String code) {
+        public Candidate(UUID questionId, int versionNo, UUID setId, List<Unit> units) {
+            this(questionId, versionNo, setId, units, null);
         }
     }
     record VersionKey(UUID questionId, int versionNo) {}

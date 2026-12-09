@@ -141,24 +141,29 @@ describe("BundleCreatePage & BundleEditPage (AC-5, AC-6, BS 2)", () => {
     expect(within(orderList).getAllByRole("listitem")).toHaveLength(2);
     await user.click(within(orderList).getByRole("button", { name: "Đưa SP2E-LY-REV lên" }));
 
-    // Price, attempts, benefits, result view
     await user.type(screen.getByLabelText(/Giá bộ/), "299000");
     await user.type(screen.getByLabelText(/Số lượt mỗi bài/), "3");
-    await user.click(screen.getByRole("radio", { name: /Điểm, đáp án và lời giải/ }));
+    const benefitsGroup = screen.getByRole("group", { name: /Quyền lợi của mỗi bài trong bộ/ });
+    expect(within(benefitsGroup).getAllByRole("checkbox")).toHaveLength(2);
+    expect(within(benefitsGroup).getByText("Giải thích bằng AI")).toBeInTheDocument();
+    expect(within(benefitsGroup).getByText("Đánh giá điểm mạnh, điểm yếu")).toBeInTheDocument();
+    expect(screen.queryByText("Ôn luyện bổ sung")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Lưu nháp" }));
 
     await waitFor(() => {
       expect(createdRequests).toHaveLength(1);
     });
-    expect(createdRequests[0]).toMatchObject({
+    expect(createdRequests[0]).toEqual({
       code: "BO-SP2E-NEW",
       name: "Bộ đề mới SP2E",
       examKindItemId: KIND_SP2E_ID,
       examIds: [EXAM_LY_ID, EXAM_TOAN_ID],
       listPriceVnd: 299000,
       attemptsPerExam: 3,
-      resultView: "FULL_SOLUTION",
+      benefitAiExplanation: false,
+      benefitStrengthWeakness: false,
     });
     expect(pushedRoutes).toContain(`/bundles/${BUNDLE_ID_1}`);
   });
@@ -241,6 +246,13 @@ describe("BundleCreatePage & BundleEditPage (AC-5, AC-6, BS 2)", () => {
     expect(mathHeader.closest("[data-exam-content]")).toBeNull();
     const fallbackHeader = within(table).getByText("Vật lí");
     expect(fallbackHeader.closest("[data-exam-content]")).toBeNull();
+
+    const enBenefitsGroup = screen.getByRole("group", { name: /Benefits for each exam in the bundle/ });
+    expect(within(enBenefitsGroup).getAllByRole("checkbox")).toHaveLength(2);
+    expect(within(enBenefitsGroup).getByText("AI explanations")).toBeInTheDocument();
+    expect(within(enBenefitsGroup).getByText("Strengths and weaknesses review")).toBeInTheDocument();
+    expect(screen.queryByText("Extra practice")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
   });
 
   it("AC-6 & UNAVAILABLE: chỉnh sửa gửi expectedRevision, hiện cảnh báo bài ngừng bán, và khi 412 tự nạp lại bản mới + giữ banner role='alert'", async () => {

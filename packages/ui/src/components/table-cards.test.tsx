@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useState } from "react";
@@ -163,8 +163,21 @@ describe("Table: danh sách thẻ khi khung hẹp", () => {
     render(<Harness refreshing />);
     const list = screen.getByRole("list", { name: "Danh sách người" });
     expect(list).toHaveAttribute("aria-busy", "true");
-    expect(list).toHaveClass("opacity-60");
+    expect(list).toHaveClass("opacity-60", "duration-(--duration-fast)", "ease-(--ease-out)", "motion-reduce:transition-none");
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("dạng thẻ: chuyển từ khung xương sang dữ liệu hiện dần 150 ms trong motion-safe", () => {
+    installWidth(358);
+    const { rerender } = render(<Harness loading loadingRows={2} />);
+    const list = screen.getByRole("list", { name: "Danh sách người" });
+    expect(list).not.toHaveClass("motion-safe:animate-content-in");
+
+    rerender(<Harness />);
+    expect(list).toHaveClass("motion-safe:animate-content-in");
+
+    fireEvent(list, new Event("AnimationEvent" in window ? "animationend" : "webkitAnimationEnd", { bubbles: true }));
+    expect(list).not.toHaveClass("motion-safe:animate-content-in");
   });
 });
 

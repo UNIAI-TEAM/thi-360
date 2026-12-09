@@ -62,7 +62,7 @@ export function HelpPopover({ label, description, children, action, onShow, trig
         <Popover.Portal>
           <Popover.Content ref={content} side="bottom" align="start" sideOffset={4} collisionPadding={8}
             aria-label={label} aria-describedby={descriptionId}
-            className="z-50 w-72 max-w-[calc(100vw-1rem)] rounded-md border border-border bg-surface p-3 text-body text-text shadow-md"
+            className="z-50 w-72 max-w-[calc(100vw-1rem)] origin-(--radix-popover-content-transform-origin) rounded-md border border-border bg-surface p-3 text-body text-text shadow-md motion-safe:data-[state=open]:animate-popover-in motion-safe:data-[state=closed]:animate-popover-out"
             onOpenAutoFocus={(event) => event.preventDefault()}
             onCloseAutoFocus={(event) => event.preventDefault()}
             onEscapeKeyDown={() => {

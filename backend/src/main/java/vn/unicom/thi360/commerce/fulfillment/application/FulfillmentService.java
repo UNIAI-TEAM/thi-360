@@ -198,8 +198,7 @@ public class FulfillmentService {
                         item.getExamVersionNo(),
                         item.getAttemptsGranted(),
                         item.getOptionCodes(),
-                        item.getBenefits(),
-                        item.getResultView()))
+                        item.getBenefits()))
                 .toList();
         var granted = entitlementGrantService.grantForOrder(
                 new GrantOrderCommand(order.getId(), order.getCode(), order.getUserId(), lines));

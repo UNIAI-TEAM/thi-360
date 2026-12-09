@@ -24,8 +24,7 @@ public record BundleDevDataDefinition(Sp2eBundle sp2eBundle) {
             String kind,
             List<String> examCodes,
             long priceVnd,
-            int attemptsPerExam,
-            String resultView) {
+            int attemptsPerExam) {
     }
 
     public static BundleDevDataDefinition load(ObjectMapper mapper) {

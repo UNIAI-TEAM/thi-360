@@ -578,6 +578,47 @@ class ExamCheckerTests {
     }
 
     @Test
+    void editedSubjectChoiceChooseCountAndCountsByPickPassCheck() throws Exception {
+        for (String code : List.of("LY", "HOA", "SINH", "SU", "DIA")) subject(code, 25);
+        String sections = scienceSection("LY", "NATURAL") + "," + scienceSection("HOA", "NATURAL") + ","
+                + scienceSection("SINH", "NATURAL") + "," + scienceSection("SU", "SOCIAL") + ","
+                + scienceSection("DIA", "SOCIAL");
+
+        // Chọn 2 trong 5 môn với countsByPick [25, 25]
+        String chooseTwoEven = """
+                {"parts":[{"id":"p","order":1,"name":"Part","questionCount":50,
+                "participation":{"mode":"CHOICE","choose":1},"options":[
+                {"id":"science","kind":"SUBJECT_CHOICE","code":"SCIENCE","chooseSubjects":2,"countsByPick":[25,25],"sections":[%s]}
+                ]}]}
+                """.formatted(sections);
+        JsonNode evenResult = check(exam(50, null, "RAW"), document(chooseTwoEven)).result();
+        assertThat(evenResult.path("status").asText()).isEqualTo("VALID");
+        assertThat(issueCodes(evenResult)).doesNotContain("SUBJECT_CHOICE_COUNTS_INVALID", "PART_TOTAL_MISMATCH");
+
+        // Chọn 2 trong 5 môn với countsByPick lệch 1 câu [23, 22] (tổng 45)
+        String chooseTwoSplit = """
+                {"parts":[{"id":"p","order":1,"name":"Part","questionCount":45,
+                "participation":{"mode":"CHOICE","choose":1},"options":[
+                {"id":"science","kind":"SUBJECT_CHOICE","code":"SCIENCE","chooseSubjects":2,"countsByPick":[23,22],"sections":[%s]}
+                ]}]}
+                """.formatted(sections);
+        JsonNode splitResult = check(exam(45, null, "RAW"), document(chooseTwoSplit)).result();
+        assertThat(splitResult.path("status").asText()).isEqualTo("VALID");
+        assertThat(issueCodes(splitResult)).doesNotContain("SUBJECT_CHOICE_COUNTS_INVALID", "PART_TOTAL_MISMATCH");
+
+        // Chọn 4 trong 5 môn với countsByPick [13, 13, 12, 12] (tổng 50)
+        String chooseFour = """
+                {"parts":[{"id":"p","order":1,"name":"Part","questionCount":50,
+                "participation":{"mode":"CHOICE","choose":1},"options":[
+                {"id":"science","kind":"SUBJECT_CHOICE","code":"SCIENCE","chooseSubjects":4,"countsByPick":[13,13,12,12],"sections":[%s]}
+                ]}]}
+                """.formatted(sections);
+        JsonNode fourResult = check(exam(50, null, "RAW"), document(chooseFour)).result();
+        assertThat(fourResult.path("status").asText()).isEqualTo("VALID");
+        assertThat(issueCodes(fourResult)).doesNotContain("SUBJECT_CHOICE_COUNTS_INVALID", "PART_TOTAL_MISMATCH");
+    }
+
+    @Test
     void sciencePointsAreCheckedForEachFullCountSelection() throws Exception {
         Exam exam = exam(50, new BigDecimal("50"), "RAW");
         for (String code : List.of("A", "B", "C", "D", "E")) subject(code, 17);
@@ -652,7 +693,7 @@ class ExamCheckerTests {
         when(unitStore.load(exam.getId())).thenReturn(java.util.Map.of());
         var unitEngine = new ExamCheckUnitEngine(unitStore,
                 new ExamCheckUnitFingerprint(mapper, new ExamCheckFingerprint(mapper)), catalog, mapper, limits, clock);
-        var checker = new DefaultExamChecker(new SolverInputBuilder(catalog, source, limits), limits, clock, mapper, catalog, source, org.mockito.Mockito.mock(vn.unicom.thi360.questionbank.spi.QuestionAttachmentPort.class), unitEngine, new ExamCheckTemplateFacts(catalog, mock(ExamTemplateService.class), mapper));
+        var checker = new DefaultExamChecker(new SolverInputBuilder(catalog, source, limits), limits, clock, mapper, catalog, source, org.mockito.Mockito.mock(vn.unicom.thi360.questionbank.spi.QuestionAttachmentPort.class), unitEngine);
         var input = new ExamCheckResultStore.Input(exam.getId(), exam.getRevision() == null ? 0 : exam.getRevision(), "hash",
                 mapper.valueToTree(ExamCheckFingerprint.Config.from(exam)), null, catalog.revision(), "hash", mapper.createObjectNode());
         return checker.check(new ExamCheckSnapshotReader.Snapshot(exam, document, input, null),

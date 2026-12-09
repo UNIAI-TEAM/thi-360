@@ -28,7 +28,7 @@ describe("Dòng chữ MD (R-2)", () => {
 });
 
 describe("Lý do khóa (R-15)", () => {
-  const codes: LockReasonCode[] = ["multiSubject", "omitted", "promptBasis", "rowHasConditions", "rowHasMapidRules", "rowNoSetSize", "rowOmitted"];
+  const codes: LockReasonCode[] = ["multiSubject", "promptBasis", "rowHasConditions", "rowHasMapidRules", "rowNoSetSize", "rowOmitted"];
 
   it("mỗi mã khóa có chữ ở vi và en, không phải khóa dịch thô", () => {
     for (const locale of [{}, english]) {
@@ -50,8 +50,8 @@ describe("Lý do khóa (R-15)", () => {
   });
 
   it("chữ lý do đúng theo đặc tả (R-7, R-8)", () => {
-    renderWithProviders(<LockReason code="omitted" />);
-    expect(screen.getByText("Nhóm đã lược theo mẫu, không bật lại")).toBeInTheDocument();
+    renderWithProviders(<LockReason code="rowOmitted" />);
+    expect(screen.getByText("Dòng đang tạm bỏ qua")).toBeInTheDocument();
   });
 });
 

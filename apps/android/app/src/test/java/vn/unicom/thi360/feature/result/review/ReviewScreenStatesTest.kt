@@ -159,28 +159,6 @@ class ReviewScreenStatesTest {
     }
 
     @Test
-    fun forbidden403ReviewNotIncludedShowsA94CopyAndBackButton() {
-        val attemptId = ResultTestFixtures.ATTEMPT_UUID_1
-        server.respondJson(
-            "GET",
-            "/api/v1/me/attempts/$attemptId/review",
-            403,
-            ResultTestFixtures.readIndexedRaw("getReview", 403, "review-not-included"),
-        )
-        var backed = false
-        mountReview(attemptId = attemptId, onBack = { backed = true })
-
-        composeRule.waitUntil(5_000L) {
-            composeRule.onAllNodes(hasTestTag(ReviewTestTags.NOT_INCLUDED))
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithText("Bài thi này không có phần xem lại bài làm").assertIsDisplayed()
-        composeRule.onNodeWithText("ở màn hình kết quả", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithTag(ReviewTestTags.BACK_TO_RESULT_BUTTON).performClick()
-        assertTrue(backed)
-    }
-
-    @Test
     fun conflict409ReviewNotAvailableShowsCopyAndBackButton() {
         val attemptId = ResultTestFixtures.ATTEMPT_UUID_1
         server.respondJson(
@@ -229,7 +207,7 @@ class ReviewScreenStatesTest {
             "GET",
             "/api/v1/me/attempts/$attemptId/review",
             { ContractFakeServer.jsonResponse(500, """{"code":"INTERNAL_ERROR"}""") },
-            { ContractFakeServer.jsonResponse(200, ResultTestFixtures.readIndexedRaw("getReview", 200, "score-and-answers")) },
+            { ContractFakeServer.jsonResponse(200, ResultTestFixtures.readIndexedRaw("getReview", 200, "full-solution")) },
         )
         server.respondJson(
             "GET",
@@ -268,7 +246,7 @@ class ReviewScreenStatesTest {
     }
 
     @Test
-    fun forbidden403WithoutReviewNotIncludedCodeShowsRetryableError() {
+    fun forbidden403ShowsRetryableError() {
         val attemptId = ResultTestFixtures.ATTEMPT_UUID_2
         server.respondSequence(
             "GET",
@@ -290,7 +268,6 @@ class ReviewScreenStatesTest {
             composeRule.onAllNodes(hasTestTag(LoadStateTestTags.ERROR_TITLE))
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag(ReviewTestTags.NOT_INCLUDED).assertDoesNotExist()
         composeRule.onNodeWithTag(LoadStateTestTags.ERROR_TITLE)
             .assertTextContains("Không tải được bài làm")
         composeRule.onNodeWithTag(LoadStateTestTags.RETRY_BUTTON).performClick()
@@ -302,7 +279,6 @@ class ReviewScreenStatesTest {
             composeRule.onAllNodes(hasTestTag(LoadStateTestTags.RETRY_BUTTON))
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag(ReviewTestTags.NOT_INCLUDED).assertDoesNotExist()
         composeRule.onNodeWithTag(LoadStateTestTags.RETRY_BUTTON).performClick()
 
         composeRule.waitUntil(5_000L) {

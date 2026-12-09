@@ -334,6 +334,7 @@ struct AppRootView: View {
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var resolvedPaletteSet: BrandPaletteSet {
         appearanceRepository?.current ?? paletteSet
@@ -489,12 +490,20 @@ struct AppRootView: View {
                             isRetrying: sessionStore.isRetryingConnection,
                             onRetry: { Task { await sessionStore.retryConnection() } }
                         )
+                        .transition(Motion.bannerTransition(edge: .top, reduceMotion: reduceMotion))
                     }
                     ForcedPasswordChangeHostView(
                         sessionStore: sessionStore,
                         preferences: preferences
                     )
                 }
+                .animation(
+                    Motion.presenceAnimation(
+                        isPresented: sessionStore.connectivityState == .offline,
+                        reduceMotion: reduceMotion
+                    ),
+                    value: sessionStore.connectivityState == .offline
+                )
 
             case .active:
                 if let manager = resolvedBiometricManager, manager.isPromptingEnable {
@@ -511,6 +520,7 @@ struct AppRootView: View {
                                 isRetrying: sessionStore.isRetryingConnection,
                                 onRetry: { Task { await sessionStore.retryConnection() } }
                             )
+                            .transition(Motion.bannerTransition(edge: .top, reduceMotion: reduceMotion))
                         }
                         if router.isPresentingChangePassword {
                             let effectiveSizeClass = router.stateProbeEnabled
@@ -547,6 +557,13 @@ struct AppRootView: View {
                             )
                         }
                     }
+                    .animation(
+                        Motion.presenceAnimation(
+                            isPresented: sessionStore.connectivityState == .offline,
+                            reduceMotion: reduceMotion
+                        ),
+                        value: sessionStore.connectivityState == .offline
+                    )
                 }
 
             case .locked:

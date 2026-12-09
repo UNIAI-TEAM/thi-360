@@ -176,7 +176,7 @@ class AnswerQuotaRouteIsolationTest {
              MockedStatic<AnswerTerm> termMock = Mockito.mockStatic(AnswerTerm.class, Mockito.CALLS_REAL_METHODS)) {
 
             var checkRules = new ExamCheckRules(MAPPER, exam, doc, Map.of(), Map.of(),
-                    ExamCheckRules.TemplateFacts.NONE, "TSA",
+                    "TSA",
                     new ExamCheckRules.KindHook(new KindCheckRules(), null, rules));
             List<ObjectNode> preCheck = checkRules.unrepresentable();
             assertThat(preCheck).noneMatch(issue -> "MATRIX_NON_INTEGER".equals(issue.path("code").asText()));

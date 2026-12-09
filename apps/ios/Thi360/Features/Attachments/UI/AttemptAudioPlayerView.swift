@@ -10,6 +10,7 @@ struct AttemptAudioPlayerView: View {
     @Environment(\.brandPalette) private var brandPalette
     @Environment(\.statusPalette) private var statusPalette
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
         controller: AttemptAudioController,
@@ -170,6 +171,10 @@ struct AttemptAudioPlayerView: View {
                     Capsule()
                         .fill(brandPalette.primaryFillColor)
                         .frame(width: max(0, proxy.size.width * state.progressFraction))
+                        .animation(
+                            Motion.resolve(Motion.fast, reduceMotion: reduceMotion, fallback: nil),
+                            value: state.progressFraction
+                        )
                 }
             }
             .frame(height: 6)

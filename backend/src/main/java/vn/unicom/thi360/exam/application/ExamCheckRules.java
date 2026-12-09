@@ -49,22 +49,11 @@ import vn.unicom.thi360.questionbank.spi.QuestionType;
 
 /** Structural and exact-quota checks; source feasibility remains the solver's responsibility. */
 public final class ExamCheckRules {
-    /**
-     * Facts about the standard template that the exam itself does not carry. {@code unpublishableSubject} is the
-     * subject whose standard template has {@code publishable = false}; {@code omittedLockedTemplate} is the loaded
-     * template's structure when it has {@code omitted_locked = true} (V1 grading constraint). Either is null when it
-     * does not apply.
-     */
-    public record TemplateFacts(String unpublishableSubject, ExamStructureDocument omittedLockedTemplate) {
-        public static final TemplateFacts NONE = new TemplateFacts(null, null);
-    }
-
     private final Exam exam;
     private final ExamStructureDocument document;
     private final ExamCheckIssues issues;
     private final Map<String, Map<String, List<String>>> combinationsByPart;
     private final Map<UUID, UUID> topicParents;
-    private final TemplateFacts template;
     private final String kindCode;
     private final KindHook kindHook;
     private final Map<String, ScoringRule> scoringRules;
@@ -86,36 +75,29 @@ public final class ExamCheckRules {
     public ExamCheckRules(ObjectMapper mapper, Exam exam, ExamStructureDocument document,
                           Map<String, Map<String, List<String>>> combinationsByPart,
                           Map<UUID, UUID> topicParents) {
-        this(mapper, exam, document, combinationsByPart, topicParents, TemplateFacts.NONE);
+        this(mapper, exam, document, combinationsByPart, topicParents, null);
     }
 
     public ExamCheckRules(ObjectMapper mapper, Exam exam, ExamStructureDocument document,
                           Map<String, Map<String, List<String>>> combinationsByPart,
-                          Map<UUID, UUID> topicParents, TemplateFacts template) {
-        this(mapper, exam, document, combinationsByPart, topicParents, template, null);
-    }
-
-    public ExamCheckRules(ObjectMapper mapper, Exam exam, ExamStructureDocument document,
-                          Map<String, Map<String, List<String>>> combinationsByPart,
-                          Map<UUID, UUID> topicParents, TemplateFacts template, String kindCode) {
-        this(mapper, exam, document, combinationsByPart, topicParents, template, kindCode, null);
+                          Map<UUID, UUID> topicParents, String kindCode) {
+        this(mapper, exam, document, combinationsByPart, topicParents, kindCode, null);
     }
 
     /** {@code kindHook} asks the kind's check rules from {@link #common()}; null on paths that never block on them. */
     public ExamCheckRules(ObjectMapper mapper, Exam exam, ExamStructureDocument document,
                           Map<String, Map<String, List<String>>> combinationsByPart,
-                          Map<UUID, UUID> topicParents, TemplateFacts template, String kindCode, KindHook kindHook) {
-        this(mapper, exam, document, combinationsByPart, topicParents, template, kindCode, kindHook, Map.of());
+                          Map<UUID, UUID> topicParents, String kindCode, KindHook kindHook) {
+        this(mapper, exam, document, combinationsByPart, topicParents, kindCode, kindHook, Map.of());
     }
 
     public ExamCheckRules(ObjectMapper mapper, Exam exam, ExamStructureDocument document,
                           Map<String, Map<String, List<String>>> combinationsByPart,
-                          Map<UUID, UUID> topicParents, TemplateFacts template, String kindCode, KindHook kindHook,
+                          Map<UUID, UUID> topicParents, String kindCode, KindHook kindHook,
                           Map<String, ScoringRule> scoringRules) {
         this.kindCode = kindCode;
         this.kindHook = kindHook;
         this.scoringRules = scoringRules == null ? Map.of() : scoringRules;
-        this.template = template;
         this.topicParents = topicParents;
         this.combinationsByPart = combinationsByPart;
         this.exam = exam;
@@ -170,7 +152,6 @@ public final class ExamCheckRules {
                 }
             }
         }
-        found.addAll(templateIssues());
         found.addAll(kindIssues());
         found.addAll(mapidPendingIssues());
         return found;
@@ -256,96 +237,6 @@ public final class ExamCheckRules {
         return kindHook == null ? null : kindHook.structureRules();
     }
 
-    /** Template-driven errors: publish ban (D11) and V1 omitted-block constraint (H43). */
-    List<ObjectNode> templateIssues() {
-        List<ObjectNode> found = new ArrayList<>();
-        if (template.unpublishableSubject() != null) {
-            ObjectNode failure = issue("TEMPLATE_NOT_PUBLISHABLE", "STRUCTURE", null, null, null);
-            failure.put("subjectCode", template.unpublishableSubject());
-            found.add(failure);
-        }
-        if (template.omittedLockedTemplate() != null) {
-            found.addAll(omittedLockedBlockIssues(template.omittedLockedTemplate()));
-        }
-        return found;
-    }
-
-    /**
-     * V1 grading constraint (H43): a template group omitted in V1 cannot be switched back on. Found by provenance
-     * ({@link #reenabledBlocks}) anywhere in the exam, even if ids were regenerated or moved to another section.
-     */
-    private List<ObjectNode> omittedLockedBlockIssues(ExamStructureDocument locked) {
-        List<ObjectNode> found = new ArrayList<>();
-        Set<QuestionBlock> reenabled = reenabledBlocks(locked);
-        for (SectionContext context : sections.values()) {
-            for (QuestionBlock block : context.section.blocks()) {
-                if (!reenabled.contains(block)) continue;
-                ObjectNode failure = sectionIssue("OMITTED_BLOCK_LOCKED", "STRUCTURE", context, null);
-                blockContext(failure, block);
-                found.add(issues.key(failure));
-            }
-        }
-        return found;
-    }
-
-    /**
-     * Groups are matched regardless of activation: id first, then template group code when it uniquely identifies
-     * one template group and one current group. Only after matching do we report active counterparts. Ambiguous
-     * codes match nothing; a row is never picked arbitrarily.
-     */
-    private Set<QuestionBlock> reenabledBlocks(ExamStructureDocument locked) {
-        List<QuestionBlock> omitted = new ArrayList<>();
-        Map<String, Integer> codes = new HashMap<>();
-        Set<String> templateIds = new LinkedHashSet<>();
-        for (QuestionBlock block : templateBlocks(locked)) {
-            if (block.id() != null) templateIds.add(block.id());
-            if (block.templateGroupCode() != null) codes.merge(block.templateGroupCode(), 1, Integer::sum);
-            if (Boolean.TRUE.equals(block.omitted())) omitted.add(block);
-        }
-        List<QuestionBlock> current = new ArrayList<>();
-        for (SectionContext context : sections.values()) current.addAll(context.section.blocks());
-        Set<QuestionBlock> matched = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        List<QuestionBlock> open = new ArrayList<>();
-        for (QuestionBlock block : omitted) {
-            boolean byId = false;
-            if (block.id() != null && !block.id().isBlank()) {
-                for (QuestionBlock candidate : current) {
-                    if (block.id().equals(candidate.id())) {
-                        if (!Boolean.TRUE.equals(candidate.omitted())) matched.add(candidate);
-                        byId = true;
-                    }
-                }
-            }
-            if (!byId) open.add(block);
-        }
-        for (QuestionBlock block : open) {
-            String code = block.templateGroupCode();
-            if (code == null || codes.getOrDefault(code, 0) != 1) continue;
-            List<QuestionBlock> same = current.stream()
-                    .filter(candidate -> code.equals(candidate.templateGroupCode())).toList();
-            if (same.size() == 1) {
-                QuestionBlock candidate = same.getFirst();
-                if (!Boolean.TRUE.equals(candidate.omitted())
-                        && (candidate.id() == null || !templateIds.contains(candidate.id()))) matched.add(candidate);
-            }
-        }
-        return matched;
-    }
-
-    /** Every group of a template structure, whatever part, section, subject pool or option holds it. */
-    private static List<QuestionBlock> templateBlocks(ExamStructureDocument locked) {
-        List<QuestionBlock> result = new ArrayList<>();
-        for (ExamPart part : locked.parts()) {
-            for (ExamSection section : part.sections()) result.addAll(section.blocks());
-            for (ExamSection section : part.subjectPool()) result.addAll(section.blocks());
-            for (ExamPartOption option : part.options()) {
-                for (ExamSection section : option.sections()) result.addAll(section.blocks());
-                result.addAll(option.blocks());
-            }
-        }
-        return result;
-    }
-
     /** Sections of an option, with its direct groups as the synthetic section the rest of the checker uses. */
     private static List<ExamSection> optionSections(ExamPartOption option) {
         if (option == null) return List.of();
@@ -370,11 +261,10 @@ public final class ExamCheckRules {
     }
 
     /**
-     * The scale lies above the paper by exactly the points of the groups a part has omitted (H49): the scale counts
-     * a part that is never graded. Only exams loaded from a template with {@code omitted_locked}; null otherwise.
+     * The scale lies above the paper by exactly the points of the groups a part has omitted: the scale counts a part
+     * that is currently omitted and not graded.
      */
     private ObjectNode scaleIncludesExcludedPart(BigDecimal target, BigDecimal paperPoints) {
-        if (template.omittedLockedTemplate() == null) return null;
         BigDecimal gap = target.subtract(paperPoints);
         for (ExamPart part : document.parts()) {
             BigDecimal excluded = BigDecimal.ZERO;
@@ -834,7 +724,7 @@ public final class ExamCheckRules {
                 }
                 if (block.requiredPointsPerQuestion() == null) {
                     missingPoints.add(context.part.id());
-                    if (exam.getMaxScore() != null && !isReview() && !isIrtKind()) {
+                    if (exam.getMaxScore() != null && !isReview()) {
                         ObjectNode issue = sectionIssue("POINTS_TOTAL_MISMATCH", "POINTS", context, null);
                         blockContext(issue, block);
                         found.add(issues.key(issue));
@@ -857,7 +747,8 @@ public final class ExamCheckRules {
             total -= drop;
             long natural = pick.sections().stream().filter(section -> "NATURAL".equals(section.choiceGroup())).count();
             long social = pick.sections().stream().filter(section -> "SOCIAL".equals(section.choiceGroup())).count();
-            String trimmedGroup = natural == 0 || social == 0 ? null : natural < social ? "NATURAL" : "SOCIAL";
+            String trimmedGroup = natural > 0 && social > 0 && natural != social && Math.min(natural, social) == drop
+                    ? (natural < social ? "NATURAL" : "SOCIAL") : null;
             List<ExactFraction> singlePoints = pick.sections().stream()
                     .filter(section -> trimmedGroup == null || trimmedGroup.equals(section.choiceGroup()))
                     .map(section -> sections.get(section.sectionId()))
@@ -909,11 +800,6 @@ public final class ExamCheckRules {
             return ExactFraction.of(rule.splitTotal(), rule.splitCount());
         }
         return ExactFraction.of(block.requiredPointsPerQuestion());
-    }
-
-    /** V-ACT dùng phương thức IRT: chỉ khai điểm tối đa phần (300), không kiểm tổng theo từng câu (UNI-1744 v2). */
-    private boolean isIrtKind() {
-        return "VACT".equalsIgnoreCase(kindCode);
     }
 
     /**
@@ -1054,10 +940,12 @@ public final class ExamCheckRules {
         List<Integer> counts = option.countsByPick() == null ? List.of() : option.countsByPick();
         int common = part.sections().stream().mapToInt(section -> section.questionCount() == null ? 0 : section.questionCount()).sum();
         int target = (part.questionCount() == null ? 0 : part.questionCount()) - common;
+        long nulls = option.sections().stream().filter(section -> section.choiceGroup() == null).count();
+        boolean mixedNullGroups = nulls > 0 && nulls < option.sections().size();
         boolean invalid = choose < 1 || option.sections().size() < 2
                 || choose > option.sections().size() || option.sections().size() > 8
                 || counts.size() != choose || counts.stream().anyMatch(value -> value == null || value <= 0)
-                || option.sections().stream().anyMatch(section -> section.choiceGroup() == null);
+                || mixedNullGroups;
         // With one selected option it must fill the remainder after the common sections.
         // Multiple selected options are checked together by the path-total rule instead.
         if (!invalid && part.participation() != null
@@ -1065,28 +953,17 @@ public final class ExamCheckRules {
                 && part.questionCount() != null) {
             invalid = counts.stream().mapToLong(Integer::longValue).sum() != target;
         }
-        if (!invalid) invalid = !allocationsMatch(option, choose, counts);
+        if (!invalid) invalid = !allocationsMatch(counts);
         if (!invalid) return null;
         ObjectNode issue = issue("SUBJECT_CHOICE_COUNTS_INVALID", "STRUCTURE", part, option.id(), null);
         issue.put("required", target); issue.put("available", counts.stream().filter(Objects::nonNull).mapToInt(Integer::intValue).sum());
         return issue;
     }
 
-    private static boolean allocationsMatch(ExamPartOption option, int choose, List<Integer> counts) {
-        int natural = (int) option.sections().stream().filter(section -> section.choiceGroup().name().equals("NATURAL")).count();
-        int social = option.sections().size() - natural;
+    private static boolean allocationsMatch(List<Integer> counts) {
         int high = counts.stream().mapToInt(Integer::intValue).max().orElseThrow();
         int low = counts.stream().mapToInt(Integer::intValue).min().orElseThrow();
-        List<Integer> expected = counts.stream().sorted().toList();
-        for (int n = Math.max(0, choose - social); n <= Math.min(choose, natural); n++) {
-            int s = choose - n;
-            if (n > 0 && s > 0 && (n == s || choose != 3)) return false;
-            int lows = n == 0 || s == 0 ? 1 : Math.min(n, s);
-            List<Integer> actual = new ArrayList<>(choose);
-            for (int i = 0; i < choose; i++) actual.add(i < lows ? low : high);
-            if (!actual.stream().sorted().toList().equals(expected)) return false;
-        }
-        return true;
+        return high - low <= 1;
     }
 
     private void checkAnswerQuotas(List<ObjectNode> found, SectionContext context, AnswerQuotas quotas) {

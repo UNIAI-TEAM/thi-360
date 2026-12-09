@@ -108,7 +108,6 @@ const BASE_SNAPSHOT: QuestionSnapshot = {
   gradeCode: "G",
   difficultyCode: "D",
   competencyCode: null,
-  taskTypeCode: null,
   knowledge: [],
   tagCodes: [],
   content: "c",

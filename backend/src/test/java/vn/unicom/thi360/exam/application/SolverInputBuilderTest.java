@@ -175,7 +175,6 @@ class SolverInputBuilderTest {
         input.candidates().candidatesFor(result.groups().getFirst());
         var filter = ArgumentCaptor.forClass(QuestionSourcePort.Filter.class);
         verify(source).findCandidates(filter.capture(), eq(20001));
-        assertThat(filter.getValue().taskTypeCode()).isNull();
         assertThat(filter.getValue().tagCodes()).containsExactly("A", "B");
         assertThat(filter.getValue().answerFormats()).containsExactly(vn.unicom.thi360.questionbank.spi.AnswerFormat.INTEGER);
         UUID id = UUID.randomUUID();
@@ -352,7 +351,7 @@ class SolverInputBuilderTest {
                     null, null, List.of(), List.of(), null, null, 0, null, null, null, null, false));
         }
         return new QuestionSourcePort.Candidate(UUID.randomUUID(), 1, UUID.randomUUID(), units,
-                null, null);
+                null);
     }
 
     @Test

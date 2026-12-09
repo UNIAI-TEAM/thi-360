@@ -911,8 +911,6 @@ async function setupShortageTsaExam(
       attemptsGranted: 2,
       benefitAiExplanation: false,
       benefitStrengthWeakness: false,
-      benefitPractice: false,
-      resultView: "SCORE_AND_ANSWERS",
     },
   });
   expect(putListingRes.status(), await putListingRes.text()).toBe(200);
