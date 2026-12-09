@@ -5101,6 +5101,12 @@ export interface components {
                 [key: string]: Record<string, never>;
             };
         };
+        AiSourceOption: {
+            chosen?: boolean;
+            correct?: boolean;
+            label?: string;
+            text?: string;
+        };
         /** @description Thay đổi câu trả lời của một câu hỏi trong lượt thi (LT §7.1) */
         AnswerChange: {
             /** @description Nội dung câu trả lời; null để xóa đáp án */
@@ -12666,7 +12672,7 @@ export interface components {
         QuestionContext: {
             correctAnswer?: string;
             learnerAnswer?: string;
-            options?: components["schemas"]["Option"][];
+            options?: components["schemas"]["AiSourceOption"][];
             outcome?: string;
             questionCode?: string;
             /** Format: uuid */

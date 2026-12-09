@@ -1049,6 +1049,23 @@
         },
         "type" : "object"
       },
+      "AiSourceOption" : {
+        "properties" : {
+          "chosen" : {
+            "type" : "boolean"
+          },
+          "correct" : {
+            "type" : "boolean"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "AnswerChange" : {
         "description" : "Thay đổi câu trả lời của một câu hỏi trong lượt thi (LT §7.1)",
         "properties" : {
@@ -17248,7 +17265,7 @@
           },
           "options" : {
             "items" : {
-              "$ref" : "#/components/schemas/Option"
+              "$ref" : "#/components/schemas/AiSourceOption"
             },
             "type" : "array"
           },

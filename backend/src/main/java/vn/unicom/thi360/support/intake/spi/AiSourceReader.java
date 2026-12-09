@@ -1,5 +1,6 @@
 package vn.unicom.thi360.support.intake.spi;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -49,6 +50,7 @@ public interface AiSourceReader {
         }
     }
 
+    @Schema(name = "AiSourceOption")
     record Option(String label, String text, boolean correct, boolean chosen) {
         public Option {
             Objects.requireNonNull(label, "label");
