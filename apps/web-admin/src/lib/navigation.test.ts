@@ -179,6 +179,38 @@ describe("NAVIGATION của đợt 1", () => {
     expect(trail?.group.id).toBe("users");
     expect(trail?.item.id).toBe("classes");
   });
+  it("có mục Cấu hình AI trong nhóm Hệ thống với quyền AI_CONFIG.MANAGE, ẩn khi thiếu quyền", () => {
+    const systemGroup = NAVIGATION.find((g) => g.id === "system");
+    expect(systemGroup?.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "aiConfig",
+          href: "/ai-config",
+          permission: "AI_CONFIG.MANAGE",
+        }),
+      ]),
+    );
+
+    const withManage = new Set(["AI_CONFIG.MANAGE"]);
+    const visibleWith = filterNavigation(NAVIGATION, withManage);
+    expect(visibleWith.find((g) => g.id === "system")?.items.map((item) => item.id)).toEqual(["aiConfig"]);
+    expect(shortcutItems(NAVIGATION, withManage).map((item) => item.id)).toContain("aiConfig");
+
+    const withoutManage = new Set([
+      "USER.VIEW",
+      "ROLE.VIEW",
+      "PERMISSION.VIEW",
+      "APPEARANCE.MODIFY",
+      "AUDIT.VIEW",
+    ]);
+    const visibleWithout = filterNavigation(NAVIGATION, withoutManage);
+    expect(visibleWithout.find((g) => g.id === "system")?.items.map((item) => item.id)).not.toContain("aiConfig");
+    expect(shortcutItems(NAVIGATION, withoutManage).map((item) => item.id)).not.toContain("aiConfig");
+
+    const trail = resolveBreadcrumb(NAVIGATION, "/ai-config");
+    expect(trail?.group.id).toBe("system");
+    expect(trail?.item.id).toBe("aiConfig");
+  });
 });
 
 describe("mục nội dung theo quyền (B8: bỏ cờ dữ liệu mẫu)", () => {
