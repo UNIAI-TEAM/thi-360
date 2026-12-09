@@ -128,11 +128,16 @@ final class PaymentOutcomeDisplayTests: XCTestCase {
         let (window, _) = QuestionViewTestHelper.host(view, size: CGSize(width: 390, height: 1800), sizeClass: .compact)
         defer { window.isHidden = true }
 
-        let sink = QuestionViewTestHelper.sink(for: window)
+        let sink = try XCTUnwrap(QuestionViewTestHelper.sink(for: window))
+        let benefitKeys = Set(sink.nodes.keys.filter { $0.hasPrefix("orderDetail.benefits.") })
+        XCTAssertEqual(
+            benefitKeys,
+            ["orderDetail.benefits.ai", "orderDetail.benefits.strengths", "orderDetail.benefits.note"]
+        )
         let allText = QuestionViewTestHelper.allAccessibilityStrings(in: window).joined(separator: "\n")
-        XCTAssertEqual(sink?.nodes["orderDetail.benefits.ai"]?.label, "Giải thích bằng AI")
-        XCTAssertEqual(sink?.nodes["orderDetail.benefits.strengths"]?.label, "Đánh giá điểm mạnh, điểm yếu")
-        XCTAssertTrue(allText.contains("Ghi chú đơn cũ"))
+        XCTAssertEqual(sink.nodes["orderDetail.benefits.ai"]?.label, "Giải thích bằng AI")
+        XCTAssertEqual(sink.nodes["orderDetail.benefits.strengths"]?.label, "Đánh giá điểm mạnh, điểm yếu")
+        XCTAssertEqual(sink.nodes["orderDetail.benefits.note"]?.label, "Ghi chú đơn cũ")
         XCTAssertFalse(allText.contains("Ôn luyện bổ sung"))
         XCTAssertFalse(allText.contains("Xem kết quả"))
     }

@@ -170,20 +170,28 @@ final class OrderDetailViewTests: XCTestCase {
             let (window, _) = QuestionViewTestHelper.host(view, size: CGSize(width: 390, height: 1800), sizeClass: .compact)
             defer { window.isHidden = true }
 
-            let sink = QuestionViewTestHelper.sink(for: window)
+            let sink = try XCTUnwrap(QuestionViewTestHelper.sink(for: window))
+            let benefitKeys = Set(sink.nodes.keys.filter { $0.hasPrefix("orderDetail.benefits.") })
+            XCTAssertEqual(
+                benefitKeys,
+                ["orderDetail.benefits.ai", "orderDetail.benefits.strengths", "orderDetail.benefits.note"]
+            )
             let allText = QuestionViewTestHelper.allAccessibilityStrings(in: window).joined(separator: "\n")
             if locale == .vi {
-                XCTAssertEqual(sink?.nodes["orderDetail.benefits.ai"]?.label, "Giải thích bằng AI")
-                XCTAssertEqual(sink?.nodes["orderDetail.benefits.strengths"]?.label, "Đánh giá điểm mạnh, điểm yếu")
+                XCTAssertEqual(sink.nodes["orderDetail.benefits.ai"]?.label, "Giải thích bằng AI")
+                XCTAssertEqual(sink.nodes["orderDetail.benefits.strengths"]?.label, "Đánh giá điểm mạnh, điểm yếu")
                 XCTAssertFalse(allText.contains("Ôn luyện bổ sung"))
                 XCTAssertFalse(allText.contains("Xem kết quả"))
             } else {
-                XCTAssertEqual(sink?.nodes["orderDetail.benefits.ai"]?.label, "AI explanations")
-                XCTAssertEqual(sink?.nodes["orderDetail.benefits.strengths"]?.label, "Strengths and weaknesses")
+                XCTAssertEqual(sink.nodes["orderDetail.benefits.ai"]?.label, "AI explanations")
+                XCTAssertEqual(sink.nodes["orderDetail.benefits.strengths"]?.label, "Strengths and weaknesses")
                 XCTAssertFalse(allText.contains("Extra practice"))
                 XCTAssertFalse(allText.contains("Result view"))
             }
-            XCTAssertTrue(allText.contains("Áp dụng cho mỗi lượt làm bài trong thời hạn đã mua."))
+            XCTAssertEqual(
+                sink.nodes["orderDetail.benefits.note"]?.label,
+                "Áp dụng cho mỗi lượt làm bài trong thời hạn đã mua."
+            )
         }
     }
 

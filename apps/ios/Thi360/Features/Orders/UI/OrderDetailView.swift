@@ -489,6 +489,8 @@ struct OrderDetailView: View {
                     .font(.footnote)
                     .foregroundStyle(palette.textMutedColor)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("\(identifierPrefix).note")
+                    .questionProbe(id: "\(identifierPrefix).note", label: note)
             }
         }
     }
