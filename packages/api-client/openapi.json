@@ -1003,6 +1003,52 @@
         },
         "type" : "object"
       },
+      "AiSource" : {
+        "properties" : {
+          "content" : {
+            "additionalProperties" : {
+              "type" : "object"
+            },
+            "type" : "object"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "feature" : {
+            "type" : "string"
+          },
+          "locale" : {
+            "type" : "string"
+          },
+          "outputId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "promptVersion" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "publishedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "question" : {
+            "$ref" : "#/components/schemas/QuestionContext"
+          },
+          "schemaVersion" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "subject" : {
+            "additionalProperties" : {
+              "type" : "object"
+            },
+            "type" : "object"
+          }
+        },
+        "type" : "object"
+      },
       "AnswerChange" : {
         "description" : "Thay đổi câu trả lời của một câu hỏi trong lượt thi (LT §7.1)",
         "properties" : {
@@ -7058,7 +7104,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "ORDER", "ATTEMPT" ],
+            "enum" : [ "ORDER", "ATTEMPT", "AI_OUTPUT" ],
             "type" : "string"
           }
         },
@@ -7093,6 +7139,10 @@
       },
       "DeskTicket" : {
         "properties" : {
+          "channel" : {
+            "enum" : [ "WEB", "ANDROID", "IOS", "SYSTEM" ],
+            "type" : "string"
+          },
           "destination" : {
             "$ref" : "#/components/schemas/DeskDestination"
           },
@@ -7100,18 +7150,47 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "questionConflict" : {
+            "$ref" : "#/components/schemas/QuestionConflictInfo"
+          },
           "queueId" : {
             "format" : "uuid",
             "type" : "string"
           },
           "ticket" : {
-            "$ref" : "#/components/schemas/TicketView"
+            "$ref" : "#/components/schemas/DeskTicketView"
           },
           "version" : {
             "format" : "int64",
             "type" : "integer"
           }
         },
+        "type" : "object"
+      },
+      "DeskTicketView" : {
+        "properties" : {
+          "category" : {
+            "enum" : [ "ORDER", "ATTEMPT", "RESULT", "AI", "OTHER", "QUESTION" ],
+            "type" : "string"
+          },
+          "receivedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "relatedTicketId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "state" : {
+            "enum" : [ "NEW", "IN_PROGRESS", "RESOLVED" ],
+            "type" : "string"
+          },
+          "ticketId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "category", "receivedAt", "state", "ticketId" ],
         "type" : "object"
       },
       "DetailBenefits" : {
@@ -7588,7 +7667,11 @@
             "$ref" : "#/components/schemas/Recipient"
           },
           "category" : {
-            "enum" : [ "ORDER", "ATTEMPT", "RESULT", "AI", "OTHER" ],
+            "enum" : [ "ORDER", "ATTEMPT", "RESULT", "AI", "OTHER", "QUESTION" ],
+            "type" : "string"
+          },
+          "channel" : {
+            "enum" : [ "WEB", "ANDROID", "IOS", "SYSTEM" ],
             "type" : "string"
           },
           "incidentId" : {
@@ -17128,6 +17211,65 @@
           }
         },
         "required" : [ "type" ],
+        "type" : "object"
+      },
+      "QuestionConflictInfo" : {
+        "properties" : {
+          "description" : {
+            "type" : "string"
+          },
+          "outputId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "questionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reportCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "versionNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "description", "outputId", "questionId" ],
+        "type" : "object"
+      },
+      "QuestionContext" : {
+        "properties" : {
+          "correctAnswer" : {
+            "type" : "string"
+          },
+          "learnerAnswer" : {
+            "type" : "string"
+          },
+          "options" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Option"
+            },
+            "type" : "array"
+          },
+          "outcome" : {
+            "type" : "string"
+          },
+          "questionCode" : {
+            "type" : "string"
+          },
+          "questionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "stem" : {
+            "type" : "string"
+          },
+          "versionNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
         "type" : "object"
       },
       "QuestionDetail" : {
@@ -54360,7 +54502,7 @@
           "name" : "category",
           "required" : false,
           "schema" : {
-            "enum" : [ "ORDER", "ATTEMPT", "RESULT", "AI", "OTHER" ],
+            "enum" : [ "ORDER", "ATTEMPT", "RESULT", "AI", "OTHER", "QUESTION" ],
             "type" : "string"
           }
         }, {
@@ -54604,6 +54746,153 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/DeskTicket"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "tags" : [ "support-desk-controller" ]
+      }
+    },
+    "/api/v1/admin/support/tickets/{id}/ai-source" : {
+      "get" : {
+        "operationId" : "getSupportDeskAiSource",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AiSource"
                 }
               }
             },

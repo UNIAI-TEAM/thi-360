@@ -2895,6 +2895,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/support/tickets/{id}/ai-source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSupportDeskAiSource"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/support/tickets/{id}/assignments": {
         parameters: {
             query?: never;
@@ -5063,6 +5079,27 @@ export interface components {
             ord?: number;
             partCode?: string;
             partName?: string;
+        };
+        AiSource: {
+            content?: {
+                [key: string]: Record<string, never>;
+            };
+            /** Format: date-time */
+            createdAt?: string;
+            feature?: string;
+            locale?: string;
+            /** Format: uuid */
+            outputId?: string;
+            /** Format: int32 */
+            promptVersion?: number;
+            /** Format: date-time */
+            publishedAt?: string;
+            question?: components["schemas"]["QuestionContext"];
+            /** Format: int32 */
+            schemaVersion?: number;
+            subject?: {
+                [key: string]: Record<string, never>;
+            };
         };
         /** @description Thay đổi câu trả lời của một câu hỏi trong lượt thi (LT §7.1) */
         AnswerChange: {
@@ -7969,7 +8006,7 @@ export interface components {
             grantClock?: components["schemas"]["PurchaseGrantClock"];
             key: string;
             /** @enum {string} */
-            kind: "ORDER" | "ATTEMPT";
+            kind: "ORDER" | "ATTEMPT" | "AI_OUTPUT";
         };
         DeskMessage: {
             files?: components["schemas"]["VisibleFile"][];
@@ -7982,14 +8019,29 @@ export interface components {
             text?: string;
         };
         DeskTicket: {
+            /** @enum {string} */
+            channel?: "WEB" | "ANDROID" | "IOS" | "SYSTEM";
             destination?: components["schemas"]["DeskDestination"];
             /** Format: uuid */
             ownerId?: string;
+            questionConflict?: components["schemas"]["QuestionConflictInfo"];
             /** Format: uuid */
             queueId?: string;
-            ticket?: components["schemas"]["TicketView"];
+            ticket?: components["schemas"]["DeskTicketView"];
             /** Format: int64 */
             version?: number;
+        };
+        DeskTicketView: {
+            /** @enum {string} */
+            category: "ORDER" | "ATTEMPT" | "RESULT" | "AI" | "OTHER" | "QUESTION";
+            /** Format: date-time */
+            receivedAt: string;
+            /** Format: uuid */
+            relatedTicketId?: string;
+            /** @enum {string} */
+            state: "NEW" | "IN_PROGRESS" | "RESOLVED";
+            /** Format: uuid */
+            ticketId: string;
         };
         /** @description Quyền lợi sau khi mua (TM 11.3) */
         DetailBenefits: {
@@ -8195,7 +8247,9 @@ export interface components {
             accountId?: string;
             assignee?: components["schemas"]["Recipient"];
             /** @enum {string} */
-            category?: "ORDER" | "ATTEMPT" | "RESULT" | "AI" | "OTHER";
+            category?: "ORDER" | "ATTEMPT" | "RESULT" | "AI" | "OTHER" | "QUESTION";
+            /** @enum {string} */
+            channel?: "WEB" | "ANDROID" | "IOS" | "SYSTEM";
             /** Format: uuid */
             incidentId?: string;
             /** Format: uuid */
@@ -12597,6 +12651,29 @@ export interface components {
         };
         QuestionBody: {
             type: string;
+        };
+        QuestionConflictInfo: {
+            description: string;
+            /** Format: uuid */
+            outputId: string;
+            /** Format: uuid */
+            questionId: string;
+            /** Format: int32 */
+            reportCount?: number;
+            /** Format: int32 */
+            versionNo?: number;
+        };
+        QuestionContext: {
+            correctAnswer?: string;
+            learnerAnswer?: string;
+            options?: components["schemas"]["Option"][];
+            outcome?: string;
+            questionCode?: string;
+            /** Format: uuid */
+            questionId?: string;
+            stem?: string;
+            /** Format: int32 */
+            versionNo?: number;
         };
         /** @description Chi tiết câu hỏi: tóm tắt cộng nội dung của phiên bản đang xem */
         QuestionDetail: {
@@ -41835,7 +41912,7 @@ export interface operations {
         parameters: {
             query: {
                 filterVersion: number;
-                category?: "ORDER" | "ATTEMPT" | "RESULT" | "AI" | "OTHER";
+                category?: "ORDER" | "ATTEMPT" | "RESULT" | "AI" | "OTHER" | "QUESTION";
                 from?: string;
                 until?: string;
                 accountId?: string;
@@ -41991,6 +42068,136 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["DeskTicket"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getSupportDeskAiSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AiSource"];
                 };
             };
             /** @description Bad Request */
