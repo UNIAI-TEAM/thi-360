@@ -997,6 +997,130 @@
         },
         "type" : "object"
       },
+      "AiBlockStateCreatable" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/AiBlockStateDto"
+        } ]
+      },
+      "AiBlockStateDto" : {
+        "discriminator" : {
+          "mapping" : {
+            "Creatable" : "#/components/schemas/AiBlockStateCreatable",
+            "Failed" : "#/components/schemas/AiBlockStateFailed",
+            "Generating" : "#/components/schemas/AiBlockStateGenerating",
+            "Hidden" : "#/components/schemas/AiBlockStateHidden",
+            "MediaUnsupported" : "#/components/schemas/AiBlockStateMediaUnsupported",
+            "NoBenefit" : "#/components/schemas/AiBlockStateNoBenefit",
+            "NotEnoughData" : "#/components/schemas/AiBlockStateNotEnoughData",
+            "Outdated" : "#/components/schemas/AiBlockStateOutdated",
+            "Paused" : "#/components/schemas/AiBlockStatePaused",
+            "Ready" : "#/components/schemas/AiBlockStateReady"
+          },
+          "propertyName" : "kind"
+        },
+        "properties" : {
+          "kind" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "kind" ],
+        "type" : "object"
+      },
+      "AiBlockStateFailed" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/AiBlockStateDto"
+        }, {
+          "properties" : {
+            "failure" : {
+              "enum" : [ "TIMEOUT", "PROVIDER_UNAVAILABLE", "INVALID_RESULT", "SOURCE_UNAVAILABLE" ],
+              "type" : "string"
+            },
+            "previous" : {
+              "$ref" : "#/components/schemas/AiOutputDto"
+            }
+          },
+          "type" : "object"
+        } ],
+        "required" : [ "failure" ]
+      },
+      "AiBlockStateGenerating" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/AiBlockStateDto"
+        }, {
+          "properties" : {
+            "previous" : {
+              "$ref" : "#/components/schemas/AiOutputDto"
+            }
+          },
+          "type" : "object"
+        } ]
+      },
+      "AiBlockStateHidden" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/AiBlockStateDto"
+        } ]
+      },
+      "AiBlockStateMediaUnsupported" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/AiBlockStateDto"
+        } ]
+      },
+      "AiBlockStateNoBenefit" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/AiBlockStateDto"
+        } ]
+      },
+      "AiBlockStateNotEnoughData" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/AiBlockStateDto"
+        }, {
+          "properties" : {
+            "reasons" : {
+              "items" : {
+                "type" : "string"
+              },
+              "type" : "array"
+            }
+          },
+          "type" : "object"
+        } ],
+        "required" : [ "reasons" ]
+      },
+      "AiBlockStateOutdated" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/AiBlockStateDto"
+        }, {
+          "properties" : {
+            "previous" : {
+              "$ref" : "#/components/schemas/AiOutputDto"
+            },
+            "refresh" : {
+              "enum" : [ "CREATE", "NONE" ],
+              "type" : "string"
+            }
+          },
+          "type" : "object"
+        } ],
+        "required" : [ "previous", "refresh" ]
+      },
+      "AiBlockStatePaused" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/AiBlockStateDto"
+        } ]
+      },
+      "AiBlockStateReady" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/AiBlockStateDto"
+        }, {
+          "properties" : {
+            "output" : {
+              "$ref" : "#/components/schemas/AiOutputDto"
+            }
+          },
+          "type" : "object"
+        } ],
+        "required" : [ "output" ]
+      },
       "AiConfigResponse" : {
         "properties" : {
           "connections" : {
@@ -1106,6 +1230,29 @@
             "type" : "array"
           }
         },
+        "type" : "object"
+      },
+      "AiOutputDto" : {
+        "properties" : {
+          "content" : {
+            "additionalProperties" : {
+              "type" : "object"
+            },
+            "type" : "object"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "underReview" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "content", "createdAt", "id", "underReview" ],
         "type" : "object"
       },
       "AiProbeRequest" : {
@@ -1864,6 +2011,25 @@
             "type" : "integer"
           }
         },
+        "type" : "object"
+      },
+      "AttemptExplanationsResponse" : {
+        "properties" : {
+          "attemptId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ItemExplanationResponse"
+            },
+            "type" : "array"
+          },
+          "locale" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "attemptId", "items", "locale" ],
         "type" : "object"
       },
       "AttemptHistoryItem" : {
@@ -12924,6 +13090,39 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "ItemExplanationResponse" : {
+        "properties" : {
+          "itemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "state" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/AiBlockStateCreatable"
+            }, {
+              "$ref" : "#/components/schemas/AiBlockStateFailed"
+            }, {
+              "$ref" : "#/components/schemas/AiBlockStateGenerating"
+            }, {
+              "$ref" : "#/components/schemas/AiBlockStateHidden"
+            }, {
+              "$ref" : "#/components/schemas/AiBlockStateMediaUnsupported"
+            }, {
+              "$ref" : "#/components/schemas/AiBlockStateNoBenefit"
+            }, {
+              "$ref" : "#/components/schemas/AiBlockStateNotEnoughData"
+            }, {
+              "$ref" : "#/components/schemas/AiBlockStateOutdated"
+            }, {
+              "$ref" : "#/components/schemas/AiBlockStatePaused"
+            }, {
+              "$ref" : "#/components/schemas/AiBlockStateReady"
+            } ]
+          }
+        },
+        "required" : [ "itemId", "state" ],
         "type" : "object"
       },
       "ItemShape" : {
@@ -66658,6 +66857,330 @@
         "tags" : [ "Attempts" ]
       }
     },
+    "/api/v1/me/attempts/{attemptId}/ai-explanations" : {
+      "get" : {
+        "operationId" : "listAttemptAiExplanations",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "attemptId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AttemptExplanationsResponse"
+                }
+              }
+            },
+            "description" : "Trạng thái giải thích theo từng câu"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Chưa đăng nhập"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không phải tài khoản học viên"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không tìm thấy lượt thi của học viên"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Lượt thi chưa ở trạng thái xem lại được"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Đọc trạng thái khối giải thích AI cho mọi câu trong màn xem lại",
+        "tags" : [ "Attempt AI Explanations" ]
+      }
+    },
+    "/api/v1/me/attempts/{attemptId}/ai-explanations/{itemId}" : {
+      "post" : {
+        "operationId" : "requestAttemptItemAiExplanation",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "attemptId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "itemId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "oneOf" : [ {
+                    "$ref" : "#/components/schemas/AiBlockStateCreatable"
+                  }, {
+                    "$ref" : "#/components/schemas/AiBlockStateFailed"
+                  }, {
+                    "$ref" : "#/components/schemas/AiBlockStateGenerating"
+                  }, {
+                    "$ref" : "#/components/schemas/AiBlockStateHidden"
+                  }, {
+                    "$ref" : "#/components/schemas/AiBlockStateMediaUnsupported"
+                  }, {
+                    "$ref" : "#/components/schemas/AiBlockStateNoBenefit"
+                  }, {
+                    "$ref" : "#/components/schemas/AiBlockStateNotEnoughData"
+                  }, {
+                    "$ref" : "#/components/schemas/AiBlockStateOutdated"
+                  }, {
+                    "$ref" : "#/components/schemas/AiBlockStatePaused"
+                  }, {
+                    "$ref" : "#/components/schemas/AiBlockStateReady"
+                  } ]
+                }
+              }
+            },
+            "description" : "Trạng thái khối AI hiện tại của câu"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Chưa đăng nhập"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không có quyền lợi giải thích AI hoặc không phải tài khoản học viên"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Lượt của người khác hoặc câu ngoài phạm vi xem lại"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Lượt chưa xem lại được hoặc câu có tệp chưa hỗ trợ AI"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Tạo mới hoặc thử lại giải thích AI cho một câu hỏi trong lượt thi",
+        "tags" : [ "Attempt AI Explanations" ]
+      }
+    },
     "/api/v1/me/attempts/{attemptId}/answers" : {
       "put" : {
         "operationId" : "saveAnswers",
@@ -75889,6 +76412,9 @@
   }, {
     "description" : "Hàng chờ chấm tự luận ẩn danh cho người chấm",
     "name" : "Admin Grading"
+  }, {
+    "description" : "Đọc trạng thái và yêu cầu giải thích câu hỏi bằng AI cho học viên",
+    "name" : "Attempt AI Explanations"
   }, {
     "description" : "Ảnh bìa của bài thi",
     "name" : "Exam listing"
