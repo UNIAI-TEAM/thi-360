@@ -115,7 +115,10 @@ struct BiometricEnableView: View {
                         }
                     }
                     .animation(
-                        Motion.resolve(Motion.snappy, reduceMotion: reduceMotion, fallback: Motion.fast),
+                        Motion.presenceAnimation(
+                            isPresented: errorMessageKey != nil,
+                            reduceMotion: reduceMotion
+                        ),
                         value: errorMessageKey
                     )
                     .frame(maxWidth: 440)

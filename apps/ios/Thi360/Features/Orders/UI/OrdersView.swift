@@ -85,7 +85,10 @@ struct OrdersView<DetailPane: View>: View {
                 }
             }
             .animation(
-                Motion.resolve(Motion.snappy, reduceMotion: reduceMotion, fallback: Motion.fast),
+                Motion.presenceAnimation(
+                    isPresented: viewModel.toastOrderCode != nil,
+                    reduceMotion: reduceMotion
+                ),
                 value: viewModel.toastOrderCode
             )
             .animation(
@@ -224,6 +227,10 @@ struct OrdersView<DetailPane: View>: View {
                                 }
                             }
                         }
+                        .animation(
+                            Motion.presenceAnimation(isPresented: stale, reduceMotion: reduceMotion),
+                            value: stale
+                        )
                         .transition(Motion.contentReplaceTransition)
                     }
                 }

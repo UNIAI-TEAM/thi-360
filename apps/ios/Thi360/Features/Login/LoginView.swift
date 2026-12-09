@@ -491,7 +491,10 @@ struct LoginView: View {
             .accessibilityIdentifier("login.submitButton")
         }
         .animation(
-            Motion.resolve(Motion.snappy, reduceMotion: reduceMotion, fallback: Motion.fast),
+            Motion.presenceAnimation(
+                isPresented: viewModel.serverBanner != nil,
+                reduceMotion: reduceMotion
+            ),
             value: viewModel.serverBanner != nil
         )
     }

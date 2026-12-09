@@ -402,7 +402,10 @@ struct AccountView: View {
             }
         }
         .animation(
-            Motion.resolve(Motion.snappy, reduceMotion: reduceMotion, fallback: Motion.fast),
+            Motion.presenceAnimation(
+                isPresented: viewModel.biometricFeedbackMessage(locale: locale) != nil,
+                reduceMotion: reduceMotion
+            ),
             value: viewModel.biometricFeedbackMessage(locale: locale)
         )
     }

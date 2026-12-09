@@ -80,10 +80,6 @@ enum Motion {
         easeIn(duration: fastDuration)
     }
 
-    static var exitBase: Animation {
-        easeIn(duration: baseDuration)
-    }
-
     static var scoreCountUp: Animation {
         easeOut(duration: scoreCountUpDuration)
     }
@@ -98,6 +94,17 @@ enum Motion {
         fallback: Animation? = nil
     ) -> Animation? {
         reduceMotion ? fallback : animation
+    }
+
+    /// Asymmetric enter/exit animation: enters with `enter` (default `snappy`) and exits faster with `exit` (`exitFast`, ease-in, no bounce).
+    static func presenceAnimation(
+        isPresented: Bool,
+        enter: Animation = snappy,
+        exit: Animation = exitFast,
+        reduceMotion: Bool,
+        reducedFallback: Animation? = fast
+    ) -> Animation? {
+        resolve(isPresented ? enter : exit, reduceMotion: reduceMotion, fallback: reducedFallback)
     }
 
     /// Color and opacity transitions stay enabled under Reduce Motion, clamped to ≤ 150 ms.
@@ -319,11 +326,12 @@ struct SlidingSegmentedControl<Value: Hashable>: View {
 
 // MARK: - Expandable Chevron (spec §3: Accordion / Expandable)
 
-/// Chevron icon that rotates 180° in sync with `Motion.smooth` (snaps without rotation under Reduce Motion).
+/// Chevron icon that rotates 180° in sync with its container (snaps without rotation under Reduce Motion).
 struct AnimatedChevron: View {
     let isExpanded: Bool
     var font: Font = .footnote.weight(.semibold)
     let color: Color
+    var animation: Animation = Motion.smooth
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -333,7 +341,7 @@ struct AnimatedChevron: View {
             .foregroundStyle(color)
             .rotationEffect(.degrees(isExpanded ? 180 : 0))
             .animation(
-                Motion.resolve(Motion.smooth, reduceMotion: reduceMotion, fallback: nil),
+                Motion.resolve(animation, reduceMotion: reduceMotion, fallback: nil),
                 value: isExpanded
             )
             .accessibilityHidden(true)

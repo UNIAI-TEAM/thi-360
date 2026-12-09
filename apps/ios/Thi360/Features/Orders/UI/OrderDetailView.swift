@@ -68,7 +68,10 @@ struct OrderDetailView: View {
             }
         }
         .animation(
-            Motion.resolve(Motion.snappy, reduceMotion: reduceMotion, fallback: Motion.fast),
+            Motion.presenceAnimation(
+                isPresented: viewModel.toastOrderCode != nil,
+                reduceMotion: reduceMotion
+            ),
             value: viewModel.toastOrderCode
         )
         .animation(
@@ -185,6 +188,10 @@ struct OrderDetailView: View {
                     paymentsCard(order: order)
                     historyCard(order: order)
                 }
+                .animation(
+                    Motion.presenceAnimation(isPresented: stale, reduceMotion: reduceMotion),
+                    value: stale
+                )
                 .transition(Motion.contentReplaceTransition)
             }
         }

@@ -289,7 +289,7 @@ struct HistoryScreen: View {
                     }
                 }
                 .animation(
-                    Motion.resolve(Motion.snappy, reduceMotion: reduceMotion, fallback: Motion.fast),
+                    Motion.presenceAnimation(isPresented: stale, reduceMotion: reduceMotion),
                     value: stale
                 )
                 .transition(Motion.contentReplaceTransition)

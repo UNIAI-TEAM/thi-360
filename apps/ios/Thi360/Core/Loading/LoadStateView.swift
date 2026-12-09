@@ -94,7 +94,7 @@ struct LoadStateView<T, Content: View, EmptyContent: View, CustomErrorContent: V
                     content(value)
                 }
                 .animation(
-                    Motion.resolve(Motion.snappy, reduceMotion: reduceMotion, fallback: Motion.fast),
+                    Motion.presenceAnimation(isPresented: stale, reduceMotion: reduceMotion),
                     value: stale
                 )
                 .transition(Motion.contentReplaceTransition)

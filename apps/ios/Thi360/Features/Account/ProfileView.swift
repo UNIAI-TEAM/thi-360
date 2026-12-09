@@ -53,7 +53,10 @@ struct ProfileView: View {
             }
         }
         .animation(
-            Motion.resolve(Motion.snappy, reduceMotion: reduceMotion, fallback: Motion.fast),
+            Motion.presenceAnimation(
+                isPresented: viewModel.activeToast != nil,
+                reduceMotion: reduceMotion
+            ),
             value: viewModel.activeToast?.id
         )
         .navigationTitle(isEmbeddedPane ? "" : ProfileStrings.text("account.profile.title", locale: locale))
@@ -184,6 +187,13 @@ struct ProfileView: View {
 
                     emailSection(profile)
                 }
+                .animation(
+                    Motion.presenceAnimation(
+                        isPresented: stale && viewModel.refreshError != nil,
+                        reduceMotion: reduceMotion
+                    ),
+                    value: stale && viewModel.refreshError != nil
+                )
                 .transition(Motion.contentReplaceTransition)
             case .empty:
                 errorCard(isOffline: false)

@@ -283,7 +283,10 @@ struct RegisterView: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                 }
                 .animation(
-                    Motion.resolve(Motion.snappy, reduceMotion: reduceMotion, fallback: Motion.fast),
+                    Motion.presenceAnimation(
+                        isPresented: viewModel.registerAlert != nil,
+                        reduceMotion: reduceMotion
+                    ),
                     value: viewModel.registerAlert != nil
                 )
             }

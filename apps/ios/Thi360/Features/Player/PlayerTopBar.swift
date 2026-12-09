@@ -165,7 +165,8 @@ struct PlayerTopBar: View {
             AnimatedChevron(
                 isExpanded: !ui.headerCollapsed,
                 font: .footnote.weight(.semibold),
-                color: palette.textSecondaryColor
+                color: palette.textSecondaryColor,
+                animation: Motion.fast
             )
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())

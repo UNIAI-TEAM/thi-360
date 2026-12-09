@@ -498,7 +498,10 @@ struct AppRootView: View {
                     )
                 }
                 .animation(
-                    Motion.resolve(Motion.snappy, reduceMotion: reduceMotion, fallback: Motion.fast),
+                    Motion.presenceAnimation(
+                        isPresented: sessionStore.connectivityState == .offline,
+                        reduceMotion: reduceMotion
+                    ),
                     value: sessionStore.connectivityState == .offline
                 )
 
@@ -555,7 +558,10 @@ struct AppRootView: View {
                         }
                     }
                     .animation(
-                        Motion.resolve(Motion.snappy, reduceMotion: reduceMotion, fallback: Motion.fast),
+                        Motion.presenceAnimation(
+                            isPresented: sessionStore.connectivityState == .offline,
+                            reduceMotion: reduceMotion
+                        ),
                         value: sessionStore.connectivityState == .offline
                     )
                 }

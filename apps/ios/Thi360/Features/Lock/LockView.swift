@@ -101,7 +101,10 @@ struct LockView: View {
                         }
                     }
                     .animation(
-                        Motion.resolve(Motion.snappy, reduceMotion: reduceMotion, fallback: Motion.fast),
+                        Motion.presenceAnimation(
+                            isPresented: viewModel.errorMessage(locale: locale) != nil,
+                            reduceMotion: reduceMotion
+                        ),
                         value: viewModel.errorMessage(locale: locale) != nil
                     )
                     .frame(maxWidth: 440)
