@@ -227,7 +227,9 @@ export function UsagePanel({
       <Table
         columns={columns}
         data={[...rows]}
-        getRowId={(row) => `${row.usageFeature}::${row.model}`}
+        getRowId={(row) =>
+          `${row.usageFeature}::${row.model}::${row.inputTokens === null ? "unknown" : "known"}`
+        }
         loading={loading}
         loadingRows={4}
         refreshing={refreshing}
@@ -254,7 +256,7 @@ export function UsagePanel({
           />
         }
         cards={{
-          breakpoint: 640,
+          breakpoint: 520,
           render: (item) => (
             <ListCard
               title={t(`usage.features.${item.usageFeature}`)}

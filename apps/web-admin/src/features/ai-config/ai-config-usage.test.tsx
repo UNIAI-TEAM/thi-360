@@ -147,6 +147,50 @@ describe("UsagePanel (AC-8)", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
+  it("tách hai dòng cùng (usageFeature, model) khi có cả lời gọi rõ token và không rõ token (AC-10d)", () => {
+    const splitRows: UsageRowData[] = [
+      {
+        usageFeature: "AUDIO_TRANSCRIPT",
+        model: "whisper-1",
+        calls: 1,
+        inputTokens: 12,
+        outputTokens: 3,
+        unknownTokenCalls: 0,
+        audioCalls: 1,
+        audioSeconds: 42,
+        audioUnreadableCalls: 0,
+      },
+      {
+        usageFeature: "AUDIO_TRANSCRIPT",
+        model: "whisper-1",
+        calls: 2,
+        inputTokens: null,
+        outputTokens: null,
+        unknownTokenCalls: 2,
+        audioCalls: 2,
+        audioSeconds: 42,
+        audioUnreadableCalls: 1,
+      },
+    ];
+    renderWithProviders(
+      <UsagePanel
+        period="TODAY"
+        onPeriodChange={vi.fn()}
+        rows={splitRows}
+        loading={false}
+        refreshing={false}
+        error={false}
+        onRetry={vi.fn()}
+      />,
+      { locale: "vi", messages: viMessages },
+    );
+
+    expect(screen.getAllByText("Chép lời âm thanh")).toHaveLength(2);
+    expect(screen.getAllByText("whisper-1")).toHaveLength(2);
+    expect(screen.getAllByText("84 giây").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("không đọc được thời lượng").length).toBeGreaterThanOrEqual(1);
+  });
+
   it("bản tiếng Anh không lẫn dấu tiếng Việt, định dạng số theo chuẩn en và hiện đúng cờ unreadable duration", () => {
     const enRows: UsageRowData[] = [
       ...SAMPLE_ROWS.slice(0, 2),
