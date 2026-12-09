@@ -91,7 +91,7 @@ describe("ForbiddenView", () => {
     document.title = "Tùy chỉnh giao diện · thi360.vn";
     const view = renderWithProviders(
       <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
-        <AppShell skipLabel="Chuyển tới nội dung chính">
+        <AppShell>
           <ForbiddenView />
         </AppShell>
       </SessionProvider>,
@@ -110,7 +110,7 @@ describe("ForbiddenView", () => {
     document.title = "Tùy chỉnh giao diện · thi360.vn";
     const view = renderWithProviders(
       <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
-        <AppShell skipLabel="Chuyển tới nội dung chính">
+        <AppShell>
           <ForbiddenView />
         </AppShell>
       </SessionProvider>,
