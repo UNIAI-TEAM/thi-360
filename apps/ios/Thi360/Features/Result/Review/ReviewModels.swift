@@ -115,6 +115,35 @@ struct ReviewPaletteSummary: Equatable, Hashable, Sendable {
     let blank: Int
 }
 
+enum ReviewAiDisplayPolicy {
+    static func supportsExplanation(item: QuestionItem, outcome: QuestionOutcome?) -> Bool {
+        if outcome == .pendingReview {
+            return false
+        }
+        switch item {
+        case .questionSet, .essay:
+            return false
+        case .singleChoice, .multipleChoice, .shortAnswer, .cloze, .trueFalse, .matching:
+            return true
+        }
+    }
+
+    static func showsButton(
+        for state: AiBlockState<AiExplanationContent>?,
+        rejectedNoBenefitCode: String?
+    ) -> Bool {
+        guard let state else { return false }
+        switch state {
+        case .hidden, .mediaUnsupported:
+            return false
+        case .noBenefit:
+            return rejectedNoBenefitCode != nil
+        case .creatable, .generating, .failed, .ready, .outdated, .paused, .notEnoughData:
+            return true
+        }
+    }
+}
+
 struct ReviewModel: Equatable, Sendable {
     let attemptId: String
     let state: AttemptResultState?

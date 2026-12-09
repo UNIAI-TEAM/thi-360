@@ -6,6 +6,10 @@ enum SupportScreen: Hashable, Sendable {
     case compose(SupportSource?, UUID?)
     case detail(UUID)
 
+    static func aiFeedback(outputId: UUID) -> SupportScreen {
+        .compose(SupportSource(kind: .ai, id: outputId), nil)
+    }
+
     var logicalName: String {
         switch self { case .list: "account/support"; case .compose: "account/support/new"; case .detail: "account/support/detail" }
     }

@@ -50,7 +50,7 @@ struct SupportEditor: View {
                 let found = try await services.gateway.sources(kind)
                 guard !Task.isCancelled, kind == intent.category else { return }
                 choices=found
-                if kind == .ai && found.isEmpty && editable {
+                if Self.shouldFallbackFromAi(found: found, selected: intent.source, editable: editable), kind == .ai {
                     var other = intent
                     other.category = .other; other.source = nil
                     aiUnavailable = true
@@ -86,12 +86,13 @@ struct SupportEditor: View {
                     ForEach(SupportCategory.allCases,id:\.self) { c in Text(s("support."+c.rawValue)).tag(c) }
                 }.disabled(!editable)
                 if aiUnavailable { Text(s("support.aiUnavailable")) }
-                if !choices.isEmpty || intent.source != nil {
+                let pickerChoices = Self.resolvedSourceChoices(choices: choices, selected: intent.source, category: intent.category)
+                if !pickerChoices.isEmpty {
                     Picker(s("support.source"),selection:Binding(get:{intent.source},set:{ value in
                         var copy=intent; copy.source=value; edit(copy)
                     })) {
                         Text(s("support.noSource")).tag(Optional<SupportSource>.none)
-                        ForEach(choices,id:\.self) { option in Text(verbatim:option.label(locale)).tag(Optional(option)) }
+                        ForEach(pickerChoices,id:\.self) { option in Text(verbatim:option.label(locale)).tag(Optional(option)) }
                     }.disabled(!editable)
                 }
             }
@@ -283,6 +284,25 @@ struct SupportEditor: View {
             guard let i=next.attachments.firstIndex(where:{$0.id==file.id}) else { return }
             next.attachments[i]=row; try await persist(next); errorKey=nil
         } catch { errorKey="support.fileUnavailable" }
+    }
+
+    static func shouldFallbackFromAi(
+        found: [SupportSource],
+        selected: SupportSource?,
+        editable: Bool
+    ) -> Bool {
+        found.isEmpty && selected == nil && editable
+    }
+
+    static func resolvedSourceChoices(
+        choices: [SupportSource],
+        selected: SupportSource?,
+        category: SupportCategory
+    ) -> [SupportSource] {
+        guard let selected, selected.kind == category, !choices.contains(selected) else {
+            return choices
+        }
+        return [selected] + choices
     }
 }
 

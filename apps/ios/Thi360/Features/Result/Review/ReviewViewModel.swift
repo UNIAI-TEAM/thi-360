@@ -11,9 +11,18 @@ final class ReviewViewModel {
     private(set) var selectedPartIndex: Int = 0
     private(set) var activeGroupId: String?
     private(set) var isFetching: Bool = false
+    private(set) var aiStates: [String: AiBlockState<AiExplanationContent>] = [:]
+    private(set) var expandedAiItemIds: Set<String> = []
+    private(set) var requestingAiItemIds: Set<String> = []
+    private(set) var noBenefitErrorCodes: [String: String] = [:]
 
     @ObservationIgnored private let repository: ResultRepository
     @ObservationIgnored private let connectivityMonitor: ConnectivityMonitor?
+    @ObservationIgnored private var aiAPI: (any AiAPIClient)?
+    @ObservationIgnored private let aiPollSleep: @Sendable (Duration) async throws -> Void
+    @ObservationIgnored private let aiPollInterval: Duration
+    @ObservationIgnored private var aiPollTask: Task<Void, Never>?
+    @ObservationIgnored private var recordedAiViewIds: Set<String> = []
     @ObservationIgnored private var connectivityObserverId: UUID?
     @ObservationIgnored private var hasLoadedOnce: Bool = false
     @ObservationIgnored private var isVisible: Bool = false
@@ -23,15 +32,24 @@ final class ReviewViewModel {
         attemptId: String,
         repository: ResultRepository,
         assetSource: AttemptAssetSource,
-        connectivityMonitor: ConnectivityMonitor? = nil
+        connectivityMonitor: ConnectivityMonitor? = nil,
+        aiAPI: (any AiAPIClient)? = nil,
+        aiPollInterval: Duration = .seconds(2),
+        aiPollSleep: (@Sendable (Duration) async throws -> Void)? = nil
     ) {
         self.attemptId = attemptId
         self.repository = repository
         self.assetSource = assetSource
         self.connectivityMonitor = connectivityMonitor
+        self.aiAPI = aiAPI
+        self.aiPollInterval = aiPollInterval
+        self.aiPollSleep = aiPollSleep ?? { duration in
+            try await Task.sleep(for: duration)
+        }
     }
 
     deinit {
+        aiPollTask?.cancel()
         assetSource.purgeAll()
     }
 
@@ -92,9 +110,129 @@ final class ReviewViewModel {
 
     func onDisappear(shouldPurgeAssets: Bool = true) {
         isVisible = false
+        aiPollTask?.cancel()
+        aiPollTask = nil
         removeConnectivityObserver()
         if shouldPurgeAssets {
             assetSource.purgeAll()
+        }
+    }
+
+    func bindAiAPIIfNeeded(_ api: any AiAPIClient) {
+        guard aiAPI == nil else { return }
+        aiAPI = api
+    }
+
+    func aiState(for itemId: String) -> AiBlockState<AiExplanationContent>? {
+        aiStates[itemId]
+    }
+
+    func isAiExpanded(for itemId: String) -> Bool {
+        expandedAiItemIds.contains(itemId)
+    }
+
+    func noBenefitErrorCode(for itemId: String) -> String? {
+        noBenefitErrorCodes[itemId]
+    }
+
+    func toggleAiExplanation(for itemId: String) {
+        if expandedAiItemIds.contains(itemId) {
+            expandedAiItemIds.remove(itemId)
+            return
+        }
+        expandedAiItemIds.insert(itemId)
+        guard let currentState = aiStates[itemId] else { return }
+        switch currentState {
+        case .creatable:
+            Task { [weak self] in
+                await self?.requestAiExplanation(for: itemId)
+            }
+        case let .ready(output):
+            recordAiOutputViewIfNeeded(outputId: output.id)
+        case .generating:
+            startAiPollingIfNeeded()
+        case .failed, .paused, .noBenefit, .outdated, .notEnoughData, .hidden, .mediaUnsupported:
+            if let output = currentState.displayedOutput {
+                recordAiOutputViewIfNeeded(outputId: output.id)
+            }
+        }
+    }
+
+    func collapseAiExplanation(for itemId: String) {
+        expandedAiItemIds.remove(itemId)
+    }
+
+    func retryAiExplanation(for itemId: String) {
+        guard noBenefitErrorCodes[itemId] == nil else { return }
+        expandedAiItemIds.insert(itemId)
+        Task { [weak self] in
+            await self?.requestAiExplanation(for: itemId)
+        }
+    }
+
+    func requestAiExplanation(for itemId: String) async {
+        guard let aiAPI else { return }
+        guard noBenefitErrorCodes[itemId] == nil else { return }
+        guard !requestingAiItemIds.contains(itemId) else { return }
+        requestingAiItemIds.insert(itemId)
+        defer { requestingAiItemIds.remove(itemId) }
+
+        do {
+            let nextState = try await aiAPI.requestAttemptItemExplanation(
+                attemptId: attemptId,
+                itemId: itemId
+            )
+            guard !Task.isCancelled else { return }
+            aiStates[itemId] = nextState
+            if case let .ready(output) = nextState, expandedAiItemIds.contains(itemId) {
+                recordAiOutputViewIfNeeded(outputId: output.id)
+            } else if nextState.isGenerating {
+                startAiPollingIfNeeded()
+            }
+        } catch let error as AiRequestError {
+            guard !Task.isCancelled else { return }
+            switch error {
+            case let .benefitNotIncluded(code):
+                noBenefitErrorCodes[itemId] = code
+                aiStates[itemId] = .noBenefit
+                expandedAiItemIds.insert(itemId)
+            case .mediaNotSupported:
+                aiStates[itemId] = .mediaUnsupported
+                expandedAiItemIds.remove(itemId)
+            case .notFound:
+                aiStates[itemId] = .hidden
+                expandedAiItemIds.remove(itemId)
+            case .conflict, .service:
+                aiStates[itemId] = .failed(failure: .providerUnavailable, previous: nil)
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            guard !Task.isCancelled else { return }
+            aiStates[itemId] = .failed(failure: .providerUnavailable, previous: nil)
+        }
+    }
+
+    func recordAiOutputViewIfNeeded(outputId: String) {
+        guard let aiAPI else { return }
+        guard !recordedAiViewIds.contains(outputId) else { return }
+        recordedAiViewIds.insert(outputId)
+        Task {
+            try? await aiAPI.recordOutputView(outputId: outputId)
+        }
+    }
+
+    func refreshAiExplanations() async {
+        guard let aiAPI else { return }
+        do {
+            let payload = try await aiAPI.listAttemptExplanations(attemptId: attemptId)
+            guard !Task.isCancelled else { return }
+            applyAiStates(payload.statesByItemId)
+            if aiStates.values.contains(where: \.isGenerating) {
+                startAiPollingIfNeeded()
+            }
+        } catch {
+            // AI explanation errors must never hide or block scores, answers, or solutions.
         }
     }
 
@@ -174,6 +312,7 @@ final class ReviewViewModel {
             let firstGroups = mapped.groups(for: mapped.parts.first)
             activeGroupId = firstGroups.first?.id
             loadState = .loaded(value: mapped, stale: false)
+            await refreshAiExplanations()
         } catch is CancellationError {
             return
         } catch {
@@ -200,6 +339,59 @@ final class ReviewViewModel {
     func setFailedStateForTesting(_ kind: LoadFailureKind) {
         hasLoadedOnce = true
         self.loadState = .failed(kind: kind, canRetry: kind == .offline || kind == .server, retryAfter: nil)
+    }
+
+    func setAiStatesForTesting(
+        _ states: [String: AiBlockState<AiExplanationContent>],
+        expanded: Set<String> = [],
+        noBenefitErrorCodes: [String: String] = [:]
+    ) {
+        self.aiStates = states
+        self.expandedAiItemIds = expanded
+        self.noBenefitErrorCodes = noBenefitErrorCodes
+    }
+
+    private func applyAiStates(_ incoming: [String: AiBlockState<AiExplanationContent>]) {
+        let eligibleIds = currentModel.map(ReviewMapper.explanationEligibleItemIds)
+        var merged = aiStates
+        for (itemId, state) in incoming {
+            if let eligibleIds, !eligibleIds.contains(itemId) {
+                continue
+            }
+            if noBenefitErrorCodes[itemId] != nil && state == .noBenefit {
+                merged[itemId] = .noBenefit
+                continue
+            }
+            merged[itemId] = state
+            if case let .ready(output) = state, expandedAiItemIds.contains(itemId) {
+                recordAiOutputViewIfNeeded(outputId: output.id)
+            }
+        }
+        aiStates = merged
+    }
+
+    private func startAiPollingIfNeeded() {
+        guard aiAPI != nil, aiPollTask == nil else { return }
+        aiPollTask = Task { [weak self] in
+            defer { self?.aiPollTask = nil }
+            for _ in 0..<60 {
+                guard let self, !Task.isCancelled else { return }
+                guard self.aiStates.values.contains(where: \.isGenerating) else { return }
+                do {
+                    try await self.aiPollSleep(self.aiPollInterval)
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled, let api = self.aiAPI else { return }
+                do {
+                    let payload = try await api.listAttemptExplanations(attemptId: self.attemptId)
+                    guard !Task.isCancelled else { return }
+                    self.applyAiStates(payload.statesByItemId)
+                } catch {
+                    return
+                }
+            }
+        }
     }
 
     private func installConnectivityObserverIfNeeded() {
