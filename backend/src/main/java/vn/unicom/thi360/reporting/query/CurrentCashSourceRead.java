@@ -84,6 +84,8 @@ class CurrentCashSourceRead implements SavedCashSourceFields {
         if(raw.stored==null)throw new ForbiddenException(); // includes every pre-V1 snapshot, regardless of today's rights
         if(raw.expired)throw new ReportSnapshotExpiredException();
         var stored=decode(raw.stored,Stored.class);var summary=decode(raw.summary,Summary.class);
+        if(!ReportDictionary.versionFor(MetricGroup.COMMERCE).equals(summary.definitionVersion()))
+            throw new ReportSnapshotExpiredException();
         var s=selection(id,owner,summary);
         if(stored==null || stored.format!=1 || stored.proofId==null || stored.proof==null || !s.equals(stored.proof.selection())
                 || b!=null && (!b.proofId().equals(stored.proofId) || b.grant().scopeVersion()!=s.scopeRevision()))throw new ForbiddenException();

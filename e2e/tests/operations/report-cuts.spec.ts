@@ -95,7 +95,7 @@ async function inspectCut(page: Page, cut: {id:string, url:string, net:number}) 
     csvSha256:createHash("sha256").update(csv).digest("hex"), values};
 }
 
-if (process.env.BOARD_BROWSER_TURN === "registered") test("retains M1 across reversal, M2, draft edit, reconciliation, export and invalidation", async ({browser},info) => {
+if (process.env.BOARD_BROWSER_TURN === "registered") test("retains M1 across reversal, M2, draft edit, export and invalidation", async ({browser},info) => {
   const output = process.env.BOARD_HOST_OUTPUT!;
   const {owner} = JSON.parse(await readFile(process.env.BOARD_BROWSER_FIXTURE!, "utf8"));
   const ctx = await browser.newContext({storageState:owner,viewport:{width:1280,height:800}});

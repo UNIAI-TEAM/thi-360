@@ -53,6 +53,7 @@ class ReportCsvContentIT extends ExportHttpFixture {
         var filter=Map.<String,Object>of("group","COMMERCE","fromDate",day.minusDays(1).toString(),"toDate",day.plusDays(1).toString(),
                 "product",Map.of("type","EXAM","id",product.examId()));
         var m1=snapshot(actor,filter); var id=UUID.fromString(m1.required("snapshotId").asText());
+        assertEquals("v7",m1.required("definitionVersion").asText());
         assertEquals(70000,m1.at("/totals/net/value").longValue());
         assertFalse(m1.required("totals").has("reversed"));
         assertFalse(m1.required("totals").has("netRefund"));
@@ -110,6 +111,16 @@ class ReportCsvContentIT extends ExportHttpFixture {
         var r=req("GET",path(id)+"/download?format=description",a,null,null); assertEquals(200,r.statusCode());
         var meta=json.readTree(r.body()); assertEquals(0,meta.required("rowCount").intValue());
         assertEquals("NO_MATCH",meta.at("/measures/net/availability").asText());
+    }
+    @Test void preV7CommerceSnapshotExpiresOnReopenAndExport() throws Exception {
+        var a=owner(); var snap=snapshot(a);
+        assertEquals(1,db.update("UPDATE reporting.applied_snapshot SET summary=jsonb_set(summary,'{result,definitionVersion}',to_jsonb('v6'::text)) WHERE id=?",snap));
+        var read=req("GET",ROOT+"/snapshots/"+snap,a,null,null);
+        assertEquals(410,read.statusCode());
+        assertEquals("REPORT_SNAPSHOT_EXPIRED",json.readTree(read.body()).required("code").asText());
+        var export=req("POST",EXPORT,a,Map.of("snapshotId",snap,"detail","TOTALS"),UUID.randomUUID());
+        assertEquals(410,export.statusCode());
+        assertEquals("REPORT_SNAPSHOT_EXPIRED",json.readTree(export.body()).required("code").asText());
     }
     @Test void dailyWindowsAndLateClassificationsUseOriginalVietnameseDates() throws Exception {
         var a=owner();
