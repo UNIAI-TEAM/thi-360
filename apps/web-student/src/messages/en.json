@@ -2120,5 +2120,169 @@
         "partsMissing": "Missing items"
       }
     }
+  },
+  "analysis": {
+    "pageTitle": "Practice analysis",
+    "subtitle": "Summary of strengths, focus areas, and progress across scored attempts.",
+    "tabs": {
+      "label": "Attempt history and practice analysis navigation",
+      "history": "Attempt history",
+      "analysis": "Practice analysis"
+    },
+    "resultLinks": {
+      "viewSubject": "View {subject} analysis",
+      "viewExam": "View {examKind} analysis"
+    },
+    "adminNotice": {
+      "title": "Administrator account",
+      "description": "Administrator accounts do not have learner practice analysis data.",
+      "cta": "Open admin portal"
+    },
+    "loading": "Loading practice analysis…",
+    "error": {
+      "title": "Service error",
+      "description": "Could not load practice analysis for this period."
+    },
+    "empty": {
+      "title": "No attempts yet",
+      "description": "No scored attempts in this time range",
+      "toMyExams": "My exams"
+    },
+    "filters": {
+      "label": "Practice analysis filters",
+      "kind": "Exam",
+      "scope": "Scope",
+      "wholeExam": "Whole exam",
+      "range": "Time range",
+      "ranges": {
+        "D30": "30 days",
+        "D90": "90 days",
+        "ALL": "All time"
+      }
+    },
+    "summary": {
+      "attemptsOnly": "Summarized from {count, plural, one {# attempt} other {# attempts}}",
+      "attemptsSubject": "Summarized from {count, plural, one {# attempt} other {# attempts}} including {subject}",
+      "completion": "{answered}/{countable} answered · {rate} completion",
+      "accuracy": "{rate} accuracy",
+      "noAnswered": "no answered questions"
+    },
+    "notices": {
+      "partialSubjectsTitle": "Only some subjects practiced",
+      "partialSubjects": "In this time range, you have only practiced {subjects} for {examKind}.",
+      "unpracticedTag": "{subject} · Not practiced"
+    },
+    "labels": {
+      "NO_DATA": "No data",
+      "NOT_ENOUGH": "Not enough data",
+      "STRENGTH": "Strength",
+      "NEEDS_WORK": "Needs work",
+      "NEUTRAL": "No standout signal"
+    },
+    "practiceStatus": {
+      "PRACTICED": "Practiced",
+      "NOT_ENOUGH_SAMPLE": "Not enough sample",
+      "UNPRACTICED": "Not practiced"
+    },
+    "missing": {
+      "questionsOnly": "{sample}/{required} distinct questions across {attempts, plural, one {# attempt} other {# attempts}}; {missingQuestions} more new questions needed.",
+      "attemptsOnly": "{sample}/{required} distinct questions across {attempts, plural, one {# attempt} other {# attempts}}; {missingAttempts} more attempts with new questions needed.",
+      "questionsAndAttempts": "{sample}/{required} distinct questions across {attempts, plural, one {# attempt} other {# attempts}}; {missingQuestions} more new questions and {missingAttempts} more contributing attempts needed.",
+      "strand": "Insufficient coverage to evaluate the full subject: strand {name} has {actual}/{required} questions ({missing} more needed).",
+      "coverageUnknown": "Not enough data: coverage could not be determined."
+    },
+    "focus": {
+      "title": "What should you review first?",
+      "emptyNoHighlight": "No standout areas in the selected scope",
+      "emptyNotEnough": "Not enough data to prioritize focus areas in this scope.",
+      "evidence": "{correct}/{total} correct · {attempts, plural, one {# attempt} other {# attempts}}",
+      "evidenceWithPartial": "{correct}/{total} correct · {partial} partial · {attempts, plural, one {# attempt} other {# attempts}}",
+      "relatedQuestion": "View related question",
+      "viewSubjectAnalysis": "View {subject} analysis",
+      "crossSubjectDisabled": "At least 2 eligible subjects are needed to rank across subjects."
+    },
+    "commentary": {
+      "title": "AI commentary",
+      "expand": "Show more",
+      "collapse": "Collapse",
+      "fields": {
+        "focus": "Focus",
+        "evidence": "Evidence",
+        "observation": "Observation",
+        "whyPriority": "Priority",
+        "nextAction": "Next action",
+        "selfCheck": "Self-check"
+      },
+      "strengthKeepUp": "Keep up",
+      "notEnoughMissing": "What is missing",
+      "notEnoughNextStep": "Recommended next step"
+    },
+    "suggestions": {
+      "title": "Take a practice test",
+      "scopes": {
+        "SUBJECT": "By subject",
+        "PART": "By part",
+        "FULL": "Full exam"
+      },
+      "remaining": "{count, plural, one {# attempt left} other {# attempts left}}",
+      "expires": "Expires {date}",
+      "start": "Start practice",
+      "empty": "No matching purchased exam with attempts left.",
+      "browseStorefront": "Browse available exams"
+    },
+    "strengths": {
+      "title": "Your strengths",
+      "empty": "No subject or topic has reached Strength in this period."
+    },
+    "progress": {
+      "title": "Progress",
+      "chartHeading": "Accuracy rate by attempt",
+      "chartLabel": "Accuracy rate by attempt chart",
+      "milestoneLegend": "Label milestone",
+      "topicFilterLabel": "Show milestones for",
+      "topicFilterSubject": "Subject label",
+      "tableLabel": "Detailed progress by attempt",
+      "columns": {
+        "date": "Date",
+        "scope": "Attempt scope",
+        "accuracy": "Accuracy"
+      },
+      "attemptScopes": {
+        "FULL": "Full exam",
+        "PART": "By part",
+        "SUBJECT": "By subject"
+      },
+      "noAnsweredRowNote": "no answered questions",
+      "noAnsweredFootnote": "{dates}: no answered questions; no point plotted.",
+      "milestoneChange": "{date} · {target}: {from} → {to}.",
+      "empty": "No attempts available to plot progress.",
+      "srPoint": "{date}: {rate}"
+    },
+    "stats": {
+      "title": "Detailed statistics",
+      "subjectTableLabel": "Detailed statistics by subject",
+      "topicTableLabel": "Detailed statistics by topic",
+      "sharedFullFootnote": "Full-exam attempts count toward each included subject and are counted once at the exam level.",
+      "fullScoresTitle": "Full exam scores",
+      "subjectColumns": {
+        "subject": "Subject",
+        "attempts": "Attempts",
+        "answered": "Answered",
+        "blank": "Blank",
+        "partial": "Partial",
+        "accuracy": "Accuracy",
+        "label": "Label"
+      },
+      "topicColumns": {
+        "topic": "Topic",
+        "sample": "Sample",
+        "correct": "Correct",
+        "partial": "Partial",
+        "blank": "Blank",
+        "label": "Label",
+        "basis": "Related"
+      },
+      "empty": "No detailed statistics available in this scope."
+    }
   }
 }

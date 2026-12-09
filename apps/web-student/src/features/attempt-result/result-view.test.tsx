@@ -1047,4 +1047,70 @@ describe("AttemptResultView · AC-1..AC-9, AC-17..AC-19, AC-22", () => {
       view.unmount();
     }
   });
+
+  it("UNI-3140 AC-2 (R-9, AC-49, D-07): liên kết phân tích ở khối Tổng điểm cho lượt theo môn và lượt toàn bài (vi và en)", async () => {
+    const subjectView = renderWithProviders(
+      <AttemptResultView
+        attemptId={ATTEMPT_UUID_1}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadResult={async () =>
+          makeResult({
+            scope: "SUBJECT",
+            examKindCode: "HSA",
+            subjectCode: "TOAN",
+          })
+        }
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+    );
+
+    const subjectLink = await screen.findByRole("link", { name: "Xem phân tích môn Toán học" });
+    expect(subjectLink).toHaveAttribute("href", "/history/analysis?kind=HSA&subject=s-toan&range=D90");
+    subjectView.unmount();
+
+    const fullView = renderWithProviders(
+      <AttemptResultView
+        attemptId={ATTEMPT_UUID_1}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadResult={async () =>
+          makeResult({
+            scope: "FULL",
+            examKindCode: "HSA",
+          })
+        }
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+    );
+
+    const fullLink = await screen.findByRole("link", { name: "Xem phân tích ĐGNL HSA" });
+    expect(fullLink).toHaveAttribute("href", "/history/analysis?kind=HSA&range=D90");
+    fullView.unmount();
+
+    const enSubjectView = renderWithProviders(
+      <AttemptResultView
+        attemptId={ATTEMPT_UUID_EN}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadResult={async () =>
+          makeResult({
+            attemptId: ATTEMPT_UUID_EN,
+            scope: "SUBJECT",
+            examKindCode: "HSA",
+            subjectCode: "TOAN",
+          })
+        }
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+      { locale: "en", messages: enMessages },
+    );
+
+    const enSubjectLink = await screen.findByRole("link", { name: "View Mathematics analysis" });
+    expect(enSubjectLink).toHaveAttribute(
+      "href",
+      "/history/analysis?kind=HSA&subject=s-toan&range=D90",
+    );
+    enSubjectView.unmount();
+  });
 });

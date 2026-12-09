@@ -33,6 +33,7 @@ import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { SupportEntry } from "@/features/support/entry-link";
 import { composeLink } from "@/features/support/context";
+import { HistoryNavTabs } from "@/features/practice-analysis/history-tabs";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -324,6 +325,7 @@ export function AttemptHistoryView({
             )}
           </div>
           <p className="text-body text-text-secondary">{t("subtitle")}</p>
+          {sessionQuery.data?.access !== "MANAGE" && <HistoryNavTabs active="history" />}
           {isStudent && cardMode && showItems && items.some(item => item.action !== "CONTINUE") &&
             <details className="rounded-lg border border-border bg-surface px-3">
               <summary className="cursor-pointer py-3 font-semibold text-primary-text">{support("attemptHelp")}</summary>
