@@ -64,8 +64,10 @@ import vn.unicom.thi360.core.ui.Thi360Button
 import vn.unicom.thi360.core.ui.Thi360ExpandableSection
 import vn.unicom.thi360.core.ui.Thi360IconButton
 import vn.unicom.thi360.core.ui.Thi360OutlinedButton
+import vn.unicom.thi360.core.ui.Thi360TextButton
 import vn.unicom.thi360.core.ui.rememberAnimatedScoreValue
 import vn.unicom.thi360.core.ui.thi360AnimateItem
+import vn.unicom.thi360.feature.analysis.AnalysisTestTags
 
 @Composable
 fun ResultScreen(
@@ -79,6 +81,7 @@ fun ResultScreen(
     onGoToHistory: () -> Unit,
     modifier: Modifier = Modifier,
     clickGuard: ResultClickGuard = remember { ResultClickGuard() },
+    onOpenAnalysis: ((kindCode: String, subjectCode: String?) -> Unit)? = null,
 ) {
     val colors = Thi360Theme.colors
     val shellWidth = LocalShellWidth.current
@@ -270,9 +273,16 @@ fun ResultScreen(
                                             Box(modifier = thi360AnimateItem()) {
                                                 ResultTotalScoreCard(
                                                     result = result,
+                                                    examKinds = uiState.examKinds,
+                                                    subjects = uiState.subjects,
                                                     attemptKey = uiState.attemptId,
                                                     scoreCountUpDone = scoreCountUpDone,
                                                     onScoreCountUpFinished = { scoreCountUpDone = true },
+                                                    onOpenAnalysis = onOpenAnalysis?.let { handler ->
+                                                        { kindCode, subjectCode ->
+                                                            clickGuard.tryRun { handler(kindCode, subjectCode) }
+                                                        }
+                                                    },
                                                 )
                                             }
                                         }
@@ -738,9 +748,12 @@ private fun ResultGradingErrorSection(
 @Composable
 private fun ResultTotalScoreCard(
     result: AttemptResultResponse,
+    examKinds: Map<String, CatalogOptionItem>,
+    subjects: Map<String, CatalogOptionItem>,
     attemptKey: String,
     scoreCountUpDone: Boolean,
     onScoreCountUpFinished: () -> Unit,
+    onOpenAnalysis: ((kindCode: String, subjectCode: String?) -> Unit)? = null,
 ) {
     val colors = Thi360Theme.colors
     val statusColors = Thi360Theme.statusColors
@@ -879,6 +892,35 @@ private fun ResultTotalScoreCard(
                             modifier = Modifier.padding(12.dp),
                         )
                     }
+                }
+            }
+
+            val analysisKindCode = result.examKindCode?.trim()?.takeIf { it.isNotEmpty() }
+            if (onOpenAnalysis != null && analysisKindCode != null) {
+                val isSubjectScope = ResultScope.fromWire(result.scope) == ResultScope.SUBJECT
+                val subjectCode = result.subjectCode?.trim()?.takeIf { it.isNotEmpty() }
+                val linkLabel = if (isSubjectScope && subjectCode != null) {
+                    val subjectLabel = ResultFormat.resolveCatalogLabel(subjectCode, subjects, locale)
+                    stringResource(R.string.analysis_resultLink_subject, subjectLabel)
+                } else {
+                    val kindLabel = ResultFormat.resolveCatalogLabel(analysisKindCode, examKinds, locale)
+                    stringResource(R.string.analysis_resultLink_exam, kindLabel)
+                }
+                Thi360TextButton(
+                    onClick = {
+                        onOpenAnalysis(analysisKindCode, if (isSubjectScope) subjectCode else null)
+                    },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag(AnalysisTestTags.RESULT_ANALYSIS_LINK),
+                ) {
+                    Text(
+                        text = linkLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.primaryText,
+                    )
                 }
             }
         }

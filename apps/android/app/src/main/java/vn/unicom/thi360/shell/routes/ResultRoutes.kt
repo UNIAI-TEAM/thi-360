@@ -5,7 +5,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -24,6 +26,8 @@ import vn.unicom.thi360.Thi360Application
 import vn.unicom.thi360.core.network.ConnectivityMonitor
 import vn.unicom.thi360.core.network.MutableConnectivityMonitor
 import vn.unicom.thi360.core.session.AppSessionContainer
+import vn.unicom.thi360.core.ui.LoadState
+import vn.unicom.thi360.feature.question.model.QuestionItem
 import vn.unicom.thi360.feature.result.GradingPoller
 import vn.unicom.thi360.feature.result.ResultClickGuard
 import vn.unicom.thi360.feature.result.ResultRepository
@@ -72,14 +76,23 @@ fun NavGraphBuilder.resultGraph(
         route = AppRoute.tabRoute(tab, AppRoute.REVIEW_PATTERN),
         arguments = listOf(
             navArgument(AppRoute.ARG_ATTEMPT_ID) { type = NavType.StringType },
+            navArgument(AppRoute.ARG_ITEM_ID) {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            },
         ),
     ) { backStackEntry ->
         val attemptId = AppRoute.decodeSegment(
             backStackEntry.arguments?.getString(AppRoute.ARG_ATTEMPT_ID).orEmpty(),
         ).orEmpty()
+        val targetItemId = backStackEntry.arguments?.getString(AppRoute.ARG_ITEM_ID)
+            ?.let(AppRoute::decodeSegment)
+            ?.takeIf { it.isNotBlank() }
         ReviewRoute(
             backStackEntry = backStackEntry,
             attemptId = attemptId,
+            targetItemId = targetItemId,
             navigator = navigator,
         )
     }
@@ -211,6 +224,9 @@ private fun ResultRoute(
         onGoToMyExams = { navigator.switchTab(Destination.MyExams, reload = true) },
         onGoToHistory = { navigator.switchTab(Destination.History, reload = true) },
         clickGuard = clickGuard,
+        onOpenAnalysis = { kindCode, subjectCode ->
+            navigator.openAnalysis(kind = kindCode, subjectCode = subjectCode)
+        },
     )
 }
 
@@ -218,6 +234,7 @@ private fun ResultRoute(
 private fun ReviewRoute(
     backStackEntry: NavBackStackEntry,
     attemptId: String,
+    targetItemId: String?,
     navigator: AppNavigator,
 ) {
     val context = LocalContext.current
@@ -291,6 +308,27 @@ private fun ReviewRoute(
             memory.syncAccountScope()
         }
         controller.onAppear()
+    }
+
+    var appliedTargetItemId by remember(attemptId, targetItemId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(uiState.loadState, targetItemId) {
+        val target = targetItemId ?: return@LaunchedEffect
+        if (appliedTargetItemId == target) return@LaunchedEffect
+        val loaded = (uiState.loadState as? LoadState.Loaded)?.value ?: return@LaunchedEffect
+        for ((partIdx, part) in loaded.parts.withIndex()) {
+            val groupIdx = part.groups.indexOfFirst { group ->
+                group.id.equals(target, ignoreCase = true) ||
+                    (group.item as? QuestionItem.QuestionSet)?.children?.any {
+                        it.id.equals(target, ignoreCase = true)
+                    } == true
+            }
+            if (groupIdx >= 0) {
+                appliedTargetItemId = target
+                controller.selectPart(partIdx)
+                controller.selectGroup(groupIdx)
+                break
+            }
+        }
     }
 
     ReviewScreen(

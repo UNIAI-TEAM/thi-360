@@ -51,8 +51,32 @@ class AppNavigator(
         navigateInTab(currentTab(), AppRoute.Result(attemptId))
     }
 
-    fun openReview(attemptId: String) {
-        navigateInTab(currentTab(), AppRoute.Review(attemptId))
+    fun openReview(attemptId: String, itemId: String? = null) {
+        navigateInTab(currentTab(), AppRoute.Review(attemptId = attemptId, itemId = itemId))
+    }
+
+    fun openAnalysis(
+        kind: String? = null,
+        subjectItemId: String? = null,
+        subjectCode: String? = null,
+        range: String? = null,
+    ) {
+        navigateInTab(
+            Destination.History,
+            AppRoute.Analysis(
+                kind = kind,
+                subjectItemId = subjectItemId,
+                subjectCode = subjectCode,
+                range = range,
+            ),
+        )
+    }
+
+    fun openHistoryFromAnalysis() {
+        val historyRoot = AppRoute.rootRouteFor(Destination.History)
+        if (!navController.popBackStack(historyRoot, inclusive = false)) {
+            switchTab(Destination.History, reload = false)
+        }
     }
 
     fun openProfile() {

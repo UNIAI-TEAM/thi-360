@@ -23,6 +23,13 @@ sealed interface AppRoute {
 
     data class History(val resetFilters: Boolean = false) : AppRoute
 
+    data class Analysis(
+        val kind: String? = null,
+        val subjectItemId: String? = null,
+        val subjectCode: String? = null,
+        val range: String? = null,
+    ) : AppRoute
+
     data class Prepare(val entitlementId: String) : AppRoute {
         init {
             require(entitlementId.isNotBlank()) { "Entitlement ID must not be blank" }
@@ -41,7 +48,10 @@ sealed interface AppRoute {
         }
     }
 
-    data class Review(val attemptId: String) : AppRoute {
+    data class Review(
+        val attemptId: String,
+        val itemId: String? = null,
+    ) : AppRoute {
         init {
             require(attemptId.isNotBlank()) { "Attempt ID must not be blank" }
         }
@@ -60,7 +70,12 @@ sealed interface AppRoute {
         const val ARG_RESET_FILTERS = "resetFilters"
         const val ARG_ENTITLEMENT_ID = "entitlementId"
         const val ARG_ATTEMPT_ID = "attemptId"
+        const val ARG_ITEM_ID = "itemId"
         const val ARG_LEGAL_ID = "id"
+        const val ARG_ANALYSIS_KIND = "kind"
+        const val ARG_ANALYSIS_SUBJECT_ITEM_ID = "subjectItemId"
+        const val ARG_ANALYSIS_SUBJECT_CODE = "subjectCode"
+        const val ARG_ANALYSIS_RANGE = "range"
 
         const val SUPPORT_FORM = "support/new?category={category}&source={source}&related={related}"
         const val SUPPORT_TICKET = "support/{ticket}"
@@ -68,10 +83,12 @@ sealed interface AppRoute {
         const val ORDER_PATTERN = "order/{$ARG_ORDER_CODE}"
         const val MY_EXAMS_PATH = "my-exams"
         const val HISTORY_PATTERN = "history?$ARG_RESET_FILTERS={$ARG_RESET_FILTERS}"
+        const val ANALYSIS_PATTERN =
+            "analysis?$ARG_ANALYSIS_KIND={$ARG_ANALYSIS_KIND}&$ARG_ANALYSIS_SUBJECT_ITEM_ID={$ARG_ANALYSIS_SUBJECT_ITEM_ID}&$ARG_ANALYSIS_SUBJECT_CODE={$ARG_ANALYSIS_SUBJECT_CODE}&$ARG_ANALYSIS_RANGE={$ARG_ANALYSIS_RANGE}"
         const val PREPARE_PATTERN = "prepare/{$ARG_ENTITLEMENT_ID}"
         const val ATTEMPT_PATTERN = "attempt/{$ARG_ATTEMPT_ID}"
         const val RESULT_PATTERN = "result/{$ARG_ATTEMPT_ID}"
-        const val REVIEW_PATTERN = "review/{$ARG_ATTEMPT_ID}"
+        const val REVIEW_PATTERN = "review/{$ARG_ATTEMPT_ID}?$ARG_ITEM_ID={$ARG_ITEM_ID}"
         const val ACCOUNT_ROOT_PATH = "root"
         const val PROFILE_PATH = "profile"
         const val PROFILE_VERIFY_EMAIL_PATH = "profile/verify-email"
@@ -105,10 +122,36 @@ sealed interface AppRoute {
             is Order -> "order/${encodeSegment(route.orderCode)}"
             MyExams -> MY_EXAMS_PATH
             is History -> "history?$ARG_RESET_FILTERS=${route.resetFilters}"
+            is Analysis -> buildString {
+                append("analysis?")
+                val parts = mutableListOf<String>()
+                route.kind?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                    parts.add("$ARG_ANALYSIS_KIND=${encodeSegment(it)}")
+                }
+                route.subjectItemId?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                    parts.add("$ARG_ANALYSIS_SUBJECT_ITEM_ID=${encodeSegment(it)}")
+                }
+                route.subjectCode?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                    parts.add("$ARG_ANALYSIS_SUBJECT_CODE=${encodeSegment(it)}")
+                }
+                route.range?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                    parts.add("$ARG_ANALYSIS_RANGE=${encodeSegment(it)}")
+                }
+                if (parts.isEmpty()) {
+                    setLength("analysis".length)
+                } else {
+                    append(parts.joinToString("&"))
+                }
+            }
             is Prepare -> "prepare/${encodeSegment(route.entitlementId)}"
             is Attempt -> "attempt/${encodeSegment(route.attemptId)}"
             is Result -> "result/${encodeSegment(route.attemptId)}"
-            is Review -> "review/${encodeSegment(route.attemptId)}"
+            is Review -> buildString {
+                append("review/").append(encodeSegment(route.attemptId))
+                route.itemId?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                    append("?$ARG_ITEM_ID=").append(encodeSegment(it))
+                }
+            }
             Profile -> PROFILE_PATH
             ProfileVerifyEmail -> PROFILE_VERIFY_EMAIL_PATH
             DeleteAccount -> DELETE_ACCOUNT_PATH
@@ -172,6 +215,23 @@ object AppRouteParser {
                 AppRoute.History(resetFilters = resetFilters)
             }
 
+            "analysis" -> {
+                if (segments.size != 1) return null
+                val allowed = setOf(
+                    AppRoute.ARG_ANALYSIS_KIND,
+                    AppRoute.ARG_ANALYSIS_SUBJECT_ITEM_ID,
+                    AppRoute.ARG_ANALYSIS_SUBJECT_CODE,
+                    AppRoute.ARG_ANALYSIS_RANGE,
+                )
+                if (query.keys.any { it !in allowed }) return null
+                AppRoute.Analysis(
+                    kind = query[AppRoute.ARG_ANALYSIS_KIND],
+                    subjectItemId = query[AppRoute.ARG_ANALYSIS_SUBJECT_ITEM_ID],
+                    subjectCode = query[AppRoute.ARG_ANALYSIS_SUBJECT_CODE],
+                    range = query[AppRoute.ARG_ANALYSIS_RANGE],
+                )
+            }
+
             "prepare" -> {
                 if (segments.size != 2 || query.isNotEmpty()) return null
                 val entitlementId = AppRoute.decodeSegment(segments[1])?.takeIf { it.isNotBlank() } ?: return null
@@ -191,9 +251,13 @@ object AppRouteParser {
             }
 
             "review" -> {
-                if (segments.size != 2 || query.isNotEmpty()) return null
+                if (segments.size != 2) return null
+                if (query.keys.any { it != AppRoute.ARG_ITEM_ID }) return null
                 val attemptId = AppRoute.decodeSegment(segments[1])?.takeIf { it.isNotBlank() } ?: return null
-                AppRoute.Review(attemptId)
+                AppRoute.Review(
+                    attemptId = attemptId,
+                    itemId = query[AppRoute.ARG_ITEM_ID],
+                )
             }
 
             "profile" -> when {

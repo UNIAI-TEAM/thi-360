@@ -73,6 +73,11 @@ fun NavGraphBuilder.myExamsGraph(
                 showCompactBrandHeader = showCompactBrandHeader,
             )
         }
+        analysisGraph(
+            tab = tab,
+            navigator = navigator,
+            showCompactBrandHeader = showCompactBrandHeader,
+        )
     }
 }
 
@@ -247,5 +252,6 @@ private fun HistoryRoute(
         onContinueAttempt = { attemptId -> navigator.openAttempt(attemptId) },
         onOpenResult = { attemptId -> navigator.openResult(attemptId) },
         clickGuard = clickGuard,
+        onOpenAnalysis = { navigator.openAnalysis() },
     )
 }
