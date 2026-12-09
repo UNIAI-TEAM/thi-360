@@ -80,7 +80,7 @@ struct OrdersView<DetailPane: View>: View {
                             Task { await viewModel.confirmCancel() }
                         }
                     )
-                    .transition(Motion.dialogTransition(reduceMotion: reduceMotion))
+                    .transition(.identity)
                     .zIndex(30)
                 }
             }
@@ -92,10 +92,11 @@ struct OrdersView<DetailPane: View>: View {
                 value: viewModel.toastOrderCode
             )
             .animation(
-                Motion.resolve(
-                    viewModel.cancelTarget != nil ? Motion.smooth : Motion.exitFast,
-                    reduceMotion: reduceMotion,
-                    fallback: Motion.fast
+                Motion.presenceAnimation(
+                    isPresented: viewModel.cancelTarget != nil,
+                    enter: Motion.smooth,
+                    exit: Motion.exitFast,
+                    reduceMotion: reduceMotion
                 ),
                 value: viewModel.cancelTarget?.code
             )

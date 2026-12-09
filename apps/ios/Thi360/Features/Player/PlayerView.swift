@@ -585,28 +585,30 @@ struct PlayerView: View {
                             onConfirm: onTakeover,
                             onCancel: onBackToMyExams
                         )
-                        .transition(Motion.dialogTransition(reduceMotion: reduceMotion))
+                        .transition(.identity)
                         .zIndex(30)
-                    } else {
+                    } else if ui.activeDialog != .none {
                         dialogOverlay(ui: ui)
-                            .transition(Motion.dialogTransition(reduceMotion: reduceMotion))
+                            .transition(.identity)
                             .zIndex(25)
                     }
                 }
             }
             .animation(
-                Motion.resolve(
-                    (ui.showTakeoverDialog || ui.activeDialog != .none) ? Motion.smooth : Motion.exitFast,
-                    reduceMotion: reduceMotion,
-                    fallback: Motion.fast
+                Motion.presenceAnimation(
+                    isPresented: ui.showTakeoverDialog || ui.activeDialog != .none,
+                    enter: Motion.smooth,
+                    exit: Motion.exitFast,
+                    reduceMotion: reduceMotion
                 ),
                 value: ui.showTakeoverDialog
             )
             .animation(
-                Motion.resolve(
-                    ui.activeDialog != .none ? Motion.smooth : Motion.exitFast,
-                    reduceMotion: reduceMotion,
-                    fallback: Motion.fast
+                Motion.presenceAnimation(
+                    isPresented: ui.activeDialog != .none,
+                    enter: Motion.smooth,
+                    exit: Motion.exitFast,
+                    reduceMotion: reduceMotion
                 ),
                 value: ui.activeDialog
             )
