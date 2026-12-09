@@ -1,9 +1,16 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "@/test/render";
 import { STUDENT_SESSION } from "@/test/storefront-fixtures";
-import type { CommentaryOutput, CommentaryResponse, PracticeAnalysisResponse } from "./api";
+import type {
+  CommentaryOutput,
+  CommentaryResponse,
+  CommentaryScopeParams,
+  PracticeAnalysisQueryParams,
+  PracticeAnalysisResponse,
+} from "./api";
 import { PracticeAnalysisView } from "./analysis-view";
 
 const SUBJ_TOAN = "11111111-1111-4111-8111-111111111101";
@@ -11,13 +18,31 @@ const TOPIC_CSC = "11111111-1111-4111-8111-111111111201";
 
 const navMocks = vi.hoisted(() => ({
   search: "kind=HSA&range=D90",
-  replace: vi.fn(),
+  listeners: new Set<() => void>(),
+  setSearch(next: string) {
+    this.search = next;
+    for (const listener of this.listeners) listener();
+  },
+  replace: vi.fn((url: string) => {
+    const idx = url.indexOf("?");
+    navMocks.setSearch(idx >= 0 ? url.slice(idx + 1) : "");
+  }),
 }));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/history/analysis",
   useRouter: () => ({ replace: navMocks.replace, push: vi.fn(), refresh: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(navMocks.search),
+  useSearchParams: () => {
+    const search = useSyncExternalStore(
+      (cb) => {
+        navMocks.listeners.add(cb);
+        return () => navMocks.listeners.delete(cb);
+      },
+      () => navMocks.search,
+      () => navMocks.search,
+    );
+    return new URLSearchParams(search);
+  },
 }));
 
 function makeAnalysis(): PracticeAnalysisResponse {
@@ -107,8 +132,8 @@ function makeCommentaryContent(note: string): CommentaryOutput {
 
 describe("Commentary flow · AC-9 & P-12", () => {
   beforeEach(() => {
-    navMocks.search = "kind=HSA&range=D90";
-    navMocks.replace.mockReset();
+    navMocks.setSearch("kind=HSA&range=D90");
+    navMocks.replace.mockClear();
   });
 
   afterEach(() => {
@@ -281,5 +306,72 @@ describe("Commentary flow · AC-9 & P-12", () => {
     });
     expect(screen.queryByText("Đang cập nhật")).not.toBeInTheDocument();
     expect(requestCommentary).not.toHaveBeenCalled();
+  });
+
+  it("ca 5 (URL có ?subject=TOAN chưa chuẩn hoá UUID): không gọi GET/POST commentary cho toàn kỳ thi mà chỉ gọi sau khi chuẩn hoá về subjectItemId (Creatable gửi đúng 1 POST)", async () => {
+    navMocks.setSearch("kind=HSA&subject=TOAN&range=D90");
+
+    const loadAnalysis = vi.fn(async (params: PracticeAnalysisQueryParams): Promise<PracticeAnalysisResponse> => {
+      const base = makeAnalysis();
+      return {
+        ...base,
+        filters: {
+          ...base.filters,
+          selectedSubjectItemId: params.subjectItemId,
+        },
+      };
+    });
+
+    const newOutput = {
+      id: "out-subj-1",
+      createdAt: "2026-12-09T09:15:00Z",
+      content: makeCommentaryContent("Bản nhận xét riêng môn Toán"),
+      underReview: false,
+    };
+
+    const loadCommentary = vi.fn<
+      (params: CommentaryScopeParams) => Promise<CommentaryResponse>
+    >(async () => ({
+      fingerprint: "fp-toan-1",
+      locale: "vi",
+      state: { kind: "Creatable" },
+    }));
+    const requestCommentary = vi.fn<
+      (params: CommentaryScopeParams) => Promise<CommentaryResponse>
+    >(async () => ({
+      fingerprint: "fp-toan-1",
+      locale: "vi",
+      state: { kind: "Ready", output: newOutput },
+    }));
+    const recordView = vi.fn(async () => undefined);
+
+    renderWithProviders(
+      <PracticeAnalysisView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadAnalysis={loadAnalysis}
+        loadCommentary={loadCommentary}
+        requestCommentary={requestCommentary}
+        recordView={recordView}
+      />,
+    );
+
+    expect(await screen.findByText(/Trọng tâm: Bản nhận xét riêng môn Toán/)).toBeInTheDocument();
+    expect(navMocks.search).toBe(`kind=HSA&subject=${SUBJ_TOAN}&range=D90`);
+
+    expect(loadCommentary).toHaveBeenCalledTimes(1);
+    expect(loadCommentary).toHaveBeenCalledWith({
+      kind: "HSA",
+      subjectItemId: SUBJ_TOAN,
+      range: "D90",
+    });
+    expect(requestCommentary).toHaveBeenCalledTimes(1);
+    expect(requestCommentary).toHaveBeenCalledWith({
+      kind: "HSA",
+      subjectItemId: SUBJ_TOAN,
+      range: "D90",
+    });
+    await waitFor(() => {
+      expect(recordView).toHaveBeenCalledWith("out-subj-1");
+    });
   });
 });

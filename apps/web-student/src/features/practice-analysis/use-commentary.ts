@@ -82,7 +82,7 @@ export function useCommentary(
     [activeScope, userId, locale],
   );
 
-  const [inFlightScopeKey, setInFlightScopeKey] = useState<string | null>(null);
+  const [inFlightScopeKeys, setInFlightScopeKeys] = useState<readonly string[]>([]);
   const inFlightKeysRef = useRef<Set<string>>(new Set());
   const requestedFingerprintsRef = useRef<Set<string>>(new Set());
   const viewedOutputIdsRef = useRef<Set<string>>(new Set());
@@ -131,7 +131,9 @@ export function useCommentary(
     (targetScope: CommentaryScopeParams, targetScopeKey: string, targetQueryKey: readonly unknown[]) => {
       if (inFlightKeysRef.current.has(targetScopeKey)) return;
       inFlightKeysRef.current.add(targetScopeKey);
-      setInFlightScopeKey(targetScopeKey);
+      setInFlightScopeKeys((current) =>
+        current.includes(targetScopeKey) ? current : [...current, targetScopeKey],
+      );
 
       const cached = queryClient.getQueryData<CommentaryResponse>(targetQueryKey);
       const cachedState = cached ? mapCommentaryBlockState(cached.state) : undefined;
@@ -164,7 +166,7 @@ export function useCommentary(
         })
         .finally(() => {
           inFlightKeysRef.current.delete(targetScopeKey);
-          setInFlightScopeKey((current) => (current === targetScopeKey ? null : current));
+          setInFlightScopeKeys((current) => current.filter((key) => key !== targetScopeKey));
         });
     },
     [locale, queryClient],
@@ -211,12 +213,12 @@ export function useCommentary(
   }, []);
 
   const effectiveState = useMemo<AiBlockState<CommentaryOutput>>(() => {
-    if (inFlightScopeKey === scopeKey && scopeKey) {
+    if (scopeKey && inFlightScopeKeys.includes(scopeKey)) {
       const previous = displayedAiOutput(serverState);
       return previous ? { kind: "Generating", previous } : { kind: "Generating" };
     }
     return serverState;
-  }, [inFlightScopeKey, scopeKey, serverState]);
+  }, [inFlightScopeKeys, scopeKey, serverState]);
 
   return {
     state: effectiveState,

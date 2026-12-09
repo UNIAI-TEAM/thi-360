@@ -169,6 +169,9 @@ function SubjectStatsSection({
                                 range: selectedRange,
                               })}
                               onClick={(e) => {
+                                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+                                  return;
+                                }
                                 e.preventDefault();
                                 onSelectSubject(row.subjectItemId!);
                               }}
@@ -262,6 +265,9 @@ function SubjectStatsSection({
                                 range: selectedRange,
                               })}
                               onClick={(e) => {
+                                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+                                  return;
+                                }
                                 e.preventDefault();
                                 onSelectSubject(row.subjectItemId!);
                               }}
@@ -606,13 +612,17 @@ export function PracticeAnalysisView({
     [queryClient, router, userId],
   );
 
+  const resolvedSubjectFromCode = useMemo(
+    () =>
+      filterState.subject && !initialSubjectUuid
+        ? resolveSubjectItemId(filterState.subject, data?.filters?.availableSubjects)
+        : undefined,
+    [data?.filters?.availableSubjects, filterState.subject, initialSubjectUuid],
+  );
+
   useEffect(() => {
     if (!data?.filters?.selectedKindCode) return;
     const resolvedKind = data.filters.selectedKindCode;
-    const resolvedSubjectFromCode =
-      filterState.subject && !initialSubjectUuid
-        ? resolveSubjectItemId(filterState.subject, data.filters.availableSubjects)
-        : undefined;
 
     if (!filterState.kind) {
       replaceFilters(
@@ -633,7 +643,7 @@ export function PracticeAnalysisView({
         range: filterState.range,
       });
     }
-  }, [data, filterState, initialSubjectUuid, replaceFilters]);
+  }, [data, filterState, resolvedSubjectFromCode, replaceFilters]);
 
   const effectiveKind = data?.filters?.selectedKindCode ?? filterState.kind;
   const effectiveSubjectId = data?.filters?.selectedSubjectItemId ?? initialSubjectUuid;
@@ -641,13 +651,23 @@ export function PracticeAnalysisView({
   const hasScoredAttempts = (data?.summary?.attemptCount ?? 0) > 0;
 
   const commentaryScope = useMemo<CommentaryScopeParams | null>(() => {
-    if (!isStudent || !data || !effectiveKind || !hasScoredAttempts) return null;
+    if (!isStudent || !data || !effectiveKind || !hasScoredAttempts || resolvedSubjectFromCode) {
+      return null;
+    }
     return {
       kind: effectiveKind,
       ...(effectiveSubjectId ? { subjectItemId: effectiveSubjectId } : {}),
       range: effectiveRange,
     };
-  }, [isStudent, data, effectiveKind, effectiveSubjectId, effectiveRange, hasScoredAttempts]);
+  }, [
+    isStudent,
+    data,
+    effectiveKind,
+    effectiveSubjectId,
+    effectiveRange,
+    hasScoredAttempts,
+    resolvedSubjectFromCode,
+  ]);
 
   const commentary = useCommentary(commentaryScope, {
     enabled: Boolean(commentaryScope),
