@@ -166,9 +166,9 @@ class ReviewVisibilityTest {
 
     @Test
     fun legacyScoreAttemptRendersAnswersSolutionsAndFiltersPendingAcrossThreeStates() {
-        val scoredModel = ReviewMapper.map(ResultTestFixtures.loadLegacyScoreReview("scored"))
-        val pendingModel = ReviewMapper.map(ResultTestFixtures.loadLegacyScoreReview("pending-review"))
-        val regradingModel = ReviewMapper.map(ResultTestFixtures.loadLegacyScoreReview("regrading"))
+        val scoredModel = ReviewMapper.map(ResultTestFixtures.loadReview("legacy-score-scored"))
+        val pendingModel = ReviewMapper.map(ResultTestFixtures.loadReview("legacy-score-pending-review"))
+        val regradingModel = ReviewMapper.map(ResultTestFixtures.loadReview("legacy-score-regrading"))
 
         var activeModel by mutableStateOf(scoredModel)
 
@@ -194,10 +194,14 @@ class ReviewVisibilityTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag(ReviewTestTags.PENDING_BANNER).assertDoesNotExist()
-        assertTrue(
+        assertEquals(
+            2,
             composeRule.onAllNodesWithTag(QuestionTestTags.FRAME_SOLUTION_BLOCK)
-                .fetchSemanticsNodes().size >= 2,
+                .fetchSemanticsNodes().size,
         )
+        composeRule.onNodeWithTag(ReviewTestTags.QUESTION_LIST).performScrollToIndex(1)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Nhận xét tự luận đã chấm").assertExists()
 
         activeModel = pendingModel
         composeRule.waitForIdle()
@@ -212,10 +216,13 @@ class ReviewVisibilityTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(ReviewTestTags.PENDING_BANNER).assertIsDisplayed()
         assertEquals(
-            1,
+            2,
             composeRule.onAllNodesWithTag(QuestionTestTags.FRAME_SOLUTION_BLOCK)
                 .fetchSemanticsNodes().size,
         )
+        composeRule.onNodeWithTag(ReviewTestTags.QUESTION_LIST).performScrollToIndex(1)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Nhận xét giữ lại khi chấm lại").assertExists()
     }
 
     @Test

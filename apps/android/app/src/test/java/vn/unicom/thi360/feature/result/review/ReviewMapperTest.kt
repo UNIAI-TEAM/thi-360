@@ -50,26 +50,33 @@ class ReviewMapperTest {
 
     @Test
     fun mapsLegacyScoreAttemptAcrossThreeStatesPerR13() {
-        val scored = ReviewMapper.map(ResultTestFixtures.loadLegacyScoreReview("scored"))
+        val scored = ReviewMapper.map(ResultTestFixtures.loadReview("legacy-score-scored"))
         assertEquals(AttemptReviewResponse.State.SCORED, scored.state)
         val scoredGroups = scored.parts.flatMap { it.groups }
-        val scoredMcq = scoredGroups.first { it.item is QuestionItem.SingleChoice }
-        val scoredEssay = scoredGroups.first { it.item is QuestionItem.Essay }
-        assertTrue(scoredMcq.mode.review.key != null)
-        assertTrue(!scoredMcq.mode.review.effectiveSolutionHtml.isNullOrBlank())
-        assertTrue(!scoredEssay.mode.review.effectiveSolutionHtml.isNullOrBlank())
-        assertTrue(!scoredEssay.mode.review.essay?.comment.isNullOrBlank())
+        assertEquals(2, scoredGroups.size)
+        val scoredMcq = scoredGroups[0]
+        val scoredEssay = scoredGroups[1]
+        assertEquals(ItemReviewKey.Choice(setOf("A")), scoredMcq.mode.review.key)
+        assertTrue(scoredMcq.mode.review.effectiveSolutionHtml.orEmpty().contains("solution-assets/01960000-0001-7000-8000-000000000301"))
+        assertTrue(scoredEssay.mode.review.effectiveSolutionHtml.orEmpty().contains("solution-assets/01960000-0001-7000-8000-000000000302"))
+        assertEquals("Nhận xét tự luận đã chấm", scoredEssay.mode.review.essay?.comment)
 
-        val pending = ReviewMapper.map(ResultTestFixtures.loadLegacyScoreReview("pending-review"))
+        val pending = ReviewMapper.map(ResultTestFixtures.loadReview("legacy-score-pending-review"))
         assertEquals(AttemptReviewResponse.State.PENDING_REVIEW, pending.state)
         val pendingGroups = pending.parts.flatMap { it.groups }
-        assertTrue(pendingGroups.any { it.item is QuestionItem.SingleChoice && !it.mode.review.effectiveSolutionHtml.isNullOrBlank() })
+        assertEquals(1, pendingGroups.size)
+        assertEquals(ItemReviewKey.Choice(setOf("A")), pendingGroups.single().mode.review.key)
+        assertTrue(pendingGroups.single().mode.review.effectiveSolutionHtml.orEmpty().contains("solution-assets/01960000-0001-7000-8000-000000000301"))
         assertTrue(pendingGroups.none { it.outcome == ItemOutcome.PENDING_REVIEW })
 
-        val regrading = ReviewMapper.map(ResultTestFixtures.loadLegacyScoreReview("regrading"))
+        val regrading = ReviewMapper.map(ResultTestFixtures.loadReview("legacy-score-regrading"))
         assertEquals(AttemptReviewResponse.State.PENDING_REVIEW, regrading.state)
         val regradingGroups = regrading.parts.flatMap { it.groups }
-        assertTrue(regradingGroups.any { it.item is QuestionItem.SingleChoice && !it.mode.review.effectiveSolutionHtml.isNullOrBlank() })
+        assertEquals(2, regradingGroups.size)
+        assertEquals(ItemReviewKey.Choice(setOf("A")), regradingGroups[0].mode.review.key)
+        assertTrue(regradingGroups[0].mode.review.effectiveSolutionHtml.orEmpty().contains("solution-assets/01960000-0001-7000-8000-000000000301"))
+        assertTrue(regradingGroups[1].mode.review.effectiveSolutionHtml.orEmpty().contains("solution-assets/01960000-0001-7000-8000-000000000302"))
+        assertEquals("Nhận xét giữ lại khi chấm lại", regradingGroups[1].mode.review.essay?.comment)
         assertTrue(regradingGroups.none { it.outcome == ItemOutcome.PENDING_REVIEW })
     }
 
