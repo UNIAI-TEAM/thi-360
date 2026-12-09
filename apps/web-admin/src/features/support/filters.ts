@@ -2,7 +2,7 @@ import type { operations } from "@thi360/api-client";
 
 type Filter = NonNullable<operations["searchSupportQueue"]["parameters"]["query"]>;
 export const states = ["NEW", "IN_PROGRESS", "RESOLVED"] as const;
-export const categories = ["ORDER", "ATTEMPT", "RESULT", "AI", "OTHER"] as const;
+export const categories = ["ORDER", "ATTEMPT", "RESULT", "AI", "QUESTION", "OTHER"] as const;
 const filterKeys = ["code","accountId","category","state","from","until","assigneeId","assigneeRealm","unassigned","oldestFirst","cursor"] as const;
 
 export function cleanFilter(params: URLSearchParams) {

@@ -11145,5 +11145,71 @@
       "SYSTEM_SETTING": "Cấu hình hệ thống",
       "TICKET": "Phiếu hỗ trợ"
     }
+  },
+  "support": {
+    "question": {
+      "category": "Lỗi câu hỏi",
+      "noOwner": "—",
+      "channels": {
+        "SYSTEM": "SYSTEM",
+        "WEB": "WEB",
+        "ANDROID": "ANDROID",
+        "IOS": "IOS"
+      },
+      "conflictHeading": "Thông tin lỗi câu hỏi",
+      "questionId": "Mã câu hỏi",
+      "versionNo": "Phiên bản câu hỏi",
+      "versionValue": "Phiên bản {version}",
+      "versionShort": "v{version}",
+      "reportsLabel": "Số lần báo",
+      "reportCount": "{count, number} lần báo",
+      "descriptionLabel": "Mô tả từ AI",
+      "openAiOutput": "Mở bản AI",
+      "openSource": "Mở nguồn",
+      "sourceLabel": "Nguồn AI",
+      "drawer": {
+        "aiOutputTitle": "Bản AI đã công bố",
+        "sourceTitle": "Nguồn nội dung AI",
+        "outputId": "Mã bản AI",
+        "publishedAt": "Công bố lúc",
+        "loading": "Đang tải nguồn AI…",
+        "emptyTitle": "Chưa có nội dung nguồn AI",
+        "emptyDescription": "Bản AI này không có nội dung hoặc ngữ cảnh câu hỏi để hiển thị.",
+        "errorTitle": "Không tải được nguồn AI",
+        "errorDescription": "Đã xảy ra lỗi khi đọc bản AI đã công bố. Hãy thử tải lại.",
+        "notFoundTitle": "Không tìm thấy nguồn AI",
+        "notFoundDescription": "Bản AI đã công bố không tồn tại hoặc phiếu không còn thuộc hàng xử lý của bạn.",
+        "forbiddenTitle": "Không có quyền xem nguồn AI",
+        "forbiddenDescription": "Tài khoản của bạn không có quyền xem nguồn của phiếu này.",
+        "questionSection": "Câu hỏi và kết quả",
+        "aiContentSection": "Nội dung AI",
+        "outcome": "Kết quả",
+        "learnerAnswer": "Câu trả lời của học viên",
+        "correctAnswer": "Đáp án đúng",
+        "correctBadge": "Đáp án đúng",
+        "chosenBadge": "Học viên chọn",
+        "close": "Đóng",
+        "features": {
+          "EXPLANATION": "Giải thích câu",
+          "STRENGTH_WEAKNESS": "Nhận xét phân tích"
+        },
+        "fields": {
+          "summary": "Tóm tắt",
+          "whyCorrect": "Vì sao đáp án đúng",
+          "whyWrong": "Phương án đã chọn sai ở đâu",
+          "keyTakeaway": "Điểm cần nhớ",
+          "contentConflict": "Xung đột nội dung",
+          "overview": "Tổng quan",
+          "strengths": "Điểm mạnh",
+          "weaknesses": "Điểm cần củng cố",
+          "priorities": "Ưu tiên ôn tập",
+          "nextSteps": "Bước tiếp theo",
+          "description": "Mô tả",
+          "detected": "Phát hiện xung đột"
+        },
+        "booleanYes": "Có",
+        "booleanNo": "Không"
+      }
+    }
   }
 }
