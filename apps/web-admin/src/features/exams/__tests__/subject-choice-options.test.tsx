@@ -1,4 +1,5 @@
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "@/test/render";
 import { SubjectChoiceOptions } from "../components/subject-choice-options";
@@ -47,21 +48,21 @@ const OPTION: ExamPartOption = {
   ],
 };
 
-describe("HSA Khoa học: bảng môn của phương án chọn môn (R1-18)", () => {
-  it("mỗi môn hiện số câu 17, ma trận lớp và độ khó quy ra số câu; môn chưa khai ma trận hiện —", () => {
+describe("HSA Khoa học: bảng môn của phương án chọn môn (R1-18, UNI-3060 / 1769)", () => {
+  it("mỗi môn hiện ô số câu 17 điền sẵn, ma trận lớp và độ khó quy ra số câu; môn chưa khai ma trận hiện —", () => {
     renderWithProviders(<SubjectChoiceOptions option={OPTION} names={names} axes={axes} labels={labels} onSelectSection={vi.fn()} />);
     const table = screen.getByRole("table", { name: /./ });
     const rowOf = (subject: string) => within(table).getByRole("row", { name: new RegExp(`^${subject}`) });
     expect(within(table).getAllByRole("row")).toHaveLength(1 + 5);
 
-    const physics = within(rowOf("PHYSICS")).getAllByRole("cell").map((cell) => cell.textContent);
-    expect(physics.slice(1, 4)).toEqual(["17", "5/6/6", "4/5/5/3"]);
-    const chemistry = within(rowOf("CHEMISTRY")).getAllByRole("cell").map((cell) => cell.textContent);
-    expect(chemistry.slice(1, 4)).toEqual(["17", "3/7/7", "2/6/6/3"]);
-    const biology = within(rowOf("BIOLOGY")).getAllByRole("cell").map((cell) => cell.textContent);
-    expect(biology.slice(1, 4)).toEqual(["17", "—", "—"]);
+    expect(within(rowOf("PHYSICS")).getByRole("textbox", { name: "Số câu của môn PHYSICS" })).toHaveValue("17");
+    expect(within(rowOf("PHYSICS")).getAllByRole("cell").slice(2, 4).map((cell) => cell.textContent)).toEqual(["5/6/6", "4/5/5/3"]);
+    expect(within(rowOf("CHEMISTRY")).getByRole("textbox", { name: "Số câu của môn CHEMISTRY" })).toHaveValue("17");
+    expect(within(rowOf("CHEMISTRY")).getAllByRole("cell").slice(2, 4).map((cell) => cell.textContent)).toEqual(["3/7/7", "2/6/6/3"]);
+    expect(within(rowOf("BIOLOGY")).getByRole("textbox", { name: "Số câu của môn BIOLOGY" })).toHaveValue("17");
+    expect(within(rowOf("BIOLOGY")).getAllByRole("cell").slice(2, 4).map((cell) => cell.textContent)).toEqual(["—", "—"]);
     for (const subject of ["HISTORY", "GEOGRAPHY"]) {
-      expect(within(rowOf(subject)).getAllByRole("cell")[1]!.textContent).toBe("17");
+      expect(within(rowOf(subject)).getByRole("textbox", { name: `Số câu của môn ${subject}` })).toHaveValue("17");
     }
   });
 
@@ -74,5 +75,41 @@ describe("HSA Khoa học: bảng môn của phương án chọn môn (R1-18)", (
     // 17 × 30% = 5,1; 5,1; 6,8 -> 5 + 5 + 7; 17 / 4 = 4,25 mỗi mức -> 5 + 4 + 4 + 4.
     expect(cells[2]!.textContent).toBe("5/5/7");
     expect(cells[3]!.textContent).toBe("5/4/4/4");
+  });
+
+  it("sửa được số môn chọn (choose k), số câu theo lượt chọn (countsByPick) và số câu từng môn", async () => {
+    const user = userEvent.setup();
+    const onChooseSubjects = vi.fn();
+    const onPickCount = vi.fn();
+    const onSectionCount = vi.fn();
+    renderWithProviders(
+      <SubjectChoiceOptions
+        option={OPTION}
+        names={names}
+        axes={axes}
+        labels={labels}
+        onSelectSection={vi.fn()}
+        onChooseSubjects={onChooseSubjects}
+        onPickCount={onPickCount}
+        onSectionCount={onSectionCount}
+      />,
+    );
+
+    const chooseInput = screen.getByRole("textbox", { name: "Số môn học viên chọn" });
+    expect(chooseInput).toHaveValue("3");
+    await user.clear(chooseInput);
+    await user.type(chooseInput, "2");
+    expect(onChooseSubjects).toHaveBeenLastCalledWith(2);
+
+    const thirdPick = screen.getByRole("textbox", { name: "Số câu cho môn chọn thứ 3" });
+    expect(thirdPick).toHaveValue("16");
+    await user.clear(thirdPick);
+    await user.type(thirdPick, "17");
+    expect(onPickCount).toHaveBeenLastCalledWith(2, 17);
+
+    const phyInput = screen.getByRole("textbox", { name: "Số câu của môn PHYSICS" });
+    await user.clear(phyInput);
+    await user.type(phyInput, "20");
+    expect(onSectionCount).toHaveBeenLastCalledWith("s-phy", 20);
   });
 });

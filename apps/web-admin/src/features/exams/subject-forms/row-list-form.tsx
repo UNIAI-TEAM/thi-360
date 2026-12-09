@@ -359,7 +359,7 @@ export function RowListForm({
         allocated={allocation.allocated}
         allocatedUnresolved={allocation.unresolved}
         targetControl={
-          rowsEditable && !literatureSync && option === null && !part.codeSource && onTarget ? (
+          rowsEditable && !literatureSync && !part.codeSource && onTarget ? (
             <SubjectTargetField
               sectionId={section.id}
               value={count}

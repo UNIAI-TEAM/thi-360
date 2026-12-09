@@ -27,7 +27,7 @@ import { readReviewRow, revealReviewRow } from "../review-row-location";
 import { addPoolSection } from "../coded-part";
 import type { MatrixAxes } from "../matrix";
 import { useExam, useExamKindRules, useExamStructure, useExamStructureSummary, useExamTemplates, useUpdateExamInfo, useUpdateExamStructure } from "../queries";
-import { withSectionTarget } from "../structure-rules";
+import { setSubjectChoiceChoose, setSubjectChoicePickCount, withSectionTarget } from "../structure-rules";
 import { ExamsApiError } from "../errors";
 import type { ExamDetail, ExamKindStructureRules, ExamPart, ExamQuota, ExamSection, ExamStructure, ExamTemplate } from "../types";
 import { requestBlockFieldFocus } from "./block-field-focus";
@@ -1236,6 +1236,15 @@ function StructureEditor({
                 onPoints={(points) => editDraft((parts) => setPartPoints(parts, selectedPart.id, points))}
                 onChoose={(choose) =>
                   editDraft((parts) => updatePart(parts, selectedPart.id, (part) => setPartChoose(part, choose)))
+                }
+                onChooseSubjects={(optionId, choose) =>
+                  editDraft((parts) => updatePart(parts, selectedPart.id, (part) => setSubjectChoiceChoose(part, optionId, choose)))
+                }
+                onPickCount={(optionId, pickIndex, count) =>
+                  editDraft((parts) => updatePart(parts, selectedPart.id, (part) => setSubjectChoicePickCount(part, optionId, pickIndex, count)))
+                }
+                onSectionCount={(sectionId, count) =>
+                  editDraft((parts) => updatePart(parts, selectedPart.id, (part) => withSectionTarget(part, sectionId, count)))
                 }
                 onAddBranch={(branch) => {
                   editDraft((parts) => addBranch(parts, selectedPart.id, branch));

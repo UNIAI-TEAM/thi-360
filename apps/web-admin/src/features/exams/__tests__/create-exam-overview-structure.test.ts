@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { setPartPoints } from "../components/exam-structure-draft";
 import { updateRowCell } from "../create-exam-overview";
 import { applyOverviewToParts, overviewRowsFromParts } from "../create-exam-overview-structure";
-import { withSectionTarget } from "../structure-rules";
+import { setSubjectChoiceChoose, setSubjectChoicePickCount, withSectionTarget } from "../structure-rules";
 import type { ExamPart, ExamPartOption, ExamSection, QuestionBlock } from "../types";
 
 /** applyOverviewToParts: chỉ đổi số câu, thời lượng, điểm của phần và số câu của môn; không đụng nhóm lấy câu (UNI-2751). */
@@ -91,11 +91,106 @@ describe("applyOverviewToParts", () => {
     expect(next!.sections[0]!.blocks[0]!.questionCount).toBe(45);
   });
 
-  it("phần tự chọn (có phương án): chỉ đổi số câu của phần, môn chung không đổi", () => {
-    const parts = [part("p1", 30, [section("s1", "ICT_COMMON", 28)], { mode: "CHOICE", options: [branch], participation: { mode: "CHOICE", choose: 1 } })];
+  it("phần tự chọn (có phương án): đổi số câu phần lan xuống phương án, môn chung không đổi", () => {
+    const branchWithSection: ExamPartOption = { ...branch, sections: [section("s-br", "ICT", 2)] };
+    const parts = [part("p1", 30, [section("s1", "ICT_COMMON", 28)], { mode: "CHOICE", options: [branchWithSection], participation: { mode: "CHOICE", choose: 1 } })];
     const [next] = apply(parts, { "p:0": { questionCount: "32" } });
     expect(next!.questionCount).toBe(32);
     expect(next!.sections).toEqual(parts[0]!.sections);
+    expect(next!.options[0]!.sections[0]!.questionCount).toBe(4);
+    expect(next!.questionCountOnPaper).toBe(30);
+    expect(next!.questionCountRequired).toBe(32);
+  });
+
+  it("phần tự chọn HSA (SUBJECT_CHOICE + SUBJECT): đổi số câu phần lan xuống countsByPick và từng môn phương án", () => {
+    const science: ExamPartOption = {
+      id: "opt-sci",
+      kind: "SUBJECT_CHOICE",
+      code: "SCIENCE",
+      name: "Khoa học",
+      chooseSubjects: 3,
+      countsByPick: [17, 17, 16],
+      sections: [
+        section("s-ly", "LY", 17),
+        section("s-hoa", "HOA", 17),
+        section("s-sinh", "SINH", 17),
+        section("s-su", "SU", 17),
+        section("s-dia", "DIA", 17),
+      ],
+    };
+    const english: ExamPartOption = {
+      id: "opt-anh",
+      kind: "SUBJECT",
+      code: "ANH",
+      name: "Tiếng Anh",
+      chooseSubjects: null,
+      countsByPick: null,
+      sections: [section("s-anh", "ANH", 50)],
+    };
+    const parts = [
+      part("p3", 50, [], { mode: "CHOICE", options: [science, english], participation: { mode: "CHOICE", choose: 1 } }),
+    ];
+    const [next] = apply(parts, { "p:0": { questionCount: "45" } });
+    expect(next!.questionCount).toBe(45);
+    expect(next!.questionCountOnPaper).toBe(50);
+    expect(next!.questionCountRequired).toBe(45);
+    expect(next!.options[0]!.countsByPick).toEqual([15, 15, 15]);
+    expect(next!.options[0]!.sections.map((s) => s.questionCount)).toEqual([15, 15, 15, 15, 15]);
+    expect(next!.options[1]!.sections[0]!.questionCount).toBe(45);
+  });
+
+  it("withSectionTarget, setSubjectChoiceChoose và setSubjectChoicePickCount đồng bộ tổng phần tự chọn", () => {
+    const science: ExamPartOption = {
+      id: "opt-sci",
+      kind: "SUBJECT_CHOICE",
+      code: "SCIENCE",
+      name: "Khoa học",
+      chooseSubjects: 3,
+      countsByPick: [17, 17, 16],
+      sections: [
+        section("s-ly", "LY", 17),
+        section("s-hoa", "HOA", 17),
+        section("s-sinh", "SINH", 17),
+        section("s-su", "SU", 17),
+        section("s-dia", "DIA", 17),
+      ],
+    };
+    const sciPart = part("p-sci", 50, [], { mode: "CHOICE", options: [science], participation: { mode: "CHOICE", choose: 1 } });
+
+    const choose2 = setSubjectChoiceChoose(sciPart, "opt-sci", 2);
+    expect(choose2.options[0]!.chooseSubjects).toBe(2);
+    expect(choose2.options[0]!.countsByPick).toEqual([25, 25]);
+    expect(choose2.options[0]!.sections.every((s) => s.questionCount === 25)).toBe(true);
+    expect(choose2.questionCount).toBe(50);
+
+    const editedPick = setSubjectChoicePickCount(choose2, "opt-sci", 1, 24);
+    expect(editedPick.options[0]!.countsByPick).toEqual([25, 24]);
+    expect(editedPick.questionCount).toBe(49);
+    expect(editedPick.questionCountRequired).toBe(49);
+
+    const editedSubject = withSectionTarget(sciPart, "s-ly", 20);
+    expect(editedSubject.options[0]!.countsByPick).toEqual([20, 20, 20]);
+    expect(editedSubject.options[0]!.sections.every((s) => s.questionCount === 20)).toBe(true);
+    expect(editedSubject.questionCount).toBe(60);
+    expect(editedSubject.questionCountOnPaper).toBe(60);
+
+    // Phần nhánh (BRANCH): sửa cả hai nhánh cùng tăng từ 2 -> 3 thì tổng phần tăng từ 4 -> 5 và onPaper = 2 + 3 + 3 = 8.
+    const branchPart = part("p-br", 4, [section("s-common", "INFORMATICS", 2)], {
+      mode: "CHOICE",
+      questionCountOnPaper: 6,
+      participation: { mode: "CHOICE", choose: 1 },
+      options: [
+        { ...branch, id: "opt-cs", code: "CS", sections: [section("s-cs", "INFORMATICS", 2)] },
+        { ...branch, id: "opt-ict", code: "ICT", sections: [section("s-ict", "INFORMATICS", 2)] },
+      ],
+    });
+    const afterCs = withSectionTarget(branchPart, "s-cs", 3);
+    expect(afterCs.questionCount).toBe(4);
+    expect(afterCs.questionCountOnPaper).toBe(7);
+    const afterBoth = withSectionTarget(afterCs, "s-ict", 3);
+    expect(afterBoth.questionCount).toBe(5);
+    expect(afterBoth.questionCountRequired).toBe(5);
+    expect(afterBoth.questionCountOnPaper).toBe(8);
   });
 
   it("thời lượng và điểm của phần đổi, số câu và các phần khác giữ nguyên", () => {
@@ -132,7 +227,7 @@ describe("applyOverviewToParts", () => {
     expect(nextShrunk!.questionCountOnPaper).toBe(50);
     expect(nextShrunk!.questionCountRequired).toBe(40);
 
-    // Phần có codeSource (QDA/BCA) hoặc CHOICE: không tự kéo questionCountOnPaper.
+    // Phần có codeSource (QDA/BCA) và phần CHOICE: không tự kéo questionCountOnPaper (UNI-2753).
     const codedParts = [
       part("p-coded", 50, [section("s-coded", "PHYSICS", 17)], {
         codeSource: { source: "GLOBAL_LIST", branch: null },
@@ -145,13 +240,15 @@ describe("applyOverviewToParts", () => {
     const choiceParts = [
       part("p-choice", 30, [section("s-choice", "ICT_COMMON", 28)], {
         mode: "CHOICE",
-        options: [branch],
+        options: [{ ...branch, sections: [section("s-br", "ICT", 2)] }],
         participation: { mode: "CHOICE", choose: 1 },
-        questionCountOnPaper: 28,
+        questionCountOnPaper: 30,
       }),
     ];
     const [nextChoice] = apply(choiceParts, { "p:0": { questionCount: "35" } });
-    expect(nextChoice!.questionCountOnPaper).toBe(28);
+    expect(nextChoice!.questionCountOnPaper).toBe(30);
+    expect(nextChoice!.questionCountRequired).toBe(35);
+    expect(nextChoice!.options[0]!.sections[0]!.questionCount).toBe(7);
   });
 
   it("VSAT Tiếng Anh có displaySegments: đổi số câu hoặc thang điểm thì bỏ displaySegments cũ, đổi thời lượng thì giữ", () => {

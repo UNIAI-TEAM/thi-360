@@ -1,8 +1,8 @@
 import { type OverviewRow, omittedRow, overviewDiff, sectionCompetency } from "./create-exam-overview";
-import { isAllOmittedStructurePart } from "./matrix";
+import { countOf, isAllOmittedStructurePart, splitEvenly, sum } from "./matrix";
 import { configuredCount } from "./row-counts";
 import { syncDisplaySegments } from "./structure-rules";
-import type { ExamPart, ExamSection } from "./types";
+import type { ExamPart, ExamPartOption, ExamSection } from "./types";
 
 export function overviewRowsFromParts(parts: readonly ExamPart[]): OverviewRow[] {
   const text = (value: number | null | undefined) => (value == null ? "" : String(value));
@@ -80,7 +80,8 @@ export function applyOverviewToParts(parts: readonly ExamPart[], rows: readonly 
       if (edited !== undefined) return { ...section, questionCount: edited };
       return propagate ? { ...section, questionCount: partChange!.questionCount! } : section;
     });
-    const fixed = !part.codeSource && part.participation?.mode !== "CHOICE" && part.mode !== "CHOICE";
+    const choicePart = !part.codeSource && (part.participation?.mode === "CHOICE" || part.mode === "CHOICE");
+    const fixed = !part.codeSource && !choicePart;
     const sectionEdited = part.sections.some((section) => sectionCount(section) !== undefined);
     const rollUpGroup =
       partChange?.questionCount === undefined &&
@@ -91,16 +92,37 @@ export function applyOverviewToParts(parts: readonly ExamPart[], rows: readonly 
       sectionEdited &&
       sections.every((section) => section.questionCount !== null);
     const questionCount =
-      partChange?.questionCount ?? (rollUpGroup ? sections.reduce((sum, section) => sum + (section.questionCount ?? 0), 0) : part.questionCount);
+      partChange?.questionCount ?? (rollUpGroup ? sections.reduce((acc, section) => acc + (section.questionCount ?? 0), 0) : part.questionCount);
     const countChanged = partChange?.questionCount !== undefined || rollUpGroup;
-    // Khớp ExamOverview.onPaper của backend: phần có codeSource (QDA/BCA) hoặc CHOICE lấy số câu trên đề theo đường lựa chọn;
-    // phần FIXED không mã tăng số câu vượt questionCountOnPaper cũ thì kéo questionCountOnPaper lên theo.
+    const commonCount = sum(sections.map(countOf));
+    const options: ExamPartOption[] = part.options.map((option) => {
+      const anyEdited = option.sections.some((section) => sectionCount(section) !== undefined);
+      let updatedSections = option.sections.map((section) => {
+        const edited = sectionCount(section);
+        return edited !== undefined ? { ...section, questionCount: edited } : section;
+      });
+      let nextCountsByPick = option.countsByPick;
+      if (partChange?.questionCount !== undefined && !anyEdited) {
+        const optionTarget = Math.max(0, questionCount - commonCount);
+        if (option.kind === "SUBJECT_CHOICE") {
+          const k = option.chooseSubjects && option.chooseSubjects > 0 ? option.chooseSubjects : Math.max(1, option.countsByPick?.length ?? 1);
+          nextCountsByPick = splitEvenly(optionTarget, k);
+          const high = nextCountsByPick.length > 0 ? Math.max(...nextCountsByPick) : 0;
+          updatedSections = updatedSections.map((section) => ({ ...section, questionCount: high }));
+        } else if (updatedSections.length > 0) {
+          const split = splitEvenly(optionTarget, updatedSections.length);
+          updatedSections = updatedSections.map((section, index) => ({ ...section, questionCount: split[index] ?? 0 }));
+        }
+      }
+      return { ...option, countsByPick: nextCountsByPick, sections: updatedSections };
+    });
+    // Khớp ExamOverview.onPaper của backend (UNI-2753): chỉ phần FIXED tăng vượt onPaper kéo theo;
+    // phần CHOICE và codeSource giữ nguyên questionCountOnPaper đã lưu.
     const questionCountOnPaper =
-      countChanged && fixed && part.questionCountOnPaper < questionCount ? questionCount : part.questionCountOnPaper;
-    // Giữ questionCountRequired khớp số câu vừa sửa ở Tổng quan (cùng quy tắc ExamOverview.required phía backend, UNI-1769)
-    // để bước Kiểm tra / Xem trước không so nhầm với số câu cũ của mẫu.
+      countChanged && fixed ? Math.max(part.questionCountOnPaper, questionCount) : part.questionCountOnPaper;
+    // Giữ questionCountRequired khớp số câu vừa sửa ở Tổng quan (cùng quy tắc ExamOverview.required phía backend, UNI-1769).
     const questionCountRequired =
-      countChanged && (fixed || questionCount <= questionCountOnPaper) ? questionCount : part.questionCountRequired;
+      countChanged && (!part.codeSource || questionCount <= questionCountOnPaper) ? questionCount : part.questionCountRequired;
     return syncDisplaySegments({
       ...part,
       questionCount,
@@ -109,6 +131,7 @@ export function applyOverviewToParts(parts: readonly ExamPart[], rows: readonly 
       durationMinutes: partChange?.durationMinutes ?? part.durationMinutes,
       maxPoints: partChange?.maxPoints ?? part.maxPoints,
       sections,
+      options,
     });
   });
 }

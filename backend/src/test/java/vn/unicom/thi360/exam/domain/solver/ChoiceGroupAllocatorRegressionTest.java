@@ -54,12 +54,43 @@ class ChoiceGroupAllocatorRegressionTest {
     }
 
     @Test
-    void mixedNamedGroupsStillNeedThree() {
+    void mixedNamedGroupsSupportEditedChooseSubjectsAndCounts() {
         SectionOnPath phy = section("PHY", "NATURAL");
+        SectionOnPath chem = section("CHEM", "NATURAL");
+        SectionOnPath bio = section("BIO", "NATURAL");
         SectionOnPath hist = section("HIST", "SOCIAL");
-        SubjectChoice choice = new SubjectChoice("opt-2", List.of(phy, hist), 2, List.of(2, 1));
+        SectionOnPath geo = section("GEO", "SOCIAL");
         ChoiceGroupAllocator allocator = new ChoiceGroupAllocator();
-        assertThatThrownBy(() -> allocator.allocations(choice, List.of(phy, hist)))
+
+        // Chọn 2 môn (đều 25 câu hoặc lệch 1 câu [23, 22]) với nhóm NATURAL/SOCIAL
+        SubjectChoice uniformTwo = new SubjectChoice("opt-2-even", List.of(phy, hist), 2, List.of(25, 25));
+        assertThat(allocator.allocations(uniformTwo, List.of(phy, hist)))
+                .singleElement().satisfies(counts -> assertThat(counts).containsExactly(25, 25));
+
+        SubjectChoice splitTwo = new SubjectChoice("opt-2-split", List.of(phy, hist), 2, List.of(23, 22));
+        assertThat(allocator.allocations(splitTwo, List.of(phy, hist)))
+                .singleElement().satisfies(counts -> assertThat(counts).containsExactly(23, 23));
+        int[] selectedTwo = allocator.select(splitTwo, List.of(phy, hist), 5);
+        assertThat(selectedTwo[0] + selectedTwo[1]).isEqualTo(45);
+
+        // Chọn 4 môn với 2 môn ít hơn ([13, 13, 12, 12]) và 1 môn ít hơn theo nhóm thiểu số ([13, 13, 13, 12])
+        SubjectChoice fourEvenSplit = new SubjectChoice("opt-4-split",
+                List.of(phy, chem, bio, hist, geo), 4, List.of(13, 13, 12, 12));
+        assertThat(allocator.select(fourEvenSplit, List.of(phy, chem, hist, geo), 0))
+                .hasSize(4);
+        int sumFour = 0;
+        for (int c : allocator.select(fourEvenSplit, List.of(phy, chem, hist, geo), 0)) sumFour += c;
+        assertThat(sumFour).isEqualTo(50);
+
+        SubjectChoice fourMinority = new SubjectChoice("opt-4-min",
+                List.of(phy, chem, bio, hist, geo), 4, List.of(13, 13, 13, 12));
+        // 3 NATURAL + 1 SOCIAL -> nhóm thiểu số (SOCIAL, cỡ 1 == lowCount 1) nhận 12
+        assertThat(allocator.select(fourMinority, List.of(phy, chem, bio, hist), 0))
+                .containsExactly(13, 13, 13, 12);
+
+        // Chênh lệch > 1 câu giữa các lượt vẫn bị từ chối
+        SubjectChoice gapTwo = new SubjectChoice("opt-gap", List.of(phy, hist), 2, List.of(26, 24));
+        assertThatThrownBy(() -> allocator.allocations(gapTwo, List.of(phy, hist)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

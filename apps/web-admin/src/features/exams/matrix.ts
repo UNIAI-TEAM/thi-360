@@ -466,7 +466,7 @@ export type StructureIssue =
   | { code: "PART_DURATION_NOT_POSITIVE"; partId: string }
   | { code: "NO_OPTIONS"; partId: string }
   | { code: "PART_PAPER_COUNT"; partId: string; onPaper: number; required: number }
-  | { code: "PART_CHOOSE_INVALID"; partId: string; choose: number; options: number }
+  | { code: "PART_CHOOSE_INVALID"; partId: string; optionId?: string | null; choose: number; options: number }
   | { code: "SECTIONS_TOTAL"; partId: string; optionId: string | null; expected: number; actual: number }
   | { code: "PART_POINTS"; partId: string; optionId: string | null; expected: number; actual: number }
   | { code: "BLOCKS_TOTAL"; location: SectionLocation; expected: number; actual: number }
@@ -642,6 +642,19 @@ export function validateStructure(
       if (!Number.isInteger(choose) || choose < 1 || choose > part.options.length) {
         issues.push({ code: "PART_CHOOSE_INVALID", partId: part.id, choose, options: part.options.length });
       }
+      for (const option of part.options) {
+        if (option.kind !== "SUBJECT_CHOICE") continue;
+        const chooseSubjects = option.chooseSubjects ?? 0;
+        if (!Number.isInteger(chooseSubjects) || chooseSubjects < 1 || chooseSubjects > option.sections.length) {
+          issues.push({
+            code: "PART_CHOOSE_INVALID",
+            partId: part.id,
+            optionId: option.id,
+            choose: chooseSubjects,
+            options: option.sections.length,
+          });
+        }
+      }
     }
     const expectedPoints = partPoints(part);
     for (const group of choiceGroups(part)) {
@@ -683,7 +696,7 @@ export function validateStructure(
           // Chỉ môn được chọn có cách chia; môn không được chọn hoặc dữ liệu cũ `null` không có gì để đối chiếu.
           if (allocated !== undefined && declared !== null && declared > allocated) {
             if (declared - allocated > 1) {
-              // Máy chủ chỉ bỏ được đúng một câu (`PaperSolver`: "requires exactly one count below the maximum by one").
+              // Máy chủ chỉ bỏ được tối đa một câu mỗi môn (`PaperSolver`: counts below max by at most one).
               issues.push({ code: "SUBJECT_COUNT_EXCEEDS_ALLOCATION", location, declared, allocated });
             } else if (trimGroupCounts(section, allocated).excess > 0) {
               // Không còn câu đơn để bỏ (cả môn là chùm, hoặc nhóm câu đơn rỗng): máy chủ trả `NO_JOINT_SOLUTION`.

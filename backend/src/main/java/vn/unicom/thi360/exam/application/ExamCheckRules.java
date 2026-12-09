@@ -857,7 +857,8 @@ public final class ExamCheckRules {
             total -= drop;
             long natural = pick.sections().stream().filter(section -> "NATURAL".equals(section.choiceGroup())).count();
             long social = pick.sections().stream().filter(section -> "SOCIAL".equals(section.choiceGroup())).count();
-            String trimmedGroup = natural == 0 || social == 0 ? null : natural < social ? "NATURAL" : "SOCIAL";
+            String trimmedGroup = natural > 0 && social > 0 && natural != social && Math.min(natural, social) == drop
+                    ? (natural < social ? "NATURAL" : "SOCIAL") : null;
             List<ExactFraction> singlePoints = pick.sections().stream()
                     .filter(section -> trimmedGroup == null || trimmedGroup.equals(section.choiceGroup()))
                     .map(section -> sections.get(section.sectionId()))
@@ -1049,10 +1050,12 @@ public final class ExamCheckRules {
         List<Integer> counts = option.countsByPick() == null ? List.of() : option.countsByPick();
         int common = part.sections().stream().mapToInt(section -> section.questionCount() == null ? 0 : section.questionCount()).sum();
         int target = (part.questionCount() == null ? 0 : part.questionCount()) - common;
+        long nulls = option.sections().stream().filter(section -> section.choiceGroup() == null).count();
+        boolean mixedNullGroups = nulls > 0 && nulls < option.sections().size();
         boolean invalid = choose < 1 || option.sections().size() < 2
                 || choose > option.sections().size() || option.sections().size() > 8
                 || counts.size() != choose || counts.stream().anyMatch(value -> value == null || value <= 0)
-                || option.sections().stream().anyMatch(section -> section.choiceGroup() == null);
+                || mixedNullGroups;
         // With one selected option it must fill the remainder after the common sections.
         // Multiple selected options are checked together by the path-total rule instead.
         if (!invalid && part.participation() != null
@@ -1060,28 +1063,17 @@ public final class ExamCheckRules {
                 && part.questionCount() != null) {
             invalid = counts.stream().mapToLong(Integer::longValue).sum() != target;
         }
-        if (!invalid) invalid = !allocationsMatch(option, choose, counts);
+        if (!invalid) invalid = !allocationsMatch(counts);
         if (!invalid) return null;
         ObjectNode issue = issue("SUBJECT_CHOICE_COUNTS_INVALID", "STRUCTURE", part, option.id(), null);
         issue.put("required", target); issue.put("available", counts.stream().filter(Objects::nonNull).mapToInt(Integer::intValue).sum());
         return issue;
     }
 
-    private static boolean allocationsMatch(ExamPartOption option, int choose, List<Integer> counts) {
-        int natural = (int) option.sections().stream().filter(section -> section.choiceGroup().name().equals("NATURAL")).count();
-        int social = option.sections().size() - natural;
+    private static boolean allocationsMatch(List<Integer> counts) {
         int high = counts.stream().mapToInt(Integer::intValue).max().orElseThrow();
         int low = counts.stream().mapToInt(Integer::intValue).min().orElseThrow();
-        List<Integer> expected = counts.stream().sorted().toList();
-        for (int n = Math.max(0, choose - social); n <= Math.min(choose, natural); n++) {
-            int s = choose - n;
-            if (n > 0 && s > 0 && (n == s || choose != 3)) return false;
-            int lows = n == 0 || s == 0 ? 1 : Math.min(n, s);
-            List<Integer> actual = new ArrayList<>(choose);
-            for (int i = 0; i < choose; i++) actual.add(i < lows ? low : high);
-            if (!actual.stream().sorted().toList().equals(expected)) return false;
-        }
-        return true;
+        return high - low <= 1;
     }
 
     private void checkAnswerQuotas(List<ObjectNode> found, SectionContext context, AnswerQuotas quotas) {

@@ -124,6 +124,28 @@ class ExamStructureFieldPassThroughTest {
     }
 
     @Test
+    void previewTargetFollowsEditedSubjectChoiceCountsByPick() {
+        ExamSection ly = new ExamSection("s-ly", "LY", 23, null, null, null,
+                vn.unicom.thi360.exam.domain.ChoiceGroup.NATURAL, List.of());
+        ExamSection su = new ExamSection("s-su", "SU", 23, null, null, null,
+                vn.unicom.thi360.exam.domain.ChoiceGroup.SOCIAL, List.of());
+        ExamPartOption choice = new ExamPartOption("opt-sci", OptionKind.SUBJECT_CHOICE, "SCIENCE", "Khoa học",
+                2, List.of(23, 22), List.of(ly, su), List.of(), null);
+        ExamPart part = new ExamPart("p3", 3, "Phần 3", 60, 45, 45, 45,
+                new vn.unicom.thi360.exam.domain.PartParticipation(vn.unicom.thi360.exam.domain.ParticipationMode.CHOICE, 1),
+                new BigDecimal("45"), List.of(), List.of(choice));
+        ExamStructureDocument doc = new ExamStructureDocument(List.of(part));
+
+        var fullTarget = PreviewSectionTarget.select(doc, "s-ly", 23);
+        assertThat(fullTarget.document().parts().getFirst().questionCount()).isEqualTo(23);
+        assertThat(fullTarget.trim()).isFalse();
+
+        var trimmedTarget = PreviewSectionTarget.select(doc, "s-ly", 22);
+        assertThat(trimmedTarget.document().parts().getFirst().questionCount()).isEqualTo(23);
+        assertThat(trimmedTarget.trim()).isTrue();
+    }
+
+    @Test
     void falseMixBlocksNormalizesToNullAndIsOmittedFromJson() {
         ExamSection unmixed = new ExamSection("s-off", "TOAN", 5, null, null, null, null, List.of(), List.of(),
                 null, null, null, false);

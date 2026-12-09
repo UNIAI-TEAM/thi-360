@@ -294,7 +294,8 @@ final class ExamCheckPathPresenter {
                 totalQuestions -= drop;
                 long natural = pick.sections().stream().filter(section -> "NATURAL".equals(section.choiceGroup())).count();
                 long social = pick.sections().stream().filter(section -> "SOCIAL".equals(section.choiceGroup())).count();
-                String trimmedGroup = natural == 0 || social == 0 ? null : natural < social ? "NATURAL" : "SOCIAL";
+                String trimmedGroup = natural > 0 && social > 0 && natural != social && Math.min(natural, social) == drop
+                        ? (natural < social ? "NATURAL" : "SOCIAL") : null;
                 List<ExactFraction> singlePoints = pick.sections().stream()
                         .filter(section -> trimmedGroup == null || trimmedGroup.equals(section.choiceGroup()))
                         .map(section -> sections.get(section.sectionId())).filter(Objects::nonNull)

@@ -316,7 +316,7 @@ describe("TSA AC-5 / TSA AC 47: giữ nguyên toàn bộ trường B1 qua tải 
     expect(customSection.blocks?.map((block) => block.questionPercent)).toEqual([50, 27.5, 17.5, 5]);
   });
 
-  it("GET /exam-kinds trả structureRules của TSA; khi cả 5 môn TSA dùng ma trận như HSA thì useExamKindRules không gọi thừa ở mọi kỳ", async () => {
+  it("GET /exam-kinds trả structureRules của TSA; useExamKindRules chỉ gọi cho TSA và không gọi thừa cho các kỳ khác", async () => {
     const { server } = boot({ kind: "QDA", parts: qdaParts() });
     server.on("GET", EXAM_KINDS_PATH, { status: 200, body: examKindsWire() });
 
@@ -341,7 +341,7 @@ describe("TSA AC-5 / TSA AC 47: giữ nguyên toàn bộ trường B1 qua tải 
     structureView.unmount();
 
     renderWithProviders(<KindRulesProbe kind="TSA" />);
-    expect(screen.getByTestId("kind-rules")).toHaveTextContent("null");
-    expect(server.calls("GET", EXAM_KINDS_PATH)).toHaveLength(callsBeforeOther);
+    await waitFor(() => expect(screen.getByTestId("kind-rules")).toHaveTextContent("SINGLE_CHOICE"));
+    expect(server.calls("GET", EXAM_KINDS_PATH)).toHaveLength(callsBeforeOther + 1);
   });
 });

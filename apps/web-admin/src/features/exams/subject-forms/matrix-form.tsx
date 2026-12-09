@@ -55,6 +55,7 @@ export function MatrixForm(props: SubjectFormRendererProps) {
     template = null,
     templates,
     baselineParts,
+    rules = null,
     onTarget,
     targetControl,
   } = props;
@@ -115,13 +116,14 @@ export function MatrixForm(props: SubjectFormRendererProps) {
     raw,
     topicError,
     defaultSnapshot,
+    rules,
   };
   const kindSlot = kindSlots[kindCode];
   const slotOptions = kindSlot ? (typeof kindSlot.options === "function" ? kindSlot.options(section) : kindSlot.options) : {};
   const beforeStructure = slotOptions.placement === "before-structure";
   const editableTarget =
     targetControl ??
-    (onTarget && option === null && !part.codeSource && section.questionCount !== null ? (
+    (onTarget && !part.codeSource && total !== null ? (
       <SubjectTargetField sectionId={section.id} value={total} rawInputs={rawInputs} onChange={onTarget} />
     ) : undefined);
 

@@ -9,7 +9,6 @@ import {
   ConfirmDialog,
   focusRing,
   IconButton,
-  Input,
   Label,
   ListCard,
   StatusChip,
@@ -17,19 +16,16 @@ import {
 } from "@thi360/ui";
 import { CircleMinus, Pencil, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import Link from "next/link";
 import { type ReactNode, useId, useState } from "react";
-import { examTabHref } from "../editor-tabs";
 import { countOf, sum, type StructureIssue } from "../matrix";
 import type { ExamPart, ExamPartOption } from "../types";
+import { BlockNumberInput } from "./block-number-input";
 import { BranchDialog } from "./exam-structure-branch-dialog";
 import { ENGLISH_CODE, firstBlockId, optionQuestionCount } from "./exam-structure-draft";
 import type { StructureNames } from "./exam-structure-issues";
-import { LOCKED_FIELD } from "./locked-field";
 
 export interface PartOptionsProps {
   part: ExamPart;
-  examId: string;
   names: StructureNames;
   issues: readonly StructureIssue[];
   /** Hiện ô bật nhánh Tiếng Anh (HSA); kỳ thi có lựa chọn gắn sẵn trong mẫu (THPTQG) thì không. */
@@ -41,6 +37,7 @@ export interface PartOptionsProps {
   onConfirm: (optionId: string) => void;
   onRemove: (optionId: string) => void;
   onEditBlocks: (blockId: string) => void;
+  onSectionCount?: (sectionId: string, count: number) => void;
 }
 
 function optionIssueCount(issues: readonly StructureIssue[], optionId: string): number {
@@ -53,7 +50,6 @@ function optionIssueCount(issues: readonly StructureIssue[], optionId: string): 
 
 export function PartOptions({
   part,
-  examId,
   names,
   issues,
   showEnglish,
@@ -63,6 +59,7 @@ export function PartOptions({
   onConfirm,
   onRemove,
   onEditBlocks,
+  onSectionCount,
 }: PartOptionsProps) {
   const t = useTranslations("exams.combinations");
   const headingId = useId();
@@ -72,10 +69,12 @@ export function PartOptions({
   const [removing, setRemoving] = useState<ExamPartOption | null>(null);
 
   const english = part.options.find((option) => option.kind === "SUBJECT" && option.code === ENGLISH_CODE);
+  const otherSubjects = part.options.filter((option) => option.kind === "SUBJECT" && option !== english);
   const branches = part.options.filter((option) => option.kind === "BRANCH");
   const commonCount = sum(part.sections.map(countOf));
   const branchMode = branches.length > 0 || part.sections.length > 0;
-  const label = (option: ExamPartOption) => (option.kind === "BRANCH" ? (option.name ?? option.code) : option.code);
+  const label = (option: ExamPartOption) =>
+    option.kind === "BRANCH" ? (option.name ?? option.code) : option.kind === "SUBJECT" ? (option.name ?? names.subject(option.code)) : option.code;
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-4">
@@ -104,7 +103,7 @@ export function PartOptions({
               <p id={englishHintId} className="text-caption text-text-muted">
                 {english
                   ? t("englishHint", {
-                      count: optionQuestionCount(part),
+                      count: sum(english.sections.map(countOf)),
                       blocks: sum(english.sections.map((section) => section.blocks.length)),
                     })
                   : t("englishOff")}
@@ -112,13 +111,56 @@ export function PartOptions({
             </div>
           </div>
           {english && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {english.sections.map((section) => (
+                <BlockNumberInput
+                  key={section.id}
+                  className="h-8 w-16 px-2"
+                  value={section.questionCount ?? 0}
+                  min={1}
+                  aria-label={t("subjectCountAria", { code: names.subject(ENGLISH_CODE), subject: names.subject(section.subjectCode) })}
+                  onValueChange={(count) => onSectionCount?.(section.id, count)}
+                />
+              ))}
               <OptionStatus option={english} issues={issues} onConfirm={onConfirm} label={names.subject(ENGLISH_CODE)} />
               <EditBlocksButton option={english} part={part} label={names.subject(ENGLISH_CODE)} onEditBlocks={onEditBlocks} />
             </div>
           )}
         </div>
       )}
+
+      {otherSubjects.map((option) => {
+        const optionName = label(option);
+        return (
+          <div key={option.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-3">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-body font-medium text-text">{optionName}</span>
+              <p className="text-caption text-text-muted">
+                {t("englishHint", {
+                  count: sum(option.sections.map(countOf)),
+                  blocks: sum(option.sections.map((section) => section.blocks.length)),
+                })}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {option.sections.map((section) => (
+                <label key={section.id} className="flex items-center gap-2 rounded-md border border-border py-1 pr-1 pl-2.5 text-label">
+                  <span className="whitespace-nowrap text-text">{names.subject(section.subjectCode)}</span>
+                  <BlockNumberInput
+                    className="h-8 w-16 px-2"
+                    value={section.questionCount ?? 0}
+                    min={1}
+                    aria-label={t("subjectCountAria", { code: optionName, subject: names.subject(section.subjectCode) })}
+                    onValueChange={(count) => onSectionCount?.(section.id, count)}
+                  />
+                </label>
+              ))}
+              <OptionStatus option={option} issues={issues} onConfirm={onConfirm} label={optionName} />
+              <EditBlocksButton option={option} part={part} label={optionName} onEditBlocks={onEditBlocks} />
+            </div>
+          </div>
+        );
+      })}
 
       {branchMode && (
         <OptionGroup
@@ -139,8 +181,8 @@ export function PartOptions({
           }
           onConfirm={onConfirm}
           onRemove={setRemoving}
-          examId={examId}
           onEditBlocks={onEditBlocks}
+          onSectionCount={onSectionCount}
           names={names}
         />
       )}
@@ -243,7 +285,6 @@ function OptionGroup({
   empty,
   options,
   part,
-  examId,
   commonCount,
   issues,
   names,
@@ -253,13 +294,13 @@ function OptionGroup({
   onConfirm,
   onRemove,
   onEditBlocks,
+  onSectionCount,
 }: {
   title: string;
   caption: string;
   empty: string;
   options: readonly ExamPartOption[];
   part: ExamPart;
-  examId: string;
   commonCount: number;
   issues: readonly StructureIssue[];
   names: StructureNames;
@@ -269,9 +310,9 @@ function OptionGroup({
   onConfirm: (optionId: string) => void;
   onRemove: (option: ExamPartOption) => void;
   onEditBlocks: (blockId: string) => void;
+  onSectionCount?: (sectionId: string, count: number) => void;
 }) {
   const t = useTranslations("exams.combinations");
-  const tSummary = useTranslations("exams.structure.summary");
   const [cardsRef, cardMode] = useCardMode<HTMLDivElement>(true, 640);
 
   const subjectInputs = (option: ExamPartOption) => (
@@ -281,12 +322,12 @@ function OptionGroup({
         return (
           <label key={section.id} className="flex items-center gap-2 rounded-md border border-border py-1 pr-1 pl-2.5 text-label">
             <span className="whitespace-nowrap text-text">{t("subjectPosition", { position: index + 1, subject })}</span>
-            <Input
-              className={cn("h-8 w-14 px-2 tabular-nums", LOCKED_FIELD)}
-              value={String(section.questionCount ?? 0)}
-              readOnly
-              aria-readonly="true"
+            <BlockNumberInput
+              className="h-8 w-16 px-2"
+              value={section.questionCount ?? 0}
+              min={1}
               aria-label={t("subjectCountAria", { code: label(option), subject })}
+              onValueChange={(count) => onSectionCount?.(section.id, count)}
             />
           </label>
         );
@@ -321,12 +362,7 @@ function OptionGroup({
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="text-label font-semibold text-text">{title}</h4>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button asChild variant="link" size="sm">
-            <Link href={examTabHref(examId, "general")}>{tSummary("editOverview")}</Link>
-          </Button>
-          {actions}
-        </div>
+        <div className="flex flex-wrap items-center gap-2">{actions}</div>
       </div>
       <div ref={cardsRef}>
         {options.length === 0 ? (

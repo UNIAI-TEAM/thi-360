@@ -479,7 +479,7 @@ export function ruleFormIssues(form: MapidRuleForm, section: ExamSection): RuleI
     if (form.entry === "PERCENT") {
       if (form.percent < 0 || form.percent > 100) issues.push("PERCENT_RANGE");
       else if (!groupGone && units === null) {
-        // Môn tự chọn (HSA Khoa học): số câu theo `countsByPick`, người dùng không nhập được ở môn nên chỉ còn nhập theo số câu (R1-F10).
+        // Bản nháp cũ của môn tự chọn chưa ghi số câu cụ thể (`questionCount === null`): chưa có mẫu số để quy đổi theo % nên chỉ nhập theo số câu.
         issues.push(section.questionCount === null && section.choiceGroup !== null ? "PERCENT_POOL" : "PERCENT_DENOMINATOR_UNKNOWN");
       } else if (units !== null) {
         resolvedCount = countFromPercent(form.percent, units);

@@ -26,6 +26,7 @@ import { LOCKED_FIELD } from "../components/locked-field";
 import { ScrollableTable } from "../components/scrollable-table";
 import { isFlexibleSet } from "../matrix";
 import { configuredCount, configuredSets } from "../row-counts";
+import { allowedMatrixBlockTypes } from "../structure-rules";
 import type { QuestionBlock } from "../types";
 import type { MatrixBlockProps } from "./matrix-block-props";
 import { MATRIX_FIELDS, MATRIX_ISSUE_CODES, matrixBlockingIssues } from "./matrix-blocking";
@@ -261,7 +262,7 @@ export function MatrixStructureBlock({
   renderRoleFooter,
   ...props
 }: MatrixBlockProps & { compact?: boolean; renderRoleFooter?: (block: QuestionBlock) => ReactNode }) {
-  const { section, entry, kindCode, total, reference, raw, onChange, defaultSnapshot = null } = props;
+  const { section, entry, kindCode, total, reference, raw, onChange, defaultSnapshot = null, rules = null } = props;
   const locale = useLocale();
   const t = useTranslations("exams.subjectForm.matrix.structure");
   const tErrors = useTranslations("exams.subjectForm.matrix.errors");
@@ -292,15 +293,20 @@ export function MatrixStructureBlock({
     return names;
   }, [reference.questionTypes, t]);
 
+  const allowedFormats = useMemo(() => {
+    const allowed = new Set(allowedMatrixBlockTypes(rules));
+    return MATRIX_FORMAT_ORDER.filter((code) => allowed.has(code));
+  }, [rules]);
+
   const selectOptions = useMemo(
     () =>
-      MATRIX_FORMAT_ORDER.map((code) => ({
+      allowedFormats.map((code) => ({
         value: code,
         label: formatLabel(code),
         textValue: formatLabel(code),
       })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [locale, reference.questionTypes, t],
+    [allowedFormats, locale, reference.questionTypes, t],
   );
 
   const errorOf = (field: string): string | undefined => {
@@ -543,7 +549,7 @@ export function MatrixStructureBlock({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" aria-label={t("addMenuLabel")} className="w-80 max-w-[calc(100vw-2rem)]">
-              {MATRIX_FORMAT_ORDER.map((code) => (
+              {allowedFormats.map((code) => (
                 <DropdownMenuItem
                   key={code}
                   onSelect={() => handleAddRow(code)}
@@ -675,7 +681,11 @@ export function MatrixStructureBlock({
                   <td className="px-3 py-2.5 align-top">
                     <Select
                       value={effectiveType}
-                      options={selectOptions}
+                      options={
+                        allowedFormats.includes(effectiveType)
+                          ? selectOptions
+                          : [...selectOptions, { value: effectiveType, label: formatLabel(effectiveType), textValue: formatLabel(effectiveType) }]
+                      }
                       aria-label={t("rowTypeAria", { name: displayName })}
                       onValueChange={(value) => handleChangeType(block, value as QuestionType)}
                       className="min-h-9 py-1"
