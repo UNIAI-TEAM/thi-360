@@ -200,7 +200,7 @@
       "passwordSameAsUsername": "Password must not match the username.",
       "passwordWeak": "Password does not meet all the requirements.",
       "submit": "Register",
-      "termsLabel": "I have read and agree to the <terms>General Transaction Terms</terms> and <privacy>Information Privacy Policy</privacy> of Thi360.",
+      "termsLabel": "I have read and agree to the <terms>General Transaction Terms</terms> and <privacy>Information Privacy Policy</privacy> of thi360.vn.",
       "termsRequired": "You must agree to the General Transaction Terms and Information Privacy Policy to register.",
       "title": "Register",
       "usernameHint": "4–30 characters: unaccented letters, digits and . @ _ -; starts with a letter or digit. Not case-sensitive.",

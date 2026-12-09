@@ -111,7 +111,7 @@ class RegisterLegalLinksTest {
         // Verify consent text has exact Vietnamese sentence and exposes two LinkAnnotation.Clickable links for TalkBack.
         val consentNode = composeRule.onNodeWithTag(RegisterTestTags.TERMS_CONSENT_TEXT).performScrollTo()
         consentNode.assertTextContains(
-            "Tôi đã đọc và đồng ý với Điều kiện giao dịch chung và Chính sách bảo mật thông tin của Thi360.",
+            "Tôi đã đọc và đồng ý với Điều kiện giao dịch chung và Chính sách bảo mật thông tin của thi360.vn.",
         )
         val annotatedTexts = consentNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text).orEmpty()
         assertTrue(annotatedTexts.isNotEmpty())

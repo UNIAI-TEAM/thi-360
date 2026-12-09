@@ -34,7 +34,7 @@
     <string name="register_password_same_as_username">Password must not match the username.</string>
     <string name="register_password_show">Show password</string>
     <string name="register_password_hide">Hide password</string>
-    <string name="register_terms_label">I have read and agree to the &lt;terms&gt;General Transaction Terms&lt;/terms&gt; and &lt;privacy&gt;Information Privacy Policy&lt;/privacy&gt; of Thi360.</string>
+    <string name="register_terms_label">I have read and agree to the &lt;terms&gt;General Transaction Terms&lt;/terms&gt; and &lt;privacy&gt;Information Privacy Policy&lt;/privacy&gt; of thi360.vn.</string>
     <string name="register_terms_required">You must agree to the General Transaction Terms and Information Privacy Policy to register.</string>
     <string name="register_submit">Register</string>
     <string name="register_have_account">Already have an account?</string>

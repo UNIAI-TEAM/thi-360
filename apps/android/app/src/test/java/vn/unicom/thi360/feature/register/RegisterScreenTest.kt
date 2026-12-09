@@ -140,7 +140,7 @@ class RegisterScreenTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains(
-                "Tôi đã đọc và đồng ý với Điều kiện giao dịch chung và Chính sách bảo mật thông tin của Thi360.",
+                "Tôi đã đọc và đồng ý với Điều kiện giao dịch chung và Chính sách bảo mật thông tin của thi360.vn.",
             )
     }
 

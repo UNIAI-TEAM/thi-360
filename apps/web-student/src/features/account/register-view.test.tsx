@@ -308,7 +308,7 @@ describe("RegisterView (2-step OTP)", () => {
 
     const checkboxLabel = termsLink.closest("label");
     expect(checkboxLabel).toHaveTextContent(
-      "Tôi đã đọc và đồng ý với Điều kiện giao dịch chung và Chính sách bảo mật thông tin của Thi360.",
+      "Tôi đã đọc và đồng ý với Điều kiện giao dịch chung và Chính sách bảo mật thông tin của thi360.vn.",
     );
     expect(screen.queryByRole("button", { name: "Xem Điều khoản sử dụng" })).not.toBeInTheDocument();
     expect(container.textContent).not.toContain("NỘI DUNG ĐIỀU KHOẢN SỬ DỤNG");
