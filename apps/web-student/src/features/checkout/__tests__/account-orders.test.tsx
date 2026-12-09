@@ -102,7 +102,7 @@ describe("AC-25: đơn bộ đề có examId trống", () => {
       ],
       payments: [],
       history: [],
-    } as unknown as OrderDetail;
+    };
 
     renderWithProviders(
       <OrderDetailView

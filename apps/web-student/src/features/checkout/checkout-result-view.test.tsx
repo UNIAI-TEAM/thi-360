@@ -46,7 +46,7 @@ function makeOrder(overrides: Partial<OrderDetail> = {}): OrderDetail {
     payments: [],
     history: [],
     ...overrides,
-  } as unknown as OrderDetail;
+  };
 }
 
 describe("CheckoutResultView", () => {

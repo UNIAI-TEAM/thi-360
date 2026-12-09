@@ -50,11 +50,7 @@ const BUNDLE_PRODUCT: ProductDetail = {
   versionNo: 2,
   questionCount: { min: 96, max: 96 },
   durationMinutes: { min: 210, max: 210 },
-  benefits: {
-    aiExplanation: true,
-    strengthWeakness: true,
-    note: "Ưu tiên AI cho cả 3 môn",
-  } as unknown as ProductDetail["benefits"],
+  benefits: { aiExplanation: true, strengthWeakness: true, note: "Ưu tiên AI cho cả 3 môn" },
   choices: [],
   omittedEssayGroups: [],
   parts: [],
@@ -71,10 +67,7 @@ const BUNDLE_PRODUCT: ProductDetail = {
       durationMinutes: { min: 90, max: 90 },
       maxPoints: { min: 10, max: 10 },
       attemptsGranted: 2,
-      benefits: {
-        aiExplanation: true,
-        strengthWeakness: true,
-      } as unknown as ProductDetail["benefits"],
+      benefits: { aiExplanation: true, strengthWeakness: true },
       versionNo: 1,
     },
     {
@@ -88,10 +81,7 @@ const BUNDLE_PRODUCT: ProductDetail = {
       durationMinutes: { min: 60, max: 60 },
       maxPoints: { min: 10, max: 10 },
       attemptsGranted: 2,
-      benefits: {
-        aiExplanation: true,
-        strengthWeakness: true,
-      } as unknown as ProductDetail["benefits"],
+      benefits: { aiExplanation: true, strengthWeakness: true },
       versionNo: 1,
     },
   ],
@@ -162,7 +152,7 @@ describe("Bundle CheckoutView (AC-13)", () => {
         items: [],
         payments: [],
         history: [],
-      } as unknown as CreateOrderResponse["order"],
+      },
       paymentUrl: "http://localhost:8080/mock-vnpay?vnp_TxnRef=DH261121BND",
     } satisfies CreateOrderResponse);
     const navigate = vi.fn();

@@ -60,11 +60,7 @@ function makeProduct(overrides: Partial<ProductDetail> = {}): ProductDetail {
     versionNo: 2,
     questionCount: { min: 150, max: 150 },
     durationMinutes: { min: 195, max: 195 },
-    benefits: {
-      aiExplanation: true,
-      strengthWeakness: true,
-      note: "Ghi chú từ đề",
-    } as unknown as ProductDetail["benefits"],
+    benefits: { aiExplanation: true, strengthWeakness: true, note: "Ghi chú từ đề" },
     choices: [],
     omittedEssayGroups: [],
     parts: [],
@@ -124,7 +120,7 @@ function makeOrderDetail(overrides: Partial<OrderDetail> = {}): OrderDetail {
     payments: [],
     history: [],
     ...overrides,
-  } as unknown as OrderDetail;
+  };
 }
 
 describe("CheckoutView", () => {

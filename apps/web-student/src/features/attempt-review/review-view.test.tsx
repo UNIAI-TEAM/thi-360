@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { onlineManager, QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -17,9 +19,6 @@ const ATTEMPT_UUID_404 = "22222222-2222-4222-8222-222222222404";
 const ATTEMPT_UUID_FULL = "22222222-2222-4222-8222-222222222206";
 const ATTEMPT_UUID_PENDING = "22222222-2222-4222-8222-222222222207";
 const ATTEMPT_UUID_EN = "22222222-2222-4222-8222-222222222208";
-const ATTEMPT_UUID_LEGACY_SCORED = "22222222-2222-4222-8222-222222222212";
-const ATTEMPT_UUID_LEGACY_PENDING = "22222222-2222-4222-8222-222222222213";
-const ATTEMPT_UUID_LEGACY_REGRADING = "22222222-2222-4222-8222-222222222214";
 
 const navMocks = vi.hoisted(() => ({
   search: "",
@@ -591,151 +590,74 @@ describe("AttemptReviewView · AC-10..AC-12, AC-17, AC-23", () => {
     fullSolutionView.unmount();
   });
 
-  it("UNI-3121 AC-1 (R-13, AC73): ba trạng thái lượt cũ (SCORED, PENDING_REVIEW lần đầu, PENDING_REVIEW chấm lại) hiện đáp án, lời giải, ảnh lời giải và ẩn câu chờ chấm đúng bảng R-13", async () => {
-    const mcAssetSrc = `/api/v1/me/attempts/${ATTEMPT_UUID_LEGACY_SCORED}/solution-assets/mc-sol-1`;
-    const essayAssetSrc = `/api/v1/me/attempts/${ATTEMPT_UUID_LEGACY_SCORED}/solution-assets/essay-sol-1`;
+  it("UNI-3121 AC-1 (R-13, AC73): ba fixture lượt cũ thật của T1 (SCORED, PENDING_REVIEW lần đầu, PENDING_REVIEW chấm lại) hiện đáp án, lời giải, ảnh lời giải và ẩn câu chờ chấm đúng bảng R-13", async () => {
+    const dir = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+    const contractsApiDir = path.resolve(dir, "../../../../../contracts/mobile/api");
+    const loadT1ReviewFixture = (fileName: string): AttemptReviewResponse =>
+      JSON.parse(readFileSync(path.join(contractsApiDir, fileName), "utf8")) as AttemptReviewResponse;
 
-    const mcItem = {
-      itemId: "leg-mc-1",
-      partId: "p1",
-      partCode: "P1",
-      ord: 1,
-      displayNo: 1,
-      questionType: "SINGLE_CHOICE" as const,
-      content: "<p>Câu trắc nghiệm lượt cũ</p>",
-      pointsMax: 1,
-      earnedPoints: 1,
-      outcome: "CORRECT" as const,
-      body: { options: [{ id: "o1", content: "<p>14</p>" }, { id: "o2", content: "<p>17</p>" }] },
-      studentAnswer: { type: "SINGLE_CHOICE" as const, optionId: "o1" },
-      expectedAnswer: { expectedOptionIds: ["o1"] },
-      solution: `<p>Lời giải trắc nghiệm lượt cũ</p><img src="${mcAssetSrc}" alt="Ảnh lời giải trắc nghiệm" />`,
-    };
+    const scoredFixture = loadT1ReviewFixture("attempts-review-200-legacy-score-scored.json");
+    const pendingFixture = loadT1ReviewFixture("attempts-review-200-legacy-score-pending-review.json");
+    const regradingFixture = loadT1ReviewFixture("attempts-review-200-legacy-score-regrading.json");
 
-    const gradedEssayItem = {
-      itemId: "leg-essay-1",
-      partId: "p1",
-      partCode: "P1",
-      ord: 2,
-      displayNo: 2,
-      questionType: "ESSAY" as const,
-      content: "<p>Câu tự luận lượt cũ</p>",
-      pointsMax: 5,
-      earnedPoints: 4,
-      outcome: "PARTIAL" as const,
-      body: { wordLimit: 300 },
-      studentAnswer: { type: "ESSAY" as const, html: "<p>Bài làm tự luận</p>", wordCount: 4 },
-      gradingDetail: { wordCount: 4 },
-      solution: `<p>Lời giải tự luận lượt cũ</p><img src="${essayAssetSrc}" alt="Ảnh lời giải tự luận" />`,
-      essayFeedback: {
-        points: 4,
-        comment: "Nhận xét tự luận đã chấm",
-        criteria: [{ id: "Bố cục", points: 2, comment: "Rõ ràng" }],
-      },
-    };
-
-    const pendingEssayItem = {
-      itemId: "leg-essay-1",
-      partId: "p1",
-      partCode: "P1",
-      ord: 2,
-      displayNo: 2,
-      questionType: "ESSAY" as const,
-      content: "<p>Câu tự luận lượt cũ</p>",
-      pointsMax: 5,
-      outcome: "PENDING_REVIEW" as const,
-      body: { wordLimit: 300 },
-      studentAnswer: { type: "ESSAY" as const, html: "<p>Bài làm tự luận</p>", wordCount: 4 },
-      solution: `<p>Lời giải tự luận lượt cũ</p><img src="${essayAssetSrc}" alt="Ảnh lời giải tự luận" />`,
-    };
-
-    const secondGradedEssayItem = {
-      itemId: "leg-essay-2",
-      partId: "p1",
-      partCode: "P1",
-      ord: 3,
-      displayNo: 3,
-      questionType: "ESSAY" as const,
-      content: "<p>Câu tự luận khác đã chấm</p>",
-      pointsMax: 3,
-      earnedPoints: 3,
-      outcome: "CORRECT" as const,
-      body: { wordLimit: 200 },
-      studentAnswer: { type: "ESSAY" as const, html: "<p>Đoạn nghị luận ngắn</p>", wordCount: 4 },
-      gradingDetail: { wordCount: 4 },
-      solution: "<p>Lời giải tự luận thứ hai</p>",
-      essayFeedback: {
-        points: 3,
-        comment: "Nhận xét tự luận thứ hai đã chấm",
-        criteria: [{ id: "Lập luận", points: 3, comment: "Chặt chẽ" }],
-      },
-    };
-
-    // 1. SCORED: cả câu trắc nghiệm và câu tự luận đều hiện đáp án, lời giải, ảnh lời giải, nhận xét
+    // 1. SCORED: cả câu trắc nghiệm và câu tự luận đều hiện đáp án, lời giải, cả 2 ảnh lời giải và nhận xét
     const scoredView = renderWithProviders(
       <AttemptReviewView
-        attemptId={ATTEMPT_UUID_LEGACY_SCORED}
+        attemptId={scoredFixture.attemptId!}
         loadCurrentSession={async () => STUDENT_SESSION}
-        loadReview={async () => ({
-          attemptId: ATTEMPT_UUID_LEGACY_SCORED,
-          state: "SCORED",
-          selectedPartCode: "P1",
-          parts: [{ partId: "p1", partCode: "P1", partName: "Phần 1", ord: 1, score: 5, maxScore: 6, state: "CLOSED" }],
-          items: [mcItem, gradedEssayItem],
-        })}
+        loadReview={async () => scoredFixture}
       />,
     );
-    expect(await screen.findByText("Lời giải trắc nghiệm lượt cũ")).toBeInTheDocument();
-    expect(screen.getByAltText("Ảnh lời giải trắc nghiệm")).toHaveAttribute("src", mcAssetSrc);
-    expect(screen.getByText("Lời giải tự luận lượt cũ")).toBeInTheDocument();
-    expect(screen.getByAltText("Ảnh lời giải tự luận")).toHaveAttribute("src", essayAssetSrc);
+    expect(await screen.findByText("Câu hỏi R13-Q-MCQ")).toBeInTheDocument();
+    expect(screen.getByText("Tự luận R13-Q-ESSAY-G")).toBeInTheDocument();
+    expect(screen.getByText(/Lời giải trắc nghiệm/)).toBeInTheDocument();
+    expect(screen.getByText(/Lời giải tự luận đã chấm/)).toBeInTheDocument();
     expect(screen.getByText("Nhận xét tự luận đã chấm")).toBeInTheDocument();
-    expect(screen.getByText("Điểm từng tiêu chí")).toBeInTheDocument();
+    const scoredImgs = [...document.querySelectorAll('img[src*="/solution-assets/"]')].map((n) => n.getAttribute("src"));
+    expect(scoredImgs).toEqual([
+      `/api/v1/me/attempts/${scoredFixture.attemptId}/solution-assets/01960000-0001-7000-8000-000000000301`,
+      `/api/v1/me/attempts/${scoredFixture.attemptId}/solution-assets/01960000-0001-7000-8000-000000000302`,
+    ]);
     scoredView.unmount();
 
-    // 2. PENDING_REVIEW lần đầu: câu trắc nghiệm hiện lời giải + ảnh; câu tự luận chờ chấm bị lọc hoàn toàn
+    // 2. PENDING_REVIEW lần đầu: câu trắc nghiệm hiện lời giải + ảnh; câu tự luận chờ chấm không có trong giao diện
     const pendingFirstView = renderWithProviders(
       <AttemptReviewView
-        attemptId={ATTEMPT_UUID_LEGACY_PENDING}
+        attemptId={pendingFixture.attemptId!}
         loadCurrentSession={async () => STUDENT_SESSION}
-        loadReview={async () => ({
-          attemptId: ATTEMPT_UUID_LEGACY_PENDING,
-          state: "PENDING_REVIEW",
-          selectedPartCode: "P1",
-          parts: [{ partId: "p1", partCode: "P1", partName: "Phần 1", ord: 1, state: "CLOSED" }],
-          items: [mcItem, pendingEssayItem],
-        })}
+        loadReview={async () => pendingFixture}
       />,
     );
-    expect(await screen.findByText("Lời giải trắc nghiệm lượt cũ")).toBeInTheDocument();
-    expect(screen.getByAltText("Ảnh lời giải trắc nghiệm")).toHaveAttribute("src", mcAssetSrc);
+    expect(await screen.findByText("Câu hỏi R13-Q-MCQ")).toBeInTheDocument();
+    expect(screen.getByText(/Lời giải trắc nghiệm/)).toBeInTheDocument();
     expect(screen.getByText(/còn câu tự luận đang chờ chấm/)).toBeInTheDocument();
-    expect(screen.queryByText("Câu tự luận lượt cũ")).not.toBeInTheDocument();
-    expect(screen.queryByText("Lời giải tự luận lượt cũ")).not.toBeInTheDocument();
-    expect(screen.queryByAltText("Ảnh lời giải tự luận")).not.toBeInTheDocument();
+    expect(screen.queryByText("Tự luận R13-Q-ESSAY-G")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Lời giải tự luận đã chấm/)).not.toBeInTheDocument();
+    const pendingImgs = [...document.querySelectorAll('img[src*="/solution-assets/"]')].map((n) => n.getAttribute("src"));
+    expect(pendingImgs).toEqual([
+      `/api/v1/me/attempts/${pendingFixture.attemptId}/solution-assets/01960000-0001-7000-8000-000000000301`,
+    ]);
     pendingFirstView.unmount();
 
-    // 3. PENDING_REVIEW khi chấm lại: câu tự luận mở lại chấm bị lọc; câu trắc nghiệm và tự luận đã chấm khác vẫn hiện đầy đủ lời giải & nhận xét
+    // 3. PENDING_REVIEW khi chấm lại: giữ trắc nghiệm + tự luận đã chấm kèm ảnh và nhận xét; câu mở lại chấm vắng mặt
     const regradingView = renderWithProviders(
       <AttemptReviewView
-        attemptId={ATTEMPT_UUID_LEGACY_REGRADING}
+        attemptId={regradingFixture.attemptId!}
         loadCurrentSession={async () => STUDENT_SESSION}
-        loadReview={async () => ({
-          attemptId: ATTEMPT_UUID_LEGACY_REGRADING,
-          state: "PENDING_REVIEW",
-          selectedPartCode: "P1",
-          parts: [{ partId: "p1", partCode: "P1", partName: "Phần 1", ord: 1, state: "CLOSED" }],
-          items: [mcItem, pendingEssayItem, secondGradedEssayItem],
-        })}
+        loadReview={async () => regradingFixture}
       />,
     );
-    expect(await screen.findByText("Lời giải trắc nghiệm lượt cũ")).toBeInTheDocument();
-    expect(screen.getByAltText("Ảnh lời giải trắc nghiệm")).toHaveAttribute("src", mcAssetSrc);
-    expect(screen.getByText("Lời giải tự luận thứ hai")).toBeInTheDocument();
-    expect(screen.getByText("Nhận xét tự luận thứ hai đã chấm")).toBeInTheDocument();
-    expect(screen.queryByText("Câu tự luận lượt cũ")).not.toBeInTheDocument();
-    expect(screen.queryByText("Lời giải tự luận lượt cũ")).not.toBeInTheDocument();
-    expect(screen.queryByAltText("Ảnh lời giải tự luận")).not.toBeInTheDocument();
+    expect(await screen.findByText("Câu hỏi R13-Q-MCQ")).toBeInTheDocument();
+    expect(screen.getByText("Tự luận R13-Q-ESSAY-G")).toBeInTheDocument();
+    expect(screen.getByText(/Lời giải trắc nghiệm/)).toBeInTheDocument();
+    expect(screen.getByText(/Lời giải tự luận đã chấm/)).toBeInTheDocument();
+    expect(screen.getByText("Nhận xét giữ lại khi chấm lại")).toBeInTheDocument();
+    expect(screen.getByText(/còn câu tự luận đang chờ chấm/)).toBeInTheDocument();
+    const regradingImgs = [...document.querySelectorAll('img[src*="/solution-assets/"]')].map((n) => n.getAttribute("src"));
+    expect(regradingImgs).toEqual([
+      `/api/v1/me/attempts/${regradingFixture.attemptId}/solution-assets/01960000-0001-7000-8000-000000000301`,
+      `/api/v1/me/attempts/${regradingFixture.attemptId}/solution-assets/01960000-0001-7000-8000-000000000302`,
+    ]);
     regradingView.unmount();
   });
 

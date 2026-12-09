@@ -1003,57 +1003,43 @@ describe("AttemptResultView · AC-1..AC-9, AC-17..AC-19, AC-22", () => {
     enView.unmount();
   });
 
-  it("UNI-3121 AC-1 (R-13, AC73/AC53): lượt cũ ở cả ba trạng thái SCORED, PENDING_REVIEW lần đầu, và PENDING_REVIEW chấm lại đều mở được nút Xem lại", async () => {
+  it("UNI-3121 AC-1 (R-13, AC73/AC53): ba trạng thái từ fixture T1 (SCORED, PENDING_REVIEW lần đầu, PENDING_REVIEW chấm lại) đều mở được nút Xem lại", async () => {
+    const dir = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+    const contractsApiDir = path.resolve(dir, "../../../../../contracts/mobile/api");
+    const loadT1ResultFixture = (fileName: string): AttemptResultResponse =>
+      JSON.parse(readFileSync(path.join(contractsApiDir, fileName), "utf8")) as AttemptResultResponse;
+
     const legacyCases = [
       {
-        id: "11111111-1111-4111-8111-111111111901",
-        result: makeResult({
-          attemptId: "11111111-1111-4111-8111-111111111901",
-          state: "SCORED",
-          reviewAvailable: true,
-          regrading: false,
-        }),
+        fixture: loadT1ResultFixture("attempts-result-200-scored.json"),
         ctaLabel: "Xem lại bài",
         expectPendingNote: false,
       },
       {
-        id: "11111111-1111-4111-8111-111111111902",
-        result: makeResult({
-          attemptId: "11111111-1111-4111-8111-111111111902",
-          state: "PENDING_REVIEW",
-          reviewAvailable: true,
-          regrading: false,
-          displayScore: undefined,
-          rawScore: undefined,
-        }),
+        fixture: loadT1ResultFixture("attempts-result-200-pending-review.json"),
         ctaLabel: "Xem lại câu đã chấm tự động",
         expectPendingNote: true,
       },
       {
-        id: "11111111-1111-4111-8111-111111111903",
-        result: makeResult({
-          attemptId: "11111111-1111-4111-8111-111111111903",
-          state: "PENDING_REVIEW",
-          reviewAvailable: true,
-          regrading: true,
-        }),
+        fixture: loadT1ResultFixture("attempts-result-200-regrading.json"),
         ctaLabel: "Xem lại câu đã chấm tự động",
         expectPendingNote: true,
       },
     ];
 
     for (const c of legacyCases) {
+      const id = c.fixture.attemptId!;
       const view = renderWithProviders(
         <AttemptResultView
-          attemptId={c.id}
+          attemptId={id}
           loadCurrentSession={async () => STUDENT_SESSION}
-          loadResult={async () => c.result}
+          loadResult={async () => c.fixture}
           loadExamKinds={async () => EXAM_KINDS}
           loadSubjects={async () => SUBJECTS}
         />,
       );
       const reviewLink = await screen.findByRole("link", { name: c.ctaLabel });
-      expect(reviewLink).toHaveAttribute("href", `/attempts/${c.id}/review`);
+      expect(reviewLink).toHaveAttribute("href", `/attempts/${id}/review`);
       expect(screen.queryByText(/chỉ cho xem điểm/i)).not.toBeInTheDocument();
       if (c.expectPendingNote) {
         expect(screen.getByText("Câu tự luận xem lại được sau khi chấm xong.")).toBeInTheDocument();

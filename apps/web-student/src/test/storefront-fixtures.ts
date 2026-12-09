@@ -88,11 +88,7 @@ export const FULL_DETAIL: ProductDetail = {
   questionCount: { min: 150, max: 150 },
   durationMinutes: { min: 195, max: 195 },
   maxPoints: { min: 150, max: 150 },
-  benefits: {
-    aiExplanation: true,
-    strengthWeakness: true,
-    note: "AI cho phan 1 va 2",
-  } as unknown as ProductDetail["benefits"],
+  benefits: { aiExplanation: true, strengthWeakness: true, note: "AI cho phan 1 va 2" },
   choices: [
     {
       partName: "Phan 3",

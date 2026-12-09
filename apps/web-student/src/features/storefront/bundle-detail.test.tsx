@@ -37,10 +37,7 @@ const BUNDLE_DETAIL: ProductDetail = {
   promotion: { name: "Ưu đãi đầu mùa", endsAt: "2026-11-30T16:59:00Z" },
   questionCount: { min: 96, max: 96 },
   durationMinutes: { min: 210, max: 210 },
-  benefits: {
-    aiExplanation: true,
-    strengthWeakness: true,
-  } as unknown as ProductDetail["benefits"],
+  benefits: { aiExplanation: true, strengthWeakness: true },
   choices: [],
   omittedEssayGroups: [],
   parts: [],
@@ -61,7 +58,7 @@ const BUNDLE_DETAIL: ProductDetail = {
         aiExplanation: true,
         strengthWeakness: true,
         note: "Có gợi ý phần Hình học",
-      } as unknown as ProductDetail["benefits"],
+      },
       versionNo: 1,
     },
     {
@@ -79,7 +76,7 @@ const BUNDLE_DETAIL: ProductDetail = {
       benefits: {
         aiExplanation: false,
         strengthWeakness: false,
-      } as unknown as ProductDetail["benefits"],
+      },
       versionNo: 1,
     },
   ],

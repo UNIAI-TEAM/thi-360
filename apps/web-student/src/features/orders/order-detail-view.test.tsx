@@ -74,7 +74,7 @@ function makeDetail(overrides: Partial<OrderDetail> = {}): OrderDetail {
       },
     ],
     ...overrides,
-  } as unknown as OrderDetail;
+  };
 }
 
 describe("OrderDetailView · AC-14 & AC-21", () => {
