@@ -35,8 +35,6 @@ import { SupportEntry } from "@/features/support/entry-link";
 import { composeLink } from "@/features/support/context";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type HeaderAccount, StudentHeader } from "@/components/student-header";
-import { StudentWorkspaceMain } from "@/components/student-workspace";
 import {
   CATALOG_OPTIONS_QUERY_KEY,
   loadExamKindOptions,
@@ -303,12 +301,6 @@ export function AttemptHistoryView({
   );
   const [tableScrollerRef, tableOverflows] = useInlineOverflow(showItems && !cardMode);
 
-  const account: HeaderAccount = sessionQuery.data
-    ? { kind: "user", session: sessionQuery.data }
-    : sessionQuery.isLoading && !sessionQuery.isPaused
-      ? { kind: "loading" }
-      : { kind: "none" };
-
   const activeFilters = hasActiveHistoryFilters(filterState);
   const filteredExamName = useMemo(() => {
     if (!filterState.examId) return null;
@@ -321,10 +313,8 @@ export function AttemptHistoryView({
     : null;
 
   return (
-    <div className="student-workspace min-h-screen bg-page text-text">
-      <StudentHeader account={account} variant="workspace" />
-      <StudentWorkspaceMain>
-        <header className="flex flex-col gap-1.5">
+    <>
+      <header className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h1 className="text-h1 font-bold text-text">{t("pageTitle")}</h1>
             {isStudent && !isHistoryOffline && historyQuery.data && (
@@ -945,8 +935,7 @@ export function AttemptHistoryView({
             )}
           </>
         )}
-      </StudentWorkspaceMain>
-    </div>
+    </>
   );
 }
 

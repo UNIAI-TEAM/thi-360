@@ -204,6 +204,7 @@ Thanh dọc 4px màu `primary-600` (hoặc màu của nhóm) bên trái, tiêu �
 
 - Thanh trên cùng cao 32px, nền `primary-700`, chữ trắng 13px.
 - Thanh menu cao 64px, nền trắng, viền dưới `border`; mục menu 14/20 đậm 500 màu `text-secondary`, mục đang chọn màu `primary-text`.
+- **Khung không gian học viên (`app/(student)/layout.tsx`, `loading.tsx`, UNI-3116):** các trang điều hướng chính của học viên (`/home`, `/history`, `/account/orders`, `/account/profile`) dùng chung `StudentWorkspaceShell` (`StudentHeader variant="workspace"` + `StudentWorkspaceMain`) ở layout nhóm route, đọc phiên bằng `SESSION_QUERY_KEY` dùng chung với trang con; khi chuyển trang, thanh đầu trang giữ nguyên và `loading.tsx` chỉ hiện khung chờ (`Skeleton`) trong vùng nội dung. Các trang có vòng đời phiên riêng (`/account/support/**`), màn làm bài toàn màn hình (`/attempts/[id]`), trang công khai và trang dùng header `default` nằm ngoài nhóm.
 - Footer nền `primary-fill`, chữ `on-primary`.
 
 ### 5.8 Khung trang admin

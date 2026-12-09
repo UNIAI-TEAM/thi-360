@@ -22,8 +22,6 @@ import Link from "next/link";
 import { type ChangeEvent, useEffect, useId, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { type HeaderAccount, StudentHeader } from "@/components/student-header";
-import { StudentWorkspaceMain } from "@/components/student-workspace";
 import {
   confirmEmailChange,
   EmailCodeStatusError,
@@ -36,7 +34,7 @@ import {
   uploadAvatar,
 } from "@/features/account/api";
 import { cooldownAnnouncement, formatClock, LONG_COOLDOWN_SECONDS, useCooldown } from "@/features/account/cooldown";
-import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
+import { SESSION_QUERY_KEY } from "@/features/session/api";
 import { ApiStatusError } from "@/lib/api/client";
 import { touchFieldText } from "@/lib/styles";
 
@@ -75,27 +73,16 @@ type InfoValues = { fullName: string; phone: string };
 type ChangeValues = { newEmail: string; currentPassword: string };
 type CodeValues = { code: string };
 
-export function ProfileView({ loadCurrentSession = loadSession }: { loadCurrentSession?: SessionLoader }) {
+export function ProfileView() {
   const t = useTranslations("account.profile");
   const common = useTranslations("common");
   const queryClient = useQueryClient();
 
-  const sessionQuery = useQuery({
-    queryKey: SESSION_QUERY_KEY,
-    queryFn: loadCurrentSession,
-    staleTime: 60_000,
-  });
   const profileQuery = useQuery({
     queryKey: PROFILE_QUERY_KEY,
     queryFn: loadProfile,
     staleTime: 0,
   });
-
-  const account: HeaderAccount = sessionQuery.data
-    ? { kind: "user", session: sessionQuery.data }
-    : sessionQuery.isLoading
-      ? { kind: "loading" }
-      : { kind: "none" };
 
   function applyProfile(next: ProfileResponse) {
     queryClient.setQueryData(PROFILE_QUERY_KEY, next);
@@ -104,38 +91,35 @@ export function ProfileView({ loadCurrentSession = loadSession }: { loadCurrentS
   }
 
   return (
-    <div className="student-workspace min-h-screen bg-page text-text">
-      <StudentHeader account={account} variant="workspace" />
-      <StudentWorkspaceMain>
-        {profileQuery.isLoading && (
-          <div role="status" aria-label={common("loading")} className="flex flex-col gap-6">
-            <div className="flex flex-col gap-1.5">
-              <Skeleton className="h-9.5 w-40" />
-              <Skeleton className="h-5.25 w-96 max-w-full" />
-            </div>
-            <div className="flex flex-wrap items-start gap-6">
-              <Skeleton className="h-80 min-w-0 flex-1 basis-70 rounded-xl" />
-              <div className="flex min-w-0 flex-[999_1_35rem] flex-col gap-6">
-                <Skeleton className="h-72 w-full rounded-xl" />
-                <Skeleton className="h-32 w-full rounded-xl" />
-                <Skeleton className="h-24 w-full rounded-xl" />
-              </div>
+    <>
+      {profileQuery.isLoading && (
+        <div role="status" aria-label={common("loading")} className="flex flex-col gap-6">
+          <div className="flex flex-col gap-1.5">
+            <Skeleton className="h-9.5 w-40" />
+            <Skeleton className="h-5.25 w-96 max-w-full" />
+          </div>
+          <div className="flex flex-wrap items-start gap-6">
+            <Skeleton className="h-80 min-w-0 flex-1 basis-70 rounded-xl" />
+            <div className="flex min-w-0 flex-[999_1_35rem] flex-col gap-6">
+              <Skeleton className="h-72 w-full rounded-xl" />
+              <Skeleton className="h-32 w-full rounded-xl" />
+              <Skeleton className="h-24 w-full rounded-xl" />
             </div>
           </div>
-        )}
+        </div>
+      )}
 
-        {profileQuery.isError && (
-          <EmptyState
-            icon={<TriangleAlert />}
-            title={t("errorTitle")}
-            description={t("errorDescription")}
-            action={<Button onClick={() => void profileQuery.refetch()}>{common("retry")}</Button>}
-          />
-        )}
+      {profileQuery.isError && (
+        <EmptyState
+          icon={<TriangleAlert />}
+          title={t("errorTitle")}
+          description={t("errorDescription")}
+          action={<Button onClick={() => void profileQuery.refetch()}>{common("retry")}</Button>}
+        />
+      )}
 
-        {profileQuery.data && <ProfileContent profile={profileQuery.data} onProfileChange={applyProfile} />}
-      </StudentWorkspaceMain>
-    </div>
+      {profileQuery.data && <ProfileContent profile={profileQuery.data} onProfileChange={applyProfile} />}
+    </>
   );
 }
 

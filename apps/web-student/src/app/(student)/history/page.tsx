@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
+import { StudentWorkspaceSkeleton } from "@/components/student-workspace-shell";
 import { AttemptHistoryView } from "@/features/attempt-history/history-view";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -12,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function HistoryPage() {
   return (
-    <Suspense fallback={<div aria-busy="true" className="min-h-screen bg-page" />}>
+    <Suspense fallback={<StudentWorkspaceSkeleton />}>
       <AttemptHistoryView />
     </Suspense>
   );
