@@ -141,7 +141,7 @@ public class ExamService {
             CatalogLookup catalogLookup,
             UserDirectory userDirectory,
             AuditRecorder auditRecorder,
-            IdempotentCommand idempotencyCommand,
+            IdempotentCommand idempotentCommand,
             IdempotencyKeyRepository idempotencyKeys,
             CurrentUserProvider currentUserProvider,
             JdbcTemplate jdbcTemplate,
@@ -167,7 +167,7 @@ public class ExamService {
         this.catalogLookup = catalogLookup;
         this.userDirectory = userDirectory;
         this.auditRecorder = auditRecorder;
-        this.idempotentCommand = idempotencyCommand;
+        this.idempotentCommand = idempotentCommand;
         this.idempotencyKeys = idempotencyKeys;
         this.currentUserProvider = currentUserProvider;
         this.jdbcTemplate = jdbcTemplate;

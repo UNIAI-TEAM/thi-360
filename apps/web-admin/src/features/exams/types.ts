@@ -288,7 +288,7 @@ export interface ExamVersion {
   note: string | null;
 }
 
-export interface ExamDetail extends ExamSummary {
+export interface ExamDetail extends Omit<ExamSummary, "deletable" | "deleteBlockReason"> {
   description: string | null;
   instructions: string | null;
   templateCode: string | null;

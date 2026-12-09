@@ -415,12 +415,7 @@ function sumDurations(parts: readonly ExamPart[]): number {
 
 const person = (value: Schemas["PersonRef"] | undefined) => value ?? { id: "", name: "" };
 
-type ApiExamSummaryInput = Omit<Schemas["ExamSummaryResponse"], "deletable" | "deleteBlockReason"> &
-  Partial<Pick<Schemas["ExamSummaryResponse"], "deletable" | "deleteBlockReason">>;
-
-export function mapExamSummary(row: ApiExamSummaryInput): ExamSummary {
-  const deletable = row.deletable ?? false;
-  const deleteBlockReason = (row.deleteBlockReason ?? null) as ExamDeleteBlockReason | null;
+function mapExamCore(row: Omit<Schemas["ExamSummaryResponse"], "deletable" | "deleteBlockReason">): Omit<ExamSummary, "deletable" | "deleteBlockReason"> {
   return {
     id: row.id,
     code: row.code,
@@ -447,8 +442,14 @@ export function mapExamSummary(row: ApiExamSummaryInput): ExamSummary {
     attemptCount: row.attemptCount,
     updatedAt: row.updatedAt,
     updatedBy: person(row.updatedBy),
-    deletable,
-    deleteBlockReason: deletable ? null : deleteBlockReason,
+  };
+}
+
+export function mapExamSummary(row: Schemas["ExamSummaryResponse"]): ExamSummary {
+  return {
+    ...mapExamCore(row),
+    deletable: row.deletable,
+    deleteBlockReason: row.deletable ? null : ((row.deleteBlockReason ?? null) as ExamDeleteBlockReason | null),
   };
 }
 
@@ -467,7 +468,7 @@ export function mapExamDetail(response: Schemas["ExamDetailResponse"]): ExamDeta
   const parts = mapParts(response.parts);
   const sum = sumDurations(parts);
   return {
-    ...mapExamSummary(response),
+    ...mapExamCore(response),
     // `timing = SHARED` dùng thời lượng chung của bài; `PER_PART` luôn cộng thời lượng từng phần để khớp xem trước & kiểm tra.
     durationMinutes: response.timing === "SHARED" ? (response.durationMinutes ?? sum) : sum,
     branchCount: branchCountOf(parts),

@@ -41,7 +41,6 @@ public class CommerceExamDeletionBlocker implements ExamDeletionBlocker {
             return Map.of();
         }
         UUID[] idArray = unique.toArray(UUID[]::new);
-        String[] idTextArray = unique.stream().map(UUID::toString).toArray(String[]::new);
         Map<UUID, EnumSet<ExamDeleteBlockReason>> collected = new LinkedHashMap<>();
 
         jdbc.query(
@@ -70,19 +69,10 @@ public class CommerceExamDeletionBlocker implements ExamDeletionBlocker {
                 });
 
         jdbc.query(
-                "SELECT DISTINCT exam_id FROM ("
-                        + "SELECT exam_id FROM commerce.bundle_item WHERE exam_id = ANY(?) "
-                        + "UNION "
-                        + "SELECT (elem ->> 'examId')::uuid AS exam_id "
-                        + "FROM commerce.bundle_version bv, "
-                        + "LATERAL jsonb_array_elements(COALESCE(bv.snapshot -> 'items', '[]'::jsonb)) elem "
-                        + "WHERE elem ->> 'examId' = ANY(?)"
-                        + ") t",
+                "SELECT DISTINCT exam_id FROM commerce.bundle_item WHERE exam_id = ANY(?)",
                 ps -> {
                     Array uuidArray = ps.getConnection().createArrayOf("uuid", idArray);
-                    Array textArray = ps.getConnection().createArrayOf("text", idTextArray);
                     ps.setArray(1, uuidArray);
-                    ps.setArray(2, textArray);
                 },
                 rs -> {
                     addReason(collected, rs.getObject(1, UUID.class), ExamDeleteBlockReason.EXAM_DELETE_IN_BUNDLE);

@@ -28,6 +28,7 @@ function wireRow(index: number) {
     check: { status: "INVALID", issueCount: 0 },
     updatedAt: "2026-11-17T01:00:00Z",
     updatedBy: { id: "u1", name: "Cô Lan" },
+    deletable: true,
   };
 }
 

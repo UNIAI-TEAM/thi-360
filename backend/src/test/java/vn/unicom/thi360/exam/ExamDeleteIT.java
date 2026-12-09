@@ -58,12 +58,12 @@ class ExamDeleteIT extends AbstractIntegrationTest {
         UUID id = createDraftViaApi(code, "Bài thi nháp cần xóa");
 
         // Ghi nhận một lượt xem thử/preview trên sổ sử dụng câu hỏi -> KHÔNG được chặn xóa bài thi.
-        UUID anyQuestionId = jdbc.queryForObject("SELECT id FROM questionbank.question LIMIT 1", UUID.class);
-        if (anyQuestionId != null) {
+        var questionIds = jdbc.queryForList("SELECT id FROM questionbank.question LIMIT 1", UUID.class);
+        if (!questionIds.isEmpty()) {
             jdbc.update(
                     "INSERT INTO questionbank.question_usage_ledger (question_id, version_no, kind, exam_id) "
                             + "VALUES (?, 1, 'PREVIEW', ?)",
-                    anyQuestionId, id);
+                    questionIds.getFirst(), id);
         }
 
         // Danh sách phải trả deletable = true, deleteBlockReason = null.
