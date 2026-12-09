@@ -230,38 +230,41 @@ function PartBreakdownCard({
     );
   }
 
+  const chips = [
+    { key: "correct", label: statsT("correct"), count: correct, dot: "bg-success" },
+    ...(partial > 0 ? [{ key: "partial", label: statsT("partial"), count: partial, dot: "bg-warning" }] : []),
+    { key: "wrong", label: statsT("wrong"), count: wrong, dot: "bg-danger" },
+    { key: "blank", label: statsT("blank"), count: blank, dot: "border border-border-strong bg-subtle" },
+  ];
+
   return (
-    <article className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
+    <article className="flex flex-col gap-3.5 rounded-xl border border-border bg-surface p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-1 basis-64 flex-col gap-2">
           <h3 data-exam-content className="text-title font-semibold text-text">
             {part.partName || part.partCode}
           </h3>
           {stats && (
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-text-secondary tabular-nums">
-              <span>
-                {statsT("correct")}: <strong className="font-semibold text-text">{correct}</strong>
-              </span>
-              {partial > 0 && (
-                <span>
-                  {statsT("partial")}: <strong className="font-semibold text-text">{partial}</strong>
-                </span>
-              )}
-              <span>
-                {statsT("wrong")}: <strong className="font-semibold text-text">{wrong}</strong>
-              </span>
-              <span>
-                {statsT("blank")}: <strong className="font-semibold text-text">{blank}</strong>
-              </span>
-            </div>
+            <ul className="flex flex-wrap gap-2 tabular-nums">
+              {chips.map((chip) => (
+                <li
+                  key={chip.key}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border px-2.5 text-label text-text-secondary"
+                >
+                  <span aria-hidden className={cn("size-2.5 shrink-0 rounded-sm", chip.dot)} />
+                  {chip.label}
+                  <strong className="font-semibold text-text">{formatScoreValue(chip.count, locale)}</strong>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
         {part.score != null && part.maxScore != null && (
-          <div className="text-right tabular-nums">
-            <div className="text-caption text-text-muted">{t("partScoreLabel")}</div>
-            <div className="text-h3 font-bold text-text">
+          <div className="flex flex-col items-end gap-0.5 rounded-lg bg-subtle px-3.5 py-2 tabular-nums">
+            <div className="text-caption font-medium text-text-secondary">{t("partScoreLabel")}</div>
+            <div className="text-h2 leading-8 font-bold text-text">
               {formatScoreValue(part.score, locale)}
-              <span className="text-body font-medium text-text-muted">
+              <span className="text-title font-medium text-text-secondary">
                 /{formatScoreValue(part.maxScore, locale)}
               </span>
             </div>
@@ -269,10 +272,10 @@ function PartBreakdownCard({
         )}
       </div>
       {stats && (
-        <div aria-hidden className="flex h-2 overflow-hidden rounded-full bg-subtle">
-          {correct > 0 && <span className="bg-success" style={{ width: `${(correct / total) * 100}%` }} />}
-          {partial > 0 && <span className="bg-warning" style={{ width: `${(partial / total) * 100}%` }} />}
-          {wrong > 0 && <span className="bg-danger" style={{ width: `${(wrong / total) * 100}%` }} />}
+        <div aria-hidden className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-subtle">
+          {correct > 0 && <span className="rounded-full bg-success" style={{ width: `${(correct / total) * 100}%` }} />}
+          {partial > 0 && <span className="rounded-full bg-warning" style={{ width: `${(partial / total) * 100}%` }} />}
+          {wrong > 0 && <span className="rounded-full bg-danger" style={{ width: `${(wrong / total) * 100}%` }} />}
         </div>
       )}
     </article>
