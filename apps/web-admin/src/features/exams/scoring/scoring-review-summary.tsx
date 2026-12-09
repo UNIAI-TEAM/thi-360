@@ -90,20 +90,14 @@ export function ScoringReviewSummary({ examId }: { examId: string }) {
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums">{unit.questionCount}</td>
                   <td className="px-3 py-2 text-right tabular-nums">
-                    {unit.irt
-                      ? unit.targetScale !== null
-                        ? `${n(unit.targetScale)} (IRT)`
-                        : "IRT"
-                      : unit.targetScale !== null
-                        ? `${unit.actualTotal === null ? "—" : n(unit.actualTotal)} / ${n(unit.targetScale)}`
-                        : unit.actualTotal === null
-                          ? t("notSet")
-                          : n(unit.actualTotal)}
+                    {unit.targetScale !== null
+                      ? `${unit.actualTotal === null ? "—" : n(unit.actualTotal)} / ${n(unit.targetScale)}`
+                      : unit.actualTotal === null
+                        ? t("notSet")
+                        : n(unit.actualTotal)}
                   </td>
                   <td className="px-3 py-2">
-                    {unit.irt ? (
-                      <StatusChip tone="info">IRT</StatusChip>
-                    ) : unit.scaleMatch ? (
+                    {unit.scaleMatch ? (
                       <StatusChip tone="success">{t("matched")}</StatusChip>
                     ) : (
                       <StatusChip tone="danger">{tScoring("left.mismatch")}</StatusChip>

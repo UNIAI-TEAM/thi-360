@@ -7,7 +7,7 @@ import { renderWithProviders } from "@/test/render";
 import type { ContentReference } from "@/features/content/types";
 import { BlockEditor } from "../components/block-editor";
 import { blockFieldAnchor, BLOCK_FIELDS, focusBlockField } from "../components/block-form-fields";
-import type { ExamSection, ExamTemplate, ExamTemplateBlock, QuestionBlock } from "../types";
+import type { ExamSection, QuestionBlock } from "../types";
 
 // Danh mục là dữ liệu của lane Nội dung; dùng danh mục mẫu như `subject-matrix.test.tsx`.
 vi.mock(import("@/features/content/api"), async (importOriginal) => {
@@ -55,7 +55,7 @@ function setBlock(patch: Partial<QuestionBlock> = {}): QuestionBlock {
 }
 
 /** Giữ nhóm trong state như `ExamStructureView` và ghi lại nhóm mới nhất để kiểm tra giá trị lưu. */
-function renderEditor(initial: QuestionBlock, options: { examKind?: string; template?: ExamTemplate | null } = {}) {
+function renderEditor(initial: QuestionBlock, options: { examKind?: string } = {}) {
   const latest = { block: initial };
   function Harness() {
     const [block, setBlock_] = useState(initial);
@@ -71,7 +71,6 @@ function renderEditor(initial: QuestionBlock, options: { examKind?: string; temp
         labels={{ grade: (code) => code, difficulty: (code) => code }}
         reference={reference as unknown as ContentReference}
         examKind={options.examKind}
-        template={options.template}
         scoringDefaults={null}
         competencies={[]}
         onChange={(next) => {
@@ -295,61 +294,30 @@ describe("biểu mẫu nhóm: công tắc và dải vị trí", () => {
     // H-SCA Văn: Đọc hiểu (mã riêng, mẫu không lược) và Viết (mã riêng, mẫu lược); cả hai có `templateGroupCode`.
     const READING = { questionType: "ESSAY", questionCount: 1, templateGroupCode: "HSCA_VAN_INFORMATION" } as const;
     const WRITING = { questionType: "ESSAY", questionCount: 1, templateGroupCode: "HSCA_VAN_PARAGRAPH" } as const;
-    const templateBlock = (code: string, name: string): ExamTemplateBlock => ({
-      name,
-      questionType: "ESSAY",
-      questionCount: 1,
-      requiredPointsPerQuestion: 1,
-      templateGroupCode: code,
-    });
-    const vanTemplate = (patch: Partial<ExamTemplate> = {}): ExamTemplate => ({
-      code: "HSCA_SUBJECT_VAN",
-      kind: "HSCA",
-      scope: "SUBJECT",
-      name: "H-SCA Ngữ văn",
-      timing: "SHARED",
-      durationMinutes: null,
-      maxScore: 20,
-      omittedLocked: true,
-      parts: [
-        {
-          name: "Phần 1",
-          questionCount: 1,
-          durationMinutes: null,
-          mode: "FIXED",
-          sections: [
-            {
-              subjectCode: "LIT",
-              questionCount: 1,
-              blocks: [templateBlock("HSCA_VAN_INFORMATION", "Thông tin"), templateBlock("HSCA_VAN_PARAGRAPH", "Đoạn văn")],
-              omittedBlocks: [{ id: "tpl-paragraph", templateGroupCode: "HSCA_VAN_PARAGRAPH", name: "Đoạn văn", questionCount: 1 }],
-            },
-          ],
-        },
-      ],
-      ...patch,
-    });
 
-    it("nhóm là bản sao nhóm mà mẫu đã lược (khớp mã duy nhất): công tắc khóa, lý do nối bằng aria-describedby", async () => {
+    it("nhóm đã lược theo mẫu: công tắc Tạm bỏ qua vẫn bật tắt tự do", async () => {
       const user = userEvent.setup();
-      const { latest } = renderEditor(makeBlock({ ...WRITING, omitted: true }), { template: vanTemplate() });
+      const { latest } = renderEditor(makeBlock({ ...WRITING, omitted: true }));
       const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
-      expect(toggle).toBeDisabled();
+      expect(toggle).toBeEnabled();
       expect(toggle).toBeChecked();
-      const reason = screen.getByText("Mẫu đã khóa nhóm này: nhóm đã lược của mẫu không bật lại được.");
-      expect(toggle).toHaveAccessibleDescription(expect.stringContaining(reason.textContent!));
+      expect(screen.queryByText(/Mẫu đã khóa nhóm này/)).not.toBeInTheDocument();
       await user.click(toggle);
-      expect(latest.block.omitted).toBe(true);
+      expect(latest.block.omitted).toBe(false);
     });
 
-    it("nhóm trùng id với nhóm đã lược của mẫu bị khóa dù không mang mã nhóm mẫu", () => {
-      renderEditor(makeBlock({ id: "tpl-paragraph", questionType: "ESSAY", questionCount: 1, omitted: true }), { template: vanTemplate() });
-      expect(screen.getByRole("switch", { name: "Tạm bỏ qua" })).toBeDisabled();
+    it("nhóm trùng id với nhóm đã lược của mẫu cũng bật tắt tự do", async () => {
+      const user = userEvent.setup();
+      const { latest } = renderEditor(makeBlock({ id: "tpl-paragraph", questionType: "ESSAY", questionCount: 1, omitted: true }));
+      const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
+      expect(toggle).toBeEnabled();
+      await user.click(toggle);
+      expect(latest.block.omitted).toBe(false);
     });
 
     it("Đọc hiểu đổi sang Tự luận (mẫu không lược nhóm này): bật Tạm bỏ qua không bị khóa, tắt lại được", async () => {
       const user = userEvent.setup();
-      const { latest } = renderEditor(makeBlock({ ...READING, omitted: false }), { template: vanTemplate() });
+      const { latest } = renderEditor(makeBlock({ ...READING, omitted: false }));
       const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
       expect(toggle).toBeEnabled();
       await user.click(toggle);
@@ -360,27 +328,22 @@ describe("biểu mẫu nhóm: công tắc và dải vị trí", () => {
       expect(latest.block.omitted).toBe(false);
     });
 
-    it("mã nhóm mẫu trùng ở hai nhóm của mẫu thì không khớp (như bộ kiểm tra: mã mơ hồ không khớp gì)", () => {
-      const template = vanTemplate();
-      template.parts[0]!.sections![0]!.blocks!.push(templateBlock("HSCA_VAN_PARAGRAPH", "Đoạn văn 2"));
-      renderEditor(makeBlock({ ...WRITING, omitted: true }), { template });
-      expect(screen.getByRole("switch", { name: "Tạm bỏ qua" })).toBeEnabled();
-    });
-
-    it("nhóm viết đã bật từ bản nháp cũ vẫn tắt/bật được để sửa lại; tắt rồi thì khóa lại", async () => {
+    it("nhóm viết đang bật tắt sang Tạm bỏ qua rồi bật lại vẫn mở", async () => {
       const user = userEvent.setup();
-      const { latest } = renderEditor(makeBlock({ ...WRITING, omitted: false }), { template: vanTemplate() });
+      const { latest } = renderEditor(makeBlock({ ...WRITING, omitted: false }));
       const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
       expect(toggle).toBeEnabled();
       expect(screen.queryByText(/Mẫu đã khóa nhóm này/)).not.toBeInTheDocument();
       await user.click(toggle);
       expect(latest.block.omitted).toBe(true);
-      expect(toggle).toBeDisabled();
+      expect(toggle).toBeEnabled();
+      await user.click(toggle);
+      expect(latest.block.omitted).toBe(false);
     });
 
     it("mẫu không đặt cờ (ví dụ SP2E): công tắc của nhóm đã lược vẫn bật tắt được", async () => {
       const user = userEvent.setup();
-      const { latest } = renderEditor(makeBlock({ ...WRITING, omitted: true }), { template: vanTemplate({ omittedLocked: null }) });
+      const { latest } = renderEditor(makeBlock({ ...WRITING, omitted: true }));
       const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
       expect(toggle).toBeEnabled();
       await user.click(toggle);
@@ -388,7 +351,7 @@ describe("biểu mẫu nhóm: công tắc và dải vị trí", () => {
     });
 
     it("nhóm thêm tay (không có mã nhóm mẫu) không bị khóa, như bộ kiểm tra", () => {
-      renderEditor(makeBlock({ questionType: "ESSAY", questionCount: 1, omitted: true }), { template: vanTemplate() });
+      renderEditor(makeBlock({ questionType: "ESSAY", questionCount: 1, omitted: true }));
       expect(screen.getByRole("switch", { name: "Tạm bỏ qua" })).toBeEnabled();
     });
   });
@@ -421,5 +384,14 @@ describe("mỏ neo trường", () => {
     expect(focusBlockField("b1", "name", container)).toBe(true);
     await waitFor(() => expect(screen.getByRole("textbox", { name: /Tên nhóm/ })).toHaveFocus());
     expect(focusBlockField("b1", "omitted", container)).toBe(false);
+  });
+
+  it("UNI-3111: ô chọn loại câu con của nhóm chùm chỉ đưa ra 3 dạng cho phép", async () => {
+    const user = userEvent.setup();
+    renderEditor(setBlock());
+    const childSelect = screen.getByRole("combobox", { name: /Loại câu hỏi của câu con/ });
+    await user.click(childSelect);
+    const options = screen.getAllByRole("option").map((el) => el.textContent?.trim());
+    expect(options).toEqual(["Không giới hạn dạng", "Một đáp án", "Trả lời ngắn", "Đúng/Sai"]);
   });
 });

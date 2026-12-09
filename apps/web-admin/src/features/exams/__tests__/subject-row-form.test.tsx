@@ -136,8 +136,6 @@ const wireTemplate = (code: string, fields: Wire = {}, blocks: Wire[] = []): Wir
   timing: "SHARED",
   buildMode: "STANDARD",
   isDefault: true,
-  publishable: true,
-  omittedLocked: false,
   kindCode: "HSCA",
   maxScore: 10,
   ...fields,
@@ -197,26 +195,19 @@ describe("Danh sách dòng: khóa theo nguồn (R-7)", () => {
     expect(readOnlyCount()).not.toHaveAttribute("readonly");
   });
 
-  it.each(["HSCA", "VSAT"])("locksBySource: nhóm Viết %s đã lược không bật lại; SP2E không khóa", async (kind) => {
+  it.each(["HSCA", "VSAT", "SP2E"])("UNI-1769: nhóm Viết %s đã lược vẫn bật tắt Tạm bỏ qua tự do", async (kind) => {
     const user = userEvent.setup();
     const writing = wireBlock("write-1", { name: "Viet", questionType: "ESSAY", questionCount: 1, omitted: true, templateGroupCode: "VAN_WRITE" });
     const writingPart = (): Wire[] => oneSection(wireSection("sec-van", "VAN", [writing], { questionCount: 0 }));
-    const omittedTemplate = (kindCode: string, omittedLocked: boolean) => wireTemplate(`${kindCode}_VAN`, { kindCode, omittedLocked }, [{ ...writing, id: null }]);
+    const omittedTemplate = wireTemplate(`${kind}_VAN`, { kindCode: kind }, [{ ...writing, id: null }]);
 
-    boot({ kind, parts: writingPart(), templates: [omittedTemplate(kind, true)], examOverrides: { scope: "SUBJECT", templateCode: `${kind}_VAN` } });
-    const locked = openStructure("?section=sec-van");
-    await locked.findByRole("heading", { name: "Các dòng lấy câu" });
+    boot({ kind, parts: writingPart(), templates: [omittedTemplate], examOverrides: { scope: "SUBJECT", templateCode: `${kind}_VAN` } });
+    openStructure("?section=sec-van");
+    await screen.findByRole("heading", { name: "Các dòng lấy câu" });
     await user.click(within(rowOf("write-1")).getByRole("button", { name: /Sửa dòng Viet/ }));
     await screen.findByRole("heading", { name: /Sửa dòng: Viet/ });
-    expect(screen.getAllByText("Nhóm đã lược theo mẫu, không bật lại").length).toBeGreaterThan(0);
-    expect(screen.queryByRole("switch", { name: "Tạm bỏ qua" })).toBeNull();
-    locked.unmount();
-
-    boot({ kind: "SP2E", parts: writingPart(), templates: [omittedTemplate("SP2E", false)], examOverrides: { scope: "SUBJECT", templateCode: "SP2E_VAN" } });
-    const free = openStructure("?section=sec-van");
-    await free.findByRole("heading", { name: "Các dòng lấy câu" });
-    await user.click(within(rowOf("write-1")).getByRole("button", { name: /Sửa dòng Viet/ }));
-    const toggle = await screen.findByRole("switch", { name: "Tạm bỏ qua" });
+    expect(screen.queryByText("Nhóm đã lược theo mẫu, không bật lại")).toBeNull();
+    const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
     expect(toggle).toBeEnabled();
     expect(toggle).toBeChecked();
   });

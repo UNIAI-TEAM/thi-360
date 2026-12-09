@@ -14,7 +14,6 @@ function question(body: QuestionBody, children: QuestionDetail[] = []): Question
     gradeCode: "G12",
     difficultyCode: "EASY",
     knowledge: [],
-    taskTypeCode: null,
     tagCodes: [],
     hasSolution: false,
     version: 1,
@@ -143,47 +142,23 @@ describe("cham thu: dem theo y dung, cau hoi khong mang diem (UNI-3061)", () => 
     expect(gradePreview(q, correctAnswer(q))).toMatchObject({ state: "correct", earned: 3 });
   });
 
-  it("Bo cau hoi: cong ket qua cac cau con, moi cau con cham theo dang cua no; cau con Tu luan cham tay", () => {
+  it("Bo cau hoi: cong ket qua cac cau con (Mot dap an, Tra loi ngan, Dung/Sai)", () => {
     const single = question({ type: "SINGLE_CHOICE", options: [options[0]!, options[2]!] });
-    const essay = question(
-      { type: "ESSAY", gradingGuide: "Guide", rubric: [], sampleAnswer: "Mẫu", wordLimit: null });
-    const set = question({ type: "QUESTION_SET", passage: "", childIds: [single.id, essay.id] }, [single, essay]);
+    const shortAnswer = question({ type: "SHORT_ANSWER", answers: ["42"], inputHint: null });
+    const set = question({ type: "QUESTION_SET", passage: "", childIds: [single.id, shortAnswer.id] }, [single, shortAnswer]);
 
     const answered = gradePreview(set, {
       type: "QUESTION_SET",
-      children: { [single.id]: { type: "SINGLE_CHOICE", selected: "a" }, [essay.id]: { type: "ESSAY", text: "bài làm" } },
+      children: {
+        [single.id]: { type: "SINGLE_CHOICE", selected: "a" },
+        [shortAnswer.id]: { type: "SHORT_ANSWER", text: "0" },
+      },
     });
-    expect(answered).toMatchObject({ earned: 1, max: 2, hasManualPart: true, state: "partial" });
+    expect(answered).toMatchObject({ earned: 1, max: 2, hasManualPart: false, state: "partial" });
     expect(answered.children[single.id]!.state).toBe("correct");
-    expect(answered.children[essay.id]).toMatchObject({ state: "manual", earned: 0, max: 1 });
+    expect(answered.children[shortAnswer.id]!.state).toBe("wrong");
     expect(gradePreview(set, emptyAnswer(set)).state).toBe("blank");
-  });
-
-  it("Bo cau hoi chi co phan Tu luan duoc dien: Cho cham, khong bao Sai (UniNote 8.5)", () => {
-    const essay = question(
-      { type: "ESSAY", gradingGuide: "Guide", rubric: [], sampleAnswer: null, wordLimit: null });
-    const set = question({ type: "QUESTION_SET", passage: "", childIds: [essay.id] }, [essay]);
-    const filled = gradePreview(set, { type: "QUESTION_SET", children: { [essay.id]: { type: "ESSAY", text: "bài làm" } } });
-    expect(filled).toMatchObject({ state: "manual", earned: 0, max: 1, hasManualPart: true });
-
-    // Cau con tu cham bo trong, cau Tu luan da dien: van la cho cham, khong phai sai.
-    const single = question({ type: "SINGLE_CHOICE", options: [options[0]!, options[2]!] });
-    const mixed = question({ type: "QUESTION_SET", passage: "", childIds: [single.id, essay.id] }, [single, essay]);
-    const essayOnly = gradePreview(mixed, {
-      type: "QUESTION_SET",
-      children: { [essay.id]: { type: "ESSAY", text: "bài làm" } },
-    });
-    expect(essayOnly.state).toBe("manual");
-
-    // Co cau con tu cham bi sai thi van la Sai.
-    const wrong = gradePreview(mixed, {
-      type: "QUESTION_SET",
-      children: { [single.id]: { type: "SINGLE_CHOICE", selected: "c" }, [essay.id]: { type: "ESSAY", text: "bài làm" } },
-    });
-    expect(wrong).toMatchObject({ state: "wrong", earned: 0 });
-
-    // Khong dien gi: Bo trong.
-    expect(gradePreview(mixed, emptyAnswer(mixed)).state).toBe("blank");
+    expect(gradePreview(set, correctAnswer(set))).toMatchObject({ earned: 2, max: 2, state: "correct" });
   });
 
   it("Tu luan: khong co diem tu dong, bo trong la blank", () => {

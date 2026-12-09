@@ -94,6 +94,13 @@ describe("Pagination", () => {
     await userEvent.click(await screen.findByRole("option", { name: "50" }));
     expect(onPageSizeChange).toHaveBeenCalledWith(50);
   });
+
+  it("nút trang dùng tiện ích nhấn xuống press-scale-icon và khóa ở trang đầu/cuối", () => {
+    render(<Pagination page={1} pageSize={20} total={95} onPageChange={() => {}} labels={labels} />);
+    expect(screen.getByRole("button", { name: "Trang 1" })).toHaveClass("press-scale-icon");
+    expect(screen.getByRole("button", { name: "Trang trước" })).toHaveClass("press-scale-icon");
+    expect(screen.getByRole("button", { name: "Trang sau" })).toHaveClass("press-scale-icon");
+  });
 });
 
 describe("pageItems", () => {

@@ -78,6 +78,7 @@ public final class ScoringPositions {
      * @param omitted          toàn bộ các nhóm trong ô đều bị bỏ khỏi bài
      * @param fromCluster      có ít nhất một nhóm là câu chùm (gợi ý hiển thị: câu con theo dạng câu con)
      * @param blockIds         danh sách mã nhóm đóng góp vào ô này
+     * @param collapsed        ô đã thu gọn nhiều môn trong kho {@code subjectPool} hoặc phương án {@code SUBJECT_CHOICE}
      */
     public record Cell(
             ExamPart part,
@@ -89,7 +90,8 @@ public final class ScoringPositions {
             Integer unitsPerQuestion,
             boolean omitted,
             boolean fromCluster,
-            List<String> blockIds) {
+            List<String> blockIds,
+            boolean collapsed) {
 
         public String partId() {
             return part.id();
@@ -196,7 +198,7 @@ public final class ScoringPositions {
                     Integer partReq = part.questionCountRequired() != null
                             ? part.questionCountRequired() : part.questionCount();
                     if (partReq != null && partReq > sharedTotal && poolTotal > partReq - sharedTotal) {
-                        result.addAll(collapsePoolCells(part, poolMap, partReq - sharedTotal));
+                        result.addAll(collapseGroupedCells(part, null, poolMap, partReq - sharedTotal));
                     } else {
                         poolMap.values().forEach(b -> result.add(b.build()));
                     }
@@ -204,28 +206,14 @@ public final class ScoringPositions {
                 for (Map.Entry<String, List<Position>> entry : byOption.entrySet()) {
                     ExamPartOption opt = optionById.get(entry.getKey());
                     Map<String, CellBuilder> optMap = accumulate(part, entry.getValue(), opt);
-                    // Nếu option có countsByPick (vd. HSA Khoa học 17+17+16=50 trên 5 môn), điều chỉnh về số câu phải làm.
-                    if (opt != null && opt.countsByPick() != null && !opt.countsByPick().isEmpty()) {
-                        int required = opt.countsByPick().stream().mapToInt(Integer::intValue).sum();
-                        int rawSum = optMap.values().stream().filter(b -> !b.omitted)
-                                .mapToInt(b -> b.requiredCount).sum();
-                        if (rawSum > required && required > 0) {
-                            // Nếu tất cả cùng một dạng (vd. SINGLE_CHOICE 1 đ/câu), thu gọn thành 1 ô đại diện phương án.
-                            Set<QuestionType> types = new LinkedHashSet<>();
-                            optMap.values().forEach(b -> types.add(b.type));
-                            if (types.size() == 1) {
-                                CellBuilder first = optMap.values().iterator().next();
-                                List<String> allBlocks = new ArrayList<>();
-                                boolean anyCluster = false;
-                                for (CellBuilder b : optMap.values()) {
-                                    allBlocks.addAll(b.blockIds);
-                                    anyCluster |= b.fromCluster;
-                                }
-                                result.add(new Cell(part, null, opt, first.type, required, rawSum,
-                                        first.units, false, anyCluster, List.copyOf(allBlocks)));
-                                continue;
-                            }
-                        }
+                    // Phương án chọn môn (vd. HSA Khoa học 17+17+16=50 trên 5 môn gồm TN + TLN):
+                    // tổng số câu trên các môn của phương án lớn hơn số câu phải làm → thu gọn theo dạng câu về đúng số câu phải làm.
+                    Integer optRequired = optionRequiredCount(part, opt, shared);
+                    int rawSum = optMap.values().stream().filter(b -> !b.omitted)
+                            .mapToInt(b -> b.requiredCount).sum();
+                    if (optRequired != null && rawSum > optRequired && optRequired > 0) {
+                        result.addAll(collapseGroupedCells(part, opt, optMap, optRequired));
+                        continue;
                     }
                     optMap.values().forEach(b -> result.add(b.build()));
                 }
@@ -234,7 +222,25 @@ public final class ScoringPositions {
         return result;
     }
 
-    private static List<Cell> collapsePoolCells(ExamPart part, Map<String, CellBuilder> poolMap, int poolRequired) {
+    private static Integer optionRequiredCount(ExamPart part, ExamPartOption opt, List<Position> shared) {
+        if (opt == null) return null;
+        if (opt.countsByPick() != null && !opt.countsByPick().isEmpty()) {
+            return opt.countsByPick().stream().mapToInt(Integer::intValue).sum();
+        }
+        if (opt.chooseSubjects() != null && opt.chooseSubjects() > 0 && opt.sections().size() > opt.chooseSubjects()) {
+            int sharedTotal = shared.stream().filter(p -> !p.omitted())
+                    .mapToInt(p -> p.scoredCount() == null ? 0 : p.scoredCount()).sum();
+            Integer partReq = part.questionCountRequired() != null
+                    ? part.questionCountRequired() : part.questionCount();
+            if (partReq != null && partReq > sharedTotal) {
+                return partReq - sharedTotal;
+            }
+        }
+        return null;
+    }
+
+    private static List<Cell> collapseGroupedCells(ExamPart part, ExamPartOption option,
+            Map<String, CellBuilder> poolMap, int poolRequired) {
         Map<QuestionType, Integer> paperByType = new EnumMap<>(QuestionType.class);
         Map<QuestionType, List<String>> blocksByType = new EnumMap<>(QuestionType.class);
         Map<QuestionType, Integer> unitsByType = new EnumMap<>(QuestionType.class);
@@ -281,17 +287,17 @@ public final class ScoringPositions {
             PoolAnalysis analysis = analyzePool(bySubject, subjectTotals, paperByType, poolRequired);
             for (QuestionType type : paperByType.keySet()) {
                 Integer units = unitsUnfixed.contains(type) ? null : unitsByType.get(type);
-                cells.add(new Cell(part, null, null, type, analysis.representativeCounts().getOrDefault(type, 0),
+                cells.add(new Cell(part, null, option, type, analysis.representativeCounts().getOrDefault(type, 0),
                         paperByType.get(type), units, false,
-                        Boolean.TRUE.equals(clusterByType.get(type)), List.copyOf(blocksByType.get(type))));
+                        Boolean.TRUE.equals(clusterByType.get(type)), List.copyOf(blocksByType.get(type)), true));
             }
         }
         for (QuestionType type : omittedPaperByType.keySet()) {
             if (!paperByType.containsKey(type)) {
                 Integer units = omittedUnitsUnfixed.contains(type) ? null : omittedUnitsByType.get(type);
-                cells.add(new Cell(part, null, null, type, 0, omittedPaperByType.get(type), units, true,
+                cells.add(new Cell(part, null, option, type, 0, omittedPaperByType.get(type), units, true,
                         Boolean.TRUE.equals(omittedClusterByType.get(type)),
-                        List.copyOf(omittedBlocksByType.get(type))));
+                        List.copyOf(omittedBlocksByType.get(type)), true));
             }
         }
         return cells;
@@ -315,18 +321,74 @@ public final class ScoringPositions {
     }
 
     /** Kiểm tra một ô có phải ô kho môn tự chọn đã thu gọn hay không. */
-    static boolean isCollapsedPoolCell(Cell cell, Map<String, Position> posByBlock) {
-        if (cell == null || cell.subjectCode() != null || cell.option() != null || cell.blockIds().isEmpty()) {
-            return false;
+    static boolean isCollapsedPoolCell(Cell cell) {
+        return cell != null && cell.collapsed() && !cell.omitted() && cell.option() == null;
+    }
+
+    /** Kiểm tra một ô có phải ô phương án chọn môn ({@code SUBJECT_CHOICE}) đã thu gọn hay không. */
+    static boolean isCollapsedOptionCell(Cell cell) {
+        return cell != null && cell.collapsed() && !cell.omitted() && cell.option() != null;
+    }
+
+    /**
+     * Danh sách mã phương án (hoặc {@code ""} cho kho {@code subjectPool}) trong một phần có tổ hợp môn hợp lệ mang
+     * cơ cấu dạng câu khác nhau (vd. QDA subjectPool hoặc HSA Khoa học).
+     */
+    static Set<String> varyingChoiceGroupKeys(ExamPart part) {
+        Set<String> varying = new LinkedHashSet<>();
+        if (part == null) return varying;
+        if (hasVaryingPoolTypeComposition(part)) {
+            varying.add("");
         }
-        boolean anyActive = false;
-        for (String blockId : cell.blockIds()) {
-            Position pos = posByBlock.get(blockId);
-            if (pos == null || pos.omitted()) continue;
-            if (!pos.pool()) return false;
-            anyActive = true;
+        if (part.options().isEmpty()) return varying;
+        List<Position> partPositions = ofPart(part);
+        List<Position> shared = new ArrayList<>();
+        Map<String, List<Position>> byOption = new LinkedHashMap<>();
+        Map<String, ExamPartOption> optionById = new LinkedHashMap<>();
+        for (Position pos : partPositions) {
+            if (pos.option() != null) {
+                String optId = optionKey(pos.option());
+                byOption.computeIfAbsent(optId, ignored -> new ArrayList<>()).add(pos);
+                optionById.putIfAbsent(optId, pos.option());
+            } else if (!pos.pool()) {
+                shared.add(pos);
+            }
         }
-        return anyActive;
+        if (allOptionsShareSameSubjectAndType(shared, byOption)) return varying;
+        for (Map.Entry<String, List<Position>> entry : byOption.entrySet()) {
+            ExamPartOption opt = optionById.get(entry.getKey());
+            Integer optReq = optionRequiredCount(part, opt, shared);
+            if (optReq == null || optReq <= 0) continue;
+            Map<String, CellBuilder> optMap = accumulate(part, entry.getValue(), opt);
+            int rawSum = optMap.values().stream().filter(b -> !b.omitted).mapToInt(b -> b.requiredCount).sum();
+            if (rawSum <= optReq) continue;
+            if (hasVaryingGroupComposition(optMap, optReq)) {
+                varying.add(entry.getKey());
+            }
+        }
+        return varying;
+    }
+
+    static String optionKey(ExamPartOption option) {
+        if (option == null) return "";
+        if (option.id() != null) return option.id();
+        return option.code() != null ? option.code() : "opt";
+    }
+
+    private static boolean hasVaryingGroupComposition(Map<String, CellBuilder> groupMap, int required) {
+        Map<QuestionType, Integer> paperByType = new EnumMap<>(QuestionType.class);
+        Map<String, Map<QuestionType, Integer>> bySubject = new LinkedHashMap<>();
+        Map<String, Integer> subjectTotals = new LinkedHashMap<>();
+        for (CellBuilder b : groupMap.values()) {
+            if (b.omitted || b.requiredCount <= 0) continue;
+            paperByType.merge(b.type, b.onPaperCount, Integer::sum);
+            String subj = b.subjectCode == null ? "" : b.subjectCode;
+            bySubject.computeIfAbsent(subj, ignored -> new EnumMap<>(QuestionType.class))
+                    .merge(b.type, b.requiredCount, Integer::sum);
+            subjectTotals.merge(subj, b.requiredCount, Integer::sum);
+        }
+        if (paperByType.size() < 2) return false;
+        return analyzePool(bySubject, subjectTotals, paperByType, required).varyingTypeComposition();
     }
 
     /**
@@ -344,8 +406,7 @@ public final class ScoringPositions {
         Map<String, List<Position>> byOption = new LinkedHashMap<>();
         for (Position pos : partPositions) {
             if (pos.option() != null) {
-                String optId = pos.option().id() != null ? pos.option().id()
-                        : (pos.option().code() != null ? pos.option().code() : "opt");
+                String optId = optionKey(pos.option());
                 byOption.computeIfAbsent(optId, ignored -> new ArrayList<>()).add(pos);
             } else if (pos.pool()) {
                 pool.add(pos);
@@ -364,20 +425,7 @@ public final class ScoringPositions {
         if (partReq == null || partReq <= sharedTotal || poolTotal <= partReq - sharedTotal) {
             return false;
         }
-
-        Map<QuestionType, Integer> paperByType = new EnumMap<>(QuestionType.class);
-        Map<String, Map<QuestionType, Integer>> bySubject = new LinkedHashMap<>();
-        Map<String, Integer> subjectTotals = new LinkedHashMap<>();
-        for (CellBuilder b : poolMap.values()) {
-            if (b.omitted || b.requiredCount <= 0) continue;
-            paperByType.merge(b.type, b.onPaperCount, Integer::sum);
-            String subj = b.subjectCode == null ? "" : b.subjectCode;
-            bySubject.computeIfAbsent(subj, ignored -> new EnumMap<>(QuestionType.class))
-                    .merge(b.type, b.requiredCount, Integer::sum);
-            subjectTotals.merge(subj, b.requiredCount, Integer::sum);
-        }
-        if (paperByType.size() < 2) return false;
-        return analyzePool(bySubject, subjectTotals, paperByType, partReq - sharedTotal).varyingTypeComposition();
+        return hasVaryingGroupComposition(poolMap, partReq - sharedTotal);
     }
 
     private record PoolAnalysis(Map<QuestionType, Integer> representativeCounts, boolean varyingTypeComposition) {
@@ -682,7 +730,7 @@ public final class ScoringPositions {
 
         Cell build() {
             return new Cell(part, subjectCode, option, type, requiredCount, onPaperCount, units, omitted, fromCluster,
-                    List.copyOf(blockIds));
+                    List.copyOf(blockIds), false);
         }
     }
 

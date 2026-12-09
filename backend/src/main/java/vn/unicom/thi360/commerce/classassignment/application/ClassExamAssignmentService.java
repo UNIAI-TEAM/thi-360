@@ -642,7 +642,10 @@ public class ClassExamAssignmentService {
     }
 
     private int grantAssignmentToMembers(
-            ClassExamAssignment assignment, List<UUID> sortedUserIds, String grantedBy, Instant now) {
+            ClassExamAssignment assignment,
+            List<UUID> sortedUserIds,
+            String grantedBy,
+            Instant now) {
         int created = 0;
         String actorName = StringUtils.hasText(grantedBy) ? grantedBy : "SYSTEM";
         for (UUID userId : sortedUserIds) {

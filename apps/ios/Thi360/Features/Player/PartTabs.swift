@@ -7,6 +7,7 @@ struct PartTabs: View {
 
     @Environment(\.brandPalette) private var palette
     @Environment(\.statusPalette) private var statusPalette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -139,6 +140,10 @@ struct PartTabs: View {
                         Capsule()
                             .fill(palette.primaryFillColor)
                             .frame(width: proxy.size.width * ratio, height: 4)
+                            .animation(
+                                Motion.resolve(Motion.smooth, reduceMotion: reduceMotion, fallback: nil),
+                                value: ratio
+                            )
                     }
                 }
                 .frame(height: 4)
@@ -156,6 +161,10 @@ struct PartTabs: View {
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(borderColor, lineWidth: tab.isSelected ? 2 : 1)
+        )
+        .animation(
+            Motion.colorAnimation(reduceMotion: reduceMotion, duration: Motion.instantDuration),
+            value: tab.isSelected
         )
         .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }

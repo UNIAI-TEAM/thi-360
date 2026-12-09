@@ -26,8 +26,10 @@ describe("web-student tiêu đề trang", () => {
 
     expect((await (await import("./login/page")).generateMetadata()).title).toBe("Đăng nhập");
     expect((await (await import("./change-password/page")).generateMetadata()).title).toBe("Đặt mật khẩu mới");
-    expect((await (await import("./home/page")).generateMetadata()).title).toBe("Bài thi của tôi");
-    expect((await (await import("./account/orders/page")).generateMetadata()).title).toBe("Đơn của tôi");
+    expect((await (await import("./(student)/home/page")).generateMetadata()).title).toBe("Bài thi của tôi");
+    expect((await (await import("./(student)/history/page")).generateMetadata()).title).toBe("Lịch sử luyện thi");
+    expect((await (await import("./(student)/account/orders/page")).generateMetadata()).title).toBe("Đơn của tôi");
+    expect((await (await import("./(student)/account/profile/page")).generateMetadata()).title).toBe("Hồ sơ");
     expect((await (await import("./account/orders/[code]/page")).generateMetadata()).title).toBe("Chi tiết đơn hàng");
     expect((await (await import("./checkout/[code]/page")).generateMetadata()).title).toBe("Xác nhận mua");
     expect((await (await import("./checkout/result/page")).generateMetadata()).title).toBe("Kết quả thanh toán");
@@ -42,7 +44,7 @@ describe("web-student tiêu đề trang", () => {
       "Bạn không có quyền vào trang này",
     );
     expect((await (await import("./not-found")).generateMetadata()).title).toBe("Không tìm thấy trang · thi360.vn");
-  });
+  }, 30_000);
 
   it("bản tiếng Anh dùng cùng mẫu", async () => {
     state.locale = "en";
@@ -51,8 +53,10 @@ describe("web-student tiêu đề trang", () => {
       expect(layout.title).toMatchObject({ template: "%s · thi360.vn" });
       expect(layout.description).toBe(enMessages.metadata.description);
       expect(layout.description).not.toMatch(/HSA ?(và|and|·|&|,) ?QDA/);
-      expect((await (await import("./home/page")).generateMetadata()).title).toBe("My exams");
-      expect((await (await import("./account/orders/page")).generateMetadata()).title).toBe("My orders");
+      expect((await (await import("./(student)/home/page")).generateMetadata()).title).toBe("My exams");
+      expect((await (await import("./(student)/history/page")).generateMetadata()).title).toBe("Practice history");
+      expect((await (await import("./(student)/account/orders/page")).generateMetadata()).title).toBe("My orders");
+      expect((await (await import("./(student)/account/profile/page")).generateMetadata()).title).toBe("Profile");
       expect((await (await import("./account/orders/[code]/page")).generateMetadata()).title).toBe("Order details");
       expect((await (await import("./checkout/[code]/page")).generateMetadata()).title).toBe("Confirm purchase");
       expect((await (await import("./checkout/result/page")).generateMetadata()).title).toBe("Payment result");

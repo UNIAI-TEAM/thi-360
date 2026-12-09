@@ -298,6 +298,7 @@
 .actions .tool {
   opacity: 0;
   pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-out);
 }
 .node:hover .tool,
 .node:focus-within .tool,
@@ -313,6 +314,11 @@
 }
 .exp[aria-expanded="true"] svg {
   transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .exp svg {
+    transition: transform var(--duration-spring-smooth) var(--ease-spring-smooth);
+  }
 }
 .tail {
   height: 45px;

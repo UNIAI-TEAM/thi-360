@@ -53,7 +53,10 @@ class ReportCsvContentIT extends ExportHttpFixture {
         var filter=Map.<String,Object>of("group","COMMERCE","fromDate",day.minusDays(1).toString(),"toDate",day.plusDays(1).toString(),
                 "product",Map.of("type","EXAM","id",product.examId()));
         var m1=snapshot(actor,filter); var id=UUID.fromString(m1.required("snapshotId").asText());
+        assertEquals("v7",m1.required("definitionVersion").asText());
         assertEquals(70000,m1.at("/totals/net/value").longValue());
+        assertFalse(m1.required("totals").has("reversed"));
+        assertFalse(m1.required("totals").has("netRefund"));
         var job=queue(actor,id,UUID.randomUUID());
         db.update("UPDATE commerce.refund SET state='FAILED',vnp_transaction_status='09',finished_at=now(),updated_at=now() WHERE id=?",refund);
         org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
@@ -63,14 +66,17 @@ class ReportCsvContentIT extends ExportHttpFixture {
                       AND confirmed_at <= statement_timestamp()
                     """, Integer.class, refund));
         });
-        assertEquals(120000,snapshot(actor,filter).at("/totals/net/value").longValue());
+        var m2=snapshot(actor,filter);
+        assertEquals(120000,m2.at("/totals/net/value").longValue());
+        assertFalse(m2.required("totals").has("reversed"));
+        assertFalse(m2.required("totals").has("netRefund"));
         assertTrue(jobs.runOne());
         var csv=req("GET",path(job)+"/download",actor,null,null);
         assertEquals(200,csv.statusCode()); var raw=new String(csv.body(),StandardCharsets.UTF_8);
         try (var parser=CSVFormat.RFC4180.builder().setHeader().setSkipHeaderRecord(true).get().parse(new StringReader(raw))) {
-            assertEquals(List.of("people","paidOrders","primary","excess","gross","refund","reversed","netRefund","net"),parser.getHeaderNames());
+            assertEquals(List.of("people","paidOrders","primary","excess","gross","refund","net"),parser.getHeaderNames());
             var rows=parser.getRecords(); assertEquals(1,rows.size()); assertEquals("70000",rows.getFirst().get("net"));
-            assertEquals("0",rows.getFirst().get("reversed")); assertEquals("50000",rows.getFirst().get("refund"));
+            assertEquals("50000",rows.getFirst().get("refund"));
         }
         assertFalse(raw.contains(order.id().toString())); assertFalse(raw.contains(buyer.id().toString()));
         var manifest=req("GET",path(job)+"/download?format=description",actor,null,null);
@@ -101,10 +107,20 @@ class ReportCsvContentIT extends ExportHttpFixture {
     @Test void noMatchingCashHasHeadersAndNoInventedZeros() throws Exception {
         var a=owner(); var id=queue(a,snapshot(a),UUID.randomUUID()); jobs.runOne();
         var csv=req("GET",path(id)+"/download",a,null,null); assertEquals(200,csv.statusCode());
-        assertEquals("people,paidOrders,primary,excess,gross,refund,reversed,netRefund,net\r\n",new String(csv.body(),StandardCharsets.UTF_8));
+        assertEquals("people,paidOrders,primary,excess,gross,refund,net\r\n",new String(csv.body(),StandardCharsets.UTF_8));
         var r=req("GET",path(id)+"/download?format=description",a,null,null); assertEquals(200,r.statusCode());
         var meta=json.readTree(r.body()); assertEquals(0,meta.required("rowCount").intValue());
         assertEquals("NO_MATCH",meta.at("/measures/net/availability").asText());
+    }
+    @Test void preV7CommerceSnapshotExpiresOnReopenAndExport() throws Exception {
+        var a=owner(); var snap=snapshot(a);
+        assertEquals(1,db.update("UPDATE reporting.applied_snapshot SET summary=jsonb_set(summary,'{result,definitionVersion}',to_jsonb('v6'::text)) WHERE id=?",snap));
+        var read=req("GET",ROOT+"/snapshots/"+snap,a,null,null);
+        assertEquals(410,read.statusCode());
+        assertEquals("REPORT_SNAPSHOT_EXPIRED",json.readTree(read.body()).required("code").asText());
+        var export=req("POST",EXPORT,a,Map.of("snapshotId",snap,"detail","TOTALS"),UUID.randomUUID());
+        assertEquals(410,export.statusCode());
+        assertEquals("REPORT_SNAPSHOT_EXPIRED",json.readTree(export.body()).required("code").asText());
     }
     @Test void dailyWindowsAndLateClassificationsUseOriginalVietnameseDates() throws Exception {
         var a=owner();

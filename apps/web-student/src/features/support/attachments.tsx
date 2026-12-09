@@ -1,5 +1,5 @@
 "use client";
-import { Button } from "@thi360/ui";
+import { Button, MOTION_DURATION_FAST_MS, prefersReducedMotion, readCssDurationMs } from "@thi360/ui";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { type SupportApi, supportError, validFile } from "./submission";
@@ -14,6 +14,7 @@ export function Attachments({ api, intentKey, files, update, authorize, disabled
   const selected = useRef(new Map<string, File>());
   const busy = useRef(false);
   const [error, setError] = useState<ReturnType<typeof supportError> | "badFile" | null>(null);
+  const [removingKey, setRemovingKey] = useState<string | null>(null);
   async function act(row: Attachment, action: "put" | "check" | "remove", current = files) {
     if (busy.current || disabled) return;
     busy.current = true; onBusy(true); setError(null);
@@ -23,6 +24,13 @@ export function Attachments({ api, intentKey, files, update, authorize, disabled
         try { await api.removeMySupportUpload(intentKey, row.key); }
         catch (err) { if (supportError(err) !== "unavailable") throw err; }
         selected.current.delete(row.key);
+        if (!prefersReducedMotion()) {
+          setRemovingKey(row.key);
+          await new Promise((resolve) =>
+            window.setTimeout(resolve, readCssDurationMs("--duration-fast", MOTION_DURATION_FAST_MS)),
+          );
+          setRemovingKey((k) => (k === row.key ? null : k));
+        }
         update(current.filter(f => f.key !== row.key));
       } else {
         let result: Upload;
@@ -58,10 +66,14 @@ export function Attachments({ api, intentKey, files, update, authorize, disabled
         void act(row, "put", current);
       }} />
     {error && <p role="alert">{t(error)}</p>}
-    <ul className="grid gap-2">{files.map(row => <li key={row.key} className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-3">
-      <span className="min-w-0 wrap-anywhere">{row.name}</span><span role="status">{t(row.state)}</span>
-      {row.state !== "READY" && <Button disabled={disabled} variant="secondary" type="button" onClick={() => void act(row, "check")}>{t("check")}</Button>}
-      <Button disabled={disabled} variant="link" type="button" onClick={() => void act(row, "remove")}>{t("remove")}</Button>
+    <ul className="grid gap-2">{files.map(row => <li key={row.key} data-removing={removingKey === row.key ? "true" : undefined} className="student-list-item">
+      <div>
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-3">
+          <span className="min-w-0 wrap-anywhere">{row.name}</span><span role="status">{t(row.state)}</span>
+          {row.state !== "READY" && <Button disabled={disabled} variant="secondary" type="button" onClick={() => void act(row, "check")}>{t("check")}</Button>}
+          <Button disabled={disabled} variant="link" type="button" onClick={() => void act(row, "remove")}>{t("remove")}</Button>
+        </div>
+      </div>
     </li>)}</ul>
   </section>;
 }

@@ -46,8 +46,10 @@ class TrimPolicyTest {
             PathResult repeated = solver.solvePick(choice, List.of("PHY", "CHEM", "BIO"), seed,
                     source, Set.of("PHY-q0"));
             assertThat(result.status()).isEqualTo(SolveStatus.VALID);
-            assertThat(result.droppedQuestion()).isEqualTo(repeated.droppedQuestion()).isNotNull();
-            assertThat(result.droppedQuestion().questionId()).doesNotContain("-fill", "-set");
+            assertThat(result.droppedQuestions()).hasSize(1);
+            QuestionPick dropped = result.droppedQuestions().getFirst();
+            assertThat(result.droppedQuestions()).isEqualTo(repeated.droppedQuestions());
+            assertThat(dropped.questionId()).doesNotContain("-fill", "-set");
             assertThat(result.witness()).filteredOn(w -> w.resolvedCount() == 16).hasSize(1);
             trimmedSubjects.add(result.witness().stream().filter(w -> w.resolvedCount() == 16)
                     .findFirst().orElseThrow().subjectCode());
@@ -55,7 +57,7 @@ class TrimPolicyTest {
                 List<QuestionPick> picks = witness.groups().stream().flatMap(g -> g.picks().stream()).toList();
                 assertThat(picks).extracting(QuestionPick::questionId)
                         .contains(witness.subjectCode() + "-set", witness.subjectCode() + "-fill")
-                        .doesNotContain("PHY-q0", result.droppedQuestion().questionId());
+                        .doesNotContain("PHY-q0", dropped.questionId());
                 assertThat(picks).hasSize(witness.resolvedCount() - 2);
             }
         }
@@ -122,5 +124,42 @@ class TrimPolicyTest {
         assertThat(result.droppedQuestion().questionId()).isEqualTo("standalone");
         assertThat(result.witness().groups().get(1).picks().getFirst().topicAssignments())
                 .containsExactly(new TopicAssignment("SECTION", "section", "topic", 0));
+    }
+
+    @Test
+    void solvePickCollectsEveryDroppedQuestionWhenMultipleSubjectsAreTrimmed() {
+        List<SectionOnPath> sections = new ArrayList<>();
+        Map<String, List<PathCandidate>> pools = new HashMap<>();
+        List<String> subjects = List.of("PHY", "CHEM", "BIO", "HIS");
+        for (String subject : subjects) {
+            GroupQuota singles = GroupQuota.single(subject + "-g", 4);
+            sections.add(new SectionOnPath(subject, subject, null, null, List.of(singles), "NATURAL"));
+            List<PathCandidate> candidates = new ArrayList<>();
+            for (int i = 0; i < 6; i++) {
+                candidates.add(PathCandidate.standalone(subject + "-q" + i, 1, "SINGLE_CHOICE", null, null, null));
+            }
+            pools.put(singles.groupId(), candidates);
+        }
+        SubjectChoice choice = new SubjectChoice("multi-trim", sections, 4, List.of(4, 4, 3, 3));
+        PaperSolver solver = new PaperSolver();
+        PathResult result = solver.solvePick(choice, subjects, 42L, group -> pools.get(group.groupId()), Set.of());
+
+        assertThat(result.status()).isEqualTo(SolveStatus.VALID);
+        assertThat(result.droppedQuestions()).hasSize(2);
+        List<String> trimmedSubjectCodes = result.witness().stream()
+                .filter(w -> w.resolvedCount() == 3)
+                .map(SubjectWitness::subjectCode)
+                .toList();
+        assertThat(trimmedSubjectCodes).hasSize(2);
+        for (int i = 0; i < 2; i++) {
+            assertThat(result.droppedQuestions().get(i).questionId()).startsWith(trimmedSubjectCodes.get(i) + "-q");
+        }
+        List<String> retainedIds = result.witness().stream()
+                .flatMap(w -> w.groups().stream())
+                .flatMap(g -> g.picks().stream())
+                .map(QuestionPick::questionId)
+                .toList();
+        assertThat(retainedIds).doesNotContainAnyElementsOf(
+                result.droppedQuestions().stream().map(QuestionPick::questionId).toList());
     }
 }

@@ -64,7 +64,7 @@ public class PublishedExamReader implements PublishedExamPort {
     @Transactional(readOnly = true)
     public Optional<ServingExam> findServing(UUID examId) {
         // One statement, one snapshot: the exam status and the serving versions cannot come from different moments.
-        List<Row> serving = rows("WHERE v.exam_id = ? AND v.state = 'SERVING' AND e.status <> 'DRAFT' ORDER BY v.version_no DESC", examId);
+        List<Row> serving = rows("WHERE v.exam_id = ? AND v.state = 'SERVING' AND e.deleted_at IS NULL AND e.status <> 'DRAFT' ORDER BY v.version_no DESC", examId);
         if (serving.isEmpty()) return Optional.empty();
         PublishedVersion latest = version(examId, serving.getFirst());
         Map<String, ServingPath> paths = new LinkedHashMap<>();
@@ -237,7 +237,7 @@ public class PublishedExamReader implements PublishedExamPort {
     @Override
     @Transactional(readOnly = true)
     public List<UUID> listPublishedExamIds() {
-        return jdbc.queryForList("SELECT e.id FROM exam.exam e WHERE e.status IN ('PUBLISHED', 'DISCONTINUED') "
+        return jdbc.queryForList("SELECT e.id FROM exam.exam e WHERE e.deleted_at IS NULL AND e.status IN ('PUBLISHED', 'DISCONTINUED') "
                 + "AND EXISTS (SELECT 1 FROM exam.exam_version v WHERE v.exam_id = e.id) ORDER BY e.code", UUID.class);
     }
 

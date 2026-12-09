@@ -27,7 +27,7 @@ import { readReviewRow, revealReviewRow } from "../review-row-location";
 import { addPoolSection } from "../coded-part";
 import type { MatrixAxes } from "../matrix";
 import { useExam, useExamKindRules, useExamStructure, useExamStructureSummary, useExamTemplates, useUpdateExamInfo, useUpdateExamStructure } from "../queries";
-import { withSectionTarget } from "../structure-rules";
+import { setSubjectChoiceChoose, setSubjectChoicePickCount, withSectionTarget } from "../structure-rules";
 import { ExamsApiError } from "../errors";
 import type { ExamDetail, ExamKindStructureRules, ExamPart, ExamQuota, ExamSection, ExamStructure, ExamTemplate } from "../types";
 import { requestBlockFieldFocus } from "./block-field-focus";
@@ -86,7 +86,7 @@ import { focusFormTarget, formTarget, isTsaTargetField, type FormTarget } from "
 import { createRawInputStore } from "../subject-forms/raw-input-store";
 import { formKindCode, rowsWithoutDefaultConditions } from "../subject-forms/registry";
 import { SubjectTargetField } from "../subject-forms/subject-target-field";
-import { isLiteratureSection, newLiteratureRow, omittedWhenSaved, removableRow, removeLiteratureRow, rowAddState, scaleChange, syncLiterature } from "../literature-rows";
+import { isLiteratureSection, newLiteratureRow, removableRow, removeLiteratureRow, rowAddState, scaleChange, syncLiterature } from "../literature-rows";
 import { sectionCaseCounts } from "../subject-matrix";
 import { KIND_PANELS } from "../subject-forms/kind-panels";
 import { pinnedForm, selectAllSubjectForms, type SubjectFormPins } from "../subject-forms/selection";
@@ -816,7 +816,6 @@ function StructureEditor({
     current?.kind === "part" || current?.kind === "option" ? draft.find((part) => part.id === current.partId) : null;
   const sectionStates = structure.sectionStates ?? null;
   const directOption = current?.kind === "option" ? selectedPart?.options.find((option) => option.id === current.optionId) : null;
-  const savedSection = (sectionId: string): ExamSection | null => findSection(baselineParts, sectionId)?.section ?? null;
   const sourceVerified = (section: ExamSection): boolean => {
     if (sectionStates?.find((item) => item.sectionId === section.id)?.state !== "CHECKED") return false;
     const saved = findSection(baselineParts, section.id)?.section;
@@ -1146,25 +1145,18 @@ function StructureEditor({
                   onExamQuotas={setQuotas}
                   examKind={exam.kind}
                   reviewMode={reviewMode}
-                  addState={literature(sectionContext.section) ? rowAddState(sectionContext.part, sectionContext.section) : undefined}
+                  addState={literature(sectionContext.section) ? rowAddState(sectionContext.part) : undefined}
                 />
               </>
             ) : blockContext ? (
               <BlockEditor
                 topicError={topicError}
                 partTotal={blockContext.part.questionCount}
-                template={template}
                 literature={literature(blockContext.section)}
                 removeLocked={
-                  !literature(blockContext.section) || removableRow(blockContext.section, blockContext.block.id, savedSection(blockContext.section.id))
+                  !literature(blockContext.section) || removableRow(blockContext.section, blockContext.block.id)
                     ? null
-                    : rowsT(
-                        blockContext.block.omitted === true
-                          ? "deleteOmitted"
-                          : omittedWhenSaved(savedSection(blockContext.section.id), blockContext.block.id)
-                            ? "deleteSavedOmitted"
-                            : "deleteLast",
-                      )
+                    : rowsT("deleteLast")
                 }
                 commandCount={dirty ? null : (summaryQuery.data?.rows.find((row) => row.blockId === blockContext.block.id)?.commandCount ?? null)}
                 onRateInvalid={setRateInvalid}
@@ -1201,7 +1193,7 @@ function StructureEditor({
                   }
                   editDraft((parts) =>
                     literature(blockContext.section)
-                      ? updateSection(parts, blockContext.location, (section) => removeLiteratureRow(section, blockContext.block.id, savedSection(section.id)))
+                      ? updateSection(parts, blockContext.location, (section) => removeLiteratureRow(section, blockContext.block.id))
                       : removeBlock(parts, blockContext.block.id),
                   );
                   selectNow({ kind: "part", partId: blockContext.part.id });
@@ -1236,6 +1228,15 @@ function StructureEditor({
                 onPoints={(points) => editDraft((parts) => setPartPoints(parts, selectedPart.id, points))}
                 onChoose={(choose) =>
                   editDraft((parts) => updatePart(parts, selectedPart.id, (part) => setPartChoose(part, choose)))
+                }
+                onChooseSubjects={(optionId, choose) =>
+                  editDraft((parts) => updatePart(parts, selectedPart.id, (part) => setSubjectChoiceChoose(part, optionId, choose)))
+                }
+                onPickCount={(optionId, pickIndex, count) =>
+                  editDraft((parts) => updatePart(parts, selectedPart.id, (part) => setSubjectChoicePickCount(part, optionId, pickIndex, count)))
+                }
+                onSectionCount={(sectionId, count) =>
+                  editDraft((parts) => updatePart(parts, selectedPart.id, (part) => withSectionTarget(part, sectionId, count)))
                 }
                 onAddBranch={(branch) => {
                   editDraft((parts) => addBranch(parts, selectedPart.id, branch));

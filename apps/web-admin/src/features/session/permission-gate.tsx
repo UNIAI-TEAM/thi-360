@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { ShellContentSkeleton } from "@/components/shell-content-skeleton";
 import { ForbiddenView } from "./forbidden-view";
 import type { PermissionRequirement } from "./permissions";
 import { usePermissions } from "./session-provider";
@@ -18,5 +19,5 @@ export function PermissionGate({
 }) {
   const { isLoading, can } = usePermissions();
   if (can(permission)) return children;
-  return isLoading ? null : <ForbiddenView />;
+  return isLoading ? <ShellContentSkeleton /> : <ForbiddenView />;
 }

@@ -425,7 +425,7 @@ export default function ChemistryInsertDialog({ editor, open, onOpenChange }: In
               focusRing,
             )}
           >
-            <ChevronRight aria-hidden className="size-4 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+            <ChevronRight aria-hidden className="size-4 motion-safe:transition-transform motion-safe:duration-(--duration-spring-smooth) motion-safe:ease-(--ease-spring-smooth) group-open:rotate-90 motion-reduce:transition-none" />
             {t("rules.more")}
           </summary>
           <ul className="grid gap-x-6 gap-y-2 border-t border-border px-4 py-3 text-caption text-text-muted md:grid-cols-2">

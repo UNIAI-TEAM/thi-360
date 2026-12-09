@@ -35,19 +35,11 @@ class ExamTemplateExtendedContractIT extends AbstractIntegrationTest {
             String code = template.path("code").asText();
             assertThat(template.has("fixedBlockCounts")).as(code).isFalse();
             assertThat(template.has("fixedCounts")).as(code).isFalse();
-            assertThat(template.path("omittedLocked").isBoolean()).as(code).isTrue();
-            assertThat(template.path("omittedLocked").asBoolean()).as(code + " omittedLocked").isFalse();
+            assertThat(template.has("publishable")).as(code).isFalse();
+            assertThat(template.has("omittedLocked")).as(code).isFalse();
             checked++;
         }
         assertThat(checked).isGreaterThan(10);
-    }
-
-    @Test
-    void flagColumnsDefaultToFalseForRowsInsertedWithoutThem() {
-        insertTemplate("FLAG_DEFAULTS", "PART", "P2", "ANH");
-        Map<String, Object> row = jdbc.queryForMap(
-                "SELECT omitted_locked FROM exam.exam_template WHERE code = 'FLAG_DEFAULTS'");
-        assertThat(row).containsEntry("omitted_locked", false);
     }
 
     @Test
@@ -119,27 +111,6 @@ class ExamTemplateExtendedContractIT extends AbstractIntegrationTest {
                 WHERE g.code = 'QUESTION_TAG' AND i.code IN ('DIA_BANG_SO_LIEU', 'DIA_BIEU_DO') AND i.status = 1""",
                 String.class);
         assertThat(tags).containsExactlyInAnyOrder("DIA_BANG_SO_LIEU", "DIA_BIEU_DO");
-    }
-
-    @Test
-    void omittedLockedFlagReachesTheTemplateListResponse() throws Exception {
-        insertFlaggedTemplate("FLAG_OPEN", false);
-        insertFlaggedTemplate("FLAG_OMITTED_ONLY", true);
-
-        var templates = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exam-templates")
-                        .with(asUser(Permissions.EXAM_VIEW)))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        Map<String, Boolean> flags = new java.util.HashMap<>();
-        for (var template : templates) {
-            flags.put(template.path("code").asText(), template.path("omittedLocked").asBoolean());
-        }
-        assertThat(flags.get("FLAG_OPEN")).isFalse();
-        assertThat(flags.get("FLAG_OMITTED_ONLY")).isTrue();
-    }
-
-    private void insertFlaggedTemplate(String code, boolean omittedLocked) {
-        insertTemplate(code, "PART", "P2", "ANH");
-        jdbc.update("UPDATE exam.exam_template SET omitted_locked = ? WHERE code = ?", omittedLocked, code);
     }
 
     private void insertTemplate(String code, String scope, String partCode, String subjectCode) {

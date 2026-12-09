@@ -1,5 +1,6 @@
 "use client";
 import {useQuery} from "@tanstack/react-query";
+import Link from "next/link";
 import {searchSupportQueue} from "@thi360/api-client";
 import {Notice,scopeOptions,useDesk} from "./shared";
 export function ProfileSupportEntry({accountId}:{accountId:string}){
@@ -10,5 +11,5 @@ export function ProfileSupportEntry({accountId}:{accountId:string}){
  if(!user||!user.permissions.includes("USER.LEARNING_VIEW"))return null;
  if(!q.data||q.isError)return <Notice desk={desk} error={q.error} reload={()=>void q.refetch()}/>;
  if(!q.data.items?.length)return <p>{t("empty")}</p>;
- return <a href={"/support?"+new URLSearchParams({accountId})} className="underline">{t("queue")} ({q.data.total})</a>;
+ return <Link href={"/support?"+new URLSearchParams({accountId})} className="underline">{t("queue")} ({q.data.total})</Link>;
 }

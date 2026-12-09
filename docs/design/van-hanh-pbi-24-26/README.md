@@ -17,7 +17,7 @@
 | --- | --- |
 | HT-01 Danh sách, HT-02 Gửi, HT-03 Chi tiết | Web: Tài khoản → Yêu cầu hỗ trợ (nhóm tuyến `/account/support`). App: màn con từ Tài khoản, giữ ba mục chính. Điểm vào theo ngữ cảnh: Đơn đã có/đang kiểm tra → Hỗ trợ đơn này; lịch sử/kết quả → Báo vấn đề về lượt hoặc câu; AI chỉ từ nội dung thực sự có và được phép xem. Back về màn đã mở, giữ vị trí đọc. Sau gửi có Xem yêu cầu và Quay lại nơi vừa mở. |
 | VH-01 Hàng chờ, VH-02 Hồ sơ, VH-03 Sự cố, VH-04 Xử lý | Admin: **Vận hành → Hỗ trợ**. Hồ sơ học viên có thể mở hàng chờ đã lọc đúng tài khoản. Hồ sơ hỗ trợ nối sang sự cố và đúng đối tượng tại Đơn hàng, Lượt thi, phiên bản câu hoặc AI. Back giữ bộ lọc, trang và dòng; từ xử lý nghiệp vụ về hồ sơ thì tải lại kết quả. |
-| BC-01 Báo cáo, BC-02 Đối chiếu, BC-03 Xuất | Admin: **Vận hành → Báo cáo**, các tab điều hướng theo nhóm. Đối chiếu mở từ thẻ/chỉ số, về đúng nhóm, bộ lọc, mốc dữ liệu và vị trí đang xem. |
+| BC-01 Báo cáo, BC-02 Đối chiếu, BC-03 Xuất | Admin: **Vận hành → Báo cáo**, các tab điều hướng theo nhóm. Đối chiếu mở từ thẻ/chỉ số, về đúng nhóm, bộ lọc, mốc dữ liệu và vị trí đang xem. *(UNI-3120 đã bỏ xem chi tiết từ chỉ số.)* |
 | NK-01 Tra cứu, NK-02 Bản ghi, NK-03 Chuỗi | Admin: **Hệ thống → Nhật ký**. Có đường vào từ hồ sơ, đơn, lượt hoặc phiên bản nguồn nếu đủ quyền. Đóng chi tiết về dòng đã mở, Back từ miền nguồn về đúng chuỗi. |
 
 | Chủ thể | Phạm vi và hành động |
@@ -170,6 +170,8 @@ Bộ lọc theo thời gian, kỳ thi, sản phẩm/phiên bản, hình thức, 
 Tách bộ lọc đang sửa và **đã áp dụng**. Đối chiếu và tệp dùng đúng bộ lọc/phạm vi/mốc dữ liệu đang xem; nếu mốc không còn, yêu cầu tải lại và xác nhận mốc mới. Mỗi nhóm có tải/lỗi riêng. Với đơn mua, nền tảng là nơi đã tạo đơn; học viên mở đơn trên app không biến nó thành đơn mua qua app. Với một ngày chỉ xác nhận khoản dư của đơn hôm trước, số người và đơn mua mới trong ngày là 0 dù sổ có dòng tiền. Phân biệt 0 xác nhận, không có dòng khớp, nguồn chưa cập nhật/chưa sẵn sàng và thiếu quyền. Biểu đồ luôn có bảng tương đương, số và mẫu số đọc được không cần rê chuột.
 
 ### BC-02/03 · Xem chi tiết và xuất
+
+> UNI-3120 đã bỏ xem chi tiết từ chỉ số.
 
 ~~~text
 ‹ Thương mại / Đối chiếu tiền hoàn                    60.000 ₫

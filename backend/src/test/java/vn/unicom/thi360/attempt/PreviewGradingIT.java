@@ -732,7 +732,7 @@ class PreviewGradingIT extends AbstractAttemptDsIT {
                 [{"scope":"PART","partId":"p1","subjectCode":"%s","questionType":"MULTIPLE_CHOICE",
                   "inputMode":"PER_QUESTION","status":"CONVENTION",
                   "rule":{"mode":"MULTI_ANSWER","points":1,
-                    "multiAnswer":{"tables":{"2":[0.5,1]},"wrongPolicy":"ZERO_QUESTION","nonNegative":true},"blankPoints":0}}]
+                    "multiAnswer":{"tables":{"2":[0.5,1]},"wrongPolicy":"ZERO_QUESTION"},"blankPoints":0}}]
                 """.formatted(subject.code()));
         jdbc.update("UPDATE exam.exam SET max_score = 1.0 WHERE id = ?", bcaExam);
         UUID bcaPreview = generatePreview(bcaExam);
@@ -882,11 +882,11 @@ class PreviewGradingIT extends AbstractAttemptDsIT {
                 [{"scope":"PART","partId":"p1","subjectCode":"%s","questionType":"MULTIPLE_CHOICE",
                   "inputMode":"PER_QUESTION","status":"CONVENTION",
                   "rule":{"mode":"MULTI_ANSWER","points":3,
-                    "multiAnswer":{"tables":{"3":[1,2,3]},"wrongPolicy":"ZERO_QUESTION","nonNegative":true},"blankPoints":0}},
+                    "multiAnswer":{"tables":{"3":[1,2,3]},"wrongPolicy":"ZERO_QUESTION"},"blankPoints":0}},
                  {"scope":"PART","partId":"p1","subjectCode":"%s","questionType":"MULTIPLE_CHOICE",
                   "inputMode":"PER_QUESTION","status":"CONVENTION",
                   "rule":{"mode":"MULTI_ANSWER","points":1,
-                    "multiAnswer":{"tables":{"3":[0.3333,0.6667,1]},"wrongPolicy":"ZERO_QUESTION","nonNegative":true},"blankPoints":0}}]
+                    "multiAnswer":{"tables":{"3":[0.3333,0.6667,1]},"wrongPolicy":"ZERO_QUESTION"},"blankPoints":0}}]
                 """.formatted(s1.code(), s2.code()));
 
         UUID previewId = generatePreview(vsatExam);

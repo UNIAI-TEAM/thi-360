@@ -12,6 +12,7 @@ struct ProfileView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.shellWidth) private var shellWidth
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var horizontalPadding: CGFloat {
         ScreenSpacing.horizontalPadding(horizontalSizeClass: horizontalSizeClass, shellWidth: shellWidth)
@@ -48,10 +49,16 @@ struct ProfileView: View {
                 toastBanner(toast)
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(Motion.bannerTransition(edge: .top, reduceMotion: reduceMotion))
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: viewModel.activeToast?.id)
+        .animation(
+            Motion.presenceAnimation(
+                isPresented: viewModel.activeToast != nil,
+                reduceMotion: reduceMotion
+            ),
+            value: viewModel.activeToast?.id
+        )
         .navigationTitle(isEmbeddedPane ? "" : ProfileStrings.text("account.profile.title", locale: locale))
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityElement(children: .contain)
@@ -138,42 +145,65 @@ struct ProfileView: View {
         }
     }
 
+    private var profileStatePhase: Int {
+        switch viewModel.profileState {
+        case .loading: 0
+        case .loaded: 1
+        case .empty, .failed: 2
+        }
+    }
+
     @ViewBuilder
     private var contentByState: some View {
-        switch viewModel.profileState {
-        case .loading:
-            loadingSkeletonView
-        case let .loaded(profile, stale):
-            VStack(alignment: .leading, spacing: 20) {
-                if stale, let refreshError = viewModel.refreshError {
-                    staleRefreshBanner(kind: refreshError)
+        Group {
+            switch viewModel.profileState {
+            case .loading:
+                loadingSkeletonView
+                    .transition(Motion.contentReplaceTransition)
+            case let .loaded(profile, stale):
+                VStack(alignment: .leading, spacing: 20) {
+                    if stale, let refreshError = viewModel.refreshError {
+                        staleRefreshBanner(kind: refreshError)
+                            .transition(Motion.bannerTransition(edge: .top, reduceMotion: reduceMotion))
+                    }
+
+                    Text(ProfileStrings.text("account.profile.intro", locale: locale))
+                        .font(.subheadline)
+                        .foregroundStyle(palette.textMutedColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("profile.intro")
+                        .accountProbe(
+                            id: "profile.intro",
+                            label: ProfileStrings.text("account.profile.intro", locale: locale)
+                        )
+
+                    if profile.needsEmailVerificationBanner {
+                        unverifiedEmailBanner
+                    }
+
+                    avatarSection(profile)
+
+                    personalInfoSection(profile)
+
+                    emailSection(profile)
                 }
-
-                Text(ProfileStrings.text("account.profile.intro", locale: locale))
-                    .font(.subheadline)
-                    .foregroundStyle(palette.textMutedColor)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("profile.intro")
-                    .accountProbe(
-                        id: "profile.intro",
-                        label: ProfileStrings.text("account.profile.intro", locale: locale)
-                    )
-
-                if profile.needsEmailVerificationBanner {
-                    unverifiedEmailBanner
-                }
-
-                avatarSection(profile)
-
-                personalInfoSection(profile)
-
-                emailSection(profile)
+                .animation(
+                    Motion.presenceAnimation(
+                        isPresented: stale && viewModel.refreshError != nil,
+                        reduceMotion: reduceMotion
+                    ),
+                    value: stale && viewModel.refreshError != nil
+                )
+                .transition(Motion.contentReplaceTransition)
+            case .empty:
+                errorCard(isOffline: false)
+                    .transition(Motion.contentReplaceTransition)
+            case let .failed(kind, _, _):
+                errorCard(isOffline: kind == .offline)
+                    .transition(Motion.contentReplaceTransition)
             }
-        case .empty:
-            errorCard(isOffline: false)
-        case let .failed(kind, _, _):
-            errorCard(isOffline: kind == .offline)
         }
+        .animation(Motion.fast, value: profileStatePhase)
     }
 
     private var loadingSkeletonView: some View {
@@ -237,7 +267,7 @@ struct ProfileView: View {
                     )
                     .contentShape(Capsule(style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .accessibilityIdentifier("profile.error.retryButton")
         }
         .frame(maxWidth: .infinity)
@@ -288,7 +318,7 @@ struct ProfileView: View {
                     )
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .accessibilityIdentifier("profile.stale.retryButton")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -340,7 +370,7 @@ struct ProfileView: View {
                     )
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .accessibilityIdentifier("profile.verifyEmailButton")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -432,7 +462,7 @@ struct ProfileView: View {
                                 )
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressScale)
                         .accessibilityIdentifier("profile.avatar.openSettingsButton")
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -497,7 +527,7 @@ struct ProfileView: View {
             .opacity(viewModel.isAvatarBusy ? 0.6 : 1)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .disabled(viewModel.isAvatarBusy)
         .accessibilityIdentifier("profile.avatar.uploadButton")
     }
@@ -525,7 +555,7 @@ struct ProfileView: View {
             .opacity(viewModel.isAvatarBusy ? 0.6 : 1)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .disabled(viewModel.isAvatarBusy)
         .accessibilityIdentifier("profile.avatar.removeButton")
         .accountProbe(
@@ -689,7 +719,7 @@ struct ProfileView: View {
                 .opacity(disabled ? 0.55 : 1)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .disabled(disabled)
         .accessibilityIdentifier("profile.info.cancelButton")
     }
@@ -716,7 +746,7 @@ struct ProfileView: View {
             .opacity(disabled ? 0.55 : 1)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .disabled(disabled)
         .accessibilityIdentifier("profile.info.saveButton")
     }
@@ -774,17 +804,19 @@ struct ProfileView: View {
                 }
 
                 Button {
-                    viewModel.toggleChangeEmailForm()
+                    Motion.withAnimation(reduceMotion: reduceMotion, Motion.smooth) {
+                        viewModel.toggleChangeEmailForm()
+                    }
                 } label: {
                     HStack {
                         Text(ProfileStrings.text("account.profile.email.change", locale: locale))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(palette.primaryTextColor)
                         Spacer(minLength: 8)
-                        Image(systemName: viewModel.isShowingChangeEmailForm ? "chevron.up" : "chevron.down")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(palette.textMutedColor)
-                            .accessibilityHidden(true)
+                        AnimatedChevron(
+                            isExpanded: viewModel.isShowingChangeEmailForm,
+                            color: palette.textMutedColor
+                        )
                     }
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .padding(.horizontal, 12)
@@ -803,12 +835,18 @@ struct ProfileView: View {
 
                 if viewModel.isShowingChangeEmailForm {
                     changeEmailInlineForm
+                        .transition(Motion.expandTransition(reduceMotion: reduceMotion))
                 }
 
                 if let pendingEmail = profile.trimmedPendingEmail {
                     pendingEmailBlock(pendingEmail)
                 }
             }
+            .animation(
+                Motion.resolve(Motion.smooth, reduceMotion: reduceMotion, fallback: nil),
+                value: viewModel.isShowingChangeEmailForm
+            )
+            .clipped()
             .padding(16)
             .background(cardSurface)
         }
@@ -911,7 +949,7 @@ struct ProfileView: View {
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressScaleIcon)
                     .accessibilityLabel(toggleLabel)
                     .accessibilityIdentifier("profile.email.passwordToggle")
                     .accountProbe(id: "profile.email.passwordToggle", label: toggleLabel)
@@ -980,7 +1018,7 @@ struct ProfileView: View {
                 )
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .accessibilityIdentifier("profile.email.cancelButton")
     }
 
@@ -1006,7 +1044,7 @@ struct ProfileView: View {
             .opacity(disabled ? 0.45 : 1)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .disabled(disabled)
         .accessibilityIdentifier("profile.email.sendCodeButton")
     }
@@ -1141,7 +1179,7 @@ struct ProfileView: View {
             .opacity(viewModel.isConfirmingEmailChange ? 0.6 : 1)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .disabled(viewModel.isConfirmingEmailChange)
         .accessibilityIdentifier("profile.email.confirmButton")
     }
@@ -1162,7 +1200,7 @@ struct ProfileView: View {
                 .opacity(disabled ? 0.45 : 1)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .disabled(disabled)
         .accessibilityIdentifier("profile.email.resendButton")
     }
@@ -1189,7 +1227,7 @@ struct ProfileView: View {
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScaleIcon)
             .accessibilityLabel(AppStrings.common("common.closeToast", locale: locale))
             .accessibilityIdentifier("profile.toast.closeButton")
         }

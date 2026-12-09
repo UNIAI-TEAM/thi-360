@@ -18,7 +18,6 @@ public record QuestionSummary(
         String subjectCode,
         String gradeCode,
         String difficultyCode,
-        String taskTypeCode,
         String competencyCode,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<KnowledgeRef> knowledge,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> tagCodes,

@@ -199,7 +199,7 @@ class OperationsEventProducerIT extends AbstractIntegrationTest {
                 """, image, "test/set-history/" + image);
         String url = "/api/v1/admin/questions";
         ObjectNode request = (ObjectNode) mapper.readTree("""
-                {"type":"QUESTION_SET","subjectCode":"TOAN","gradeCode":"G10","difficultyCode":"NB","taskTypeCode":"SINGLE",
+                {"type":"QUESTION_SET","subjectCode":"TOAN","gradeCode":"G10","difficultyCode":"NB",
                  "body":{"type":"QUESTION_SET","passage":"Passage","children":[
                   {"type":"SHORT_ANSWER","content":"First child","body":{"type":"SHORT_ANSWER","answers":["42"]}},
                   {"type":"SHORT_ANSWER","content":"Second child","body":{"type":"SHORT_ANSWER","answers":["10"]}}]}}

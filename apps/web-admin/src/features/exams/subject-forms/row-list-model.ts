@@ -1,32 +1,9 @@
 import type { QuestionType } from "@/features/content/types";
 import { applyBlockPatch } from "../components/block-form";
 import { apportionByPercent, convertMatrixUnit, countsToPercents, isFlexibleSet, isSetBlock, type MatrixAxes, sum } from "../matrix";
-import { isTemplateOmittedGroup } from "../omitted-part";
 import { configuredCount, configuredSets } from "../row-counts";
-import type { BlockMatrix, ExamScope, ExamSection, ExamTemplate, QuestionBlock, QuotaEnforcement } from "../types";
-import type { LockReasonCode } from "./lock-reason";
+import type { BlockMatrix, ExamSection, QuestionBlock, QuotaEnforcement } from "../types";
 import type { SubjectFormEntry } from "./registry";
-
-/** Chỗ cắm của bài đang soạn mà khóa của dòng phụ thuộc: phạm vi, bài ôn, mẫu. */
-export interface RowContext {
-  scope: ExamScope;
-  reviewMode: boolean;
-  template: Pick<ExamTemplate, "omittedLocked" | "parts"> | null;
-}
-
-interface RowLocks {
-  omitted: boolean;
-}
-
-export function rowLocks(block: QuestionBlock, context: RowContext): RowLocks {
-  const omitted = context.template?.omittedLocked === true && block.omitted === true && isTemplateOmittedGroup(context.template as ExamTemplate, block);
-  return { omitted };
-}
-
-export function lockReasonsOf(locks: RowLocks): LockReasonCode[] {
-  return locks.omitted ? ["omitted"] : [];
-}
-
 
 export function readRow(section: ExamSection, blockId: string): QuestionBlock | null {
   return section.blocks.find((block) => block.id === blockId) ?? null;

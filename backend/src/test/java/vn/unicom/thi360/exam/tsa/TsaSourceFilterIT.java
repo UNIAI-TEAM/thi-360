@@ -295,7 +295,7 @@ class TsaSourceFilterIT extends AbstractIntegrationTest {
 
         var emptyUnitRules = new QuestionSourcePort.UnitRules(List.of(), List.of(), List.of());
         var openFilter = new QuestionSourcePort.Filter(
-                mathId, List.of(List.of(limitNode)), List.of(), null, null, null,
+                mathId, List.of(List.of(limitNode)), List.of(), null, null,
                 List.of(), List.of(), null, List.of(), List.of(),
                 List.of(), List.of(), List.of(), null, List.of(),
                 QuestionSourcePort.AudioRequirement.ANY, List.of(), null, List.of(),
@@ -307,7 +307,7 @@ class TsaSourceFilterIT extends AbstractIntegrationTest {
                         QuestionType.SHORT_ANSWER, QuestionType.MATCHING),
                 List.of(4), List.of(3, 4));
         var tsaFilter = new QuestionSourcePort.Filter(
-                mathId, List.of(List.of(limitNode)), List.of(), null, null, null,
+                mathId, List.of(List.of(limitNode)), List.of(), null, null,
                 List.of(), List.of(), null, List.of(), List.of(),
                 List.of(), List.of(), List.of(), null, List.of(),
                 QuestionSourcePort.AudioRequirement.ANY, List.of(), null, List.of(),

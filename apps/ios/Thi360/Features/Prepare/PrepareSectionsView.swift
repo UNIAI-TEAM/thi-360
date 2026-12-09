@@ -105,6 +105,7 @@ struct PreparePreChoiceSection: View {
 
     @Environment(\.brandPalette) private var palette
     @Environment(\.statusPalette) private var statusPalette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let model = rendered
@@ -237,20 +238,29 @@ struct PreparePreChoiceSection: View {
 
         return Button {
             guard !code.isEmpty else { return }
-            onSelectOption(code)
+            Motion.withAnimation(reduceMotion: reduceMotion, Motion.snappy) {
+                onSelectOption(code)
+            }
         } label: {
             HStack(alignment: .top, spacing: 12) {
                 ZStack {
                     Circle()
                         .fill(isSelected ? palette.primaryFillColor : Color.clear)
                         .frame(width: 22, height: 22)
+                        .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: isSelected)
                     Circle()
                         .strokeBorder(isSelected ? palette.primaryFillColor : palette.borderStrongColor, lineWidth: 1.5)
                         .frame(width: 22, height: 22)
+                        .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: isSelected)
                     if isSelected {
                         Image(systemName: "checkmark")
                             .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(palette.onPrimaryColor)
+                            .transition(
+                                reduceMotion
+                                    ? .opacity
+                                    : .scale(scale: Motion.radioDotInitialScale).combined(with: .opacity)
+                            )
                     }
                 }
                 .padding(.top, 2)
@@ -360,7 +370,9 @@ struct PreparePreChoiceSection: View {
 
                     Button {
                         guard !subCode.isEmpty else { return }
-                        onToggleSubject(subCode)
+                        Motion.withAnimation(reduceMotion: reduceMotion, Motion.snappy) {
+                            onToggleSubject(subCode)
+                        }
                     } label: {
                         HStack(spacing: 12) {
                             Text(label)
@@ -373,13 +385,20 @@ struct PreparePreChoiceSection: View {
                                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                                     .fill(isChecked ? palette.primaryFillColor : Color.clear)
                                     .frame(width: 22, height: 22)
+                                    .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: isChecked)
                                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                                     .strokeBorder(isChecked ? palette.primaryFillColor : palette.borderStrongColor, lineWidth: 1.5)
                                     .frame(width: 22, height: 22)
+                                    .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: isChecked)
                                 if isChecked {
                                     Image(systemName: "checkmark")
                                         .font(.system(size: 11, weight: .bold))
                                         .foregroundStyle(palette.onPrimaryColor)
+                                        .transition(
+                                            reduceMotion
+                                                ? .opacity
+                                                : .scale(scale: Motion.radioDotInitialScale).combined(with: .opacity)
+                                        )
                                 }
                             }
                             .accessibilityHidden(true)
@@ -822,15 +841,6 @@ struct PrepareReadySection: View {
                     identifier: "prepare.ready.attemptsLeft"
                 )
 
-                if let grantLabel = model.grantSourceLabel, let grantValue = model.grantSourceValue {
-                    readyRow(
-                        label: grantLabel,
-                        value: grantValue,
-                        valueColor: palette.textColor,
-                        identifier: "prepare.ready.grantSource"
-                    )
-                }
-
                 readyRow(
                     label: PrepareStrings.text("prepare.sidebar.questions", locale: locale),
                     value: model.questionsValue,
@@ -888,7 +898,7 @@ struct PrepareReadySection: View {
                 .frame(minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .accessibilityIdentifier("prepare.backToMyExamsButton")
         }
         .accessibilityElement(children: .contain)
@@ -983,7 +993,7 @@ struct PrepareActionBlock: View {
                                 .fill(palette.accentColor)
                         )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScale)
                 .accessibilityIdentifier("prepare.continueButton")
 
             case .exhausted:
@@ -1118,7 +1128,7 @@ struct PrepareActionBlock: View {
                     .opacity(enabled ? 1.0 : 0.45)
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .disabled(!enabled)
         .accessibilityIdentifier("prepare.startButton")
     }
@@ -1422,8 +1432,6 @@ struct PrepareReadyPresentation: Equatable {
     let title: String
     let attemptsLeftLabel: String
     let attemptsValue: String
-    let grantSourceLabel: String?
-    let grantSourceValue: String?
     let questionsValue: String
     let durationValue: String
     let maxPointsValue: String
@@ -1431,13 +1439,10 @@ struct PrepareReadyPresentation: Equatable {
 
 extension PrepareReadySection {
     var rendered: PrepareReadyPresentation {
-        let grantLabel = PrepareFormatting.grantSourceLabel(for: response, locale: locale)
-        return PrepareReadyPresentation(
+        PrepareReadyPresentation(
             title: PrepareStrings.text("prepare.sidebar.title", locale: locale),
             attemptsLeftLabel: PrepareStrings.text("prepare.sidebar.attemptsLeft", locale: locale),
             attemptsValue: PrepareStrings.plural("prepare.sidebar.attemptsValue", count: Int(response.attemptsLeft), locale: locale),
-            grantSourceLabel: grantLabel == nil ? nil : PrepareStrings.text("prepare.sidebar.grantSource", locale: locale),
-            grantSourceValue: grantLabel,
             questionsValue: metrics.questionCount.map { PrepareStrings.plural("prepare.units.questions", count: $0, locale: locale) } ?? "—",
             durationValue: metrics.durationMinutes.map { PrepareStrings.plural("prepare.units.minutes", count: $0, locale: locale) } ?? "—",
             maxPointsValue: metrics.maxPoints.map {

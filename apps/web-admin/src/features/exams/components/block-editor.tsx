@@ -21,7 +21,7 @@ import { rowCount } from "../literature-rows";
 import { useAvailableQuestions } from "../queries";
 import { configuredCount, configuredSets, resolveCounts, rowMatrixBlock, takesRemainder } from "../row-counts";
 import type { RawInputStore } from "../subject-forms/raw-input-store";
-import type { ExamSection, ExamTemplate, KnowledgeScope, QuestionBlock } from "../types";
+import type { ExamSection, KnowledgeScope, QuestionBlock } from "../types";
 import { applyBlockPatch, droppedSlotIndexes, rateSetMismatch, resizeSets, switchSetMode, withEveryChildDefault } from "./block-form";
 import { blockFieldAnchor, focusBlockField, type BlockField } from "./block-form-fields";
 import { blockFieldFromUrl, clearBlockFieldFromUrl, consumeBlockFieldRequest, useBlockFieldRequest } from "./block-field-focus";
@@ -30,6 +30,7 @@ import { useDifficultyBudget } from "./difficulty-budget-cells";
 import { BlockMatrixEditor, type MatrixLabels } from "./block-matrix-editor";
 import { ExamName, labelAfterName, labelBeforeName, richNodes } from "./exam-review-shared";
 import { BlockNumberInput, parseNumberText } from "./block-number-input";
+import { ChildAnswerTypeSelect } from "./child-answer-type-select";
 import { ChoiceCardGroup } from "./choice-card-group";
 import { AudioChip, blockAvailableInput, blockShare, sectionAudio } from "./block-row-metrics";
 import { BlockScoringEditor, expectedScoringFor } from "./block-scoring-editor";
@@ -43,9 +44,7 @@ import { TopicQuotaTable, type TopicQuotaServerError } from "./topic-quota-table
 
 /** Giá trị của ô chọn dạng trả lời cho nhóm lấy theo chỉ tiêu dạng trả lời của môn (`questionType = null`). */
 const OPEN_TYPE = "__OPEN__";
-/** Ô chọn "không lọc" của dạng câu con. */
-const ANY = "__ANY__";
-/** Loại câu không phải nhóm chùm: dạng của câu con (D19) và dạng của nhóm câu đơn. */
+/** Loại câu không phải nhóm chùm: dạng của nhóm câu đơn. */
 const PLAIN_TYPES = QUESTION_TYPES.filter((type) => type !== "QUESTION_SET" && type !== "CLOZE");
 /** Loại câu của nhóm chùm. */
 const SET_TYPES: readonly QuestionType[] = ["QUESTION_SET", "CLOZE"];
@@ -85,8 +84,6 @@ interface BlockEditorProps {
   topicError?: TopicQuotaServerError;
   /** Tổng câu của phần chứa nhóm: mẫu số của "Tỷ lệ trong phần" (R-142); `null`: chưa biết. */
   partTotal?: number | null;
-  /** Mẫu của bài; khi mẫu khóa nhóm đã lược (H43), nhóm là bản sao nhóm đã lược của mẫu thì không bật lại được. */
-  template?: ExamTemplate | null;
   /** Dòng của Ngữ văn (R-17): không nhập tỷ lệ, số câu của môn theo các dòng. */
   literature?: boolean;
   /** Lý do không xóa được nhóm; `null`: xóa được. */
@@ -128,7 +125,6 @@ export function BlockEditor({
   headerAction,
   topicError = null,
   partTotal = null,
-  template = null,
   literature = false,
   removeLocked = null,
   commandCount = null,
@@ -458,15 +454,12 @@ export function BlockEditor({
             {block.questionType === "QUESTION_SET" && (
               <FormField label={t("childAnswerType")} hint={t("childAnswerTypeHint")}>
                 {(controlProps) => (
-                  <Select
+                  <ChildAnswerTypeSelect
                     {...controlProps}
                     data-field={anchor("childAnswerType")}
-                    value={block.childAnswerType ?? ANY}
-                    onValueChange={(value) => update({ childAnswerType: value === ANY ? null : (value as QuestionType) })}
-                    options={[
-                      { value: ANY, label: t("childAnswerTypeAny") },
-                      ...PLAIN_TYPES.map((type) => ({ value: type, label: typeLabel(type) })),
-                    ]}
+                    value={block.childAnswerType}
+                    typeLabel={typeLabel}
+                    onValueChange={(childAnswerType) => update({ childAnswerType })}
                   />
                 )}
               </FormField>
@@ -530,7 +523,7 @@ export function BlockEditor({
         </p>
       )}
 
-      <BlockSwitches block={block} onChange={update} template={template} />
+      <BlockSwitches block={block} onChange={update} />
 
       {mapidMode !== null ? (
         <BlockMapidRules section={section} blockId={block.id} mode={mapidMode} reference={reference} onOpenSection={onOpenSection} anchor={anchor("scope")} />
@@ -605,7 +598,7 @@ export function BlockEditor({
 
       <details className="group rounded-md border border-border">
         <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-label font-semibold text-text">
-          <ChevronRight aria-hidden className="size-4 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+          <ChevronRight aria-hidden className="size-4 motion-safe:transition-transform motion-safe:duration-(--duration-spring-smooth) motion-safe:ease-(--ease-spring-smooth) group-open:rotate-90 motion-reduce:transition-none" />
           {t("ownMatrix")}
           <span className="text-caption font-normal text-text-muted">
             {block.matrix === null ? t("ownMatrixNone") : t("ownMatrixSet")}

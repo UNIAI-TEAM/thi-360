@@ -756,5 +756,32 @@ describe("Table: bấm cả dòng mở chi tiết (rowHref)", () => {
     const subCell = screen.getByTestId("sub-b").closest("td")!;
     expect(subCell).toHaveAttribute("colspan", "3");
     expect(subCell.closest("tr")).toBe(rows[3]);
+    expect(subCell.closest("tr")).toHaveClass("motion-safe:animate-content-in");
+  });
+
+  it("chuyển từ khung xương sang dữ liệu hiện dần 150 ms không chạy lúc tải sẵn; tải lại mờ 60% dùng token", () => {
+    const { rerender } = render(<Harness />);
+    const tbodyInitial = screen.getByRole("table").querySelector("tbody")!;
+    expect(tbodyInitial).toHaveClass(
+      "transition-opacity",
+      "duration-(--duration-fast)",
+      "ease-(--ease-out)",
+      "motion-reduce:transition-none",
+    );
+    expect(tbodyInitial).not.toHaveClass("motion-safe:animate-content-in");
+
+    rerender(<Harness loading loadingRows={3} />);
+    expect(tbodyInitial).not.toHaveClass("motion-safe:animate-content-in");
+
+    rerender(<Harness />);
+    expect(tbodyInitial).toHaveClass("motion-safe:animate-content-in");
+
+    // jsdom không có window.AnimationEvent nên React ánh xạ onAnimationEnd sang webkitAnimationEnd.
+    fireEvent(tbodyInitial, new Event("AnimationEvent" in window ? "animationend" : "webkitAnimationEnd", { bubbles: true }));
+    expect(tbodyInitial).not.toHaveClass("motion-safe:animate-content-in");
+
+    rerender(<Harness refreshing />);
+    expect(tbodyInitial).toHaveClass("opacity-60");
+    expect(tbodyInitial).not.toHaveClass("motion-safe:animate-content-in");
   });
 });

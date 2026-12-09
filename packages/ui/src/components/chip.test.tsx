@@ -61,4 +61,19 @@ describe("Chip", () => {
       classes.indexOf("bg-primary-600"),
     );
   });
+
+  it("chip lọc dùng tiện ích nhấn xuống press-scale và chấm đổi màu theo token; chip tag giữ tĩnh", () => {
+    render(
+      <>
+        <Chip dotClassName="bg-primary-600">Lọc</Chip>
+        <Chip variant="tag">Nhãn</Chip>
+      </>,
+    );
+    const filter = screen.getByRole("button", { name: "Lọc" });
+    const dot = filter.querySelector("[aria-hidden]");
+    const tag = screen.getByText("Nhãn");
+    expect(filter).toHaveClass("press-scale");
+    expect(dot).toHaveClass("duration-(--duration-fast)", "ease-(--ease-out)", "motion-reduce:transition-none");
+    expect(tag).not.toHaveClass("press-scale");
+  });
 });

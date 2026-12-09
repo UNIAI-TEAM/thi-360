@@ -1,7 +1,7 @@
 import type { AppLocale } from "@thi360/web-kit/preferences";
-import type { KnowledgeRef, QuestionType } from "@/features/content/types";
+import { isChildQuestionType, type ChildQuestionType, type KnowledgeRef, type QuestionType } from "@/features/content/types";
 import { normalizePrimary } from "@/features/content/knowledge-tree";
-import { isChildQuestionType, type ChildQuestionType, type SaveChildQuestionRequest, type SaveQuestionRequest } from "./editor-types";
+import type { SaveChildQuestionRequest, SaveQuestionRequest } from "./editor-types";
 import { clozeMarker, isAnswerFormat, type QuestionBody, type QuestionDetail } from "./types";
 
 /**
@@ -80,7 +80,8 @@ export interface EditorChild {
   key: string;
   /** Id câu con đã lưu; `null` với câu con mới. */
   existingId: string | null;
-  type: ChildQuestionType;
+  /** Giữ nguyên dạng gốc khi mở câu chùm đã ngừng dùng; kiểm tra biểu mẫu chặn lưu nếu ngoài `CHILD_QUESTION_TYPES`. */
+  type: QuestionType;
   content: string;
   solution: string;
   /** Khối lớp, độ khó riêng của câu con; chuỗi rỗng: kế thừa của bộ. */
@@ -99,8 +100,6 @@ export interface QuestionEditorValues {
   difficultyCode: string;
   /** Năng lực (V-ACT); chuỗi rỗng: không gắn. */
   competencyCode: string;
-  /** Dạng bài; chuỗi rỗng: không gắn. */
-  taskTypeCode: string;
   knowledge: KnowledgeRef[];
   tagCodes: string[];
   /** Đề bài; câu chùm: đoạn dẫn chung. */
@@ -268,7 +267,6 @@ export function emptyEditorValues(type: QuestionType): QuestionEditorValues {
     gradeCode: "",
     difficultyCode: "",
     competencyCode: "",
-    taskTypeCode: "",
     knowledge: [],
     tagCodes: [],
     content: "",
@@ -377,7 +375,6 @@ export function toEditorValues(question: QuestionDetail, locale: AppLocale = "vi
     gradeCode: question.gradeCode,
     difficultyCode: question.difficultyCode,
     competencyCode: question.competencyCode ?? "",
-    taskTypeCode: question.taskTypeCode ?? "",
     knowledge: normalizePrimary(question.knowledge),
     tagCodes: [...question.tagCodes],
     content: question.body.type === "CLOZE" ? clozeToEditorContent(question.body.passage) : question.content,
@@ -390,7 +387,7 @@ export function toEditorValues(question: QuestionDetail, locale: AppLocale = "vi
       return {
         key: child.id,
         existingId: child.id,
-        type: isChildQuestionType(child.type) ? child.type : "SINGLE_CHOICE",
+        type: child.type,
         content: child.content,
         solution: child.solution ?? "",
         // Máy chủ trả phân loại đã kế thừa: giống câu cha thì hiện là "kế thừa".
@@ -520,6 +517,9 @@ export function rubricTotal(rubric: readonly Pick<EditorCriterion, "points">[]):
 }
 
 function toChildRequest(child: EditorChild): SaveChildQuestionRequest {
+  if (!isChildQuestionType(child.type)) {
+    throw new Error(`Unsupported set child question type: ${child.type}`);
+  }
   return {
     id: child.existingId,
     type: child.type,
@@ -541,7 +541,6 @@ export function toSaveRequest(values: QuestionEditorValues): SaveQuestionRequest
     subjectCode: values.subjectCode,
     gradeCode: values.gradeCode,
     difficultyCode: values.difficultyCode,
-    taskTypeCode: values.taskTypeCode || null,
     competencyCode: values.competencyCode || null,
     knowledge: normalizePrimary(values.knowledge),
     tagCodes: [...values.tagCodes],

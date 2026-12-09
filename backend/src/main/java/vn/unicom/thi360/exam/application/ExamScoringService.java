@@ -104,7 +104,7 @@ public class ExamScoringService {
 
     @Transactional
     public ExamScoringApi.Response update(UUID examId, ExamScoringApi.UpdateRequest request) {
-        Exam exam = exams.findByIdForUpdate(examId).orElseThrow(() -> notFound(examId));
+        Exam exam = exams.findByIdAndDeletedAtIsNullForUpdate(examId).orElseThrow(() -> notFound(examId));
         requireRevision(request.expectedRevision(), exam.getRevision());
         ExamStructureDocument doc = document(examId);
         ExamScoringSheet before = store.load(exam, doc);
@@ -123,7 +123,7 @@ public class ExamScoringService {
 
     @Transactional
     public ExamScoringApi.Response copyUnit(UUID examId, ExamScoringApi.CopyUnitRequest request) {
-        Exam exam = exams.findByIdForUpdate(examId).orElseThrow(() -> notFound(examId));
+        Exam exam = exams.findByIdAndDeletedAtIsNullForUpdate(examId).orElseThrow(() -> notFound(examId));
         requireRevision(request.expectedRevision(), exam.getRevision());
         ExamStructureDocument doc = document(examId);
         ExamScoringSheet before = store.load(exam, doc);
@@ -207,7 +207,7 @@ public class ExamScoringService {
         if (!RESTORE_SCOPES.contains(request.scope())) {
             throw invalid(List.of(error("scope", "INVALID")));
         }
-        Exam exam = exams.findByIdForUpdate(examId).orElseThrow(() -> notFound(examId));
+        Exam exam = exams.findByIdAndDeletedAtIsNullForUpdate(examId).orElseThrow(() -> notFound(examId));
         requireRevision(request.expectedRevision(), exam.getRevision());
         ExamStructureDocument doc = document(examId);
         ExamScoringSheet current = store.load(exam, doc);
@@ -421,7 +421,7 @@ public class ExamScoringService {
             BigInteger[] added = addFraction(totalNum, totalDen, scored.numerator(), scored.divisor());
             totalNum = added[0];
             totalDen = added[1];
-            if (rule != null && rule.hasExactSplit() && rule.mode() != ScoringMode.IRT && rule.unitPoints() == null) {
+            if (rule != null && rule.hasExactSplit() && rule.unitPoints() == null) {
                 BigInteger[] addedMax = addFraction(maxNum, maxDen, rule.splitTotal(), rule.splitCount());
                 maxNum = addedMax[0];
                 maxDen = addedMax[1];
@@ -522,7 +522,7 @@ public class ExamScoringService {
     }
 
     public Map<String, ScoringRule> draftRules(UUID examId) {
-        Exam exam = exams.findById(examId).orElse(null);
+        Exam exam = exams.findByIdAndDeletedAtIsNull(examId).orElse(null);
         if (exam == null) return Map.of();
         ExamStructureDocument doc = document(examId);
         return ScoringEvaluation.evaluate(doc, store.load(exam, doc), store.scoringCatalog(),
@@ -546,9 +546,14 @@ public class ExamScoringService {
     private ExamScoringSheet toSheet(Exam exam, ExamStructureDocument doc, ExamScoringSheet current,
             ExamScoringApi.UpdateRequest request, ScoringCatalog catalog) {
         List<FieldError> errors = new ArrayList<>();
+        List<ScoringPositions.Cell> allCells = ScoringPositions.cells(doc);
+        Map<String, ScoringPositions.Position> posByBlock = new LinkedHashMap<>();
+        for (ScoringPositions.Position pos : ScoringPositions.of(doc)) {
+            posByBlock.put(pos.blockId(), pos);
+        }
         Set<String> partIds = new HashSet<>();
         Set<String> subjectCodes = new HashSet<>();
-        for (ScoringPositions.Cell cell : ScoringPositions.cells(doc)) {
+        for (ScoringPositions.Cell cell : allCells) {
             partIds.add(cell.partId());
             if (cell.subjectCode() != null) subjectCodes.add(cell.subjectCode());
         }
@@ -593,6 +598,16 @@ public class ExamScoringService {
                 }
             }
             String partId = scope == ExamScoringSheet.OverrideScope.PART ? input.partId() : null;
+            boolean matchesActiveCell = matchesCell(allCells, scope, partId, input.subjectCode(), type, false);
+            if (!matchesActiveCell) {
+                if (matchesCell(allCells, scope, partId, input.subjectCode(), type, true)) {
+                    current.findOverride(scope, partId, input.subjectCode(), type)
+                            .ifPresent(existing -> {
+                                if (seenKeys.add(existing.key())) overrides.add(existing);
+                            });
+                }
+                continue;
+            }
             String key = ExamScoringSheet.Override.keyOf(scope, partId, input.subjectCode(), type);
             if (!seenKeys.add(key)) {
                 errors.add(error(field, "DUPLICATE"));
@@ -607,10 +622,6 @@ public class ExamScoringService {
                 errors.add(error(field + ".ruleTemplateCode", "UNKNOWN"));
                 continue;
             }
-            ScoringRule legacy = current.findOverride(scope, partId, input.subjectCode(), type)
-                    .map(ExamScoringSheet.Override::rule).orElse(null);
-            validateRule(field + ".rule", input.rule(), legacy, errors);
-
             ExamScoringSheet.InputMode inputMode = ExamScoringSheet.InputMode.PER_QUESTION;
             if (input.inputMode() != null) {
                 try {
@@ -622,6 +633,15 @@ public class ExamScoringService {
             if (input.partTotal() != null && !validAmount(input.partTotal(), false)) {
                 errors.add(error(field + ".partTotal", "INVALID"));
             }
+            BigDecimal effectiveMaxOverride = null;
+            if (inputMode == ExamScoringSheet.InputMode.PART_TOTAL && input.partTotal() != null
+                    && validAmount(input.partTotal(), false)) {
+                effectiveMaxOverride = partTotalMaxPerQuestion(allCells, posByBlock, scope, partId,
+                        input.subjectCode(), type, input.rule(), input.partTotal());
+            }
+            ScoringRule legacy = current.findOverride(scope, partId, input.subjectCode(), type)
+                    .map(ExamScoringSheet.Override::rule).orElse(null);
+            validateRule(field + ".rule", input.rule(), legacy, effectiveMaxOverride, errors);
             ScoringStatus status = ScoringStatus.CONVENTION;
             if (input.status() != null) {
                 try {
@@ -658,7 +678,39 @@ public class ExamScoringService {
                 request.examRule(), overrides, tracks, settings);
     }
 
+    private static boolean matchesCell(List<ScoringPositions.Cell> cells, ExamScoringSheet.OverrideScope scope,
+            String partId, String subjectCode, QuestionType type, boolean omitted) {
+        if (scope == ExamScoringSheet.OverrideScope.PART) {
+            return cells.stream().anyMatch(c -> c.omitted() == omitted
+                    && Objects.equals(c.partId(), partId)
+                    && (subjectCode == null || Objects.equals(c.subjectCode(), subjectCode))
+                    && c.questionType() == type);
+        }
+        return cells.stream().anyMatch(c -> c.omitted() == omitted
+                && Objects.equals(c.subjectCode(), subjectCode)
+                && c.questionType() == type);
+    }
+
+    private static BigDecimal partTotalMaxPerQuestion(List<ScoringPositions.Cell> cells,
+            Map<String, ScoringPositions.Position> posByBlock, ExamScoringSheet.OverrideScope scope,
+            String partId, String subjectCode, QuestionType type, ScoringRule baseRule, BigDecimal partTotal) {
+        if (scope != ExamScoringSheet.OverrideScope.PART) return null;
+        for (ScoringPositions.Cell c : cells) {
+            if (!c.omitted() && Objects.equals(c.partId(), partId)
+                    && (subjectCode == null || Objects.equals(c.subjectCode(), subjectCode))
+                    && c.questionType() == type && c.requiredCount() > 0) {
+                return ScoringEvaluation.partTotalMaxPerQuestion(c, posByBlock, baseRule, partTotal);
+            }
+        }
+        return null;
+    }
+
     private void validateRule(String field, ScoringRule rule, ScoringRule legacy, List<FieldError> errors) {
+        validateRule(field, rule, legacy, null, errors);
+    }
+
+    private void validateRule(String field, ScoringRule rule, ScoringRule legacy, BigDecimal effectiveMaxOverride,
+            List<FieldError> errors) {
         if (rule == null) return;
         if (rule.mode() == null) {
             errors.add(error(field + ".mode", "REQUIRED"));
@@ -670,7 +722,6 @@ public class ExamScoringService {
         }
         check(field + ".points", rule.points(), false, errors);
         check(field + ".unitPoints", rule.unitPoints(), false, errors);
-        check(field + ".partMaxPoints", rule.partMaxPoints(), false, errors);
         if (rule.levels() != null) {
             if (rule.levels().size() > 21) errors.add(error(field + ".levels", "TOO_MANY"));
             for (int i = 0; i < rule.levels().size(); i++) {
@@ -678,6 +729,7 @@ public class ExamScoringService {
             }
         }
         BigDecimal max = rule.maxPerQuestion(1);
+        BigDecimal penaltyMax = effectiveMaxOverride != null ? effectiveMaxOverride : max;
         if (rule.multiAnswer() != null) {
             ScoringRule.MultiAnswerConfig ma = rule.multiAnswer();
             if (ma.tables() != null) {
@@ -695,7 +747,20 @@ public class ExamScoringService {
                     }
                 }
             }
-            check(field + ".multiAnswer.wrongPenalty", ma.wrongPenalty(), false, errors);
+            if (ma.wrongPolicy() == ScoringRule.WrongSelectionPolicy.DEDUCT_PER_WRONG) {
+                BigDecimal penalty = ma.wrongPenalty();
+                if (penalty == null) {
+                    errors.add(fieldError(field + ".multiAnswer.wrongPenalty", "SCORING_MULTI_PENALTY_NOT_POSITIVE"));
+                } else if (!validAmount(penalty, false)) {
+                    errors.add(error(field + ".multiAnswer.wrongPenalty", "INVALID"));
+                } else if (penalty.signum() <= 0) {
+                    errors.add(fieldError(field + ".multiAnswer.wrongPenalty", "SCORING_MULTI_PENALTY_NOT_POSITIVE"));
+                } else if (penaltyMax != null && penalty.compareTo(penaltyMax) > 0) {
+                    errors.add(fieldError(field + ".multiAnswer.wrongPenalty", "SCORING_MULTI_PENALTY_EXCEEDS_MAX"));
+                }
+            } else {
+                check(field + ".multiAnswer.wrongPenalty", ma.wrongPenalty(), false, errors);
+            }
         }
         checkPenalty(field + ".wrongPoints", rule.wrongPoints(), max, errors);
         checkPenalty(field + ".blankPoints", rule.blankPoints(), max, errors);
@@ -729,6 +794,10 @@ public class ExamScoringService {
         return new FieldError(field, code, messages.get(SCORING_INVALID));
     }
 
+    private FieldError fieldError(String field, String code) {
+        return new FieldError(field, code, messages.get(code));
+    }
+
     private BusinessRuleException invalid(List<FieldError> errors) {
         return new BusinessRuleException(SCORING_INVALID, messages.get(SCORING_INVALID), errors);
     }
@@ -759,10 +828,9 @@ public class ExamScoringService {
             }
         }
 
-        // Liệt kê các dạng câu trong bảng mặc định: ưu tiên các dạng xuất hiện trong bài + các dạng có trong bộ mặc định loại đề.
+        // Chỉ liệt kê quy tắc mặc định cho các dạng câu thực sự xuất hiện trong cấu trúc bài (tính cả phần tự chọn / nhánh).
         Set<QuestionType> defaultTypes = new LinkedHashSet<>(unitsUsingType.keySet());
         Map<QuestionType, ScoringCatalog.ResolvedDefault> kindDefMap = catalog.defaultsForKind(kindCode);
-        defaultTypes.addAll(kindDefMap.keySet());
 
         Map<QuestionType, Long> defaultRevisions = new HashMap<>();
         if (kindCode != null) {
@@ -777,7 +845,7 @@ public class ExamScoringService {
         for (QuestionType qt : defaultTypes) {
             ScoringCatalog.ResolvedDefault rd = kindDefMap.get(qt);
             ScoringStatus st = rd != null && rd.status() != null ? rd.status() : ScoringStatus.UNDEFINED;
-            if (unitsUsingType.containsKey(qt)) overallDefaultStatus = ScoringStatus.worst(overallDefaultStatus, st);
+            overallDefaultStatus = ScoringStatus.worst(overallDefaultStatus, st);
             kindDefaults.add(new ExamScoringApi.KindDefault(
                     qt.name(),
                     rd == null ? null : rd.rule(),
@@ -790,10 +858,7 @@ public class ExamScoringService {
                     defaultRevisions.getOrDefault(qt, 0L)));
         }
         if (overallDefaultStatus == null) {
-            overallDefaultStatus = kindDefaults.stream()
-                    .map(d -> ScoringStatus.valueOf(d.status()))
-                    .reduce(ScoringStatus::worst)
-                    .orElse(ScoringStatus.OFFICIAL);
+            overallDefaultStatus = ScoringStatus.OFFICIAL;
         }
 
         Map<String, Long> tplRevisions = new HashMap<>();
@@ -809,7 +874,7 @@ public class ExamScoringService {
                 .map(u -> new ExamScoringApi.Unit(u.unitId(), u.unitKind(),
                         "SUBJECT".equals(u.unitKind()) ? subjectNames.getOrDefault(u.unitId(), u.name()) : u.name(),
                         u.subjectCodes(),
-                        u.questionCount(), u.actualTotal(), u.targetScale(), u.irt(), u.scaleMatch(),
+                        u.questionCount(), u.actualTotal(), u.targetScale(), u.scaleMatch(),
                         u.hasOverride(), u.needsReview(), u.missingRuleCount()))
                 .toList();
 
@@ -882,7 +947,7 @@ public class ExamScoringService {
                 result.examTargetScale(),
                 result.examComplete(),
                 result.blocking(),
-                !sheet.overrides().isEmpty());
+                result.units().stream().anyMatch(ScoringEvaluation.UnitSummary::hasOverride));
     }
 
     private static String localizedTemplateName(ScoringCatalog catalog, String code, String fallback, boolean english) {
@@ -923,7 +988,7 @@ public class ExamScoringService {
     }
 
     private Exam requireExam(UUID examId) {
-        return exams.findById(examId).orElseThrow(() -> notFound(examId));
+        return exams.findByIdAndDeletedAtIsNull(examId).orElseThrow(() -> notFound(examId));
     }
 
     private NotFoundException notFound(UUID id) {

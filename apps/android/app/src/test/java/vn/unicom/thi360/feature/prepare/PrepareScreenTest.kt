@@ -501,18 +501,14 @@ class PrepareScreenTest {
         composeRule.onNodeWithTag(PrepareTestTags.READY_QUESTIONS).assertTextContains("—")
         composeRule.onNodeWithTag(PrepareTestTags.READY_DURATION).assertTextContains("—")
         composeRule.onNodeWithTag(PrepareTestTags.READY_MAX_POINTS).assertTextContains("—")
-        composeRule.onNodeWithTag(PrepareTestTags.READY_GRANT_SOURCE)
-            .assertTextContains(variants.first().second.second)
+        composeRule.onNodeWithText("Lượt này dùng từ").assertDoesNotExist()
+        composeRule.onNodeWithText(variants.first().second.second).assertDoesNotExist()
 
         variants.drop(1).forEach { (id, pair) ->
             composeRule.runOnIdle { navigator.openPrepare(id.toString()) }
-            composeRule.waitUntil(timeoutMillis = 5_000) {
-                runCatching {
-                    composeRule.onNodeWithTag(PrepareTestTags.READY_GRANT_SOURCE)
-                        .assertTextContains(pair.second)
-                    true
-                }.getOrDefault(false)
-            }
+            waitForTag(PrepareTestTags.READY_ATTEMPTS_LEFT)
+            composeRule.onNodeWithText("Lượt này dùng từ").assertDoesNotExist()
+            composeRule.onNodeWithText(pair.second).assertDoesNotExist()
         }
     }
 
@@ -679,7 +675,7 @@ class PrepareScreenTest {
 
         val navigator = mountPrepareRoute(entId = entClass)
         waitForTag(PrepareTestTags.EXHAUSTED_BANNER)
-        composeRule.onNodeWithTag(PrepareTestTags.READY_GRANT_SOURCE).assertDoesNotExist()
+        composeRule.onNodeWithText("Lượt này dùng từ").assertDoesNotExist()
         composeRule.onNodeWithTag(PrepareTestTags.EXHAUSTED_BANNER)
             .assertTextContains("Bạn đã dùng hết lượt của bài này.", substring = true)
             .assertTextContains("Bạn đã dùng hết số lượt được giao cho bài thi này.", substring = true)

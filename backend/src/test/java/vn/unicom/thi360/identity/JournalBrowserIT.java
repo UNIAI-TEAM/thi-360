@@ -125,7 +125,7 @@ class JournalBrowserIT extends SupportHttpFixture {
 
     Map<String,Object> question(Session user) throws Exception{
         var body=mapper.readTree("""
-        {"type":"SINGLE_CHOICE","subjectCode":"TOAN","gradeCode":"G10","difficultyCode":"NB","taskTypeCode":"SINGLE","content":"<p>Initial</p>","body":{"type":"SINGLE_CHOICE","options":[{"id":"o1","content":"<p>A</p>","correct":true},{"id":"o2","content":"<p>B</p>","correct":false}]}}
+        {"type":"SINGLE_CHOICE","subjectCode":"TOAN","gradeCode":"G10","difficultyCode":"NB","content":"<p>Initial</p>","body":{"type":"SINGLE_CHOICE","options":[{"id":"o1","content":"<p>A</p>","correct":true},{"id":"o2","content":"<p>B</p>","correct":false}]}}
         """);
         var path="/api/v1/admin/questions";
         var res=mockMvc.perform(user.authorize(post(path)).header("Origin",ORIGIN).header("Idempotency-Key",UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsBytes(body)))

@@ -28,7 +28,7 @@ public class ExamCheckResultQuery {
     @Transactional(readOnly = true)
     public ObjectNode latest(UUID examId) {
         List<String> rows = jdbc.query("SELECT r.result::text FROM exam.exam e "
-                        + "LEFT JOIN exam.exam_check_run r ON r.exam_id = e.id WHERE e.id = ?",
+                        + "LEFT JOIN exam.exam_check_run r ON r.exam_id = e.id WHERE e.id = ? AND e.deleted_at IS NULL",
                 (rs, row) -> rs.getString(1), examId);
         if (rows.isEmpty()) throw new NotFoundException("Exam not found");
         // A run of another Step 1 setup belongs to an earlier flow (uniworkos 1772): Step 4 starts without it.

@@ -100,7 +100,7 @@ export function SupportThread({ owner, id, api, from, verify, supplement }: {
       {messages.isError ? <QueryNotice error={messages.error} retry={messages.refetch}/> : !rows ? <p role="status">{t("loading")}</p> :
         rows.length === 0 ? <p role="status">{t("noMessages")}</p> :
         <>{messages.hasNextPage && <Button variant="secondary" disabled={messages.isFetching} onClick={() => void messages.fetchNextPage()}>{t("more")}</Button>}
-          <ol role="list" className="grid gap-3">{rows.map(row => <li key={row.messageId} className="grid gap-2 rounded-xl border border-border bg-surface p-4">
+          <ol role="list" className="motion-safe:animate-content-in grid gap-3">{rows.map(row => <li key={row.messageId} className="grid gap-2 rounded-xl border border-border bg-surface p-4">
             <p className="text-label text-text-secondary"><strong>{t(row.author)}</strong> · <Stamp value={row.receivedAt}/></p>
             <p className="whitespace-pre-wrap wrap-anywhere">{row.text}</p>{row.files.map(f => <button type="button" className={linkStyle + " wrap-anywhere text-left"} key={f.id}
               onClick={() => void download(f)}>{f.name}</button>)}</li>)}</ol></>}

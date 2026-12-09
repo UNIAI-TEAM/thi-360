@@ -60,6 +60,10 @@ describe("fieldBase: viền focus theo token đã chỉnh tương phản (S-10)"
     const classes = fieldBase.split(/\s+/);
     expect(classes).toContain("focus:border-primary-text");
     expect(classes).toContain("focus:ring-primary-text/15");
+    expect(classes).toContain("transition-[color,background-color,border-color,box-shadow]");
+    expect(classes).toContain("duration-(--duration-fast)");
+    expect(classes).toContain("ease-(--ease-out)");
+    expect(classes).toContain("motion-reduce:transition-none");
     expect(fieldBase).not.toContain("primary-600");
   });
 

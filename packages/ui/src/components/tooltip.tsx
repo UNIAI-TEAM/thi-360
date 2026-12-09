@@ -65,8 +65,15 @@ export function Tooltip({ content, children, side = "top", delayDuration = 200 }
             sideOffset={6}
             className={cn(
               "z-50 max-w-72 rounded-sm bg-text px-2.5 py-1.5 text-caption font-medium text-page shadow-md",
+              // Dịch 2px từ phía nút theo `data-side` (đặc tả mục 3: hiện ra 150 ms, không lò xo).
+              "data-[side=top]:[--tooltip-x:0px] data-[side=top]:[--tooltip-y:2px]",
+              "data-[side=bottom]:[--tooltip-x:0px] data-[side=bottom]:[--tooltip-y:-2px]",
+              "data-[side=left]:[--tooltip-x:2px] data-[side=left]:[--tooltip-y:0px]",
+              "data-[side=right]:[--tooltip-x:-2px] data-[side=right]:[--tooltip-y:0px]",
               // Chỉ chạy hiệu ứng trong `motion-safe:`: lớp `motion-reduce:animate-none` không thắng nổi bộ chọn `[data-state]` (U-13).
-              "motion-safe:data-[state=delayed-open]:animate-fade-in",
+              "motion-safe:data-[state=delayed-open]:animate-tooltip-in",
+              "motion-safe:data-[state=instant-open]:animate-tooltip-in",
+              "motion-safe:data-[state=closed]:animate-tooltip-out",
             )}
           >
             {content}

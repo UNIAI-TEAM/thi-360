@@ -4,13 +4,19 @@ struct SupportInbox: View {
     let gateway: SupportGateway
     let locale: AppLocale
     let open: (SupportScreen) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var rows: [SupportTicket] = []
     @State private var cursor: String?
     @State private var filter = "ALL"
     @State private var lastRead: Date?
     @State private var loading = false
     @State private var failed = false
+    private var visibleRows: [SupportTicket] {
+        rows.filter { filter == "ALL" || $0.state == filter }
+    }
+
     var body: some View {
+        let visible = visibleRows
         List {
             Button { open(.compose(nil,nil)) } label: { Label(s("support.new"), systemImage: "square.and.pencil").frame(minHeight: 44) }
                 .accessibilityIdentifier("support.new")
@@ -20,7 +26,6 @@ struct SupportInbox: View {
             if failed { Button(s("support.retry")) { Task { await load(reset: true) } } }
             if let lastRead { LabeledContent(s("support.lastRead")) { Text(verbatim: Self.time(lastRead)) } }
             if loading { ProgressView() }
-            let visible = rows.filter { filter == "ALL" || $0.state == filter }
             if visible.isEmpty && !loading && !failed { Text(s("support.empty")).accessibilityIdentifier("support.empty") }
             ForEach(visible) { row in
                 Button { open(.detail(row.id)) } label: {
@@ -33,7 +38,12 @@ struct SupportInbox: View {
                 }.accessibilityIdentifier("support.ticket." + row.id.uuidString.lowercased())
             }
             if cursor != nil { Button(s("support.more")) { Task { await load(reset: false) } }.disabled(loading) }
-        }.task { await load(reset: true) }
+        }
+        .animation(
+            Motion.resolve(Motion.smooth, reduceMotion: reduceMotion, fallback: nil),
+            value: visible.map(\.id)
+        )
+        .task { await load(reset: true) }
         .refreshable { await load(reset: true) }
     }
     private func s(_ key: String) -> String { SupportStrings.text(key,locale) }

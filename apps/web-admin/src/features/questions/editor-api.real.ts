@@ -42,7 +42,6 @@ async function toSaveBody(request: SaveQuestionRequest) {
     subjectCode: request.subjectCode,
     gradeCode: request.gradeCode,
     difficultyCode: request.difficultyCode,
-    ...(request.taskTypeCode ? { taskTypeCode: request.taskTypeCode } : {}),
     ...(request.competencyCode ? { competencyCode: request.competencyCode } : {}),
     knowledge: request.knowledge,
     tagCodes: request.tagCodes,

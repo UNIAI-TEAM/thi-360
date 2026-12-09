@@ -298,7 +298,7 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
       />,
     );
     expect(await screen.findByRole("heading", { level: 2, name: "Bạn chưa có lượt luyện thi nào" })).toBeInTheDocument();
-    expect(within(screen.getByRole("main")).getByRole("link", { name: "Bài thi của tôi" })).toHaveAttribute("href", "/home");
+    expect(screen.getByRole("link", { name: "Bài thi của tôi" })).toHaveAttribute("href", "/home");
     expect(captureParams).toHaveBeenCalledWith({ page: 0, size: 20 });
     expect(screen.queryByRole("button", { name: "Bỏ lọc theo bài" })).not.toBeInTheDocument();
     nonUuidView.unmount();

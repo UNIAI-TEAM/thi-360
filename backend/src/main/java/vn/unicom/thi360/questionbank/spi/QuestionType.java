@@ -1,5 +1,9 @@
 package vn.unicom.thi360.questionbank.spi;
 
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.Set;
+
 /**
  * Tám dạng câu hỏi cố định theo quyết định B6 (spec mục 1). Mã là bất biến; tên mặc định chỉ
  * dùng khi nhóm danh mục {@code QUESTION_FORMAT} chưa có giá trị cho mã đó (spec D1).
@@ -14,6 +18,10 @@ public enum QuestionType {
     MATCHING("Ghép đôi", "Matching"),
     ESSAY("Tự luận", "Essay");
 
+    /** Ba dạng câu được phép làm câu con của bộ câu hỏi (UNI-3111 / BA 1797). */
+    public static final Set<QuestionType> SET_CHILD_TYPES = Collections.unmodifiableSet(
+        EnumSet.of(SINGLE_CHOICE, SHORT_ANSWER, TRUE_FALSE));
+
     private final String defaultNameVi;
     private final String defaultNameEn;
 
@@ -24,6 +32,10 @@ public enum QuestionType {
 
     public String code() {
         return name();
+    }
+
+    public boolean isAllowedAsSetChild() {
+        return SET_CHILD_TYPES.contains(this);
     }
 
     public String defaultNameVi() {

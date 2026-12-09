@@ -35,16 +35,6 @@ vi.mock("@/features/account/api", async () => {
   };
 });
 
-const SESSION = {
-  id: "u-stu",
-  username: "hocvien01",
-  fullName: "Nguyễn Văn An",
-  realm: "APP" as const,
-  access: "EXAM" as const,
-  permissions: [],
-  homeUrl: "http://localhost:3000/home",
-};
-
 const profile = (overrides: Partial<ProfileResponse> = {}): ProfileResponse => ({
   username: "hocvien01",
   fullName: "Nguyễn Văn An",
@@ -66,7 +56,7 @@ afterEach(() => {
 });
 
 function renderView() {
-  return renderWithProviders(<ProfileView loadCurrentSession={async () => SESSION} />);
+  return renderWithProviders(<ProfileView />);
 }
 
 function bigImage() {

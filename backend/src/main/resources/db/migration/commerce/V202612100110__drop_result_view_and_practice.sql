@@ -5,10 +5,6 @@ ALTER TABLE commerce.bundle
     DROP COLUMN benefit_practice,
     DROP COLUMN result_view;
 
-ALTER TABLE commerce.class_exam_assignment
-    DROP CONSTRAINT IF EXISTS ck_class_exam_assignment_result_view,
-    DROP COLUMN result_view;
-
 ALTER TABLE commerce.purchase_order
     DROP COLUMN result_view;
 

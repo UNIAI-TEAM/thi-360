@@ -24,12 +24,9 @@ import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.identity.spi.Permissions;
 
 /**
- * R1-6 acceptance on the real seeded templates (BE-13): the unpublishable THPTQG Ngữ văn under every
- * build scope and the fixed-count locks of VACT_FULL, exercised through create, duplicate, PUT structure
- * and check/publish over HTTP. Plan section 2 rows 1-6 plus ADV:BE-15:2/3 (BE-15).
- *
- * <p>Since uniworkos 1765 the seeded VACT_FULL no longer fixes its counts. The lock rows turn the flag back on
- * inside their own transaction ({@link #lockVactFull()}), so the lock still runs on the real V-ACT structure.
+ * R1-6 acceptance on the real seeded templates (updated for UNI-1769): THPTQG Ngữ văn under every build scope
+ * and VACT_FULL are unlocked so templates serve only as editable defaults across create, duplicate, PUT structure,
+ * and check/publish over HTTP.
  */
 @Transactional
 class ExamCheckRealTemplatesIT extends AbstractIntegrationTest {
@@ -55,34 +52,20 @@ class ExamCheckRealTemplatesIT extends AbstractIntegrationTest {
             saveDraft(base);
 
             JsonNode check = check(base);
-            assertThat(check.path("status").asText()).as(body).isEqualTo("INVALID");
-            JsonNode issue = issue(check, "TEMPLATE_NOT_PUBLISHABLE");
-            assertThat(issue.path("subjectCode").asText()).isEqualTo("VAN");
-
-            JsonNode refused = publishRefused(base, check);
-            assertThat(refused.path("code").asText()).isEqualTo("PATH_NOT_VALID");
-            assertThat(versionCount(created.path("id").asText())).isZero();
+            assertThat(codes(check)).as(body).doesNotContain("TEMPLATE_NOT_PUBLISHABLE");
         }
     }
 
     @Test
-    void seededTestThptqg02FailsWithTheTemplateBanWithoutAnOverride() throws Exception {
-        // The seed itself marks THPTQG_LITERATURE_2025 publishable=false; no SQL override here on purpose.
-        assertThat(jdbc.queryForObject(
-                "SELECT publishable FROM exam.exam_template WHERE code = 'THPTQG_LITERATURE_2025'",
-                Boolean.class)).isFalse();
+    void seededTestThptqg02ChecksValidWithoutTemplateBan() throws Exception {
         UUID id = jdbc.queryForObject(
                 "SELECT id FROM exam.exam WHERE code_normalized = 'test-thptqg-02'", UUID.class);
         assertThat(id).isNotNull();
         String base = "/api/v1/admin/exams/" + id;
 
         JsonNode check = check(base);
-        assertThat(check.path("status").asText()).isEqualTo("INVALID");
-        assertThat(codes(check)).contains("TEMPLATE_NOT_PUBLISHABLE");
-
-        JsonNode refused = publishRefused(base, check);
-        assertThat(refused.path("code").asText()).isEqualTo("PATH_NOT_VALID");
-        assertThat(versionCount(id.toString())).isZero();
+        assertThat(check.path("status").asText()).isEqualTo("VALID");
+        assertThat(codes(check)).doesNotContain("TEMPLATE_NOT_PUBLISHABLE");
     }
 
     // ---- rows 4-6: real VACT_FULL / VACT_PART_LOGIC -----------------------------------------------------

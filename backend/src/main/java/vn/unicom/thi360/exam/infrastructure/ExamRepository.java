@@ -10,9 +10,13 @@ import org.springframework.data.repository.query.Param;
 import vn.unicom.thi360.exam.domain.Exam;
 
 public interface ExamRepository extends JpaRepository<Exam, UUID> {
-    Optional<Exam> findByCodeNormalized(String codeNormalized);
+    Optional<Exam> findByCodeNormalizedAndDeletedAtIsNull(String codeNormalized);
+
+    Optional<Exam> findByIdAndDeletedAtIsNull(UUID id);
+
+    boolean existsByIdAndDeletedAtIsNull(UUID id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select e from Exam e where e.id = :id")
-    Optional<Exam> findByIdForUpdate(@Param("id") UUID id);
+    @Query("select e from Exam e where e.id = :id and e.deletedAt is null")
+    Optional<Exam> findByIdAndDeletedAtIsNullForUpdate(@Param("id") UUID id);
 }

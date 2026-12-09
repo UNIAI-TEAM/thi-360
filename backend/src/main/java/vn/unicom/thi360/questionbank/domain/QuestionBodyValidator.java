@@ -248,8 +248,8 @@ public final class QuestionBodyValidator {
             errors.add(QuestionFieldError.of("QUESTION_TYPE_MISSING", path + ".type"));
             return;
         }
-        // D19: không cho Bộ câu hỏi hay Điền khuyết làm câu con.
-        if (child.type() == QuestionType.QUESTION_SET || child.type() == QuestionType.CLOZE) {
+        // UNI-3111 / BA 1797: câu con chỉ được thuộc QuestionType.SET_CHILD_TYPES.
+        if (!child.type().isAllowedAsSetChild()) {
             errors.add(QuestionFieldError.of("QUESTION_CHILD_TYPE_NOT_ALLOWED", path + ".type"));
             return;
         }
@@ -596,7 +596,8 @@ public final class QuestionBodyValidator {
     /** Câu con đạt điều kiện Sẵn sàng của dạng mình (spec 4.3); phân loại kế thừa của bộ. */
     private static void validateChildReady(QuestionBody.ChildQuestion child, String path,
             List<QuestionFieldError> errors, List<QuestionFieldError> warnings) {
-        if (child.type() == null || child.body() == null || child.body().type() != child.type()) {
+        if (child.type() == null || !child.type().isAllowedAsSetChild()
+                || child.body() == null || child.body().type() != child.type()) {
             // Lỗi cấu trúc đã báo ở mức lưu; không lặp.
             return;
         }

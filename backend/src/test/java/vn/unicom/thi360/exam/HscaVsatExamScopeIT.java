@@ -34,10 +34,11 @@ class HscaVsatExamScopeIT extends AbstractIntegrationTest {
     // ----------------------------------------------------------------------------------------- row 3 and 6
 
     @Test
-    void hscaLiteratureWritingPartsAreNotPartExamsButTheReadingPartIs() throws Exception {
+    void hscaLiteratureWritingPartsAndReadingPartCanAllBePartExams() throws Exception {
         for (String writing : List.of("P2", "P3")) {
-            create("HSCA", "PART", writing, "VAN", 45, null).andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.code").value("EXAM_PART_NOT_FOUND"));
+            JsonNode part = created(create("HSCA", "PART", writing, "VAN", 45, null));
+            assertThat(part.path("parts")).hasSize(1);
+            assertThat(part.path("questionCount").asInt()).isZero();
         }
         JsonNode reading = created(create("HSCA", "PART", "P1", "VAN", 45, null));
         assertThat(reading.path("questionCount").asInt()).isEqualTo(20);
@@ -56,7 +57,7 @@ class HscaVsatExamScopeIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void vsatLiteratureFullExamPassesThePartChecksAndItsWritingPartIsNotAPartExam() throws Exception {
+    void vsatLiteratureFullExamPassesThePartChecksAndItsWritingPartCanBeAPartExam() throws Exception {
         JsonNode exam = created(create("VSAT", "SUBJECT", null, "VAN", 90, null));
         assertThat(exam.path("questionCount").asInt()).isEqualTo(20);
         assertThat(exam.path("maxScore").decimalValue()).isEqualByComparingTo("120");
@@ -65,9 +66,7 @@ class HscaVsatExamScopeIT extends AbstractIntegrationTest {
         assertThat(check.path("groups").findValuesAsText("code"))
                 .doesNotContain("PART_EMPTY", "PART_TOTAL_MISMATCH", "PART_POINTS_MISMATCH");
 
-        create("VSAT", "PART", "P4", "VAN", 30, null).andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.code").value("EXAM_PART_NOT_FOUND"));
-        for (String open : List.of("P1", "P2", "P3")) {
+        for (String open : List.of("P1", "P2", "P3", "P4")) {
             created(create("VSAT", "PART", open, "VAN", 30, null));
         }
     }
@@ -127,9 +126,9 @@ class HscaVsatExamScopeIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void aWritingPartAmongSeveralStillIsNoPartExam() throws Exception {
-        createParts("HSCA", List.of("P1", "P2"), "VAN", 90).andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.code").value("EXAM_PART_NOT_FOUND"));
+    void aWritingPartAmongSeveralCanBeIncludedInAPartExam() throws Exception {
+        JsonNode both = created(createParts("HSCA", List.of("P1", "P2"), "VAN", 90));
+        assertThat(both.path("parts")).hasSize(2);
     }
 
     private int minutes(JsonNode exam) {

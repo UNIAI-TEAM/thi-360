@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Checkbox, cn } from "@thi360/ui";
+import { Button, Checkbox, cn, useListFlip } from "@thi360/ui";
 import { Lock, Plus, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -100,12 +100,17 @@ export function ChoiceOptionsEditor({ prefix, multiple }: { prefix: BodyPath; mu
   const announce = useAnnounce();
   const groupId = useId();
   const addRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
   const { control, setValue, getValues, formState, trigger } = useFormContext<QuestionEditorValues>();
   const { fields, append, remove, move } = useFieldArray({
     control,
     name: `${prefix}.options`,
     keyName: "rowKey",
   });
+  useListFlip(
+    listRef,
+    fields.map((field) => field.rowKey),
+  );
   const options = useWatch({ control, name: `${prefix}.options` }) ?? [];
   const correctCount = options.filter((option) => option.correct).length;
   const groupError = useEditorError(`${prefix}.options`);
@@ -133,10 +138,11 @@ export function ChoiceOptionsEditor({ prefix, multiple }: { prefix: BodyPath; mu
           )}
         </div>
         <GroupError id={`${groupId}-error`} message={groupError} />
-        <ol className="m-0 flex list-none flex-col gap-2 p-0">
+        <ol ref={listRef} className="m-0 flex list-none flex-col gap-2 p-0">
           {fields.map((field, index) => (
             <OptionRow
               key={field.rowKey}
+              flipKey={field.rowKey}
               prefix={prefix}
               optionId={field.id}
               index={index}
@@ -229,6 +235,7 @@ function KeepOptionOrderField({ prefix }: { prefix: BodyPath }) {
 
 function OptionRow({
   prefix,
+  flipKey,
   optionId,
   index,
   count,
@@ -242,6 +249,7 @@ function OptionRow({
   onRemove,
 }: {
   prefix: BodyPath;
+  flipKey: string;
   /** Id phương án trong dữ liệu biểu mẫu: khóa khớp cảnh báo `OPTION_REFERS_TO_OTHERS`, không đổi khi đổi chỗ/xóa dòng. */
   optionId: string;
   index: number;
@@ -264,8 +272,9 @@ function OptionRow({
   const error = useEditorError(`${prefix}.options.${index}.content`);
   return (
     <li
+      data-flip-key={flipKey}
       className={cn(
-        "flex flex-col gap-1.5 rounded-lg border p-2.5",
+        "flex flex-col gap-1.5 rounded-lg border p-2.5 transition-colors duration-(--duration-fast) ease-(--ease-out)",
         correct ? "border-primary-600 bg-primary-50" : "border-border bg-surface",
       )}
     >

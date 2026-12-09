@@ -142,7 +142,8 @@ public class AppliedReports implements ReportSnapshotReader {
         var summary = decode(s.json());
         if (heldGrant != null && !heldBy(heldGrant, id, s.group(), summary)) throw new ForbiddenException();
         requireScope(owner, summary.filter());
-        if (s.expired()) throw new ReportSnapshotExpiredException();
+        if (s.expired() || !ReportDictionary.versionFor(s.group()).equals(summary.definitionVersion()))
+            throw new ReportSnapshotExpiredException();
         learning.verify(owner, summary, s.learning(), json, forExport);
         if (s.group() != MetricGroup.SUPPORT) return summary;
         var incident = summary.totals().get("incidents");

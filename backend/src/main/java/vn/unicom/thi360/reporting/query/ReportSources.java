@@ -167,7 +167,7 @@ class ReportSources {
         counts.forEach((k,v) -> c.measures.put(k, incomplete ? new Measure(Availability.SOURCE_UNAVAILABLE,null,"MISSING_ORDER_HISTORY")
                 : observed ? new Measure(Availability.DATA,v.longValue(),"AT_LEDGER_CUT") : new Measure(Availability.NO_MATCH,null,"NO_MATCHING_ROWS")));
         var amounts = Map.of("primary",t.primary(),"excess",t.excess(),"gross",t.gross(),"refund",t.refund(),
-                "reversed",t.reversed(),"netRefund",t.netRefund(),"net",t.net());
+                "net",t.net());
         amounts.forEach((k,v) -> c.measures.put(k,observed ? new Measure(Availability.DATA,v,
                 incomplete ? "CONFIRMED_CASH_WITH_MISSING_ORDER_HISTORY" : "AT_LEDGER_CUT")
                 : new Measure(Availability.NO_MATCH,null,"NO_MATCHING_ROWS")));

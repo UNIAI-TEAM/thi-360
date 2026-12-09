@@ -18,6 +18,7 @@ import {
   structureOf,
   toggleMatrixSetMode,
   toggleSectionMixBlocks,
+  updateMatrixBlockChildType,
   updateMatrixSetDimensions,
   writeStructure,
 } from "../subject-forms/matrix-form-model";
@@ -359,6 +360,48 @@ describe("Bảng thành phần câu hỏi v3: dòng động, cỡ chùm, trộn 
     expect(tsaAddedSet.blocks.at(-1)).toMatchObject({ questionType: "QUESTION_SET", childAnswerType: null });
     const tsaSwitchedSet = changeMatrixBlockType(backSingle, "su-single", "QUESTION_SET", { childAnswerType: null });
     expect(valueOf(tsaSwitchedSet, "su-single")).toMatchObject({ questionType: "QUESTION_SET", childAnswerType: null });
+  });
+
+  it("UNI-3110 updateMatrixBlockChildType: cập nhật childAnswerType, dọn thuộc tính con không tương thích và đồng bộ answerQuotas", () => {
+    const withHsaB = scienceWithQuotas(hsaB);
+    const enriched: ExamSection = {
+      ...withHsaB,
+      blocks: withHsaB.blocks.map((item) =>
+        item.id === "set"
+          ? {
+              ...item,
+              childAnswerType: "SINGLE_CHOICE",
+              itemShape: { options: 4 },
+              expectedScoring: { trueFalseMethod: "COUNT_TABLE" },
+              answerFormats: ["NUMBER"],
+              childConditions: [{ from: 1, to: 1, nodeIds: [], answerType: "SINGLE_CHOICE" }],
+            }
+          : item,
+      ),
+    };
+    const toTrueFalse = updateMatrixBlockChildType(enriched, "set", "TRUE_FALSE");
+    const updatedSet = valueOf(toTrueFalse, "set")!;
+    expect(updatedSet.childAnswerType).toBe("TRUE_FALSE");
+    expect(updatedSet.itemShape).toBeNull();
+    expect("expectedScoring" in updatedSet).toBe(false);
+    expect("answerFormats" in updatedSet).toBe(false);
+    expect("childConditions" in updatedSet).toBe(false);
+    // Dạng HSA-B (có dòng QUESTION_SET): giữ nguyên answerQuotas cấp môn.
+    expect(toTrueFalse.answerQuotas).toEqual(hsaB);
+
+    // Dạng cũ không có dòng QUESTION_SET (35 SINGLE_CHOICE + 15 SHORT_ANSWER): đổi câu con sang TRUE_FALSE hoặc SHORT_ANSWER bỏ answerQuotas cũ để tránh lệch.
+    const legacy = scienceWithQuotas({
+      unit: "COUNT",
+      items: [
+        { answerType: "SINGLE_CHOICE", value: 35 },
+        { answerType: "SHORT_ANSWER", value: 15 },
+      ],
+    });
+    expect(updateMatrixBlockChildType(legacy, "set", "TRUE_FALSE").answerQuotas).toBeNull();
+    expect(updateMatrixBlockChildType(legacy, "set", "SHORT_ANSWER").answerQuotas).toBeNull();
+    // Dòng không phải QUESTION_SET hoặc giữ nguyên giá trị: trả nguyên section.
+    expect(updateMatrixBlockChildType(toTrueFalse, "single", "SHORT_ANSWER")).toBe(toTrueFalse);
+    expect(updateMatrixBlockChildType(toTrueFalse, "set", "TRUE_FALSE")).toBe(toTrueFalse);
   });
 
   it("resolveMatrixDefaultSnapshot & resetMatrixSectionBlocks: khôi phục từ bản lưu gốc về đúng dòng, answerQuotas và mixBlocks ban đầu", () => {

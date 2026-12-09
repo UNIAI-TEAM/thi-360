@@ -277,12 +277,6 @@ export function QuestionPreview({ row, rows, reference, headingRef, describe }: 
             </dd>
             <dt className="text-text-muted">{t("preview.tags")}</dt>
             <dd className="text-text">{draft.tagCodes.length > 0 ? draft.tagCodes.map(lookup.tag).join(", ") : none}</dd>
-            <dt className="text-text-muted">{t("preview.taskType")}</dt>
-            <dd className="text-text">
-              {draft.taskTypeCode
-                ? (reference?.taskTypes.find((option) => option.code === draft.taskTypeCode)?.name ?? draft.taskTypeCode)
-                : none}
-            </dd>
             <dt className="text-text-muted">{t("preview.solution")}</dt>
             <dd className="text-text">
               <HtmlOrNone html={draft.solution} none={none} className="wrap-anywhere" />

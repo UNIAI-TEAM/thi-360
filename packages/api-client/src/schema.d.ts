@@ -879,7 +879,7 @@ export interface paths {
         };
         /**
          * Dữ liệu tham chiếu gộp cho màn Ngân hàng câu hỏi và Bài thi
-         * @description Mở cho người có QUESTION.VIEW hoặc EXAM.VIEW. Trả lựa chọn danh mục, dạng bài, tám dạng câu cố định, hồ sơ kỳ thi và cây kiến thức. Kết quả cache theo revision danh mục và xóa khi hồ sơ kỳ thi đổi.
+         * @description Mở cho người có QUESTION.VIEW hoặc EXAM.VIEW. Trả lựa chọn danh mục, tám dạng câu cố định, hồ sơ kỳ thi và cây kiến thức. Kết quả cache theo revision danh mục và xóa khi hồ sơ kỳ thi đổi.
          */
         get: operations["getContentReference"];
         put?: never;
@@ -1267,7 +1267,8 @@ export interface paths {
         get: operations["detail_1"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Xóa mềm bài thi chưa từng công bố */
+        delete: operations["deleteExam"];
         options?: never;
         head?: never;
         /** Sửa thông tin bài thi */
@@ -7565,8 +7566,6 @@ export interface components {
             subjects: components["schemas"]["CatalogOption"][];
             /** @description Các nhãn câu hỏi đang hoạt động */
             tags: components["schemas"]["CatalogOption"][];
-            /** @description Các dạng bài đang hoạt động */
-            taskTypes: components["schemas"]["CatalogOption"][];
         };
         /** @description Sao chép quy tắc ghi đè từ một môn/phần sang nhiều môn/phần khác */
         CopyUnitScoringRequest: {
@@ -8066,7 +8065,6 @@ export interface components {
             statements?: components["schemas"]["Statement"][];
             subjectCode?: string;
             tagCodes?: string[];
-            taskTypeCode?: string;
             /** @enum {string} */
             type?: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "SHORT_ANSWER" | "CLOZE" | "QUESTION_SET" | "TRUE_FALSE" | "MATCHING" | "ESSAY";
         };
@@ -9464,7 +9462,6 @@ export interface components {
         ExamScoringUnit: {
             actualTotal?: number;
             hasOverride?: boolean;
-            irt?: boolean;
             /** Format: int32 */
             missingRuleCount?: number;
             name: string;
@@ -9563,6 +9560,13 @@ export interface components {
             code: string;
             /** Format: int32 */
             combinationCount: number;
+            /** @description Bài thi đủ điều kiện xóa mềm hay không (UNI-3122) */
+            deletable: boolean;
+            /**
+             * @description Lý do chặn xóa khi deletable = false (UNI-3122)
+             * @enum {string}
+             */
+            deleteBlockReason?: "EXAM_DELETE_PUBLISHED" | "EXAM_DELETE_HAS_ATTEMPTS" | "EXAM_DELETE_HAS_ORDERS" | "EXAM_DELETE_ASSIGNED_TO_CLASS" | "EXAM_DELETE_IN_BUNDLE";
             /**
              * Format: int32
              * @description Thời lượng chung (SHARED); PER_PART thì tính từ các phần ở client
@@ -9660,14 +9664,10 @@ export interface components {
             matrixYear?: number;
             /** @description Thang điểm */
             maxScore?: number;
-            /** @description Nhóm đã lược của mẫu (phần viết) không bật lại được (kiểm tra báo OMITTED_BLOCK_LOCKED); tạo bài PART chỉ gồm nhóm đã lược bị từ chối */
-            omittedLocked: boolean;
             /** @description Mã phần khi scope = PART */
             partCode?: string;
             /** @description Mỗi phần của mẫu kèm số câu theo dạng câu (cho dòng thay đổi theo dạng câu khi đổi phiên bản) */
             parts: components["schemas"]["ExamTemplatePartSummary"][];
-            /** @description Mẫu cho phép công bố bài (false: chỉ lưu nháp) */
-            publishable: boolean;
             /** @description FULL | PART | SUBJECT */
             scope: string;
             /** @description Tài liệu cấu trúc nguyên bản {parts: [...]} (id để null — client sinh) */
@@ -12677,8 +12677,6 @@ export interface components {
             /** Format: uuid */
             subjectItemId?: string;
             tagItemIds?: string[];
-            /** Format: uuid */
-            taskTypeItemId?: string;
         };
         /** @description Số câu theo trạng thái với bộ lọc đang áp */
         QuestionStatusCounts: {
@@ -12720,7 +12718,6 @@ export interface components {
             status: "DRAFT" | "READY" | "RETIRED";
             subjectCode?: string;
             tagCodes: string[];
-            taskTypeCode?: string;
             /** @enum {string} */
             type: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "SHORT_ANSWER" | "CLOZE" | "QUESTION_SET" | "TRUE_FALSE" | "MATCHING" | "ESSAY";
             /** Format: date-time */
@@ -13422,7 +13419,6 @@ export interface components {
             sourceCode?: string;
             subjectCode?: string;
             tagCodes?: string[];
-            taskTypeCode?: string;
             /** @enum {string} */
             type?: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "SHORT_ANSWER" | "CLOZE" | "QUESTION_SET" | "TRUE_FALSE" | "MATCHING" | "ESSAY";
         };
@@ -13465,13 +13461,12 @@ export interface components {
             to?: number;
         };
         ScoringMultiAnswerConfig: {
-            nonNegative?: boolean;
             tables?: {
                 [key: string]: number[];
             };
             wrongPenalty?: number;
             /** @enum {string} */
-            wrongPolicy?: "IGNORE" | "DEDUCT_PER_WRONG" | "ZERO_QUESTION";
+            wrongPolicy?: "DEDUCT_PER_WRONG" | "ZERO_QUESTION";
         };
         /** @description Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả theo chính sách kỳ thi */
         ScoringPresentation: {
@@ -13490,9 +13485,8 @@ export interface components {
             };
             levels?: number[];
             /** @enum {string} */
-            mode?: "FIXED_POINTS" | "COUNT_TABLE" | "PER_UNIT" | "ALL_OR_NOTHING" | "IRT" | "MULTI_ANSWER" | "MANUAL" | "QUESTION_POINTS";
+            mode?: "FIXED_POINTS" | "COUNT_TABLE" | "PER_UNIT" | "ALL_OR_NOTHING" | "MULTI_ANSWER" | "MANUAL" | "QUESTION_POINTS";
             multiAnswer?: components["schemas"]["ScoringMultiAnswerConfig"];
-            partMaxPoints?: number;
             points?: number;
             unitPoints?: number;
             wrongPoints?: number;
@@ -14363,7 +14357,7 @@ export interface components {
              * @description Revision đang xem; lệch → 412 EXAM_REVISION_CONFLICT
              */
             expectedRevision: number;
-            /** @description Cấu trúc mới; server giữ giá trị của trường thuộc mẫu (answerTypeLocked, templateGroupCode) */
+            /** @description Cấu trúc mới; server giữ mã nhóm tham chiếu của mẫu (templateGroupCode) */
             parts: components["schemas"]["ExamPart"][];
         };
         /** @description Cập nhật mặc định loại đề (hoặc mẫu dùng chung) */
@@ -14436,7 +14430,6 @@ export interface components {
             sourceCode?: string;
             subjectCode?: string;
             tagCodes?: string[];
-            taskTypeCode?: string;
             /** @enum {string} */
             type?: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "SHORT_ANSWER" | "CLOZE" | "QUESTION_SET" | "TRUE_FALSE" | "MATCHING" | "ESSAY";
         };
@@ -27304,6 +27297,134 @@ export interface operations {
             };
         };
     };
+    deleteExam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description EXAM_DELETE_PUBLISHED | EXAM_DELETE_HAS_ATTEMPTS | EXAM_DELETE_HAS_ORDERS | EXAM_DELETE_ASSIGNED_TO_CLASS | EXAM_DELETE_IN_BUNDLE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     update_1: {
         parameters: {
             query?: never;
@@ -35720,7 +35841,6 @@ export interface operations {
                 gradeCode?: string;
                 difficultyCode?: string;
                 type?: string;
-                taskTypeCode?: string;
                 competencyCode?: string;
                 knowledgeIds?: string[];
                 tagCodes?: string[];
@@ -36396,7 +36516,6 @@ export interface operations {
                 gradeCode?: string;
                 difficultyCode?: string;
                 type?: string;
-                taskTypeCode?: string;
                 competencyCode?: string;
                 knowledgeIds?: string[];
                 tagCodes?: string[];

@@ -1,8 +1,8 @@
 import { type OverviewRow, omittedRow, overviewDiff, sectionCompetency } from "./create-exam-overview";
-import { isAllOmittedStructurePart } from "./matrix";
+import { countOf, isAllOmittedStructurePart, splitEvenly, sum } from "./matrix";
 import { configuredCount } from "./row-counts";
-import { syncDisplaySegments } from "./structure-rules";
-import type { ExamPart, ExamSection } from "./types";
+import { syncChoicePartCounts, syncDisplaySegments } from "./structure-rules";
+import type { ExamPart, ExamPartOption, ExamSection } from "./types";
 
 export function overviewRowsFromParts(parts: readonly ExamPart[]): OverviewRow[] {
   const text = (value: number | null | undefined) => (value == null ? "" : String(value));
@@ -80,7 +80,8 @@ export function applyOverviewToParts(parts: readonly ExamPart[], rows: readonly 
       if (edited !== undefined) return { ...section, questionCount: edited };
       return propagate ? { ...section, questionCount: partChange!.questionCount! } : section;
     });
-    const fixed = !part.codeSource && part.participation?.mode !== "CHOICE" && part.mode !== "CHOICE";
+    const choicePart = !part.codeSource && (part.participation?.mode === "CHOICE" || part.mode === "CHOICE");
+    const fixed = !part.codeSource && !choicePart;
     const sectionEdited = part.sections.some((section) => sectionCount(section) !== undefined);
     const rollUpGroup =
       partChange?.questionCount === undefined &&
@@ -91,24 +92,72 @@ export function applyOverviewToParts(parts: readonly ExamPart[], rows: readonly 
       sectionEdited &&
       sections.every((section) => section.questionCount !== null);
     const questionCount =
-      partChange?.questionCount ?? (rollUpGroup ? sections.reduce((sum, section) => sum + (section.questionCount ?? 0), 0) : part.questionCount);
+      partChange?.questionCount ?? (rollUpGroup ? sections.reduce((acc, section) => acc + (section.questionCount ?? 0), 0) : part.questionCount);
     const countChanged = partChange?.questionCount !== undefined || rollUpGroup;
-    // Khớp ExamOverview.onPaper của backend: phần có codeSource (QDA/BCA) hoặc CHOICE lấy số câu trên đề theo đường lựa chọn;
-    // phần FIXED không mã tăng số câu vượt questionCountOnPaper cũ thì kéo questionCountOnPaper lên theo.
-    const questionCountOnPaper =
-      countChanged && fixed && part.questionCountOnPaper < questionCount ? questionCount : part.questionCountOnPaper;
-    // Giữ questionCountRequired khớp số câu vừa sửa ở Tổng quan (cùng quy tắc ExamOverview.required phía backend, UNI-1769)
-    // để bước Kiểm tra / Xem trước không so nhầm với số câu cũ của mẫu.
-    const questionCountRequired =
-      countChanged && (fixed || questionCount <= questionCountOnPaper) ? questionCount : part.questionCountRequired;
-    return syncDisplaySegments({
+    const commonCount = sum(sections.map(countOf));
+    const anyOptionSectionEdited = part.options.some((option) => option.sections.some((section) => sectionCount(section) !== undefined));
+    const options: ExamPartOption[] = part.options.map((option) => {
+      let updatedSections = option.sections.map((section) => {
+        const edited = sectionCount(section);
+        return edited !== undefined ? { ...section, questionCount: edited } : section;
+      });
+      let nextCountsByPick = option.countsByPick;
+      if (!part.codeSource && partChange?.questionCount !== undefined && !anyOptionSectionEdited) {
+        const optionTarget = Math.max(0, questionCount - commonCount);
+        if (option.kind === "SUBJECT_CHOICE") {
+          const k = option.chooseSubjects && option.chooseSubjects > 0 ? option.chooseSubjects : Math.max(1, option.countsByPick?.length ?? 1);
+          nextCountsByPick = splitEvenly(optionTarget, k);
+          const high = nextCountsByPick.length > 0 ? Math.max(...nextCountsByPick) : 0;
+          updatedSections = updatedSections.map((section) => ({ ...section, questionCount: high }));
+        } else if (updatedSections.length > 0) {
+          const split = splitEvenly(optionTarget, updatedSections.length);
+          updatedSections = updatedSections.map((section, index) => ({ ...section, questionCount: split[index] ?? 0 }));
+        }
+      }
+      return { ...option, countsByPick: nextCountsByPick, sections: updatedSections };
+    });
+    const baseUpdated: ExamPart = {
       ...part,
       questionCount,
-      questionCountOnPaper,
-      questionCountRequired,
       durationMinutes: partChange?.durationMinutes ?? part.durationMinutes,
       maxPoints: partChange?.maxPoints ?? part.maxPoints,
       sections,
+      options,
+    };
+    if (choicePart && countChanged) {
+      if (options.length > 0) {
+        const synced = syncChoicePartCounts(baseUpdated);
+        if (synced.questionCount === questionCount && synced.questionCountRequired === questionCount) {
+          return synced;
+        }
+        // Khớp ExamOverview.onPaper của backend khi các phương án không cùng tổng: BRANCH lấy max(count, printed), còn lại max(onPaper, count).
+        const hasBranch = options.some((option) => option.kind === "BRANCH");
+        const branchSections = sum(options.flatMap((option) => option.sections.map(countOf)));
+        const questionCountOnPaper = hasBranch
+          ? Math.max(questionCount, commonCount + branchSections)
+          : Math.max(part.questionCountOnPaper, questionCount);
+        return syncDisplaySegments({
+          ...baseUpdated,
+          questionCount,
+          questionCountOnPaper,
+          questionCountRequired: questionCount,
+        });
+      }
+      return syncDisplaySegments({
+        ...baseUpdated,
+        questionCountOnPaper: Math.max(part.questionCountOnPaper, questionCount),
+        questionCountRequired: questionCount,
+      });
+    }
+    // Khớp ExamOverview.onPaper của backend: phần FIXED không mã tăng vượt onPaper kéo theo; phần codeSource giữ nguyên.
+    const questionCountOnPaper =
+      countChanged && fixed ? Math.max(part.questionCountOnPaper, questionCount) : part.questionCountOnPaper;
+    const questionCountRequired =
+      countChanged && (!part.codeSource || questionCount <= questionCountOnPaper) ? questionCount : part.questionCountRequired;
+    return syncDisplaySegments({
+      ...baseUpdated,
+      questionCountOnPaper,
+      questionCountRequired,
     });
   });
 }

@@ -32,11 +32,11 @@ public class QuestionImportDraftMapper {
                     QuestionType.QUESTION_SET, draft.content(), children);
         }
         SaveQuestionRequest request = new SaveQuestionRequest(draft.type(), draft.subjectCode(), draft.gradeCode(),
-                draft.difficultyCode(), draft.taskTypeCode(), null, draft.points(), knowledge, draft.tagCodes(),
+                draft.difficultyCode(), null, draft.points(), knowledge, draft.tagCodes(),
                 draft.content(), draft.solution(), draft.commonMistakes(), List.of(), body, draft.sourceCode());
         var classification = new QuestionService.ImportClassification(itemId(catalog.subjects(), draft.subjectCode()),
                 itemId(catalog.grades(), draft.gradeCode()), itemId(catalog.difficulties(), draft.difficultyCode()),
-                itemId(catalog.taskTypes(), draft.taskTypeCode()), knowledge, tags);
+                knowledge, tags);
         return new Mapped(request, classification);
     }
 

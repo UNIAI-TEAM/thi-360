@@ -44,7 +44,7 @@ public class ExamCheckCompletion {
             Instant checkedAt, long durationMs, Actor actor, String traceId) {
         // The same order as startOrGet: exam first, then job, avoiding a claim/completion deadlock.
         if (runId != null) {
-            List<UUID> exam = jdbc.queryForList("SELECT id FROM exam.exam WHERE id = ? FOR UPDATE",
+            List<UUID> exam = jdbc.queryForList("SELECT id FROM exam.exam WHERE id = ? AND deleted_at IS NULL FOR UPDATE",
                     UUID.class, input.examId());
             if (exam.isEmpty()) return new Completion(result, false);
             List<JobLock> states = jdbc.query("SELECT state, started_at FROM exam.exam_check_job "

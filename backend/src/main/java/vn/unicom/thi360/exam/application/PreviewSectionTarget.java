@@ -27,12 +27,15 @@ final class PreviewSectionTarget {
                 for (ExamSection section : option.sections()) {
                     if (!sectionId.equals(section.id())) continue;
                     if (option.kind() != OptionKind.SUBJECT_CHOICE) return fixed(part, section, requestedCount);
-                    if (requestedCount == null || (requestedCount != 16 && requestedCount != 17)
-                            || option.countsByPick() == null || option.countsByPick().isEmpty()
-                            || option.countsByPick().stream().mapToInt(Integer::intValue).max().orElseThrow() != 17) {
+                    List<Integer> counts = option.countsByPick();
+                    if (counts == null || counts.isEmpty()) return fixed(part, section, requestedCount);
+                    int high = counts.stream().mapToInt(Integer::intValue).max().orElseThrow();
+                    int target = requestedCount != null ? requestedCount
+                            : (section.questionCount() != null ? Math.min(section.questionCount(), high) : high);
+                    if (target < 1 || target > high || high - target > 1) {
                         throw new ValidationException((String) null);
                     }
-                    return project(part, section, 17, requestedCount == 16);
+                    return project(part, section, high, target < high);
                 }
             }
         }

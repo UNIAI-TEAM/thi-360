@@ -4,12 +4,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 
 /** Maps the active catalog codes into the code-sourced parts that use them. */
 final class ExamCheckUnitCombinations {
     private ExamCheckUnitCombinations() { }
+
+    static String kindCode(CatalogLookup catalog, UUID kindItemId) {
+        if (kindItemId == null) return null;
+        return catalog.findItem(kindItemId).map(CatalogItemView::code).orElse(null);
+    }
 
     static Map<String, Map<String, List<String>>> forStructure(
             CatalogLookup catalog, UUID examKindId, ExamStructureDocument document) {

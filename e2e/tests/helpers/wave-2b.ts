@@ -975,48 +975,6 @@ export function writingOmittedSwitch(page: Page): Locator {
 }
 
 /**
- * Nhóm Viết của mẫu `omittedLocked` (H43, H49, R-144): FTM `RowEditor` khóa và thay công tắc bằng trạng thái chỉ đọc
- * `[data-lock-reason="omitted"]` + `[data-omitted-locked]` để tránh bật lại nhóm đã lược; `BlockEditor` cũ giữ công tắc
- * tắt kèm lý do qua `aria-describedby` (R3-09).
- */
-export async function expectWritingSwitchLocked(page: Page): Promise<void> {
-  const rowEditor = page.locator("[data-form-row-editor]");
-  if ((await rowEditor.count()) > 0) {
-    await expect(rowEditor.locator('[data-lock-reason="omitted"]')).toContainText("Nhóm đã lược theo mẫu, không bật lại");
-    const lockedOmitted = rowEditor.locator("[data-omitted-locked]");
-    await expect(lockedOmitted).toContainText("Tạm bỏ qua");
-    await expect(lockedOmitted).toContainText(/không bật lại được|chưa có trong V1/);
-    await expect(writingOmittedSwitch(page)).toHaveCount(0);
-    return;
-  }
-  const omit = writingOmittedSwitch(page);
-  await expect(omit).toBeVisible();
-  await expect(omit).toBeChecked();
-  await expect(omit).toBeDisabled();
-  await expect(omit).toHaveAttribute("aria-describedby", /\S/);
-  await expect(omit).toHaveAccessibleDescription(/không bật lại được|chưa có trong V1/);
-}
-
-/**
- * Ép `omitted` của một nhóm bằng PUT thẳng `/structure` (giao diện không cho bật lại nhóm Viết): máy chủ nhận cấu trúc,
- * lỗi chỉ lộ ở kiểm tra (`OMITTED_BLOCK_LOCKED`) và công bố. Dùng để chứng minh lưới an toàn của máy chủ và để trả nhóm về
- * trạng thái tham chiếu.
- */
-export async function forceBlockOmitted(admin: AdminApi, examId: string, blockId: string, omitted: boolean): Promise<void> {
-  const structure = await getStructure(admin, examId);
-  const block = allSections(structure)
-    .flatMap((section) => section.blocks ?? [])
-    .find((item) => item.id === blockId);
-  expect(block, `không thấy nhóm ${blockId}`).toBeDefined();
-  block!.omitted = omitted;
-  const response = await admin.api.put(`${ADMIN_URL}/api/v1/admin/exams/${examId}/structure`, {
-    headers: admin.headers,
-    data: { parts: structure.parts, examQuotas: structure.examQuotas ?? [], expectedRevision: structure.revision },
-  });
-  expect(response.status(), await response.text()).toBe(200);
-}
-
-/**
  * Đặt thang điểm của bài qua tab "Thông tin chung": ô "Điểm tối đa" rồi "Lưu thông tin", đợi máy chủ nhận (200) và đọc lại
  * `maxScore` ở API để xác nhận giá trị đã lưu.
  */
@@ -1033,25 +991,6 @@ export async function setMaxScoreInGeneralTab(page: Page, admin: AdminApi, examI
   ]);
   expect(response.status(), await response.text()).toBe(200);
   expect((await getExam(admin, examId)).maxScore).toBe(maxScore);
-}
-
-/**
- * Trả nhóm Viết bị ép bật lại (`forceBlockOmitted`) về trạng thái tham chiếu bằng giao diện: mở nhóm (công tắc "Tạm bỏ qua"
- * tắt và bấm được, vì nhóm đã bật từ bản nháp cũ vẫn sửa được), bật công tắc, thấy nó khóa kèm lý do, rồi Lưu. Chứng minh
- * đường sửa lại của ADV:QA:11 từ đầu đến cuối.
- */
-export async function restoreOmittedBlockInUi(page: Page, admin: AdminApi, examId: string, blockId: string, name?: string): Promise<void> {
-  await openBlockInUi(page, examId, blockId, name);
-  const omit = writingOmittedSwitch(page);
-  await expect(omit).toBeEnabled();
-  await expect(omit).not.toBeChecked();
-  await omit.click();
-  await expectWritingSwitchLocked(page);
-  await saveStructureInUi(page, examId);
-  const saved = allSections(await getStructure(admin, examId))
-    .flatMap((section) => section.blocks ?? [])
-    .find((item) => item.id === blockId);
-  expect(saved?.omitted, "nhóm Viết đã trả về tạm bỏ qua").toBe(true);
 }
 
 /* ---------- Ngân hàng câu hỏi: đính kèm tệp (điều chế dữ liệu nguồn) ---------- */

@@ -45,8 +45,7 @@ const part = (name, sections) => {
 };
 const template = (code, subject, label, duration, maxScore, questions, parts, extra = {}) => {
   const entry = {code, kindCode: 'HSCA', scope: 'SUBJECT', partCode: null, subjectCode: subject, structureYear: null,
-    matrixYear: null, timing: 'SHARED', durationMinutes: duration, maxScore, fixedCounts: false,
-    fixedBlockCounts: false, omittedLocked: false, expertNote: null, label,
+    matrixYear: null, timing: 'SHARED', durationMinutes: duration, maxScore, expertNote: null, label,
     summary: `${questions} câu${duration ? `, ${duration} phút` : ''}, thang ${maxScore} điểm.`,
     buildMode: 'STANDARD', isDefault: true, expected: {questions, maxPoints: maxScore},
     structure: {parts: structuredClone(parts), examQuotas: []}, ...extra};
@@ -76,7 +75,7 @@ for (const [subject, name] of Object.entries(SUBJECTS)) {
     ];
     const entry = template(sample ? `HSCA_SUBJECT_${subject}_SAMPLE` : `HSCA_SUBJECT_${subject}`, subject,
       `H-SCA – ${name}${sample ? ' – Sát đề minh họa' : ''}`, 90, 10, 40, parts,
-      {fixedBlockCounts: false, isDefault: !sample, expertNote: QUOTA_NOTE}); // uniworkos 1769: mẫu không khóa dòng
+      {isDefault: !sample, expertNote: QUOTA_NOTE}); // uniworkos 1769: mẫu không khóa dòng
     entry.structure.examQuotas = [
       quota(subject, 'GRADE', ['G10', 'G11', 'G12'], GRADES[subject]),
       quota(subject, 'DIFFICULTY', ['NB', 'TH', 'VD'], LEVELS[subject])
@@ -102,8 +101,7 @@ source.push(template('HSCA_SUBJECT_VAN', 'VAN', 'H-SCA – Ngữ văn', null, 20
   part('Phần 3 · Viết bài văn', [section('VAN', [
     block('Viết bài văn', 'ESSAY', 1, null, 'HSCA_VAN_ESSAY', {omitted: true})
   ])])
-], {omittedLocked: true,
-  expertNote: 'Hai phần viết lưu để tham chiếu, không bật lại được. Điểm 1 mỗi câu, thang bằng số câu (Q-39).'}));
+], {expertNote: 'Hai phần viết mặc định tạm bỏ qua (bật tắt tự do). Điểm 1 mỗi câu, thang bằng số câu (Q-39).'}));
 
 // Tiếng Anh: Nghe (audio ở câu gốc) và Đọc (không audio); mọi câu một điểm.
 source.push(template('HSCA_SUBJECT_ANH', 'ANH', 'H-SCA – Tiếng Anh', null, 75, 75, [
@@ -118,7 +116,7 @@ source.push(template('HSCA_SUBJECT_ANH', 'ANH', 'H-SCA – Tiếng Anh', null, 7
 ], {expertNote: 'Điểm 1 mỗi câu, thang bằng số câu (Q-39). Phần Nghe không ràng buộc số phương án (HS §6.1).'}));
 
 source.push({code: 'HSCA_REVIEW', kindCode: 'HSCA', scope: 'SUBJECT', partCode: null, subjectCode: null,
-  structureYear: null, matrixYear: null, timing: 'SHARED', durationMinutes: null, maxScore: null, fixedCounts: false,
+  structureYear: null, matrixYear: null, timing: 'SHARED', durationMinutes: null, maxScore: null,
   expertNote: null, label: 'HSCA REVIEW', summary: null, buildMode: 'REVIEW', isDefault: true,
   expected: {questions: null, maxPoints: null}, structure: {parts: [{name: 'Review', sections: [{
     subjectCode: null, knowledgeScope: {nodeIds: [], competencyCodes: [], everyChildInScope: true}, blocks: [{}]

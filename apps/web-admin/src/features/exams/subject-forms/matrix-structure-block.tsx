@@ -14,17 +14,21 @@ import {
   Select,
   StatusChip,
   Switch,
+  useListFlip,
 } from "@thi360/ui";
 import { ArrowDown, ArrowUp, ChevronDown, Info, Plus, RotateCcw, Shuffle, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useId, useMemo, useState, type ReactNode } from "react";
-import type { QuestionType } from "@/features/content/types";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { isChildQuestionType, type QuestionType } from "@/features/content/types";
 import { ratePercent } from "../allocation";
 import { formatNumberText, parseNumberText, parsePercentText } from "../components/block-number-input";
+import { ChildAnswerTypeSelect } from "../components/child-answer-type-select";
 import { LOCKED_FIELD } from "../components/locked-field";
 import { ScrollableTable } from "../components/scrollable-table";
+import { StructureSectionCard } from "../components/structure-section-card";
 import { isFlexibleSet } from "../matrix";
 import { configuredCount, configuredSets } from "../row-counts";
+import { allowedAnswerTypes, allowedMatrixBlockTypes } from "../structure-rules";
 import type { QuestionBlock } from "../types";
 import type { MatrixBlockProps } from "./matrix-block-props";
 import { MATRIX_FIELDS, MATRIX_ISSUE_CODES, matrixBlockingIssues } from "./matrix-blocking";
@@ -37,6 +41,7 @@ import {
   structureOf,
   toggleMatrixSetMode,
   toggleSectionMixBlocks,
+  updateMatrixBlockChildType,
   updateMatrixBlockCount,
   updateMatrixBlockName,
   updateMatrixSetDimensions,
@@ -256,11 +261,11 @@ function MatrixTwoColumnCells({
 }
 
 export function MatrixStructureBlock({
-  compact = false,
+  step = 1,
   renderRoleFooter,
   ...props
-}: MatrixBlockProps & { compact?: boolean; renderRoleFooter?: (block: QuestionBlock) => ReactNode }) {
-  const { section, entry, kindCode, total, reference, raw, onChange, defaultSnapshot = null } = props;
+}: MatrixBlockProps & { renderRoleFooter?: (block: QuestionBlock) => ReactNode }) {
+  const { section, entry, kindCode, total, reference, raw, onChange, defaultSnapshot = null, rules = null } = props;
   const locale = useLocale();
   const t = useTranslations("exams.subjectForm.matrix.structure");
   const tErrors = useTranslations("exams.subjectForm.matrix.errors");
@@ -291,15 +296,22 @@ export function MatrixStructureBlock({
     return names;
   }, [reference.questionTypes, t]);
 
+  const allowedFormats = useMemo(() => {
+    const allowed = new Set(allowedMatrixBlockTypes(rules));
+    return MATRIX_FORMAT_ORDER.filter((code) => allowed.has(code));
+  }, [rules]);
+
+  const allowedChildTypes = useMemo(() => allowedAnswerTypes(rules).filter(isChildQuestionType), [rules]);
+
   const selectOptions = useMemo(
     () =>
-      MATRIX_FORMAT_ORDER.map((code) => ({
+      allowedFormats.map((code) => ({
         value: code,
         label: formatLabel(code),
         textValue: formatLabel(code),
       })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [locale, reference.questionTypes, t],
+    [allowedFormats, locale, reference.questionTypes, t],
   );
 
   const errorOf = (field: string): string | undefined => {
@@ -454,18 +466,11 @@ export function MatrixStructureBlock({
     return result;
   }, [activeBlocks]);
 
-  const rollupSummary = useMemo(() => {
-    const byType = new Map<QuestionType, number>();
-    for (const block of activeBlocks) {
-      const count = configuredCount(block) ?? 0;
-      if (count <= 0) continue;
-      const type = block.questionType ?? "SINGLE_CHOICE";
-      byType.set(type, (byType.get(type) ?? 0) + count);
-    }
-    if (byType.size === 0) return t("rollupEmpty");
-    return [...byType.entries()].map(([type, count]) => t("rollupItem", { type: formatLabel(type), count })).join(" · ");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeBlocks, reference.questionTypes, t]);
+  const tbodyRef = useRef<HTMLTableSectionElement>(null);
+  useListFlip(
+    tbodyRef,
+    activeBlocks.map((block) => block.id),
+  );
 
   const allocated = structure.total;
   const targetTotal = total ?? allocated;
@@ -475,32 +480,18 @@ export function MatrixStructureBlock({
   const hasSetBlock = activeBlocks.some((block) => block.questionType === "QUESTION_SET");
 
   return (
-    <section
-      aria-label={t("title")}
+    <StructureSectionCard
+      step={step}
+      title={t("title")}
+      ariaLabel={t("title")}
+      hint={t("hint")}
       data-form-field={MATRIX_FIELDS.structure}
-      data-structure-variant={compact ? "compact" : undefined}
-      className="flex flex-col overflow-hidden rounded-lg border border-border bg-surface"
-    >
-      {/* Header Bước 1 + Công tắc Trộn lẫn giữa các loại câu + Mặc định của môn + Thêm dòng loại câu */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-subtle/40 px-4 py-3">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <div className="flex items-center gap-2">
-            <span
-              aria-hidden="true"
-              className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-caption font-semibold text-primary"
-            >
-              1
-            </span>
-            <h3 className="text-title font-semibold text-text">{t("title")}</h3>
-          </div>
-          {!compact && <p className="text-caption text-text-muted">{t("hint")}</p>}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+      actions={
+        <>
           <div
             title={t("mixSwitchHint")}
             className={cn(
-              "inline-flex min-h-9 items-center gap-2 rounded-lg border px-2.5 py-1 transition-colors",
+              "inline-flex min-h-9 items-center gap-2 rounded-lg border px-2.5 py-1 transition-colors duration-(--duration-fast) ease-(--ease-out)",
               mixed ? "border-primary/40 bg-primary-subtle text-primary" : "border-border bg-surface text-text-secondary",
             )}
           >
@@ -536,7 +527,7 @@ export function MatrixStructureBlock({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" aria-label={t("addMenuLabel")} className="w-80 max-w-[calc(100vw-2rem)]">
-              {MATRIX_FORMAT_ORDER.map((code) => (
+              {allowedFormats.map((code) => (
                 <DropdownMenuItem
                   key={code}
                   onSelect={() => handleAddRow(code)}
@@ -551,8 +542,9 @@ export function MatrixStructureBlock({
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
-      </div>
+        </>
+      }
+    >
 
       {/* Dòng Info giải thích rõ cơ chế đảo câu lẻ / câu chùm và cờ trộn chung toàn môn */}
       <div
@@ -560,7 +552,7 @@ export function MatrixStructureBlock({
         data-testid="matrix-shuffle-banner"
         data-mixed={mixed ? "true" : "false"}
         className={cn(
-          "flex items-start gap-2.5 border-b px-4 py-2.5 text-caption",
+          "flex items-start gap-2.5 border-b px-4 py-2.5 text-caption transition-colors duration-(--duration-fast) ease-(--ease-out)",
           mixed ? "border-info/30 bg-info-bg text-text" : "border-border bg-surface text-text-secondary",
         )}
       >
@@ -608,7 +600,7 @@ export function MatrixStructureBlock({
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-border">
+          <tbody ref={tbodyRef} className="divide-y divide-border">
             {activeBlocks.map((block, index) => {
               const effectiveType: QuestionType = block.questionType ?? "SINGLE_CHOICE";
               const isSet = effectiveType === "QUESTION_SET";
@@ -631,7 +623,12 @@ export function MatrixStructureBlock({
               const setSizeField = MATRIX_FIELDS.rowSetSize(block.id);
 
               return (
-                <tr key={block.id} data-matrix-row={block.id} className="hover:bg-subtle/20">
+                <tr
+                  key={block.id}
+                  data-matrix-row={block.id}
+                  data-flip-key={block.id}
+                  className="transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-subtle/20"
+                >
                   {/* Cột 1: Vị trí câu */}
                   <td className="px-3 py-2.5 align-top whitespace-nowrap">
                     {mixed ? (
@@ -661,13 +658,34 @@ export function MatrixStructureBlock({
 
                   {/* Cột 3: Loại câu hỏi */}
                   <td className="px-3 py-2.5 align-top">
-                    <Select
-                      value={effectiveType}
-                      options={selectOptions}
-                      aria-label={t("rowTypeAria", { name: displayName })}
-                      onValueChange={(value) => handleChangeType(block, value as QuestionType)}
-                      className="min-h-9 py-1"
-                    />
+                    <div className="flex flex-col gap-1.5">
+                      <Select
+                        value={effectiveType}
+                        options={
+                          allowedFormats.includes(effectiveType)
+                            ? selectOptions
+                            : [...selectOptions, { value: effectiveType, label: formatLabel(effectiveType), textValue: formatLabel(effectiveType) }]
+                        }
+                        aria-label={t("rowTypeAria", { name: displayName })}
+                        onValueChange={(value) => handleChangeType(block, value as QuestionType)}
+                        className="min-h-9 py-1"
+                      />
+                      {isSet && (
+                        <div className="flex flex-col gap-1">
+                          <span className="text-caption font-medium text-text-muted">{t("childTypeLabel")}</span>
+                          <ChildAnswerTypeSelect
+                            value={block.childAnswerType}
+                            allowedTypes={allowedChildTypes}
+                            aria-label={t("rowChildTypeAria", { name: displayName })}
+                            data-form-field={`CHILD_TYPE:${block.id}`}
+                            onValueChange={(childAnswerType) =>
+                              onChange((current) => updateMatrixBlockChildType(current, block.id, childAnswerType))
+                            }
+                            className="min-h-9 py-1"
+                          />
+                        </div>
+                      )}
+                    </div>
                   </td>
 
                   {/* Cột 4: Quy cách lấy câu */}
@@ -884,20 +902,12 @@ export function MatrixStructureBlock({
         </p>
       )}
 
-      {/* Thanh tóm tắt cộng gộp theo định dạng câu */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-subtle/20 px-4 py-2 text-caption text-text-secondary">
-        <span>
-          <strong className="font-semibold text-text">{t("rollupPrefix")}</strong> {rollupSummary}
-        </span>
-        <span className="text-text-muted">{mixed ? t("stripHintMixed") : t("stripHintDefault")}</span>
-      </div>
-
       {/* Set-source condition (BCA history only) */}
       {entry.setSource && hasSetBlock && (
         <div className="border-t border-border p-4">
           <MatrixSetSource {...props} />
         </div>
       )}
-    </section>
+    </StructureSectionCard>
   );
 }

@@ -4,12 +4,14 @@ import {
   Button,
   Card,
   cn,
+  CollapsibleChevron,
+  ExpandablePanel,
   focusRing,
   FormField,
   Input,
   Select,
 } from "@thi360/ui";
-import { ChevronDown, ChevronRight, ChevronUp, Network, Search, SlidersHorizontal, X } from "lucide-react";
+import { ChevronRight, Network, Search, SlidersHorizontal, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import { StatusFilterTabs, type StatusFilterOption } from "@/components/list-filter/status-filter-tabs";
@@ -114,7 +116,6 @@ export function QuestionFiltersBar({
 
   const competencyName = (code: string) =>
     reference?.competencies.find((option) => option.code === code)?.name ?? code;
-  const taskTypeName = (code: string) => reference?.taskTypes.find((option) => option.code === code)?.name ?? code;
   const authorName = (id: string) => authors.find((person) => person.id === id)?.name ?? id;
   const formatDay = (day: string) => format.dateTime(new Date(`${day}T00:00:00+07:00`), "date");
 
@@ -152,11 +153,6 @@ export function QuestionFiltersBar({
       key: "competency",
       label: chip(t("competency"), competencyName(filters.competency)),
       clear: { competency: null },
-    },
-    filters.taskType && {
-      key: "taskType",
-      label: chip(t("taskType"), taskTypeName(filters.taskType)),
-      clear: { taskType: null },
     },
     ...knowledgeRefs.map((ref) => ({
       key: `knowledge-${ref.nodeId}`,
@@ -297,12 +293,12 @@ export function QuestionFiltersBar({
                     <span className="sr-only">{t("moreCount", { count: advancedCount })}</span>
                   </span>
                 )}
-                {advancedOpen ? <ChevronUp /> : <ChevronDown />}
+                <CollapsibleChevron open={advancedOpen} />
               </Button>
             </div>
           </div>
 
-          <div id={advancedId} hidden={!advancedOpen} className="flex flex-col gap-3 border-t border-border pt-3">
+          <ExpandablePanel id={advancedId} open={advancedOpen} className="flex flex-col gap-3 border-t border-border pt-3">
             <div className="grid grid-cols-[repeat(auto-fill,minmax(min(12rem,100%),1fr))] items-end gap-3">
               <FormField label={t("knowledge")} className="col-span-full @3xl:col-span-2">
                 {(controlProps) => (
@@ -338,17 +334,6 @@ export function QuestionFiltersBar({
                     options={selectOptions(reference?.competencies)}
                     value={filters.competency ?? ALL}
                     onValueChange={(value) => onChange({ competency: fromSelect(value) })}
-                  />
-                )}
-              </FormField>
-              <FormField label={t("taskType")}>
-                {(controlProps) => (
-                  <Select
-                    {...controlProps}
-                    name="taskType"
-                    options={selectOptions(reference?.taskTypes)}
-                    value={filters.taskType ?? ALL}
-                    onValueChange={(value) => onChange({ taskType: fromSelect(value) })}
                   />
                 )}
               </FormField>
@@ -421,7 +406,7 @@ export function QuestionFiltersBar({
                 </label>
               ))}
             </fieldset>
-          </div>
+          </ExpandablePanel>
 
           {hasActiveQuestionFilters(filters) && (
             <div

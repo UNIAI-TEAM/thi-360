@@ -130,7 +130,7 @@ export function ListingCover({ value, fallbackLabel, readOnly, alt, hint }: List
           <p className="flex items-center gap-2 font-semibold text-text">
             {uploading ? (
               <>
-                <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
+                <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-[spin_6s_linear_infinite]" />
                 {t("uploading")}
               </>
             ) : cover ? (

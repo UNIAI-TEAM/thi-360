@@ -459,7 +459,7 @@ function LoadedReviewContent({
   }
 
   return (
-    <>
+    <div className="motion-safe:animate-content-in flex flex-col gap-6">
       <header className="flex flex-col gap-2.5">
         <h1 className="text-h1 font-bold text-text">{t("pageTitle")}</h1>
         {resultData?.examName && (
@@ -547,7 +547,7 @@ function LoadedReviewContent({
           />
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
+        <div key={partContext} className="motion-safe:animate-content-in grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
           <div className="flex min-w-0 flex-col gap-5">
             {partItems.map((group) => {
               const isActive = activeItem?.id === group.id;
@@ -557,7 +557,7 @@ function LoadedReviewContent({
                   id={`review-item-${group.id}`}
                   tabIndex={-1}
                   className={cn(
-                    "flex flex-col gap-4 rounded-2xl border bg-surface p-5 transition-colors motion-reduce:transition-none sm:p-6",
+                    "flex flex-col gap-4 rounded-2xl border bg-surface p-5 transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none sm:p-6",
                     focusRing,
                     isActive ? "border-primary-600 ring-1 ring-primary-600" : "border-border",
                   )}
@@ -616,7 +616,7 @@ function LoadedReviewContent({
                       aria-label={t("nav.paletteItemAria", { label, outcome: outcomeText })}
                       onClick={() => jumpToItem(group)}
                       className={cn(
-                        "flex min-h-11 items-center justify-center rounded-lg px-2 py-1.5 text-center text-caption font-semibold tabular-nums transition-colors duration-150 motion-reduce:transition-none",
+                        "flex min-h-11 items-center justify-center rounded-lg px-2 py-1.5 text-center text-caption font-semibold tabular-nums transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none",
                         outcomePaletteClasses(group.outcome),
                         isActive && "ring-2 ring-text ring-offset-2 ring-offset-surface",
                         focusRing,
@@ -686,6 +686,6 @@ function LoadedReviewContent({
           </aside>
         </div>
       )}
-    </>
+    </div>
   );
 }

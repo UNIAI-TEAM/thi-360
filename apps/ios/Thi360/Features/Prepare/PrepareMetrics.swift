@@ -81,23 +81,12 @@ enum PrepareMetrics {
 }
 
 enum PrepareFormatting {
-    static let vietnamTimeZone = TimeZone(identifier: "Asia/Ho_Chi_Minh") ?? TimeZone(secondsFromGMT: 7 * 3600)!
-
     static func formatPoints(_ value: Decimal, locale: AppLocale) -> String {
         ResultFormat.formatScore(decimal: value, locale: locale)
     }
 
     static func formatPoints(_ value: Double, locale: AppLocale) -> String {
         ResultFormat.formatScore(value, locale: locale)
-    }
-
-    static func formatDayMonth(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = vietnamTimeZone
-        formatter.dateFormat = "dd/MM"
-        return formatter.string(from: date)
     }
 
     static func localizedName(
@@ -132,49 +121,6 @@ enum PrepareFormatting {
             return channels
         }
         return "\(channels) (\(contact.hours))"
-    }
-
-    static func grantSourceLabel(
-        for response: AttemptPrepareResponse,
-        locale: AppLocale,
-        bundle: Bundle = .main
-    ) -> String? {
-        guard response.attemptsLeft > 0, let grantSource = response.grantSource else {
-            return nil
-        }
-        switch grantSource.source {
-        case .COMPENSATION:
-            return PrepareStrings.text("prepare.grantSource.compensation", locale: locale, bundle: bundle)
-        case .CLASS:
-            if let grantedAt = grantSource.grantedAt {
-                return PrepareStrings.text(
-                    "prepare.grantSource.classAssigned",
-                    locale: locale,
-                    replacements: ["date": formatDayMonth(grantedAt)],
-                    bundle: bundle
-                )
-            }
-            return PrepareStrings.text("prepare.grantSource.classAssignedNoDate", locale: locale, bundle: bundle)
-        case .PURCHASE:
-            let dateText = grantSource.grantedAt.map(formatDayMonth) ?? ""
-            let orderCode = grantSource.orderCode?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if !orderCode.isEmpty {
-                return PrepareStrings.text(
-                    "prepare.grantSource.purchase",
-                    locale: locale,
-                    replacements: ["date": dateText, "orderCode": orderCode],
-                    bundle: bundle
-                )
-            }
-            return PrepareStrings.text(
-                "prepare.grantSource.purchaseNoOrder",
-                locale: locale,
-                replacements: ["date": dateText],
-                bundle: bundle
-            )
-        case .none:
-            return nil
-        }
     }
 
     static func summaryLine(

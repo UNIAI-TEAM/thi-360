@@ -124,7 +124,7 @@ function QuestionNavGrid({
           onSelectItem?.(item);
         }}
         className={cn(
-          "relative inline-flex h-9 items-center justify-center rounded-lg border text-label font-semibold tabular-nums transition-colors pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+          "relative inline-flex h-9 items-center justify-center rounded-lg border text-label font-semibold tabular-nums transition-colors duration-(--duration-instant) ease-(--ease-out) motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:min-w-11",
           item.flagged
             ? [
                 item.completion === "complete" &&
@@ -197,7 +197,7 @@ function QuestionNavGrid({
               aria-pressed={isActive}
               onClick={() => onChangeFilter(filterKey)}
               className={cn(
-                "rounded-md border px-2.5 py-1 text-caption font-medium transition-colors pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+                "rounded-md border px-2.5 py-1 text-caption font-medium transition-colors duration-(--duration-instant) ease-(--ease-out) motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:min-w-11",
                 isActive
                   ? "border-primary-600 bg-primary-50 text-primary-800"
                   : "border-border bg-surface text-text-secondary hover:bg-subtle",

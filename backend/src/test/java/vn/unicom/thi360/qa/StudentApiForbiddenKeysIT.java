@@ -1123,7 +1123,6 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
                 "NB",
                 null,
                 null,
-                null,
                 List.of(),
                 List.of(),
                 "<p>Prompt</p>",

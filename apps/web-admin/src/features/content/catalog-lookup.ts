@@ -5,7 +5,7 @@ import { toContentApiError } from "./api-error";
  * Tra id giá trị danh mục theo mã (và ngược lại) qua `GET /catalog/options`. Bản chụp phiên bản và phân loại riêng của
  * câu con trong API câu hỏi dùng id giá trị danh mục, trong khi `ContentReference` chỉ có mã.
  */
-export type CatalogGroupCode = "SUBJECT" | "GRADE" | "QUESTION_LEVEL" | "TASK_TYPE" | "COMPETENCY" | "QUESTION_TAG";
+export type CatalogGroupCode = "SUBJECT" | "GRADE" | "QUESTION_LEVEL" | "COMPETENCY" | "QUESTION_TAG";
 
 export interface CatalogItemRef {
   id: string;

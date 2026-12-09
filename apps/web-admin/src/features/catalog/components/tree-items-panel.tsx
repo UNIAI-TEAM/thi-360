@@ -48,7 +48,9 @@ import {
   Tooltip,
   TreeView,
   notify,
+  prefersReducedMotion,
   toast,
+  usePrefersReducedMotion,
   type TreeViewItem,
 } from "@thi360/ui";
 import {
@@ -111,7 +113,7 @@ import {
 } from "../utils";
 import { useCatalogDndAccessibility, useCatalogSortableAttributes } from "../dnd-accessibility";
 import { DRAG_HANDLE, focusRing } from "../styles";
-import { usePrefersReducedMotion } from "../use-reduced-motion";
+import { SORTABLE_SMOOTH_TRANSITION } from "@/lib/motion";
 import { useDebouncedSearch } from "../use-debounced-value";
 import type { StatusFilter } from "./simple-items-panel";
 
@@ -982,7 +984,7 @@ export function TreeItemsPanel({
   function handleTreeSelectNode(id: string) {
     onSelectNode(id);
     if (window.matchMedia("(min-width: 1600px)").matches) return;
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduceMotion = prefersReducedMotion();
     detailPaneRef.current?.scrollIntoView({
       block: "nearest",
       behavior: reduceMotion ? "auto" : "smooth",
@@ -2211,8 +2213,8 @@ function SortableTreeRow({
     id,
     disabled,
     attributes: sortableAttributes,
-    // C-17: giảm chuyển động thì bỏ hiệu ứng trượt 200ms của dnd-kit, dòng nhảy thẳng tới chỗ mới.
-    transition: reduceMotion ? null : undefined,
+    // C-17: giảm chuyển động thì bỏ hiệu ứng trượt của dnd-kit; bình thường dồn chỗ theo lò xo `smooth`.
+    transition: reduceMotion ? null : SORTABLE_SMOOTH_TRANSITION,
   });
   const style: CSSProperties = {
     transform: CSS.Transform.toString(transform),

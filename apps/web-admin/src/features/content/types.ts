@@ -21,6 +21,22 @@ export const QUESTION_TYPES = [
 ] as const;
 export type QuestionType = (typeof QUESTION_TYPES)[number];
 
+/**
+ * Ba dạng câu được phép làm câu con của Bộ câu hỏi (UNI-3111 / BA 1797): Một đáp án, Trả lời ngắn, Đúng/Sai.
+ * Danh sách duy nhất dùng chung cho trình soạn câu hỏi, nhập tệp và cấu trúc bài thi.
+ */
+export const CHILD_QUESTION_TYPES = [
+  "SINGLE_CHOICE",
+  "SHORT_ANSWER",
+  "TRUE_FALSE",
+] as const satisfies readonly QuestionType[];
+export type ChildQuestionType = (typeof CHILD_QUESTION_TYPES)[number];
+
+/** Giá trị `type` có được làm câu con của Bộ câu hỏi hay không. */
+export function isChildQuestionType(type: QuestionType): type is ChildQuestionType {
+  return (CHILD_QUESTION_TYPES as readonly string[]).includes(type);
+}
+
 /** Trạng thái câu hỏi theo UniNote PBI-03 mục 9: Nháp, Sẵn sàng, Ngừng sử dụng. */
 export const QUESTION_STATUSES = ["DRAFT", "READY", "RETIRED"] as const;
 export type QuestionStatus = (typeof QUESTION_STATUSES)[number];
@@ -58,8 +74,6 @@ export interface ContentReference {
   /** Lớp 10, 11, 12 và "Liên lớp" (`GRADE_MIXED`, câu dùng kiến thức nhiều lớp, V-ACT). */
   grades: CatalogOption[];
   difficulties: CatalogOption[];
-  /** Dạng bài (nhóm danh mục `TASK_TYPE`), gắn vào câu hỏi qua `taskTypeCode`. */
-  taskTypes: CatalogOption[];
   /** Tám dạng câu kèm tên hiển thị và trạng thái (D1). */
   questionTypes: QuestionTypeOption[];
   tags: CatalogOption[];

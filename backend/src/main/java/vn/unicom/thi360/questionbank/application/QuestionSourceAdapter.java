@@ -157,12 +157,12 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
                 String type = rs.getString("root_type");
                 candidates.put(root, new Candidate(root, rs.getInt("version_no"),
                         type.equals("QUESTION_SET") || type.equals("CLOZE") ? root : null,
-                        grouped.get(root), codes.get(rs.getObject("task_type_item_id", UUID.class)),
+                        grouped.get(root),
                         rs.getString("root_code")));
             }
         });
         return candidates.values().stream().map(c -> new Candidate(c.questionId(), c.versionNo(), c.setId(),
-                List.copyOf(c.units()), c.taskTypeCode(), c.code())).toList();
+                List.copyOf(c.units()), c.code())).toList();
     }
 
     @Override
@@ -195,7 +195,7 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
         if (conditions.isEmpty() && !hasUnitRules(unitRules)) return List.of();
 
         Filter relaxed = new Filter(filter.subjectId(), filter.knowledgeGroups(), filter.answerTypes(),
-                filter.questionType(), filter.taskTypeCode(), filter.childAnswerType(), filter.tagCodes(),
+                filter.questionType(), filter.childAnswerType(), filter.tagCodes(),
                 filter.competencyCodes(), filter.itemShape(), filter.answerFormats(), List.of(),
                 filter.additionalTagGroups(), filter.additionalKnowledgeGroups(), filter.additionalCompetencyGroups(),
                 filter.everyChildInScope(), filter.additionalEveryChildInScope(), filter.audioRequirement(),
@@ -482,7 +482,7 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
 
     private Map<UUID, String> catalogCodes() {
         Map<UUID, String> result = new HashMap<>();
-        for (String group : List.of("GRADE", "QUESTION_LEVEL", "COMPETENCY", "TASK_TYPE")) {
+        for (String group : List.of("GRADE", "QUESTION_LEVEL", "COMPETENCY")) {
             for (CatalogItemView item : catalog.listGroupItems(group)) result.put(item.id(), item.code());
         }
         return result;
@@ -534,14 +534,6 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
             params.addValue(p + "child", f.childAnswerType().name());
             parts.add("(q.type <> 'QUESTION_SET' or not exists (select 1 from questionbank.question c "
                     + "where c.parent_id=q.id and c.deleted_at is null and c.type <> :" + p + "child))");
-        }
-        if (f.taskTypeCode() != null) {
-            var item = catalog.findActiveItem("TASK_TYPE", f.taskTypeCode());
-            if (item.isEmpty()) parts.add("false");
-            else {
-                params.addValue(p + "task", item.get().id());
-                parts.add("q.task_type_item_id = :" + p + "task");
-            }
         }
         addCompetencyGroup(parts, params, p + "competencies", f.competencyCodes());
         if (f.additionalCompetencyGroups() != null) {
@@ -897,7 +889,7 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
         return """
                 with roots as (
                   select q.id, q.current_version_no, q.type, q.code, q.grade_item_id, q.level_item_id,
-                         q.competency_item_id, q.points, q.task_type_item_id,
+                         q.competency_item_id, q.points,
                          case when q.type = 'TRUE_FALSE' then case when jsonb_typeof(v.snapshot #> '{body,statements}') = 'array'
                                    then jsonb_array_length(v.snapshot #> '{body,statements}') else 0 end
                               when q.type = 'MATCHING' then coalesce(jsonb_array_length(v.snapshot #> '{body,left}'), 0)
@@ -923,7 +915,7 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
                          r.grade_item_id grade_id, r.level_item_id level_id,
                          r.grade_item_id own_grade_id, r.level_item_id own_level_id,
                          r.competency_item_id competency_id, r.points, 0::bigint unit_order,
-                         r.task_type_item_id, r.code root_code, r.code unit_code,
+                         r.code root_code, r.code unit_code,
                          r.root_command_count command_count, r.root_statement_count statement_count,
                          r.root_left_count left_count, r.root_right_count right_count,
                          r.root_answer_format answer_format, r.root_has_attachment has_attachment
@@ -933,7 +925,7 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
                          coalesce(c.grade_item_id, r.grade_item_id), coalesce(c.level_item_id, r.level_item_id),
                          c.grade_item_id, c.level_item_id,
                          coalesce(c.competency_item_id, r.competency_item_id), c.points, c.position::bigint,
-                         r.task_type_item_id, r.code, c.code,
+                         r.code, c.code,
                          case when c.type = 'TRUE_FALSE' then case when jsonb_typeof(cv.snapshot #> '{body,statements}') = 'array'
                                    then jsonb_array_length(cv.snapshot #> '{body,statements}') else 0 end
                               when c.type = 'MATCHING' then coalesce(jsonb_array_length(cv.snapshot #> '{body,left}'), 0)
@@ -955,7 +947,7 @@ public class QuestionSourceAdapter implements QuestionSourcePort {
                          r.grade_item_id, r.level_item_id,
                          r.competency_item_id,
                          (b.value->>'points')::numeric, b.ordinality,
-                         r.task_type_item_id, r.code, r.code,
+                         r.code, r.code,
                          1, null::integer, null::integer, null::integer, null::text, r.root_has_attachment
                   from roots r
                   cross join lateral jsonb_array_elements(r.cloze_blanks) with ordinality b(value, ordinality)

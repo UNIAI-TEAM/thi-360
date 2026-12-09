@@ -39,7 +39,7 @@ export type ComboboxLabels = {
  * bên trong cao tối đa 20rem (khoảng 8 dòng); cả khung không vượt chỗ trống Radix đo được (trừ lề 8px).
  */
 const contentBase =
-  "z-50 flex max-h-[calc(var(--radix-popover-content-available-height)-0.5rem)] flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-md motion-safe:data-[state=open]:animate-fade-in";
+  "z-50 flex max-h-[calc(var(--radix-popover-content-available-height)-0.5rem)] origin-(--radix-popover-content-transform-origin) flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-md motion-safe:data-[state=open]:animate-popover-in motion-safe:data-[state=closed]:animate-popover-out";
 
 function optionText(option: ComboboxOption): string {
   return option.textValue ?? (typeof option.label === "string" ? option.label : nodeText(option.label));
@@ -154,7 +154,7 @@ function FilterPanel({ options, selectedValue, initialQuery, labels, listLabel, 
                   if (!option.disabled) onPick(option.value);
                 }}
                 className={cn(
-                  "relative flex min-h-9 cursor-default items-center rounded-sm py-1.5 pr-8 pl-3 text-label font-medium text-text select-none pointer-coarse:min-h-11",
+                  "relative flex min-h-9 cursor-default items-center rounded-sm py-1.5 pr-8 pl-3 text-label font-medium text-text transition-colors duration-(--duration-fast) ease-(--ease-out) select-none motion-reduce:transition-none pointer-coarse:min-h-11",
                   "aria-disabled:opacity-50 data-[highlighted]:bg-subtle aria-selected:text-primary-text",
                 )}
               >

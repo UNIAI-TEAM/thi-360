@@ -64,7 +64,7 @@ export function Breadcrumb({
                 <LinkComponent
                   href={item.href}
                   className={cn(
-                    "block truncate rounded-sm text-text-muted transition-colors duration-150 hover:text-primary-text motion-reduce:transition-none",
+                    "block truncate rounded-sm text-text-muted transition-colors duration-(--duration-fast) ease-(--ease-out) hover:text-primary-text motion-reduce:transition-none",
                     focusRing,
                   )}
                 >

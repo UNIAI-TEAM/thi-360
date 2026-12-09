@@ -40,6 +40,7 @@ import {
   StatusChip,
   Tooltip,
   useCardMode,
+  usePrefersReducedMotion,
 } from "@thi360/ui";
 import {
   ArrowDown,
@@ -65,7 +66,7 @@ import type { CatalogGroupResponse, CatalogItemResponse, CatalogStatus } from ".
 import { useCatalogDndAccessibility, useCatalogSortableAttributes } from "../dnd-accessibility";
 import { useInlineOverflow } from "../scroll-region";
 import { DRAG_HANDLE, focusRing, focusRingInset, STATIC_CHIP } from "../styles";
-import { usePrefersReducedMotion } from "../use-reduced-motion";
+import { SORTABLE_SMOOTH_TRANSITION } from "@/lib/motion";
 import { pickName } from "../utils";
 
 /**
@@ -697,8 +698,8 @@ function useSortableItem(id: string, reorderEnabled: boolean) {
     id,
     disabled: !reorderEnabled,
     attributes: sortableAttributes,
-    // C-17: giảm chuyển động thì bỏ hiệu ứng trượt 200ms của dnd-kit, dòng nhảy thẳng tới chỗ mới.
-    transition: reduceMotion ? null : undefined,
+    // C-17: giảm chuyển động thì bỏ hiệu ứng trượt của dnd-kit; bình thường dồn chỗ theo lò xo `smooth`.
+    transition: reduceMotion ? null : SORTABLE_SMOOTH_TRANSITION,
   });
   const style: CSSProperties = {
     transform: CSS.Transform.toString(transform),

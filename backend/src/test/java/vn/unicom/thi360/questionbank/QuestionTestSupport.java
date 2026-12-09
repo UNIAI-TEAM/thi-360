@@ -16,7 +16,6 @@ final class QuestionTestSupport {
     static final String GRADE_G10 = "G10";
     static final UUID GRADE_G10_ID = UUID.fromString("00000000-0000-7000-8200-000000000301");
     static final String LEVEL_NB = "NB";
-    static final String TASK_TYPE_SINGLE = "SINGLE";
     static final String KNOWLEDGE_LEAF = "0D1-1-1";
     static final UUID KNOWLEDGE_LEAF_ID = UUID.fromString("00000000-0000-7000-8200-000000001201");
     static final String KNOWLEDGE_CHAPTER = "0D1";
@@ -51,17 +50,17 @@ final class QuestionTestSupport {
     static String createSingleChoiceRequest() {
         return """
                 {"type":"SINGLE_CHOICE","subjectCode":"%s","gradeCode":"%s",
-                 "difficultyCode":"%s","taskTypeCode":"%s",
+                 "difficultyCode":"%s",
                  "content":"<p>Noi dung cau hoi?</p>","body":%s}"""
-                .formatted(SUBJECT_TOAN, GRADE_G10, LEVEL_NB, TASK_TYPE_SINGLE, singleChoiceBody());
+                .formatted(SUBJECT_TOAN, GRADE_G10, LEVEL_NB, singleChoiceBody());
     }
 
     /** Bản ghi tạo bộ câu hỏi hai câu con. */
     static String createQuestionSetRequest() {
         return """
                 {"type":"QUESTION_SET","subjectCode":"%s","gradeCode":"%s",
-                 "difficultyCode":"%s","taskTypeCode":"%s","body":%s}"""
-                .formatted(SUBJECT_TOAN, GRADE_G10, LEVEL_NB, TASK_TYPE_SINGLE, questionSetBody());
+                 "difficultyCode":"%s","body":%s}"""
+                .formatted(SUBJECT_TOAN, GRADE_G10, LEVEL_NB, questionSetBody());
     }
 
 }

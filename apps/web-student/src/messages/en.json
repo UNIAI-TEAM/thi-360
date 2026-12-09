@@ -1476,13 +1476,6 @@
     "exhaustedDescriptionClass": "You have used all assigned attempts for this exam.",
     "exhaustedDescriptionDiscontinued": "This exam is no longer on sale, so more attempts cannot be purchased.",
     "exhaustedTitle": "You have used all attempts for this exam.",
-    "grantSource": {
-      "classAssigned": "Assigned to class on {date}",
-      "classAssignedNoDate": "Assigned to class",
-      "compensation": "Compensation",
-      "purchase": "Purchased {date}, order {orderCode}",
-      "purchaseNoOrder": "Purchased {date}"
-    },
     "inProgressBanner": "You have an unfinished attempt in progress. Continue where you left off without creating a new attempt.",
     "instructions": {
       "noteAutoSave": "Answers are saved automatically. The top bar shows Saving, Saved, or Unsaved.",
@@ -1529,7 +1522,6 @@
       "attemptsLeft": "Remaining attempts",
       "attemptsValue": "{count, plural, one {# attempt} other {# attempts}}",
       "duration": "Total duration",
-      "grantSource": "Credit source",
       "maxPoints": "Max points",
       "questions": "Questions",
       "startNote": "Clicking Start prepares your exam in a few seconds. The timer starts only when the paper is ready. If preparation fails, your attempt credit is returned.",

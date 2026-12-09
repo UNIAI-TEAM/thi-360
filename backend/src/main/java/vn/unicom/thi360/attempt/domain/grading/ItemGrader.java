@@ -90,7 +90,7 @@ public final class ItemGrader {
             return grade(type, snapshotOrBody, answer, max, policy);
         }
         Integer units = unitsOf(type, unwrapBody(snapshotOrBody));
-        BigDecimal ruleMax = rule.mode() == ScoringMode.IRT ? BigDecimal.ONE : rule.maxPerQuestion(units);
+        BigDecimal ruleMax = rule.maxPerQuestion(units);
         BigDecimal max = ruleMax == null ? BigDecimal.ZERO : ruleMax;
         ItemGradeResult base = grade(type, snapshotOrBody, answer, max, COUNTING);
         ScoringRules.Scored scored = ScoringRules.apply(rule, tally(type, base, units));
@@ -108,7 +108,7 @@ public final class ItemGrader {
         }
         detail.put("scoringMode", rule.mode().name());
         detail.put("scoringReason", scored.reason());
-        if (rule.hasExactSplit() && rule.mode() != ScoringMode.IRT && rule.unitPoints() == null) {
+        if (rule.hasExactSplit() && rule.unitPoints() == null) {
             ExactRational exactMax = ExactRational.of(rule.splitTotal())
                     .divide(ExactRational.of(rule.splitCount(), 1));
             detail.put("exactMaxFraction", exactMax.toFractionString());

@@ -1476,13 +1476,6 @@
     "exhaustedDescriptionClass": "Bạn đã dùng hết số lượt được giao cho bài thi này.",
     "exhaustedDescriptionDiscontinued": "Bài thi này đã ngừng mở bán nên không thể mua thêm lượt.",
     "exhaustedTitle": "Bạn đã dùng hết lượt của bài này.",
-    "grantSource": {
-      "classAssigned": "Giao theo lớp ngày {date}",
-      "classAssignedNoDate": "Giao theo lớp",
-      "compensation": "Cấp bù",
-      "purchase": "Mua ngày {date}, đơn {orderCode}",
-      "purchaseNoOrder": "Mua ngày {date}"
-    },
     "inProgressBanner": "Bạn đang có lượt làm bài chưa hoàn tất. Tiếp tục để làm tiếp, không tạo lượt mới.",
     "instructions": {
       "noteAutoSave": "Câu trả lời được lưu tự động. Thanh trên cho biết Đang lưu, Đã lưu hoặc Chưa lưu.",
@@ -1529,7 +1522,6 @@
       "attemptsLeft": "Số lượt còn lại",
       "attemptsValue": "{count, plural, other {# lượt}}",
       "duration": "Tổng thời gian",
-      "grantSource": "Lượt này dùng từ",
       "maxPoints": "Điểm tối đa",
       "questions": "Số câu phải làm",
       "startNote": "Bấm Bắt đầu thì hệ thống chuẩn bị đề, mất khoảng vài giây. Đồng hồ chỉ chạy khi đề đã sẵn sàng. Nếu không chuẩn bị được đề, lượt được trả lại.",

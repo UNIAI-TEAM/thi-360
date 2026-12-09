@@ -18,6 +18,7 @@ import {
 import { Check, Download, FileSpreadsheet, TriangleAlert, Upload } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState, type ChangeEvent } from "react";
+import { StepTransition } from "@/components/motion/step-transition";
 import { getErrorStatus } from "@/lib/api/query-client";
 import {
   type CatalogApi,
@@ -310,6 +311,7 @@ function ExcelImportBody({
         </div>
       )}
 
+      <StepTransition stepKey={step} stepIndex={currentStepIndex}>
       {step === "upload" && (
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-page px-3.5 py-2.5">
@@ -500,6 +502,7 @@ function ExcelImportBody({
           </DialogFooter>
         </div>
       )}
+      </StepTransition>
     </div>
   );
 }

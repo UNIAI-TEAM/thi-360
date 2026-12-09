@@ -1,5 +1,3 @@
-import { ArrowUpRight } from "lucide-react";
-import Link from "next/link";
 import { useId, type ReactNode } from "react";
 import { Table, type TableProps } from "@thi360/ui";
 import { cashColumns, type Saved, type Summary, type T } from "./model";
@@ -32,16 +30,12 @@ export function MetricTable({
   summary,
   t,
   locale,
-  reconcileHref,
-  metric,
 }: {
   summary: Summary;
   t: T;
   locale: string;
-  reconcileHref?: string;
-  metric?: string | null;
 }) {
-  const defs = (summary.dictionary ?? []).filter(d => !metric || d.key === metric);
+  const defs = summary.dictionary ?? [];
   const families = [...new Set(defs.map(d => d.family ?? ""))];
   if (!defs.length) return <p role="status">{t("empty")}</p>;
   const number = new Intl.NumberFormat(locale);
@@ -65,10 +59,7 @@ export function MetricTable({
           const m = summary.totals?.[key];
           const numeric = m?.availability === "DATA" || m?.availability === "CONFIRMED_ZERO";
           return <tr key={key} role="row" className="report-line">
-            <th role="rowheader" scope="row">{reconcileHref && key
-              ? <Link id={"metric-"+key} className="text-primary-text underline-offset-4 hover:underline" href={reconcileHref+"&metric="+encodeURIComponent(key)}>
-                {t(key)} <ArrowUpRight aria-hidden="true" className="inline size-3 print:hidden" />
-              </Link> : t(key)}</th>
+            <th role="rowheader" scope="row" id={key ? "metric-" + key : undefined}>{t(key)}</th>
             <td role="cell" className="text-end tabular-nums">{numeric && m.value != null
               ? <strong>{(d.unit === "VND" ? money : number).format(m.value)}</strong>
               : noMatches ? "—" : t(d.group === "AI" && m?.availability === "SOURCE_UNAVAILABLE" ? "aiSourceUnavailable" : m?.availability ?? "unavailable")}
@@ -92,14 +83,10 @@ export function ReportRows({
   saved,
   t,
   locale,
-  reconcileHref,
-  metric,
 }: {
   saved: Saved;
   t: T;
   locale: string;
-  reconcileHref?: string;
-  metric?: string | null;
 }) {
   if (saved.kind === "totals")
     return (
@@ -107,8 +94,6 @@ export function ReportRows({
         summary={saved.summary}
         t={t}
         locale={locale}
-        reconcileHref={reconcileHref}
-        metric={metric}
       />
     );
   if (!saved.rows.length) return <p role="status">{t("empty")}</p>;

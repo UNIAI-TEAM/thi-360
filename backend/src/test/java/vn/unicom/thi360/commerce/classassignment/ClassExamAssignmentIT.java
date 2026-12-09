@@ -285,6 +285,7 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
                 sourceClassId, List.of(nonStorefrontExamId), 3, true, "Bài kiểm tra tuần 1");
         assertThat(assignRes.path("totalGrantsCreated").asInt()).isEqualTo(1);
         UUID assignmentId = UUID.fromString(assignRes.path("assignments").get(0).path("id").asText());
+        assertThat(assignRes.path("assignments").get(0).has("resultView")).isFalse();
 
         // Student1 sees the CLASS card in /api/v1/me/exams with className & no commercial buy buttons,
         // and /api/v1/me/exam-entitlements/{id}/prepare reports grantSource.source = CLASS
@@ -469,7 +470,7 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CLASS_BUNDLE_UNAVAILABLE"));
 
-        // Assign publishedBundle (exam1, exam2) + overlapping exam1 + standalone exam3 in one request
+        // Assign publishedBundle (exam1, exam2) + overlapping exam1 + standalone exam3
         MvcResult assignRes = mockMvc.perform(post("/api/v1/admin/classes/{classId}/exam-assignments", classId)
                         .with(asUser(Permissions.CLASS_MODIFY))
                         .header("Idempotency-Key", UUID.randomUUID().toString())

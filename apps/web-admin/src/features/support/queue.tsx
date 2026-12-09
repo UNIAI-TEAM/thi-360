@@ -1,7 +1,7 @@
 "use client";
 import {useQuery} from "@tanstack/react-query";
 import {searchSupportQueue} from "@thi360/api-client";
-import {Button, Card, Checkbox, EmptyState, ListCard, PageHeader, StatusChip, Table, type TableProps} from "@thi360/ui";
+import {Button, Card, Checkbox, EmptyState, ExpandablePanel, ListCard, PageHeader, StatusChip, Table, type TableProps} from "@thi360/ui";
 import {StatusFilterTabs} from "@/components/list-filter/status-filter-tabs";
 import {FilterInput,QuerySelect,formQuery} from "@/components/list-filter/filter-fields";
 import {FILTER_FORM,FILTER_TOGGLES} from "@/features/users/components/list-filters";
@@ -24,8 +24,8 @@ function TicketLink({id,filters}:{id:string;filters:string}){
  useEffect(()=>{
    if(location.hash==="#ticket-"+id && document.activeElement===document.body)ref.current?.focus();
  },[id]);
- return <a ref={ref} className="wrap-anywhere rounded-sm text-caption text-text-muted hover:underline focus-visible:outline-primary-text" id={"ticket-"+id}
-   href={ticketHref(id,filters)}>{id}</a>;
+ return <Link ref={ref} className="wrap-anywhere rounded-sm text-caption text-text-muted hover:underline focus-visible:outline-primary-text" id={"ticket-"+id}
+   href={ticketHref(id,filters)}>{id}</Link>;
 }
 
 function who(row:Row,t:Desk["t"]){
@@ -71,12 +71,12 @@ function QueueFilters({params,state,t,onApply}:{params:URLSearchParams;state:str
  <Button type="submit">{t("apply")}</Button>
  {Array.from(params.keys()).some(k=>k!=="assigneeRealm")&&<Button asChild variant="link"><Link href="/support">{t("clearFilters")}</Link></Button>}
  </div></div>
- <div id="support-filter-options" hidden={!expanded}>
+ <ExpandablePanel id="support-filter-options" open={expanded}>
  <div className={FILTER_FORM+" border-t border-border pt-3"}>
  {(["accountId","assigneeId","from","until"] as const).map(key=><FilterInput key={key} name={key} label={t(key==="accountId"?"account":key==="assigneeId"?"assignee":key)} defaultValue={params.get(key)??""} type={key==="from"||key==="until"?"date":"text"}/>)}
  <QuerySelect name="assigneeRealm" initial={params.get("assigneeRealm")??"APP"} label={t("realm")} options={(["APP","MASTER"] as const).map(v=>({value:v,label:t(v)}))}/>
  <div className={FILTER_TOGGLES}><label className="inline-flex min-h-10 items-center gap-2 text-label"><Checkbox name="oldestFirst" value="1" defaultChecked={params.get("oldestFirst")==="1"}/>{t("oldest")}</label></div>
- </div></div></form>);
+ </div></ExpandablePanel></form>);
 }
 
 export function Queue(){

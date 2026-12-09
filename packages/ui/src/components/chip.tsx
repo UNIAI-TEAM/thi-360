@@ -61,7 +61,7 @@ export function Chip(props: ChipProps) {
       aria-pressed={selected}
       className={cn(
         base,
-        "border-border bg-surface px-4 text-text-secondary transition-colors duration-150 motion-reduce:transition-none",
+        "border-border bg-surface px-4 text-text-secondary press-scale",
         "hover:border-border-strong disabled:pointer-events-none disabled:opacity-50",
         "group aria-pressed:border-primary-fill aria-pressed:bg-primary-fill aria-pressed:text-on-primary",
         size === "md" ? "h-10" : "h-8",
@@ -81,7 +81,11 @@ function Dot({ className }: { className: string }) {
   return (
     <span
       aria-hidden
-      className={cn("size-2 shrink-0 rounded-full", className, "group-aria-pressed:bg-on-primary")}
+      className={cn(
+        "size-2 shrink-0 rounded-full transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none",
+        className,
+        "group-aria-pressed:bg-on-primary",
+      )}
     />
   );
 }

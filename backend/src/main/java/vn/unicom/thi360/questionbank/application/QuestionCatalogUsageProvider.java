@@ -24,7 +24,6 @@ public class QuestionCatalogUsageProvider implements CatalogUsageProvider {
             "SUBJECT", "subject_item_id",
             "GRADE", "grade_item_id",
             "QUESTION_LEVEL", "level_item_id",
-            "TASK_TYPE", "task_type_item_id",
             "COMPETENCY", "competency_item_id");
 
     private final JdbcTemplate jdbcTemplate;

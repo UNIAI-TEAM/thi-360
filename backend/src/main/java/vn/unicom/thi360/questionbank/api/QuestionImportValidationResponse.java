@@ -26,7 +26,7 @@ public record QuestionImportValidationResponse(UUID uploadId, List<Row> rows, Im
             List<String> acceptedAnswers, String inputHint, AnswerFormat answerFormat,
             String gradingGuide, List<Criterion> rubric, String sampleAnswer, String solution, String subjectCode,
             String gradeCode, String difficultyCode, List<KnowledgeRef> knowledge, List<String> tagCodes, String setCode,
-            QuestionBody body, String taskTypeCode, List<String> commonMistakes) {}
+            QuestionBody body, List<String> commonMistakes) {}
 
     public static QuestionImportValidationResponse from(QuestionImportValidationService.Validation validation) {
         return new QuestionImportValidationResponse(validation.uploadId(), validation.rows().stream()
@@ -66,7 +66,7 @@ public record QuestionImportValidationResponse(UUID uploadId, List<Row> rows, Im
         return new Draft(source.type(), source.content(), List.copyOf(options), List.copyOf(statements), answers,
                 inputHint, answerFormat, gradingGuide, rubric, sampleAnswer, source.solution(), source.subjectCode(),
                 source.gradeCode(), source.difficultyCode(), knowledge, source.tagCodes(), source.setCode(),
-                source.body(), source.taskTypeCode(), source.commonMistakes());
+                source.body(), source.commonMistakes());
     }
 
     private static void addOptions(List<Option> output, List<QuestionBody.ChoiceOption> options) {

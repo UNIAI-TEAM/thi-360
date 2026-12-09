@@ -44,7 +44,7 @@ export function SupportList({ owner, api, intake }: { owner: string; api: Suppor
     {query.isError ? <QueryNotice error={query.error} retry={query.refetch}/> : !rows ? <p role="status">{t("loading")}</p> :
       <>{!rows.length ? <div><p role="status">{t(receipts ? "noReceipts" : state ? "noMatch" : "empty")}</p>
         {state && <Link className={linkStyle} href="/account/support">{t("clearFilter")}</Link>}</div> :
-      <CardList className="rounded-xl border border-border bg-surface">{rows.map(row =>
+      <CardList className="motion-safe:animate-content-in rounded-xl border border-border bg-surface">{rows.map(row =>
         <CardListItem id={"request-" + row.ticketId} key={row.ticketId}>
           <ListCard title={<Link className={linkStyle + " wrap-anywhere"} onClick={() => {
             history.replaceState(history.state, "", here + "#request-" + row.ticketId);

@@ -194,7 +194,7 @@ struct ForgotPasswordView: View {
                 )
                 .contentShape(Capsule(style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .disabled(!viewModel.canResend)
             .accessibilityIdentifier("forgot.resendButton")
 
@@ -210,7 +210,7 @@ struct ForgotPasswordView: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .accessibilityIdentifier("forgot.backToLoginButton")
     }
 }

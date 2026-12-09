@@ -205,10 +205,10 @@ describe("AC-B3 chỉ tiêu dạng trả lời cấp môn theo các dòng", () =
 });
 
 describe("AC-B4 xóa dòng", () => {
-  it("không xóa dòng đang tính cuối cùng và dòng tạm bỏ qua", () => {
+  it("không xóa dòng đang tính cuối cùng, vẫn xóa được dòng tạm bỏ qua", () => {
     const only = section("van", "VAN", [block("r1"), block("w", { questionType: "ESSAY", omitted: true })]);
     expect(removeLiteratureRow(only, "r1")).toBe(only);
-    expect(removeLiteratureRow(only, "w")).toBe(only);
+    expect(removeLiteratureRow(only, "w").blocks.map((item) => item.id)).toEqual(["r1"]);
     expect(removeLiteratureRow(van(), "r1").blocks.map((item) => item.id)).toEqual(["r2"]);
   });
 
@@ -604,7 +604,7 @@ describe("R2-12 đã sửa tay điểm của phần trong bản nháp: lược, 
     const seen: Array<number | null | undefined> = [];
     let parts: ExamPart[] = typed(saved, 20);
     for (const id of ["v1", "v2", "v3"]) {
-      parts = edit("HSA", parts, saved, (value) => removeLiteratureRow(value, id, saved[0]!.sections[0]!));
+      parts = edit("HSA", parts, saved, (value) => removeLiteratureRow(value, id));
       seen.push(parts[0]!.maxPoints);
     }
     expect(parts[0]!.sections[0]!.blocks).toHaveLength(2);
@@ -631,7 +631,7 @@ describe("ES-D-10, ES-D-11 Tạm bỏ qua không đổi điểm của phần hay
   const patch = (parts: ExamPart[], saved: ExamPart[], id: string, over: Partial<QuestionBlock>, kind = "BCA") => sync(kind, parts, saved, (value) => editRow(value, id, over));
   const omit = (parts: ExamPart[], saved: ExamPart[], id: string, omitted = true, kind = "BCA") => patch(parts, saved, id, { omitted }, kind);
   const append = (parts: ExamPart[], saved: ExamPart[], id: string, each = 25) => sync("BCA", parts, saved, (value) => addLiteratureRow(value, row(id, { requiredPointsPerQuestion: each })));
-  const drop = (parts: ExamPart[], saved: ExamPart[], id: string) => sync("BCA", parts, saved, (value) => removeLiteratureRow(value, id, saved[0]!.sections[0]!));
+  const drop = (parts: ExamPart[], saved: ExamPart[], id: string) => sync("BCA", parts, saved, (value) => removeLiteratureRow(value, id));
   const max = (parts: ExamPart[]) => parts[0]!.maxPoints;
   const scale = (maxScore: number, saved: ExamPart[], draft: ExamPart[], kind = "BCA") =>
     scaleChange({ kind, buildMode: "STANDARD", practiceScoring: "RAW", maxScore, referenceMax: null } as ExamDetail, saved, draft, [])?.to ?? maxScore;
@@ -861,7 +861,7 @@ describe("ES-D-10, ES-D-11 Tạm bỏ qua không đổi điểm của phần hay
         const saved = restP();
         const off1 = patch(saved, saved, "p", { omitted: true }, "THPTQG");
         const added = sync("THPTQG", off1, saved, (value) => addLiteratureRow(value, block("n", points(0.5, { questionCount: 2 }))));
-        const dropped = sync("THPTQG", added, saved, (value) => removeLiteratureRow(value, "b", saved[0]!.sections[0]!));
+        const dropped = sync("THPTQG", added, saved, (value) => removeLiteratureRow(value, "b"));
         const back = patch(dropped, saved, "p", { omitted: false }, "THPTQG");
         expect([added, dropped, back].map((draft) => [max(draft), scale(13, saved, draft, "THPTQG"), ...counts(draft, "p")])).toEqual([[14, 14, 12, 12, 1], [11, 11, 9, 9, 1], [11, 11, 9, 9, 1]]);
       });

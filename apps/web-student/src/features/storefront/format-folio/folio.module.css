@@ -229,8 +229,14 @@
   .question { clip-path: inset(0 var(--sheet-end, 0%) 0 var(--sheet-start, 0%)); }
   .specification > .body { transform: translate3d(0, calc(var(--sheet-start, 0%) - var(--sheet-end, 0%)), 0); }
   .question > .body { transform: translate3d(calc(var(--sheet-start, 0%) - var(--sheet-end, 0%)), 0, 0) scale(var(--sheet-scale, 1)); }
-  .tabs button::before { transition: opacity .18s ease; }
-  .choices button, .tabs button { transition: background-color .16s ease, transform .15s ease; }
+  .tabs button::before { transition: opacity var(--duration-fast) var(--ease-out); }
+  .choices button, .tabs button {
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out),
+      transform var(--duration-instant) var(--ease-out);
+  }
   .tabs button:hover:not([aria-selected="true"]) { transform: translateY(-2px); }
   .choices button:active, .tabs button:active { transform: translateY(1px); }
 }

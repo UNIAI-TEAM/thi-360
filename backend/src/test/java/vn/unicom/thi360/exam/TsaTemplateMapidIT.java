@@ -367,10 +367,10 @@ class TsaTemplateMapidIT extends AbstractIntegrationTest {
         assertThat(jdbc.update("""
                 INSERT INTO exam.exam_template (code, kind_code, scope, part_code, subject_code, structure_year,
                     matrix_year, timing, duration_minutes, max_score, expert_note, label, summary, build_mode,
-                    is_default, structure, active, publishable, omitted_locked)
+                    is_default, structure, active)
                 SELECT ?, kind_code, scope, part_code, subject_code, structure_year, matrix_year, timing,
                     duration_minutes, max_score, expert_note, label, summary, build_mode, false,
-                    regexp_replace(structure::text, ?, ?, 'g')::jsonb, active, publishable, omitted_locked
+                    regexp_replace(structure::text, ?, ?, 'g')::jsonb, active
                 FROM exam.exam_template WHERE code = 'TSA_PART_MATH' AND structure::text ~ ?""",
                 code, pattern, replacement, pattern)).isEqualTo(1);
     }

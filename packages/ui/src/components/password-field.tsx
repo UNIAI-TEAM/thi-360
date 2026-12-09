@@ -221,7 +221,7 @@ export function PasswordField({
             aria-label={visible ? mergedLabels.hidePassword : mergedLabels.showPassword}
             onClick={() => setVisible((prev) => !prev)}
             className={cn(
-              "absolute inset-y-0 right-1 my-auto flex size-9 items-center justify-center rounded-sm text-text-muted transition-colors duration-150 hover:text-text motion-reduce:transition-none",
+              "absolute inset-y-0 right-1 my-auto flex size-9 items-center justify-center rounded-sm text-text-muted press-scale-icon hover:text-text",
               focusRing,
             )}
           >
@@ -233,7 +233,7 @@ export function PasswordField({
             type="button"
             onClick={handleGenerate}
             className={cn(
-              "inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-label font-medium text-text-secondary transition-colors duration-150 hover:border-border-strong hover:bg-subtle motion-reduce:transition-none",
+              "inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-label font-medium text-text-secondary press-scale hover:border-border-strong hover:bg-subtle",
               size === "lg" ? "h-12" : "h-10",
               focusRing,
             )}
@@ -257,7 +257,7 @@ export function PasswordField({
               key={rule.key}
               data-met={rule.met ? "true" : "false"}
               className={cn(
-                "flex items-center gap-2 transition-colors duration-150 motion-reduce:transition-none",
+                "flex items-center gap-2 transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none",
                 rule.met ? "font-medium text-success" : "text-text-muted",
               )}
             >

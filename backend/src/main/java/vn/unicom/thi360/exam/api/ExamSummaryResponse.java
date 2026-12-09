@@ -62,6 +62,18 @@ public record ExamSummaryResponse(
         PersonRef updatedBy,
         @Schema(description = "Revision hiện tại của bài thi — gửi lại trong expectedRevision",
                 requiredMode = Schema.RequiredMode.REQUIRED)
-        long revision
+        long revision,
+        @Schema(description = "Bài thi đủ điều kiện xóa mềm hay không (UNI-3122)",
+                requiredMode = Schema.RequiredMode.REQUIRED)
+        boolean deletable,
+        @Schema(description = "Lý do chặn xóa khi deletable = false (UNI-3122)",
+                allowableValues = {
+                    "EXAM_DELETE_PUBLISHED",
+                    "EXAM_DELETE_HAS_ATTEMPTS",
+                    "EXAM_DELETE_HAS_ORDERS",
+                    "EXAM_DELETE_ASSIGNED_TO_CLASS",
+                    "EXAM_DELETE_IN_BUNDLE"
+                })
+        String deleteBlockReason
 ) {
 }

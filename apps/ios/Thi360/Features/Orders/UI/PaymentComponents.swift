@@ -185,7 +185,7 @@ struct PaymentPrimaryButton: View {
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .modifier(InspectableIdentifier(identifier: identifier, label: title))
     }
 }
@@ -224,7 +224,7 @@ struct PaymentSecondaryButton: View {
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .disabled(isDisabled)
         .modifier(InspectableIdentifier(identifier: identifier, label: title))
     }
@@ -262,7 +262,7 @@ struct PaymentDestructiveButton: View {
             )
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .disabled(isDisabled || isLoading)
         .modifier(InspectableIdentifier(identifier: identifier, label: title))
     }
@@ -335,11 +335,13 @@ struct PaymentCancelDialogOverlay: View {
     let onConfirm: () -> Void
 
     @Environment(\.brandPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
             Color.black.opacity(0.45)
                 .ignoresSafeArea()
+                .transition(.opacity)
                 .onTapGesture {
                     if !isCancelling {
                         onKeep()
@@ -426,6 +428,7 @@ struct PaymentCancelDialogOverlay: View {
                     .strokeBorder(palette.borderColor, lineWidth: 1)
             )
             .padding(24)
+            .transition(Motion.dialogTransition(reduceMotion: reduceMotion))
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("orders.cancelDialog")
         }
@@ -461,7 +464,7 @@ struct PaymentToastBanner: View {
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScaleIcon)
             .accessibilityLabel(AppStrings.common("common.closeToast", locale: locale))
             .accessibilityIdentifier("payment.toast.dismiss")
         }

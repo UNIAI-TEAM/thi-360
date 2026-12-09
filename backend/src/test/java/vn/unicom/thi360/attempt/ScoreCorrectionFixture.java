@@ -91,7 +91,7 @@ abstract class ScoreCorrectionFixture extends AbstractKeycloakIntegrationTest {
 
     private Map<String,Object> questionBody(boolean firstCorrect) {
         return Map.of("type","SINGLE_CHOICE","subjectCode","TOAN","gradeCode","G10","difficultyCode","NB",
-                "taskTypeCode","SINGLE","content","<p>Correction fixture</p>",
+                "content","<p>Correction fixture</p>",
                 "body", Map.of("type","SINGLE_CHOICE","options",List.of(
                     Map.of("id","a","content","<p>A</p>","correct",firstCorrect),
                     Map.of("id","b","content","<p>B</p>","correct",!firstCorrect))));

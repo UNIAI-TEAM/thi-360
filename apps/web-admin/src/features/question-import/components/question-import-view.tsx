@@ -18,6 +18,7 @@ import type {
 } from "../types";
 import { CheckStep, writeTabToUrl } from "./check-step";
 import { ImportHistorySection } from "./import-history-section";
+import { StepTransition } from "@/components/motion/step-transition";
 import { type ImportStepNumber, ImportStepper } from "./import-stepper";
 import { MappingStep } from "./mapping-step";
 import { ResultStep } from "./result-step";
@@ -224,7 +225,9 @@ export function QuestionImportView({ deps }: QuestionImportViewProps) {
         }
       />
       <ImportStepper currentStep={step} />
-      {body}
+      <StepTransition stepKey={step} stepIndex={step}>
+        {body}
+      </StepTransition>
       <LiveStatus message={liveMessage} />
     </div>
   );

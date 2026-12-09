@@ -68,17 +68,10 @@
         <item quantity="one">%1$d attempt</item>
         <item quantity="other">%1$d attempts</item>
     </plurals>
-    <string name="prepare_sidebar_grantSource">Credit source</string>
     <string name="prepare_sidebar_questions">Questions</string>
     <string name="prepare_sidebar_duration">Total duration</string>
     <string name="prepare_sidebar_maxPoints">Max points</string>
     <string name="prepare_sidebar_startNote">Clicking Start prepares your exam in a few seconds. The timer starts only when the paper is ready. If preparation fails, your attempt credit is returned.</string>
-
-    <string name="prepare_grantSource_compensation">Compensation</string>
-    <string name="prepare_grantSource_classAssigned">Assigned to class on %1$s</string>
-    <string name="prepare_grantSource_classAssignedNoDate">Assigned to class</string>
-    <string name="prepare_grantSource_purchase">Purchased %1$s, order %2$s</string>
-    <string name="prepare_grantSource_purchaseNoOrder">Purchased %1$s</string>
 
     <string name="prepare_preChoice_title">Choose before starting</string>
     <string name="prepare_preChoice_legend">Pre-start selection</string>

@@ -19,6 +19,7 @@ struct TrueFalseQuestionView<Attachments: View>: View {
     @Environment(\.statusPalette) private var statusPalette
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var shouldStackAnswerButtons: Bool {
         if dynamicTypeSize.isAccessibilitySize {
@@ -185,6 +186,10 @@ struct TrueFalseQuestionView<Attachments: View>: View {
                             isSelected ? brandPalette.primaryFillColor : brandPalette.borderStrongColor,
                             lineWidth: isSelected ? 2 : 1
                         )
+                )
+                .animation(
+                    Motion.colorAnimation(reduceMotion: reduceMotion, duration: Motion.instantDuration),
+                    value: isSelected
                 )
         }
         .buttonStyle(.plain)

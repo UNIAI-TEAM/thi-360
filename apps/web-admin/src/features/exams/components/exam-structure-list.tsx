@@ -1,6 +1,6 @@
 "use client";
 
-import { cn, focusRingInset, StatusChip } from "@thi360/ui";
+import { cn, focusRingInset, StatusChip, useListFlip } from "@thi360/ui";
 import { ChevronRight, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, type ReactNode } from "react";
@@ -41,6 +41,10 @@ export function ExamStructureList({
   const titleId = useId();
   const checkStatus = useSectionCheckStatus(examId, parts, sectionStates, issues);
   const listRef = useRef<HTMLOListElement | null>(null);
+  useListFlip(
+    listRef,
+    parts.map((part) => part.id),
+  );
 
   // Khối đang mở thì môn chứa khối là mục đang mở của danh sách (nhóm lấy câu soạn trong vùng (c), không có dòng riêng).
   const blockSectionId = selection?.kind === "block" ? (findBlock(parts, selection.blockId)?.section.id ?? null) : null;
@@ -216,7 +220,7 @@ export function ExamStructureList({
             </li>
           )}
           {parts.map((part) => (
-            <li key={part.id} className="flex flex-col gap-1">
+            <li key={part.id} data-flip-key={part.id} className="flex flex-col gap-1">
               <ListItemButton
                 current={selection?.kind === "part" && selection.partId === part.id}
                 onClick={() => onSelect({ kind: "part", partId: part.id })}
@@ -263,7 +267,7 @@ export function ExamStructureList({
 
 function listItemClasses(current: boolean, subtle = false) {
   return cn(
-    "w-full rounded-md px-2 py-1.5 text-left text-body text-text hover:bg-subtle",
+    "w-full rounded-md px-2 py-1.5 text-left text-body text-text transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-subtle",
     current ? "bg-primary-100 text-primary shadow-[inset_2px_0_0_var(--accent)]" : subtle && "bg-subtle/60",
   );
 }

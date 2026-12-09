@@ -39,6 +39,7 @@ function row(id: string, code: string, name: string, questionCount: number, dura
     check: { status: "UNCHECKED", issueCount: 0 },
     updatedAt: "2026-11-17T01:00:00Z",
     updatedBy: { id: "u1", name: "Cô Lan" },
+    deletable: true,
   };
 }
 

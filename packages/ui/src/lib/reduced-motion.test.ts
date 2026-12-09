@@ -1,9 +1,8 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { usePrefersReducedMotion } from "./use-reduced-motion";
+import { prefersReducedMotion, usePrefersReducedMotion } from "./reduced-motion";
 
-// C-17: hook đọc `prefers-reduced-motion` và cập nhật khi thiết lập đổi.
-describe("usePrefersReducedMotion", () => {
+describe("prefersReducedMotion & usePrefersReducedMotion", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -35,7 +34,14 @@ describe("usePrefersReducedMotion", () => {
     };
   }
 
-  it("trả về thiết lập hiện tại và đổi theo khi người dùng bật hoặc tắt", () => {
+  it("prefersReducedMotion trả về đúng trạng thái hiện tại của media query", () => {
+    const media = mockReducedMotion(false);
+    expect(prefersReducedMotion()).toBe(false);
+    media.set(true);
+    expect(prefersReducedMotion()).toBe(true);
+  });
+
+  it("usePrefersReducedMotion trả về thiết lập hiện tại và đổi theo khi người dùng bật hoặc tắt", () => {
     const media = mockReducedMotion(false);
     const { result, unmount } = renderHook(() => usePrefersReducedMotion());
     expect(result.current).toBe(false);
@@ -50,7 +56,7 @@ describe("usePrefersReducedMotion", () => {
     expect(media.listenerCount()).toBe(0);
   });
 
-  it("bật sẵn từ đầu", () => {
+  it("usePrefersReducedMotion nhận đúng giá trị khi bật sẵn từ đầu", () => {
     mockReducedMotion(true);
     const { result } = renderHook(() => usePrefersReducedMotion());
     expect(result.current).toBe(true);

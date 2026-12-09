@@ -168,7 +168,7 @@ class TsaGenerationPerfIT extends AbstractIntegrationTest {
                 List.of(QuestionType.SINGLE_CHOICE, QuestionType.TRUE_FALSE, QuestionType.SHORT_ANSWER,
                         QuestionType.MATCHING), List.of(4), List.of(3, 4));
         var filter = new QuestionSourcePort.Filter(
-                vanSubjectId, List.of(), List.of(), QuestionType.QUESTION_SET, null, null,
+                vanSubjectId, List.of(), List.of(), QuestionType.QUESTION_SET, null,
                 List.of(), List.of(), null, List.of(),
                 List.of(new QuestionSourcePort.ChildCondition(
                                 1, 1, List.of(), QuestionType.SINGLE_CHOICE,
@@ -179,7 +179,7 @@ class TsaGenerationPerfIT extends AbstractIntegrationTest {
                 List.of(), List.of(), List.of(), null, List.of(),
                 QuestionSourcePort.AudioRequirement.ANY, List.of(), null, List.of(), unitRules);
         var singles = new QuestionSourcePort.Filter(
-                vanSubjectId, List.of(), List.of(QuestionType.SINGLE_CHOICE, QuestionType.TRUE_FALSE), null, null,
+                vanSubjectId, List.of(), List.of(QuestionType.SINGLE_CHOICE, QuestionType.TRUE_FALSE), null,
                 null, List.of(), List.of(),
                 new QuestionSourcePort.ItemShape(null, null, null, null, List.of(3, 4), null), List.of(), List.of(),
                 List.of(), List.of(), List.of(), null, List.of(),

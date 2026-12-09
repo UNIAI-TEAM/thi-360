@@ -81,4 +81,19 @@ describe("IconButton", () => {
     await userEvent.click(screen.getByRole("button", { name: "Lưu" }));
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
+
+  it("dùng tiện ích press-scale-icon (scale 0.92) và gắn aria-disabled khi bị khóa để không co", () => {
+    render(
+      <>
+        <IconButton aria-label="Sửa" icon={<Pencil />} />
+        <IconButton aria-label="Xóa" icon={<Pencil />} disabled />
+      </>,
+    );
+    const normal = screen.getByRole("button", { name: "Sửa" });
+    const locked = screen.getByRole("button", { name: "Xóa" });
+    expect(normal).toHaveClass("press-scale-icon");
+    expect(normal).not.toHaveAttribute("aria-disabled");
+    expect(locked).toHaveClass("press-scale-icon");
+    expect(locked).toHaveAttribute("aria-disabled", "true");
+  });
 });

@@ -6174,16 +6174,9 @@
               "$ref" : "#/components/schemas/CatalogOption"
             },
             "type" : "array"
-          },
-          "taskTypes" : {
-            "description" : "Các dạng bài đang hoạt động",
-            "items" : {
-              "$ref" : "#/components/schemas/CatalogOption"
-            },
-            "type" : "array"
           }
         },
-        "required" : [ "combinations", "competencies", "difficulties", "examKinds", "grades", "knowledgeTree", "questionTypes", "subjects", "tags", "taskTypes" ],
+        "required" : [ "combinations", "competencies", "difficulties", "examKinds", "grades", "knowledgeTree", "questionTypes", "subjects", "tags" ],
         "type" : "object"
       },
       "CopyUnitScoringRequest" : {
@@ -7338,9 +7331,6 @@
               "type" : "string"
             },
             "type" : "array"
-          },
-          "taskTypeCode" : {
-            "type" : "string"
           },
           "type" : {
             "enum" : [ "SINGLE_CHOICE", "MULTIPLE_CHOICE", "SHORT_ANSWER", "CLOZE", "QUESTION_SET", "TRUE_FALSE", "MATCHING", "ESSAY" ],
@@ -10832,9 +10822,6 @@
           "hasOverride" : {
             "type" : "boolean"
           },
-          "irt" : {
-            "type" : "boolean"
-          },
           "missingRuleCount" : {
             "format" : "int32",
             "type" : "integer"
@@ -11103,6 +11090,15 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "deletable" : {
+            "description" : "Bài thi đủ điều kiện xóa mềm hay không (UNI-3122)",
+            "type" : "boolean"
+          },
+          "deleteBlockReason" : {
+            "description" : "Lý do chặn xóa khi deletable = false (UNI-3122)",
+            "enum" : [ "EXAM_DELETE_PUBLISHED", "EXAM_DELETE_HAS_ATTEMPTS", "EXAM_DELETE_HAS_ORDERS", "EXAM_DELETE_ASSIGNED_TO_CLASS", "EXAM_DELETE_IN_BUNDLE" ],
+            "type" : "string"
+          },
           "durationMinutes" : {
             "description" : "Thời lượng chung (SHARED); PER_PART thì tính từ các phần ở client",
             "format" : "int32",
@@ -11194,7 +11190,7 @@
             "description" : "Người cập nhật gần nhất"
           }
         },
-        "required" : [ "attemptCount", "check", "code", "combinationCount", "hasEnglishOption", "hasEssay", "hasUnpublishedChanges", "id", "kind", "name", "partCodes", "practiceScoring", "questionCount", "revision", "scope", "status", "timing", "updatedAt" ],
+        "required" : [ "attemptCount", "check", "code", "combinationCount", "deletable", "hasEnglishOption", "hasEssay", "hasUnpublishedChanges", "id", "kind", "name", "partCodes", "practiceScoring", "questionCount", "revision", "scope", "status", "timing", "updatedAt" ],
         "type" : "object"
       },
       "ExamTemplatePartSummary" : {
@@ -11284,10 +11280,6 @@
             "description" : "Thang điểm",
             "type" : "number"
           },
-          "omittedLocked" : {
-            "description" : "Nhóm đã lược của mẫu (phần viết) không bật lại được (kiểm tra báo OMITTED_BLOCK_LOCKED); tạo bài PART chỉ gồm nhóm đã lược bị từ chối",
-            "type" : "boolean"
-          },
           "partCode" : {
             "description" : "Mã phần khi scope = PART",
             "type" : "string"
@@ -11298,10 +11290,6 @@
               "$ref" : "#/components/schemas/ExamTemplatePartSummary"
             },
             "type" : "array"
-          },
-          "publishable" : {
-            "description" : "Mẫu cho phép công bố bài (false: chỉ lưu nháp)",
-            "type" : "boolean"
           },
           "scope" : {
             "description" : "FULL | PART | SUBJECT",
@@ -11329,7 +11317,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "active", "buildMode", "code", "isDefault", "kindCode", "omittedLocked", "parts", "publishable", "scope", "structure", "timing" ],
+        "required" : [ "active", "buildMode", "code", "isDefault", "kindCode", "parts", "scope", "structure", "timing" ],
         "type" : "object"
       },
       "ExamTrueFalseScoring" : {
@@ -17390,10 +17378,6 @@
               "type" : "string"
             },
             "type" : "array"
-          },
-          "taskTypeItemId" : {
-            "format" : "uuid",
-            "type" : "string"
           }
         },
         "type" : "object"
@@ -17490,9 +17474,6 @@
               "type" : "string"
             },
             "type" : "array"
-          },
-          "taskTypeCode" : {
-            "type" : "string"
           },
           "type" : {
             "enum" : [ "SINGLE_CHOICE", "MULTIPLE_CHOICE", "SHORT_ANSWER", "CLOZE", "QUESTION_SET", "TRUE_FALSE", "MATCHING", "ESSAY" ],
@@ -18999,9 +18980,6 @@
             },
             "type" : "array"
           },
-          "taskTypeCode" : {
-            "type" : "string"
-          },
           "type" : {
             "enum" : [ "SINGLE_CHOICE", "MULTIPLE_CHOICE", "SHORT_ANSWER", "CLOZE", "QUESTION_SET", "TRUE_FALSE", "MATCHING", "ESSAY" ],
             "type" : "string"
@@ -19110,9 +19088,6 @@
       },
       "ScoringMultiAnswerConfig" : {
         "properties" : {
-          "nonNegative" : {
-            "type" : "boolean"
-          },
           "tables" : {
             "additionalProperties" : {
               "items" : {
@@ -19126,7 +19101,7 @@
             "type" : "number"
           },
           "wrongPolicy" : {
-            "enum" : [ "IGNORE", "DEDUCT_PER_WRONG", "ZERO_QUESTION" ],
+            "enum" : [ "DEDUCT_PER_WRONG", "ZERO_QUESTION" ],
             "type" : "string"
           }
         },
@@ -19170,14 +19145,11 @@
             "type" : "array"
           },
           "mode" : {
-            "enum" : [ "FIXED_POINTS", "COUNT_TABLE", "PER_UNIT", "ALL_OR_NOTHING", "IRT", "MULTI_ANSWER", "MANUAL", "QUESTION_POINTS" ],
+            "enum" : [ "FIXED_POINTS", "COUNT_TABLE", "PER_UNIT", "ALL_OR_NOTHING", "MULTI_ANSWER", "MANUAL", "QUESTION_POINTS" ],
             "type" : "string"
           },
           "multiAnswer" : {
             "$ref" : "#/components/schemas/ScoringMultiAnswerConfig"
-          },
-          "partMaxPoints" : {
-            "type" : "number"
           },
           "points" : {
             "type" : "number"
@@ -21002,7 +20974,7 @@
             "type" : "integer"
           },
           "parts" : {
-            "description" : "Cấu trúc mới; server giữ giá trị của trường thuộc mẫu (answerTypeLocked, templateGroupCode)",
+            "description" : "Cấu trúc mới; server giữ mã nhóm tham chiếu của mẫu (templateGroupCode)",
             "items" : {
               "$ref" : "#/components/schemas/ExamPart"
             },
@@ -21225,9 +21197,6 @@
               "type" : "string"
             },
             "type" : "array"
-          },
-          "taskTypeCode" : {
-            "type" : "string"
           },
           "type" : {
             "enum" : [ "SINGLE_CHOICE", "MULTIPLE_CHOICE", "SHORT_ANSWER", "CLOZE", "QUESTION_SET", "TRUE_FALSE", "MATCHING", "ESSAY" ],
@@ -32644,7 +32613,7 @@
     },
     "/api/v1/admin/content-reference" : {
       "get" : {
-        "description" : "Mở cho người có QUESTION.VIEW hoặc EXAM.VIEW. Trả lựa chọn danh mục, dạng bài, tám dạng câu cố định, hồ sơ kỳ thi và cây kiến thức. Kết quả cache theo revision danh mục và xóa khi hồ sơ kỳ thi đổi.",
+        "description" : "Mở cho người có QUESTION.VIEW hoặc EXAM.VIEW. Trả lựa chọn danh mục, tám dạng câu cố định, hồ sơ kỳ thi và cây kiến thức. Kết quả cache theo revision danh mục và xóa khi hồ sơ kỳ thi đổi.",
         "operationId" : "getContentReference",
         "responses" : {
           "200" : {
@@ -36778,6 +36747,145 @@
       }
     },
     "/api/v1/admin/exams/{id}" : {
+      "delete" : {
+        "operationId" : "deleteExam",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "EXAM_DELETE_PUBLISHED | EXAM_DELETE_HAS_ATTEMPTS | EXAM_DELETE_HAS_ORDERS | EXAM_DELETE_ASSIGNED_TO_CLASS | EXAM_DELETE_IN_BUNDLE"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Xóa mềm bài thi chưa từng công bố",
+        "tags" : [ "Exam" ]
+      },
       "get" : {
         "operationId" : "detail_1",
         "parameters" : [ {
@@ -47049,13 +47157,6 @@
           }
         }, {
           "in" : "query",
-          "name" : "taskTypeCode",
-          "required" : false,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
           "name" : "competencyCode",
           "required" : false,
           "schema" : {
@@ -47926,13 +48027,6 @@
         }, {
           "in" : "query",
           "name" : "type",
-          "required" : false,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "taskTypeCode",
           "required" : false,
           "schema" : {
             "type" : "string"
@@ -72884,11 +72978,11 @@
     "description" : "Ngân hàng câu hỏi: lưu, trạng thái, tìm kiếm",
     "name" : "Admin Question Bank"
   }, {
-    "description" : "Cấp tài khoản học viên hàng loạt từ tệp Excel",
-    "name" : "Admin Import Batches"
-  }, {
     "description" : "Bài thi, cấu trúc và mẫu",
     "name" : "Exam"
+  }, {
+    "description" : "Cấp tài khoản học viên hàng loạt từ tệp Excel",
+    "name" : "Admin Import Batches"
   }, {
     "description" : "Báo giá mua bài thi cho học viên",
     "name" : "Price quote"

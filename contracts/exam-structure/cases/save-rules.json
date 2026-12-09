@@ -124,7 +124,7 @@
                         "difficultyCode": "TH",
                         "label": "Quan điểm tác giả"
                       },
-                      {"from": 10, "to": 10, "answerType": "MATCHING", "difficultyCode": "VD", "label": "Hoàn thành tóm tắt"}
+                      {"from": 10, "to": 10, "answerType": "SHORT_ANSWER", "difficultyCode": "VD", "label": "Hoàn thành tóm tắt"}
                     ]
                   }
                 ]
@@ -979,7 +979,7 @@
                         "difficultyCode": "TH",
                         "label": "Quan điểm tác giả"
                       },
-                      {"from": 10, "to": 10, "answerType": "MATCHING", "difficultyCode": "VD", "label": "Hoàn thành tóm tắt"}
+                      {"from": 10, "to": 10, "answerType": "SHORT_ANSWER", "difficultyCode": "VD", "label": "Hoàn thành tóm tắt"}
                     ]
                   }
                 ]
@@ -1213,7 +1213,7 @@
                         "difficultyCode": "TH",
                         "label": "Quan điểm tác giả"
                       },
-                      {"from": 10, "to": 10, "answerType": "MATCHING", "difficultyCode": "VD", "label": "Hoàn thành tóm tắt"}
+                      {"from": 10, "to": 10, "answerType": "SHORT_ANSWER", "difficultyCode": "VD", "label": "Hoàn thành tóm tắt"}
                     ]
                   }
                 ]
@@ -1302,7 +1302,7 @@
                       {"from": 7, "to": 7, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
                       {"from": 8, "to": 8, "answerType": "TRUE_FALSE", "itemShape": {"statementsIn": [3, 4]}},
                       {"from": 9, "to": 9, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
-                      {"from": 10, "to": 10, "answerType": "MATCHING"}
+                      {"from": 10, "to": 10, "answerType": "SHORT_ANSWER"}
                     ]
                   }
                 ]
@@ -1398,7 +1398,7 @@
                       {"from": 7, "to": 7, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
                       {"from": 8, "to": 8, "answerType": "TRUE_FALSE", "itemShape": {"statementsIn": [3, 4]}},
                       {"from": 9, "to": 9, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
-                      {"from": 10, "to": 10, "answerType": "MATCHING"}
+                      {"from": 10, "to": 10, "answerType": "SHORT_ANSWER"}
                     ]
                   }
                 ]
@@ -1763,7 +1763,7 @@
                         "difficultyCode": "TH",
                         "label": "Quan điểm tác giả"
                       },
-                      {"from": 10, "to": 10, "answerType": "MATCHING", "difficultyCode": "VD", "label": "Hoàn thành tóm tắt"}
+                      {"from": 10, "to": 10, "answerType": "SHORT_ANSWER", "difficultyCode": "VD", "label": "Hoàn thành tóm tắt"}
                     ]
                   }
                 ]
@@ -1814,7 +1814,7 @@
                       {"from": 7, "to": 7, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
                       {"from": 8, "to": 8, "answerType": "TRUE_FALSE", "itemShape": {"statementsIn": [3, 4]}},
                       {"from": 9, "to": 9, "answerType": "SINGLE_CHOICE", "itemShape": {"optionsIn": [4]}},
-                      {"from": 10, "to": 10, "answerType": "MATCHING"},
+                      {"from": 10, "to": 10, "answerType": "SHORT_ANSWER"},
                       {"from": 2, "to": 2, "difficultyCode": "TH"}
                     ]
                   }
@@ -1952,7 +1952,7 @@
                         "difficultyCode": "TH",
                         "label": "Quan điểm tác giả"
                       },
-                      {"from": 10, "to": 10, "answerType": "MATCHING", "difficultyCode": "VD", "label": "Hoàn thành tóm tắt"}
+                      {"from": 10, "to": 10, "answerType": "SHORT_ANSWER", "difficultyCode": "VD", "label": "Hoàn thành tóm tắt"}
                     ]
                   }
                 ]
@@ -2160,7 +2160,7 @@
                         "difficultyCode": "TH",
                         "label": "Quan điểm tác giả"
                       },
-                      {"from": 10, "to": 10, "answerType": "MATCHING", "difficultyCode": "VD", "label": "Hoàn thành tóm tắt"}
+                      {"from": 10, "to": 10, "answerType": "SHORT_ANSWER", "difficultyCode": "VD", "label": "Hoàn thành tóm tắt"}
                     ]
                   }
                 ]
@@ -2377,7 +2377,7 @@
                         "difficultyCode": "TH",
                         "label": "Quan điểm tác giả"
                       },
-                      {"from": 10, "to": 10, "answerType": "MATCHING", "difficultyCode": "VD", "label": "Hoàn thành tóm tắt"}
+                      {"from": 10, "to": 10, "answerType": "SHORT_ANSWER", "difficultyCode": "VD", "label": "Hoàn thành tóm tắt"}
                     ]
                   }
                 ]
@@ -2886,7 +2886,7 @@
       "result": {"code": "KIND_ANSWER_TYPE_NOT_ALLOWED", "target": {"sectionId": "s-toan", "blockId": "b-sc", "field": "questionType"}}
     },
     {
-      "name": "TSA AC 94: QUESTION_SET có childAnswerType ESSAY bị từ chối KIND_ANSWER_TYPE_NOT_ALLOWED",
+      "name": "TSA AC 94: QUESTION_SET có childAnswerType ESSAY bị từ chối QUESTION_CHILD_TYPE_NOT_ALLOWED",
       "kind": "TSA",
       "scope": "PART",
       "sent": {
@@ -2923,10 +2923,10 @@
           }
         ]
       },
-      "result": {"code": "KIND_ANSWER_TYPE_NOT_ALLOWED", "target": {"sectionId": "s-van", "blockId": "b-van", "field": "childAnswerType"}}
+      "result": {"code": "QUESTION_CHILD_TYPE_NOT_ALLOWED", "target": {"sectionId": "s-van", "blockId": "b-van", "field": "childAnswerType"}}
     },
     {
-      "name": "TSA AC 94: điều kiện vị trí 3 có MULTIPLE_CHOICE bị từ chối KIND_ANSWER_TYPE_NOT_ALLOWED",
+      "name": "TSA AC 94: điều kiện vị trí 3 có MULTIPLE_CHOICE bị từ chối QUESTION_CHILD_TYPE_NOT_ALLOWED",
       "kind": "TSA",
       "scope": "PART",
       "sent": {
@@ -3007,7 +3007,7 @@
                         "difficultyCode": "TH",
                         "label": "Quan điểm tác giả"
                       },
-                      {"from": 10, "to": 10, "answerType": "MATCHING", "difficultyCode": "VD", "label": "Hoàn thành tóm tắt"}
+                      {"from": 10, "to": 10, "answerType": "SHORT_ANSWER", "difficultyCode": "VD", "label": "Hoàn thành tóm tắt"}
                     ]
                   }
                 ]
@@ -3017,7 +3017,7 @@
         ]
       },
       "result": {
-        "code": "KIND_ANSWER_TYPE_NOT_ALLOWED",
+        "code": "QUESTION_CHILD_TYPE_NOT_ALLOWED",
         "target": {"sectionId": "s-van", "blockId": "b-van", "position": 3, "field": "childConditions.answerType"}
       }
     },
@@ -4529,7 +4529,7 @@
                         "difficultyCode": "TH",
                         "label": "Quan điểm tác giả"
                       },
-                      {"from": 10, "to": 10, "answerType": "MATCHING", "difficultyCode": "VD", "label": "Hoàn thành tóm tắt"}
+                      {"from": 10, "to": 10, "answerType": "SHORT_ANSWER", "difficultyCode": "VD", "label": "Hoàn thành tóm tắt"}
                     ]
                   }
                 ]

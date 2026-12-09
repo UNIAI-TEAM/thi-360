@@ -370,7 +370,7 @@ export function OrderDetailView({
         )}
 
         {isStudent && order && !isOrderNotFound && (
-          <>
+          <div className="motion-safe:animate-content-in flex flex-col gap-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex flex-col gap-2">
                 <h1 ref={headingRef} tabIndex={-1} className="text-h1 font-bold text-text tabular-nums outline-hidden">
@@ -803,7 +803,7 @@ export function OrderDetailView({
                 </ol>
               )}
             </section>
-          </>
+          </div>
         )}
       </main>
 

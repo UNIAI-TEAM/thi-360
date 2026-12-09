@@ -26,3 +26,60 @@ body {
   font-size: 0.875rem;
   line-height: 1.3125rem;
 }
+
+/*
+ * Chuyển động riêng của web-admin (UNI-3093 · docs/specs/2026-12-09-chuyen-dong.md).
+ * Hiệu ứng dùng chung (`fade-in`, `popover-in`, `<details>`…) nằm ở `packages/ui/src/styles/`.
+ */
+@keyframes admin-step-in-forward {
+  from {
+    opacity: 0;
+    translate: 0.5rem 0;
+  }
+}
+
+@keyframes admin-step-in-backward {
+  from {
+    opacity: 0;
+    translate: -0.5rem 0;
+  }
+}
+
+@keyframes admin-check-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes admin-subrow-in {
+  from {
+    opacity: 0;
+    translate: 0 -0.25rem;
+  }
+}
+
+.admin-step-in-forward {
+  animation: admin-step-in-forward var(--duration-spring-smooth) var(--ease-spring-smooth) backwards;
+}
+
+.admin-step-in-backward {
+  animation: admin-step-in-backward var(--duration-spring-smooth) var(--ease-spring-smooth) backwards;
+}
+
+.admin-check-pop {
+  animation: admin-check-pop var(--duration-spring-snappy) var(--ease-spring-snappy) backwards;
+}
+
+.admin-subrow-in {
+  animation: admin-subrow-in var(--duration-spring-smooth) var(--ease-spring-smooth) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-step-in-forward,
+  .admin-step-in-backward,
+  .admin-check-pop,
+  .admin-subrow-in {
+    animation: fade-in var(--duration-fast) var(--ease-out) backwards;
+  }
+}

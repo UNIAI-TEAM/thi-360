@@ -7,7 +7,6 @@ import {
   Card,
   cn,
   EmptyState,
-  focusRing,
   FormField,
   Input,
   LiveStatus,
@@ -16,7 +15,7 @@ import {
   StatusChip,
   Textarea,
 } from "@thi360/ui";
-import { ArrowRight, Info, Lock, RefreshCw, Save, TriangleAlert } from "lucide-react";
+import { ArrowRight, Info, Lock, Save, TriangleAlert } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -298,7 +297,6 @@ function ExamGeneralFormBody({
     [onePartLabel],
   );
 
-  const pendingRef = useRef<HTMLDivElement>(null);
   const [takenCodes, setTakenCodes] = useState<ReadonlySet<string>>(() => new Set());
   const schema = useExamInfoSchema(takenCodes, kinds);
   const createExam = useCreateExam();
@@ -358,7 +356,6 @@ function ExamGeneralFormBody({
 
   const [selection, setSelection] = useState<ScopeSelection>(initial.selection);
   const [draftRows, setDraftRows] = useState<OverviewRow[]>(initial.rows);
-  const [pendingSelection, setPendingSelection] = useState<ScopeSelection | null>(null);
   const [liveMessage, setLiveMessage] = useState("");
 
   const initialDefaults = scopeDefaults(initial.template, kindOptionFor(kinds, initial.selection.kind), initial.selection.scope, initial.selection.buildMode);
@@ -508,15 +505,12 @@ function ExamGeneralFormBody({
   };
 
   const totals = overviewTotals(rows, values.timing, sharedText);
-  const editedAgainst = (baseline: Pick<ReturnType<typeof scopeDefaults>,"sharedDuration" | "maxScore" | "pointsByPart">) =>
+  const baselineShared = editingSaved && baseValues ? baseValues.sharedDuration : defaults.sharedDuration;
+  const baselineMaxScore = editingSaved && baseValues ? baseValues.maxScore : defaults.maxScore;
+  const tableEdited =
     rowsDifferFromTemplate(rows) ||
-    (values.timing === "SHARED" && values.sharedDuration !== baseline.sharedDuration) ||
-    (!baseline.pointsByPart && values.maxScore !== baseline.maxScore);
-  const tableEdited = editedAgainst({
-    sharedDuration: editingSaved && baseValues ? baseValues.sharedDuration : defaults.sharedDuration,
-    maxScore: editingSaved && baseValues ? baseValues.maxScore : defaults.maxScore,
-    pointsByPart: showPoints,
-  });
+    (values.timing === "SHARED" && values.sharedDuration !== baselineShared) ||
+    (!showPoints && values.maxScore !== baselineMaxScore);
   const hasCellEdits = Object.keys(cellEdits).length > 0;
   const overviewChanged = editingSaved && Boolean(structure) && rowsDifferFromTemplate(rows);
   const maxScoreEdited = getFieldState("maxScore", formState).isDirty;
@@ -601,7 +595,6 @@ function ExamGeneralFormBody({
     setValue("sharedDuration", nextValues.sharedDuration, dirty);
     setValue("maxScore", nextValues.maxScore, dirty);
     setValue("yearsConfirmed", nextValues.yearsConfirmed, dirty);
-    setPendingSelection(null);
     setLiveMessage(tStep("loaded", { name: selectionLabel(next) }));
   };
 
@@ -613,17 +606,9 @@ function ExamGeneralFormBody({
         ? { ...change, buildMode: selection.buildMode ?? exam.buildMode }
         : change;
     const next = resolveScope(templates, kinds, reference.subjects, selection, effectiveChange);
-    if (sameSelection(next, selection)) {
-      setPendingSelection(null);
-      return;
-    }
-    if (mode === "create" && tableEdited) setPendingSelection(next);
-    else applyScope(next);
+    if (sameSelection(next, selection)) return;
+    applyScope(next);
   };
-
-  useEffect(() => {
-    if (pendingSelection) pendingRef.current?.focus();
-  }, [pendingSelection]);
 
   const focusedQueryFieldRef = useRef(false);
   useEffect(() => {
@@ -643,13 +628,9 @@ function ExamGeneralFormBody({
 
   const templatesApplied = useRef(templatesStatus === "ready");
   const reloadForTemplates = useEffectEvent(() => {
-    if (mode === "edit") return;
+    if (mode === "edit" || rowsDifferFromTemplate(draftRows)) return;
     const next = resolveScope(templates, kinds, reference.subjects, selection, {});
-    // Bảng đang hiện được nạp khi chưa có mẫu: so với giá trị trống lúc nạp, không so với mẫu vừa về; nếu không, lựa chọn
-    // làm trong lúc mẫu còn tải bị coi là đã sửa bảng và chỉ hiện hộp "Đổi sang…?" thay vì nạp mẫu.
-    const loadedBlank = scopeDefaults(undefined, kindOptionFor(kinds, selection.kind), selection.scope, selection.buildMode);
-    if (editedAgainst(loadedBlank)) setPendingSelection(next);
-    else applyScope(next, false);
+    applyScope(next, false);
   });
   useEffect(() => {
     if (templatesStatus !== "ready" || templatesApplied.current) return;
@@ -699,7 +680,6 @@ function ExamGeneralFormBody({
     reset(savedValues);
     setSelection(examScope(exam));
     setScopeTouched(false);
-    setPendingSelection(null);
     setSharedText(formatShared(savedValues.sharedDuration));
     setMaxScoreText(formatScore(savedValues.maxScore));
     setCellEdits({});
@@ -990,42 +970,6 @@ function ExamGeneralFormBody({
                   <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
                   {tGeneral("scopeLocked")}
                 </p>
-              )}
-
-              {pendingSelection && (
-                <div
-                  ref={pendingRef}
-                  tabIndex={-1}
-                  role="alert"
-                  className={cn("flex flex-col gap-3 rounded-lg border border-warning/40 bg-warning-bg p-4", focusRing)}
-                >
-                  <div className="flex items-start gap-2.5">
-                    <RefreshCw aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
-                    <div className="flex flex-col gap-1">
-                      <p className="font-semibold text-text">{tStep("replace.title", { name: selectionLabel(pendingSelection) })}</p>
-                      <p className="text-body text-text-secondary">{tStep("replace.description")}</p>
-                      {(selection.kind === "TSA" || pendingSelection.kind === "TSA") &&
-                        (() => {
-                          const removed = removedPartLabels({
-                            currentParts: template?.parts ?? [],
-                            nextParts: scopeTemplate(templates, kinds, pendingSelection)?.parts ?? [],
-                            subjectName,
-                          });
-                          return removed.length > 0 ? (
-                            <p className="text-body text-text-secondary">{tTsa("replaceRemoved", { parts: removed.join(", ") })}</p>
-                          ) : null;
-                        })()}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap justify-end gap-2">
-                    <Button type="button" variant="secondary" size="sm" onClick={() => setPendingSelection(null)}>
-                      {tStep("replace.cancel")}
-                    </Button>
-                    <Button type="button" size="sm" onClick={() => applyScope(pendingSelection)}>
-                      {tStep("replace.confirm")}
-                    </Button>
-                  </div>
-                </div>
               )}
             </FormSection>
 

@@ -64,7 +64,7 @@ abstract class SampleSourceSupport extends AbstractIntegrationTest {
     }
 
     Filter filter(String subjectCode, Block block) {
-        return new Filter(subject(subjectCode), List.of(), List.of(), block.type(), null, block.childType(),
+        return new Filter(subject(subjectCode), List.of(), List.of(), block.type(), block.childType(),
                 block.tags(), List.of(),
                 block.shape(), List.of(), block.children(), block.slotTagGroups(), List.of(), List.of(), null,
                 List.of(), block.audio());

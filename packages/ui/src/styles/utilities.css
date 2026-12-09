@@ -38,7 +38,7 @@
     block-size: 0.75rem;
     pointer-events: none;
     opacity: 0;
-    transition: opacity 150ms ease-out;
+    transition: opacity var(--duration-fast) var(--ease-out);
   }
 
   /* Gradient tròn: bóng cong và mảnh dần về hai bên, đủ nhẹ để không tranh với nội dung. */
@@ -112,5 +112,182 @@
 @keyframes scroll-shadows-show {
   to {
     opacity: 1;
+  }
+}
+
+/*
+ * Chuyển động nhấn xuống cho nút (UNI-3090, đặc tả mục 3): `:active` co về 0,97 trong `--duration-instant` (100 ms),
+ * thả ra về 1 theo lò xo `bouncy`. Nút bị vô hiệu (`:disabled` / `aria-disabled="true"`) hoặc đang xử lý
+ * (`aria-busy="true"`) không co. Giảm chuyển động tắt hoàn toàn co giãn và chuyển tiếp.
+ */
+@utility press-scale {
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    filter var(--duration-fast) var(--ease-out);
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      color var(--duration-fast) var(--ease-out),
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out),
+      filter var(--duration-fast) var(--ease-out),
+      scale var(--duration-spring-bouncy) var(--ease-spring-bouncy);
+
+    &:active:not(:disabled):not([aria-disabled="true"]):not([aria-busy="true"]) {
+      scale: 0.97;
+      transition-duration:
+        var(--duration-fast),
+        var(--duration-fast),
+        var(--duration-fast),
+        var(--duration-fast),
+        var(--duration-fast),
+        var(--duration-instant);
+      transition-timing-function:
+        var(--ease-out),
+        var(--ease-out),
+        var(--ease-out),
+        var(--ease-out),
+        var(--ease-out),
+        var(--ease-out);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/*
+ * Chuyển động nhấn xuống cho nút icon (scale 0,92, cùng nhịp với `press-scale`).
+ */
+@utility press-scale-icon {
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    filter var(--duration-fast) var(--ease-out);
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      color var(--duration-fast) var(--ease-out),
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out),
+      filter var(--duration-fast) var(--ease-out),
+      scale var(--duration-spring-bouncy) var(--ease-spring-bouncy);
+
+    &:active:not(:disabled):not([aria-disabled="true"]):not([aria-busy="true"]) {
+      scale: 0.92;
+      transition-duration:
+        var(--duration-fast),
+        var(--duration-fast),
+        var(--duration-fast),
+        var(--duration-fast),
+        var(--duration-fast),
+        var(--duration-instant);
+      transition-timing-function:
+        var(--ease-out),
+        var(--ease-out),
+        var(--ease-out),
+        var(--ease-out),
+        var(--ease-out),
+        var(--ease-out);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/*
+ * Núm công tắc Switch (UNI-3090, đặc tả mục 3): trượt theo lò xo `snappy`; lúc nhấn giữ (khi không bị khóa) giãn
+ * ngang thêm 4px (20px -> 24px) hướng vào giữa track để không tràn mép. Dùng thuộc tính `translate` nhất quán
+ * với Tailwind v4; giảm chuyển động tắt giãn ngang và chuyển tiếp.
+ */
+@utility switch-thumb-motion {
+  translate: 0 0;
+  transition: background-color var(--duration-fast) var(--ease-out);
+
+  &[data-state="checked"] {
+    translate: 1.25rem 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      translate var(--duration-spring-snappy) var(--ease-spring-snappy),
+      width var(--duration-instant) var(--ease-out);
+
+    :is([role="switch"]:active:not(:disabled):not([data-disabled])) > & {
+      width: 1.5rem;
+      transition-duration: var(--duration-fast), var(--duration-instant), var(--duration-instant);
+      transition-timing-function: var(--ease-out), var(--ease-out), var(--ease-out);
+    }
+
+    :is([role="switch"][data-state="checked"]:active:not(:disabled):not([data-disabled])) > & {
+      translate: 1rem 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/*
+ * Chỉ báo trượt cho Tabs và NavTabs (UNI-3090, đặc tả mục 3): chỉ chạy chuyển tiếp `transform` theo `snappy`
+ * khi `data-animated="true"` và người dùng không bật giảm chuyển động. Lần dựng đầu không có hiệu ứng.
+ */
+@utility tab-indicator-motion {
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 50%;
+
+  @media (prefers-reduced-motion: no-preference) {
+    &[data-animated="true"] {
+      transition:
+        transform var(--duration-spring-snappy) var(--ease-spring-snappy),
+        width var(--duration-spring-snappy) var(--ease-spring-snappy),
+        height var(--duration-spring-snappy) var(--ease-spring-snappy);
+    }
+  }
+}
+
+/*
+ * Tăng cường tiến bộ cho <details> chuẩn HTML (dùng chung cho hai web): mở theo lò xo `smooth`,
+ * đóng nhanh hơn theo `--ease-in`; trình duyệt cũ hoặc khi giảm chuyển động mở tức thời như mặc định.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (interpolate-size: allow-keywords) {
+    details {
+      interpolate-size: allow-keywords;
+    }
+
+    details::details-content {
+      block-size: 0;
+      opacity: 0;
+      overflow-y: clip;
+      transition:
+        block-size calc(var(--duration-spring-smooth) * 0.65) var(--ease-in),
+        opacity var(--duration-fast) var(--ease-in),
+        content-visibility calc(var(--duration-spring-smooth) * 0.65) allow-discrete;
+    }
+
+    details[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+      transition:
+        block-size var(--duration-spring-smooth) var(--ease-spring-smooth),
+        opacity var(--duration-base) var(--ease-out),
+        content-visibility var(--duration-spring-smooth) allow-discrete;
+    }
   }
 }

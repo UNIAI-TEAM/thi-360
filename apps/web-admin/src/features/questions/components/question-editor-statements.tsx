@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@thi360/ui";
+import { Button, useListFlip } from "@thi360/ui";
 import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useRef } from "react";
@@ -26,18 +26,24 @@ export function StatementsEditor({ prefix }: { prefix: BodyPath }) {
   const announce = useAnnounce();
   const groupId = useId();
   const addRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
   const { control } = useFormContext<QuestionEditorValues>();
   const { fields, append, remove, move } = useFieldArray({ control, name: `${prefix}.statements`, keyName: "rowKey" });
+  useListFlip(
+    listRef,
+    fields.map((field) => field.rowKey),
+  );
   const groupError = useEditorError(`${prefix}.statements`);
 
   return (
     <div className="flex flex-col gap-3">
       <p className="text-body text-text-muted">{t("hint")}</p>
       <GroupError id={`${groupId}-error`} message={groupError} />
-      <ol className="m-0 flex list-none flex-col gap-2 p-0">
+      <ol ref={listRef} className="m-0 flex list-none flex-col gap-2 p-0">
         {fields.map((field, index) => (
           <StatementRow
             key={field.rowKey}
+            flipKey={field.rowKey}
             prefix={prefix}
             index={index}
             count={fields.length}
@@ -73,12 +79,14 @@ export function StatementsEditor({ prefix }: { prefix: BodyPath }) {
 
 function StatementRow({
   prefix,
+  flipKey,
   index,
   count,
   onMove,
   onRemove,
 }: {
   prefix: BodyPath;
+  flipKey: string;
   index: number;
   count: number;
   onMove: (from: number, to: number) => void;
@@ -91,7 +99,7 @@ function StatementRow({
   const contentError = useEditorError(`${prefix}.statements.${index}.content`);
   const answerError = useEditorError(`${prefix}.statements.${index}.answer`);
   return (
-    <li className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-2.5">
+    <li data-flip-key={flipKey} className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-2.5">
       <div className="flex flex-wrap items-center gap-2 @md:flex-nowrap">
         <span aria-hidden className="w-6 shrink-0 font-semibold text-text">
           {letter})

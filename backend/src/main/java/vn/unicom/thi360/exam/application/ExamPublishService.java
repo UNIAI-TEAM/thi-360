@@ -82,7 +82,7 @@ public class ExamPublishService {
     }
 
     private ExamPublishResponse publishOnce(UUID examId, ExamPublishRequest request) {
-        var rows = jdbc.query("SELECT revision, name, kind_item_id, timing, duration_minutes, build_mode FROM exam.exam WHERE id = ? FOR UPDATE",
+        var rows = jdbc.query("SELECT revision, name, kind_item_id, timing, duration_minutes, build_mode FROM exam.exam WHERE id = ? AND deleted_at IS NULL FOR UPDATE",
                 (rs, n) -> new ExamRow(rs.getLong(1), rs.getString(2), rs.getObject(3, UUID.class),
                         rs.getString(4), rs.getObject(5, Integer.class), rs.getString(6)), examId);
         if (rows.isEmpty()) throw new NotFoundException("Exam not found");

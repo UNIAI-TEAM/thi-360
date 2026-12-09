@@ -41,7 +41,6 @@ const TEMPLATE_ROWS = [
   { key: "subject", required: true },
   { key: "grade", required: true },
   { key: "difficulty", required: true },
-  { key: "taskType", required: false },
   { key: "knowledge", required: false },
   { key: "tags", required: false },
   { key: "setCode", required: false },

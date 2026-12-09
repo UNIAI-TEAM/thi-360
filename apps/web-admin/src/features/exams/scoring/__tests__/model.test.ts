@@ -14,7 +14,6 @@ import {
   missingValues,
   modesForQuestionType,
   parseChoiceSelection,
-  previewRuleScore,
   proportionalTables,
   removeOverrideForCell,
   ruleForMode,
@@ -82,7 +81,6 @@ function makeUnit(patch: Partial<ScoringUnit>): ScoringUnit {
     hasOverride: true,
     needsReview: false,
     missingRuleCount: 0,
-    irt: false,
     ...patch,
   };
 }
@@ -219,59 +217,32 @@ function thptqgMathScoring(): ExamScoring {
   };
 }
 
-describe("quy tắc nhiều đáp án đúng — bảng ví dụ mục 3 (UNI-1744 v2)", () => {
+describe("quy tắc nhiều đáp án đúng — chia đều, phân tích lựa chọn và kiểm tra điểm trừ (UNI-1744 v2)", () => {
   const baseTables = {
     2: [0.125, 0.25],
     3: [0.0833, 0.1667, 0.25],
     4: [0.0625, 0.125, 0.1875, 0.25],
   };
 
-  function multiRule(wrongPolicy: "IGNORE" | "DEDUCT_PER_WRONG" | "ZERO_QUESTION", nonNegative = true): ScoringRule {
-    return rule({
-      mode: "MULTI_ANSWER",
-      points: 0.25,
-      blankPoints: 0,
-      multiAnswer: {
-        tables: baseTables,
-        wrongPolicy,
-        wrongPenalty: wrongPolicy === "DEDUCT_PER_WRONG" ? 0.125 : null,
-        nonNegative,
-      },
+  it("phân tích chuỗi lựa chọn mẫu cho chấm thử cả bài", () => {
+    expect(parseChoiceSelection("A, C", 2)).toEqual({
+      selected: ["A", "C"],
+      correctSelected: 1,
+      wrongSelected: 1,
+      blank: false,
     });
-  }
-
-  const cases: { choice: string; ignore: number; deduct: number; zero: number }[] = [
-    { choice: "A", ignore: 0.125, deduct: 0.125, zero: 0.125 },
-    { choice: "A, B", ignore: 0.25, deduct: 0.25, zero: 0.25 },
-    { choice: "A, C", ignore: 0.125, deduct: 0, zero: 0 },
-    { choice: "A, B, C", ignore: 0.25, deduct: 0.125, zero: 0 },
-    { choice: "C", ignore: 0, deduct: 0, zero: 0 },
-  ];
-
-  it("khớp đủ 15 ô của bảng ví dụ (5 trường hợp × 3 chính sách xử lý sai)", () => {
-    for (const row of cases) {
-      const parsed = parseChoiceSelection(row.choice, 2);
-      const input = {
-        blank: parsed.blank,
-        correctSelected: parsed.correctSelected,
-        wrongSelected: parsed.wrongSelected,
-        totalCorrect: 2,
-      };
-      expect(previewRuleScore(multiRule("IGNORE"), input).earned).toBe(row.ignore);
-      expect(previewRuleScore(multiRule("DEDUCT_PER_WRONG"), input).earned).toBe(row.deduct);
-      expect(previewRuleScore(multiRule("ZERO_QUESTION"), input).earned).toBe(row.zero);
-    }
-  });
-
-  it("tắt chặn dưới 0 cho phép điểm âm khi chọn sai C", () => {
-    const parsed = parseChoiceSelection("C", 2);
-    const res = previewRuleScore(multiRule("DEDUCT_PER_WRONG", false), {
-      blank: parsed.blank,
-      correctSelected: parsed.correctSelected,
-      wrongSelected: parsed.wrongSelected,
-      totalCorrect: 2,
+    expect(parseChoiceSelection("A, B, C", 2)).toEqual({
+      selected: ["A", "B", "C"],
+      correctSelected: 2,
+      wrongSelected: 1,
+      blank: false,
     });
-    expect(res.earned).toBe(-0.125);
+    expect(parseChoiceSelection("   ", 2)).toEqual({
+      selected: [],
+      correctSelected: 0,
+      wrongSelected: 0,
+      blank: true,
+    });
   });
 
   it("nút chia đều theo tỷ lệ sinh đúng bảng cho câu 2, 3, 4 đáp án đúng", () => {
@@ -280,6 +251,24 @@ describe("quy tắc nhiều đáp án đúng — bảng ví dụ mục 3 (UNI-17
       3: [0.0833, 0.1667, 0.25],
       4: [0.0625, 0.125, 0.1875, 0.25],
     });
+  });
+
+  it("chặn mức trừ X <= 0 hoặc X > điểm tối đa một câu trong hasInvalidRuleShape", () => {
+    const deductRule = (wrongPenalty: number | null) =>
+      rule({
+        mode: "MULTI_ANSWER",
+        points: 0.25,
+        blankPoints: 0,
+        multiAnswer: {
+          tables: baseTables,
+          wrongPolicy: "DEDUCT_PER_WRONG",
+          wrongPenalty,
+        },
+      });
+    expect(hasInvalidRuleShape(deductRule(0), 1)).toBe(true);
+    expect(hasInvalidRuleShape(deductRule(0.3), 1)).toBe(true);
+    expect(hasInvalidRuleShape(deductRule(0.125), 1)).toBe(false);
+    expect(hasInvalidRuleShape(deductRule(0.25), 1)).toBe(false);
   });
 });
 
@@ -327,41 +316,6 @@ describe("ví dụ THPTQG Toán (mục 6) & kế thừa / ghi đè trực tiếp
     expect(units[0]).toMatchObject({ actualTotal: 5.2, scaleMatch: true });
     expect(splitExact(5.2, 26)).toBe(true);
     expect(splitExact(1, 3)).toBe(false);
-  });
-
-  it("IRT (V-ACT): không kiểm tra tổng câu, luôn khớp thang theo partMaxPoints", () => {
-    const irtRule = rule({ mode: "IRT", partMaxPoints: 300, blankPoints: 0 });
-    const scoring = thptqgMathScoring();
-    scoring.setupMode = "BY_PART";
-    scoring.kindDefaults = [
-      {
-        questionType: "SINGLE_CHOICE",
-        rule: irtRule,
-        ruleTemplateCode: null,
-        ruleTemplateName: null,
-        status: "OFFICIAL",
-        source: "V-ACT ĐHQG TP.HCM",
-        usedByUnitCount: 1,
-        overriddenUnitCount: 0,
-        revision: 1,
-      },
-    ];
-    scoring.cells = [
-      makeCell({
-        cellKey: "p1|SINGLE_CHOICE",
-        unitId: "p1",
-        partId: "p1",
-        requiredCount: 60,
-        effectiveRule: irtRule,
-        defaultRule: irtRule,
-        maxPerQuestion: null,
-        cellMax: 300,
-      }),
-    ];
-    scoring.units = [makeUnit({ unitId: "p1", name: "Sử dụng ngôn ngữ", questionCount: 60, actualTotal: 300, targetScale: 300, irt: true })];
-    scoring.overrides = [];
-    const liveUnits = evaluateLiveUnits(scoring, evaluateLiveCells(scoring, draftOf(scoring)));
-    expect(liveUnits[0]).toMatchObject({ irt: true, scaleMatch: true, targetScale: 300 });
   });
 
   it("H-SCA Tiếng Anh (Lead #7): Nghe (35) và Đọc (40) tách 2 phần riêng, không gộp thang 10", () => {
@@ -481,10 +435,11 @@ describe("công cụ quy tắc và ô nhập thập phân", () => {
   it("kiểm tra giá trị thiếu, phương thức hợp lệ và chuyển đổi phương thức", () => {
     expect(missingValues(null)).toEqual(["mode"]);
     expect(missingValues(FIXED_025)).toEqual([]);
-    expect(missingValues(rule({ mode: "IRT", partMaxPoints: null }))).toEqual(["partMaxPoints"]);
     expect(modesForQuestionType("ESSAY")).toEqual(["MANUAL"]);
     expect(modesForQuestionType("MULTIPLE_CHOICE")).toEqual(["MULTI_ANSWER", "ALL_OR_NOTHING"]);
-    expect(modesForQuestionType("SINGLE_CHOICE")).toEqual(["FIXED_POINTS", "IRT"]);
+    expect(modesForQuestionType("SINGLE_CHOICE")).toEqual(["FIXED_POINTS"]);
+    expect(modesForQuestionType("SHORT_ANSWER")).toEqual(["FIXED_POINTS"]);
+    expect(modesForQuestionType(null)).not.toContain("IRT");
     expect(maxPerQuestion(TF_BGD, 4)).toBe(1);
     expect(ruleForMode("COUNT_TABLE", null, 4).levels).toEqual([0, null, null, null, null]);
   });
@@ -506,19 +461,68 @@ describe("công cụ quy tắc và ô nhập thập phân", () => {
         tables: { 2: [0.125, 0.25], 3: [0.125, 0, 0.25], 4: [0.125, 0, 0, 0.25] },
         wrongPolicy: "ZERO_QUESTION",
         wrongPenalty: null,
-        nonNegative: true,
       },
       blankPoints: 0,
     });
     const scaled = applyPartTotalRule(hscaMulti, "PART_TOTAL", 2.5, 5);
     expect(scaled?.points).toBe(0.5);
     expect(scaled?.multiAnswer?.tables[2]).toEqual([0.25, 0.5]);
-    expect(previewRuleScore(scaled, { correctSelected: 2, wrongSelected: 0, totalCorrect: 2 }).earned).toBe(0.5);
-    expect(previewRuleScore(scaled, { correctSelected: 1, wrongSelected: 0, totalCorrect: 2 }).earned).toBe(0.25);
 
     expect(hasInvalidRuleShape(rule({ mode: "FIXED_POINTS", points: 0, wrongPoints: 0, blankPoints: 0 }), 1)).toBe(true);
     expect(hasInvalidRuleShape(rule({ mode: "COUNT_TABLE", levels: [0, 0.5, 0.25, 0.5, 1] }), 4)).toBe(true);
     expect(hasInvalidRuleShape(TF_BGD, 4)).toBe(false);
+  });
+
+  it("phần có nhánh lựa chọn (optionId hoặc optionCode) chỉ tính điểm 1 nhánh, không cộng dồn", () => {
+    const fixed1 = rule({ mode: "FIXED_POINTS", points: 1, wrongPoints: 0, blankPoints: 0 });
+    const scoring: ExamScoring = {
+      ...thptqgMathScoring(),
+      setupMode: "BY_PART",
+      kindDefaults: [
+        {
+          questionType: "SINGLE_CHOICE",
+          rule: fixed1,
+          ruleTemplateCode: null,
+          ruleTemplateName: null,
+          status: "OFFICIAL",
+          source: "BCA",
+          usedByUnitCount: 1,
+          overriddenUnitCount: 0,
+          revision: 1,
+        },
+      ],
+      units: [
+        makeUnit({
+          unitId: "p3",
+          unitKind: "PART",
+          name: "Trắc nghiệm tự chọn",
+          subjectCodes: ["LY", "HOA", "SINH", "DIA"],
+          questionCount: 15,
+          actualTotal: 15,
+          targetScale: 15,
+        }),
+      ],
+      cells: [
+        makeCell({ cellKey: "p3|LY|SINGLE_CHOICE", unitId: "p3", partId: "p3", subjectCode: "LY", optionId: null, optionCode: "CA1", optionName: "CA1", requiredCount: 15, onPaperCount: 15, effectiveRule: fixed1, defaultRule: fixed1, maxPerQuestion: 1, cellMax: 15 }),
+        makeCell({ cellKey: "p3|HOA|SINGLE_CHOICE", unitId: "p3", partId: "p3", subjectCode: "HOA", optionId: null, optionCode: "CA2", optionName: "CA2", requiredCount: 15, onPaperCount: 15, effectiveRule: fixed1, defaultRule: fixed1, maxPerQuestion: 1, cellMax: 15 }),
+        makeCell({ cellKey: "p3|SINH|SINGLE_CHOICE", unitId: "p3", partId: "p3", subjectCode: "SINH", optionId: null, optionCode: "CA3", optionName: "CA3", requiredCount: 15, onPaperCount: 15, effectiveRule: fixed1, defaultRule: fixed1, maxPerQuestion: 1, cellMax: 15 }),
+        makeCell({ cellKey: "p3|DIA|SINGLE_CHOICE", unitId: "p3", partId: "p3", subjectCode: "DIA", optionId: null, optionCode: "CA4", optionName: "CA4", requiredCount: 15, onPaperCount: 15, effectiveRule: fixed1, defaultRule: fixed1, maxPerQuestion: 1, cellMax: 15 }),
+      ],
+      overrides: [],
+    };
+    const liveUnits = evaluateLiveUnits(scoring, evaluateLiveCells(scoring, draftOf(scoring)));
+    expect(liveUnits[0]).toMatchObject({ actualTotal: 15, targetScale: 15, scaleMatch: true });
+
+    // Nhánh không có cả optionId lẫn optionCode (chỉ có optionName) gom về khóa "opt" thay vì cộng vào shared
+    const anonOptionScoring: ExamScoring = {
+      ...scoring,
+      cells: [
+        makeCell({ cellKey: "p3|LY|SINGLE_CHOICE", unitId: "p3", partId: "p3", subjectCode: "LY", optionId: null, optionCode: null, optionName: "Nhánh ẩn danh", requiredCount: 15, onPaperCount: 15, effectiveRule: fixed1, defaultRule: fixed1, maxPerQuestion: 1, cellMax: 15 }),
+        makeCell({ cellKey: "p3|HOA|SINGLE_CHOICE", unitId: "p3", partId: "p3", subjectCode: "HOA", optionId: null, optionCode: "CA2", optionName: "CA2", requiredCount: 15, onPaperCount: 15, effectiveRule: fixed1, defaultRule: fixed1, maxPerQuestion: 1, cellMax: 15 }),
+      ],
+    };
+    const anonUnits = evaluateLiveUnits(anonOptionScoring, evaluateLiveCells(anonOptionScoring, draftOf(anonOptionScoring)));
+    expect(anonUnits[0]).toMatchObject({ actualTotal: 15, targetScale: 15, scaleMatch: true });
   });
 
   it("PART_TOTAL giữ nguyên điểm từng khối (Văn THPTQG 0,8/2/4 = 10) và chỉ chia đều khi đổi tổng khác 10", () => {

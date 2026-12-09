@@ -282,7 +282,7 @@ class ExamCreateIT extends AbstractIntegrationTest {
                 WHERE group_id = '00000000-0000-7000-8100-000000000002' AND code = 'ANH' AND status = 1
                 """, UUID.class);
         var filter = new QuestionSourcePort.Filter(english, List.of(List.of(node)), List.of(),
-                QuestionType.QUESTION_SET, null, QuestionType.SINGLE_CHOICE, List.of("ANH_DOC_HIEU"), List.of(),
+                QuestionType.QUESTION_SET, QuestionType.SINGLE_CHOICE, List.of("ANH_DOC_HIEU"), List.of(),
                 null, List.of(), List.of());
         var candidates = questionSource.findCandidates(filter, 100_000);
         org.assertj.core.api.Assertions.assertThat(candidates).isNotEmpty();

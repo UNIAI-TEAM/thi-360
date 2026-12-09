@@ -136,22 +136,6 @@ describe("QuestionBankView", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
-  it("loc theo Dang bai tu URL, hien chip va doi duoc trong Bo loc khac", async () => {
-    fakeQuestions.update("q-0001", (question) => ({ ...question, taskTypeCode: "CALCULATION" }));
-    fakeQuestions.update("q-0002", (question) => ({ ...question, taskTypeCode: "CALCULATION" }));
-    fakeQuestions.update("q-0003", (question) => ({ ...question, taskTypeCode: "REASONING" }));
-    setUrl("?taskType=CALCULATION");
-    renderWithProviders(<QuestionBankView />);
-
-    await expectCount("2 câu hỏi khớp bộ lọc");
-    expect(screen.getByRole("button", { name: "Bỏ lọc Dạng bài: Tính toán" })).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("combobox", { name: "Dạng bài" }));
-    await userEvent.click(await screen.findByRole("option", { name: "Lập luận" }));
-    await waitFor(() => expect(window.location.search).toContain("taskType=REASONING"));
-    await expectCount("1 câu hỏi khớp bộ lọc");
-  });
-
   it("bang khong con cot Diem: diem dat o buoc Thiet lap diem cua bai thi (UNI-3061)", async () => {
     setUrl("?q=CH-000001");
     renderWithProviders(<QuestionBankView />);

@@ -1,6 +1,6 @@
 "use client";
 
-import { BrandWordmark, cn, focusRing, Tooltip } from "@thi360/ui";
+import { BrandWordmark, cn, focusRing, Tooltip, useSlidingTabIndicator } from "@thi360/ui";
 import {
   Workflow,
   BookOpen,
@@ -18,7 +18,7 @@ import {
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getGradingItemCounts, GRADING_QUERY_KEYS } from "@/features/grading/api";
 import { filterNavigation, isActivePath, NAVIGATION, type NavGroup } from "@/lib/navigation";
@@ -107,10 +107,25 @@ function GroupLinks({
   onNavigate: () => void;
 }) {
   const t = useTranslations();
+  const listRef = useRef<HTMLUListElement>(null);
+  const indicatorRef = useRef<HTMLLIElement>(null);
+
+  const activeId = group.items.find((item) => isActivePath(item, pathname))?.id ?? null;
+
+  useSlidingTabIndicator(listRef, indicatorRef, '[aria-current="page"]', "aria-current", "vertical");
+
   return (
-    <ul className={styles.tree} aria-label={label}>
+    <ul ref={listRef} className={styles.tree} aria-label={label}>
+      <li
+        ref={indicatorRef}
+        aria-hidden="true"
+        role="presentation"
+        data-active-indicator=""
+        data-animated="false"
+        className="tab-indicator-motion z-1 border-l-2 border-primary-text opacity-0"
+      />
       {group.items.map((item) => {
-        const active = isActivePath(item, pathname);
+        const active = item.id === activeId;
         return (
           <li key={item.id}>
             <Link
@@ -118,7 +133,7 @@ function GroupLinks({
               data-nav-row
               aria-current={active ? "page" : undefined}
               className={cn(
-                "relative flex min-h-8 items-center gap-2 rounded-sm px-2 py-1 text-field-label text-text-secondary hover:bg-subtle",
+                "relative flex min-h-8 items-center gap-2 rounded-sm px-2 py-1 text-field-label text-text-secondary transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-subtle",
                 focusRing,
                 active &&
                   "bg-primary-50 font-semibold text-primary-text before:absolute before:inset-y-2 before:left-0 before:border-l-2 before:border-primary-text",
@@ -156,6 +171,12 @@ export function NavigationGroups({
   const [saved, setSaved] = useNavPreference("openGroups", "");
   const expanded = new Set(saved.split(",").filter(Boolean));
   const [flyout, setFlyout] = useState<RailSelection>(null);
+  const routeKey = `${pathname}|${String(compact)}`;
+  const [prevRouteKey, setPrevRouteKey] = useState(routeKey);
+  if (routeKey !== prevRouteKey) {
+    setPrevRouteKey(routeKey);
+    if (flyout !== null) setFlyout(null);
+  }
   const canGrade = permissions.has("GRADING.VIEW");
   const { data: counts } = useQuery({
     queryKey: GRADING_QUERY_KEYS.counts({}),
@@ -250,12 +271,11 @@ export function NavigationGroups({
 }
 
 export function Sidebar({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
-  const t = useTranslations("shell"),
-    pathname = usePathname();
+  const t = useTranslations("shell");
   const label = t(expanded ? "collapseMenu" : "expandMenu");
   return (
     <nav aria-label={t("menuLabel")} className={styles.nav}>
-      <NavigationGroups key={pathname + String(expanded)} compact={!expanded} />
+      <NavigationGroups compact={!expanded} />
       <div className={styles.footer}>
         <Tooltip content={label} side="right">
           <button

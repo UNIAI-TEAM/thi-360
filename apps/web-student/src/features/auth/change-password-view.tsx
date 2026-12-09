@@ -286,13 +286,14 @@ export function ChangePasswordView({
   return (
     <AuthPageStage className={PAGE_CLASS}>
       <div className={CARD_CLASS}>
+        <div className="motion-safe:animate-content-in flex flex-col gap-5">
         <div className="flex items-center gap-3">
           <BrandWordmark alt={common("appName")} className="h-9" />
           {openedFromAccountMenu && (
             <a
               href={session.homeUrl}
               className={cn(
-                "ml-auto text-label font-medium text-primary-text transition-colors duration-150 hover:underline",
+                "ml-auto text-label font-medium text-primary-text transition-colors duration-(--duration-fast) ease-(--ease-out) hover:underline motion-reduce:transition-none",
                 coarseTextHitArea,
               )}
             >
@@ -429,6 +430,7 @@ export function ChangePasswordView({
             {t("otherAccount")}
           </button>
         </p>
+        </div>
       </div>
     </AuthPageStage>
   );

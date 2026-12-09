@@ -186,14 +186,24 @@ public final class KindStructureRuleSet {
                 && !rules.answerTypes().contains(block.questionType())) {
             save("KIND_ANSWER_TYPE_NOT_ALLOWED", section, block, "questionType", block.questionType().name());
         }
-        if (block.childAnswerType() != null && !rules.answerTypes().contains(block.childAnswerType())) {
-            save("KIND_ANSWER_TYPE_NOT_ALLOWED", section, block, "childAnswerType", block.childAnswerType().name());
+        if (block.childAnswerType() != null) {
+            if (!block.childAnswerType().isAllowedAsSetChild()) {
+                save("QUESTION_CHILD_TYPE_NOT_ALLOWED", section, block, "childAnswerType");
+            } else if (!rules.answerTypes().contains(block.childAnswerType())) {
+                save("KIND_ANSWER_TYPE_NOT_ALLOWED", section, block, "childAnswerType", block.childAnswerType().name());
+            }
         }
         for (ChildCondition condition : block.childConditions()) {
-            if (condition.answerType() != null && !rules.answerTypes().contains(condition.answerType())) {
-                found.add(new KindRuleViolation("KIND_ANSWER_TYPE_NOT_ALLOWED", KindRuleViolation.Severity.SAVE,
-                        new KindRuleViolation.Target(section.id(), block.id(), null, condition.from(),
-                                "childConditions.answerType"), List.of(condition.answerType().name())));
+            if (condition.answerType() != null) {
+                if (!condition.answerType().isAllowedAsSetChild()) {
+                    found.add(new KindRuleViolation("QUESTION_CHILD_TYPE_NOT_ALLOWED", KindRuleViolation.Severity.SAVE,
+                            new KindRuleViolation.Target(section.id(), block.id(), null, condition.from(),
+                                    "childConditions.answerType")));
+                } else if (!rules.answerTypes().contains(condition.answerType())) {
+                    found.add(new KindRuleViolation("KIND_ANSWER_TYPE_NOT_ALLOWED", KindRuleViolation.Severity.SAVE,
+                            new KindRuleViolation.Target(section.id(), block.id(), null, condition.from(),
+                                    "childConditions.answerType"), List.of(condition.answerType().name())));
+                }
             }
         }
     }

@@ -630,7 +630,7 @@ export function CheckoutView({
           <Link
             href={`/exams/${encodeURIComponent(code)}`}
             className={cn(
-              "inline-flex min-h-11 items-center gap-1.5 rounded-sm font-medium text-text-secondary transition-colors hover:text-text",
+              "inline-flex min-h-11 items-center gap-1.5 rounded-sm font-medium text-text-secondary transition-colors duration-(--duration-fast) ease-(--ease-out) hover:text-text motion-reduce:transition-none",
               focusRing,
             )}
           >
@@ -737,7 +737,7 @@ export function CheckoutView({
             }
           />
         ) : (
-          <>
+          <div className="motion-safe:animate-content-in flex flex-col gap-6">
             <header className="flex flex-col gap-1.5">
               <h1 className="text-h2 font-bold tracking-tight text-text">{t("heading")}</h1>
               <p className="text-body text-text-secondary">
@@ -1192,7 +1192,7 @@ export function CheckoutView({
                 </section>
               </div>
             </div>
-          </>
+          </div>
         )}
       </main>
     </div>

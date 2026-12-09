@@ -120,8 +120,8 @@ class TsaCheckMessagesIT extends AbstractIntegrationTest {
     @Test
     void readingSetRejectedAtSkillPositionThenShortOfPassages() throws Exception {
         UUID node = fixture.knowledgeRoot("VAN_AC17", "Đọc hiểu AC 17");
-        TsaSourceFixture.InsertedSet first = readingSet(node, QuestionType.MATCHING);
-        TsaSourceFixture.InsertedSet second = readingSet(node, QuestionType.MATCHING);
+        TsaSourceFixture.InsertedSet first = readingSet(node, QuestionType.SHORT_ANSWER);
+        TsaSourceFixture.InsertedSet second = readingSet(node, QuestionType.SHORT_ANSWER);
         TsaSourceFixture.InsertedSet wrong = readingSet(node, QuestionType.SINGLE_CHOICE);
         TsaSourceFixture.InsertedSet foreign = readingSet(node, QuestionType.MULTIPLE_CHOICE);
         UUID examId = TsaStructureFixtures.insertSubjectExam(jdbc, "VAN", 30, BigDecimal.valueOf(20));
@@ -140,9 +140,9 @@ class TsaCheckMessagesIT extends AbstractIntegrationTest {
         assertThat(warning.path("target").path("blockId").asText()).isEqualTo("tsa-van-set");
         assertThat(warning.path("target").path("position").asInt()).isEqualTo(10);
         assertThat(warning.path("message").path("vi").asText()).isEqualTo("Đọc hiểu · Chùm " + wrong.code()
-                + " bị loại ở vị trí 10 – Hoàn thành đoạn tóm tắt: cần Kéo thả, gặp Một lựa chọn.");
+                + " bị loại ở vị trí 10 – Hoàn thành đoạn tóm tắt: cần Trả lời ngắn, gặp Một lựa chọn.");
         assertThat(warning.path("message").path("en").asText()).isEqualTo("Reading Comprehension · Set " + wrong.code()
-                + " is rejected at position 10 – Hoàn thành đoạn tóm tắt: needs Drag and drop, found Single choice.");
+                + " is rejected at position 10 – Hoàn thành đoạn tóm tắt: needs Short answer, found Single choice.");
         // A type the kind has no label of its own for is named by the question type, never by its code.
         JsonNode other = rejected.stream().filter(issue -> issue.path("questionCodes").path(0).asText().equals(foreign.code()))
                 .findFirst().orElseThrow();

@@ -344,7 +344,6 @@ abstract class AbstractAttemptAudioIT extends AbstractIntegrationTest {
                         "TH",
                         null,
                         null,
-                        null,
                         List.of(),
                         List.of(),
                         "<p>Audio test " + prefix + "</p>",

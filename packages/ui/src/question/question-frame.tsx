@@ -264,7 +264,7 @@ export function ReviewPoints({ earned, max }: { earned: number | null | undefine
 /** Nút phụ kiểu khung (Câu trước/Câu sau trong bản vẽ do màn làm bài đặt; ở đây chỉ có bật/tắt). */
 export function toggleButtonClass(active: boolean): string {
   return cn(
-    "inline-flex h-11 items-center gap-2 rounded-xl border px-3.5 text-label font-semibold transition-colors duration-150 motion-reduce:transition-none",
+    "inline-flex h-11 items-center gap-2 rounded-xl border px-3.5 text-label font-semibold transition-colors duration-(--duration-instant) ease-(--ease-out) motion-reduce:transition-none",
     active ? "border-warning bg-warning-bg text-warning" : "border-border bg-surface text-text-secondary hover:border-border-strong",
     focusRing,
   );

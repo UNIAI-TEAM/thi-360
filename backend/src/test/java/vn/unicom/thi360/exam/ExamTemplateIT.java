@@ -105,12 +105,10 @@ class ExamTemplateIT extends AbstractIntegrationTest {
         for (var template : templates) {
             String code = template.path("code").asText();
             codes.add(code);
-            assertThat(template.path("publishable").isBoolean()).as(code).isTrue();
+            assertThat(template.has("publishable")).as(code).isFalse();
+            assertThat(template.has("omittedLocked")).as(code).isFalse();
             assertThat(template.has("fixedCounts")).as(code).isFalse();
             assertThat(template.has("fixedBlockCounts")).as(code).isFalse();
-            // The literature draft cannot be published yet.
-            assertThat(template.path("publishable").asBoolean()).as(code + " publishable")
-                    .isEqualTo(!code.equals("THPTQG_LITERATURE_2025"));
         }
         assertThat(codes).contains("THPTQG_LITERATURE_2025", "VACT_FULL", "VACT_PART_LOGIC", "HSA_FULL");
     }

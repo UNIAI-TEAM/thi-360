@@ -83,7 +83,7 @@ class ExamKindProfileIT extends AbstractIntegrationTest {
         redisTemplate.delete(ContentReferenceService.CACHE_KEY);
         redisTemplate.opsForValue().set("exam:content-reference:v3", """
                 {"catalogRevision":%d,"subjects":[],"grades":[],"difficulties":[],"tags":[],"examKinds":[],
-                 "combinations":[],"competencies":[],"knowledgeTree":[],"taskTypes":[],"questionTypes":[]}
+                 "combinations":[],"competencies":[],"knowledgeTree":[],"questionTypes":[]}
                 """.formatted(catalogLookup.revision()));
 
         JsonNode expectedRules = mapper.readTree(EXPECTED_TSA_STRUCTURE_RULES);

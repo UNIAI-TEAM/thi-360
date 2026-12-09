@@ -61,7 +61,6 @@ import vn.unicom.thi360.core.config.SupportContact
 import vn.unicom.thi360.core.network.generated.model.AfterStartChoiceView
 import vn.unicom.thi360.core.network.generated.model.AttemptPrepareResponse
 import vn.unicom.thi360.core.network.generated.model.ChoiceOptionView
-import vn.unicom.thi360.core.network.generated.model.GrantSourceView
 import vn.unicom.thi360.core.network.generated.model.ListeningPolicyView
 import vn.unicom.thi360.core.network.generated.model.OmittedGroupView
 import vn.unicom.thi360.core.network.generated.model.PreparePartView
@@ -969,11 +968,6 @@ private fun ReadyColumnCard(
 ) {
     val colors = Thi360Theme.colors
     val statusColors = Thi360Theme.statusColors
-    val grantSourceText = if (response.attemptsLeft > 0) {
-        formatGrantSourceLabel(response.grantSource)
-    } else {
-        null
-    }
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -1006,25 +1000,6 @@ private fun ReadyColumnCard(
                 valueColor = if (response.attemptsLeft <= 0) statusColors.warning else colors.text,
                 valueTag = PrepareTestTags.READY_ATTEMPTS_LEFT,
             )
-
-            if (grantSourceText != null) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.prepare_sidebar_grantSource),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textMuted,
-                    )
-                    Text(
-                        text = grantSourceText,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.text,
-                        modifier = Modifier.testTag(PrepareTestTags.READY_GRANT_SOURCE),
-                    )
-                }
-            }
 
             ReadyStatRow(
                 label = stringResource(R.string.prepare_sidebar_questions),
@@ -1280,34 +1255,6 @@ private fun ReadyColumnCard(
                     text = stringResource(R.string.prepare_backToMyExams),
                     color = colors.primaryText,
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun formatGrantSourceLabel(grantSource: GrantSourceView?): String? {
-    if (grantSource == null) return null
-    return when (grantSource.source) {
-        GrantSourceView.Source.COMPENSATION -> stringResource(R.string.prepare_grantSource_compensation)
-        GrantSourceView.Source.CLASS -> {
-            val dateText = grantSource.grantedAt?.let(::formatPrepareDayMonth)
-            if (!dateText.isNullOrBlank()) {
-                stringResource(R.string.prepare_grantSource_classAssigned, dateText)
-            } else {
-                stringResource(R.string.prepare_grantSource_classAssignedNoDate)
-            }
-        }
-
-        GrantSourceView.Source.PURCHASE,
-        null,
-        -> {
-            val dateText = grantSource.grantedAt?.let(::formatPrepareDayMonth).orEmpty()
-            val orderCode = grantSource.orderCode?.trim().orEmpty()
-            if (orderCode.isNotEmpty()) {
-                stringResource(R.string.prepare_grantSource_purchase, dateText, orderCode)
-            } else {
-                stringResource(R.string.prepare_grantSource_purchaseNoOrder, dateText)
             }
         }
     }

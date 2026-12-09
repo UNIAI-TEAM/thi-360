@@ -1419,7 +1419,6 @@ class MeApiIdorIT extends AbstractIntegrationTest {
                 "NB",
                 null,
                 null,
-                null,
                 List.of(),
                 List.of(),
                 "<p>Prompt <img data-asset-id=\"" + promptAssetId + "\"></p>",

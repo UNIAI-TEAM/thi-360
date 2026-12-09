@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -129,6 +130,18 @@ public class ExamAdminController {
     @Operation(summary = "Sửa thông tin bài thi")
     public ExamDetailResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateExamInfoRequest request) {
         return exams.updateExamInfo(id, request);
+    }
+
+    @DeleteMapping("/exams/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @RequirePermission(Permissions.EXAM_MODIFY)
+    @Operation(operationId = "deleteExam", summary = "Xóa mềm bài thi chưa từng công bố")
+    @ApiResponse(responseCode = "204", description = "No Content")
+    @ApiResponse(responseCode = "409",
+            description = "EXAM_DELETE_PUBLISHED | EXAM_DELETE_HAS_ATTEMPTS | EXAM_DELETE_HAS_ORDERS | EXAM_DELETE_ASSIGNED_TO_CLASS | EXAM_DELETE_IN_BUNDLE",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    public void delete(@PathVariable UUID id) {
+        exams.deleteExam(id);
     }
 
     @GetMapping("/exams/{id}/structure")

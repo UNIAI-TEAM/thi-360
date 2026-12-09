@@ -47,7 +47,6 @@ import { buildLoginUrl } from "@thi360/web-kit/redirect";
 import {
   AlertCircle,
   CheckCircle2,
-  ChevronDown,
   ChevronUp,
   Clock,
   CloudOff,
@@ -1512,7 +1511,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     return (
       <main className="flex min-h-dvh items-center justify-center bg-page p-6">
         <div role="status" className="flex items-center gap-3 text-body text-text-muted">
-          <LoaderCircle className="size-5 animate-spin motion-reduce:animate-none text-primary-text" aria-hidden="true" />
+          <LoaderCircle className="size-5 animate-spin motion-reduce:animate-[spin_6s_linear_infinite] text-primary-text" aria-hidden="true" />
           <span>{t("waiting.title")}</span>
         </div>
       </main>
@@ -2266,7 +2265,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
                   {saveStatus.state === "saved" ? (
                     <CheckCircle2 className="size-4 shrink-0 sm:hidden" aria-hidden="true" />
                   ) : saveStatus.state === "saving" ? (
-                    <LoaderCircle className="size-4 shrink-0 animate-spin motion-reduce:animate-none sm:hidden" aria-hidden="true" />
+                    <LoaderCircle className="size-4 shrink-0 animate-spin motion-reduce:animate-[spin_6s_linear_infinite] sm:hidden" aria-hidden="true" />
                   ) : (
                     <AlertCircle className="size-4 shrink-0 sm:hidden" aria-hidden="true" />
                   )}
@@ -2320,15 +2319,17 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
                   title={t(isHeaderCollapsed ? "header.expandHeader" : "header.collapseHeader")}
                   onClick={() => setIsHeaderCollapsed((prev) => !prev)}
                   className={cn(
-                    "inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-subtle text-text-secondary transition-colors hover:border-border-strong hover:bg-surface hover:text-text pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+                    "inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-subtle text-text-secondary transition-colors duration-(--duration-fast) ease-(--ease-out) hover:border-border-strong hover:bg-surface hover:text-text motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:min-w-11",
                     focusRing,
                   )}
                 >
-                  {isHeaderCollapsed ? (
-                    <ChevronDown className="size-4" aria-hidden="true" />
-                  ) : (
-                    <ChevronUp className="size-4" aria-hidden="true" />
-                  )}
+                  <ChevronUp
+                    className={cn(
+                      "size-4 transition-transform duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none",
+                      isHeaderCollapsed && "rotate-180",
+                    )}
+                    aria-hidden="true"
+                  />
                 </button>
             </div>
           </div>
@@ -2428,10 +2429,11 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
             footer={<p className="text-caption text-text-muted">{t("player.shortcutHint")}</p>}
           >
             <fieldset
+              key={activePart?.partId ?? activePart?.ord ?? "part"}
               disabled={isReadOnly}
               aria-disabled={isReadOnly || undefined}
               data-attempt-question-fieldset=""
-              className="flex min-w-0 flex-col gap-5"
+              className="motion-safe:animate-content-in flex min-w-0 flex-col gap-5"
             >
               {segmentUnitGroups.length > 0
                 ? segmentUnitGroups.map((group) =>
@@ -2624,7 +2626,7 @@ export function AttemptPlayerPageClient({
     return (
       <main className="flex min-h-dvh items-center justify-center bg-page p-6">
         <div role="status" className="flex items-center gap-3 text-body text-text-muted">
-          <LoaderCircle className="size-5 animate-spin motion-reduce:animate-none text-primary-text" aria-hidden="true" />
+          <LoaderCircle className="size-5 animate-spin motion-reduce:animate-[spin_6s_linear_infinite] text-primary-text" aria-hidden="true" />
           <span>{t("waiting.title")}</span>
         </div>
       </main>

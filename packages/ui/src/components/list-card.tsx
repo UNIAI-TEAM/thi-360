@@ -22,7 +22,7 @@ export function CardListItem({ className, ...props }: ComponentPropsWithRef<"li"
   return (
     <li
       className={cn(
-        "relative flex items-start gap-3 px-4 py-3 transition-colors duration-150 motion-reduce:transition-none",
+        "relative flex items-start gap-3 px-4 py-3 transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none",
         className,
       )}
       {...props}
@@ -102,7 +102,8 @@ export function ListCard({ title, actions, caption, status, tags, children, meta
   );
 }
 
-const titleTarget = "block rounded-sm text-start after:absolute after:inset-0";
+const titleTarget =
+  "block rounded-sm text-start transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none after:absolute after:inset-0";
 
 type LinkComponentProps = { href: string; className?: string; children: ReactNode };
 

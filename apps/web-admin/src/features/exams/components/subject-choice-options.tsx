@@ -1,13 +1,14 @@
 "use client";
 
 import { Badge, Button, cn, focusRing, StatusChip } from "@thi360/ui";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useId } from "react";
 import { sectionHow } from "../coded-part";
-import { DISPLAY_NUMBER_FORMAT, roundForDisplay } from "../display-number";
-import { computeAllocation, type MatrixAxes } from "../matrix";
+import { roundForDisplay } from "../display-number";
+import { computeAllocation, sum, type MatrixAxes } from "../matrix";
 import type { ChoiceGroup, ExamPartOption, ExamSection, ExamSectionState } from "../types";
 import { allocateSubjectCounts } from "../subject-choice";
+import { BlockNumberInput } from "./block-number-input";
 import type { MatrixLabels } from "./block-matrix-editor";
 import type { StructureNames } from "./exam-structure-issues";
 import { SECTION_STATE_TONES } from "./exam-structure-list";
@@ -18,6 +19,8 @@ interface SubjectChoiceOptionsProps {
   axes: MatrixAxes;
   labels: MatrixLabels;
   onSelectSection: (sectionId: string) => void;
+  onChooseSubjects?: (choose: number) => void;
+  onPickCount?: (pickIndex: number, count: number) => void;
   sectionStates?: readonly ExamSectionState[] | null;
 }
 
@@ -27,17 +30,29 @@ const EXAMPLES: ChoiceGroup[][] = [
   ["NATURAL", "NATURAL", "NATURAL"],
 ];
 
-export function SubjectChoiceOptions({ option, names, axes, labels, sectionStates, onSelectSection }: SubjectChoiceOptionsProps) {
+export function SubjectChoiceOptions({
+  option,
+  names,
+  axes,
+  labels,
+  sectionStates,
+  onSelectSection,
+  onChooseSubjects,
+  onPickCount,
+}: SubjectChoiceOptionsProps) {
   const t = useTranslations("exams.subjectChoice");
-  const format = useFormatter();
   const listT = useTranslations("exams.structure.list");
   const headingId = useId();
   const picks = option.chooseSubjects ?? 0;
   const counts = option.countsByPick ?? [];
+  const totalCount = sum(counts);
   const high = counts.length ? Math.max(...counts) : 0;
   const low = counts.length ? Math.min(...counts) : 0;
+  const chooseInvalid = !Number.isInteger(picks) || picks < 1 || picks > option.sections.length;
+  const countsInvalid =
+    counts.length !== picks || counts.some((value) => !Number.isInteger(value) || value <= 0) || (counts.length > 0 && high - low > 1);
   const examples =
-    picks === 3 && counts.length === 3
+    picks === 3 && counts.length === 3 && high !== low && high - low === 1
       ? EXAMPLES.map((groups) => ({ groups, cases: allocateSubjectCounts(groups, counts) })).filter((item) => item.cases.length > 0)
       : [];
 
@@ -48,17 +63,65 @@ export function SubjectChoiceOptions({ option, names, axes, labels, sectionState
   };
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3 rounded-md border border-border p-4">
-      <div className="flex flex-col gap-0.5">
+      <div className="flex flex-col gap-1.5">
         <h3 id={headingId} className="text-title font-semibold text-text">
           {t("title", { name: option.name ?? names.subject(option.code) })}
         </h3>
-        <p className="text-body font-medium text-text">{t("pick", { count: picks, total: option.sections.length })}</p>
+        <div className="flex flex-wrap items-center gap-2 text-body font-medium text-text">
+          <span>{t("pickPrefix")}</span>
+          <BlockNumberInput
+            className="h-9 w-20"
+            value={picks}
+            min={1}
+            aria-label={t("chooseAria")}
+            aria-invalid={chooseInvalid || undefined}
+            onValueChange={(value) => onChooseSubjects?.(value)}
+          />
+          <span>{t("pickSuffix", { total: option.sections.length })}</span>
+        </div>
+        {chooseInvalid && (
+          <p role="alert" className="text-caption text-danger">
+            {t("chooseInvalid", { total: option.sections.length })}
+          </p>
+        )}
         <p className="text-caption text-text-muted">{t("editOnce")}</p>
       </div>
 
-      <div className="flex flex-col gap-1.5 rounded-md bg-subtle px-3 py-2.5">
+      <div className="flex flex-col gap-2 rounded-md bg-subtle px-3 py-2.5">
         <p className="text-label font-semibold text-text">{t("ruleTitle")}</p>
-        <p className="text-body text-text-secondary">{t("rule", { high, low })}</p>
+        {counts.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            {counts.map((count, index) => (
+              <label
+                key={index}
+                className="flex items-center gap-1.5 rounded-md border border-border bg-surface py-1 pr-1 pl-2.5 text-caption text-text-secondary"
+              >
+                <span className="whitespace-nowrap">{t("pickSlot", { index: index + 1 })}</span>
+                <BlockNumberInput
+                  className="h-8 w-16 px-2"
+                  value={count}
+                  min={1}
+                  aria-label={t("pickSlotAria", { index: index + 1 })}
+                  aria-invalid={countsInvalid || undefined}
+                  onValueChange={(value) => onPickCount?.(index, value)}
+                />
+              </label>
+            ))}
+            <output className="text-body font-semibold text-text tabular-nums">{t("pickTotal", { total: totalCount })}</output>
+          </div>
+        )}
+        {countsInvalid && (
+          <p role="alert" className="text-caption text-danger">
+            {t("countsInvalid")}
+          </p>
+        )}
+        <p className="text-body text-text-secondary">
+          {high === low
+            ? t("ruleUniform", { count: high, total: totalCount })
+            : picks === 3 && counts.length === 3
+              ? t("rule", { high, low })
+              : t("ruleGeneral", { high, low, total: totalCount })}
+        </p>
         {examples.length > 0 && (
           <ul className="flex flex-col gap-0.5 text-caption text-text-muted">
             {examples.map(({ groups, cases }) => (
@@ -102,7 +165,9 @@ export function SubjectChoiceOptions({ option, names, axes, labels, sectionState
                   <td className="border-b border-border px-2 py-2.5 whitespace-nowrap">
                     {section.choiceGroup ? <Badge className="font-medium">{t(`choiceGroup.${section.choiceGroup}`)}</Badge> : "—"}
                   </td>
-                  <td className="border-b border-border px-2 py-2.5 text-right whitespace-nowrap tabular-nums">{section.questionCount === null ? "—" : format.number(section.questionCount, DISPLAY_NUMBER_FORMAT)}</td>
+                  <td className="border-b border-border px-2 py-2.5 text-right whitespace-nowrap tabular-nums">
+                    {section.questionCount ?? high}
+                  </td>
                   <td className="border-b border-border px-2 py-2.5 whitespace-nowrap tabular-nums">{distribution(section, "byGrade")}</td>
                   <td className="border-b border-border px-2 py-2.5 whitespace-nowrap tabular-nums">{distribution(section, "byDifficulty")}</td>
                   <td className="min-w-48 border-b border-border px-2.5 py-2.5 text-right leading-snug tabular-nums">

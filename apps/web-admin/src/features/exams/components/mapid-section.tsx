@@ -2,7 +2,7 @@
 
 import { Button, cn, focusRing } from "@thi360/ui";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useId } from "react";
+import { useId } from "react";
 import type { ContentReference } from "@/features/content/types";
 import { convertLegacySection, deletedGroupRules, legacyConversionIssue, mapidViewMode } from "../mapid-rules";
 import { MATRIX_MAPID_RULES_FIELD } from "../subject-forms/navigation";
@@ -10,6 +10,7 @@ import type { ExamSection } from "../types";
 import { ExamName, richNodes } from "./exam-review-shared";
 import { MapidModeField } from "./knowledge-scope-field";
 import { MapidRulesTable } from "./mapid-rules-table";
+import { StructureSectionCard } from "./structure-section-card";
 
 interface MapidSectionProps {
   section: ExamSection;
@@ -18,35 +19,55 @@ interface MapidSectionProps {
   onChange: (update: (section: ExamSection) => ExamSection) => void;
   /** `true`: bảng chỉ giữ quy tắc toàn môn và quy tắc của nhóm đã xóa, quy tắc của từng dòng nằm ở màn sửa dòng. */
   subjectOnly?: boolean;
-  /** Nội dung giữa lựa chọn chế độ và bảng quy tắc. */
-  children?: ReactNode;
+  /** Số thứ tự khối cấp 1 ở bước 2 (`MT`/`DS`); bỏ trống khi là khối con trong `MD`. */
+  step?: number | string;
 }
 
 /** Chế độ MAPID và bảng quy tắc của một môn; không vẽ gì khi môn còn dữ liệu MAPID cũ. */
-export function MapidSection({ section, subjectName, reference, onChange, subjectOnly = false, children }: MapidSectionProps) {
+export function MapidSection({ section, subjectName, reference, onChange, subjectOnly = false, step }: MapidSectionProps) {
+  const tMode = useTranslations("exams.mapidRules.mode");
   const mode = mapidViewMode(section);
   if (mode === null) return null;
-  return (
-    <div data-form-field={MATRIX_MAPID_RULES_FIELD} className={cn("rounded-md", focusRing)}>
-      <MapidModeField
-        mode={mode}
-        onModeChange={(mapidMode) => onChange((current) => ({ ...current, mapidMode }))}
-        ruleCount={section.mapidRules?.length ?? 0}
-        invalidCount={deletedGroupRules(section).length}
+  const field = (
+    <MapidModeField
+      embedded
+      mode={mode}
+      onModeChange={(mapidMode) => onChange((current) => ({ ...current, mapidMode }))}
+      ruleCount={section.mapidRules?.length ?? 0}
+      invalidCount={deletedGroupRules(section).length}
+    >
+      {mode === "MATRIX" && (
+        <MapidRulesTable
+          section={section}
+          groups={section.blocks}
+          subjectName={subjectName}
+          reference={reference}
+          scope={subjectOnly ? null : undefined}
+          embedded
+          onChange={(mapidRules) => onChange((current) => ({ ...current, mapidRules }))}
+        />
+      )}
+    </MapidModeField>
+  );
+
+  if (step !== undefined) {
+    return (
+      <StructureSectionCard
+        step={step}
+        title={tMode("legend")}
+        ariaLabel={tMode("legend")}
+        data-form-field={MATRIX_MAPID_RULES_FIELD}
+        className={focusRing}
       >
-        {children}
-        {mode === "MATRIX" && (
-          <MapidRulesTable
-            section={section}
-            groups={section.blocks}
-            subjectName={subjectName}
-            reference={reference}
-            scope={subjectOnly ? null : undefined}
-            embedded
-            onChange={(mapidRules) => onChange((current) => ({ ...current, mapidRules }))}
-          />
-        )}
-      </MapidModeField>
+        <div className="p-4">{field}</div>
+      </StructureSectionCard>
+    );
+  }
+
+  return (
+    <div data-form-field={MATRIX_MAPID_RULES_FIELD} className={cn("flex flex-col gap-3 rounded-md border border-border p-4", focusRing)}>
+      <h4 className="text-label font-semibold text-text">{tMode("legend")}</h4>
+      {field}
     </div>
   );
 }

@@ -259,8 +259,6 @@ function wireTemplatePart(template: ExamTemplate, part: ExamTemplatePart, index:
 export function toWireTemplate(template: ExamTemplate): WireTemplate {
   return {
     active: true,
-    publishable: true,
-    omittedLocked: false,
     buildMode: "STANDARD",
     isDefault: true,
     code: template.code,
@@ -840,6 +838,13 @@ export class ExamsBackend {
         attemptCount: exam.attemptCount,
         updatedAt: exam.updatedAt,
         updatedBy: exam.updatedBy,
+        deletable: exam.status === "DRAFT" && exam.servingVersion === undefined && exam.attemptCount === 0,
+        deleteBlockReason:
+          exam.status !== "DRAFT" || exam.servingVersion !== undefined
+            ? "EXAM_DELETE_PUBLISHED"
+            : exam.attemptCount > 0
+              ? "EXAM_DELETE_HAS_ATTEMPTS"
+              : undefined,
       }),
     );
     return { status: 200, body: { items, page, size, totalItems: rows.length, totalPages: Math.ceil(rows.length / size) } };

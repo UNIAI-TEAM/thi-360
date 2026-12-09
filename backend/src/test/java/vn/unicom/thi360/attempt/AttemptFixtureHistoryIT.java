@@ -18,7 +18,7 @@ class AttemptFixtureHistoryIT extends AbstractAttemptAssetCacheIT {
         UUID control = imageQuestion(keptImage);
         var pair = List.of(retired, control);
         var filter = new QuestionSourcePort.Filter(questionSourcePort.describe(pair).get(control).subjectId(), List.of(),
-                List.of(QuestionType.SINGLE_CHOICE), null, null, null, List.of(), List.of(), null, null, null, null);
+                List.of(QuestionType.SINGLE_CHOICE), null, null, List.of(), List.of(), null, null, null, null);
         assertThat(questionSourcePort.matching(filter, pair)).containsExactlyInAnyOrder(retired, control);
 
         String history = """

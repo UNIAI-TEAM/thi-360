@@ -235,14 +235,14 @@ public final class PaperSolver {
             }
             int[] counts = allocator.select(choice, picked, seed);
             int high = choice.countsByPick().stream().mapToInt(Integer::intValue).max().orElseThrow();
-            int lowIndex = -1;
+            List<Integer> lowIndices = new ArrayList<>();
             int[] solveCounts = counts.clone();
             for (int i = 0; i < counts.length; i++) {
                 if (counts[i] != high) {
-                    if (counts[i] != high - 1 || lowIndex != -1) {
-                        throw new IllegalArgumentException("choice trimming requires exactly one count below the maximum by one");
+                    if (counts[i] != high - 1) {
+                        throw new IllegalArgumentException("choice trimming requires counts below the maximum by at most one");
                     }
-                    lowIndex = i;
+                    lowIndices.add(i);
                     solveCounts[i] = high;
                 }
             }
@@ -252,12 +252,12 @@ public final class PaperSolver {
                     List.of(new ChosenOption(null, choice.optionId())), List.of(),
                     List.of(choice), List.of(List.of(pick)));
             CandidateSource filtered = memoized(excluding(source, excludedQuestionIds));
-            if (lowIndex < 0) {
+            if (lowIndices.isEmpty()) {
                 return evalTuple(path, List.of(solvePick), filtered, SolveMode.generate(seed), new HashMap<>(),
                         check, new long[1], new long[1]);
             }
-            SectionOnPath trimmedSection = picked.get(lowIndex);
             TrimPolicy.Result blocked = null;
+            String blockedSubject = picked.get(lowIndices.getFirst()).subjectCode();
             // The witness of the full-count solve may need every standalone question for the MAPID minimums of the
             // subject; another witness (next seeds) may not. Attempt 0 is the plain seed, as before.
             for (int attempt = 0; attempt < TRIM_ATTEMPTS; attempt++) {
@@ -266,20 +266,36 @@ public final class PaperSolver {
                         SolveMode.generate(attemptSeed), new HashMap<>(), check, new long[1], new long[1]);
                 if (single.status() != SolveStatus.VALID) return single;
                 List<SubjectWitness> witnesses = new ArrayList<>(single.witness());
-                for (int i = 0; i < witnesses.size(); i++) {
-                    SubjectWitness witness = witnesses.get(i);
-                    if (!witness.subjectCode().equals(trimmedSection.subjectCode())) continue;
-                    TrimPolicy.Result trim = TrimPolicy.trim(trimmedSection, witness, filtered, attemptSeed);
-                    if (trim != null && !trim.blocked()) {
-                        witnesses.set(i, trim.witness());
-                        return new PathResult(path, SolveStatus.VALID, null, null, null, witnesses,
-                                List.of(), null, List.of(), trim.droppedQuestion());
+                boolean allTrimmed = true;
+                List<QuestionPick> droppedQuestions = new ArrayList<>(lowIndices.size());
+                for (int lowIdx : lowIndices) {
+                    SectionOnPath trimmedSection = picked.get(lowIdx);
+                    boolean trimmedThis = false;
+                    for (int i = 0; i < witnesses.size(); i++) {
+                        SubjectWitness witness = witnesses.get(i);
+                        if (!witness.subjectCode().equals(trimmedSection.subjectCode())) continue;
+                        TrimPolicy.Result trim = TrimPolicy.trim(trimmedSection, witness, filtered, attemptSeed);
+                        if (trim != null && !trim.blocked()) {
+                            witnesses.set(i, trim.witness());
+                            if (trim.droppedQuestion() != null) droppedQuestions.add(trim.droppedQuestion());
+                            trimmedThis = true;
+                        } else if (trim != null) {
+                            blocked = trim;
+                            blockedSubject = trimmedSection.subjectCode();
+                        }
+                        break;
                     }
-                    if (trim != null) blocked = trim;
-                    break;
+                    if (!trimmedThis) {
+                        allTrimmed = false;
+                        break;
+                    }
+                }
+                if (allTrimmed) {
+                    return new PathResult(path, SolveStatus.VALID, null, null, null, witnesses,
+                            List.of(), null, List.of(), droppedQuestions);
                 }
             }
-            return PathResult.invalid(path, SolveReason.NO_JOINT_SOLUTION, trimmedSection.subjectCode(), null,
+            return PathResult.invalid(path, SolveReason.NO_JOINT_SOLUTION, blockedSubject, null,
                     blocked == null ? null : blocked.blockedBy());
         } catch (DeadlineHit e) {
             return PathResult.unconfirmed(

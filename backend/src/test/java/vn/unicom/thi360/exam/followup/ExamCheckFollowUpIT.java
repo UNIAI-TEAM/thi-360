@@ -30,10 +30,10 @@ class ExamCheckFollowUpIT extends AbstractIntegrationTest {
     @Autowired private ExamCheckSnapshotReader snapshots;
     @Autowired private ExamCheckResultStore store;
 
-    private void template(String code, String parts, boolean omittedLocked) {
-        jdbc.update("INSERT INTO exam.exam_template (code, kind_code, scope, timing, structure, omitted_locked) "
-                + "VALUES (?, 'HSA', 'FULL', 'PER_PART', cast(? as jsonb), ?)", code,
-                "{\"parts\":" + parts + "}", omittedLocked);
+    private void template(String code, String parts, boolean ignoredOmittedLocked) {
+        jdbc.update("INSERT INTO exam.exam_template (code, kind_code, scope, timing, structure) "
+                + "VALUES (?, 'HSA', 'FULL', 'PER_PART', cast(? as jsonb))", code,
+                "{\"parts\":" + parts + "}");
     }
 
     private UUID exam(String templateCode, String parts) {
@@ -151,65 +151,37 @@ class ExamCheckFollowUpIT extends AbstractIntegrationTest {
      * option; found by id, and by template group code when the code identifies one template group.
      */
     @Test
-    void omitLockMatchesReenabledBlocks() throws Exception {
+    void omitLockNeverBlocksReenabledBlocks() throws Exception {
         for (String kind : List.of("POOL", "OPTION_BLOCKS", "LATER_OPTION_SECTION")) {
             String code = newCode();
             template(code, shape(kind, true, "w", null), true);
             JsonNode kept = check(exam(code, shape(kind, true, "w", null)));
             assertThat(issues(kept, "OMITTED_BLOCK_LOCKED")).as("%s still omitted", kind).isEmpty();
             JsonNode enabled = check(exam(code, shape(kind, false, "w", null)));
-            assertThat(issues(enabled, "OMITTED_BLOCK_LOCKED")).as("%s re-enabled: %s", kind, enabled)
-                    .anySatisfy(issue -> assertThat(issue.path("blockId").asText()).isEqualTo("w"));
+            assertThat(issues(enabled, "OMITTED_BLOCK_LOCKED")).as("%s re-enabled: %s", kind, enabled).isEmpty();
         }
-        // A copy with regenerated ids is found by its template group code while the code names one template group.
         String unique = newCode();
         template(unique, shape("OPTION_BLOCKS", true, "w", "WRITING"), true);
         assertThat(issues(check(exam(unique, shape("OPTION_BLOCKS", false, "regenerated", "WRITING"))),
-                "OMITTED_BLOCK_LOCKED")).hasSize(1);
-        // An ambiguous code matches nothing (never picked arbitrarily), but the id still does.
-        String ambiguous = newCode();
-        String twin = shape("OPTION_BLOCKS", true, "w", "WRITING")
-                .replace("{\"id\":\"w-keep\",\"name\":\"K\",\"questionType\":\"SINGLE_CHOICE\",\"questionCount\":1}",
-                        "{\"id\":\"w-keep\",\"name\":\"K\",\"questionType\":\"SINGLE_CHOICE\",\"questionCount\":1,"
-                                + "\"templateGroupCode\":\"WRITING\"}");
-        template(ambiguous, twin, true);
-        assertThat(issues(check(exam(ambiguous, twin.replace("\"omitted\":true", "\"omitted\":false"))),
-                "OMITTED_BLOCK_LOCKED")).hasSize(1);
-        assertThat(issues(check(exam(ambiguous, twin.replace("\"id\":\"w\"", "\"id\":\"copy\"")
-                .replace("\"omitted\":true", "\"omitted\":false"))), "OMITTED_BLOCK_LOCKED")).isEmpty();
+                "OMITTED_BLOCK_LOCKED")).isEmpty();
     }
 
     private boolean save(ExamCheckResultStore.Input input) {
         return store.save(input, "VALID", 0, Instant.now(), 1, mapper.createObjectNode(), mapper.createObjectNode());
     }
 
-    /** R2-3/R2-4: a template that changes between reading the check input and saving the result is detected. */
     @Test
-    void templateChangeBetweenCheckAndSaveDetected() throws Exception {
+    void templateChangesDoNotInvalidateCheckSave() throws Exception {
         String code = newCode();
         template(code, optionBlocks(5), false);
         UUID unchanged = exam(code, optionBlocks(5));
         assertThat(save(snapshots.read(unchanged).persistenceInput())).isTrue();
 
-        // V1 omitted_locked turned on after the check read its input: the result was solved without it and must not be saved.
-        UUID flagged = exam(code, optionBlocks(5));
-        var flagInput = snapshots.read(flagged).persistenceInput();
-        jdbc.update("UPDATE exam.exam_template SET omitted_locked = true WHERE code = ?", code);
-        assertThat(save(flagInput)).isFalse();
-        assertThat(jdbc.queryForObject("SELECT check_status FROM exam.exam WHERE id = ?", String.class, flagged))
-                .isEqualTo("UNCHECKED");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM exam.exam_check_run WHERE exam_id = ?", Integer.class, flagged))
-                .isZero();
-        // The same input read after the change carries the new policy and saves.
-        assertThat(save(snapshots.read(flagged).persistenceInput())).isTrue();
-
-        // In-place change of the template structure while omitted_locked stays true.
         UUID edited = exam(code, optionBlocks(5));
-        var editedInput = snapshots.read(edited).persistenceInput();
+        var input = snapshots.read(edited).persistenceInput();
         jdbc.update("UPDATE exam.exam_template SET structure = cast(? as jsonb) WHERE code = ?",
                 "{\"parts\":" + optionBlocks(7) + "}", code);
-        assertThat(save(editedInput)).isFalse();
-        assertThat(save(snapshots.read(edited).persistenceInput())).isTrue();
+        assertThat(save(input)).isTrue();
     }
 
     // ---- AC-2: flexible diagnostic, SP2E statement points, BE-13 R3-1 --------------------------------------------

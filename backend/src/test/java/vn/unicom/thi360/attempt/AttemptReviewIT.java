@@ -439,7 +439,6 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
                     "TH",
                     null,
                     null,
-                    null,
                     List.of(),
                     List.of(),
                     passage,
@@ -466,11 +465,15 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
                                             null,
                                             null),
                                     new QuestionBody.ChildQuestion(
-                                            QuestionType.ESSAY,
-                                            "<p>Câu con tự luận</p>",
-                                            new QuestionBody.EssayBody(
-                                                    QuestionType.ESSAY, "<p>Hướng dẫn chấm</p>", List.of(), null, 50),
-                                            "<p>Lời giải tự luận</p>",
+                                            QuestionType.SINGLE_CHOICE,
+                                            "<p>Câu con trắc nghiệm 2</p>",
+                                            new QuestionBody.SingleChoiceBody(
+                                                    QuestionType.SINGLE_CHOICE,
+                                                    List.of(
+                                                            new QuestionBody.ChoiceOption("c3", "<p>Đúng</p>", true),
+                                                            new QuestionBody.ChoiceOption("c4", "<p>Sai</p>", false)),
+                                                    true),
+                                            "<p>Lời giải trắc nghiệm 2</p>",
                                             null,
                                             null,
                                             null,
@@ -479,13 +482,32 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
                     "AT4-REV-SET-" + UUID.randomUUID().toString().substring(0, 8));
             UUID setQId = createAndReady(adminId, setReq, createdQuestions);
 
+            // UNI-3111 bans creating new QUESTION_SET with ESSAY children; attach a standalone ESSAY
+            // snapshot on the attempt item to exercise legacy mixed QUESTION_SET review behavior.
+            SaveQuestionRequest essayReq = new SaveQuestionRequest(
+                    QuestionType.ESSAY,
+                    "TOAN",
+                    "G12",
+                    "TH",
+                    null,
+                    null,
+                    List.of(),
+                    List.of(),
+                    "<p>Câu con tự luận</p>",
+                    "<p>Lời giải tự luận</p>",
+                    List.of(),
+                    List.of(),
+                    new QuestionBody.EssayBody(
+                            QuestionType.ESSAY, "<p>Hướng dẫn chấm</p>", List.of(), null, 50),
+                    "AT4-REV-ESSAY-" + UUID.randomUUID().toString().substring(0, 8));
+            UUID essayChildQId = createAndReady(adminId, essayReq, createdQuestions);
+
             List<UUID> childIds = jdbc.queryForList(
                     "SELECT id FROM questionbank.question WHERE parent_id = ? ORDER BY position",
                     UUID.class,
                     setQId);
             assertThat(childIds).hasSize(2);
             UUID mcChildQId = childIds.get(0);
-            UUID essayChildQId = childIds.get(1);
 
             UUID examId = AttemptTestFixtures.dsExamId(jdbc, "DS-HSA-PART-MATH-MINI");
             var serving = publishedExamPort.findServing(examId).orElseThrow();
@@ -606,7 +628,6 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
                 "NB",
                 null,
                 null,
-                null,
                 List.of(),
                 List.of(),
                 "<p>Đề bài có file đính kèm</p>",
@@ -629,7 +650,6 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
                 "TOAN",
                 "G12",
                 "TH",
-                null,
                 null,
                 null,
                 List.of(),
