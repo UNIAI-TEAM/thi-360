@@ -1,5 +1,5 @@
 {
-  "analysisRunId" : "01a25c9d-b0cb-77b0-8c3a-890bdb50ef11",
+  "analysisRunId" : "01a25ca3-f273-7606-b11d-3ae29588eaad",
   "ruleVersion" : 1,
   "computedAt" : "2026-12-09T08:00:00Z",
   "rangeFrom" : "2026-09-10T17:00:00Z",
@@ -41,8 +41,8 @@
   "focusItems" : [ ],
   "strengthItems" : [ ],
   "progress" : [ {
-    "attemptId" : "6481cf94-8943-4a42-a8b0-eb01b936aed3",
-    "examId" : "780ce6c0-cf6f-4bbb-8961-35f49cdfac9d",
+    "attemptId" : "79d36fdf-2868-48c7-8678-3099fef40dfb",
+    "examId" : "e3428a73-84bd-44dc-9b20-86ddd47cf8c6",
     "examName" : "HSA toàn bài · Đề số 01",
     "attemptScope" : "FULL",
     "finishedAt" : "2026-12-09T07:00:00Z",
@@ -61,8 +61,8 @@
     "topicMilestones" : [ ]
   } ],
   "fullExamScores" : [ {
-    "attemptId" : "6481cf94-8943-4a42-a8b0-eb01b936aed3",
-    "examId" : "780ce6c0-cf6f-4bbb-8961-35f49cdfac9d",
+    "attemptId" : "79d36fdf-2868-48c7-8678-3099fef40dfb",
+    "examId" : "e3428a73-84bd-44dc-9b20-86ddd47cf8c6",
     "examName" : "HSA toàn bài · Đề số 01",
     "finishedAt" : "2026-12-09T07:00:00Z",
     "displayScore" : 5.0,
@@ -100,7 +100,7 @@
       "wilsonUpper" : null
     },
     "strands" : [ {
-      "strandKey" : "a542fab5-0669-42ba-84ac-8978d26922a2",
+      "strandKey" : "00000000-0000-7000-8300-000000000101",
       "name" : "Đại số",
       "source" : "CHAPTER",
       "sampleCount" : 5,
@@ -139,7 +139,7 @@
       "wilsonUpper" : null
     },
     "strands" : [ {
-      "strandKey" : "de06d698-e638-4d7f-b543-69c985160b6a",
+      "strandKey" : "00000000-0000-7000-8300-000000000401",
       "name" : "Đọc hiểu",
       "source" : "CHAPTER",
       "sampleCount" : 5,

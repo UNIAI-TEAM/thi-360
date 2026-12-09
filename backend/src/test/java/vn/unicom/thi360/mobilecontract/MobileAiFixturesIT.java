@@ -133,6 +133,7 @@ public class MobileAiFixturesIT extends AbstractIntegrationTest {
     private MobileContractSchema mobileSchema;
     private final List<UUID> extraOrders = new ArrayList<>();
     private final List<UUID> extraEntitlements = new ArrayList<>();
+    private final List<UUID> extraCatalogNodes = new ArrayList<>();
 
     @BeforeEach
     void setUp() throws Exception {
@@ -169,6 +170,10 @@ public class MobileAiFixturesIT extends AbstractIntegrationTest {
         if (commDb != null) {
             commDb.cleanup();
         }
+        for (int i = extraCatalogNodes.size() - 1; i >= 0; i--) {
+            jdbc.update("DELETE FROM catalog.catalog_item WHERE id = ?", extraCatalogNodes.get(i));
+        }
+        extraCatalogNodes.clear();
         if (expSupport != null) {
             expSupport.cleanup();
         }
@@ -402,12 +407,12 @@ public class MobileAiFixturesIT extends AbstractIntegrationTest {
                 ANALYSIS_DYNAMIC_FIELDS);
 
         UUID d08Student = analysis.createStudent("pa-mob-d08");
-        KnowledgeChain csc = analysis.insertKnowledgeChain("CSC", "Đại số", "Cấp số cộng", "Tìm số hạng tổng quát");
-        KnowledgeChain hamSo = analysis.insertKnowledgeChain("HS", "Giải tích", "Hàm số", "Đọc đồ thị hàm số");
-        KnowledgeChain hinhHoc = analysis.insertKnowledgeChain("HH", "Hình học", "Hình học không gian", "Khoảng cách");
-        KnowledgeChain docHieu = analysis.insertKnowledgeChain("DH", "Đọc hiểu", "Đọc hiểu văn bản", "Ngữ nghĩa từ ngữ");
-        KnowledgeChain nghiLuan = analysis.insertKnowledgeChain("NL", "Nghị luận", "Nghị luận xã hội", "Luận điểm");
-        KnowledgeChain vanHoc = analysis.insertKnowledgeChain("VH", "Văn học", "Tác phẩm văn học", "Nghệ thuật");
+        KnowledgeChain csc = insertFixedKnowledgeChain(1, "CSC", "Đại số", "Cấp số cộng", "Tìm số hạng tổng quát");
+        KnowledgeChain hamSo = insertFixedKnowledgeChain(2, "HS", "Giải tích", "Hàm số", "Đọc đồ thị hàm số");
+        KnowledgeChain hinhHoc = insertFixedKnowledgeChain(3, "HH", "Hình học", "Hình học không gian", "Khoảng cách");
+        KnowledgeChain docHieu = insertFixedKnowledgeChain(4, "DH", "Đọc hiểu", "Đọc hiểu văn bản", "Ngữ nghĩa từ ngữ");
+        KnowledgeChain nghiLuan = insertFixedKnowledgeChain(5, "NL", "Nghị luận", "Nghị luận xã hội", "Luận điểm");
+        KnowledgeChain vanHoc = insertFixedKnowledgeChain(6, "VH", "Văn học", "Tác phẩm văn học", "Nghệ thuật");
 
         UUID hsaFullExam = analysis.insertPublishedExamVersion(
                 AnalysisFixtures.HSA_KIND_ID, "HSA", "FULL", null, "HSA toàn bài · Đề số 01", Map.of());
@@ -756,6 +761,47 @@ public class MobileAiFixturesIT extends AbstractIntegrationTest {
         for (int i = 0; i < blank; i++) {
             target.add(ItemSpec.simple(UUID.randomUUID(), subjectId, ItemOutcome.BLANK, null, List.of(leafId)));
         }
+    }
+
+    private KnowledgeChain insertFixedKnowledgeChain(
+            int seq, String tag, String chapterName, String topicName, String leafName) {
+        UUID chId = UUID.fromString(String.format("00000000-0000-7000-8300-000000000%d01", seq));
+        UUID topicId = UUID.fromString(String.format("00000000-0000-7000-8300-000000000%d02", seq));
+        UUID leafId = UUID.fromString(String.format("00000000-0000-7000-8300-000000000%d03", seq));
+        insertFixedKnowledgeNode(chId, null, (short) 1, "CH-" + tag, chapterName, "/" + chId + "/");
+        insertFixedKnowledgeNode(topicId, chId, (short) 2, "BAI-" + tag, topicName, "/" + chId + "/" + topicId + "/");
+        insertFixedKnowledgeNode(
+                leafId, topicId, (short) 3, "LA-" + tag, leafName, "/" + chId + "/" + topicId + "/" + leafId + "/");
+        return new KnowledgeChain(chId, topicId, leafId);
+    }
+
+    private void insertFixedKnowledgeNode(
+            UUID id, UUID parentId, short depth, String code, String name, String path) {
+        jdbc.update("DELETE FROM catalog.catalog_item WHERE id = ?", id);
+        Integer maxVal = jdbc.queryForObject(
+                "SELECT COALESCE(MAX(value), 0) FROM catalog.catalog_item WHERE group_id = ?",
+                Integer.class,
+                AnalysisFixtures.KNOWLEDGE_GROUP_ID);
+        int value = (maxVal == null ? 0 : maxVal) + 1;
+        jdbc.update(
+                """
+                INSERT INTO catalog.catalog_item (
+                    id, group_id, code, code_normalized, value, name_vi, name_en,
+                    display_order, status, is_system, parent_id, depth, path
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, false, ?, ?, ?)
+                """,
+                id,
+                AnalysisFixtures.KNOWLEDGE_GROUP_ID,
+                code,
+                code.toLowerCase(Locale.ROOT),
+                value,
+                name,
+                name,
+                parentId,
+                depth,
+                path);
+        extraCatalogNodes.add(id);
     }
 
     private void grantPurchase(UUID userId, UUID examId, int attempts) {
