@@ -96,3 +96,85 @@ it("keeps the open case and its reply draft when a background read fails",async(
   expect(await screen.findByText("Không tải được dữ liệu.",{exact:false})).toBeVisible();
   expect(within(screen.getByRole("dialog")).getByRole("textbox")).toHaveValue("typed draft");
 });
+
+it("opens the AI source drawer for an IOS AI feedback ticket with stem, options, outcome and AI content",async()=>{
+  const outputId="20000000-0000-4000-8000-000000001101";
+  const questionId="20000000-0000-4000-8000-000000000104";
+  operator.permissions=["SUPPORT.VIEW"];
+  vi.spyOn(api,"getSupportDeskTicket").mockResolvedValue({
+    version:2,ownerId:"student-ios",queueId:"team",channel:"IOS",
+    destination:{kind:"AI_OUTPUT",key:outputId},
+    ticket:{ticketId:id,category:"AI",state:"IN_PROGRESS",receivedAt:"2026-12-09T01:15:00Z"},
+  });
+  vi.spyOn(api,"listSupportDeskMessages").mockResolvedValue({publicMessages:[],internalNotes:[],nextCursor:undefined});
+  const readAi=vi.spyOn(api,"getSupportDeskAiSource").mockResolvedValue({
+    outputId,feature:"EXPLANATION",locale:"vi",schemaVersion:1,promptVersion:1,
+    createdAt:"2026-12-09T01:10:00Z",publishedAt:"2026-12-09T01:10:05Z",
+    content:{
+      outcome:"WRONG",
+      whyCorrect:"Từ \\(u_1\\) đến \\(u_5\\) có bốn khoảng cách. Đáp án B bằng 14.",
+      whyChosenWrong:"17 là \\(u_6\\). <script>alert(1)</script> https://example.com",
+      parts:[],
+      contentConflict:{present:false,description:"   "},
+    },
+    question:{
+      questionId,versionNo:3,questionCode:"HSA-Q104",
+      stem:"Dãy số có \\(u_1 = 2\\), công sai d = 3. Số hạng thứ năm bằng bao nhiêu?",
+      outcome:"WRONG",learnerAnswer:"C",correctAnswer:"B",
+      options:[
+        {label:"A",text:"11",correct:false,chosen:false},
+        {label:"B",text:"14",correct:true,chosen:false},
+        {label:"C",text:"17",correct:false,chosen:true},
+        {label:"D",text:"20",correct:false,chosen:false},
+      ],
+    },
+  });
+
+  renderWithProviders(<Detail id={id}/>);
+  expect(await screen.findByText("IOS")).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"Mở nguồn"}));
+  const drawer=await screen.findByRole("dialog");
+  expect(readAi).toHaveBeenCalledWith(expect.anything(),id);
+  expect(within(drawer).getByText("Nguồn nội dung AI")).toBeVisible();
+  expect(await within(drawer).findByText("HSA-Q104")).toBeVisible();
+  expect(within(drawer).getByText("Số hạng thứ năm bằng bao nhiêu?",{exact:false})).toBeVisible();
+  expect(within(drawer).getByText("Đáp án đúng",{selector:"span"})).toBeVisible();
+  expect(within(drawer).getByText("Học viên chọn",{selector:"span"})).toBeVisible();
+  expect(within(drawer).getAllByText("Sai").length).toBeGreaterThanOrEqual(2);
+  expect(within(drawer).getByText("Vì sao đáp án đúng")).toBeVisible();
+  expect(within(drawer).getByText("Phương án đã chọn sai ở đâu")).toBeVisible();
+  expect(within(drawer).getByText("Phát hiện xung đột")).toBeVisible();
+  expect(within(drawer).queryByText("Chi tiết từng ý")).toBeNull();
+  expect(within(drawer).queryByText("Mô tả")).toBeNull();
+  expect(within(drawer).queryByText("whyChosenWrong")).toBeNull();
+  expect(within(drawer).getByText("Đáp án B bằng 14.",{exact:false})).toBeVisible();
+  expect(drawer.querySelector("script")).toBeNull();
+  expect(drawer.querySelector("a")).toBeNull();
+});
+
+it("covers loading, error with retry, and empty states inside the AI source drawer",async()=>{
+  const outputId="20000000-0000-4000-8000-000000001102";
+  operator.permissions=["SUPPORT.VIEW"];
+  vi.spyOn(api,"getSupportDeskTicket").mockResolvedValue({
+    version:2,ownerId:"student-ios",queueId:"team",channel:"IOS",
+    destination:{kind:"AI_OUTPUT",key:outputId},
+    ticket:{ticketId:id,category:"AI",state:"IN_PROGRESS",receivedAt:"2026-12-09T01:15:00Z"},
+  });
+  vi.spyOn(api,"listSupportDeskMessages").mockResolvedValue({publicMessages:[],internalNotes:[],nextCursor:undefined});
+  let rejectPending!: (error: unknown) => void;
+  const readAi=vi.spyOn(api,"getSupportDeskAiSource")
+    .mockImplementationOnce(()=>new Promise((_,reject)=>{rejectPending=reject;}))
+    .mockResolvedValueOnce({outputId,feature:"EXPLANATION",locale:"vi",content:{}});
+
+  renderWithProviders(<Detail id={id}/>);
+  fireEvent.click(await screen.findByRole("button",{name:"Mở nguồn"}));
+  const drawer=await screen.findByRole("dialog");
+  expect(within(drawer).getByRole("status")).toHaveAttribute("aria-busy","true");
+
+  rejectPending(new api.DeskHttpError(500));
+  expect(await within(drawer).findByText("Không tải được nguồn AI")).toBeVisible();
+
+  fireEvent.click(within(drawer).getByRole("button",{name:"Tải lại"}));
+  expect(await within(drawer).findByText("Chưa có nội dung nguồn AI")).toBeVisible();
+  expect(readAi).toHaveBeenCalledTimes(2);
+});

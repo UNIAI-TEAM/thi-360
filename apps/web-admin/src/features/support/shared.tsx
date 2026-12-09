@@ -1,21 +1,136 @@
 "use client";
-import {useTranslations} from "next-intl";
-import {DeskHttpError} from "@thi360/api-client";
-import {Button} from "@thi360/ui";
-import {useRef} from "react";
-import {useSession} from "@/features/session/session-provider";
-import {createBrowserApiClient} from "@/lib/api/client";
+import { useTranslations } from "next-intl";
+import { DeskHttpError, type components } from "@thi360/api-client";
+import { Button, StatusPage } from "@thi360/ui";
+import { SearchX } from "lucide-react";
+import Link from "next/link";
+import { useRef } from "react";
+import { ForbiddenView } from "@/features/session/forbidden-view";
+import { useSession } from "@/features/session/session-provider";
+import { useInsideShellMain } from "@/features/shell/shell-main";
+import { createBrowserApiClient } from "@/lib/api/client";
 
-export function useDesk(){const session=useSession(), store=useRef<ReturnType<typeof createBrowserApiClient>|null>(null);
-  const client=()=>store.current??=createBrowserApiClient();
-  const user=session.status==="ready"&&session.session.permissions.includes("SUPPORT.VIEW")?session.session:null;
-  const t=useTranslations("desk");
-  return {client,user,loading:session.status==="loading",t};
+export type DeskCategory = components["schemas"]["DeskTicketView"]["category"];
+export type DeskChannel = NonNullable<components["schemas"]["DeskTicket"]["channel"]>;
+export type DeskSource =
+  | { kind: "ORDER"; key: string }
+  | { kind: "ATTEMPT"; key: string }
+  | { kind: "AI_OUTPUT"; outputId: string };
+
+export function resolveDeskSource(
+  destination?: { kind: "ORDER" | "ATTEMPT" | "AI_OUTPUT"; key: string } | null,
+): DeskSource | null {
+  if (!destination?.key) return null;
+  if (destination.kind === "AI_OUTPUT") {
+    return { kind: "AI_OUTPUT", outputId: destination.key };
+  }
+  return { kind: destination.kind, key: destination.key };
 }
-export type Desk=ReturnType<typeof useDesk>;
-export const scopeOptions={retry:false,refetchInterval:4000,refetchOnWindowFocus:"always" as const,gcTime:0};
-export function denied(error:unknown){return error instanceof DeskHttpError && [401,403,404].includes(error.status);}
-export function Notice({desk,error,reload}:{desk:Desk;error?:unknown;reload?:()=>void}){
-  const {t,user,loading}=desk;
-  return <div role={error?"alert":"status"}>{loading?t("loading"):!user||denied(error)?t("denied"):error?t("error"):t("loading")} {error&&reload?<Button onClick={reload}>{t("retry")}</Button>:null}</div>;
+
+export function useDesk() {
+  const session = useSession();
+  const store = useRef<ReturnType<typeof createBrowserApiClient> | null>(null);
+  const client = () => (store.current ??= createBrowserApiClient());
+  const user =
+    session.status === "ready" && session.session.permissions.includes("SUPPORT.VIEW")
+      ? session.session
+      : null;
+  const t = useTranslations("desk");
+  const tQuestion = useTranslations("support.question");
+  return { client, user, loading: session.status === "loading", t, tQuestion };
+}
+
+export type Desk = ReturnType<typeof useDesk>;
+
+export const scopeOptions = {
+  retry: false,
+  refetchInterval: 4000,
+  refetchOnWindowFocus: "always" as const,
+  gcTime: 0,
+};
+
+export function deskErrorStatus(error: unknown): number | null {
+  return error instanceof DeskHttpError ? error.status : null;
+}
+
+export function denied(error: unknown) {
+  const status = deskErrorStatus(error);
+  return status === 401 || status === 403 || status === 404;
+}
+
+export function categoryLabel(category: DeskCategory | undefined, desk: Desk): string {
+  if (!category) return desk.t("unknown");
+  if (category === "QUESTION") return desk.tQuestion("category");
+  return desk.t(category);
+}
+
+export function channelLabel(channel: DeskChannel, desk: Desk): string {
+  return desk.tQuestion(`channels.${channel}`);
+}
+
+export function DeskNotFoundView({ backHref, backLabel }: { backHref: string; backLabel: string }) {
+  const tNotFound = useTranslations("notFound");
+  const insideShell = useInsideShellMain();
+  return (
+    <StatusPage
+      embedded={insideShell}
+      icon={SearchX}
+      eyebrow={tNotFound("eyebrow")}
+      title={tNotFound("title")}
+      description={tNotFound("description")}
+      actions={
+        <Button asChild size="lg">
+          <Link href={backHref}>{backLabel}</Link>
+        </Button>
+      }
+    />
+  );
+}
+
+export function DeskDetailError({
+  desk,
+  error,
+  backHref,
+  reload,
+}: {
+  desk: Desk;
+  error?: unknown;
+  backHref: string;
+  reload?: () => void;
+}) {
+  if (desk.loading) {
+    return <Notice desk={desk} />;
+  }
+  const status = deskErrorStatus(error);
+  if (status === 404) {
+    return <DeskNotFoundView backHref={backHref} backLabel={desk.t("back")} />;
+  }
+  if (!desk.user || status === 403) {
+    return <ForbiddenView />;
+  }
+  return <Notice desk={desk} error={error} reload={reload} />;
+}
+
+export function Notice({
+  desk,
+  error,
+  reload,
+}: {
+  desk: Desk;
+  error?: unknown;
+  reload?: () => void;
+}) {
+  const { t, user, loading } = desk;
+  return (
+    <div role={error ? "alert" : "status"}>
+      {loading
+        ? t("loading")
+        : !user || denied(error)
+          ? t("denied")
+          : error
+            ? t("error")
+            : t("loading")}{" "}
+      {error && reload ? <Button onClick={reload}>{t("retry")}</Button> : null}
+    </div>
+  );
 }

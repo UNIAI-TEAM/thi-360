@@ -11145,5 +11145,84 @@
       "SYSTEM_SETTING": "System setting",
       "TICKET": "Support ticket"
     }
+  },
+  "support": {
+    "question": {
+      "category": "Question issue",
+      "noOwner": "—",
+      "channels": {
+        "SYSTEM": "SYSTEM",
+        "WEB": "WEB",
+        "ANDROID": "ANDROID",
+        "IOS": "IOS"
+      },
+      "conflictHeading": "Question issue details",
+      "questionId": "Question ID",
+      "versionNo": "Question version",
+      "versionValue": "Version {version}",
+      "versionShort": "v{version}",
+      "reportsLabel": "Report count",
+      "reportCount": "{count, plural, one {# report} other {# reports}}",
+      "descriptionLabel": "AI description",
+      "openAiOutput": "Open AI output",
+      "openSource": "Open source",
+      "drawer": {
+        "aiOutputTitle": "Published AI output",
+        "sourceTitle": "AI source",
+        "outputId": "AI output ID",
+        "publishedAt": "Published at",
+        "loading": "Loading AI source…",
+        "emptyTitle": "No AI source content",
+        "emptyDescription": "This AI output has no content or question context to display.",
+        "errorTitle": "Could not load AI source",
+        "errorDescription": "Something went wrong while loading the published AI output. Please try again.",
+        "notFoundTitle": "AI source not found",
+        "notFoundDescription": "The published AI output does not exist or this ticket is no longer in your assigned queues.",
+        "forbiddenTitle": "Access denied to AI source",
+        "forbiddenDescription": "Your account does not have permission to view this ticket source.",
+        "questionSection": "Question and grading result",
+        "aiContentSection": "AI content",
+        "outcome": "Result",
+        "learnerAnswer": "Student answer",
+        "correctAnswer": "Correct answer",
+        "correctBadge": "Correct answer",
+        "chosenBadge": "Student choice",
+        "close": "Close",
+        "features": {
+          "EXPLANATION": "Question explanation",
+          "STRENGTH_WEAKNESS": "Practice commentary"
+        },
+        "fields": {
+          "outcome": "Result",
+          "summary": "Summary",
+          "whyCorrect": "Why the answer is correct",
+          "whyChosenWrong": "Why the chosen option is wrong",
+          "parts": "Part breakdown",
+          "label": "Part",
+          "status": "Status",
+          "note": "Explanation",
+          "basis": "Basis",
+          "howToStart": "How to start",
+          "howToSolve": "How to solve",
+          "keyTakeaway": "Key takeaway",
+          "contentConflict": "Content conflict",
+          "present": "Conflict detected",
+          "description": "Description",
+          "overview": "Overview",
+          "priorities": "Study priorities",
+          "strengths": "Strengths",
+          "weaknesses": "Areas to improve",
+          "focus": "Focus",
+          "evidence": "Evidence",
+          "observation": "Observation",
+          "whyPriority": "Why prioritize",
+          "nextAction": "Next action",
+          "selfCheck": "Self-check",
+          "nextSteps": "Next steps"
+        },
+        "booleanYes": "Yes",
+        "booleanNo": "No"
+      }
+    }
   }
 }

@@ -11145,5 +11145,84 @@
       "SYSTEM_SETTING": "Cấu hình hệ thống",
       "TICKET": "Phiếu hỗ trợ"
     }
+  },
+  "support": {
+    "question": {
+      "category": "Lỗi câu hỏi",
+      "noOwner": "—",
+      "channels": {
+        "SYSTEM": "SYSTEM",
+        "WEB": "WEB",
+        "ANDROID": "ANDROID",
+        "IOS": "IOS"
+      },
+      "conflictHeading": "Thông tin lỗi câu hỏi",
+      "questionId": "Mã câu hỏi",
+      "versionNo": "Phiên bản câu hỏi",
+      "versionValue": "Phiên bản {version}",
+      "versionShort": "v{version}",
+      "reportsLabel": "Số lần báo",
+      "reportCount": "{count, number} lần báo",
+      "descriptionLabel": "Mô tả từ AI",
+      "openAiOutput": "Mở bản AI",
+      "openSource": "Mở nguồn",
+      "drawer": {
+        "aiOutputTitle": "Bản AI đã công bố",
+        "sourceTitle": "Nguồn nội dung AI",
+        "outputId": "Mã bản AI",
+        "publishedAt": "Công bố lúc",
+        "loading": "Đang tải nguồn AI…",
+        "emptyTitle": "Chưa có nội dung nguồn AI",
+        "emptyDescription": "Bản AI này không có nội dung hoặc ngữ cảnh câu hỏi để hiển thị.",
+        "errorTitle": "Không tải được nguồn AI",
+        "errorDescription": "Đã xảy ra lỗi khi đọc bản AI đã công bố. Hãy thử tải lại.",
+        "notFoundTitle": "Không tìm thấy nguồn AI",
+        "notFoundDescription": "Bản AI đã công bố không tồn tại hoặc phiếu không còn thuộc hàng xử lý của bạn.",
+        "forbiddenTitle": "Không có quyền xem nguồn AI",
+        "forbiddenDescription": "Tài khoản của bạn không có quyền xem nguồn của phiếu này.",
+        "questionSection": "Câu hỏi và kết quả",
+        "aiContentSection": "Nội dung AI",
+        "outcome": "Kết quả",
+        "learnerAnswer": "Câu trả lời của học viên",
+        "correctAnswer": "Đáp án đúng",
+        "correctBadge": "Đáp án đúng",
+        "chosenBadge": "Học viên chọn",
+        "close": "Đóng",
+        "features": {
+          "EXPLANATION": "Giải thích câu",
+          "STRENGTH_WEAKNESS": "Nhận xét phân tích"
+        },
+        "fields": {
+          "outcome": "Kết quả",
+          "summary": "Tóm tắt",
+          "whyCorrect": "Vì sao đáp án đúng",
+          "whyChosenWrong": "Phương án đã chọn sai ở đâu",
+          "parts": "Chi tiết từng ý",
+          "label": "Ý",
+          "status": "Trạng thái",
+          "note": "Giải thích",
+          "basis": "Căn cứ",
+          "howToStart": "Cách bắt đầu",
+          "howToSolve": "Hướng giải",
+          "keyTakeaway": "Điểm cần nhớ",
+          "contentConflict": "Xung đột nội dung",
+          "present": "Phát hiện xung đột",
+          "description": "Mô tả",
+          "overview": "Tổng quan",
+          "priorities": "Ưu tiên ôn tập",
+          "strengths": "Điểm mạnh",
+          "weaknesses": "Điểm cần củng cố",
+          "focus": "Trọng tâm",
+          "evidence": "Bằng chứng",
+          "observation": "Nhận xét",
+          "whyPriority": "Vì sao ưu tiên",
+          "nextAction": "Việc làm ngay",
+          "selfCheck": "Tự kiểm tra",
+          "nextSteps": "Bước tiếp theo"
+        },
+        "booleanYes": "Có",
+        "booleanNo": "Không"
+      }
+    }
   }
 }
