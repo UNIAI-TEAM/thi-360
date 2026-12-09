@@ -4445,6 +4445,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/practice-analysis/commentary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Đọc trạng thái và bản nhận xét AI hiện tại cho phạm vi phân tích (không tạo tác vụ) */
+        get: operations["getCommentary"];
+        put?: never;
+        /** Yêu cầu tạo hoặc cập nhật nhận xét AI cho phạm vi phân tích */
+        post: operations["requestCommentary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/price-quote": {
         parameters: {
             query?: never;
@@ -7724,6 +7742,36 @@ export interface components {
              * @description Số thứ tự phiên bản
              */
             versionNo: number;
+        };
+        CommentaryBlockState: {
+            /** @enum {string} */
+            failure?: "TIMEOUT" | "PROVIDER_UNAVAILABLE" | "INVALID_RESULT" | "SOURCE_UNAVAILABLE";
+            /** @enum {string} */
+            kind?: "Hidden" | "Creatable" | "Generating" | "Failed" | "Ready" | "Outdated" | "Paused" | "NoBenefit" | "MediaUnsupported" | "NotEnoughData";
+            output?: components["schemas"]["CommentaryOutputDto"];
+            previous?: components["schemas"]["CommentaryOutputDto"];
+            reasons?: string[];
+            /** @enum {string} */
+            refresh?: "CREATE" | "NONE";
+        };
+        CommentaryOutput: {
+            notEnoughData?: components["schemas"]["NotEnoughDataNote"];
+            priorities?: components["schemas"]["PriorityItem"][];
+            strengths?: components["schemas"]["StrengthItem"][];
+            summary?: string;
+        };
+        CommentaryOutputDto: {
+            content?: components["schemas"]["CommentaryOutput"];
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: uuid */
+            id?: string;
+            underReview?: boolean;
+        };
+        CommentaryResponse: {
+            fingerprint?: string;
+            locale?: string;
+            state?: components["schemas"]["CommentaryBlockState"];
         };
         /** @description Yêu cầu cấp bù 1 lượt cho lượt thi đã đánh dấu lỗi hệ thống (LT §12, F18) */
         CompensateAttemptRequest: {
@@ -11020,6 +11068,10 @@ export interface components {
             queueId: string;
             title: string;
         };
+        NotEnoughDataNote: {
+            recommendedNextStep?: string;
+            whatIsMissing?: string;
+        };
         ObservedSample: {
             /** Format: int64 */
             attempts?: number;
@@ -12693,6 +12745,17 @@ export interface components {
             maxDiscountVnd?: number;
             name: string;
         };
+        PriorityItem: {
+            evidence?: string;
+            focus?: string;
+            nextAction?: string;
+            observation?: string;
+            selfCheck?: string;
+            /** Format: uuid */
+            targetId?: string;
+            targetKind?: string;
+            whyPriority?: string;
+        };
         /** @description Mã và tên của sản phẩm đã ngừng bán */
         Product: {
             code: string;
@@ -14237,6 +14300,14 @@ export interface components {
              * @description Số dòng đã ghi mới hoặc cập nhật
              */
             written: number;
+        };
+        StrengthItem: {
+            evidence?: string;
+            focus?: string;
+            keepUpAction?: string;
+            /** Format: uuid */
+            targetId?: string;
+            targetKind?: string;
         };
         /** @description Mã tổ hợp đang hiệu lực từ Global List */
         StructureCombination: {
@@ -55926,6 +55997,270 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getCommentary: {
+        parameters: {
+            query: {
+                kind: string;
+                subjectItemId?: string;
+                range?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trạng thái khối nhận xét AI và dấu vân dữ liệu hiện tại */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommentaryResponse"];
+                };
+            };
+            /** @description Tham số phạm vi không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Chưa đăng nhập */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    requestCommentary: {
+        parameters: {
+            query: {
+                kind: string;
+                subjectItemId?: string;
+                range?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trạng thái khối nhận xét AI sau khi yêu cầu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommentaryResponse"];
+                };
+            };
+            /** @description Tham số phạm vi không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Chưa đăng nhập */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Không có quyền lợi đánh giá điểm mạnh, điểm yếu trong phạm vi */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Not Found */
