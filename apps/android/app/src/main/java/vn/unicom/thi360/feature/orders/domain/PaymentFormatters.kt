@@ -211,10 +211,9 @@ object HistoryReasonParser {
     }
 }
 
-data class BenefitsSnapshot(
+data class OrderBenefits(
     val aiExplanation: Boolean,
     val strengthWeakness: Boolean,
-    val practice: Boolean,
     val note: String? = null,
 )
 
@@ -248,24 +247,16 @@ object PaymentFormatters {
         return if (hours != null) "$channels ($hours)" else channels
     }
 
-    fun readBenefitsSnapshot(raw: Map<String, JsonElement>): BenefitsSnapshot {
+    fun readBenefitsSnapshot(raw: Map<String, JsonElement>): OrderBenefits {
         fun boolField(key: String): Boolean =
             (raw[key] as? JsonPrimitive)?.booleanOrNull == true
 
         val note = (raw["note"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
-        return BenefitsSnapshot(
+        return OrderBenefits(
             aiExplanation = boolField("aiExplanation"),
             strengthWeakness = boolField("strengthWeakness"),
-            practice = boolField("practice"),
             note = note,
         )
-    }
-
-    fun formatResultView(resultView: String, resources: Resources): String = when (resultView) {
-        "SCORE" -> resources.getString(R.string.payment_detail_resultViews_SCORE)
-        "SCORE_AND_ANSWERS" -> resources.getString(R.string.payment_detail_resultViews_SCORE_AND_ANSWERS)
-        "FULL_SOLUTION" -> resources.getString(R.string.payment_detail_resultViews_FULL_SOLUTION)
-        else -> resultView
     }
 
     fun formatStateName(rawState: String, resources: Resources): String = when (rawState) {

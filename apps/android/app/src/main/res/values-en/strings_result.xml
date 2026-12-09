@@ -4,7 +4,6 @@
     <string name="result_actions_pendingReviewNote">Essay questions can be reviewed once grading completes.</string>
     <string name="result_actions_reviewAutoGraded">Review auto-graded questions</string>
     <string name="result_actions_reviewFull">Review attempt</string>
-    <string name="result_actions_scoreOnlyNote">This exam includes score only and does not include attempt review.</string>
     <string name="result_actions_unavailableNote">Attempt review is not available in the current state.</string>
 
     <string name="result_attemptNo">Attempt %1$d</string>
@@ -187,10 +186,6 @@
     <string name="review_notFound_toHistory">Practice history</string>
     <string name="review_notFound_toHome">My exams</string>
 
-    <string name="review_notIncluded_backToResult">Back to result</string>
-    <string name="review_notIncluded_description">The exam package you purchased includes score only. You can still view your score on the result screen.</string>
-    <string name="review_notIncluded_title">This exam does not include attempt review</string>
-
     <string name="review_outcomes_BLANK">blank</string>
     <string name="review_outcomes_CORRECT">correct</string>
     <string name="review_outcomes_PARTIAL">partial</string>
@@ -201,7 +196,6 @@
     <string name="review_pendingBanner">This attempt still has essay questions pending manual grading. Only auto-graded questions are shown until grading completes.</string>
     <string name="review_questionLabel">Question %1$d</string>
     <string name="review_questionRangeLabel">Questions %1$d–%2$d</string>
-    <string name="review_scoreOnlyNotice">Solutions are not included in your purchased tier.</string>
 
     <string name="review_skippedPart_description">This section was skipped, so there are no questions to review. Section score: %1$s/%2$s.</string>
     <string name="review_skippedPart_descriptionNoScore">This section was skipped, so there are no questions to review.</string>

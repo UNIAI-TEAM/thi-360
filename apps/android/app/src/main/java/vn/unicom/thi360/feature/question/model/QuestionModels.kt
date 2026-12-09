@@ -203,20 +203,6 @@ enum class ItemOutcome {
 }
 
 @Immutable
-enum class ReviewLevel {
-    SCORE_ONLY,
-    SCORE_AND_ANSWERS,
-    FULL_SOLUTION,
-    ;
-
-    val showsAnswers: Boolean
-        get() = this != SCORE_ONLY
-
-    val showsSolution: Boolean
-        get() = this == FULL_SOLUTION
-}
-
-@Immutable
 data class PartReviewResult(
     val outcome: ItemOutcome,
     val earned: BigDecimal? = null,
@@ -270,7 +256,6 @@ data class ItemReview(
     val outcome: ItemOutcome?,
     val earned: BigDecimal?,
     val max: BigDecimal,
-    val level: ReviewLevel,
     val key: ItemReviewKey? = null,
     val detail: Map<String, PartReviewResult> = emptyMap(),
     val scoringMethod: TrueFalseScoringMethod? = null,
@@ -278,11 +263,8 @@ data class ItemReview(
     val essay: EssayReview? = null,
     val children: Map<String, ItemReview> = emptyMap(),
 ) {
-    val showsAnswers: Boolean
-        get() = level.showsAnswers
-
     val effectiveSolutionHtml: String?
-        get() = if (level.showsSolution && !solutionHtml.isNullOrBlank()) solutionHtml else null
+        get() = solutionHtml?.takeIf { it.isNotBlank() }
 
     fun childReview(childId: String): ItemReview {
         val direct = children[childId]
@@ -291,7 +273,6 @@ data class ItemReview(
             outcome = null,
             earned = null,
             max = BigDecimal.ONE,
-            level = level,
         )
     }
 }

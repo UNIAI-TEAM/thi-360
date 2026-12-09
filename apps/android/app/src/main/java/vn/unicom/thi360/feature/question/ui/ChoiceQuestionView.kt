@@ -164,7 +164,7 @@ private fun ChoiceOptionsList(
     }
     val review = (mode as? QuestionMode.Review)?.review
     val correctIds = (review?.key as? ItemReviewKey.Choice)?.correctOptionIds
-    val showAnswers = review != null && review.showsAnswers && !correctIds.isNullOrEmpty()
+    val showAnswers = review != null && !correctIds.isNullOrEmpty()
     val isAnswering = mode is QuestionMode.Answering
     val isLocked = mode is QuestionMode.Locked
 

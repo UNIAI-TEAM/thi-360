@@ -655,7 +655,7 @@ private fun ShortAnswerReviewBody(
     val locale = LocalAppLocale.current
     val shape = RoundedCornerShape(10.dp)
     val acceptedTexts = (review.key as? ItemReviewKey.ShortAnswer)?.acceptedTexts.orEmpty()
-    val showAnswers = review.showsAnswers && acceptedTexts.isNotEmpty()
+    val showAnswers = acceptedTexts.isNotEmpty()
     val notAnsweredLabel = stringResource(R.string.question_notAnswered)
 
     Column(

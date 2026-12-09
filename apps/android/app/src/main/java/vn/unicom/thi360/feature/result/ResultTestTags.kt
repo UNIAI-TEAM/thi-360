@@ -43,7 +43,6 @@ object ResultTestTags {
     const val REVIEW_BUTTON = "result_review_button"
     const val MY_EXAMS_BUTTON = "result_my_exams_button"
     const val HISTORY_BUTTON = "result_history_button"
-    const val SCORE_ONLY_NOTE = "result_score_only_note"
     const val PENDING_REVIEW_NOTE = "result_pending_review_note"
     const val UNAVAILABLE_NOTE = "result_unavailable_note"
 
