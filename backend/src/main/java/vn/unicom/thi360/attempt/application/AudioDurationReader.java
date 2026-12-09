@@ -1,10 +1,13 @@
 package vn.unicom.thi360.attempt.application;
 
 import java.io.ByteArrayInputStream;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import javazoom.jl.decoder.Bitstream;
@@ -12,6 +15,7 @@ import javazoom.jl.decoder.BitstreamException;
 import javazoom.jl.decoder.Header;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import vn.unicom.thi360.attempt.spi.AudioDurationPort;
 import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort;
 import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort.AssetContent;
 
@@ -20,12 +24,15 @@ import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort.AssetContent;
  * walking MPEG frames directly from raw bytes without PCM decoding or temp files (BS §17.2, §17.4).
  */
 @Service
-public class AudioDurationReader {
+public class AudioDurationReader implements AudioDurationPort {
 
     private static final int ID3V2_HEADER_BYTES = 10;
     private static final int ID3V1_TAG_BYTES = 128;
     private static final int APE_FOOTER_BYTES = 32;
     private static final int LYRICS3_V1_MAX_BODY_BYTES = 5100;
+    private static final int RIFF_HEADER_BYTES = 12;
+    private static final int RIFF_CHUNK_HEADER_BYTES = 8;
+    private static final int WAV_FMT_MIN_BYTES = 16;
     private static final int[][] MPEG_BITRATES_KBPS = {
         // 0: MPEG1 Layer I
         {0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448},
@@ -86,6 +93,150 @@ public class AudioDurationReader {
                 durationMs,
                 Timestamp.from(clock.instant()));
         return durationMs;
+    }
+
+    @Override
+    public Duration read(byte[] content, String mime) {
+        if (content == null || content.length == 0) {
+            return Duration.UNREADABLE;
+        }
+        String normalized = normalizeMime(mime);
+        if (isWavMime(normalized)) {
+            return readWavDuration(content);
+        }
+        if (isMp3Mime(normalized)) {
+            return readMp3Duration(content);
+        }
+        if (normalized.isEmpty() || "application/octet-stream".equals(normalized)) {
+            if (isWavHeader(content)) {
+                return readWavDuration(content);
+            }
+            if (isMp3Header(content)) {
+                return readMp3Duration(content);
+            }
+        }
+        return Duration.UNREADABLE;
+    }
+
+    private static Duration readMp3Duration(byte[] content) {
+        try {
+            long durationMs = measureMp3DurationMs(content);
+            return new Duration(BigDecimal.valueOf(durationMs, 3), true);
+        } catch (AudioAssetInvalidException ex) {
+            return Duration.UNREADABLE;
+        }
+    }
+
+    private static Duration readWavDuration(byte[] bytes) {
+        if (bytes.length < RIFF_HEADER_BYTES || !isWavHeader(bytes)) {
+            return Duration.UNREADABLE;
+        }
+        long riffSize = readUint32LittleEndian(bytes, 4);
+        long riffEndLong = 8L + riffSize;
+        if (riffSize < 4L || riffEndLong > bytes.length) {
+            return Duration.UNREADABLE;
+        }
+        int riffEnd = (int) riffEndLong;
+        int offset = RIFF_HEADER_BYTES;
+        boolean hasFmt = false;
+        boolean hasData = false;
+        long byteRate = 0L;
+        long dataSize = 0L;
+
+        while (offset < riffEnd) {
+            if (riffEnd - offset < RIFF_CHUNK_HEADER_BYTES) {
+                return Duration.UNREADABLE;
+            }
+            long chunkSize = readUint32LittleEndian(bytes, offset + 4);
+            long dataStartLong = (long) offset + RIFF_CHUNK_HEADER_BYTES;
+            long dataEndLong = dataStartLong + chunkSize;
+            if (dataEndLong > riffEnd) {
+                return Duration.UNREADABLE;
+            }
+            int dataStart = (int) dataStartLong;
+            if (matchesAscii(bytes, offset, offset + 4, "fmt ")) {
+                if (hasFmt || chunkSize < WAV_FMT_MIN_BYTES) {
+                    return Duration.UNREADABLE;
+                }
+                int audioFormat = readUint16LittleEndian(bytes, dataStart);
+                int channels = readUint16LittleEndian(bytes, dataStart + 2);
+                long sampleRate = readUint32LittleEndian(bytes, dataStart + 4);
+                long fmtByteRate = readUint32LittleEndian(bytes, dataStart + 8);
+                int blockAlign = readUint16LittleEndian(bytes, dataStart + 12);
+                if (audioFormat == 0
+                        || channels <= 0
+                        || sampleRate <= 0L
+                        || fmtByteRate <= 0L
+                        || blockAlign <= 0) {
+                    return Duration.UNREADABLE;
+                }
+                byteRate = fmtByteRate;
+                hasFmt = true;
+            } else if (matchesAscii(bytes, offset, offset + 4, "data")) {
+                if (hasData) {
+                    return Duration.UNREADABLE;
+                }
+                dataSize = chunkSize;
+                hasData = true;
+            }
+            long pad = ((chunkSize & 1L) != 0L && dataEndLong < riffEnd) ? 1L : 0L;
+            offset = (int) (dataEndLong + pad);
+        }
+
+        if (!hasFmt || !hasData || byteRate <= 0L || dataSize <= 0L) {
+            return Duration.UNREADABLE;
+        }
+        BigDecimal seconds =
+                BigDecimal.valueOf(dataSize)
+                        .divide(BigDecimal.valueOf(byteRate), 3, RoundingMode.HALF_UP);
+        if (seconds.signum() <= 0) {
+            return Duration.UNREADABLE;
+        }
+        return new Duration(seconds, true);
+    }
+
+    private static String normalizeMime(String mime) {
+        if (mime == null) {
+            return "";
+        }
+        int semi = mime.indexOf(';');
+        String base = semi >= 0 ? mime.substring(0, semi) : mime;
+        return base.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean isMp3Mime(String normalizedMime) {
+        return "audio/mpeg".equals(normalizedMime)
+                || "audio/mp3".equals(normalizedMime)
+                || "audio/x-mp3".equals(normalizedMime)
+                || "audio/x-mpeg".equals(normalizedMime);
+    }
+
+    private static boolean isWavMime(String normalizedMime) {
+        return "audio/wav".equals(normalizedMime)
+                || "audio/x-wav".equals(normalizedMime)
+                || "audio/wave".equals(normalizedMime)
+                || "audio/vnd.wave".equals(normalizedMime);
+    }
+
+    private static boolean isWavHeader(byte[] bytes) {
+        return bytes.length >= RIFF_HEADER_BYTES
+                && matchesAscii(bytes, 0, bytes.length, "RIFF")
+                && matchesAscii(bytes, 8, bytes.length, "WAVE");
+    }
+
+    private static boolean isMp3Header(byte[] bytes) {
+        if (bytes.length >= 3 && matchesAscii(bytes, 0, bytes.length, "ID3")) {
+            return true;
+        }
+        int start = 0;
+        while (start < bytes.length && bytes[start] == 0) {
+            start++;
+        }
+        return isFrameSyncAt(bytes, start);
+    }
+
+    private static int readUint16LittleEndian(byte[] bytes, int offset) {
+        return (bytes[offset] & 0xFF) | ((bytes[offset + 1] & 0xFF) << 8);
     }
 
     /**
