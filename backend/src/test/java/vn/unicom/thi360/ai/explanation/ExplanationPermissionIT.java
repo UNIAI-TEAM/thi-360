@@ -263,4 +263,107 @@ class ExplanationPermissionIT extends AbstractIntegrationTest {
 
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM ai.task", Integer.class)).isZero();
     }
+
+    @Test
+    void unfinishedAttemptReturns409ReviewNotAvailableOnGetAndPostWithoutTaskOrProviderCall() throws Exception {
+        UUID student = fixtures.createStudent("aix-unfinished");
+        UUID q1 = insertSingleChoiceQuestion("AIX-UNFIN");
+
+        var attempt = fixtures.createAttempt(student, true, "IN_PROGRESS");
+        UUID item = fixtures.insertAttemptItem(
+                attempt,
+                null,
+                1,
+                1,
+                q1,
+                1,
+                QuestionType.SINGLE_CHOICE,
+                List.of("o1", "o2"),
+                true,
+                Map.of("type", "SINGLE_CHOICE", "optionId", "o1"),
+                null,
+                null);
+
+        mockMvc.perform(get("/api/v1/me/attempts/{id}/ai-explanations", attempt.attemptId())
+                        .with(fixtures.asStudent(student)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("REVIEW_NOT_AVAILABLE"));
+
+        mockMvc.perform(post("/api/v1/me/attempts/{attemptId}/ai-explanations/{itemId}", attempt.attemptId(), item)
+                        .with(fixtures.asStudent(student)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("REVIEW_NOT_AVAILABLE"));
+
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM ai.task", Integer.class)).isZero();
+        assertThat(worker.drainAll()).isZero();
+        assertThat(fakeProvider.requestCount()).isZero();
+    }
+
+    @Test
+    void faultFlagAttemptReturnsHiddenOnGetAndPostWithoutTaskOrProviderCall() throws Exception {
+        UUID student = fixtures.createStudent("aix-fault");
+        UUID q1 = insertSingleChoiceQuestion("AIX-FAULT");
+
+        var attempt = fixtures.createAttempt(student, true, "SCORED", "AUDIO_ASSET_INVALID");
+        UUID item1 = fixtures.insertAttemptItem(
+                attempt,
+                null,
+                1,
+                1,
+                q1,
+                1,
+                QuestionType.SINGLE_CHOICE,
+                List.of("o1", "o2"),
+                true,
+                Map.of("type", "SINGLE_CHOICE", "optionId", "o1"),
+                "WRONG",
+                Map.of("selectedOptionId", "o1"));
+        UUID item2 = fixtures.insertAttemptItem(
+                attempt,
+                null,
+                2,
+                2,
+                q1,
+                1,
+                QuestionType.SINGLE_CHOICE,
+                List.of("o1", "o2"),
+                true,
+                Map.of("type", "SINGLE_CHOICE", "optionId", "o2"),
+                "CORRECT",
+                Map.of("selectedOptionId", "o2"));
+
+        mockMvc.perform(get("/api/v1/me/attempts/{id}/ai-explanations", attempt.attemptId())
+                        .with(fixtures.asStudent(student)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[0].itemId").value(item1.toString()))
+                .andExpect(jsonPath("$.items[0].state.kind").value("Hidden"))
+                .andExpect(jsonPath("$.items[1].itemId").value(item2.toString()))
+                .andExpect(jsonPath("$.items[1].state.kind").value("Hidden"));
+
+        mockMvc.perform(post("/api/v1/me/attempts/{attemptId}/ai-explanations/{itemId}", attempt.attemptId(), item1)
+                        .with(fixtures.asStudent(student)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.kind").value("Hidden"));
+
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM ai.task", Integer.class)).isZero();
+        assertThat(worker.drainAll()).isZero();
+        assertThat(fakeProvider.requestCount()).isZero();
+    }
+
+    private UUID insertSingleChoiceQuestion(String codePrefix) {
+        return fixtures.insertQuestion(
+                codePrefix,
+                QuestionType.SINGLE_CHOICE,
+                null,
+                null,
+                1,
+                fixtures.singleChoiceSnapshot(
+                        "<p>Tính 2 + 2</p>",
+                        "<p>2 + 2 = 4</p>",
+                        List.of(
+                                Map.of("id", "o1", "content", "<p>3</p>", "correct", false),
+                                Map.of("id", "o2", "content", "<p>4</p>", "correct", true)),
+                        List.of()));
+    }
 }
