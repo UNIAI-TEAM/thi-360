@@ -199,7 +199,7 @@ export function makeOrderDetail(
     ],
     auditEvents: [],
     ...overrides,
-  } as unknown as AdminOrderDetailResponse;
+  };
 }
 
 export function makeReconciliationLatest(

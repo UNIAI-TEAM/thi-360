@@ -306,7 +306,7 @@ function AssignExamsBody({
       attemptsGranted: parsedAttempts,
       autoGrantNewMembers,
       ...(trimmedNote ? { note: trimmedNote } : {}),
-    } as unknown as AssignClassExamsRequest);
+    });
   }
 
   const selectionSummary =

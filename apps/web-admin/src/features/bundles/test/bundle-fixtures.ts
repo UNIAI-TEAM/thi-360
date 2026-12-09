@@ -185,7 +185,7 @@ export function makeBundleDetail(
     createdAt: "2026-11-21T01:00:00Z",
     updatedAt: "2026-11-21T02:12:00Z",
     ...overrides,
-  } as unknown as BundleDetailResponse;
+  };
 }
 
 let mockPathname = "/bundles";

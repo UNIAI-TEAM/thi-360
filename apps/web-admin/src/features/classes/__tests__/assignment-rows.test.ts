@@ -36,7 +36,7 @@ function makeItem(overrides: Partial<ClassExamAssignmentItem> = {}): ClassExamAs
     bundleCode: null,
     bundleName: null,
     ...overrides,
-  } as unknown as ClassExamAssignmentItem;
+  };
 }
 
 describe("groupClassExamAssignments (UNI-1785)", () => {

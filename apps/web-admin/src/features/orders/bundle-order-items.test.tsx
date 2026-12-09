@@ -130,7 +130,7 @@ describe("Bundle orders display in /orders and /orders/[code] (AC-9)", () => {
               optionCodes: [],
               benefits: {},
             },
-          ] as unknown as ReturnType<typeof makeOrderDetail>["items"],
+          ],
           grants: [
             makeGrant({
               grantId: "g-1",
@@ -206,7 +206,7 @@ describe("Bundle orders display in /orders and /orders/[code] (AC-9)", () => {
               optionCodes: [],
               benefits: {},
             },
-          ] as unknown as ReturnType<typeof makeOrderDetail>["items"],
+          ],
           grants: [
             makeGrant({
               grantId: "g-standalone-1",

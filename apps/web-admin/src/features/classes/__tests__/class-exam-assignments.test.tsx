@@ -65,7 +65,7 @@ const ASSIGNABLE_EXAMS: AssignableExamItem[] = [
     buildMode: "REVIEW",
     activeInClass: true,
   },
-] as unknown as AssignableExamItem[];
+];
 
 const ASSIGNABLE_BUNDLES: AssignableBundleItem[] = [
   {
@@ -97,7 +97,7 @@ const ASSIGNABLE_BUNDLES: AssignableBundleItem[] = [
     ],
     activeInClass: false,
   },
-] as unknown as AssignableBundleItem[];
+];
 
 const ACTIVE_ASSIGNMENT: ClassExamAssignmentItem = {
   id: "00000000-0000-4000-8000-000000000901",
@@ -123,7 +123,7 @@ const ACTIVE_ASSIGNMENT: ClassExamAssignmentItem = {
   totalAttemptsUsed: 1,
   totalAttemptsLeft: 5,
   totalAttemptsRevoked: 0,
-} as unknown as ClassExamAssignmentItem;
+};
 
 function makeDeps(overrides: Partial<ClassesApiDeps> = {}): Partial<ClassesApiDeps> {
   return {
