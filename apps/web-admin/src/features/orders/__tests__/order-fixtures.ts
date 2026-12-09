@@ -172,7 +172,6 @@ export function makeOrderDetail(
     amountDueVnd: 299000,
     attemptsGranted: 3,
     benefits: {},
-    resultView: "FULL",
     paymentMethod: "VNPAY",
     state: "FULFILLED",
     paymentStatus: "SUCCEEDED",
@@ -200,7 +199,7 @@ export function makeOrderDetail(
     ],
     auditEvents: [],
     ...overrides,
-  };
+  } as unknown as AdminOrderDetailResponse;
 }
 
 export function makeReconciliationLatest(

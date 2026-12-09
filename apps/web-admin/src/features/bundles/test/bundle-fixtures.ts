@@ -156,10 +156,8 @@ export function makeBundleDetail(
     benefits: {
       aiExplanation: true,
       strengthWeakness: true,
-      practice: false,
       note: "Áp dụng cho câu trắc nghiệm",
     },
-    resultView: "SCORE_AND_ANSWERS",
     status: "DRAFT",
     saleState: null,
     hasUnpublishedChanges: false,
@@ -187,7 +185,7 @@ export function makeBundleDetail(
     createdAt: "2026-11-21T01:00:00Z",
     updatedAt: "2026-11-21T02:12:00Z",
     ...overrides,
-  };
+  } as unknown as BundleDetailResponse;
 }
 
 let mockPathname = "/bundles";

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { integerOf } from "./format";
-import { BUNDLE_RESULT_VIEWS, type BundleDetailResponse, type BundleResultView, type CreateBundleRequest, type UpdateBundleRequest } from "./types";
+import type { BundleDetailResponse, CreateBundleRequest, UpdateBundleRequest } from "./types";
 
 export const BUNDLE_LIMITS = {
   code: 50,
@@ -27,9 +27,7 @@ export interface BundleFormValues {
   attemptsPerExam: string;
   benefitAiExplanation: boolean;
   benefitStrengthWeakness: boolean;
-  benefitPractice: boolean;
   benefitNote: string;
-  resultView: BundleResultView;
 }
 
 export interface BundleValidationMessages {
@@ -81,9 +79,7 @@ export function buildBundleFormSchema(messages: BundleValidationMessages) {
     }, messages.attemptsRange),
     benefitAiExplanation: z.boolean(),
     benefitStrengthWeakness: z.boolean(),
-    benefitPractice: z.boolean(),
     benefitNote: z.string().max(BUNDLE_LIMITS.benefitNote, messages.benefitNoteMax),
-    resultView: z.enum(BUNDLE_RESULT_VIEWS),
   });
 }
 
@@ -100,9 +96,7 @@ export function createInitialBundleFormValues(defaultExamKindItemId = ""): Bundl
     attemptsPerExam: "",
     benefitAiExplanation: false,
     benefitStrengthWeakness: false,
-    benefitPractice: false,
     benefitNote: "",
-    resultView: "SCORE_AND_ANSWERS",
   };
 }
 
@@ -121,9 +115,7 @@ export function detailToBundleFormValues(detail: BundleDetailResponse): BundleFo
     attemptsPerExam: detail.attemptsPerExam != null ? String(detail.attemptsPerExam) : "",
     benefitAiExplanation: detail.benefits.aiExplanation,
     benefitStrengthWeakness: detail.benefits.strengthWeakness,
-    benefitPractice: detail.benefits.practice,
     benefitNote: detail.benefits.note ?? "",
-    resultView: detail.resultView,
   };
 }
 
@@ -146,9 +138,7 @@ export function buildCreateBundleRequest(values: BundleFormValues): CreateBundle
     ...(attemptsPerExam !== null ? { attemptsPerExam } : {}),
     benefitAiExplanation: values.benefitAiExplanation,
     benefitStrengthWeakness: values.benefitStrengthWeakness,
-    benefitPractice: values.benefitPractice,
     ...(benefitNote ? { benefitNote } : {}),
-    resultView: values.resultView,
   };
 }
 
@@ -172,8 +162,6 @@ export function buildUpdateBundleRequest(
     ...(attemptsPerExam !== null ? { attemptsPerExam } : {}),
     benefitAiExplanation: values.benefitAiExplanation,
     benefitStrengthWeakness: values.benefitStrengthWeakness,
-    benefitPractice: values.benefitPractice,
     benefitNote: values.benefitNote.trim(),
-    resultView: values.resultView,
   };
 }

@@ -17,7 +17,6 @@ function makeItem(overrides: Partial<ClassExamAssignmentItem> = {}): ClassExamAs
     },
     scope: "SUBJECT",
     attemptsGranted: 1,
-    resultView: "FULL_SOLUTION",
     autoGrantNewMembers: true,
     status: "ACTIVE",
     note: null,
@@ -37,7 +36,7 @@ function makeItem(overrides: Partial<ClassExamAssignmentItem> = {}): ClassExamAs
     bundleCode: null,
     bundleName: null,
     ...overrides,
-  };
+  } as unknown as ClassExamAssignmentItem;
 }
 
 describe("groupClassExamAssignments (UNI-1785)", () => {

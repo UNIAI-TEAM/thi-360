@@ -324,7 +324,7 @@ function BoardContent({
               <FilterInput label={t("to")} type="date" required value={to} min={from} onChange={e=>setTo(e.target.value)}/>
               {(group==="COMMERCE"||group==="AI")&&<FilterSelect label={t(group==="AI"?"feature":"platform")}
                 value={dimension} onChange={setDimension} options={[{value:"",label:t("all")},
-                  ...(group==="AI"?["EXPLANATION","PRACTICE","STRENGTH_WEAKNESS"]:["WEB","APP","UNKNOWN"]).map(value=>({value,label:t(value)}))]}/>}
+                  ...(group==="AI"?["EXPLANATION","STRENGTH_WEAKNESS"]:["WEB","APP","UNKNOWN"]).map(value=>({value,label:t(value)}))]}/>}
               <FilterSelect label={t("level")} value={mode} onChange={v=>setMode(v as Mode)}
                 options={["totals",...(group==="COMMERCE"&&permissions.includes("ORDER.VIEW")?["cash"]:[]),
                   ...(group==="SUPPORT"&&permissions.includes("SUPPORT.VIEW")?["received","resolved"]:[])].map(value=>({value,label:t(value)}))}/>

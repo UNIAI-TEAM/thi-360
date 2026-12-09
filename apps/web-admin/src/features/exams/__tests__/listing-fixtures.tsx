@@ -1,5 +1,7 @@
 import type { components } from "@thi360/api-client";
 import { SessionProvider } from "@/features/session/session-provider";
+import en from "@/messages/en.json";
+import vi from "@/messages/vi.json";
 import { TEST_ADMIN_SESSION } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import { ExamListingView } from "../listing/listing-tab";
@@ -30,9 +32,7 @@ export function listingWire(overrides: Partial<ListingWire> = {}): ListingWire {
     attemptsGranted: 3,
     benefitAiExplanation: true,
     benefitStrengthWeakness: true,
-    benefitPractice: false,
     benefitNote: "",
-    resultView: "SCORE_AND_ANSWERS",
     minPriceVnd: 12000,
     checkIssues: [],
     ...overrides,
@@ -57,9 +57,7 @@ export function publishedWire(overrides: Partial<NonNullable<ListingWire["publis
       attemptsGranted: base.attemptsGranted,
       benefitAiExplanation: base.benefitAiExplanation,
       benefitStrengthWeakness: base.benefitStrengthWeakness,
-      benefitPractice: base.benefitPractice,
       benefitNote: base.benefitNote,
-      resultView: base.resultView,
       ...overrides,
     },
   };
@@ -79,10 +77,14 @@ export const VIEW_ONLY = ["EXAM.VIEW"];
 export const CAN_EDIT = ["EXAM.VIEW", "EXAM.MODIFY"];
 
 /** Tab Thông tin bán với quyền chọn; mặc định có quyền sửa. */
-export function renderListingTab({ permissions = CAN_EDIT }: { permissions?: string[] } = {}) {
+export function renderListingTab({
+  permissions = CAN_EDIT,
+  locale = "vi",
+}: { permissions?: string[]; locale?: "vi" | "en" } = {}) {
   return renderWithProviders(
     <SessionProvider loadSession={async () => ({ ...TEST_ADMIN_SESSION, permissions })}>
       <ExamListingView examId={EXAM_ID} />
     </SessionProvider>,
+    { locale, messages: locale === "en" ? en : vi },
   );
 }

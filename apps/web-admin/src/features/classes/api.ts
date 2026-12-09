@@ -31,7 +31,6 @@ export type RevokeClassExamAssignmentResponse =
   components["schemas"]["RevokeClassExamAssignmentResponse"];
 export type RevokeClassBundleAssignmentResponse =
   components["schemas"]["RevokeClassBundleAssignmentResponse"];
-export type ClassExamResultView = AssignClassExamsRequest["resultView"];
 export type ClassStatus = ClassSummary["status"];
 export type ClassMemberHistoryAction = UserClassHistory["action"];
 

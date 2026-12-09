@@ -1,16 +1,10 @@
 import type { components } from "@thi360/api-client";
 import { createBrowserApiClient } from "@/lib/api/client";
 import { mapListingCheckIssues, toExamsApiError } from "../review-api";
-import { RESULT_VIEWS, type ExamListing, type ListingTerms, type ResultView, type UpdateListingRequest, type UploadedCover } from "./types";
+import type { ExamListing, ListingTerms, UpdateListingRequest, UploadedCover } from "./types";
 
 type ApiListing = components["schemas"]["ExamListing"];
 type ApiListingSale = components["schemas"]["ExamListingSale"];
-
-const DEFAULT_RESULT_VIEW: ResultView = "SCORE_AND_ANSWERS";
-
-function resultViewOf(value: string | undefined): ResultView {
-  return RESULT_VIEWS.find((candidate) => candidate === value) ?? DEFAULT_RESULT_VIEW;
-}
 
 function termsOf(source: ApiListing | ApiListingSale): ListingTerms {
   return {
@@ -23,9 +17,7 @@ function termsOf(source: ApiListing | ApiListingSale): ListingTerms {
     attemptsGranted: source.attemptsGranted ?? null,
     benefitAiExplanation: source.benefitAiExplanation ?? false,
     benefitStrengthWeakness: source.benefitStrengthWeakness ?? false,
-    benefitPractice: source.benefitPractice ?? false,
     benefitNote: source.benefitNote ?? "",
-    resultView: resultViewOf(source.resultView),
   };
 }
 
@@ -74,9 +66,7 @@ export async function updateExamListing(examId: string, request: UpdateListingRe
       attemptsGranted: request.attemptsGranted ?? undefined,
       benefitAiExplanation: request.benefitAiExplanation,
       benefitStrengthWeakness: request.benefitStrengthWeakness,
-      benefitPractice: request.benefitPractice,
       benefitNote: request.benefitNote,
-      resultView: request.resultView,
     },
   });
   if (!response.ok || !data) throw toExamsApiError(response.status, error);

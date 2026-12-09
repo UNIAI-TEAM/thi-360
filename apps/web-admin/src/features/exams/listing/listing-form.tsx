@@ -9,7 +9,6 @@ import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { useUnsavedChangesGuard } from "@/features/shell/unsaved-changes-guard";
 import { getErrorStatus } from "@/lib/api/query-client";
-import { ChoiceCardGroup } from "../components/choice-card-group";
 import { EditorStepToolbar } from "../components/editor-step-toolbar";
 import { ExamDraftLeaveDialog } from "../components/exam-draft-leave-dialog";
 import { reviewHref } from "../components/exam-review-shared";
@@ -30,7 +29,7 @@ import {
 import { ListingCover, useCoverField } from "./listing-cover";
 import { ListingCardPreview, ListingCheckSummary } from "./listing-aside";
 import { useSaveExamListing } from "./queries";
-import { RESULT_VIEWS, type ExamListing } from "./types";
+import type { ExamListing } from "./types";
 
 interface ListingFormProps {
   exam: ExamDetail;
@@ -43,7 +42,7 @@ interface ListingFormProps {
   onSaved: () => void;
 }
 
-const BENEFITS = ["benefitAiExplanation", "benefitStrengthWeakness", "benefitPractice"] as const;
+const BENEFITS = ["benefitAiExplanation", "benefitStrengthWeakness"] as const;
 
 const FIELD_PARAM_TARGET: Readonly<Record<string, string>> = {
   listPriceVnd: "price",
@@ -429,28 +428,6 @@ export function ListingForm({ exam, listing, canEdit, onConflict, onSaved }: Lis
             <FormField label={t("fields.benefitNote")} error={formState.errors.benefitNote?.message} hint={counter("benefitNote")}>
               {(controlProps) => <Textarea {...controlProps} rows={2} maxLength={LISTING_LIMITS.benefitNote} disabled={disabled} {...register("benefitNote")} />}
             </FormField>
-          </Section>
-
-          <Section id="result" index={4} title={t("sections.result")}>
-            <Controller
-              control={control}
-              name="resultView"
-              render={({ field }) => (
-                <ChoiceCardGroup
-                  variant="pill"
-                  legend={t("result.legend")}
-                  value={field.value}
-                  disabled={disabled}
-                  onChange={field.onChange}
-                  options={RESULT_VIEWS.map((value) => ({
-                    value,
-                    label: t(`result.options.${value}.label`),
-                    hint: t(`result.options.${value}.description`),
-                  }))}
-                />
-              )}
-            />
-            <p className="text-caption text-text-muted">{t("result.note")}</p>
           </Section>
         </form>
 
