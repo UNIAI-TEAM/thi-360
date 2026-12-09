@@ -396,16 +396,6 @@ export function ClassExamAssignmentsSection({
     },
   });
 
-  const formatResultView = useCallback(
-    (view: string) => {
-      if (view === "SCORE" || view === "SCORE_AND_ANSWERS" || view === "FULL_SOLUTION") {
-        return t(`examAssignments.resultViews.${view}`);
-      }
-      return view;
-    },
-    [t],
-  );
-
   const renderStatusChip = useCallback(
     (row: ClassAssignmentDisplayRow) => {
       if (row.kind === "EXAM") {
@@ -554,16 +544,6 @@ export function ClassExamAssignmentsSection({
         },
       },
       {
-        id: "resultView",
-        header: t("examAssignments.tableResultView"),
-        enableSorting: false,
-        cell: ({ row }) => {
-          const view =
-            row.original.kind === "EXAM" ? row.original.item.resultView : row.original.resultView;
-          return <span className="text-text-secondary">{formatResultView(view)}</span>;
-        },
-      },
-      {
         id: "usage",
         header: t("examAssignments.tableUsage"),
         enableSorting: false,
@@ -643,7 +623,7 @@ export function ClassExamAssignmentsSection({
           ]
         : []),
     ],
-    [t, locale, canModify, isActive, formatResultView, renderStatusChip],
+    [t, locale, canModify, isActive, renderStatusChip],
   );
 
   const cards = useMemo<TableCards<ClassAssignmentDisplayRow>>(
@@ -682,10 +662,6 @@ export function ClassExamAssignmentsSection({
                 {
                   label: t("examAssignments.tableAttempts"),
                   value: String(item.attemptsGranted),
-                },
-                {
-                  label: t("examAssignments.tableResultView"),
-                  value: formatResultView(item.resultView),
                 },
                 {
                   label: t("examAssignments.tableUsage"),
@@ -734,10 +710,6 @@ export function ClassExamAssignmentsSection({
               {
                 label: t("examAssignments.tableAttempts"),
                 value: `${entry.attemptsGranted} (${t("examAssignments.attemptsPerExamHint")})`,
-              },
-              {
-                label: t("examAssignments.tableResultView"),
-                value: formatResultView(entry.resultView),
               },
               {
                 label: t("examAssignments.tableUsage"),
@@ -791,7 +763,6 @@ export function ClassExamAssignmentsSection({
       canModify,
       expandedKeys,
       toggleExpanded,
-      formatResultView,
       renderStatusChip,
       renderBundleChildrenList,
     ],

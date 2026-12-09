@@ -252,7 +252,6 @@
         "finishedAt": "Kết thúc",
         "gradedAt": "Chấm xong lúc",
         "learner": "Học viên",
-        "resultView": "Xem kết quả",
         "score": "Điểm",
         "seenAt": "hoạt động lúc {time}",
         "startedAt": "Bắt đầu",
@@ -427,12 +426,6 @@
       "OPEN": "Đang mở",
       "PENDING": "Chưa mở",
       "SKIPPED": "Bỏ qua"
-    },
-    "resultView": {
-      "FULL": "Điểm, đáp án và lời giải",
-      "FULL_SOLUTION": "Điểm, đáp án và lời giải",
-      "SCORE": "Chỉ xem điểm",
-      "SCORE_AND_ANSWERS": "Điểm và đáp án"
     },
     "scope": {
       "FULL": "Toàn bài",
@@ -1293,7 +1286,6 @@
       "noteLabel": "Ghi chú đợt giao",
       "noteMax": "Ghi chú tối đa 500 ký tự.",
       "notePlaceholder": "Không bắt buộc (ví dụ: Bài kiểm tra định kỳ tuần 3)",
-      "resultViewLabel": "Mức xem kết quả",
       "searchLabel": "Tìm bài thi hoặc bộ đề",
       "searchPlaceholder": "Tìm theo mã hoặc tên bài thi, bộ đề",
       "selectedBundlesOnly": "Đã chọn {bundleCount, number} bộ đề ({examCount, number} bài thi)",
@@ -1350,7 +1342,6 @@
       "CLASS_CODE_TAKEN": "Mã lớp học đã tồn tại.",
       "CLASS_EXAM_ASSIGNMENT_NOT_FOUND": "Không tìm thấy đợt giao bài thi của lớp.",
       "CLASS_EXAM_ASSIGNMENT_REVOKED": "Đợt giao bài thi này đã được thu hồi.",
-      "CLASS_EXAM_RESULT_VIEW_INVALID": "Mức xem kết quả không hợp lệ.",
       "CLASS_EXAM_TARGETS_REQUIRED": "Vui lòng chọn ít nhất một bài thi hoặc bộ đề để giao.",
       "CLASS_INACTIVE": "Lớp học đang ngừng sử dụng, không thể thêm hoặc chuyển học viên vào.",
       "CLASS_OWNER_REQUIRES_MANAGE": "Tài khoản học viên không thể làm người phụ trách lớp; hãy chọn tài khoản có vai trò quản trị.",
@@ -1399,11 +1390,6 @@
       "expandBundleAria": "Xem {count, number} bài thi trong bộ đề {name}",
       "expandBundleLabel": "Xem {count, number} bài trong bộ",
       "footnote": "Khi thu hồi đợt giao hoặc khi học viên rời lớp, chỉ các lượt chưa dùng bị thu hồi; lượt đang làm và kết quả đã nộp luôn được giữ nguyên.",
-      "resultViews": {
-        "FULL_SOLUTION": "Điểm, đáp án & lời giải",
-        "SCORE": "Chỉ xem điểm",
-        "SCORE_AND_ANSWERS": "Điểm & đáp án"
-      },
       "revokeAria": "Thu hồi đợt giao bài {code}",
       "revokeBundleAria": "Thu hồi đợt giao bộ đề {code}",
       "revokeButton": "Thu hồi",
@@ -1419,7 +1405,6 @@
       "tableAttempts": "Lượt / học viên",
       "tableAutoGrant": "Học viên mới",
       "tableExam": "Bài thi / Bộ đề",
-      "tableResultView": "Xem kết quả",
       "tableStatus": "Trạng thái",
       "tableUsage": "Tình trạng lượt",
       "title": "Bài thi giao cho lớp",
@@ -2026,13 +2011,6 @@
         "empty": "Đơn hàng chưa có danh sách bài thi thành phần.",
         "exam": "Bài thi",
         "position": "Vị trí",
-        "resultView": "Mức xem kết quả",
-        "resultViews": {
-          "FULL": "Đầy đủ",
-          "FULL_SOLUTION": "Điểm, đáp án và lời giải",
-          "SCORE": "Chỉ điểm",
-          "SCORE_AND_ANSWERS": "Điểm và đáp án"
-        },
         "title": "Bài thi trong bộ đề",
         "version": "Phiên bản",
         "versionValue": "v{version}"
@@ -5698,8 +5676,7 @@
       "sections": {
         "intro": "Giới thiệu",
         "price": "Giá và số lượt",
-        "benefit": "Quyền lợi sau khi mua",
-        "result": "Xem kết quả"
+        "benefit": "Quyền lợi sau khi mua"
       },
       "fields": {
         "summary": "Mô tả ngắn trên thẻ",
@@ -5747,30 +5724,8 @@
           "benefitStrengthWeakness": {
             "label": "Đánh giá điểm mạnh, điểm yếu",
             "description": "Tổng hợp theo phần, môn và kiến thức của lượt thi."
-          },
-          "benefitPractice": {
-            "label": "Ôn luyện bổ sung",
-            "description": "Bộ câu ôn theo kiến thức còn yếu."
           }
         }
-      },
-      "result": {
-        "legend": "Sau khi chấm, học viên xem được",
-        "options": {
-          "SCORE": {
-            "label": "Chỉ điểm",
-            "description": "Điểm tổng, điểm theo phần và theo môn."
-          },
-          "SCORE_AND_ANSWERS": {
-            "label": "Điểm và đáp án",
-            "description": "Thêm đáp án đúng của từng câu."
-          },
-          "FULL_SOLUTION": {
-            "label": "Điểm, đáp án và lời giải",
-            "description": "Thêm lời giải chi tiết của từng câu."
-          }
-        },
-        "note": "Kết quả và lịch sử xem được mãi. Bài có câu tự luận thì điểm tổng hiện sau khi người chấm chấm xong."
       },
       "validation": {
         "summaryMax": "Mô tả ngắn tối đa {max, number} ký tự.",
@@ -5803,7 +5758,6 @@
         "fields": {
           "listPriceVnd": "giá bán ({from} → {to})",
           "attemptsGranted": "số lượt ({from} → {to})",
-          "resultView": "mức xem kết quả",
           "benefits": "quyền lợi",
           "description": "mô tả",
           "summary": "mô tả ngắn",
@@ -6258,12 +6212,10 @@
             "attemptsGranted": "Số lượt mỗi lần mua",
             "benefitAiExplanation": "Quyền lợi: giải thích bằng AI",
             "benefitNote": "Giới hạn áp dụng của quyền lợi",
-            "benefitPractice": "Quyền lợi: ôn luyện bổ sung",
             "benefitStrengthWeakness": "Quyền lợi: đánh giá điểm mạnh, điểm yếu",
             "coverAssetId": "Ảnh bìa",
             "listPriceVnd": "Giá bán",
             "objectives": "Mục tiêu",
-            "resultView": "Mức xem kết quả",
             "summary": "Mô tả ngắn trên thẻ",
             "answerQuotas": "Chỉ tiêu dạng trả lời",
             "childAnswerType": "Dạng câu con",
@@ -10116,7 +10068,6 @@
       "BUNDLE_LIST_PRICE_NEGATIVE": "Giá bán bộ đề không được âm.",
       "BUNDLE_NOT_FOUND": "Không tìm thấy bộ đề.",
       "BUNDLE_NOT_PUBLISHED": "Chỉ bộ đề đang bán mới có thể ngừng bán.",
-      "BUNDLE_RESULT_VIEW_INVALID": "Mức xem kết quả không hợp lệ.",
       "CONFLICT": "Dữ liệu đã thay đổi ở phiên bản khác. Vui lòng kiểm tra lại.",
       "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này.",
       "GENERIC": "Có lỗi xảy ra khi xử lý bộ đề. Vui lòng thử lại.",
@@ -10173,10 +10124,6 @@
           "benefitAiExplanation": {
             "description": "Học viên hỏi AI vì sao đáp án đúng, sai sau khi có kết quả.",
             "label": "Giải thích bằng AI"
-          },
-          "benefitPractice": {
-            "description": "Bộ câu ôn theo kiến thức còn yếu.",
-            "label": "Ôn luyện bổ sung"
           },
           "benefitStrengthWeakness": {
             "description": "Tổng hợp theo phần, môn và kiến thức của lượt thi.",
@@ -10256,25 +10203,8 @@
         "removed": "Đã bỏ {code} khỏi bộ đề (còn {count, plural, other {# bài}}).",
         "title": "Thứ tự trong bộ"
       },
-      "resultView": {
-        "legend": "Sau khi chấm, học viên xem được",
-        "options": {
-          "FULL_SOLUTION": {
-            "description": "Thêm lời giải chi tiết của từng câu.",
-            "label": "Điểm, đáp án và lời giải"
-          },
-          "SCORE": {
-            "description": "Điểm tổng, điểm theo phần và theo môn.",
-            "label": "Chỉ điểm"
-          },
-          "SCORE_AND_ANSWERS": {
-            "description": "Thêm đáp án đúng của từng câu.",
-            "label": "Điểm và đáp án"
-          }
-        }
-      },
       "sections": {
-        "benefits": "Quyền lợi và mức xem kết quả",
+        "benefits": "Quyền lợi sau khi mua",
         "info": "Thông tin bộ",
         "items": "Bài trong bộ",
         "pricing": "Giá và lượt"
@@ -10703,7 +10633,6 @@
     "APP": "Ứng dụng",
     "UNKNOWN": "Chưa xác định",
     "EXPLANATION": "Giải thích đáp án",
-    "PRACTICE": "Luyện tập",
     "STRENGTH_WEAKNESS": "Phân tích điểm mạnh và điểm yếu",
     "EXAM": "Bài thi",
     "BUNDLE": "Gói bài thi",

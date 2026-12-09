@@ -1,8 +1,5 @@
 import type { ListingCheckIssue } from "../review-types";
 
-export const RESULT_VIEWS = ["SCORE", "SCORE_AND_ANSWERS", "FULL_SOLUTION"] as const;
-export type ResultView = (typeof RESULT_VIEWS)[number];
-
 export interface ListingTerms {
   coverAssetId: string | null;
   summary: string;
@@ -13,9 +10,7 @@ export interface ListingTerms {
   attemptsGranted: number | null;
   benefitAiExplanation: boolean;
   benefitStrengthWeakness: boolean;
-  benefitPractice: boolean;
   benefitNote: string;
-  resultView: ResultView;
 }
 
 export interface PublishedListing {

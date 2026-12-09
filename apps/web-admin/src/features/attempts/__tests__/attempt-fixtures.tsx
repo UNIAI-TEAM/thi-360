@@ -168,7 +168,6 @@ export function makeAttemptDetail(
     startedAt: "2026-11-17T02:00:12Z",
     editSessionId: "sessbbbb-0000-4000-8000-000000000002",
     editSessionSeenAt: "2026-11-17T04:22:40Z",
-    resultView: "FULL_SOLUTION",
     entitlementId: "ent-1",
     grantId: "grant-1",
     compensated: false,

@@ -36,7 +36,6 @@ const KNOWN_CLOSE_REASONS = new Set([
 ]);
 const KNOWN_TIMINGS = new Set(["PER_PART", "SHARED"]);
 const KNOWN_NAVIGATION_MODES = new Set(["SEQUENTIAL", "FREE"]);
-const KNOWN_RESULT_VIEWS = new Set(["SCORE", "SCORE_AND_ANSWERS", "FULL_SOLUTION", "FULL"]);
 
 export function resolveExamKindLabel(
   code: string | undefined,
@@ -98,12 +97,6 @@ export function isKnownTiming(timing: string | undefined): timing is "PER_PART" 
 
 export function isKnownNavigationMode(mode: string | undefined): mode is "SEQUENTIAL" | "FREE" {
   return Boolean(mode && KNOWN_NAVIGATION_MODES.has(mode));
-}
-
-export function isKnownResultView(
-  view: string | undefined,
-): view is "SCORE" | "SCORE_AND_ANSWERS" | "FULL_SOLUTION" | "FULL" {
-  return Boolean(view && KNOWN_RESULT_VIEWS.has(view));
 }
 
 export function hasAttemptScore(

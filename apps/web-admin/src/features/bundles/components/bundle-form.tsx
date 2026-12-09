@@ -53,7 +53,6 @@ import {
 } from "react";
 import { Controller, type FieldErrors, useForm, useWatch } from "react-hook-form";
 
-import { ChoiceCardGroup } from "@/features/exams/components/choice-card-group";
 import { COVER_IMAGE_MAX_BYTES } from "@/features/exams/create-exam-schema";
 import { ListingCover, useCoverFieldState, type CoverValue } from "@/features/exams/listing/listing-cover";
 
@@ -87,14 +86,13 @@ import {
   createInitialBundleFormValues,
   detailToBundleFormValues,
 } from "../schema";
-import {
-  BUNDLE_RESULT_VIEWS,
-  type BundleCandidateResponse,
-  type BundleDetailResponse,
-  type BundleItemView,
-  type ExamKindOption,
-  type IntRange,
-  type LocalizedName,
+import type {
+  BundleCandidateResponse,
+  BundleDetailResponse,
+  BundleItemView,
+  ExamKindOption,
+  IntRange,
+  LocalizedName,
 } from "../types";
 import { BundleItemSaleChip } from "./bundle-status-chips";
 
@@ -111,7 +109,6 @@ interface SelectedItemDisplay {
 const BENEFITS = [
   "benefitAiExplanation",
   "benefitStrengthWeakness",
-  "benefitPractice",
 ] as const;
 
 const FIELD_MAP: Readonly<Record<string, keyof BundleFormValues>> = {
@@ -124,7 +121,6 @@ const FIELD_MAP: Readonly<Record<string, keyof BundleFormValues>> = {
   listPriceVnd: "listPriceVnd",
   attemptsPerExam: "attemptsPerExam",
   benefitNote: "benefitNote",
-  resultView: "resultView",
 };
 
 const FIELD_ORDER: readonly (keyof BundleFormValues)[] = [
@@ -137,7 +133,6 @@ const FIELD_ORDER: readonly (keyof BundleFormValues)[] = [
   "listPriceVnd",
   "attemptsPerExam",
   "benefitNote",
-  "resultView",
 ];
 
 function mergeDescribedBy(...ids: (string | undefined | false)[]): string | undefined {
@@ -1532,7 +1527,6 @@ export function BundleForm({
             </div>
           </Section>
 
-          {/* Section 4: Benefits & Result View */}
           <Section
             id={sectionBenefitsId}
             index={4}
@@ -1570,25 +1564,6 @@ export function BundleForm({
                 />
               ))}
             </fieldset>
-
-            <Controller
-              control={control}
-              name="resultView"
-              render={({ field }) => (
-                <ChoiceCardGroup
-                  variant="pill"
-                  legend={t("form.resultView.legend")}
-                  value={field.value}
-                  disabled={isReadOnly}
-                  onChange={field.onChange}
-                  options={BUNDLE_RESULT_VIEWS.map((value) => ({
-                    value,
-                    label: t(`form.resultView.options.${value}.label`),
-                    hint: t(`form.resultView.options.${value}.description`),
-                  }))}
-                />
-              )}
-            />
 
             <FormField
               label={t("form.fields.benefitNote")}
