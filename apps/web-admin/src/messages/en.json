@@ -8027,6 +8027,7 @@
         "structure": {
           "addMenuLabel": "Question formats",
           "addRow": "Add question row",
+          "childTypeLabel": "Sub-question type",
           "children": "Sub-questions in sets",
           "childrenHint": "Total number of sub-questions; whole sets are chosen automatically",
           "choice": "Multiple choice",
@@ -8081,6 +8082,7 @@
           "posSingle": "Q{num, number}",
           "resetDefault": "Subject defaults",
           "resetDefaultHint": "Reset component rows to this subject's template defaults",
+          "rowChildTypeAria": "Sub-question type of {name}",
           "rowCountAria": "Questions of {name}",
           "rowNameAria": "Display name for row {index, number}",
           "rowPercentAria": "Percentage of {name}",

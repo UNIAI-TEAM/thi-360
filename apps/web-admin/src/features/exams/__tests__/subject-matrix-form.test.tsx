@@ -227,6 +227,57 @@ describe("MT của QDA, BCA: Cấu trúc thành phần câu hỏi v3 (R-3, UNI-2
       ],
     });
   });
+
+  it("UNI-3110: dòng Bộ câu hỏi có ô chọn Loại câu con chỉ gồm 3 dạng CHILD_QUESTION_TYPES + Không giới hạn dạng và lưu đúng childAnswerType", async () => {
+    const user = userEvent.setup();
+    const { server } = await openSection("sec-su", [wirePart([wireBcaHistory()])], "BCA");
+    expect(screen.queryByRole("combobox", { name: "Loại câu con của Su don" })).not.toBeInTheDocument();
+
+    const childSelect = screen.getByRole("combobox", { name: "Loại câu con của Su chum" });
+    await user.click(childSelect);
+    const options = screen.getAllByRole("option").map((item) => item.textContent);
+    expect(options).toEqual(["Không giới hạn dạng", "Một đáp án", "Trả lời ngắn", "Đúng/Sai"]);
+
+    await user.click(screen.getByRole("option", { name: "Đúng/Sai" }));
+    await user.click(screen.getByRole("button", { name: "Tiếp tục: Thiết lập điểm" }));
+    await waitFor(() => expect(putCalls(server)).toHaveLength(1));
+    const [, savedTf] = sectionsOf(putCalls(server)[0]!.body)["sec-su"]!.blocks as Wire[];
+    expect(savedTf!.childAnswerType).toBe("TRUE_FALSE");
+
+    await user.click(screen.getByRole("combobox", { name: "Loại câu con của Su chum" }));
+    await user.click(screen.getByRole("option", { name: "Trả lời ngắn" }));
+    await user.click(screen.getByRole("button", { name: "Tiếp tục: Thiết lập điểm" }));
+    await waitFor(() => expect(putCalls(server)).toHaveLength(2));
+    const [, savedShort] = sectionsOf(putCalls(server)[1]!.body)["sec-su"]!.blocks as Wire[];
+    expect(savedShort!.childAnswerType).toBe("SHORT_ANSWER");
+
+    await user.click(screen.getByRole("combobox", { name: "Loại câu con của Su chum" }));
+    await user.click(screen.getByRole("option", { name: "Không giới hạn dạng" }));
+    await user.click(screen.getByRole("button", { name: "Tiếp tục: Thiết lập điểm" }));
+    await waitFor(() => expect(putCalls(server)).toHaveLength(3));
+    const [, savedAny] = sectionsOf(putCalls(server)[2]!.body)["sec-su"]!.blocks as Wire[];
+    expect(savedAny!.childAnswerType ?? null).toBeNull();
+  });
+
+  it("UNI-3110: đổi dòng câu đơn sang Bộ câu hỏi hiện ngay ô Loại câu con; bản tiếng Anh không lọt chữ Việt", async () => {
+    const user = userEvent.setup();
+    boot({ kind: "BCA", parts: [wirePart([wireBcaHistory()])] });
+    window.history.replaceState(null, "", `/exams/${EXAM_ID}/structure?section=sec-su`);
+    renderWithProviders(<ExamStructureView examId={EXAM_ID} />, { locale: "en", messages: enMessages });
+
+    const setChildSelect = await screen.findByRole("combobox", { name: "Sub-question type of Context question set" });
+    await user.click(setChildSelect);
+    const enOptions = screen.getAllByRole("option").map((item) => item.textContent);
+    expect(enOptions).toEqual(["Any type", "Single choice", "Short answer", "True/False"]);
+    await user.click(screen.getByRole("option", { name: "Short answer" }));
+
+    // Đổi dòng câu đơn thành Bộ câu hỏi -> xuất hiện ô chọn loại câu con thứ hai.
+    expect(screen.queryByRole("combobox", { name: "Sub-question type of Single-choice questions" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("combobox", { name: "Question type of Single-choice questions" }));
+    await user.click(screen.getByRole("option", { name: "Context question set" }));
+    expect(screen.getByRole("combobox", { name: "Sub-question type of Context question set (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Sub-question type of Context question set (2)" })).toBeInTheDocument();
+  });
 });
 
 describe("MT của QDA, BCA: khối lớp, độ khó và mức áp dụng (R-4, R-8)", () => {

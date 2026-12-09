@@ -11,6 +11,7 @@ import { BlockConditions, type ExtraCondition } from "../components/block-condit
 import { BlockMatrixEditor, type MatrixLabels } from "../components/block-matrix-editor";
 import { useDifficultyBudget } from "../components/difficulty-budget-cells";
 import { BlockNumberInput } from "../components/block-number-input";
+import { ChildAnswerTypeSelect } from "../components/child-answer-type-select";
 import { ChoiceCardGroup } from "../components/choice-card-group";
 import { BlockSetConditions } from "../components/block-set-conditions";
 import { BlockSwitches } from "../components/block-switches";
@@ -409,16 +410,15 @@ export function RowEditor({ block, section, kindCode, entry, position, total, ax
         {isSet && (
           <FormField label={tTsa("childAnswerTypeLabel")}>
             {(controlProps) => (
-              <Select
+              <ChildAnswerTypeSelect
                 {...controlProps}
                 data-field={anchor("childAnswerType")}
                 data-form-field="CHILD_ANSWER_TYPE"
-                value={block.childAnswerType ?? "__ANY__"}
-                options={[
-                  { value: "__ANY__", label: tTsa("childAnswerTypeAny") },
-                  ...childTypes.map((type) => ({ value: type, label: typeLabel(type) })),
-                ]}
-                onValueChange={(value) => onChange({ childAnswerType: value === "__ANY__" ? null : (value as QuestionType) })}
+                value={block.childAnswerType}
+                allowedTypes={childTypes}
+                anyLabel={tTsa("childAnswerTypeAny")}
+                typeLabel={typeLabel}
+                onValueChange={(childAnswerType) => onChange({ childAnswerType })}
               />
             )}
           </FormField>

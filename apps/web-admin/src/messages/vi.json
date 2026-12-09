@@ -8027,6 +8027,7 @@
         "structure": {
           "addMenuLabel": "Danh mục loại câu hỏi",
           "addRow": "Thêm dòng loại câu",
+          "childTypeLabel": "Loại câu con",
           "children": "Câu con trong chùm",
           "childrenHint": "Tổng số câu con; hệ thống tự chọn các chùm nguyên",
           "choice": "Trắc nghiệm",
@@ -8081,6 +8082,7 @@
           "posSingle": "Câu {num, number}",
           "resetDefault": "Mặc định của môn",
           "resetDefaultHint": "Đặt lại bộ dòng thành phần mặc định của môn này",
+          "rowChildTypeAria": "Loại câu con của {name}",
           "rowCountAria": "Số câu của {name}",
           "rowNameAria": "Tên hiển thị dòng {index, number}",
           "rowPercentAria": "Tỷ lệ của {name}",

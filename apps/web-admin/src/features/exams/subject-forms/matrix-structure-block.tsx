@@ -19,15 +19,16 @@ import {
 import { ArrowDown, ArrowUp, ChevronDown, Info, Plus, RotateCcw, Shuffle, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
-import type { QuestionType } from "@/features/content/types";
+import { isChildQuestionType, type QuestionType } from "@/features/content/types";
 import { ratePercent } from "../allocation";
 import { formatNumberText, parseNumberText, parsePercentText } from "../components/block-number-input";
+import { ChildAnswerTypeSelect } from "../components/child-answer-type-select";
 import { LOCKED_FIELD } from "../components/locked-field";
 import { ScrollableTable } from "../components/scrollable-table";
 import { StructureSectionCard } from "../components/structure-section-card";
 import { isFlexibleSet } from "../matrix";
 import { configuredCount, configuredSets } from "../row-counts";
-import { allowedMatrixBlockTypes } from "../structure-rules";
+import { allowedAnswerTypes, allowedMatrixBlockTypes } from "../structure-rules";
 import type { QuestionBlock } from "../types";
 import type { MatrixBlockProps } from "./matrix-block-props";
 import { MATRIX_FIELDS, MATRIX_ISSUE_CODES, matrixBlockingIssues } from "./matrix-blocking";
@@ -40,6 +41,7 @@ import {
   structureOf,
   toggleMatrixSetMode,
   toggleSectionMixBlocks,
+  updateMatrixBlockChildType,
   updateMatrixBlockCount,
   updateMatrixBlockName,
   updateMatrixSetDimensions,
@@ -298,6 +300,8 @@ export function MatrixStructureBlock({
     const allowed = new Set(allowedMatrixBlockTypes(rules));
     return MATRIX_FORMAT_ORDER.filter((code) => allowed.has(code));
   }, [rules]);
+
+  const allowedChildTypes = useMemo(() => allowedAnswerTypes(rules).filter(isChildQuestionType), [rules]);
 
   const selectOptions = useMemo(
     () =>
@@ -654,17 +658,34 @@ export function MatrixStructureBlock({
 
                   {/* Cột 3: Loại câu hỏi */}
                   <td className="px-3 py-2.5 align-top">
-                    <Select
-                      value={effectiveType}
-                      options={
-                        allowedFormats.includes(effectiveType)
-                          ? selectOptions
-                          : [...selectOptions, { value: effectiveType, label: formatLabel(effectiveType), textValue: formatLabel(effectiveType) }]
-                      }
-                      aria-label={t("rowTypeAria", { name: displayName })}
-                      onValueChange={(value) => handleChangeType(block, value as QuestionType)}
-                      className="min-h-9 py-1"
-                    />
+                    <div className="flex flex-col gap-1.5">
+                      <Select
+                        value={effectiveType}
+                        options={
+                          allowedFormats.includes(effectiveType)
+                            ? selectOptions
+                            : [...selectOptions, { value: effectiveType, label: formatLabel(effectiveType), textValue: formatLabel(effectiveType) }]
+                        }
+                        aria-label={t("rowTypeAria", { name: displayName })}
+                        onValueChange={(value) => handleChangeType(block, value as QuestionType)}
+                        className="min-h-9 py-1"
+                      />
+                      {isSet && (
+                        <div className="flex flex-col gap-1">
+                          <span className="text-caption font-medium text-text-muted">{t("childTypeLabel")}</span>
+                          <ChildAnswerTypeSelect
+                            value={block.childAnswerType}
+                            allowedTypes={allowedChildTypes}
+                            aria-label={t("rowChildTypeAria", { name: displayName })}
+                            data-form-field={`CHILD_TYPE:${block.id}`}
+                            onValueChange={(childAnswerType) =>
+                              onChange((current) => updateMatrixBlockChildType(current, block.id, childAnswerType))
+                            }
+                            className="min-h-9 py-1"
+                          />
+                        </div>
+                      )}
+                    </div>
                   </td>
 
                   {/* Cột 4: Quy cách lấy câu */}

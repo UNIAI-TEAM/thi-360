@@ -5,7 +5,6 @@ import { ArrowDown, ArrowUp, ChevronRight, Trash2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useEffectEvent, useId, useState, type ReactNode } from "react";
 import {
-  CHILD_QUESTION_TYPES,
   QUESTION_TYPES,
   type CompetencyOption,
   type ContentReference,
@@ -31,6 +30,7 @@ import { useDifficultyBudget } from "./difficulty-budget-cells";
 import { BlockMatrixEditor, type MatrixLabels } from "./block-matrix-editor";
 import { ExamName, labelAfterName, labelBeforeName, richNodes } from "./exam-review-shared";
 import { BlockNumberInput, parseNumberText } from "./block-number-input";
+import { ChildAnswerTypeSelect } from "./child-answer-type-select";
 import { ChoiceCardGroup } from "./choice-card-group";
 import { AudioChip, blockAvailableInput, blockShare, sectionAudio } from "./block-row-metrics";
 import { BlockScoringEditor, expectedScoringFor } from "./block-scoring-editor";
@@ -44,8 +44,6 @@ import { TopicQuotaTable, type TopicQuotaServerError } from "./topic-quota-table
 
 /** Giá trị của ô chọn dạng trả lời cho nhóm lấy theo chỉ tiêu dạng trả lời của môn (`questionType = null`). */
 const OPEN_TYPE = "__OPEN__";
-/** Ô chọn "không lọc" của dạng câu con. */
-const ANY = "__ANY__";
 /** Loại câu không phải nhóm chùm: dạng của nhóm câu đơn. */
 const PLAIN_TYPES = QUESTION_TYPES.filter((type) => type !== "QUESTION_SET" && type !== "CLOZE");
 /** Loại câu của nhóm chùm. */
@@ -456,15 +454,12 @@ export function BlockEditor({
             {block.questionType === "QUESTION_SET" && (
               <FormField label={t("childAnswerType")} hint={t("childAnswerTypeHint")}>
                 {(controlProps) => (
-                  <Select
+                  <ChildAnswerTypeSelect
                     {...controlProps}
                     data-field={anchor("childAnswerType")}
-                    value={block.childAnswerType ?? ANY}
-                    onValueChange={(value) => update({ childAnswerType: value === ANY ? null : (value as QuestionType) })}
-                    options={[
-                      { value: ANY, label: t("childAnswerTypeAny") },
-                      ...CHILD_QUESTION_TYPES.map((type) => ({ value: type, label: typeLabel(type) })),
-                    ]}
+                    value={block.childAnswerType}
+                    typeLabel={typeLabel}
+                    onValueChange={(childAnswerType) => update({ childAnswerType })}
                   />
                 )}
               </FormField>
