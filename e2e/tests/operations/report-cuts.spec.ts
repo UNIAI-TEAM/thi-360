@@ -6,7 +6,7 @@ import { ADMIN_URL } from "../helpers/editor-qa";
 import { captureFilterLayout } from "../helpers/filter-layout";
 
 const start = "2019-04-08", end = "2019-04-10";
-const headers = "people,paidOrders,primary,excess,gross,refund,reversed,netRefund,net";
+const headers = "people,paidOrders,primary,excess,gross,refund,net";
 const api = ADMIN_URL + "/api/v1/admin/reports";
 const idOf = (url: string) => new URL(url).searchParams.get("snapshot");
 
@@ -66,8 +66,7 @@ async function inspectCut(page: Page, cut: {id:string, url:string, net:number}) 
   expect(response.status()).toBe(200);
   const summary = await response.json();
   expect(summary.filter).toMatchObject({group:"COMMERCE",fromDate:start,toDate:end});
-  const reversed = cut.net === 70000 ? 0 : 50000;
-  const values = [1,1,120000,0,120000,50000,reversed,50000-reversed,cut.net];
+  const values = [1,1,120000,0,120000,50000,cut.net];
   expect(headers.split(",").map(k => summary.totals[k].value)).toEqual(values);
   await page.getByRole("button", {name:"Export CSV"}).click();
   const modal = page.getByRole("dialog");

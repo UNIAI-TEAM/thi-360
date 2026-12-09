@@ -15,6 +15,11 @@ class AppliedReportDictionaryIT {
         assertTrue(ReportDictionary.forGroups(Set.of()).isEmpty());
         var score = all.stream().filter(d -> d.key().equals("scoreDistribution")).findFirst().orElseThrow();
         assertEquals("gradedAttemptsOnSameScale", score.denominator());
+        var money = all.stream().filter(d -> d.family().equals("MONEY")).toList();
+        assertEquals(java.util.List.of("primary", "excess", "gross", "refund", "net"),
+                money.stream().map(ReportDictionary.Definition::key).toList());
+        var net = money.stream().filter(d -> d.key().equals("net")).findFirst().orElseThrow();
+        assertFalse(net.formula().contains("netRefund"));
     }
 
     @Test void appliedDaysAreHalfOpenInVietnam() {

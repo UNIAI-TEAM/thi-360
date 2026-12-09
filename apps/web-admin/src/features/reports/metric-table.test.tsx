@@ -7,7 +7,7 @@ import { Board } from "./board";
 import { createTranslator, type AbstractIntlMessages } from "next-intl";
 import enMessages from "@/messages/en.json";
 import viMessages from "@/messages/vi.json";
-import { reportLabels, type Summary } from "./model";
+import { columns, reportLabels, type Summary } from "./model";
 import { MetricTable, ReportRows } from "./metric-table";
 
 async function selectFilter(label:string,option:string){
@@ -407,4 +407,26 @@ it("announces an empty family once and retains definitions without implying zero
   expect(screen.getAllByText(t("NO_MATCH"))).toHaveLength(1);
   expect(screen.getByText(t("help_refund"))).toBeVisible();
   expect(screen.queryByText("0")).toBeNull();
+});
+
+it("omits reversed and netRefund from commerce totals export and net descriptions", () => {
+  expect(columns("COMMERCE", "totals")).toEqual([
+    "people",
+    "paidOrders",
+    "primary",
+    "excess",
+    "gross",
+    "refund",
+    "net",
+  ]);
+  expect(viMessages.reports).not.toHaveProperty("reversed");
+  expect(viMessages.reports).not.toHaveProperty("netRefund");
+  expect(viMessages.reports).not.toHaveProperty("help_reversed");
+  expect(viMessages.reports).not.toHaveProperty("help_netRefund");
+  expect(enMessages.reports).not.toHaveProperty("reversed");
+  expect(enMessages.reports).not.toHaveProperty("netRefund");
+  expect(enMessages.reports).not.toHaveProperty("help_reversed");
+  expect(enMessages.reports).not.toHaveProperty("help_netRefund");
+  expect(viMessages.reports.help_net).not.toMatch(/hoàn ròng/i);
+  expect(enMessages.reports.help_net).not.toMatch(/net refunds/i);
 });

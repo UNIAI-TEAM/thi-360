@@ -10,22 +10,18 @@ public final class CashDrill {
     private CashDrill() {}
 
     public enum Metric {
-        PRIMARY, EXCESS, GROSS, REFUND, REVERSED, NET_REFUND, NET;
+        PRIMARY, EXCESS, GROSS, REFUND, NET;
 
         long contribution(LedgerMovement row) {
             return switch (row.kind()) {
                 case PRIMARY -> this == PRIMARY || this == GROSS || this == NET ? row.vnd() : 0;
                 case EXCESS -> this == EXCESS || this == GROSS || this == NET ? row.vnd() : 0;
                 case REFUND_PRIMARY, REFUND_EXCESS -> switch (this) {
-                    case REFUND, NET_REFUND -> row.vnd();
+                    case REFUND -> row.vnd();
                     case NET -> -row.vnd();
                     default -> 0;
                 };
-                case REVERSAL -> switch (this) {
-                    case REVERSED, NET -> row.vnd();
-                    case NET_REFUND -> -row.vnd();
-                    default -> 0;
-                };
+                case REVERSAL -> this == NET ? row.vnd() : 0;
             };
         }
 
@@ -35,8 +31,6 @@ public final class CashDrill {
                 case EXCESS -> totals.excess();
                 case GROSS -> totals.gross();
                 case REFUND -> totals.refund();
-                case REVERSED -> totals.reversed();
-                case NET_REFUND -> totals.netRefund();
                 case NET -> totals.net();
             };
         }

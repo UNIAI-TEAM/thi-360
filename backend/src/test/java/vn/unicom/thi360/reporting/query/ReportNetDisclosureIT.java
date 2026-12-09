@@ -16,10 +16,14 @@ class ReportNetDisclosureIT extends ReportComponentFixture {
         var m1=apply(MetricGroup.COMMERCE);
         var id=UUID.fromString(m1.required("snapshotId").asText());
         assertEquals(70000,measure(m1,"net"));
+        assertFalse(m1.required("totals").has("reversed"));
+        assertFalse(m1.required("totals").has("netRefund"));
         for(var hidden:java.util.List.of(sale.order(),sale.payment(),refund.refund())) assertFalse(m1.toString().contains(hidden.toString()));
         reverse(refund,50000,DAY.plusSeconds(2));
         var m2=apply(MetricGroup.COMMERCE);
         assertEquals(120000,measure(m2,"net"));
+        assertFalse(m2.required("totals").has("reversed"));
+        assertFalse(m2.required("totals").has("netRefund"));
         assertEquals(m1,body(read(id.toString(),"").andExpect(status().isOk())));
         var groups=Set.of(MetricGroup.COMMERCE);
         var totals=new ExportGrant(owner,groups,ReportDetail.TOTALS,1);

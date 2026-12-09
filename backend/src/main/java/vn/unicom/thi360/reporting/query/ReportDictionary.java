@@ -28,10 +28,10 @@ public final class ReportDictionary {
                     key.equals("people") ? "buyerId" : "orderId",date,"distinct:" + key,
                     "excessDoesNotCreatePurchase",SELLING,null,VERSION));
         }
-        for (var key : List.of("primary","excess","gross","refund","reversed","netRefund","net")) {
+        for (var key : List.of("primary","excess","gross","refund","net")) {
             String formula = switch(key) {
                 case "gross" -> "primary+excess"; case "refund" -> "refundPrimary+refundExcess";
-                case "netRefund" -> "refund-reversed"; case "net" -> "gross-netRefund"; default -> "sum:" + key; };
+                case "net" -> "gross-effectiveRefund"; default -> "sum:" + key; };
             out.add(new Definition(key, COMMERCE,"MONEY","VND","sourceTransition","confirmedAt",formula,
                     "excludeUnclassifiedAndBundleChildAllocation",SELLING,null,VERSION));
         }
