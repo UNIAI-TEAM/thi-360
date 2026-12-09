@@ -78,35 +78,12 @@ struct ReviewView: View {
     @ViewBuilder
     private func customErrorView(kind: LoadFailureKind) -> some View {
         switch kind {
-        case .forbidden:
-            notIncludedView
         case let .conflict(code) where code == "REVIEW_NOT_AVAILABLE":
             notAvailableView
         case .notFound:
             notFoundView
         default:
             genericErrorView(canRetry: true)
-        }
-    }
-
-    private var notIncludedView: some View {
-        let title = ResultStrings.text("review.notIncluded.title", locale: locale)
-        let desc = ResultStrings.text("review.notIncluded.description", locale: locale)
-        let backTitle = ResultStrings.text("review.notIncluded.backToResult", locale: locale)
-
-        return statusErrorCard(
-            symbol: "lock.fill",
-            symbolColor: palette.textSecondaryColor,
-            eyebrow: nil,
-            title: title,
-            description: desc,
-            identifier: "review.state.notIncluded"
-        ) {
-            primaryActionButton(
-                title: backTitle,
-                identifier: "review.notIncluded.backToResult",
-                action: { viewModel.performNavigationOnce(onBackToResult) }
-            )
         }
     }
 
@@ -272,28 +249,6 @@ struct ReviewView: View {
     private func topChrome(model: ReviewModel, showParts: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             reviewHeader(model: model)
-
-            if model.resultView == .scoreAndAnswers {
-                let notice = ResultStrings.text("review.scoreOnlyNotice", locale: locale)
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "info.circle")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(statusPalette.infoColor)
-                        .padding(.top, 2)
-                        .accessibilityHidden(true)
-                    Text(notice)
-                        .font(.footnote)
-                        .foregroundStyle(palette.textSecondaryColor)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(palette.bgSubtleColor))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.borderColor, lineWidth: 1))
-                .accessibilityIdentifier("review.banner.scoreOnly")
-                .resultProbe(id: "review.banner.scoreOnly", label: notice)
-            }
 
             if model.state == .pendingReview {
                 let pending = ResultStrings.text("review.pendingBanner", locale: locale)

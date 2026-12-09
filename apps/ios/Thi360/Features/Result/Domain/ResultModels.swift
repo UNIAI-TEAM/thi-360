@@ -114,36 +114,6 @@ enum AttemptResultScope: Equatable, Hashable, Sendable {
     }
 }
 
-enum AttemptResultViewLevel: Equatable, Hashable, Sendable {
-    case score
-    case scoreAndAnswers
-    case fullSolution
-    case unknown(String)
-
-    init(rawValue: String?) {
-        switch rawValue {
-        case "SCORE":
-            self = .score
-        case "SCORE_AND_ANSWERS":
-            self = .scoreAndAnswers
-        case "FULL_SOLUTION":
-            self = .fullSolution
-        case let other?:
-            self = .unknown(other)
-        case .none:
-            self = .score
-        }
-    }
-
-    var questionReviewLevel: ReviewLevel {
-        switch self {
-        case .fullSolution: .fullSolution
-        case .scoreAndAnswers: .scoreAndAnswers
-        case .score, .unknown: .scoreOnly
-        }
-    }
-}
-
 struct AttemptResultStats: Equatable, Hashable, Sendable {
     let correctCount: Int
     let partialCount: Int
@@ -278,7 +248,6 @@ struct AttemptResult: Equatable, Hashable, Sendable {
     let rawScore: Double?
     let scaleMax: Double?
     let rawMaxScore: Double?
-    let resultView: AttemptResultViewLevel
     let reviewAvailable: Bool
     let compensated: Bool
     let faultFlag: String?
@@ -310,7 +279,6 @@ struct AttemptResult: Equatable, Hashable, Sendable {
         self.rawScore = dto.rawScore
         self.scaleMax = dto.scaleMax
         self.rawMaxScore = dto.rawMaxScore
-        self.resultView = AttemptResultViewLevel(rawValue: dto.resultView)
         self.reviewAvailable = dto.reviewAvailable ?? false
         self.compensated = dto.compensated ?? false
         self.faultFlag = Self.nonEmpty(dto.faultFlag)
@@ -404,7 +372,7 @@ struct AttemptResult: Equatable, Hashable, Sendable {
     }
 
     var canOpenReview: Bool {
-        reviewAvailable && resultView != .score && (state == .scored || state == .pendingReview)
+        reviewAvailable && (state == .scored || state == .pendingReview)
     }
 
     var isPendingUnregraded: Bool {

@@ -285,7 +285,7 @@ struct OrderDetailView: View {
     }
 
     private func snapshotCard(order: Components.Schemas.OrderDetail) -> some View {
-        let benefits = OrderBenefitsSnapshot.parse(from: order.benefits.additionalProperties)
+        let benefits = OrderBenefits.parse(from: order.benefits.additionalProperties)
         let resolvedVersion = (order.productType == .BUNDLE ? order.bundleVersionNo : order.examVersionNo)
             ?? order.examVersionNo
             ?? order.bundleVersionNo
@@ -405,7 +405,7 @@ struct OrderDetailView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(palette.textSecondaryColor)
 
-                benefitsView(benefits: benefits, resultView: order.resultView)
+                benefitsView(benefits: benefits)
 
                 if !order.items.isEmpty && (order.productType == .BUNDLE || order.items.count > 1) {
                     Divider().overlay(palette.borderColor)
@@ -420,7 +420,7 @@ struct OrderDetailView: View {
                     .foregroundStyle(palette.textSecondaryColor)
 
                     ForEach(order.items, id: \.id) { item in
-                        let itemBenefits = OrderBenefitsSnapshot.parse(from: item.benefits.additionalProperties)
+                        let itemBenefits = OrderBenefits.parse(from: item.benefits.additionalProperties)
                         VStack(alignment: .leading, spacing: 6) {
                             Text(Self.formatBundleItemTitle(examName: item.examName, examCode: item.examCode))
                                 .font(.subheadline.weight(.semibold))
@@ -433,13 +433,12 @@ struct OrderDetailView: View {
                                     count: Int(item.attemptsGranted),
                                     locale: locale
                                 ),
-                                "v\(item.examVersionNo)",
-                                PaymentFormatters.resultViewLabel(item.resultView, locale: locale)
-                            ].compactMap { $0 }
+                                "v\(item.examVersionNo)"
+                            ]
                             Text(subtitleParts.joined(separator: " · "))
                                 .font(.caption)
                                 .foregroundStyle(palette.textMutedColor)
-                            benefitsView(benefits: itemBenefits, resultView: nil)
+                            benefitsView(benefits: itemBenefits, identifierPrefix: "orderDetail.item.\(item.examCode).benefits")
                         }
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -473,25 +472,17 @@ struct OrderDetailView: View {
     }
 
     @ViewBuilder
-    private func benefitsView(benefits: OrderBenefitsSnapshot, resultView: String?) -> some View {
+    private func benefitsView(benefits: OrderBenefits, identifierPrefix: String = "orderDetail.benefits") -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let label = PaymentFormatters.resultViewLabel(resultView, locale: locale) {
-                PaymentKeyValueRow(
-                    label: PaymentStrings.text("orders.detail.benefits.resultView", locale: locale),
-                    value: label
-                )
-            }
             benefitRow(
                 label: PaymentStrings.text("orders.detail.benefits.ai", locale: locale),
-                enabled: benefits.aiExplanation
+                enabled: benefits.aiExplanation,
+                identifier: "\(identifierPrefix).ai"
             )
             benefitRow(
                 label: PaymentStrings.text("orders.detail.benefits.strengths", locale: locale),
-                enabled: benefits.strengthWeakness
-            )
-            benefitRow(
-                label: PaymentStrings.text("orders.detail.benefits.practice", locale: locale),
-                enabled: benefits.practice
+                enabled: benefits.strengthWeakness,
+                identifier: "\(identifierPrefix).strengths"
             )
             if let note = benefits.note {
                 Text(note)
@@ -502,14 +493,15 @@ struct OrderDetailView: View {
         }
     }
 
-    private func benefitRow(label: String, enabled: Bool) -> some View {
+    private func benefitRow(label: String, enabled: Bool, identifier: String? = nil) -> some View {
         PaymentKeyValueRow(
             label: label,
             value: PaymentStrings.text(
                 enabled ? "orders.detail.benefits.yes" : "orders.detail.benefits.no",
                 locale: locale
             ),
-            valueColor: enabled ? statusPalette.successColor : palette.textMutedColor
+            valueColor: enabled ? statusPalette.successColor : palette.textMutedColor,
+            identifier: identifier
         )
     }
 

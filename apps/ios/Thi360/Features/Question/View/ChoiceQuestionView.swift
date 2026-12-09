@@ -24,8 +24,7 @@ struct ChoiceQuestionView<Attachments: View>: View {
     }
 
     private var showReviewAnswers: Bool {
-        guard let review = mode.reviewData else { return false }
-        return review.showAnswers && options.contains { $0.correct != nil }
+        mode.isReview && options.contains { $0.correct != nil }
     }
 
     private var optionContentWidth: CGFloat? {

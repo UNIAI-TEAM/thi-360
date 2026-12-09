@@ -288,12 +288,6 @@ indirect enum QuestionItem: Identifiable, Hashable, Sendable {
     }
 }
 
-enum ReviewLevel: String, Codable, Hashable, Sendable {
-    case scoreOnly = "SCORE_ONLY"
-    case scoreAndAnswers = "SCORE_AND_ANSWERS"
-    case fullSolution = "FULL_SOLUTION"
-}
-
 struct PartResult: Hashable, Sendable {
     let key: String
     let outcome: QuestionOutcome
@@ -343,8 +337,6 @@ struct ItemReview: Hashable, Sendable {
     let outcome: QuestionOutcome?
     let earned: Double?
     let max: Double?
-    let level: ReviewLevel
-    let showAnswers: Bool
     let solutionHtml: String?
     let detail: [String: PartResult]
     let essay: EssayReviewDetail?
@@ -354,8 +346,6 @@ struct ItemReview: Hashable, Sendable {
         outcome: QuestionOutcome? = nil,
         earned: Double? = nil,
         max: Double? = nil,
-        level: ReviewLevel = .fullSolution,
-        showAnswers: Bool? = nil,
         solutionHtml: String? = nil,
         detail: [String: PartResult] = [:],
         essay: EssayReviewDetail? = nil,
@@ -364,8 +354,6 @@ struct ItemReview: Hashable, Sendable {
         self.outcome = outcome
         self.earned = earned
         self.max = max
-        self.level = level
-        self.showAnswers = showAnswers ?? (level != .scoreOnly)
         self.solutionHtml = solutionHtml
         self.detail = detail
         self.essay = essay
@@ -373,7 +361,7 @@ struct ItemReview: Hashable, Sendable {
     }
 
     var visibleSolutionHtml: String? {
-        guard showAnswers, level == .fullSolution, let html = solutionHtml, !html.isEmpty else {
+        guard let html = solutionHtml, !html.isEmpty else {
             return nil
         }
         return html
@@ -387,8 +375,6 @@ struct ItemReview: Hashable, Sendable {
             outcome: nil,
             earned: nil,
             max: nil,
-            level: level,
-            showAnswers: showAnswers,
             solutionHtml: nil,
             detail: [:],
             essay: nil,
