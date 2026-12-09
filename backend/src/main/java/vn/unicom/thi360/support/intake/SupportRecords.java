@@ -3,6 +3,7 @@ package vn.unicom.thi360.support.intake;
 import static vn.unicom.thi360.support.intake.SupportIntake.*;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
 import vn.unicom.thi360.shared.api.NotFoundException;
@@ -26,7 +27,8 @@ class SupportRecords {
             UUID queue,
             String key,
             byte[] fingerprint,
-            Category category,
+            DeskCategory category,
+            DeskChannel channel,
             UUID source,
             UUID related,
             State state,
@@ -129,9 +131,9 @@ class SupportRecords {
                 .optional();
     }
 
-    List<Ticket> tickets(UUID owner, Set<UUID> queues, UUID cursor, int limit) {
-        if (owner == null && queues.isEmpty()) return List.of();
-        String scope = owner == null ? "queue_id IN (:queues)" : "owner_id=:owner";
+    List<Ticket> tickets(UUID owner, Set<UUID> queues, boolean allQueues, UUID cursor, int limit) {
+        if (owner == null && !allQueues && queues.isEmpty()) return List.of();
+        String scope = owner != null ? "owner_id=:owner" : (allQueues ? "TRUE" : "queue_id IN (:queues)");
         String sql = "SELECT * FROM support.ticket WHERE " + scope;
         if (cursor != null)
             sql +=
@@ -142,9 +144,52 @@ class SupportRecords {
         var q =
                 db.sql(sql + " ORDER BY received_at DESC,id DESC LIMIT :limit")
                         .param("limit", limit);
-        q = owner == null ? q.param("queues", queues) : q.param("owner", owner);
+        if (owner != null) q = q.param("owner", owner);
+        else if (!allQueues) q = q.param("queues", queues);
         if (cursor != null) q = q.param("cursor", cursor);
         return q.query(SupportRecords::ticketRow).list();
+    }
+
+    Optional<QuestionConflictInfo> questionConflict(UUID ticketId) {
+        return db.sql("""
+                SELECT qc.question_id, qc.question_version_no, qc.description, qc.report_count, t.source_id
+                FROM support.question_conflict qc
+                JOIN support.ticket t ON t.id = qc.ticket_id
+                WHERE qc.ticket_id = ?
+                """)
+                .param(ticketId)
+                .query((r, i) -> new QuestionConflictInfo(
+                        uuid(r, "question_id"),
+                        r.getInt("question_version_no"),
+                        r.getString("description"),
+                        r.getInt("report_count"),
+                        uuid(r, "source_id")))
+                .optional();
+    }
+
+    Map<UUID, QuestionConflictInfo> questionConflicts(Collection<UUID> ticketIds) {
+        if (ticketIds.isEmpty()) return Map.of();
+        return db.sql("""
+                SELECT qc.ticket_id, qc.question_id, qc.question_version_no, qc.description, qc.report_count, t.source_id
+                FROM support.question_conflict qc
+                JOIN support.ticket t ON t.id = qc.ticket_id
+                WHERE qc.ticket_id = ANY (?)
+                """)
+                .param(new SqlArrayValue("uuid", ticketIds.toArray()))
+                .query(rs -> {
+                    var result = new HashMap<UUID, QuestionConflictInfo>();
+                    while (rs.next()) {
+                        result.put(
+                                uuid(rs, "ticket_id"),
+                                new QuestionConflictInfo(
+                                        uuid(rs, "question_id"),
+                                        rs.getInt("question_version_no"),
+                                        rs.getString("description"),
+                                        rs.getInt("report_count"),
+                                        uuid(rs, "source_id")));
+                    }
+                    return Map.copyOf(result);
+                });
     }
 
     static String messageScope(boolean desk) {
@@ -205,7 +250,8 @@ class SupportRecords {
                 uuid(r, "queue_id"),
                 r.getString("request_key"),
                 r.getBytes("fingerprint"),
-                Category.valueOf(r.getString("category")),
+                DeskCategory.valueOf(r.getString("category")),
+                DeskChannel.valueOf(r.getString("channel")),
                 uuid(r, "source_id"),
                 uuid(r, "related_id"),
                 State.valueOf(r.getString("state")),

@@ -79,7 +79,7 @@ class EvidenceDestinations implements CurrentFileDestinations {
                             r.getObject("ticket", UUID.class), r.getObject("message", UUID.class), r.getObject("file", UUID.class)))).list();
             var result = new HashSet<Binding>();
             for (var row : rows) {
-                if (!accounts.lockAndIsDeleted(row.owner())) result.add(row.binding());
+                if (row.owner() == null || !accounts.lockAndIsDeleted(row.owner())) result.add(row.binding());
             }
             return caller.equals(access.currentSession()) ? Set.copyOf(result) : Set.of();
         } catch (ForbiddenException | UnauthenticatedException denied) {

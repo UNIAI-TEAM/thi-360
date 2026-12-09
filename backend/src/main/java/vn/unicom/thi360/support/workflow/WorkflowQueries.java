@@ -12,7 +12,8 @@ import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.identity.spi.OperationsAccess.QueueAction;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.security.Realm;
-import vn.unicom.thi360.support.intake.SupportIntake.Category;
+import vn.unicom.thi360.support.intake.SupportIntake.DeskCategory;
+import vn.unicom.thi360.support.intake.SupportIntake.DeskChannel;
 import vn.unicom.thi360.support.intake.SupportIntake.State;
 import vn.unicom.thi360.support.workflow.WorkflowCommands.Recipient;
 import vn.unicom.thi360.support.workflow.spi.SupportWorkflowSource.Action;
@@ -29,7 +30,7 @@ import java.util.*;
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 class WorkflowQueries {
     record Filter(
-            Category category,
+            DeskCategory category,
             Instant from,
             Instant until,
             UUID accountId,
@@ -42,7 +43,8 @@ class WorkflowQueries {
 
     record Entry(
             UUID ticketId,
-            Category category,
+            DeskCategory category,
+            DeskChannel channel,
             UUID queueId,
             UUID accountId,
             Recipient assignee,
@@ -102,15 +104,19 @@ class WorkflowQueries {
                 || f.code() != null && !f.code().matches("[a-fA-F0-9-]{1,36}")) throw invalid();
         var session = access.currentSession();
         var groups = access.queues(session, QueueAction.VIEW);
-        String scope = session + "|" + new TreeSet<>(groups) + "|" + f;
+        boolean allQueues = session.realm() == Realm.MASTER;
+        String scope = session + "|" + (allQueues ? "*" : new TreeSet<>(groups)) + "|" + f;
         UUID cursor = token == null ? null : cursorId(token);
-        if (groups.isEmpty()) {
+        if (!allQueues && groups.isEmpty()) {
             if (cursor != null) throw invalid();
             return new Page<>(List.of(), 0, null);
         }
         var p = new HashMap<String, Object>();
-        p.put("groups", groups);
-        var where = new StringBuilder(" WHERE queue_id IN (:groups)");
+        var where = new StringBuilder(" WHERE 1=1");
+        if (!allQueues) {
+            p.put("groups", groups);
+            where.append(" AND queue_id IN (:groups)");
+        }
         filter(
                 where,
                 p,
@@ -192,7 +198,8 @@ class WorkflowQueries {
     private static QueueRow queueRow(ResultSet r, int i) throws SQLException {
         UUID assignee = uuid(r, "assignee_id");
         var entry = new Entry(
-                uuid(r, "id"), Category.valueOf(r.getString("category")), uuid(r, "queue_id"),
+                uuid(r, "id"), DeskCategory.valueOf(r.getString("category")),
+                DeskChannel.valueOf(r.getString("channel")), uuid(r, "queue_id"),
                 uuid(r, "owner_id"), assignee == null ? null : new Recipient(
                         Realm.valueOf(r.getString("assignee_realm")), assignee),
                 State.valueOf(r.getString("state")), time(r, "received_at"),
@@ -287,14 +294,22 @@ class WorkflowQueries {
         if (size < 1 || size > 100) throw invalid();
         var session = access.currentSession();
         var groups = access.queues(session, QueueAction.MODIFY);
-        if (groups.isEmpty()
-                || db.sql("SELECT id FROM support.ticket WHERE id=:id AND queue_id IN (:groups)")
+        boolean allQueues = session.realm() == Realm.MASTER;
+        boolean exists = allQueues
+                ? db.sql("SELECT id FROM support.ticket WHERE id=:id")
                         .param("id", ticket)
-                        .param("groups", groups)
                         .query(UUID.class)
                         .optional()
-                        .isEmpty()) throw new NotFoundException(null);
-        String scope = "history|" + ticket + "|" + session + "|" + new TreeSet<>(groups);
+                        .isPresent()
+                : (!groups.isEmpty()
+                        && db.sql("SELECT id FROM support.ticket WHERE id=:id AND queue_id IN (:groups)")
+                                .param("id", ticket)
+                                .param("groups", groups)
+                                .query(UUID.class)
+                                .optional()
+                                .isPresent());
+        if (!exists) throw new NotFoundException(null);
+        String scope = "history|" + ticket + "|" + session + "|" + (allQueues ? "*" : new TreeSet<>(groups));
         var cursor = decode(scope, token);
         long total =
                 db.sql("SELECT count(*) FROM support.workflow_change WHERE ticket_id=?")

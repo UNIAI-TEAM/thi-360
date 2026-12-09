@@ -11,7 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.application.AttemptGradingService;
-import vn.unicom.thi360.support.aireference.PublishedAiFeedback;
+import vn.unicom.thi360.support.intake.spi.PublishedAiFeedback;
 import vn.unicom.thi360.support.intake.spi.SupportReferenceSource;
 
 class ExamSupportReferenceIT extends AbstractAttemptDsIT {
