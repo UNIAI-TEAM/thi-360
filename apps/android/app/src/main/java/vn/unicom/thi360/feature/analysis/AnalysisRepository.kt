@@ -15,6 +15,7 @@ import vn.unicom.thi360.core.network.safeEmptyApiCall
 import vn.unicom.thi360.feature.ai.AiBlockState
 import vn.unicom.thi360.feature.ai.AiFailureReason
 import vn.unicom.thi360.feature.ai.AiOutput
+import vn.unicom.thi360.feature.ai.AiRefreshAction
 import vn.unicom.thi360.feature.ai.AiRepository
 import vn.unicom.thi360.feature.ai.toAiBlockState
 
@@ -129,9 +130,11 @@ class AnalysisRepository(
             is ApiResult.HttpFailure -> {
                 val code = outcome.error?.code
                 val state = if (outcome.statusCode == 403 && code == AiRepository.AI_BENEFIT_NOT_INCLUDED) {
-                    AiBlockState.NoBenefit(errorCode = code, showNotice = true)
-                } else if (outcome.statusCode == 403) {
-                    AiBlockState.NoBenefit(errorCode = code ?: AiRepository.AI_BENEFIT_NOT_INCLUDED, showNotice = true)
+                    if (previousOutput != null) {
+                        AiBlockState.Outdated(previous = previousOutput, refresh = AiRefreshAction.NONE)
+                    } else {
+                        AiBlockState.NoBenefit(errorCode = code, showNotice = true)
+                    }
                 } else {
                     AiBlockState.Failed(
                         failure = AiFailureReason.PROVIDER_UNAVAILABLE,

@@ -122,12 +122,14 @@ class AnalysisNavigationTest {
             }
             ContractFakeServer.jsonResponse(200, ContractFixtureLoader.readApiFixture(fixture))
         }
+        val commentaryOutputId = "f7b3712e-02d1-4799-bde1-2ec51858490f"
         server.respondApiFixture(
             "GET",
             "/api/v1/me/practice-analysis/commentary",
             200,
             "practice-commentary-200-ready.json",
         )
+        server.respondEmpty("POST", "/api/v1/me/ai-outputs/$commentaryOutputId/view", 204)
 
         val resultDeps = createResultDeps()
         val analysisDeps = createAnalysisDeps()
@@ -161,6 +163,10 @@ class AnalysisNavigationTest {
         }
 
         composeRule.onNodeWithText("Tổng hợp từ 4 lượt có môn Toán học", substring = true).assertExists()
+        composeRule.waitUntil(5_000L) {
+            server.requestCount("POST", "/api/v1/me/ai-outputs/$commentaryOutputId/view") == 1
+        }
+        assertEquals(1, server.requestCount("POST", "/api/v1/me/ai-outputs/$commentaryOutputId/view"))
     }
 
     @Test

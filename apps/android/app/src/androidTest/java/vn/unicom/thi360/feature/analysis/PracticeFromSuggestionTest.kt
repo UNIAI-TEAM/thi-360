@@ -156,11 +156,11 @@ class PracticeFromSuggestionTest {
         composeRule.onNodeWithTag(PlayerTestTags.SUBMIT_CONFIRM).performClick()
 
         composeRule.waitUntil(timeoutMillis = PLAYER_TIMEOUT_MS) {
-            isTagDisplayed(ResultTestTags.SCREEN) || isTagDisplayed(PlayerTestTags.CLOSED_VIEW_RESULT)
+            isTagDisplayed(ResultTestTags.TOTAL_SCORE_CARD) || isTagDisplayed(PlayerTestTags.CLOSED_VIEW_RESULT)
         }
         if (isTagDisplayed(PlayerTestTags.CLOSED_VIEW_RESULT)) {
             composeRule.onNodeWithTag(PlayerTestTags.CLOSED_VIEW_RESULT).performClick()
-            waitForTag(ResultTestTags.SCREEN, timeoutMillis = PLAYER_TIMEOUT_MS)
+            waitForTag(ResultTestTags.TOTAL_SCORE_CARD, timeoutMillis = PLAYER_TIMEOUT_MS)
         }
         val attemptsAfter = fetchAttemptCount(accessToken)
         assertTrue(

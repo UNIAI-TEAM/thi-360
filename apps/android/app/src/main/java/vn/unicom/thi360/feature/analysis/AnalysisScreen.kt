@@ -97,7 +97,6 @@ fun AnalysisScreen(
     onGoToMyExams: () -> Unit,
     modifier: Modifier = Modifier,
     formulaEngine: FormulaEngine? = null,
-    showNoBenefitNotice: Boolean = false,
     clickGuard: NavigationClickGuard = remember { NavigationClickGuard() },
 ) {
     val colors = Thi360Theme.colors
@@ -219,7 +218,10 @@ fun AnalysisScreen(
                         }
                     }
 
-                    if (uiState.commentaryState !is AiBlockState.Hidden) {
+                    val showCommentaryItem = uiState.commentaryState !is AiBlockState.Hidden &&
+                        uiState.commentaryState !is AiBlockState.MediaUnsupported &&
+                        (uiState.commentaryState !is AiBlockState.NoBenefit || uiState.commentaryState.showNotice)
+                    if (showCommentaryItem) {
                         item(key = "analysis_commentary") {
                             Box(
                                 modifier = Modifier
@@ -230,7 +232,6 @@ fun AnalysisScreen(
                                 AiBlock(
                                     state = uiState.commentaryState,
                                     title = stringResource(R.string.analysis_commentary_title),
-                                    showNoBenefit = showNoBenefitNotice,
                                     onRetry = onRetryCommentary,
                                     onOpen = onOpenAiOutput,
                                     onReport = onReportAiOutput,

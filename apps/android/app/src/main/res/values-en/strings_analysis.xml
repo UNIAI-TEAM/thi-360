@@ -40,7 +40,6 @@
     <string name="analysis_label_NEEDS_WORK">Needs work</string>
     <string name="analysis_label_NEUTRAL">No standout signal</string>
 
-    <string name="analysis_practiceStatus_PRACTICED">Practiced</string>
     <string name="analysis_practiceStatus_UNPRACTICED">Not practiced</string>
     <string name="analysis_practiceStatus_NOT_ENOUGH_SAMPLE">Not enough sample</string>
 
@@ -85,8 +84,6 @@
     <string name="analysis_progress_noAnsweredNote">%1$s: no answered questions; point not plotted.</string>
 
     <string name="analysis_stats_title">Detailed statistics</string>
-    <string name="analysis_stats_colSubject">Subject</string>
-    <string name="analysis_stats_colTopic">Topic</string>
     <string name="analysis_stats_colAttempts">Attempts</string>
     <string name="analysis_stats_colAnswered">Answered</string>
     <string name="analysis_stats_colSample">Sample</string>
@@ -94,7 +91,6 @@
     <string name="analysis_stats_colBlank">Blank</string>
     <string name="analysis_stats_colPartial">Partial</string>
     <string name="analysis_stats_colAccuracy">Accuracy</string>
-    <string name="analysis_stats_colLabel">Label</string>
     <string name="analysis_stats_fullExamFootnote" tools:ignore="PluralsCandidate">%1$d full-exam attempts are counted under each included subject, and counted once at whole-exam level.</string>
 
     <string name="analysis_commentary_title">AI commentary</string>

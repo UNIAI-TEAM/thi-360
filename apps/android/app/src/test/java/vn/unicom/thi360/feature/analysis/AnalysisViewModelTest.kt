@@ -1,7 +1,9 @@
 package vn.unicom.thi360.feature.analysis
 
 import androidx.lifecycle.SavedStateHandle
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,16 +17,21 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.ContractFixtureLoader
 import vn.unicom.thi360.core.network.MutableConnectivityMonitor
 import vn.unicom.thi360.core.network.generated.api.MyAIOutputsApi
 import vn.unicom.thi360.core.network.generated.api.PracticeAnalysisApi
 import vn.unicom.thi360.core.network.generated.api.PracticeAnalysisCommentaryApi
 import vn.unicom.thi360.core.network.generated.infrastructure.ApiClient
+import vn.unicom.thi360.core.network.generated.infrastructure.Serializer
+import vn.unicom.thi360.core.network.generated.model.CommentaryResponse
+import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisResponse
 import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.feature.ai.AiBlockState
 import vn.unicom.thi360.feature.ai.AiRefreshAction
@@ -344,6 +351,188 @@ class AnalysisViewModelTest {
             waitUntil { analysisCalls.get() >= 4 }
             assertNull(vm.state.value.filter.subjectItemId)
             assertEquals(AnalysisRange.D30, vm.state.value.filter.range)
+        } finally {
+            vm.close()
+            vmScope.cancel()
+        }
+    }
+
+    @Test
+    fun outdatedCreatePost403PreservesPreviousOutputAsOutdatedNone() = runBlocking {
+        val vmScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+        server.respondApiFixture("GET", "/api/v1/me/practice-analysis", 200, "practice-analysis-200-exam.json")
+        server.respondApiFixture(
+            "GET",
+            "/api/v1/me/practice-analysis/commentary",
+            200,
+            "practice-commentary-200-outdated-create.json",
+        )
+        server.respondApiFixture(
+            "POST",
+            "/api/v1/me/practice-analysis/commentary",
+            403,
+            "ai-explanation-post-403-no-benefit.json",
+        )
+
+        val vm = AnalysisViewModel(
+            savedStateHandle = SavedStateHandle(),
+            repository = createRepository(),
+            connectivityMonitor = connectivity,
+            scope = vmScope,
+        )
+        try {
+            vm.onAppear()
+            waitUntil {
+                val st = vm.state.value.commentaryState
+                st is AiBlockState.Outdated && st.refresh == AiRefreshAction.NONE
+            }
+            delay(80L)
+            assertEquals(1, server.requestCount("POST", "/api/v1/me/practice-analysis/commentary"))
+            val outdated = vm.state.value.commentaryState as AiBlockState.Outdated
+            assertNotNull(outdated.previous)
+            assertEquals(AiRefreshAction.NONE, outdated.refresh)
+        } finally {
+            vm.close()
+            vmScope.cancel()
+        }
+    }
+
+    @Test
+    fun pollingAutoCreatesOnceWhenNewFingerprintBecomesOutdatedCreate() = runBlocking {
+        val vmScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val outdatedNewFp = ContractFixtureLoader.readApiFixture("practice-commentary-200-outdated-create.json")
+            .replace(
+                "9a16c7aabf974a5dd9aab0051cdc1cef7696cef981dbe0a8e365001fd987d55f",
+                "fp-new-after-submit",
+            )
+
+        server.respondApiFixture("GET", "/api/v1/me/practice-analysis", 200, "practice-analysis-200-exam.json")
+        server.respondSequence(
+            "GET",
+            "/api/v1/me/practice-analysis/commentary",
+            {
+                ContractFakeServer.jsonResponse(
+                    200,
+                    ContractFixtureLoader.readApiFixture("practice-commentary-200-generating.json"),
+                )
+            },
+            { ContractFakeServer.jsonResponse(200, outdatedNewFp) },
+            {
+                ContractFakeServer.jsonResponse(
+                    200,
+                    ContractFixtureLoader.readApiFixture("practice-commentary-200-ready.json"),
+                )
+            },
+        )
+        server.respondApiFixture(
+            "POST",
+            "/api/v1/me/practice-analysis/commentary",
+            200,
+            "practice-commentary-200-updating.json",
+        )
+
+        val vm = AnalysisViewModel(
+            savedStateHandle = SavedStateHandle(),
+            repository = createRepository(),
+            connectivityMonitor = connectivity,
+            scope = vmScope,
+            pollIntervalMillis = 60L,
+        )
+        try {
+            vm.onAppear()
+            waitUntil { vm.state.value.commentaryState is AiBlockState.Ready }
+            assertEquals(1, server.requestCount("POST", "/api/v1/me/practice-analysis/commentary"))
+        } finally {
+            vm.close()
+            vmScope.cancel()
+        }
+    }
+
+    @Test
+    fun staleGetCannotOverwriteNewerRetryCommentaryAndDoubleTapSendsSinglePost() = runBlocking {
+        val vmScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val examDto = Serializer.kotlinxSerializationJson.decodeFromString(
+            PracticeAnalysisResponse.serializer(),
+            ContractFixtureLoader.readApiFixture("practice-analysis-200-exam.json"),
+        )
+        val failedDto = Serializer.kotlinxSerializationJson.decodeFromString(
+            CommentaryResponse.serializer(),
+            """{"fingerprint":"fp-race","locale":"vi","state":{"kind":"Failed","failure":"PROVIDER_UNAVAILABLE"}}""",
+        )
+        val readyDto = Serializer.kotlinxSerializationJson.decodeFromString(
+            CommentaryResponse.serializer(),
+            ContractFixtureLoader.readApiFixture("practice-commentary-200-ready.json"),
+        )
+
+        val getCount = AtomicInteger(0)
+        val postCount = AtomicInteger(0)
+        val secondGetEntered = CompletableDeferred<Unit>()
+        val releaseSecondGet = CompletableDeferred<Unit>()
+        val postEntered = CompletableDeferred<Unit>()
+        val releasePost = CompletableDeferred<Unit>()
+
+        val gateway = object : AnalysisGateway {
+            override suspend fun getPracticeAnalysis(
+                kind: String?,
+                subjectItemId: UUID?,
+                range: String?,
+            ): ApiResult<PracticeAnalysisResponse> = ApiResult.Success(examDto)
+
+            override suspend fun getCommentary(
+                kind: String,
+                subjectItemId: UUID?,
+                range: String?,
+            ): ApiResult<CommentaryResponse> {
+                val n = getCount.incrementAndGet()
+                if (n == 2) {
+                    secondGetEntered.complete(Unit)
+                    releaseSecondGet.await()
+                }
+                return ApiResult.Success(failedDto)
+            }
+
+            override suspend fun requestCommentary(
+                kind: String,
+                subjectItemId: UUID?,
+                range: String?,
+            ): ApiResult<CommentaryResponse> {
+                postCount.incrementAndGet()
+                postEntered.complete(Unit)
+                releasePost.await()
+                return ApiResult.Success(readyDto)
+            }
+
+            override suspend fun recordAiOutputView(outputId: UUID): ApiResult<Unit> = ApiResult.Success(Unit)
+        }
+
+        val vm = AnalysisViewModel(
+            savedStateHandle = SavedStateHandle(),
+            repository = AnalysisRepository(gateway),
+            connectivityMonitor = connectivity,
+            scope = vmScope,
+        )
+        try {
+            vm.onAppear()
+            waitUntil { vm.state.value.commentaryState is AiBlockState.Failed }
+
+            // Start a screen retry whose GET /commentary stays in flight while user triggers commentary retry.
+            vm.retry()
+            secondGetEntered.await()
+
+            // Double-tap retryCommentary: must send only 1 POST and ignore the stale in-flight GET.
+            vm.retryCommentary()
+            vm.retryCommentary()
+            postEntered.await()
+            assertEquals(1, postCount.get())
+
+            releaseSecondGet.complete(Unit)
+            delay(80L)
+            assertTrue(vm.state.value.commentaryState is AiBlockState.Generating)
+
+            releasePost.complete(Unit)
+            waitUntil { vm.state.value.commentaryState is AiBlockState.Ready }
+            assertEquals(1, postCount.get())
         } finally {
             vm.close()
             vmScope.cancel()

@@ -22,6 +22,7 @@ import vn.unicom.thi360.core.ui.LoadFailureKind
 import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.core.ui.toLoadFailed
 import vn.unicom.thi360.feature.ai.AiBlockState
+import vn.unicom.thi360.feature.ai.AiFailureReason
 import vn.unicom.thi360.feature.ai.AiRefreshAction
 import vn.unicom.thi360.feature.ai.displayedOutput
 
@@ -71,10 +72,13 @@ class AnalysisViewModel(
     val state: StateFlow<AnalysisUiState> = _state.asStateFlow()
 
     private val loadGeneration = AtomicLong(0L)
+    private val commentaryGeneration = AtomicLong(0L)
     private val postedFingerprintKeys = ConcurrentHashMap.newKeySet<String>()
     private var hasLoadedOnce = false
     private var activeLoadJob: Job? = null
+    private var commentaryJob: Job? = null
     private var commentaryPollJob: Job? = null
+    private var commentaryRetryInFlight = false
     private var lastLoadedLocale: String? = null
 
     private val connectivityJob: Job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -150,33 +154,43 @@ class AnalysisViewModel(
     }
 
     fun retryCommentary() {
+        if (commentaryRetryInFlight) return
         val loaded = (_state.value.loadState as? LoadState.Loaded)?.value ?: return
         val kindCode = loaded.selectedKindCode ?: return
         val generation = loadGeneration.get()
+        val commentaryGen = commentaryGeneration.incrementAndGet()
         val previous = _state.value.commentaryState.displayedOutput()
-        stopPolling()
+        stopCommentaryWork()
+        commentaryRetryInFlight = true
         _state.update { it.copy(commentaryState = AiBlockState.Generating(previous = previous)) }
-        scope.launch {
-            val result = repository.requestCommentary(
-                kind = kindCode,
-                subjectItemId = loaded.selectedSubjectItemId,
-                range = loaded.selectedRange,
-                previousOutput = previous,
-            )
-            if (loadGeneration.get() != generation) return@launch
-            _state.update { current ->
-                current.copy(
-                    commentaryState = result.state,
-                    commentaryFingerprint = result.fingerprint ?: current.commentaryFingerprint,
-                )
-            }
-            if (result.state is AiBlockState.Generating) {
-                startPolling(
-                    generation = generation,
-                    kindCode = kindCode,
+        commentaryJob = scope.launch {
+            try {
+                val result = repository.requestCommentary(
+                    kind = kindCode,
                     subjectItemId = loaded.selectedSubjectItemId,
                     range = loaded.selectedRange,
+                    previousOutput = previous,
                 )
+                if (!isCurrentCommentary(generation, commentaryGen)) return@launch
+                _state.update { current ->
+                    current.copy(
+                        commentaryState = result.state,
+                        commentaryFingerprint = result.fingerprint ?: current.commentaryFingerprint,
+                    )
+                }
+                if (result.state is AiBlockState.Generating) {
+                    startPolling(
+                        generation = generation,
+                        commentaryGen = commentaryGen,
+                        kindCode = kindCode,
+                        subjectItemId = loaded.selectedSubjectItemId,
+                        range = loaded.selectedRange,
+                    )
+                }
+            } finally {
+                if (commentaryGeneration.get() == commentaryGen) {
+                    commentaryRetryInFlight = false
+                }
             }
         }
     }
@@ -211,8 +225,10 @@ class AnalysisViewModel(
         isRetry: Boolean,
     ) {
         val generation = loadGeneration.incrementAndGet()
+        commentaryGeneration.incrementAndGet()
         activeLoadJob?.cancel()
-        stopPolling()
+        stopCommentaryWork()
+        commentaryRetryInFlight = false
 
         val priorLoaded = (_state.value.loadState as? LoadState.Loaded)?.value
         _state.update { current ->
@@ -295,7 +311,7 @@ class AnalysisViewModel(
 
                         val kindCode = model.selectedKindCode
                         if (!model.isEmptyNoAttempts && kindCode != null) {
-                            loadCommentary(
+                            startCommentaryLoad(
                                 generation = generation,
                                 kindCode = kindCode,
                                 subjectItemId = model.selectedSubjectItemId,
@@ -326,107 +342,129 @@ class AnalysisViewModel(
         }
     }
 
-    private suspend fun loadCommentary(
+    private fun startCommentaryLoad(
         generation: Long,
         kindCode: String,
         subjectItemId: String?,
         range: AnalysisRange,
     ) {
-        when (val outcome = repository.loadCommentary(kindCode, subjectItemId, range)) {
-            is ApiResult.Success -> {
-                if (loadGeneration.get() != generation) return
-                val fetched = outcome.data
-                val state = fetched.state
-                _state.update { current ->
-                    current.copy(
-                        commentaryState = state,
-                        commentaryFingerprint = fetched.fingerprint,
+        val commentaryGen = commentaryGeneration.incrementAndGet()
+        stopCommentaryWork()
+        commentaryRetryInFlight = false
+        commentaryJob = scope.launch {
+            when (val outcome = repository.loadCommentary(kindCode, subjectItemId, range)) {
+                is ApiResult.Success -> {
+                    val shouldPoll = handleFetchedCommentary(
+                        generation = generation,
+                        commentaryGen = commentaryGen,
+                        kindCode = kindCode,
+                        subjectItemId = subjectItemId,
+                        range = range,
+                        fetched = outcome.data,
                     )
-                }
-
-                // P-12: send POST at most once per (scope, locale, fingerprint) only for Creatable or Outdated{CREATE}.
-                val shouldAutoCreate = state is AiBlockState.Creatable ||
-                    (state is AiBlockState.Outdated && state.refresh == AiRefreshAction.CREATE)
-
-                if (shouldAutoCreate) {
-                    val fingerprint = fetched.fingerprint
-                    val localeTag = fetched.locale ?: localeProvider()
-                    val postKey = buildPostKey(kindCode, subjectItemId, range, localeTag, fingerprint)
-                    if (fingerprint != null && postedFingerprintKeys.add(postKey)) {
-                        val previous = state.displayedOutput()
-                        _state.update { it.copy(commentaryState = AiBlockState.Generating(previous = previous)) }
-                        val postResult = repository.requestCommentary(
-                            kind = kindCode,
-                            subjectItemId = subjectItemId,
-                            range = range,
-                            previousOutput = previous,
-                        )
-                        if (loadGeneration.get() != generation) return
-                        _state.update { current ->
-                            current.copy(
-                                commentaryState = postResult.state,
-                                commentaryFingerprint = postResult.fingerprint ?: current.commentaryFingerprint,
-                            )
-                        }
-                        if (postResult.state is AiBlockState.Generating) {
-                            startPolling(generation, kindCode, subjectItemId, range)
-                        }
+                    if (shouldPoll) {
+                        startPolling(generation, commentaryGen, kindCode, subjectItemId, range)
                     }
-                } else if (state is AiBlockState.Generating) {
-                    startPolling(generation, kindCode, subjectItemId, range)
                 }
-            }
-            is ApiResult.HttpFailure,
-            is ApiResult.NetworkFailure,
-            -> {
-                if (loadGeneration.get() != generation) return
-                val previous = _state.value.commentaryState.displayedOutput()
-                _state.update { current ->
-                    current.copy(
-                        commentaryState = AiBlockState.Failed(
-                            failure = vn.unicom.thi360.feature.ai.AiFailureReason.PROVIDER_UNAVAILABLE,
-                            previous = previous,
-                        ),
-                    )
+                is ApiResult.HttpFailure,
+                is ApiResult.NetworkFailure,
+                -> {
+                    if (!isCurrentCommentary(generation, commentaryGen)) return@launch
+                    val previous = _state.value.commentaryState.displayedOutput()
+                    _state.update { current ->
+                        current.copy(
+                            commentaryState = AiBlockState.Failed(
+                                failure = AiFailureReason.PROVIDER_UNAVAILABLE,
+                                previous = previous,
+                            ),
+                        )
+                    }
                 }
             }
         }
     }
 
+    private suspend fun handleFetchedCommentary(
+        generation: Long,
+        commentaryGen: Long,
+        kindCode: String,
+        subjectItemId: String?,
+        range: AnalysisRange,
+        fetched: CommentaryFetchResult,
+    ): Boolean {
+        if (!isCurrentCommentary(generation, commentaryGen)) return false
+        val state = fetched.state
+        _state.update { current ->
+            current.copy(
+                commentaryState = state,
+                commentaryFingerprint = fetched.fingerprint ?: current.commentaryFingerprint,
+            )
+        }
+
+        // P-12: send POST at most once per (scope, locale, fingerprint) only for Creatable or Outdated{CREATE}.
+        val shouldAutoCreate = state is AiBlockState.Creatable ||
+            (state is AiBlockState.Outdated && state.refresh == AiRefreshAction.CREATE)
+
+        if (shouldAutoCreate) {
+            val fingerprint = fetched.fingerprint
+            val localeTag = fetched.locale ?: localeProvider()
+            val postKey = buildPostKey(kindCode, subjectItemId, range, localeTag, fingerprint)
+            if (fingerprint != null && postedFingerprintKeys.add(postKey)) {
+                val previous = state.displayedOutput()
+                _state.update { it.copy(commentaryState = AiBlockState.Generating(previous = previous)) }
+                val postResult = repository.requestCommentary(
+                    kind = kindCode,
+                    subjectItemId = subjectItemId,
+                    range = range,
+                    previousOutput = previous,
+                )
+                if (!isCurrentCommentary(generation, commentaryGen)) return false
+                _state.update { current ->
+                    current.copy(
+                        commentaryState = postResult.state,
+                        commentaryFingerprint = postResult.fingerprint ?: current.commentaryFingerprint,
+                    )
+                }
+                return postResult.state is AiBlockState.Generating
+            }
+            return false
+        }
+        return state is AiBlockState.Generating
+    }
+
     private fun startPolling(
         generation: Long,
+        commentaryGen: Long,
         kindCode: String,
         subjectItemId: String?,
         range: AnalysisRange,
     ) {
         if (commentaryPollJob?.isActive == true) return
         commentaryPollJob = scope.launch {
-            while (isActive && loadGeneration.get() == generation) {
+            while (isActive && isCurrentCommentary(generation, commentaryGen)) {
                 delay(pollIntervalMillis)
-                if (loadGeneration.get() != generation) break
+                if (!isCurrentCommentary(generation, commentaryGen)) break
                 when (val outcome = repository.loadCommentary(kindCode, subjectItemId, range)) {
                     is ApiResult.Success -> {
-                        if (loadGeneration.get() != generation) break
-                        val nextState = outcome.data.state
-                        _state.update { current ->
-                            current.copy(
-                                commentaryState = nextState,
-                                commentaryFingerprint = outcome.data.fingerprint ?: current.commentaryFingerprint,
-                            )
-                        }
-                        if (nextState !is AiBlockState.Generating) {
-                            break
-                        }
+                        val shouldContinue = handleFetchedCommentary(
+                            generation = generation,
+                            commentaryGen = commentaryGen,
+                            kindCode = kindCode,
+                            subjectItemId = subjectItemId,
+                            range = range,
+                            fetched = outcome.data,
+                        )
+                        if (!shouldContinue) break
                     }
                     is ApiResult.HttpFailure,
                     is ApiResult.NetworkFailure,
                     -> {
-                        if (loadGeneration.get() != generation) break
+                        if (!isCurrentCommentary(generation, commentaryGen)) break
                         val previous = _state.value.commentaryState.displayedOutput()
                         _state.update { current ->
                             current.copy(
                                 commentaryState = AiBlockState.Failed(
-                                    failure = vn.unicom.thi360.feature.ai.AiFailureReason.PROVIDER_UNAVAILABLE,
+                                    failure = AiFailureReason.PROVIDER_UNAVAILABLE,
                                     previous = previous,
                                 ),
                             )
@@ -437,6 +475,9 @@ class AnalysisViewModel(
             }
         }
     }
+
+    private fun isCurrentCommentary(generation: Long, commentaryGen: Long): Boolean =
+        loadGeneration.get() == generation && commentaryGeneration.get() == commentaryGen
 
     private fun applyLoadFailure(
         generation: Long,
@@ -457,7 +498,9 @@ class AnalysisViewModel(
         }
     }
 
-    private fun stopPolling() {
+    private fun stopCommentaryWork() {
+        commentaryJob?.cancel()
+        commentaryJob = null
         commentaryPollJob?.cancel()
         commentaryPollJob = null
     }
@@ -471,7 +514,7 @@ class AnalysisViewModel(
     ): String = "$kindCode|${subjectItemId ?: "ALL"}|${range.wireValue}|$locale|${fingerprint.orEmpty()}"
 
     override fun close() {
-        stopPolling()
+        stopCommentaryWork()
         activeLoadJob?.cancel()
         connectivityJob.cancel()
     }

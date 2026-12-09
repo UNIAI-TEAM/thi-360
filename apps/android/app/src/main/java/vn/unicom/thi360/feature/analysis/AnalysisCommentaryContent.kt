@@ -101,7 +101,6 @@ private fun CommentaryPriorityCard(
     item: PriorityItem,
     formulaEngine: FormulaEngine?,
 ) {
-    val colors = Thi360Theme.colors
     val rows = buildList {
         item.focus?.trim()?.takeIf { it.isNotEmpty() }?.let {
             add(stringResource(R.string.analysis_commentary_field_focus) to it)
@@ -123,27 +122,7 @@ private fun CommentaryPriorityCard(
         }
     }
     if (rows.isEmpty()) return
-
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = colors.bgPage,
-        border = BorderStroke(1.dp, colors.border),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            rows.forEachIndexed { idx, (label, value) ->
-                if (idx > 0) {
-                    HorizontalDivider(color = colors.border)
-                }
-                CommentaryFieldRow(label = label, value = value, formulaEngine = formulaEngine)
-            }
-        }
-    }
+    CommentaryFieldsCard(rows = rows, formulaEngine = formulaEngine)
 }
 
 @Composable
@@ -151,7 +130,6 @@ private fun CommentaryStrengthCard(
     item: StrengthItem,
     formulaEngine: FormulaEngine?,
 ) {
-    val colors = Thi360Theme.colors
     val rows = buildList {
         item.focus?.trim()?.takeIf { it.isNotEmpty() }?.let {
             add(stringResource(R.string.analysis_commentary_field_focus) to it)
@@ -164,27 +142,7 @@ private fun CommentaryStrengthCard(
         }
     }
     if (rows.isEmpty()) return
-
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = colors.bgPage,
-        border = BorderStroke(1.dp, colors.border),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            rows.forEachIndexed { idx, (label, value) ->
-                if (idx > 0) {
-                    HorizontalDivider(color = colors.border)
-                }
-                CommentaryFieldRow(label = label, value = value, formulaEngine = formulaEngine)
-            }
-        }
-    }
+    CommentaryFieldsCard(rows = rows, formulaEngine = formulaEngine)
 }
 
 @Composable
@@ -192,7 +150,6 @@ private fun CommentaryNotEnoughCard(
     note: NotEnoughDataNote,
     formulaEngine: FormulaEngine?,
 ) {
-    val colors = Thi360Theme.colors
     val rows = buildList {
         note.whatIsMissing?.trim()?.takeIf { it.isNotEmpty() }?.let {
             add(stringResource(R.string.analysis_commentary_field_missing) to it)
@@ -202,7 +159,15 @@ private fun CommentaryNotEnoughCard(
         }
     }
     if (rows.isEmpty()) return
+    CommentaryFieldsCard(rows = rows, formulaEngine = formulaEngine)
+}
 
+@Composable
+private fun CommentaryFieldsCard(
+    rows: List<Pair<String, String>>,
+    formulaEngine: FormulaEngine?,
+) {
+    val colors = Thi360Theme.colors
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = colors.bgPage,

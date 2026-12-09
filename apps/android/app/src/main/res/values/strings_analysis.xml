@@ -40,7 +40,6 @@
     <string name="analysis_label_NEEDS_WORK">Cần củng cố</string>
     <string name="analysis_label_NEUTRAL">Chưa có điểm nổi bật</string>
 
-    <string name="analysis_practiceStatus_PRACTICED">Đã luyện</string>
     <string name="analysis_practiceStatus_UNPRACTICED">Chưa luyện</string>
     <string name="analysis_practiceStatus_NOT_ENOUGH_SAMPLE">Chưa đủ mẫu</string>
 
@@ -85,8 +84,6 @@
     <string name="analysis_progress_noAnsweredNote">%1$s: chưa có câu đã trả lời; không vẽ điểm.</string>
 
     <string name="analysis_stats_title">Chi tiết thống kê</string>
-    <string name="analysis_stats_colSubject">Môn</string>
-    <string name="analysis_stats_colTopic">Chủ đề</string>
     <string name="analysis_stats_colAttempts">Lượt</string>
     <string name="analysis_stats_colAnswered">Đã trả lời</string>
     <string name="analysis_stats_colSample">Mẫu</string>
@@ -94,7 +91,6 @@
     <string name="analysis_stats_colBlank">Trống</string>
     <string name="analysis_stats_colPartial">Một phần</string>
     <string name="analysis_stats_colAccuracy">Tỷ lệ đúng</string>
-    <string name="analysis_stats_colLabel">Nhãn</string>
     <string name="analysis_stats_fullExamFootnote" tools:ignore="PluralsCandidate">%1$d lượt toàn bài được tính ở từng môn có trong lượt, chỉ đếm một lần ở toàn kỳ thi.</string>
 
     <string name="analysis_commentary_title">Nhận xét của AI</string>

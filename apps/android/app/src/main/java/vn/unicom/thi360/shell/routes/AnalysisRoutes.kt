@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -147,6 +148,7 @@ private fun AnalysisRoute(
     val app = remember(context) { context.applicationContext as? Thi360Application }
     val sessionStack = remember(context) { AppSessionContainer.get(context) }
     val locale = LocalAppLocale.current
+    val latestLocale by rememberUpdatedState(locale)
     val repository = remember(override, sessionStack) {
         override?.repository ?: AnalysisRepository.fromSessionStack(sessionStack)
     }
@@ -165,7 +167,7 @@ private fun AnalysisRoute(
                     initialSubjectItemId = initialSubjectItemId,
                     initialSubjectCode = initialSubjectCode,
                     initialRange = initialRange,
-                    localeProvider = { locale.languageTag },
+                    localeProvider = { latestLocale.languageTag },
                     pollIntervalMillis = override?.pollIntervalMillis
                         ?: AnalysisViewModel.DEFAULT_COMMENTARY_POLL_INTERVAL_MILLIS,
                 ) as T
