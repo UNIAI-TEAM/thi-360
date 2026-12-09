@@ -1,4 +1,5 @@
 import type { components } from "@thi360/api-client";
+import { normalizeUiLocale } from "@thi360/web-kit/preferences";
 
 export type ConnectionRole = NonNullable<components["schemas"]["AiConnectionResponse"]["role"]>;
 export type ConnectionMode = NonNullable<components["schemas"]["AiConnectionResponse"]["mode"]>;
@@ -215,7 +216,8 @@ export function summarizeUsageRows(rows: readonly UsageRowData[]): UsageTotals {
 
 export function formatAudioSecondsValue(seconds: number, locale: string): string {
   const rounded = Math.round(seconds * 100) / 100;
-  return new Intl.NumberFormat(locale === "en" ? "en-US" : "vi-VN", {
+  const intlLocale = normalizeUiLocale(locale) === "en" ? "en-GB" : "vi-VN";
+  return new Intl.NumberFormat(intlLocale, {
     maximumFractionDigits: Number.isInteger(rounded) ? 0 : 2,
   }).format(rounded);
 }

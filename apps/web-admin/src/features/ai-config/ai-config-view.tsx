@@ -16,7 +16,7 @@ import {
   StatusChip,
 } from "@thi360/ui";
 import { AlertCircle, BarChart3, Cpu, Image as ImageIcon, Info, Mic, TriangleAlert } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { type FieldErrors, type FieldPath, useForm, useWatch } from "react-hook-form";
 import { ForbiddenView } from "@/features/session/forbidden-view";
@@ -33,7 +33,9 @@ import { ConnectionPanel, type RoleModelState, type RoleProbeState } from "./con
 import {
   isConfigEmpty,
   isSttSharedAnthropicConflict,
+  isValidHttpUrl,
   requiresApiKey,
+  resolveEffectiveBaseUrl,
   summarizeUsageRows,
   type AiConfigData,
   type ConnectionRole,
@@ -55,30 +57,27 @@ export interface AiConfigViewProps {
   api?: AiConfigApi;
 }
 
-function initialModelState(config?: AiConfigData): Record<ConnectionRole, RoleModelState> {
-  const build = (role: ConnectionRole): RoleModelState => {
-    const conn = config?.connections[role];
-    return {
-      models: conn?.models ?? [],
-      loadedAt: conn?.modelsLoadedAt ?? null,
-      fallback: false,
-      manualMode: false,
-      loading: false,
-      error: null,
-    };
-  };
+function initialModelState(): Record<ConnectionRole, RoleModelState> {
+  const build = (): RoleModelState => ({
+    models: [],
+    loadedAt: null,
+    fallback: false,
+    manualMode: false,
+    loading: false,
+    error: null,
+  });
   return {
-    MAIN: build("MAIN"),
-    VISION: build("VISION"),
-    STT: build("STT"),
+    MAIN: build(),
+    VISION: build(),
+    STT: build(),
   };
 }
 
 function initialProbeState(): Record<ConnectionRole, RoleProbeState> {
   return {
-    MAIN: { loading: false, result: null, checkedAt: null },
-    VISION: { loading: false, result: null, checkedAt: null },
-    STT: { loading: false, result: null, checkedAt: null },
+    MAIN: { loading: false, result: null },
+    VISION: { loading: false, result: null },
+    STT: { loading: false, result: null },
   };
 }
 
@@ -157,7 +156,6 @@ function AiConfigSkeleton() {
 
 function AiConfigWorkspace({ api }: { api: AiConfigApi }) {
   const t = useTranslations("aiConfig");
-  const locale = useLocale();
   const queryClient = useQueryClient();
 
   const [activePanel, setActivePanel] = useState<ActivePanel>("MAIN");
@@ -225,10 +223,19 @@ function AiConfigWorkspace({ api }: { api: AiConfigApi }) {
       onReloadConfig={async () => {
         setConflictBanner(false);
         setFormBanner(null);
+        setProbeStates(initialProbeState());
+        setModelStates((prev) => ({
+          MAIN: { ...prev.MAIN, fallback: false, manualMode: false, error: null },
+          VISION: { ...prev.VISION, fallback: false, manualMode: false, error: null },
+          STT: { ...prev.STT, fallback: false, manualMode: false, error: null },
+        }));
         await queryClient.invalidateQueries({ queryKey: AI_CONFIG_QUERY_KEY });
       }}
       onConfigSaved={(updated) => {
         queryClient.setQueryData(AI_CONFIG_QUERY_KEY, updated);
+      }}
+      onUsageStale={() => {
+        void queryClient.invalidateQueries({ queryKey: ["ai-config", "usage"] });
       }}
       activePanel={activePanel}
       setActivePanel={setActivePanel}
@@ -246,7 +253,6 @@ function AiConfigWorkspace({ api }: { api: AiConfigApi }) {
       setModelStates={setModelStates}
       probeStates={probeStates}
       setProbeStates={setProbeStates}
-      locale={locale}
     />
   );
 }
@@ -262,6 +268,7 @@ interface LoadedWorkspaceProps {
   onRetryUsage: () => void;
   onReloadConfig: () => Promise<void>;
   onConfigSaved: (updated: AiConfigData) => void;
+  onUsageStale: () => void;
   activePanel: ActivePanel;
   setActivePanel: (panel: ActivePanel) => void;
   setUsagePeriod: (period: UsagePeriod) => void;
@@ -275,7 +282,6 @@ interface LoadedWorkspaceProps {
   setModelStates: React.Dispatch<React.SetStateAction<Record<ConnectionRole, RoleModelState>>>;
   probeStates: Record<ConnectionRole, RoleProbeState>;
   setProbeStates: React.Dispatch<React.SetStateAction<Record<ConnectionRole, RoleProbeState>>>;
-  locale: string;
 }
 
 function AiConfigLoadedWorkspace({
@@ -289,6 +295,7 @@ function AiConfigLoadedWorkspace({
   onRetryUsage,
   onReloadConfig,
   onConfigSaved,
+  onUsageStale,
   activePanel,
   setActivePanel,
   setUsagePeriod,
@@ -302,9 +309,9 @@ function AiConfigLoadedWorkspace({
   setModelStates,
   probeStates,
   setProbeStates,
-  locale,
 }: LoadedWorkspaceProps) {
   const t = useTranslations("aiConfig");
+  const format = useFormatter();
 
   const validationMessages = useMemo(
     () => ({
@@ -434,7 +441,7 @@ function AiConfigLoadedWorkspace({
   });
 
   const validateProbePrerequisites = useCallback(
-    (role: ConnectionRole, values: AiConfigFormValues): boolean => {
+    (role: ConnectionRole, values: AiConfigFormValues, requireModel: boolean): boolean => {
       const target = values.connections[role];
       if (role === "STT" && target.mode === "SHARED") {
         if (isSttSharedAnthropicConflict(values.connections.MAIN.provider, { enabled: true, mode: "SHARED" })) {
@@ -459,6 +466,26 @@ function AiConfigLoadedWorkspace({
           if (effectiveRole !== role) setActivePanel(effectiveRole);
           return false;
         }
+        const trimmedUrl = effectiveConn.baseUrl.trim();
+        if (effectiveConn.provider === "CUSTOM" && trimmedUrl.length === 0) {
+          form.setError(
+            `connections.${effectiveRole}.baseUrl`,
+            { type: "manual", message: t("validation.baseUrlRequired") },
+            { shouldFocus: true },
+          );
+          if (effectiveRole !== role) setActivePanel(effectiveRole);
+          return false;
+        }
+        const effectiveUrl = resolveEffectiveBaseUrl(effectiveConn.provider, effectiveConn.baseUrl);
+        if (!isValidHttpUrl(effectiveUrl)) {
+          form.setError(
+            `connections.${effectiveRole}.baseUrl`,
+            { type: "manual", message: t("validation.baseUrlInvalid") },
+            { shouldFocus: true },
+          );
+          if (effectiveRole !== role) setActivePanel(effectiveRole);
+          return false;
+        }
         if (
           requiresApiKey(savedConfig.connections[effectiveRole], effectiveConn) &&
           effectiveConn.apiKey.trim().length === 0
@@ -472,6 +499,14 @@ function AiConfigLoadedWorkspace({
           return false;
         }
       }
+      if (requireModel && target.model.trim().length === 0) {
+        form.setError(
+          `connections.${role}.model`,
+          { type: "manual", message: t("validation.modelRequired") },
+          { shouldFocus: true },
+        );
+        return false;
+      }
       return true;
     },
     [form, savedConfig, setActivePanel, setFormBanner, t],
@@ -481,7 +516,7 @@ function AiConfigLoadedWorkspace({
     async (role: ConnectionRole) => {
       const values = form.getValues();
       setFormBanner(null);
-      if (!validateProbePrerequisites(role, values)) return;
+      if (!validateProbePrerequisites(role, values, false)) return;
 
       setModelStates((prev) => ({
         ...prev,
@@ -507,7 +542,9 @@ function AiConfigLoadedWorkspace({
       } catch (err) {
         if (
           err instanceof AiConfigApiError &&
-          (err.code === "AI_KEY_REQUIRED" || err.code === "AI_STT_PROVIDER_UNSUPPORTED")
+          (err.code === "AI_KEY_REQUIRED" ||
+            err.code === "AI_STT_PROVIDER_UNSUPPORTED" ||
+            err.code === "VALIDATION_FAILED")
         ) {
           setModelStates((prev) => ({
             ...prev,
@@ -545,7 +582,7 @@ function AiConfigLoadedWorkspace({
     async (role: ConnectionRole) => {
       const values = form.getValues();
       setFormBanner(null);
-      if (!validateProbePrerequisites(role, values)) return;
+      if (!validateProbePrerequisites(role, values, true)) return;
 
       setProbeStates((prev) => ({
         ...prev,
@@ -556,13 +593,16 @@ function AiConfigLoadedWorkspace({
         const res = await api.testConnection(toAiProbeRequest(role, values));
         setProbeStates((prev) => ({
           ...prev,
-          [role]: { loading: false, result: res, checkedAt: new Date().toISOString() },
+          [role]: { loading: false, result: res },
         }));
         setLiveMessage(res.ok ? t("probe.liveSuccess") : t("probe.liveFailure"));
+        onUsageStale();
       } catch (err) {
         if (
           err instanceof AiConfigApiError &&
-          (err.code === "AI_KEY_REQUIRED" || err.code === "AI_STT_PROVIDER_UNSUPPORTED")
+          (err.code === "AI_KEY_REQUIRED" ||
+            err.code === "AI_STT_PROVIDER_UNSUPPORTED" ||
+            err.code === "VALIDATION_FAILED")
         ) {
           setProbeStates((prev) => ({
             ...prev,
@@ -591,12 +631,12 @@ function AiConfigLoadedWorkspace({
               };
         setProbeStates((prev) => ({
           ...prev,
-          [role]: { loading: false, result: failureResult, checkedAt: new Date().toISOString() },
+          [role]: { loading: false, result: failureResult },
         }));
         setLiveMessage(t("probe.liveFailure"));
       }
     },
-    [api, applyApiErrors, form, setFormBanner, setLiveMessage, setProbeStates, t, validateProbePrerequisites],
+    [api, applyApiErrors, form, onUsageStale, setFormBanner, setLiveMessage, setProbeStates, t, validateProbePrerequisites],
   );
 
   const handleSubmit = form.handleSubmit(
@@ -673,9 +713,7 @@ function AiConfigLoadedWorkspace({
     },
   ];
 
-  const formattedTotalTokens = new Intl.NumberFormat(locale === "en" ? "en-US" : "vi-VN").format(
-    usageTotals.inputTokens,
-  );
+  const formattedTotalTokens = format.number(usageTotals.inputTokens);
 
   return (
     <div className="flex flex-col gap-5">

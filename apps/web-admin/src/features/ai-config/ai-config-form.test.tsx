@@ -423,4 +423,46 @@ describe("AiConfigView form rules (AC-1, AC-4, AC-5, AC-6, AC-7)", () => {
     });
     expect(sent?.connections?.STT?.apiStyle).toBeUndefined();
   });
+
+  it("đổi chỉ Base URL bắt nhập lại khoá cho cả Lưu và Kiểm tra kết nối; URL sai bị chặn trước khi gọi probe", async () => {
+    const user = userEvent.setup();
+    const initial = configuredSample();
+    const saveConfig = vi.fn(async (payload) => ({ ...initial, version: payload.version + 1 }));
+    const listModels = vi.fn(async () => ({ models: ["gpt-6.1-terra"], fallback: false }));
+    const testConnection = vi.fn(async () => ({
+      ok: true,
+      modelReturned: "gpt-6.1-terra",
+      latencyMs: 120,
+      httpStatus: 200,
+      providerCode: null,
+      message: null,
+    }));
+    const api = createApiMock({
+      loadConfig: vi.fn(async () => initial),
+      saveConfig,
+      listModels,
+      testConnection,
+    });
+
+    renderForm(api);
+    await screen.findByRole("heading", { name: "Model chính" });
+
+    const baseUrlInput = screen.getByLabelText(/Base URL/);
+    await user.clear(baseUrlInput);
+    await user.type(baseUrlInput, "ftp://invalid.example.com");
+    await user.click(screen.getByRole("button", { name: "Tải danh sách" }));
+    expect(
+      await screen.findByText("Base URL phải dùng giao thức http hoặc https hợp lệ."),
+    ).toBeInTheDocument();
+    expect(listModels).not.toHaveBeenCalled();
+
+    await user.clear(baseUrlInput);
+    await user.type(baseUrlInput, "https://other-relay.example.com/v1");
+    await user.click(screen.getByRole("button", { name: "Kiểm tra kết nối" }));
+    expect(await screen.findByText("Vui lòng nhập khoá API.")).toBeInTheDocument();
+    expect(testConnection).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Lưu" }));
+    expect(saveConfig).not.toHaveBeenCalled();
+  });
 });

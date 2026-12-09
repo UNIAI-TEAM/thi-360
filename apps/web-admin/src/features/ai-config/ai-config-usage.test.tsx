@@ -70,6 +70,9 @@ describe("UsagePanel (AC-8)", () => {
 
     expect(screen.getAllByText("3 giây").length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText("không đọc được thời lượng").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("16.000").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("1.200").length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/Không rõ token/i)).not.toBeInTheDocument();
 
     expect(screen.getAllByText("không rõ").length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(2);
@@ -144,12 +147,16 @@ describe("UsagePanel (AC-8)", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
-  it("bản tiếng Anh không lẫn dấu tiếng Việt và hiện đúng cờ unreadable duration", () => {
+  it("bản tiếng Anh không lẫn dấu tiếng Việt, định dạng số theo chuẩn en và hiện đúng cờ unreadable duration", () => {
+    const enRows: UsageRowData[] = [
+      ...SAMPLE_ROWS.slice(0, 2),
+      { ...SAMPLE_ROWS[2]!, audioSeconds: 1234.5 },
+    ];
     const { container } = renderWithProviders(
       <UsagePanel
         period="D30"
         onPeriodChange={vi.fn()}
-        rows={SAMPLE_ROWS}
+        rows={enRows}
         loading={false}
         refreshing={false}
         error={false}
@@ -160,7 +167,11 @@ describe("UsagePanel (AC-8)", () => {
 
     expect(screen.getByText("Token usage")).toBeInTheDocument();
     expect(screen.getByText("Audio transcription")).toBeInTheDocument();
+    expect(screen.getAllByText("16,000").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("1,200").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("1,234.5 s").length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText("unreadable duration").length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/Unknown tokens/i)).not.toBeInTheDocument();
     expect(VIETNAMESE_DIACRITIC_RE.test(container.textContent ?? "")).toBe(false);
   });
 });

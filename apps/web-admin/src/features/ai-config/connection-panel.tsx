@@ -45,7 +45,6 @@ export interface RoleModelState {
 export interface RoleProbeState {
   loading: boolean;
   result: AiConnectionTestResult | null;
-  checkedAt: string | null;
 }
 
 export interface ConnectionPanelProps {
@@ -275,45 +274,45 @@ export function ConnectionPanel({
 
   return (
     <Card className="flex flex-col gap-6 p-5 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-col gap-1.5 border-b border-border pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-h3 font-bold text-text">{t(`sections.${section}.label`)}</h2>
-          <p className="mt-1 text-body text-text-muted">{t(`sections.${section}.description`)}</p>
+          {isMain ? (
+            <Controller
+              control={control}
+              name="enabled"
+              render={({ field }) => (
+                <label className="inline-flex shrink-0 cursor-pointer items-center gap-2.5 text-label font-medium text-text">
+                  <Switch
+                    checked={field.value}
+                    onCheckedChange={(checked) => {
+                      field.onChange(checked);
+                      setValue("connections.MAIN.enabled", checked, { shouldDirty: true });
+                    }}
+                    aria-label={t("toggles.enableAi")}
+                  />
+                  <span>{t("toggles.enableAi")}</span>
+                </label>
+              )}
+            />
+          ) : (
+            <Controller
+              control={control}
+              name={`connections.${role}.enabled` as "connections.VISION.enabled" | "connections.STT.enabled"}
+              render={({ field }) => (
+                <label className="inline-flex shrink-0 cursor-pointer items-center gap-2.5 text-label font-medium text-text">
+                  <Switch
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                    aria-label={t("toggles.enableConnection")}
+                  />
+                  <span>{t("toggles.enableConnection")}</span>
+                </label>
+              )}
+            />
+          )}
         </div>
-        {isMain ? (
-          <Controller
-            control={control}
-            name="enabled"
-            render={({ field }) => (
-              <label className="inline-flex cursor-pointer items-center gap-2.5 text-label font-medium text-text">
-                <Switch
-                  checked={field.value}
-                  onCheckedChange={(checked) => {
-                    field.onChange(checked);
-                    setValue("connections.MAIN.enabled", checked, { shouldDirty: true });
-                  }}
-                  aria-label={t("toggles.enableAi")}
-                />
-                <span>{t("toggles.enableAi")}</span>
-              </label>
-            )}
-          />
-        ) : (
-          <Controller
-            control={control}
-            name={`connections.${role}.enabled` as "connections.VISION.enabled" | "connections.STT.enabled"}
-            render={({ field }) => (
-              <label className="inline-flex cursor-pointer items-center gap-2.5 text-label font-medium text-text">
-                <Switch
-                  checked={field.value}
-                  onCheckedChange={field.onChange}
-                  aria-label={t("toggles.enableConnection")}
-                />
-                <span>{t("toggles.enableConnection")}</span>
-              </label>
-            )}
-          />
-        )}
+        <p className="text-body text-text-muted">{t(`sections.${section}.description`)}</p>
       </div>
 
       <section className="flex flex-col gap-4">

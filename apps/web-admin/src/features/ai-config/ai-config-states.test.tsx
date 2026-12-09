@@ -212,6 +212,9 @@ describe("AiConfigView states, permissions, 409, probe errors, and i18n (AC-2, A
     const probeAlert = await screen.findByRole("alert");
     expect(probeAlert).toHaveTextContent("HTTP 401");
     expect(probeAlert).toHaveTextContent("invalid_api_key");
+    await waitFor(() => {
+      expect(api.loadUsage).toHaveBeenCalledTimes(2);
+    });
 
     await user.click(screen.getByRole("button", { name: "Lưu" }));
     await waitFor(() => {

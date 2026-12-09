@@ -13,7 +13,7 @@ import {
   TabsTrigger,
 } from "@thi360/ui";
 import { BarChart3, TriangleAlert } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useMemo } from "react";
 import {
   formatAudioSecondsValue,
@@ -33,10 +33,6 @@ export interface UsagePanelProps {
   onRetry: () => void;
 }
 
-function formatInt(value: number, locale: string): string {
-  return new Intl.NumberFormat(locale === "en" ? "en-US" : "vi-VN").format(value);
-}
-
 export function UsagePanel({
   period,
   onPeriodChange,
@@ -48,6 +44,7 @@ export function UsagePanel({
 }: UsagePanelProps) {
   const t = useTranslations("aiConfig");
   const locale = useLocale();
+  const format = useFormatter();
   const totals = useMemo(() => summarizeUsageRows(rows), [rows]);
 
   const columns = useMemo<ColumnDef<UsageRowData>[]>(
@@ -78,7 +75,7 @@ export function UsagePanel({
         enableSorting: false,
         cell: ({ row }) => (
           <span className="block text-right tabular-nums text-text">
-            {formatInt(row.original.calls, locale)}
+            {format.number(row.original.calls)}
           </span>
         ),
       },
@@ -97,7 +94,7 @@ export function UsagePanel({
           }
           return (
             <div className="text-right">
-              <span className="tabular-nums text-text">{formatInt(item.inputTokens, locale)}</span>
+              <span className="tabular-nums text-text">{format.number(item.inputTokens)}</span>
               {item.unknownTokenCalls > 0 && (
                 <span className="block text-caption text-text-muted">
                   {t("usage.unknownCallsNote", { count: item.unknownTokenCalls })}
@@ -122,7 +119,7 @@ export function UsagePanel({
           }
           return (
             <span className="block text-right tabular-nums text-text">
-              {formatInt(item.outputTokens, locale)}
+              {format.number(item.outputTokens)}
             </span>
           );
         },
@@ -157,7 +154,7 @@ export function UsagePanel({
         },
       },
     ],
-    [locale, t],
+    [format, locale, t],
   );
 
   const audioTileValue =
@@ -193,19 +190,19 @@ export function UsagePanel({
           <div className="rounded-lg border border-border bg-subtle/60 px-3.5 py-3">
             <p className="text-caption text-text-muted">{t("usage.tiles.calls")}</p>
             <p className="mt-1 text-h3 font-bold tabular-nums text-text">
-              {formatInt(totals.calls, locale)}
+              {format.number(totals.calls)}
             </p>
           </div>
           <div className="rounded-lg border border-border bg-subtle/60 px-3.5 py-3">
             <p className="text-caption text-text-muted">{t("usage.tiles.inputTokens")}</p>
             <p className="mt-1 text-h3 font-bold tabular-nums text-text">
-              {formatInt(totals.inputTokens, locale)}
+              {format.number(totals.inputTokens)}
             </p>
           </div>
           <div className="rounded-lg border border-border bg-subtle/60 px-3.5 py-3">
             <p className="text-caption text-text-muted">{t("usage.tiles.outputTokens")}</p>
             <p className="mt-1 text-h3 font-bold tabular-nums text-text">
-              {formatInt(totals.outputTokens, locale)}
+              {format.number(totals.outputTokens)}
             </p>
           </div>
           <div className="min-w-0 rounded-lg border border-border bg-subtle/60 px-3.5 py-3">
@@ -274,21 +271,21 @@ export function UsagePanel({
               meta={[
                 {
                   label: t("usage.columns.calls"),
-                  value: formatInt(item.calls, locale),
+                  value: format.number(item.calls),
                 },
                 {
                   label: t("usage.columns.inputTokens"),
                   value:
                     item.inputTokens === null
                       ? t("usage.unknownToken")
-                      : formatInt(item.inputTokens, locale),
+                      : format.number(item.inputTokens),
                 },
                 {
                   label: t("usage.columns.outputTokens"),
                   value:
                     item.outputTokens === null
                       ? t("usage.unknownToken")
-                      : formatInt(item.outputTokens, locale),
+                      : format.number(item.outputTokens),
                 },
                 {
                   label: t("usage.columns.audio"),
@@ -318,15 +315,15 @@ export function UsagePanel({
           </div>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1 tabular-nums text-text-secondary">
             <span>
-              {t("usage.columns.calls")}: <strong className="text-text">{formatInt(totals.calls, locale)}</strong>
+              {t("usage.columns.calls")}: <strong className="text-text">{format.number(totals.calls)}</strong>
             </span>
             <span>
               {t("usage.columns.inputTokens")}:{" "}
-              <strong className="text-text">{formatInt(totals.inputTokens, locale)}</strong>
+              <strong className="text-text">{format.number(totals.inputTokens)}</strong>
             </span>
             <span>
               {t("usage.columns.outputTokens")}:{" "}
-              <strong className="text-text">{formatInt(totals.outputTokens, locale)}</strong>
+              <strong className="text-text">{format.number(totals.outputTokens)}</strong>
             </span>
             <span>
               {t("usage.columns.audio")}: <strong className="text-text">{audioTileValue}</strong>
