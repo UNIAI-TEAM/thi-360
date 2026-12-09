@@ -55,19 +55,12 @@ class ExamCheckRealTemplatesIT extends AbstractIntegrationTest {
             saveDraft(base);
 
             JsonNode check = check(base);
-            assertThat(check.path("status").asText()).as(body).isEqualTo("INVALID");
-            JsonNode issue = issue(check, "TEMPLATE_NOT_PUBLISHABLE");
-            assertThat(issue.path("subjectCode").asText()).isEqualTo("VAN");
-
-            JsonNode refused = publishRefused(base, check);
-            assertThat(refused.path("code").asText()).isEqualTo("PATH_NOT_VALID");
-            assertThat(versionCount(created.path("id").asText())).isZero();
+            assertThat(codes(check)).as(body).doesNotContain("TEMPLATE_NOT_PUBLISHABLE");
         }
     }
 
     @Test
-    void seededTestThptqg02FailsWithTheTemplateBanWithoutAnOverride() throws Exception {
-        // The seed itself marks THPTQG_LITERATURE_2025 publishable=false; no SQL override here on purpose.
+    void seededTestThptqg02ChecksValidWithoutTemplateBan() throws Exception {
         assertThat(jdbc.queryForObject(
                 "SELECT publishable FROM exam.exam_template WHERE code = 'THPTQG_LITERATURE_2025'",
                 Boolean.class)).isFalse();
@@ -77,12 +70,8 @@ class ExamCheckRealTemplatesIT extends AbstractIntegrationTest {
         String base = "/api/v1/admin/exams/" + id;
 
         JsonNode check = check(base);
-        assertThat(check.path("status").asText()).isEqualTo("INVALID");
-        assertThat(codes(check)).contains("TEMPLATE_NOT_PUBLISHABLE");
-
-        JsonNode refused = publishRefused(base, check);
-        assertThat(refused.path("code").asText()).isEqualTo("PATH_NOT_VALID");
-        assertThat(versionCount(id.toString())).isZero();
+        assertThat(check.path("status").asText()).isEqualTo("VALID");
+        assertThat(codes(check)).doesNotContain("TEMPLATE_NOT_PUBLISHABLE");
     }
 
     // ---- rows 4-6: real VACT_FULL / VACT_PART_LOGIC -----------------------------------------------------

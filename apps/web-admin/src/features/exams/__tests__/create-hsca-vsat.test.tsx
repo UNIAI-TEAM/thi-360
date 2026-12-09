@@ -265,17 +265,17 @@ describe("bước 1 cho H-SCA, V-SAT: phạm vi và môn", () => {
     expect(screen.getByRole("textbox", { name: "Số câu của Phần II · Một đáp án" })).toHaveValue("6");
   }, 30_000);
 
-  it("dòng 10 · Ngữ văn theo phần không có phần viết đã lược: H-SCA chỉ Đọc hiểu, V-SAT Phần I, II, III", async () => {
+  it("dòng 10 · Ngữ văn theo phần vẫn cho chọn mọi phần kể cả phần viết đã lược ở mẫu (H-SCA và V-SAT)", async () => {
     const user = await renderPage();
     await pickKind(user, "HSCA");
     await pickSubject(user, "Ngữ văn");
     await chooseScope(user, /^Theo phần/);
-    await waitFor(() => expect(partLabels()).toEqual(["Đọc hiểu"]));
-    expect(screen.getByText("Phần viết chưa có trong V1 nên không chọn được.")).toBeInTheDocument();
+    await waitFor(() => expect(partLabels()).toEqual(["Đọc hiểu", "Viết đoạn", "Viết bài"]));
+    expect(screen.queryByText("Phần viết chưa có trong V1 nên không chọn được.")).toBeNull();
 
     await pickKind(user, "VSAT");
     await pickSubject(user, "Ngữ văn");
-    await waitFor(() => expect(partLabels()).toEqual(["Phần I · Đúng/Sai", "Phần II · Một đáp án", "Phần III · Ghép đôi"]));
+    await waitFor(() => expect(partLabels()).toEqual(["Phần I · Đúng/Sai", "Phần II · Một đáp án", "Phần III · Ghép đôi", "Phần IV · Viết"]));
   }, 30_000);
 });
 

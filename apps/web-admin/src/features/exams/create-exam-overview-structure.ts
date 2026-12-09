@@ -1,7 +1,7 @@
 import { type OverviewRow, omittedRow, overviewDiff, sectionCompetency } from "./create-exam-overview";
 import { countOf, isAllOmittedStructurePart, splitEvenly, sum } from "./matrix";
 import { configuredCount } from "./row-counts";
-import { syncDisplaySegments } from "./structure-rules";
+import { syncChoicePartCounts, syncDisplaySegments } from "./structure-rules";
 import type { ExamPart, ExamPartOption, ExamSection } from "./types";
 
 export function overviewRowsFromParts(parts: readonly ExamPart[]): OverviewRow[] {
@@ -102,7 +102,7 @@ export function applyOverviewToParts(parts: readonly ExamPart[], rows: readonly 
         return edited !== undefined ? { ...section, questionCount: edited } : section;
       });
       let nextCountsByPick = option.countsByPick;
-      if (partChange?.questionCount !== undefined && !anyEdited) {
+      if (!part.codeSource && partChange?.questionCount !== undefined && !anyEdited) {
         const optionTarget = Math.max(0, questionCount - commonCount);
         if (option.kind === "SUBJECT_CHOICE") {
           const k = option.chooseSubjects && option.chooseSubjects > 0 ? option.chooseSubjects : Math.max(1, option.countsByPick?.length ?? 1);
@@ -116,22 +116,33 @@ export function applyOverviewToParts(parts: readonly ExamPart[], rows: readonly 
       }
       return { ...option, countsByPick: nextCountsByPick, sections: updatedSections };
     });
-    // Khớp ExamOverview.onPaper của backend (UNI-2753): chỉ phần FIXED tăng vượt onPaper kéo theo;
-    // phần CHOICE và codeSource giữ nguyên questionCountOnPaper đã lưu.
-    const questionCountOnPaper =
-      countChanged && fixed ? Math.max(part.questionCountOnPaper, questionCount) : part.questionCountOnPaper;
-    // Giữ questionCountRequired khớp số câu vừa sửa ở Tổng quan (cùng quy tắc ExamOverview.required phía backend, UNI-1769).
-    const questionCountRequired =
-      countChanged && (!part.codeSource || questionCount <= questionCountOnPaper) ? questionCount : part.questionCountRequired;
-    return syncDisplaySegments({
+    const baseUpdated: ExamPart = {
       ...part,
       questionCount,
-      questionCountOnPaper,
-      questionCountRequired,
       durationMinutes: partChange?.durationMinutes ?? part.durationMinutes,
       maxPoints: partChange?.maxPoints ?? part.maxPoints,
       sections,
       options,
+    };
+    if (choicePart && countChanged) {
+      if (options.length > 0) {
+        return syncChoicePartCounts(baseUpdated);
+      }
+      return syncDisplaySegments({
+        ...baseUpdated,
+        questionCountOnPaper: Math.max(part.questionCountOnPaper, questionCount),
+        questionCountRequired: questionCount,
+      });
+    }
+    // Khớp ExamOverview.onPaper của backend: phần FIXED không mã tăng vượt onPaper kéo theo; phần codeSource giữ nguyên.
+    const questionCountOnPaper =
+      countChanged && fixed ? Math.max(part.questionCountOnPaper, questionCount) : part.questionCountOnPaper;
+    const questionCountRequired =
+      countChanged && (!part.codeSource || questionCount <= questionCountOnPaper) ? questionCount : part.questionCountRequired;
+    return syncDisplaySegments({
+      ...baseUpdated,
+      questionCountOnPaper,
+      questionCountRequired,
     });
   });
 }

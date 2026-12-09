@@ -68,13 +68,12 @@ export function PartOptions({
   const [branchOpen, setBranchOpen] = useState(false);
   const [removing, setRemoving] = useState<ExamPartOption | null>(null);
 
-  const english = part.options.find((option) => option.kind === "SUBJECT" && option.code === ENGLISH_CODE);
-  const otherSubjects = part.options.filter((option) => option.kind === "SUBJECT" && option !== english);
+  const english = part.options.find((option) => option.kind === "SUBJECT" && (option.code === ENGLISH_CODE || option.code === "ANH"));
   const branches = part.options.filter((option) => option.kind === "BRANCH");
   const commonCount = sum(part.sections.map(countOf));
   const branchMode = branches.length > 0 || part.sections.length > 0;
   const label = (option: ExamPartOption) =>
-    option.kind === "BRANCH" ? (option.name ?? option.code) : option.kind === "SUBJECT" ? (option.name ?? names.subject(option.code)) : option.code;
+    option.kind === "BRANCH" ? (option.name ?? option.code) : option.code;
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-4">
@@ -118,7 +117,10 @@ export function PartOptions({
                   className="h-8 w-16 px-2"
                   value={section.questionCount ?? 0}
                   min={1}
-                  aria-label={t("subjectCountAria", { code: names.subject(ENGLISH_CODE), subject: names.subject(section.subjectCode) })}
+                  aria-label={t("subjectCountAria", {
+                    code: english.name ?? names.subject(english.code),
+                    subject: names.subject(section.subjectCode),
+                  })}
                   onValueChange={(count) => onSectionCount?.(section.id, count)}
                 />
               ))}
@@ -128,39 +130,6 @@ export function PartOptions({
           )}
         </div>
       )}
-
-      {otherSubjects.map((option) => {
-        const optionName = label(option);
-        return (
-          <div key={option.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-3">
-            <div className="flex flex-col gap-0.5">
-              <span className="text-body font-medium text-text">{optionName}</span>
-              <p className="text-caption text-text-muted">
-                {t("englishHint", {
-                  count: sum(option.sections.map(countOf)),
-                  blocks: sum(option.sections.map((section) => section.blocks.length)),
-                })}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {option.sections.map((section) => (
-                <label key={section.id} className="flex items-center gap-2 rounded-md border border-border py-1 pr-1 pl-2.5 text-label">
-                  <span className="whitespace-nowrap text-text">{names.subject(section.subjectCode)}</span>
-                  <BlockNumberInput
-                    className="h-8 w-16 px-2"
-                    value={section.questionCount ?? 0}
-                    min={1}
-                    aria-label={t("subjectCountAria", { code: optionName, subject: names.subject(section.subjectCode) })}
-                    onValueChange={(count) => onSectionCount?.(section.id, count)}
-                  />
-                </label>
-              ))}
-              <OptionStatus option={option} issues={issues} onConfirm={onConfirm} label={optionName} />
-              <EditBlocksButton option={option} part={part} label={optionName} onEditBlocks={onEditBlocks} />
-            </div>
-          </div>
-        );
-      })}
 
       {branchMode && (
         <OptionGroup

@@ -53,57 +53,28 @@ class ExamCheckTemplateRulesTests {
     private final Map<UUID, List<Candidate>> candidates = new HashMap<>();
     private final SolverLimits limits = SolverLimits.defaults();
 
-    // ---- rows 1, 2: TEMPLATE_NOT_PUBLISHABLE -------------------------------------------------------------
+    // ---- UNI-1769: template publishable=false is reference metadata only (never TEMPLATE_NOT_PUBLISHABLE) -
 
     @Test
-    void subjectExamOfAnUnpublishableStandardTemplateFailsTheCheck() throws Exception {
-        Exam exam = subjectExam("SUBJECT", "STANDARD");
+    void subjectReviewAndPartExamsOfAnUnpublishableTemplatePassCheckAsValid() throws Exception {
         standardTemplate(false);
         subject("VAN", 1);
-        ExamChecker.Evaluation evaluation = check(exam, document(oneBlock("VAN", 1)));
-        JsonNode issue = issue(evaluation.result(), "TEMPLATE_NOT_PUBLISHABLE");
-        assertThat(evaluation.result().path("status").asText()).isEqualTo("INVALID");
-        assertThat(issue.path("severity").asText()).isEqualTo("ERROR");
-        assertThat(issue.path("group").asText()).isEqualTo("STRUCTURE");
-        assertThat(issue.path("subjectCode").asText()).isEqualTo("VAN");
-        assertThat(issue.path("location").isNull()).isTrue();
-    }
-
-    @Test
-    void reviewAndPartExamsOfTheSameSubjectAreAlsoNotPublishable() throws Exception {
-        standardTemplate(false);
-        subject("VAN", 1);
-        for (String[] shape : new String[][] {{"SUBJECT", "REVIEW"}, {"PART", "STANDARD"}}) {
+        for (String[] shape : new String[][] {{"SUBJECT", "STANDARD"}, {"SUBJECT", "REVIEW"}, {"PART", "STANDARD"}}) {
             Exam exam = subjectExam(shape[0], shape[1]);
             JsonNode result = check(exam, document(oneBlock("VAN", 1))).result();
-            assertThat(issueCodes(result)).as(shape[0] + "/" + shape[1]).contains("TEMPLATE_NOT_PUBLISHABLE");
-            assertThat(result.path("status").asText()).isEqualTo("INVALID");
+            assertThat(issueCodes(result)).as(shape[0] + "/" + shape[1]).doesNotContain("TEMPLATE_NOT_PUBLISHABLE");
+            assertThat(result.path("status").asText()).isEqualTo("VALID");
         }
     }
 
     @Test
-    void publishableStandardTemplateDoesNotRaiseTheCode() throws Exception {
-        Exam exam = subjectExam("SUBJECT", "STANDARD");
-        standardTemplate(true);
-        subject("VAN", 1);
-        JsonNode result = check(exam, document(oneBlock("VAN", 1))).result();
-        assertThat(issueCodes(result)).doesNotContain("TEMPLATE_NOT_PUBLISHABLE");
-        assertThat(result.path("status").asText()).isEqualTo("VALID");
-    }
-
-    @Test
-    void templateFlagsAreReadFromTheExamsOwnSubjectOnlyAndTheLoadedRowIsReused() throws Exception {
+    void checkDoesNotQueryTemplateLockFacts() throws Exception {
         Exam exam = subjectExam("SUBJECT", "STANDARD");
         exam.applyTemplate("VAN_STANDARD", null, null, null, null, null, UUID.randomUUID(), clock.instant());
-        ExamTemplate standard = template(true, "{\"parts\":[]}");
-        when(standard.getCode()).thenReturn("VAN_STANDARD");
-        TemplateFactsStubs.standard(templates, "THPTQG", "VAN", "VAN_STANDARD", standard);
         subject("VAN", 1);
         JsonNode result = check(exam, document(oneBlock("VAN", 1))).result();
         assertThat(result.path("status").asText()).isEqualTo("VALID");
-        // FU-BE15-R1-5: one keyed projection of the subject's templates; the loaded row is that row, so no second read,
-        // no structure JSON (no lock is on), and no entity-returning lookup at all.
-        org.mockito.Mockito.verify(templates, org.mockito.Mockito.times(1)).findSubjectStandardFacts("THPTQG", "VAN");
+        org.mockito.Mockito.verify(templates, org.mockito.Mockito.never()).findSubjectStandardFacts(any(), any());
         org.mockito.Mockito.verify(templates, org.mockito.Mockito.never()).findCheckFacts(any());
         org.mockito.Mockito.verify(templates, org.mockito.Mockito.never()).readStructure(any());
         org.mockito.Mockito.verify(templates, org.mockito.Mockito.never())

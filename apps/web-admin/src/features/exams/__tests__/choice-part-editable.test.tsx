@@ -108,14 +108,14 @@ describe("Phần tự chọn (SUBJECT_CHOICE / SUBJECT) chỉnh sửa được h
     expect((options[1]!.sections as Wire[])[0]!.questionCount).toBe(40);
   });
 
-  it("mở môn thuộc phần tự chọn (LY ma trận và ANH danh sách) hiện và cho sửa trường Số câu môn, đồng thời menu thêm dòng HSA giữ đủ 8 dạng", async () => {
+  it("mở môn SUBJECT_CHOICE (LY) ẩn ô mục tiêu riêng và giữ đủ 8 dạng menu thêm dòng HSA; mở môn SUBJECT (ANH) hiện và sửa được mục tiêu số câu", async () => {
     const { server } = boot({ kind: "HSA", parts: [hsaChoicePart()] });
     const user = userEvent.setup({ delay: null });
 
-    // Mở môn LY (MatrixForm) trong SUBJECT_CHOICE
+    // Mở môn LY (MatrixForm) trong SUBJECT_CHOICE: không hiện SubjectTargetField (số câu sửa ở các ô countsByPick).
     const lyView = openStructure("?section=sec-ly");
-    const targetInput = await screen.findByLabelText(viMessages.exams.tsa.rows.targetLabel);
-    expect(targetInput).toHaveValue("17");
+    await screen.findByRole("button", { name: structureTexts.addRow });
+    expect(screen.queryByLabelText(viMessages.exams.tsa.rows.targetLabel)).toBeNull();
 
     // Xác nhận không hồi quy cho kỳ thi ngoài TSA: menu thêm dòng HSA vẫn hiện đủ 8 dạng (gồm Nhiều đáp án, Điền khuyết, Tự luận).
     await user.click(screen.getByRole("button", { name: structureTexts.addRow }));
@@ -126,20 +126,9 @@ describe("Phần tự chọn (SUBJECT_CHOICE / SUBJECT) chỉnh sửa được h
     expect(items.some((text) => text.includes("Điền khuyết"))).toBe(true);
     expect(items.some((text) => text.includes("Tự luận"))).toBe(true);
     await user.keyboard("{Escape}");
-
-    await user.clear(targetInput);
-    await user.type(targetInput, "15");
-    await user.tab();
-    await user.click(screen.getByRole("button", { name: "Tiếp tục: Thiết lập điểm" }));
-    await waitFor(() => expect(putCalls(server)).toHaveLength(1));
-
-    const afterLy = (putCalls(server)[0]!.body as { parts: Wire[] }).parts[0]!;
-    const sciOpt = (afterLy.options as Wire[])[0]!;
-    expect(sciOpt.countsByPick).toEqual([15, 15, 15]);
-    expect((sciOpt.sections as Wire[]).every((s) => s.questionCount === 15)).toBe(true);
     lyView.unmount();
 
-    // Mở môn ANH (RowListForm) trong SUBJECT option
+    // Mở môn ANH (RowListForm) trong SUBJECT option: hiện SubjectTargetField và lưu được số câu mới.
     openStructure("?section=sec-anh");
     const anhTarget = await screen.findByLabelText(viMessages.exams.tsa.rows.targetLabel);
     expect(anhTarget).toHaveValue("50");
@@ -147,10 +136,9 @@ describe("Phần tự chọn (SUBJECT_CHOICE / SUBJECT) chỉnh sửa được h
     await user.type(anhTarget, "45");
     await user.tab();
     await user.click(screen.getByRole("button", { name: "Tiếp tục: Thiết lập điểm" }));
-    await waitFor(() => expect(putCalls(server)).toHaveLength(2));
+    await waitFor(() => expect(putCalls(server)).toHaveLength(1));
 
-    const afterAnh = (putCalls(server)[1]!.body as { parts: Wire[] }).parts[0]!;
-    expect(afterAnh.questionCount).toBe(45);
+    const afterAnh = (putCalls(server)[0]!.body as { parts: Wire[] }).parts[0]!;
     expect(((afterAnh.options as Wire[])[1]!.sections as Wire[])[0]!.questionCount).toBe(45);
   });
 });

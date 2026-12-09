@@ -27,6 +27,7 @@ import vn.unicom.thi360.exam.domain.solver.SolverLimits;
 import vn.unicom.thi360.exam.domain.solver.SubjectChoice;
 import vn.unicom.thi360.exam.domain.solver.SubjectPick;
 import vn.unicom.thi360.exam.domain.solver.SubjectQuota;
+import vn.unicom.thi360.exam.domain.solver.SubjectWitness;
 import vn.unicom.thi360.exam.domain.solver.TopicQuota;
 
 class PreviewPathSolverTest {
@@ -226,6 +227,46 @@ class PreviewPathSolverTest {
         public Instant instant() {
             return now;
         }
+    }
+
+    @Test
+    void solveCollectsEveryDroppedQuestionWhenMultipleSubjectsAreTrimmed() {
+        List<String> subjects = List.of("PHY", "CHEM", "BIO", "HIS");
+        List<SectionOnPath> sections = new ArrayList<>();
+        Map<String, List<PathCandidate>> pools = new HashMap<>();
+        for (String subject : subjects) {
+            GroupQuota singles = GroupQuota.single(subject + "-g", 4);
+            sections.add(new SectionOnPath(subject, subject, null, null, List.of(singles), "NATURAL"));
+            List<PathCandidate> candidates = new ArrayList<>();
+            for (int i = 0; i < 6; i++) {
+                candidates.add(question(subject + "-q" + i));
+            }
+            pools.put(singles.groupId(), candidates);
+        }
+        SubjectChoice choice = new SubjectChoice("multi-trim", sections, 4, List.of(4, 4, 3, 3));
+        SubjectPick pick = new SubjectPick("multi-trim", sections, List.of(4, 4, 3, 3));
+        SolvePath path = new SolvePath(0, List.of(), List.of(), List.of(choice), List.of(List.of(pick)));
+
+        PreviewPathSolver.Result solved = PreviewPathSolver.solve(new PaperSolver(), path,
+                group -> pools.get(group.groupId()), 42L);
+
+        assertThat(solved.path().status()).isEqualTo(SolveStatus.VALID);
+        assertThat(solved.dropped()).hasSize(2);
+        List<String> trimmedSubjects = solved.path().witness().stream()
+                .filter(w -> w.resolvedCount() == 3)
+                .map(SubjectWitness::subjectCode)
+                .toList();
+        assertThat(trimmedSubjects).hasSize(2);
+        for (int i = 0; i < 2; i++) {
+            assertThat(solved.dropped().get(i).questionId()).startsWith(trimmedSubjects.get(i) + "-q");
+        }
+        List<String> retainedIds = solved.path().witness().stream()
+                .flatMap(w -> w.groups().stream())
+                .flatMap(g -> g.picks().stream())
+                .map(QuestionPick::questionId)
+                .toList();
+        assertThat(retainedIds).doesNotContainAnyElementsOf(
+                solved.dropped().stream().map(QuestionPick::questionId).toList());
     }
 
     private static PathCandidate question(String id) {

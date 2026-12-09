@@ -123,7 +123,7 @@ export function MatrixForm(props: SubjectFormRendererProps) {
   const beforeStructure = slotOptions.placement === "before-structure";
   const editableTarget =
     targetControl ??
-    (onTarget && !part.codeSource && total !== null ? (
+    (onTarget && !part.codeSource && option?.kind !== "SUBJECT_CHOICE" && total !== null ? (
       <SubjectTargetField sectionId={section.id} value={total} rawInputs={rawInputs} onChange={onTarget} />
     ) : undefined);
 

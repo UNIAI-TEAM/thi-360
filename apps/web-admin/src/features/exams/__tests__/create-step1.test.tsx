@@ -736,13 +736,13 @@ describe("trang Tạo bài thi, bước 1: V-ACT và THPTQG (UNI-2677)", () => {
     }, 20_000);
   });
 
-  it("THPTQG Ngữ văn: báo toàn bộ môn là tự luận, bài nháp vẫn tạo được", async () => {
+  it("THPTQG Ngữ văn: không còn cảnh báo cấm công bố, tạo bài bình thường", async () => {
     const user = await renderWithTemplates(THPTQG_TEMPLATES);
     await pickKind(user, "THPTQG");
     await pickSubject(user, "Ngữ văn");
-    expect(await screen.findByText("Toàn bộ môn Ngữ văn là tự luận – tạm bỏ qua trong V1")).toBeInTheDocument();
-    expect(screen.getByText(/chỉ lưu nháp, không công bố được/)).toBeInTheDocument();
-    await user.type(screen.getByRole("textbox", { name: /Tên bài thi/ }), "THPTQG Ngữ văn nháp");
+    expect(screen.queryByText("Toàn bộ môn Ngữ văn là tự luận – tạm bỏ qua trong V1")).toBeNull();
+    expect(screen.queryByText(/chỉ lưu nháp, không công bố được/)).toBeNull();
+    await user.type(screen.getByRole("textbox", { name: /Tên bài thi/ }), "THPTQG Ngữ văn");
     await user.click(submitButton());
     await waitFor(() => expect(routerMock.push).toHaveBeenCalled());
     expect(backend.calls("POST", EXAMS_PATH)[0]!.body).toMatchObject({ kind: "THPTQG", scope: "SUBJECT", subjectCode: "LITERATURE" });

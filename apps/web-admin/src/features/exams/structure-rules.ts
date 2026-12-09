@@ -84,14 +84,8 @@ export function withSectionTarget(part: ExamPart, sectionId: string, target: num
   if (!hasInOptions) return part;
   const options = part.options.map((option) => {
     if (!option.sections.some((section) => section.id === sectionId)) return option;
-    if (option.kind === "SUBJECT_CHOICE") {
-      const k = Math.max(1, option.chooseSubjects ?? option.countsByPick?.length ?? 1);
-      return {
-        ...option,
-        countsByPick: Array.from({ length: k }, () => target),
-        sections: option.sections.map((section) => ({ ...section, questionCount: target })),
-      };
-    }
+    // SUBJECT_CHOICE: số câu các môn chọn sửa qua các ô countsByPick trên thẻ phương án, không ghi đè đều mọi môn từ 1 môn.
+    if (option.kind === "SUBJECT_CHOICE") return option;
     return {
       ...option,
       sections: option.sections.map((section) => (section.id === sectionId ? { ...section, questionCount: target } : section)),

@@ -267,7 +267,7 @@ public final class PaperSolver {
                 if (single.status() != SolveStatus.VALID) return single;
                 List<SubjectWitness> witnesses = new ArrayList<>(single.witness());
                 boolean allTrimmed = true;
-                QuestionPick droppedQuestion = null;
+                List<QuestionPick> droppedQuestions = new ArrayList<>(lowIndices.size());
                 for (int lowIdx : lowIndices) {
                     SectionOnPath trimmedSection = picked.get(lowIdx);
                     boolean trimmedThis = false;
@@ -277,7 +277,7 @@ public final class PaperSolver {
                         TrimPolicy.Result trim = TrimPolicy.trim(trimmedSection, witness, filtered, attemptSeed);
                         if (trim != null && !trim.blocked()) {
                             witnesses.set(i, trim.witness());
-                            droppedQuestion = trim.droppedQuestion();
+                            if (trim.droppedQuestion() != null) droppedQuestions.add(trim.droppedQuestion());
                             trimmedThis = true;
                         } else if (trim != null) {
                             blocked = trim;
@@ -292,7 +292,7 @@ public final class PaperSolver {
                 }
                 if (allTrimmed) {
                     return new PathResult(path, SolveStatus.VALID, null, null, null, witnesses,
-                            List.of(), null, List.of(), droppedQuestion);
+                            List.of(), null, List.of(), droppedQuestions);
                 }
             }
             return PathResult.invalid(path, SolveReason.NO_JOINT_SOLUTION, blockedSubject, null,

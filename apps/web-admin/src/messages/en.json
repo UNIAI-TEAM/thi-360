@@ -5458,8 +5458,7 @@
           "alwaysShuffleSet": "Questions and sets in the group are always shuffled; sub-questions keep their order.",
           "omitted": {
             "description": "The group does not enter the paper, the question total or the maximum score, and is not source-checked. Turn off to put the group in the paper and grade it by hand.",
-            "label": "Temporarily skip",
-            "lockedReason": "The template locks this group: a group the template omits cannot be turned back on."
+            "label": "Temporarily skip"
           },
           "shuffle": {
             "description": "Chosen sets change position within the group for each paper. Sub-questions inside a set keep their order. Only group 5 of HSA Literature and QDA Literature has this switch.",
@@ -7260,8 +7259,6 @@
         "part": "Part",
         "partHint": "Pick one or more parts. The duration and the maximum score add up over the selected parts",
         "noPart": "This subject has no part to choose yet.",
-        "notPublishableNotice": "The whole {subject} subject is essay-based – skipped for now in V1",
-        "notPublishableDraft": "This exam is draft-only: it cannot be published and is not added to sold exam sets.",
         "durationRequiredPart": "Duration missing. A by-part exam needs its own duration.",
         "durationRequiredCustom": "Duration missing. Custom {kind} exams have no default duration.",
         "durationRequiredSubject": "Duration missing. This subject has no default duration.",
@@ -7294,7 +7291,6 @@
         "skillReading": "Reading",
         "skillListeningHint": "{count, number} questions · audio questions only",
         "skillReadingHint": "{count, number} questions · questions without audio only",
-        "omittedPartNotice": "Writing parts are not in V1 yet, so they cannot be chosen.",
         "dedicatedPartsNotice": "{subject} can only be practised by the parts listed. The other parts have no separate exam."
       },
       "overview": {
@@ -7740,7 +7736,6 @@
       "group": "Subject group",
       "groups": "Groups",
       "count": "Questions",
-      "subjectCountAria": "Question count for {subject}",
       "noGroups": "No groups yet",
       "howSet": "{sets, number} sets × {size, number}",
       "howSingle": "{count, number} single",
@@ -7984,7 +7979,6 @@
         "lock": {
           "rowHasMapidRules": "This row has its own MAPID rules; delete them before splitting",
           "multiSubject": "A quota across several subjects is for comparison only",
-          "omitted": "This group is omitted by the template and cannot be turned back on",
           "promptBasis": "A distribution by prompt is for comparison only",
           "rowHasConditions": "This row has its own conditions; remove them before splitting",
           "rowNoSetSize": "This row has no fixed set size",
@@ -8185,7 +8179,6 @@
             "statements": "{count, plural, one {# statement} other {# statements}}",
             "trueFalseTable": "points by number of correct statements {table}"
           },
-          "lockedList": "Row locks",
           "position": "Row {position, number} of {total, number}",
           "quantityPercent": "Row question count",
           "split": "Split row",
@@ -8196,8 +8189,6 @@
         "addRow": "Add row",
         "deleteAria": "Delete row {name}",
         "deleteLast": "The last counted row cannot be deleted",
-        "deleteSavedOmitted": "This row is skipped in the saved version. Save turning it back on before deleting it",
-        "deleteOmitted": "A temporarily skipped row cannot be deleted",
         "rowLimit": "This part already has {count, plural, one {# group} other {# groups}}; no more can be added",
         "reference": {
           "caption": "{dimension} distribution of {subject}",

@@ -222,7 +222,7 @@ export function optionQuestionCount(part: ExamPart): number {
 /** Bật/tắt nhánh Tiếng Anh; nhánh luôn đứng đầu danh sách lựa chọn. */
 export function setEnglishOption(parts: readonly ExamPart[], partId: string, enabled: boolean): ExamPart[] {
   return updatePart(parts, partId, (part) => {
-    const without = part.options.filter((option) => !(option.kind === "SUBJECT" && option.code === ENGLISH_CODE));
+    const without = part.options.filter((option) => !(option.kind === "SUBJECT" && (option.code === ENGLISH_CODE || option.code === "ANH")));
     if (!enabled) return { ...part, options: without };
     if (without.length !== part.options.length) return part;
     return { ...part, options: [buildOption("SUBJECT", ENGLISH_CODE, [ENGLISH_CODE], optionQuestionCount(part)), ...without] };

@@ -17,22 +17,21 @@ import { FRAME_WIDE_CELL, ScrollableTable } from "../components/scrollable-table
 import { EXAMS_QUERY_KEYS } from "../keys";
 import { AddRowButton } from "../components/add-row-button";
 import { findSection } from "../components/exam-structure-draft";
-import { addLiteratureRow, newLiteratureRow, omittedWhenSaved, removableRow, removeLiteratureRow, rowAddState } from "../literature-rows";
+import { addLiteratureRow, newLiteratureRow, removableRow, removeLiteratureRow, rowAddState } from "../literature-rows";
 import { MAPID_RULE_TARGET_EVENT, mapidViewMode } from "../mapid-rules";
 import { isFlexibleSet, isSetBlock, type MatrixOrder } from "../matrix";
 import { configuredCount, configuredSets, resolveCounts } from "../row-counts";
 import { maxPartRows } from "../structure-rules";
 import { sectionCaseCounts, subjectAllocation } from "../subject-matrix";
-import type { ExamDetail, ExamTemplate, QuestionBlock } from "../types";
+import type { ExamDetail, QuestionBlock } from "../types";
 import type { SubjectFormRendererProps } from "./form-renderers";
 import { KIND_PANELS, panelsFor } from "./kind-panels";
 import type { KindPanelProps } from "./kind-panel-types";
 import { ROW_TARGET_EVENT } from "./navigation";
-import { LockReason } from "./lock-reason";
 import { ReferenceBlock } from "./reference-block";
 import { RowEditor } from "./row-editor";
 import { COUNT_FIELD, SPLIT_FIELD } from "./row-fields";
-import { conditionSummary, lockReasonsOf, readRow, rowAnswerType, rowFigures, rowLocks, writeRow, type RowContext } from "./row-list-model";
+import { conditionSummary, readRow, rowAnswerType, rowFigures, writeRow } from "./row-list-model";
 import { addFullRow, canRemoveFullRow, duplicateFullRow, moveFullRow, newFullRow, partRowLimitReached, removeFullRow } from "./row-operations";
 import { replaceWithSplit, splitBlock, splitState } from "./row-split";
 import { followsKindRules, rowsWithoutDefaultConditions, subjectFormFor } from "./registry";
@@ -48,7 +47,6 @@ export function RowListForm({
   onChange,
   headerAction,
   examId,
-  template: propTemplate,
   topicError = null,
   examKind = null,
   examQuotas = [],
@@ -91,14 +89,9 @@ export function RowListForm({
 
   // Bài và mẫu đã nằm trong bộ nhớ đệm của khung (view tải trước khi vẽ môn): đọc thẳng, không đăng ký truy vấn nên mở môn không thêm request.
   const exam = queryClient.getQueryData<ExamDetail>(EXAMS_QUERY_KEYS.detail(examId));
-  const template =
-    propTemplate ??
-    queryClient.getQueryData<ExamTemplate[]>(EXAMS_QUERY_KEYS.templates())?.find((item) => item.code === exam?.templateCode) ??
-    null;
   const effectiveScope = scope ?? exam?.scope ?? "FULL";
   const literatureSync = entry?.literatureSync === true && exam?.buildMode !== "REVIEW";
   const kindRules = entry ? followsKindRules(entry) : false;
-  const rowContext: RowContext = { scope: effectiveScope, reviewMode: exam?.buildMode === "REVIEW", template };
 
   const openRow = useEffectEvent((blockId: string, field: string | null) => {
     if (!readRow(section, blockId)) return false;
@@ -283,7 +276,7 @@ export function RowListForm({
     for (const raw of rawInputs.list()) {
       if (raw.sectionId === section.id && raw.blockId === blockId) rawInputs.clear(raw.sectionId, raw.blockId, raw.field);
     }
-    onChange((current) => removeLiteratureRow(current, blockId, saved));
+    onChange((current) => removeLiteratureRow(current, blockId));
     if (openId === blockId) setOpenId(null);
     addButtonRef.current?.focus();
   };
@@ -359,7 +352,7 @@ export function RowListForm({
         allocated={allocation.allocated}
         allocatedUnresolved={allocation.unresolved}
         targetControl={
-          rowsEditable && !literatureSync && !part.codeSource && onTarget ? (
+          rowsEditable && !literatureSync && !part.codeSource && option?.kind !== "SUBJECT_CHOICE" && onTarget ? (
             <SubjectTargetField
               sectionId={section.id}
               value={count}
@@ -408,8 +401,6 @@ export function RowListForm({
                     const segment = segmentOf(block);
                     const previous = index > 0 ? segmentOf(section.blocks[index - 1]!) : null;
                     const showSegment = segment !== null && segment.code !== previous?.code;
-                    const locks = rowLocks(block, rowContext);
-                    const rowReasons = lockReasonsOf(locks);
                     const slots = (block.slots ?? []).filter((slot) => (slot.tagCodes?.length ?? 0) > 0 || (slot.knowledgeScope?.nodeIds.length ?? 0) > 0);
                     const name = block.name || t("table.untitled");
                     const figures = figuresText(block);
@@ -457,9 +448,6 @@ export function RowListForm({
                                 {tTsa("wholeItemNote")}
                               </div>
                             )}
-                            {rowReasons.map((code) => (
-                              <LockReason key={code} code={code} className="mt-1 flex" />
-                            ))}
                           </th>
                           <td className={cn(rowBorder, "px-2.5 py-2.5 align-top tabular-nums text-text")}>
                             <span className="inline-flex flex-wrap items-center gap-1.5">
@@ -530,11 +518,11 @@ export function RowListForm({
                                       aria-label={labelBeforeName(t, "deleteAria", "name")}
                                       aria-labelledby={`${deleteBtnId} ${rowNameId}`}
                                       tooltip={
-                                        removableRow(section, block.id, saved)
+                                        removableRow(section, block.id)
                                           ? labelBeforeName(t, "deleteAria", "name")
-                                          : t(block.omitted === true ? "deleteOmitted" : omittedWhenSaved(saved, block.id) ? "deleteSavedOmitted" : "deleteLast")
+                                          : t("deleteLast")
                                       }
-                                      disabled={!removableRow(section, block.id, saved)}
+                                      disabled={!removableRow(section, block.id)}
                                       className="size-8"
                                       onClick={() => removeRow(block.id)}
                                     />
@@ -593,8 +581,6 @@ export function RowListForm({
                                   entry={entry}
                                   position={editingIndex + 1}
                                   total={section.blocks.length}
-                                  context={rowContext}
-                                  template={template}
                                   axes={axes}
                                   labels={labels}
                                   reference={reference}

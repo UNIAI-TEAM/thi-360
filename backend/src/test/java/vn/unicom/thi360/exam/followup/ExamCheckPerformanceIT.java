@@ -103,10 +103,8 @@ class ExamCheckPerformanceIT extends AbstractIntegrationTest {
             statistics.clear();
             clearInvocations(templates);
             JsonNode result = check(changed);
-            assertThat(result.findValuesAsText("code")).as("omitted lock still reaches the rules").contains("OMITTED_BLOCK_LOCKED");
-            // One read per facts call (the check rules, then the section states), only for the omitted_locked template.
-            verify(templates, org.mockito.Mockito.atLeastOnce()).readStructure(locked);
-            verify(templates, org.mockito.Mockito.atMost(2)).readStructure(any());
+            assertThat(result.findValuesAsText("code")).doesNotContain("OMITTED_BLOCK_LOCKED");
+            verify(templates, never()).readStructure(any());
             assertThat(statistics.getEntityStatistics(ExamTemplate.class.getName()).getLoadCount())
                     .as("template rows loaded by a check of an exam with omitted_locked").isZero();
         } finally {

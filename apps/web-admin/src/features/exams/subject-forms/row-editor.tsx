@@ -23,7 +23,7 @@ import { formatDisplayScore } from "../display-number";
 import { mapidViewMode } from "../mapid-rules";
 import { configuredCount, configuredSets, resolveCounts, rowMatrixBlock, type ResolvedCounts } from "../row-counts";
 import { allowedAnswerTypes } from "../structure-rules";
-import type { BlockMatrix, ExamKindStructureRules, ExamSection, ExamTemplate, MapidRule, QuestionBlock } from "../types";
+import type { BlockMatrix, ExamKindStructureRules, ExamSection, MapidRule, QuestionBlock } from "../types";
 import type { KindPanelProps, KindRowPanel } from "./kind-panel-types";
 import { LockReason } from "./lock-reason";
 import { CountPercentInput } from "./count-percent-input";
@@ -37,13 +37,10 @@ import {
   blankMatrix,
   dimensionDeclared,
   gradeVisible,
-  lockReasonsOf,
   modePatch,
   type MatrixDimensionKey,
   pruneMatrix,
   rowAnswerType,
-  rowLocks,
-  type RowContext,
 } from "./row-list-model";
 
 const POSITION_PAIRS: ReadonlySet<string> = new Set(["SP2E:ANH", "VSAT:ANH", "TSA:VAN"]);
@@ -60,8 +57,6 @@ interface RowEditorProps {
   entry: SubjectFormEntry;
   position: number;
   total: number;
-  context: RowContext;
-  template: ExamTemplate | null;
   axes: MatrixAxes;
   labels: MatrixLabels;
   reference: ContentReference;
@@ -87,7 +82,7 @@ interface RowEditorProps {
   ownsSetEditor?: boolean;
 }
 
-export function RowEditor({ block, section, kindCode, entry, position, total, context, template, axes, labels, reference, topicError, onChange, onRules, onClose, focusNonce, sectionCount, budgetCount, rawInputs, split, onSplit, focusField, counts, rules = null, RowPanel, panelProps, ownsSetEditor = false }: RowEditorProps) {
+export function RowEditor({ block, section, kindCode, entry, position, total, axes, labels, reference, topicError, onChange, onRules, onClose, focusNonce, sectionCount, budgetCount, rawInputs, split, onSplit, focusField, counts, rules = null, RowPanel, panelProps, ownsSetEditor = false }: RowEditorProps) {
   const t = useTranslations("exams.subjectForm.rows.editor");
   const tTsa = useTranslations("exams.tsa.rows");
   const tBlock = useTranslations("exams.structure.block");
@@ -124,8 +119,6 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
     (control ?? headingRef.current)?.focus();
   }, [block.id, focusNonce, focusField, rawInputs, section.id]);
 
-  const locks = rowLocks(block, context);
-  const reasons = lockReasonsOf(locks);
   const kindRules = followsKindRules(entry);
   const order: MatrixOrder = kindRules ? "stored" : "axes";
   const singleTypes = allowedAnswerTypes(rules).filter((type) => type !== "QUESTION_SET" && type !== "CLOZE");
@@ -356,15 +349,6 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
         </div>
       </div>
 
-      {reasons.length > 0 && (
-        <ul className="flex flex-col gap-1" aria-label={t("lockedList")}>
-          {reasons.map((code) => (
-            <li key={code}>
-              <LockReason code={code} />
-            </li>
-          ))}
-        </ul>
-      )}
       {splitReason && <LockReason code={splitReason} id={splitReasonId} />}
       {split.status === "OPEN" && splitOpen && (
         <div className="admin-subrow-in">
@@ -550,7 +534,7 @@ export function RowEditor({ block, section, kindCode, entry, position, total, co
         </p>
       )}
 
-      <BlockSwitches block={block} onChange={onChange} template={template} lockedOmittedAsText />
+      <BlockSwitches block={block} onChange={onChange} />
 
       {RowPanel && panelProps && <RowPanel {...panelProps} block={block} onBlockChange={onChange} />}
 

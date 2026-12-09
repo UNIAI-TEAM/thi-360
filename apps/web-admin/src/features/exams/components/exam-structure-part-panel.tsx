@@ -282,7 +282,6 @@ export function ExamStructurePartPanel({
                 onSelectSection={onSelectSection}
                 onChooseSubjects={(choose) => onChooseSubjects?.(option.id, choose)}
                 onPickCount={(pickIndex, count) => onPickCount?.(option.id, pickIndex, count)}
-                onSectionCount={onSectionCount}
               />
             ))}
           <PartOptions
@@ -331,7 +330,7 @@ function SectionsTable({
   const title = common ? t("commonTitle") : t("sectionsTitle");
   const totalMismatch = !common && total !== part.questionCount;
   const addState = (section: ExamSection) => (unlockedSection(section) ? rowAddState(part, section) : "OPEN");
-  const addable = (section: ExamSection) => canAddBlock(section) && addState(section) !== "HIDDEN";
+  const addable = (section: ExamSection) => canAddBlock(section);
   const anyCanAddBlock = part.sections.some(addable);
   return (
     <section className="flex flex-col gap-2" aria-label={title}>

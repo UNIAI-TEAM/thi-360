@@ -8,6 +8,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import vn.unicom.thi360.exam.api.ExamOverviewRequest;
 import vn.unicom.thi360.exam.domain.ChoiceGroup;
+import vn.unicom.thi360.exam.domain.CodeSource;
 import vn.unicom.thi360.exam.domain.DisplaySegment;
 import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
@@ -95,11 +96,38 @@ class ExamOverviewTest {
                 List.of(new ExamOverviewRequest.Row("p3", null, null, null, 45, null, null)));
         ExamPart next = updated.parts().getFirst();
         assertThat(next.questionCount()).isEqualTo(45);
-        assertThat(next.questionCountOnPaper()).isEqualTo(50);
+        assertThat(next.questionCountOnPaper()).isEqualTo(45);
         assertThat(next.questionCountRequired()).isEqualTo(45);
         assertThat(next.options().get(0).countsByPick()).containsExactly(15, 15, 15);
         assertThat(next.options().get(0).sections()).extracting(ExamSection::questionCount).containsExactly(15, 15, 15);
         assertThat(next.options().get(1).sections().getFirst().questionCount()).isEqualTo(45);
+
+        var grown = ExamOverview.apply(new ExamStructureDocument(List.of(part)),
+                List.of(new ExamOverviewRequest.Row("p3", null, null, null, 55, null, null)));
+        ExamPart larger = grown.parts().getFirst();
+        assertThat(larger.questionCount()).isEqualTo(55);
+        assertThat(larger.questionCountOnPaper()).isEqualTo(55);
+        assertThat(larger.questionCountRequired()).isEqualTo(55);
+        assertThat(larger.options().get(0).countsByPick()).containsExactly(19, 18, 18);
+        assertThat(larger.options().get(1).sections().getFirst().questionCount()).isEqualTo(55);
+    }
+
+    @Test
+    void editingChoicePartWithCodeSourceDoesNotSplitOptions() {
+        ExamSection sub = new ExamSection("s-sub", "TOAN", 50, null, null, null, null, List.of());
+        ExamPartOption opt = new ExamPartOption("opt-a00", OptionKind.BRANCH, "A00", "A00",
+                null, List.of(), List.of(sub), List.of(), null);
+        ExamPart part = new ExamPart("p-choice", 1, "Tổ hợp", 60, 50, 50, 50,
+                new PartParticipation(ParticipationMode.CHOICE, 1), new BigDecimal("50"),
+                List.of(), List.of(opt), List.of(), new CodeSource("GLOBAL_LIST", null), List.of());
+
+        var updated = ExamOverview.apply(new ExamStructureDocument(List.of(part)),
+                List.of(new ExamOverviewRequest.Row("p-choice", null, null, null, 40, null, null)));
+        ExamPart next = updated.parts().getFirst();
+        assertThat(next.questionCount()).isEqualTo(40);
+        assertThat(next.questionCountOnPaper()).isEqualTo(50);
+        assertThat(next.questionCountRequired()).isEqualTo(40);
+        assertThat(next.options().getFirst().sections().getFirst().questionCount()).isEqualTo(50);
     }
 
     private ExamPart part(BigDecimal points) {

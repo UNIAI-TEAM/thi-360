@@ -86,7 +86,7 @@ import { focusFormTarget, formTarget, isTsaTargetField, type FormTarget } from "
 import { createRawInputStore } from "../subject-forms/raw-input-store";
 import { formKindCode, rowsWithoutDefaultConditions } from "../subject-forms/registry";
 import { SubjectTargetField } from "../subject-forms/subject-target-field";
-import { isLiteratureSection, newLiteratureRow, omittedWhenSaved, removableRow, removeLiteratureRow, rowAddState, scaleChange, syncLiterature } from "../literature-rows";
+import { isLiteratureSection, newLiteratureRow, removableRow, removeLiteratureRow, rowAddState, scaleChange, syncLiterature } from "../literature-rows";
 import { sectionCaseCounts } from "../subject-matrix";
 import { KIND_PANELS } from "../subject-forms/kind-panels";
 import { pinnedForm, selectAllSubjectForms, type SubjectFormPins } from "../subject-forms/selection";
@@ -1156,15 +1156,9 @@ function StructureEditor({
                 template={template}
                 literature={literature(blockContext.section)}
                 removeLocked={
-                  !literature(blockContext.section) || removableRow(blockContext.section, blockContext.block.id, savedSection(blockContext.section.id))
+                  !literature(blockContext.section) || removableRow(blockContext.section, blockContext.block.id)
                     ? null
-                    : rowsT(
-                        blockContext.block.omitted === true
-                          ? "deleteOmitted"
-                          : omittedWhenSaved(savedSection(blockContext.section.id), blockContext.block.id)
-                            ? "deleteSavedOmitted"
-                            : "deleteLast",
-                      )
+                    : rowsT("deleteLast")
                 }
                 commandCount={dirty ? null : (summaryQuery.data?.rows.find((row) => row.blockId === blockContext.block.id)?.commandCount ?? null)}
                 onRateInvalid={setRateInvalid}
@@ -1201,7 +1195,7 @@ function StructureEditor({
                   }
                   editDraft((parts) =>
                     literature(blockContext.section)
-                      ? updateSection(parts, blockContext.location, (section) => removeLiteratureRow(section, blockContext.block.id, savedSection(section.id)))
+                      ? updateSection(parts, blockContext.location, (section) => removeLiteratureRow(section, blockContext.block.id))
                       : removeBlock(parts, blockContext.block.id),
                   );
                   selectNow({ kind: "part", partId: blockContext.part.id });

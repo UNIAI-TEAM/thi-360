@@ -92,10 +92,10 @@ class ExamOverviewOnPaperIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void aChoicePartKeepsItsPrintedCountAndTheOtherPartIsUntouched() throws Exception {
+    void aChoicePartCountUpdatesPrintedCountWhenNoCodeSource() throws Exception {
         JsonNode detail = overview(exam(), "choice", 12);
         assertThat(part(detail, "choice").path("questionCount").asInt()).isEqualTo(12);
-        assertThat(part(detail, "choice").path("questionCountOnPaper").asInt()).isEqualTo(10);
+        assertThat(part(detail, "choice").path("questionCountOnPaper").asInt()).isEqualTo(12);
         assertThat(part(detail, "fixed").path("questionCount").asInt()).isEqualTo(10);
         assertThat(part(detail, "fixed").path("questionCountOnPaper").asInt()).isEqualTo(10);
     }

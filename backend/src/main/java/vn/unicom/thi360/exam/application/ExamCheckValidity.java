@@ -36,69 +36,18 @@ public class ExamCheckValidity {
     public record Assessment(String status, String invalidReason) { }
 
     /**
-     * SQL for the template policy of the exam aliased {@code e}: only the non-default flags, {@code '{}'} when the
-     * exam has the default policy. {@code unpublishable}: the standard default SUBJECT template of its kind and
-     * subject has {@code publishable = false}; {@code omittedLocked}: the template it was loaded from locks V1-omitted
-     * groups; {@code lockHash}: a hash of that template's structure while {@code omitted_locked} is on.
+     * SQL for the template policy of the exam aliased {@code e}: always {@code '{}'} now that template publish bans
+     * and omitted-block locks are no longer enforced (UNI-3060 / 1769).
      */
     String currentPolicy(String e) {
-        String loaded = "SELECT 1 FROM exam.exam_template ft WHERE ft.code = " + e + ".template_code AND ";
-        return "jsonb_strip_nulls(jsonb_build_object("
-                + "'unpublishable', " + unpublishable(e) + ", "
-                + "'omittedLocked', CASE WHEN EXISTS (" + loaded + "ft.omitted_locked) THEN true END, "
-                + "'lockHash', (SELECT md5(ft.structure::text) FROM exam.exam_template ft WHERE ft.code = "
-                + e + ".template_code AND ft.omitted_locked)))";
+        return "'{}'::jsonb";
     }
 
     /**
-     * The template policy of one exam as a check reads it now ({@code {}} for the default policy). A check captures
-     * it when it reads its input, so a template that changes before the result is saved is detected at save.
+     * The template policy of one exam as a check reads it now ({@code {}} for the default policy).
      */
     public JsonNode templatePolicy(UUID examId) {
-        List<String> rows = jdbc.queryForList("SELECT " + currentPolicy("e") + "::text FROM exam.exam e WHERE e.id = ?",
-                String.class, examId);
-        if (rows.isEmpty()) return mapper.createObjectNode();
-        try {
-            return mapper.readTree(rows.getFirst());
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Invalid template policy", e);
-        }
-    }
-
-    /**
-     * The (kind, subject) pairs whose standard default SUBJECT template is not publishable. The template that decides
-     * is the one {@code ExamTemplateService.findBestMatch} picks (default first, then the latest structure year, then
-     * the highest code), so Java and SQL never select different defaults when two are active (FU-BE15-R2-5).
-     */
-    private List<String[]> unpublishablePairs() {
-        return jdbc.query("SELECT kind_code, subject_code FROM ("
-                + " SELECT DISTINCT ON (kind_code, subject_code) kind_code, subject_code, is_default, part_code, publishable"
-                + " FROM exam.exam_template WHERE scope = 'SUBJECT' AND active AND build_mode = 'STANDARD'"
-                + " AND subject_code IS NOT NULL"
-                + " ORDER BY kind_code, subject_code, is_default DESC, COALESCE(structure_year, 0) DESC,"
-                + " code COLLATE \"C\" DESC) best"
-                + " WHERE is_default AND part_code IS NULL AND NOT publishable",
-                (rs, row) -> new String[] {rs.getString("kind_code"), rs.getString("subject_code")});
-    }
-
-    private String unpublishable(String e) {
-        List<String[]> codes = unpublishablePairs();
-        if (codes.isEmpty()) return "CAST(NULL AS boolean)";
-        Map<String, UUID> kinds = idsByCode("EXAM");
-        Map<String, UUID> subjects = idsByCode("SUBJECT");
-        // UUID text only: no user input reaches this SQL.
-        String pairs = codes.stream()
-                .filter(pair -> kinds.containsKey(pair[0]) && subjects.containsKey(pair[1]))
-                .map(pair -> "('" + kinds.get(pair[0]) + "'::uuid, '" + subjects.get(pair[1]) + "'::uuid)")
-                .collect(java.util.stream.Collectors.joining(", "));
-        if (pairs.isEmpty()) return "CAST(NULL AS boolean)";
-        return "CASE WHEN (" + e + ".kind_item_id, " + e + ".subject_item_id) IN (VALUES " + pairs + ") THEN true END";
-    }
-
-    private Map<String, UUID> idsByCode(String group) {
-        Map<String, UUID> ids = new HashMap<>();
-        for (CatalogItemView item : catalog.listGroupItems(group)) ids.putIfAbsent(item.code(), item.id());
-        return ids;
+        return mapper.createObjectNode();
     }
 
     /** SQL boolean: the saved config of run {@code r} still equals the exam's config and template policy. */

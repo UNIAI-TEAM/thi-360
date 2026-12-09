@@ -95,9 +95,9 @@ class ExamLiteratureRowLockTest {
     }
 
     @Test
-    void omittedRowsCannotBeTurnedOnAndMissingOnesAreLeftToThePut() throws Exception {
+    void omittedRowsCanBeTurnedOnOrRemovedWithoutTemplateLock() throws Exception {
         assertThat(codes(edit(tree -> ((ObjectNode) tree.at("/parts/1/sections/0/blocks/0")).put("omitted", false))))
-                .containsExactly("OMITTED_BLOCK_LOCKED");
+                .isEmpty();
         String removed = edit(tree -> ((ArrayNode) tree.at("/parts/1/sections/0/blocks")).remove(1));
         assertThat(codes(removed)).isEmpty();
         assertThat(codes(ExamStructureOps.regenerateIds(document(removed)))).isEmpty();

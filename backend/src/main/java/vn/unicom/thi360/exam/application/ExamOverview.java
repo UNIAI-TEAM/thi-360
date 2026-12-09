@@ -73,7 +73,8 @@ final class ExamOverview {
                 List<ExamSection> updated = o.sections().stream()
                         .map(s -> updateSection(part.id(), s, sections, matched)).toList();
                 List<Integer> nextCountsByPick = o.countsByPick();
-                if (propagateCount && initialPartCountChanged && initialCount != null && !anySectionEdited) {
+                if (propagateCount && part.codeSource() == null && initialPartCountChanged
+                        && initialCount != null && !anySectionEdited) {
                     int optionTarget = Math.max(0, initialCount - commonCount);
                     if (o.kind() == OptionKind.SUBJECT_CHOICE) {
                         int k = o.chooseSubjects() != null && o.chooseSubjects() > 0
@@ -112,7 +113,7 @@ final class ExamOverview {
             }
             boolean pointsChanged = change != null && change.pointsChanged();
             BigDecimal maxPoints = pointsChanged ? row.maxPoints() : part.maxPoints();
-            Integer nextOnPaper = onPaper(part, partCountChanged, count);
+            Integer nextOnPaper = onPaper(part, partCountChanged, count, commonCount, options);
             return new ExamPart(part.id(), part.order(), part.name(),
                     change != null && change.durationChanged() ? row.durationMinutes() : part.durationMinutes(),
                     count, nextOnPaper, required(part, partCountChanged, count, nextOnPaper),
@@ -146,14 +147,33 @@ final class ExamOverview {
     }
 
     /**
-     * The printed count of a FIXED (ALL) part follows an overview count that grows past it; a smaller count and
-     * every non-FIXED part (CHOICE, or coded with a codeSource) keep the stored value, as before (UNI-2753).
+     * The printed count of a FIXED (ALL) part follows an overview count that grows past it; a CHOICE part without
+     * codeSource mirrors {@code syncChoicePartCounts} (printed branch sections for BRANCH parts, or the new count for
+     * SUBJECT / SUBJECT_CHOICE) so {@code questionCountOnPaper >= questionCountRequired}; a coded (QDA/BCA) part keeps
+     * the stored value.
      */
-    private static Integer onPaper(ExamPart part, boolean countChanged, Integer count) {
+    private static Integer onPaper(ExamPart part, boolean countChanged, Integer count, int commonCount,
+            List<ExamPartOption> options) {
         Integer onPaper = part.questionCountOnPaper();
-        boolean fixed = part.codeSource() == null
-                && (part.participation() == null || part.participation().mode() != ParticipationMode.CHOICE);
-        return countChanged && fixed && onPaper != null && count != null && onPaper < count ? count : onPaper;
+        if (!countChanged || count == null || part.codeSource() != null) {
+            return onPaper;
+        }
+        boolean choice = part.participation() != null && part.participation().mode() == ParticipationMode.CHOICE;
+        if (!choice) {
+            return onPaper != null && onPaper < count ? count : onPaper;
+        }
+        if (onPaper == null) {
+            return null;
+        }
+        boolean hasBranch = options.stream().anyMatch(o -> o.kind() == OptionKind.BRANCH);
+        if (hasBranch) {
+            int branchSections = options.stream()
+                    .flatMap(o -> o.sections().stream())
+                    .mapToInt(s -> s.questionCount() == null ? 0 : s.questionCount())
+                    .sum();
+            return Math.max(count, commonCount + branchSections);
+        }
+        return count;
     }
 
     private static ExamSection withQuestionCount(ExamSection s, Integer count) {

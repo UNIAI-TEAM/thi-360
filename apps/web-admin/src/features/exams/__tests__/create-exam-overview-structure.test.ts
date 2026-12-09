@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { setPartPoints } from "../components/exam-structure-draft";
 import { updateRowCell } from "../create-exam-overview";
 import { applyOverviewToParts, overviewRowsFromParts } from "../create-exam-overview-structure";
+import { validateStructure } from "../matrix";
 import { setSubjectChoiceChoose, setSubjectChoicePickCount, withSectionTarget } from "../structure-rules";
 import type { ExamPart, ExamPartOption, ExamSection, QuestionBlock } from "../types";
 
@@ -98,8 +99,9 @@ describe("applyOverviewToParts", () => {
     expect(next!.questionCount).toBe(32);
     expect(next!.sections).toEqual(parts[0]!.sections);
     expect(next!.options[0]!.sections[0]!.questionCount).toBe(4);
-    expect(next!.questionCountOnPaper).toBe(30);
+    expect(next!.questionCountOnPaper).toBe(32);
     expect(next!.questionCountRequired).toBe(32);
+    expect(validateStructure([next!], { grades: [], difficulties: [] }).filter((issue) => issue.code === "PART_PAPER_COUNT")).toEqual([]);
   });
 
   it("phần tự chọn HSA (SUBJECT_CHOICE + SUBJECT): đổi số câu phần lan xuống countsByPick và từng môn phương án", () => {
@@ -132,7 +134,7 @@ describe("applyOverviewToParts", () => {
     ];
     const [next] = apply(parts, { "p:0": { questionCount: "45" } });
     expect(next!.questionCount).toBe(45);
-    expect(next!.questionCountOnPaper).toBe(50);
+    expect(next!.questionCountOnPaper).toBe(45);
     expect(next!.questionCountRequired).toBe(45);
     expect(next!.options[0]!.countsByPick).toEqual([15, 15, 15]);
     expect(next!.options[0]!.sections.map((s) => s.questionCount)).toEqual([15, 15, 15, 15, 15]);
@@ -168,11 +170,10 @@ describe("applyOverviewToParts", () => {
     expect(editedPick.questionCount).toBe(49);
     expect(editedPick.questionCountRequired).toBe(49);
 
-    const editedSubject = withSectionTarget(sciPart, "s-ly", 20);
-    expect(editedSubject.options[0]!.countsByPick).toEqual([20, 20, 20]);
-    expect(editedSubject.options[0]!.sections.every((s) => s.questionCount === 20)).toBe(true);
-    expect(editedSubject.questionCount).toBe(60);
-    expect(editedSubject.questionCountOnPaper).toBe(60);
+    // SUBJECT_CHOICE sửa qua countsByPick; withSectionTarget không ghi đè đều mọi môn từ 1 môn.
+    const unchangedSubjectChoice = withSectionTarget(sciPart, "s-ly", 20);
+    expect(unchangedSubjectChoice.options[0]!.countsByPick).toEqual([17, 17, 16]);
+    expect(unchangedSubjectChoice.questionCount).toBe(50);
 
     // Phần nhánh (BRANCH): sửa cả hai nhánh cùng tăng từ 2 -> 3 thì tổng phần tăng từ 4 -> 5 và onPaper = 2 + 3 + 3 = 8.
     const branchPart = part("p-br", 4, [section("s-common", "INFORMATICS", 2)], {
@@ -227,7 +228,7 @@ describe("applyOverviewToParts", () => {
     expect(nextShrunk!.questionCountOnPaper).toBe(50);
     expect(nextShrunk!.questionCountRequired).toBe(40);
 
-    // Phần có codeSource (QDA/BCA) và phần CHOICE: không tự kéo questionCountOnPaper (UNI-2753).
+    // Phần có codeSource (QDA/BCA): không tự kéo questionCountOnPaper và không chia số xuống phương án.
     const codedParts = [
       part("p-coded", 50, [section("s-coded", "PHYSICS", 17)], {
         codeSource: { source: "GLOBAL_LIST", branch: null },
@@ -237,6 +238,7 @@ describe("applyOverviewToParts", () => {
     const [nextCoded] = apply(codedParts, { "p:0": { questionCount: "60" } });
     expect(nextCoded!.questionCountOnPaper).toBe(17);
 
+    // Phần CHOICE không mã: gọi syncChoicePartCounts để questionCountOnPaper >= questionCountRequired (không báo PART_PAPER_COUNT).
     const choiceParts = [
       part("p-choice", 30, [section("s-choice", "ICT_COMMON", 28)], {
         mode: "CHOICE",
@@ -246,9 +248,10 @@ describe("applyOverviewToParts", () => {
       }),
     ];
     const [nextChoice] = apply(choiceParts, { "p:0": { questionCount: "35" } });
-    expect(nextChoice!.questionCountOnPaper).toBe(30);
+    expect(nextChoice!.questionCountOnPaper).toBe(35);
     expect(nextChoice!.questionCountRequired).toBe(35);
     expect(nextChoice!.options[0]!.sections[0]!.questionCount).toBe(7);
+    expect(validateStructure([nextChoice!], { grades: [], difficulties: [] }).filter((issue) => issue.code === "PART_PAPER_COUNT")).toEqual([]);
   });
 
   it("VSAT Tiếng Anh có displaySegments: đổi số câu hoặc thang điểm thì bỏ displaySegments cũ, đổi thời lượng thì giữ", () => {

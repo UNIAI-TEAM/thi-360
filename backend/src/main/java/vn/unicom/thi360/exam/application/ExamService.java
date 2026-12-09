@@ -696,29 +696,12 @@ public class ExamService {
     }
 
     /**
-     * Cuts one or several parts from a subject template. A template with {@code omitted_locked} (H43, H49) has no
-     * part exam for a part made only of omitted groups: the writing parts of H-SCA and V-SAT Ngữ văn are stored for
-     * reference.
+     * Cuts one or several parts from a subject template (UNI-3060 / 1769: all template parts, including writing parts
+     * whose default groups start omitted, can be selected and edited).
      */
     private ExamStructureDocument selectSubjectParts(ExamStructureDocument doc, List<String> partCodes,
             ExamTemplate template) {
-        ExamStructureDocument selected = selectSubjectParts(doc, partCodes);
-        if (template.isOmittedLocked() && selected.parts().stream().anyMatch(ExamService::onlyOmittedBlocks)) {
-            throw new BusinessRuleException(ExamErrorCodes.PART_NOT_FOUND,
-                    messages.get(ExamErrorCodes.PART_NOT_FOUND));
-        }
-        return selected;
-    }
-
-    private static boolean onlyOmittedBlocks(ExamPart part) {
-        List<QuestionBlock> blocks = new ArrayList<>();
-        Stream.concat(part.sections().stream(), part.subjectPool().stream())
-                .forEach(section -> blocks.addAll(section.blocks()));
-        for (ExamPartOption option : part.options()) {
-            blocks.addAll(option.blocks());
-            option.sections().forEach(section -> blocks.addAll(section.blocks()));
-        }
-        return !blocks.isEmpty() && blocks.stream().allMatch(block -> Boolean.TRUE.equals(block.omitted()));
+        return selectSubjectParts(doc, partCodes);
     }
 
     private ExamStructureDocument reviewSubject(ExamStructureDocument doc, String subjectCode) {
@@ -1317,7 +1300,6 @@ public class ExamService {
                 rules);
         rejectMapidOutsideSupportedKinds(exam, doc);
         validateStructureReferences(doc);
-        if (LiteratureScale.applies(exam, kindCode)) LiteratureRows.requireOmittedKept(storedDoc, doc);
         List<String> changedPartIds = changedPartIds(storedDoc, doc);
         Map<String, Object> beforeStructure = new LinkedHashMap<>();
         beforeStructure.put("structureHash", storedDoc == null ? null : hash(storedDoc));

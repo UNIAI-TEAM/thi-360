@@ -330,21 +330,24 @@ describe("biểu mẫu nhóm: công tắc và dải vị trí", () => {
       ...patch,
     });
 
-    it("nhóm là bản sao nhóm mà mẫu đã lược (khớp mã duy nhất): công tắc khóa, lý do nối bằng aria-describedby", async () => {
+    it("nhóm đã lược theo mẫu (omittedLocked): công tắc Tạm bỏ qua vẫn bật tắt tự do", async () => {
       const user = userEvent.setup();
       const { latest } = renderEditor(makeBlock({ ...WRITING, omitted: true }), { template: vanTemplate() });
       const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
-      expect(toggle).toBeDisabled();
+      expect(toggle).toBeEnabled();
       expect(toggle).toBeChecked();
-      const reason = screen.getByText("Mẫu đã khóa nhóm này: nhóm đã lược của mẫu không bật lại được.");
-      expect(toggle).toHaveAccessibleDescription(expect.stringContaining(reason.textContent!));
+      expect(screen.queryByText(/Mẫu đã khóa nhóm này/)).not.toBeInTheDocument();
       await user.click(toggle);
-      expect(latest.block.omitted).toBe(true);
+      expect(latest.block.omitted).toBe(false);
     });
 
-    it("nhóm trùng id với nhóm đã lược của mẫu bị khóa dù không mang mã nhóm mẫu", () => {
-      renderEditor(makeBlock({ id: "tpl-paragraph", questionType: "ESSAY", questionCount: 1, omitted: true }), { template: vanTemplate() });
-      expect(screen.getByRole("switch", { name: "Tạm bỏ qua" })).toBeDisabled();
+    it("nhóm trùng id với nhóm đã lược của mẫu cũng bật tắt tự do", async () => {
+      const user = userEvent.setup();
+      const { latest } = renderEditor(makeBlock({ id: "tpl-paragraph", questionType: "ESSAY", questionCount: 1, omitted: true }), { template: vanTemplate() });
+      const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
+      expect(toggle).toBeEnabled();
+      await user.click(toggle);
+      expect(latest.block.omitted).toBe(false);
     });
 
     it("Đọc hiểu đổi sang Tự luận (mẫu không lược nhóm này): bật Tạm bỏ qua không bị khóa, tắt lại được", async () => {
@@ -360,14 +363,7 @@ describe("biểu mẫu nhóm: công tắc và dải vị trí", () => {
       expect(latest.block.omitted).toBe(false);
     });
 
-    it("mã nhóm mẫu trùng ở hai nhóm của mẫu thì không khớp (như bộ kiểm tra: mã mơ hồ không khớp gì)", () => {
-      const template = vanTemplate();
-      template.parts[0]!.sections![0]!.blocks!.push(templateBlock("HSCA_VAN_PARAGRAPH", "Đoạn văn 2"));
-      renderEditor(makeBlock({ ...WRITING, omitted: true }), { template });
-      expect(screen.getByRole("switch", { name: "Tạm bỏ qua" })).toBeEnabled();
-    });
-
-    it("nhóm viết đã bật từ bản nháp cũ vẫn tắt/bật được để sửa lại; tắt rồi thì khóa lại", async () => {
+    it("nhóm viết đang bật tắt sang Tạm bỏ qua rồi bật lại vẫn mở", async () => {
       const user = userEvent.setup();
       const { latest } = renderEditor(makeBlock({ ...WRITING, omitted: false }), { template: vanTemplate() });
       const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
@@ -375,7 +371,9 @@ describe("biểu mẫu nhóm: công tắc và dải vị trí", () => {
       expect(screen.queryByText(/Mẫu đã khóa nhóm này/)).not.toBeInTheDocument();
       await user.click(toggle);
       expect(latest.block.omitted).toBe(true);
-      expect(toggle).toBeDisabled();
+      expect(toggle).toBeEnabled();
+      await user.click(toggle);
+      expect(latest.block.omitted).toBe(false);
     });
 
     it("mẫu không đặt cờ (ví dụ SP2E): công tắc của nhóm đã lược vẫn bật tắt được", async () => {

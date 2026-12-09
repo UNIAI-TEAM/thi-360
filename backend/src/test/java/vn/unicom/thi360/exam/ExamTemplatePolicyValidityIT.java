@@ -31,37 +31,20 @@ class ExamTemplatePolicyValidityIT extends AbstractIntegrationTest {
     @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entityManager;
 
     @Test
-    void savedValidCheckWithoutPolicyIsStaleOncePublishableTurnsFalse() throws Exception {
-        flags("publishable = true");
+    void savedValidCheckStaysValidWhenTemplatePolicyFlagsChange() throws Exception {
+        flags("publishable = true, omitted_locked = false");
         UUID id = examId("TEST-THPTQG-02");
         assertThat(check(id).path("status").asText()).isEqualTo("VALID");
         assertThat(policy(id)).isNull();
         assertThat(validity.assess(List.of(id)).get(id).status()).isEqualTo("VALID");
 
-        flags("publishable = false");
-        assertStaleAndPublishRefused(id);
+        flags("publishable = false, omitted_locked = true");
+        assertThat(validity.assess(List.of(id)).get(id).status()).isEqualTo("VALID");
 
         JsonNode recheck = check(id);
-        assertThat(recheck.path("status").asText()).isEqualTo("INVALID");
-        assertThat(recheck.path("groups").findValuesAsText("code")).contains("TEMPLATE_NOT_PUBLISHABLE");
-        assertThat(policy(id)).isEqualTo("{\"unpublishable\": true}");
-        assertThat(validity.assess(List.of(id)).get(id).status()).isEqualTo("INVALID");
-    }
-
-    @Test
-    void savedValidCheckIsStaleOnceOmittedLockedTurnsTrue() throws Exception {
-        flags("publishable = true, omitted_locked = false");
-        UUID id = examId("TEST-THPTQG-02");
-        assertThat(check(id).path("status").asText()).isEqualTo("VALID");
-
-        // V1 omitted_locked still participates in templatePolicy and invalidates a prior check.
-        flags("omitted_locked = true");
-        assertStaleAndPublishRefused(id);
-
-        JsonNode recheck = check(id);
-        assertThat(mapper.readTree(policy(id)).fieldNames()).toIterable().containsExactlyInAnyOrder("omittedLocked", "lockHash");
-        assertThat(mapper.readTree(policy(id)).path("omittedLocked").asBoolean()).isTrue();
-        assertThat(validity.assess(List.of(id)).get(id).status()).isEqualTo(recheck.path("status").asText());
+        assertThat(recheck.path("status").asText()).isEqualTo("VALID");
+        assertThat(recheck.path("groups").findValuesAsText("code")).doesNotContain("TEMPLATE_NOT_PUBLISHABLE");
+        assertThat(policy(id)).isNull();
     }
 
     @Test
@@ -74,37 +57,6 @@ class ExamTemplatePolicyValidityIT extends AbstractIntegrationTest {
         assertThat(listedAs(id, "VALID")).isTrue();
 
         mockMvc.perform(publish(id, result)).andExpect(status().isOk());
-    }
-
-    @Test
-    void twoActiveDefaultTemplatesResolveUnpublishableByYearThenCode() throws Exception {
-        flags("publishable = true");
-        UUID id = examId("TEST-THPTQG-02");
-        assertThat(check(id).path("status").asText()).isEqualTo("VALID");
-
-        // Same year (2025), lower C-collation code ('...2024_OLD' < '...2025'): publishable=true winner keeps it VALID.
-        insertDefaultLiterature("THPTQG_LITERATURE_2024_OLD", 2025, false);
-        assertThat(validity.assess(List.of(id)).get(id).status()).isEqualTo("VALID");
-
-        // Same year (2025), higher C-collation code ('...2025_Z' > '...2025'): unpublishable winner makes it stale.
-        insertDefaultLiterature("THPTQG_LITERATURE_2025_Z", 2025, false);
-        assertStaleAndPublishRefused(id);
-        JsonNode tieCheck = check(id);
-        assertThat(tieCheck.path("status").asText()).isEqualTo("INVALID");
-        assertThat(tieCheck.path("groups").findValuesAsText("code")).contains("TEMPLATE_NOT_PUBLISHABLE");
-
-        // Newer structure_year (2026) beats 2025 regardless of code, flipping back to publishable=true -> VALID on recheck.
-        insertDefaultLiterature("THPTQG_LITERATURE_2026_A", 2026, true);
-        assertStaleAndPublishRefused(id);
-        assertThat(check(id).path("status").asText()).isEqualTo("VALID");
-    }
-
-    private void insertDefaultLiterature(String code, int structureYear, boolean publishable) {
-        jdbc.update("INSERT INTO exam.exam_template (code, kind_code, scope, subject_code, structure_year, matrix_year, "
-                + "timing, build_mode, is_default, publishable, structure, active) "
-                + "VALUES (?, 'THPTQG', 'SUBJECT', 'VAN', ?, ?, 'PER_PART', 'STANDARD', true, ?, "
-                + "'{\"parts\":[]}'::jsonb, true)", code, structureYear, structureYear, publishable);
-        entityManager.clear();
     }
 
     /** The check reads templates through JPA; drop the session cache so it sees the changed flag like a new request. */

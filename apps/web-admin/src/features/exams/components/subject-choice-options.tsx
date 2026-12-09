@@ -21,7 +21,6 @@ interface SubjectChoiceOptionsProps {
   onSelectSection: (sectionId: string) => void;
   onChooseSubjects?: (choose: number) => void;
   onPickCount?: (pickIndex: number, count: number) => void;
-  onSectionCount?: (sectionId: string, count: number) => void;
   sectionStates?: readonly ExamSectionState[] | null;
 }
 
@@ -40,7 +39,6 @@ export function SubjectChoiceOptions({
   onSelectSection,
   onChooseSubjects,
   onPickCount,
-  onSectionCount,
 }: SubjectChoiceOptionsProps) {
   const t = useTranslations("exams.subjectChoice");
   const listT = useTranslations("exams.structure.list");
@@ -167,14 +165,8 @@ export function SubjectChoiceOptions({
                   <td className="border-b border-border px-2 py-2.5 whitespace-nowrap">
                     {section.choiceGroup ? <Badge className="font-medium">{t(`choiceGroup.${section.choiceGroup}`)}</Badge> : "—"}
                   </td>
-                  <td className="border-b border-border px-2 py-1.5 text-right whitespace-nowrap tabular-nums">
-                    <BlockNumberInput
-                      className="ml-auto h-9 w-20"
-                      value={section.questionCount ?? high}
-                      min={1}
-                      aria-label={t("subjectCountAria", { subject })}
-                      onValueChange={(count) => onSectionCount?.(section.id, count)}
-                    />
+                  <td className="border-b border-border px-2 py-2.5 text-right whitespace-nowrap tabular-nums">
+                    {section.questionCount ?? high}
                   </td>
                   <td className="border-b border-border px-2 py-2.5 whitespace-nowrap tabular-nums">{distribution(section, "byGrade")}</td>
                   <td className="border-b border-border px-2 py-2.5 whitespace-nowrap tabular-nums">{distribution(section, "byDifficulty")}</td>

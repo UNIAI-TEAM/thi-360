@@ -370,7 +370,8 @@ class TestExamSeedIT extends AbstractIntegrationTest {
             "TEST-HSA-01", Set.of("EXAM_QUOTA_DEVIATION"),
             "TEST-SPT-01", Set.of("OMITTED_GROUPS_PRESENT"),
             "TEST-SP2E-02", Set.of("EXAM_QUOTA_DEVIATION"),
-            "TEST-SP2E-03", Set.of("EXAM_QUOTA_DEVIATION"));
+            "TEST-SP2E-03", Set.of("EXAM_QUOTA_DEVIATION"),
+            "TEST-THPTQG-02", Set.of("MANUAL_GRADING_REQUIRED"));
 
     private static final Set<String> REFERENCE_WARNINGS = Set.of("EXAM_QUOTA_DEVIATION", "DISTRIBUTION_DEVIATION");
 
@@ -392,7 +393,7 @@ class TestExamSeedIT extends AbstractIntegrationTest {
         SoftAssertions softly = new SoftAssertions();
         List<String> valid = List.of("TEST-HSA-01", "TEST-HSA-02", "TEST-HSA-03", "TEST-HSA-04",
                 "TEST-QDA-01", "TEST-VACT-01", "TEST-SPT-01", "TEST-SP2E-01", "TEST-SP2E-02",
-                "TEST-SP2E-03", "TEST-THPTQG-01", "TEST-THPTQG-03", "TEST-ERR-08");
+                "TEST-SP2E-03", "TEST-THPTQG-01", "TEST-THPTQG-02", "TEST-THPTQG-03", "TEST-ERR-08");
         for (String code : valid) {
             JsonNode result = check(code);
             softly.assertThat(result.path("status").asText()).as("%s: %s", code, codes(result)).isEqualTo("VALID");
@@ -418,7 +419,6 @@ class TestExamSeedIT extends AbstractIntegrationTest {
                 .isEqualTo(Set.of("MANUAL_GRADING_REQUIRED", "DISTRIBUTION_DEVIATION", "EXAM_QUOTA_DEVIATION"));
 
         Map<String, Set<String>> invalid = new LinkedHashMap<>();
-        invalid.put("TEST-THPTQG-02", Set.of("TEMPLATE_NOT_PUBLISHABLE", "MANUAL_GRADING_REQUIRED"));
         invalid.put("TEST-ERR-01", Set.of("MATRIX_INCOMPLETE"));
         invalid.put("TEST-ERR-02", Set.of("PART_POINTS_MISMATCH", "POINTS_TOTAL_MISMATCH", "MANUAL_GRADING_REQUIRED",
                 "DISTRIBUTION_DEVIATION", "EXAM_QUOTA_DEVIATION"));

@@ -530,7 +530,7 @@ export function BlockEditor({
         </p>
       )}
 
-      <BlockSwitches block={block} onChange={update} template={template} />
+      <BlockSwitches block={block} onChange={update} />
 
       {mapidMode !== null ? (
         <BlockMapidRules section={section} blockId={block.id} mode={mapidMode} reference={reference} onOpenSection={onOpenSection} anchor={anchor("scope")} />

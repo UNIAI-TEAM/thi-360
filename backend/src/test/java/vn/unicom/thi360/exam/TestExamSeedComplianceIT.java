@@ -62,9 +62,8 @@ class TestExamSeedComplianceIT extends AbstractIntegrationTest {
         BASE_EXAMS.put("TEST-SP2E-02", Expected.valid("EXAM_QUOTA_DEVIATION"));
         BASE_EXAMS.put("TEST-SP2E-03", Expected.valid("EXAM_QUOTA_DEVIATION"));
         BASE_EXAMS.put("TEST-THPTQG-01", Expected.valid());
-        // D11: the Literature template is not publishable; saving a draft stays possible.
-        // UNI-1759: row-list templates carry no default row-level matrix, so no DISTRIBUTION_DEVIATION.
-        BASE_EXAMS.put("TEST-THPTQG-02", Expected.invalid("TEMPLATE_NOT_PUBLISHABLE", "MANUAL_GRADING_REQUIRED"));
+        // UNI-1769: Literature template is no longer banned from publishing; manual grading stays a warning.
+        BASE_EXAMS.put("TEST-THPTQG-02", Expected.valid("MANUAL_GRADING_REQUIRED"));
         BASE_EXAMS.put("TEST-THPTQG-03", Expected.valid());
     }
 

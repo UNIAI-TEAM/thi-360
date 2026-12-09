@@ -78,7 +78,7 @@ final class PreviewPathSolver {
             if (result.status() != SolveStatus.VALID) return new Result(result, List.of());
             witnesses.addAll(result.witness());
             picks.set(i, result.path().picks().getFirst());
-            if (result.droppedQuestion() != null) dropped.add(result.droppedQuestion());
+            dropped.addAll(result.droppedQuestions());
             addUsed(used, result.witness(), result.path().picks().getFirst().getFirst().resolvedSections(), source);
         }
         SolvePath actual = new SolvePath(path.pathIndex(), path.chosen(), path.sections(), path.choices(), picks);

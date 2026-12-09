@@ -5458,8 +5458,7 @@
           "alwaysShuffleSet": "Câu và chùm trong nhóm luôn được đảo; câu con giữ thứ tự.",
           "omitted": {
             "description": "Nhóm không vào đề, không tính vào tổng câu và điểm tối đa, không bị kiểm tra nguồn. Tắt để đưa nhóm vào đề và chấm tay.",
-            "label": "Tạm bỏ qua",
-            "lockedReason": "Mẫu đã khóa nhóm này: nhóm đã lược của mẫu không bật lại được."
+            "label": "Tạm bỏ qua"
           },
           "shuffle": {
             "description": "Chùm đã chọn đổi vị trí trong nhóm theo từng đề. Câu con trong chùm giữ thứ tự. Chỉ nhóm 5 của Văn HSA và Văn QDA có công tắc này.",
@@ -7260,8 +7259,6 @@
         "part": "Phần thi",
         "partHint": "Chọn một hoặc nhiều phần. Thời lượng và thang điểm là tổng các phần được chọn",
         "noPart": "Môn này chưa có phần nào để chọn.",
-        "notPublishableNotice": "Toàn bộ môn {subject} là tự luận – tạm bỏ qua trong V1",
-        "notPublishableDraft": "Bài này chỉ lưu nháp, không công bố được và không đưa vào bộ đề bán.",
         "durationRequiredPart": "Chưa nhập thời lượng. Bài theo phần phải có thời lượng riêng.",
         "durationRequiredCustom": "Chưa nhập thời lượng. Bài riêng của {kind} không có thời lượng mặc định.",
         "durationRequiredSubject": "Chưa nhập thời lượng. Môn này không có thời lượng mặc định.",
@@ -7294,7 +7291,6 @@
         "skillReading": "Đọc",
         "skillListeningHint": "{count, number} câu · chỉ lấy câu có audio",
         "skillReadingHint": "{count, number} câu · chỉ lấy câu không có audio",
-        "omittedPartNotice": "Phần viết chưa có trong V1 nên không chọn được.",
         "dedicatedPartsNotice": "{subject} chỉ luyện riêng được các phần trong danh sách. Các phần còn lại không có bài riêng."
       },
       "overview": {
@@ -7740,7 +7736,6 @@
       "group": "Nhóm môn",
       "groups": "Số nhóm",
       "count": "Số câu",
-      "subjectCountAria": "Số câu của môn {subject}",
       "noGroups": "Chưa có nhóm",
       "howSet": "{sets, number} chùm × {size, number}",
       "howSingle": "{count, number} câu đơn",
@@ -7984,7 +7979,6 @@
         "lock": {
           "rowHasMapidRules": "Dòng có quy tắc MAPID riêng; xóa quy tắc trước khi tách",
           "multiSubject": "Chỉ tiêu nhiều môn chỉ dùng để đối chiếu",
-          "omitted": "Nhóm đã lược theo mẫu, không bật lại",
           "promptBasis": "Phân bố theo lệnh hỏi chỉ dùng để đối chiếu",
           "rowHasConditions": "Dòng có điều kiện riêng; bỏ điều kiện trước khi tách",
           "rowNoSetSize": "Dòng không có cỡ chùm cố định",
@@ -8185,7 +8179,6 @@
             "statements": "{count, number} ý",
             "trueFalseTable": "bảng điểm theo số ý đúng {table}"
           },
-          "lockedList": "Khóa của dòng",
           "position": "Dòng {position, number} / {total, number}",
           "quantityPercent": "Số câu của dòng",
           "split": "Tách dòng",
@@ -8196,8 +8189,6 @@
         "addRow": "Thêm dòng",
         "deleteAria": "Xóa dòng {name}",
         "deleteLast": "Không xóa được dòng đang tính cuối cùng",
-        "deleteSavedOmitted": "Dòng này đang tạm bỏ qua ở bản đã lưu. Lưu lần bật lại trước rồi mới xóa được",
-        "deleteOmitted": "Không xóa được dòng tạm bỏ qua",
         "rowLimit": "Phần đã có {count, number} nhóm, không thêm được nữa",
         "reference": {
           "caption": "Phân bố {dimension} của {subject}",

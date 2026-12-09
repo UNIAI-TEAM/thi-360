@@ -256,94 +256,9 @@ public final class ExamCheckRules {
         return kindHook == null ? null : kindHook.structureRules();
     }
 
-    /** Template-driven errors: publish ban (D11) and V1 omitted-block constraint (H43). */
+    /** Template-driven lock errors removed (UNI-3060 / 1769): templates are reference defaults only. */
     List<ObjectNode> templateIssues() {
-        List<ObjectNode> found = new ArrayList<>();
-        if (template.unpublishableSubject() != null) {
-            ObjectNode failure = issue("TEMPLATE_NOT_PUBLISHABLE", "STRUCTURE", null, null, null);
-            failure.put("subjectCode", template.unpublishableSubject());
-            found.add(failure);
-        }
-        if (template.omittedLockedTemplate() != null) {
-            found.addAll(omittedLockedBlockIssues(template.omittedLockedTemplate()));
-        }
-        return found;
-    }
-
-    /**
-     * V1 grading constraint (H43): a template group omitted in V1 cannot be switched back on. Found by provenance
-     * ({@link #reenabledBlocks}) anywhere in the exam, even if ids were regenerated or moved to another section.
-     */
-    private List<ObjectNode> omittedLockedBlockIssues(ExamStructureDocument locked) {
-        List<ObjectNode> found = new ArrayList<>();
-        Set<QuestionBlock> reenabled = reenabledBlocks(locked);
-        for (SectionContext context : sections.values()) {
-            for (QuestionBlock block : context.section.blocks()) {
-                if (!reenabled.contains(block)) continue;
-                ObjectNode failure = sectionIssue("OMITTED_BLOCK_LOCKED", "STRUCTURE", context, null);
-                blockContext(failure, block);
-                found.add(issues.key(failure));
-            }
-        }
-        return found;
-    }
-
-    /**
-     * Groups are matched regardless of activation: id first, then template group code when it uniquely identifies
-     * one template group and one current group. Only after matching do we report active counterparts. Ambiguous
-     * codes match nothing; a row is never picked arbitrarily.
-     */
-    private Set<QuestionBlock> reenabledBlocks(ExamStructureDocument locked) {
-        List<QuestionBlock> omitted = new ArrayList<>();
-        Map<String, Integer> codes = new HashMap<>();
-        Set<String> templateIds = new LinkedHashSet<>();
-        for (QuestionBlock block : templateBlocks(locked)) {
-            if (block.id() != null) templateIds.add(block.id());
-            if (block.templateGroupCode() != null) codes.merge(block.templateGroupCode(), 1, Integer::sum);
-            if (Boolean.TRUE.equals(block.omitted())) omitted.add(block);
-        }
-        List<QuestionBlock> current = new ArrayList<>();
-        for (SectionContext context : sections.values()) current.addAll(context.section.blocks());
-        Set<QuestionBlock> matched = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        List<QuestionBlock> open = new ArrayList<>();
-        for (QuestionBlock block : omitted) {
-            boolean byId = false;
-            if (block.id() != null && !block.id().isBlank()) {
-                for (QuestionBlock candidate : current) {
-                    if (block.id().equals(candidate.id())) {
-                        if (!Boolean.TRUE.equals(candidate.omitted())) matched.add(candidate);
-                        byId = true;
-                    }
-                }
-            }
-            if (!byId) open.add(block);
-        }
-        for (QuestionBlock block : open) {
-            String code = block.templateGroupCode();
-            if (code == null || codes.getOrDefault(code, 0) != 1) continue;
-            List<QuestionBlock> same = current.stream()
-                    .filter(candidate -> code.equals(candidate.templateGroupCode())).toList();
-            if (same.size() == 1) {
-                QuestionBlock candidate = same.getFirst();
-                if (!Boolean.TRUE.equals(candidate.omitted())
-                        && (candidate.id() == null || !templateIds.contains(candidate.id()))) matched.add(candidate);
-            }
-        }
-        return matched;
-    }
-
-    /** Every group of a template structure, whatever part, section, subject pool or option holds it. */
-    private static List<QuestionBlock> templateBlocks(ExamStructureDocument locked) {
-        List<QuestionBlock> result = new ArrayList<>();
-        for (ExamPart part : locked.parts()) {
-            for (ExamSection section : part.sections()) result.addAll(section.blocks());
-            for (ExamSection section : part.subjectPool()) result.addAll(section.blocks());
-            for (ExamPartOption option : part.options()) {
-                for (ExamSection section : option.sections()) result.addAll(section.blocks());
-                result.addAll(option.blocks());
-            }
-        }
-        return result;
+        return List.of();
     }
 
     /** Sections of an option, with its direct groups as the synthetic section the rest of the checker uses. */
@@ -370,11 +285,10 @@ public final class ExamCheckRules {
     }
 
     /**
-     * The scale lies above the paper by exactly the points of the groups a part has omitted (H49): the scale counts
-     * a part that is never graded. Only exams loaded from a template with {@code omitted_locked}; null otherwise.
+     * The scale lies above the paper by exactly the points of the groups a part has omitted: the scale counts a part
+     * that is currently omitted and not graded.
      */
     private ObjectNode scaleIncludesExcludedPart(BigDecimal target, BigDecimal paperPoints) {
-        if (template.omittedLockedTemplate() == null) return null;
         BigDecimal gap = target.subtract(paperPoints);
         for (ExamPart part : document.parts()) {
             BigDecimal excluded = BigDecimal.ZERO;

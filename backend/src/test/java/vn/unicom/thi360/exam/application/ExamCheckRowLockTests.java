@@ -95,103 +95,19 @@ class ExamCheckRowLockTests {
             """;
 
     @Test
-    void turningAnOmittedGroupBackOnIsLockedOnlyForATemplateWithTheFlag() throws Exception {
+    void turningAnOmittedGroupBackOnIsNeverLockedByTemplate() throws Exception {
         String reenabled = WRITING.replace("\"omitted\":true", "\"omitted\":false");
-        List<ObjectNode> locked = of(rules(reenabled, WRITING).common(), "OMITTED_BLOCK_LOCKED");
-        assertThat(locked).hasSize(1);
-        ObjectNode issue = locked.getFirst();
-        assertThat(issue.path("severity").asText()).isEqualTo("ERROR");
-        assertThat(issue.path("partId").asText()).isEqualTo("p2");
-        assertThat(issue.path("sectionId").asText()).isEqualTo("s2");
-        assertThat(issue.path("blockId").asText()).isEqualTo("b-write");
-        assertThat(issue.path("location").path("blockId").asText()).isEqualTo("b-write");
+        assertThat(codes(rules(reenabled, WRITING).common())).doesNotContain("OMITTED_BLOCK_LOCKED");
         assertThat(codes(rules(reenabled, null).common())).doesNotContain("OMITTED_BLOCK_LOCKED");
         assertThat(codes(rules(WRITING, WRITING).common())).doesNotContain("OMITTED_BLOCK_LOCKED");
-    }
 
-    private static final String REENABLED = WRITING.replace("\"omitted\":true", "\"omitted\":false");
+        ExamStructureDocument copy = ExamStructureOps.regenerateIds(document(reenabled));
+        assertThat(codes(rulesFor(copy, WRITING).common())).doesNotContain("OMITTED_BLOCK_LOCKED");
+    }
 
     private ExamCheckRules rulesFor(ExamStructureDocument current, String omittedLocked) throws Exception {
         return new ExamCheckRules(mapper, exam(1), current, Map.of(), Map.of(),
                 new ExamCheckRules.TemplateFacts(null, omittedLocked == null ? null : document(omittedLocked)));
-    }
-
-    @Test
-    void aDuplicatedExamWithRegeneratedIdsStillLocksTheReenabledGroupAtItsNewId() throws Exception {
-        ExamStructureDocument copy = ExamStructureOps.regenerateIds(document(REENABLED));
-        var section = copy.parts().get(1).sections().get(0);
-        var block = section.blocks().get(0);
-        assertThat(block.id()).isNotEqualTo("b-write");
-        List<ObjectNode> locked = of(rulesFor(copy, WRITING).common(), "OMITTED_BLOCK_LOCKED");
-        assertThat(locked).hasSize(1);
-        assertThat(locked.getFirst().path("blockId").asText()).isEqualTo(block.id());
-        assertThat(locked.getFirst().path("sectionId").asText()).isEqualTo(section.id());
-        assertThat(locked.getFirst().path("partId").asText()).isEqualTo(copy.parts().get(1).id());
-        // Same copy of a template without the flag, and the unedited copy, raise nothing.
-        assertThat(codes(rulesFor(copy, null).common())).doesNotContain("OMITTED_BLOCK_LOCKED");
-        assertThat(codes(rulesFor(ExamStructureOps.regenerateIds(document(WRITING)), WRITING).common()))
-                .doesNotContain("OMITTED_BLOCK_LOCKED");
-    }
-
-    @Test
-    void aDuplicatedExamWithTheReenabledGroupMarksItsRegeneratedSectionIncomplete() throws Exception {
-        String writing = WRITING.replace("\"id\":\"s2\",\"subjectCode\":\"VAN\"", "\"id\":\"s2\",\"subjectCode\":\"OTHER\"");
-        ExamStructureDocument copy = ExamStructureOps.regenerateIds(document(writing
-                .replace("\"omitted\":true", "\"omitted\":false").replace("\"questionCount\":0", "\"questionCount\":1")));
-        templateWith(true, writing);
-        String reading = copy.parts().get(0).sections().get(0).id();
-        String reenabled = copy.parts().get(1).sections().get(0).id();
-        assertThat(sectionStates(scopedExam("SUBJECT", "T"), mapper.writeValueAsString(copy)))
-                .containsExactly(reading + "=NEEDS_CHECK", reenabled + "=INCOMPLETE");
-    }
-
-    @Test
-    void aReenabledGroupMovedToAnotherSectionKeepingItsIdIsStillLocked() throws Exception {
-        String moved = """
-                {"parts":[{"id":"p1","name":"Reading","questionCount":21,"sections":[
-                  {"id":"s1","subjectCode":"VAN","questionCount":21,"blocks":[
-                    {"id":"b-read","name":"Read","templateGroupCode":"R","questionType":"SINGLE_CHOICE","questionCount":20},
-                    {"id":"b-write","name":"Write","templateGroupCode":"W","questionType":"ESSAY","questionCount":1,
-                     "requiredPointsPerQuestion":30}]}]},
-                 {"id":"p2","name":"Writing","questionCount":0,"sections":[
-                  {"id":"s2","subjectCode":"VAN","questionCount":0,"blocks":[]}]}]}
-                """;
-        List<ObjectNode> locked = of(rules(moved, WRITING).common(), "OMITTED_BLOCK_LOCKED");
-        assertThat(locked).hasSize(1);
-        assertThat(locked.getFirst().path("sectionId").asText()).isEqualTo("s1");
-        assertThat(locked.getFirst().path("blockId").asText()).isEqualTo("b-write");
-        assertThat(codes(rules(moved, null).common())).doesNotContain("OMITTED_BLOCK_LOCKED");
-    }
-
-    @Test
-    void aGroupCodeSharedByTwoTemplateGroupsIsNeverMatchedByCode() throws Exception {
-        String shared = """
-                {"parts":[{"id":"p1","name":"Reading","questionCount":20,"sections":[
-                  {"id":"s1","subjectCode":"VAN","questionCount":20,"blocks":[
-                    {"id":"b-read","name":"Read","templateGroupCode":"R","questionType":"SINGLE_CHOICE","questionCount":20}]}]},
-                 {"id":"p2","name":"Writing","questionCount":0,"sections":[
-                  {"id":"s2","subjectCode":"VAN","questionCount":0,"blocks":[
-                    {"id":"b-w1","name":"W1","templateGroupCode":"W","questionType":"ESSAY","questionCount":1,"omitted":true},
-                    {"id":"b-w2","name":"W2","templateGroupCode":"W","questionType":"ESSAY","questionCount":1,"omitted":true}]}]}]}
-                """;
-        ExamStructureDocument copy = ExamStructureOps.regenerateIds(document(
-                shared.replaceFirst("\"omitted\":true", "\"omitted\":false")));
-        assertThat(codes(rulesFor(copy, shared).common())).doesNotContain("OMITTED_BLOCK_LOCKED");
-    }
-
-    @Test
-    void omittedAndActiveRowsSharingAGroupCodeAreNotPairedArbitrarily() throws Exception {
-        ObjectNode tree = (ObjectNode) mapper.readTree(WRITING);
-        var blocks = (com.fasterxml.jackson.databind.node.ArrayNode) tree.at("/parts/1/sections/0/blocks");
-        ObjectNode duplicate = ((ObjectNode) blocks.get(0)).deepCopy();
-        duplicate.put("id", "b-extra");
-        duplicate.put("omitted", false);
-        blocks.add(duplicate);
-        // The original ID is still omitted; an unrelated row with the same code cannot take its place.
-        assertThat(codes(rules(tree.toString(), WRITING).common())).doesNotContain("OMITTED_BLOCK_LOCKED");
-        // With all IDs regenerated, the two rows make the code ambiguous even though only one is active.
-        ExamStructureDocument copy = ExamStructureOps.regenerateIds(document(tree.toString()));
-        assertThat(codes(rulesFor(copy, WRITING).common())).doesNotContain("OMITTED_BLOCK_LOCKED");
     }
 
     // ---- rows 8 and 9: SCALE_INCLUDES_EXCLUDED_PART --------------------------------------------------------
@@ -227,11 +143,13 @@ class ExamCheckRowLockTests {
         JsonNode other = checkScale(VSAT_VAN, true, "140");
         assertThat(issueCodes(other)).contains("POINTS_TOTAL_MISMATCH").doesNotContain("SCALE_INCLUDES_EXCLUDED_PART");
         assertThat(issue(other, "POINTS_TOTAL_MISMATCH").path("available").decimalValue()).isEqualByComparingTo("120");
-        // SP2E-like template: omitted writing of 4 points, scale 10 over a paper of 6, template without the flag.
+        // SP2E-like structure: omitted writing of 4 points, scale 10 over a paper of 6 also names the omitted part.
         String sp2e = VSAT_VAN.replace("\"requiredPointsPerQuestion\":6", "\"requiredPointsPerQuestion\":0.3")
                 .replace("\"requiredPointsPerQuestion\":30", "\"requiredPointsPerQuestion\":4");
         JsonNode result = checkScale(sp2e, false, "10");
-        assertThat(issueCodes(result)).contains("POINTS_TOTAL_MISMATCH").doesNotContain("SCALE_INCLUDES_EXCLUDED_PART");
+        assertThat(issueCodes(result)).contains("SCALE_INCLUDES_EXCLUDED_PART").doesNotContain("POINTS_TOTAL_MISMATCH");
+        assertThat(issue(result, "SCALE_INCLUDES_EXCLUDED_PART").path("excludedPoints").decimalValue())
+                .isEqualByComparingTo("4");
     }
 
     @Test
@@ -281,14 +199,12 @@ class ExamCheckRowLockTests {
     }
 
     @Test
-    void anOmittedGroupSwitchedBackOnMarksItsSectionOnlyForATemplateWithTheFlag() throws Exception {
-        // Its own subject, hence its own unit: a lock marks the section and does not spill into the reading one.
+    void anOmittedGroupSwitchedBackOnStaysUnlockedInSectionStates() throws Exception {
         String writing = WRITING.replace("\"id\":\"s2\",\"subjectCode\":\"VAN\"", "\"id\":\"s2\",\"subjectCode\":\"OTHER\"");
-        // Switched back on with its counts raised to match, so only the template lock can mark the section.
         String reenabled = writing.replace("\"omitted\":true", "\"omitted\":false")
                 .replace("\"questionCount\":0", "\"questionCount\":1");
         templateWith(true, writing);
-        assertThat(sectionStates(scopedExam("SUBJECT", "T"), reenabled)).containsExactly("s1=NEEDS_CHECK", "s2=INCOMPLETE");
+        assertThat(sectionStates(scopedExam("SUBJECT", "T"), reenabled)).containsExactly("s1=NEEDS_CHECK", "s2=NEEDS_CHECK");
         assertThat(sectionStates(scopedExam("SUBJECT", "T"), writing)).containsExactly("s1=NEEDS_CHECK", "s2=NEEDS_CHECK");
         templateWith(false, writing);
         assertThat(sectionStates(scopedExam("SUBJECT", "T"), reenabled)).containsExactly("s1=NEEDS_CHECK", "s2=NEEDS_CHECK");

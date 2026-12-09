@@ -467,7 +467,7 @@ export function ExamStructureSubjectPanel({
         total={allocation.count}
         allocationRemainder={allocation.remainder}
         onSelectBlock={onSelectBlock}
-        onAddBlock={!reviewMode && addState !== "HIDDEN" ? onAddBlock : undefined}
+        onAddBlock={!reviewMode ? onAddBlock : undefined}
         addFull={addState === "FULL"}
         reference={reference}
         mapid={mapidMode === "MATRIX"}

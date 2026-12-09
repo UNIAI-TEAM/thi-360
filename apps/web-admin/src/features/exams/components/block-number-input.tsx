@@ -86,6 +86,7 @@ export function BlockNumberInput({
         onInvalidChange?.(nextValue === null, next);
         if (nextValue !== null && budget?.refuse(next, nextValue)) return;
         if (nextValue !== null && nextValue !== value) {
+          setLastValue(nextValue);
           onValueChange(nextValue);
         }
       }}
