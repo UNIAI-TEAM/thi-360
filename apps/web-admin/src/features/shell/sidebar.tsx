@@ -41,7 +41,7 @@ export function BrandMark({ className }: { className?: string }) {
   const t = useTranslations("shell");
   return (
     <div className={className}>
-      <BrandWordmark alt="" className="h-9" />
+      <BrandWordmark alt="" />
       <span className="sr-only">{t("brand")}</span>
     </div>
   );
