@@ -43,6 +43,7 @@ UniAI (workspace `uni2026`, project **Thi 360** `9c107463-64c7-4a3a-bb62-d4466e8
 - Không để mã chết, `TODO` không có mã issue, hoặc mã bị comment lại.
 - Mỗi hành vi mới có test. Sửa lỗi thì thêm test tái hiện lỗi trước.
 - Bí mật (mật khẩu, khóa, token) chỉ nằm trong biến môi trường. Cập nhật `.env.example` khi thêm biến.
+  - **Ngoại lệ đã duyệt (D-13, `UNI-3087`):** khóa API của nhà cung cấp AI (model chính và các kết nối riêng đọc ảnh, chuyển giọng nói) lưu trong cơ sở dữ liệu đã mã hóa AES-256-GCM (`ai.connection.key_enc`), với khóa gốc nằm trong biến môi trường `THI360_AI_ENC_KEY` (khai báo trong `.env.example`). Khóa API không bao giờ xuất hiện trong phản hồi API, log, nhật ký, thông báo lỗi hay tài liệu.
 
 ## 4. Backend (Java, Spring Boot)
 
