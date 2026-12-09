@@ -46,6 +46,43 @@ final class MotionTests: XCTestCase {
         )
     }
 
+    func testPresenceAnimationExitsFasterWithoutBounceAndRespectsReduceMotion() {
+        XCTAssertEqual(
+            Motion.presenceAnimation(isPresented: true, reduceMotion: false),
+            Motion.snappy
+        )
+        XCTAssertEqual(
+            Motion.presenceAnimation(isPresented: false, reduceMotion: false),
+            Motion.exitFast
+        )
+        XCTAssertEqual(
+            Motion.presenceAnimation(isPresented: true, enter: Motion.smooth, exit: Motion.exitFast, reduceMotion: false),
+            Motion.smooth
+        )
+        XCTAssertEqual(
+            Motion.presenceAnimation(isPresented: false, enter: Motion.smooth, exit: Motion.exitFast, reduceMotion: false),
+            Motion.exitFast
+        )
+        XCTAssertEqual(
+            Motion.presenceAnimation(isPresented: true, reduceMotion: true),
+            Motion.fast
+        )
+        XCTAssertEqual(
+            Motion.presenceAnimation(isPresented: false, reduceMotion: true),
+            Motion.fast
+        )
+        XCTAssertNil(
+            Motion.presenceAnimation(isPresented: true, reduceMotion: true, reducedFallback: nil)
+        )
+    }
+
+    func testPressAnimationCurvesMatchSpec() {
+        XCTAssertEqual(Motion.pressAnimation(isPressed: true, reduceMotion: false), Motion.instant)
+        XCTAssertEqual(Motion.pressAnimation(isPressed: false, reduceMotion: false), Motion.bouncy)
+        XCTAssertEqual(Motion.pressAnimation(isPressed: true, reduceMotion: true), Motion.fast)
+        XCTAssertEqual(Motion.pressAnimation(isPressed: false, reduceMotion: true), Motion.fast)
+    }
+
     func testPressScaleRulesForNormalDisabledAndReduceMotion() {
         // Normal enabled press -> 0.97 (button) / 0.92 (icon)
         XCTAssertEqual(
