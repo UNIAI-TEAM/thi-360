@@ -74,7 +74,13 @@ final class ContractFixturesTests: XCTestCase {
         Operations.listStorefrontProducts.id,
         Operations.getStorefrontProduct.id,
         Operations.checkMyAccountDeletion.id,
-        Operations.deleteMyAccount.id
+        Operations.deleteMyAccount.id,
+        Operations.recordAiOutputView.id,
+        Operations.listAttemptAiExplanations.id,
+        Operations.requestAttemptItemAiExplanation.id,
+        Operations.getPracticeAnalysis.id,
+        Operations.getCommentary.id,
+        Operations.requestCommentary.id
     ]
 
     private static let requiredPhase1Paths: Set<String> = [
@@ -463,7 +469,9 @@ final class ContractFixturesTests: XCTestCase {
             switch (entry.operationId, entry.status) {
             case (Operations.putMySupportUpload.id, 200), (Operations.getMySupportUpload.id, 200):
                 try verifyDecodes(Components.Schemas.SupportUploadStatus.self, from: data, decoder: decoder)
-            case (Operations.headMySupportFile.id, 200), (Operations.removeMySupportUpload.id, 204):
+            case (Operations.headMySupportFile.id, 200),
+                 (Operations.removeMySupportUpload.id, 204),
+                 (Operations.recordAiOutputView.id, 204):
                 XCTAssertTrue(data.isEmpty)
             case (Operations.getMySupportFile.id, 404), (Operations.putMySupportUpload.id, 415):
                 try verifyDecodes(Components.Schemas.ApiError.self, from: data, decoder: decoder)
@@ -570,6 +578,15 @@ final class ContractFixturesTests: XCTestCase {
                 try verifyDecodes(Components.Schemas.ProductDetail.self, from: data, decoder: decoder)
             case (Operations.checkMyAccountDeletion.id, 200):
                 try verifyDecodes(Components.Schemas.AccountDeletionCheckResponse.self, from: data, decoder: decoder)
+            case (Operations.listAttemptAiExplanations.id, 200):
+                try verifyDecodes(Components.Schemas.AttemptExplanationsResponse.self, from: data, decoder: decoder)
+            case (Operations.requestAttemptItemAiExplanation.id, 200):
+                try verifyDecodes(Components.Schemas.AiBlockStateDto.self, from: data, decoder: decoder)
+            case (Operations.getPracticeAnalysis.id, 200):
+                try verifyDecodes(Components.Schemas.PracticeAnalysisResponse.self, from: data, decoder: decoder)
+            case (Operations.getCommentary.id, 200),
+                 (Operations.requestCommentary.id, 200):
+                try verifyDecodes(Components.Schemas.CommentaryResponse.self, from: data, decoder: decoder)
             case (Operations.deleteMyAccount.id, 409):
                 try verifyDecodes(Components.Schemas.AccountDeletionBlockedResponse.self, from: data, decoder: decoder)
             case (Operations.createMyOrder.id, 409),

@@ -1,0 +1,397 @@
+{
+  "analysisRunId" : "01a25c92-23ff-7ed7-80da-11c1aaa26d36",
+  "ruleVersion" : 1,
+  "computedAt" : "2026-12-09T08:00:00Z",
+  "rangeFrom" : "2026-09-10T17:00:00Z",
+  "filters" : {
+    "selectedKindCode" : "HSA",
+    "selectedSubjectItemId" : null,
+    "selectedRange" : "D90",
+    "availableKinds" : [ {
+      "code" : "HSA",
+      "nameVi" : "Đánh giá năng lực ĐHQG Hà Nội (HSA)",
+      "nameEn" : "VNU Hanoi Competency Assessment (HSA)",
+      "latestFinishedAt" : "2026-12-08T08:00:00Z"
+    } ],
+    "availableSubjects" : [ {
+      "subjectItemId" : "00000000-0000-7000-8200-000000000201",
+      "code" : "TOAN",
+      "nameVi" : "Toán học",
+      "nameEn" : "Mathematics"
+    } ]
+  },
+  "summary" : {
+    "attemptCount" : 3,
+    "countableCount" : 66,
+    "answeredCount" : 66,
+    "correctCount" : 39,
+    "partialCount" : 0,
+    "wrongCount" : 27,
+    "blankCount" : 0,
+    "completionRate" : 1.0,
+    "accuracyRate" : 0.5909090909090909
+  },
+  "scopeLabel" : null,
+  "crossSubjectPriorityEnabled" : false,
+  "focusItems" : [ {
+    "kind" : "TOPIC",
+    "subjectItemId" : "00000000-0000-7000-8200-000000000201",
+    "subjectCode" : "TOAN",
+    "subjectNameVi" : "Toán học",
+    "subjectNameEn" : "Mathematics",
+    "subjectLabelCode" : "NEUTRAL",
+    "topicItemId" : "bca3d145-cdef-4e7e-899e-f07f2a5199bc",
+    "topicCode" : "BAI-CSC-bca3d145",
+    "topicNameVi" : "Cấp số cộng",
+    "topicNameEn" : "Cấp số cộng",
+    "label" : {
+      "code" : "NEEDS_WORK",
+      "sampleQuestions" : 0,
+      "requiredQuestions" : 0,
+      "sampleAttempts" : 0,
+      "requiredAttempts" : 0,
+      "missingQuestions" : 0,
+      "missingAttempts" : 0,
+      "missingStrands" : [ ],
+      "coverageUnknown" : false,
+      "wilsonLower" : 0.16664748188562525,
+      "wilsonUpper" : 0.4787578760189556
+    },
+    "sampleQuestionCount" : 30,
+    "sampleAttemptCount" : 3,
+    "correctCount" : 9,
+    "partialCount" : 0,
+    "wrongCount" : 21,
+    "basisItems" : [ {
+      "itemId" : "d5f711da-04f8-49a4-8642-66b5d60de95e",
+      "attemptId" : "d12734e1-6060-4622-9087-e65c78622881",
+      "questionId" : "e4828ff0-062b-41bd-a5f9-bb5ca3fddfbb",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-12-08T08:00:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "d69c7d1c-8966-45a2-8af5-ecb7fb6f88ca",
+      "attemptId" : "d12734e1-6060-4622-9087-e65c78622881",
+      "questionId" : "490fcfdd-dd3d-470e-a87b-2f366313c14c",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-12-08T08:00:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "ed1a3ca4-02a5-4244-a64e-f0237a821920",
+      "attemptId" : "d12734e1-6060-4622-9087-e65c78622881",
+      "questionId" : "f49b1bb8-c76a-4d12-8f2a-c253fade3e2c",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-12-08T08:00:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "0f2f23a2-f130-46d1-b340-5ef94b29fcde",
+      "attemptId" : "d12734e1-6060-4622-9087-e65c78622881",
+      "questionId" : "b3eb149b-c2f2-443f-9891-d9da6ed668d0",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-12-08T08:00:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "1a1b99a1-19c8-4bcc-85fd-cd2f63bc7064",
+      "attemptId" : "d12734e1-6060-4622-9087-e65c78622881",
+      "questionId" : "977b72ff-2dd0-4bb6-bafc-8501ae1b9de7",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-12-08T08:00:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "3c466eeb-dfb6-462a-aaba-47b08bececd2",
+      "attemptId" : "d12734e1-6060-4622-9087-e65c78622881",
+      "questionId" : "e6f64c9c-3161-4ede-b23d-d3e8b8d6c2b1",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-12-08T08:00:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "713db18e-767b-4906-9bb9-4e5f4e0fb38d",
+      "attemptId" : "d12734e1-6060-4622-9087-e65c78622881",
+      "questionId" : "013b34aa-25f4-48d3-a053-f99b76f7fb90",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-12-08T08:00:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "9daaabb9-cf5f-4fac-9c9a-3300f453589c",
+      "attemptId" : "35c812b5-c3d8-48f5-a5ee-9f4f33117f09",
+      "questionId" : "97475aac-3326-495b-b5ee-046fb648f980",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-12-07T08:00:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "aadcd447-ac20-4c40-b036-bfcf9d15b2c9",
+      "attemptId" : "35c812b5-c3d8-48f5-a5ee-9f4f33117f09",
+      "questionId" : "8d5ce68c-9947-421a-8447-88520eca30a3",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-12-07T08:00:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "c7ad275e-b914-48c9-a725-8ca79afad26d",
+      "attemptId" : "35c812b5-c3d8-48f5-a5ee-9f4f33117f09",
+      "questionId" : "82cb9513-f3c6-47fa-9b84-31285102fe93",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-12-07T08:00:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "d475d616-f6da-4be6-b8ba-06ad6c28bcf3",
+      "attemptId" : "35c812b5-c3d8-48f5-a5ee-9f4f33117f09",
+      "questionId" : "90c31ada-313f-40ed-8bad-a01e8c9cc7c2",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-12-07T08:00:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "2cb61f43-275a-4a08-91ea-0fefa3d8deff",
+      "attemptId" : "35c812b5-c3d8-48f5-a5ee-9f4f33117f09",
+      "questionId" : "8b030c17-f2bd-4b7e-89e1-10c5068533fa",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-12-07T08:00:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "3d0a61cd-6d89-49fc-8237-bff49707c8ff",
+      "attemptId" : "35c812b5-c3d8-48f5-a5ee-9f4f33117f09",
+      "questionId" : "c70f8fbc-f716-4689-8d41-581a9ed48a05",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-12-07T08:00:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "598eaabe-89f3-426a-945e-5300b65cb94c",
+      "attemptId" : "35c812b5-c3d8-48f5-a5ee-9f4f33117f09",
+      "questionId" : "028dfb56-2b85-4858-ae51-50328d51c9e1",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-12-07T08:00:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "a9b6a9fb-9fe4-40a9-be1d-1158644528e2",
+      "attemptId" : "5c1979d2-681e-4ffa-9171-3b02f0711de6",
+      "questionId" : "0dfcd4b2-a5a7-4dfa-b593-7c59629f431a",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-12-06T08:00:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "c21a0a7d-dead-4fe0-9db8-f25d5ee01d0d",
+      "attemptId" : "5c1979d2-681e-4ffa-9171-3b02f0711de6",
+      "questionId" : "4183e5d0-9606-42a9-8dd1-856886729980",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-12-06T08:00:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "e5628b05-a2a3-42ea-9f13-67998eab8959",
+      "attemptId" : "5c1979d2-681e-4ffa-9171-3b02f0711de6",
+      "questionId" : "e9112c4c-12e7-458f-b536-10e88e03a9b1",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-12-06T08:00:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "f493416d-bb6e-4176-b3a7-86cd1c97eea6",
+      "attemptId" : "5c1979d2-681e-4ffa-9171-3b02f0711de6",
+      "questionId" : "7e0e6e24-bb3e-4d6e-8350-78828b208412",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-12-06T08:00:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "48b64c8b-5103-4cac-9ae5-b272ff37788a",
+      "attemptId" : "5c1979d2-681e-4ffa-9171-3b02f0711de6",
+      "questionId" : "a743f3d4-2b1a-4fd8-8470-2ff9f96521a7",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-12-06T08:00:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    }, {
+      "itemId" : "610b4d58-b654-4929-9445-b2ff3e8b5a0a",
+      "attemptId" : "5c1979d2-681e-4ffa-9171-3b02f0711de6",
+      "questionId" : "58798720-21cd-4dcc-ac8e-6b785743259a",
+      "outcome" : "WRONG",
+      "answeredAt" : "2026-12-06T08:00:00Z",
+      "leafNamesVi" : [ "Tìm số hạng tổng quát" ],
+      "leafNamesEn" : [ "Tìm số hạng tổng quát" ]
+    } ],
+    "suggestions" : {
+      "kind" : "STOREFRONT",
+      "items" : null,
+      "storefrontKind" : "HSA"
+    }
+  } ],
+  "strengthItems" : [ ],
+  "progress" : [ {
+    "attemptId" : "5c1979d2-681e-4ffa-9171-3b02f0711de6",
+    "examId" : "1d6fa918-2abb-4ba7-bea5-0325ccefe0c1",
+    "examName" : "HSA Toán · Luyện tập",
+    "attemptScope" : "SUBJECT",
+    "finishedAt" : "2026-12-06T08:00:00Z",
+    "countableCount" : 22,
+    "answeredCount" : 22,
+    "correctCount" : 13,
+    "partialCount" : 0,
+    "wrongCount" : 9,
+    "blankCount" : 0,
+    "completionRate" : 1.0,
+    "accuracyRate" : 0.5909090909090909,
+    "noAnsweredItems" : false,
+    "fullExamScore" : null,
+    "fullExamScaleMax" : null,
+    "milestones" : [ ],
+    "topicMilestones" : [ ]
+  }, {
+    "attemptId" : "35c812b5-c3d8-48f5-a5ee-9f4f33117f09",
+    "examId" : "1d6fa918-2abb-4ba7-bea5-0325ccefe0c1",
+    "examName" : "HSA Toán · Luyện tập",
+    "attemptScope" : "SUBJECT",
+    "finishedAt" : "2026-12-07T08:00:00Z",
+    "countableCount" : 22,
+    "answeredCount" : 22,
+    "correctCount" : 13,
+    "partialCount" : 0,
+    "wrongCount" : 9,
+    "blankCount" : 0,
+    "completionRate" : 1.0,
+    "accuracyRate" : 0.5909090909090909,
+    "noAnsweredItems" : false,
+    "fullExamScore" : null,
+    "fullExamScaleMax" : null,
+    "milestones" : [ ],
+    "topicMilestones" : [ ]
+  }, {
+    "attemptId" : "d12734e1-6060-4622-9087-e65c78622881",
+    "examId" : "1d6fa918-2abb-4ba7-bea5-0325ccefe0c1",
+    "examName" : "HSA Toán · Luyện tập",
+    "attemptScope" : "SUBJECT",
+    "finishedAt" : "2026-12-08T08:00:00Z",
+    "countableCount" : 22,
+    "answeredCount" : 22,
+    "correctCount" : 13,
+    "partialCount" : 0,
+    "wrongCount" : 9,
+    "blankCount" : 0,
+    "completionRate" : 1.0,
+    "accuracyRate" : 0.5909090909090909,
+    "noAnsweredItems" : false,
+    "fullExamScore" : null,
+    "fullExamScaleMax" : null,
+    "milestones" : [ {
+      "targetKind" : "SUBJECT",
+      "targetId" : "00000000-0000-7000-8200-000000000201",
+      "targetCode" : "TOAN",
+      "targetNameVi" : "Toán học",
+      "targetNameEn" : "Mathematics",
+      "fromLabel" : "NOT_ENOUGH",
+      "toLabel" : "NEUTRAL"
+    } ],
+    "topicMilestones" : [ ]
+  } ],
+  "fullExamScores" : [ ],
+  "subjectStats" : [ {
+    "subjectItemId" : "00000000-0000-7000-8200-000000000201",
+    "subjectCode" : "TOAN",
+    "subjectNameVi" : "Toán học",
+    "subjectNameEn" : "Mathematics",
+    "mandatory" : true,
+    "practiceStatus" : "PRACTICED",
+    "attemptCount" : 3,
+    "countableCount" : 66,
+    "answeredCount" : 66,
+    "correctCount" : 39,
+    "partialCount" : 0,
+    "wrongCount" : 27,
+    "blankCount" : 0,
+    "completionRate" : 1.0,
+    "accuracyRate" : 0.5909090909090909,
+    "sampleQuestionCount" : 66,
+    "sampleAttemptCount" : 3,
+    "label" : {
+      "code" : "NEUTRAL",
+      "sampleQuestions" : 0,
+      "requiredQuestions" : 0,
+      "sampleAttempts" : 0,
+      "requiredAttempts" : 0,
+      "missingQuestions" : 0,
+      "missingAttempts" : 0,
+      "missingStrands" : [ ],
+      "coverageUnknown" : false,
+      "wilsonLower" : 0.47049189606355396,
+      "wilsonUpper" : 0.7013258206939876
+    },
+    "strands" : [ {
+      "strandKey" : "b9c4952a-accb-4766-b521-d4f4bc5066a7",
+      "name" : "Hình học",
+      "source" : "CHAPTER",
+      "sampleCount" : 15,
+      "requiredCount" : 5,
+      "covered" : true
+    }, {
+      "strandKey" : "f15da4ee-3580-423c-87d2-8d4b656edba6",
+      "name" : "Đại số",
+      "source" : "CHAPTER",
+      "sampleCount" : 30,
+      "requiredCount" : 5,
+      "covered" : true
+    }, {
+      "strandKey" : "454e3c89-1cb8-4892-a2e5-e5a0fbc649c4",
+      "name" : "Giải tích",
+      "source" : "CHAPTER",
+      "sampleCount" : 21,
+      "requiredCount" : 5,
+      "covered" : true
+    } ]
+  }, {
+    "subjectItemId" : "00000000-0000-7000-8200-000000000202",
+    "subjectCode" : "VAN",
+    "subjectNameVi" : "Ngữ văn",
+    "subjectNameEn" : "Literature",
+    "mandatory" : true,
+    "practiceStatus" : "UNPRACTICED",
+    "attemptCount" : 0,
+    "countableCount" : 0,
+    "answeredCount" : 0,
+    "correctCount" : 0,
+    "partialCount" : 0,
+    "wrongCount" : 0,
+    "blankCount" : 0,
+    "completionRate" : null,
+    "accuracyRate" : null,
+    "sampleQuestionCount" : 0,
+    "sampleAttemptCount" : 0,
+    "label" : {
+      "code" : "NO_DATA",
+      "sampleQuestions" : 0,
+      "requiredQuestions" : 0,
+      "sampleAttempts" : 0,
+      "requiredAttempts" : 0,
+      "missingQuestions" : 0,
+      "missingAttempts" : 0,
+      "missingStrands" : [ ],
+      "coverageUnknown" : false,
+      "wilsonLower" : null,
+      "wilsonUpper" : null
+    },
+    "strands" : [ ]
+  } ],
+  "topicStats" : [ ],
+  "notices" : [ {
+    "code" : "PARTIAL_SUBJECTS_PRACTICED",
+    "params" : {
+      "practicedSubjectCodes" : [ "TOAN" ],
+      "practicedSubjectNamesEn" : [ "Mathematics" ],
+      "examKindCode" : "HSA",
+      "practicedSubjectNamesVi" : [ "Toán học" ],
+      "unpracticedMandatoryCodes" : [ "VAN" ]
+    }
+  } ]
+}

@@ -1,0 +1,20 @@
+{
+  "attemptId" : "01a25c92-1831-732c-aade-b613509c1d8a",
+  "locale" : "vi",
+  "items" : [ {
+    "itemId" : "01a25c92-1882-774f-b2de-c031ce8a7bfb",
+    "state" : {
+      "kind" : "Creatable"
+    }
+  }, {
+    "itemId" : "01a25c92-1888-734f-a44a-babb3ee70055",
+    "state" : {
+      "kind" : "Creatable"
+    }
+  }, {
+    "itemId" : "01a25c92-1889-7e0f-b3f0-16346210f7c9",
+    "state" : {
+      "kind" : "Hidden"
+    }
+  } ]
+}

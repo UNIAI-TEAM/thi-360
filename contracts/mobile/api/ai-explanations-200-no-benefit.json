@@ -1,0 +1,10 @@
+{
+  "attemptId" : "01a25c92-1ebf-76e5-be30-29ec777b93c0",
+  "locale" : "vi",
+  "items" : [ {
+    "itemId" : "01a25c92-1ee5-7c95-849c-f128ad21ccdd",
+    "state" : {
+      "kind" : "NoBenefit"
+    }
+  } ]
+}

@@ -1,0 +1,11 @@
+{
+  "attemptId" : "01a25c92-1cd2-79bb-8bdc-8db1b4946feb",
+  "locale" : "vi",
+  "items" : [ {
+    "itemId" : "01a25c92-1cf9-7ba6-b17b-57d3cbbdb91a",
+    "state" : {
+      "kind" : "Failed",
+      "failure" : "PROVIDER_UNAVAILABLE"
+    }
+  } ]
+}

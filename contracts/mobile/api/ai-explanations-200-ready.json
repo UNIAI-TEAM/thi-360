@@ -1,0 +1,33 @@
+{
+  "attemptId" : "01a25c92-1831-732c-aade-b613509c1d8a",
+  "locale" : "vi",
+  "items" : [ {
+    "itemId" : "01a25c92-1882-774f-b2de-c031ce8a7bfb",
+    "state" : {
+      "kind" : "Ready",
+      "output" : {
+        "id" : "f4dba1ba-850f-48e6-9a04-0565dd1e6c6f",
+        "createdAt" : "2026-12-09T08:00:00Z",
+        "content" : {
+          "outcome" : "WRONG",
+          "whyCorrect" : "Áp dụng công thức \\(\\frac{n(n+1)}{2}\\) với \\(n = 10\\), ta có \\(\\frac{10 \\cdot 11}{2} = 55\\).",
+          "whyChosenWrong" : "45 là tổng của 9 số nguyên dương đầu tiên, thiếu số hạng thứ 10.",
+          "contentConflict" : {
+            "present" : false
+          }
+        },
+        "underReview" : false
+      }
+    }
+  }, {
+    "itemId" : "01a25c92-1888-734f-a44a-babb3ee70055",
+    "state" : {
+      "kind" : "Creatable"
+    }
+  }, {
+    "itemId" : "01a25c92-1889-7e0f-b3f0-16346210f7c9",
+    "state" : {
+      "kind" : "Hidden"
+    }
+  } ]
+}

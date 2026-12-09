@@ -1,0 +1,36 @@
+{
+  "analysisRunId" : null,
+  "ruleVersion" : 1,
+  "computedAt" : "2026-12-09T08:00:00Z",
+  "rangeFrom" : "2026-09-10T17:00:00Z",
+  "filters" : {
+    "selectedKindCode" : null,
+    "selectedSubjectItemId" : null,
+    "selectedRange" : "D90",
+    "availableKinds" : [ ],
+    "availableSubjects" : [ ]
+  },
+  "summary" : {
+    "attemptCount" : 0,
+    "countableCount" : 0,
+    "answeredCount" : 0,
+    "correctCount" : 0,
+    "partialCount" : 0,
+    "wrongCount" : 0,
+    "blankCount" : 0,
+    "completionRate" : null,
+    "accuracyRate" : null
+  },
+  "scopeLabel" : null,
+  "crossSubjectPriorityEnabled" : false,
+  "focusItems" : [ ],
+  "strengthItems" : [ ],
+  "progress" : [ ],
+  "fullExamScores" : [ ],
+  "subjectStats" : [ ],
+  "topicStats" : [ ],
+  "notices" : [ {
+    "code" : "NO_SCORED_ATTEMPTS",
+    "params" : { }
+  } ]
+}
