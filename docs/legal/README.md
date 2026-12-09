@@ -5,7 +5,7 @@ Hai tệp trong thư mục này là nguồn nội dung của trang công khai tr
 - `thi360-dieu-kien-giao-dich-chung.md`: Điều kiện giao dịch chung.
 - `thi360-chinh-sach-bao-mat-thong-tin.md`: Chính sách bảo mật thông tin.
 
-Người yêu cầu chốt phát hành hai văn bản như đang có vào ngày 2026-11-26 (quyết định D-32 của đặc tả `docs/specs/2026-11-26-app-hoc-vien-cong-thi.md`): trạng thái `published`, phiên bản `2026-11-26`, có hiệu lực từ 2026-11-26. Sửa nội dung thì tăng phiên bản ở dòng "Phiên bản" đầu tệp và đổi ngày có hiệu lực; học viên đăng ký sau đó được ghi là đã đồng ý phiên bản mới.
+Người yêu cầu chốt phát hành hai văn bản như đang có vào ngày 2026-11-26 (quyết định D-32 của đặc tả `docs/specs/2026-11-26-app-hoc-vien-cong-thi.md`): trạng thái `published`, phiên bản `2026-11-26`, có hiệu lực từ 2026-11-26. Sửa nội dung thì tăng phiên bản ở dòng "Phiên bản" đầu tệp và đổi ngày có hiệu lực; học viên đăng ký sau đó được ghi là đã đồng ý phiên bản mới. Ngày 2026-12-09 (UNI-3088), Chính sách bảo mật thông tin lên phiên bản `2026-12-09`: tên dịch vụ trong văn bản đổi thành "thi360.vn", tên ứng dụng giữ "Thi360".
 
 ## Nguồn của từng quy tắc
 
