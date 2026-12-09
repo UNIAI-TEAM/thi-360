@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +84,8 @@ internal fun Modifier.dashedBorder(
     )
 }
 
+val LocalQuestionAfterSolution = compositionLocalOf<(@Composable (QuestionItem) -> Unit)?> { null }
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuestionFrame(
@@ -94,6 +97,7 @@ fun QuestionFrame(
     formulaEngine: FormulaEngine? = null,
     attachments: (@Composable () -> Unit)? = null,
     manualTag: Boolean = false,
+    afterSolution: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -265,6 +269,13 @@ fun QuestionFrame(
                 assets = assets,
                 formulaEngine = formulaEngine,
             )
+        }
+
+        val resolvedAfterSolution = afterSolution ?: LocalQuestionAfterSolution.current?.let { slot ->
+            { slot(item) }
+        }
+        if (resolvedAfterSolution != null) {
+            resolvedAfterSolution()
         }
     }
 }

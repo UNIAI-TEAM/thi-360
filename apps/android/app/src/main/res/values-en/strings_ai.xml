@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_status_generating">Generating…</string>
+    <string name="ai_status_updating">Updating</string>
+    <string name="ai_status_serviceError">Service error</string>
+    <string name="ai_status_serviceErrorDetail">Could not load AI content.</string>
+    <string name="ai_status_updateFailed">Could not update</string>
+    <string name="ai_status_paused">AI features are temporarily paused</string>
+    <string name="ai_status_notEnoughData">Not enough data</string>
+    <string name="ai_status_grading">Grading</string>
+    <string name="ai_status_gradingDetail">Scores will appear once grading is complete.</string>
+    <string name="ai_status_analyzing">Analyzing</string>
+    <string name="ai_status_noBenefit">AI access not included</string>
+    <string name="ai_status_noBenefitDetail">You can still view your score and solutions.</string>
+
+    <string name="ai_empty_creatable">No AI content yet for this item.</string>
+    <string name="ai_empty_paused">No AI content is available yet.</string>
+
+    <string name="ai_actions_create">Generate AI content</string>
+    <string name="ai_actions_retry">Retry</string>
+
+    <string name="ai_generatedAt">Generated on %1$s</string>
+    <string name="ai_underReview">This question\'s content is currently under review</string>
+    <string name="ai_reportLink">Report inaccurate AI content</string>
+
+    <string name="ai_explanation_button">AI explanation</string>
+    <string name="ai_explanation_title">AI explanation</string>
+    <string name="ai_explanation_collapse">Collapse</string>
+    <string name="ai_explanation_serviceErrorDetail">Could not load the explanation.</string>
+    <string name="ai_explanation_section_whyCorrect">Why the answer is correct</string>
+    <string name="ai_explanation_section_whyChosenWrong">Where your choice went wrong</string>
+    <string name="ai_explanation_section_basis">Key basis for the answer</string>
+    <string name="ai_explanation_section_howToStart">How to start</string>
+    <string name="ai_explanation_section_howToSolve">How to find the answer</string>
+    <string name="ai_explanation_section_partsCorrect">Correct items</string>
+    <string name="ai_explanation_section_partsWrong">Incorrect items</string>
+    <string name="ai_explanation_section_partsMissing">Missing items</string>
+</resources>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_status_generating">Đang tạo…</string>
+    <string name="ai_status_updating">Đang cập nhật</string>
+    <string name="ai_status_serviceError">Lỗi dịch vụ</string>
+    <string name="ai_status_serviceErrorDetail">Không tải được nội dung AI.</string>
+    <string name="ai_status_updateFailed">Không cập nhật được</string>
+    <string name="ai_status_paused">Tính năng AI tạm ngưng</string>
+    <string name="ai_status_notEnoughData">Chưa đủ dữ liệu</string>
+    <string name="ai_status_grading">Đang chấm</string>
+    <string name="ai_status_gradingDetail">Điểm sẽ hiển thị khi chấm xong.</string>
+    <string name="ai_status_analyzing">Đang phân tích</string>
+    <string name="ai_status_noBenefit">Chưa có quyền dùng AI</string>
+    <string name="ai_status_noBenefitDetail">Bạn vẫn xem được điểm và lời giải.</string>
+
+    <string name="ai_empty_creatable">Chưa có nội dung AI cho mục này.</string>
+    <string name="ai_empty_paused">Chưa có bản nội dung AI.</string>
+
+    <string name="ai_actions_create">Tạo nội dung AI</string>
+    <string name="ai_actions_retry">Thử lại</string>
+
+    <string name="ai_generatedAt">Bản ngày %1$s</string>
+    <string name="ai_underReview">Nội dung câu này đang được kiểm tra lại</string>
+    <string name="ai_reportLink">Báo nội dung AI chưa đúng</string>
+
+    <string name="ai_explanation_button">AI giải thích</string>
+    <string name="ai_explanation_title">Giải thích của AI</string>
+    <string name="ai_explanation_collapse">Thu gọn</string>
+    <string name="ai_explanation_serviceErrorDetail">Không tải được bản giải thích.</string>
+    <string name="ai_explanation_section_whyCorrect">Vì sao đáp án đúng</string>
+    <string name="ai_explanation_section_whyChosenWrong">Phương án bạn chọn sai ở đâu</string>
+    <string name="ai_explanation_section_basis">Căn cứ để nhận ra đáp án</string>
+    <string name="ai_explanation_section_howToStart">Gợi ý bắt đầu</string>
+    <string name="ai_explanation_section_howToSolve">Cách tìm đáp án</string>
+    <string name="ai_explanation_section_partsCorrect">Ý đúng</string>
+    <string name="ai_explanation_section_partsWrong">Ý sai</string>
+    <string name="ai_explanation_section_partsMissing">Ý thiếu</string>
+</resources>

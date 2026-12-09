@@ -32,4 +32,7 @@ object ReviewTestTags {
     const val QUESTION_LIST = "review_question_list"
     fun questionCard(index: Int): String = "review_question_card_$index"
     fun essayCriteriaBlock(id: String): String = "review_essay_criteria_$id"
+    fun aiToggleButton(itemId: String): String = "review_ai_toggle_$itemId"
+    fun aiPanel(itemId: String): String = "review_ai_panel_$itemId"
+    fun aiCollapseButton(itemId: String): String = "review_ai_collapse_$itemId"
 }

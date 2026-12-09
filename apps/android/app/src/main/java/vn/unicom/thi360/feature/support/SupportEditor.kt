@@ -66,10 +66,18 @@ internal fun SupportEditor(repo: SupportRepository, route: AppRoute.SupportForm,
         // An unreachable source list leaves the references as they are; only a list that loaded can drop one.
         val options = (try { withContext(Dispatchers.IO) { repo.sources(stored.category) } }
             catch (e: CancellationException) { throw e } catch (_: Exception) { null }) ?: return
-        sources = options
+        val explicitAiSource = route.source?.takeIf {
+            stored.category == CreateTicket.Category.AI && stored.source == it.toString()
+        }
+        val effectiveOptions = if (explicitAiSource != null && options.none { it.id == explicitAiSource }) {
+            listOf(SourceRef(kind = SourceRef.Kind.AI, id = explicitAiSource)) + options
+        } else {
+            options
+        }
+        sources = effectiveOptions
         val fix: ((SupportDraft) -> SupportDraft)? = when {
-            stored.category == CreateTicket.Category.AI && options.isEmpty() -> { it -> it.changeCategory(CreateTicket.Category.OTHER) }
-            stored.source != null && options.none { it.id.toString() == stored.source } -> { it -> it.copy(source = null) }
+            stored.category == CreateTicket.Category.AI && effectiveOptions.isEmpty() -> { it -> it.changeCategory(CreateTicket.Category.OTHER) }
+            stored.source != null && effectiveOptions.none { it.id.toString() == stored.source } -> { it -> it.copy(source = null) }
             else -> null
         }
         if (fix != null) {

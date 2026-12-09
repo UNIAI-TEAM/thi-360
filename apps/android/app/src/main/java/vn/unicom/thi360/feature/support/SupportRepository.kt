@@ -198,7 +198,14 @@ internal class SupportRepository(
         val draft = checkNotNull(read(slot))
         check(draft.key == key && !draft.checking)
         require(draft.ready)
-        val source = draft.source?.let { id -> sources(draft.category).single { it.id.toString() == id } }
+        val source = draft.source?.let { id ->
+            sources(draft.category).find { it.id.toString() == id }
+                ?: if (draft.category == CreateTicket.Category.AI) {
+                    SourceRef(kind = SourceRef.Kind.AI, id = UUID.fromString(id))
+                } else {
+                    throw NoSuchElementException("Support source not found: $id")
+                }
+        }
         val ids = draft.files.map { UUID.fromString(it.fileId) }
         val ticket = draft.ticket?.let(UUID::fromString)
         save(slot, draft.copy(checking = true))
