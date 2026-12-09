@@ -77,10 +77,6 @@ public final class ScoringDefaults {
             if (cell.omitted()) continue;
 
             ScoringCatalog.ResolvedDefault kindDef = effectiveCatalog.resolve(kindCode, cell.questionType());
-            // V-ACT IRT: luôn kế thừa quy tắc IRT 300 đ/phần, không tạo ghi đè từ requiredPointsPerQuestion cũ (10 đ).
-            if (kindDef != null && kindDef.rule() != null && kindDef.rule().mode() == ScoringMode.IRT) {
-                continue;
-            }
             // SP2E Toán nhiều đáp án: kế thừa mặc định UNDEFINED của SP2E (người soạn tự nhập),
             // trừ khi khối đã khai rõ expectedScoring.multipleChoiceRule = ALL_OR_NOTHING.
             if ("SP2E".equals(ScoringCatalog.normalizeKind(kindCode))
@@ -385,7 +381,7 @@ public final class ScoringDefaults {
 
     public static ScoringRule shellForPartTotal(ScoringRule rule) {
         return new ScoringRule(rule.mode(), null, rule.mode() == ScoringMode.PER_UNIT ? null : rule.unitPoints(),
-                rule.levels(), rule.multiAnswer(), rule.partMaxPoints(), rule.wrongPoints(), rule.blankPoints());
+                rule.levels(), rule.multiAnswer(), rule.wrongPoints(), rule.blankPoints());
     }
 
     /** So sánh hai quy tắc theo giá trị số (1 == 1.0 == 1.00). */
@@ -395,7 +391,6 @@ public final class ScoringDefaults {
         if (a.mode() != b.mode()) return false;
         if (!decEq(a.points(), b.points())) return false;
         if (!decEq(a.unitPoints(), b.unitPoints())) return false;
-        if (!decEq(a.partMaxPoints(), b.partMaxPoints())) return false;
         if (!decEq(a.wrongPoints(), b.wrongPoints())) return false;
         if (!decEq(a.blankPoints(), b.blankPoints())) return false;
         if (!decEq(a.splitTotal(), b.splitTotal())) return false;

@@ -421,7 +421,7 @@ public class ExamScoringService {
             BigInteger[] added = addFraction(totalNum, totalDen, scored.numerator(), scored.divisor());
             totalNum = added[0];
             totalDen = added[1];
-            if (rule != null && rule.hasExactSplit() && rule.mode() != ScoringMode.IRT && rule.unitPoints() == null) {
+            if (rule != null && rule.hasExactSplit() && rule.unitPoints() == null) {
                 BigInteger[] addedMax = addFraction(maxNum, maxDen, rule.splitTotal(), rule.splitCount());
                 maxNum = addedMax[0];
                 maxDen = addedMax[1];
@@ -546,9 +546,10 @@ public class ExamScoringService {
     private ExamScoringSheet toSheet(Exam exam, ExamStructureDocument doc, ExamScoringSheet current,
             ExamScoringApi.UpdateRequest request, ScoringCatalog catalog) {
         List<FieldError> errors = new ArrayList<>();
+        List<ScoringPositions.Cell> allCells = ScoringPositions.cells(doc);
         Set<String> partIds = new HashSet<>();
         Set<String> subjectCodes = new HashSet<>();
-        for (ScoringPositions.Cell cell : ScoringPositions.cells(doc)) {
+        for (ScoringPositions.Cell cell : allCells) {
             partIds.add(cell.partId());
             if (cell.subjectCode() != null) subjectCodes.add(cell.subjectCode());
         }
@@ -593,6 +594,17 @@ public class ExamScoringService {
                 }
             }
             String partId = scope == ExamScoringSheet.OverrideScope.PART ? input.partId() : null;
+            boolean matchesStructureCell = scope == ExamScoringSheet.OverrideScope.PART
+                    ? allCells.stream().anyMatch(c -> !c.omitted()
+                            && Objects.equals(c.partId(), partId)
+                            && (input.subjectCode() == null || Objects.equals(c.subjectCode(), input.subjectCode()))
+                            && c.questionType() == type)
+                    : allCells.stream().anyMatch(c -> !c.omitted()
+                            && Objects.equals(c.subjectCode(), input.subjectCode())
+                            && c.questionType() == type);
+            if (!matchesStructureCell) {
+                continue;
+            }
             String key = ExamScoringSheet.Override.keyOf(scope, partId, input.subjectCode(), type);
             if (!seenKeys.add(key)) {
                 errors.add(error(field, "DUPLICATE"));
@@ -670,7 +682,6 @@ public class ExamScoringService {
         }
         check(field + ".points", rule.points(), false, errors);
         check(field + ".unitPoints", rule.unitPoints(), false, errors);
-        check(field + ".partMaxPoints", rule.partMaxPoints(), false, errors);
         if (rule.levels() != null) {
             if (rule.levels().size() > 21) errors.add(error(field + ".levels", "TOO_MANY"));
             for (int i = 0; i < rule.levels().size(); i++) {
@@ -759,10 +770,9 @@ public class ExamScoringService {
             }
         }
 
-        // Liệt kê các dạng câu trong bảng mặc định: ưu tiên các dạng xuất hiện trong bài + các dạng có trong bộ mặc định loại đề.
+        // Chỉ liệt kê quy tắc mặc định cho các dạng câu thực sự xuất hiện trong cấu trúc bài (tính cả phần tự chọn / nhánh).
         Set<QuestionType> defaultTypes = new LinkedHashSet<>(unitsUsingType.keySet());
         Map<QuestionType, ScoringCatalog.ResolvedDefault> kindDefMap = catalog.defaultsForKind(kindCode);
-        defaultTypes.addAll(kindDefMap.keySet());
 
         Map<QuestionType, Long> defaultRevisions = new HashMap<>();
         if (kindCode != null) {
@@ -777,7 +787,7 @@ public class ExamScoringService {
         for (QuestionType qt : defaultTypes) {
             ScoringCatalog.ResolvedDefault rd = kindDefMap.get(qt);
             ScoringStatus st = rd != null && rd.status() != null ? rd.status() : ScoringStatus.UNDEFINED;
-            if (unitsUsingType.containsKey(qt)) overallDefaultStatus = ScoringStatus.worst(overallDefaultStatus, st);
+            overallDefaultStatus = ScoringStatus.worst(overallDefaultStatus, st);
             kindDefaults.add(new ExamScoringApi.KindDefault(
                     qt.name(),
                     rd == null ? null : rd.rule(),
@@ -790,10 +800,7 @@ public class ExamScoringService {
                     defaultRevisions.getOrDefault(qt, 0L)));
         }
         if (overallDefaultStatus == null) {
-            overallDefaultStatus = kindDefaults.stream()
-                    .map(d -> ScoringStatus.valueOf(d.status()))
-                    .reduce(ScoringStatus::worst)
-                    .orElse(ScoringStatus.OFFICIAL);
+            overallDefaultStatus = ScoringStatus.OFFICIAL;
         }
 
         Map<String, Long> tplRevisions = new HashMap<>();
@@ -809,7 +816,7 @@ public class ExamScoringService {
                 .map(u -> new ExamScoringApi.Unit(u.unitId(), u.unitKind(),
                         "SUBJECT".equals(u.unitKind()) ? subjectNames.getOrDefault(u.unitId(), u.name()) : u.name(),
                         u.subjectCodes(),
-                        u.questionCount(), u.actualTotal(), u.targetScale(), u.irt(), u.scaleMatch(),
+                        u.questionCount(), u.actualTotal(), u.targetScale(), u.scaleMatch(),
                         u.hasOverride(), u.needsReview(), u.missingRuleCount()))
                 .toList();
 

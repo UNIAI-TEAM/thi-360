@@ -82,7 +82,6 @@ function makeUnit(patch: Partial<ScoringUnit>): ScoringUnit {
     hasOverride: true,
     needsReview: false,
     missingRuleCount: 0,
-    irt: false,
     ...patch,
   };
 }
@@ -329,41 +328,6 @@ describe("ví dụ THPTQG Toán (mục 6) & kế thừa / ghi đè trực tiếp
     expect(splitExact(1, 3)).toBe(false);
   });
 
-  it("IRT (V-ACT): không kiểm tra tổng câu, luôn khớp thang theo partMaxPoints", () => {
-    const irtRule = rule({ mode: "IRT", partMaxPoints: 300, blankPoints: 0 });
-    const scoring = thptqgMathScoring();
-    scoring.setupMode = "BY_PART";
-    scoring.kindDefaults = [
-      {
-        questionType: "SINGLE_CHOICE",
-        rule: irtRule,
-        ruleTemplateCode: null,
-        ruleTemplateName: null,
-        status: "OFFICIAL",
-        source: "V-ACT ĐHQG TP.HCM",
-        usedByUnitCount: 1,
-        overriddenUnitCount: 0,
-        revision: 1,
-      },
-    ];
-    scoring.cells = [
-      makeCell({
-        cellKey: "p1|SINGLE_CHOICE",
-        unitId: "p1",
-        partId: "p1",
-        requiredCount: 60,
-        effectiveRule: irtRule,
-        defaultRule: irtRule,
-        maxPerQuestion: null,
-        cellMax: 300,
-      }),
-    ];
-    scoring.units = [makeUnit({ unitId: "p1", name: "Sử dụng ngôn ngữ", questionCount: 60, actualTotal: 300, targetScale: 300, irt: true })];
-    scoring.overrides = [];
-    const liveUnits = evaluateLiveUnits(scoring, evaluateLiveCells(scoring, draftOf(scoring)));
-    expect(liveUnits[0]).toMatchObject({ irt: true, scaleMatch: true, targetScale: 300 });
-  });
-
   it("H-SCA Tiếng Anh (Lead #7): Nghe (35) và Đọc (40) tách 2 phần riêng, không gộp thang 10", () => {
     const fixed1 = rule({ mode: "FIXED_POINTS", points: 1, wrongPoints: 0, blankPoints: 0 });
     const scoring = thptqgMathScoring();
@@ -481,10 +445,11 @@ describe("công cụ quy tắc và ô nhập thập phân", () => {
   it("kiểm tra giá trị thiếu, phương thức hợp lệ và chuyển đổi phương thức", () => {
     expect(missingValues(null)).toEqual(["mode"]);
     expect(missingValues(FIXED_025)).toEqual([]);
-    expect(missingValues(rule({ mode: "IRT", partMaxPoints: null }))).toEqual(["partMaxPoints"]);
     expect(modesForQuestionType("ESSAY")).toEqual(["MANUAL"]);
     expect(modesForQuestionType("MULTIPLE_CHOICE")).toEqual(["MULTI_ANSWER", "ALL_OR_NOTHING"]);
-    expect(modesForQuestionType("SINGLE_CHOICE")).toEqual(["FIXED_POINTS", "IRT"]);
+    expect(modesForQuestionType("SINGLE_CHOICE")).toEqual(["FIXED_POINTS"]);
+    expect(modesForQuestionType("SHORT_ANSWER")).toEqual(["FIXED_POINTS"]);
+    expect(modesForQuestionType(null)).not.toContain("IRT");
     expect(maxPerQuestion(TF_BGD, 4)).toBe(1);
     expect(ruleForMode("COUNT_TABLE", null, 4).levels).toEqual([0, null, null, null, null]);
   });

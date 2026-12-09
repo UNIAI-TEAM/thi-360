@@ -294,35 +294,62 @@ class ScoringScenariosTest {
         assertThat(eval.checks().canCompleteStep3()).isTrue();
     }
 
-    // Lead #9 & Mục 7: V-ACT dùng IRT 300 điểm/phần, không kiểm tổng cộng từng câu, đếm đúng khi chưa có hiệu chuẩn.
+    // V-ACT dùng điểm cố định 10 điểm/câu theo thang đã có (600 + 300 = 900).
     @Test
-    void vactIrtDoesNotCheckQuestionSumAndCountsRawCorrect() {
+    void vactUsesFixedPointsTenPerQuestionMatchingScale() {
         String vactJson = "{\"parts\":["
-                + "{\"id\":\"p1\",\"order\":1,\"name\":\"Phần 1 · Ngôn ngữ\",\"sections\":["
-                + "{\"id\":\"s1\",\"subjectCode\":\"VIETNAMESE\",\"blocks\":[{\"id\":\"b1\",\"questionType\":\"SINGLE_CHOICE\",\"questionCount\":30}]},"
-                + "{\"id\":\"s2\",\"subjectCode\":\"ANH\",\"blocks\":[{\"id\":\"b2\",\"questionType\":\"SINGLE_CHOICE\",\"questionCount\":30}]}]},"
-                + "{\"id\":\"p2\",\"order\":2,\"name\":\"Phần 2 · Toán\",\"sections\":["
-                + "{\"id\":\"s3\",\"subjectCode\":\"TOAN\",\"blocks\":[{\"id\":\"b3\",\"questionType\":\"SINGLE_CHOICE\",\"questionCount\":30}]}]}]}";
+                + "{\"id\":\"p1\",\"order\":1,\"name\":\"Phần 1 · Ngôn ngữ\",\"maxPoints\":600,\"sections\":["
+                + "{\"id\":\"s1\",\"subjectCode\":\"VIETNAMESE\",\"blocks\":[{\"id\":\"b1\",\"questionType\":\"SINGLE_CHOICE\",\"questionCount\":30,\"requiredPointsPerQuestion\":10}]},"
+                + "{\"id\":\"s2\",\"subjectCode\":\"ANH\",\"blocks\":[{\"id\":\"b2\",\"questionType\":\"SINGLE_CHOICE\",\"questionCount\":30,\"requiredPointsPerQuestion\":10}]}]},"
+                + "{\"id\":\"p2\",\"order\":2,\"name\":\"Phần 2 · Toán\",\"maxPoints\":300,\"sections\":["
+                + "{\"id\":\"s3\",\"subjectCode\":\"TOAN\",\"blocks\":[{\"id\":\"b3\",\"questionType\":\"SINGLE_CHOICE\",\"questionCount\":30,\"requiredPointsPerQuestion\":10}]}]}]}";
         ExamStructureDocument vactDoc = new ExamStructureCodec(MAPPER).read(vactJson);
         ExamScoringSheet vactSheet = ScoringDefaults.fromTemplate(source("VACT", "VACT_FULL"), vactDoc, STANDARD);
         assertThat(vactSheet.overrides()).isEmpty();
 
         ScoringEvaluation.Result eval = ScoringEvaluation.evaluate(vactDoc, vactSheet, STANDARD,
-                ScoringEvaluation.Context.of("VACT", "STANDARD", "FULL", dec("1200")));
+                ScoringEvaluation.Context.of("VACT", "STANDARD", "FULL", dec("900")));
         assertThat(eval.setupMode()).isEqualTo(ScoringEvaluation.SetupMode.BY_PART);
-        assertThat(eval.units()).allMatch(ScoringEvaluation.UnitSummary::irt);
+        assertThat(eval.units().get(0).actualTotal()).isEqualByComparingTo("600");
         assertThat(eval.units().get(0).targetScale()).isEqualByComparingTo("600");
+        assertThat(eval.units().get(1).actualTotal()).isEqualByComparingTo("300");
         assertThat(eval.units().get(1).targetScale()).isEqualByComparingTo("300");
+        assertThat(eval.examTotal()).isEqualByComparingTo("900");
         assertThat(eval.checks().scaleMatched()).isTrue();
         assertThat(eval.checks().canCompleteStep3()).isTrue();
-        assertThat(eval.pointsByBlock().values()).containsOnlyNulls();
+        assertThat(eval.pointsByBlock().values()).allSatisfy(v -> assertThat(v).isEqualByComparingTo("10"));
 
-        ScoringRule irtRule = eval.rulesByBlock().get("b1");
-        assertThat(irtRule.mode()).isEqualTo(ScoringMode.IRT);
-        assertThat(ScoringRules.apply(irtRule, ScoringRules.Tally.single(false, true)).earned())
-                .isEqualByComparingTo("1");
-        assertThat(ScoringRules.apply(irtRule, ScoringRules.Tally.single(false, false)).earned())
+        ScoringRule vactRule = eval.rulesByBlock().get("b1");
+        assertThat(vactRule.mode()).isEqualTo(ScoringMode.FIXED_POINTS);
+        assertThat(ScoringRules.apply(vactRule, ScoringRules.Tally.single(false, true)).earned())
+                .isEqualByComparingTo("10");
+        assertThat(ScoringRules.apply(vactRule, ScoringRules.Tally.single(false, false)).earned())
                 .isEqualByComparingTo("0");
+    }
+
+    @Test
+    void reconcileDropsOverridesForRemovedQuestionTypesAndKeepsRemaining() {
+        ExamStructureDocument before = doc("{\"id\":\"b1\",\"questionType\":\"SINGLE_CHOICE\",\"questionCount\":10},"
+                + "{\"id\":\"b2\",\"questionType\":\"SHORT_ANSWER\",\"questionCount\":5}");
+        ExamStructureDocument after = doc("{\"id\":\"b1\",\"questionType\":\"SINGLE_CHOICE\",\"questionCount\":10}");
+
+        ExamScoringSheet sheet = new ExamScoringSheet(source("THPTQG", null), null, List.of(
+                new ExamScoringSheet.Override(ExamScoringSheet.OverrideScope.PART, "p1", "TOAN",
+                        QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("0.5")), null,
+                        ExamScoringSheet.InputMode.PER_QUESTION, null, ScoringStatus.CONVENTION, "SC"),
+                new ExamScoringSheet.Override(ExamScoringSheet.OverrideScope.PART, "p1", "TOAN",
+                        QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("1")), null,
+                        ExamScoringSheet.InputMode.PER_QUESTION, null, ScoringStatus.CONVENTION, "SA"),
+                new ExamScoringSheet.Override(ExamScoringSheet.OverrideScope.SUBJECT, null, "TOAN",
+                        QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("1")), null,
+                        ExamScoringSheet.InputMode.PER_QUESTION, null, ScoringStatus.CONVENTION, "SA-SUB")),
+                List.of(), ScoringSettings.defaults());
+
+        ExamScoringSheet reconciled = ScoringSync.reconcile(sheet, after);
+        assertThat(reconciled.overrides()).hasSize(1);
+        assertThat(reconciled.overrides().getFirst().questionType()).isEqualTo(QuestionType.SINGLE_CHOICE);
+        assertThat(reconciled.tracks()).extracting(ExamScoringSheet.ReviewTrack::questionType)
+                .containsExactly(QuestionType.SINGLE_CHOICE);
     }
 
     // Mục 7: Câu tự chọn (Tin học 2 Đ/S chung + nhánh CS 2 Đ/S / ICT 2 Đ/S = 4 câu phải làm trên 6 câu in đề).

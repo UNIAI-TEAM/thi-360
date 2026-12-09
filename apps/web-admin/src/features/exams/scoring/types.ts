@@ -5,7 +5,6 @@ export const SCORING_MODES = [
   "COUNT_TABLE",
   "PER_UNIT",
   "ALL_OR_NOTHING",
-  "IRT",
   "MULTI_ANSWER",
   "MANUAL",
   "QUESTION_POINTS",
@@ -38,7 +37,6 @@ export interface ScoringRule {
   unitPoints: number | null;
   levels: (number | null)[] | null;
   multiAnswer: MultiAnswerConfig | null;
-  partMaxPoints: number | null;
   wrongPoints: number | null;
   blankPoints: number | null;
 }
@@ -102,7 +100,6 @@ export interface ScoringUnit {
   questionCount: number;
   actualTotal: number | null;
   targetScale: number | null;
-  irt: boolean;
   scaleMatch: boolean;
   hasOverride: boolean;
   needsReview: boolean;

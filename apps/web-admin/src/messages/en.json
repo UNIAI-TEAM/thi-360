@@ -6413,7 +6413,6 @@
         "step12ReadonlyNote": "From Steps 1 and 2 (read-only here).",
         "partsListTitle": "Parts",
         "subjectsListTitle": "Subjects",
-        "irtBadge": "{max} (IRT)",
         "questions": "{count} questions",
         "hasOverride": "Override",
         "mismatch": "Scale mismatch",
@@ -6491,7 +6490,6 @@
         "COUNT_TABLE": "Staircase by correct items",
         "PER_UNIT": "Equal points per item",
         "ALL_OR_NOTHING": "All or nothing",
-        "IRT": "IRT scaled",
         "MULTI_ANSWER": "Multiple answers (partial credit)",
         "MANUAL": "Manual grading (Essay)",
         "QUESTION_POINTS": "Question's old points (converted)"
@@ -6501,7 +6499,6 @@
         "COUNT_TABLE": "Step table by number of correct sub-items (0, 1, 2, 3, 4).",
         "PER_UNIT": "Each correct sub-item, match pair or blank earns equal points.",
         "ALL_OR_NOTHING": "All items or all correct choices must be right to earn points.",
-        "IRT": "Sets the part maximum (e.g., 300). Without calibration parameters, grading counts raw correct items.",
         "MULTI_ANSWER": "Define score tables for 2, 3 or 4 correct answers and choose how wrong selections are handled.",
         "MANUAL": "Essay questions are graded manually; only the maximum score is configured.",
         "QUESTION_POINTS": "Keeps legacy per-question points. Switch to a standard exam-kind rule."
@@ -6521,7 +6518,6 @@
           "ZERO_QUESTION": "0 points"
         },
         "multiPolicyDeduct": "−{penalty}/wrong",
-        "IRT": "IRT scaled · max {max} pts/part",
         "MANUAL": "Manual · max {points} pts/q",
         "MANUAL_BLOCKS": "Manual · {breakdown} pts/q",
         "BLOCKS_BREAKDOWN": "{mode} · {breakdown} pts/q",
@@ -6579,9 +6575,6 @@
         "levelUnits": "Items per question",
         "levelUnitsOption": "{count, plural, one {# item} other {# items}}",
         "levelUnitsFixed": "Set by the exam structure; can't be changed here.",
-        "partMaxPoints": "Part maximum (IRT)",
-        "partMaxPointsHint": "Maximum scaled score for this part (e.g., 300 for V-ACT).",
-        "irtUncalibratedNote": "Without IRT calibration parameters, grading counts raw correct items (no IRT score label).",
         "manualPoints": "Maximum essay points"
       },
       "multi": {
@@ -6618,8 +6611,7 @@
         "blank": "Blank answer",
         "multiTally": "{correct} correct · {wrong} wrong",
         "pointsResult": "Earns {points} pts",
-        "unitsResult": "{correct}/{total} correct → earns {points} pts",
-        "irtResult": "Part max {max} (uncalibrated IRT: counts raw correct items)"
+        "unitsResult": "{correct}/{total} correct → earns {points} pts"
       },
       "missingFields": {
         "mode": "scoring method",
@@ -6628,7 +6620,6 @@
         "blankPoints": "blank points",
         "unitPoints": "points per item",
         "levels": "staircase table",
-        "partMaxPoints": "part maximum",
         "multiAnswer_tables": "multi-answer tables (2/3/4)",
         "multiAnswer_wrongPolicy": "wrong selection policy",
         "multiAnswer_wrongPenalty": "deduction per wrong selection"
@@ -6724,7 +6715,6 @@
           "MULTI_WRONG_IGNORED": "wrong selected (no deduction)",
           "MULTI_WRONG_DEDUCTED": "wrong selected (deducted)",
           "MULTI_WRONG_ZERO": "wrong selected → 0 points",
-          "IRT_RAW_COUNT": "raw correct count (uncalibrated IRT)",
           "MANUAL": "awaiting manual grading",
           "QUESTION_POINTS": "legacy question points",
           "RULE_MISSING": "no rule, so 0",

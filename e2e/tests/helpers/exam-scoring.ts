@@ -8,7 +8,7 @@ import { ADMIN_URL, type AdminApi } from "./editor-qa";
  */
 
 interface ScoringRuleLite {
-  mode: "FIXED_POINTS" | "COUNT_TABLE" | "PER_UNIT" | "ALL_OR_NOTHING" | "IRT" | "MULTI_ANSWER" | "MANUAL" | "QUESTION_POINTS";
+  mode: "FIXED_POINTS" | "COUNT_TABLE" | "PER_UNIT" | "ALL_OR_NOTHING" | "MULTI_ANSWER" | "MANUAL" | "QUESTION_POINTS";
   points?: number | null;
   unitPoints?: number | null;
   levels?: number[] | null;
@@ -18,7 +18,6 @@ interface ScoringRuleLite {
     wrongPenalty?: number | null;
     nonNegative?: boolean | null;
   } | null;
-  partMaxPoints?: number | null;
   wrongPoints?: number | null;
   blankPoints?: number | null;
 }

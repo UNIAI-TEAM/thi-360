@@ -834,7 +834,7 @@ public final class ExamCheckRules {
                 }
                 if (block.requiredPointsPerQuestion() == null) {
                     missingPoints.add(context.part.id());
-                    if (exam.getMaxScore() != null && !isReview() && !isIrtKind()) {
+                    if (exam.getMaxScore() != null && !isReview()) {
                         ObjectNode issue = sectionIssue("POINTS_TOTAL_MISMATCH", "POINTS", context, null);
                         blockContext(issue, block);
                         found.add(issues.key(issue));
@@ -909,11 +909,6 @@ public final class ExamCheckRules {
             return ExactFraction.of(rule.splitTotal(), rule.splitCount());
         }
         return ExactFraction.of(block.requiredPointsPerQuestion());
-    }
-
-    /** V-ACT dùng phương thức IRT: chỉ khai điểm tối đa phần (300), không kiểm tổng theo từng câu (UNI-1744 v2). */
-    private boolean isIrtKind() {
-        return "VACT".equalsIgnoreCase(kindCode);
     }
 
     /**

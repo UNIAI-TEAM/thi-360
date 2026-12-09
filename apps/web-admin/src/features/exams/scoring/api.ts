@@ -77,7 +77,6 @@ export function mapRule(rule: ApiRule | undefined | null): ScoringRule | null {
           nonNegative: ma.nonNegative ?? true,
         }
       : null,
-    partMaxPoints: num(rule.partMaxPoints),
     wrongPoints: num(rule.wrongPoints),
     blankPoints: num(rule.blankPoints),
   };
@@ -101,7 +100,6 @@ export function toApiRule(rule: ScoringRule): ApiRule {
       nonNegative: rule.multiAnswer.nonNegative,
     };
   }
-  if (rule.partMaxPoints !== null) body.partMaxPoints = rule.partMaxPoints;
   if (rule.wrongPoints !== null) body.wrongPoints = rule.wrongPoints;
   if (rule.blankPoints !== null) body.blankPoints = rule.blankPoints;
   return body;
@@ -168,7 +166,6 @@ function mapTemplate(t: ApiTemplate): RuleTemplate {
       unitPoints: null,
       levels: null,
       multiAnswer: null,
-      partMaxPoints: null,
       wrongPoints: null,
       blankPoints: null,
     },
@@ -188,7 +185,6 @@ function mapUnit(u: ApiUnit): ScoringUnit {
     questionCount: u.questionCount ?? 0,
     actualTotal: num(u.actualTotal),
     targetScale: num(u.targetScale),
-    irt: u.irt ?? false,
     scaleMatch: u.scaleMatch ?? true,
     hasOverride: u.hasOverride ?? false,
     needsReview: u.needsReview ?? false,

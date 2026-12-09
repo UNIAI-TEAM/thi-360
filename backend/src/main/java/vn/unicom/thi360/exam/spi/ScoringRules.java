@@ -88,15 +88,6 @@ public final class ScoringRules {
             Scored scored = apply(approx, tally);
             return new Scored(scored.numerator(), scored.divisor(), scored.max(), scored.outcome(), "QUESTION_POINTS");
         }
-        if (rule.mode() == ScoringMode.IRT) {
-            // Chưa có tham số hiệu chuẩn IRT: đếm số câu đúng (1 điểm thô cho câu đúng, 0 cho sai/bỏ trống).
-            if (tally.blank()) {
-                return new Scored(BigDecimal.ZERO, 1, BigDecimal.ONE, Outcome.BLANK, "IRT_RAW_COUNT");
-            }
-            boolean correct = tally.allCorrect();
-            return new Scored(correct ? BigDecimal.ONE : BigDecimal.ZERO, 1, BigDecimal.ONE,
-                    correct ? Outcome.CORRECT : Outcome.WRONG, "IRT_RAW_COUNT");
-        }
         BigDecimal max = rule.maxPerQuestion(tally.units());
         if (rule.mode() == ScoringMode.MANUAL) {
             return new Scored(BigDecimal.ZERO, 1, max, tally.blank() ? Outcome.BLANK : Outcome.PENDING_REVIEW,
@@ -111,7 +102,7 @@ public final class ScoringRules {
             case PER_UNIT -> perUnit(rule, tally, max);
             case COUNT_TABLE -> countTable(rule, tally, max);
             case MULTI_ANSWER -> tally.totalCorrect() > 0 ? multi(rule, tally, max) : whole(rule, tally, max);
-            case IRT, MANUAL, QUESTION_POINTS -> throw new IllegalStateException("unreachable");
+            case MANUAL, QUESTION_POINTS -> throw new IllegalStateException("unreachable");
         };
     }
 

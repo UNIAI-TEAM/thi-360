@@ -63,7 +63,7 @@ class ExamScoringServiceTrialTest {
         ScoringRule base = ScoringRule.fixed(BigDecimal.ONE);
         ScoringRule partTotalRule = new ScoringRule(base.mode(),
                 vn.unicom.thi360.exam.domain.scoring.ScoringEvaluation.splitTotal(BigDecimal.TEN, 7),
-                null, null, null, null, BigDecimal.ZERO, BigDecimal.ZERO, null, BigDecimal.TEN, 7);
+                null, null, null, BigDecimal.ZERO, BigDecimal.ZERO, null, BigDecimal.TEN, 7);
 
         BigInteger num = BigInteger.ZERO;
         BigInteger den = BigInteger.ONE;

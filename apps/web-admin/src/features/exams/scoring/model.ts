@@ -26,7 +26,6 @@ export function emptyRule(mode: ScoringMode | null = null): ScoringRule {
     unitPoints: null,
     levels: null,
     multiAnswer: null,
-    partMaxPoints: null,
     wrongPoints: null,
     blankPoints: null,
   };
@@ -97,8 +96,6 @@ export function ruleForMode(mode: ScoringMode, previous: ScoringRule | null, uni
         blankPoints: 0,
       };
     }
-    case "IRT":
-      return { ...emptyRule(mode), partMaxPoints: previous?.partMaxPoints ?? 300, blankPoints: 0 };
     case "MANUAL":
       return { ...emptyRule(mode), points };
     case "QUESTION_POINTS":
@@ -131,10 +128,10 @@ export function modesForQuestionType(questionType: string | null, current?: Scor
       break;
     case "SINGLE_CHOICE":
     case "SHORT_ANSWER":
-      modes = ["FIXED_POINTS", "IRT"];
+      modes = ["FIXED_POINTS"];
       break;
     default:
-      modes = ["FIXED_POINTS", "COUNT_TABLE", "PER_UNIT", "ALL_OR_NOTHING", "IRT", "MULTI_ANSWER", "MANUAL"];
+      modes = ["FIXED_POINTS", "COUNT_TABLE", "PER_UNIT", "ALL_OR_NOTHING", "MULTI_ANSWER", "MANUAL"];
       break;
   }
   if (current === "QUESTION_POINTS" && !modes.includes("QUESTION_POINTS")) {
@@ -160,8 +157,6 @@ export function maxPerQuestion(rule: ScoringRule | null, units: number | null): 
       const vals = (rule.levels ?? []).filter((v): v is number => v !== null);
       return vals.length ? Math.max(...vals) : null;
     }
-    case "IRT":
-      return null;
   }
 }
 
@@ -198,9 +193,6 @@ export function missingValues(rule: ScoringRule | null): string[] {
       }
       break;
     }
-    case "IRT":
-      if (rule.partMaxPoints === null || rule.partMaxPoints <= 0) missing.push("partMaxPoints");
-      break;
     case "MANUAL":
       if (rule.points === null) missing.push("points");
       break;
@@ -315,9 +307,6 @@ export function applyPartTotalRule(
 /** Kiểm tra lỗi hình dạng quy tắc chặn hoàn tất bước 3 (khớp `ScoringEvaluation.cellIssues`). */
 export function hasInvalidRuleShape(rule: ScoringRule | null, units: number | null): boolean {
   if (!rule?.mode) return true;
-  if (rule.mode === "IRT") {
-    return rule.partMaxPoints !== null && rule.partMaxPoints <= 0;
-  }
   if (rule.mode !== "QUESTION_POINTS") {
     const max = maxPerQuestion(rule, units);
     if (max !== null && max <= 0) return true;
@@ -382,11 +371,6 @@ export function previewRuleScore(
 ): LocalPreviewResult {
   if (!rule?.mode) return { earned: null, max: null, outcome: "INCOMPLETE" };
   const units = Math.max(1, input.units ?? 1);
-  if (rule.mode === "IRT") {
-    if (input.blank) return { earned: 0, max: 1, outcome: "BLANK" };
-    const ok = (input.correctUnits ?? 0) >= units;
-    return { earned: ok ? 1 : 0, max: 1, outcome: ok ? "CORRECT" : "WRONG" };
-  }
   const max = maxPerQuestion(rule, units);
   if (rule.mode === "MANUAL") {
     return { earned: 0, max, outcome: input.blank ? "BLANK" : "PENDING_REVIEW" };
@@ -603,7 +587,6 @@ export function evaluateLiveCells(scoring: ExamScoring, draft: ScoringDraft): Li
     const maxPerQ = maxPerQuestion(effectiveRule, cell.unitsPerQuestion);
     let cellMax: number | null;
     if (cell.omitted) cellMax = null;
-    else if (effectiveRule?.mode === "IRT") cellMax = effectiveRule.partMaxPoints;
     else if (inputMode === "PART_TOTAL" && partTotal !== null) cellMax = roundPoints(partTotal);
     else if (maxPerQ !== null) cellMax = roundPoints(maxPerQ * cell.requiredCount);
     else cellMax = null;
@@ -635,44 +618,39 @@ export function unitDisplayName(unit: ScoringUnit, subjectName: (code: string) =
 export function evaluateLiveUnits(scoring: ExamScoring, liveCells: readonly LiveCell[]): ScoringUnit[] {
   return scoring.units.map((unit) => {
     const unitCells = liveCells.filter((lc) => lc.cell.unitId === unit.unitId && !lc.cell.omitted);
-    const irt = unitCells.length > 0 && unitCells.every((lc) => lc.rule?.mode === "IRT");
     const hasOverride = unitCells.some((lc) => lc.overridden);
     const needsReview = unitCells.some((lc) => lc.needsReview);
     const missingRuleCount = unitCells.filter((lc) => lc.missing.length > 0).length;
 
-    let actualTotal: number | null = null;
-    if (!irt) {
-      const byPart = new Map<string, LiveCell[]>();
-      for (const lc of unitCells) {
-        byPart.set(lc.cell.partId, [...(byPart.get(lc.cell.partId) ?? []), lc]);
-      }
-      let sum = 0;
-      let complete = true;
-      for (const partCells of byPart.values()) {
-        let shared = 0;
-        const byOpt = new Map<string, number>();
-        for (const lc of partCells) {
-          if (lc.cellMax === null) {
-            complete = false;
-            continue;
-          }
-          if (!lc.cell.optionId) shared += lc.cellMax;
-          else byOpt.set(lc.cell.optionId, (byOpt.get(lc.cell.optionId) ?? 0) + lc.cellMax);
-        }
-        sum += shared + (byOpt.size ? Math.max(...byOpt.values()) : 0);
-      }
-      actualTotal = complete ? roundPoints(sum) : null;
+    const byPart = new Map<string, LiveCell[]>();
+    for (const lc of unitCells) {
+      byPart.set(lc.cell.partId, [...(byPart.get(lc.cell.partId) ?? []), lc]);
     }
+    let sum = 0;
+    let complete = true;
+    for (const partCells of byPart.values()) {
+      let shared = 0;
+      const byOpt = new Map<string, number>();
+      for (const lc of partCells) {
+        if (lc.cellMax === null) {
+          complete = false;
+          continue;
+        }
+        if (!lc.cell.optionId) shared += lc.cellMax;
+        else byOpt.set(lc.cell.optionId, (byOpt.get(lc.cell.optionId) ?? 0) + lc.cellMax);
+      }
+      sum += shared + (byOpt.size ? Math.max(...byOpt.values()) : 0);
+    }
+    const actualTotal = complete ? roundPoints(sum) : null;
 
     const scaleMatch =
-      irt || unit.targetScale === null
+      unit.targetScale === null
         ? true
         : actualTotal !== null && Math.abs(actualTotal - unit.targetScale) <= 0.0001;
 
     return {
       ...unit,
       actualTotal,
-      irt,
       scaleMatch,
       hasOverride,
       needsReview,

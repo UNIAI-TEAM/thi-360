@@ -39,7 +39,6 @@ final class ScoringRuleDeserializer extends StdDeserializer<ScoringRule> {
         BigDecimal points = decimal(node.get("points"));
         BigDecimal unitPoints = decimal(node.get("unitPoints"));
         List<BigDecimal> levels = readList(node.get("levels"));
-        BigDecimal partMaxPoints = decimal(node.get("partMaxPoints"));
         BigDecimal wrongPoints = decimal(node.get("wrongPoints"));
         BigDecimal blankPoints = decimal(node.get("blankPoints"));
         ScoringRule.MultiAnswerConfig multiAnswer = readMultiAnswer(node.get("multiAnswer"), points);
@@ -47,7 +46,7 @@ final class ScoringRuleDeserializer extends StdDeserializer<ScoringRule> {
         BigDecimal splitTotal = decimal(node.get("splitTotal"));
         Integer splitCount = node.hasNonNull("splitCount") && node.get("splitCount").canConvertToInt()
                 ? node.get("splitCount").asInt() : null;
-        return new ScoringRule(mode, points, unitPoints, levels, multiAnswer, partMaxPoints, wrongPoints, blankPoints,
+        return new ScoringRule(mode, points, unitPoints, levels, multiAnswer, wrongPoints, blankPoints,
                 children, splitTotal, splitCount);
     }
 

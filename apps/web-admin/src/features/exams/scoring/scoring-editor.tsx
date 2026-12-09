@@ -128,10 +128,20 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
   const canCompleteStep3 =
     scaleMatched && allTypesHaveRules && !hasInvalidShape && !hasBlockingBand && (dirty || scoring.checks.canCompleteStep3);
 
-  const distinctQuestionTypeCount = useMemo(
-    () => new Set(scoring.cells.filter((c) => !c.omitted).map((c) => c.questionType)).size,
+  const structureQuestionTypes = useMemo(
+    () => new Set(scoring.cells.filter((c) => !c.omitted).map((c) => c.questionType)),
     [scoring.cells],
   );
+  const distinctQuestionTypeCount = structureQuestionTypes.size;
+  const visibleKindDefaults = useMemo(
+    () => scoring.kindDefaults.filter((kd) => structureQuestionTypes.has(kd.questionType)),
+    [scoring.kindDefaults, structureQuestionTypes],
+  );
+  const visibleKindDefaultsStatus: ScoringStatus = useMemo(() => {
+    if (visibleKindDefaults.some((d) => d.status === "UNDEFINED")) return "UNDEFINED";
+    if (visibleKindDefaults.some((d) => d.status === "CONVENTION")) return "CONVENTION";
+    return "OFFICIAL";
+  }, [visibleKindDefaults]);
 
   // Đếm số đơn vị đang dùng / đang ghi đè trực tiếp trên draft cho bảng mặc định loại đề
   const kindDefaultStats = useMemo(() => {
@@ -371,18 +381,14 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
               <ul className="flex flex-col gap-1.5" role="listbox" aria-label={isByPart ? t("left.partsListTitle") : t("left.subjectsListTitle")}>
                 {liveUnits.map((unit, unitIndex) => {
                   const selected = unit.unitId === activeUnitId;
-                  const scoreBadgeText = unit.irt
-                    ? t("left.irtBadge", { max: unit.targetScale !== null ? n(unit.targetScale) : "—" })
-                    : unit.targetScale !== null
+                  const scoreBadgeText =
+                    unit.targetScale !== null
                       ? `${unit.actualTotal === null ? "—" : n(unit.actualTotal)}/${n(unit.targetScale)}`
                       : unit.actualTotal === null
                         ? "—"
                         : n(unit.actualTotal);
-                  const badgeTone: StatusTone = unit.irt
-                    ? "info"
-                    : !unit.scaleMatch || unit.missingRuleCount > 0
-                      ? "danger"
-                      : "success";
+                  const badgeTone: StatusTone =
+                    !unit.scaleMatch || unit.missingRuleCount > 0 ? "danger" : "success";
 
                   return (
                     <li key={unit.unitId} role="presentation">
@@ -456,14 +462,14 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                   <h2 className="text-title font-semibold text-text-primary">
                     {t("defaults.title", { kind: scoring.source?.kindCode ?? t("customKind") })}
                   </h2>
-                  <StatusChip tone={statusTone(scoring.kindDefaultsStatus)}>
-                    {t(`dataStatus.${scoring.kindDefaultsStatus}`)}
+                  <StatusChip tone={statusTone(visibleKindDefaultsStatus)}>
+                    {t(`dataStatus.${visibleKindDefaultsStatus}`)}
                   </StatusChip>
                 </div>
                 <span className="text-caption text-text-muted">{t("defaults.subtitle")}</span>
               </div>
 
-              {scoring.kindDefaults.length === 0 ? (
+              {visibleKindDefaults.length === 0 ? (
                 <p className="text-body text-text-secondary">{t("defaults.empty")}</p>
               ) : (
                 <div className="overflow-x-auto rounded-lg border border-border">
@@ -479,7 +485,7 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                       </tr>
                     </thead>
                     <tbody>
-                      {scoring.kindDefaults.map((kd) => {
+                      {visibleKindDefaults.map((kd) => {
                         const usedCount = kindDefaultStats.used.get(kd.questionType)?.size ?? kd.usedByUnitCount;
                         const ovCount = kindDefaultStats.overridden.get(kd.questionType)?.size ?? kd.overriddenUnitCount;
                         return (
@@ -551,7 +557,7 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                     </p>
                   </div>
                   {/* Công tắc chọn cách nhập: Điểm mỗi câu hoặc Tổng điểm phần */}
-                  {canEdit && !activeUnit.irt ? (
+                  {canEdit ? (
                     <div
                       className="inline-flex rounded-lg border border-border bg-subtle p-0.5"
                       role="group"
@@ -608,7 +614,6 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                           canEdit &&
                           tableInputMode === "PART_TOTAL" &&
                           !cell.omitted &&
-                          !activeUnit.irt &&
                           supportsPartTotal(lc.rule?.mode);
 
                         return (
@@ -696,10 +701,6 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                             <td className="px-3 py-2.5 text-right tabular-nums">
                               {cell.omitted ? (
                                 <span className="text-text-muted">—</span>
-                              ) : lc.rule?.mode === "IRT" ? (
-                                <span className="font-medium text-text-primary">
-                                  {lc.cellMax !== null ? `${n(lc.cellMax)} (IRT)` : "IRT"}
-                                </span>
                               ) : canInlineTotal ? (
                                 <div className="ml-auto w-24">
                                   <DecimalInput
@@ -775,24 +776,18 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                       <tr>
                         <td colSpan={4} className="px-3 py-2.5 text-text-primary">
                           {t("unitTable.totalRow", { name: activeUnit.name })}
-                          {activeUnit.targetScale !== null && !activeUnit.irt ? (
+                          {activeUnit.targetScale !== null ? (
                             <span className="ml-2 text-caption font-normal text-text-muted">
                               {t("unitTable.scaleLabel", { scale: n(activeUnit.targetScale) })}
                             </span>
                           ) : null}
                         </td>
                         <td className="px-3 py-2.5 text-right tabular-nums">
-                          {activeUnit.irt ? (
-                            <span className="text-primary-text">
-                              {activeUnit.targetScale !== null ? `${n(activeUnit.targetScale)} (IRT)` : "IRT"}
-                            </span>
-                          ) : (
-                            <span className={activeUnit.scaleMatch ? "text-success" : "text-danger"} data-testid="scoring-unit-total">
-                              {activeUnit.actualTotal === null ? t("notSet") : n(activeUnit.actualTotal)}
-                              {activeUnit.targetScale !== null ? ` / ${n(activeUnit.targetScale)}` : ""}
-                            </span>
-                          )}
-                          {!activeUnit.irt && !activeUnit.scaleMatch && activeUnit.actualTotal !== null && activeUnit.targetScale !== null ? (
+                          <span className={activeUnit.scaleMatch ? "text-success" : "text-danger"} data-testid="scoring-unit-total">
+                            {activeUnit.actualTotal === null ? t("notSet") : n(activeUnit.actualTotal)}
+                            {activeUnit.targetScale !== null ? ` / ${n(activeUnit.targetScale)}` : ""}
+                          </span>
+                          {!activeUnit.scaleMatch && activeUnit.actualTotal !== null && activeUnit.targetScale !== null ? (
                             <div className="text-caption font-normal text-danger">
                               {t("unitTable.diff", {
                                 diff: n(roundPoints(activeUnit.actualTotal - activeUnit.targetScale)),

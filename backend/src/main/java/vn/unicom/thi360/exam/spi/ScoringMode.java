@@ -18,8 +18,6 @@ public enum ScoringMode {
     PER_UNIT,
     /** Đúng hết mới được điểm: đúng toàn bộ các ý/vị trí/phương án mới được {@code points}; sai được {@code wrongPoints}. */
     ALL_OR_NOTHING,
-    /** Quy đổi theo IRT: chỉ khai {@code partMaxPoints} của phần (vd. V-ACT 300 đ/phần); không kiểm tổng từng câu. */
-    IRT,
     /**
      * Nhiều đáp án đúng: cấu hình riêng bảng điểm theo số đáp án đúng chọn được (tách theo câu có 2, 3, 4 đáp án đúng)
      * và cách xử lý khi chọn sai (không ảnh hưởng / trừ điểm mỗi đáp án sai / mất điểm cả câu) kèm điểm không âm.

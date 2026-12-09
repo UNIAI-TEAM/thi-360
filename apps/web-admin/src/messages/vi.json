@@ -6413,7 +6413,6 @@
         "step12ReadonlyNote": "Thông tin từ bước 1 và bước 2 (chỉ xem ở bước này).",
         "partsListTitle": "Danh sách phần",
         "subjectsListTitle": "Danh sách môn",
-        "irtBadge": "{max} (IRT)",
         "questions": "{count} câu",
         "hasOverride": "Có ghi đè",
         "mismatch": "Lệch thang",
@@ -6491,7 +6490,6 @@
         "COUNT_TABLE": "Bậc thang theo số ý đúng",
         "PER_UNIT": "Điểm đều mỗi ý",
         "ALL_OR_NOTHING": "Đúng hết mới có điểm",
-        "IRT": "Quy đổi theo IRT",
         "MULTI_ANSWER": "Nhiều đáp án (có điểm từng phần)",
         "MANUAL": "Chấm tay (Tự luận)",
         "QUESTION_POINTS": "Theo điểm cũ của câu (đã chuyển đổi)"
@@ -6501,7 +6499,6 @@
         "COUNT_TABLE": "Điểm tăng theo bậc dựa trên số ý trả lời đúng (0, 1, 2, 3, 4 ý).",
         "PER_UNIT": "Mỗi ý nhỏ, cặp ghép hoặc ô điền đúng được cộng một mức điểm bằng nhau.",
         "ALL_OR_NOTHING": "Phải đúng toàn bộ mọi ý hoặc toàn bộ đáp án đúng mới được điểm.",
-        "IRT": "Chỉ định tổng điểm tối đa của phần (ví dụ 300). Khi chưa có tham số hiệu chuẩn IRT, hệ thống chấm theo số câu đúng.",
         "MULTI_ANSWER": "Khai báo bảng điểm cho câu có 2, 3 hoặc 4 đáp án đúng và chọn cách xử lý khi thí sinh chọn phương án sai.",
         "MANUAL": "Câu tự luận chấm tay; chỉ khai báo điểm tối đa của câu.",
         "QUESTION_POINTS": "Giữ điểm cũ của từng câu hỏi. Nên đổi sang một quy tắc chuẩn của loại đề."
@@ -6521,7 +6518,6 @@
           "ZERO_QUESTION": "0 điểm câu"
         },
         "multiPolicyDeduct": "trừ {penalty}/lựa chọn sai",
-        "IRT": "Quy đổi IRT · tối đa {max} điểm/phần",
         "MANUAL": "Chấm tay · tối đa {points} đ/câu",
         "MANUAL_BLOCKS": "Chấm tay · {breakdown} đ/câu",
         "BLOCKS_BREAKDOWN": "{mode} · {breakdown} đ/câu",
@@ -6579,9 +6575,6 @@
         "levelUnits": "Số ý mỗi câu",
         "levelUnitsOption": "{count} ý",
         "levelUnitsFixed": "Theo cấu trúc đề, không đổi ở đây.",
-        "partMaxPoints": "Điểm tối đa của phần (IRT)",
-        "partMaxPointsHint": "Điểm trần của phần sau quy đổi IRT (ví dụ V-ACT là 300 điểm/phần).",
-        "irtUncalibratedNote": "Khi chưa nạp tham số hiệu chuẩn IRT, hệ thống chấm theo số câu đúng (không gắn nhãn điểm IRT).",
         "manualPoints": "Điểm tối đa của câu tự luận"
       },
       "multi": {
@@ -6618,8 +6611,7 @@
         "blank": "Thí sinh bỏ trống",
         "multiTally": "Đúng {correct} · Sai {wrong}",
         "pointsResult": "Được {points} điểm",
-        "unitsResult": "Đúng {correct}/{total} ý → được {points} điểm",
-        "irtResult": "Điểm tối đa phần {max} (chưa có tham số IRT: tính theo số câu đúng)"
+        "unitsResult": "Đúng {correct}/{total} ý → được {points} điểm"
       },
       "missingFields": {
         "mode": "phương thức chấm",
@@ -6628,7 +6620,6 @@
         "blankPoints": "điểm khi bỏ trống",
         "unitPoints": "điểm mỗi ý",
         "levels": "bảng bậc thang",
-        "partMaxPoints": "điểm tối đa của phần",
         "multiAnswer_tables": "bảng điểm nhiều đáp án (2/3/4)",
         "multiAnswer_wrongPolicy": "cách xử lý chọn sai",
         "multiAnswer_wrongPenalty": "mức điểm trừ mỗi đáp án sai"
@@ -6724,7 +6715,6 @@
           "MULTI_WRONG_IGNORED": "có chọn sai (không trừ điểm)",
           "MULTI_WRONG_DEDUCTED": "có chọn sai (đã trừ điểm)",
           "MULTI_WRONG_ZERO": "chọn đáp án sai → 0 điểm",
-          "IRT_RAW_COUNT": "đếm câu đúng (chưa hiệu chuẩn IRT)",
           "MANUAL": "chờ chấm tay",
           "QUESTION_POINTS": "theo điểm cũ của câu",
           "RULE_MISSING": "chưa có quy tắc nên 0 điểm",

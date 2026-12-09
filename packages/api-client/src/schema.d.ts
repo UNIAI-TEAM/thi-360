@@ -9488,7 +9488,6 @@ export interface components {
         ExamScoringUnit: {
             actualTotal?: number;
             hasOverride?: boolean;
-            irt?: boolean;
             /** Format: int32 */
             missingRuleCount?: number;
             name: string;
@@ -13518,9 +13517,8 @@ export interface components {
             };
             levels?: number[];
             /** @enum {string} */
-            mode?: "FIXED_POINTS" | "COUNT_TABLE" | "PER_UNIT" | "ALL_OR_NOTHING" | "IRT" | "MULTI_ANSWER" | "MANUAL" | "QUESTION_POINTS";
+            mode?: "FIXED_POINTS" | "COUNT_TABLE" | "PER_UNIT" | "ALL_OR_NOTHING" | "MULTI_ANSWER" | "MANUAL" | "QUESTION_POINTS";
             multiAnswer?: components["schemas"]["ScoringMultiAnswerConfig"];
-            partMaxPoints?: number;
             points?: number;
             unitPoints?: number;
             wrongPoints?: number;

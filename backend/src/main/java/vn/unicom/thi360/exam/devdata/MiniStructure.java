@@ -138,7 +138,7 @@ final class MiniStructure {
             required = count;
         }
         Integer minutes = part.durationMinutes() == null ? null : Math.min(part.durationMinutes(), PART_MINUTES);
-        // Phần chấm theo IRT (vd. V-ACT) không mang requiredPointsPerQuestion trên từng khối → giữ nguyên thang phần.
+        // Khi các khối chưa mang requiredPointsPerQuestion thì giữ nguyên thang phần.
         BigDecimal partMax = points.signum() > 0 ? points : part.maxPoints();
         ExamPart shrunk = new ExamPart(part.id(), part.order(), part.name(), minutes, count, onPaper, required,
                 part.participation(), partMax, fixed.stream().map(SectionResult::section).toList(), options,

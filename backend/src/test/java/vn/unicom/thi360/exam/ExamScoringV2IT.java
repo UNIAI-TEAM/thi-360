@@ -66,6 +66,9 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
         assertThat(scoring.path("checks").path("scaleMatched").asBoolean()).isTrue();
         assertThat(scoring.path("checks").path("canCompleteStep3").asBoolean()).isTrue();
         assertThat(scoring.path("cells")).hasSize(3);
+        // Quy tắc mặc định chỉ liệt kê đúng 3 dạng câu có trong cấu trúc THPTQG Toán (không hiện ESSAY).
+        assertThat(scoring.path("kindDefaults")).extracting(n -> n.path("questionType").asText())
+                .containsExactly("SINGLE_CHOICE", "TRUE_FALSE", "SHORT_ANSWER");
         assertThat(scoring.path("cells").get(0).path("overridden").asBoolean()).isFalse();
         assertThat(scoring.path("cells").get(1).path("ruleTemplateCode").asText()).isEqualTo("TF_STAIRCASE_BGD_2025");
         assertThat(scoring.path("cells").get(2).path("overridden").asBoolean()).isTrue();
@@ -148,8 +151,8 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
     }
 
     @Test
-    void vactIrtAndCopyUnitAndSharedTemplatePropagation() throws Exception {
-        // 1. V-ACT: setupMode = BY_PART, phương pháp IRT thang 300/phần, không kiểm tra tổng câu
+    void vactFixedPointsAndCopyUnitAndSharedTemplatePropagation() throws Exception {
+        // 1. V-ACT: setupMode = BY_PART, điểm cố định 10 điểm/câu khớp thang 600 + 300 + 300 = 1200
         ObjectNode vactCreate = mapper.createObjectNode()
                 .put("kind", "VACT")
                 .put("scope", "FULL")
@@ -172,8 +175,18 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
         assertThat(vactScoring.path("setupMode").asText()).isEqualTo("BY_PART");
         assertThat(vactScoring.path("checks").path("scaleMatched").asBoolean()).isTrue();
         assertThat(vactScoring.path("checks").path("canCompleteStep3").asBoolean()).isTrue();
+        assertThat(vactScoring.path("examTotal").decimalValue()).isEqualByComparingTo("1200");
+        assertThat(vactScoring.path("examTargetScale").decimalValue()).isEqualByComparingTo("1200");
         assertThat(vactScoring.path("units")).isNotEmpty();
-        assertThat(vactScoring.path("units").get(0).path("irt").asBoolean()).isTrue();
+        assertThat(vactScoring.path("units").get(0).path("actualTotal").decimalValue()).isEqualByComparingTo("600");
+        assertThat(vactScoring.path("units").get(0).path("targetScale").decimalValue()).isEqualByComparingTo("600");
+        assertThat(vactScoring.path("units").get(0).has("irt")).isFalse();
+        assertThat(vactScoring.path("kindDefaults")).extracting(n -> n.path("questionType").asText())
+                .containsExactly("SINGLE_CHOICE");
+        assertThat(vactScoring.path("kindDefaults").get(0).path("rule").path("mode").asText())
+                .isEqualTo("FIXED_POINTS");
+        assertThat(vactScoring.path("kindDefaults").get(0).path("rule").path("points").decimalValue())
+                .isEqualByComparingTo("10");
 
         // 2. Sao chép quy tắc sang phần khác (copy-unit) trên V-ACT
         if (vactScoring.path("units").size() >= 2) {
@@ -422,5 +435,121 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
         assertThat(trialRes.path("total").asText()).isEqualTo("10");
         assertThat(trialRes.path("max").decimalValue()).isEqualByComparingTo("10");
         assertThat(trialRes.path("max").asText()).isEqualTo("10");
+    }
+
+    @Test
+    void kindDefaultsFollowStructureChangesIncludingBranchesAndRejectIrtMode() throws Exception {
+        // 1. Tạo đề THPTQG Toán (SINGLE_CHOICE, TRUE_FALSE, SHORT_ANSWER; không có ESSAY).
+        ObjectNode create = mapper.createObjectNode()
+                .put("kind", "THPTQG")
+                .put("scope", "SUBJECT")
+                .put("subjectCode", "TOAN")
+                .put("code", "SCV2-DYN-" + UUID.randomUUID().toString().substring(0, 6))
+                .put("name", "Dynamic Kind Defaults")
+                .put("durationMinutes", 90);
+        JsonNode created = mapper.readTree(mockMvc.perform(post("/api/v1/admin/exams")
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(create.toString()))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString());
+        String examId = created.path("id").asText();
+
+        JsonNode initialScoring = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/scoring", examId)
+                        .with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(initialScoring.path("kindDefaults")).extracting(n -> n.path("questionType").asText())
+                .containsExactly("SINGLE_CHOICE", "TRUE_FALSE", "SHORT_ANSWER");
+
+        // 2. Bỏ Phần III (SHORT_ANSWER) ở bước 2 -> quy tắc mặc định và ghi đè của SHORT_ANSWER tự biến mất.
+        JsonNode struct = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/structure", examId)
+                        .with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        ObjectNode removeShortAnswer = mapper.createObjectNode()
+                .put("expectedRevision", struct.path("revision").asLong());
+        var parts = removeShortAnswer.putArray("parts");
+        parts.add(struct.path("parts").get(0));
+        parts.add(struct.path("parts").get(1));
+        mockMvc.perform(put("/api/v1/admin/exams/{id}/structure", examId)
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(removeShortAnswer.toString()))
+                .andExpect(status().isOk());
+
+        JsonNode afterRemove = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/scoring", examId)
+                        .with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(afterRemove.path("kindDefaults")).extracting(n -> n.path("questionType").asText())
+                .containsExactly("SINGLE_CHOICE", "TRUE_FALSE");
+        assertThat(afterRemove.path("overrides")).isEmpty();
+
+        // Gửi kèm ghi đè cũ của loại câu đã bị bỏ khỏi cấu trúc (dù rule thiếu giá trị) không chặn lưu.
+        String part1Id = struct.path("parts").get(0).path("id").asText();
+        ObjectNode saveWithStale = mapper.createObjectNode()
+                .put("expectedRevision", afterRemove.path("revision").asLong());
+        ObjectNode staleOv = saveWithStale.putArray("overrides").addObject()
+                .put("scope", "PART")
+                .put("partId", part1Id)
+                .put("subjectCode", "TOAN")
+                .put("questionType", "SHORT_ANSWER")
+                .put("status", "UNDEFINED");
+        staleOv.putObject("rule").put("mode", "FIXED_POINTS");
+        JsonNode savedClean = mapper.readTree(mockMvc.perform(put("/api/v1/admin/exams/{id}/scoring", examId)
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(saveWithStale.toString()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(savedClean.path("overrides")).isEmpty();
+
+        // 3. Từ chối chế độ IRT ở cả API cập nhật mặc định loại đề lẫn API lưu biểu điểm.
+        ObjectNode irtDefaultReq = mapper.createObjectNode().put("status", "CONVENTION");
+        irtDefaultReq.putObject("rule").put("mode", "IRT").put("partMaxPoints", 300);
+        mockMvc.perform(put("/api/v1/admin/exams/scoring-defaults/VACT/SINGLE_CHOICE")
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(irtDefaultReq.toString()))
+                .andExpect(status().isBadRequest());
+
+        ObjectNode irtScoringReq = mapper.createObjectNode()
+                .put("expectedRevision", savedClean.path("revision").asLong());
+        ObjectNode irtOv = irtScoringReq.putArray("overrides").addObject()
+                .put("scope", "PART")
+                .put("partId", part1Id)
+                .put("subjectCode", "TOAN")
+                .put("questionType", "SINGLE_CHOICE")
+                .put("status", "CONVENTION");
+        irtOv.putObject("rule").put("mode", "IRT").put("partMaxPoints", 300);
+        mockMvc.perform(put("/api/v1/admin/exams/{id}/scoring", examId)
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(irtScoringReq.toString()))
+                .andExpect(status().isBadRequest());
+
+        // 4. Đề có nhánh tự chọn (Tin học THPTQG): lấy đủ dạng câu từ cả phần chung và nhánh, bỏ dạng không có.
+        ObjectNode tinCreate = mapper.createObjectNode()
+                .put("kind", "THPTQG")
+                .put("scope", "SUBJECT")
+                .put("subjectCode", "INFORMATICS")
+                .put("code", "SCV2-TIN-" + UUID.randomUUID().toString().substring(0, 6))
+                .put("name", "THPTQG Tin hoc branches")
+                .put("durationMinutes", 50);
+        JsonNode tinCreated = mapper.readTree(mockMvc.perform(post("/api/v1/admin/exams")
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(tinCreate.toString()))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString());
+        JsonNode tinScoring = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/scoring", tinCreated.path("id").asText())
+                        .with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(tinScoring.path("kindDefaults")).extracting(n -> n.path("questionType").asText())
+                .containsExactly("SINGLE_CHOICE", "TRUE_FALSE");
     }
 }

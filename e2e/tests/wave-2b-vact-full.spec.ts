@@ -22,9 +22,8 @@ test.setTimeout(SCENARIO_TIMEOUT_MS);
 test.use({ actionTimeout: 30_000, navigationTimeout: 45_000 });
 
 /**
- * Nghiệm thu bổ sung V-ACT/THPTQG (addendum mục 5.1), kịch bản 6: V-ACT toàn bài, mẫu VACT_FULL. Tạo (thang tham chiếu
- * 1.200), kiểm tra đạt, đề thử 120 câu (60 / 30 / 30 theo ba phần; từ UNI-3061/PR #418 V-ACT dùng IRT nên đề thử đếm 1
- * điểm thô/câu = 120 điểm), công bố được. Mọi bước ở giao diện.
+ * Nghiệm thu bổ sung V-ACT/THPTQG (addendum mục 5.1), kịch bản 6: V-ACT toàn bài, mẫu VACT_FULL. Tạo, kiểm tra đạt,
+ * đề thử 120 câu (60 / 30 / 30 theo ba phần, điểm cố định 10 điểm/câu = 1.200 điểm), công bố được. Mọi bước ở giao diện.
  */
 test("V-ACT toàn bài: tạo, kiểm tra đạt, đề thử 120 câu, công bố", async ({ context, page }) => {
   await loginAdmin(context, "vi");
@@ -57,8 +56,7 @@ test("V-ACT toàn bài: tạo, kiểm tra đạt, đề thử 120 câu, công b�
   expect(request.target).toEqual({ kind: "EXAM" });
   expectWellFormedPaper(result);
   expect(result.paper.totalQuestions).toBe(120);
-  // UNI-3061 (PR #418): V-ACT chấm IRT (thang tham chiếu 1.200), khi chưa có hiệu chuẩn đếm 1 điểm thô/câu = 120.
-  expect(result.paper.totalPoints).toBe(120);
+  expect(result.paper.totalPoints).toBe(1200);
   expect(result.paper.parts.map((_, index) => countBySubject(result, index))).toEqual([
     { VIETNAMESE: 30, ANH: 30 },
     { TOAN: 30 },
@@ -67,7 +65,7 @@ test("V-ACT toàn bài: tạo, kiểm tra đạt, đề thử 120 câu, công b�
   // Tiếng Anh: năm nhóm theo thứ tự 5 / 5 / 5 / 7 / 8 câu.
   const english = result.paper.parts[0]!.blocks!.filter((block) => block.subjectCode === "ANH");
   expect(english.map((block) => block.questionCount)).toEqual([5, 5, 5, 7, 8]);
-  await expect(panel.getByText(/^120 câu · 120 điểm/)).toBeVisible();
+  await expect(panel.getByText(/^120 câu · 1\.200 điểm/)).toBeVisible();
 
   // Công bố được: đường duy nhất hợp lệ, v1.
   const published = await publishInUi(page, id);

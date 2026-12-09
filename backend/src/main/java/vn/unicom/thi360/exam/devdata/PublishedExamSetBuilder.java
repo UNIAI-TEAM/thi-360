@@ -329,7 +329,6 @@ public class PublishedExamSetBuilder {
                     Boolean.TRUE);
         }
         return new ScoringRule(rule.mode(), rule.points(), rule.unitPoints(), rule.levels(), multi,
-                rule.partMaxPoints(),
                 rule.wrongPoints() == null ? zero : rule.wrongPoints(),
                 rule.blankPoints() == null ? zero : rule.blankPoints(), rule.children());
     }

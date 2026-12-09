@@ -235,7 +235,6 @@ describe("tab Kiểm tra bản en: tóm tắt biểu điểm", () => {
               hasOverride: false,
               needsReview: false,
               missingRuleCount: 0,
-              irt: false,
             },
             {
               unitId: "p2",
@@ -250,7 +249,6 @@ describe("tab Kiểm tra bản en: tóm tắt biểu điểm", () => {
               hasOverride: true,
               needsReview: false,
               missingRuleCount: 0,
-              irt: false,
             },
           ],
           cells: [],

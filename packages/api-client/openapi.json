@@ -10892,9 +10892,6 @@
           "hasOverride" : {
             "type" : "boolean"
           },
-          "irt" : {
-            "type" : "boolean"
-          },
           "missingRuleCount" : {
             "format" : "int32",
             "type" : "integer"
@@ -19240,14 +19237,11 @@
             "type" : "array"
           },
           "mode" : {
-            "enum" : [ "FIXED_POINTS", "COUNT_TABLE", "PER_UNIT", "ALL_OR_NOTHING", "IRT", "MULTI_ANSWER", "MANUAL", "QUESTION_POINTS" ],
+            "enum" : [ "FIXED_POINTS", "COUNT_TABLE", "PER_UNIT", "ALL_OR_NOTHING", "MULTI_ANSWER", "MANUAL", "QUESTION_POINTS" ],
             "type" : "string"
           },
           "multiAnswer" : {
             "$ref" : "#/components/schemas/ScoringMultiAnswerConfig"
-          },
-          "partMaxPoints" : {
-            "type" : "number"
           },
           "points" : {
             "type" : "number"

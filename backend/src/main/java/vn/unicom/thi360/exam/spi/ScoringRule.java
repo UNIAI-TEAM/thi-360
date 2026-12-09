@@ -24,7 +24,6 @@ import vn.unicom.thi360.questionbank.spi.QuestionType;
  * @param unitPoints    điểm mỗi ý hoặc cặp (PER_UNIT); có giá trị thì thắng {@code points}
  * @param levels        bảng bậc thang theo số ý đúng (COUNT_TABLE), phần tử {@code k} là điểm khi đúng {@code k} ý
  * @param multiAnswer   cấu hình chấm nhiều đáp án đúng (MULTI_ANSWER)
- * @param partMaxPoints điểm tối đa của phần (IRT, ví dụ V-ACT 300 điểm/phần)
  * @param wrongPoints   điểm khi sai (FIXED_POINTS, ALL_OR_NOTHING); mặc định 0, số âm là trừ điểm
  * @param blankPoints   điểm khi bỏ trống; mặc định 0
  * @param children      quy tắc hiệu lực theo từng dạng câu con (dùng khi đóng băng bản chụp cho câu chùm nhiều dạng)
@@ -40,7 +39,6 @@ public record ScoringRule(
         BigDecimal unitPoints,
         List<BigDecimal> levels,
         MultiAnswerConfig multiAnswer,
-        BigDecimal partMaxPoints,
         BigDecimal wrongPoints,
         BigDecimal blankPoints,
         @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<QuestionType, ScoringRule> children,
@@ -53,15 +51,15 @@ public record ScoringRule(
     }
 
     public ScoringRule(ScoringMode mode, BigDecimal points, BigDecimal unitPoints, List<BigDecimal> levels,
-            MultiAnswerConfig multiAnswer, BigDecimal partMaxPoints, BigDecimal wrongPoints, BigDecimal blankPoints,
+            MultiAnswerConfig multiAnswer, BigDecimal wrongPoints, BigDecimal blankPoints,
             Map<QuestionType, ScoringRule> children) {
-        this(mode, points, unitPoints, levels, multiAnswer, partMaxPoints, wrongPoints, blankPoints, children,
+        this(mode, points, unitPoints, levels, multiAnswer, wrongPoints, blankPoints, children,
                 null, null);
     }
 
     public ScoringRule(ScoringMode mode, BigDecimal points, BigDecimal unitPoints, List<BigDecimal> levels,
-            MultiAnswerConfig multiAnswer, BigDecimal partMaxPoints, BigDecimal wrongPoints, BigDecimal blankPoints) {
-        this(mode, points, unitPoints, levels, multiAnswer, partMaxPoints, wrongPoints, blankPoints, null, null, null);
+            MultiAnswerConfig multiAnswer, BigDecimal wrongPoints, BigDecimal blankPoints) {
+        this(mode, points, unitPoints, levels, multiAnswer, wrongPoints, blankPoints, null, null, null);
     }
 
     /** Có tỷ số chia tổng phần chính xác ({@code splitTotal / splitCount}) cho ô {@code PART_TOTAL} chia không hết. */
@@ -145,30 +143,30 @@ public record ScoringRule(
 
     /** Cùng quy tắc, với quy tắc riêng theo dạng câu con (khi đóng băng bản chụp). */
     public ScoringRule withChildren(Map<QuestionType, ScoringRule> newChildren) {
-        return new ScoringRule(mode, points, unitPoints, levels, multiAnswer, partMaxPoints, wrongPoints, blankPoints,
+        return new ScoringRule(mode, points, unitPoints, levels, multiAnswer, wrongPoints, blankPoints,
                 newChildren, splitTotal, splitCount);
     }
 
     public static ScoringRule fixed(BigDecimal points) {
-        return new ScoringRule(ScoringMode.FIXED_POINTS, points, null, null, null, null, BigDecimal.ZERO,
+        return new ScoringRule(ScoringMode.FIXED_POINTS, points, null, null, null, BigDecimal.ZERO,
                 BigDecimal.ZERO);
     }
 
     public static ScoringRule allOrNothing(BigDecimal points) {
-        return new ScoringRule(ScoringMode.ALL_OR_NOTHING, points, null, null, null, null, BigDecimal.ZERO,
+        return new ScoringRule(ScoringMode.ALL_OR_NOTHING, points, null, null, null, BigDecimal.ZERO,
                 BigDecimal.ZERO);
     }
 
     public static ScoringRule perUnit(BigDecimal points, BigDecimal unitPoints) {
-        return new ScoringRule(ScoringMode.PER_UNIT, points, unitPoints, null, null, null, null, BigDecimal.ZERO);
+        return new ScoringRule(ScoringMode.PER_UNIT, points, unitPoints, null, null, null, BigDecimal.ZERO);
     }
 
     public static ScoringRule countTable(List<BigDecimal> levels) {
-        return new ScoringRule(ScoringMode.COUNT_TABLE, null, null, levels, null, null, null, BigDecimal.ZERO);
+        return new ScoringRule(ScoringMode.COUNT_TABLE, null, null, levels, null, null, BigDecimal.ZERO);
     }
 
     public static ScoringRule multiAnswer(BigDecimal points, MultiAnswerConfig config) {
-        return new ScoringRule(ScoringMode.MULTI_ANSWER, points, null, null, config, null, null, BigDecimal.ZERO);
+        return new ScoringRule(ScoringMode.MULTI_ANSWER, points, null, null, config, null, BigDecimal.ZERO);
     }
 
     /** Quy tắc nhiều đáp án H-SCA (BA chốt 08/12): chọn đúng 1 = nửa điểm, các mức giữa = 0, đủ = tối đa, chọn sai = 0. */
@@ -182,22 +180,18 @@ public record ScoringRule(
         return multiAnswer(full, new MultiAnswerConfig(tables, WrongSelectionPolicy.ZERO_QUESTION, null, Boolean.TRUE));
     }
 
-    public static ScoringRule irt(BigDecimal partMaxPoints) {
-        return new ScoringRule(ScoringMode.IRT, null, null, null, null, partMaxPoints, null, BigDecimal.ZERO);
-    }
-
     public static ScoringRule manual(BigDecimal points) {
-        return new ScoringRule(ScoringMode.MANUAL, points, null, null, null, null, null, null);
+        return new ScoringRule(ScoringMode.MANUAL, points, null, null, null, null, null);
     }
 
     /** Điểm theo phiên bản câu được giao; {@code fallback} là điểm mỗi câu khi phiên bản câu không mang điểm. */
     public static ScoringRule questionPoints(BigDecimal fallback) {
-        return new ScoringRule(ScoringMode.QUESTION_POINTS, fallback, null, null, null, null, null, null);
+        return new ScoringRule(ScoringMode.QUESTION_POINTS, fallback, null, null, null, null, null);
     }
 
     /**
      * Điểm tối đa của một câu theo quy tắc. {@code units} là số ý/vị trí của câu (null khi chưa biết); trả
-     * {@code null} khi chưa tính được (thiếu giá trị, thiếu số ý hoặc là IRT không có điểm mỗi câu).
+     * {@code null} khi chưa tính được (thiếu giá trị hoặc thiếu số ý).
      */
     public BigDecimal maxPerQuestion(Integer units) {
         if (mode == null) return null;
@@ -208,7 +202,6 @@ public record ScoringRule(
                     ? (units == null ? null : unitPoints.multiply(BigDecimal.valueOf(units)))
                     : points;
             case COUNT_TABLE -> levels == null || levels.isEmpty() ? null : max(levels);
-            case IRT -> null;
         };
     }
 
@@ -256,9 +249,6 @@ public record ScoringRule(
                         && multiAnswer.wrongPenalty() == null) {
                     missing.add("multiAnswer.wrongPenalty");
                 }
-            }
-            case IRT -> {
-                if (partMaxPoints == null) missing.add("partMaxPoints");
             }
             case MANUAL -> {
                 if (points == null) missing.add("points");

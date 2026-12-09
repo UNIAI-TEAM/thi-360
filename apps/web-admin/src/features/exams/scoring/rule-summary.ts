@@ -58,8 +58,6 @@ export function ruleSummary(
         : t("summary.unset");
       return t("summary.MULTI_ANSWER", { points: value(rule.points), policy });
     }
-    case "IRT":
-      return t("summary.IRT", { max: value(rule.partMaxPoints) });
     case "MANUAL":
       return t("summary.MANUAL", { points: value(rule.points) });
     case "QUESTION_POINTS":

@@ -205,9 +205,9 @@ public final class ScoringCatalog {
         defs.add(def("TSA", QuestionType.CLOZE, ScoringRule.allOrNothing(dec("1")), ScoringStatus.CONVENTION, "Quy ước phòng luyện TSA (đúng hết mới được điểm)"));
         defs.add(def("TSA", QuestionType.MULTIPLE_CHOICE, ScoringRule.allOrNothing(dec("1")), ScoringStatus.CONVENTION, "Quy ước phòng luyện TSA"));
 
-        // 10. VACT
-        defs.add(def("VACT", QuestionType.SINGLE_CHOICE, ScoringRule.irt(dec("300")), ScoringStatus.CONVENTION, "ĐHQG TP.HCM (V-ACT IRT 300 đ/phần)"));
-        defs.add(def("VACT", QuestionType.SHORT_ANSWER, ScoringRule.irt(dec("300")), ScoringStatus.CONVENTION, "ĐHQG TP.HCM (V-ACT IRT 300 đ/phần)"));
+        // 10. VACT (điểm cố định 10 điểm/câu theo thang đã có)
+        defs.add(def("VACT", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("10")), ScoringStatus.CONVENTION, "Quy ước luyện tập V-ACT (10 đ/câu)"));
+        defs.add(def("VACT", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("10")), ScoringStatus.CONVENTION, "Quy ước luyện tập V-ACT (10 đ/câu)"));
 
         return new ScoringCatalog(tpls, defs);
     }

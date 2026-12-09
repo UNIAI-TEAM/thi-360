@@ -597,24 +597,6 @@ function RuleEditorBody({
           </fieldset>
         ) : null}
 
-        {rule.mode === "IRT" ? (
-          <div className="flex flex-col gap-2">
-            <FormField label={t("fields.partMaxPoints")} hint={t("fields.partMaxPointsHint")}>
-              {(props) => (
-                <DecimalInput
-                  {...props}
-                  data-scoring-field="partMaxPoints"
-                  value={rule.partMaxPoints}
-                  onValueChange={(v) => patchRule({ partMaxPoints: v })}
-                />
-              )}
-            </FormField>
-            <p className="rounded-lg border border-border bg-subtle px-3 py-2 text-caption text-text-secondary">
-              {t("fields.irtUncalibratedNote")}
-            </p>
-          </div>
-        ) : null}
-
         {rule.mode === "MANUAL" && !usePartTotal ? (
           <FormField label={t("fields.manualPoints")}>
             {(props) => (
@@ -904,10 +886,6 @@ function RuleEditorBody({
                 })}
               </p>
             </div>
-          ) : rule.mode === "IRT" ? (
-            <p className="rounded-md bg-surface px-3 py-2 text-body text-text-secondary">
-              {t("preview.irtResult", { max: n(rule.partMaxPoints) })}
-            </p>
           ) : (
             <div className="grid grid-cols-3 gap-2 text-center text-caption">
               <div className="rounded-md bg-surface p-2">
