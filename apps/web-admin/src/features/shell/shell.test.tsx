@@ -430,6 +430,8 @@ describe("AppShell", () => {
     } finally {
       globalThis.ResizeObserver = originalResizeObserver;
     }
+  });
+
   it("chuyển mục menu giữ nguyên node DOM của sidebar và topbar, đóng flyout, đổi mục đang chọn và hiện skeleton trong #main (UNI-3116)", async () => {
     const user = userEvent.setup();
     const loadSession = vi.fn().mockResolvedValue(TEST_ADMIN_SESSION);
