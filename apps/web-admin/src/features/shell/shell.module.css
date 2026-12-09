@@ -31,10 +31,13 @@
   border-bottom: 1px solid var(--color-border);
   pointer-events: none;
 }
+/* Logo hạ 0,25rem và danh sách menu không đệm trên: dòng menu có sẵn đệm trong, nên khoảng trắng trên logo và
+   từ logo xuống mục menu đầu tiên mới gần bằng nhau. */
 .brandCell {
   width: var(--nav-width);
   height: 100%;
   padding-inline-start: 0.8125rem;
+  padding-block-start: 0.5rem;
   display: flex;
   align-items: center;
   flex: none;
@@ -122,6 +125,9 @@
   padding: 0.5rem 0.625rem;
   min-height: 0;
   flex: 1;
+}
+.nav .groups {
+  padding-block-start: 0;
 }
 .group {
   margin-block: 0.2rem;
