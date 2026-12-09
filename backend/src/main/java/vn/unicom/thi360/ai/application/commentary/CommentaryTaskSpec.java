@@ -110,11 +110,11 @@ public class CommentaryTaskSpec implements TaskSpec<CommentaryContext, Commentar
     @Override
     public Optional<CommentaryContext> loadContext(TaskRow row) {
         Optional<AnalysisScope> scopeOpt = parseScope(row.subject());
-        if (row.ownerId() == null || scopeOpt.isEmpty()) {
+        if (row.ownerId() == null || row.fingerprint() == null || scopeOpt.isEmpty()) {
             return Optional.empty();
         }
         CommentaryContext context = contextBuilder.build(row.ownerId(), scopeOpt.get(), row.locale());
-        if (context.basis().attemptCount() == 0) {
+        if (context.basis().attemptCount() == 0 || !row.fingerprint().equals(context.fingerprint())) {
             return Optional.empty();
         }
         return Optional.of(context);

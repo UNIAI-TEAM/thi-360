@@ -30,7 +30,7 @@ public final class CommentarySchemaValidator {
     private static final Pattern CODE_FENCE =
             Pattern.compile("^```(?:json)?\\s*\\R([\\s\\S]*?)\\R```\\s*$", Pattern.CASE_INSENSITIVE);
     private static final Pattern NUMBER_TOKEN =
-            Pattern.compile("(?<![\\p{L}\\d])(-?\\d+(?:\\.\\d+)?)(%)?(?![\\p{L}\\d])");
+            Pattern.compile("(?<![\\p{L}\\d])(-?\\d+(?:[.,]\\d+)?)(%)?(?![\\p{L}\\d])");
     private static final Pattern FRACTION =
             Pattern.compile("(?<![\\p{L}\\d])(\\d+)\\s*/\\s*(\\d+)(?![\\p{L}\\d])");
 
@@ -186,9 +186,17 @@ public final class CommentarySchemaValidator {
         allowed.add(target.sampleAttemptCount());
         if (target.partialCount() > 0) {
             allowed.add(target.partialCount());
+            allowed.add(target.correctCount() + target.partialCount());
         }
         if (target.wrongCount() > 0) {
             allowed.add(target.wrongCount());
+        }
+        int blankCount = target.sampleQuestionCount()
+                - target.correctCount()
+                - target.partialCount()
+                - target.wrongCount();
+        if (blankCount > 0) {
+            allowed.add(blankCount);
         }
         if (rangeDays != null) {
             allowed.add(rangeDays);
@@ -203,6 +211,9 @@ public final class CommentarySchemaValidator {
         if (target.wrongCount() > 0) {
             allowedNumerators.add(target.wrongCount());
         }
+        if (blankCount > 0) {
+            allowedNumerators.add(blankCount);
+        }
 
         List<Double> allowedPercentages = new ArrayList<>();
         if (target.sampleQuestionCount() > 0) {
@@ -214,6 +225,9 @@ public final class CommentarySchemaValidator {
             }
             if (target.wrongCount() > 0) {
                 allowedPercentages.add(target.wrongCount() * 100.0 / denom);
+            }
+            if (blankCount > 0) {
+                allowedPercentages.add(blankCount * 100.0 / denom);
             }
         }
 
@@ -279,7 +293,7 @@ public final class CommentarySchemaValidator {
             if (isPercent) {
                 double pct;
                 try {
-                    pct = Double.parseDouble(rawNum);
+                    pct = Double.parseDouble(rawNum.replace(',', '.'));
                 } catch (NumberFormatException ex) {
                     return false;
                 }
@@ -294,7 +308,7 @@ public final class CommentarySchemaValidator {
                     return false;
                 }
             } else {
-                if (rawNum.contains(".")) {
+                if (rawNum.contains(".") || rawNum.contains(",")) {
                     return false;
                 }
                 int value = parseNonNegativeInt(rawNum);

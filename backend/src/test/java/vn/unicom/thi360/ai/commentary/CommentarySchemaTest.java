@@ -247,6 +247,88 @@ class CommentarySchemaTest {
         assertThat(validator.parse(ctx, unexpectedPriority)).isInstanceOf(ParseResult.Invalid.class);
     }
 
+    @Test
+    void ac1_acceptsCombinedPartialFractionBlankCountAndVietnameseDecimalPercent_rejectsWrongDecimal() {
+        CommentaryContext ctx = twoFocusAndOneStrengthContext();
+        String combinedAndCommaPercent = """
+                {
+                  "summary": "Toán có 2 chủ đề cần củng cố; Ngữ văn là thế mạnh.",
+                  "priorities": [
+                    {
+                      "targetKind": "TOPIC",
+                      "targetId": "%s",
+                      "focus": "Cấp số cộng",
+                      "evidence": "Đúng 8/25 câu (32,0%%; cộng đúng một phần là 10/25, 2 đúng một phần) qua 3 lượt trong 90 ngày",
+                      "observation": "Sai ở bước tính công sai",
+                      "whyPriority": "Tỷ lệ đúng thấp",
+                      "nextAction": "Ôn lại công thức cấp số cộng",
+                      "selfCheck": "Kiểm tra lại u_n"
+                    },
+                    {
+                      "targetKind": "TOPIC",
+                      "targetId": "%s",
+                      "focus": "Hàm số",
+                      "evidence": "Đúng 10/30 câu (33,3%%) qua 4 lượt trong 90 ngày",
+                      "observation": "Hay bỏ sót cực trị",
+                      "whyPriority": "Tỷ lệ sai cao",
+                      "nextAction": "Lập bảng biến thiên",
+                      "selfCheck": "Kiểm tra đầu mút"
+                    }
+                  ],
+                  "strengths": [
+                    {
+                      "targetKind": "SUBJECT",
+                      "targetId": "%s",
+                      "focus": "Ngữ văn",
+                      "evidence": "Đúng 42/48 câu (87,5%%) qua 4 lượt trong 90 ngày",
+                      "keepUpAction": "Duy trì luyện đề"
+                    }
+                  ]
+                }
+                """.formatted(TOPIC_A, TOPIC_B, LIT_ID);
+        assertThat(validator.parse(ctx, combinedAndCommaPercent)).isInstanceOf(ParseResult.Valid.class);
+
+        String wrongCommaPercent = combinedAndCommaPercent.replace("32,0%", "45,0%");
+        assertThat(validator.parse(ctx, wrongCommaPercent)).isInstanceOf(ParseResult.Invalid.class);
+
+        String nonPercentCommaDecimal = combinedAndCommaPercent.replace("32,0%", "32,5");
+        assertThat(validator.parse(ctx, nonPercentCommaDecimal)).isInstanceOf(ParseResult.Invalid.class);
+
+        LabelSummary needsWork = new LabelSummary(LabelCode.NEEDS_WORK, 25, 25, 3, 2, 0, 0, List.of(), false);
+        FocusTarget withBlank = new FocusTarget(
+                TargetKind.TOPIC, MATH_ID, "TOAN", "Toán học", "Math",
+                TOPIC_A, "CSC", "Cấp số cộng", "Arithmetic Progression",
+                needsWork, 25, 3, 6, 2, 12, 0.50, List.of());
+        AnalysisScope scope = new AnalysisScope("HSA", MATH_ID, Range.D90);
+        AnalysisBasis blankBasis = new AnalysisBasis(
+                UUID.randomUUID(), 1, "digest-blank", scope, Instant.parse("2026-09-10T17:00:00Z"), Instant.now(),
+                3, 25, 20, 6, 2, 12, 5, 0.8, 0.3, true, false, needsWork,
+                List.of(), List.of(), List.of(withBlank), List.of(), List.of(), Set.of());
+        CommentaryContext blankCtx = new CommentaryContext(
+                UUID.randomUUID(), scope, "vi", blankBasis,
+                List.of(new FocusTargetContext(withBlank, List.of())), List.of(),
+                "scope-blank", "fp-blank", "scope-blank:fp-blank");
+        String blankEvidenceJson = """
+                {
+                  "summary": "Cần giảm bỏ trống ở Cấp số cộng.",
+                  "priorities": [
+                    {
+                      "targetKind": "TOPIC",
+                      "targetId": "%s",
+                      "focus": "Cấp số cộng",
+                      "evidence": "Đúng 6/25 câu (2 đúng một phần, 5 bỏ trống, 12 sai) qua 3 lượt trong 90 ngày",
+                      "observation": "Còn bỏ trống nhiều câu cuối bài",
+                      "whyPriority": "Tỷ lệ hoàn thành chưa đều",
+                      "nextAction": "Luyện phân bổ thời gian",
+                      "selfCheck": "Không để trống câu quen dạng"
+                    }
+                  ],
+                  "strengths": []
+                }
+                """.formatted(TOPIC_A);
+        assertThat(validator.parse(blankCtx, blankEvidenceJson)).isInstanceOf(ParseResult.Valid.class);
+    }
+
     private static CommentaryContext twoFocusAndOneStrengthContext() {
         LabelSummary needsWork = new LabelSummary(LabelCode.NEEDS_WORK, 25, 25, 3, 2, 0, 0, List.of(), false);
         LabelSummary strength = new LabelSummary(LabelCode.STRENGTH, 48, 45, 4, 3, 0, 0, List.of(), false);

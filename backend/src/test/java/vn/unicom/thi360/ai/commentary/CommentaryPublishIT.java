@@ -341,6 +341,58 @@ class CommentaryPublishIT extends AbstractIntegrationTest {
         }
     }
 
+    @Test
+    void ac3_staleFingerprintBeforeWorkerClaimSkipsModelCallAndNeverPublishes() throws Exception {
+        UUID student = db.createStudent("ac3-stale-before-claim");
+        KnowledgeChain topic = db.analysis().insertKnowledgeChain("AC3B", "Chương 1", "Cấp số nhân", "Tìm q");
+        UUID exam = db.analysis().insertPublishedExamVersion(
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA Toán", Map.of());
+
+        db.seedTwoAttemptsForNeedsWorkTopic(
+                student, exam, AnalysisFixtures.TOAN_ID, topic.leafId(), NOW, true, 9, 4, 8, 4);
+
+        try (FakeAiProvider provider = new FakeAiProvider()) {
+            String key = "sk-test-comm-ac3b-4444";
+            provider.expectKey(key)
+                    .chatReply(
+                            CommentaryTestSupport.validTopicCommentaryJson(
+                                    topic.topicId(), 8, 26, 3, "Không được gọi model khi dấu vân đã cũ"),
+                            "gpt-6.1-terra",
+                            180,
+                            70);
+
+            AiTaskTestSupport.configureMain(
+                    jdbc, secretCipher, true, 1L, ProviderKind.CUSTOM,
+                    ApiStyle.CHAT_COMPLETIONS, provider.baseUrl(), "gpt-6.1-terra", key);
+
+            JsonNode post1 = postCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90");
+            String fp1 = post1.at("/fingerprint").asText();
+            assertThat(post1.at("/state/kind").asText()).isEqualTo("Generating");
+
+            UUID extraAttempt = db.analysis().insertAttempt(
+                    student, exam, 1, "HSA Toán 3", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                    AttemptState.SCORED, null, NOW.minusSeconds(20),
+                    BigDecimal.ZERO, BigDecimal.ONE,
+                    List.of(ItemSpec.simple(
+                            UUID.randomUUID(), AnalysisFixtures.TOAN_ID, ItemOutcome.WRONG,
+                            NOW.minusSeconds(40), List.of(topic.leafId()))));
+            db.linkGrantForAttempt(student, exam, extraAttempt, true);
+
+            assertThat(worker.processNext()).isTrue();
+            assertThat(provider.requestCount()).isZero();
+
+            Integer outputsForFp1 = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM ai.output WHERE fingerprint = ?",
+                    Integer.class,
+                    fp1);
+            assertThat(outputsForFp1).isZero();
+
+            JsonNode after = getCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90");
+            assertThat(after.at("/fingerprint").asText()).isNotEqualTo(fp1);
+            assertThat(after.at("/state/kind").asText()).isEqualTo("Creatable");
+        }
+    }
+
     private JsonNode getCommentary(UUID studentId, String kind, UUID subjectItemId, String range) throws Exception {
         MvcResult result = mockMvc.perform(get("/api/v1/me/practice-analysis/commentary")
                         .param("kind", kind)
