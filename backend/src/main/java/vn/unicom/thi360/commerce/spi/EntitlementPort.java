@@ -1,5 +1,8 @@
 package vn.unicom.thi360.commerce.spi;
 
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.NotFoundException;
@@ -87,4 +90,30 @@ public interface EntitlementPort {
      * compensated at most once.
      */
     CompensationResult compensate(UUID attemptId, UUID adminId, String reason);
+
+    /**
+     * Grant that the prepare flow ({@code GrantStartWindowResolver}) currently selects for {@code (owner, examId)}:
+     * not revoked, not refunded, within its start window and with attempts left.
+     */
+    record PreparableGrant(
+            UUID entitlementId,
+            UUID grantId,
+            UUID examId,
+            List<String> optionCodes,
+            int remainingAttempts,
+            Instant expiresAt) {
+        public PreparableGrant {
+            optionCodes = optionCodes == null ? List.of() : List.copyOf(optionCodes);
+        }
+    }
+
+    /** Returns the currently preparable grant for {@code (owner, examId)}, or empty if none is usable. */
+    default Optional<PreparableGrant> preparableGrant(UUID owner, UUID examId) {
+        return Optional.empty();
+    }
+
+    /** Returns at most one currently preparable grant per exam owned by {@code owner}. */
+    default List<PreparableGrant> preparableGrants(UUID owner) {
+        return List.of();
+    }
 }

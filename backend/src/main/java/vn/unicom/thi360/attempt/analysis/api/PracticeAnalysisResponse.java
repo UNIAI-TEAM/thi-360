@@ -92,6 +92,22 @@ public record PracticeAnalysisResponse(
             List<String> leafNamesVi,
             List<String> leafNamesEn) {}
 
+    public record PracticeAnalysisSuggestion(
+            UUID entitlementId,
+            UUID examId,
+            String title,
+            @Schema(allowableValues = {"SUBJECT", "PART", "FULL"})
+            String scope,
+            int remainingAttempts,
+            Instant expiresAt,
+            int attemptsTaken) {}
+
+    public record PracticeAnalysisSuggestions(
+            @Schema(allowableValues = {"EXAMS", "STOREFRONT"})
+            String kind,
+            List<PracticeAnalysisSuggestion> items,
+            String storefrontKind) {}
+
     public record PracticeAnalysisFocusItem(
             String kind,
             UUID subjectItemId,
@@ -109,7 +125,8 @@ public record PracticeAnalysisResponse(
             int correctCount,
             int partialCount,
             int wrongCount,
-            List<PracticeAnalysisBasisItem> basisItems) {}
+            List<PracticeAnalysisBasisItem> basisItems,
+            PracticeAnalysisSuggestions suggestions) {}
 
     public record PracticeAnalysisStrengthItem(
             String kind,

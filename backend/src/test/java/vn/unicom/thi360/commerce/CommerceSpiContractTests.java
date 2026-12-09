@@ -24,7 +24,7 @@ class CommerceSpiContractTests {
     void entitlementPortDeclaresExactlyTheReservationAndUsageContracts() {
         Method[] declared = EntitlementPort.class.getDeclaredMethods();
 
-        assertThat(declared).hasSize(7);
+        assertThat(declared).hasSize(9);
         assertContractMethod(
                 declared, "describe", EntitlementDescription.class, UUID.class, UUID.class);
         assertContractMethod(

@@ -12231,6 +12231,7 @@ export interface components {
             subjectLabelCode?: string;
             subjectNameEn?: string;
             subjectNameVi?: string;
+            suggestions?: components["schemas"]["PracticeAnalysisSuggestions"];
             topicCode?: string;
             /** Format: uuid */
             topicItemId?: string;
@@ -12426,6 +12427,27 @@ export interface components {
             subjectNameVi?: string;
             /** Format: int32 */
             wrongCount?: number;
+        };
+        PracticeAnalysisSuggestion: {
+            /** Format: int32 */
+            attemptsTaken?: number;
+            /** Format: uuid */
+            entitlementId?: string;
+            /** Format: uuid */
+            examId?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            /** Format: int32 */
+            remainingAttempts?: number;
+            /** @enum {string} */
+            scope?: "SUBJECT" | "PART" | "FULL";
+            title?: string;
+        };
+        PracticeAnalysisSuggestions: {
+            items?: components["schemas"]["PracticeAnalysisSuggestion"][];
+            /** @enum {string} */
+            kind?: "EXAMS" | "STOREFRONT";
+            storefrontKind?: string;
         };
         PracticeAnalysisSummary: {
             /** Format: double */
