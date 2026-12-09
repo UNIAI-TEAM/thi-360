@@ -44,6 +44,7 @@ class TicketIntake implements SupportCaseChanges {
     private final ObjectMapper json;
     private final Map<Category, SupportReferenceSource> sources = new EnumMap<>(Category.class);
     private final ObjectProvider<SupportFileAccess> files;
+    private final ObjectProvider<AiSourceReader> aiSources;
     private final Optional<UUID> initialQueue;
 
     TicketIntake(
@@ -56,6 +57,7 @@ class TicketIntake implements SupportCaseChanges {
             ObjectMapper json,
             List<SupportReferenceSource> sources,
             ObjectProvider<SupportFileAccess> files,
+            ObjectProvider<AiSourceReader> aiSources,
             @Value("${thi360.operations.intake.queue-id:}") Optional<UUID> initialQueue) {
         this.records = records;
         this.db = db;
@@ -65,6 +67,7 @@ class TicketIntake implements SupportCaseChanges {
         this.clock = clock;
         this.json = json;
         this.files = files;
+        this.aiSources = aiSources;
         this.initialQueue = initialQueue;
         for (var source : sources) {
             if (this.sources.put(Category.valueOf(source.kind().name()), source) != null)
@@ -162,7 +165,7 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
         UUID owner = owner();
         var p = SupportPage.parse("receipts:" + owner, cursor, size);
         return p.project(
-                records.tickets(owner, Set.of(), p.cursor(), size + 1),
+                records.tickets(owner, Set.of(), false, p.cursor(), size + 1),
                 Ticket::id,
                 Ticket::receipt);
     }
@@ -199,21 +202,18 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
 
     private TicketView learnerView(SupportRecords.LearnerTicket row) {
         var t = row.ticket();
-        SourceRef ref = t.source() == null ? null : new SourceRef(t.category(), t.source());
-        return view(t, ref != null && visible(t.owner(), ref) ? ref : null, row);
-    }
-
-    private static TicketView view(Ticket t, SourceRef source, SupportRecords.LearnerTicket timeline) {
+        Category category = t.category().toLearnerCategory();
+        SourceRef ref = t.source() == null ? null : new SourceRef(category, t.source());
         return new TicketView(
                 t.id(),
-                t.category(),
+                category,
                 t.state(),
                 t.received(),
                 t.related(),
-                source,
-                timeline == null ? null : timeline.latestVisibleAt(),
+                ref != null && visible(t.owner(), ref) ? ref : null,
+                row.latestVisibleAt(),
                 null,
-                timeline == null ? null : timeline.shortTitle());
+                row.shortTitle());
     }
 
     MessageReceipt add(UUID id, AddMessage cmd) {
@@ -264,22 +264,37 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
     Page<DeskTicket> queue(String cursor, int size) {
         var session = access.currentSession();
         var groups = access.queues(session, QueueAction.VIEW);
+        boolean allQueues = session.realm() == Realm.MASTER;
         var p =
                 SupportPage.parse(
-                        "desk:" + session.principalId() + ":" + new TreeSet<>(groups),
+                        "desk:" + session.principalId() + ":" + (allQueues ? "*" : new TreeSet<>(groups)),
                         cursor,
                         size);
-        return p.project(
-                records.tickets(null, groups, p.cursor(), size + 1), Ticket::id, this::desk);
+        var rows = records.tickets(null, groups, allQueues, p.cursor(), size + 1);
+        var questionIds = rows.stream()
+                .limit(size)
+                .filter(t -> t.category() == DeskCategory.QUESTION)
+                .map(Ticket::id)
+                .toList();
+        var conflicts = records.questionConflicts(questionIds);
+        return p.project(rows, Ticket::id, t -> desk(t, null, conflicts.get(t.id())));
     }
 
-    private DeskTicket desk(Ticket t) {
-        return new DeskTicket(view(t, null, null), t.queue(), t.owner(), t.version(), null);
+    private static DeskTicket desk(Ticket t, DeskDestination destination, QuestionConflictInfo conflict) {
+        return new DeskTicket(
+                new DeskTicketView(t.id(), t.category(), t.state(), t.received(), t.related()),
+                t.queue(),
+                t.owner(),
+                t.version(),
+                t.channel(),
+                destination,
+                conflict);
     }
 
     private Ticket staffTicket(OperationsAccess.Session session, UUID id, QueueAction action) {
         Set<UUID> groups = access.queues(session, action);
         Ticket t = records.ticket(id, null, action == QueueAction.MODIFY);
+        if (session.realm() == Realm.MASTER) return t;
         if (!groups.contains(t.queue()) || !access.queues(session, action).contains(t.queue()))
             throw missing();
         return t;
@@ -288,19 +303,71 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
     DeskTicket detail(UUID id) {
         var session = access.currentSession();
         var ticket = staffTicket(session, id, QueueAction.VIEW);
-        var destination = switch (ticket.category()) {
-            case ORDER -> DeskDestinationKind.ORDER;
-            case ATTEMPT, RESULT -> DeskDestinationKind.ATTEMPT;
-            default -> null;
+        DeskDestination destination = resolveDestination(session, ticket);
+        QuestionConflictInfo conflict = ticket.category() == DeskCategory.QUESTION
+                ? records.questionConflict(ticket.id()).orElse(null)
+                : null;
+        return desk(ticket, destination, conflict);
+    }
+
+    private DeskDestination resolveDestination(OperationsAccess.Session session, Ticket ticket) {
+        if (ticket.source() == null) return null;
+        return switch (ticket.category()) {
+            case ORDER -> {
+                var source = sources.get(Category.ORDER);
+                if (source == null) yield null;
+                try {
+                    access.requirePermission(session, Permission.ORDER_VIEW);
+                } catch (ForbiddenException unavailable) {
+                    yield null;
+                }
+                yield source.deskKey(ticket.owner(), ticket.source())
+                        .map(key -> new DeskDestination(
+                                DeskDestinationKind.ORDER,
+                                key,
+                                source.purchaseGrantClock(ticket.owner(), ticket.source()).orElse(null)))
+                        .orElse(null);
+            }
+            case ATTEMPT, RESULT -> {
+                var source = sources.get(ticket.category().toLearnerCategory());
+                if (source == null) yield null;
+                try {
+                    access.requirePermission(session, Permission.ATTEMPT_VIEW);
+                } catch (ForbiddenException unavailable) {
+                    yield null;
+                }
+                yield source.deskKey(ticket.owner(), ticket.source())
+                        .map(key -> new DeskDestination(DeskDestinationKind.ATTEMPT, key, null))
+                        .orElse(null);
+            }
+            case AI -> {
+                var source = sources.get(Category.AI);
+                if (source == null) yield null;
+                yield source.deskKey(ticket.owner(), ticket.source())
+                        .map(key -> new DeskDestination(DeskDestinationKind.AI_OUTPUT, key, null))
+                        .orElse(null);
+            }
+            case QUESTION -> new DeskDestination(DeskDestinationKind.AI_OUTPUT, ticket.source().toString(), null);
+            case OTHER -> null;
         };
-        var source = sources.get(ticket.category());
-        if (source == null || destination == null || ticket.source() == null) return desk(ticket);
-        try {
-            access.requirePermission(session, destination == DeskDestinationKind.ORDER ? Permission.ORDER_VIEW : Permission.ATTEMPT_VIEW);
-        } catch (ForbiddenException unavailable) { return desk(ticket); }
-        var found = source.deskKey(ticket.owner(), ticket.source()).map(key -> new DeskDestination(destination, key,
-                destination==DeskDestinationKind.ORDER?source.purchaseGrantClock(ticket.owner(),ticket.source()).orElse(null):null));
-        return new DeskTicket(view(ticket, null, null),ticket.queue(),ticket.owner(),ticket.version(),found.orElse(null));
+    }
+
+    AiSourceReader.AiSource aiSource(UUID id) {
+        var session = access.currentSession();
+        var ticket = staffTicket(session, id, QueueAction.VIEW);
+        if ((ticket.category() != DeskCategory.AI && ticket.category() != DeskCategory.QUESTION)
+                || ticket.source() == null) {
+            throw missing();
+        }
+        if (ticket.category() == DeskCategory.AI) {
+            var source = sources.get(Category.AI);
+            if (source == null || source.deskKey(ticket.owner(), ticket.source()).isEmpty()) {
+                throw missing();
+            }
+        }
+        var reader = aiSources.getIfAvailable();
+        if (reader == null) throw missing();
+        return reader.read(ticket.source()).orElseThrow(SupportRecords::missing);
     }
 
     Page<DeskMessage> deskMessages(UUID id, String cursor, int size) {
@@ -493,6 +560,9 @@ VALUES (?,?,?,?,?,?,?,?)
                         "UPDATE support.ticket SET state='RESOLVED',version=version+1,closed_at=?"
                             + " WHERE id=?")
                 .params(Timestamp.from(now), id)
+                .update();
+        db.sql("UPDATE support.question_conflict SET open=false WHERE ticket_id=? AND open")
+                .param(id)
                 .update();
     }
 

@@ -245,7 +245,7 @@ VALUES(?,?,?,?,?,?,?,?,'PENDING')
                 || item.state() != State.READY
                 || item.held()
                 || !alive(item)
-                || accounts.lockAndIsDeleted(ctx.ownerId())) throw missing();
+                || (ctx.ownerId() != null && accounts.lockAndIsDeleted(ctx.ownerId()))) throw missing();
         db.update(
                 "UPDATE support.evidence SET message_id=?,version=version+1 WHERE id=?",
                 message,
@@ -300,7 +300,7 @@ VALUES(?,?,?,?,?,?,?,?,'PENDING')
                 && !item.hidden()
                 && !item.held()
                 && alive(item)
-                && !accounts.lockAndIsDeleted(item.owner());
+                && (item.owner() == null || !accounts.lockAndIsDeleted(item.owner()));
     }
 
     Item lock(UUID id) {
