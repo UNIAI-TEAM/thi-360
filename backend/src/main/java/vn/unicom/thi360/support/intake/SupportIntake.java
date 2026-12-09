@@ -19,6 +19,33 @@ public final class SupportIntake {
         OTHER
     }
 
+    public enum DeskCategory {
+        ORDER,
+        ATTEMPT,
+        RESULT,
+        AI,
+        OTHER,
+        QUESTION;
+
+        public Category toLearnerCategory() {
+            return switch (this) {
+                case ORDER -> Category.ORDER;
+                case ATTEMPT -> Category.ATTEMPT;
+                case RESULT -> Category.RESULT;
+                case AI -> Category.AI;
+                case OTHER -> Category.OTHER;
+                case QUESTION -> throw new IllegalStateException("Internal QUESTION ticket has no learner category");
+            };
+        }
+    }
+
+    public enum DeskChannel {
+        WEB,
+        ANDROID,
+        IOS,
+        SYSTEM
+    }
+
     public enum State {
         NEW,
         IN_PROGRESS,
@@ -95,15 +122,32 @@ public final class SupportIntake {
             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
             String shortTitle) {}
 
-    public enum DeskDestinationKind { ORDER, ATTEMPT }
+    public enum DeskDestinationKind { ORDER, ATTEMPT, AI_OUTPUT }
     public record DeskDestination(@NotNull DeskDestinationKind kind, @NotNull String key,
             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
             vn.unicom.thi360.support.intake.spi.PurchaseGrantClock grantClock) {}
+    public record DeskTicketView(
+            @NotNull UUID ticketId,
+            @NotNull DeskCategory category,
+            @NotNull State state,
+            @NotNull Instant receivedAt,
+            UUID relatedTicketId) {}
+    public record QuestionConflictInfo(
+            @NotNull UUID questionId,
+            int versionNo,
+            @NotNull String description,
+            int reportCount,
+            @NotNull UUID outputId) {}
     public record DeskTicket(
-            @com.fasterxml.jackson.annotation.JsonIgnoreProperties({"latestVisibleAt", "publicDeadlineAt", "shortTitle"})
-            TicketView ticket, UUID queueId, UUID ownerId, long version,
+            DeskTicketView ticket,
+            UUID queueId,
+            UUID ownerId,
+            long version,
+            DeskChannel channel,
             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-            DeskDestination destination) {}
+            DeskDestination destination,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            QuestionConflictInfo questionConflict) {}
 
     public record PublicMessage(
             @NotNull UUID messageId,

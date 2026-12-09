@@ -13,7 +13,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import vn.unicom.thi360.support.aireference.AiSupportReferences;
-import vn.unicom.thi360.support.aireference.PublishedAiFeedback;
+import vn.unicom.thi360.support.intake.spi.PublishedAiFeedback;
 
 @Import(AiSupportSourceContractIT.LabelledSource.class)
 class AiSupportSourceContractIT extends SupportHttpFixture {

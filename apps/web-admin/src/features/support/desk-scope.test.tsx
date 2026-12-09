@@ -5,7 +5,7 @@ import {renderWithProviders} from "@/test/render";
 import {Detail} from "./detail";
 import {listHref,queueQuery} from "./filters";
 
-const user={id:"staff",realm:"APP",permissions:["SUPPORT.VIEW","SUPPORT.MODIFY","AUDIT.VIEW"]};
+const user={id:"staff",realm:"APP",username:"desk-staff",homeUrl:"/",permissions:["SUPPORT.VIEW","SUPPORT.MODIFY","AUDIT.VIEW"]};
 vi.mock("@/features/session/session-provider",()=>({useSession:()=>({status:"ready",session:user})}));
 vi.mock("next/navigation",()=>({useSearchParams:()=>new URLSearchParams()}));
 const id="8e012faf-b142-4eeb-bc41-d3a440da894d";
@@ -39,9 +39,22 @@ it("removes messages, draft and journal destination when a refetch loses the tic
  fireEvent.change(within(screen.getByRole("dialog")).getByRole("textbox"),{target:{value:"sensitive draft"}});
  ticket.mockRejectedValue(new api.DeskHttpError(403));
  await act(async()=>{await client.invalidateQueries({queryKey:["desk-ticket"]});});
- expect(await screen.findByRole("alert")).toHaveTextContent("Không còn quyền");
+ expect(await screen.findByRole("heading",{name:"Bạn không có quyền vào trang này"})).toBeVisible();
  expect(screen.queryByText("Original visible message")).toBeNull();expect(screen.queryByDisplayValue("sensitive draft")).toBeNull();
  expect(screen.queryByRole("link",{name:"Tra nhật ký của phiếu"})).toBeNull();
+});
+it("shows the existing not-found page when a ticket is outside the staff queue (404)",async()=>{
+ vi.spyOn(api,"getSupportDeskTicket").mockRejectedValue(new api.DeskHttpError(404));
+ renderWithProviders(<Detail id={id}/>);
+ expect(await screen.findByRole("heading",{name:"Không tìm thấy trang"})).toBeVisible();
+ expect(screen.getByRole("link",{name:"Về hàng chờ"})).toHaveAttribute("href","/support#ticket-"+id);
+ expect(screen.queryByText("Trao đổi với học viên")).toBeNull();
+});
+it("shows the existing forbidden page when the API rejects with 403",async()=>{
+ vi.spyOn(api,"getSupportDeskTicket").mockRejectedValue(new api.DeskHttpError(403));
+ renderWithProviders(<Detail id={id}/>);
+ expect(await screen.findByRole("heading",{name:"Bạn không có quyền vào trang này"})).toBeVisible();
+ expect(screen.queryByText("Trao đổi với học viên")).toBeNull();
 });
 it("does not submit stale versions while an agent is reviewing a closure",async()=>{
  const close=vi.spyOn(api,"closeSupportTicket");

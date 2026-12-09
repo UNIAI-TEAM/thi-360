@@ -8,5 +8,5 @@ public final class AiTask {
 
     public enum State { REQUESTED, RUNNING, COMPLETED, FAILED }
 
-    public enum Failure { TIMEOUT, PROVIDER_UNAVAILABLE, INVALID_RESULT }
+    public enum Failure { TIMEOUT, PROVIDER_UNAVAILABLE, INVALID_RESULT, SOURCE_UNAVAILABLE }
 }

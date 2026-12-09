@@ -37,6 +37,7 @@ spring:
       - attempt
       - support
       - reporting
+      - ai
     table: flyway_schema_history
     locations:
       - classpath:db/migration
@@ -156,6 +157,9 @@ thi360:
     pool-acquire-timeout: ${THI360_S3_POOL_ACQUIRE_TIMEOUT:10s}
   file:
     enc-key: ${THI360_FILE_ENC_KEY:}
+  ai:
+    enc-key: ${THI360_AI_ENC_KEY:}
+    call-timeout: ${THI360_AI_CALL_TIMEOUT:60s}
   outbox:
     scheduling:
       enabled: true
@@ -330,6 +334,8 @@ thi360:
     auto-create-bucket: ${THI360_S3_AUTO_CREATE_BUCKET:true}
   file:
     enc-key: ${THI360_FILE_ENC_KEY:dGhpMzYwLWRldi1vbmx5LWFlcy0yNTYta2V5LTAwMDA=}
+  ai:
+    enc-key: ${THI360_AI_ENC_KEY:dGhpMzYwLWRldi1vbmx5LWFpLWFlczI1Ni1rZXktMDE=}
   mail:
     tls: ${THI360_SMTP_TLS:none}
   token:
@@ -380,6 +386,8 @@ thi360:
     auto-create-bucket: ${THI360_S3_AUTO_CREATE_BUCKET:true}
   file:
     enc-key: ${THI360_FILE_ENC_KEY:dGhpMzYwLWRldi1vbmx5LWFlcy0yNTYta2V5LTAwMDA=}
+  ai:
+    enc-key: ${THI360_AI_ENC_KEY:dGhpMzYwLWRldi1vbmx5LWFpLWFlczI1Ni1rZXktMDE=}
   cookie:
     secure: ${THI360_COOKIE_SECURE:false}
   questionbank:
@@ -430,6 +438,8 @@ spring:
 # Cùng khóa thi360.token.pepper với TokenPepperProperties (C-0).
 thi360:
   devdata.published-exams.enabled: true
+  ai:
+    enc-key: ${THI360_AI_ENC_KEY:dGhpMzYwLWRldi1vbmx5LWFpLWFlczI1Ni1rZXktMDE=}
   token:
     pepper: ${THI360_TOKEN_PEPPER:dev-only-e2e-token-pepper-not-a-secret}
   mail:

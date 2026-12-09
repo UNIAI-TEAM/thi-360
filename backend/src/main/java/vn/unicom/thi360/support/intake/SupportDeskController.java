@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.*;
 
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.security.RequirePermission;
+import vn.unicom.thi360.support.intake.spi.AiSourceReader;
 
 import java.util.UUID;
 
@@ -32,6 +33,12 @@ class SupportDeskController {
     @RequirePermission(Permissions.SUPPORT_VIEW)
     public DeskTicket getSupportDeskTicket(@PathVariable UUID id) {
         return tickets.detail(id);
+    }
+
+    @GetMapping("/{id}/ai-source")
+    @RequirePermission(Permissions.SUPPORT_VIEW)
+    public AiSourceReader.AiSource getSupportDeskAiSource(@PathVariable UUID id) {
+        return tickets.aiSource(id);
     }
 
     @GetMapping("/{id}/messages")

@@ -106,6 +106,28 @@ public class PermissionQueryService {
 
     @Transactional(readOnly = true)
     public List<PermissionResponse> listPermissions(String q, String group, Access scope) {
+        return assignablePermissions(q, group, scope);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PermissionResponse> assignablePermissions() {
+        return assignablePermissions(null, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PermissionResponse> assignablePermissions(String q, String group, Access scope) {
+        return allPermissions(q, group, scope).stream()
+                .filter(p -> Permission.findByCode(p.code()).map(Permission::assignable).orElse(true))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<PermissionResponse> allPermissions() {
+        return allPermissions(null, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PermissionResponse> allPermissions(String q, String group, Access scope) {
         String keyword = q == null || q.isBlank() ? null : q.trim().toLowerCase(Locale.ROOT);
         String groupFilter = group == null || group.isBlank() ? null : group.trim().toUpperCase(Locale.ROOT);
         Locale locale = messages.currentLocale();

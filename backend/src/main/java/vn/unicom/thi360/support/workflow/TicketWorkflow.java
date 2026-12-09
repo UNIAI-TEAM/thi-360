@@ -58,7 +58,8 @@ class TicketWorkflow {
         var session = access.currentSession();
         var current = cases.lock(id);
         var groups = access.queues(session, QueueAction.MODIFY);
-        if (!groups.contains(current.queueId())) throw new NotFoundException(null);
+        if (session.realm() != Realm.MASTER && !groups.contains(current.queueId()))
+            throw new NotFoundException(null);
         var actor = new Recipient(session.realm(), session.principalId());
         var destination =
                 switch (command) {

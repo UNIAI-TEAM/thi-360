@@ -7,19 +7,21 @@ import org.springframework.stereotype.Service;
 import vn.unicom.thi360.audit.spi.AiTask.Failure;
 import vn.unicom.thi360.audit.spi.AiTask.Feature;
 import vn.unicom.thi360.audit.spi.AiTask.State;
+import vn.unicom.thi360.audit.spi.AiTaskRecorder;
 import vn.unicom.thi360.audit.spi.AuditActorType;
 import vn.unicom.thi360.audit.spi.AuditEvent;
 import vn.unicom.thi360.audit.spi.AuditOutcome;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
 
 @Service
-public class AiTaskCapture {
+public class AiTaskCapture implements AiTaskRecorder {
     private final AuditRecorder audit;
 
     public AiTaskCapture(AuditRecorder audit) {
         this.audit = audit;
     }
 
+    @Override
     public void record(UUID task, UUID change, Feature feature, State state, int version, Failure failure) {
         Objects.requireNonNull(task);
         Objects.requireNonNull(feature);

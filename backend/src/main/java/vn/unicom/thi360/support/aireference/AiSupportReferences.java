@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
+import vn.unicom.thi360.support.intake.spi.PublishedAiFeedback;
 import vn.unicom.thi360.support.intake.spi.SupportReferenceSource;
 
 @Component
@@ -33,6 +34,11 @@ public class AiSupportReferences implements SupportReferenceSource {
 
     @Override public boolean visibleTo(UUID owner, UUID snapshotId) {
         return open(owner, snapshotId).isPresent();
+    }
+
+    @Override public Optional<String> deskKey(UUID owner, UUID snapshotId) {
+        if (owner == null || snapshotId == null) return Optional.empty();
+        return open(owner, snapshotId).map(ref -> ref.snapshotId().toString());
     }
 
     @Override public List<UUID> suggestions(UUID owner, int limit) {

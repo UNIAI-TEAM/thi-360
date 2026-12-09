@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.shared.security.RequirePermission;
-import vn.unicom.thi360.support.intake.SupportIntake.Category;
+import vn.unicom.thi360.support.intake.SupportIntake.DeskCategory;
 import vn.unicom.thi360.support.intake.SupportIntake.State;
 
 import java.time.Instant;
@@ -94,7 +94,7 @@ class WorkflowController {
     @RequirePermission(Permissions.SUPPORT_VIEW)
     public Page<Entry> searchSupportQueue(
             @RequestParam int filterVersion,
-            @RequestParam(required = false) Category category,
+            @RequestParam(required = false) DeskCategory category,
             @RequestParam(required = false) Instant from,
             @RequestParam(required = false) Instant until,
             @RequestParam(required = false) UUID accountId,

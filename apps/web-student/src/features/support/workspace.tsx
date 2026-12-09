@@ -125,7 +125,7 @@ function Views({ identity: { session, marker }, screen, revoke }: {
     await verify();
   };
   const kind = params.get("kind");
-  const initialKind = ["ORDER", "ATTEMPT"].includes(kind ?? "") ? kind as Category : undefined;
+  const initialKind = ["ORDER", "ATTEMPT", "AI"].includes(kind ?? "") ? kind as Category : undefined;
   if (screen.view === "list") return <><SupportList owner={owner} api={api} intake={open}/>{!open && gateNotice}</>;
   function editor(ticketId?: string, refresh?: () => void) {
     if (!open || !marker) return gateNotice;

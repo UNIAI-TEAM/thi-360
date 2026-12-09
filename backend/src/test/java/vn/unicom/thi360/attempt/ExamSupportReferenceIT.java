@@ -11,7 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.application.AttemptGradingService;
-import vn.unicom.thi360.support.aireference.PublishedAiFeedback;
+import vn.unicom.thi360.support.intake.spi.PublishedAiFeedback;
 import vn.unicom.thi360.support.intake.spi.SupportReferenceSource;
 
 class ExamSupportReferenceIT extends AbstractAttemptDsIT {
@@ -25,7 +25,7 @@ class ExamSupportReferenceIT extends AbstractAttemptDsIT {
         var line = grant(learner, "DS-HSA-PART-MATH-MINI", 1, List.of());
         var attempt = startAndAwaitOpen(learner, UUID.randomUUID().toString(), line.entitlementId(), null);
         UUID id = attempt.getId();
-        assertThat(context.getBeansOfType(PublishedAiFeedback.class)).isEmpty();
+        assertThat(context.getBeansOfType(PublishedAiFeedback.class)).hasSize(1);
         assertThat(attempts.suggestions(learner, 10)).contains(id);
         assertThat(attempts.visibleTo(other, id)).isFalse();
         assertThat(results.suggestions(learner, 10)).isEmpty();

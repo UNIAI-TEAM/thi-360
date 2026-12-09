@@ -32,14 +32,43 @@ function version(n: number) {
   if (!Number.isSafeInteger(n) || n < 0) throw new TypeError("Invalid expectedVersion");
   return n;
 }
+const deskChannels = ["WEB", "ANDROID", "IOS", "SYSTEM"] as const;
+function deskChannel(v: S["DeskTicket"]["channel"]) {
+  return deskChannels.find(c => c === v);
+}
 function deskTicket(t: S["DeskTicket"], id?: string) {
   if (!t.ticket || !t.ticket.ticketId || (id && id !== t.ticket.ticketId) || t.version === undefined) throw new TypeError("Invalid desk ticket");
   const { ticketId, receivedAt, state, category } = t.ticket;
-  const target=t.destination;
-  const destination=id && target?.key && (target.kind==="ORDER"||target.kind==="ATTEMPT")
-    ? {kind:target.kind,key:target.key,...(target.kind==="ORDER"&&target.grantClock?{grantClock:target.grantClock}:{})} : undefined;
-  return { ownerId: t.ownerId, queueId: t.queueId, version: version(t.version), ...(destination?{destination}:{}), ticket: {ticketId, receivedAt, state, category} };
+  const channel = deskChannel(t.channel);
+  const target = t.destination;
+  const destination = id && target?.key && (target.kind === "ORDER" || target.kind === "ATTEMPT" || target.kind === "AI_OUTPUT")
+    ? { kind: target.kind, key: target.key, ...(target.kind === "ORDER" && target.grantClock ? { grantClock: target.grantClock } : {}) }
+    : undefined;
+  const conflict = t.questionConflict;
+  const questionConflict = conflict?.questionId && conflict.outputId && typeof conflict.description === "string"
+    ? {
+        questionId: conflict.questionId,
+        versionNo: conflict.versionNo,
+        description: conflict.description,
+        reportCount: conflict.reportCount,
+        outputId: conflict.outputId,
+      }
+    : undefined;
+  return {
+    ownerId: t.ownerId,
+    queueId: t.queueId,
+    version: version(t.version),
+    ...(channel ? { channel } : {}),
+    ...(destination ? { destination } : {}),
+    ...(questionConflict ? { questionConflict } : {}),
+    ticket: { ticketId, receivedAt, state, category },
+  };
 }
+export type DeskAiSource = Omit<S["AiSource"], "content" | "subject"> & {
+  outputId: string;
+  content?: Record<string, unknown>;
+  subject?: Record<string, unknown>;
+};
 type StaffDraft = Omit<S["StaffMessage"], "text">;
 export type DeskPublicReply = StaffDraft & { publicText: string };
 export type DeskInternalNote = StaffDraft & { internalText: string };
@@ -122,6 +151,12 @@ export async function searchSupportQueue(c: ApiClient, query: Query<"searchSuppo
 export async function getSupportDeskTicket(c: ApiClient, id: string) {
   const r = data(await c.GET("/api/v1/admin/support/tickets/{id}", { ...init, params: { path: { id: segment(id) } } }));
   return deskTicket(r, id);
+}
+
+export async function getSupportDeskAiSource(c: ApiClient, id: string): Promise<DeskAiSource> {
+  const r = data(await c.GET("/api/v1/admin/support/tickets/{id}/ai-source", { ...init, params: { path: { id: segment(id) } } }));
+  if (!r.outputId) throw new TypeError("Invalid AI source");
+  return r as unknown as DeskAiSource;
 }
 
 export async function assignSupportTicket(c: ApiClient, id: string, command: S["Assign"]) {

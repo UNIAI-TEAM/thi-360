@@ -1,4 +1,191 @@
 {
+  "aiConfig": {
+    "title": "Cấu hình AI",
+    "description": "Chỉ quản trị nền tảng thấy màn này. Khoá API lưu mã hoá.",
+    "navLabel": "Nhóm cấu hình AI",
+    "navGroups": {
+      "connections": "Kết nối model",
+      "monitoring": "Theo dõi"
+    },
+    "sections": {
+      "main": {
+        "label": "Model chính",
+        "description": "Viết giải thích câu và nhận xét phân tích. Tắt thì không tạo nội dung AI mới; bản đã có vẫn hiện."
+      },
+      "vision": {
+        "label": "Đọc ảnh",
+        "description": "Viết bản mô tả cho ảnh trong câu hỏi. Mỗi ảnh chỉ mô tả một lần rồi dùng lại. Tắt thì câu có ảnh chưa có bản mô tả sẽ không có nút giải thích."
+      },
+      "stt": {
+        "label": "Chuyển giọng nói",
+        "description": "Gửi file âm thanh của câu nghe, nhận về bản chép lời. Mỗi file chỉ chép một lần rồi dùng lại. Tắt thì câu nghe chưa có bản chép lời sẽ không có nút giải thích."
+      },
+      "usage": {
+        "label": "Thống kê token",
+        "description": "Tính trên mọi lời gọi model, kể cả kiểm tra kết nối. Ngày theo giờ Việt Nam. Model ghi theo phản hồi của nhà cung cấp."
+      }
+    },
+    "status": {
+      "on": "Bật",
+      "off": "Tắt",
+      "unconfigured": "Chưa cấu hình",
+      "sharedSummary": "Dùng chung · {model}",
+      "ownSummary": "{provider} · {model}",
+      "usageSummary": "{period} · {calls, number} lời gọi"
+    },
+    "empty": {
+      "title": "Chưa cấu hình AI",
+      "description": "Chọn nhà cung cấp, nhập khoá API và tên model chính bên dưới rồi bấm Lưu để bắt đầu."
+    },
+    "error": {
+      "title": "Không tải được cấu hình AI",
+      "description": "Không thể đọc cấu hình AI từ máy chủ. Hãy thử lại.",
+      "retry": "Thử lại"
+    },
+    "toggles": {
+      "enableAi": "Bật AI",
+      "enableConnection": "Bật"
+    },
+    "headings": {
+      "connection": "Kết nối",
+      "model": "Model"
+    },
+    "modes": {
+      "label": "Kiểu kết nối",
+      "shared": "Dùng chung kết nối của model chính",
+      "own": "Kết nối riêng"
+    },
+    "providers": {
+      "OPENAI": "OpenAI",
+      "ANTHROPIC": "Anthropic",
+      "CUSTOM": "Custom",
+      "ELEVENLABS": "ElevenLabs"
+    },
+    "apiStyles": {
+      "CHAT_COMPLETIONS": "Chat Completions · /chat/completions",
+      "RESPONSES": "Responses · /responses"
+    },
+    "fields": {
+      "provider": "Kiểu nhà cung cấp",
+      "providerPlaceholder": "Chọn nhà cung cấp",
+      "providerHintMain": "Custom = endpoint theo chuẩn OpenAI.",
+      "providerHintStt": "Tự gọi API chép lời của ElevenLabs. Kiểu OpenAI hoặc Custom gọi /audio/transcriptions.",
+      "apiStyle": "Chuẩn API",
+      "apiStyleHint": "Đổi chuẩn API không cần nhập lại khoá.",
+      "baseUrl": "Base URL",
+      "baseUrlPlaceholder": "https://api.example.com/v1",
+      "baseUrlHintCustom": "Bắt buộc nhập URL dùng giao thức http hoặc https.",
+      "baseUrlHintDefault": "Mặc định: {url}. Có thể sửa khi dùng relay.",
+      "apiKey": "Khoá API",
+      "apiKeyPlaceholderNew": "Nhập khoá API",
+      "apiKeyPlaceholderMasked": "••••••••••••{last4}",
+      "apiKeyHintSaved": "Chỉ hiện 4 ký tự cuối (••••{last4}). Để trống để giữ nguyên khoá hiện tại; đổi kiểu hoặc Base URL phải nhập lại khoá.",
+      "apiKeyHintRequired": "Cần nhập khoá API mới vì cấu hình mới hoặc kiểu nhà cung cấp / Base URL đã thay đổi.",
+      "modelMain": "Model đang dùng",
+      "modelVision": "Model đọc ảnh",
+      "modelStt": "Model chép lời",
+      "modelPlaceholder": "Chọn model",
+      "modelManualPlaceholder": "Nhập tên model, ví dụ gpt-6.1-terra",
+      "modelVisionHint": "Có thể chọn trùng model chính.",
+      "modelElevenLabsHint": "Gợi ý: scribe_v2, scribe_v1. Có thể nhập tay."
+    },
+    "inherited": {
+      "summary": "Đang dùng: {details}",
+      "missingMain": "Chưa cấu hình model chính. Hãy thiết lập kết nối ở mục Model chính trước.",
+      "keyMasked": "khoá ••••{last4}",
+      "keyNew": "khoá mới trên form",
+      "keyMissing": "chưa có khoá",
+      "sttEndpointNote": "Đường gọi tự động: /audio/transcriptions"
+    },
+    "models": {
+      "loadAction": "Tải danh sách",
+      "loadedCount": "{count, number} model",
+      "loadedWithTime": "{count, number} model · tải lúc {time}",
+      "fallbackNotice": "Đang dùng danh sách gợi ý sẵn. Bạn có thể chọn hoặc nhập tên model thủ công.",
+      "manualToggle": "Nhập tên model thủ công",
+      "listToggle": "Chọn từ danh sách",
+      "loadError": "Không tải được danh sách model. Bạn có thể nhập tên model thủ công và lưu.",
+      "loadSuccessLive": "Đã tải {count, number} model."
+    },
+    "probe": {
+      "action": "Kiểm tra kết nối",
+      "success": "Kết nối được · {latencyMs, number} ms · nhà cung cấp trả về model {model}",
+      "successNoModel": "Kết nối được · {latencyMs, number} ms",
+      "failure": "Kiểm tra kết nối thất bại{details}",
+      "httpPart": " · HTTP {status}",
+      "codePart": " · {code}",
+      "messagePart": " — {message}",
+      "liveSuccess": "Kiểm tra kết nối thành công.",
+      "liveFailure": "Kiểm tra kết nối thất bại."
+    },
+    "actions": {
+      "save": "Lưu",
+      "discard": "Huỷ thay đổi",
+      "reload": "Tải lại cấu hình mới nhất",
+      "versionMeta": "Phiên bản {version, number} · sửa {updatedAt}",
+      "versionOnly": "Phiên bản {version, number}",
+      "saveSuccess": "Đã lưu cấu hình AI.",
+      "saveSuccessLive": "Đã lưu cấu hình AI phiên bản {version, number}."
+    },
+    "alerts": {
+      "conflictTitle": "Cấu hình đã được người khác thay đổi (409). Tải lại cấu hình mới nhất trước khi lưu.",
+      "sttAnthropic": "Chuyển giọng nói đang dùng chung kết nối nhưng kết nối chính là Anthropic. Chuyển sang kết nối riêng hoặc tắt chuyển giọng nói (AI_STT_PROVIDER_UNSUPPORTED).",
+      "saveError": "Không lưu được cấu hình AI. Kiểm tra lại dữ liệu và thử lại.",
+      "keyRequired": "Cần nhập lại khoá API khi cấu hình mới hoặc đổi kiểu nhà cung cấp / Base URL."
+    },
+    "validation": {
+      "providerRequired": "Vui lòng chọn kiểu nhà cung cấp.",
+      "baseUrlRequired": "Vui lòng nhập Base URL.",
+      "baseUrlInvalid": "Base URL phải dùng giao thức http hoặc https hợp lệ.",
+      "apiKeyRequired": "Vui lòng nhập khoá API.",
+      "modelRequired": "Vui lòng chọn hoặc nhập tên model.",
+      "mainRequiredForShared": "Cần cấu hình kết nối chính trước khi bật khối dùng chung.",
+      "sttAnthropicUnsupported": "Chuyển giọng nói dùng chung không hỗ trợ kết nối chính Anthropic."
+    },
+    "usage": {
+      "periods": {
+        "TODAY": "Hôm nay",
+        "D30": "30 ngày",
+        "ALL": "Toàn bộ"
+      },
+      "periodTabsLabel": "Chọn kỳ thống kê",
+      "tiles": {
+        "calls": "Lời gọi",
+        "inputTokens": "Token vào",
+        "outputTokens": "Token ra",
+        "audio": "Âm thanh"
+      },
+      "tableLabel": "Bảng thống kê sử dụng AI",
+      "columns": {
+        "feature": "Tính năng",
+        "model": "Model",
+        "calls": "Lời gọi",
+        "inputTokens": "Token vào",
+        "outputTokens": "Token ra",
+        "audio": "Âm thanh"
+      },
+      "features": {
+        "EXPLANATION": "Giải thích",
+        "ANALYSIS": "Phân tích",
+        "IMAGE_DESCRIPTION": "Mô tả ảnh",
+        "AUDIO_TRANSCRIPT": "Chép lời âm thanh",
+        "CONNECTION_TEST": "Kiểm tra kết nối"
+      },
+      "unknownToken": "không rõ",
+      "unknownCallsNote": "{count, number} lời gọi không rõ token",
+      "audioSeconds": "{seconds} giây",
+      "audioUnreadableFlag": "không đọc được thời lượng",
+      "audioUnreadableCount": "{count, number} tệp không đọc được thời lượng",
+      "notApplicable": "—",
+      "totalLabel": "Tổng",
+      "allModels": "Mọi model",
+      "emptyTitle": "Chưa có dữ liệu sử dụng",
+      "emptyDescription": "Chưa có lời gọi model nào trong kỳ đã chọn.",
+      "errorTitle": "Không tải được thống kê token",
+      "errorDescription": "Không thể đọc dữ liệu thống kê từ máy chủ. Hãy thử lại.",
+      "periodChangedLive": "Đang xem thống kê kỳ {period}."
+    }
+  },
   "appearance": {
     "accentHelper": "Dùng cho nút hành động nổi bật (Vào thi ngay).",
     "accentInvalid": "Mã màu phải có dạng #RRGGBB, ví dụ #795832.",
@@ -1879,6 +2066,10 @@
       "journal": {
         "label": "Nhật ký",
         "description": "Tra cứu các sự kiện hệ thống."
+      },
+      "aiConfig": {
+        "label": "Cấu hình AI",
+        "description": "Kết nối nhà cung cấp, model chính, model phụ và thống kê token."
       }
     }
   },
@@ -11144,6 +11335,85 @@
       "STOREFRONT": "Danh mục bài thi đang bán",
       "SYSTEM_SETTING": "Cấu hình hệ thống",
       "TICKET": "Phiếu hỗ trợ"
+    }
+  },
+  "support": {
+    "question": {
+      "category": "Lỗi câu hỏi",
+      "noOwner": "—",
+      "channels": {
+        "SYSTEM": "SYSTEM",
+        "WEB": "WEB",
+        "ANDROID": "ANDROID",
+        "IOS": "IOS"
+      },
+      "conflictHeading": "Thông tin lỗi câu hỏi",
+      "questionId": "Mã câu hỏi",
+      "versionNo": "Phiên bản câu hỏi",
+      "versionValue": "Phiên bản {version}",
+      "versionShort": "v{version}",
+      "reportsLabel": "Số lần báo",
+      "reportCount": "{count, number} lần báo",
+      "descriptionLabel": "Mô tả từ AI",
+      "openAiOutput": "Mở bản AI",
+      "openSource": "Mở nguồn",
+      "drawer": {
+        "aiOutputTitle": "Bản AI đã công bố",
+        "sourceTitle": "Nguồn nội dung AI",
+        "outputId": "Mã bản AI",
+        "publishedAt": "Công bố lúc",
+        "loading": "Đang tải nguồn AI…",
+        "emptyTitle": "Chưa có nội dung nguồn AI",
+        "emptyDescription": "Bản AI này không có nội dung hoặc ngữ cảnh câu hỏi để hiển thị.",
+        "errorTitle": "Không tải được nguồn AI",
+        "errorDescription": "Đã xảy ra lỗi khi đọc bản AI đã công bố. Hãy thử tải lại.",
+        "notFoundTitle": "Không tìm thấy nguồn AI",
+        "notFoundDescription": "Bản AI đã công bố không tồn tại hoặc phiếu không còn thuộc hàng xử lý của bạn.",
+        "forbiddenTitle": "Không có quyền xem nguồn AI",
+        "forbiddenDescription": "Tài khoản của bạn không có quyền xem nguồn của phiếu này.",
+        "questionSection": "Câu hỏi và kết quả",
+        "aiContentSection": "Nội dung AI",
+        "outcome": "Kết quả",
+        "learnerAnswer": "Câu trả lời của học viên",
+        "correctAnswer": "Đáp án đúng",
+        "correctBadge": "Đáp án đúng",
+        "chosenBadge": "Học viên chọn",
+        "close": "Đóng",
+        "features": {
+          "EXPLANATION": "Giải thích câu",
+          "STRENGTH_WEAKNESS": "Nhận xét phân tích"
+        },
+        "fields": {
+          "outcome": "Kết quả",
+          "summary": "Tóm tắt",
+          "whyCorrect": "Vì sao đáp án đúng",
+          "whyChosenWrong": "Phương án đã chọn sai ở đâu",
+          "parts": "Chi tiết từng ý",
+          "label": "Ý",
+          "status": "Trạng thái",
+          "note": "Giải thích",
+          "basis": "Căn cứ",
+          "howToStart": "Cách bắt đầu",
+          "howToSolve": "Hướng giải",
+          "keyTakeaway": "Điểm cần nhớ",
+          "contentConflict": "Xung đột nội dung",
+          "present": "Phát hiện xung đột",
+          "description": "Mô tả",
+          "overview": "Tổng quan",
+          "priorities": "Ưu tiên ôn tập",
+          "strengths": "Điểm mạnh",
+          "weaknesses": "Điểm cần củng cố",
+          "focus": "Trọng tâm",
+          "evidence": "Bằng chứng",
+          "observation": "Nhận xét",
+          "whyPriority": "Vì sao ưu tiên",
+          "nextAction": "Việc làm ngay",
+          "selfCheck": "Tự kiểm tra",
+          "nextSteps": "Bước tiếp theo"
+        },
+        "booleanYes": "Có",
+        "booleanNo": "Không"
+      }
     }
   }
 }
