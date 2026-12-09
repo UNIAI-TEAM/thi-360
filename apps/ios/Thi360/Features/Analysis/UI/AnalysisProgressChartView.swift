@@ -192,7 +192,7 @@ struct AnalysisProgressChartView: View {
             }
         }
         .chartYScale(domain: 0...100)
-        .chartXScale(domain: -0.3...(Double(maxIndex) + 0.3))
+        .chartXScale(domain: -0.35...(Double(maxIndex) + 0.55))
         .chartYAxis {
             AxisMarks(position: .leading, values: [0, 25, 50, 75, 100]) { value in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 0.75, dash: [3, 3]))
@@ -208,16 +208,18 @@ struct AnalysisProgressChartView: View {
         }
         .chartXAxis {
             AxisMarks(values: Array(0..<points.count)) { value in
-                AxisValueLabel {
+                AxisValueLabel(centered: true) {
                     if let idx = value.as(Int.self), idx >= 0, idx < points.count {
                         Text(AnalysisFormat.formatShortDate(points[idx].finishedAt))
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(palette.textMutedColor)
+                            .fixedSize()
                     }
                 }
             }
         }
         .frame(height: 190)
+        .padding(.trailing, 8)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(chartAccessibilitySummary)
         .accessibilityIdentifier("analysis.progress.chart")

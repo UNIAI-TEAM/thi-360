@@ -40,7 +40,6 @@ final class AnalysisMapperTests: XCTestCase {
             "Tổng hợp từ 6 lượt HSA · 140/151 câu đã trả lời · Hoàn thành 92,7%"
         )
 
-        // AC-47e: Literature is NEEDS_WORK (standalone); Math is NEUTRAL so topic "Cấp số cộng" is grouped under Math without a NEEDS_WORK label on Math.
         let focusEntries = AnalysisFocusDisplayBuilder.build(
             focusItems: exam.focusItems,
             isWholeExamScope: true,
@@ -72,13 +71,11 @@ final class AnalysisMapperTests: XCTestCase {
         XCTAssertEqual(mathSuggestions[0].scope, .subject)
         XCTAssertEqual(mathSuggestions[2].scope, .full)
 
-        // Strengths
         XCTAssertEqual(exam.strengthItems.count, 1)
         XCTAssertEqual(exam.strengthItems[0].topicNameVi, "Hàm số")
         XCTAssertEqual(exam.strengthItems[0].correctCount, 22)
         XCTAssertEqual(exam.strengthItems[0].sampleQuestionCount, 25)
 
-        // Progress points: 5 plottable, 1 unplotted (01/12 with noAnsweredItems = true), milestones on 20/11.
         XCTAssertEqual(exam.progress.count, 6)
         XCTAssertEqual(exam.progress.filter(\.isPlottable).count, 5)
         let unplotted = try XCTUnwrap(exam.progress.first(where: { !$0.isPlottable }))
@@ -96,7 +93,6 @@ final class AnalysisMapperTests: XCTestCase {
         XCTAssertEqual(milestonePoint.milestones[1].targetCode, "VAN")
         XCTAssertEqual(milestonePoint.milestones[1].toLabel, .needsWork)
 
-        // Subject fixture
         transport.registerJSON(method: .get, path: "/api/v1/me/practice-analysis", statusCode: 200, data: subjectData)
         let subject = try await api.getPracticeAnalysis(
             kind: "HSA",
@@ -217,7 +213,6 @@ final class AnalysisMapperTests: XCTestCase {
             "Outdated{refresh: CREATE} must send exactly one POST for its fingerprint"
         )
 
-        // Wait briefly for poll task to reach Ready
         for _ in 0..<20 {
             if case .ready = vm.state.commentaryState { break }
             try await Task.sleep(for: .milliseconds(5))
@@ -227,7 +222,6 @@ final class AnalysisMapperTests: XCTestCase {
         }
         XCTAssertEqual(output.id, "f7b3712e-02d1-4799-bde1-2ec51858490f")
 
-        // Calling loadNow again with same Outdated{CREATE} fingerprint must NOT send a second POST
         transport.registerJSON(method: .get, path: "/api/v1/me/practice-analysis/commentary", statusCode: 200, data: outdatedCreate)
         await vm.loadNow()
         XCTAssertEqual(
@@ -236,7 +230,6 @@ final class AnalysisMapperTests: XCTestCase {
             "Same fingerprint in the same screen session must never trigger a second POST"
         )
 
-        // Outdated{refresh: NONE} must keep previous output and send 0 POSTs
         let (apiNone, transportNone) = makeStack()
         transportNone.registerJSON(method: .get, path: "/api/v1/me/practice-analysis", statusCode: 200, data: examData)
         transportNone.registerJSON(method: .get, path: "/api/v1/me/practice-analysis/commentary", statusCode: 200, data: outdatedNone)
@@ -251,7 +244,6 @@ final class AnalysisMapperTests: XCTestCase {
             XCTFail("Expected .outdated(.none), got \(vmNone.state.commentaryState)")
         }
 
-        // 403 AI_BENEFIT_NOT_INCLUDED on POST must not retry and must keep metrics visible
         let (apiForbidden, transportForbidden) = makeStack()
         let forbiddenData = try ContractFixtureLoader.loadApiFixture("ai-explanation-post-403-no-benefit.json")
         let creatableJSON = Data("""
@@ -293,7 +285,6 @@ final class AnalysisMapperTests: XCTestCase {
         )
         transport.registerJSON(method: .get, path: "/api/v1/me/practice-analysis/commentary", statusCode: 200, data: readyData)
 
-        // Opening from ResultView with subjectCode = "TOAN" resolves to subjectItemId automatically
         let vm = AnalysisViewModel(
             api: api,
             initialTarget: AnalysisRouteTarget(kindCode: "HSA", subjectCode: "TOAN")
@@ -348,7 +339,6 @@ final class AnalysisMapperTests: XCTestCase {
         )
         XCTAssertNil(openedStorefrontURL)
 
-        // Verify ReviewFocusLocator finds exact part and group (standalone + child in questionSet)
         let partA = ReviewPartItem(id: "p1", partId: "p1", partCode: "P1", partName: "Phần 1", ord: 1, state: "CLOSED", pendingReview: false, score: nil, maxScore: nil)
         let partB = ReviewPartItem(id: "p2", partId: "p2", partCode: "P2", partName: "Phần 2", ord: 2, state: "CLOSED", pendingReview: false, score: nil, maxScore: nil)
         let standaloneQ = QuestionItem.singleChoice(
@@ -388,7 +378,6 @@ final class AnalysisMapperTests: XCTestCase {
             ReviewFocusLocator.Match(partIndex: 1, groupId: "item-set-parent")
         )
 
-        // Verify AppRoute decoding for analysis & reviewItem
         XCTAssertEqual(
             AppRoute.decode(path: "analysis?kind=HSA&subject=TOAN&range=D30"),
             .analysis(AnalysisRouteTarget(kindCode: "HSA", subjectCode: "TOAN", range: .d30))
