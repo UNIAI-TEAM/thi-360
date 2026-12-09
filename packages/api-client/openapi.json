@@ -15935,6 +15935,9 @@
           "subjectNameVi" : {
             "type" : "string"
           },
+          "suggestions" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisSuggestions"
+          },
           "topicCode" : {
             "type" : "string"
           },
@@ -16429,6 +16432,56 @@
           "wrongCount" : {
             "format" : "int32",
             "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisSuggestion" : {
+        "properties" : {
+          "attemptsTaken" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "entitlementId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "examId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "remainingAttempts" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "scope" : {
+            "enum" : [ "SUBJECT", "PART", "FULL" ],
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisSuggestions" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisSuggestion"
+            },
+            "type" : "array"
+          },
+          "kind" : {
+            "enum" : [ "EXAMS", "STOREFRONT" ],
+            "type" : "string"
+          },
+          "storefrontKind" : {
+            "type" : "string"
           }
         },
         "type" : "object"
