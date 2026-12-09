@@ -233,7 +233,7 @@ function PartBreakdownCard({
   const chips = [
     { key: "correct", label: statsT("correct"), count: correct, dot: "bg-success" },
     ...(partial > 0 ? [{ key: "partial", label: statsT("partial"), count: partial, dot: "bg-warning" }] : []),
-    { key: "wrong", label: statsT("wrong"), count: wrong, dot: "bg-danger" },
+    { key: "wrong", label: statsT("wrong"), count: wrong, dot: "border border-danger/40 bg-danger/30" },
     { key: "blank", label: statsT("blank"), count: blank, dot: "border border-border-strong bg-subtle" },
   ];
 
@@ -275,7 +275,7 @@ function PartBreakdownCard({
         <div aria-hidden className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-subtle">
           {correct > 0 && <span className="rounded-full bg-success" style={{ width: `${(correct / total) * 100}%` }} />}
           {partial > 0 && <span className="rounded-full bg-warning" style={{ width: `${(partial / total) * 100}%` }} />}
-          {wrong > 0 && <span className="rounded-full bg-danger" style={{ width: `${(wrong / total) * 100}%` }} />}
+          {wrong > 0 && <span className="rounded-full bg-danger/30" style={{ width: `${(wrong / total) * 100}%` }} />}
         </div>
       )}
     </article>
